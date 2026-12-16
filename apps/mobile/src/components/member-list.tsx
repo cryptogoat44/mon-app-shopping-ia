@@ -1,19 +1,18 @@
 import type { ReactNode } from "react";
 import { FlatList, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { MemberRow } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, space, size, weight } from "@/theme/tokens";
+import { color, font, lineHeight, space, size, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { Avatar } from "@/components/avatar";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { EmptyState, type EmptyStateAction } from "@/components/empty-state";
 import { Button } from "@/components/button";
-import { AppRefreshControl } from "@/components/refresh-control";
+import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
 import { ActionContextMenu } from "@/components/action-menu";
 import { LockIcon } from "@/components/icons";
 import { MEMBER_NAME_MIN_WIDTH, MEMBER_ROW_GAP } from "@/lib/member-lists";
 import type { MenuAction } from "@/lib/native-menus";
-import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { listRowPress, withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -26,6 +25,10 @@ import { themedStyles } from "@/theme/themed-styles";
 // avec ses actions (R4, `rowActions`), que VoiceOver garde ; la liste vide est l'écran vide commun (R16, croquis 26 :
 // une icône fine, une phrase, au plus une action) ; « Afficher la suite » est le bouton encadré commun (R9) ; tirer
 // pour rafraîchir a la roue aux couleurs du thème (R24).
+// Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui de
+// Spotter) : le premier chargement est cette même roue, en haut de la liste déjà posée (components/refresh-control.tsx),
+// plus des lignes grisées. Point 12 : la liste se laisse filtrer par le champ « Rechercher » de l'écran (le clavier se
+// range en faisant défiler, un toucher sur une ligne passe).
 
 export interface MemberListProps {
   /** null : premier chargement en cours. */
@@ -79,33 +82,18 @@ export function MemberList({
   footerNote,
   scrollProps,
 }: MemberListProps) {
-  if (members === null) {
-    if (error) {
-      return (
-        <View style={styles.content}>
-          <LoadFailure message={error} onRetry={onRetry} />
-        </View>
-      );
-    }
+  if (members === null && error) {
     return (
-      // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-      <View style={styles.content} {...loadingAccessibility()}>
-        {[0, 1, 2].map((index) => (
-          <View key={index} style={styles.row}>
-            <Skeleton style={styles.avatarPlaceholder} />
-            <View style={styles.rowText}>
-              <Skeleton style={{ width: "50%", height: 13, marginBottom: 6 }} />
-              <Skeleton style={{ width: "30%", height: 11 }} />
-            </View>
-          </View>
-        ))}
+      <View style={styles.content}>
+        <LoadFailure message={error} onRetry={onRetry} />
       </View>
     );
   }
+  const loading = members === null;
 
   return (
     <FlatList
-      data={members}
+      data={members ?? []}
       keyExtractor={(member) => member.id}
       contentContainerStyle={styles.content}
       renderItem={({ item: member }) => (
@@ -147,22 +135,30 @@ export function MemberList({
       )}
       // Personne à montrer, et plus rien à charger : l'écran vide commun (croquis 26).
       ListEmptyComponent={
-        hasMore ? null : (
+        loading ? (
+          <FirstLoadPlaceholder />
+        ) : hasMore ? null : (
           <EmptyState title={emptyText} action={emptyAction} />
         )
       }
       ListFooterComponent={
+        loading ? null : (
         <View>
           {moreError ? <ErrorMessage style={styles.moreError}>{moreError}</ErrorMessage> : null}
           {/* Occupé : la roue dans le bouton, qui garde sa largeur (R25). */}
           {hasMore || loadingMore ? <Button variant="secondary" label={loadMoreLabel} onPress={onLoadMore} loading={loadingMore} style={styles.more} /> : null}
           {footerNote ? <Text style={styles.footerNote}>{footerNote}</Text> : null}
         </View>
+        )
       }
-      onEndReached={onEndReached}
+      onEndReached={loading ? undefined : onEndReached}
       onEndReachedThreshold={0.4}
-      refreshControl={onRefresh ? <AppRefreshControl refreshing={refreshing === true} onRefresh={onRefresh} /> : undefined}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      refreshControl={onRefresh || loading ? <AppRefreshControl refreshing={refreshing === true} loading={loading} onRefresh={onRefresh} /> : undefined}
       {...scrollProps}
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
     />
   );
 }
@@ -174,7 +170,6 @@ const styles = themedStyles(() => ({
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: MEMBER_ROW_GAP, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
   person: { flex: 1, minWidth: MEMBER_NAME_MIN_WIDTH },
   personLink: { flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, minHeight: size.touchTarget },
-  avatarPlaceholder: { width: 44, height: 44, borderRadius: radius.full },
   rowText: { flex: 1 },
   nameLine: { flexDirection: "row", alignItems: "center", gap: 6 },
   displayName: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },

@@ -53,10 +53,12 @@ describe("toucher l'icône de l'onglet ouvert remonte tout en haut", () => {
     expect(feed).toContain('useTabScrollToTop(() => (withForYou && segment === "forYou" ? forYouList.current : followingList.current));');
     expect(feed).toContain("ref={forYouList}");
     expect(feed).toContain("ref={followingList}");
-    // Le Profil : une référence par cas (chargement, Envies, Vault, Lifestyle).
+    // Le Profil : une référence par cas (Envies, Vault, Lifestyle). Retours du build 11 (point 9) : plus de liste à part
+    // pendant le chargement, chaque onglet a la sienne dès le début (sa roue tourne en haut).
     const profile = code(tabs.profil);
-    expect(profile).toContain('loading ? loadingList.current : segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current');
-    for (const ref of ["loadingList", "vaultList", "lifestyleList"]) expect(profile).toContain(`ref={${ref}}`);
+    expect(profile).toContain('useTabScrollToTop(() => (segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current));');
+    for (const ref of ["vaultList", "lifestyleList"]) expect(profile).toContain(`ref={${ref}}`);
+    expect(profile).not.toContain("loadingList");
     expect(profile).toContain("scrollRef={wishlistList}");
     // Croquis 40 (16 décembre 2026) : les Envies n'ont plus qu'une liste (« Reçues » est la puce d'Enregistrements).
     const wishlist = code("components/wishlist-panel.tsx");

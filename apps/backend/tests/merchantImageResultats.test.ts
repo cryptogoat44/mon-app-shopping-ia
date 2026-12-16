@@ -120,7 +120,7 @@ describe("interrupteur MERCHANT_IMAGE_RESULTS_ENABLED", () => {
   it("permis : allumé, la page est lue et la grande image rangée", async () => {
     switches.results = true;
     const found = "https://cdn.example/pull-1600.jpg";
-    answerAll((url) => (url.startsWith("https://cdn.example") ? { status: 200, headers: JPEG, body: portrait } : { status: 200, headers: HTML, body: Buffer.from(`<meta property="og:image" content="${found}">`) }));
+    answerAll((url) => (url.startsWith("https://cdn.example") ? { status: 200, headers: JPEG, body: portrait } : { status: 200, headers: HTML, body: Buffer.from(`<meta property="og:type" content="product"><meta property="og:image" content="${found}">`) }));
     const { fake, fastify } = store([{ id: id(1), merchant_url: shop(1) }]);
     expect(await upgradeResultMerchantImages(fastify, log, [{ id: id(1), merchant_url: shop(1) }], PUBLIC)).toEqual({ written: 1, none: 0, abandoned: 0 });
     expect(fake.table("product_matches")[0]!.image_hd_url).toBe(found);
@@ -270,7 +270,7 @@ describe("rythme", () => {
 describe("écriture et journal", () => {
   const FOUND = "https://cdn.example/grande.jpg";
   const shopPage = () =>
-    answerAll((url) => (url.startsWith("https://cdn.example") ? { status: 200, headers: JPEG, body: portrait } : { status: 200, headers: HTML, body: Buffer.from(`<meta property="og:image" content="${FOUND}">`) }));
+    answerAll((url) => (url.startsWith("https://cdn.example") ? { status: 200, headers: JPEG, body: portrait } : { status: 200, headers: HTML, body: Buffer.from(`<meta property="og:type" content="product"><meta property="og:image" content="${FOUND}">`) }));
 
   it("refusé : une colonne déjà remplie n'est jamais remplacée", async () => {
     switches.results = true;

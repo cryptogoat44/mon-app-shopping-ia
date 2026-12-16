@@ -142,6 +142,8 @@ export default function EditProfileScreen() {
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets
           {...scrollProps}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
         >
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
 

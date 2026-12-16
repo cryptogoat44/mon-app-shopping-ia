@@ -80,7 +80,7 @@ export function MyVideosRow() {
       <Text style={styles.title} accessibilityRole="header">
         {t.retrouverPieces.library.title}
       </Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroller} contentContainerStyle={styles.row}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroller} contentContainerStyle={styles.row} showsVerticalScrollIndicator={false}>
         {items.map((item) => (
           <KeptPoster key={item.id} item={item} onOpen={() => open(item)} onRemove={() => askRemove(item)} />
         ))}

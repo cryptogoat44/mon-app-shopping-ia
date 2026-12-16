@@ -213,7 +213,15 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     const nav = screen.slice(screen.indexOf("const renderNav = "), screen.indexOf("const nav = renderNav("));
     expect(nav).not.toContain("hitSlop");
     expect(nav).toContain('accessibilityRole="header" accessibilityLabel={label}');
-    expect(nav).toContain("<View style={styles.navSide} />");
+    // Retours du fondateur sur le build 11 (16 décembre 2026, points 19 et 20) : « ‹ » à gauche (l'étape d'avant, 44 pt,
+    // « Retour » pour VoiceOver), « Fermer » à droite (tout le parcours), comme la barre des autres écrans du Spotter.
+    expect(nav).toContain("onPress={() => backOneStep(router)}");
+    expect(nav).toContain("accessibilityLabel={t.common.back}");
+    expect(nav).toContain("<ChevronIcon direction=\"left\" size={NAV_BACK_ICON} tint={color.encre} />");
+    expect(nav).toContain("onPress={() => closeSpotter(router)}");
+    expect(nav.indexOf("backOneStep(router)")).toBeLessThan(nav.indexOf("navTitleZone"));
+    expect(nav.indexOf("navTitleZone")).toBeLessThan(nav.indexOf("closeSpotter(router)"));
+    expect(styleOf(screen, "navBack")).toContain("minHeight: 44, minWidth: 44");
     // Chargement et échec : « Résultats » ; jamais le nombre de la seule recherche visuelle.
     expect(screen).toContain("const nav = renderNav(t.result.title);");
     expect(screen).not.toContain("t.result.count(result.pieces.length");
@@ -222,9 +230,10 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
   // Relecture du lot : au grand texte, le titre posé par-dessus prenait les touchers de « Fermer ».
   it("barre : le titre ne prend aucun toucher et s'écarte de « Fermer » mesuré (permis : 76 au moins)", () => {
     const nav = screen.slice(screen.indexOf("const renderNav = "), screen.indexOf("const nav = renderNav("));
-    expect(nav).toContain('<View style={[styles.navTitleZone, { left: titleInset, right: titleRight }]} pointerEvents="none">');
-    // Grand texte : le titre décentré vers la place libre de droite, jamais sous « Fermer ».
-    expect(screen).toContain("const titleRight = titleInset > NAV_TITLE_INSET ? space.md : titleInset;");
+    expect(nav).toContain('<View style={[styles.navTitleZone, { left: titleLeft, right: titleInset }]} pointerEvents="none">');
+    // Grand texte : le titre décentré vers la place libre de gauche (jusqu'au « ‹ »), jamais sous « Fermer ».
+    expect(screen).toContain("const titleLeft = titleInset > NAV_TITLE_INSET ? NAV_BACK_ZONE : titleInset;");
+    expect(screen).toContain("onLayout={(event) => setCloseWidth(event.nativeEvent.layout.width + space.sm)}");
     expect(screen).toContain("const titleInset = Math.max(NAV_TITLE_INSET, closeWidth + 8);");
     expect(screen).toContain("const NAV_TITLE_INSET = 76;");
   });
@@ -303,7 +312,7 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(row).not.toContain("YourPiece");
     expect(screen).toContain("{yourPiece && zoomState === \"idle\" ? <YourPieceChip image={yourPiece} action={yourPieceAction} /> : null}");
     // Retours du build 7 : à droite de « Une autre pièce de cette vidéo › » quand il est là.
-    expect(row).toContain("<CorrectionsLink trailing={Boolean(anotherTarget)}");
+    expect(row).toContain("<CorrectionsLink trailing={Boolean(videoLink)}");
     expect(styleOf(screen, "contextRow")).toContain('flexDirection: "row", alignItems: "center", justifyContent: "space-between"');
     expect(styleOf(screen, "contextRow")).toContain("minHeight: 44");
     // Refusé : un lien entre le titre et le bouton de la grande carte.
@@ -326,7 +335,10 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(actions).toContain("onPress={handleSend}");
     expect(actions).not.toContain("StockReportLink");
     const more = screen.slice(screen.indexOf("function moreActions("), screen.indexOf("function handleSend("));
-    expect(more).toContain('{ key: "bought", label: t.result.markAsBought, submenu: categoryActions(target, hold) }');
+    // Retours du fondateur sur le build 11 (16 décembre 2026, point 5) : plus de sous-menu des catégories posé par-dessus
+    // « Plus » : le menu se referme, puis la feuille commune « Dans quelle catégorie ? » (components/category-sheet.tsx).
+    expect(more).toContain('{ key: "bought", label: t.result.markAsBought, onPress: () => openCategories(target, hold) }');
+    expect(more).not.toContain("submenu");
     expect(more).toContain('key: "share",');
     expect(more).toContain("if (target.real) actions.push(...reportActions(target));");
     expect(more.indexOf('key: "bought"')).toBeLessThan(more.indexOf('key: "share"'));
@@ -369,12 +381,14 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     ["components/stock-report-sheet.tsx", "linkLabel"],
     ["components/spot-corrections.tsx", "linkLabel"],
     ["components/proposal-card.tsx", "shopLinkLabel"],
-  ])("lien %s (%s) : le soulignement commun, graisse 400 ; refusé : 600 ou un trait écrit à la main", (path, name) => {
+  ])("lien %s (%s) : le style commun des liens (demi-gras, sans trait) ; refusé : un poids remis par-dessus ou un trait écrit à la main", (path, name) => {
+    // Retours du build 11 (décision du fondateur, 16 décembre 2026 : plus aucun lien souligné) : la graisse 400 des
+    // maquettes allait avec le trait ; sans trait, le demi-gras du style commun (theme/accent.ts) dit que c'est un lien.
     const style = styleOf(code(path), name);
     expect(style).toContain("...lienSouligne");
-    expect(style).toContain('fontWeight: "400"');
-    expect(style).not.toContain('fontWeight: "600"');
+    expect(style).not.toContain("fontWeight");
     expect(style).not.toContain("textDecorationLine");
+    expect(style).not.toContain("borderBottomWidth");
   });
 });
 
@@ -529,13 +543,14 @@ describe("Réglages (maquette 7)", () => {
     expect(styleOf(settings, "content")).toContain("paddingHorizontal: space.md");
   });
 
-  it("le kit des blocs : surtitre commun, carte en surface, lignes de 44 (jamais une hauteur fixe), lien souligné en 400", () => {
+  it("le kit des blocs : surtitre commun, carte en surface, lignes de 44 (jamais une hauteur fixe), lien au style commun", () => {
     expect(styleOf(group, "label")).toContain("...surtitre");
     expect(group).toContain("backgroundColor: color.surface");
     expect(styleOf(group, "row")).toContain("minHeight: 44");
     expect(styleOf(group, "row")).not.toMatch(/[{ ]height: /);
     expect(styleOf(group, "link")).toContain("...lienSouligne");
-    expect(styleOf(group, "link")).toContain('fontWeight: "400"');
+    // Retours du build 11 (16 décembre 2026 : plus aucun lien souligné) : le demi-gras du style commun, plus de 400.
+    expect(styleOf(group, "link")).not.toContain("fontWeight");
   });
 
   it("ligne « Nom d'utilisateur » : un texte, pas un bouton ; refusé : un rôle", () => {

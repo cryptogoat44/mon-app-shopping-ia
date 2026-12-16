@@ -85,6 +85,8 @@ export default function TargetingScreen() {
         onScroll={question.onScroll}
         scrollEventThrottle={32}
         onContentSizeChange={question.onContentSizeChange}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         <SpotQuestionLimits question={question} style={styles.limits} />
         {question.flow.phase.kind === "ask" ? (

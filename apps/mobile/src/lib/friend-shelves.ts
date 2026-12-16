@@ -29,11 +29,14 @@ export function friendShelvesSettingShown(profile: Pick<Profile, "showWishesToFr
 
 /** Les onglets du profil d'un ami : « Publications », puis chaque étagère
  * ouverte (exactement `true`). Aucune étagère : un seul onglet, et l'écran
- * n'affiche pas de rangée d'onglets. */
+ * n'affiche pas de rangée d'onglets. Retours du build 11 (point 11, décision du
+ * fondateur du 16 décembre 2026 : « du moins privé à gauche au plus privé à
+ * droite ») : le même ordre que sur son propre profil, Publications · Achats ·
+ * Envies. */
 export function profileTabs(shelves: FriendShelvesOpen | null | undefined): ProfileTab[] {
   const tabs: ProfileTab[] = ["posts"];
-  if (shelves?.wishes === true) tabs.push("wishes");
   if (shelves?.vault === true) tabs.push("vault");
+  if (shelves?.wishes === true) tabs.push("wishes");
   return tabs;
 }
 

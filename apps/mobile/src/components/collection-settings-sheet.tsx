@@ -134,7 +134,7 @@ export function CollectionSettingsSheet({
   // wish-alert-sheet.tsx (avoidKeyboard) ; la feuille rétrécit et son contenu défile.
   return (
     <Sheet visible={collection !== null} onClose={onClose} closeLabel={t.collections.close} avoidKeyboard style={styles.sheet} title={current.name}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <Text style={styles.label}>{t.collections.nameLabel}</Text>
         <CollectionNameField value={name} onChange={setName} onSubmit={handleRename} />
         <Button

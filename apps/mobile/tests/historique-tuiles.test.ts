@@ -160,8 +160,12 @@ describe("la case (source)", () => {
     expect(actions).toContain("const message = t.result.shareMessage(piece.name, url, isAffiliateLink(piece));");
     expect(actions).toContain("await republishWish(wishId, privacy);");
     // Relecture finale (16 décembre 2026) : publier une pièce déjà gardée ne rallume jamais son alerte en douce.
-    expect(actions).toContain("sendKept.current = entry.kept === true || entry.bought === true || keptHere.has(entry.piece.id);");
-    expect(actions).toContain("const wishId = await keepPiece(piece, true, sendKept.current);");
+    // Retours du fondateur sur le build 11 (point 7) : une case retirée des Envies pendant la visite ne compte plus.
+    expect(actions).toContain("const keptNow = (entry: HistoryEntry) => (entry.kept === true || keptHere.has(entry.piece.id)) && !unkeptHere.has(entry.piece.id);");
+    expect(actions).toContain("sendKept.current = entry.bought === true || keptNow(entry);");
+    // Point 7 (retours du build 11) : retirée il y a moins de 5 s, la publier annule d'abord le retrait (elle est déjà gardée).
+    expect(actions).toContain("const wishId = await keepPiece(piece, true, sendKept.current || restored);");
+    expect(actions).toContain('const restored = pendingWish ? removals.cancel("wish", pendingWish) : false;');
     expect(actions).toContain("if (wish && !alreadyKept) void turnOnKeepAlert(");
     // Jamais montée seulement à l'ouverture : la suite (partage, message court) attend la fin de sa fermeture.
     expect(actions).toContain("visible={sendTarget !== null}");

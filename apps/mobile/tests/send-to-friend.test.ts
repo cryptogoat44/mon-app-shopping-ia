@@ -184,11 +184,13 @@ describe("la grande carte et la liste ne changent pas", () => {
     // Charte d'homogénéité (16 décembre 2026, R2) : « Je l'ai achetée » et « Plus » sont des menus accrochés à leur
     // case (components/action-row.tsx) ; leurs actions visent la pièce de la grande carte.
     // Croquis 39 : « Garder · Envoyer · Plus » ; « Plus » porte « Je l'ai achetée » et « Partager » de cette pièce.
-    for (const button of ["onPress={handleKeep}\n                disabled={kept.has(piece.id)}", "onPress={handleSend}", "actions={moreActions(piece, true)}"]) {
+    // Retours du fondateur sur le build 11 (point 7) : « Gardée » n'est plus éteinte (touchée, elle retire la pièce).
+    for (const button of ["onPress={handleKeep}\n", "onPress={handleSend}", "actions={moreActions(piece, true)}"]) {
       expect(screen).toContain(button);
     }
     const more = body(screen, "function moreActions(", "function handleSend(");
-    expect(more).toContain("submenu: categoryActions(target, hold)");
+    // Point 5 : la feuille des catégories, pour la pièce du menu ouvert (plus de sous-menu par-dessus le menu).
+    expect(more).toContain("onPress: () => openCategories(target, hold)");
     expect(more).toContain("void shareFor(target);");
     // La feuille vise la pièce retenue à l'ouverture (gardée affichée pendant qu'elle redescend), jamais la grande carte du moment.
     expect(screen).toContain("const sendShown = useSheetContent(sendTarget);");

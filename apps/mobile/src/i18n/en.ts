@@ -158,6 +158,13 @@ export const en: Catalog = {
       `Without full access to your photos, ${BRAND} can't show your screenshots: choose them with “Photo”. Access can be changed in the iPhone Settings.`,
     screenshotsEmpty: "No recent screenshot on this iPhone: the next one will appear here.",
     screenshotUnavailable: "This screenshot couldn't be opened. Try again, or choose it with “Photo”.",
+    // Retours du fondateur sur le build 11 (16 décembre 2026, point 1) : masquer une capture (appui long) ou la rangée (« ••• »).
+    screenshotsOptions: "Options for your latest screenshots",
+    screenshotsMenuNote: "Nothing is deleted from your photos. To show the row again: Settings › Your data.",
+    screenshotsShowHidden: "Show hidden screenshots",
+    screenshotsHideRow: "Don't show again",
+    screenshotHide: "Hide this screenshot",
+    screenshotHideNote: "Hidden on this iPhone only: it stays in your photos.",
     // Croquis 52 « Les plus spottées cette semaine » (validé par le fondateur le 16 décembre 2026) : les pièces
     // confirmées par la communauté, sans aucun nom de membre ; « 128 fois » = 128 membres.
     mostSpottedTitle: "Most spotted this week",
@@ -425,7 +432,7 @@ export const en: Catalog = {
     firstPlay: {
       play: (platform: string) => `Play the ${platform} video`,
       hint: "The video then loads and your choice is remembered.",
-      // One sentence, "Settings" underlined (link to Settings).
+      // One sentence, "Settings" in semibold (link to Settings; no underline since 16 December 2026).
       lineLead: (platform: string) => `When you tap Play, the video loads from ${platform}, which receives your IP address and may use its own trackers. You can change this in `,
       lineLink: "Settings",
       lineEnd: ".",
@@ -440,11 +447,10 @@ export const en: Catalog = {
       back: "Back a tenth of a second",
       forward: "Forward a tenth of a second",
       value: (current: string, total: string) => `${current} of ${total}`,
-      // Build 11 (sketch 23, founder's decision of 15 December 2026): the one-second capsules under an official player's video.
-      secondBack: "One second back",
-      secondForward: "One second forward",
-      secondBackShort: "−1 s",
-      secondForwardShort: "+1 s",
+      // Retours du fondateur sur le build 11 (16 décembre 2026, point 16) : « ‹ » et « › » au pas de 0,05 s sous une vidéo
+      // du lecteur officiel (components/player-controls.tsx, `fineSteps`), à la place des capsules « −1 s » « +1 s ».
+      fineBack: "Back five hundredths of a second",
+      fineForward: "Forward five hundredths of a second",
     },
     moment: {
       title: (time: string) => `Moment ${time}`,
@@ -848,6 +854,8 @@ export const en: Catalog = {
     keep: "Save",
     kept: "Saved",
     keepError: "Couldn't save it to your Wishlist. Try again.",
+    // Founder's feedback on build 11 (16 December 2026, item 7): tapping “Saved” removes the piece.
+    keptRemoveHint: "Double-tap to remove it from your Wishlist.",
     markAsBought: "I bought it",
     bought: "Added to My purchases",
     boughtToast: "Added to My purchases",
@@ -930,7 +938,8 @@ export const en: Catalog = {
     complementTitleAi: "This piece at other shops",
     complementTitleWords: "Results for your words",
     complementQuery: (query: string) => `Search written by an AI: “${query}”`,
-    shopsPending: "Searching other shops…",
+    // Founder's feedback on build 11 (16 December 2026, item 23): the line says more is on the way.
+    shopsPending: "More shops on the way…",
     sortLabel: "Sort results",
     sortRelevance: "Relevance",
     sortPriceAsc: "Price: low to high",
@@ -2394,6 +2403,11 @@ export const en: Catalog = {
     openFollowers: (n: number) => `${n} follower${n === 1 ? "" : "s"}, open the list`,
     openFollowing: (n: number) => `${n} following, open the list`,
     loadMore: "Show more",
+    // Retours du build 11 (point 12) : le champ « Rechercher » des listes Abonnés et Abonnements (glossaire : « Search
+    // for a profile », « No profiles found. »).
+    search: "Search",
+    searchLabel: "Search for a profile",
+    searchEmpty: "No profiles found.",
     // “Liked by” list (lot « vie sociale »).
     likesTitle: "Liked by",
     likesEmpty: "No one has liked this post yet.",

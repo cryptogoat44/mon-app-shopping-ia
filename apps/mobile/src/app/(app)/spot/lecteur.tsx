@@ -1471,7 +1471,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
     <SafeAreaView style={styles.screen}>
       <TopBar onBack={back} onClose={close} />
       {/* Clavier ouvert sur « Que cherchez-vous dans cette vidéo ? » : la vue remonte jusqu'au bouton (iPhone). */}
-      <ScrollView contentContainerStyle={styles.scroll} scrollEnabled={!dragging} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"} automaticallyAdjustKeyboardInsets>
+      <ScrollView contentContainerStyle={styles.scroll} scrollEnabled={!dragging} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"} automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {body}
       </ScrollView>
     </SafeAreaView>

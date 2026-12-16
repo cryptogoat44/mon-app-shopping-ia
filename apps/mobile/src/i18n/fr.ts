@@ -173,6 +173,14 @@ export const fr = {
       `Sans l'accès complet à vos photos, ${BRAND} ne peut pas afficher vos captures : choisissez-les avec « Photo ». L'accès se modifie dans les Réglages de l'iPhone.`,
     screenshotsEmpty: "Aucune capture d'écran récente sur cet iPhone : la prochaine apparaîtra ici.",
     screenshotUnavailable: "Cette capture n'a pas pu être ouverte. Réessayez, ou choisissez-la avec « Photo ».",
+    // Retours du fondateur sur le build 11 (16 décembre 2026, point 1) : retirer une capture de la rangée (appui long),
+    // ou la rangée entière (« ••• »). Rien n'est supprimé de la photothèque.
+    screenshotsOptions: "Options de vos dernières captures",
+    screenshotsMenuNote: "Rien n'est supprimé de vos photos. Pour réafficher la rangée : Réglages › Vos données.",
+    screenshotsShowHidden: "Réafficher les captures masquées",
+    screenshotsHideRow: "Ne plus afficher",
+    screenshotHide: "Masquer cette capture",
+    screenshotHideNote: "Masquée sur cet iPhone seulement : elle reste dans vos photos.",
     // Croquis 52 « Les plus spottées cette semaine » (validé par le fondateur le 16 décembre 2026) : les pièces
     // confirmées par la communauté, sans aucun nom de membre ; « 128 fois » = 128 membres.
     mostSpottedTitle: "Les plus spottées cette semaine",
@@ -457,7 +465,7 @@ export const fr = {
     firstPlay: {
       play: (platform: string) => `Lire la vidéo ${platform}`,
       hint: "La vidéo est alors chargée et votre choix est retenu.",
-      // Une phrase, « Réglages » souligné (lien vers les Réglages).
+      // Une phrase, « Réglages » en demi-gras (lien vers les Réglages ; plus de soulignement depuis le 16 décembre 2026).
       lineLead: (platform: string) => `En touchant Lecture, la vidéo est chargée chez ${platform}, qui reçoit votre adresse IP et peut utiliser ses propres traceurs. Modifiable dans `,
       lineLink: "Réglages",
       lineEnd: ".",
@@ -472,12 +480,10 @@ export const fr = {
       back: "Reculer d'un dixième de seconde",
       forward: "Avancer d'un dixième de seconde",
       value: (current: string, total: string) => `${current} sur ${total}`,
-      // Build 11 (croquis 23, décision du fondateur du 15 décembre 2026) : les capsules d'une seconde sous une vidéo du
-      // lecteur officiel (components/player-controls.tsx, `capsules`).
-      secondBack: "Une seconde avant",
-      secondForward: "Une seconde après",
-      secondBackShort: "−1 s",
-      secondForwardShort: "+1 s",
+      // Retours du fondateur sur le build 11 (16 décembre 2026, point 16) : « ‹ » et « › » au pas de 0,05 s sous une vidéo
+      // du lecteur officiel (components/player-controls.tsx, `fineSteps`), à la place des capsules « −1 s » « +1 s ».
+      fineBack: "Reculer de 5 centièmes de seconde",
+      fineForward: "Avancer de 5 centièmes de seconde",
     },
     moment: {
       title: (time: string) => `Moment ${time}`,
@@ -934,6 +940,8 @@ export const fr = {
     keep: "Garder",
     kept: "Gardée",
     keepError: "La pièce n'a pas pu être ajoutée à vos Envies. Réessayez.",
+    // Retours du fondateur sur le build 11 (16 décembre 2026, point 7) : « Gardée » se touche pour retirer la pièce.
+    keptRemoveHint: "Touchez deux fois pour la retirer de vos Envies.",
     markAsBought: "Je l'ai achetée",
     bought: "Ajoutée à Mes achats",
     boughtToast: "Ajoutée à Mes achats",
@@ -1040,8 +1048,9 @@ export const fr = {
     complementQuery: (query: string) => `Recherche écrite par une IA : « ${query} »`,
     // Boutiques ensuite (2026-11-08) : les résultats s'affichent tout de suite ;
     // cette ligne discrète attend « Cette pièce dans d'autres boutiques », puis
-    // disparaît (sans message si rien n'est trouvé). Texte à valider.
-    shopsPending: "Recherche dans d'autres boutiques…",
+    // disparaît (sans message si rien n'est trouvé). Retours du fondateur sur le build 11 (16 décembre 2026, point 23 :
+    // « on ne sait pas pourquoi on attend ») : la ligne dit que la suite arrive, les premières propositions étant déjà là.
+    shopsPending: "D'autres boutiques arrivent…",
     // Tri des résultats (2026-11-08, lib/result-sort.ts). Textes à valider.
     sortLabel: "Trier les résultats",
     sortRelevance: "Pertinence",
@@ -2701,6 +2710,11 @@ export const fr = {
     openFollowers: (n: number) => `${n} abonné${n > 1 ? "s" : ""}, ouvrir la liste`,
     openFollowing: (n: number) => `${n} abonnement${n > 1 ? "s" : ""}, ouvrir la liste`,
     loadMore: "Afficher la suite",
+    // Retours du build 11 (point 12) : le champ « Rechercher » des listes Abonnés et Abonnements (glossaire : « Rechercher
+    // un profil », « Aucun profil trouvé. »).
+    search: "Rechercher",
+    searchLabel: "Rechercher un profil",
+    searchEmpty: "Aucun profil trouvé.",
     // Liste « Aimé par » (lot « vie sociale »).
     likesTitle: "Aimé par",
     likesEmpty: "Personne n'a encore aimé cette publication.",

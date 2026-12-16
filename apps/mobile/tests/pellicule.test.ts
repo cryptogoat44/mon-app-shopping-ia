@@ -38,7 +38,10 @@ describe("les crans de la barre", () => {
   it("la barre : sans `stops`, Lecture et son comme avant ; avec, ni l'un ni l'autre, et un cran par position", () => {
     expect(controls).toContain("const stills = p.stops !== undefined;");
     expect(controls).toContain("{stills ? null : (");
-    expect(controls).toContain("const next = stops ? adjacentStop(stops, shown.current, direction) : stepSeconds(shown.current, direction * live.current.step, live.current.duration);");
+    // Retours du build 11 (point 16) : sans crans, un pas part de `stepBase` (l'instant demandé par le pas d'avant) ; avec
+    // les crans, toujours de l'instant montré.
+    expect(controls).toContain("const from = stops ? shown.current : stepBase(shown.current, stepFrom.current);");
+    expect(controls).toContain("const next = stops ? adjacentStop(stops, from, direction) : stepSeconds(from, direction * live.current.step, live.current.duration);");
   });
 });
 

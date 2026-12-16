@@ -117,6 +117,7 @@ export function AccountSuggestions({ hiddenIds = [], onFollowed }: { hiddenIds?:
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.row}
           renderItem={({ item: member }) => <SuggestionCard member={member} onOpenProfile={() => router.push({ pathname: "/profil", params: { id: member.id } })} onFollowed={onFollowed} />}
+          showsVerticalScrollIndicator={false}
         />
       )}
     </View>

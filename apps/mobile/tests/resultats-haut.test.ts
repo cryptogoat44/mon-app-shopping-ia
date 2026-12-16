@@ -98,7 +98,9 @@ describe("« Votre pièce » en pastille sur la grande image", () => {
   it("posée en bas à gauche de l'image, sur le voile des photos, cachée pendant un zoom ; 44 points de zone", () => {
     expect(screen).toContain('{yourPiece && zoomState === "idle" ? <YourPieceChip image={yourPiece} action={yourPieceAction} /> : null}');
     // L'enveloppe porte la mesure de la grande image (révéler la grande carte) et passe devant ce qui suit pendant un zoom.
-    expect(screen).toContain('<View style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>');
+    // Retours du fondateur sur le build 11 (point 21) : une vraie vue (collapsable={false}) : sous la cible du zoom (un seul
+    // enfant natif), la pastille n'est plus laissée de côté.
+    expect(screen).toContain('<View collapsable={false} style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>');
     expect(styleOf(chip, "zone")).toContain('position: "absolute", left: space.xs, bottom: space.xs, minHeight: 44');
     const chipStyle = chip.slice(chip.indexOf("\n  chip: {"), chip.indexOf("\n  },", chip.indexOf("\n  chip: {")));
     expect(chipStyle).toContain("backgroundColor: color.voileImage,");
@@ -111,10 +113,10 @@ describe("« Votre pièce » en pastille sur la grande image", () => {
   });
 
   it("la rangée du haut ne garde que les liens ; refusé : « Votre pièce » au-dessus de l'image", () => {
-    const row = screen.slice(screen.indexOf("{anotherTarget || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
+    const row = screen.slice(screen.indexOf("{videoLink || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
     expect(row).not.toContain("YourPiece");
-    expect(row).toContain("{anotherTarget ? <AnotherPieceButton");
-    expect(row).toContain("<CorrectionsLink trailing={Boolean(anotherTarget)}");
+    expect(row).toContain("{videoLink ? <AnotherPieceButton");
+    expect(row).toContain("<CorrectionsLink trailing={Boolean(videoLink)}");
     expect(screen).not.toContain("contextRowLinkOnly");
   });
 });
@@ -191,7 +193,11 @@ describe("la pastille « prix · Voir chez … » de la barre du haut", () => {
   it("le titre s'efface quand elle paraît (et n'est plus lu) ; le filet sous la barre quand la page passe dessous (R32)", () => {
     expect(screen).toContain("const titleFade = pillProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });");
     expect(screen).toContain("accessibilityElementsHidden={Boolean(pill) && pillShown}");
-    expect(screen).toContain("{pill ?? <View style={styles.navSide} />}");
+    // Retours du fondateur sur le build 11 (points 19 et 20) : la pastille paraît à droite, à la place de « Fermer », qui
+    // s'efface avec le titre (et n'est plus lu ni touché).
+    expect(screen).toContain("{pill ?? null}");
+    expect(screen).toContain('pointerEvents={pill && pillShown ? "none" : "auto"}');
+    expect(screen).toContain("style={pill ? { opacity: titleFade } : null}");
     expect(screen).toContain("<View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null]}>");
     expect(styleOf(screen, "navEdge")).toContain("borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine");
     expect(styleOf(screen, "navEdgeShown")).toContain("borderBottomColor: color.filet");

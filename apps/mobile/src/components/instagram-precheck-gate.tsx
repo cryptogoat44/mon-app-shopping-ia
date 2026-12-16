@@ -175,7 +175,7 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
     <SafeAreaView style={styles.screen}>
       <TopBar onBack={back} />
       <Animated.View style={[styles.fill, { opacity }]}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           <InstagramElsewhereCard url={openUrl} reason={cardReason} pieces={pieces} onRetry={loadPieces} />
         </ScrollView>
       </Animated.View>

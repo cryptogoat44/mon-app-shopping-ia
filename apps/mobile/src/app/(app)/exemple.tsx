@@ -88,6 +88,8 @@ export default function ExampleScreen() {
         scrollEnabled={!tracing}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         {phase === "circle" ? (
           <>

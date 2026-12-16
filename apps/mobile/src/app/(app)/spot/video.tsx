@@ -159,7 +159,7 @@ export default function VideoFrameScreen() {
       {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
       <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} />
 
-      <ScrollView contentContainerStyle={styles.content} scrollEnabled={!dragging}>
+      <ScrollView contentContainerStyle={styles.content} scrollEnabled={!dragging} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <Text style={styles.title} accessibilityRole="header">
           {t.video.title}
         </Text>
@@ -201,8 +201,9 @@ export default function VideoFrameScreen() {
               onChange={(time) => moveTo(time)}
               onDragChange={setDragging}
             />
-            {/* Croquis 23 (validé le 15 décembre 2026) et charte d'homogénéité : les pas en capsules, comme celles du
-                lecteur (components/player-controls.tsx) : une capsule de 36 pt au centre d'une zone de 44 pt. */}
+            {/* Croquis 23 (validé le 15 décembre 2026) et charte d'homogénéité : les pas en capsules, une capsule de 36 pt
+                au centre d'une zone de 44 pt (le lecteur officiel, lui, a « ‹ » « › » de 0,05 s depuis les retours du
+                build 11, point 16 : components/player-controls.tsx). */}
             <View style={styles.fineRow}>
               {([-1, 1] as const).map((direction) => (
                 <Pressable

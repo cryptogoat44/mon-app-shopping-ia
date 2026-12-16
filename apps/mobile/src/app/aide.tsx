@@ -59,7 +59,7 @@ export default function HelpScreen() {
     <SafeAreaView style={styles.screen}>
       <WebTitle title={`${t.help.title} — ${APP_NAME_DISPLAY}`} />
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))} scrolled={scrolled} maxWidth={size.contentMaxWidth} />
-      <ScrollView contentContainerStyle={styles.content} {...scrollProps}>
+      <ScrollView contentContainerStyle={styles.content} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <ScreenTitle>{t.help.title}</ScreenTitle>
         <Text style={styles.intro}>{t.help.intro}</Text>
 

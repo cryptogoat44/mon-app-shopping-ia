@@ -339,7 +339,16 @@ describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croqu
   it("la liste compacte, entre le champ et le clavier : vignette de 52 pt, nom, boutique · jour ; premier toucher gardé, clavier rangé en glissant", () => {
     expect(mode).toContain('<PieceTile variant="grid" size="small" aspectRatio={1}');
     expect(mode).toContain("thumb: { width: 52, flexShrink: 0 },");
-    expect(mode).toContain("`${piece.merchantName} ·\\u00a0${day}`");
+    // Retours du build 11 (16 décembre 2026, point 3) : sur CHAQUE ligne, le nom sur une ligne, boutique · jour (la
+    // boutique se raccourcit, jamais le jour), et le « › » qui ne rétrécit jamais, à toutes les tailles de texte.
+    expect(mode).toMatch(/<Text style=\{styles\.name\} numberOfLines=\{1\}>/);
+    expect(mode).toContain("<Text style={[styles.meta, styles.metaShop]} numberOfLines={1}>");
+    expect(mode).toContain("{piece.merchantName ? `\\u00a0·\\u00a0${day}` : day}");
+    expect(mode).toContain("metaShop: { flexShrink: 1 },");
+    expect(mode).toContain('metaDay: { flexShrink: 0, maxWidth: "100%" },');
+    expect(mode).toContain('<View style={styles.chevron}>\n            <ChevronIcon direction="right" size={14} tint={color.acier} strokeWidth={1.8} />');
+    expect(mode).toContain("chevron: { flexShrink: 0 },");
+    expect(mode).toContain("rowText: { flex: 1, minWidth: 0, gap: 2 },");
     expect(mode).toContain('keyboardShouldPersistTaps="handled"');
     expect(mode).toContain('keyboardDismissMode="on-drag"');
     expect(mode).toContain("automaticallyAdjustKeyboardInsets");

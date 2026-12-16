@@ -918,9 +918,16 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       if (!Number.isFinite(index) || index < 0 || index === state.photoIndex || index > PHOTO_PROBE_INDEX) return stay(state);
       if (state.photoCount !== null && index >= state.photoCount) return stay(state);
       if (state.photoCount === null && index > state.photoIndex && !canGoForward(state)) return stay(state);
+      // Retours du fondateur sur le build 11 (16 décembre 2026, point 26 : « les photos défilent toutes seules ; voulu :
+      // quand on choisit une photo, elle reste figée pour avoir le temps d'entourer ») : c'est la musique qui fait
+      // défiler le diaporama, et le lecteur de TikTok n'a aucune commande pour garder l'une sans l'autre (lecture et
+      // pause seulement). Une photo choisie par le membre (points, « ‹ » « › », VoiceOver) arrête donc d'abord la
+      // musique, comme son bouton (la pause, puis le son coupé), puis elle est demandée, lecteur arrêté (le chemin des
+      // photos sans musique) ; le bouton du son relance la musique, et le défilement avec elle.
+      const stopMusic: TikTokCommand[] = state.music ? [send("pause"), send("mute")] : [];
       return {
-        state: { ...state, previousPhoto: state.photoIndex, photoIndex: index, pendingPhoto: index },
-        commands: [cancel("still"), { kind: "navigate", index }, timer("navigate", PHOTO_PROBE_MS)],
+        state: { ...state, previousPhoto: state.photoIndex, photoIndex: index, pendingPhoto: index, ...(state.music ? { music: false, muted: true } : {}) },
+        commands: [cancel("still"), ...stopMusic, { kind: "navigate", index }, timer("navigate", PHOTO_PROBE_MS)],
       };
     }
   }

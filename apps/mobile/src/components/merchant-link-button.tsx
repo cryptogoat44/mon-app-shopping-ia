@@ -22,7 +22,8 @@ import { afterForeignScreen } from "@/lib/foreign-screen";
 // La mention « Lien affilié » est affichée ici, sous le bouton, dans ses deux
 // formes (plein et compact) : aucun appelant n'a à y penser, ni à la répéter.
 // Charte d'homogénéité (R9 ; décision du fondateur du 16 décembre 2026) : le bouton commun (components/button.tsx),
-// plein (`primary`) ou encadré d'un filet ; la forme compacte (cases des grilles) reste un lien d'action souligné, à
+// plein (`primary`) ou encadré d'un filet ; la forme compacte (cases des grilles) reste un lien d'action (demi-gras, sans trait
+// depuis le 16 décembre 2026 : « Voir chez … › »), à
 // la taille des légendes (13 pt).
 export function MerchantLinkButton({
   url,

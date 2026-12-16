@@ -20,10 +20,9 @@ import type { MenuAction } from "@/lib/native-menus";
 import { ConversationRow } from "@/components/conversation-row";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
-import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
-import { AppRefreshControl } from "@/components/refresh-control";
+import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
 import { TabRootHeader, useScrolledUnder } from "@/components/screen-header";
 import { CloseIcon, SearchIcon } from "@/components/icons";
 import { ComposeIcon, MessagesIcon } from "@/components/message-icons";
@@ -262,22 +261,18 @@ export default function MessagesScreen() {
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          refreshControl={searching ? undefined : <AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          // Retours du build 11 (point 9) : le premier chargement est cette même roue, en haut de la liste déjà posée
+          // (components/refresh-control.tsx), plus des silhouettes au milieu.
+          refreshControl={searching ? undefined : <AppRefreshControl refreshing={refreshing} loading={page === null} onRefresh={handleRefresh} />}
           {...scrollProps}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
         >
           {/* Rien à chercher dans une liste vide : le champ n'y est pas. */}
           {isEmpty ? null : searchField}
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
           {page === null ? (
-            // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-            <View {...loadingAccessibility()}>
-              {[0, 1, 2].map((i) => (
-                <View key={i} style={styles.skeletonRow}>
-                  <Skeleton style={styles.skeletonAvatar} />
-                  <Skeleton style={styles.skeletonLine} />
-                </View>
-              ))}
-            </View>
+            <FirstLoadPlaceholder />
           ) : isEmpty ? (
             // Analyse « expérience », n° 21 (un écran vide qui montre ce qu'on y gagne, dans le modèle du croquis 26) : la
             // phrase dit ce qui arrivera ici ; sa seule action est « Nouveau message » (croquis 43 : le choix de la
@@ -352,9 +347,6 @@ const styles = themedStyles(() => ({
   // « INVITATIONS », « CONVERSATIONS » : les surtitres du croquis.
   sectionTitle: { ...surtitre, color: color.acier, marginTop: space.sm, marginBottom: space.xs },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginBottom: space.xs },
-  skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 76 },
-  skeletonAvatar: { width: 52, height: 52, borderRadius: radius.full },
-  skeletonLine: { width: "60%", height: 13 },
   loadMore: { alignSelf: "center" },
   // Le champ et « Annuler », comme le choix de la personne (choisir-conversation.tsx) : plein, coins de 12, la loupe,
   // la croix.

@@ -61,16 +61,21 @@ vi.mock("expo-media-library", () => ({
 import { SIGNUP_CODE_LENGTH, codeComplete, codeDigits, formatCodeWait, isCodeRejected } from "../src/lib/signup-code";
 import { USERNAME_RULE, suggestUsername } from "../src/lib/username-suggestion";
 import {
+  SCREENSHOTS_HIDDEN_MAX,
   SCREENSHOTS_LATER_MS,
   SCREENSHOTS_SHOWN,
   formatScreenshotsChoice,
+  parseHiddenScreenshots,
   parseScreenshotsChoice,
   pickScreenshots,
   screenshotJustNow,
   screenshotsAskDue,
   screenshotsChoiceKey,
+  screenshotsHiddenKey,
+  withHiddenScreenshot,
+  withoutHiddenScreenshots,
 } from "../src/lib/latest-screenshots-state";
-import { latestScreenshotsSettings, loadLatestScreenshots, saveScreenshotsChoice } from "../src/lib/latest-screenshots";
+import { hideScreenshot, latestScreenshotsSettings, loadLatestScreenshots, saveScreenshotsChoice, showHiddenScreenshots } from "../src/lib/latest-screenshots";
 import * as web from "../src/lib/latest-screenshots.web";
 import { parseConfirmationUrl } from "../src/lib/email-confirmation";
 import { fr } from "../src/i18n/fr";
@@ -248,6 +253,31 @@ describe("croquis 32 : « Vos dernières captures » (logique)", () => {
   });
 });
 
+describe("retours du build 11 (point 1) : masquer une capture (logique)", () => {
+  it("la liste gardée : des identifiants ; absente ou illisible, aucune", () => {
+    expect(screenshotsHiddenKey("compte-1")).toBe("spotto.latest-screenshots-hidden.compte-1");
+    expect(parseHiddenScreenshots(null)).toEqual([]);
+    expect(parseHiddenScreenshots("pas du JSON")).toEqual([]);
+    expect(parseHiddenScreenshots('{"a":1}')).toEqual([]);
+    expect(parseHiddenScreenshots('["ph://a", 3, "", "ph://b"]')).toEqual(["ph://a", "ph://b"]);
+  });
+
+  it("masquer : une fois chacune, la dernière à la fin, la liste bornée", () => {
+    expect(withHiddenScreenshot(["a", "b"], "a")).toEqual(["b", "a"]);
+    const many = Array.from({ length: SCREENSHOTS_HIDDEN_MAX }, (_, index) => `id-${index}`);
+    const next = withHiddenScreenshot(many, "nouvelle");
+    expect(next).toHaveLength(SCREENSHOTS_HIDDEN_MAX);
+    expect(next[0]).toBe("id-1");
+    expect(next.at(-1)).toBe("nouvelle");
+  });
+
+  it("les images relues, sans les masquées, et combien l'étaient", () => {
+    const images = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    expect(withoutHiddenScreenshots(images, ["b", "absente"])).toEqual({ visible: [{ id: "a" }, { id: "c" }], hiddenCount: 1 });
+    expect(withoutHiddenScreenshots(images, [])).toEqual({ visible: images, hiddenCount: 0 });
+  });
+});
+
 describe("croquis 32 : la galerie n'est lue qu'après « Afficher », sur l'iPhone, avec l'accès complet", () => {
   it("sans réponse : la question, et AUCUNE demande d'accès aux photos", async () => {
     expect(await loadLatestScreenshots("compte-1", NOW)).toEqual({ kind: "ask" });
@@ -286,8 +316,44 @@ describe("croquis 32 : la galerie n'est lue qu'après « Afficher », sur l'iPho
         { id: "ph://capture-1", width: 1179, height: 2556, createdAt: NOW - 30_000 },
         { id: "ph://capture-2", width: 1179, height: 2556, createdAt: null },
       ],
+      hiddenCount: 0,
     });
     expect(media.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("retours du build 11 (point 1) : une capture masquée quitte la rangée (sur cet appareil, pour ce compte), la suivante prend sa place ; rien n'est supprimé", async () => {
+    await saveScreenshotsChoice("compte-1", { kind: "yes" });
+    await hideScreenshot("compte-1", "ph://capture-1");
+    // Gardé sur l'appareil, pour ce compte seulement (jamais envoyé).
+    expect(store.get(screenshotsHiddenKey("compte-1"))).toBe(JSON.stringify(["ph://capture-1"]));
+    expect(store.has(screenshotsHiddenKey("compte-2"))).toBe(false);
+    media.getPermissionsAsync.mockResolvedValue(FULL);
+    const images = [
+      { id: "ph://capture-1", width: 1179, height: 2556, creationTime: NOW - 30_000 },
+      { id: "ph://capture-2", width: 1179, height: 2556, creationTime: NOW - 60_000 },
+    ];
+    media.exeForMetadata.mockResolvedValue(images);
+    media.subtypes.set("ph://capture-1", ["screenshot"]);
+    media.subtypes.set("ph://capture-2", ["screenshot"]);
+    expect(await loadLatestScreenshots("compte-1", NOW)).toEqual({
+      kind: "ready",
+      shots: [{ id: "ph://capture-2", width: 1179, height: 2556, createdAt: NOW - 60_000 }],
+      hiddenCount: 1,
+    });
+    // Un autre compte sur le même appareil voit toujours la capture.
+    await saveScreenshotsChoice("compte-2", { kind: "yes" });
+    expect(await loadLatestScreenshots("compte-2", NOW)).toMatchObject({ kind: "ready", hiddenCount: 0 });
+    // Toutes masquées : plus de rangée (« none »).
+    await hideScreenshot("compte-1", "ph://capture-2");
+    expect(await loadLatestScreenshots("compte-1", NOW)).toEqual({ kind: "none" });
+    // « Réafficher les captures masquées » : la liste est vidée, la rangée revient entière.
+    await showHiddenScreenshots("compte-1");
+    expect(store.has(screenshotsHiddenKey("compte-1"))).toBe(false);
+    expect(await loadLatestScreenshots("compte-1", NOW)).toMatchObject({ kind: "ready", hiddenCount: 0 });
+    // La photothèque n'est jamais modifiée : seules les métadonnées sont lues (aucune suppression ni écriture ici).
+    expect(src("lib/latest-screenshots.ts")).not.toMatch(/deleteAssets|removeAssets|saveToLibrary|createAsset/);
+    media.getPermissionsAsync.mockReset();
+    media.exeForMetadata.mockReset();
   });
 
   it("accès limité : on le dit (rien n'est lu) ; aucune capture : « none »", async () => {
@@ -316,6 +382,8 @@ describe("croquis 32 : la galerie n'est lue qu'après « Afficher », sur l'iPho
     expect(await web.loadLatestScreenshots()).toEqual({ kind: "off" });
     await expect(web.saveScreenshotsChoice()).rejects.toThrow();
     await expect(web.screenshotFileUri()).rejects.toThrow();
+    await expect(web.hideScreenshot()).rejects.toThrow();
+    await expect(web.showHiddenScreenshots()).rejects.toThrow();
   });
 });
 
@@ -323,7 +391,7 @@ describe("croquis 32 : Spotter, Réglages, textes et confidentialité", () => {
   const spotter = src("app/(app)/(tabs)/index.tsx");
 
   it("la rangée seulement quand elle est prête ; un toucher : le chemin d'une photo choisie (« Entourez la pièce »)", () => {
-    expect(spotter).toContain('{screenshots.state.kind === "ready" ? <LatestScreenshotsStrip shots={screenshots.state.shots} now={screenshots.loadedAt} onOpen={entries.openScreenshot} /> : null}');
+    expect(spotter).toMatch(/\{screenshots\.state\.kind === "ready" \? \(\s*<LatestScreenshotsStrip\s+shots=\{screenshots\.state\.shots\}\s+now=\{screenshots\.loadedAt\}\s+hiddenCount=\{screenshots\.state\.hiddenCount\}\s+onOpen=\{entries\.openScreenshot\}/);
     expect(spotter).toContain("picked = await prepareSharedPhoto(await screenshotFileUri(shot.id), shot.width, shot.height);");
     expect(spotter).toContain('await openPhoto(picked, t.spotter.screenshotUnavailable, "app", { entry: "photo_library" });');
     // Relue à chaque retour sur Spotter, et au tirer-pour-actualiser.
@@ -350,6 +418,37 @@ describe("croquis 32 : Spotter, Réglages, textes et confidentialité", () => {
     expect(en.spotter.screenshotLabel(2, 10, false)).toBe("Screenshot 2 of 10");
     // Sans l'accès : le chemin vers les Réglages de l'iPhone (charte R29).
     expect(strip).toContain("<Button variant=\"tertiary\" label={t.push.openSettings} onPress={() => void Linking.openSettings().catch(() => {})}");
+  });
+
+  it("retours du build 11 (point 1) : appui long « Masquer cette capture », « ••• » de la rangée « Ne plus afficher » ; VoiceOver a les deux", () => {
+    const strip = src("components/latest-screenshots.tsx");
+    // Spotter branche les trois gestes du crochet (useLatestScreenshots).
+    expect(spotter).toContain("onHide={screenshots.hide}");
+    expect(spotter).toContain("onShowHidden={screenshots.showHidden}");
+    expect(spotter).toContain("onHideRow={screenshots.hideRow}");
+    // L'appui long (R4) : le menu d'iOS de la vignette, une seule liste pour le menu et pour VoiceOver, et la ligne grise
+    // qui dit que rien n'est supprimé de la photothèque.
+    expect(strip).toContain('const actions: MenuAction[] = [{ key: "hide", label: t.spotter.screenshotHide, systemImage: "eye.slash", onPress: () => onHide(shot) }];');
+    expect(strip).toContain("<ActionContextMenu actions={actions} title={t.spotter.screenshotHideNote}>");
+    expect(strip).toMatch(/<View key=\{shot\.id\} style=\{styles\.shotCell\}>\s*<ActionContextMenu/);
+    expect(strip).toContain("{...menu}");
+    // Le « ••• » discret de la rangée (R2), nommé pour VoiceOver ; « Réafficher » seulement s'il y a des captures masquées.
+    expect(strip).toContain('<ActionMenu label={t.spotter.screenshotsOptions} title={t.spotter.screenshotsMenuNote} actions={rowActions} style={styles.more} testID="captures-options">');
+    expect(strip).toContain('if (hiddenCount > 0) rowActions.push({ key: "show-hidden", label: t.spotter.screenshotsShowHidden, systemImage: "eye", onPress: onShowHidden });');
+    expect(strip).toContain('rowActions.push({ key: "hide-row", label: t.spotter.screenshotsHideRow, systemImage: "eye.slash", onPress: onHideRow });');
+    // « Ne plus afficher » : la même réponse que l'interrupteur de Réglages (qui la rend) ; jamais une suppression.
+    expect(strip).toContain('await saveScreenshotsChoice(userId, { kind: "no" });');
+    expect(strip).toContain("await hideScreenshot(userId, shot.id);");
+    expect(strip).not.toMatch(/deleteAssets|removeAssets/);
+    // Les textes, FR et EN, dans les deux catalogues (même rang).
+    expect(fr.spotter.screenshotHide).toBe("Masquer cette capture");
+    expect(fr.spotter.screenshotsHideRow).toBe("Ne plus afficher");
+    expect(fr.spotter.screenshotHideNote).toBe("Masquée sur cet iPhone seulement\u00a0: elle reste dans vos photos.");
+    expect(fr.spotter.screenshotsMenuNote).toContain("Rien n'est supprimé de vos photos.");
+    expect(fr.spotter.screenshotsMenuNote).toContain("Réglages › Vos données");
+    expect(en.spotter.screenshotHide).toBe("Hide this screenshot");
+    expect(en.spotter.screenshotsMenuNote).toContain("Settings › Your data");
+    expect(Object.keys(fr.spotter).indexOf("screenshotHideNote")).toBe(Object.keys(en.spotter).indexOf("screenshotHideNote"));
   });
 
   it("Réglages → Vos données : « Afficher mes dernières captures », sous « Proposer ma dernière vidéo »", () => {

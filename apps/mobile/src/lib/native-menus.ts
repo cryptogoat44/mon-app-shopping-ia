@@ -32,7 +32,11 @@ export type NativeMenuSymbol =
   | "camera"
   // Ajout compatible (16 décembre 2026) : « Ajouter à Mes achats », dans le menu du « + » de la barre du bas (menu
   // retiré le même jour, croquis 53 ; le symbole reste permis).
-  | "bag";
+  | "bag"
+  // Ajout compatible (retours du fondateur sur le build 11, 16 décembre 2026) : « Masquer cette capture », « Ne plus
+  // afficher » et « Réafficher les captures masquées » (Spotter, « Vos dernières captures »).
+  | "eye.slash"
+  | "eye";
 
 /** Une action d'un menu d'appui long. `destructive` : en rouge, comme partout dans iOS. */
 export interface NativeMenuAction<T extends string> {
@@ -42,7 +46,7 @@ export interface NativeMenuAction<T extends string> {
   destructive?: boolean;
 }
 
-export type RecentSearchMenuAction = "open" | "keep" | "send" | "erase";
+export type RecentSearchMenuAction = "open" | "keep" | "unkeep" | "send" | "erase";
 
 /** L'appui long sur une recherche récente (croquis 18, puis croquis 44 « Un historique qui raconte », validé par le
  * fondateur le 16 décembre 2026 : « Appui long : Rouvrir · Garder · Envoyer · Supprimer ») : « Rouvrir », « Garder »
@@ -53,6 +57,9 @@ export type RecentSearchMenuAction = "open" | "keep" | "send" | "erase";
 export function recentSearchMenuActions(handlers: { open: () => void } & Partial<Record<Exclude<RecentSearchMenuAction, "open">, () => void>>): MenuAction[] {
   const actions: MenuAction[] = [{ key: "open", label: t.retrouverPieces.tileMenuOpen, systemImage: "magnifyingglass", onPress: handlers.open }];
   if (handlers.keep) actions.push({ key: "keep", label: t.result.keep, systemImage: "bookmark", onPress: handlers.keep });
+  // Retours du fondateur sur le build 11 (16 décembre 2026, point 7) : une case « Gardée » se retire des Envies d'ici
+  // aussi (avec « Annuler », lib/use-unkeep-piece.ts) ; jamais en rouge : rien n'est détruit pour de bon d'un toucher.
+  if (handlers.unkeep) actions.push({ key: "unkeep", label: t.wishlistItem.remove, systemImage: "minus.circle", onPress: handlers.unkeep });
   if (handlers.send) actions.push({ key: "send", label: t.sendSheet.title, systemImage: "paperplane", onPress: handlers.send });
   if (handlers.erase) actions.push({ key: "erase", label: t.retrouverPieces.eraseOneConfirm, systemImage: "trash", destructive: true, onPress: handlers.erase });
   return actions;

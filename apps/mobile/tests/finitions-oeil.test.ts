@@ -315,7 +315,9 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen).toMatch(/\n  navTitle: \{[^}]*fontSize: font\.body/);
     expect(screen).toMatch(/\n  close: \{[^}]*fontSize: font\.body/);
-    expect(screen).toContain("{ left: titleInset, right: titleRight }");
+    // Retours du fondateur sur le build 11 (points 19 et 20) : « Fermer » est passé à droite (« ‹ » à gauche) ; le titre
+    // s'en écarte de la même façon et, au grand texte, prend la place libre jusqu'au « ‹ ».
+    expect(screen).toContain("{ left: titleLeft, right: titleInset }");
   });
 });
 

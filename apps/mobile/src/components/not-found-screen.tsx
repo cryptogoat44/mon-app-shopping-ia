@@ -23,7 +23,7 @@ export function NotFoundScreen() {
     <SafeAreaView style={styles.screen}>
       <WebTitle title={`${t.site.notFoundTab} — ${APP_NAME_DISPLAY}`} />
       <SiteHeader />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <EmptyState
           icon={<SearchIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
           title={t.site.notFoundTitle}

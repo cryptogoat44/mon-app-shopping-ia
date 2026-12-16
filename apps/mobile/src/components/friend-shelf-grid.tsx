@@ -192,7 +192,7 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
   // pièce en titre de la feuille (centré, 17 pt), et plus de bouton « Fermer » : on tire vers le bas ou on touche le fond.
   return (
     <Sheet visible={opened !== null} onClose={onClose} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title}>
-      <ScrollView contentContainerStyle={styles.sheetContent}>
+      <ScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {small === null || large === null ? (
           <ImageUnavailable variant="frame" />
         ) : (

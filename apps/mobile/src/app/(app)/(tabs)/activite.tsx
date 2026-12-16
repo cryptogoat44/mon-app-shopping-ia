@@ -16,13 +16,12 @@ import { systemNotificationLines } from "@/lib/moderation-labels";
 import { showsActivity } from "@/lib/push-state";
 import { timeAgo, timeAgoSpoken } from "@/lib/format";
 import { BellIcon, ChevronIcon, HeartIcon, LockIcon } from "@/components/icons";
-import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { EmptyState, EMPTY_ICON_SIZE } from "@/components/empty-state";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { Button } from "@/components/button";
-import { AppRefreshControl } from "@/components/refresh-control";
+import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
 import { TabRootHeader, useScrolledUnder } from "@/components/screen-header";
 import { listRowPress, withPressed } from "@/theme/pressed";
 import { usePushOffer } from "@/components/push-offer-sheet";
@@ -199,23 +198,6 @@ function useNotifications() {
   return { notifications, error, hasMore, loadingMore, moreError, load, loadMore };
 }
 
-function ListSkeleton() {
-  return (
-    // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-    <View style={styles.content} {...loadingAccessibility()}>
-      {[0, 1, 2].map((i) => (
-        <View key={i} style={styles.row}>
-          <Skeleton style={styles.avatar} />
-          <View style={styles.rowText}>
-            <Skeleton style={{ width: "70%", height: 13, marginBottom: 6 }} />
-            <Skeleton style={{ width: "30%", height: 11 }} />
-          </View>
-        </View>
-      ))}
-    </View>
-  );
-}
-
 export default function NotificationsScreen() {
   const router = useRouter();
   const { notifications, error, hasMore, loadingMore, moreError, load, loadMore } = useNotifications();
@@ -338,13 +320,13 @@ export default function NotificationsScreen() {
         </View>
       ) : null}
 
-      {notifications === null && !error ? (
-        <ListSkeleton />
-      ) : notifications === null && error ? (
+      {notifications === null && error ? (
         <LoadFailure message={error} onRetry={() => void load()} />
       ) : (
         // Analyse « fluidité » du 16 décembre 2026 : une liste qui ne monte que les lignes à l'écran (et un peu autour),
         // au lieu des 50 lignes avec leur photo, toutes à l'ouverture de l'onglet. Même rendu, même ordre.
+        // Retours du build 11 (point 9) : le premier chargement est la roue de « tirer pour rafraîchir », en haut de la
+        // liste déjà posée (components/refresh-control.tsx), plus des silhouettes au milieu.
         <FlatList
           ref={list}
           data={notifications ?? []}
@@ -352,7 +334,7 @@ export default function NotificationsScreen() {
           renderItem={({ item }) => renderNotification(item)}
           contentContainerStyle={[isEmpty ? styles.emptyContent : styles.content, { paddingBottom: tabBarSpace }]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
-          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          refreshControl={<AppRefreshControl refreshing={refreshing} loading={notifications === null} onRefresh={handleRefresh} />}
           ListHeaderComponent={
             <>
               {drops.length > 0 ? (
@@ -382,7 +364,9 @@ export default function NotificationsScreen() {
             // croquis 51 validé le 16 décembre 2026) : la phrase dit tout ce qui arrivera ici, baisses de prix des Envies
             // comprises ; dessous, les comptes à découvrir (la rangée commune du Fil vide, components/account-suggestions.tsx,
             // absente quand le serveur n'en propose pas) : suivre quelqu'un est ce qui remplit cet écran.
-            drops.length > 0 ? null : (
+            notifications === null ? (
+              <FirstLoadPlaceholder />
+            ) : drops.length > 0 ? null : (
               <View style={styles.empty} testID="activite-vide">
                 <EmptyState
                   icon={<HeartIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={0.9} />}
@@ -401,6 +385,8 @@ export default function NotificationsScreen() {
             </>
           }
           {...scrollProps}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
         />
       )}
       {activityPushOffer.sheet}

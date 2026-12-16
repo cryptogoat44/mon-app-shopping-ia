@@ -777,6 +777,32 @@ describe("photos TikTok : la musique du diaporama, à la demande du membre", () 
     expect(kinds(followed.commands)).toEqual(["timer:still"]);
   });
 
+  // Retours du fondateur sur le build 11 (16 décembre 2026, point 26) : « les photos défilent toutes seules ; voulu : quand
+  // on choisit une photo, elle reste figée pour avoir le temps d'entourer ». Le lecteur de TikTok n'a que lecture et pause :
+  // la musique (qui fait défiler) s'arrête quand le membre choisit une photo ; son bouton la relance.
+  it("une photo choisie pendant la musique : la musique s'arrête (la pause, puis le son coupé), puis la photo est demandée ; elle ne défile plus", () => {
+    const ready = { ...photos(), phase: "ready" as const, kind: "photos" as const, music: false, pendingPhoto: null, photoIndex: 0, photoCount: 4 };
+    const playing = tiktokStep(ready, { type: "music" }).state;
+    expect(playing.music).toBe(true);
+    const chosen = tiktokStep(playing, { type: "photo", index: 2, now: 10_000 });
+    expect(kinds(chosen.commands)).toEqual(["pause", "mute", "navigate", "timer:navigate"]);
+    expect(sent(chosen.commands)).toContainEqual({ kind: "navigate", index: 2 });
+    expect(chosen.state).toMatchObject({ music: false, muted: true, photoIndex: 2, pendingPhoto: 2 });
+    // La photo demandée arrive : arrêt confirmé ; un défilement de TikTok arrivé ensuite est défait (plus de musique).
+    const shown = tiktokStep(chosen.state, message({ kind: "image", index: 2 }, 10_300));
+    expect(shown.state).toMatchObject({ photoIndex: 2, pendingPhoto: null });
+    const drifted = tiktokStep(shown.state, message({ kind: "image", index: 3 }, 14_000));
+    expect(drifted.state.photoIndex).toBe(2);
+    expect(sent(drifted.commands)).toEqual([{ kind: "navigate", index: 2 }]);
+    // Sans musique, rien ne change : la photo demandée seule, ni pause ni son coupé.
+    expect(kinds(tiktokStep(ready, { type: "photo", index: 2, now: 10_000 }).commands)).toEqual(["navigate", "timer:navigate"]);
+    // Le bouton relance la musique (et le défilement avec elle).
+    expect(kinds(tiktokStep(shown.state, { type: "music" }).commands)).toEqual(["unMute", "play"]);
+    // L'écran : le point de la photo montrée, touché pendant la musique, la garde aussi (la musique s'arrête).
+    const screen = read("src", "components", "official-spot.tsx");
+    expect(screen).toMatch(/if \(next === current\.photoIndex\) \{\s*if \(current\.music === true\) hook\.toggleMusic\(\);\s*return;\s*\}/);
+  });
+
   it("la musique tourne en boucle (demande du fondateur du 13 décembre 2026) : arrivée à sa fin, elle est relancée ; arrêtée par l'écran (app en retrait, écran recouvert) : le bouton le montre ; rien pour une vidéo", () => {
     const ready = { ...photos(), phase: "ready" as const, kind: "photos" as const, music: false, pendingPhoto: null };
     const playing = tiktokStep(ready, { type: "music" }).state;

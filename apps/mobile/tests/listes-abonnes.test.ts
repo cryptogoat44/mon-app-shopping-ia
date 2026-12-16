@@ -89,7 +89,8 @@ describe("titres, listes vides et actions", () => {
     expect(showsFindPeople("followers", true)).toBe(false);
     const screen = read("app/(app)/membres.tsx");
     // Charte d'homogénéité (R16, croquis 26) : l'unique action de l'écran vide commun.
-    expect(screen).toContain('emptyAction={showsFindPeople(kind, own) ? { label: t.memberLists.findPeople, onPress: () => router.push("/people-search") } : undefined}');
+    // Retours du build 11 (point 12) : pendant une recherche dans la liste, pas d'action (seulement « Aucun profil trouvé. »).
+    expect(screen).toContain('emptyAction={!filtering && showsFindPeople(kind, own) ? { label: t.memberLists.findPeople, onPress: () => router.push("/people-search") } : undefined}');
   });
 
   it("« Retirer » : seulement sur SES abonnés — jamais sur les abonnés d'un autre, ses abonnements, ni sa propre ligne", () => {
@@ -213,11 +214,15 @@ describe("chargement de la suite", () => {
     expect(screen).toContain("onLoadMore={() => void pages.loadMore(true)}");
     expect(screen).toContain("loadMoreLabel={t.memberLists.loadMore}");
     expect(screen).toContain("onRefresh={() => void pages.refresh()}");
+    // Abonnés, Abonnements (retours du build 11, point 12) : pendant la recherche dans la liste, elle ne se relit pas en
+    // tirant (comme Messages).
+    expect(screen).toContain("onRefresh={searching ? undefined : () => void pages.refresh()}");
     // La suite se décide sur le curseur seul, jamais sur le nombre de lignes reçues.
     expect(screen).toContain("hasMore: cursor !== null");
     const list = read("components/member-list.tsx");
     expect(list).toContain("<FlatList");
-    expect(list).toContain("onEndReached={onEndReached}");
+    // Pendant le premier chargement (la roue commune en haut, retours du build 11, point 9), pas de suite à demander.
+    expect(list).toContain("onEndReached={loading ? undefined : onEndReached}");
     // Charte (R24) : la roue du thème (components/refresh-control.tsx).
     expect(list).toContain("<AppRefreshControl");
     // Jamais de date dans une ligne.

@@ -194,6 +194,8 @@ export default function SendPieceScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
         {loading ? (

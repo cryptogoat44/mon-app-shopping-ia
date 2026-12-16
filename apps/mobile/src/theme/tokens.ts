@@ -8,8 +8,9 @@
 // Lot « couleurs et logo » (validé par le fondateur, 25 novembre 2026) :
 // « Noir et ivoire ». Plus aucune couleur d'accent dans l'app : l'accent
 // (jeton `vert`, nom gardé) est l'encre en clair et l'ivoire en sombre. Un
-// lien ne se distingue donc plus par sa couleur : il est souligné
-// (`lienSouligne`, theme/accent.ts). Seule exception, le « + » de la barre du
+// lien ne se distingue donc plus par sa couleur : il était souligné ; depuis
+// le 16 décembre 2026 (décision du fondateur : plus aucun lien souligné), il
+// est en demi-gras (`lienSouligne`, theme/accent.ts). Seule exception, le « + » de la barre du
 // bas, aux couleurs du logo (`vertAnglais` et `dorure`, identiques dans les
 // deux thèmes).
 
@@ -21,7 +22,7 @@ export interface Palette {
   acier: string; // texte secondaire (AA sur fond, surface et plinthe)
   acierSurPlinthe: string; // texte exceptionnel sur plinthe (AA)
   filet: string; // séparateurs, bordures fines
-  vert: string; // l'accent (il n'est plus vert, le nom est resté) : action principale, liens (soulignés), marque « vérifié » ; même teinte que le texte
+  vert: string; // l'accent (il n'est plus vert, le nom est resté) : action principale, liens (demi-gras, sans trait), marque « vérifié » ; même teinte que le texte
   blanc: string; // texte ou icône posé sur un élément plein (accent ou encre)
   surImage: string; // texte ou icône posé sur une PHOTO : toujours clair
   danger: string; // actions destructrices uniquement

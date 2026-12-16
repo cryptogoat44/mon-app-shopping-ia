@@ -161,7 +161,12 @@ describe("1. « Garder » allume l'alerte de baisse de prix", () => {
     expect(keep).toContain("turnOnKeepAlert(wish.id, piece, { country: keepAlertCountry, bought: bought.has(piece.id) }, origin).catch(() => null)");
     expect(keep).toContain("setKeptWishes((prev) => new Map(prev).set(piece.id, saved));");
     // Charte d'homogénéité (16 décembre 2026) : la case commune de la rangée (components/action-row.tsx).
-    expect(screen).toMatch(/label=\{kept\.has\(piece\.id\) \? t\.result\.kept : t\.result\.keep\}\s+onPress=\{handleKeep\}\s+disabled=\{kept\.has\(piece\.id\)\}/);
+    // Retours du fondateur sur le build 11 (16 décembre 2026, point 7) : « Gardée » n'est plus éteinte : touchée, elle
+    // retire la pièce des Envies (« Annuler » 5 s, lib/use-unkeep-piece.ts) ; occupée le temps de retrouver son Envie.
+    expect(screen).toMatch(/label=\{kept\.has\(piece\.id\) \? t\.result\.kept : t\.result\.keep\}\s+onPress=\{handleKeep\}/);
+    expect(screen).toContain("busy={unkeepBusy === piece.id}\n                selected={kept.has(piece.id)}\n                accessibilityHint={kept.has(piece.id) ? t.result.keptRemoveHint : undefined}");
+    expect(screen).not.toContain("disabled={kept.has(piece.id)}");
+    expect(keep).toContain("if (kept.has(piece.id)) return void handleUnkeep(piece);");
     expect(code("api/client.ts")).toContain("return await addWishlistItem({");
   });
 });
@@ -832,7 +837,7 @@ describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écr
     const sheet = code("components/purchase-question-sheet.tsx");
     expect(scrolls(sheet)).toBe(true);
     expect(body(sheet, "  sheet: {", "},")).toContain('maxHeight: "90%",');
-    expect(sheet).toContain('<ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="vous-l-avez-achetee-defilement">');
+    expect(sheet).toContain('<ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="vous-l-avez-achetee-defilement" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>');
     expect(sheet).toContain("scroll: { flexGrow: 0, flexShrink: 1 },");
   });
 

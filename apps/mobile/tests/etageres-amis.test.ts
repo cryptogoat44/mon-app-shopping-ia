@@ -245,10 +245,12 @@ describe("le profil d'un ami : des onglets seulement si le serveur les annonce",
     expect(profileTabs({ wishes: false, vault: false })).toEqual(["posts"]);
   });
 
-  it("annoncées : les onglets ouverts, dans l'ordre Publications, Envies, Vault", () => {
+  it("annoncées : les onglets ouverts, dans l'ordre Publications, Achats, Envies (retours du build 11, point 11)", () => {
+    // Décision du fondateur du 16 décembre 2026 : « du moins privé à gauche au plus privé à droite », le même ordre que
+    // sur son propre profil (Lifestyle · Mes achats · Envies).
     expect(profileTabs({ wishes: true, vault: false })).toEqual(["posts", "wishes"]);
     expect(profileTabs({ wishes: false, vault: true })).toEqual(["posts", "vault"]);
-    expect(profileTabs({ wishes: true, vault: true })).toEqual(["posts", "wishes", "vault"]);
+    expect(profileTabs({ wishes: true, vault: true })).toEqual(["posts", "vault", "wishes"]);
   });
 
   it("une étagère refermée entre deux chargements : retour à « Publications »", () => {

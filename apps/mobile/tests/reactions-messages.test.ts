@@ -206,7 +206,8 @@ describe("les écrans, lus comme du texte", () => {
     expect(sheet).toContain('accessibilityRole="button"');
     expect(sheet).toContain("const REACTION_SIZE = 44;");
     expect(sheet).toContain("reaction: { width: REACTION_SIZE, height: REACTION_SIZE,");
-    expect(sheet).toContain("style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null]}");
+    // Retours du build 11 (point 8) : l'émoji survolé en glissant se surligne aussi sous « Réduire les animations ».
+    expect(sheet).toContain("style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null, hovered === kind && reduceMotion ? styles.reactionChosen : null]}");
     // Choisir ferme le menu, puis l'écran décide (la même une seconde fois : retirée).
     expect(sheet).toMatch(/function react\(kind: MessageReactionKind\) \{\s*onClose\(\);\s*onReact\?\.\(kind\);\s*\}/);
     // Des couleurs du thème seulement, dans les deux thèmes ; l'ombre, jamais l'encre.

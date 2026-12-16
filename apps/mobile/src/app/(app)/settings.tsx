@@ -323,6 +323,8 @@ export default function SettingsScreen() {
         }}
         onScrollBeginDrag={stopRestoring}
         onTouchStart={stopRestoring}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         {/* Lot « fidélité aux maquettes » (maquette « Écrin » 7) puis croquis 28 : des blocs groupés à la façon d'iOS.
             Ordre : Compte, confidentialité, notifications, Langue, Apparence, Vos données, Documents, Aide. */}

@@ -1,6 +1,6 @@
 import { formatPrice } from "@/lib/format";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -33,8 +33,7 @@ import { CollectionSettingsSheet } from "@/components/collection-settings-sheet"
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { WishGhostCard } from "@/components/wish-ghost-card";
 import { LoadFailure } from "@/components/load-failure";
-import { AppRefreshControl } from "@/components/refresh-control";
-import { Skeleton, loadingAccessibility } from "@/components/skeleton";
+import { AppRefreshControl, LoadingIndicator } from "@/components/refresh-control";
 import { TAB_ROLE } from "@/lib/accessibility";
 import { ErrorMessage } from "@/components/error-message";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
@@ -560,6 +559,7 @@ function MyWishlist({
                 contentContainerStyle={styles.chips}
                 accessibilityRole="tablist"
                 accessibilityLabel={t.collections.chipsLabel}
+                showsVerticalScrollIndicator={false}
               >
                 {chips.map((chip) => {
                   const active = selectedKey === chip.collectionId;
@@ -795,15 +795,10 @@ function MyWishlist({
                 />
               </View>
             ) : loading ? (
-              // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-              <View style={styles.gridRow} {...loadingAccessibility()}>
-                {[0, 1, 2].map((i) => (
-                  <View key={i} style={styles.card}>
-                    <Skeleton style={styles.thumb} />
-                    <Skeleton style={{ width: "80%", height: 11 }} />
-                  </View>
-                ))}
-              </View>
+              // Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de
+              // chargement, celui de Spotter) : la même roue, en haut de la grille, sous le profil déjà là (la roue du
+              // geste pousserait tout le profil) ; plus des cases grisées.
+              <LoadingIndicator style={styles.firstLoader} />
             ) : error && !hasItems ? (
               // Rien n'a pu être lu : la phrase et « Réessayer » (croquis 26, même modèle pour une erreur).
               <View style={styles.empty}>
@@ -839,7 +834,9 @@ function MyWishlist({
           }
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.4}
-          ListFooterComponent={loadingMore || readingNext ? <ActivityIndicator color={color.encre} style={styles.footerLoader} /> : null}
+          ListFooterComponent={loadingMore || readingNext ? <LoadingIndicator style={styles.footerLoader} /> : null}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
       />
     </>
   );
@@ -892,4 +889,6 @@ const styles = themedStyles(() => ({
   // Parcours 3 : « Baisse de prix · 89 € », en vert (le seul accent).
   priceDrop: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
   footerLoader: { paddingVertical: space.lg },
+  // La roue du premier chargement, en haut de la grille (la hauteur de la roue du geste au-dessus des textes).
+  firstLoader: { paddingVertical: space.lg, minHeight: size.touchTarget },
 }));

@@ -178,6 +178,8 @@ export default function ModerationScreen() {
         keyboardDismissMode="on-drag"
         refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />}
         {...scrollProps}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         <StopLookField />
         <View style={styles.tabs}>

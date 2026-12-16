@@ -142,7 +142,7 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
     expect(panel).toContain("<MyWishlist news={news} place={place} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} onSearchChange={onSearchChange} scrollProps={scrollProps} />");
     expect(panel).not.toContain("<ReceivedPieces");
     const hub = read("app/(app)/enregistrements.tsx");
-    expect(hub).toMatch(/<ScrollView \{\.\.\.scrollProps\} refreshControl=\{<AppRefreshControl refreshing=\{received\.refreshing\} onRefresh=\{\(\) => void received\.refresh\(\)\} \/>\}>\s*<ReceivedPieces list=\{received\} \/>/);
+    expect(hub).toMatch(/<ScrollView \{\.\.\.scrollProps\} refreshControl=\{<AppRefreshControl refreshing=\{received\.refreshing\} onRefresh=\{\(\) => void received\.refresh\(\)\} \/>\} showsVerticalScrollIndicator=\{false\} showsHorizontalScrollIndicator=\{false\}>\s*<ReceivedPieces list=\{received\} \/>/);
     // Chargement compris : une seule liste, l'en-tête n'est jamais recréé quand une puce est choisie.
     expect(panel.match(/<FlatList/g)).toHaveLength(1);
     expect(panel).not.toContain("{loading ? (\n        <View");

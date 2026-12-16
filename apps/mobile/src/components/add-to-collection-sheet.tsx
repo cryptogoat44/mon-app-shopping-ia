@@ -124,7 +124,7 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
           {t.collections.privateNotOnShelf}
         </Text>
       ) : null}
-      <ScrollView style={styles.list}>
+      <ScrollView style={styles.list} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {loadError ? (
           <EmptyState variant="error" message={loadError} onRetry={() => setAttempt((count) => count + 1)} />
         ) : collections === null ? (

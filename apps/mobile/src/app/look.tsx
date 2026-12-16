@@ -144,7 +144,7 @@ export default function LookScreen() {
     <SafeAreaView style={styles.screen}>
       <LookHead />
       {canGoBack ? <PushedHeader onBack={() => router.back()} title={t.look.pageTitle} /> : twoColumns ? <SiteHeader /> : null}
-      <ScrollView contentContainerStyle={[styles.content, twoColumns ? styles.contentWide : null]}>
+      <ScrollView contentContainerStyle={[styles.content, twoColumns ? styles.contentWide : null]} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {canGoBack || twoColumns ? null : <Text style={styles.kicker}>{t.look.pageTitle}</Text>}
         {state.kind === "loading" ? (
           <View accessibilityLiveRegion="polite" style={styles.block}>

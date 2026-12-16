@@ -43,11 +43,15 @@
 // de la vidéo. La barre s'aimante sur elles (un cran fin par image sur le
 // trait), « ‹ » « › » passent à l'image d'avant ou d'après, et la rangée n'a
 // ni Lecture ni son (il n'y a rien à lire). Sans `stops` : rien ne change.
-// Build 11 (croquis 23, « Croquis 22 23 validés » par le fondateur le 15 décembre 2026) : `capsules`, sous une vidéo du
-// lecteur officiel. La rangée devient celle du croquis : « −1 s » au bout gauche, le temps, Lecture au centre, le son,
-// « +1 s » au bout droit (plus de « ‹ » « › » au dixième : `step` vaut alors une seconde, lib/circled-row.ts). En pause,
-// la barre et les capsules changent le moment sans relancer la vidéo (l'écran fait le saut en pause) ; maintenues, les
-// capsules répètent comme les pas. Un pas qui ne mènerait nulle part (bout de la vidéo) ne demande aucun saut.
+// Build 11 (croquis 23, « Croquis 22 23 validés » par le fondateur le 15 décembre 2026) : sous une vidéo du lecteur
+// officiel, la rangée du croquis : le temps à gauche, Lecture au centre exact, le son à droite. En pause, la barre et les
+// pas changent le moment sans relancer la vidéo (l'écran fait le saut en pause). Un pas qui ne mènerait nulle part (bout
+// de la vidéo) ne demande aucun saut.
+// Retours du fondateur sur le build 11 (16 décembre 2026, point 16 : « les pas −1 s / +1 s ne vont pas. Voulu : pas de
+// 0,05 s ; si la place manque, simplement ‹ › ») : `fineSteps` remplace les capsules « −1 s » « +1 s » : « ‹ » et « › »
+// (44 pt à toucher) de part et d'autre de Lecture, au pas fin (`step` : 0,05 s, lib/circled-row.ts), le temps au
+// centième (au dixième, un pas sur deux ne changeait pas le temps montré). Maintenus, ils répètent comme les pas. Même
+// hauteur de rangée qu'avant : rien ne saute.
 // Couleurs : jetons seulement (tests/couleurs-et-logo.test.ts).
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
@@ -55,12 +59,13 @@ import Svg, { Path } from "react-native-svg";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
-import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, PLAYER_TIMINGS, SCRUB_ZONE_HEIGHT, SEEK_SETTLE_MS, dragSeconds, formatPlayerTime, formatPreciseTime, progressFraction, seekSeconds, stepSeconds } from "@/lib/player-state";
+import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, PLAYER_TIMINGS, SCRUB_ZONE_HEIGHT, SEEK_SETTLE_MS, dragSeconds, formatFineTime, formatPlayerTime, formatPreciseTime, progressFraction, seekSeconds, stepSeconds } from "@/lib/player-state";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration as motion, easing } from "@/theme/motion";
+import { pressedStyle } from "@/theme/pressed";
 import { usePressAtOnce } from "@/lib/use-press-at-once";
 import { adjacentStop, snapToStop } from "@/lib/filmstrip";
-import { stepMoves } from "@/lib/circled-row";
+import { stepBase, stepMoves } from "@/lib/circled-row";
 import { themedStyles } from "@/theme/themed-styles";
 
 export type PlayerSound = "unknown" | "on" | "muted";
@@ -131,8 +136,9 @@ export interface PlayerControlsProps {
    * 250 ms, la barre du lecteur officiel telle quelle. Le lecteur de Spotto (saut exact, mode « glissé » natif) suit
    * le doigt image par image avec ≈ 33 ms. */
   seekSpacingMs?: number;
-  /** Build 11 (croquis 23) : les pas en capsules « −1 s » « +1 s » aux deux bouts de la rangée (`step` : une seconde). */
-  capsules?: boolean;
+  /** Retours du build 11 (point 16) : la rangée du croquis 23 avec « ‹ » « › » de part et d'autre de Lecture, au pas fin
+   * (`step` : 0,05 s), le temps au centième. */
+  fineSteps?: boolean;
 }
 
 export function PlayIcon({ size = ICON, fill }: { size?: number; fill: string }) {
@@ -176,23 +182,30 @@ interface LiveTimeHandle {
   set: (seconds: number) => void;
 }
 
-/** Temps au dixième, re-dessiné seul et seulement quand le dixième change (jamais toute la barre).
- * `maxFontSizeMultiplier` : seul (la bulle), le temps est plafonné comme les autres ; dans la rangée, c'est le
- * texte qui l'entoure qui le plafonne. */
-const LiveTime = forwardRef<LiveTimeHandle, { initial: number; style: StyleProp<TextStyle>; maxFontSizeMultiplier?: number }>(function LiveTime({ initial, style, maxFontSizeMultiplier }, ref) {
-  const [text, setText] = useState(() => formatPreciseTime(initial, getActiveLocale()));
+/** Le temps montré : au dixième, ou au centième sous les pas fins (retours du build 11, point 16). */
+function timeLabel(seconds: number, fine: boolean): string {
+  return fine ? formatFineTime(seconds, getActiveLocale()) : formatPreciseTime(seconds, getActiveLocale());
+}
+
+/** Temps au dixième (au centième avec `fine`), re-dessiné seul et seulement quand ce qu'il montre change (jamais toute
+ * la barre). `maxFontSizeMultiplier` : seul (la bulle), le temps est plafonné comme les autres ; dans la rangée, c'est
+ * le texte qui l'entoure qui le plafonne. `fit` (la bulle, de largeur fixe) : rapetisse plutôt que d'être coupé. */
+const LiveTime = forwardRef<LiveTimeHandle, { initial: number; style: StyleProp<TextStyle>; maxFontSizeMultiplier?: number; fine?: boolean; fit?: boolean }>(function LiveTime({ initial, style, maxFontSizeMultiplier, fine = false, fit = false }, ref) {
+  const [text, setText] = useState(() => timeLabel(initial, fine));
+  const fineRef = useRef(fine);
+  fineRef.current = fine;
   useImperativeHandle(
     ref,
     () => ({
       set: (seconds: number) => {
-        const next = formatPreciseTime(seconds, getActiveLocale());
+        const next = timeLabel(seconds, fineRef.current);
         setText((current) => (current === next ? current : next));
       },
     }),
     []
   );
   return (
-    <Text style={style} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+    <Text style={style} maxFontSizeMultiplier={maxFontSizeMultiplier} numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={fit ? 0.75 : undefined}>
       {text}
     </Text>
   );
@@ -234,6 +247,11 @@ export function PlayerControls(p: PlayerControlsProps) {
   const trailingSeek = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragStart = useRef(0);
   const lastTarget = useRef(0);
+  // Retours du build 11 (point 16) : l'instant demandé par le dernier pas fait en pause (null après une lecture, un
+  // glissé, VoiceOver) ; `playingNow` : la lecture à cet instant (lue par les pas, hors des rendus).
+  const stepFrom = useRef<number | null>(null);
+  const playingNow = useRef(p.playing);
+  playingNow.current = p.playing;
   const stepPressed = useRef(false);
   const holdingStep = useRef(false);
   const repeatDelay = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -302,6 +320,11 @@ export function PlayerControls(p: PlayerControlsProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fraction, reduceMotion]);
 
+  // Une lecture : le pas suivant repartira de l'instant montré (lib/circled-row.ts, `stepBase`).
+  useEffect(() => {
+    if (p.playing) stepFrom.current = null;
+  }, [p.playing]);
+
   function sendPending() {
     if (trailingSeek.current) clearTimeout(trailingSeek.current);
     trailingSeek.current = null;
@@ -362,6 +385,7 @@ export function PlayerControls(p: PlayerControlsProps) {
         const grabbed = Math.abs(x - knobX) <= KNOB_GRAB_SLOP;
         dragStart.current = grabbed ? shown.current : snap(seekSeconds((x - KNOB / 2) / width, duration));
         lastTarget.current = dragStart.current;
+        stepFrom.current = null;
         reportDragging(true);
         markUsed("drag");
         knobScale.setValue(KNOB_DRAGGING / KNOB);
@@ -391,8 +415,13 @@ export function PlayerControls(p: PlayerControlsProps) {
 
   function stepOnce(direction: 1 | -1): boolean {
     const stops = live.current.stops;
-    const next = stops ? adjacentStop(stops, shown.current, direction) : stepSeconds(shown.current, direction * live.current.step, live.current.duration);
-    if (!stepMoves(shown.current, next)) return false;
+    // Retours du build 11 (point 16) : un pas part de l'instant demandé par le pas d'avant tant que le lecteur montre
+    // l'image la plus proche de lui (Instagram dit l'instant de l'image, pas celui demandé) : au pas de 0,05 s, chaque
+    // pas avance, même sur une vidéo de peu d'images par seconde (lib/circled-row.ts, `stepBase`).
+    const from = stops ? shown.current : stepBase(shown.current, stepFrom.current);
+    const next = stops ? adjacentStop(stops, from, direction) : stepSeconds(from, direction * live.current.step, live.current.duration);
+    if (!stepMoves(from, next)) return false;
+    stepFrom.current = playingNow.current ? null : next;
     lastTarget.current = next;
     show(next);
     seekTo(next, false, STEP_THROTTLE_MS);
@@ -450,6 +479,7 @@ export function PlayerControls(p: PlayerControlsProps) {
     const target = delta === 0 ? null : p.stops ? adjacentStop(p.stops, shown.current, delta > 0 ? 1 : -1) : stepSeconds(shown.current, delta, p.duration);
     if (target === null) return;
     markUsed("drag");
+    stepFrom.current = null;
     lastTarget.current = target;
     show(target);
     seekTo(target, true);
@@ -457,6 +487,8 @@ export function PlayerControls(p: PlayerControlsProps) {
   }
 
   const locale = getActiveLocale();
+  // Les pas fins : le temps au centième (rangée, bulle, VoiceOver).
+  const fine = p.fineSteps === true;
   const total = p.duration ?? 0;
   const narrow = zoneWidth > 0 && zoneWidth < 340;
   const stepWidth = narrow ? 44 : 52;
@@ -491,28 +523,26 @@ export function PlayerControls(p: PlayerControlsProps) {
   );
   const timeText =
     fraction !== null && !p.idle ? (
-      <Text style={[styles.time, narrow ? styles.timeNarrow : null, p.capsules ? styles.timeBeside : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
-        <LiveTime ref={rowTime} initial={shown.current} style={styles.timeNow} />
+      <Text style={[styles.time, narrow ? styles.timeNarrow : null, fine ? styles.timeBeside : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+        <LiveTime ref={rowTime} initial={shown.current} style={styles.timeNow} fine={fine} />
         {` / ${formatPlayerTime(total)}`}
       </Text>
     ) : null;
-  /** Build 11 (croquis 23) : une capsule « −1 s » ou « +1 s » (44 pt à toucher, la capsule de 36 pt au centre). */
-  const capsule = (direction: 1 | -1) => (
+  /** Retours du build 11 (point 16) : « ‹ » ou « › » au pas fin, de part et d'autre de Lecture (44 pt à toucher, sans
+   * cadre, comme les flèches de « ‹ Photo 3/8 › ») ; la même mécanique que les pas (appui tenu qui répète, dernier saut
+   * toujours envoyé). */
+  const fineStep = (direction: 1 | -1) => (
     <Pressable
       onPressIn={() => onStepPressIn(direction)}
       onPressOut={onStepPressOut}
       onPress={() => onStepPress(direction)}
       disabled={!enabled}
-      style={styles.capsuleTouch}
+      style={({ pressed }) => [styles.fineStep, pressed && enabled ? pressedStyle : null]}
       accessibilityRole="button"
-      accessibilityLabel={direction < 0 ? t.player.scrub.secondBack : t.player.scrub.secondForward}
+      accessibilityLabel={direction < 0 ? t.player.scrub.fineBack : t.player.scrub.fineForward}
       accessibilityState={{ disabled: !enabled }}
     >
-      <View style={[styles.capsule, narrow ? styles.capsuleNarrow : null]}>
-        <Text style={[styles.capsuleLabel, enabled ? null : styles.capsuleLabelOff]} numberOfLines={1} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
-          {direction < 0 ? t.player.scrub.secondBackShort : t.player.scrub.secondForwardShort}
-        </Text>
-      </View>
+      <ChevronIcon back={direction < 0} stroke={enabled ? color.encre : color.acier} />
     </Pressable>
   );
 
@@ -528,7 +558,7 @@ export function PlayerControls(p: PlayerControlsProps) {
         accessibilityState={{ disabled: !enabled }}
         accessibilityValue={
           enabled && p.duration !== null
-            ? { min: 0, max: Math.round(p.duration), now: Math.round(shown.current), text: t.player.scrub.value(formatPreciseTime(shown.current, locale), formatPlayerTime(p.duration)) }
+            ? { min: 0, max: Math.round(p.duration), now: Math.round(shown.current), text: t.player.scrub.value(fine ? formatFineTime(shown.current, locale) : formatPreciseTime(shown.current, locale), formatPlayerTime(p.duration)) }
             : undefined
         }
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
@@ -549,21 +579,23 @@ export function PlayerControls(p: PlayerControlsProps) {
         ) : null}
         <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.tail, { opacity: bubbleOpacity, transform: [{ translateX: tailX }, { rotate: "45deg" }] }]} />
         <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.bubble, { opacity: bubbleOpacity, transform: [{ translateX: bubbleX }] }]}>
-          <LiveTime ref={bubbleTime} initial={shown.current} style={styles.bubbleText} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE} />
+          <LiveTime ref={bubbleTime} initial={shown.current} style={styles.bubbleText} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE} fine={fine} fit />
         </Animated.View>
       </View>
-      {p.capsules ? (
-        // Build 11 (croquis 23) : « −1 s » au bout gauche et le temps ; Lecture au centre exact (deux côtés de même
-        // largeur) ; le son et « +1 s » au bout droit. La même hauteur que la rangée « ‹ Lecture › » (rien ne saute).
+      {fine ? (
+        // Le croquis 23 sans ses capsules : le temps au bout gauche, « ‹ » contre Lecture, Lecture au centre exact (deux
+        // côtés de même largeur), « › » contre Lecture, le son au bout droit. Même hauteur que les autres rangées.
         <View style={styles.row}>
           <View style={styles.side}>
-            {capsule(-1)}
             {timeText}
+            <View style={styles.spacer} />
+            {fineStep(-1)}
           </View>
           {playDisc}
-          <View style={[styles.side, styles.sideEnd]}>
+          <View style={styles.side}>
+            {fineStep(1)}
+            <View style={styles.spacer} />
             {soundButton}
-            {capsule(1)}
           </View>
         </View>
       ) : (
@@ -713,18 +745,12 @@ const styles = themedStyles(() => ({
   // Colonne étroite (iPhone SE, 320 pt) : le temps en plus petit pour tenir sans être coupé.
   timeNarrow: { fontSize: font.caption },
   timeNow: { color: color.encre, fontWeight: "600" },
-  // Build 11 (croquis 23) : les deux côtés de la rangée des capsules, de même largeur (Lecture au centre exact).
+  // Build 11 (croquis 23) : les deux côtés de la rangée, de même largeur (Lecture au centre exact).
   side: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: space.xs },
-  sideEnd: { justifyContent: "flex-end" },
-  // Le temps à côté de « −1 s » : en légende, comme sur le croquis (il rapetisse plutôt que d'être coupé).
+  // Le temps au bout gauche : en légende, comme sur le croquis (il rapetisse plutôt que d'être coupé).
   timeBeside: { fontSize: font.caption, textAlign: "left" },
-  // 44 pt à toucher ; la capsule de 36 pt au centre (fond de carte, filet fin : visible dans les deux thèmes).
-  capsuleTouch: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 },
-  capsule: { height: 36, minWidth: 44, paddingHorizontal: 12, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, backgroundColor: color.surface, alignItems: "center", justifyContent: "center" },
-  capsuleNarrow: { paddingHorizontal: space.sm },
-  // Charte (R21) : une taille des jetons (13, la légende) ; au plus grand texte, la même taille qu'avant (14 × 1,3 = 13 × 1,4).
-  capsuleLabel: { fontSize: font.caption, fontWeight: "600", color: color.encre, fontVariant: ["tabular-nums"] },
-  capsuleLabelOff: { color: color.acier },
+  // Retours du build 11 (point 16) : « ‹ » et « › » au pas fin, 44 pt à toucher, sans cadre (chevron centré).
+  fineStep: { width: 44, height: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 },
   // La carte du moment : exactement la place de la barre et de sa rangée (108 pt), rien ne saute.
   momentCard: {
     height: CONTROLS_HEIGHT,

@@ -317,11 +317,17 @@ describe("le zoom sur place dans EnlargeableImage (lecture du code)", () => {
     expect(tile).toContain("fullResolution={fullResolution}");
   });
 
-  it("toucher l'image ne l'ouvre en grand qu'avec VoiceOver", () => {
+  // Retours du fondateur sur le build 11 (16 décembre 2026, point 21 : « Toucher la photo d'une pièce… l'image n'apparaît
+  // pas ») : un toucher ouvre l'image en grand sur iPhone aussi (avec VoiceOver, le double toucher) ; le pincement reste
+  // sur place, sans toucher avant (la demande du build 3).
+  it("toucher l'image l'ouvre en grand (iPhone aussi, VoiceOver compris) ; le pincement reste sur place", () => {
     expect(read("src/lib/use-screen-reader.ts")).toContain('AccessibilityInfo.addEventListener("screenReaderChanged"');
     expect(read("src/lib/use-screen-reader.ts")).toContain("AccessibilityInfo.isScreenReaderEnabled()");
-    expect(inPlace).toContain("onPress={screenReader ? onOpen : undefined}");
-    expect(inPlace).toContain("disabled={!screenReader}");
+    expect(inPlace).toContain("onPress={onOpen}");
+    expect(inPlace).toContain("accessibilityHint={t.common.imageViewer.openHint}");
+    expect(inPlace).not.toContain("disabled={!screenReader}");
+    // Deux doigts : le pincement prend la main (le toucher ne part pas).
+    expect(inPlace).toContain("onStartShouldSetPanResponderCapture: (event) => event.nativeEvent.touches.length >= 2,");
   });
 
   it("« Pincez pour zoomer » : VoiceOver éteint, une seule fois, sans gêner le geste", () => {

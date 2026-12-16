@@ -534,9 +534,9 @@ describe("la barre flottante : le contenu passe dessous et garde la place en bas
         expect(list, name).toContain("scrollIndicatorInsets={{ bottom: tabBarSpace }}");
       }
     }
-    // Spotter (la grille), Fil (abonnements et « Pour vous »), Messages (la liste), Profil (chargement, Vault, Lifestyle),
-    // Activité.
-    expect(counts).toEqual({ spotter: 1, fil: 2, messages: 1, profil: 3, activite: 1 });
+    // Spotter (la grille), Fil (abonnements et « Pour vous »), Messages (la liste), Profil (Vault, Lifestyle ; retours du
+    // build 11, point 9 : plus de liste à part pendant le chargement), Activité.
+    expect(counts).toEqual({ spotter: 1, fil: 2, messages: 1, profil: 2, activite: 1 });
     expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");
     // Envies : la grille (croquis 40, 16 décembre 2026 : « Reçues » est la puce d'Enregistrements, un écran de la pile).
     expect(panel).toContain("bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null]}");
@@ -574,11 +574,12 @@ describe("le profil défile en entier (son propre profil)", () => {
 
   it("l'en-tête est en tête du contenu de chaque onglet, chargement compris", () => {
     expect(profile).toContain("const profileHeader = (inset: boolean) => (");
-    // Chargement, Envies, Vault, Lifestyle.
-    expect(profile.match(/profileHeader\(/g)).toHaveLength(4);
+    // Envies, Vault, Lifestyle (retours du build 11, point 9 : le chargement se fait dans la liste de l'onglet ouvert).
+    expect(profile.match(/profileHeader\(/g)).toHaveLength(3);
     expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");
     expect(profile).toMatch(/ListHeaderComponent=\{\s*<>\s*\{profileHeader\(!\(vaultError \|\| isEmptyVault\)\)\}/);
-    expect(profile).toMatch(/refreshControl=\{<AppRefreshControl[^\n]*\/>\}\s*>\s*\{profileHeader\(false\)\}/);
+    // Point 18 (retours sur le build 11) : les deux barres de défilement cachées, juste avant l'en-tête.
+    expect(profile).toMatch(/refreshControl=\{<AppRefreshControl[^\n]*\/>\}\s*showsVerticalScrollIndicator=\{false\}\s*showsHorizontalScrollIndicator=\{false\}\s*>\s*\{profileHeader\(false\)\}/);
     // Envies : tout en haut de la liste, avant l'entrée d'Enregistrements (croquis 40, à la place de « Mes envies | Reçues »).
     const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
     expect(header.indexOf("{profileHeader ?")).toBeGreaterThan(-1);
@@ -587,7 +588,8 @@ describe("le profil défile en entier (son propre profil)", () => {
 
   it("aucune fonction ne disparaît : tirer pour rafraîchir et le chargement par pages restent dans chaque onglet", () => {
     // Charte d'homogénéité (R24) : le « tirer pour rafraîchir » commun, aux couleurs du thème.
-    expect(profile.match(/<AppRefreshControl refreshing=\{refreshing\} onRefresh=\{handleRefresh\} \/>/g)).toHaveLength(2);
+    // Retours du build 11 (point 9) : la même roue tourne aussi pendant le premier chargement (`loading`).
+    expect(profile.match(/<AppRefreshControl refreshing=\{refreshing\} loading=\{loading\} onRefresh=\{handleRefresh\} \/>/g)).toHaveLength(2);
     // Build 11 (erreurs) : la suite d'un échec ne se relance qu'avec « Réessayer » (handleLoadMoreVault(true)).
     expect(profile).toContain("onEndReached={() => void handleLoadMoreVault()}");
     // Charte d'homogénéité (R24) : le « tirer pour rafraîchir » commun, aux couleurs du thème.

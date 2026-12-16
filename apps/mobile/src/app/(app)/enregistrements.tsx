@@ -72,7 +72,7 @@ function SavedHub({ requested, onBack }: { requested: SavedSection; onBack: () =
           <View style={[styles.chipsBar, scrolled ? styles.chipsBarScrolled : null]}>
             {/* Une seule rangée de puces, qui défile sur le côté quand elle ne tient pas (très grand texte) ; le petit
                 toucher (R17) vient du choix commun. */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} alwaysBounceHorizontal={false} scrollsToTop={false} contentContainerStyle={styles.chips} testID="puces-enregistrements">
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} alwaysBounceHorizontal={false} scrollsToTop={false} contentContainerStyle={styles.chips} testID="puces-enregistrements" showsVerticalScrollIndicator={false}>
               <SegmentedChoice
                 compact
                 label={t.savedHub.chipsLabel}
@@ -104,7 +104,7 @@ function SavedHub({ requested, onBack }: { requested: SavedSection; onBack: () =
 function ReceivedSection({ scrollProps }: { scrollProps: ScrollProps }) {
   const received = useReceivedPieces();
   return (
-    <ScrollView {...scrollProps} refreshControl={<AppRefreshControl refreshing={received.refreshing} onRefresh={() => void received.refresh()} />}>
+    <ScrollView {...scrollProps} refreshControl={<AppRefreshControl refreshing={received.refreshing} onRefresh={() => void received.refresh()} />} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
       <ReceivedPieces list={received} />
     </ScrollView>
   );

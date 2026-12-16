@@ -285,7 +285,7 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
     // Lot « finitions de l'œil » : une seule rangée qui défile sur le côté (refusé : une pastille seule sur une deuxième rangée).
     expect(styleOf(bar, "filters")).toContain('flexDirection: "row", gap: space.sm');
     expect(styleOf(bar, "filters")).not.toContain("flexWrap");
-    expect(bar).toContain('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips" scrollsToTop={false}>');
+    expect(bar).toContain('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips" scrollsToTop={false} showsVerticalScrollIndicator={false}>');
     expect(bar).not.toContain("stockLine");
     for (const id of ['testID="result-sort-bar"', 'testID="with-price-only"', 'testID="in-stock-only"', 'testID="price-summary"']) expect(bar).toContain(id);
     expect(screen).toContain('testID="verdict-place"');
@@ -373,7 +373,8 @@ describe("coins doux partout où une pièce s'affiche", () => {
     ["src/app/(app)/(tabs)/profile/index.tsx", "thumb", "radius.thumb"],
     ["src/components/post-card.tsx", "media", "radius.piece"],
     ["src/components/post-carousel.tsx", "frame", "radius.piece"],
-    ["src/app/(app)/(tabs)/feed/index.tsx", "media", "radius.piece"],
+    // Retours du build 11 (point 9) : la silhouette d'une publication du Fil est partie (la roue commune la remplace) ;
+    // la publication elle-même garde son arrondi (components/post-card.tsx, ci-dessus).
     ["src/app/(app)/spot/video.tsx", "previewBox", "radius.piece"],
     // Build 9 : l'écran des moments de l'analyse d'un lien est retiré ; le cadre du lecteur officiel prend sa place.
     ["src/components/official-stage.tsx", "clip", "radius.piece"],

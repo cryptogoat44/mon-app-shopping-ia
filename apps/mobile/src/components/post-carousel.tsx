@@ -98,6 +98,7 @@ export function PostCarousel({
               />
             </Pressable>
           )}
+          showsVerticalScrollIndicator={false}
         />
       ) : null}
       <View style={styles.counter} pointerEvents="none">

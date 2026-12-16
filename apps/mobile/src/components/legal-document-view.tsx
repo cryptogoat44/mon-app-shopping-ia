@@ -142,7 +142,7 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
     <SafeAreaView style={styles.screen}>
       <WebTitle title={`${document.title} — ${APP_NAME_DISPLAY}`} />
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))} scrolled={scrolled} maxWidth={size.contentMaxWidth} />
-      <ScrollView contentContainerStyle={styles.content} {...scrollProps}>
+      <ScrollView contentContainerStyle={styles.content} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <ScreenTitle>{document.title}</ScreenTitle>
         <Text style={styles.meta}>{t.legal.version(versionLabel)}</Text>
         {version.isDraft ? (

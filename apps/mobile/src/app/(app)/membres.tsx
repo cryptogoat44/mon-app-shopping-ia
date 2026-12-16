@@ -1,24 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, MemberPage, MemberRow } from "@monapp/shared-types";
-import { color, font, space } from "@/theme/tokens";
+import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
+import { pressedStyle, withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { ApiError, acceptFollowRequest, declineFollowRequest, fetchFollowRequests, fetchFollowers, fetchFollowing, fetchPostLikes, followUser, unfollowUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { followActionFor, followButton, followStateOf } from "@/lib/follow-state";
 import { loadErrorMessage } from "@/lib/load-error";
 import {
+  filtersMembers,
   isOwnMemberList,
   isPostGone,
   likesListTexts,
   loadsWithoutTap,
   memberListEmptyText,
   memberListTitle,
+  membersMatching,
   nextEmptyStreak,
   parseLikeCount,
   parseMemberListParams,
+  searchLoadsMore,
   showsFindPeople,
   showsRemoveFollower,
   withFollowState,
@@ -31,6 +35,10 @@ import { useRemoveFollower } from "@/components/remove-follower-sheet";
 import { useReportBlock } from "@/components/report-block-menu";
 import { Button } from "@/components/button";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { CloseIcon, SearchIcon } from "@/components/icons";
+// Le mouvement de la recherche qui monte en haut (R5) : l'étirement, ou le fondu seul de « Réduire les animations ».
+import { EXPAND, FADE_ONLY } from "@/components/profile-search";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
 import type { MenuAction } from "@/lib/native-menus";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -49,6 +57,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // la ligne tout de suite et revient en arrière, avec un message, si le serveur refuse (R26) ; plus de vibration à
 // chaque toucher (R17) ; retirer un abonné passe par l'alerte au centre (R3) ; l'appui long sur une ligne ouvre ses
 // actions (R4 : Retirer, Signaler, Bloquer).
+// Retours du build 11 (point 12, 16 décembre 2026) : un champ « Rechercher » en haut des listes Abonnés et Abonnements,
+// le champ des recherches de l'app (celui de Messages : plein, coins de 12, la loupe, la croix). Touché, il monte en
+// haut de l'écran comme les autres recherches (R5) : la barre de l'écran s'efface dans un seul mouvement (un fondu sous
+// « Réduire les animations »), « Annuler » à sa droite efface les mots et rend l'écran. Il filtre les membres chargés
+// et fait venir la suite pendant qu'on cherche (lib/member-lists.ts : le serveur n'a pas de recherche dans ces listes).
 
 /** Les pages d'une liste : première page, suite, erreurs. Le serveur filtre
  * après avoir lu une page : elle peut arriver vide alors qu'il en reste.
@@ -254,10 +267,83 @@ function RowFollowButton({ member, onState, onChanged }: { member: MemberRow; on
   );
 }
 
-/** Les abonnés ou les abonnements de `ownerId`. `own` : la liste du membre connecté. */
-function FollowList({ kind, ownerId, own, scrollProps }: { kind: FollowListKind; ownerId: string; own: boolean; scrollProps: ScrollProps }) {
+/** Le champ « Rechercher » des listes Abonnés et Abonnements (retours du build 11, point 12) : en haut de la liste ;
+ * pendant la recherche, en haut de l'écran (la barre de l'écran effacée), « Annuler » à sa droite. Le champ de
+ * Messages, à l'identique (app/(app)/(tabs)/messages.tsx). */
+function MemberSearchField({
+  query,
+  onChangeQuery,
+  searching,
+  onStart,
+  onCancel,
+}: {
+  query: string;
+  onChangeQuery: (query: string) => void;
+  searching: boolean;
+  onStart: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <View style={[styles.searchRow, searching ? styles.searchRowTop : null]}>
+      <View style={styles.searchBar}>
+        <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder={t.memberLists.search}
+          placeholderTextColor={color.acierSurPlinthe}
+          value={query}
+          onChangeText={onChangeQuery}
+          onFocus={onStart}
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          // Un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
+          textContentType="none"
+          autoComplete="off"
+          importantForAutofill="no"
+          returnKeyType="search"
+          keyboardAppearance={getActiveScheme()}
+          accessibilityLabel={t.memberLists.searchLabel}
+          testID="membres-recherche"
+        />
+        {query.length > 0 ? (
+          <Pressable
+            onPress={() => onChangeQuery("")}
+            style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
+            accessibilityRole="button"
+            accessibilityLabel={t.wishlist.clearSearch}
+          >
+            <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
+          </Pressable>
+        ) : null}
+      </View>
+      {searching ? (
+        <Pressable onPress={onCancel} style={withPressed(styles.cancel)} accessibilityRole="button" testID="membres-recherche-annuler">
+          <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** Les abonnés ou les abonnements de `ownerId`. `own` : la liste du membre connecté. `onSearchingChange` : la recherche
+ * s'ouvre ou se ferme (l'écran efface ou rend sa barre). */
+function FollowList({
+  kind,
+  ownerId,
+  own,
+  scrollProps,
+  onSearchingChange,
+}: {
+  kind: FollowListKind;
+  ownerId: string;
+  own: boolean;
+  scrollProps: ScrollProps;
+  onSearchingChange: (searching: boolean) => void;
+}) {
   const router = useRouter();
   const { refreshProfile } = useAuth();
+  const reduceMotion = useReduceMotion();
   const fetchPage = useCallback((cursor?: string) => (kind === "followers" ? fetchFollowers(ownerId, cursor) : fetchFollowing(ownerId, cursor)), [kind, ownerId]);
   const pages = useMemberPages(fetchPage, t.memberLists.loadError);
   const { load, remove } = pages;
@@ -266,6 +352,62 @@ function FollowList({ kind, ownerId, own, scrollProps }: { kind: FollowListKind;
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Retours du build 11 (point 12) : la recherche dans la liste. Elle reste en haut tant qu'un mot est tapé (jamais un
+  // filtre invisible).
+  const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searching = searchOpen || query.length > 0;
+  const filtering = filtersMembers(query);
+  useEffect(() => onSearchingChange(searching), [searching, onSearchingChange]);
+  // La suite se charge d'elle-même pendant qu'on cherche (lib/member-lists.ts : 20 pages au plus par recherche).
+  // Le compte repart à zéro quand les mots sont effacés.
+  const pagesForSearch = useRef(0);
+  const { autoLoad, loadingMore, loadMore } = pages;
+  useEffect(() => {
+    if (!filtering) {
+      pagesForSearch.current = 0;
+      return;
+    }
+    if (!searchLoadsMore({ filtering, autoLoad, loadingMore, pagesForSearch: pagesForSearch.current })) return;
+    pagesForSearch.current += 1;
+    void loadMore(false);
+  }, [filtering, autoLoad, loadingMore, loadMore]);
+
+  function nextLayout() {
+    if (Platform.OS !== "web") LayoutAnimation.configureNext(reduceMotion ? FADE_ONLY : EXPAND);
+  }
+
+  /** Le champ touché : la recherche monte en haut de l'écran (la barre de l'écran s'efface). */
+  function startSearch() {
+    if (searchOpen) return;
+    nextLayout();
+    setSearchOpen(true);
+  }
+
+  /** « Annuler » (et le retour d'Android) : les mots sont effacés, l'écran revient. */
+  const cancelRef = useRef(() => {});
+  cancelRef.current = () => {
+    Keyboard.dismiss();
+    nextLayout();
+    setQuery("");
+    setSearchOpen(false);
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android" || !searching) return;
+      const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+        cancelRef.current();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [searching])
+  );
+
+  // Rien à chercher dans une liste vide ou pas encore chargée : le champ n'y est pas (il reste pendant une recherche).
+  const showsSearch = searching || (pages.members !== null && (pages.members.length > 0 || pages.hasMore));
+  const shownMembers = pages.members === null ? null : membersMatching(pages.members, query);
 
   // Les compteurs de son propre profil suivent (abonné retiré, abonnement ajouté ou retiré).
   const countsChanged = useCallback(() => void refreshProfile().catch(() => {}), [refreshProfile]);
@@ -291,12 +433,16 @@ function FollowList({ kind, ownerId, own, scrollProps }: { kind: FollowListKind;
 
   return (
     <>
+      {showsSearch ? (
+        <MemberSearchField query={query} onChangeQuery={setQuery} searching={searching} onStart={startSearch} onCancel={() => cancelRef.current()} />
+      ) : null}
       <MemberList
-        members={pages.members}
+        members={shownMembers}
         error={pages.error}
         onRetry={() => void load()}
-        emptyText={memberListEmptyText(kind, own)}
-        emptyAction={showsFindPeople(kind, own) ? { label: t.memberLists.findPeople, onPress: () => router.push("/people-search") } : undefined}
+        // Des mots tapés et personne ne répond : l'écran vide commun, une phrase (« Annuler » rend la liste).
+        emptyText={filtering ? t.memberLists.searchEmpty : memberListEmptyText(kind, own)}
+        emptyAction={!filtering && showsFindPeople(kind, own) ? { label: t.memberLists.findPeople, onPress: () => router.push("/people-search") } : undefined}
         hasMore={pages.hasMore}
         loadingMore={pages.loadingMore}
         moreError={pages.moreError}
@@ -306,7 +452,8 @@ function FollowList({ kind, ownerId, own, scrollProps }: { kind: FollowListKind;
           if (pages.autoLoad) void pages.loadMore(false);
         }}
         refreshing={pages.refreshing}
-        onRefresh={() => void pages.refresh()}
+        // Pendant la recherche, la liste ne se relit pas en tirant (comme Messages).
+        onRefresh={searching ? undefined : () => void pages.refresh()}
         onOpenProfile={(member) => router.push({ pathname: "/profil", params: { id: member.id } })}
         rowActions={rowActions}
         scrollProps={scrollProps}
@@ -395,6 +542,8 @@ export default function MembersScreen() {
   const router = useRouter();
   const { profile } = useAuth();
   const { scrolled, scrollProps } = useScrolledUnder();
+  // Retours du build 11 (point 12) : pendant la recherche dans la liste, la barre de l'écran s'efface (R5).
+  const [searching, setSearching] = useState(false);
   const params = useLocalSearchParams<{ kind?: string; id?: string; count?: string }>();
   const target = parseMemberListParams(params);
   if (!target) return <Redirect href="/activite" />;
@@ -411,14 +560,14 @@ export default function MembersScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
-      <PushedHeader onBack={goBack} title={memberListTitle(target.kind)} scrolled={scrolled} />
+      {searching ? null : <PushedHeader onBack={goBack} title={memberListTitle(target.kind)} scrolled={scrolled} />}
       <View style={styles.body}>
         {target.kind === "requests" ? (
           <RequestsList scrollProps={scrollProps} />
         ) : target.kind === "likes" ? (
           <LikesList key={target.postId} postId={target.postId} reactionCount={parseLikeCount(params.count)} scrollProps={scrollProps} />
         ) : ownerId ? (
-          <FollowList key={`${target.kind}-${ownerId}`} kind={target.kind} ownerId={ownerId} own={own} scrollProps={scrollProps} />
+          <FollowList key={`${target.kind}-${ownerId}`} kind={target.kind} ownerId={ownerId} own={own} scrollProps={scrollProps} onSearchingChange={setSearching} />
         ) : null}
       </View>
     </SafeAreaView>
@@ -430,4 +579,33 @@ const styles = themedStyles(() => ({
   body: { flex: 1 },
   gone: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
   goneMessage: { fontSize: font.secondary, textAlign: "center" },
+  // Le champ et « Annuler », comme Messages : plein, coins de 12, la loupe, la croix ; 16 pt de marge (R19).
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: space.md,
+    paddingTop: space.sm,
+    maxWidth: size.contentMaxWidth,
+    alignSelf: "center",
+    width: "100%",
+  },
+  // En haut de l'écran (la barre effacée) : un peu d'air sous l'heure.
+  searchRowTop: { paddingTop: space.sm + space.xs },
+  searchBar: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    minHeight: size.touchTarget,
+    backgroundColor: color.plinthe,
+    borderRadius: radius.field,
+    borderCurve: "continuous",
+    paddingLeft: 12,
+  },
+  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
+  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
+  cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center" },
+  cancelLabel: { fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
 }));

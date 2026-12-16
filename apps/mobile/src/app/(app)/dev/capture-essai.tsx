@@ -197,7 +197,7 @@ function Essai() {
   ];
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
       {page ? (
         <EmbeddedPlayer
           html={page.html}
@@ -222,7 +222,7 @@ function Essai() {
           </Pressable>
         ))}
       </View>
-      <ScrollView horizontal contentContainerStyle={styles.shots}>
+      <ScrollView horizontal contentContainerStyle={styles.shots} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {shots.map((shot) => (
           <View key={shot.key} style={styles.shot}>
             {shot.uri ? (

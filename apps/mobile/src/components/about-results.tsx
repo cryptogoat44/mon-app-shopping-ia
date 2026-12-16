@@ -57,7 +57,7 @@ function AboutResultsSheet({ facts, onClose }: { facts: AboutFacts; onClose: () 
   return (
     <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={texts.title} testID="a-propos-feuille">
       {/* Grand texte sur un petit écran : tout défile. */}
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {aboutSections(facts).map((section) => (
           <View key={section} style={styles.section} testID={`a-propos-${section}`}>
             <Text style={styles.sectionTitle} accessibilityRole="header">

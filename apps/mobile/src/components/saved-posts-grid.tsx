@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { Post } from "@monapp/shared-types";
 import { ApiError, fetchCollections, fetchSavedPosts, unsavePost } from "@/lib/api";
@@ -16,11 +16,10 @@ import { SpotImage } from "@/components/spot-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
-import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { ActionContextMenu } from "@/components/action-menu";
-import { AppRefreshControl } from "@/components/refresh-control";
+import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
@@ -185,28 +184,23 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
     </View>
   );
 
+  // Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui de
+  // Spotter) : la grille est posée dès le début ; pendant le premier chargement, sa roue de « tirer pour rafraîchir »
+  // tourne en haut (components/refresh-control.tsx), plus des cases grisées ; quand les publications arrivent, iOS
+  // referme la roue et rien ne saute.
+  const loading = posts === null;
   let body;
-  if (posts === null) {
-    body = error ? (
+  if (posts === null && error) {
+    body = (
       <View style={styles.content}>
         {header}
         <LoadFailure message={error} onRetry={() => void load()} />
-      </View>
-    ) : (
-      // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-      <View style={styles.content} {...loadingAccessibility()}>
-        {header}
-        <View style={styles.gridRow}>
-          {[0, 1, 2].map((index) => (
-            <Skeleton key={index} style={styles.cellBox} />
-          ))}
-        </View>
       </View>
     );
   } else {
     body = (
       <FlatList
-        data={chunk(posts.filter((post) => !removalHidden("savedPost", post.id)), 3)}
+        data={chunk((posts ?? []).filter((post) => !removalHidden("savedPost", post.id)), 3)}
         keyExtractor={(row) => row.map((post) => post.id).join("-")}
         contentContainerStyle={styles.content}
         ListHeaderComponent={header}
@@ -249,7 +243,9 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
         )}
         // Rien à montrer, et plus rien à charger : l'écran vide commun (croquis 26).
         ListEmptyComponent={
-          cursor !== null ? null : (
+          loading ? (
+            <FirstLoadPlaceholder />
+          ) : cursor !== null ? null : (
             <EmptyState
               icon={<BookmarkIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
               title={savedListEmptyText(collectionId !== null)}
@@ -258,19 +254,23 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
           )
         }
         ListFooterComponent={
+          loading ? null : (
           <View>
             {moreError ? <ErrorMessage style={styles.moreError}>{moreError}</ErrorMessage> : null}
-            {loadingMore ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
+            {loadingMore ? <LoadingIndicator style={styles.loader} /> : null}
             {cursor !== null && !loadingMore ? (
               <Button variant="secondary" label={t.savedPosts.loadMore} onPress={() => loadMore(true)} style={styles.more} testID="enregistrees-suite" />
             ) : null}
           </View>
+          )
         }
         onEndReached={() => {
           if (autoLoad) void loadMore(false);
         }}
         onEndReachedThreshold={0.4}
-        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+        refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={() => void refresh()} />}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       />
     );
   }

@@ -215,3 +215,21 @@ export function menuPlacement(input: {
   }
   return { side: "above", previewTop: above.previewTop, previewHeight: above.previewHeight, menuTop: above.previewTop - capsule - gap - menuHeight };
 }
+
+/** Glisser sur les émojis (retours du fondateur sur le build 11, point 8, 16 décembre 2026 : « glisser sur les
+ * émojis ») : le doigt posé sur la capsule des réactions glisse d'un émoji à l'autre, lâché il choisit celui qu'il
+ * survole. L'émoji sous le doigt (son rang dans la capsule), ou null quand le doigt en est sorti : sur les côtés, au
+ * delà du bord de la capsule ; en haut ou en bas, au delà de `slop` (le doigt a le droit de déborder un peu, comme sur
+ * Instagram, sans quitter la rangée). Les marges intérieures de la capsule comptent pour l'émoji du bout. Points de la
+ * fenêtre (ceux du menu, posé sur tout l'écran). */
+export function reactionIndexAt(
+  point: { x: number; y: number },
+  capsule: { left: number; top: number; width: number; height: number; padding: number; count: number; slop: number }
+): number | null {
+  const { left, top, width, height, padding, count, slop } = capsule;
+  if (count <= 0 || width <= 2 * padding) return null;
+  if (point.x < left || point.x > left + width) return null;
+  if (point.y < top - slop || point.y > top + height + slop) return null;
+  const cell = (width - 2 * padding) / count;
+  return Math.min(count - 1, Math.max(0, Math.floor((point.x - left - padding) / cell)));
+}

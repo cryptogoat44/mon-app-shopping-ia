@@ -116,7 +116,7 @@ export default function SharedLooksScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.look.settingsEntry} scrolled={scrolled} />
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps}>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {looks === null && !error ? (
           // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
           <View {...loadingAccessibility()}>

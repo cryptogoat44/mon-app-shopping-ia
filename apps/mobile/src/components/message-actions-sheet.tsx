@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Animated, Modal, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MESSAGE_REACTION_KINDS, type MessageReactionKind } from "@monapp/shared-types";
 import { color, font, lineHeight, space } from "@/theme/tokens";
@@ -8,7 +9,7 @@ import { PRESSED_OPACITY } from "@/theme/pressed";
 import { spring } from "@/theme/motion";
 import { t } from "@/i18n";
 import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
-import { menuBottom, menuPlacement } from "@/lib/message-thread";
+import { menuBottom, menuPlacement, reactionIndexAt } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
@@ -55,6 +56,15 @@ import { themedStyles } from "@/theme/themed-styles";
 // « Supprimer » ne se confirme plus dans le menu (une phrase et deux lignes à la place des actions). Le menu se ferme,
 // puis l'écran pose l'alerte au centre, la même que partout (lib/confirm.ts : celle d'iOS sur l'iPhone, la boîte au
 // centre de la page sur le site), « Annuler » et « Supprimer » en rouge.
+// Retours du fondateur sur le build 11 (point 8, 16 décembre 2026 : « plusieurs réactions, et glisser sur les
+// émojis ») : on peut aussi poser le doigt sur la capsule et le GLISSER d'un émoji à l'autre, comme sur Instagram :
+// l'émoji survolé grandit un peu (rien ne grandit sous « Réduire les animations » : il se surligne), un petit toucher
+// à chaque nouvel émoji (celui de la barre du bas, R17), et lâcher choisit celui qui est sous le doigt ; sortir de la
+// rangée puis lâcher ne choisit rien. Toucher un émoji reste le même geste. Le geste ne prend le doigt que s'il bouge
+// (un simple toucher reste à l'émoji) ; seulement Animated et PanResponder de React Native, comme la feuille partagée.
+// VoiceOver ne glisse pas : chaque émoji reste un bouton (« Réagir : Rire »), et la bulle garde une action par
+// réaction (écran de la conversation). Les six réactions n'existent que si le serveur les annonce (migration 0060) :
+// sans elle, pas de capsule, « Aimer » seul (ce que montrait le build 11 en production).
 
 /** Libellés lus à l'affichage (la langue peut changer pendant que l'app est ouverte). */
 export function actionLabel(action: MessageAction): string {
@@ -99,6 +109,13 @@ const REACTION_SIZE = 44;
 const REACTION_GAP = 2;
 const CAPSULE_PADDING = 6;
 const CAPSULE_WIDTH = MESSAGE_REACTION_KINDS.length * REACTION_SIZE + (MESSAGE_REACTION_KINDS.length - 1) * REACTION_GAP + 2 * CAPSULE_PADDING;
+/** Glisser sur les émojis : le doigt doit bouger de 4 points avant que la capsule le prenne (en deçà, un toucher). */
+const SLIDE_START = 4;
+/** Le doigt peut déborder d'une hauteur de capsule au-dessus ou au-dessous sans quitter la rangée. */
+const SLIDE_SLOP = CAPSULE_HEIGHT;
+/** L'émoji survolé : un peu plus grand, un peu plus haut (dans la capsule : rien n'est coupé par le verre). */
+const HOVER_SCALE = 1.3;
+const HOVER_LIFT = -4;
 
 function ActionIcon({ action }: { action: MessageAction }) {
   if (action === "like" || action === "unlike") return <HeartIcon size={20} tint={color.encre} filled={action === "unlike"} />;
@@ -187,6 +204,24 @@ export function MessageActionsSheet({
     onReact?.(kind);
   }
 
+  // Glisser sur les émojis : celui que le doigt survole (null : aucun), et le petit élan de chacun.
+  const [hovered, setHovered] = useState<MessageReactionKind | null>(null);
+  const hoveredRef = useRef<MessageReactionKind | null>(null);
+  const lifts = useRef(MESSAGE_REACTION_KINDS.map(() => new Animated.Value(0))).current;
+  // Un menu qui s'ouvre (ou se ferme) ne garde rien d'un glissé précédent.
+  useEffect(() => {
+    hoveredRef.current = null;
+    setHovered(null);
+  }, [visible]);
+  useEffect(() => {
+    MESSAGE_REACTION_KINDS.forEach((kind, index) => {
+      const toValue = hovered === kind && !reduceMotion ? 1 : 0;
+      if (reduceMotion) lifts[index]!.setValue(toValue);
+      // Sur le site, sans animation native, react-native-web la fait tourner en JavaScript (comme le menu qui grandit).
+      else Animated.spring(lifts[index]!, { toValue, useNativeDriver: true, ...spring.pop }).start();
+    });
+  }, [hovered, reduceMotion, lifts]);
+
   const groups = [actions.filter((action) => !DESTRUCTIVE.includes(action)), actions.filter((action) => DESTRUCTIVE.includes(action))].filter(
     (group) => group.length > 0
   );
@@ -238,6 +273,45 @@ export function MessageActionsSheet({
       ? { right: Math.min(capsuleInset, Math.max(space.md, screenWidth - anchor.x - anchor.width)) }
       : { left: Math.min(capsuleInset, Math.max(space.md, anchor.x)) }
     : { left: (screenWidth - capsuleWidth) / 2 };
+  // Le bord gauche de la capsule dans la fenêtre (le doigt glisse en points de la fenêtre).
+  const capsuleLeft = capsuleSide.left ?? screenWidth - (capsuleSide.right ?? 0) - capsuleWidth;
+
+  // Le geste est créé une fois ; il lit ici la place de la capsule et le choix à jour.
+  const slideLatest = useRef({ capsuleLeft, capsuleTop, capsuleWidth, react });
+  useLayoutEffect(() => {
+    slideLatest.current = { capsuleLeft, capsuleTop, capsuleWidth, react };
+  });
+  const slide = useMemo(() => {
+    /** L'émoji sous le doigt : surligné, un petit toucher quand il change. */
+    const follow = (x: number, y: number) => {
+      const { capsuleLeft: left, capsuleTop: top, capsuleWidth: width } = slideLatest.current;
+      const index = reactionIndexAt({ x, y }, { left, top, width, height: CAPSULE_HEIGHT, padding: CAPSULE_PADDING, count: MESSAGE_REACTION_KINDS.length, slop: SLIDE_SLOP });
+      const kind = index === null ? null : (MESSAGE_REACTION_KINDS[index] ?? null);
+      if (kind === hoveredRef.current) return;
+      hoveredRef.current = kind;
+      setHovered(kind);
+      // Le site n'a pas de toucher : la promesse refusée est ignorée (rien de propre au site dans ce menu).
+      if (kind) Haptics.selectionAsync().catch(() => {});
+    };
+    const stop = () => {
+      hoveredRef.current = null;
+      setHovered(null);
+    };
+    return PanResponder.create({
+      // Un toucher reste à l'émoji (son bouton) ; le doigt qui bouge sur la capsule est pris par le geste.
+      onMoveShouldSetPanResponderCapture: (_event, gesture) => Math.abs(gesture.dx) > SLIDE_START || Math.abs(gesture.dy) > SLIDE_START,
+      onPanResponderGrant: (event) => follow(event.nativeEvent.pageX, event.nativeEvent.pageY),
+      onPanResponderMove: (event) => follow(event.nativeEvent.pageX, event.nativeEvent.pageY),
+      // Lâché sur un émoji : il est choisi (le menu se ferme) ; hors de la rangée : rien.
+      onPanResponderRelease: () => {
+        const kind = hoveredRef.current;
+        stop();
+        if (kind) slideLatest.current.react(kind);
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderTerminate: stop,
+    });
+  }, []);
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose} onDismiss={onDismissed}>
@@ -265,26 +339,40 @@ export function MessageActionsSheet({
             et son bouton dit qu'il la retire. */}
         {reactions ? (
           <GlassSurface glass={glass} solid={styles.capsuleSolid} style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]} testID="reactions-message">
-            {MESSAGE_REACTION_KINDS.map((kind) => {
-              const chosen = reactions.mine === kind;
-              return (
-                <Pressable
-                  key={kind}
-                  ref={kind === MESSAGE_REACTION_KINDS[0] ? firstChoice : undefined}
-                  style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null]}
-                  onPress={() => react(kind)}
-                  accessibilityRole="button"
-                  accessibilityLabel={reactionActionLabel(kind, reactions.mine)}
-                  accessibilityState={{ selected: chosen }}
-                  testID={`reaction-${kind}`}
-                >
-                  {/* Un dessin, comme une icône : sa taille ne suit pas le texte agrandi (le nom est lu par VoiceOver). */}
-                  <Text style={styles.reactionGlyph} allowFontScaling={false}>
-                    {REACTION_GLYPHS[kind]}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            {/* Glisser sur les émojis (retours du build 11, point 8) : la rangée prend le doigt qui bouge. */}
+            <View style={styles.reactionTrack} {...slide.panHandlers} testID="reactions-glisser">
+              {MESSAGE_REACTION_KINDS.map((kind) => {
+                const chosen = reactions.mine === kind;
+                const lift = lifts[MESSAGE_REACTION_KINDS.indexOf(kind)]!;
+                return (
+                  <Pressable
+                    key={kind}
+                    ref={kind === MESSAGE_REACTION_KINDS[0] ? firstChoice : undefined}
+                    style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null, hovered === kind && reduceMotion ? styles.reactionChosen : null]}
+                    onPress={() => react(kind)}
+                    accessibilityRole="button"
+                    accessibilityLabel={reactionActionLabel(kind, reactions.mine)}
+                    accessibilityState={{ selected: chosen }}
+                    testID={`reaction-${kind}`}
+                  >
+                    {/* L'émoji survolé grandit un peu et monte (« Réduire les animations » : il se surligne seulement). */}
+                    <Animated.View
+                      style={{
+                        transform: [
+                          { translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [0, HOVER_LIFT] }) },
+                          { scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, HOVER_SCALE] }) },
+                        ],
+                      }}
+                    >
+                      {/* Un dessin, comme une icône : sa taille ne suit pas le texte agrandi (le nom est lu par VoiceOver). */}
+                      <Text style={styles.reactionGlyph} allowFontScaling={false}>
+                        {REACTION_GLYPHS[kind]}
+                      </Text>
+                    </Animated.View>
+                  </Pressable>
+                );
+              })}
+            </View>
           </GlassSurface>
         ) : null}
         <Animated.View
@@ -348,6 +436,8 @@ const styles = themedStyles(() => ({
     shadowOffset: { width: 0, height: 10 },
     elevation: 6,
   },
+  // La rangée des six émojis, sur toute la capsule : c'est elle qui suit le doigt qui glisse.
+  reactionTrack: { flex: 1, alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   reaction: { width: REACTION_SIZE, height: REACTION_SIZE, borderRadius: REACTION_SIZE / 2, alignItems: "center", justifyContent: "center" },
   reactionChosen: { backgroundColor: color.filet },
   reactionGlyph: { fontSize: 26, lineHeight: 32 },

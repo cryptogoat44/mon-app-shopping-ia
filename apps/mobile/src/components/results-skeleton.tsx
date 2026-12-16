@@ -206,7 +206,7 @@ export function ResultsSkeleton({
           <View style={styles.navSide} />
         </View>
       ) : null}
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} scrollsToTop={false}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} scrollsToTop={false} showsHorizontalScrollIndicator={false}>
         <View collapsable={false} style={styles.verdictPlace} />
         {/* Les pastilles du membre, telles qu'elles seront : inertes et cachées à VoiceOver (rien à trier encore). */}
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

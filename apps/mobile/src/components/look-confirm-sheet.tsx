@@ -27,7 +27,7 @@ export function LookConfirmSheet({ date, onConfirm, onClose }: { date: string; o
   return (
     <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={t.look.sheetTitle} footer={footer}>
       {/* Grand texte sur un petit écran : le texte défile, les boutons restent visibles. */}
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <Text style={styles.body}>{t.look.sheetBody(date)}</Text>
       </ScrollView>
     </Sheet>

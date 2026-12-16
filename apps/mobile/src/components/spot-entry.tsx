@@ -105,7 +105,7 @@ export function EntryTiles({
  * part encore).
  * Retours du build 3, point 3 (« pouvoir la réduire au lieu de la
  * supprimer ») : plus de croix. Le chevron réduit la carte en une ligne fine
- * (petite vignette, titre, « Rouvrir » souligné) ; toucher la ligne la rouvre.
+ * (petite vignette, titre, « Rouvrir » en lien, sans trait depuis le 16 décembre 2026) ; toucher la ligne la rouvre.
  * La forme est retenue sur l'appareil, par compte ; éteindre la proposition
  * (et la lecture de la galerie) ne se fait plus que dans Réglages. */
 export function LatestVideoCard({
@@ -264,7 +264,7 @@ const styles = themedStyles(() => ({
   // Deux textes : « Votre dernière vidéo » en 500, puis « · 0:27 » en acier (jamais de « @pseudo » : une vidéo de la galerie n'a pas d'auteur).
   slimTitle: { fontWeight: "500" },
   slimDuration: { color: color.acier },
-  slimLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "400" },
+  slimLink: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   cardText: { flex: 1 },
   // Charte d'homogénéité (R21) : la police éditoriale reste aux grands titres ; ici, celle du téléphone, demi-grasse.
   cardTitle: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },

@@ -201,6 +201,9 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
       // Croquis 53 (validé par le fondateur le 16 décembre 2026) : le champ « Rechercher » de l'onglet Messages, comme
       // « Envoyer dans… » : le titre s'efface, le champ est en haut de l'écran, « Annuler » à sa droite.
       "app/(app)/(tabs)/messages.tsx": "Messages : la recherche monte en haut de l'écran (le titre s'efface), « Annuler »",
+      // Retours du build 11 (point 12, 16 décembre 2026) : le champ « Rechercher » des listes Abonnés et Abonnements, comme
+      // Messages : la barre de l'écran s'efface, le champ est en haut de l'écran, « Annuler » à sa droite.
+      "app/(app)/membres.tsx": "Abonnés, Abonnements : la recherche monte en haut de l'écran (la barre s'efface), « Annuler »",
     };
     expect(searches).toEqual(Object.keys(decisions).sort());
   });

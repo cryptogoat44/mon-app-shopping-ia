@@ -170,7 +170,8 @@ describe("partout où une pièce part", () => {
     expect(row.indexOf("onPress={handleSend}")).toBeLessThan(row.indexOf("actions={moreActions(piece, true)}"));
     expect(result).toContain("<PurchaseQuestionSheet question={purchase.question}");
     // La question « Vous l'avez achetée ? » ne s'ouvre jamais par-dessus la feuille « Envoyer ».
-    expect(result).toContain("sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null,");
+    // Retours du fondateur sur le build 11 (point 5) : ni par-dessus la feuille des catégories de « Je l'ai achetée ».
+    expect(result).toContain("sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || categoryTarget !== null,");
     // L'appui long sur une carte (R4) : « Envoyer » aussi.
     expect(result).toContain('{ key: "send", label: t.sendSheet.title, systemImage: "paperplane"');
   });

@@ -8,6 +8,8 @@ import { track } from "@/lib/analytics";
 import { useAuth } from "@/lib/auth-context";
 import { anotherPieceFor, subscribeLibrary } from "@/lib/media-library";
 import { samePlayerBelow, type LibraryKind, type PlayerBelowParams } from "@/lib/media-library-rules";
+import { returnToVideo, videoStepBelow } from "@/lib/spot-navigation";
+import type { VideoStep } from "@/lib/spot-return";
 import type { VideoPlatform } from "@monapp/shared-types";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -39,6 +41,9 @@ export interface AnotherPieceTarget {
   /** Build 9 (traces) : les paramètres `url` et `lien` du lecteur du même lien juste dessous dans la pile (on y revient),
    * sinon null. */
   playerBelow?: PlayerBelowParams | null;
+  /** Retours du fondateur sur le build 11 (points 17 et 20) : ce lecteur dans la pile, et combien d'écrans retirer pour y
+   * revenir tel quel (sans changer ses paramètres) ; absent : l'ancien chemin. */
+  backTo?: { step: VideoStep; count: number } | null;
 }
 
 /** La publication gardée d'une recherche, relue à chaque changement de la bibliothèque ; `pending` tant que la
@@ -69,7 +74,12 @@ export function useAnotherPieceLookup(searchId: string | null | undefined, enabl
   if (!active) return { target: null, pending: false };
   if (!found || found.key !== key) return { target: null, pending: true };
   // La pile ne change pas tant que les résultats sont affichés : lue ici, au dessin.
-  if (found.target) return { target: { ...found.target, playerBelow: samePlayerBelow(navigation.getState(), found.target.url) }, pending: false };
+  if (found.target) {
+    const state = navigation.getState();
+    const playerBelow = samePlayerBelow(state, found.target.url);
+    const step = playerBelow ? videoStepBelow(state) : null;
+    return { target: { ...found.target, playerBelow, backTo: step?.step === "spot/lecteur" ? step : null }, pending: false };
+  }
   return { target: found.target, pending: false };
 }
 
@@ -82,6 +92,11 @@ export function useAnotherPieceTarget(searchId: string | null | undefined): Anot
 export function openAnotherPiece(router: ReturnType<typeof useRouter>, target: AnotherPieceTarget): void {
   track("library_reopened", { from: "result", kind: target.kind });
   track("journey_started", { entry: "link_kept", link_platform: target.platform });
+  // Retours du fondateur sur le build 11 (16 décembre 2026, points 17 et 20 : « revenir à la vidéo pour choisir un autre
+  // moment », « Reprendre la vidéo : on retombe sur une image, pas sur la vidéo ») : le lecteur du même lien est dans la
+  // pile, juste sous les résultats : on y REVIENT tel quel (rien n'est rouvert, ni rechargé, ni reposé en image figée) ;
+  // il efface la zone et reprend la vidéo au même moment (lib/spot-return.ts). Puis « ‹ » de là revient à Spotter.
+  if (target.playerBelow && target.backTo) return returnToVideo(router, target.backTo);
   // Build 9 (traces) : le lecteur du même lien est juste dessous — on y revient, sans monter une seconde vue web.
   if (target.playerBelow) return router.dismissTo({ pathname: "/spot/lecteur", params: { ...target.playerBelow, search: target.searchId } });
   router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });
@@ -89,14 +104,16 @@ export function openAnotherPiece(router: ReturnType<typeof useRouter>, target: A
 
 /** Le bouton seul (texte et toucher), pour une recherche dont la publication est gardée. Retours du build 7 : posé
  * seul dans la rangée de « Votre pièce » quand la vignette n'existe plus (résultat rouvert depuis l'historique : l'image
- * cherchée a été effacée après la recherche), pour que « Une autre pièce de cette vidéo › » reste là. */
-export function AnotherPieceButton({ target, onPress, style }: { target: AnotherPieceTarget; onPress: () => void; style?: StyleProp<ViewStyle> }) {
+ * cherchée a été effacée après la recherche), pour que « Une autre pièce de cette vidéo › » reste là.
+ * Retours du fondateur sur le build 11 (points 17 et 20) : le même lien revient aussi au choix du moment d'une vidéo de
+ * la galerie (app/(app)/spot/result.tsx) : il ne connaît plus que la sorte (`kind`), le toucher est celui de l'écran. */
+export function AnotherPieceButton({ kind, onPress, style }: { kind: LibraryKind; onPress: () => void; style?: StyleProp<ViewStyle> }) {
   // Passé sur deux lignes (petit écran, grand texte, à côté de « Ce n'est pas la bonne pièce ? »), le trait suit chaque ligne.
   const [twoLines, setTwoLines] = useState(false);
   return (
-    <Pressable onPress={onPress} style={[styles.link, style]} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.library.anotherLabel(target.kind)} testID="une-autre-piece">
+    <Pressable onPress={onPress} style={[styles.link, style]} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.library.anotherLabel(kind)} testID="une-autre-piece">
       <Text style={twoLines ? styles.labelWrapped : styles.label} onTextLayout={(event) => setTwoLines(event.nativeEvent.lines.length > 1)}>
-        {t.retrouverPieces.library.another(target.kind)}
+        {t.retrouverPieces.library.another(kind)}
       </Text>
     </Pressable>
   );
@@ -113,12 +130,12 @@ export function AnotherPieceLink({ searchId, style, onOpen }: { searchId: string
     onOpen(current);
   }
 
-  return <AnotherPieceButton target={target} onPress={() => open(target)} style={style} />;
+  return <AnotherPieceButton kind={target.kind} onPress={() => open(target)} style={style} />;
 }
 
 const styles = themedStyles(() => ({
   // Mêmes mesures que « Ce n'est pas la bonne pièce ? » (components/spot-corrections.tsx), qu'il remplace pour ces recherches.
   link: { minHeight: 44, alignItems: "flex-start", justifyContent: "center", flexShrink: 1 },
-  label: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400" },
-  labelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400" },
+  label: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
+  labelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
 }));

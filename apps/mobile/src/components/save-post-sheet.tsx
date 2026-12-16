@@ -72,7 +72,7 @@ export function SavePostSheet({ visible, state, busy, onClose, onChoose, onRemov
       <Text style={styles.note}>{t.savedPosts.privateNote}</Text>
       {loading ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
       {failed ? <ErrorMessage style={styles.error}>{t.savedPosts.collectionsLoadError}</ErrorMessage> : null}
-      <ScrollView style={styles.list}>
+      <ScrollView style={styles.list} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {/* Un groupe de boutons radio : la coche sur le choix en cours (SheetRow, `checked`). */}
         <View accessibilityRole="radiogroup" accessibilityLabel={t.savedPosts.sheetTitle}>
           <SheetRows>

@@ -188,6 +188,8 @@ export default function ChooseConversationScreen() {
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
         refreshControl={searching ? undefined : <AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         {compose ? searchField : null}
         {searching ? null : (

@@ -290,7 +290,7 @@ const styles = themedStyles(() => ({
   // Carte de grille : la zone de 44 points remonte sur l'espace vide de la ligne d'au-dessus.
   shopLinkTight: { marginTop: -6 },
   shopLinkLine: { flexDirection: "row", alignItems: "center" },
-  shopLinkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400", flexShrink: 1 },
+  shopLinkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, flexShrink: 1 },
   shopLinkChevron: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, flexShrink: 0 },
   blockedLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", marginBottom: space.xs + RETRAIT_DU_TRAIT, alignSelf: "flex-start" },
   // Pastille pleine : blanc sur vert (contraste AA vérifié, tests/contrast.test.ts).

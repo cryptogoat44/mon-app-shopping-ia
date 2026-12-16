@@ -263,7 +263,7 @@ describe("statistiques (les apps installées des builds 7-8 les envoient encore 
 
 describe("retours du build 7 : « Une autre pièce de cette vidéo › » aussi sur un résultat rouvert depuis l'historique", () => {
   const screen = read("src/app/(app)/spot/result.tsx");
-  const row = screen.slice(screen.indexOf("{anotherTarget || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
+  const row = screen.slice(screen.indexOf("{videoLink || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
   const link = read("src/components/another-piece-link.tsx");
 
   it("permis : le lien lit la trace, dans l'app iPhone (plus de constante du lecteur des builds 7-8)", () => {
@@ -271,16 +271,21 @@ describe("retours du build 7 : « Une autre pièce de cette vidéo › » aussi 
   });
 
   it("permis : le lien est posé seul à gauche de la rangée (croquis 29 : « Votre pièce » est sur la grande image) ; jamais deux lignes", () => {
-    expect(row).toContain("{anotherTarget ? <AnotherPieceButton target={anotherTarget} onPress={() => openAnotherPiece(router, anotherTarget)} /> : null}");
+    // Retours du fondateur sur le build 11 (16 décembre 2026, points 17 et 20) : un seul lien vers la vidéo, la trace du
+    // lecteur officiel ou la vidéo de la galerie restée dessous (retour au choix du moment, au même moment).
+    expect(row).toContain("{videoLink ? <AnotherPieceButton kind={videoLink.kind} onPress={videoLink.open} /> : null}");
+    expect(screen).toContain("? { kind: anotherTarget.kind, open: () => openAnotherPiece(router, anotherTarget) }");
+    expect(screen).toContain('? { kind: "video" as const, open: () => returnToVideo(router, galleryVideo) }');
+    expect(screen).toContain('const galleryVideo = !anotherTarget && corrections.context.hasVideo && videoBelow?.step === "spot/video" ? videoBelow : null;');
     expect(row.match(/AnotherPieceButton/g)?.length).toBe(1);
     // La pastille « Votre pièce » ne refait jamais la même action : avec le lien, elle ne fait que montrer la zone.
-    expect(screen).toContain('!anotherTarget && successList.includes("reframe") && !anotherPiece.pending');
+    expect(screen).toContain('!videoLink && successList.includes("reframe") && !anotherPiece.pending');
   });
 
   it("le bouton seul : même texte, même nom VoiceOver et même toucher que la ligne d'action", () => {
     expect(link).toContain("export function AnotherPieceButton(");
-    expect(link).toContain("accessibilityLabel={t.retrouverPieces.library.anotherLabel(target.kind)}");
-    expect(link).toContain("{t.retrouverPieces.library.another(target.kind)}");
+    expect(link).toContain("accessibilityLabel={t.retrouverPieces.library.anotherLabel(kind)}");
+    expect(link).toContain("{t.retrouverPieces.library.another(kind)}");
   });
 });
 

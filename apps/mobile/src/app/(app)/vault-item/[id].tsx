@@ -297,6 +297,8 @@ export default function VaultItemDetailScreen() {
         automaticallyAdjustKeyboardInsets
         scrollEnabled={zoomState !== "zooming"}
         {...scrollProps}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         {error ? <ErrorMessage style={styles.banner}>{error}</ErrorMessage> : null}
 

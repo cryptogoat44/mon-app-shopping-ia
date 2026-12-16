@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, Post, UserProfile } from "@monapp/shared-types";
@@ -18,8 +18,7 @@ import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/emp
 import { LoadFailure } from "@/components/load-failure";
 import { loadErrorMessage } from "@/lib/load-error";
 import { ProfileTabs } from "@/components/profile-tabs";
-import { Skeleton } from "@/components/skeleton";
-import { AppRefreshControl } from "@/components/refresh-control";
+import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { SpotImage } from "@/components/spot-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { FriendCollections } from "@/components/friend-collections";
@@ -71,7 +70,8 @@ function chunk<T>(items: T[], size: number): T[][] {
 // l'écran tout de suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; les
 // onglets d'un ami sont ceux de son propre profil (croquis 34, vague 6 : components/profile-tabs.tsx), une seule
 // rangée, qui ne défile sur le côté que si elle ne tient pas ; l'appui long sur une case de la grille
-// ouvre le menu de la publication (R4) ; chargement en silhouette (R25), échec avec « Réessayer », vides communs (R16) ;
+// ouvre le menu de la publication (R4) ; chargement par la roue commune (retours du build 11, point 9), échec avec
+// « Réessayer », vides communs (R16) ;
 // tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -208,7 +208,12 @@ export default function UserProfileScreen() {
       <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         {state === "loading" ? (
-          <ProfileSkeleton />
+          // Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement,
+          // celui de Spotter) : la roue de « tirer pour rafraîchir » tourne en haut, sous la barre
+          // (components/refresh-control.tsx), plus la silhouette grise du profil.
+          <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={false} loading />} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+            <FirstLoadPlaceholder />
+          </ScrollView>
         ) : state === "not_found" ? (
           <EmptyState title={t.userProfile.notFound} style={styles.centered} />
         ) : (
@@ -335,7 +340,8 @@ export default function UserProfileScreen() {
   ) : shelf.status === "ready" ? (
     <EmptyState title={activeTab === "wishes" ? t.friendShelves.emptyWishes : t.friendShelves.emptyVault} />
   ) : (
-    <ActivityIndicator color={color.encre} style={styles.footer} />
+    // L'étagère se charge sous le profil déjà là : la même roue, en haut de la grille (components/refresh-control.tsx).
+    <LoadingIndicator style={styles.footer} />
   );
 
   /** L'appui long sur une case de la grille (R4) : la publication s'ouvre, ou se signale. */
@@ -431,39 +437,21 @@ export default function UserProfileScreen() {
         ListFooterComponent={
           shelf ? (
             shelf.loadingMore ? (
-              <ActivityIndicator color={color.encre} style={styles.footer} />
+              <LoadingIndicator style={styles.footer} />
             ) : shelf.moreError ? (
               <LoadFailure message={shelf.moreError} onRetry={shelf.retryMore} />
             ) : null
           ) : loadingMore ? (
-            <ActivityIndicator color={color.encre} style={styles.footer} />
+            <LoadingIndicator style={styles.footer} />
           ) : moreError ? (
             <LoadFailure message={moreError} onRetry={() => void handleLoadMore(true)} />
           ) : null
         }
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       />
       <FriendShelfSheet entry={openEntry} onClose={() => setOpenEntry(null)} />
     </SafeAreaView>
-  );
-}
-
-/** La silhouette du haut d'un profil (R25) : la photo, le nom, les deux boutons, une rangée de cases. */
-function ProfileSkeleton() {
-  return (
-    <View style={[styles.content, styles.header]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Skeleton style={styles.avatarSkeleton} />
-      <Skeleton style={{ width: 140, height: 18, marginTop: space.md }} />
-      <Skeleton style={{ width: 90, height: 13, marginTop: space.sm }} />
-      <View style={styles.actions}>
-        <Skeleton style={[styles.actionButton, styles.buttonSkeleton]} />
-        <Skeleton style={[styles.actionButton, styles.buttonSkeleton]} />
-      </View>
-      <View style={[styles.gridRow, styles.gridSkeleton]}>
-        {[0, 1, 2].map((index) => (
-          <Skeleton key={index} style={styles.cellBox} />
-        ))}
-      </View>
-    </View>
   );
 }
 
@@ -482,9 +470,6 @@ const styles = themedStyles(() => ({
   // Croquis 25 : les deux boutons compacts côte à côte, sur toute la largeur, 8 pt entre eux.
   actions: { flexDirection: "row", alignSelf: "stretch", gap: space.sm, marginTop: space.md },
   actionButton: { flex: 1 },
-  avatarSkeleton: { width: 88, height: 88, borderRadius: radius.full },
-  buttonSkeleton: { height: size.buttonCompact, borderRadius: radius.md },
-  gridSkeleton: { alignSelf: "stretch", marginTop: space.xl },
   sectionTitle: { alignSelf: "flex-start", fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, marginTop: space.xl },
   shell: { alignItems: "center", gap: space.sm, marginTop: space.xl, paddingHorizontal: space.lg },
   shellText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: lineHeight.secondary },

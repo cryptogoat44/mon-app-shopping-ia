@@ -188,8 +188,10 @@ describe("carte « Votre dernière vidéo » : réduire au lieu de supprimer (re
     expect(card).toContain('slimTitle: { fontWeight: "500" }');
     expect(card).toContain("slimDuration: { color: color.acier }");
     expect(slim).not.toContain("@");
-    expect(card).toContain('slimLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "400" }');
-    expect(card).not.toMatch(/slimLink: \{[^}]*fontWeight: "600"/);
+    // Retours du build 11 (décision du fondateur, 16 décembre 2026 : plus aucun lien souligné) : « Rouvrir » n'a plus de
+    // trait ; il garde le demi-gras du style commun des liens (theme/accent.ts), plus de poids normal remis par-dessus.
+    expect(card).toContain("slimLink: { ...lienSouligne, fontSize: font.caption, color: color.vert }");
+    expect(card).not.toMatch(/slimLink: \{[^}]*fontWeight/);
   });
 
   it("refusé : réduire éteint la proposition (« no ») ; permis : la seule écriture de « no » est la réponse à la question, et Réglages", () => {

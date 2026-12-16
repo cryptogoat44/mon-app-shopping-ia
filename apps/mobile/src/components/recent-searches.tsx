@@ -75,6 +75,8 @@ export function RecentSearchTile({ entry, column, onOpen, zoom }: { entry: Recen
   const actions = recentSearchMenuActions({
     open,
     keep: pieceActions.keep && !owned ? () => pieceActions.keep?.(entry) : undefined,
+    // Point 7 (retours du fondateur sur le build 11) : une case gardée (« Gardée », ou sa baisse de prix) se retire d'ici.
+    unkeep: pieceActions.unkeep && (state?.kind === "kept" || state?.kind === "drop") ? () => pieceActions.unkeep?.(entry) : undefined,
     send: pieceActions.send ? () => pieceActions.send?.(entry) : undefined,
     erase: onErase,
   });
@@ -242,7 +244,10 @@ export function HistorySearchField({
 
 const styles = themedStyles(() => ({
   // Grille de deux colonnes : 8 pt entre les colonnes (4 + 4), 16 entre deux rangées (maquette « Écrin »).
-  cell: { width: "50%", marginBottom: space.md },
+  // Retours du fondateur sur le build 11 (16 décembre 2026, point 2 : deux titres voisins se chevauchaient) : le nom
+  // se coupe dans la case (components/native-menu.ios.tsx lui donne sa largeur) ; et, quoi qu'il arrive, rien ne
+  // dépasse de la case : elle coupe ce qui déborderait, jamais sur la colonne voisine.
+  cell: { width: "50%", marginBottom: space.md, overflow: "hidden" },
   cellLeft: { paddingRight: 4 },
   cellRight: { paddingLeft: 4 },
   tileEmpty: { width: "100%", aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },

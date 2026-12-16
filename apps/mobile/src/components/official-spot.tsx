@@ -41,8 +41,9 @@
 //   `goTo`, la zone et l'image posée s'effacent ; dans une publication mêlée, elles passent aussi par les vidéos) ;
 //   « Effacer » efface la zone et garde la photo ; une seule photo : ni flèches ni compteur ;
 // - croquis 23 : « Autre moment » efface la zone SANS relancer la vidéo (le cadre reprend sa taille, notre barre
-//   revient, « Glissez la barre, puis entourez la pièce » sur le cadre) ; en pause, la barre et les capsules « −1 s »
-//   « +1 s » changent le moment sans lecture. Vidéo TikTok tenue : le saut en pause est le pas de la machine (son coupé,
+//   revient, « Glissez la barre, puis entourez la pièce » sur le cadre) ; en pause, la barre et les pas « ‹ » « › » (de
+//   0,05 s depuis les retours du build 11, point 16 ; avant, des capsules « −1 s » « +1 s ») changent le moment sans
+//   lecture. Vidéo TikTok tenue : le saut en pause est le pas de la machine (son coupé,
 //   saut, courte lecture SOUS la vue figée, puis une nouvelle vue figée posée à la place de l'ancienne, à l'image du
 //   nouveau moment : lib/tiktok-official.ts, `stepCycle`) ; aucun réglage validé ne change. Instagram : le saut en pause
 //   du script, suivi jusqu'à l'image affichée (« Image en chargement… » d'ici là), comme avant.
@@ -67,7 +68,7 @@ import { PUBLIC_WEB_URL } from "@/constants/brand";
 import { track } from "@/lib/analytics";
 import { isAdjustedCrop, type Size } from "@/lib/crop-geometry";
 import { zoneFromCrop, type PieceZone } from "@/lib/piece-trace";
-import { MOMENT_STEP_SECONDS, arrowTarget, itemArrows } from "@/lib/circled-row";
+import { FINE_STEP_SECONDS, arrowTarget, itemArrows } from "@/lib/circled-row";
 import { playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import type { FallbackReason } from "@/lib/player-decision";
 import { captureFrame, createPlayerCapturer, freezeFrame, holdFrame, releaseHeldFrame } from "@/lib/player-capture";
@@ -91,6 +92,8 @@ import { IgKnownKindContext, IgPreReadContext } from "@/components/instagram-pre
 import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/components/spot-question";
 import { searchUnderway } from "@/lib/back-gesture";
 import { useBackGesture } from "@/lib/use-back-gesture";
+import { useBackStep } from "@/lib/use-back-step";
+import { takeVideoReturn } from "@/lib/spot-return";
 import { VideoContextLabel } from "@/components/video-context-label";
 import { Button } from "@/components/button";
 import { SpotFlowHeader } from "@/components/spot-flow-header";
@@ -765,7 +768,14 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
         return;
       }
       wantedPhoto.current = null;
-      if (!hook.revealed || next < 0 || next === current.photoIndex) return;
+      if (!hook.revealed || next < 0) return;
+      // Retours du build 11 (point 26 : « quand on choisit une photo, elle reste figée ») : le point de la photo montrée,
+      // touché pendant que la musique fait défiler le diaporama TikTok, la garde : la musique s'arrête (son bouton la
+      // relance). Une autre photo choisie l'arrête aussi (lib/tiktok-official.ts, événement « photo »).
+      if (next === current.photoIndex) {
+        if (current.music === true) hook.toggleMusic();
+        return;
+      }
       if (current.photoCount !== null ? next >= current.photoCount : next > current.photoIndex && !hook.canGoForward) return;
       Keyboard.dismiss();
       invalidateFrame();
@@ -843,7 +853,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   );
 
   /** Build 11 (croquis 23) : « Autre moment » : la zone s'efface SANS relancer la vidéo ; le cadre reprend sa taille,
-   * notre barre revient (elle se glisse en pause, avec « −1 s » « +1 s ») et la consigne se pose sur le cadre. Une
+   * notre barre revient (elle se glisse en pause, avec ses pas « ‹ » « › » de 0,05 s) et la consigne se pose sur le cadre. Une
    * relance demandée pendant qu'une image se figeait est oubliée. L'image posée reste : c'est toujours celle de ce
    * moment (entourer de nouveau sans bouger la barre la cherche). */
   const otherMoment = useCallback(() => {
@@ -949,6 +959,39 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // attente, qui couvre le lecteur. Aucun réglage du lecteur ne change.
   useBackGesture(!searchUnderway(question.flow));
 
+  // Retours du fondateur sur le build 11 (16 décembre 2026, point 19 : « Flèche retour… sur l'écran d'entourage : ramène
+  // à l'accueil de Spotter au lieu de l'étape d'avant (la vidéo) ») : ici, la vidéo et le tracé sont le même écran. La
+  // pièce entourée, « ‹ » et le geste depuis le bord gauche reviennent d'abord à l'étape d'avant, sur place : la vidéo au
+  // même moment (« Autre moment » : la zone s'efface sans relancer, notre barre revient), la photo sans sa zone, la
+  // carte d'Instagram telle quelle ; rien d'entouré, ils quittent l'écran comme avant. « Fermer » quitte toujours tout.
+  const circledNow = state.phase === "circled";
+  const stepBack = useCallback(() => {
+    if (hook.card) return unfreeze();
+    if (canPlay) return otherMoment();
+    clearZone();
+  }, [hook.card, canPlay, unfreeze, otherMoment, clearZone]);
+  useBackStep(circledNow && !searchUnderway(question.flow), stepBack);
+  const goBack = () => {
+    if (circledNow) return stepBack();
+    (onBack ?? (() => router.back()))();
+  };
+
+  // Points 17 et 20 (« Reprendre la vidéo : on retombe sur une image, pas sur la vidéo ») : revenu des résultats par
+  // « Une autre pièce de cette vidéo › » (lib/spot-return.ts, sans rouvrir ni recharger le lecteur), la zone s'efface et
+  // la vidéo reprend là où elle était, comme « Reprendre la vidéo » ; des photos, la photo reste, sans sa zone. Un simple
+  // retour (« ‹ », le geste) la retrouve en pause au même moment. Après les autres retours sur l'écran (plus haut).
+  const resumeFromResults = useRef(() => {});
+  resumeFromResults.current = () => {
+    if (hook.card) return unfreeze();
+    if (canPlay) return playWhenFree();
+    clearZone();
+  };
+  useFocusEffect(
+    useCallback(() => {
+      if (takeVideoReturn("spot/lecteur")) resumeFromResults.current();
+    }, [])
+  );
+
   const openUrl = videoOpenUrl(url, platform, null);
   const openInApp = () => {
     if (openUrl) void Linking.openURL(openUrl).catch(() => {});
@@ -991,9 +1034,10 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       onSeek={seek}
       onSound={hook.toggleSound}
       onSettled={hook.settle}
-      // Build 11 (croquis 23) : les capsules « −1 s » « +1 s » aux deux bouts de la rangée, à la place de « ‹ » « › ».
-      step={MOMENT_STEP_SECONDS}
-      capsules
+      // Retours du fondateur sur le build 11 (16 décembre 2026, point 16 : « les pas −1 s / +1 s ne vont pas. Voulu : pas
+      // de 0,05 s ») : « ‹ » « › » de part et d'autre de Lecture, au pas de 0,05 s, le temps au centième.
+      step={FINE_STEP_SECONDS}
+      fineSteps
       hint={t.player.scrub.hint}
       locked={!hook.revealed}
       onDraggingChange={setScrubbing}
@@ -1023,7 +1067,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
         importantForAccessibility={working ? "no-hide-descendants" : "auto"}
       >
         {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
-        <SpotFlowHeader onBack={onBack ?? (() => router.back())} onClose={question.flow.close} />
+        <SpotFlowHeader onBack={goBack} onClose={question.flow.close} />
         <ScrollView
           ref={question.scrollRef}
           contentContainerStyle={styles.content}
@@ -1034,6 +1078,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
           onScroll={question.onScroll}
           scrollEventThrottle={32}
           onContentSizeChange={question.onContentSizeChange}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
         >
           <Animated.View
             style={[styles.stageGlide, { transform: [{ scale: glide.scale }] }]}
@@ -1276,7 +1322,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                       </Pressable>
                     ) : null}
                   </View>
-                  {/* L'élément vidéo d'un carrousel : notre barre (seek, pas de 0,1 s, son) sous la rangée, comme au build 8 ;
+                  {/* L'élément vidéo d'un carrousel : notre barre (seek, pas de 0,05 s, son) sous la rangée, comme au build 8 ;
                       sous une photo du même carrousel, sa place reste réservée. */}
                   {canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}
                 </View>

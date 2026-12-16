@@ -33,21 +33,32 @@ describe("les chargements disent « Chargement… » (silhouettes, R25)", () => 
   });
 
   it("sur chaque liste chargée du serveur, jamais une silhouette muette", () => {
+    // Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui de
+    // Spotter) : ces écrans n'ont plus de silhouettes ; leur chargement est la roue commune, et l'élément « Chargement… »
+    // de components/refresh-control.tsx (FirstLoadPlaceholder dans la liste, LoadingIndicator à sa place).
+    const refresh = read("components/refresh-control.tsx");
+    expect(refresh).toContain("<View style={[styles.placeholder, style]} {...loadingAccessibility(label)} testID=\"premier-chargement\">");
+    expect(refresh).toContain("<View style={style} {...loadingAccessibility(label ?? t.common.loading)}>");
     for (const file of [
       "app/(app)/(tabs)/activite.tsx",
       "app/(app)/(tabs)/feed/index.tsx",
       "app/(app)/(tabs)/profile/index.tsx",
       "app/(app)/(tabs)/messages.tsx",
-      // Croquis 40 : la grille des publications enregistrées (puce Publications d'Enregistrements).
+      "app/(app)/profil.tsx",
       "components/saved-posts-grid.tsx",
+      "components/member-list.tsx",
+    ]) {
+      expect(read(file), file).toContain("<FirstLoadPlaceholder");
+    }
+    expect(read("components/wishlist-panel.tsx")).toContain("<LoadingIndicator style={styles.firstLoader} />");
+    expect(read("app/(app)/conversation.tsx")).toContain("<FirstLoadPlaceholder label={t.messages.loadingConversation} />");
+    for (const file of [
       "app/(app)/looks-partages.tsx",
       "app/(app)/blocked-users.tsx",
       "app/(app)/moderation.tsx",
       "app/(app)/vault-item/[id].tsx",
-      "components/member-list.tsx",
       "components/received-pieces.tsx",
       "components/wish-picker.tsx",
-      "components/wishlist-panel.tsx",
     ]) {
       expect(read(file), file).toContain("{...loadingAccessibility()}");
     }

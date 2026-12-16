@@ -1,5 +1,5 @@
 // Build 11 (croquis 22 et 23 validés par le fondateur le 15 décembre 2026, « Croquis 22 23 validés ») : la logique pure
-// de la rangée sous le cadre une fois la pièce entourée (components/official-spot.tsx), et des pas « −1 s » « +1 s » de
+// de la rangée sous le cadre une fois la pièce entourée (components/official-spot.tsx), et des pas fins « ‹ » « › » de
 // notre barre (components/player-controls.tsx). Rien ici ne touche au lecteur ni à l'écran. Imports relatifs : fichier
 // testé par vitest.
 //
@@ -11,10 +11,15 @@
 //   montré ; dans une publication mêlée, les flèches passent aussi par les vidéos) ; « Effacer » à droite efface la zone
 //   et garde la photo (l'ancien geste, sous un nom honnête). Une seule photo : ni flèches ni compteur ;
 // - croquis 23 (une vidéo en pause) : « Reprendre la vidéo » reste, « Autre moment » s'ajoute (la zone s'efface SANS
-//   relancer la vidéo, notre barre revient) ; la barre se glisse en pause, et « −1 s » « +1 s » font des pas précis.
+//   relancer la vidéo, notre barre revient) ; la barre se glisse en pause, et les pas font des sauts précis.
+// Retours du fondateur sur le build 11 (16 décembre 2026, point 16 : « les pas −1 s / +1 s ne vont pas. Voulu : pas de
+// 0,05 s ; si la place manque, simplement ‹ › ») : les capsules d'une seconde deviennent « ‹ » « › » de part et d'autre
+// de Lecture, au pas de 0,05 s (le temps montré au centième).
 
-/** Croquis 23 : le pas des capsules « −1 s » et « +1 s », en secondes (le texte des capsules le dit). */
-export const MOMENT_STEP_SECONDS = 1;
+/** Le pas fin de « ‹ » et « › » sous une vidéo des lecteurs officiels (TikTok, Instagram), en secondes. Les deux lecteurs
+ * reçoivent l'instant au millième (lib/player-state.ts, `stepSeconds` ; Instagram montre ensuite l'image entière la plus
+ * proche, TikTok la fige après une courte lecture sous la vue figée : lib/tiktok-official.ts, `stepCycle`). */
+export const FINE_STEP_SECONDS = 0.05;
 
 /** Les flèches de la rangée « entourée » : montrées (plus d'un élément, ou un suivant possible quand le nombre n'est pas
  * connu), chacune active ou éteinte au bout, et la position (1 = la première) avec le nombre (null : inconnu, le lecteur
@@ -51,4 +56,20 @@ export function arrowTarget(arrows: ItemArrows, direction: -1 | 1): number | nul
  * instant) : aucun saut n'est alors demandé (une vidéo TikTok tenue rejouerait sinon un pas pour rien). */
 export function stepMoves(from: number, next: number | null): next is number {
   return next !== null && Number.isFinite(next) && Math.abs(next - (Number.isFinite(from) ? from : 0)) >= 0.001;
+}
+
+/** Écart au-delà duquel l'instant montré n'est plus l'image du dernier pas (une image de vidéo dure bien moins). */
+export const STEP_FROM_TOLERANCE_S = 0.25;
+
+/** D'où part un pas : de l'instant demandé par le pas d'avant (`stepFrom`, null après une lecture, un glissé ou un
+ * réglage VoiceOver) tant que le lecteur montre une image à moins de STEP_FROM_TOLERANCE_S de lui ; sinon de l'instant
+ * montré (`shown`).
+ * Retours du build 11 (point 16) : Instagram montre l'image entière la plus proche de l'instant demandé, et dit son
+ * instant à elle (le début de l'image, jusqu'à une image plus tôt). Repartir de cet instant-là, à 0,05 s par pas,
+ * laissait une vidéo de moins de 20 images par seconde sur la même image, pas après pas : en repartant de l'instant
+ * demandé, chaque pas avance (d'une image au moins tous les deux pas). */
+export function stepBase(shown: number, stepFrom: number | null): number {
+  const at = Number.isFinite(shown) ? shown : 0;
+  if (stepFrom === null || !Number.isFinite(stepFrom)) return at;
+  return Math.abs(at - stepFrom) <= STEP_FROM_TOLERANCE_S ? stepFrom : at;
 }

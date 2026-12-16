@@ -319,6 +319,7 @@ export function PieceGallery({
                 )}
               </View>
             )}
+            showsVerticalScrollIndicator={false}
           />
         </View>
       </EnlargeableImage>

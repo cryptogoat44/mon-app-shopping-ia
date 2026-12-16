@@ -169,7 +169,7 @@ export function PurchaseQuestionSheet({ question, actions, onClose }: { question
   return (
     <Sheet visible={question !== null} onClose={dismiss} dismissible={!busy} onDismiss={() => afterClose.flush()} testID="vous-l-avez-achetee" style={styles.sheet}>
       {/* Défile quand tout ne tient pas (petit iPhone, très grand texte) : les sept catégories restent à portée. */}
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="vous-l-avez-achetee-defilement">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="vous-l-avez-achetee-defilement" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {target ? (
           <View style={styles.piece}>
             <View style={styles.thumb}>

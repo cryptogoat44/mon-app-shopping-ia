@@ -41,7 +41,7 @@ const INSERTIONS: { name: string; present: (source: string) => boolean; remove: 
     // Croquis 29 (16 décembre 2026) : « Votre pièce » est posée sur la grande image ; la rangée des liens reste au-dessus.
     name: "WordsOutcome juste après la rangée des liens, au-dessus de la grande carte",
     present: (s) => {
-      const at = s.indexOf("{anotherTarget || sheetActions.length > 0 ? (");
+      const at = s.indexOf("{videoLink || sheetActions.length > 0 ? (");
       const block = s.indexOf("<WordsOutcome", at);
       const bigCard = s.indexOf("{showBigCard ? (", at);
       return (

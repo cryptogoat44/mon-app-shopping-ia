@@ -199,7 +199,9 @@ describe("les écrans, lus comme du texte", () => {
   });
 
   it("chaque publication de « Pour vous » a « ··· » (signaler, bloquer) ; un blocage ou un signalement la retire des deux fils", () => {
-    const forYouList = feed.slice(feed.indexOf("data={forYouPosts}"), feed.indexOf("data={posts ?? []}"));
+    // Retours du build 11 (point 9) : la liste est posée dès le premier chargement (sa roue tourne en haut).
+    const forYouList = feed.slice(feed.indexOf("data={forYouPosts ?? []}"), feed.indexOf("data={posts ?? []}"));
+    expect(forYouList.length).toBeGreaterThan(0);
     // Charte d'homogénéité (R2, R4 ; croquis 24) : le menu d'iOS de la publication (« ••• » et appui long).
     expect(forYouList).toContain("menuActions={postMenu(post)}");
     expect(feed).toContain("if (post.author.id === myId) return undefined;");
@@ -209,7 +211,8 @@ describe("les écrans, lus comme du texte", () => {
   });
 
   it("les comptes à découvrir : en haut de « Pour vous », dans le fil « Abonnements » vide, dans la recherche au champ vide", () => {
-    const forYouList = feed.slice(feed.indexOf("data={forYouPosts}"), feed.indexOf("data={posts ?? []}"));
+    const forYouList = feed.slice(feed.indexOf("data={forYouPosts ?? []}"), feed.indexOf("data={posts ?? []}"));
+    expect(forYouList.length).toBeGreaterThan(0);
     expect(forYouList).toContain("<AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />");
     const followingEmpty = feed.slice(feed.indexOf("ListEmptyComponent={\n              posts !== null"));
     expect(followingEmpty).toContain("<AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />");

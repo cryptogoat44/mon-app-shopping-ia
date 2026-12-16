@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Animated, Dimensions, FlatList, Linking, PixelRatio, Platform, Pressable, Text, View, type TextInput, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Dimensions, FlatList, Linking, PixelRatio, Platform, Pressable, Text, View, type TextInput, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -9,7 +9,7 @@ import { clearLastSpotResult } from "@/api/spotSession";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
 import { LoadFailure } from "@/components/load-failure";
-import { AppRefreshControl } from "@/components/refresh-control";
+import { AppRefreshControl, LoadingIndicator } from "@/components/refresh-control";
 import { FirstRunGuide } from "@/components/first-run-guide";
 import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
@@ -441,7 +441,8 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
     // Une relecture avec des lignes déjà là (retour sur Spotter) : pas de roue en plus.
     if (status === "loading" && entries.length > 0) return null;
     if (status === "loading" && query === null && !history.loaded) return null;
-    return <ActivityIndicator color={color.encre} style={styles.historyLoading} accessibilityLabel={t.retrouverPieces.historyLoading} />;
+    // Retours du build 11 (point 9) : la roue commune (components/refresh-control.tsx), celle du geste de Spotter.
+    return <LoadingIndicator style={styles.historyLoading} label={t.retrouverPieces.historyLoading} />;
   }
   if (status === "failed" || status === "moreFailed") {
     return (
@@ -654,7 +655,18 @@ export default function SpotterScreen() {
       ) : null}
       {Platform.OS === "web" ? <Text style={styles.dropHint}>{t.videoLink.dropHint}</Text> : null}
       {/* Croquis 32 (validé par le fondateur le 16 décembre 2026) : les dernières captures, sous les outils. */}
-      {screenshots.state.kind === "ready" ? <LatestScreenshotsStrip shots={screenshots.state.shots} now={screenshots.loadedAt} onOpen={entries.openScreenshot} /> : null}
+      {/* Retours du build 11 (point 1) : appui long « Masquer cette capture », « ••• » de la rangée (« Ne plus afficher »). */}
+      {screenshots.state.kind === "ready" ? (
+        <LatestScreenshotsStrip
+          shots={screenshots.state.shots}
+          now={screenshots.loadedAt}
+          hiddenCount={screenshots.state.hiddenCount}
+          onOpen={entries.openScreenshot}
+          onHide={screenshots.hide}
+          onShowHidden={screenshots.showHidden}
+          onHideRow={screenshots.hideRow}
+        />
+      ) : null}
       {screenshots.note ? <LatestScreenshotsNote message={screenshots.note} openSettings={screenshots.noteOpensSettings} /> : null}
       {latest ? (
         <LatestVideoCard
@@ -747,6 +759,8 @@ export default function SpotterScreen() {
         keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
         automaticallyAdjustKeyboardInsets
         refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       />
       </Animated.View>
       {/* Build 11 : la recherche ouverte, par-dessus tout l'écran (rien tant qu'elle est fermée). */}

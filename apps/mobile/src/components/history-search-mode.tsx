@@ -88,7 +88,13 @@ export function useHistorySearchMode() {
 
 export type HistorySearchMode = ReturnType<typeof useHistorySearchMode>;
 
-/** Une ligne de la liste compacte : vignette de 52 pt, nom sur une ligne, boutique · jour, chevron. */
+/** Une ligne de la liste compacte : vignette de 52 pt, nom sur une ligne, boutique · jour, chevron.
+ * Retours du fondateur sur le build 11 (16 décembre 2026, point 3 : « certaines lignes ont une petite flèche ›,
+ * d'autres un titre interminable qui dépasse l'écran ») : CHAQUE ligne garde sa vignette, son nom sur UNE ligne
+ * (coupé, points de suspension), boutique · jour dessous et le « › » au bout, à toutes les tailles de texte. Le nom
+ * débordait parce que la ligne, posée dans le menu d'appui long d'iOS, se mesurait sans largeur : celle-ci lui est
+ * maintenant donnée (components/native-menu.ios.tsx). Ici : le « › » ne rétrécit jamais, et en grand texte c'est la
+ * boutique qui se raccourcit, jamais le jour (comme les cases de l'accueil). */
 function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void }) {
   const { piece } = entry;
   // Lot « effacer l'historique » : l'appui long, comme sur les cases de l'accueil (clavier fermé : l'alerte reste visible).
@@ -111,6 +117,8 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
   const actions = recentSearchMenuActions({
     open,
     keep: pieceActions.keep && !owned ? () => pieceActions.keep?.(entry) : undefined,
+    // Retours du fondateur sur le build 11 (point 7) : comme sur les cases de l'accueil, une pièce gardée se retire d'ici.
+    unkeep: pieceActions.unkeep && (state?.kind === "kept" || state?.kind === "drop") ? () => pieceActions.unkeep?.(entry) : undefined,
     send: pieceActions.send
       ? () => {
           Keyboard.dismiss();
@@ -143,11 +151,20 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
             <Text style={styles.name} numberOfLines={1}>
               {piece.name}
             </Text>
-            <Text style={styles.meta} numberOfLines={1}>
-              {piece.merchantName ? `${piece.merchantName} ·\u00a0${day}` : day}
-            </Text>
+            <View style={styles.metaRow}>
+              {piece.merchantName ? (
+                <Text style={[styles.meta, styles.metaShop]} numberOfLines={1}>
+                  {piece.merchantName}
+                </Text>
+              ) : null}
+              <Text style={[styles.meta, styles.metaDay]} numberOfLines={1}>
+                {piece.merchantName ? `\u00a0·\u00a0${day}` : day}
+              </Text>
+            </View>
           </View>
-          <ChevronIcon direction="right" size={14} tint={color.acier} strokeWidth={1.8} />
+          <View style={styles.chevron}>
+            <ChevronIcon direction="right" size={14} tint={color.acier} strokeWidth={1.8} />
+          </View>
           <View style={styles.separator} />
         </Pressable>
       )}
@@ -248,6 +265,8 @@ function SearchOverlay({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       />
       {/* L'en-tête couvre la barre d'état : la liste passe dessous. Charte d'homogénéité (règle R15 ; décision du fondateur :
           « menu en verre sur les messages seulement ») : un fond plein et un filet, comme la recherche de profils du Fil ;
@@ -283,6 +302,12 @@ const styles = themedStyles(() => ({
   rowText: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre },
   meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // Boutique · jour : la boutique se raccourcit d'abord ; le jour reste entier (au plus la largeur de la ligne).
+  metaRow: { flexDirection: "row" },
+  metaShop: { flexShrink: 1 },
+  metaDay: { flexShrink: 0, maxWidth: "100%" },
+  // Le « › » de chaque ligne : jamais poussé ni écrasé par le nom.
+  chevron: { flexShrink: 0 },
   // Filet fin, décalé après la vignette (52 + 12).
   separator: { position: "absolute", left: 64, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   headerBack: { position: "absolute", top: 0, left: 0, right: 0 },

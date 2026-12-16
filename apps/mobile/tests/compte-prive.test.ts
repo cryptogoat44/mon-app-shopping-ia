@@ -202,7 +202,9 @@ describe("écran des demandes", () => {
     const list = read("components/member-list.tsx");
     expect(list).toContain("<LoadFailure message={error} onRetry={onRetry} />");
     // La phrase « personne » n'apparaît que s'il ne reste rien à charger.
-    expect(list).toMatch(/ListEmptyComponent=\{\s*hasMore \? null : \(/);
+    // Retours du build 11 (point 9) : pendant le premier chargement, l'élément « Chargement… » (la roue commune tourne
+    // en haut de la liste).
+    expect(list).toMatch(/ListEmptyComponent=\{\s*loading \? \(\s*<FirstLoadPlaceholder \/>\s*\) : hasMore \? null : \(/);
     // Charte (R16, croquis 26) : l'écran vide commun, la phrase en titre.
     expect(list).toContain("title={emptyText} action={emptyAction} />");
     // Jamais de date dans une ligne.

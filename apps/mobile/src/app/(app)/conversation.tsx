@@ -102,7 +102,7 @@ import { ActionMenu } from "@/components/action-menu";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
-import { Skeleton } from "@/components/skeleton";
+import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
 import { SpotImage } from "@/components/spot-image";
 import { WishPicker, type PickedWish } from "@/components/wish-picker";
 import { usePushOffer } from "@/components/push-offer-sheet";
@@ -121,14 +121,6 @@ const JOINED_RADIUS = 6;
 const NAV_HEIGHT = 52;
 /** Le « + » rond (40 pt dessinés) : 2 pt de plus de chaque côté pour 44 pt sous le doigt (R13). */
 const ATTACH_HIT_SLOP = 2;
-/** Le chargement (R25) : des bulles grisées de chaque côté, à la place des vraies. */
-const SKELETON_BUBBLES = [
-  { mine: false, width: "58%" },
-  { mine: false, width: "36%" },
-  { mine: true, width: "48%" },
-  { mine: false, width: "64%" },
-  { mine: true, width: "30%" },
-] as const;
 
 // Charte d'homogénéité (R6, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne
 // veux que tu rates aucun endroit ») : le geste de retour depuis le bord gauche reste ouvert ici, comme « ‹ ». Pour
@@ -970,18 +962,17 @@ export default function ConversationScreen() {
   );
 
   if (state !== "ready" || !thread || !other) {
-    // Charte d'homogénéité (R16, R25 ; croquis 26) : le chargement a la forme de la conversation (des bulles grisées,
-    // de chaque côté) ; l'échec, l'état d'erreur commun et « Réessayer » ; une conversation introuvable, l'écran vide
-    // commun avec UNE action, « Retour ».
+    // Charte d'homogénéité (R16 ; croquis 26) : l'échec, l'état d'erreur commun et « Réessayer » ; une conversation
+    // introuvable, l'écran vide commun avec UNE action, « Retour ». Retours du build 11 (point 9, décision du fondateur
+    // du 16 décembre 2026 : un seul indicateur de chargement, celui de Spotter) : le chargement est la roue de « tirer
+    // pour rafraîchir », en haut, sous l'en-tête (components/refresh-control.tsx), plus des bulles grisées.
     return (
       <View style={styles.screen}>
         {header(false)}
         {state === "loading" ? (
-          <View style={styles.thread} accessibilityLabel={t.messages.loadingConversation} accessibilityRole="progressbar" testID="conversation-chargement">
-            {SKELETON_BUBBLES.map((bubble, index) => (
-              <Skeleton key={index} style={[styles.skeletonBubble, bubble.mine ? styles.skeletonMine : null, { width: bubble.width }]} />
-            ))}
-          </View>
+          <ScrollView contentContainerStyle={styles.thread} refreshControl={<AppRefreshControl refreshing={false} loading />} testID="conversation-chargement" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+            <FirstLoadPlaceholder label={t.messages.loadingConversation} />
+          </ScrollView>
         ) : state === "error" ? (
           <LoadFailure message={t.messages.loadConversationError} onRetry={() => void load()} />
         ) : (
@@ -1017,6 +1008,8 @@ export default function ConversationScreen() {
             // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue, en glissant avec lui.
             onLayout={scrollToEndIfStuck}
             onContentSizeChange={scrollToEndIfStuck}
+            showsVerticalScrollIndicator={false}
+            showsHorizontalScrollIndicator={false}
           >
             {thread.hasOlder ? (
               // Charte (R9, R25) : le lien d'action commun ; occupé, la roue à la place du libellé.
@@ -1250,9 +1243,6 @@ const styles = themedStyles(() => ({
   hairlineTop: { position: "absolute", left: 0, right: 0, top: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.xs },
   thread: { paddingHorizontal: space.md, maxWidth: 640, alignSelf: "center", width: "100%" },
-  // Le chargement : des bulles grisées, chacune de son côté (R25).
-  skeletonBubble: { height: 36, borderRadius: BUBBLE_RADIUS, marginTop: space.sm + 2, alignSelf: "flex-start" },
-  skeletonMine: { alignSelf: "flex-end" },
   older: { alignSelf: "center" },
   empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", marginTop: space.xl },
   // Entre deux bulles d'un groupe : 2 points ; entre deux groupes : 10 (le croquis).

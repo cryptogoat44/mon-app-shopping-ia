@@ -160,6 +160,8 @@ export default function PieceVideoScreen() {
         onScroll={heroReveal.onScroll}
         onLayout={heroReveal.onViewportLayout}
         scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         <Text style={styles.top}>{t.videoLink.elsewhere.pieceTop(formatDayMonth(notedOn, locale))}</Text>
         <View style={[styles.hero, { height: heroHeight }]}>

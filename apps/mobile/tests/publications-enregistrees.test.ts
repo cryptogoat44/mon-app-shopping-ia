@@ -260,7 +260,8 @@ describe("la liste « Publications enregistrées »", () => {
     // le serveur n'est appelé qu'à la fin du message ; un refus la remet à sa place, avec sa phrase.
     expect(screen).toContain('kind: "savedPost",');
     expect(screen).toContain("send: () => unsavePost(post.id),");
-    expect(screen).toContain('data={chunk(posts.filter((post) => !removalHidden("savedPost", post.id)), 3)}');
+    // Retours du build 11 (point 9) : la grille est posée dès le premier chargement (sa roue tourne en haut).
+    expect(screen).toContain('data={chunk((posts ?? []).filter((post) => !removalHidden("savedPost", post.id)), 3)}');
     expect(screen).toContain("failedMessage: (e) => (e instanceof ApiError ? e.message : t.savedPosts.unsaveError),");
     expect(screen).toContain("title={savedListEmptyText(collectionId !== null)}");
   });

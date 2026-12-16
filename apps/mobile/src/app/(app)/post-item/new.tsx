@@ -385,6 +385,8 @@ export default function NewPostScreen() {
         keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
         pointerEvents={busy ? "none" : "auto"}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         <View style={styles.modes}>
           <SegmentedChoice
@@ -575,7 +577,7 @@ export default function NewPostScreen() {
       {/* Build 11 (troisième vague, 15 décembre 2026) : les deux feuilles passent par la feuille partagée
           (components/sheet.tsx) : le voile en fondu, la feuille qui monte, glisser vers le bas pour fermer. */}
       <Sheet visible={pickerOpen} onClose={() => setPickerOpen(false)} style={styles.modalSheet} title={t.publish.addPiece}>
-        <ScrollView style={styles.peopleList}>
+        <ScrollView style={styles.peopleList} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {piecesError ? (
             <EmptyState variant="error" message={piecesError} onRetry={loadRecentPieces} />
           ) : recentPieces === null ? (
@@ -629,7 +631,7 @@ export default function NewPostScreen() {
             </Pressable>
           ) : null}
         </View>
-        <ScrollView style={styles.peopleList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <ScrollView style={styles.peopleList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {peopleError ? (
             <ErrorMessage style={styles.peopleError}>{peopleError}</ErrorMessage>
           ) : peopleLoading ? (

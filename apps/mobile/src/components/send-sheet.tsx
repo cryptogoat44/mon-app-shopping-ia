@@ -232,6 +232,8 @@ export function SendSheet({ visible, onClose, card, actions, onSent, testID = "f
         // R24 : glisser la liste range le clavier (pas sur le site, où tout défilement le fermerait).
         keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
         bounces={false}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         {peopleShown ? (
           <>

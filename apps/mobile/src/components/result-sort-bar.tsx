@@ -74,7 +74,7 @@ export function ResultSortBar({
           plutôt qu'une pastille seule sur une deuxième rangée (lot « finitions de l'œil »). scrollsToTop={false} :
           toucher l'heure remonte la page, la seule liste de l'écran qui l'accepte (iOS ne remonte rien quand deux
           listes l'acceptent ; retours du build 4). */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips" scrollsToTop={false}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips" scrollsToTop={false} showsVerticalScrollIndicator={false}>
         <SortMenuButton view={view} onChange={onChange} hiddenSummary={verdict ? summary : null} />
         <Pressable
           accessibilityRole="switch"

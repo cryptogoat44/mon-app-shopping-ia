@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { SpotImage } from "@/components/spot-image";
@@ -29,13 +29,12 @@ import { onVaultChanged } from "@/lib/vault-changes";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { requestedProfileSegment, type ProfileSegment } from "@/lib/wishlist-link";
 import { memberListRoute } from "@/lib/member-lists";
-import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { ActionContextMenu } from "@/components/action-menu";
-import { AppRefreshControl } from "@/components/refresh-control";
+import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { ProfileTabs } from "@/components/profile-tabs";
 import { ProfileCompletionRow } from "@/components/profile-completion-row";
 import { TabRootHeader } from "@/components/screen-header";
@@ -115,14 +114,12 @@ export default function ProfileScreen() {
     if (profileFocused && newsUnseen) setSegment("wishlist");
   }, [profileFocused, newsUnseen]);
   // Retours du build 4 (point 2) : toucher « Profil » quand on y est déjà remonte la liste
-  // affichée — une référence par cas (chargement, Envies, Vault, Lifestyle), choisie au toucher.
-  const loadingList = useRef<ScrollView>(null);
+  // affichée — une référence par cas (Envies, Vault, Lifestyle), choisie au toucher. Retours du build 11 (point 9) : plus
+  // de liste à part pendant le chargement (chaque onglet a la sienne dès le début, sa roue tournant en haut).
   const wishlistList = useRef<ScrollTopTarget | null>(null);
   const vaultList = useRef<FlatList<VaultItem[]>>(null);
   const lifestyleList = useRef<ScrollView>(null);
-  useTabScrollToTop(() =>
-    loading ? loadingList.current : segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current
-  );
+  useTabScrollToTop(() => (segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current));
 
   const load = useCallback(
     () =>
@@ -217,8 +214,9 @@ export default function ProfileScreen() {
 
   // Épingles (migration 0049) : ses photos épinglées en tête, avec une marque.
   const lifestyleGrid = pinnedFirst(lifestylePosts);
-  const isEmptyVault = segment === "vault" && !vaultError && items.length === 0;
-  const isEmptyLifestyle = segment === "lifestyle" && !lifestyleError && lifestylePosts.length === 0;
+  // Pendant le premier chargement, rien n'est « vide » : la roue tourne en haut de la liste (retours du build 11, point 9).
+  const isEmptyVault = segment === "vault" && !loading && !vaultError && items.length === 0;
+  const isEmptyLifestyle = segment === "lifestyle" && !loading && !lifestyleError && lifestylePosts.length === 0;
 
   // Lot 2 (Vault) : ajout d'une pièce à la main. Au retour, le Vault se relit
   // (useFocusEffect ci-dessus) : la nouvelle pièce apparaît en tête.
@@ -380,13 +378,15 @@ export default function ProfileScreen() {
             devient « Mes achats », décision du fondateur du 16 décembre 2026 ; « Mes » n'a pas sa place sous un nombre). */}
         {/* Chaque compteur, un seul arrêt pour VoiceOver : « 12 achats », pas « 12 » puis « Achats » (analyse VoiceOver du
             16 décembre 2026). */}
-        <View style={styles.statItem} accessible accessibilityLabel={t.profile.purchasesCount(vaultTotal)}>
-          <Text style={styles.statNumber}>{vaultTotal}</Text>
-          <Text style={styles.statLabel}>{t.profile.purchases}</Text>
-        </View>
+        {/* Retours du build 11 (point 11, décision du fondateur du 16 décembre 2026) : les compteurs dans l'ordre des
+            onglets, du moins privé au plus privé : Publications, puis Achats. */}
         <View style={styles.statItem} accessible accessibilityLabel={t.profile.postsCount(profile?.postsCount ?? 0)}>
           <Text style={styles.statNumber}>{profile?.postsCount ?? 0}</Text>
           <Text style={styles.statLabel}>{t.profile.posts}</Text>
+        </View>
+        <View style={styles.statItem} accessible accessibilityLabel={t.profile.purchasesCount(vaultTotal)}>
+          <Text style={styles.statNumber}>{vaultTotal}</Text>
+          <Text style={styles.statLabel}>{t.profile.purchases}</Text>
         </View>
         {/* Lot « vie sociale » : les deux compteurs ouvrent la liste des abonnés et celle des abonnements. */}
         <Pressable
@@ -423,7 +423,9 @@ export default function ProfileScreen() {
 
       {/* Croquis 34 : les onglets sur toute la largeur, le trait qui glisse sous l'onglet ouvert, le petit toucher de la
           barre du bas (R17) ; une rangée d'onglets pour VoiceOver. Lot « alertes visibles » : une pastille discrète sur
-          « Envies » tant qu'il reste des nouveautés non vues. */}
+          « Envies » tant qu'il reste des nouveautés non vues. Retours du build 11 (point 11, décision du fondateur du
+          16 décembre 2026 : « du moins privé à gauche au plus privé à droite ») : Lifestyle · Mes achats · Envies ;
+          l'onglet ouvert d'emblée reste « Mes achats » (le même contenu qu'avant, maintenant au milieu). */}
       <View style={styles.seg}>
         <ProfileTabs
           label={t.profile.tabsLabel}
@@ -431,8 +433,8 @@ export default function ProfileScreen() {
           onChange={chooseSegment}
           testID="onglets-profil"
           options={[
-            { value: "vault", label: t.profile.vault },
             { value: "lifestyle", label: t.profile.lifestyle },
+            { value: "vault", label: t.profile.vault },
             {
               value: "wishlist",
               label: t.wishlist.title,
@@ -468,20 +470,11 @@ export default function ProfileScreen() {
         />
       )}
 
-      {loading ? (
-        <ScrollView ref={loadingList} contentContainerStyle={bottomSpace} scrollIndicatorInsets={{ bottom: tabBarSpace }}>
-          {profileHeader(false)}
-          {/* VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026). */}
-          <View style={styles.grid} {...loadingAccessibility()}>
-            {[0, 1, 2].map((i) => (
-              <View key={i} style={styles.piece}>
-                <Skeleton style={styles.vaultThumb} />
-                <Skeleton style={styles.nameSkeleton} />
-              </View>
-            ))}
-          </View>
-        </ScrollView>
-      ) : segment === "wishlist" ? (
+      {/* Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui
+          de Spotter) : la liste de l'onglet ouvert est posée dès le début ; pendant le premier chargement, sa roue de
+          « tirer pour rafraîchir » tourne en haut, au-dessus du profil (components/refresh-control.tsx), plus des cases
+          grisées sous les onglets ; quand les pièces arrivent, iOS referme la roue et rien ne saute. */}
+      {segment === "wishlist" ? (
         <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />
       ) : segment === "vault" ? (
         <FlatList
@@ -490,7 +483,7 @@ export default function ProfileScreen() {
           keyExtractor={(row) => row.map((item) => item.id).join("-")}
           contentContainerStyle={[vaultError || isEmptyVault ? styles.emptyContent : styles.gridContent, bottomSpace]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
-          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={handleRefresh} />}
           onScroll={onListScroll}
           scrollEventThrottle={16}
           renderItem={({ item: row }) => (
@@ -552,7 +545,9 @@ export default function ProfileScreen() {
             </>
           }
           ListEmptyComponent={
-            vaultError ? (
+            loading ? (
+              <FirstLoadPlaceholder />
+            ) : vaultError ? (
               <View style={[styles.empty, styles.emptyBelowHeader]}>
                 <LoadFailure message={vaultError} onRetry={() => void load()} />
               </View>
@@ -572,11 +567,13 @@ export default function ProfileScreen() {
           onEndReachedThreshold={0.4}
           ListFooterComponent={
             vaultLoadingMore ? (
-              <ActivityIndicator color={color.encre} style={styles.footerLoader} />
+              <LoadingIndicator style={styles.footerLoader} />
             ) : vaultMoreError ? (
               <EmptyState variant="error" message={vaultMoreError} onRetry={() => handleLoadMoreVault(true)} />
             ) : null
           }
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
         />
       ) : (
         <ScrollView
@@ -585,10 +582,14 @@ export default function ProfileScreen() {
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
           onScroll={onListScroll}
           scrollEventThrottle={16}
-          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={handleRefresh} />}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
         >
           {profileHeader(false)}
-          {lifestyleError ? (
+          {loading ? (
+            <FirstLoadPlaceholder />
+          ) : lifestyleError ? (
             <View style={[styles.empty, styles.emptyBelowHeader]}>
               <LoadFailure message={lifestyleError} onRetry={() => void load()} />
             </View>
@@ -752,7 +753,6 @@ const styles = themedStyles(() => ({
   thumbImage: { width: "100%", height: "100%" },
   // Vault sans image (et squelette) : la forme de la tuile, sans photo donc sans bande.
   vaultThumb: { backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", aspectRatio: 4 / 5, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  nameSkeleton: { width: "80%", height: 11, marginTop: space.xs },
   verifiedBadge: {
     position: "absolute",
     top: 8,

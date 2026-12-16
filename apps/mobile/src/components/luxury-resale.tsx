@@ -72,7 +72,7 @@ function LuxuryResaleSheet({ resale, onClose }: { resale: LuxuryResale; onClose:
   return (
     <Sheet ref={sheet} visible onClose={onClose} closeLabel={texts.close} style={styles.sheet} title={texts.sheetTitle}>
       {/* Tout défile : grand texte, petit écran ou fenêtre basse, les boutons restent atteignables. */}
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="seconde-main-luxe-feuille">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="seconde-main-luxe-feuille" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <Text style={styles.body}>{texts.intro(resale.house)}</Text>
         <Text style={styles.words} selectable testID="seconde-main-luxe-mots">
           {texts.words(resale.words)}

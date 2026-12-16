@@ -62,9 +62,12 @@ import {
 // les doigts, autour du point entre eux, et passe devant le titre et les
 // boutons ; un doigt levé garde le zoom (le doigt restant déplace l'image) ;
 // au dernier doigt levé, elle revient en ressort à sa place et à sa taille.
-// Un doigt seul : la page défile comme avant ; un toucher : rien. Avec
+// Un doigt seul : la page défile comme avant. Avec
 // VoiceOver (qui prend le pincement pour lui), le double toucher ouvre le
 // plein écran ci-dessous, où l'on zoome en balayant vers le haut ou le bas.
+// Retours du fondateur sur le build 11 (16 décembre 2026, point 21 : « Toucher la photo d'une pièce… l'image
+// n'apparaît pas ») : un toucher simple ouvre aussi ce plein écran sur iPhone, comme sur le site et dans toutes les
+// boutiques ; le pincement reste sur place, sans toucher avant (la demande du build 3).
 // « Pincez pour zoomer » : la toute première fois seulement (lib/zoom-hint.ts).
 //
 // Site : clic pour ouvrir le plein écran, Échap pour fermer (la fenêtre de
@@ -451,12 +454,12 @@ function PinchInPlace({
     >
       <Animated.View style={{ transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}>
         <Pressable
-          // Sans VoiceOver, toucher l'image ne fait rien (on la pince) ; avec VoiceOver, le double toucher l'ouvre en grand.
-          onPress={screenReader ? onOpen : undefined}
-          disabled={!screenReader}
+          // Point 21 : un toucher l'ouvre en grand (avec VoiceOver, le double toucher) ; deux doigts la pincent sur place
+          // (le pincement prend alors la main : le toucher ne part pas), un glissé fait défiler la page ou la galerie.
+          onPress={onOpen}
           accessibilityRole="imagebutton"
           accessibilityLabel={label}
-          accessibilityHint={screenReader ? t.common.imageViewer.openHint : undefined}
+          accessibilityHint={t.common.imageViewer.openHint}
           testID="image-agrandir"
         >
           {children}
@@ -474,7 +477,7 @@ function PinchInPlace({
   );
 }
 
-/** Plein écran : gardé pour le site (clic) et pour VoiceOver (double toucher) ; plus ouvert par un toucher simple sur iPhone. */
+/** Plein écran : au clic (site), au toucher (iPhone, point 21 des retours du build 11) et au double toucher de VoiceOver. */
 export function ImageViewer({ hdUri, fallbackUri, label, onClose }: { hdUri?: string | null; fallbackUri: string; label: string; onClose: () => void }) {
   // Marges lues par le crochet (contexte React, qui traverse le Modal) : un
   // SafeAreaView posé dans le Modal lisait 0 sur iPhone, et « Fermer »

@@ -81,7 +81,7 @@ export function MostSpottedSection({ pieces }: { pieces: readonly MostSpottedPie
         {t.spotter.mostSpottedTitle}
       </Text>
       {/* La rangée va jusqu'au bord droit de l'écran (croquis 52) : elle reprend la marge de la page et la rend dedans. */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroll} contentContainerStyle={styles.row}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroll} contentContainerStyle={styles.row} showsVerticalScrollIndicator={false}>
         {pieces.map((piece) => (
           <MostSpottedTile key={piece.productKey} piece={piece} onOpen={() => router.push(mostSpottedPieceRoute(piece))} />
         ))}

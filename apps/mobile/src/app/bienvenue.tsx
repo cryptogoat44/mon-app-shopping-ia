@@ -50,6 +50,8 @@ export default function BienvenueScreen() {
         onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
         // Rien à faire défiler tant que tout tient : pas de rebond pour rien.
         alwaysBounceVertical={false}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         <View style={styles.top} onLayout={measure("top")}>
           <SegmentedChoice

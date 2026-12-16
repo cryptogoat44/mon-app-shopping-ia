@@ -8,7 +8,8 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Les onglets du Profil (croquis 34 « Profil : onglets et premier jour », validé par le fondateur le 16 décembre 2026) :
-// Mes achats · Lifestyle · Envies, sur toute la largeur, comme sur Instagram :
+// Lifestyle · Mes achats · Envies (retours du build 11, point 11 : « du moins privé à gauche au plus privé à droite »),
+// sur toute la largeur, comme sur Instagram :
 // - chaque onglet prend sa part de la largeur, 44 pt de haut au moins (R13 ; le texte agrandi le fait grandir, R20) ;
 //   l'onglet ouvert est à l'encre, en demi-gras ; les autres en acier ;
 // - un trait de 2 pt sous l'onglet ouvert, qui GLISSE vers le nouvel onglet (pilote natif, la courbe commune
@@ -19,7 +20,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // - changer d'onglet donne le petit toucher de la barre du bas (R17), jamais sur l'onglet déjà ouvert.
 // Une marque après un libellé (`badge`, la pastille des nouveautés des Envies) reste cachée à VoiceOver : le nom lu de
 // l'onglet (`accessibilityLabel`) la dit.
-// Vague 6 (16 décembre 2026) : le profil d'un ami prend ces mêmes onglets (Publications · Envies · Achats), pour que les
+// Vague 6 (16 décembre 2026) : le profil d'un ami prend ces mêmes onglets (Publications · Achats · Envies), pour que les
 // deux profils se ressemblent. Texte agrandi (R13, R20) : tant que chaque libellé tient sur UNE ligne dans sa part de
 // la largeur, rien ne change ; dès qu'un libellé ne tient plus (« Publications » au plus grand texte, sur un iPhone de
 // 320 points), la rangée défile sur le côté : chaque onglet prend la largeur de son libellé, le trait le suit, et
@@ -203,6 +204,7 @@ export function ProfileTabs<V extends string>({
           scrollsToTop={false}
           style={styles.scroller}
           contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
         >
           {tabs}
           {underline}

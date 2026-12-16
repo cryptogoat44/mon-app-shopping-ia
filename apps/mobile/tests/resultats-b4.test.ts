@@ -172,7 +172,7 @@ describe("sections amenées en haut : posées sous la rangée collée", () => {
 
 describe("toucher l'heure remonte la page : la rangée horizontale refuse ce geste", () => {
   it("permis : les pastilles portent scrollsToTop={false} ; refusé : une autre liste horizontale de l'écran sans lui", () => {
-    expect(bar).toContain('testID="sort-chips" scrollsToTop={false}>');
+    expect(bar).toContain('testID="sort-chips" scrollsToTop={false} showsVerticalScrollIndicator={false}>');
     const parts = [
       "src/app/(app)/spot/result.tsx",
       "src/components/result-sort-bar.tsx",

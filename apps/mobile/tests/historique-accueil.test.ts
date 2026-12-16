@@ -168,7 +168,8 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
 
   it("chaque état sous la liste : chargement (dit à VoiceOver), aucune correspondance, échec avec « Réessayer », fin de l'historique, recherche indisponible", () => {
     const footer = home.slice(home.indexOf("function HistoryFooter("), home.indexOf("export default function SpotterScreen"));
-    expect(footer).toContain("accessibilityLabel={t.retrouverPieces.historyLoading}");
+    // Retours du build 11 (point 9) : la roue commune (components/refresh-control.tsx), son nom lu par VoiceOver.
+    expect(footer).toContain("<LoadingIndicator style={styles.historyLoading} label={t.retrouverPieces.historyLoading} />");
     expect(footer).toContain("t.retrouverPieces.historyNoMatch(query)");
     expect(footer).toContain("t.retrouverPieces.historyMoreFailed");
     expect(footer).toContain("t.retrouverPieces.recentLoadError");
@@ -230,7 +231,8 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
 
   // Lot « fidélité aux maquettes » : 8 pt entre les colonnes (4 + 4), le nom sur une ligne.
   it("deux cases de 50 %, 8 pt entre les colonnes, 16 entre les rangées ; même hauteur : nom sur une ligne, méta sur une", () => {
-    expect(tiles).toContain('cell: { width: "50%", marginBottom: space.md }');
+    // Retours du build 11 (16 décembre 2026, point 2) : rien ne dépasse de la case (jamais sur la colonne voisine).
+    expect(tiles).toContain('cell: { width: "50%", marginBottom: space.md, overflow: "hidden" }');
     expect(tiles).toContain("cellLeft: { paddingRight: 4 }");
     expect(tiles).toContain("cellRight: { paddingLeft: 4 }");
     expect(tiles).not.toContain("cellLeft: { paddingRight: 6 }");

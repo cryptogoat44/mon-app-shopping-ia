@@ -39,7 +39,7 @@ import { importPhotoForSpotter } from "@/lib/image-import";
 import { photoPickerEntry } from "@/lib/journey-entries";
 import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
 import { decidePlayer, embedFailureReason, retryAfterMinutes, retryOffered, type FallbackReason } from "@/lib/player-decision";
-import { PLAYER_STEP_SECONDS } from "@/lib/player-flags";
+import { FINE_STEP_SECONDS } from "@/lib/circled-row";
 import { instagramHostPage } from "@/lib/player-host-page";
 import { videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import { CONTROLS_HEIGHT, isInstagramPost } from "@/lib/player-state";
@@ -353,7 +353,7 @@ function GatePage({ children }: { children: ReactNode }) {
   return (
     <View style={[styles.screen, { paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }]}>
       <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} />
-      <ScrollView contentContainerStyle={styles.scroll}>{children}</ScrollView>
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>{children}</ScrollView>
     </View>
   );
 }
@@ -458,7 +458,9 @@ function OfficialWaiting({
           </>
         ) : (
           <View style={styles.controls} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <PlayerControls duration={null} currentTime={0} playing={false} sound="muted" onPlay={noop} onPause={noop} onSeek={noop} onSound={noop} step={PLAYER_STEP_SECONDS} hint={t.player.scrub.hint} locked />
+            {/* Retours du build 11 (point 16) : la rangée de l'écran du lecteur (le temps, « ‹ » Lecture « › », le son),
+                au repos : rien ne change de place quand le lecteur prend le relais. */}
+            <PlayerControls duration={null} currentTime={0} playing={false} sound="muted" onPlay={noop} onPause={noop} onSeek={noop} onSound={noop} step={FINE_STEP_SECONDS} fineSteps hint={t.player.scrub.hint} locked />
           </View>
         )}
         <AttributionLine platform={platform} kind={kind} handle={handle} openUrl={openUrl} url={url} />
@@ -493,7 +495,7 @@ function OfficialConsent({ platform, kind, handle, openUrl, onPlay }: { platform
           </Pressable>
         </View>
         <View style={styles.controls}>
-          <PlayerControls duration={null} currentTime={null} playing={false} sound="unknown" onPlay={onPlay} onPause={onPlay} onSeek={noop} onSound={noop} step={PLAYER_STEP_SECONDS} idle />
+          <PlayerControls duration={null} currentTime={null} playing={false} sound="unknown" onPlay={onPlay} onPause={onPlay} onSeek={noop} onSound={noop} step={FINE_STEP_SECONDS} fineSteps idle />
         </View>
         <AttributionLine platform={platform} kind={kind} handle={handle} openUrl={openUrl} url={openUrl ?? ""} />
         <Pressable onPress={() => router.push("/settings")} style={styles.consentLine} accessibilityRole="link" accessibilityLabel={lineLabel}>

@@ -117,6 +117,8 @@ export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
             ? { injectedJavaScriptBeforeContentLoaded: p.frameScript, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false }
             : { injectedJavaScript: p.frameScript, injectedJavaScriptForMainFrameOnly: false }
           : null)}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       />
     </View>
   );

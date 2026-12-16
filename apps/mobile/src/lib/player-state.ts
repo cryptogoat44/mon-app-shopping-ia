@@ -587,6 +587,16 @@ export function formatPreciseTime(seconds: number, locale: "fr" | "en"): string 
   return `${minutes}:${String(whole % 60).padStart(2, "0")}${locale === "fr" ? "," : "."}${tenths % 10}`;
 }
 
+/** Temps au centième sous les lecteurs officiels (retours du fondateur sur le build 11, 16 décembre 2026, point 16 : des
+ * pas de 0,05 s ; au dixième, un pas sur deux ne changeait pas le temps montré) : « 0:07,45 » en français, « 0:07.45 »
+ * en anglais. Arrondi vers le BAS comme le dixième, jamais négatif. */
+export function formatFineTime(seconds: number, locale: "fr" | "en"): string {
+  const hundredths = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds * 100 + 1e-6)) : 0;
+  const whole = Math.floor(hundredths / 100);
+  const minutes = Math.floor(whole / 60);
+  return `${minutes}:${String(whole % 60).padStart(2, "0")}${locale === "fr" ? "," : "."}${String(hundredths % 100).padStart(2, "0")}`;
+}
+
 // ---- Amorçage : la vidéo TikTok s'ouvre en pause sur sa première image (lot 4b) ----
 // Le lecteur ne construit sa vidéo qu'au premier lancement (avant, durée 0 et
 // seekTo ignoré) : on garde la lecture automatique, on coupe le son dès qu'il

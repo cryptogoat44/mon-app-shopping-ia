@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
 import { color, font, lineHeight, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
@@ -10,6 +10,7 @@ import { LinkNotice } from "@/components/link-notice";
 import type { Correction, CorrectionContext } from "@/lib/spot-corrections";
 import { getDraft } from "@/lib/spot-draft";
 import { getSpotVideo } from "@/lib/spot-video";
+import { returnToVideo, routeBelow, videoStepBelow } from "@/lib/spot-navigation";
 import { useVideoImport } from "@/lib/use-video-import";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
@@ -17,6 +18,7 @@ import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
 /** Ce qui peut être corrigé sur l'écran Résultat, et comment (lot 4 ter). */
 export function useCorrections(result: SpotResult | null, onMessage: (message: string | null) => void) {
   const router = useRouter();
+  const navigation = useNavigation();
   const draft = getDraft();
   const video = getSpotVideo();
   const { importing, importVideo } = useVideoImport(onMessage);
@@ -28,14 +30,26 @@ export function useCorrections(result: SpotResult | null, onMessage: (message: s
   };
 
   /** Un autre moment de la même vidéo, choisi au curseur, puis entouré (décision du fondateur du 16 décembre 2026, au
-   * soir : plus de moments proposés par l'IA ; le membre choisit toujours lui-même). */
+   * soir : plus de moments proposés par l'IA ; le membre choisit toujours lui-même). Retours du fondateur sur le build 11
+   * (16 décembre 2026, points 17 et 19 : « un vrai retour à l'étape précédente ») : le choix du moment resté dessous dans
+   * la pile, au même moment, plutôt qu'un second par-dessus les résultats ; sinon (pile perdue), il s'ouvre. */
   function chooseMyself() {
+    const below = videoStepBelow(navigation.getState());
+    if (below?.step === "spot/video") return returnToVideo(router, below);
     router.push({ pathname: "/spot/video", params: {} });
   }
 
+  /** Croquis 42 : « Entourer à nouveau » rouvre la même image avec le cercle de la recherche précédente (`again`).
+   * Points 17 et 19 : l'écran où l'on a entouré est juste dessous (photo, image d'une vidéo) : on y revient, tel quel, le
+   * cercle toujours là ; plus un second écran identique par-dessus, que « ‹ » ramenait au premier. */
+  function reframe() {
+    const below = routeBelow(navigation.getState());
+    if (below === "spot/ciblage" || below === "spot/lancer") return router.back();
+    router.replace({ pathname: "/spot/ciblage", params: { again: "1" } });
+  }
+
   const actions: Record<Correction, Action> = {
-    // Croquis 42 : « Entourer à nouveau » rouvre la même image avec le cercle de la recherche précédente (`again`).
-    reframe: { label: t.result.reframe, onPress: () => router.replace({ pathname: "/spot/ciblage", params: { again: "1" } }) },
+    reframe: { label: t.result.reframe, onPress: reframe },
     choose_myself: { label: t.targeting.anotherMoment, onPress: chooseMyself },
     retry: { label: t.result.retry, onPress: () => router.replace({ pathname: "/spot/analysis", params: {} }) },
     add_video: { label: t.linkNotice.addVideo, onPress: () => void importVideo(), busy: importing },
@@ -139,11 +153,11 @@ const styles = themedStyles(() => ({
   notice: { marginTop: space.lg },
   // Dans la rangée de contexte (result.tsx) : boîte de 44 points, texte centré en hauteur, calé à gauche quand il est seul.
   link: { minHeight: 44, alignItems: "flex-start", justifyContent: "center", flexShrink: 1 },
-  linkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400" },
+  linkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
   // À droite de « Votre pièce » : calé à droite, sur deux lignes s'il le faut (jamais sous la vignette).
   linkTrailing: { alignItems: "flex-end" },
   linkLabelTrailing: { textAlign: "right" },
-  linkLabelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: "400" },
+  linkLabelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
   // Croquis 42 : les lignes portent leurs 16 pt de marge (SheetRow) ; l'air du bas sous la dernière.
   sheet: { paddingBottom: space.xl },
   sheetExtra: { paddingHorizontal: space.md },

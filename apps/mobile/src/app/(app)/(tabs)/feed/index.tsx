@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { Post } from "@monapp/shared-types";
@@ -12,10 +12,9 @@ import { AccountSuggestions } from "@/components/account-suggestions";
 import { FeedIcon, NewPostIcon, SearchIcon } from "@/components/icons";
 import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfileSearch } from "@/components/profile-search";
 import { color, font, lineHeight, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { useReportBlock } from "@/components/report-block-menu";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
-import { AppRefreshControl } from "@/components/refresh-control";
+import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { useScrolledUnder } from "@/components/screen-header";
 import { PostCard } from "@/components/post-card";
 import { pressedStyle, withPressed } from "@/theme/pressed";
@@ -28,19 +27,6 @@ import { errorKind, loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { mergeFeedOnFocus } from "@/lib/feed-focus-merge";
 import { useToast } from "@/lib/toast-context";
-
-function FeedSkeletonRow() {
-  return (
-    <View style={styles.post}>
-      <View style={styles.author}>
-        <Skeleton style={styles.avatar} />
-        <Skeleton style={{ width: 100, height: 12 }} />
-      </View>
-      <Skeleton style={styles.media} />
-      <Skeleton style={{ width: "70%", height: 12, marginTop: 12 }} />
-    </View>
-  );
-}
 
 // Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre à gauche, 16 pt de
 // marge, un filet seulement quand le fil passe dessous, R32) ; à droite, la loupe (44 pt) qui ouvre la recherche de
@@ -345,17 +331,12 @@ export default function FeedScreen() {
             <View style={styles.content}>
               <LoadFailure message={forYouError} onRetry={retryForYou} />
             </View>
-          ) : forYouPosts === null ? (
-            // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-            <View style={styles.content} {...loadingAccessibility()}>
-              <FeedSkeletonRow />
-              <View style={styles.divider} />
-              <FeedSkeletonRow />
-            </View>
           ) : (
+            // Retours du build 11 (point 9) : le premier chargement est la roue de « tirer pour rafraîchir », en haut de
+            // la liste déjà posée (components/refresh-control.tsx), plus des silhouettes au milieu.
             <FlatList
               ref={forYouList}
-              data={forYouPosts}
+              data={forYouPosts ?? []}
               keyExtractor={(post) => post.id}
               initialNumToRender={3}
               maxToRenderPerBatch={3}
@@ -363,7 +344,7 @@ export default function FeedScreen() {
               removeClippedSubviews={Platform.OS !== "web"}
               contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
               scrollIndicatorInsets={{ bottom: tabBarSpace }}
-              refreshControl={<AppRefreshControl refreshing={forYouRefreshing} onRefresh={handleForYouRefresh} />}
+              refreshControl={<AppRefreshControl refreshing={forYouRefreshing} loading={forYouPosts === null} onRefresh={handleForYouRefresh} />}
               {...scrollProps}
               renderItem={({ item: post }) => (
                 <PostCard
@@ -378,12 +359,16 @@ export default function FeedScreen() {
               )}
               ItemSeparatorComponent={() => <View style={styles.divider} />}
               ListHeaderComponent={
-                <View>
-                  <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />
-                </View>
+                forYouPosts === null ? (
+                  <FirstLoadPlaceholder />
+                ) : (
+                  <View>
+                    <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />
+                  </View>
+                )
               }
               ListEmptyComponent={
-                forYouNext === null ? (
+                forYouPosts !== null && forYouNext === null ? (
                   <EmptyState
                     icon={<FeedIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
                     title={t.forYou.emptyTitle}
@@ -395,13 +380,15 @@ export default function FeedScreen() {
               onEndReachedThreshold={0.4}
               ListFooterComponent={
                 forYouLoadingMore ? (
-                  <ActivityIndicator color={color.encre} style={styles.footerLoader} />
+                  <LoadingIndicator style={styles.footerLoader} />
                 ) : forYouMoreError ? (
                   <EmptyState variant="error" message={forYouMoreError} onRetry={() => handleForYouMore(true)} />
-                ) : forYouNext === null && forYouPosts.length > 0 ? (
+                ) : forYouNext === null && (forYouPosts?.length ?? 0) > 0 ? (
                   <Text style={styles.forYouNote}>{t.forYou.end}</Text>
                 ) : null
               }
+              showsVerticalScrollIndicator={false}
+              showsHorizontalScrollIndicator={false}
             />
           )}
         </View>
@@ -412,13 +399,9 @@ export default function FeedScreen() {
           <View style={styles.content}>
             <LoadFailure message={error} onRetry={retryFollowing} />
           </View>
-        ) : posts === null ? (
-          <View style={styles.content} {...loadingAccessibility()}>
-            <FeedSkeletonRow />
-            <View style={styles.divider} />
-            <FeedSkeletonRow />
-          </View>
         ) : (
+          // Retours du build 11 (point 9) : le premier chargement est la roue de « tirer pour rafraîchir », en haut de la
+          // liste déjà posée (components/refresh-control.tsx), plus des silhouettes au milieu.
           <FlatList
             ref={followingList}
             data={posts ?? []}
@@ -432,7 +415,7 @@ export default function FeedScreen() {
             removeClippedSubviews={Platform.OS !== "web"}
             contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
             scrollIndicatorInsets={{ bottom: tabBarSpace }}
-            refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+            refreshControl={<AppRefreshControl refreshing={refreshing} loading={posts === null} onRefresh={handleRefresh} />}
             {...scrollProps}
             renderItem={({ item: post }) => (
               <PostCard
@@ -459,17 +442,21 @@ export default function FeedScreen() {
                     action={{ label: t.feed.emptyFind, onPress: () => router.push("/people-search") }}
                   />
                 </View>
+              ) : posts === null ? (
+                <FirstLoadPlaceholder />
               ) : null
             }
             onEndReached={() => void handleLoadMore()}
             onEndReachedThreshold={0.4}
             ListFooterComponent={
               loadingMore ? (
-                <ActivityIndicator color={color.encre} style={styles.footerLoader} />
+                <LoadingIndicator style={styles.footerLoader} />
               ) : moreError ? (
                 <EmptyState variant="error" message={moreError} onRetry={() => handleLoadMore(true)} />
               ) : null
             }
+            showsVerticalScrollIndicator={false}
+            showsHorizontalScrollIndicator={false}
           />
         )}
       </View>
@@ -530,11 +517,6 @@ const styles = themedStyles(() => ({
   hiddenSegment: { display: "none" },
   forYouNote: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, paddingHorizontal: space.md, lineHeight: lineHeight.secondary },
   content: { paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // Squelette de chargement (mêmes proportions qu'une publication, components/post-card.tsx).
-  post: { paddingHorizontal: space.md, paddingBottom: space.lg },
-  author: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },
-  avatar: { width: 32, height: 32, borderRadius: radius.full },
-  media: { width: "100%", aspectRatio: 1, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet, marginHorizontal: space.md, marginBottom: space.lg },
   footerLoader: { paddingVertical: space.lg },
 }));

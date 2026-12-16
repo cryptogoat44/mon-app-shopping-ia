@@ -77,7 +77,9 @@ export interface ContextMenuTriggerProps {
  * d'iOS s'ouvre (la largeur vient de la vue autour : comme components/recent-searches.tsx, la colonne va à une vue
  * qui entoure le menu) ; ailleurs, l'appui long ouvre la feuille commune. VoiceOver : une action par entrée.
  * `hug` (ajout compatible du 16 décembre 2026) : sur l'iPhone, la case prend la largeur de son contenu (une pastille
- * dans une rangée qui défile sur le côté, sans largeur donnée par l'écran). */
+ * dans une rangée qui défile sur le côté, sans largeur donnée par l'écran).
+ * `title` : le titre de la feuille de repli et, depuis les retours du build 11 (16 décembre 2026), une ligne grise en
+ * tête du menu d'iOS (ajout compatible : aucun écran ne le donnait jusque-là). */
 export function ActionContextMenu({ actions, title, hug = false, children }: { actions: readonly MenuAction[]; title?: string; hug?: boolean; children: (menu: ContextMenuTriggerProps) => ReactElement }) {
   const [open, setOpen] = useState(false);
   const native = Platform.OS === "ios" && actions.length > 0;
@@ -88,7 +90,7 @@ export function ActionContextMenu({ actions, title, hug = false, children }: { a
     accessibilityActions: menuAccessibilityActions(actions),
     onAccessibilityAction: (event) => menuActionByName(actions, event.nativeEvent.actionName)?.onPress?.(),
   });
-  if (native) return <NativeActionContextMenu actions={actions} hug={hug}>{trigger}</NativeActionContextMenu>;
+  if (native) return <NativeActionContextMenu actions={actions} title={title} hug={hug}>{trigger}</NativeActionContextMenu>;
   return (
     <>
       {trigger}

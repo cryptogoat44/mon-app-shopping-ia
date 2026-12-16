@@ -221,7 +221,7 @@ export default function FriendCollectionScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {nav}
-      <ScrollView contentContainerStyle={styles.content} {...scrollProps}>
+      <ScrollView contentContainerStyle={styles.content} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <Text style={styles.title} accessibilityRole="header">
           {collection.name}
         </Text>

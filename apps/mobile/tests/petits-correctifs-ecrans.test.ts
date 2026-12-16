@@ -43,7 +43,7 @@ describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", ()
     expect(shared).toContain('dock: { flex: 1, justifyContent: "flex-end" },');
     expect(post).toMatch(/modalSheet: \{[^}]*maxHeight: "70%", flexShrink: 1 \}/);
     // R24 : glisser la liste range le clavier.
-    expect(people).toContain('<ScrollView style={styles.peopleList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">');
+    expect(people).toContain('<ScrollView style={styles.peopleList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>');
     expect(people).toContain("autoFocus");
   });
 

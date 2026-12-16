@@ -274,7 +274,9 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
     expect(items).toContain("const modifiers = action.disabled ? [disabled(true)] : undefined;");
     const menu = ios.slice(ios.indexOf("export function NativeActionMenu("));
     expect(menu).toContain('<Menu label={<RNHostView matchContents>{children}</RNHostView>} modifiers={[accessibilityLabel(label), menuOrder("fixed")]}>');
-    expect(menu).toContain("<ContextMenu.Items>{actionItems(actions)}</ContextMenu.Items>");
+    expect(menu).toContain("<ContextMenu.Items>{items}</ContextMenu.Items>");
+    // Retours du build 11 (16 décembre 2026) : un titre facultatif en tête du menu d'appui long (une ligne grise).
+    expect(menu).toContain("const items = title ? <Section title={title}>{actionItems(actions)}</Section> : actionItems(actions);");
     // L'API existe dans le paquet installé : un menu imbriqué (string + symbole), le modificateur « disabled ».
     expect(expoUi("build/swift-ui/Menu/types.d.ts")).toContain("Can contain `Button`, `Toggle`, `Picker`, `Section`, `Divider` or nested `Menu` components.");
     expect(expoUi("build/swift-ui/Menu/types.d.ts")).toContain("systemImage?: string;");
@@ -298,12 +300,17 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
     expect(menu).toContain("onLongPress: native ? holdForNativeMenu : () => setOpen(actions.length > 0),");
     expect(menu).toContain("accessibilityActions: menuAccessibilityActions(actions),");
     expect(menu).toContain("onAccessibilityAction: (event) => menuActionByName(actions, event.nativeEvent.actionName)?.onPress?.(),");
-    expect(menu).toContain("if (native) return <NativeActionContextMenu actions={actions} hug={hug}>{trigger}</NativeActionContextMenu>;");
+    expect(menu).toContain("if (native) return <NativeActionContextMenu actions={actions} title={title} hug={hug}>{trigger}</NativeActionContextMenu>;");
     // Groupe « envies » (16 décembre 2026) : `hug`, une pastille dans une rangée qui défile prend la largeur de son contenu
     // (sans lui, la largeur vient de la vue autour, comme avant).
     const ios = read("components/native-menu.ios.tsx");
     expect(ios).toContain("const fit = hug ? true : { vertical: true };");
-    expect(ios).toContain("<RNHostView matchContents={fit}>{children}</RNHostView>");
+    expect(ios).toContain("<RNHostView matchContents={fit}>{hosted}</RNHostView>");
+    expect(ios).toContain("if (hug) return menu(children);");
+    // Retours du build 11 (16 décembre 2026, points 2 et 3) : la largeur de la case, mesurée par la mise en page
+    // ordinaire autour du menu, lui est donnée en points (les noms se coupent dans la case au lieu de déborder).
+    expect(ios).toContain("<View onLayout={measure}>");
+    expect(ios).toContain("<View collapsable={false} style={width === null ? undefined : { width }}>");
   });
 
   it("la feuille de repli : une ligne par action, l'action part une fois la feuille redescendue ; rouverte, la liste du haut", () => {
@@ -430,7 +437,8 @@ describe("petites pièces communes : appui, rafraîchissement, images (R23, R24,
   it("tirer pour rafraîchir : la roue à l'encre du thème, jamais une couleur passée par l'écran", () => {
     const refresh = read("components/refresh-control.tsx");
     expect(refresh).toContain('Omit<RefreshControlProps, "tintColor" | "colors" | "progressBackgroundColor" | "titleColor">');
-    expect(refresh).toContain("<RefreshControl {...props} tintColor={color.encre} titleColor={color.acier} colors={[color.encre]} progressBackgroundColor={color.surface} />");
+    // Retours du build 11 (point 9) : la même roue tourne aussi au premier chargement (`loading`), avant qu'on la tire.
+    expect(refresh).toContain("<RefreshControl {...props} refreshing={refreshing || loading} tintColor={color.encre} titleColor={color.acier} colors={[color.encre]} progressBackgroundColor={color.surface} />");
   });
 
   it("les images : fond neutre puis fondu (aucun sous « Réduire les animations »), un rayon par rôle, muettes sans nom", () => {

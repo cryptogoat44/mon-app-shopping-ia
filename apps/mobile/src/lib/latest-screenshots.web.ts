@@ -17,6 +17,14 @@ export function saveScreenshotsChoice(): Promise<void> {
   return Promise.reject(new Error("latest_screenshots_unavailable"));
 }
 
+export function hideScreenshot(): Promise<void> {
+  return Promise.reject(new Error("latest_screenshots_unavailable"));
+}
+
+export function showHiddenScreenshots(): Promise<void> {
+  return Promise.reject(new Error("latest_screenshots_unavailable"));
+}
+
 export function screenshotFileUri(): Promise<string> {
   return Promise.reject(new Error("latest_screenshots_unavailable"));
 }
