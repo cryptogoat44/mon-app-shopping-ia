@@ -76,7 +76,7 @@ describe("point 8 : glisser sur les émojis (reactionIndexAt)", () => {
 });
 
 describe("point 11 : Lifestyle · Mes achats · Envies, du moins privé au plus privé", () => {
-  it("son propre profil : les onglets dans cet ordre, « Mes achats » reste ouvert d'emblée ; les compteurs Publications puis Achats", () => {
+  it("son propre profil : les onglets dans cet ordre, le premier (« Lifestyle ») ouvert d'emblée ; les compteurs Publications puis Achats", () => {
     const profile = read("app/(app)/(tabs)/profile/index.tsx");
     const lifestyle = profile.indexOf('{ value: "lifestyle", label: t.profile.lifestyle }');
     const vault = profile.indexOf('{ value: "vault", label: t.profile.vault }');
@@ -84,8 +84,10 @@ describe("point 11 : Lifestyle · Mes achats · Envies, du moins privé au plus 
     expect(lifestyle).toBeGreaterThan(-1);
     expect(lifestyle).toBeLessThan(vault);
     expect(vault).toBeLessThan(wishlist);
-    // Le même contenu qu'avant à l'ouverture (« Voir mes Envies » ouvre toujours les Envies).
-    expect(profile).toContain('useState<ProfileSegment>(() => requestedProfileSegment(segmentParam) ?? "vault")');
+    // Retours du build 12 dans le simulateur (point 49, 17 décembre 2026) : le profil s'ouvre sur son PREMIER onglet,
+    // Lifestyle, comme celui d'un ami ; « Voir mes Envies » ouvre toujours les Envies.
+    expect(profile).toContain('useState<ProfileSegment>(() => requestedProfileSegment(segmentParam) ?? "lifestyle")');
+    expect(profile).not.toContain('requestedProfileSegment(segmentParam) ?? "vault"');
     const posts = profile.indexOf("accessibilityLabel={t.profile.postsCount(profile?.postsCount ?? 0)}");
     const purchases = profile.indexOf("accessibilityLabel={t.profile.purchasesCount(vaultTotal)}");
     const followers = profile.indexOf('testID="ouvrir-abonnes"');

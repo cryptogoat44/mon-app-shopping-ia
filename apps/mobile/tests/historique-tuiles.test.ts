@@ -115,7 +115,11 @@ describe("la case (source)", () => {
   const styleOf = (name: string) => tiles.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))?.[1] ?? "";
 
   it("le prix à droite du nom, sur la même ligne (même hauteur pour toutes les cases) ; le nom se coupe avant lui", () => {
-    expect(tile).toMatch(/<View style=\{styles\.nameRow\}>\s+<Text style=\{styles\.name\} numberOfLines=\{1\}>/);
+    // Point 41 (retours du build 12 dans le simulateur, 17 décembre 2026) : la rangée et le nom ont la largeur maximale
+    // calculée de la case (lib/cell-width.ts), jamais mesurée : le nom se coupe dans la case, le prix reste à sa droite.
+    expect(tile).toMatch(/<View style=\{\[styles\.nameRow, \{ maxWidth: tileWidth \}\]\}>\s+<Text style=\{\[styles\.name, \{ maxWidth: tileWidth \}\]\} numberOfLines=\{1\}>/);
+    expect(tile).toContain("const tileWidth = twoColumnCellWidth(windowWidth);");
+    expect(tile).toContain("<ActionContextMenu actions={actions} width={tileWidth}>");
     expect(tile).toMatch(/<Text style=\{styles\.price\} numberOfLines=\{1\}>\s+\{price\}/);
     expect(styleOf("nameRow")).toContain('flexDirection: "row"');
     expect(styleOf("name")).toContain("flex: 1, minWidth: 0");

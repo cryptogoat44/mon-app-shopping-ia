@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { Piece } from "@/api/types";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
@@ -23,6 +23,7 @@ import type { MenuAction } from "@/lib/native-menus";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { afterForeignScreen } from "@/lib/foreign-screen";
+import { fractionCellWidth, twoColumnCellWidth } from "@/lib/cell-width";
 
 // Carte d'une proposition dans les grilles de l'écran Résultat (« Autres
 // propositions » et sections du complément de la voie C). Lot résultats
@@ -87,6 +88,12 @@ export function ProposalCard({
   const menuFor = useContext(ProposalMenuContext);
   const actions = menuFor ? menuFor(piece) : [];
   const wanted = watch !== null && offerWanted(piece, true);
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la carte, calculée (la fenêtre,
+  // les marges de l'écran Résultat, l'écart des deux colonnes ; sans colonne, 48 % : lib/cell-width.ts), jamais mesurée.
+  // Donnée au menu d'iOS dès le premier rendu, et aux textes comme largeur maximale : un nom ou une boutique longs se
+  // coupent dans la carte, le prix reste entier.
+  const { width: windowWidth } = useWindowDimensions();
+  const cardWidth = column === undefined ? fractionCellWidth(windowWidth, { fraction: 0.48 }) : twoColumnCellWidth(windowWidth);
   const root = useRef<View>(null);
   useEffect(() => {
     if (!wanted || !watch) return;
@@ -96,8 +103,8 @@ export function ProposalCard({
 
   return (
     <View style={column === undefined ? styles.card : [styles.cardColumn, column === "left" ? styles.cardLeft : styles.cardRight]} ref={root} collapsable={false}>
-      {/* La largeur de la carte soulevée (iPhone) vient de la vue de la carte, autour du menu. */}
-      <ActionContextMenu actions={actions}>
+      {/* La carte soulevée (iPhone) a la largeur calculée `cardWidth` (la colonne de la carte, moins l'écart). */}
+      <ActionContextMenu actions={actions} width={cardWidth}>
         {(menu) => (
           <Pressable onPress={onSelect} {...menu} style={({ pressed }) => (pressed ? pressedStyle : null)} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t.result.showLargeHint}>
             {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) ; le libellé est celui du bouton. */}
@@ -107,11 +114,11 @@ export function ProposalCard({
                   carte restent alignées sur celles de sa voisine (lu avec la carte : son libellé le contient). */}
               {cheapest ? <CheapestBadge onTile /> : null}
             </View>
-            <Text style={styles.cardName} numberOfLines={2}>
+            <Text style={[styles.cardName, { maxWidth: cardWidth }]} numberOfLines={2}>
               {piece.name}
             </Text>
             {/* Le prix n'est jamais coupé : c'est le nom de la boutique qui se raccourcit (lot « finitions de l'œil »). */}
-            <ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} />
+            <ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} maxWidth={cardWidth} />
             {/* Lot premier essai : prix dans la devise d'un autre pays que celui de la recherche. */}
             <ForeignShopNote piece={piece} compact />
           </Pressable>
@@ -150,11 +157,13 @@ export function ProposalCard({
  * est trop long pour partager la ligne à 320 points ou en grand texte ; il
  * passe sur sa propre ligne sous la boutique et peut aller à la ligne, jamais
  * coupé. Les autres cartes ne changent pas. */
-export function ShopAndPrice({ shop, price, stacked = false }: { shop: string | null | undefined; price: string | null; stacked?: boolean }) {
+export function ShopAndPrice({ shop, price, stacked = false, maxWidth }: { shop: string | null | undefined; price: string | null; stacked?: boolean; maxWidth?: number }) {
   if (!shop && !price) return null;
+  // Point 41 (17 décembre 2026) : la largeur calculée de la carte, quand elle est donnée (jamais plus large qu'elle).
+  const bound = maxWidth === undefined ? null : { maxWidth };
   if (stacked) {
     return (
-      <View style={styles.cardMetaStack}>
+      <View style={[styles.cardMetaStack, bound]}>
         {shop ? (
           <Text style={styles.cardMeta} numberOfLines={1}>
             {shop}
@@ -165,7 +174,7 @@ export function ShopAndPrice({ shop, price, stacked = false }: { shop: string | 
     );
   }
   return (
-    <View style={styles.cardMetaRow}>
+    <View style={[styles.cardMetaRow, bound]}>
       {shop ? (
         <Text style={[styles.cardMeta, styles.cardShop]} numberOfLines={1}>
           {shop}

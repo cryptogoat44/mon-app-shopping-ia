@@ -135,7 +135,9 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
     expect(screen).toContain("<View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }, marksKept ? { minHeight: reservedMarksHeight(fontScale) } : null]}>");
     expect(style(screen, "marks")).toContain("marginVertical: -8");
     expect(marksPullUp(1, false)).toBe(8);
-    expect(marksPullUp(1, true)).toBe(6);
+    // Point 45 (retours du build 12 dans le simulateur, 17 décembre 2026) : avec « Le moins cher », 4 points de vide
+    // gardés sous la boutique (2 points de remontée au texte normal, au lieu de 6).
+    expect(marksPullUp(1, true)).toBe(2);
     expect(screen).not.toContain("marksWithBadge");
     // Croquis 47 : sur le Résultat, les mentions sont écrites (plus touchables) ; la mention de boutique garde sa zone de
     // 44 points là où elle ouvre encore sa feuille (page look, pièce d'une vidéo).
@@ -151,7 +153,8 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
   it("refusé : un seul texte « boutique · prix » tronqué ; permis : la boutique rétrécit (une ligne), le prix ne rétrécit pas", () => {
     expect(card).not.toContain('{[piece.merchantName, price].filter(Boolean).join(" · ")}');
     // Retours du build 5 : un prix « à partir de » passe sous la boutique (stacked), jamais coupé ; sinon la même ligne.
-    expect(card).toContain("<ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} />");
+    // Point 41 (retours du build 12, 17 décembre 2026) : jamais plus large que la carte (sa largeur calculée).
+    expect(card).toContain("<ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} maxWidth={cardWidth} />");
     expect(card).toMatch(/<Text style=\{\[styles\.cardMeta, styles\.cardShop\]\} numberOfLines=\{1\}>/);
     expect(style("cardShop")).toContain("flexShrink: 1");
     expect(style("cardPrice")).toContain("flexShrink: 0");

@@ -1,5 +1,5 @@
 import { useCallback, useContext, useRef, useState, type ReactElement } from "react";
-import { Animated, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { Animated, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
@@ -19,6 +19,7 @@ import { markSearchOpened } from "@/lib/background-search";
 // Le verre de l'iPhone et sa version pleine, déjà réglés pour la messagerie (même règle : thème de l'app, « Réduire la transparence »).
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { SEARCH_HEADER, searchTravel } from "@/lib/history-search-travel";
+import { HISTORY_ROW, historyRowTextWidth, historyRowWidth } from "@/lib/cell-width";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import type { HistoryEntry, useSearchHistory } from "@/lib/use-search-history";
@@ -129,8 +130,14 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
   });
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
   const day = recentDayShort(entry.createdAt, getActiveLocale());
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : sur l'iPhone, un titre long sortait de
+  // l'écran avec la date, et la flèche « › » disparaissait. La largeur de la ligne et celle de son texte sont calculées
+  // (la fenêtre, les marges, la vignette, la flèche et leurs écarts : lib/cell-width.ts), jamais mesurées : la ligne
+  // les a dès le premier rendu ; le texte (flex: 1, minWidth: 0, et cette largeur maximale) se coupe, la vignette et la
+  // flèche ne rétrécissent jamais.
+  const { width: windowWidth } = useWindowDimensions();
   return (
-    <ActionContextMenu actions={actions}>
+    <ActionContextMenu actions={actions} width={historyRowWidth(windowWidth)}>
       {(menu) => (
         <Pressable
           {...listRowPress}
@@ -147,7 +154,7 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
               <ClockIcon size={20} tint={color.acier} />
             </View>
           )}
-          <View style={styles.rowText}>
+          <View style={[styles.rowText, { maxWidth: historyRowTextWidth(windowWidth) }]}>
             <Text style={styles.name} numberOfLines={1}>
               {piece.name}
             </Text>
@@ -163,7 +170,7 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
             </View>
           </View>
           <View style={styles.chevron}>
-            <ChevronIcon direction="right" size={14} tint={color.acier} strokeWidth={1.8} />
+            <ChevronIcon direction="right" size={HISTORY_ROW.chevron} tint={color.acier} strokeWidth={1.8} />
           </View>
           <View style={styles.separator} />
         </Pressable>
@@ -296,8 +303,9 @@ const styles = themedStyles(() => ({
   // Même largeur que l'accueil (site et iPad : 480 au plus, centrée).
   list: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   section: { ...surtitre, color: color.acier, paddingBottom: space.sm },
-  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: space.sm },
-  thumb: { width: 52, flexShrink: 0 },
+  // Vignette, écarts et flèche : les valeurs de lib/cell-width.ts (HISTORY_ROW), d'où la largeur du texte est calculée.
+  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: HISTORY_ROW.gap, paddingVertical: space.sm },
+  thumb: { width: HISTORY_ROW.thumb, flexShrink: 0 },
   thumbEmpty: { height: 52, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
   rowText: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre },

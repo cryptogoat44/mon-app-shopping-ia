@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { Post } from "@monapp/shared-types";
 import { ApiError, fetchCollections, fetchSavedPosts, unsavePost } from "@/lib/api";
@@ -24,6 +24,7 @@ import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
+import { profileGridCellWidth } from "@/lib/cell-width";
 
 function chunk<T>(items: T[], size: number): T[][] {
   const rows: T[][] = [];
@@ -58,6 +59,10 @@ export type SavedGridScrollProps = { onScroll: (event: NativeSyntheticEvent<Nati
 export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: string | null; scrollProps?: SavedGridScrollProps }) {
   const router = useRouter();
   const { showToast } = useToast();
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case (32 % de la rangée,
+  // marges de 16 pt, 640 pt au plus : lib/cell-width.ts), calculée, donnée au menu d'appui long d'iOS.
+  const { width: windowWidth } = useWindowDimensions();
+  const cellWidth = profileGridCellWidth(windowWidth, 0.32);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -211,9 +216,8 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
               const several = hasSeveralPhotos(post);
               const label = post.caption ?? t.postDetail.title;
               return (
-                // La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx).
                 <View key={post.id} style={styles.cellBox}>
-                  <ActionContextMenu actions={cellActions(post)}>
+                  <ActionContextMenu actions={cellActions(post)} width={cellWidth}>
                     {(menu) => (
                       <Pressable
                         style={withPressed(styles.cell)}

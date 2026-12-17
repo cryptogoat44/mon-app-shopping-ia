@@ -16,6 +16,7 @@ import {
   type RecentProfilesStorage,
 } from "../src/lib/recent-profiles";
 import { SEARCH_HEADER, homeFieldTop, searchTravel } from "../src/lib/history-search-travel";
+import { HISTORY_ROW } from "../src/lib/cell-width";
 import { duration, FADE_LAYOUT, REDUCED_FADE_MS, SEARCH_LAYOUT } from "../src/theme/motion";
 
 // Build 11, croquis 14 et 15 validés par le fondateur le 14 décembre 2026
@@ -222,7 +223,8 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     // Charte d'homogénéité (16 décembre 2026, R2 et R4) : le menu d'iOS accroché au « ••• » (sa zone de 44 pt :
     // components/action-menu.tsx), le même à l'appui long sur la ligne ; clavier rangé d'abord.
     expect(row).toContain("<ActionMenu label={t.common.moreOptions} actions={menuActions} style={styles.more}>");
-    expect(row).toContain("<ActionContextMenu actions={menuActions}>");
+    // Point 41 (retours du build 12, 17 décembre 2026) : la largeur de la case, calculée dès le premier rendu.
+    expect(row).toContain("<ActionContextMenu actions={menuActions} width={personWidth}>");
     expect(row).toContain("<View onTouchStart={() => Keyboard.dismiss()}>");
     expect(panel).toContain("menuActions={reportBlock.actionsFor({ userId: person.id }, { name: person.displayName, onBlocked: handleBlocked })}");
     const blocked = panel.slice(panel.indexOf("function handleBlocked(userId: string)"), panel.indexOf("const recentShown"));
@@ -346,15 +348,22 @@ describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croqu
 
   it("la liste compacte, entre le champ et le clavier : vignette de 52 pt, nom, boutique · jour ; premier toucher gardé, clavier rangé en glissant", () => {
     expect(mode).toContain('<PieceTile variant="grid" size="small" aspectRatio={1}');
-    expect(mode).toContain("thumb: { width: 52, flexShrink: 0 },");
+    // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la vignette de 52 pt, les écarts de 12 pt et
+    // la flèche de 14 pt sont ceux de lib/cell-width.ts (HISTORY_ROW), d'où la largeur du texte est calculée.
+    expect(mode).toContain("thumb: { width: HISTORY_ROW.thumb, flexShrink: 0 },");
+    expect(HISTORY_ROW).toEqual({ thumb: 52, gap: 12, chevron: 14 });
     // Retours du build 11 (16 décembre 2026, point 3) : sur CHAQUE ligne, le nom sur une ligne, boutique · jour (la
     // boutique se raccourcit, jamais le jour), et le « › » qui ne rétrécit jamais, à toutes les tailles de texte.
+    // Point 41 : le texte (flex: 1, minWidth: 0) a en plus une largeur maximale calculée, et la ligne sa largeur.
+    expect(mode).toContain("<View style={[styles.rowText, { maxWidth: historyRowTextWidth(windowWidth) }]}>");
+    expect(mode).toContain("rowText: { flex: 1, minWidth: 0, gap: 2 },");
+    expect(mode).toContain("chevron: { flexShrink: 0 },");
     expect(mode).toMatch(/<Text style=\{styles\.name\} numberOfLines=\{1\}>/);
     expect(mode).toContain("<Text style={[styles.meta, styles.metaShop]} numberOfLines={1}>");
     expect(mode).toContain("{piece.merchantName ? `\\u00a0·\\u00a0${day}` : day}");
     expect(mode).toContain("metaShop: { flexShrink: 1 },");
     expect(mode).toContain('metaDay: { flexShrink: 0, maxWidth: "100%" },');
-    expect(mode).toContain('<View style={styles.chevron}>\n            <ChevronIcon direction="right" size={14} tint={color.acier} strokeWidth={1.8} />');
+    expect(mode).toContain('<View style={styles.chevron}>\n            <ChevronIcon direction="right" size={HISTORY_ROW.chevron} tint={color.acier} strokeWidth={1.8} />');
     expect(mode).toContain("chevron: { flexShrink: 0 },");
     expect(mode).toContain("rowText: { flex: 1, minWidth: 0, gap: 2 },");
     expect(mode).toContain('keyboardShouldPersistTaps="handled"');
@@ -364,7 +373,7 @@ describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croqu
     // Effacer une recherche : l'appui long et l'action VoiceOver, comme sur les cases de l'accueil. Croquis 44 (validé par
     // le fondateur le 16 décembre 2026) : le même menu que les cases (R4), qui donne aussi ses actions à VoiceOver.
     expect(mode).toContain("const askOne = useContext(HistoryEraseContext).askOne;");
-    expect(mode).toContain("<ActionContextMenu actions={actions}>");
+    expect(mode).toContain("<ActionContextMenu actions={actions} width={historyRowWidth(windowWidth)}>");
     expect(mode).toMatch(/const actions = recentSearchMenuActions\(\{[\s\S]*?erase: onErase,\s+\}\);/);
     expect(mode).toContain("{...menu}");
     // Mots tapés dans la recherche ouverte : la même règle que dans le champ accroché.

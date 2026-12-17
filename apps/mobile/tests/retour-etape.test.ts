@@ -83,7 +83,8 @@ describe("« Une autre pièce de cette vidéo › » : retour à la vidéo, qui 
     expect(screen).toContain('const galleryVideo = !anotherTarget && corrections.context.hasVideo && videoBelow?.step === "spot/video" ? videoBelow : null;');
     expect(screen.match(/<AnotherPieceButton /g)).toHaveLength(1);
     const link = source("components/another-piece-link.tsx");
-    expect(link).toContain("if (target.playerBelow && target.backTo) return returnToVideo(router, target.backTo);");
+    // Recette du build 12 (point 48) : la recherche de la page quittée part avec la demande (« ‹ » de la vidéo la rouvre).
+    expect(link).toContain("if (target.playerBelow && target.backTo) return returnToVideo(router, target.backTo, target.searchId);");
     expect(link).toContain('backTo: step?.step === "spot/lecteur" ? step : null');
     // « Choisir un autre moment » (« Ce n'est pas la bonne pièce ? ») : le même choix du moment, plus un second par-dessus.
     const corrections = source("components/spot-corrections.tsx");
@@ -92,7 +93,8 @@ describe("« Une autre pièce de cette vidéo › » : retour à la vidéo, qui 
 
   it("le lecteur, revenu au premier plan sur cette demande : la zone s'efface et la vidéo reprend (des photos : la zone seule)", () => {
     const spot = source("components/official-spot.tsx");
-    expect(spot).toContain('if (takeVideoReturn("spot/lecteur")) resumeFromResults.current();');
+    // Recette du build 12 (point 48) : la demande lue une fois, avec la recherche de la page quittée.
+    expect(spot).toMatch(/const back = takeVideoReturnFrom\("spot\/lecteur"\);\s*setResultBehind\(back\?\.searchId \?\? null\);\s*if \(back\) resumeFromResults\.current\(\);/);
     const resume = spot.slice(spot.indexOf("resumeFromResults.current = () => {"), spot.indexOf("useFocusEffect(", spot.indexOf("resumeFromResults.current = () => {")));
     expect(resume).toContain("if (canPlay) return playWhenFree();");
     expect(resume).toContain("clearZone();");
@@ -141,7 +143,11 @@ describe("« ‹ » et le geste : l'étape d'avant ; « Fermer » : tout le parc
 
   it("lecteur, pièce entourée : « ‹ » et le geste reviennent à la vidéo au même moment, sur place ; jamais pendant une recherche", () => {
     const spot = source("components/official-spot.tsx");
-    expect(spot).toContain("useBackStep(circledNow && !searchUnderway(question.flow), stepBack);");
+    // Recette du build 12 (point 48) : la même retenue sert aussi à rouvrir la page des résultats quittée par « Une autre
+    // pièce » (tests/recette-b12-video.test.ts) ; la pièce entourée garde l'étape sur place.
+    expect(spot).toContain("const backKind = playerBack({ circled: circledNow, resultBehind });");
+    expect(spot).toContain('if (backKind === "step") return stepBack();');
+    expect(spot).toContain('useBackStep(backKind !== "leave" && !searchUnderway(question.flow), backOne);');
     expect(spot).toContain("<SpotFlowHeader onBack={goBack} onClose={question.flow.close} />");
     const step = spot.slice(spot.indexOf("const stepBack = useCallback(() => {"), spot.indexOf("useBackStep("));
     expect(step).toContain("if (hook.card) return unfreeze();");

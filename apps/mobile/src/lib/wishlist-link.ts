@@ -1,6 +1,7 @@
 // « Voir mes Envies » après « Garder » (lot « premier essai ») : le Profil
-// s'ouvre directement sur l'onglet Envies. Sans ce paramètre, il s'ouvre
-// toujours sur le Vault. Imports relatifs : fichier testé par vitest.
+// s'ouvre directement sur l'onglet Envies. Sans ce paramètre, il s'ouvre sur
+// son premier onglet, Lifestyle (retours du build 12, point 49, 17 décembre
+// 2026). Imports relatifs : fichier testé par vitest.
 import type { useRouter } from "expo-router";
 import { clearDraft } from "./spot-draft";
 
@@ -11,7 +12,7 @@ export type ProfileSegment = "vault" | "lifestyle" | "wishlist";
 /** Valeur du paramètre `segment` de l'écran Profil qui ouvre les Envies. */
 export const WISHLIST_SEGMENT = "wishlist";
 
-/** Onglet demandé dans l'adresse du Profil ; null : l'onglet habituel (Vault). */
+/** Onglet demandé dans l'adresse du Profil ; null : l'onglet habituel (le premier, Lifestyle). */
 export function requestedProfileSegment(param: string | string[] | undefined): ProfileSegment | null {
   return param === WISHLIST_SEGMENT ? "wishlist" : null;
 }

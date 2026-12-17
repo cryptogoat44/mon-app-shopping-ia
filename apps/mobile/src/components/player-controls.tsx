@@ -52,6 +52,8 @@
 // (44 pt à toucher) de part et d'autre de Lecture, au pas fin (`step` : 0,05 s, lib/circled-row.ts), le temps au
 // centième (au dixième, un pas sur deux ne changeait pas le temps montré). Maintenus, ils répètent comme les pas. Même
 // hauteur de rangée qu'avant : rien ne saute.
+// Recette du build 12 dans le simulateur (17 décembre 2026, point 47) : un pas qui défait le dernier (« ‹ » puis « › »)
+// redemande au lecteur EXACTEMENT l'instant d'où il partait (lib/circled-row.ts, trailBack), jamais un instant recalculé.
 // Couleurs : jetons seulement (tests/couleurs-et-logo.test.ts).
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
@@ -65,7 +67,7 @@ import { duration as motion, easing } from "@/theme/motion";
 import { pressedStyle } from "@/theme/pressed";
 import { usePressAtOnce } from "@/lib/use-press-at-once";
 import { adjacentStop, snapToStop } from "@/lib/filmstrip";
-import { stepBase, stepMoves } from "@/lib/circled-row";
+import { stepBase, stepMoves, trailAfter, trailBack, type StepTrailEntry } from "@/lib/circled-row";
 import { themedStyles } from "@/theme/themed-styles";
 
 export type PlayerSound = "unknown" | "on" | "muted";
@@ -250,6 +252,9 @@ export function PlayerControls(p: PlayerControlsProps) {
   // Retours du build 11 (point 16) : l'instant demandé par le dernier pas fait en pause (null après une lecture, un
   // glissé, VoiceOver) ; `playingNow` : la lecture à cet instant (lue par les pas, hors des rendus).
   const stepFrom = useRef<number | null>(null);
+  // Recette du build 12 (point 47) : la piste des pas faits en pause (lib/circled-row.ts) ; un pas dans l'autre sens
+  // revient exactement à l'instant d'où partait le dernier. Effacée avec `stepFrom` (lecture, glissé, VoiceOver).
+  const trail = useRef<StepTrailEntry[]>([]);
   const playingNow = useRef(p.playing);
   playingNow.current = p.playing;
   const stepPressed = useRef(false);
@@ -324,6 +329,10 @@ export function PlayerControls(p: PlayerControlsProps) {
   useEffect(() => {
     if (p.playing) stepFrom.current = null;
   }, [p.playing]);
+  // Recette du build 12 (point 47) : une lecture efface aussi la piste des pas.
+  useEffect(() => {
+    if (p.playing) trail.current = [];
+  }, [p.playing]);
 
   function sendPending() {
     if (trailingSeek.current) clearTimeout(trailingSeek.current);
@@ -386,6 +395,7 @@ export function PlayerControls(p: PlayerControlsProps) {
         dragStart.current = grabbed ? shown.current : snap(seekSeconds((x - KNOB / 2) / width, duration));
         lastTarget.current = dragStart.current;
         stepFrom.current = null;
+        trail.current = [];
         reportDragging(true);
         markUsed("drag");
         knobScale.setValue(KNOB_DRAGGING / KNOB);
@@ -419,8 +429,12 @@ export function PlayerControls(p: PlayerControlsProps) {
     // l'image la plus proche de lui (Instagram dit l'instant de l'image, pas celui demandé) : au pas de 0,05 s, chaque
     // pas avance, même sur une vidéo de peu d'images par seconde (lib/circled-row.ts, `stepBase`).
     const from = stops ? shown.current : stepBase(shown.current, stepFrom.current);
-    const next = stops ? adjacentStop(stops, from, direction) : stepSeconds(from, direction * live.current.step, live.current.duration);
+    // Recette du build 12 (point 47) : un pas qui défait le dernier (« ‹ » puis « › ») redemande EXACTEMENT l'instant d'où
+    // il partait (le même qu'à l'aller), jamais un instant recalculé qui pouvait montrer l'image voisine.
+    const undone = stops ? null : trailBack(trail.current, from, direction);
+    const next = stops ? adjacentStop(stops, from, direction) : (undone ?? stepSeconds(from, direction * live.current.step, live.current.duration));
     if (!stepMoves(from, next)) return false;
+    trail.current = stops || playingNow.current ? [] : trailAfter(trail.current, from, next, direction);
     stepFrom.current = playingNow.current ? null : next;
     lastTarget.current = next;
     show(next);
@@ -480,6 +494,7 @@ export function PlayerControls(p: PlayerControlsProps) {
     if (target === null) return;
     markUsed("drag");
     stepFrom.current = null;
+    trail.current = [];
     lastTarget.current = target;
     show(target);
     seekTo(target, true);

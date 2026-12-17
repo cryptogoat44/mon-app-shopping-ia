@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import type { ConversationSummary } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -9,6 +9,7 @@ import type { MenuAction } from "@/lib/native-menus";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 import { ActionContextMenu, type ContextMenuTriggerProps } from "@/components/action-menu";
+import { rowWidth } from "@/lib/cell-width";
 
 /** Taille de la photo (croquis « Conversations »), et l'écart qui la suit : le filet commence après eux. */
 const AVATAR_SIZE = 52;
@@ -39,11 +40,18 @@ export function ConversationRow({
   /** Les actions de l'appui long (facultatives : sans elles, la ligne se touche seulement). */
   actions?: readonly MenuAction[];
 }) {
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : dans le menu d'appui long d'iOS, la largeur de
+  // la ligne est calculée (la fenêtre, 480 pt au plus, les marges de 16 pt de la liste : lib/cell-width.ts), jamais
+  // mesurée, et donnée dès le premier rendu ; le texte reçoit sa largeur maximale (la ligne moins la photo et son
+  // écart) : un nom ou un message longs se coupent, l'heure et la pastille restent.
+  const { width: windowWidth } = useWindowDimensions();
   if (!actions || actions.length === 0) return <RowContent summary={summary} onPress={onPress} label={label} separator={separator} />;
-  // iPhone : la largeur de la ligne vient de la vue autour du menu (components/action-menu.tsx).
+  const width = rowWidth(windowWidth);
   return (
     <View>
-      <ActionContextMenu actions={actions}>{(menu) => <RowContent summary={summary} onPress={onPress} label={label} separator={separator} menu={menu} />}</ActionContextMenu>
+      <ActionContextMenu actions={actions} width={width}>
+        {(menu) => <RowContent summary={summary} onPress={onPress} label={label} separator={separator} menu={menu} textMaxWidth={width - AVATAR_SIZE - AVATAR_GAP} />}
+      </ActionContextMenu>
     </View>
   );
 }
@@ -54,12 +62,15 @@ function RowContent({
   label,
   separator,
   menu,
+  textMaxWidth,
 }: {
   summary: ConversationSummary;
   onPress: () => void;
   label?: string;
   separator: boolean;
   menu?: ContextMenuTriggerProps;
+  /** Dans le menu d'appui long d'iOS : la largeur maximale calculée du texte (point 41). */
+  textMaxWidth?: number;
 }) {
   const preview = conversationPreview(summary);
   return (
@@ -74,7 +85,7 @@ function RowContent({
       testID={`conversation-${summary.id}`}
     >
       <Avatar uri={summary.other.avatarUrl} userId={summary.other.id} displayName={summary.other.displayName} username={summary.other.username} size={AVATAR_SIZE} />
-      <View style={styles.text}>
+      <View style={[styles.text, textMaxWidth === undefined ? null : { maxWidth: textMaxWidth }]}>
         <View style={styles.topLine}>
           <Text style={[styles.name, summary.unread ? styles.nameUnread : null]} numberOfLines={1}>
             {summary.other.displayName}

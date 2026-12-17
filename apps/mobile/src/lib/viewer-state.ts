@@ -175,6 +175,32 @@ export function frameStillCurrent(frameImage: string | null, draftImage: string 
 /** La couche de tracé prend le doigt : en pause et une fois entourée (retracer remplace la zone). */
 export const traceActive = (phase: ViewerPhase) => phase === "paused" || phase === "circled";
 
+/** Recette du build 12 dans le simulateur (17 décembre 2026, point 40, BLOQUANT : après « Autre moment » ou « Une autre
+ * pièce de cette vidéo », la vidéo revenait SANS sa barre, sans Lecture ni « ‹ » « › », 3 fois sur 3, TikTok et
+ * Instagram). Le bloc posé sous le cadre : le bas « entourée » (la question, « Reprendre la vidéo » · « Autre moment »)
+ * ou les commandes (notre barre, la rangée, la ligne du compte). La cause : les deux blocs étaient la MÊME vue native
+ * (même type, même place, sans clé : React la réutilise d'un état à l'autre). Le bas « entourée » apparaît en fondu
+ * par une opacité animée sur le fil de l'affichage ; en le quittant, l'écran remet cette opacité à 0 (pour le prochain
+ * fondu) AVANT que React ait détaché l'animation de la vue (détachée une microtâche plus tard depuis React Native 0.86),
+ * et sur l'iPhone (Fabric) rien ne rend ensuite l'opacité d'origine (« restoreDefaultValues » n'y fait rien) : la vue
+ * réutilisée par les commandes restait à l'opacité 0, invisible. Chaque bloc a désormais SA clé : quitter « entourée »
+ * démonte sa vue (et son opacité) ; les commandes montent dans une vue neuve, sans opacité animée. */
+export type BelowFrame = "entouree" | "commandes";
+
+/** Le bloc sous le cadre pour une phase de l'écran (sa clé React : un bloc par clé, jamais la même vue native). */
+export const belowFrame = (phase: ViewerPhase): BelowFrame => (phase === "circled" ? "entouree" : "commandes");
+
+/** Recette du build 12 dans le simulateur (17 décembre 2026, point 43 : TikTok en pause, l'écran « More videos on
+ * TikTok » finit par être dans la page du lecteur ; entourer plus tard faisait prendre une image de cet écran, refusée :
+ * « L'image n'a pas pu être prise ») : une vidéo TikTok tenue dont l'image de l'arrêt a été refusée demande une reprise.
+ * Elle attend que la machine ait fini son geste (`busy`) et que l'écran soit ouvert ; elle part aussitôt si l'écran est
+ * toujours en pause, sans image, au premier plan ; sinon elle est oubliée (une lecture, un saut, une pièce entourée
+ * entre-temps : l'arrêt n'est plus le même, ou l'image est là). */
+export function heldRetake(input: { busy: boolean; phase: ViewerPhase; tenu: boolean; hasImage: boolean; visible: boolean }): "wait" | "retake" | "forget" {
+  if (input.busy || input.phase === "opening") return "wait";
+  return input.tenu && input.phase === "paused" && !input.hasImage && input.visible ? "retake" : "forget";
+}
+
 // ---- L'attente d'ouverture ----
 
 /** La ligne et le premier texte sont là dès l'arrivée (retour du fondateur, enregistrement du 13 décembre 2026, 23:42 :

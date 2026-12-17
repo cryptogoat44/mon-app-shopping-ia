@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, Post, UserProfile } from "@monapp/shared-types";
@@ -31,6 +31,7 @@ import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 import { FriendShelfCell, FriendShelfSheet, useFriendShelf, type ShelfItem } from "@/components/friend-shelf-grid";
 import { currentTab, profileTabs, type ProfileTab } from "@/lib/friend-shelves";
+import { profileGridCellWidth } from "@/lib/cell-width";
 
 /** Entre deux compteurs du profil. */
 const COUNT_SEPARATOR = " · ";
@@ -77,6 +78,10 @@ export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { showToast } = useToast();
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case de la grille (32 % de la
+  // rangée, marges de 16 pt, 640 pt au plus : lib/cell-width.ts), calculée, donnée au menu d'appui long d'iOS.
+  const { width: windowWidth } = useWindowDimensions();
+  const cellWidth = profileGridCellWidth(windowWidth, 0.32);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [pinnedIds, setPinnedIds] = useState<ReadonlySet<string>>(new Set());
@@ -378,9 +383,9 @@ export default function UserProfileScreen() {
           ) : (
           <View style={styles.gridRow}>
             {item.row.map((post) => (
-              // La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx).
+              // Point 41 (17 décembre 2026) : la largeur de la case (32 % de la rangée), calculée, donnée au menu d'iOS.
               <View key={post.id} style={styles.cellBox}>
-                <ActionContextMenu actions={cellActions(post)}>
+                <ActionContextMenu actions={cellActions(post)} width={cellWidth}>
                   {(menu) => (
                     <Pressable
                       style={withPressed(styles.cell)}

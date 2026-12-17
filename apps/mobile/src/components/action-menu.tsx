@@ -72,15 +72,28 @@ export interface ContextMenuTriggerProps {
   onAccessibilityAction: (event: AccessibilityActionEvent) => void;
 }
 
+/** La largeur de la case sur l'iPhone : `width`, en points, calculée par l'écran dès le premier rendu (lib/cell-width.ts :
+ * la fenêtre, les marges, les écarts et les colonnes, jamais une mesure après coup), ou `hug` (celle de son contenu).
+ * Obligatoire : retours du build 12 dans le simulateur (point 41, 17 décembre 2026), sans largeur certaine, un texte long
+ * débordait de la case pour de bon (components/native-menu.ios.tsx). */
+export type ContextMenuWidth = { hug: true; width?: undefined } | { hug?: false; width: number };
+
 /** L'appui long (R4). `children` reçoit les propriétés à poser sur le Pressable de la case :
  * `{(menu) => <Pressable onPress={ouvrir} {...menu}>…</Pressable>}`. Sur l'iPhone, la case se soulève et le menu
- * d'iOS s'ouvre (la largeur vient de la vue autour : comme components/recent-searches.tsx, la colonne va à une vue
- * qui entoure le menu) ; ailleurs, l'appui long ouvre la feuille commune. VoiceOver : une action par entrée.
+ * d'iOS s'ouvre, à la largeur `width` (la colonne de la grille, la ligne de la liste, calculée par l'écran) ; ailleurs,
+ * l'appui long ouvre la feuille commune (la largeur n'y sert pas : la mise en page ordinaire). VoiceOver : une action
+ * par entrée.
  * `hug` (ajout compatible du 16 décembre 2026) : sur l'iPhone, la case prend la largeur de son contenu (une pastille
  * dans une rangée qui défile sur le côté, sans largeur donnée par l'écran).
  * `title` : le titre de la feuille de repli et, depuis les retours du build 11 (16 décembre 2026), une ligne grise en
  * tête du menu d'iOS (ajout compatible : aucun écran ne le donnait jusque-là). */
-export function ActionContextMenu({ actions, title, hug = false, children }: { actions: readonly MenuAction[]; title?: string; hug?: boolean; children: (menu: ContextMenuTriggerProps) => ReactElement }) {
+export function ActionContextMenu({
+  actions,
+  title,
+  hug = false,
+  width,
+  children,
+}: { actions: readonly MenuAction[]; title?: string; children: (menu: ContextMenuTriggerProps) => ReactElement } & ContextMenuWidth) {
   const [open, setOpen] = useState(false);
   const native = Platform.OS === "ios" && actions.length > 0;
   const trigger = children({
@@ -90,7 +103,7 @@ export function ActionContextMenu({ actions, title, hug = false, children }: { a
     accessibilityActions: menuAccessibilityActions(actions),
     onAccessibilityAction: (event) => menuActionByName(actions, event.nativeEvent.actionName)?.onPress?.(),
   });
-  if (native) return <NativeActionContextMenu actions={actions} title={title} hug={hug}>{trigger}</NativeActionContextMenu>;
+  if (native) return <NativeActionContextMenu actions={actions} title={title} hug={hug} width={width}>{trigger}</NativeActionContextMenu>;
   return (
     <>
       {trigger}

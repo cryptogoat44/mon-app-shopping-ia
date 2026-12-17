@@ -681,8 +681,9 @@ describe("branchements du lot", () => {
     expect(link).toContain("const playerBelow = samePlayerBelow(state, found.target.url);");
     // Retours du fondateur sur le build 11 (points 17 et 20) : dans la pile, on REVIENT au lecteur tel quel (rien n'est
     // rouvert ni reposé en image figée), qui efface la zone et reprend la vidéo ; l'ancien chemin reste le repli.
-    expect(link).toContain("if (target.playerBelow && target.backTo) return returnToVideo(router, target.backTo);");
-    expect(link.indexOf("returnToVideo(router, target.backTo)")).toBeLessThan(link.indexOf("router.dismissTo("));
+    // Recette du build 12 (point 48) : la recherche de la page quittée part avec la demande (« ‹ » de la vidéo la rouvre).
+    expect(link).toContain("if (target.playerBelow && target.backTo) return returnToVideo(router, target.backTo, target.searchId);");
+    expect(link.indexOf("returnToVideo(router, target.backTo, target.searchId)")).toBeLessThan(link.indexOf("router.dismissTo("));
     expect(link).toContain("void anotherPieceFor(userId, searchId)");
     expect(link).not.toMatch(/mediaForSearch\(|expo-file-system|fetch\(/);
   });

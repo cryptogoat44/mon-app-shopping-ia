@@ -31,7 +31,8 @@ export type NativeMenuSymbol =
   | "photo.on.rectangle"
   | "camera"
   // Ajout compatible (16 décembre 2026) : « Ajouter à Mes achats », dans le menu du « + » de la barre du bas (menu
-  // retiré le même jour, croquis 53 ; le symbole reste permis).
+  // retiré le même jour, croquis 53 ; le symbole reste permis). Point 46 (retours du build 12, 17 décembre 2026) :
+  // « Je l'ai achetée » du menu « Plus » d'un résultat (« bag.badge.checkmark » n'existe pas dans SF Symbols).
   | "bag"
   // Ajout compatible (retours du fondateur sur le build 11, 16 décembre 2026) : « Masquer cette capture », « Ne plus
   // afficher » et « Réafficher les captures masquées » (Spotter, « Vos dernières captures »).

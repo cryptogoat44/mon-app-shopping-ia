@@ -164,7 +164,8 @@ describe("branchements", () => {
     expect(row).toContain('if (item.lastSearchId) return router.push({ pathname: "/spot/lecteur", params: { url: item.url, search: item.lastSearchId } });');
     // Charte d'homogénéité (R4, 16 décembre 2026) : l'appui long ouvre le menu de l'affiche (« Rouvrir », « Retirer » en
     // rouge) ; VoiceOver garde les deux actions.
-    expect(row).toContain("<ActionContextMenu actions={actions}>");
+    // Point 41 (retours du build 12, 17 décembre 2026) : la largeur fixe de l'affiche, donnée au menu d'iOS.
+    expect(row).toContain("<ActionContextMenu actions={actions} width={POSTER_WIDTH}>");
     expect(row).toContain('{ key: "remove", label: t.retrouverPieces.library.removeAction, systemImage: "minus.circle", destructive: true, onPress: onRemove },');
     // Croquis 41 « Annuler plutôt que confirmer » (16 décembre 2026) : plus de question, l'affiche part tout de suite avec
     // « Annuler » 5 s ; la trace ne quitte le téléphone qu'à la fin du message (tests/annuler-plutot.test.ts).

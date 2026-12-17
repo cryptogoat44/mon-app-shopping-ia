@@ -41,7 +41,9 @@ describe("les crans de la barre", () => {
     // Retours du build 11 (point 16) : sans crans, un pas part de `stepBase` (l'instant demandé par le pas d'avant) ; avec
     // les crans, toujours de l'instant montré.
     expect(controls).toContain("const from = stops ? shown.current : stepBase(shown.current, stepFrom.current);");
-    expect(controls).toContain("const next = stops ? adjacentStop(stops, from, direction) : stepSeconds(from, direction * live.current.step, live.current.duration);");
+    // Recette du build 12 (point 47) : sans crans, un pas qui défait le dernier redemande exactement l'instant d'où il
+    // partait (lib/circled-row.ts, trailBack) ; avec les crans, comme avant.
+    expect(controls).toContain("const next = stops ? adjacentStop(stops, from, direction) : (undone ?? stepSeconds(from, direction * live.current.step, live.current.duration));");
   });
 });
 

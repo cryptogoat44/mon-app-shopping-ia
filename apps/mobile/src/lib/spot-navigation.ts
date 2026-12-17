@@ -63,9 +63,10 @@ export function videoStepBelow(state: FlowStack): { step: VideoStep; count: numb
 
 /** « Une autre pièce de cette vidéo › » (points 17 et 20) : retour à la vidéo restée dessous, au même moment, SANS
  * rouvrir d'écran ni changer ses paramètres (le lecteur ne repose plus la copie figée du moment) ; elle efface la zone
- * et reprend la vidéo en reprenant la main (lib/spot-return.ts), comme « Reprendre la vidéo ». */
-export function returnToVideo(router: Router, target: { step: VideoStep; count: number }): void {
-  requestVideoReturn(target.step);
+ * et reprend la vidéo en reprenant la main (lib/spot-return.ts), comme « Reprendre la vidéo ». Recette du build 12
+ * (point 48) : `searchId`, la recherche de la page quittée ; « ‹ » de la vidéo la rouvre (l'étape d'avant). */
+export function returnToVideo(router: Router, target: { step: VideoStep; count: number }, searchId: string | null = null): void {
+  requestVideoReturn(target.step, Date.now(), searchId);
   router.dismiss(target.count);
 }
 

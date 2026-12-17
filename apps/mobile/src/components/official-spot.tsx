@@ -55,6 +55,12 @@
 //    capture à la place ». Tout repli final appelle onFallback UNE fois, sans message : l'appelant rend le guide.
 // 6. Arrière-plan, appel : la vidéo s'arrête ; aucune image n'est prise tant que l'app n'est pas au premier plan et
 //    l'écran visible ; au retour, une seule prise.
+// Recette du build 12 dans le simulateur de l'iPhone (17 décembre 2026) :
+// - point 40 (BLOQUANT) : le bas « entourée » et les commandes sont deux vues distinctes (clé `below`) ; les commandes
+//   reviennent toujours après « Autre moment » ou « Une autre pièce de cette vidéo » (lib/viewer-state.ts, belowFrame) ;
+// - point 43 : l'image d'un arrêt refusée est reprise aussitôt après l'arrêt, plus au moment d'entourer (les vidéos
+//   suggérées de TikTok peuvent alors être dans sa page) ; une image de l'arrêt existe : jamais de reprise ;
+// - point 48 : revenu par « Une autre pièce », « ‹ » rouvre la page des résultats quittée (lib/spot-return.ts).
 // Statistiques : player_error (pilote TikTok), player_capture (lib/player-capture.ts, avec la durée), player_zoom ; la
 // recherche envoie les siennes.
 import { useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
@@ -77,7 +83,7 @@ import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, officialFrame, photoPositionText, t
 import { TIKTOK_PAUSED_PICTURE_SCALE, type TikTokKind } from "@/lib/tiktok-official";
 import { useInstagramDriver, useTikTokDriver, type OfficialDriver } from "@/lib/use-official-driver";
 import { CONTROLS_HEIGHT, isInstagramPost } from "@/lib/player-state";
-import { STEPPER_HEIGHT, circledHeight, frameStillCurrent, momentOfFrame, viewerReducer, viewerStart } from "@/lib/viewer-state";
+import { STEPPER_HEIGHT, belowFrame, circledHeight, frameStillCurrent, heldRetake, momentOfFrame, viewerReducer, viewerStart } from "@/lib/viewer-state";
 import { zoneAboutCentre } from "@/lib/zoom-view";
 import { discardLocalFile } from "@/lib/video-frames";
 import { beginFromPhoto } from "@/lib/spot-flow";
@@ -93,7 +99,7 @@ import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/compone
 import { searchUnderway } from "@/lib/back-gesture";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { useBackStep } from "@/lib/use-back-step";
-import { takeVideoReturn } from "@/lib/spot-return";
+import { playerBack, takeVideoReturnFrom } from "@/lib/spot-return";
 import { VideoContextLabel } from "@/components/video-context-label";
 import { Button } from "@/components/button";
 import { SpotFlowHeader } from "@/components/spot-flow-header";
@@ -341,6 +347,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // Build 11 (croquis 23) : après « Autre moment », la consigne « Glissez la barre, puis entourez la pièce » sur le cadre,
   // jusqu'à la pièce entourée, la lecture ou un autre élément.
   const [momentHint, setMomentHint] = useState(false);
+  // Recette du build 12 dans le simulateur (17 décembre 2026, point 48 : « depuis la vidéo rouverte par « Une autre
+  // pièce », ‹ mène à Spotter au lieu de revenir au résultat ») : la recherche dont la page des résultats a été quittée
+  // pour revenir à CE lecteur (« Une autre pièce de cette vidéo › », lib/spot-return.ts) ; « ‹ » et le geste depuis le
+  // bord gauche la rouvrent (l'étape d'avant). null : « ‹ » quitte le lecteur, comme avant.
+  const [resultBehind, setResultBehind] = useState<string | null>(null);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   // La carte d'Instagram telle quelle, figée par « Figer cette image » : nos couches reviennent sur l'image posée.
   const [frozen, setFrozen] = useState(false);
@@ -376,6 +387,14 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
 
   // Pause tenue : les reprises d'image demandées pour cet arrêt sans qu'aucune image n'arrive (jamais sans fin).
   const refreshTries = useRef(0);
+  // Recette du build 12 dans le simulateur (17 décembre 2026, point 43 : « TikTok en pause : l'écran « More videos on
+  // TikTok » du lecteur peut recouvrir l'image au bout d'un moment ; la prise d'image échoue alors. En entourant tout de
+  // suite après la pause, ça marche ») : l'image d'un arrêt refusée (noire, floue), la reprise n'attendait que le doigt
+  // du membre — parfois bien plus tard, quand la page de TikTok porte déjà ses vidéos suggérées : la reprise les prenait
+  // et échouait. Elle est désormais demandée AUSSITÔT après l'arrêt (le même nombre borné de reprises, la même courte
+  // lecture muette sous la vue figée : aucun réglage validé ne change) ; entourer plus tard trouve l'image de l'arrêt.
+  const [retakeAsked, setRetakeAsked] = useState(0);
+  const retakeDone = useRef(0);
 
   // Build 10, photos Instagram (enregistrement d'écran du fondateur du 13 décembre 2026 : des cadres vides pendant les
   // changements de photo) : pendant un changement, l'image de la photo d'avant reste à l'écran (`bridge`) jusqu'à celle
@@ -443,9 +462,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       // la page de TikTok en pause (ses vidéos suggérées) ne se voie jamais ; la machine reprendra une image dessous.
       if (!result.held) return { ok: false, held: await holdFrame(playerRef) };
       // La vidéo est arrêtée et cachée par la vue figée, mais son image ne vaut rien : « Faire une capture à la place ».
+      // Point 43 : une reprise part aussitôt (plus bas), avant que TikTok ne pose ses vidéos suggérées dans sa page.
       if (result.error === "needs_screenshot") {
         droppedStill.current = peek().still;
         setCaptureFailed(true);
+        setRetakeAsked((value) => value + 1);
       }
       return { ok: true, held: true };
     }
@@ -481,6 +502,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const captureNow = useCallback((): Promise<Posed | null> => {
     if (inflight.current) return inflight.current;
     if (tenu) {
+      // Point 43 : l'image de cet arrêt existe (celle de la vue figée, prise à l'arrêt) : c'est elle, jamais une reprise.
+      const kept = posedRef.current;
+      if (kept && !kept.early) return Promise.resolve(kept);
       // Pause tenue : jamais de prise après l'arrêt (elle montrerait les vidéos suggérées) ; la machine en reprend une,
       // un nombre borné de fois par arrêt (un téléphone qui ne peut pas figer ne relance pas la vidéo sans fin).
       if (refreshTries.current >= HOLD_REFRESH_TRIES) {
@@ -545,6 +569,19 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   }, [capturer, hook.frameRef, hook.captureChannel, platform, isPhotos, canPlay, forgetEarly, tenu, refresh, waitForPosed]);
   const captureNowRef = useRef(captureNow);
   captureNowRef.current = captureNow;
+
+  // Point 43 : la reprise demandée par un arrêt dont l'image a été refusée part dès que la machine a fini son geste (plus
+  // rien ne se fige), tant que l'écran est toujours en pause sans image, au premier plan. Une lecture, un saut, une pièce
+  // entourée entre-temps l'annulent. Bornée par HOLD_REFRESH_TRIES, comme avant : ensuite, « L'image n'a pas pu être
+  // prise » et « Faire une capture à la place ».
+  const holdBusy = hook.busy;
+  useEffect(() => {
+    if (retakeAsked === retakeDone.current) return;
+    const decision = heldRetake({ busy: holdBusy, phase: state.phase, tenu, hasImage: posedRef.current !== null, visible: appActive && focused });
+    if (decision === "wait") return;
+    retakeDone.current = retakeAsked;
+    if (decision === "retake") void captureNowRef.current();
+  }, [retakeAsked, holdBusy, tenu, state.phase, appActive, focused]);
 
   // À chaque arrêt confirmé (prête, pause, fin d'un glissé, photo montrée), une prise ; au retour au premier plan, une
   // seule, si l'arrêt n'a pas encore son image. Jamais avant l'arrêt confirmé : au lâcher de la barre ou à la pause,
@@ -877,6 +914,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     dispatch({ type: "clear" });
     setZoomResetKey((value) => value + 1);
     setMomentHint(false);
+    // Point 48 : revenu ici depuis la page des résultats de cette recherche (retirée par router.dismissTo) : « ‹ » la
+    // rouvrira.
+    if (startKey) setResultBehind(startKey);
     if (isPhotos && startAt?.photoIndex !== undefined) goTo(startAt.photoIndex);
     else if (!isPhotos && startAt?.seconds !== undefined) seek(startAt.seconds);
     const image = momentRef.current;
@@ -949,6 +989,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   }, [circled]);
 
   // Le bas d'écran « entourée » apparaît en fondu (les fondus restent sous « Réduire les animations »).
+  // Recette du build 12 (point 40) : remis à 0 en quittant « entourée », pendant que sa vue native est encore attachée
+  // à cette valeur ; sans conséquence désormais, cette vue-là est démontée (clé `below`, lib/viewer-state.ts belowFrame).
   const panel = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!circled) return panel.setValue(0);
@@ -980,9 +1022,18 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     if (canPlay) return otherMoment();
     clearZone();
   }, [hook.card, canPlay, unfreeze, otherMoment, clearZone]);
-  useBackStep(circledNow && !searchUnderway(question.flow), stepBack);
+  // Point 48 : revenu par « Une autre pièce », « ‹ » et le geste rouvrent la page des résultats quittée (relue en
+  // mémoire ou sur le serveur, comme depuis l'historique) ; de là, « ‹ » revient ici, la vidéo en pause au même moment.
+  const reopenResult = useCallback((searchId: string) => router.push({ pathname: "/spot/result", params: { searchId } }), [router]);
+  const backKind = playerBack({ circled: circledNow, resultBehind });
+  const backOne = () => {
+    if (backKind === "step") return stepBack();
+    if (resultBehind) reopenResult(resultBehind);
+  };
+  useBackStep(backKind !== "leave" && !searchUnderway(question.flow), backOne);
   const goBack = () => {
     if (circledNow) return stepBack();
+    if (resultBehind) return reopenResult(resultBehind);
     (onBack ?? (() => router.back()))();
   };
 
@@ -990,6 +1041,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // « Une autre pièce de cette vidéo › » (lib/spot-return.ts, sans rouvrir ni recharger le lecteur), la zone s'efface et
   // la vidéo reprend là où elle était, comme « Reprendre la vidéo » ; des photos, la photo reste, sans sa zone. Un simple
   // retour (« ‹ », le geste) la retrouve en pause au même moment. Après les autres retours sur l'écran (plus haut).
+  // Point 48 : la recherche de la page quittée est retenue (« ‹ » la rouvrira) ; revenu par un simple retour (une page
+  // posée par-dessus vient d'être quittée), elle est oubliée : « ‹ » quitte alors le lecteur, sans aller-retour sans fin.
   const resumeFromResults = useRef(() => {});
   resumeFromResults.current = () => {
     if (hook.card) return unfreeze();
@@ -998,7 +1051,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   };
   useFocusEffect(
     useCallback(() => {
-      if (takeVideoReturn("spot/lecteur")) resumeFromResults.current();
+      const back = takeVideoReturnFrom("spot/lecteur");
+      setResultBehind(back?.searchId ?? null);
+      if (back) resumeFromResults.current();
     }, [])
   );
 
@@ -1064,6 +1119,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // Build 11 (croquis 23) : la consigne sur le cadre après « Autre moment » ; jamais pendant le glissé (la bulle du temps
   // déborde sur le bas du cadre) ni pendant le tracé.
   const momentHintShown = momentHint && paused && canPlay && revealed && layersShown && !card && !scrubbing && !tracing;
+  // Recette du build 12 (point 40, BLOQUANT) : le bloc sous le cadre a une clé par état (« entourée » ou « commandes ») :
+  // jamais la même vue native pour les deux, l'opacité du fondu de « entourée » ne peut plus rester sur les commandes.
+  const below = belowFrame(state.phase);
 
   return (
     <View style={styles.root}>
@@ -1171,7 +1229,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
             />
           ) : null}
           {circled ? (
-            <Animated.View style={{ opacity: panel, transform: [{ translateY: glide.shift }] }} onLayout={() => setPanelPlaced(true)}>
+            <Animated.View key={below} style={{ opacity: panel, transform: [{ translateY: glide.shift }] }} onLayout={() => setPanelPlaced(true)}>
               <View style={styles.zoneRow}>
                 {hook.card ? (
                   <Pressable onPress={unfreeze} style={styles.resume} accessibilityRole="button">
@@ -1269,8 +1327,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               )}
             </Animated.View>
           ) : (
-            // Collé sous le cadre quand il glisse (la mise en page est déjà à l'arrivée).
-            <Animated.View style={{ transform: [{ translateY: glide.shift }] }}>
+            // Collé sous le cadre quand il glisse (la mise en page est déjà à l'arrivée). Sa propre vue (clé `below`), sans
+            // opacité animée : toujours visible au retour de « entourée » (point 40).
+            <Animated.View key={below} style={{ transform: [{ translateY: glide.shift }] }}>
               {notice ? (
                 // À la place de la barre, à la même hauteur (rien ne saute) : le message de la plateforme et son action.
                 <View style={[styles.noticeBlock, { minHeight: controlsHeight }]} accessibilityLiveRegion="polite">

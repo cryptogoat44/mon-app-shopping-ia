@@ -21,6 +21,6 @@ export function NativeActionMenu({ children }: { label: string; title?: string; 
   return children;
 }
 
-export function NativeActionContextMenu({ children }: { actions: readonly MenuAction[]; title?: string; children: ReactElement; hug?: boolean }) {
+export function NativeActionContextMenu({ children }: { actions: readonly MenuAction[]; title?: string; children: ReactElement; hug?: boolean; width?: number }) {
   return children;
 }

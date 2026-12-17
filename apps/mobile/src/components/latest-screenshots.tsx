@@ -214,9 +214,10 @@ export function LatestScreenshotsStrip({
           // Une seule liste pour l'appui long et VoiceOver (R4) : « Masquer cette capture ».
           const actions: MenuAction[] = [{ key: "hide", label: t.spotter.screenshotHide, systemImage: "eye.slash", onPress: () => onHide(shot) }];
           return (
-            // iPhone : la largeur de la vignette soulevée vient de cette vue (components/action-menu.tsx).
+            // La place de la vignette ; sur l'iPhone, le menu d'appui long reçoit sa largeur fixe dès le premier rendu
+            // (retours du build 12 dans le simulateur, point 41, 17 décembre 2026).
             <View key={shot.id} style={styles.shotCell}>
-              <ActionContextMenu actions={actions} title={t.spotter.screenshotHideNote}>
+              <ActionContextMenu actions={actions} title={t.spotter.screenshotHideNote} width={SHOT_WIDTH}>
                 {(menu) => (
                   <Pressable
                     onPress={() => void open(shot)}

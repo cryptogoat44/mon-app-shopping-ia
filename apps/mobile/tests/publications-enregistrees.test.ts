@@ -254,7 +254,9 @@ describe("la liste « Publications enregistrées »", () => {
     // Les publications d'une collection : leur écran, sous la barre « Publications enregistrées », comme avant.
     expect(hub).toContain("<PushedHeader onBack={onBack} title={t.savedPosts.listTitle} scrolled={scrolled} />");
     expect(hub).toContain("<SavedPostsGrid collectionId={collectionId} scrollProps={scrollProps} />");
-    expect(screen).toContain("<ActionContextMenu actions={cellActions(post)}>");
+    // Point 41 (retours du build 12, 17 décembre 2026) : la largeur calculée de la case (32 % de la rangée).
+    expect(screen).toContain("const cellWidth = profileGridCellWidth(windowWidth, 0.32);");
+    expect(screen).toContain("<ActionContextMenu actions={cellActions(post)} width={cellWidth}>");
     expect(screen).toContain('{ key: "unsave", label: t.savedPosts.unsave, systemImage: "bookmark", onPress: () => void unsave(post) }');
     // Croquis 41 « Annuler plutôt que confirmer » (16 décembre 2026) : la case est cachée tout de suite, « Annuler » 5 s ;
     // le serveur n'est appelé qu'à la fin du message ; un refus la remet à sa place, avec sa phrase.

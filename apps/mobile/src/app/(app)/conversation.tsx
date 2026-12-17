@@ -823,6 +823,10 @@ export default function ConversationScreen() {
     } else if (action === "report" || action === "block") {
       setMenuStep(action === "report" ? "report" : "confirmBlock");
       setMenuFor(message);
+    } else if (action === "reply") {
+      // VoiceOver : aucun menu à attendre, le champ prend le clavier tout de suite (comme le glissé).
+      setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
+      inputRef.current?.focus();
     } else {
       handleAction(message, action);
     }
@@ -830,7 +834,14 @@ export default function ConversationScreen() {
 
   function handleAction(message: ChatMessage, action: MessageAction) {
     if (action === "like" || action === "unlike") void toggleLike(message, action === "like");
-    else if (action === "reply") setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
+    else if (action === "reply") {
+      // Retours du build 12 dans le simulateur (point 44, 17 décembre 2026) : après « Répondre » du menu en verre, le
+      // champ n'était pas actif et le clavier ne venait pas. La barre « Réponse à … » paraît tout de suite ; le champ
+      // prend le clavier une fois le menu replié (lib/after-sheet-close.ts, sa fin signalée par `onDismissed`) : sur
+      // l'iPhone, un champ activé pendant que la fenêtre du menu se referme ne reçoit jamais le clavier.
+      setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
+      afterSheet.schedule(() => inputRef.current?.focus());
+    }
     // L'alerte une fois le menu en verre fermé : sur l'iPhone, une alerte demandée pendant qu'une fenêtre se referme
     // n'est jamais montrée (lib/after-sheet-close.ts).
     else if (action === "delete") afterSheet.schedule(() => askDelete(message));

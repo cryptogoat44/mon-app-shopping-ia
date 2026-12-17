@@ -73,3 +73,37 @@ export function stepBase(shown: number, stepFrom: number | null): number {
   if (stepFrom === null || !Number.isFinite(stepFrom)) return at;
   return Math.abs(at - stepFrom) <= STEP_FROM_TOLERANCE_S ? stepFrom : at;
 }
+
+/** Recette du build 12 dans le simulateur (17 décembre 2026, point 47 : « reculer au même temps qu'à l'aller peut
+ * montrer l'image voisine (écart de 0,05 s au plus) ») : la piste des pas faits en pause. Chaque pas retient d'où il est
+ * parti et où il est arrivé. Un pas dans l'autre sens, depuis l'arrivée du dernier, revient EXACTEMENT à son départ : le
+ * même instant envoyé au lecteur que celui d'où l'on était parti, au lieu d'un instant recalculé (« arrivée ± 0,05 »,
+ * arrondi au millième). Recalculé, il pouvait tomber un rien avant le début de l'image de départ (un instant d'image
+ * rendu par le lecteur, comme 3,2333…, revenait en 3,233) : le lecteur montrait l'image d'avant. « ‹ » puis « › » (ou
+ * l'inverse), autant de fois qu'on veut, demandent ainsi au lecteur les mêmes instants qu'à l'aller. Une lecture, un
+ * glissé ou VoiceOver effacent la piste (components/player-controls.tsx). */
+export interface StepTrailEntry {
+  from: number;
+  to: number;
+  direction: 1 | -1;
+}
+
+/** Au plus tant de pas retenus (un appui tenu en fait dix par seconde). */
+export const STEP_TRAIL_MAX = 200;
+
+/** L'instant du pas dans le sens `direction` depuis `base` quand il défait le dernier pas (son départ exact), sinon null
+ * (le pas se calcule comme avant). */
+export function trailBack(trail: readonly StepTrailEntry[], base: number, direction: 1 | -1): number | null {
+  const last = trail[trail.length - 1];
+  return last !== undefined && last.direction !== direction && last.to === base ? last.from : null;
+}
+
+/** La piste après un pas de `from` à `to` : le pas qui défait le dernier le retire ; sinon il s'ajoute (au plus
+ * STEP_TRAIL_MAX). Une piste dont la fin n'est pas le départ de ce pas (le lecteur a montré un autre instant entre-temps)
+ * repart de ce pas seul. */
+export function trailAfter(trail: readonly StepTrailEntry[], from: number, to: number, direction: 1 | -1): StepTrailEntry[] {
+  const last = trail[trail.length - 1];
+  if (last !== undefined && last.direction !== direction && last.to === from && last.from === to) return trail.slice(0, -1);
+  const kept = last !== undefined && last.to === from ? trail : [];
+  return [...kept, { from, to, direction }].slice(-STEP_TRAIL_MAX);
+}

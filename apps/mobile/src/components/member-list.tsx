@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { MemberRow } from "@monapp/shared-types";
 import { color, font, lineHeight, space, size, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
@@ -12,6 +12,7 @@ import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-co
 import { ActionContextMenu } from "@/components/action-menu";
 import { LockIcon } from "@/components/icons";
 import { MEMBER_NAME_MIN_WIDTH, MEMBER_ROW_GAP } from "@/lib/member-lists";
+import { rowWidth } from "@/lib/cell-width";
 import type { MenuAction } from "@/lib/native-menus";
 import { listRowPress, withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
@@ -82,6 +83,13 @@ export function MemberList({
   footerNote,
   scrollProps,
 }: MemberListProps) {
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case du menu d'appui long
+  // d'iOS, calculée dès le premier rendu (lib/cell-width.ts) : toute la ligne sans boutons ; avec des boutons (leur
+  // largeur suit leur texte, et ils passent à la ligne au grand texte), la largeur minimale de la case, jamais plus
+  // large qu'elle (SwiftUI l'élargit ensuite à sa vraie place). Le texte : au plus la ligne moins la photo.
+  const { width: windowWidth } = useWindowDimensions();
+  const line = rowWidth(windowWidth);
+  const personWidth = renderActions ? MEMBER_NAME_MIN_WIDTH : line;
   if (members === null && error) {
     return (
       <View style={styles.content}>
@@ -98,9 +106,8 @@ export function MemberList({
       contentContainerStyle={styles.content}
       renderItem={({ item: member }) => (
         <View style={styles.row}>
-          {/* La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx). */}
           <View style={styles.person}>
-            <ActionContextMenu actions={rowActions?.(member) ?? []}>
+            <ActionContextMenu actions={rowActions?.(member) ?? []} width={personWidth}>
               {(menu) => (
                 <Pressable
                   {...listRowPress}
@@ -111,7 +118,7 @@ export function MemberList({
                   accessibilityLabel={t.common.viewProfile(member.displayName)}
                 >
                   <Avatar uri={member.avatarUrl} userId={member.id} displayName={member.displayName} username={member.username} size={44} />
-                  <View style={styles.rowText}>
+                  <View style={[styles.rowText, { maxWidth: Math.max(0, line - 44 - space.sm - space.xs) }]}>
                     <View style={styles.nameLine}>
                       <Text style={styles.displayName} numberOfLines={1}>
                         {member.displayName}

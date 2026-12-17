@@ -966,10 +966,12 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
    * de repli lancerait le partage hors du geste, que le navigateur refuserait (lib/wish-menu.ts) ; « Partager vers… »
    * de la feuille « Envoyer » part, lui, dans le geste. */
   function moreActions(target: Piece, hold: boolean): MenuAction[] {
+    // Retours du build 12 dans le simulateur (point 46, 17 décembre 2026) : « Je l'ai achetée » était la seule ligne du
+    // menu sans symbole ; le sac d'iOS (« bag », déjà permis : lib/native-menus.ts), achetée ou non.
     const actions: MenuAction[] = [
       bought.has(target.id)
-        ? { key: "bought", label: t.result.bought, disabled: true }
-        : { key: "bought", label: t.result.markAsBought, onPress: () => openCategories(target, hold) },
+        ? { key: "bought", label: t.result.bought, systemImage: "bag", disabled: true }
+        : { key: "bought", label: t.result.markAsBought, systemImage: "bag", onPress: () => openCategories(target, hold) },
     ];
     if (shareOutsideInMenu()) {
       actions.push({
@@ -2174,8 +2176,10 @@ const styles = themedStyles(() => ({
   // sous le lien, c'est lui qui reçoit le toucher). alignSelf : la rangée a la largeur de son contenu ; minHeight :
   // « Le moins cher » seul y reste centré.
   marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 },
-  // Le haut de la rangée remonte du vide réellement libre au-dessus de son texte : 8 points au texte normal, 6 avec
-  // « Le moins cher » (pastille de 19 points), moins au grand texte (retours du build 4, lib/price-row.ts, marksPullUp).
+  // Le haut de la rangée remonte du vide réellement libre au-dessus de son texte : 8 points au texte normal, moins au
+  // grand texte (retours du build 4, lib/price-row.ts, marksPullUp). Avec « Le moins cher » (pastille de 19 points),
+  // point 45 des retours du build 12 (17 décembre 2026) : la pastille garde toujours 4 points de vide sous le prix et sa
+  // boutique, même sur deux lignes (2 points de remontée au texte normal ; la rangée descend au grand texte).
   // Croquis 29 : la ligne grise sous le prix (et « Prix vus le … »), juste au-dessus du bouton.
   infoUnderPrice: { marginTop: space.xs },
   pricesSeen: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.xs },

@@ -13,7 +13,7 @@ import {
   sectionScrollTarget,
   shouldRevealHero,
 } from "../src/lib/result-scroll";
-import { marksPullUp } from "../src/lib/price-row";
+import { BADGE_CLEARANCE, marksPullUp } from "../src/lib/price-row";
 
 // Retours du build 4 (29 novembre 2026, captures 14 et 02) — lot « résultats » :
 // la rangée « Pertinence / Avec prix / En stock » reste collée en haut,
@@ -221,18 +221,24 @@ describe("« Ce n'est pas la bonne pièce ? » ne chevauche plus les mentions (c
 
   it("au grand texte, la rangée des mentions ne remonte que du vide libre au-dessus de son texte : jamais sur le prix", () => {
     expect(marksPullUp(1, false)).toBe(8);
-    expect(marksPullUp(1, true)).toBe(6);
+    // Point 45 (retours du build 12 dans le simulateur, 17 décembre 2026) : avec « Le moins cher », la pastille garde
+    // 4 points de vide sous le prix et sa boutique (même sur deux lignes) : 2 points de remontée au texte normal ; au très
+    // grand texte, la rangée descend de 4 points (valeur négative).
+    expect(BADGE_CLEARANCE).toBe(4);
+    expect(marksPullUp(1, true)).toBe(2);
     expect(marksPullUp(2, false)).toBeLessThan(8);
     expect(marksPullUp(2.5, false)).toBe(0);
-    expect(marksPullUp(3.1, true)).toBe(0);
+    expect(marksPullUp(3.1, true)).toBe(-4);
     expect(marksPullUp(Number.NaN, false)).toBe(8);
-    // Refusé : un texte qui mord au-dessus de la zone (vide restant négatif) ; permis : vide restant ≥ 0 à toute taille.
+    expect(marksPullUp(Number.NaN, true)).toBe(2);
+    // Refusé : un texte qui mord au-dessus de la zone (vide restant négatif) ; permis : vide restant ≥ 0 à toute taille,
+    // et ≥ 4 points au-dessus de « Le moins cher ».
     for (const scale of [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.35, 3.1]) {
       for (const badge of [false, true]) {
         const content = 14 * scale + (badge ? 5 : 0);
         // Au-delà de 32 points, la rangée grandit (minHeight) et son texte part de son haut : aucun vide, aucune remontée.
-        expect(Math.max(0, (32 - content) / 2) - marksPullUp(scale, badge), `${scale} ${badge}`).toBeGreaterThanOrEqual(0);
-        expect(marksPullUp(scale, badge)).toBeGreaterThanOrEqual(0);
+        expect(Math.max(0, (32 - content) / 2) - marksPullUp(scale, badge), `${scale} ${badge}`).toBeGreaterThanOrEqual(badge ? BADGE_CLEARANCE : 0);
+        if (!badge) expect(marksPullUp(scale, badge)).toBeGreaterThanOrEqual(0);
       }
     }
     expect(screen).toContain("{ marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }");

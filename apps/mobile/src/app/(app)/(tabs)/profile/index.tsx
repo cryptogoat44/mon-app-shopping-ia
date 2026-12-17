@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { SpotImage } from "@/components/spot-image";
@@ -28,6 +28,7 @@ import { AvatarPhotoFlow } from "@/components/avatar-photo-flow";
 import { onVaultChanged } from "@/lib/vault-changes";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { requestedProfileSegment, type ProfileSegment } from "@/lib/wishlist-link";
+import { profileGridCellWidth } from "@/lib/cell-width";
 import { memberListRoute } from "@/lib/member-lists";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
@@ -70,6 +71,11 @@ export default function ProfileScreen() {
   // Envies, Vault, Lifestyle) ; leur dernière rangée remonte au-dessus d'elle.
   const tabBarSpace = useTabBarSpace();
   const bottomSpace = { paddingBottom: tabBarSpace };
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case de Mes achats et de
+  // Lifestyle (31 % de la rangée, marges de 16 pt, 640 pt au plus : lib/cell-width.ts), calculée, jamais mesurée ;
+  // donnée au menu d'appui long d'iOS dès le premier rendu, et au nom d'une pièce comme largeur maximale.
+  const { width: windowWidth } = useWindowDimensions();
+  const cellWidth = profileGridCellWidth(windowWidth, 0.31);
   const navigation = useNavigation();
   const { profile, refreshProfile } = useAuth();
   const [items, setItems] = useState<VaultItem[]>([]);
@@ -81,9 +87,11 @@ export default function ProfileScreen() {
   const [lifestylePosts, setLifestylePosts] = useState<Post[]>([]);
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [lifestyleError, setLifestyleError] = useState<string | null>(null);
-  // « Voir mes Envies » (Spotter) ouvre l'onglet Envies ; sinon le Vault, comme toujours.
+  // « Voir mes Envies » (Spotter) ouvre l'onglet Envies ; sinon le PREMIER onglet, Lifestyle (retours du build 12 dans
+  // le simulateur, point 49, 17 décembre 2026 : le profil s'ouvrait sur « Mes achats », au milieu de la rangée
+  // Lifestyle · Mes achats · Envies voulue par le fondateur ; comme le profil d'un ami, qui s'ouvre sur son premier).
   const { segment: segmentParam } = useLocalSearchParams<{ segment?: string }>();
-  const [segment, setSegment] = useState<ProfileSegment>(() => requestedProfileSegment(segmentParam) ?? "vault");
+  const [segment, setSegment] = useState<ProfileSegment>(() => requestedProfileSegment(segmentParam) ?? "lifestyle");
   // Lot « profil et icône des réglages » : choix, cadrage ou suppression de la photo.
   const [photoOpen, setPhotoOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -438,7 +446,7 @@ export default function ProfileScreen() {
           barre du bas (R17) ; une rangée d'onglets pour VoiceOver. Lot « alertes visibles » : une pastille discrète sur
           « Envies » tant qu'il reste des nouveautés non vues. Retours du build 11 (point 11, décision du fondateur du
           16 décembre 2026 : « du moins privé à gauche au plus privé à droite ») : Lifestyle · Mes achats · Envies ;
-          l'onglet ouvert d'emblée reste « Mes achats » (le même contenu qu'avant, maintenant au milieu). */}
+          l'onglet ouvert d'emblée est le premier, « Lifestyle » (point 49, 17 décembre 2026). */}
       <View style={styles.seg}>
         <ProfileTabs
           label={t.profile.tabsLabel}
@@ -479,9 +487,8 @@ export default function ProfileScreen() {
           renderItem={({ item: row }) => (
             <View style={styles.gridRow}>
               {row.map((item) => (
-                // La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx).
                 <View key={item.id} style={styles.piece}>
-                  <ActionContextMenu actions={vaultActions(item)}>
+                  <ActionContextMenu actions={vaultActions(item)} width={cellWidth}>
                     {(menu) => (
                       // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case grandit jusqu'à la grande
                       // image de la pièce sur l'iPhone (components/zoom-transition.tsx), sinon le glissement habituel.
@@ -507,7 +514,7 @@ export default function ProfileScreen() {
                             <VerifiedIcon size={16} />
                           </View>
                         ) : null}
-                        <Text style={styles.pname} numberOfLines={1}>
+                        <Text style={[styles.pname, { maxWidth: cellWidth }]} numberOfLines={1}>
                           {item.title}
                         </Text>
                       </Pressable>
@@ -593,9 +600,8 @@ export default function ProfileScreen() {
           ) : (
             <View style={styles.grid}>
               {lifestyleGrid.posts.map((post) => (
-                // La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx).
                 <View key={post.id} style={styles.piece}>
-                  <ActionContextMenu actions={postActions(post)}>
+                  <ActionContextMenu actions={postActions(post)} width={cellWidth}>
                     {(menu) => (
                       <Pressable
                         {...listRowPress}

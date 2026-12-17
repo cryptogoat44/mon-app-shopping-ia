@@ -95,8 +95,9 @@ export function openAnotherPiece(router: ReturnType<typeof useRouter>, target: A
   // Retours du fondateur sur le build 11 (16 décembre 2026, points 17 et 20 : « revenir à la vidéo pour choisir un autre
   // moment », « Reprendre la vidéo : on retombe sur une image, pas sur la vidéo ») : le lecteur du même lien est dans la
   // pile, juste sous les résultats : on y REVIENT tel quel (rien n'est rouvert, ni rechargé, ni reposé en image figée) ;
-  // il efface la zone et reprend la vidéo au même moment (lib/spot-return.ts). Puis « ‹ » de là revient à Spotter.
-  if (target.playerBelow && target.backTo) return returnToVideo(router, target.backTo);
+  // il efface la zone et reprend la vidéo au même moment (lib/spot-return.ts). Recette du build 12 (point 48) : la
+  // recherche de cette page part avec la demande ; « ‹ » de la vidéo la rouvre (l'étape d'avant), plus Spotter.
+  if (target.playerBelow && target.backTo) return returnToVideo(router, target.backTo, target.searchId);
   // Build 9 (traces) : le lecteur du même lien est juste dessous — on y revient, sans monter une seconde vue web.
   if (target.playerBelow) return router.dismissTo({ pathname: "/spot/lecteur", params: { ...target.playerBelow, search: target.searchId } });
   router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });

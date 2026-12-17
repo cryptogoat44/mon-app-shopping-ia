@@ -96,7 +96,8 @@ describe("rien n'apparaît tant que le serveur n'annonce pas la fonction", () =>
     // ouvre le menu de la case (le menu d'iOS sur l'iPhone, la feuille commune ailleurs, les mêmes actions pour
     // VoiceOver) ; « Supprimer » n'y est qu'avec le feu vert, et fait la même demande (tests/menus-ios.test.ts).
     expect(tile).toMatch(/const actions = recentSearchMenuActions\(\{[\s\S]*?erase: onErase,\s+\}\);/);
-    expect(tile).toContain("<ActionContextMenu actions={actions}>");
+    // Point 41 (retours du build 12, 17 décembre 2026) : sa largeur calculée, donnée dès le premier rendu.
+    expect(tile).toContain("<ActionContextMenu actions={actions} width={tileWidth}>");
     expect(tile).toContain("{...menu}");
     const setting = source("components/history-erase-setting.tsx");
     expect(setting).toMatch(/const available = useHistoryEraseAvailable\(\);[\s\S]*?if \(!available\) return null;[\s\S]*?<View style=\{settingsGroup\.divider\} \/>/);

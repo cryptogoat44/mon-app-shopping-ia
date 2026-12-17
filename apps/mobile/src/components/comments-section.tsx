@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { COMMENT_COUNTER_FROM, COMMENT_MAX_LENGTH, type PostComment, type PublicProfile } from "@monapp/shared-types";
 import { ApiError, createComment, deleteComment, fetchComments, fetchReplies, likeComment, removeMyMention, searchUsers } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -42,6 +42,12 @@ import { useReportBlock } from "@/components/report-block-menu";
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
+import { rowWidth } from "@/lib/cell-width";
+
+/** Un commentaire (styles `comment`, `replies`, `more`) : sa photo (24 pt pour une réponse, en retrait de 42 pt), les deux
+ * écarts de 10 pt autour du texte, et la zone de 44 pt du « ••• ». */
+const COMMENT_GAP = 10;
+const REPLIES_INDENT = 42;
 
 // Commentaires d'une publication (Lot F, section 5.A) : ordre
 // chronologique ; compteur de caractères visible seulement à partir de 900,
@@ -79,6 +85,12 @@ export function CommentsSection({
   onOpenProfile?: (userId: string) => void;
 }) {
   const { showToast } = useToast();
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur du texte d'un commentaire dans le
+  // menu d'appui long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : la ligne de la publication, 480 pt au
+  // plus, ses marges de 16 pt, moins la photo, les écarts et le « ••• », compté entier : jamais plus large que la case,
+  // que SwiftUI élargit ensuite à sa place). Sans elle, un long commentaire pouvait sortir de l'écran.
+  const { width: windowWidth } = useWindowDimensions();
+  const commentWidth = (isReply: boolean) => rowWidth(windowWidth, { beside: (isReply ? REPLIES_INDENT + 24 : 32) + 2 * COMMENT_GAP + size.touchTarget });
   const { profile } = useAuth();
   // Le profil ne donne le réglage des mentions que si le serveur a la migration 0046.
   const mentionsOn = profile?.mentionsFrom !== undefined;
@@ -320,9 +332,9 @@ export function CommentsSection({
         >
           <Avatar uri={comment.author.avatarUrl} userId={comment.author.id} displayName={comment.author.displayName} username={comment.author.username} size={isReply ? 24 : 32} />
         </Pressable>
-        {/* L'appui long sur le commentaire : le même menu que son « ••• » (R4). La largeur vient de cette vue. */}
+        {/* L'appui long sur le commentaire : le même menu que son « ••• » (R4), à la largeur calculée (point 41). */}
         <View style={styles.commentBody}>
-          <ActionContextMenu actions={actions}>
+          <ActionContextMenu actions={actions} width={commentWidth(isReply)}>
             {(menu) => (
               <Pressable {...menu} accessible={false} style={styles.commentPress}>
                 <Text style={styles.commentText}>

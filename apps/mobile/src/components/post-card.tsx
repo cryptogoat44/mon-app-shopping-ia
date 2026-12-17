@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { Animated, Platform, Pressable, Text, View } from "react-native";
+import { Animated, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import type { CollectionSummary, Post } from "@monapp/shared-types";
@@ -33,6 +33,7 @@ import { bookmarkA11y, bookmarkShown, bookmarkTapAction, filedMessage, saveReduc
 import type { MenuAction } from "@/lib/native-menus";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
+import { rowWidth } from "@/lib/cell-width";
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { DOUBLE_TAP_MS, duration, easing, spring } from "@/theme/motion";
 import { Pop } from "@/components/pop";
@@ -101,6 +102,9 @@ export function PostCard({
   const removeWithUndo = useUndoableRemoval();
   const router = useRouter();
   const reduceMotion = useReduceMotion();
+  // Point 41 (retours du build 12 dans le simulateur, 17 décembre 2026) : la largeur de la photo dans le menu d'appui
+  // long d'iOS, calculée (la fenêtre, 480 pt au plus, les marges de 16 pt de la carte : lib/cell-width.ts).
+  const { width: windowWidth } = useWindowDimensions();
   // Lot « messages, plus de confort » : « Envoyer dans un message », seulement
   // si le serveur sait envoyer une publication (migration 0044).
   const canSendInMessage = useMessagesStatus().actions === true;
@@ -308,7 +312,7 @@ export function PostCard({
         <PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} menuActions={actions} />
       ) : (
       // L'appui long sur la photo : le même menu que « ••• » (R4) ; deux touchers aiment toujours.
-      <ActionContextMenu actions={actions}>
+      <ActionContextMenu actions={actions} width={rowWidth(windowWidth)}>
         {(menu) => (
           <Pressable
             onPress={handleMediaPress}

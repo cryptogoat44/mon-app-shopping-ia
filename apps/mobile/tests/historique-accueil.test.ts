@@ -240,8 +240,9 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
     // Charte d'homogénéité (R21, 16 décembre 2026) : 15/21, par le jeton (lineHeight.secondary).
     expect(tiles).toMatch(/name: \{[^}]*lineHeight: lineHeight\.secondary,/);
     expect(tiles).not.toMatch(/name: \{[^}]*minHeight: 40/);
-    expect(tile).toMatch(/<Text style=\{styles\.name\} numberOfLines=\{1\}>/);
-    expect(tile).not.toMatch(/<Text style=\{styles\.name\} numberOfLines=\{2\}>/);
+    // Point 41 (retours du build 12, 17 décembre 2026) : avec sa largeur maximale calculée (lib/cell-width.ts).
+    expect(tile).toMatch(/<Text style=\{\[styles\.name, \{ maxWidth: tileWidth \}\]\} numberOfLines=\{1\}>/);
+    expect(tile).not.toMatch(/<Text style=\{[^}]*styles\.name[^}]*\} numberOfLines=\{2\}>/);
     // Lot « finitions de l'œil » : la méta sur une ligne, en deux textes (la date courte, puis la boutique qui se raccourcit).
     expect(tile).toMatch(/<Text style=\{\[styles\.meta, styles\.metaDay\]\} numberOfLines=\{1\}>/);
     expect(tile).toMatch(/<Text style=\{\[styles\.meta, styles\.metaShop\]\} numberOfLines=\{1\}>/);

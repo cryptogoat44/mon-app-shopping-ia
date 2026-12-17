@@ -184,7 +184,8 @@ describe("Spotter (maquettes 1-accueil)", () => {
     expect(recent).toContain("cellLeft: { paddingRight: 4 }");
     expect(recent).toContain("cellRight: { paddingLeft: 4 }");
     expect(styleOf(recent, "name")).not.toContain("minHeight");
-    expect(recent).toContain("<Text style={styles.name} numberOfLines={1}>");
+    // Point 41 (retours du build 12, 17 décembre 2026) : la largeur maximale calculée de la case (lib/cell-width.ts).
+    expect(recent).toContain("<Text style={[styles.name, { maxWidth: tileWidth }]} numberOfLines={1}>");
     expect(styleOf(recent, "searchBar")).toContain("backgroundColor: color.surface");
     expect(styleOf(recent, "searchBar")).not.toContain("radius.full");
   });
@@ -346,7 +347,8 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     const more = screen.slice(screen.indexOf("function moreActions("), screen.indexOf("function handleSend("));
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 5) : plus de sous-menu des catégories posé par-dessus
     // « Plus » : le menu se referme, puis la feuille commune « Dans quelle catégorie ? » (components/category-sheet.tsx).
-    expect(more).toContain('{ key: "bought", label: t.result.markAsBought, onPress: () => openCategories(target, hold) }');
+    // Point 46 (retours du build 12 dans le simulateur, 17 décembre 2026) : le sac d'iOS, comme les autres lignes du menu.
+    expect(more).toContain('{ key: "bought", label: t.result.markAsBought, systemImage: "bag", onPress: () => openCategories(target, hold) }');
     expect(more).not.toContain("submenu");
     expect(more).toContain('key: "share",');
     expect(more).toContain("if (target.real) actions.push(...reportActions(target));");
@@ -381,7 +383,7 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     // États gardés : signet plein et libellé d'état une fois gardée, case désactivée ; achetée : l'entrée grisée du menu
     // « Plus » ; « Plus » occupé pendant la création du lien d'un look.
     expect(screen).toContain("label={kept.has(piece.id) ? t.result.kept : t.result.keep}");
-    expect(screen).toContain('{ key: "bought", label: t.result.bought, disabled: true }');
+    expect(screen).toContain('{ key: "bought", label: t.result.bought, systemImage: "bag", disabled: true }');
     expect(screen).toContain("busy={lookBusy}");
     expect(row).not.toMatch(/style=\{styles\.label\} numberOfLines/);
   });

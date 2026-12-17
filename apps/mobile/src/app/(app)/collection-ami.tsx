@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -16,6 +16,7 @@ import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
 import type { MenuAction } from "@/lib/native-menus";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
+import { PROFILE_GRID_MAX_WIDTH, rowWidth } from "@/lib/cell-width";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionRow } from "@/components/action-row";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
@@ -42,6 +43,9 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
   const [kept, setKept] = useState(false);
   const image = sharedItemImage(item);
   const meta = [item.merchantName, sharedItemPrice(item, getActiveLocale())].filter(Boolean).join(" · ");
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
+  // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 16 pt, 640 pt au plus).
+  const { width: windowWidth } = useWindowDimensions();
 
   async function handleKeep() {
     if (keeping || kept) return;
@@ -71,7 +75,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
 
   return (
     <View style={styles.row} testID={`envie-ami-${item.id}`}>
-      <ActionContextMenu actions={actions}>
+      <ActionContextMenu actions={actions} width={rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH })}>
         {(menu) => (
           // La pièce (image et texte) porte l'appui long ; VoiceOver lit l'image et le texte, et trouve « Garder » et
           // « En parler » juste dessous, en boutons.

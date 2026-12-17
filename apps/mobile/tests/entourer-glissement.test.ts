@@ -28,9 +28,10 @@ describe("entourer : le cadre rétrécit d'un seul mouvement fluide", () => {
     expect(SPOT).toContain("scale: Animated.divide(shown, Math.max(1, target)), shift: Animated.add(shown, -target)");
     expect(SPOT).toContain('stageGlide: { transformOrigin: "top" }');
     expect(SPOT).toContain("style={[styles.stageGlide, { transform: [{ scale: glide.scale }] }]}");
-    // Le bas « entourée » et la barre du lecteur : le même décalage.
-    expect(SPOT).toContain("<Animated.View style={{ opacity: panel, transform: [{ translateY: glide.shift }] }}");
-    expect(SPOT).toContain("<Animated.View style={{ transform: [{ translateY: glide.shift }] }}>");
+    // Le bas « entourée » et la barre du lecteur : le même décalage. Recette du build 12 (point 40) : chacun dans SA vue
+    // (clé `below`), jamais la même vue native (tests/retour-commandes-video.test.ts).
+    expect(SPOT).toContain("<Animated.View key={below} style={{ opacity: panel, transform: [{ translateY: glide.shift }] }}");
+    expect(SPOT).toContain("<Animated.View key={below} style={{ transform: [{ translateY: glide.shift }] }}>");
   });
 
   it("un seul mouvement : le bas est mesuré avant que le cadre rétrécisse, vers sa hauteur définitive", () => {

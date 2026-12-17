@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { ReceivedPiece } from "@monapp/shared-types";
@@ -27,6 +27,7 @@ import { useReportBlock } from "@/components/report-block-menu";
 import { SpotImage } from "@/components/spot-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { themedStyles } from "@/theme/themed-styles";
+import { rowWidth } from "@/lib/cell-width";
 
 // Charte d'homogénéité (16 décembre 2026, règles R2, R3, R4, R9, R16, R24 ; croquis 24 « Publication », validé par le
 // fondateur le même jour : « « ••• » ou appui long sur la publication → ce menu d'iOS (le même partout : profils,
@@ -41,6 +42,10 @@ function PieceRow({ piece, onRemoved, actionsFor }: { piece: ReceivedPiece; onRe
   // Une seule suppression à la fois, vue tout de suite (l'alerte peut être confirmée deux fois très vite).
   const removing = useRef(false);
   const price = piece.priceMin === null ? null : formatPrice(piece.priceMin, piece.currency, getActiveLocale());
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
+  // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : la liste, 480 pt au plus, ses marges de 16 pt, moins
+  // l'écart et la zone de 44 pt du « ••• », comptée entière : jamais plus large que la case).
+  const { width: windowWidth } = useWindowDimensions();
 
   async function handleRemove() {
     if (removing.current) return;
@@ -64,9 +69,8 @@ function PieceRow({ piece, onRemoved, actionsFor }: { piece: ReceivedPiece; onRe
 
   return (
     <View style={styles.row} testID={`piece-recue-${piece.id}`}>
-      {/* La largeur de la ligne vient de cette vue (le menu d'appui long d'iOS prend celle de son parent). */}
       <View style={styles.rowMain}>
-        <ActionContextMenu actions={actions}>
+        <ActionContextMenu actions={actions} width={rowWidth(windowWidth, { beside: space.xs + size.touchTarget })}>
           {(menu) => (
             // L'appui long seulement : les liens de la ligne (profil, boutique) restent chacun lus par VoiceOver, qui a
             // les mêmes actions sur « ••• ».

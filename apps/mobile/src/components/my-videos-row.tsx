@@ -97,9 +97,10 @@ function KeptPoster({ item, onOpen, onRemove }: { item: KeptMedia; onOpen: () =>
     { key: "remove", label: t.retrouverPieces.library.removeAction, systemImage: "minus.circle", destructive: true, onPress: onRemove },
   ];
   return (
-    // iPhone : la largeur de la case soulevée vient de cette vue (components/recent-searches.tsx).
+    // La colonne de l'affiche ; sur l'iPhone, le menu d'appui long reçoit sa largeur fixe (point 41, ci-dessous).
     <View style={styles.cell}>
-      <ActionContextMenu actions={actions}>
+      {/* Point 41 (17 décembre 2026) : la largeur fixe de l'affiche, donnée au menu d'iOS dès le premier rendu. */}
+      <ActionContextMenu actions={actions} width={POSTER_WIDTH}>
         {(menu) => (
           <Pressable
             style={({ pressed }) => [styles.cell, pressed ? pressedStyle : null]}

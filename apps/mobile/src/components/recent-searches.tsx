@@ -18,6 +18,7 @@ import { recentSearchMenuActions } from "@/lib/native-menus";
 import { markSearchOpened } from "@/lib/background-search";
 import { recentTileBadge, recentTilePrice, recentTileSpoken, type RecentTileState } from "@/lib/recent-search-state";
 import { ZoomLink } from "@/components/zoom-transition";
+import { twoColumnCellWidth } from "@/lib/cell-width";
 import type { Href } from "expo-router";
 
 /** Une recherche récente : sa meilleure proposition et son jour ; croquis 44 : `kept` / `bought` quand un serveur récent
@@ -68,6 +69,11 @@ export function RecentSearchTile({ entry, column, onOpen, zoom }: { entry: Recen
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
   const day = recentDayShort(entry.createdAt, getActiveLocale());
   const cellStyle = [styles.cell, column === "left" ? styles.cellLeft : styles.cellRight];
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case, calculée (la fenêtre,
+  // les marges de Spotter, l'écart des deux colonnes : lib/cell-width.ts), jamais mesurée ; donnée au menu d'iOS dès le
+  // premier rendu, et au nom comme largeur maximale : il se coupe dans la case, le prix reste à sa droite.
+  const { width: windowWidth } = useWindowDimensions();
+  const tileWidth = twoColumnCellWidth(windowWidth);
   const open = () => {
     markSearchOpened(entry.searchId);
     onOpen();
@@ -82,9 +88,10 @@ export function RecentSearchTile({ entry, column, onOpen, zoom }: { entry: Recen
     erase: onErase,
   });
   return (
-    // La colonne (largeur, écart, marge) est portée par la vue autour du menu : sur l'iPhone, la case soulevée n'emporte qu'elle-même.
+    // La colonne (largeur, écart, marge) est portée par la vue autour du menu : sur l'iPhone, la case soulevée n'emporte
+    // qu'elle-même, à la largeur calculée `tileWidth` (la même colonne, moins l'écart).
     <View style={cellStyle}>
-      <ActionContextMenu actions={actions}>
+      <ActionContextMenu actions={actions} width={tileWidth}>
         {(menu) => {
           const pressable = (
             <Pressable
@@ -105,8 +112,8 @@ export function RecentSearchTile({ entry, column, onOpen, zoom }: { entry: Recen
                 )}
                 {state ? <TileBadge state={state} /> : null}
               </View>
-              <View style={styles.nameRow}>
-                <Text style={styles.name} numberOfLines={1}>
+              <View style={[styles.nameRow, { maxWidth: tileWidth }]}>
+                <Text style={[styles.name, { maxWidth: tileWidth }]} numberOfLines={1}>
                   {piece.name}
                 </Text>
                 {price ? (
@@ -116,7 +123,7 @@ export function RecentSearchTile({ entry, column, onOpen, zoom }: { entry: Recen
                 ) : null}
               </View>
               {/* À 320 points, la boutique est raccourcie avant la date, jamais l'inverse. */}
-              <View style={styles.metaRow}>
+              <View style={[styles.metaRow, { maxWidth: tileWidth }]}>
                 <Text style={[styles.meta, styles.metaDay]} numberOfLines={1}>
                   {piece.merchantName ? `${day} ·\u00a0` : day}
                 </Text>
@@ -250,8 +257,9 @@ export function HistorySearchField({
 const styles = themedStyles(() => ({
   // Grille de deux colonnes : 8 pt entre les colonnes (4 + 4), 16 entre deux rangées (maquette « Écrin »).
   // Retours du fondateur sur le build 11 (16 décembre 2026, point 2 : deux titres voisins se chevauchaient) : le nom
-  // se coupe dans la case (components/native-menu.ios.tsx lui donne sa largeur) ; et, quoi qu'il arrive, rien ne
-  // dépasse de la case : elle coupe ce qui déborderait, jamais sur la colonne voisine.
+  // se coupe dans la case (sa largeur calculée, lib/cell-width.ts, twoColumnCellWidth : la moitié de la rangée moins
+  // ces 4 pt) ; et, quoi qu'il arrive, rien ne dépasse de la case : elle coupe ce qui déborderait, jamais sur la
+  // colonne voisine.
   cell: { width: "50%", marginBottom: space.md, overflow: "hidden" },
   cellLeft: { paddingRight: 4 },
   cellRight: { paddingLeft: 4 },

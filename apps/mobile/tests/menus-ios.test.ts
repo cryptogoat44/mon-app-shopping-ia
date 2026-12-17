@@ -110,9 +110,14 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
   });
 
   it("les cases de l'accueil et les lignes de la recherche : le menu commun (iOS sur l'iPhone, la feuille ailleurs) ; VoiceOver a les mêmes actions", () => {
-    for (const path of ["components/recent-searches.tsx", "components/history-search-mode.tsx"]) {
+    // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case ou de la ligne, calculée
+    // (lib/cell-width.ts), donnée au menu dès le premier rendu.
+    for (const [path, width] of [
+      ["components/recent-searches.tsx", "width={tileWidth}"],
+      ["components/history-search-mode.tsx", "width={historyRowWidth(windowWidth)}"],
+    ]) {
       const file = source(path);
-      expect(file, path).toContain("<ActionContextMenu actions={actions}>");
+      expect(file, path).toContain(`<ActionContextMenu actions={actions} ${width}>`);
       expect(file, path).toContain("{...menu}");
       expect(file, path).toMatch(/const actions = recentSearchMenuActions\(\{\s+open,/);
       expect(file, path).toContain("keep: pieceActions.keep && !owned ? () => pieceActions.keep?.(entry) : undefined,");
@@ -126,7 +131,7 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
     // Charte d'homogénéité (R23, 16 décembre 2026) : l'appui commun (theme/pressed.ts), plus une opacité à part.
     expect(tile).toContain("style={({ pressed }) => [pressed ? pressedStyle : null]}");
     expect(tile).toMatch(/<View style=\{cellStyle\}>\s*<ActionContextMenu/);
-    // Le menu prend la largeur donnée par l'écran et la hauteur de la case.
+    // Le menu prend la largeur donnée par l'écran (calculée : point 41) et la hauteur de la case.
     const ios = source("components/native-menu.ios.tsx");
     expect(ios).toContain("<Host matchContents={{ vertical: true }} ignoreSafeArea=\"all\">");
     expect(ios).toContain("<RNHostView matchContents={{ vertical: true }}>{children}</RNHostView>");

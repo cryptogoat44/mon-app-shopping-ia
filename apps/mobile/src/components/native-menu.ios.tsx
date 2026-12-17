@@ -1,5 +1,5 @@
-import { useState, type ReactElement, type ReactNode } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import type { ReactElement, ReactNode } from "react";
+import { View } from "react-native";
 import { Button, ContextMenu, Host, Menu, RNHostView, Section, Toggle } from "@expo/ui/swift-ui";
 import { accessibilityLabel, disabled, menuOrder } from "@expo/ui/swift-ui/modifiers";
 import type { MenuAction, NativeMenuAction, NativeMenuChoice } from "@/lib/native-menus";
@@ -121,26 +121,32 @@ export function NativeActionMenu({ label, title, actions, children, testID }: { 
 }
 
 /** Le menu de l'appui long d'iOS (R4), sur la même liste : la case ou la ligne se soulève, le menu s'ouvre dessous ;
- * un toucher simple reste le sien. Largeur donnée par l'écran, hauteur par la case (comme NativeContextMenu).
- * `hug` (ajout du groupe « envies », 16 décembre 2026, compatible) : la largeur vient AUSSI du contenu, comme le
- * bouton de NativeMenuButton — pour une pastille dans une rangée qui défile sur le côté, qui n'a pas de largeur donnée
- * par l'écran (les puces des collections).
- * Retours du fondateur sur le build 11 (16 décembre 2026, points 2 et 3) : dans une case ou une ligne posée dans ce
- * menu, les noms longs ne se coupaient plus — ils débordaient sur la case voisine (« Récemment spottées », grand
- * texte ou non) ou poussaient le « › » hors de l'écran (la liste de la recherche dans l'historique). La case est mise
- * en page par React Native À L'INTÉRIEUR de la vue de SwiftUI, qui ne lui donne sa largeur qu'après coup : tant que
- * cette largeur n'est pas arrivée, le contenu se mesure sans limite, à la longueur du texte. Correctif : la largeur
- * est mesurée ici, par la mise en page ordinaire (la vue autour du menu, celle que l'écran dimensionne déjà), puis
- * donnée en points à la case elle-même : le nom se coupe dans la case (points de suspension), à toutes les tailles
- * de texte, quel que soit le moment où SwiftUI répond. `collapsable={false}` : la vue reste une vraie vue (celle
- * que SwiftUI soulève et mesure), jamais aplatie. `hug` garde la largeur de son contenu, comme avant.
- * `title` (ajout compatible du même jour) : une ligne grise en tête du menu, comme NativeActionMenu (« Masquée sur
- * cet iPhone seulement… », components/latest-screenshots.tsx) ; sans titre, le menu ne change pas. */
-export function NativeActionContextMenu({ actions, title, children, hug = false }: { actions: readonly MenuAction[]; title?: string; children: ReactElement; hug?: boolean }) {
+ * un toucher simple reste le sien. Hauteur donnée par la case (comme NativeContextMenu).
+ * `hug` (ajout du groupe « envies », 16 décembre 2026, compatible) : la largeur vient du contenu, comme le bouton de
+ * NativeMenuButton — pour une pastille dans une rangée qui défile sur le côté (les puces des collections).
+ * `width` : la largeur de la case, en points, CALCULÉE par l'écran (lib/cell-width.ts) et donnée dès le premier rendu.
+ * Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : le correctif du build 11 (largeur mesurée
+ * autour du menu, puis donnée à la case) n'avait aucun effet sur l'iPhone. La case est mise en page par React Native À
+ * L'INTÉRIEUR de la vue de SwiftUI ; sans largeur au premier passage, le texte y prend toute sa longueur, et le cadre
+ * de SwiftUI autour d'elle, jamais plus étroit que ce premier contenu, renvoie cette largeur-là, qui est ensuite
+ * imposée à la case (elle passe avant la largeur de son style) : une largeur mesurée arrive après, trop tard. Avec la
+ * largeur calculée au premier rendu (au point près, vers le bas), le premier passage tient dans la case, SwiftUI
+ * renvoie la largeur de la case, et le nom se coupe dedans (points de suspension), le prix et la flèche restent.
+ * `collapsable={false}` : la vue reste une vraie vue (celle que SwiftUI soulève et mesure), jamais aplatie.
+ * `title` (ajout compatible du 16 décembre 2026) : une ligne grise en tête du menu, comme NativeActionMenu (« Masquée
+ * sur cet iPhone seulement… », components/latest-screenshots.tsx) ; sans titre, le menu ne change pas. */
+export function NativeActionContextMenu({ actions, title, children, hug = false, width }: { actions: readonly MenuAction[]; title?: string; children: ReactElement; hug?: boolean; width?: number }) {
   const fit = hug ? true : { vertical: true };
-  const [width, setWidth] = useState<number | null>(null);
   const items = title ? <Section title={title}>{actionItems(actions)}</Section> : actionItems(actions);
-  const menu = (hosted: ReactElement) => (
+  const hosted =
+    hug || width === undefined ? (
+      children
+    ) : (
+      <View collapsable={false} style={{ width }}>
+        {children}
+      </View>
+    );
+  return (
     <Host matchContents={fit} ignoreSafeArea="all">
       <ContextMenu>
         <ContextMenu.Trigger>
@@ -149,20 +155,5 @@ export function NativeActionContextMenu({ actions, title, children, hug = false 
         <ContextMenu.Items>{items}</ContextMenu.Items>
       </ContextMenu>
     </Host>
-  );
-  if (hug) return menu(children);
-  function measure(event: LayoutChangeEvent) {
-    const next = event.nativeEvent.layout.width;
-    // Un demi-point près : pas de rendu de plus pour un arrondi.
-    setWidth((current) => (current !== null && Math.abs(current - next) < 0.5 ? current : next));
-  }
-  return (
-    <View onLayout={measure}>
-      {menu(
-        <View collapsable={false} style={width === null ? undefined : { width }}>
-          {children}
-        </View>
-      )}
-    </View>
   );
 }

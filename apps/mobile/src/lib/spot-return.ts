@@ -7,6 +7,10 @@
 // demande en plus d'effacer la zone et de reprendre la vidéo, comme « Reprendre la vidéo ». La demande passe par ici :
 // posée juste avant le retour, lue une fois par l'écran visé quand il reprend la main.
 // Logique pure, testée (tests/retour-etape.test.ts) ; aucun import de React Native : fichier lu par vitest.
+// Recette du build 12 dans le simulateur (17 décembre 2026, point 48 : « depuis la vidéo rouverte par « Une autre
+// pièce », ‹ mène à Spotter au lieu de revenir au résultat ») : la demande porte aussi la recherche de la page quittée.
+// Le lecteur la retient : « ‹ » et le geste depuis le bord gauche rouvrent cette page (l'étape d'avant) au lieu de
+// quitter le lecteur (playerBack). Revenu ensuite par un simple retour, il l'oublie : jamais d'aller-retour sans fin.
 
 /** Les écrans « vidéo » du parcours de Spotter (routes de app/(app)/spot). */
 export type VideoStep = "spot/lecteur" | "spot/video";
@@ -14,25 +18,46 @@ export type VideoStep = "spot/lecteur" | "spot/video";
 /** Au-delà, une demande n'est plus lue (l'écran visé n'a pas repris la main : retour coupé, écran fermé). */
 export const VIDEO_RETURN_MAX_MS = 5_000;
 
-let pending: { step: VideoStep; at: number } | null = null;
-
-/** « Une autre pièce de cette vidéo » : l'écran `step` reprendra la vidéo en revenant au premier plan. */
-export function requestVideoReturn(step: VideoStep, now: number = Date.now()): void {
-  pending = { step, at: now };
+/** Une demande lue par l'écran visé : la recherche dont la page des résultats vient d'être quittée (null : inconnue). */
+export interface VideoReturn {
+  searchId: string | null;
 }
 
-/** L'écran `step` reprend la main : vrai une seule fois, si une demande récente le vise (elle est alors oubliée). Une
- * demande pour un autre écran reste en place ; une demande trop ancienne est oubliée. */
-export function takeVideoReturn(step: VideoStep, now: number = Date.now()): boolean {
+let pending: { step: VideoStep; at: number; searchId: string | null } | null = null;
+
+/** « Une autre pièce de cette vidéo » : l'écran `step` reprendra la vidéo en revenant au premier plan. `searchId` (point
+ * 48) : la recherche de la page des résultats quittée, que « ‹ » rouvrira depuis la vidéo. */
+export function requestVideoReturn(step: VideoStep, now: number = Date.now(), searchId: string | null = null): void {
+  pending = { step, at: now, searchId: typeof searchId === "string" && searchId.length > 0 ? searchId : null };
+}
+
+/** L'écran `step` reprend la main : la demande, une seule fois, si une demande récente le vise (elle est alors
+ * oubliée) ; sinon null. Une demande pour un autre écran reste en place ; une demande trop ancienne est oubliée. */
+export function takeVideoReturnFrom(step: VideoStep, now: number = Date.now()): VideoReturn | null {
   const asked = pending;
-  if (!asked) return false;
+  if (!asked) return null;
   if (now - asked.at > VIDEO_RETURN_MAX_MS) {
     pending = null;
-    return false;
+    return null;
   }
-  if (asked.step !== step) return false;
+  if (asked.step !== step) return null;
   pending = null;
-  return true;
+  return { searchId: asked.searchId };
+}
+
+/** La même lecture, réduite à « y a-t-il une demande pour cet écran ? » (vrai une seule fois). */
+export function takeVideoReturn(step: VideoStep, now: number = Date.now()): boolean {
+  return takeVideoReturnFrom(step, now) !== null;
+}
+
+/** Ce que font « ‹ » et le geste depuis le bord gauche sur le lecteur (point 48) : la pièce entourée, l'étape sur place
+ * (la vidéo au même moment, « step ») ; revenu par « Une autre pièce » (`resultBehind` : sa recherche), rouvrir la page
+ * des résultats quittée (« result ») ; sinon, quitter le lecteur comme avant (« leave »). */
+export type PlayerBack = "step" | "result" | "leave";
+
+export function playerBack(input: { circled: boolean; resultBehind: string | null }): PlayerBack {
+  if (input.circled) return "step";
+  return input.resultBehind ? "result" : "leave";
 }
 
 /** Tests seulement : oublie la demande. */

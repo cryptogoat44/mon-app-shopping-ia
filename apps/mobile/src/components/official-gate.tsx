@@ -471,7 +471,14 @@ function OfficialWaiting({
 
 /** La toute première fois pour cette plateforme (retours du build 3, règle CNIL) : RIEN n'est chargé chez TikTok ni
  * chez Instagram ; un fond sobre au cadre du lecteur, notre bouton Lecture au centre, la barre au repos, la phrase
- * d'accord avec son lien vers Réglages. Le premier appui vaut accord (une fois), puis la vidéo joue. */
+ * d'accord avec son lien vers Réglages. Le premier appui vaut accord (une fois), puis la vidéo joue.
+ * Recette du build 12 dans le simulateur (17 décembre 2026, point 42 : « la phrase d'accord est sous le bas de l'écran
+ * sur un iPhone 6,1 pouces, alors que toucher Lecture vaut accord ») : le cadre, la barre et la ligne du compte prennent
+ * toute la hauteur de l'écran (390 × 844 : 44 + 563 + 4 + 108 + 44 = les 763 points sûrs), la phrase placée dessous ne
+ * se voyait qu'en faisant défiler. Elle est désormais DANS le cadre, juste sous le bouton Lecture (le texte validé,
+ * inchangé ; « Réglages » toujours touchable) : visible sans défiler sur tout iPhone, et rien d'autre ne bouge (le cadre
+ * garde la taille du lecteur qui prend sa place). Tout le cadre reste le bouton Lecture, sauf la phrase, qui est le lien
+ * vers Réglages. */
 function OfficialConsent({ platform, kind, handle, openUrl, onPlay }: { platform: PlayerPlatform; kind: OfficialKind; handle: string | null; openUrl: string | null; onPlay: () => void }) {
   const router = useRouter();
   const frame = useFrame(kind);
@@ -482,33 +489,41 @@ function OfficialConsent({ platform, kind, handle, openUrl, onPlay }: { platform
     <GatePage>
       <View style={styles.content}>
         <View style={[styles.stage, { height: frame.height }]}>
-          <Pressable
-            onPress={onPlay}
-            style={[styles.poster, { width: frame.width, height: frame.height }]}
-            accessibilityRole="button"
-            accessibilityLabel={t.player.firstPlay.play(name)}
-            accessibilityHint={t.player.firstPlay.hint}
-          >
-            <View style={styles.playDisc}>
+          <View style={[styles.poster, { width: frame.width, height: frame.height }]}>
+            {/* Tout le cadre lance la lecture (dessous) ; le disque et la phrase sont posés par-dessus. */}
+            <Pressable
+              onPress={onPlay}
+              style={StyleSheet.absoluteFill}
+              accessibilityRole="button"
+              accessibilityLabel={t.player.firstPlay.play(name)}
+              accessibilityHint={t.player.firstPlay.hint}
+              testID="accord-lecture"
+            />
+            <View style={styles.playDisc} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
               <PlayIcon size={28} fill={color.surNuit} />
             </View>
-          </Pressable>
+            <Pressable onPress={() => router.push("/settings")} style={styles.consentLine} accessibilityRole="link" accessibilityLabel={lineLabel} testID="accord-phrase">
+              <Text style={styles.consentText} maxFontSizeMultiplier={CONSENT_MAX_FONT_SCALE}>
+                {lineLead}
+                <Text style={styles.consentLink}>{t.player.firstPlay.lineLink}</Text>
+                {t.player.firstPlay.lineEnd}
+              </Text>
+            </Pressable>
+          </View>
         </View>
         <View style={styles.controls}>
           <PlayerControls duration={null} currentTime={null} playing={false} sound="unknown" onPlay={onPlay} onPause={onPlay} onSeek={noop} onSound={noop} step={FINE_STEP_SECONDS} fineSteps idle />
         </View>
         <AttributionLine platform={platform} kind={kind} handle={handle} openUrl={openUrl} url={openUrl ?? ""} />
-        <Pressable onPress={() => router.push("/settings")} style={styles.consentLine} accessibilityRole="link" accessibilityLabel={lineLabel}>
-          <Text style={styles.consentText}>
-            {lineLead}
-            <Text style={styles.consentLink}>{t.player.firstPlay.lineLink}</Text>
-            {t.player.firstPlay.lineEnd}
-          </Text>
-        </Pressable>
       </View>
     </GatePage>
   );
 }
+
+/** La phrase d'accord grandit avec le texte, au plus de 60 % : elle tient dans le cadre (qui garde la taille du lecteur,
+ * il ne peut pas grandir) jusqu'à l'iPhone SE, en français comme en anglais (charte d'homogénéité, R20 : un plafond
+ * seulement là où la mise en page ne peut pas grandir, et jamais sous 1,4). */
+const CONSENT_MAX_FONT_SCALE = 1.6;
 
 const noop = () => {};
 const HIT_SLOP = { top: 6, bottom: 10, left: 8, right: 8 };
@@ -548,9 +563,11 @@ const styles = themedStyles(() => ({
     justifyContent: "center",
     paddingLeft: 3,
   },
-  consentLine: { minHeight: sizes.touchTarget, justifyContent: "center", alignSelf: "stretch" },
-  consentText: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
-  consentLink: { ...lienDansUnePhrase, color: color.encre },
+  // Point 42 : la phrase d'accord dans le cadre sombre, sous le disque Lecture (texte secondaire et lien sur la nuit,
+  // jetons des deux thèmes : `brume` 7,0:1 et `surNuit` 15,2:1 sur `nuitCadre`).
+  consentLine: { minHeight: sizes.touchTarget, justifyContent: "center", alignSelf: "stretch", marginTop: space.lg, paddingHorizontal: space.lg },
+  consentText: { fontSize: font.caption, color: color.brume, lineHeight: lineHeight.caption, textAlign: "center" },
+  consentLink: { ...lienDansUnePhrase, color: color.surNuit },
   // Charte d'homogénéité (R9, 16 décembre 2026) : la place du bouton secondaire commun.
   secondary: { marginTop: space.md },
 }));

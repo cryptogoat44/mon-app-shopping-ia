@@ -300,17 +300,20 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
     expect(menu).toContain("onLongPress: native ? holdForNativeMenu : () => setOpen(actions.length > 0),");
     expect(menu).toContain("accessibilityActions: menuAccessibilityActions(actions),");
     expect(menu).toContain("onAccessibilityAction: (event) => menuActionByName(actions, event.nativeEvent.actionName)?.onPress?.(),");
-    expect(menu).toContain("if (native) return <NativeActionContextMenu actions={actions} title={title} hug={hug}>{trigger}</NativeActionContextMenu>;");
+    expect(menu).toContain("if (native) return <NativeActionContextMenu actions={actions} title={title} hug={hug} width={width}>{trigger}</NativeActionContextMenu>;");
     // Groupe « envies » (16 décembre 2026) : `hug`, une pastille dans une rangée qui défile prend la largeur de son contenu
-    // (sans lui, la largeur vient de la vue autour, comme avant).
+    // (sans lui, la largeur calculée `width`).
     const ios = read("components/native-menu.ios.tsx");
     expect(ios).toContain("const fit = hug ? true : { vertical: true };");
     expect(ios).toContain("<RNHostView matchContents={fit}>{hosted}</RNHostView>");
-    expect(ios).toContain("if (hug) return menu(children);");
-    // Retours du build 11 (16 décembre 2026, points 2 et 3) : la largeur de la case, mesurée par la mise en page
-    // ordinaire autour du menu, lui est donnée en points (les noms se coupent dans la case au lieu de déborder).
-    expect(ios).toContain("<View onLayout={measure}>");
-    expect(ios).toContain("<View collapsable={false} style={width === null ? undefined : { width }}>");
+    // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur mesurée après coup (build 11)
+    // n'avait aucun effet sur l'iPhone. La largeur de la case est OBLIGATOIRE (ou `hug`), calculée par l'écran
+    // (lib/cell-width.ts) et donnée dès le premier rendu ; refusé : toute mesure de la case (onLayout) dans le menu.
+    expect(menu).toContain("export type ContextMenuWidth = { hug: true; width?: undefined } | { hug?: false; width: number };");
+    expect(ios).toContain("<View collapsable={false} style={{ width }}>");
+    expect(ios).toContain("hug || width === undefined ? (");
+    const contextMenu = ios.slice(ios.indexOf("export function NativeActionContextMenu("));
+    expect(contextMenu).not.toMatch(/onLayout|useState|measure/);
   });
 
   it("la feuille de repli : une ligne par action, l'action part une fois la feuille redescendue ; rouverte, la liste du haut", () => {

@@ -145,7 +145,7 @@ describe("boutique à l'étranger", () => {
 });
 
 describe("« Voir mes Envies » : le Profil s'ouvre sur l'onglet Envies", () => {
-  it("seul « wishlist » change d'onglet ; sans paramètre, le Profil reste sur le Vault", () => {
+  it("seul « wishlist » change d'onglet ; sans paramètre, le Profil s'ouvre sur son premier onglet (Lifestyle, point 49)", () => {
     expect(requestedProfileSegment("wishlist")).toBe("wishlist");
     expect(requestedProfileSegment(undefined)).toBeNull();
     expect(requestedProfileSegment("vault")).toBeNull();

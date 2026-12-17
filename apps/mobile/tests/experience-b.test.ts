@@ -429,7 +429,8 @@ describe("croquis 32 : Spotter, Réglages, textes et confidentialité", () => {
     // L'appui long (R4) : le menu d'iOS de la vignette, une seule liste pour le menu et pour VoiceOver, et la ligne grise
     // qui dit que rien n'est supprimé de la photothèque.
     expect(strip).toContain('const actions: MenuAction[] = [{ key: "hide", label: t.spotter.screenshotHide, systemImage: "eye.slash", onPress: () => onHide(shot) }];');
-    expect(strip).toContain("<ActionContextMenu actions={actions} title={t.spotter.screenshotHideNote}>");
+    // Point 41 (retours du build 12, 17 décembre 2026) : la largeur fixe de la vignette, donnée au menu d'iOS.
+    expect(strip).toContain("<ActionContextMenu actions={actions} title={t.spotter.screenshotHideNote} width={SHOT_WIDTH}>");
     expect(strip).toMatch(/<View key=\{shot\.id\} style=\{styles\.shotCell\}>\s*<ActionContextMenu/);
     expect(strip).toContain("{...menu}");
     // Le « ••• » discret de la rangée (R2), nommé pour VoiceOver ; « Réafficher » seulement s'il y a des captures masquées.

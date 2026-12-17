@@ -1,6 +1,6 @@
 import { formatPrice } from "@/lib/format";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -53,6 +53,7 @@ import { themedStyles } from "@/theme/themed-styles";
 import { Sheet } from "@/components/sheet";
 import { ZoomLink } from "@/components/zoom-transition";
 import { WishlistCollectionsRow } from "@/components/wishlist-collections-row";
+import { profileGridCellWidth } from "@/lib/cell-width";
 
 function displayPrice(item: Piece): string | null {
   if (item.priceFrom === null) return null;
@@ -190,6 +191,11 @@ function MyWishlist({
   onOpenCollection?: (collectionId: string | null) => void;
 }) {
   const router = useRouter();
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case des Envies (31 % de la
+  // rangée, marges de 16 pt, 640 pt au plus : lib/cell-width.ts), calculée, jamais mesurée ; donnée au menu d'appui long
+  // d'iOS dès le premier rendu, et au nom comme largeur maximale : il se coupe dans la case.
+  const { width: windowWidth } = useWindowDimensions();
+  const wishCellWidth = profileGridCellWidth(windowWidth, 0.31);
   const { showToast } = useToast();
   // Étagères des amis : la phrase « Qui voit vos Envies » suit le réglage.
   const { profile, session } = useAuth();
@@ -780,8 +786,8 @@ function MyWishlist({
             <View style={styles.gridRow}>
               {row.map((item) => (
                 <View key={item.id} style={styles.card}>
-                  {/* Appui long : les actions de l'envie (la largeur vient de la carte, la vue autour du menu). */}
-                  <ActionContextMenu actions={wishActions(item)}>
+                  {/* Appui long : les actions de l'envie ; la largeur de la case, calculée (point 41), donnée au menu d'iOS. */}
+                  <ActionContextMenu actions={wishActions(item)} width={wishCellWidth}>
                     {(menu) => (
                   // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case grandit jusqu'à la grande
                   // image de l'envie sur l'iPhone (components/zoom-transition.tsx), sinon le glissement habituel.
@@ -802,7 +808,7 @@ function MyWishlist({
                         <ClockIcon size={30} tint={color.encre} />
                       </View>
                     )}
-                    <Text style={styles.name} numberOfLines={1}>
+                    <Text style={[styles.name, { maxWidth: wishCellWidth }]} numberOfLines={1}>
                       {item.name}
                     </Text>
                     {displayPrice(item) ? <Text style={styles.price}>{displayPrice(item)}</Text> : null}
