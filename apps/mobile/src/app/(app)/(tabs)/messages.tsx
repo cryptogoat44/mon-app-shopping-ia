@@ -204,6 +204,9 @@ export default function MessagesScreen() {
   // Croquis 58 : le nombre de demandes en attente ; la dernière acceptée ou refusée, l'écran revient sur « Principal ».
   const requestCount = page?.invitations.length ?? 0;
   const shownBox: MessagesBox = box === "requests" && requestCount > 0 ? "requests" : "main";
+  // Relecture finale du build 12 : revenu sur « Principal » faute de demandes, l'écran y reste ; une demande arrivée plus
+  // tard (relecture au retour sur l'onglet) ne rouvre pas « Demandes » d'elle-même.
+  if (box === "requests" && page !== null && requestCount === 0) setBox("main");
   const boxes =
     searching || requestCount === 0 ? null : (
       <View style={styles.boxes} testID="messages-pastilles">

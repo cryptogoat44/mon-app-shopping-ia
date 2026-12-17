@@ -23,6 +23,8 @@ describe("croquis 58 : deux pastilles sous la recherche, « Principal » et « D
     expect(screen.indexOf("{isEmpty ? null : searchField}")).toBeLessThan(screen.indexOf("{isEmpty ? null : boxes}"));
     // La dernière demande acceptée ou refusée : l'écran revient sur « Principal ».
     expect(screen).toContain('const shownBox: MessagesBox = box === "requests" && requestCount > 0 ? "requests" : "main";');
+    // … et y reste : une demande arrivée plus tard ne rouvre pas « Demandes » d'elle-même (relecture finale du build 12).
+    expect(screen).toContain('if (box === "requests" && page !== null && requestCount === 0) setBox("main");');
   });
 
   it("« Demandes » : la phrase du croquis puis les invitations reçues ; « Principal » : les conversations (invitations envoyées comprises)", () => {

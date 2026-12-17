@@ -427,7 +427,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;
   // Recette dans le simulateur (retours du fondateur sur le build 11, point 33) : sous le prix de la grande carte, la
   // ligne « N offres · à partir de X » parle de CETTE pièce, dans SA devise (lib/result-sort.ts, pieceOfferSummary) ;
-  // jamais la devise dominante d'autres propositions (« 1 offre · 1 250 € » sous une pièce à 89,50 $US). Mêmes garde-fous
+  // jamais la devise dominante d'autres propositions (« 1 offre · 1 250 € » sous une pièce à 89,50 dollars US). Mêmes garde-fous
   // que la ligne d'avant : rien tant que les boutiques sont attendues.
   const heroSummary = priceMarksHeld(result) ? null : pieceOfferSummary(marksResult ?? NO_LISTS, bigIndex, startOptions.country, stockOnly);
   // Place de chaque proposition pour les statistiques du clic, dans la disposition de l'écran.

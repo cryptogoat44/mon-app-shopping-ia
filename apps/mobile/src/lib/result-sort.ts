@@ -210,7 +210,7 @@ export function priceSummary(result: ResultLists, country?: string, options: { i
 }
 
 /** La ligne « N offres · à partir de X » posée SOUS LE PRIX de la grande carte (croquis 29). Recette dans le simulateur
- * (retours du fondateur sur le build 11, point 33, 17 décembre 2026) : sous une pièce à 89,50 $US, la ligne disait
+ * (retours du fondateur sur le build 11, point 33, 17 décembre 2026) : sous une pièce à 89,50 dollars US, la ligne disait
  * « 1 offre · 1 250 € ». Cause : elle était comptée dans la devise DOMINANTE de toutes les propositions (l'euro, en
  * France), sans regarder la pièce au-dessus d'elle ; elle parlait donc d'une autre proposition, dans une autre devise.
  * Elle décrit désormais la pièce montrée en grand (`pieceIndex`), dans SA devise : les offres de cette devise, elle
