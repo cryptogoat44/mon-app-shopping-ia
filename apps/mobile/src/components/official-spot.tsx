@@ -99,7 +99,7 @@ import { SpotQuestion, SpotQuestionLimits, SpotQuestionWaiting } from "@/compone
 import { searchUnderway } from "@/lib/back-gesture";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { useBackStep } from "@/lib/use-back-step";
-import { playerBack, takeVideoReturnFrom } from "@/lib/spot-return";
+import { playerBack, resultBehindOnFocus, takeVideoReturnFrom } from "@/lib/spot-return";
 import { VideoContextLabel } from "@/components/video-context-label";
 import { Button } from "@/components/button";
 import { SpotFlowHeader } from "@/components/spot-flow-header";
@@ -1049,10 +1049,18 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     if (canPlay) return playWhenFree();
     clearZone();
   };
+  // Relecture finale (point 48) : revenu ici par « dismissTo » avec une autre recherche, l'écran repasse au premier
+  // plan APRÈS l'effet de `startKey` ; la clé vue au dernier passage au premier plan départage (lib/spot-return.ts,
+  // resultBehindOnFocus) : la recherche retenue par cet effet n'est plus effacée.
+  const startKeyNow = useRef(startKey);
+  startKeyNow.current = startKey;
+  const focusedKey = useRef(startKey);
   useFocusEffect(
     useCallback(() => {
       const back = takeVideoReturnFrom("spot/lecteur");
-      setResultBehind(back?.searchId ?? null);
+      const key = startKeyNow.current;
+      setResultBehind(resultBehindOnFocus({ request: back, startKey: key, focusedKey: focusedKey.current }));
+      focusedKey.current = key;
       if (back) resumeFromResults.current();
     }, [])
   );

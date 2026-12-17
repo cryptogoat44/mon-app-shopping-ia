@@ -60,6 +60,18 @@ export function playerBack(input: { circled: boolean; resultBehind: string | nul
   return input.resultBehind ? "result" : "leave";
 }
 
+/** Point 48 (relecture finale du build 12) : la recherche que « ‹ » rouvrira, lue quand le lecteur revient au premier
+ * plan. La demande de « Une autre pièce » (`request`, lue par takeVideoReturnFrom) donne la sienne. Sans demande, le
+ * lecteur revenu par router.dismissTo avec une AUTRE recherche (l'ancien chemin de « Une autre pièce »,
+ * components/another-piece-link.tsx : sa clé `startKey` a changé depuis son dernier passage au premier plan,
+ * `focusedKey`) donne celle-ci : la navigation signale le retour au premier plan APRÈS l'effet de cette clé, une simple
+ * remise à null l'effaçait. Sinon (simple retour d'une page posée par-dessus) : aucune, « ‹ » quitte le lecteur. */
+export function resultBehindOnFocus(input: { request: VideoReturn | null; startKey: string | null | undefined; focusedKey: string | null | undefined }): string | null {
+  if (input.request) return input.request.searchId;
+  const key = typeof input.startKey === "string" && input.startKey.length > 0 ? input.startKey : null;
+  return key !== null && key !== (input.focusedKey ?? null) ? key : null;
+}
+
 /** Tests seulement : oublie la demande. */
 export function forgetVideoReturn(): void {
   pending = null;

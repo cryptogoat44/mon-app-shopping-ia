@@ -18,7 +18,7 @@ import { belowFrame, heldRetake, viewerReducer, viewerStart, type ViewerEvent, t
 import { FINE_STEP_SECONDS, STEP_TRAIL_MAX, stepBase, stepMoves, trailAfter, trailBack, type StepTrailEntry } from "../src/lib/circled-row";
 import { stepSeconds } from "../src/lib/player-state";
 import { OFFICIAL_BELOW_VIDEO, OFFICIAL_NAV_HEIGHT, officialFrame } from "../src/lib/official-layout";
-import { forgetVideoReturn, playerBack, requestVideoReturn, takeVideoReturn, takeVideoReturnFrom } from "../src/lib/spot-return";
+import { forgetVideoReturn, playerBack, requestVideoReturn, resultBehindOnFocus, takeVideoReturn, takeVideoReturnFrom } from "../src/lib/spot-return";
 import { returnToVideo } from "../src/lib/spot-navigation";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
@@ -331,8 +331,10 @@ describe("point 48 : depuis la vidéo rouverte par « Une autre pièce », « �
   it("le parcours : lecteur → résultat S → « Une autre pièce » → « ‹ » → S → « ‹ » → lecteur → « ‹ » → Spotter (jamais de boucle)", () => {
     // Le lecteur, tel que l'écran le fait : la demande lue à chaque retour au premier plan (useFocusEffect).
     let resultBehind: string | null = null;
-    const focus = () => {
-      resultBehind = takeVideoReturnFrom("spot/lecteur")?.searchId ?? null;
+    let focusedKey: string | undefined = undefined;
+    const focus = (startKey?: string) => {
+      resultBehind = resultBehindOnFocus({ request: takeVideoReturnFrom("spot/lecteur"), startKey, focusedKey });
+      focusedKey = startKey;
     };
     const back = () => playerBack({ circled: false, resultBehind });
     focus();
@@ -347,8 +349,31 @@ describe("point 48 : depuis la vidéo rouverte par « Une autre pièce », « �
     expect(back()).toBe("leave");
   });
 
+  it("relecture finale : revenu par router.dismissTo avec une autre recherche, « ‹ » rouvre cette page ; un simple retour l'oublie", () => {
+    // La navigation signale le retour au premier plan APRÈS l'effet de `startKey` : la lecture ne l'efface plus.
+    expect(resultBehindOnFocus({ request: null, startKey: "S2", focusedKey: "S1" })).toBe("S2");
+    expect(resultBehindOnFocus({ request: null, startKey: "S2", focusedKey: undefined })).toBe("S2");
+    // Même clé qu'au dernier passage (simple retour d'une page posée par-dessus), ou aucune : « ‹ » quitte le lecteur.
+    expect(resultBehindOnFocus({ request: null, startKey: "S2", focusedKey: "S2" })).toBeNull();
+    expect(resultBehindOnFocus({ request: null, startKey: "", focusedKey: "S1" })).toBeNull();
+    expect(resultBehindOnFocus({ request: null, startKey: undefined, focusedKey: "S1" })).toBeNull();
+    // Une demande de « Une autre pièce » passe toujours avant (même sans recherche).
+    expect(resultBehindOnFocus({ request: { searchId: "S3" }, startKey: "S2", focusedKey: "S1" })).toBe("S3");
+    expect(resultBehindOnFocus({ request: { searchId: null }, startKey: "S2", focusedKey: "S1" })).toBeNull();
+    // Le parcours, sans boucle : lecteur ouvert sur S1 → dismissTo avec S2 → « ‹ » → S2 → « ‹ » → lecteur → « ‹ » → quitter.
+    let focusedKey: string | undefined = "S1";
+    const focus = (startKey: string) => {
+      const behind = resultBehindOnFocus({ request: takeVideoReturnFrom("spot/lecteur"), startKey, focusedKey });
+      focusedKey = startKey;
+      return playerBack({ circled: false, resultBehind: behind });
+    };
+    expect(focus("S2")).toBe("result");
+    expect(focus("S2")).toBe("leave");
+  });
+
   it("l'écran : la demande lue avec sa recherche, « ‹ » et le geste rouvrent la page, la pièce entourée garde l'étape sur place", () => {
-    expect(SPOT).toMatch(/const back = takeVideoReturnFrom\("spot\/lecteur"\);\s*setResultBehind\(back\?\.searchId \?\? null\);\s*if \(back\) resumeFromResults\.current\(\);/);
+    expect(SPOT).toMatch(/const back = takeVideoReturnFrom\("spot\/lecteur"\);\s*const key = startKeyNow\.current;\s*setResultBehind\(resultBehindOnFocus\(\{ request: back, startKey: key, focusedKey: focusedKey\.current \}\)\);\s*focusedKey\.current = key;\s*if \(back\) resumeFromResults\.current\(\);/);
+    expect(SPOT).toContain("const startKeyNow = useRef(startKey);\n  startKeyNow.current = startKey;\n  const focusedKey = useRef(startKey);");
     expect(SPOT).toContain('const reopenResult = useCallback((searchId: string) => router.push({ pathname: "/spot/result", params: { searchId } }), [router]);');
     expect(SPOT).toContain('useBackStep(backKind !== "leave" && !searchUnderway(question.flow), backOne);');
     const goBack = between(SPOT, "const goBack = () => {", "};");

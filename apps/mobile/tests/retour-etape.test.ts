@@ -94,7 +94,8 @@ describe("« Une autre pièce de cette vidéo › » : retour à la vidéo, qui 
   it("le lecteur, revenu au premier plan sur cette demande : la zone s'efface et la vidéo reprend (des photos : la zone seule)", () => {
     const spot = source("components/official-spot.tsx");
     // Recette du build 12 (point 48) : la demande lue une fois, avec la recherche de la page quittée.
-    expect(spot).toMatch(/const back = takeVideoReturnFrom\("spot\/lecteur"\);\s*setResultBehind\(back\?\.searchId \?\? null\);\s*if \(back\) resumeFromResults\.current\(\);/);
+    // Relecture finale : la recherche retenue départagée par la clé vue au dernier passage au premier plan.
+    expect(spot).toMatch(/const back = takeVideoReturnFrom\("spot\/lecteur"\);\s*const key = startKeyNow\.current;\s*setResultBehind\(resultBehindOnFocus\(\{ request: back, startKey: key, focusedKey: focusedKey\.current \}\)\);\s*focusedKey\.current = key;\s*if \(back\) resumeFromResults\.current\(\);/);
     const resume = spot.slice(spot.indexOf("resumeFromResults.current = () => {"), spot.indexOf("useFocusEffect(", spot.indexOf("resumeFromResults.current = () => {")));
     expect(resume).toContain("if (canPlay) return playWhenFree();");
     expect(resume).toContain("clearZone();");
