@@ -290,8 +290,10 @@ const styles = themedStyles(() => ({
   // passe dans la rangée qui défile : les pastilles glissent jusqu'au bord de l'écran au lieu d'être coupées à 16 points.
   bar: { backgroundColor: color.porcelaine, marginHorizontal: -space.md },
   // Croquis 47 : la rangée qui défile prend la place libre, « À propos ⓘ » garde la sienne, à 16 points du bord droit.
+  // Recette du lot 3 (très grand texte) : 8 points d'air à gauche, pour qu'une pastille coupée au bord de la rangée ne
+  // se lise pas collée à « À propos » (« AveÀ propos »).
   barWithTrailing: { flexDirection: "row", alignItems: "center" },
-  trailing: { flexShrink: 0, paddingRight: space.md, paddingLeft: space.xs },
+  trailing: { flexShrink: 0, paddingRight: space.md, paddingLeft: space.sm },
   infoLine: { marginBottom: space.xs },
   filters: { flexDirection: "row", gap: space.sm, paddingHorizontal: space.md },
   // Zone tactile de 44 points autour d'une pastille de 32 (maquette « Écrin » 4). Grand texte : la pastille

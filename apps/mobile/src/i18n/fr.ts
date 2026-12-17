@@ -473,6 +473,8 @@ export const fr = {
     privacyFrame: (platform: string) => `Vidéo lue par ${platform}. Pour l'image de ce moment, notre serveur demande la vidéo publique à ${platform}, sans votre identité, et ne la garde pas. À défaut, seule l'image prise sur votre iPhone est envoyée, puis effacée de votre iPhone.`,
     // Lot « finitions de l'œil » : texte d'attente court quand le champ est étroit ou le texte agrandi (jamais coupé au milieu d'une lettre).
     linkPlaceholderShort: "Lien de la vidéo",
+    // Très grand texte, quand même le court ne tient pas (lib/text-fit.ts, shortestPlaceholderFor).
+    linkPlaceholderShortest: "Lien",
     // Lot 4b (retours du build 4) : la vidéo s'ouvre en pause, la grande barre au dixième, le moment figé au toucher.
     preparingVideo: "Préparation de la vidéo…",
     scrub: {

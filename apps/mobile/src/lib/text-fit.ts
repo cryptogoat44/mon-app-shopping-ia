@@ -64,6 +64,17 @@ export function placeholderFor(long: string, short: string, fieldWidth: number, 
 /** L'air laissé au bout d'un texte d'attente mesuré (arrondis, curseur). */
 export const PLACEHOLDER_AIR = 2;
 
+/** Recette du build 12, lot 3 (très grand texte, 17 décembre 2026) : quand même le texte d'attente court ne tient pas
+ * dans le champ (« Lien de la vidéo » à la première taille d'accessibilité d'iOS, à côté de « Coller »), le plus court
+ * (« Lien »), jamais coupé au milieu d'une lettre ; le nom lu reste le libellé entier. `shortWidth` : la largeur du
+ * court MESURÉE à l'écran (components/placeholder-measure.tsx), qui décide quand elle est connue ; sinon l'estimation
+ * (large). Largeur du champ inconnue : le court (placeholderFor décide alors seul, comme avant). */
+export function shortestPlaceholderFor(short: string, shortest: string, fieldWidth: number, fontSize: number, fontScale: number, shortWidth?: number | null): string {
+  if (!(fieldWidth > 0)) return short;
+  if (shortWidth != null && shortWidth > 0) return shortWidth + PLACEHOLDER_AIR <= fieldWidth ? short : shortest;
+  return fitsOnOneLine(short, fontSize, fontScale, fieldWidth) ? short : shortest;
+}
+
 // Recette du build 12 dans le simulateur (point 51, 17 décembre 2026 : très grand texte). Charte R20 : une mise en page
 // qui passe à la ligne ou s'empile plutôt que d'écraser son texte. Décidé AVANT de dessiner, d'après la largeur de
 // l'écran et la taille du texte (estimation large, comme ci-dessus) : rien ne saute, et sur l'iPhone la largeur est

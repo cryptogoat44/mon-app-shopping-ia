@@ -95,7 +95,10 @@ describe("Spotter (maquettes 1-accueil)", () => {
     // Lot « finitions de l'œil » : la même taille (16 sur le site), nommée pour le calcul du texte d'attente court.
     expect(styleOf(entry, "input")).toContain("fontSize: INPUT_FONT_SIZE");
     expect(entry).toContain('const INPUT_FONT_SIZE = Platform.OS === "web" ? 16 : font.secondary;');
-    expect(entry).toContain("placeholder={placeholderFor(label, t.player.linkPlaceholderShort, inputWidth, INPUT_FONT_SIZE, fontScale, labelWidth)}");
+    expect(entry).toContain("const placeholder = placeholderFor(label, t.player.linkPlaceholderShort, inputWidth, INPUT_FONT_SIZE, fontScale, labelWidth);");
+    // Recette du lot 3 (très grand texte) : quand même le court ne tient pas, le plus court, d'après la largeur mesurée du court.
+    expect(entry).toContain("placeholder={placeholder === t.player.linkPlaceholderShort ? shortestPlaceholderFor(placeholder, t.player.linkPlaceholderShortest, inputWidth, INPUT_FONT_SIZE, fontScale, shortWidth) : placeholder}");
+    expect(entry).toContain("<PlaceholderMeasure text={t.player.linkPlaceholderShort} style={styles.input} onWidth={setShortWidth} />");
     // Recette du build 12 : le libellé mesuré tel qu'il s'affiche, dans le bloc du champ.
     expect(entry).toContain("<PlaceholderMeasure text={label} style={styles.input} onWidth={setLabelWidth} />");
     expect(entry).toContain("accessibilityLabel={label}");

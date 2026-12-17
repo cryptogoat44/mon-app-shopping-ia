@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ENTRY_TILE, entryTilesStacked, estimatedTextWidth, SETTINGS_VALUE_ROW, settingsValueStacked } from "../src/lib/text-fit";
+import { ENTRY_TILE, entryTilesStacked, estimatedTextWidth, placeholderFor, SETTINGS_VALUE_ROW, settingsValueStacked, shortestPlaceholderFor } from "../src/lib/text-fit";
 import { font, space } from "../src/theme/tokens";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
@@ -215,5 +215,37 @@ describe("point 55 : « Voir chez … › » garde toujours sa flèche", () => {
     for (const path of ["components/merchant-link-button.tsx", "components/proposal-card.tsx", "app/look.tsx", "components/friend-shelf-grid.tsx", "app/(app)/spot/piece-video.tsx"]) {
       expect(read(path), path).not.toMatch(/viewAt\([^)]*\)\} ›/);
     }
+  });
+});
+
+// Recette automatique à l'écran, variante « tres-grand » (texte × 1,8, la première taille d'accessibilité d'iOS ; l'app
+// connaît la taille et ses plafonds sont appliqués), 17 décembre 2026.
+describe("recette à l'écran, très grand texte : Spotter, résultat, Fil", () => {
+  it("le champ du lien : quand même « Lien de la vidéo » ne tient pas, « Lien » (jamais coupé au milieu d'une lettre)", () => {
+    // Le champ à côté de « Coller » d'Apple (112 points de large) : 188 points environ sur un écran de 390.
+    const field = 188;
+    const atAx1 = placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, field, font.secondary, SCALES.ax1);
+    expect(atAx1).toBe(fr.player.linkPlaceholderShort);
+    expect(shortestPlaceholderFor(atAx1, fr.player.linkPlaceholderShortest, field, font.secondary, SCALES.ax1)).toBe(fr.player.linkPlaceholderShortest);
+    // Le plus court tient jusqu'à la plus grande taille d'accessibilité.
+    expect(estimatedTextWidth(fr.player.linkPlaceholderShortest, font.secondary, SCALES.ax5)).toBeLessThan(field);
+    expect(estimatedTextWidth(en.player.linkPlaceholderShortest, font.secondary, SCALES.ax5)).toBeLessThan(field);
+    // En texte normal et grand, le court reste (rien ne change d'aujourd'hui).
+    expect(shortestPlaceholderFor(fr.player.linkPlaceholderShort, fr.player.linkPlaceholderShortest, field, font.secondary, SCALES.normal)).toBe(fr.player.linkPlaceholderShort);
+    expect(shortestPlaceholderFor(fr.player.linkPlaceholderShort, fr.player.linkPlaceholderShortest, field, font.secondary, SCALES.xxxl)).toBe(fr.player.linkPlaceholderShort);
+    // Mesurée à l'écran, la largeur réelle du court décide (2 points d'air) ; largeur du champ inconnue : le court.
+    expect(shortestPlaceholderFor(fr.player.linkPlaceholderShort, fr.player.linkPlaceholderShortest, 171, 16, 1.8, 214)).toBe(fr.player.linkPlaceholderShortest);
+    expect(shortestPlaceholderFor(fr.player.linkPlaceholderShort, fr.player.linkPlaceholderShortest, 171, 16, 1.8, 169)).toBe(fr.player.linkPlaceholderShort);
+    expect(shortestPlaceholderFor(fr.player.linkPlaceholderShort, fr.player.linkPlaceholderShortest, 0, 16, 1.8)).toBe(fr.player.linkPlaceholderShort);
+    expect([fr.player.linkPlaceholderShortest, en.player.linkPlaceholderShortest]).toEqual(["Lien", "Link"]);
+  });
+
+  it("la rangée des pastilles du résultat : 8 points d'air avant « À propos ⓘ » (une pastille coupée au bord ne s'y colle pas)", () => {
+    expect(read("components/result-sort-bar.tsx")).toContain("trailing: { flexShrink: 0, paddingRight: space.md, paddingLeft: space.sm },");
+    expect(space.sm).toBe(8);
+  });
+
+  it("une publication : le temps ne rétrécit jamais (sur le site, « il y a 3 h » passait sur trois lignes à côté d'un long nom)", () => {
+    expect(read("components/post-card.tsx")).toContain('timestamp: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginLeft: "auto", flexShrink: 0 },');
   });
 });

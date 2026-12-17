@@ -554,7 +554,9 @@ const styles = themedStyles(() => ({
   post: { paddingHorizontal: space.md, paddingBottom: space.lg },
   author: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },
   authorName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, flexShrink: 1 },
-  timestamp: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginLeft: "auto" },
+  // Recette du lot 3 (très grand texte) : flexShrink 0 écrit, comme sur l'iPhone (Yoga) ; sur le site, un texte
+  // rétrécit par défaut et « il y a 3 h » passait sur trois lignes à côté d'un long nom. C'est le nom qui passe à la ligne.
+  timestamp: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginLeft: "auto", flexShrink: 0 },
   // « ••• » : sa zone de 44 pt déborde dans la marge, l'icône rejoint le bord du contenu (croquis 24).
   moreButton: { marginRight: -ICON_PAD },
   media: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },

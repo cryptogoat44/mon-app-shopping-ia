@@ -12,7 +12,7 @@ import { detectLink, type LinkDetection } from "@/lib/link-detection";
 import { linkRefusal, linkStep } from "@/lib/link-step";
 import { useLinkEntry } from "@/lib/use-link-entry";
 import { APPLE_PASTE_TYPES, applePastedText, pasteProblem, showApplePasteButton } from "@/lib/paste-entry";
-import { placeholderFor } from "@/lib/text-fit";
+import { placeholderFor, shortestPlaceholderFor } from "@/lib/text-fit";
 import { PlaceholderMeasure } from "@/components/placeholder-measure";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
@@ -56,6 +56,10 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
   const [inputWidth, setInputWidth] = useState(0);
   // Recette du build 12 : la largeur réelle du libellé en texte d'attente (components/placeholder-measure.tsx).
   const [labelWidth, setLabelWidth] = useState<number | null>(null);
+  // Recette du lot 3 (très grand texte) : la largeur réelle du texte d'attente court ; s'il ne tient pas non plus, le
+  // plus court (« Lien »), jamais « Lien de la vi » coupé dans le champ.
+  const [shortWidth, setShortWidth] = useState<number | null>(null);
+  const placeholder = placeholderFor(label, t.player.linkPlaceholderShort, inputWidth, INPUT_FONT_SIZE, fontScale, labelWidth);
   const openLink = useLinkEntry();
   const [link, setLink] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -150,6 +154,7 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
           fin dans les deux thèmes, coins de 12 ; touché, le bord à l'encre. */}
       <View style={[styles.field, focused ? styles.fieldFocused : null]}>
         <PlaceholderMeasure text={label} style={styles.input} onWidth={setLabelWidth} />
+        <PlaceholderMeasure text={t.player.linkPlaceholderShort} style={styles.input} onWidth={setShortWidth} />
         <View accessible={false}>
           <LinkIcon size={18} tint={color.acier} />
         </View>
@@ -161,7 +166,7 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
             setLink(text);
             setMessage(null);
           }}
-          placeholder={placeholderFor(label, t.player.linkPlaceholderShort, inputWidth, INPUT_FONT_SIZE, fontScale, labelWidth)}
+          placeholder={placeholder === t.player.linkPlaceholderShort ? shortestPlaceholderFor(placeholder, t.player.linkPlaceholderShortest, inputWidth, INPUT_FONT_SIZE, fontScale, shortWidth) : placeholder}
           onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}
           placeholderTextColor={color.acier}
           autoCapitalize="none"
