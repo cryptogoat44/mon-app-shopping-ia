@@ -70,7 +70,8 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     // Croquis 47 : la phrase n'est plus touchable ; « À propos ⓘ » garde 44 points sous le doigt.
     expect(verdict).not.toContain("hitSlop");
     expect(read("src/components/about-results.tsx")).toContain("link: { minHeight: size.touchTarget, minWidth: size.touchTarget,");
-    expect(screen).toContain('marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 }');
+    // Point 57 (recette du build 12, lot 3) : `alignContent: "center"` centre vraiment « Le moins cher » seul dans sa zone.
+    expect(screen).toContain('marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignContent: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 }');
     // Refusé : la rangée vide des mentions qui tirerait le bouton sur le prix.
     // Retours du build 5 : le stock lu sur la page et « Prix lu sur le site » sont aussi des mentions de la rangée.
     // Build 8 (temps 3) : seule exception, la rangée réservée pendant l'attente des boutiques (marksKept), là où

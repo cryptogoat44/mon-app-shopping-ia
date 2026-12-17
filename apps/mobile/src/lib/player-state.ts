@@ -571,6 +571,14 @@ export function acceptPlayerTime(input: { now: number; lastSeekAt: number | null
   return Math.abs(input.currentTime - input.target) <= 0.25;
 }
 
+/** Recette du build 12 dans le simulateur (17 décembre 2026, point 56 : « Instagram, en pause en fin de vidéo, le
+ * compteur affiche 0:13,30 / 0:13 ») : l'instant montré sous un lecteur n'est jamais après la durée (le lecteur peut
+ * annoncer, en fin de vidéo, un temps un rien plus long qu'elle), ni avant 0. Durée inconnue : borné à 0 seulement. */
+export function timeWithinDuration(seconds: number, duration: number | null): number {
+  const at = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  return duration !== null && Number.isFinite(duration) && duration > 0 ? Math.min(at, duration) : at;
+}
+
 /** « 0:05 », « 1:02 » : minutes et secondes entières, jamais négatif. */
 export function formatPlayerTime(seconds: number): string {
   const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;

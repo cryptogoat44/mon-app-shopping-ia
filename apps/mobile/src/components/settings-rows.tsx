@@ -1,10 +1,11 @@
 import { Children, Fragment, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon } from "@/components/icons";
 import { Switch } from "@/components/switch";
 import { settingsGroupValues } from "@/components/settings-group";
 import type { MenuAction } from "@/lib/native-menus";
+import { settingsValueStacked } from "@/lib/text-fit";
 import { couleursInterrupteur } from "@/theme/accent";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
@@ -119,10 +120,7 @@ export function SettingsRow(props: SettingsRowProps) {
     return (
       <View>
         <View style={styles.row} testID={props.testID}>
-          <Text style={styles.title}>{props.title}</Text>
-          <Text style={styles.value} numberOfLines={1}>
-            {props.value}
-          </Text>
+          <TitleAndValue title={props.title} value={props.value} chevron={false} valueLines={1} />
         </View>
         {footnote}
       </View>
@@ -140,11 +138,38 @@ export function SettingsRow(props: SettingsRowProps) {
         testID={props.testID}
         style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
       >
-        <Text style={styles.title}>{props.title}</Text>
-        {props.value ? <Text style={styles.value}>{props.value}</Text> : null}
+        <TitleAndValue title={props.title} value={props.value} chevron />
         <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={2} />
       </Pressable>
       {footnote}
+    </View>
+  );
+}
+
+/** Le titre d'une ligne et sa valeur. Recette du build 12 dans le simulateur (point 51, 17 décembre 2026) : au très
+ * grand texte, « Nom d'utilisateur » s'écrivait une lettre par ligne (la valeur, sur une ligne, prenait toute la place
+ * et le titre, qui partait de zéro, n'en gardait plus). Charte R20 : la valeur passe SOUS le titre (comme les Réglages
+ * d'iOS aux tailles d'accessibilité) dès que les deux ne tiennent plus côte à côte, décidé avant de dessiner d'après la
+ * largeur de l'écran et la taille du texte (lib/text-fit.ts, settingsValueStacked) ; empilée, la valeur passe à la
+ * ligne plutôt que d'être coupée. `valueLines` : côte à côte, la valeur seule sur une ligne (une valeur à lire). */
+function TitleAndValue({ title, value, chevron, valueLines }: { title: string; value?: string; chevron: boolean; valueLines?: number }) {
+  const { width, fontScale } = useWindowDimensions();
+  if (!settingsValueStacked(width, fontScale, title, value, chevron)) {
+    return (
+      <>
+        <Text style={styles.title}>{title}</Text>
+        {value ? (
+          <Text style={styles.value} numberOfLines={valueLines}>
+            {value}
+          </Text>
+        ) : null}
+      </>
+    );
+  }
+  return (
+    <View style={styles.stack}>
+      <Text style={styles.stackTitle}>{title}</Text>
+      <Text style={styles.stackValue}>{value}</Text>
     </View>
   );
 }
@@ -164,8 +189,7 @@ function MenuRow({ title, value, menu, footnote, testID }: { title: string; valu
         style={[styles.menuTrigger, width !== null ? { width } : null]}
       >
         <View style={styles.row}>
-          <Text style={styles.title}>{title}</Text>
-          {value ? <Text style={styles.value}>{value}</Text> : null}
+          <TitleAndValue title={title} value={value} chevron />
           <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={2} />
         </View>
       </ActionMenu>
@@ -206,6 +230,10 @@ const styles = themedStyles(() => ({
   menuTrigger: { alignItems: "stretch", justifyContent: "center" },
   title: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   value: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "right" },
+  // Point 51 : le titre puis, dessous, sa valeur (alignée à gauche, comme les Réglages d'iOS au très grand texte).
+  stack: { flex: 1, paddingVertical: space.xs },
+  stackTitle: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
+  stackValue: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   footnote: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingHorizontal: 14, paddingBottom: 12, marginTop: -space.xs },
   destructive: { fontSize: font.button, lineHeight: lineHeight.button, color: color.danger, textAlign: "center" },
 }));

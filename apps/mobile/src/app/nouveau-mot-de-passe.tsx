@@ -12,6 +12,7 @@ import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLin
 import { ErrorMessage } from "@/components/error-message";
 import { AuthField, AuthScreen } from "@/components/auth-form";
 import { Button } from "@/components/button";
+import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
 
 type Phase = "checking" | "ready" | "expired" | "invalid" | "other_device";
@@ -133,7 +134,7 @@ export default function NewPasswordScreen() {
         </View>
       ) : phase === "ready" ? (
         <>
-          <Text style={styles.title} accessibilityRole="header">{t.auth.reset.title}</Text>
+          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.reset.title}</Text>
           <Text style={styles.subtitle}>{t.auth.reset.subtitle}</Text>
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
           <AuthField
@@ -177,7 +178,7 @@ export default function NewPasswordScreen() {
         </>
       ) : (
         <>
-          <Text style={styles.title} accessibilityRole="header">
+          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
             {phase === "expired" ? t.auth.reset.expiredTitle : phase === "other_device" ? t.accountSafety.resetOtherDeviceTitle : t.auth.reset.invalidTitle}
           </Text>
           <Text style={styles.subtitle}>

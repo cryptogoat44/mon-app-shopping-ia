@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, Text } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { MerchantLinkContext } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
@@ -69,9 +69,19 @@ export function MerchantLinkButton({
     <>
       {compact ? (
         <Pressable onPress={handlePress} hitSlop={10} style={withPressed(styles.compact)} accessibilityRole="link" accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label}>
-          <Text style={styles.compactLabel} numberOfLines={2}>
-            {label} ›
-          </Text>
+          {/* Recette du build 12 dans le simulateur (point 55, 17 décembre 2026 : « Voir chez Une boutique au no… » sans
+              sa flèche dans les Envies). Le « › » était au bout du MÊME texte : raccourci par « … », il partait avec la
+              fin. Il est désormais à côté du texte, à part, jamais rétréci : le libellé seul se raccourcit (deux lignes au
+              plus dans les cases étroites), la flèche reste à sa droite, au niveau de sa dernière ligne. Même règle que
+              le lien des cartes de propositions (components/proposal-card.tsx, ShopLink). */}
+          <View style={styles.compactLine}>
+            <Text style={styles.compactLabel} numberOfLines={2}>
+              {label}
+            </Text>
+            <Text style={styles.compactChevron} importantForAccessibility="no" accessibilityElementsHidden>
+              {"\u00a0›"}
+            </Text>
+          </View>
         </Pressable>
       ) : (
         <Button
@@ -102,6 +112,9 @@ export function MerchantLinkButton({
 
 const styles = themedStyles(() => ({
   compact: { minHeight: 32, justifyContent: "center" },
-  compactLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
+  // Point 55 : le libellé et sa flèche côte à côte ; la flèche en bas, au niveau de la dernière ligne du libellé.
+  compactLine: { flexDirection: "row", alignItems: "flex-end", alignSelf: "flex-start", maxWidth: "100%" },
+  compactLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold, flexShrink: 1 },
+  compactChevron: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold, flexShrink: 0 },
   blocked: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, marginTop: space.xs, alignSelf: "flex-start" },
 }));

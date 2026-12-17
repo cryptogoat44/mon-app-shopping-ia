@@ -15,7 +15,7 @@ import { color, font, lineHeight, radius, serifDisplayLetterSpacing, serifFont, 
 import { useReportBlock } from "@/components/report-block-menu";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
-import { useScrolledUnder } from "@/components/screen-header";
+import { ONE_LINE_LARGE_TITLE, useScrolledUnder } from "@/components/screen-header";
 import { PostCard } from "@/components/post-card";
 import { withPressed } from "@/theme/pressed";
 import { useAuth } from "@/lib/auth-context";
@@ -274,7 +274,9 @@ export default function FeedScreen() {
   const feedTop = (
     <View style={styles.top}>
       <View style={styles.header}>
-        <Text style={styles.title} accessibilityRole="header">
+        {/* Recette du build 12 (point 51) : une ligne qui rétrécit, plafonnée comme le grand titre d'iOS (le même
+            réglage que les autres racines d'onglet, components/screen-header.tsx). */}
+        <Text style={styles.title} accessibilityRole="header" {...ONE_LINE_LARGE_TITLE}>
           {t.feed.title}
         </Text>
         {/* La loupe de 44 pt, puis le « + » (croquis 54). Build 11 (croquis 15 « Rechercher un profil, sur place »,
@@ -518,8 +520,9 @@ const styles = themedStyles(() => ({
     minHeight: space.md + serifLineHeight.display + space.sm,
   },
   // `marginRight: "auto"` : la place qui reste va après le titre ; la loupe et le « + » (croquis 54) restent ensemble à
-  // droite (site large compris).
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre, marginRight: "auto" },
+  // droite (site large compris). `flexShrink` (point 51) : au très grand texte, le titre cède la place et rétrécit sur sa
+  // ligne (ONE_LINE_LARGE_TITLE), la loupe et le « + » restent entiers.
+  title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre, marginRight: "auto" },
   // La loupe, dans sa zone de 44 pt, à côté du « + ».
   searchButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   // Croquis 54 : le « + » (26 pt, comme une icône de rangée d'actions) dans sa zone de 44 pt, qui dépasse dans la marge :

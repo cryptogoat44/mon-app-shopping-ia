@@ -22,6 +22,7 @@ import { RecentSearchActionsContext, useRecentSearchActions } from "@/components
 import { MostSpottedSection, useMostSpotted } from "@/components/most-spotted";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { EntryTiles, LatestVideoCard, LatestVideoNote, LatestVideoQuestion } from "@/components/spot-entry";
+import { ONE_LINE_LARGE_TITLE } from "@/components/screen-header";
 import { LatestScreenshotsNote, LatestScreenshotsQuestion, LatestScreenshotsStrip, useLatestScreenshots } from "@/components/latest-screenshots";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
 import { VisualSearchTip, useVisualSearchTipDue } from "@/components/visual-search-tip";
@@ -628,7 +629,9 @@ export default function SpotterScreen() {
       {/* Croquis 53 (validé par le fondateur le 16 décembre 2026) : plus d'icône des messages en haut à droite (elle
           ferait doublon avec l'onglet Messages, au milieu de la barre du bas) ; le titre seul, la ligne garde sa hauteur. */}
       <View style={styles.titleRow}>
-        <Text style={styles.title} accessibilityRole="header">
+        {/* Recette du build 12 (point 51) : au très grand texte, une ligne qui rétrécit, plafonnée comme le grand titre
+            d'iOS (components/screen-header.tsx) ; avant, le titre grandissait sans fin et était tranché en haut. */}
+        <Text style={styles.title} accessibilityRole="header" {...ONE_LINE_LARGE_TITLE}>
           {t.spotter.title}
         </Text>
       </View>
@@ -784,7 +787,8 @@ export default function SpotterScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   content: { paddingHorizontal: space.md, paddingTop: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // La ligne du titre (croquis 53 : l'icône des messages en est partie) : en très grand texte, le titre passe à la ligne.
+  // La ligne du titre (croquis 53 : l'icône des messages en est partie) : en très grand texte, le titre rétrécit sur sa
+  // ligne (point 51, ONE_LINE_LARGE_TITLE).
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   lead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },

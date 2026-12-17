@@ -244,6 +244,22 @@ describe("« Ce n'est pas la bonne pièce ? » ne chevauche plus les mentions (c
     expect(screen).toContain("{ marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }");
   });
 
+  // Recette du build 12, lot 3 (point 57, 17 décembre 2026) : « Le moins cher » touchait encore le bas du nom de la
+  // boutique. Le calcul ci-dessus suppose la pastille CENTRÉE dans sa zone de 32 points ; or une rangée qui passe à la
+  // ligne (flexWrap) range ses lignes en haut (alignContent « flex-start » par défaut, iPhone et site) : seule, la
+  // pastille y était collée en haut, 2 points au-dessus du bas du prix.
+  it("« Le moins cher » seul est centré dans sa zone (alignContent) : au moins 4 points (space.xs) sous la boutique", () => {
+    const marks = styleOf(screen, "marks");
+    expect(marks).toContain('flexWrap: "wrap"');
+    expect(marks).toContain('alignContent: "center"');
+    // Refusé : la ligne de la rangée laissée en haut de sa zone.
+    expect(marks).not.toContain('alignContent: "flex-start"');
+    expect(read("src/lib/price-row.ts")).toContain("export const BADGE_CLEARANCE = space.xs;");
+    // La pastille (texte de 12 points et 2 points de marge en haut et en bas, entre 18 et 19 points) centrée dans 32 :
+    // le vide sous la boutique reste d'au moins 4 points au texte normal.
+    for (const pill of [18, 18.3, 19]) expect((32 - pill) / 2 - marksPullUp(1, true), String(pill)).toBeGreaterThanOrEqual(BADGE_CLEARANCE);
+  });
+
   it("« Plus disponible ? » reste visible, à sa place ; « Envoyer » est une case de la rangée (croquis 39)", () => {
     const links = screen.slice(screen.indexOf("<View style={styles.quietLinks}>"));
     expect(links.indexOf("<StockReportLink")).toBeGreaterThan(-1);

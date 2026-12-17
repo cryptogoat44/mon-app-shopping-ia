@@ -40,6 +40,28 @@ describe("la grande image plafonnée (lib/result-hero.ts)", () => {
     expect(heroAspectRatio(358, 2000)).toBe(1);
   });
 
+  // Recette du build 12 dans le simulateur (point 51, 17 décembre 2026) : au très grand texte, la barre du bas recouvrait
+  // « Voir chez … ». L'image cède de la hauteur quand le texte grandit (part de l'écran divisée par la taille du texte),
+  // jamais sous la forme la plus large ; au texte normal ou plus petit, rien ne change.
+  it("au grand texte, l'image cède de la hauteur (jamais sous deux fois plus large que haute) ; texte normal : inchangée", () => {
+    const width = 358;
+    const height = (scale: number) => width / heroAspectRatio(width, 844, scale);
+    expect(height(1)).toBeCloseTo(270, 6);
+    expect(height(0.85)).toBeCloseTo(270, 6);
+    expect(height(Number.NaN)).toBeCloseTo(270, 6);
+    expect(heroAspectRatio(width, 844)).toBe(heroAspectRatio(width, 844, 1));
+    expect(height(1.353)).toBeCloseTo(200, 6);
+    // Tailles d'accessibilité d'iOS (1,786 et plus) : la forme la plus large, 179 points (91 de gagnés sur 844).
+    for (const scale of [1.786, 2.143, 3.571]) expect(height(scale), String(scale)).toBeCloseTo(width / HERO_MAX_RATIO, 6);
+    // Refusé : une image qui grandirait avec le texte, ou plus large que deux fois sa hauteur.
+    for (const scale of [1, 1.2, 1.5, 2, 3]) {
+      expect(height(scale)).toBeLessThanOrEqual(height(1));
+      expect(heroAspectRatio(width, 844, scale)).toBeLessThanOrEqual(HERO_MAX_RATIO);
+    }
+    // Sur 844 au texte d'accessibilité le plus petit : « Voir chez … » remonte de 91 points (le prix et le bouton grandissent).
+    expect(height(1) - height(1.786)).toBe(91);
+  });
+
   it("jamais plus de deux fois plus large que haute ; mesures inconnues ou illisibles : le carré", () => {
     expect(HERO_MAX_RATIO).toBe(2);
     expect(heroAspectRatio(358, 300)).toBe(2);
@@ -73,7 +95,7 @@ describe("la grande image plafonnée (lib/result-hero.ts)", () => {
   });
 
   it("l'écran et sa place pendant l'attente prennent la même forme, à la même largeur", () => {
-    const formula = "const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);";
+    const formula = "const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);";
     expect(screen).toContain(formula);
     expect(skeleton).toContain(formula);
     expect(screen).toMatch(/<PieceGallery[^/]*aspectRatio=\{heroRatio\}/);

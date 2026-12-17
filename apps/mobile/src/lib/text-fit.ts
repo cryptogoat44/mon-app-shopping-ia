@@ -8,7 +8,7 @@
 // estimés). L'estimation est volontairement large : dans le doute, la mise en
 // page « grand texte » (plus de place), jamais un mot coupé.
 // Import relatif : fichier lu par vitest.
-import { font } from "../theme/tokens";
+import { font, space } from "../theme/tokens";
 
 /** Largeur d'un caractère, en fois la taille de la police (estimation large). */
 export const CHAR_WIDTH_EM = 0.48;
@@ -63,3 +63,36 @@ export function placeholderFor(long: string, short: string, fieldWidth: number, 
 
 /** L'air laissé au bout d'un texte d'attente mesuré (arrondis, curseur). */
 export const PLACEHOLDER_AIR = 2;
+
+// Recette du build 12 dans le simulateur (point 51, 17 décembre 2026 : très grand texte). Charte R20 : une mise en page
+// qui passe à la ligne ou s'empile plutôt que d'écraser son texte. Décidé AVANT de dessiner, d'après la largeur de
+// l'écran et la taille du texte (estimation large, comme ci-dessus) : rien ne saute, et sur l'iPhone la largeur est
+// certaine dès le premier rendu (lib/cell-width.ts, point 41).
+
+/** Spotter, les tuiles « Vidéo · Photo · Appareil photo » (components/spot-entry.tsx) : 8 points entre elles, 4 de
+ * marge de chaque côté du libellé (13 points, demi-gras moyen). */
+export const ENTRY_TILE = { gap: space.sm, padding: space.xs, labelSize: font.caption } as const;
+
+/** Les tuiles passent l'une sous l'autre (une ligne chacune, pictogramme puis libellé) dès qu'un MOT d'un libellé ne
+ * tient plus sur une ligne de sa tuile : l'iPhone le couperait au milieu (« Apparei / l »). Un libellé de deux mots
+ * qui passe à la ligne entre eux (« Appareil / photo ») reste dans sa tuile, comme aujourd'hui. */
+export function entryTilesStacked(windowWidth: number, fontScale: number, labels: readonly string[]): boolean {
+  const cells = Math.max(1, labels.length);
+  const tile = (contentWidth(windowWidth) - ENTRY_TILE.gap * (cells - 1)) / cells - 2 * ENTRY_TILE.padding;
+  return labels.some((label) => label.split(/\s+/).some((word) => word.length > 0 && !fitsOnOneLine(word, ENTRY_TILE.labelSize, fontScale, tile)));
+}
+
+/** Réglages, une ligne avec sa valeur à droite (components/settings-rows.tsx, croquis 28) : 14 points de marge de
+ * chaque côté de la ligne, 8 entre ses éléments, le « › » de 16 ; le titre en 16 points, la valeur en 15. */
+export const SETTINGS_VALUE_ROW = { padding: 14, gap: space.sm, chevron: 16, titleSize: font.button, valueSize: font.secondary } as const;
+
+/** La valeur passe SOUS le titre (comme les Réglages d'iOS aux tailles d'accessibilité) dès que le titre et la valeur
+ * ne tiennent plus côte à côte sur une ligne : jamais un titre écrasé, écrit une lettre par ligne (« Nom
+ * d'utilisateur » au très grand texte). Valeur vide : rien à empiler. */
+export function settingsValueStacked(windowWidth: number, fontScale: number, title: string, value: string | undefined, chevron: boolean): boolean {
+  if (!value) return false;
+  const row = contentWidth(windowWidth) - 2 * SETTINGS_VALUE_ROW.padding - (chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0);
+  const side = estimatedTextWidth(title, SETTINGS_VALUE_ROW.titleSize, fontScale) + SETTINGS_VALUE_ROW.gap + estimatedTextWidth(value, SETTINGS_VALUE_ROW.valueSize, fontScale);
+  // Largeur inconnue : empilée (dans le doute, la mise en page « grand texte », comme ci-dessus).
+  return !(side <= row);
+}

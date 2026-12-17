@@ -11,6 +11,7 @@ import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
 import { buyPillShown, buyPillText, heroAspectRatio, pricesSeenDay, type BlockPlace } from "@/lib/result-hero";
+import { BAR_TEXT_MAX_SCALE, TITLE_FIT_MIN_SCALE } from "@/components/screen-header";
 import { lienSouligne } from "@/theme/accent";
 import { surtitre } from "@/theme/surtitre";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
@@ -85,7 +86,7 @@ import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/c
 import { EraseThisSearchLink } from "@/components/history-erase-sheet";
 import { WordsOutcome } from "@/components/words-outcome";
 import { bottomWordsSectionHidden, pieceFoundByAiShown, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
-import { yourPieceImage } from "@/lib/your-piece";
+import { rememberYourPiece, reopenedYourPiece, yourPieceImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
 import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
 import { resultBarCover, resultBottomSpace, resultPage } from "@/lib/result-tab-bar";
@@ -300,7 +301,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     return () => animation.stop();
   }, [pillShown, reduceMotion, pillProgress]);
   // La grande image plafonnée (lib/result-hero.ts) : la même forme que sa place pendant l'attente (results-skeleton.tsx).
-  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);
+  // Recette du build 12 (point 51) : au très grand texte, l'image cède de la hauteur pour que « Voir chez … » reste
+  // au-dessus de la barre du bas (lib/result-hero.ts).
+  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);
   // Retours du build 4 (barre du bas) : la barre flottante des onglets est posée sur cet écran (components/result-tab-bar.tsx) ;
   // la page garde en bas la place qu'elle recouvre (lib/result-tab-bar.ts), et elle se cache clavier ouvert
   // (« Que cherchez-vous ? » est en bas de la page), comme partout ailleurs.
@@ -316,8 +319,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const afterCorrectionsSheet = useRef<(() => void) | null>(null);
   // « Votre pièce » : l'image du lancement, encore sur l'appareil ; lue une
   // fois (un autre essai préparé ensuite depuis cet écran ne la change pas).
-  // Rien pour un résultat rouvert : son image n'est gardée nulle part.
-  const [yourPiece] = useState(() => yourPieceImage(fromLaunch.current, getDraft()));
+  // Recette du build 12 (point 53, lib/your-piece.ts) : une page rouverte (« ‹ » depuis la vidéo rouverte par « Une autre
+  // pièce », historique, même session) reprend celle retenue au lancement de sa recherche, tant que le brouillon en cours
+  // montre encore la même image ; sinon rien, comme avant (son image n'est gardée nulle part).
+  const [yourPiece] = useState(() => (fromLaunch.current ? yourPieceImage(true, getDraft()) : reopenedYourPiece(searchId, getDraft())));
   // Build 9 (lot « Instagram prévisible ») : la vidéo associée à cette recherche, lue une fois au lancement (null pour
   // un résultat rouvert) — « C'est bien cette pièce » sous « Votre pièce » (components/video-attest-line.tsx, éteint).
   const [attestVideo] = useState(() => (fromLaunch.current ? (getDraft()?.video ?? null) : null));
@@ -567,6 +572,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   useEffect(() => {
     if (!fromLaunch.current || state.kind !== "ready") return;
     rememberLaunchExtras(state.result);
+    // Point 53 : la vignette de ce lancement, retenue en mémoire pour une page rouverte (lib/your-piece.ts).
+    rememberYourPiece(state.result.searchId, yourPiece);
     clearLastSpotResult();
   }, []);
 
@@ -1223,9 +1230,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         <ChevronIcon direction="left" size={NAV_BACK_ICON} tint={color.encre} />
       </Pressable>
       {/* Point 36 : la largeur du titre sur une ligne, mesurée hors de la vue (jamais vue ni lue par VoiceOver). */}
+      {/* Recette du build 12 (point 51, très grand texte : « 3 propositions » coupé) : le titre et « Fermer » sont des
+          textes de barre, plafonnés à BAR_TEXT_MAX_SCALE (components/screen-header.tsx), mesure comprise ; s'il ne tient
+          toujours pas, le titre rétrécit sur sa ligne au lieu d'être coupé. */}
       <Text
         style={[styles.navTitle, styles.navTitleMeasure]}
         onLayout={(event) => setTitleWidth(Math.ceil(event.nativeEvent.layout.width))}
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         aria-hidden
@@ -1236,6 +1248,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         <Animated.Text
           style={[styles.navTitle, pill ? { opacity: titleFade } : null]}
           numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={TITLE_FIT_MIN_SCALE}
+          maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}
           accessibilityRole="header" accessibilityLabel={label}
           accessibilityElementsHidden={Boolean(pill) && pillShown}
           importantForAccessibility={pill && pillShown ? "no-hide-descendants" : "auto"}
@@ -1255,9 +1270,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             onLayout={(event) => setCloseWidth(event.nativeEvent.layout.width + space.sm)}
             style={withPressed(styles.navSide)}
             accessibilityRole="button"
+            accessibilityLargeContentTitle={t.spotter.close}
+            accessibilityShowsLargeContentViewer
             testID="resultats-fermer"
           >
-            <Text style={styles.close}>{t.spotter.close}</Text>
+            <Text style={styles.close} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
+              {t.spotter.close}
+            </Text>
           </Pressable>
         </Animated.View>
         {pill ?? null}
@@ -2175,7 +2194,12 @@ const styles = themedStyles(() => ({
   // leur zone déborde sur l'espace de la ligne du prix et du bouton, sans les recouvrir (la ligne du prix est au-dessus :
   // sous le lien, c'est lui qui reçoit le toucher). alignSelf : la rangée a la largeur de son contenu ; minHeight :
   // « Le moins cher » seul y reste centré.
-  marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 },
+  // Recette du build 12 (point 57, 17 décembre 2026 : la pastille touchait le bas du nom de la boutique) : une rangée qui
+  // passe à la ligne (flexWrap) range ses lignes EN HAUT de sa zone (alignContent vaut « flex-start » sur l'iPhone comme
+  // sur le site) : seule, la pastille de 19 points n'était pas centrée dans ses 32 points mais collée en haut, 2 points
+  // AU-DESSUS du bas de la ligne du prix. `alignContent: "center"` la centre vraiment, comme lib/price-row.ts le compte :
+  // 4 points de vide au moins sous la boutique (BADGE_CLEARANCE, space.xs), au texte normal comme au grand texte.
+  marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignContent: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 },
   // Le haut de la rangée remonte du vide réellement libre au-dessus de son texte : 8 points au texte normal, moins au
   // grand texte (retours du build 4, lib/price-row.ts, marksPullUp). Avec « Le moins cher » (pastille de 19 points),
   // point 45 des retours du build 12 (17 décembre 2026) : la pastille garde toujours 4 points de vide sous le prix et sa

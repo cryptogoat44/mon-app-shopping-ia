@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { SpotDraft } from "../src/lib/spot-draft";
-import { yourPieceImage, yourPieceView } from "../src/lib/your-piece";
+import { YOUR_PIECES_KEPT_MAX, forgetYourPieces, rememberYourPiece, reopenedYourPiece, yourPieceImage, yourPieceView } from "../src/lib/your-piece";
 
 // Lot résultats lisibles : « Votre pièce », la zone montrée à Spotto, au-dessus
 // de la meilleure proposition — seulement quand l'image est encore sur
@@ -75,5 +77,62 @@ describe("« Votre pièce » : vignette de la seule zone analysée", () => {
 
   it("taille inconnue : l'image entière, contenue dans le cadre le plus grand", () => {
     expect(yourPieceView({ uri: "file:///p.jpg", size: null, crop: null }, 56, 70)).toEqual({ frame: { width: 56, height: 70 }, image: null });
+  });
+});
+
+// Recette du build 12 dans le simulateur (17 décembre 2026, point 53 : « la vignette « Votre pièce » disparaît de la
+// photo quand on revient au résultat ») : la page revenue par « ‹ » depuis la vidéo rouverte par « Une autre pièce » est
+// une NOUVELLE page ; elle reprend la vignette retenue au lancement, tant que l'image est encore celle du brouillon.
+describe("« Votre pièce » : page des résultats rouverte (point 53)", () => {
+  beforeEach(() => forgetYourPieces());
+
+  it("revenue par « ‹ » depuis la vidéo : la vignette du lancement, tant que le brouillon montre la même image", () => {
+    const launched = yourPieceImage(true, draft());
+    rememberYourPiece("s-1", launched);
+    expect(reopenedYourPiece("s-1", draft())).toEqual(launched);
+  });
+
+  it("autre image au brouillon (une autre pièce entourée : l'ancienne image est effacée), « Fermer » (brouillon oublié) : rien", () => {
+    rememberYourPiece("s-1", yourPieceImage(true, draft()));
+    expect(reopenedYourPiece("s-1", draft({ localImageUri: "file:///cache/autre.jpg" }))).toBeNull();
+    expect(reopenedYourPiece("s-1", draft({ localImageUri: null }))).toBeNull();
+    expect(reopenedYourPiece("s-1", null)).toBeNull();
+  });
+
+  it("recherche jamais retenue, sans identifiant, ou lancement sans vignette : rien", () => {
+    rememberYourPiece("s-1", yourPieceImage(true, draft()));
+    expect(reopenedYourPiece("s-2", draft())).toBeNull();
+    expect(reopenedYourPiece(undefined, draft())).toBeNull();
+    rememberYourPiece(null, yourPieceImage(true, draft()));
+    rememberYourPiece("s-3", null);
+    expect(reopenedYourPiece("s-3", draft())).toBeNull();
+  });
+
+  it("la zone reste celle du lancement, même si la même image a été entourée de nouveau depuis", () => {
+    rememberYourPiece("s-1", yourPieceImage(true, draft()));
+    const other = { x: 0, y: 0, width: 0.5, height: 0.5 };
+    expect(reopenedYourPiece("s-1", draft({ crop: other }))?.crop).toEqual(ZONE);
+  });
+
+  it("la ligne locale d'une capture d'iOS n'est pas retenue (ce qu'iOS a envoyé ne vit que dans le brouillon)", () => {
+    rememberYourPiece("s-1", { uri: "file:///cache/photo.jpg", size: { width: 1200, height: 1600 }, crop: ZONE, diagnostic: "Reçu d'iOS" });
+    expect(reopenedYourPiece("s-1", draft())).toEqual({ uri: "file:///cache/photo.jpg", size: { width: 1200, height: 1600 }, crop: ZONE });
+  });
+
+  it("en mémoire seulement, au plus 20 recherches (les plus anciennes oubliées)", () => {
+    expect(YOUR_PIECES_KEPT_MAX).toBe(20);
+    for (let index = 0; index <= YOUR_PIECES_KEPT_MAX; index += 1) rememberYourPiece(`s-${index}`, yourPieceImage(true, draft()));
+    expect(reopenedYourPiece("s-0", draft())).toBeNull();
+    expect(reopenedYourPiece("s-1", draft())).not.toBeNull();
+    expect(reopenedYourPiece(`s-${YOUR_PIECES_KEPT_MAX}`, draft())).not.toBeNull();
+    const lib = readFileSync(join(__dirname, "..", "src", "lib", "your-piece.ts"), "utf8");
+    expect(lib).not.toMatch(/AsyncStorage|SecureStore|expo-file-system|fetch\(/);
+  });
+
+  it("l'écran Résultat : retenue au premier affichage d'un lancement, reprise par une page rouverte", () => {
+    const screen = readFileSync(join(__dirname, "..", "src", "app", "(app)", "spot", "result.tsx"), "utf8");
+    expect(screen).toContain("const [yourPiece] = useState(() => (fromLaunch.current ? yourPieceImage(true, getDraft()) : reopenedYourPiece(searchId, getDraft())));");
+    const once = screen.slice(screen.indexOf('if (!fromLaunch.current || state.kind !== "ready") return;'), screen.indexOf("clearLastSpotResult();", screen.indexOf('if (!fromLaunch.current || state.kind !== "ready") return;')));
+    expect(once).toContain("rememberYourPiece(state.result.searchId, yourPiece);");
   });
 });

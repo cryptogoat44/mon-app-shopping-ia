@@ -26,6 +26,31 @@ import { themedStyles } from "@/theme/themed-styles";
 /** La flèche de retour : celle de l'écran des messages (croquis 3), dessinée à 28 pt dans sa zone de 44. */
 const BACK_ICON_SIZE = 28;
 
+// Très grand texte (recette du build 12 dans le simulateur, point 51, 17 décembre 2026 : aux tailles d'accessibilité
+// d'iOS, le titre de Spotter était tranché en haut, celui de Messages passait à la ligne au milieu du mot, « Message » /
+// « s », et « N propositions » était coupé). Charte R20 : un titre de barre tient sur UNE ligne et rétrécit pour y
+// tenir (jamais un mot coupé en deux), et ne grandit que jusqu'à un plafond, comme ceux d'iOS :
+// - le grand titre (34 pt) suit celui d'iOS, qui passe de 34 à 60 points au plus grand texte d'accessibilité (60 / 34,
+//   environ 1,76) pendant que le texte courant continue de grandir ;
+// - le titre d'une barre de 44 pt et ses actions (« Fermer ») : 1,4 (le plancher de R20) ; la barre d'iOS, elle, ne
+//   grandit pas du tout (sa loupe du grand texte montre le mot en grand).
+// Le titre qui rétrécit garde sa hauteur de ligne (celle de la police éditoriale à la taille plafonnée) : rien ne bouge
+// dessous, et la lettre la plus haute n'est jamais coupée (tokens.ts, serifLineHeight).
+/** Plafond du grand titre en police éditoriale (racines d'onglet, haut d'un écran poussé). */
+export const LARGE_TITLE_MAX_SCALE = 1.76;
+/** Plafond des textes d'une barre du haut (titre d'un écran poussé, « Fermer »). */
+export const BAR_TEXT_MAX_SCALE = 1.4;
+/** Jusqu'où un titre rétrécit pour tenir sur sa ligne (au-delà, « … ») ; sur le site, la ligne se termine par « … ». */
+export const TITLE_FIT_MIN_SCALE = 0.5;
+/** Le grand titre d'une racine d'onglet écrit à la main (Spotter, Fil : leur ligne porte aussi la loupe et le « + ») :
+ * les mêmes réglages que TabRootHeader, une ligne, rétrécit pour tenir, plafonné comme le grand titre d'iOS. */
+export const ONE_LINE_LARGE_TITLE = {
+  numberOfLines: 1,
+  adjustsFontSizeToFit: true,
+  minimumFontScale: TITLE_FIT_MIN_SCALE,
+  maxFontSizeMultiplier: LARGE_TITLE_MAX_SCALE,
+} as const;
+
 /** Le contenu est-il passé sous la barre ? `scrollProps` se pose sur la ScrollView ou la FlatList. */
 export function useScrolledUnder(): { scrolled: boolean; scrollProps: { onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; scrollEventThrottle: number } } {
   const [scrolled, setScrolled] = useState(false);
@@ -39,10 +64,19 @@ export function useScrolledUnder(): { scrolled: boolean; scrollProps: { onScroll
   };
 }
 
-/** Le grand titre (police éditoriale, 34 pt) : racine d'un onglet, ou haut du contenu d'un écran poussé. */
-export function ScreenTitle({ children, style }: { children: string; style?: StyleProp<TextStyle> }) {
+/** Le grand titre (police éditoriale, 34 pt) : racine d'un onglet, ou haut du contenu d'un écran poussé.
+ * Point 51 : `lines` lignes au plus (2 par défaut : « Politique de / confidentialité ») ; au très grand texte, il
+ * rétrécit pour y tenir plutôt que de couper un mot ; une racine d'onglet en a UNE (un seul mot : « Messages »). */
+export function ScreenTitle({ children, style, lines = 2 }: { children: string; style?: StyleProp<TextStyle>; lines?: 1 | 2 }) {
   return (
-    <Text style={[styles.title, style]} accessibilityRole="header">
+    <Text
+      style={[styles.title, style]}
+      accessibilityRole="header"
+      numberOfLines={lines}
+      adjustsFontSizeToFit
+      minimumFontScale={TITLE_FIT_MIN_SCALE}
+      maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}
+    >
       {children}
     </Text>
   );
@@ -57,7 +91,9 @@ export function ScreenTitle({ children, style }: { children: string; style?: Sty
 export function TabRootHeader({ title, right, scrolled = false }: { title: string; right?: ReactNode; scrolled?: boolean }) {
   return (
     <View style={[styles.rootBar, scrolled ? styles.hairlineShown : null]}>
-      <ScreenTitle style={styles.rootTitle}>{title}</ScreenTitle>
+      <ScreenTitle style={styles.rootTitle} lines={1}>
+        {title}
+      </ScreenTitle>
       {right ? <View style={styles.rootRight}>{right}</View> : null}
     </View>
   );
@@ -100,7 +136,14 @@ export function PushedHeader({
         <ChevronIcon direction="left" size={BACK_ICON_SIZE} tint={color.encre} />
       </Pressable>
       {title ? (
-        <Text style={[styles.pushedTitle, centered ? styles.pushedTitleCentered : null]} numberOfLines={1} accessibilityRole="header">
+        <Text
+          style={[styles.pushedTitle, centered ? styles.pushedTitleCentered : null]}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={TITLE_FIT_MIN_SCALE}
+          maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}
+          accessibilityRole="header"
+        >
           {title}
         </Text>
       ) : (
@@ -131,7 +174,7 @@ const styles = themedStyles(() => ({
   // Site : la barre prend la largeur de la colonne du contenu, centrée comme elle.
   column: { width: "100%", alignSelf: "center" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  // En très grand texte, le titre passe à la ligne ; ce qui est à droite reste.
+  // Point 51 : en très grand texte, le titre rétrécit sur sa ligne (ScreenTitle, lines={1}) ; ce qui est à droite reste.
   rootTitle: { flexShrink: 1, marginRight: "auto" },
   // L'icône de droite rejoint la marge du contenu (sa zone de 44 pt dépasse dans la marge, comme le crayon de Messages).
   rootRight: { flexDirection: "row", alignItems: "center" },

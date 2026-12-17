@@ -30,7 +30,7 @@ import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { Skeleton } from "@/components/skeleton";
-import { PushedHeader } from "@/components/screen-header";
+import { LARGE_TITLE_MAX_SCALE, PushedHeader } from "@/components/screen-header";
 import { SiteHeader, useSiteLayout } from "@/components/site-header";
 import { SITE_TWO_COLUMNS_MAX_WIDTH, headingLevel } from "@/lib/site-layout";
 import { color, font, lineHeight, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
@@ -193,7 +193,7 @@ function LookContentView({ look, onFindMine, twoColumns, kicker }: { look: Publi
   ) : null;
   const identity = (
     <>
-      <Text style={twoColumns ? styles.titleWide : styles.title} accessibilityRole="header">
+      <Text style={twoColumns ? styles.titleWide : styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
         {look.piece.name}
       </Text>
       {look.piece.brand ? <Text style={styles.brand}>{look.piece.brand}</Text> : null}

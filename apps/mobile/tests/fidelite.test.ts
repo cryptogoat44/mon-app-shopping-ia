@@ -140,8 +140,10 @@ describe("Spotter (maquettes 1-accueil)", () => {
   });
 
   it("grand texte : le libellé d'une tuile n'est jamais coupé (refusé : numberOfLines) ; la tuile grandit (minHeight, pas height)", () => {
-    expect(tiles).toContain("<Text style={styles.tileLabel}>{label}</Text>");
-    expect(tiles).not.toMatch(/<Text style=\{styles\.tileLabel\}[^>]*numberOfLines/);
+    // Recette du build 12 (point 51) : au très grand texte, les tuiles s'empilent (styles.tileLabelStacked) ; le libellé
+    // n'a toujours aucune limite de lignes.
+    expect(tiles).toContain("<Text style={[styles.tileLabel, stacked ? styles.tileLabelStacked : null]}>{label}</Text>");
+    expect(tiles).not.toMatch(/<Text style=\{\[?styles\.tileLabel[^>]*numberOfLines/);
     expect(styleOf(tiles, "tile")).toContain("minHeight: 76,");
     expect(styleOf(tiles, "tile")).not.toMatch(/\bheight:/);
   });
@@ -257,12 +259,12 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     // Croquis 29 « Résultats : le prix tout de suite » (validé par le fondateur le 16 décembre 2026) : la forme vient de
     // lib/result-hero.ts (carrée quand l'écran est assez haut, sinon plus large que haute).
     expect(screen).toMatch(/<PieceTile\s+variant="hero"\s+enlargeable\s+aspectRatio=\{heroRatio\}/);
-    expect(screen).toContain("const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);");
+    expect(screen).toContain("const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);");
     // Build 7 : la place de la grande image pendant le chargement est celle du squelette des résultats (carrée par
     // défaut, la même forme plafonnée au rendu).
     const skeleton = code("components/results-skeleton.tsx");
     expect(styleOf(skeleton, "hero")).toContain("aspectRatio: 1,");
-    expect(skeleton).toContain("const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);");
+    expect(skeleton).toContain("const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);");
     expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]}");
     expect(screen).toContain("<ResultsSkeleton shapesOnly />");
     for (const path of ["components/product-frame.tsx", "app/(app)/envie.tsx", "app/(app)/vault-item/[id].tsx", "app/look.tsx"]) {

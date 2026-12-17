@@ -89,6 +89,24 @@ export function reaffirmStatusBar(): void {
 // Navigateur d'une boutique, partage, sélecteur de photos : la barre est réaffirmée à leur fermeture (lib/foreign-screen.ts).
 setForeignScreenReturn(reaffirmStatusBar);
 
+// Recette du build 12 dans le simulateur (point 52, 17 décembre 2026) : passé en sombre app ouverte, l'heure restait
+// NOIRE sur le fond sombre. Le style demandé suivait pourtant le thème (les écrans, eux, étaient sombres). Cause
+// probable, non prouvée (rien à mesurer ici sans l'iPhone) : la demande arrive pendant qu'iOS fait passer les fenêtres
+// dans l'autre apparence, iOS garde la barre d'avant, et un style redemandé identique ne lui fait rien redessiner.
+// Après chaque changement d'apparence (celle du téléphone, ou le thème choisi dans l'app), une fois la bascule finie
+// (STATUS_BAR_SETTLE_MS), la barre est donc redessinée de force : le style inverse puis le bon, l'un après l'autre
+// sans attendre (iOS ne dessine qu'ensuite : aucun clignotement attendu, à vérifier sur l'iPhone). iPhone seulement.
+/** Le temps laissé à iOS pour finir de passer l'app dans l'autre thème, avant de redessiner la barre d'état. */
+export const STATUS_BAR_SETTLE_MS = 400;
+
+/** Redessine la barre d'état dans le style attendu, même si iOS croit l'avoir déjà (style inverse, puis le bon). */
+export function refreshStatusBar(): void {
+  if (Platform.OS !== "ios") return;
+  const expected = expectedBarStyle(barScheme, darkScreensOpen);
+  NativeStatusBar.setBarStyle(expected === "light-content" ? "dark-content" : "light-content", false);
+  NativeStatusBar.setBarStyle(expected, false);
+}
+
 /** Un écran sombre s'ouvre (heure claire) ; la fonction rendue le ferme et rend le style du thème. */
 export function holdLightStatusBar(): () => void {
   darkScreensOpen += 1;
@@ -167,6 +185,31 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     reaffirmStatusBar();
   }, [scheme]);
   useForegroundReturn(reaffirmStatusBar);
+
+  // Point 52 (recette du build 12) : la barre suit le thème EN DIRECT. Une fois la bascule d'apparence finie, elle est
+  // redessinée de force (refreshStatusBar) : après un changement du thème de l'app (`scheme`), et après chaque
+  // changement d'apparence signalé par iOS, même quand le thème de l'app n'en dépend pas (Clair ou Sombre imposés) ou
+  // que l'app n'est pas au premier plan à cet instant (le thème suivra au retour, et la barre avec lui).
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    const settle = setTimeout(refreshStatusBar, STATUS_BAR_SETTLE_MS);
+    return () => clearTimeout(settle);
+  }, [scheme]);
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    let settle: ReturnType<typeof setTimeout> | null = null;
+    const subscription = Appearance.addChangeListener(() => {
+      if (settle) clearTimeout(settle);
+      settle = setTimeout(() => {
+        settle = null;
+        refreshStatusBar();
+      }, STATUS_BAR_SETTLE_MS);
+    });
+    return () => {
+      subscription.remove();
+      if (settle) clearTimeout(settle);
+    };
+  }, []);
 
   // Build 11 (décision du fondateur du 14 décembre 2026, « un mode sombre qui passe quand on écrit ») : le clavier,
   // les alertes, les menus et le verre d'iOS suivaient le thème du TÉLÉPHONE, l'app le sien : un clavier sombre

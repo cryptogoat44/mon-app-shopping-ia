@@ -54,6 +54,9 @@
 // hauteur de rangée qu'avant : rien ne saute.
 // Recette du build 12 dans le simulateur (17 décembre 2026, point 47) : un pas qui défait le dernier (« ‹ » puis « › »)
 // redemande au lecteur EXACTEMENT l'instant d'où il partait (lib/circled-row.ts, trailBack), jamais un instant recalculé.
+// Même recette, point 56 (« Instagram, en pause en fin de vidéo : 0:13,30 / 0:13 ») : le temps montré n'est jamais après
+// la durée (lib/player-state.ts, timeWithinDuration), et la durée s'écrit à la même précision que lui (au centième sous
+// les pas fins, au dixième ailleurs ; rangée et VoiceOver) : « 0:13,30 / 0:13,30 », jamais un temps plus grand qu'elle.
 // Couleurs : jetons seulement (tests/couleurs-et-logo.test.ts).
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Animated, Easing, Image, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityActionEvent, type LayoutChangeEvent, type StyleProp, type TextStyle } from "react-native";
@@ -61,7 +64,7 @@ import Svg, { Path } from "react-native-svg";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
-import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, PLAYER_TIMINGS, SCRUB_ZONE_HEIGHT, SEEK_SETTLE_MS, dragSeconds, formatFineTime, formatPlayerTime, formatPreciseTime, progressFraction, seekSeconds, stepSeconds } from "@/lib/player-state";
+import { CONTROLS_HEIGHT, CONTROLS_ROW_HEIGHT, PLAYER_TIMINGS, SCRUB_ZONE_HEIGHT, SEEK_SETTLE_MS, dragSeconds, formatFineTime, formatPreciseTime, progressFraction, seekSeconds, stepSeconds, timeWithinDuration } from "@/lib/player-state";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration as motion, easing } from "@/theme/motion";
 import { pressedStyle } from "@/theme/pressed";
@@ -239,7 +242,7 @@ export function PlayerControls(p: PlayerControlsProps) {
   const position = useRef(new Animated.Value(0)).current;
   const knobScale = useRef(new Animated.Value(1)).current;
   const bubbleOpacity = useRef(new Animated.Value(0)).current;
-  const shown = useRef(p.currentTime ?? 0);
+  const shown = useRef(timeWithinDuration(p.currentTime ?? 0, p.duration));
   const rowTime = useRef<LiveTimeHandle>(null);
   const bubbleTime = useRef<LiveTimeHandle>(null);
   const lastUpdate = useRef<number | null>(null);
@@ -290,13 +293,14 @@ export function PlayerControls(p: PlayerControlsProps) {
     []
   );
 
-  /** Affiche une position (secondes) : rond, partie lue, temps de la rangée et de la bulle. */
+  /** Affiche une position (secondes) : rond, partie lue, temps de la rangée et de la bulle (jamais après la durée, point 56). */
   function show(seconds: number) {
     const duration = live.current.duration;
-    shown.current = seconds;
-    position.setValue(duration !== null && duration > 0 ? Math.min(1, Math.max(0, seconds / duration)) : 0);
-    rowTime.current?.set(seconds);
-    if (draggingNow.current) bubbleTime.current?.set(seconds);
+    const at = timeWithinDuration(seconds, duration);
+    shown.current = at;
+    position.setValue(duration !== null && duration > 0 ? Math.min(1, Math.max(0, at / duration)) : 0);
+    rowTime.current?.set(at);
+    if (draggingNow.current) bubbleTime.current?.set(at);
   }
 
   // Temps du lecteur (jamais pendant le glissé ou les pas, ni un temps d'avant la dernière position demandée).
@@ -308,7 +312,8 @@ export function PlayerControls(p: PlayerControlsProps) {
     }
     if (draggingNow.current || holdingStep.current) return;
     const now = Date.now();
-    const current = p.currentTime ?? 0;
+    // Point 56 : en fin de vidéo, le lecteur peut annoncer un temps un rien plus long que la durée ; jamais montré.
+    const current = timeWithinDuration(p.currentTime ?? 0, p.duration);
     if (now - lastSeekAt.current < SEEK_SETTLE_MS && Math.abs(current - lastTarget.current) > 0.25) return;
     shown.current = current;
     rowTime.current?.set(current);
@@ -538,9 +543,11 @@ export function PlayerControls(p: PlayerControlsProps) {
   );
   const timeText =
     fraction !== null && !p.idle ? (
-      <Text style={[styles.time, narrow ? styles.timeNarrow : null, fine ? styles.timeBeside : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
+      // Point 56 : la durée à la même précision que le temps ; au centième, la rangée est plus longue : elle rapetisse un
+      // peu plus (grand texte) plutôt que d'être coupée.
+      <Text style={[styles.time, narrow ? styles.timeNarrow : null, fine ? styles.timeBeside : null]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={fine ? 0.6 : 0.75} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE}>
         <LiveTime ref={rowTime} initial={shown.current} style={styles.timeNow} fine={fine} />
-        {` / ${formatPlayerTime(total)}`}
+        {` / ${timeLabel(total, fine)}`}
       </Text>
     ) : null;
   /** Retours du build 11 (point 16) : « ‹ » ou « › » au pas fin, de part et d'autre de Lecture (44 pt à toucher, sans
@@ -573,7 +580,7 @@ export function PlayerControls(p: PlayerControlsProps) {
         accessibilityState={{ disabled: !enabled }}
         accessibilityValue={
           enabled && p.duration !== null
-            ? { min: 0, max: Math.round(p.duration), now: Math.round(shown.current), text: t.player.scrub.value(fine ? formatFineTime(shown.current, locale) : formatPreciseTime(shown.current, locale), formatPlayerTime(p.duration)) }
+            ? { min: 0, max: Math.round(p.duration), now: Math.round(shown.current), text: t.player.scrub.value(fine ? formatFineTime(shown.current, locale) : formatPreciseTime(shown.current, locale), fine ? formatFineTime(p.duration, locale) : formatPreciseTime(p.duration, locale)) }
             : undefined
         }
         accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}

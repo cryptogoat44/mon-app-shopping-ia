@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { EmptyState } from "@/components/empty-state";
-import { PushedHeader } from "@/components/screen-header";
+import { BAR_TEXT_MAX_SCALE, PushedHeader } from "@/components/screen-header";
 import { pressedStyle } from "@/theme/pressed";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -20,9 +20,20 @@ import { themedStyles } from "@/theme/themed-styles";
 // - sans retour (l'attente de l'analyse : on en sort par « Annuler » ou « Fermer »), « Fermer » seul, à la même place.
 
 export function SpotFlowHeader({ onBack, onClose, backTestID }: { onBack?: () => void; onClose?: () => void; backTestID?: string }) {
+  // Recette du build 12 (point 51) : une action de barre, plafonnée comme le titre de la barre (BAR_TEXT_MAX_SCALE) ;
+  // l'appui long la montre en grand (la loupe d'iOS du grand texte), comme les boutons de la barre d'iOS.
   const close = onClose ? (
-    <Pressable onPress={onClose} style={({ pressed }) => [styles.close, pressed ? pressedStyle : null]} accessibilityRole="button" testID="spot-fermer">
-      <Text style={styles.closeLabel}>{t.spotter.close}</Text>
+    <Pressable
+      onPress={onClose}
+      style={({ pressed }) => [styles.close, pressed ? pressedStyle : null]}
+      accessibilityRole="button"
+      accessibilityLargeContentTitle={t.spotter.close}
+      accessibilityShowsLargeContentViewer
+      testID="spot-fermer"
+    >
+      <Text style={styles.closeLabel} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
+        {t.spotter.close}
+      </Text>
     </Pressable>
   ) : undefined;
   if (onBack) return <PushedHeader onBack={onBack} align="leading" right={close} backTestID={backTestID} />;

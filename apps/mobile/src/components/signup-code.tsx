@@ -5,6 +5,7 @@ import { AuthScreen } from "@/components/auth-form";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import type { RobotCheck } from "@/components/robot-check";
+import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { translateAuthError } from "@/lib/auth-errors";
 import { useAccessibilityFocus, useAnnounce } from "@/lib/accessibility";
 import { forgetEmail } from "@/lib/remembered-email";
@@ -93,7 +94,7 @@ export function SignupCodeScreen({ email, sentAt, robot, onBack, onSignIn }: { e
 
   return (
     <AuthScreen onBack={onBack}>
-      <Text ref={titleRef} style={styles.title} accessibilityRole="header">
+      <Text ref={titleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
         {t.auth.signUpCode.title}
       </Text>
       <Text style={styles.subtitle}>

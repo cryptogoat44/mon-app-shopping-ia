@@ -156,7 +156,8 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     // de « tirer pour rafraîchir » au-dessus du titre, comme sur Spotter). La loupe remonte la liste affichée tout en haut,
     // puis la ligne de la recherche se pose PAR-DESSUS la ligne du titre (même place, même hauteur) : rien ne bouge.
     const header = feed.slice(feed.indexOf("<View style={styles.header}>"), feed.indexOf("{withForYou ? ("));
-    expect(header).toContain('<Text style={styles.title} accessibilityRole="header">');
+    // Recette du build 12 (point 51) : le titre tient sur une ligne et rétrécit au très grand texte (components/screen-header.tsx).
+    expect(header).toContain('<Text style={styles.title} accessibilityRole="header" {...ONE_LINE_LARGE_TITLE}>');
     expect(header).toContain("onPress={openProfileSearch}");
     expect(feed).toMatch(/function openProfileSearch\(\) \{\s*\(withForYou && segment === "forYou" \? forYouList\.current : followingList\.current\)\?\.scrollToOffset\(\{ offset: 0, animated: false \}\);\s*profileSearch\.start\(\);\s*\}/);
     // Refusé : un changement d'écran pour la recherche (jamais « /people-search » depuis la loupe). Croquis 54 (validé le

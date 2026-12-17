@@ -132,10 +132,16 @@ export interface TikTokState {
   lastPlayAt: number | null;
   /** Ce que NOUS avons demandé : lecture (true) ou pause. */
   playing: boolean;
+  /** Le son montré (l'icône) et voulu : celui que le membre a (ou n'a pas) choisi, ou coupé par l'amorçage. Recette du
+   * build 12 (point 54) : une fois prête, jamais changé par une annonce du lecteur (voir `playerMuted`). */
   muted: boolean;
   /** Le son a été coupé par nous (amorçage) : le premier Lecture le rouvre, sauf si le membre a déjà choisi. */
   mutedByUs: boolean;
   soundTouched: boolean;
+  /** Recette du build 12 (point 54) : le dernier état du son ANNONCÉ par le lecteur (null : rien d'annoncé). Il peut
+   * différer du son voulu : annonce en retard d'un son coupé par nous le temps d'un pas ou d'une reprise, ou son coupé
+   * par TikTok lui-même pendant que l'écran était recouvert. Le prochain Lecture rend alors le son voulu. */
+  playerMuted: boolean | null;
   ended: boolean;
   /** Photos : la photo choisie, le nombre (null : inconnu), la photo demandée en attente de réponse, celle d'avant. */
   photoIndex: number;
@@ -256,6 +262,7 @@ export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIn
     muted: false,
     mutedByUs: false,
     soundTouched: false,
+    playerMuted: null,
     ended: false,
     photoIndex,
     photoCount: null,
@@ -306,6 +313,12 @@ function reload(state: TikTokState, params: TikTokParams, extra: Partial<TikTokS
     ended: false,
     // Après un rechargement, la vidéo reprend en pause à l'instant montré : jamais la lecture d'arrivée.
     autoplay: false,
+    // Recette du build 12 (point 54) : le choix du son survit au rechargement. Le nouvel amorçage coupe le son (comme à
+    // l'ouverture) ; le son ouvert avant lui (par le premier Lecture ou par le membre) est rouvert au Lecture suivant,
+    // seul un son coupé par le membre reste coupé. Avant, le premier Lecture d'avant comptait comme un choix : après un
+    // rechargement (vue web arrêtée par iOS, écran recouvert), la vidéo repartait muette, l'icône sur « coupé ».
+    soundTouched: state.soundTouched && state.muted,
+    playerMuted: null,
     music: false,
     freezing: null,
     held: false,
@@ -541,7 +554,19 @@ function onMessage(state: TikTokState, message: HostMessage, now: number): TikTo
   if (message.kind === "error") return onError(heard, message.code);
   if (heard.phase === "gone" || heard.phase === "busy" || heard.phase === "fallback") return stay(state);
   // Pause tenue : le son coupé le temps d'un pas n'est pas un choix du membre, son annonce n'est pas montrée.
-  if (message.kind === "muted") return heard.stepMuted ? stay(heard) : stay({ ...heard, muted: message.muted });
+  // Recette du build 12 dans le simulateur (17 décembre 2026, point 54 : « après « Une autre pièce », l'icône du son est
+  // passée à « coupé » sans que je la touche ») : une fois la vidéo prête, nos couches couvrent le lecteur, le membre ne
+  // peut changer le son que par notre bouton (événement « sound »). Une annonce du lecteur n'est donc jamais son choix :
+  // l'annonce EN RETARD d'un son coupé par nous le temps d'un pas ou d'une reprise (la vue figée, arrivée après que
+  // nous l'avons rouvert) ou un son coupé par TikTok lui-même pendant que l'écran était recouvert faisaient passer
+  // l'icône à « coupé », et la reprise suivante gardait la vidéo muette. Elle est seulement notée (`playerMuted`) ;
+  // le prochain Lecture rend le son voulu. Avant (amorçage) et pendant « tapPlay » (les commandes de TikTok, son bouton
+  // du son à portée du doigt), rien ne change.
+  if (message.kind === "muted") {
+    const noted = heard.playerMuted === message.muted ? heard : { ...heard, playerMuted: message.muted };
+    if (heard.phase === "ready") return stay(noted);
+    return heard.stepMuted ? stay(noted) : stay({ ...noted, muted: message.muted });
+  }
   // La durée, dès qu'elle arrive (jamais 0).
   const timed = message.kind === "time" && message.duration > 0 ? { ...heard, duration: message.duration } : heard;
   // Une adresse de vidéo qui était en fait une publication de photos (le premier onImageChange le dit) : le chemin des
@@ -857,6 +882,11 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       } else if (quiet && !state.muted) {
         commands.push(send("mute"));
         next = { ...next, stepMuted: true };
+      } else if (!quiet && !state.muted && state.playerMuted === true) {
+        // Recette du build 12 (point 54) : le lecteur a annoncé un son coupé que le membre n'a pas choisi (TikTok
+        // lui-même, écran recouvert ; ou une annonce en retard) : la lecture repart avec le son voulu. Sous la vue
+        // figée (« quiet »), rien de plus : le son coupé de la reprise est rouvert après elle, comme toujours.
+        commands.push(send("unMute"));
       }
       commands.push(send("play"));
       // La vue figée attend l'annonce du lecteur (ou ce délai) pour partir.
