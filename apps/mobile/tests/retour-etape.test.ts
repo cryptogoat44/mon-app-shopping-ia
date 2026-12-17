@@ -228,6 +228,24 @@ describe("point 7 : « Gardée » se touche pour retirer la pièce des Envies (c
     expect(en.result.keptRemoveHint).toBe("Double-tap to remove it from your Wishlist.");
   });
 
+  it("« Garder » puis « Gardée » touchées vite (recette du build 12) : le retrait attend l'Envie en cours de création ; la ligne « Ajoutée à vos Envies » jamais sous « Garder »", () => {
+    const screen = source("app/(app)/spot/result.tsx");
+    const unkeep = screen.slice(screen.indexOf("async function handleUnkeep("), screen.indexOf("async function keepCard("));
+    expect(unkeep).toContain("const keeping = keepsInFlight.current.get(target.id);");
+    // La case occupée pendant l'attente ; « Garder » en échec : rien à retirer.
+    expect(unkeep).toContain("setUnkeepBusy(target.id);");
+    expect(unkeep).toContain("if (!saved) return;");
+    expect(unkeep.indexOf("const saved = await keeping;")).toBeLessThan(unkeep.indexOf("await unkeepPiece(target, {"));
+    // L'attente se termine quand « Garder » a fini : l'Envie et la ligne posées (réussite), ou « Garder » revenu (échec).
+    const keep = screen.slice(screen.indexOf("async function keepPiece("), screen.indexOf("function startKeep("));
+    expect(keep).toContain("const settle = startKeep(shown.id);");
+    expect(keep.indexOf("settle(saved);")).toBeGreaterThan(keep.indexOf("setKeptSaved((prev) => new Set(prev).add(piece.id));"));
+    expect(keep.indexOf("settle(null);")).toBeGreaterThan(keep.indexOf("} catch {"));
+    // Pas de proposition des notifications pour une pièce qu'on est en train de retirer.
+    expect(keep).toContain('if (origin === "save" && alert && !unkeepAfterKeep.current.has(piece.id)) {');
+    expect(screen).toContain("{kept.has(piece.id) && keptSaved.has(piece.id) ? (");
+  });
+
   it("« Récemment spottées » : « Retirer de mes Envies » dans le menu d'une case gardée (accueil et recherche), jamais en rouge", () => {
     const actions = source("components/recent-search-actions.tsx");
     expect(actions).toContain("unkeep: (entry) => {");
