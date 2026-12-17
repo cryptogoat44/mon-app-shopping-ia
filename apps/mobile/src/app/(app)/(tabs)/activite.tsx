@@ -22,7 +22,7 @@ import { EmptyState, EMPTY_ICON_SIZE } from "@/components/empty-state";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { Button } from "@/components/button";
 import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
-import { TabRootHeader, useScrolledUnder } from "@/components/screen-header";
+import { TabRootHeader } from "@/components/screen-header";
 import { listRowPress, withPressed } from "@/theme/pressed";
 import { usePushOffer } from "@/components/push-offer-sheet";
 import { themedStyles } from "@/theme/themed-styles";
@@ -305,23 +305,32 @@ export default function NotificationsScreen() {
   // Retours du build 4 (point 2) : toucher « Activité » quand on y est déjà remonte la liste.
   const list = useRef<FlatList<AppNotification>>(null);
   useTabScrollToTop(() => list.current);
-  const { scrolled, scrollProps } = useScrolledUnder();
 
-  return (
-    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
-      {/* Onglet « Activité » de la barre (Lot F, barre A) : j'aime,
-          commentaires et abonnements ; décisions de la modération (lot 5).
-          Croquis 21 (validé le 15 décembre 2026) : les notifications seulement ;
-          les messages ont leur onglet, au milieu de la barre (croquis 53). */}
-      <TabRootHeader title={t.notifications.title} scrolled={scrolled} />
+  // Onglet « Activité » de la barre (Lot F, barre A) : j'aime, commentaires et abonnements ; décisions de la
+  // modération (lot 5). Croquis 21 (validé le 15 décembre 2026) : les notifications seulement ; les messages ont leur
+  // onglet, au milieu de la barre (croquis 53).
+  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue « au-dessus des écritures », exactement
+  // comme sur Spotter) : le grand titre et l'entrée des demandes sont en tête de la liste, comme le titre de Spotter ;
+  // la roue de « tirer pour rafraîchir » (et du premier chargement) tourne donc AU-DESSUS du titre, et le titre défile
+  // avec la liste. Plus rien de fixe au-dessus de la liste : plus de filet (R32 ne s'applique qu'à une barre fixe).
+  const top = (
+    <>
+      <TabRootHeader title={t.notifications.title} />
       {requestsCount > 0 ? (
         <View style={styles.entryWrap}>
           <RequestsEntry count={requestsCount} onPress={() => router.push({ pathname: "/membres", params: { kind: "requests" } })} />
         </View>
       ) : null}
+    </>
+  );
 
+  return (
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {notifications === null && error ? (
-        <LoadFailure message={error} onRetry={() => void load()} />
+        <View>
+          {top}
+          <LoadFailure message={error} onRetry={() => void load()} />
+        </View>
       ) : (
         // Analyse « fluidité » du 16 décembre 2026 : une liste qui ne monte que les lignes à l'écran (et un peu autour),
         // au lieu des 50 lignes avec leur photo, toutes à l'ouverture de l'onglet. Même rendu, même ordre.
@@ -337,6 +346,8 @@ export default function NotificationsScreen() {
           refreshControl={<AppRefreshControl refreshing={refreshing} loading={notifications === null} onRefresh={handleRefresh} />}
           ListHeaderComponent={
             <>
+              {/* Point 9 : le haut de l'écran, en tête de la liste ; il garde toute la largeur (la liste a ses marges). */}
+              <View style={isEmpty ? null : styles.topBleed}>{top}</View>
               {drops.length > 0 ? (
                 <View style={styles.drops} testID="section-baisses">
                   <Text style={styles.sectionLabel} accessibilityRole="header">
@@ -384,7 +395,6 @@ export default function NotificationsScreen() {
               {hasMore ? <Button variant="secondary" label={t.notifications.loadMore} onPress={() => loadMore()} loading={loadingMore} style={styles.loadMore} /> : null}
             </>
           }
-          {...scrollProps}
           showsVerticalScrollIndicator={false}
           showsHorizontalScrollIndicator={false}
         />
@@ -397,9 +407,11 @@ export default function NotificationsScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   content: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  emptyContent: { flexGrow: 1, justifyContent: "center" },
+  // Point 9 : le titre en tête de la liste ; l'écran vide occupe la place qui reste sous lui, centré dedans.
+  emptyContent: { flexGrow: 1 },
+  topBleed: { marginHorizontal: -space.md },
   errorText: { fontSize: font.secondary, marginBottom: space.md },
-  empty: { paddingBottom: space.xxl },
+  empty: { flexGrow: 1, justifyContent: "center", paddingBottom: space.xxl },
   loadMore: { alignSelf: "center", marginTop: space.md },
   // Une ligne non lue : la plinthe déborde de 8 pt dans la marge (le texte reste aligné sur le titre).
   row: {

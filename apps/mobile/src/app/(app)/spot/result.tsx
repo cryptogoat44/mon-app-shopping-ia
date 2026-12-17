@@ -45,7 +45,7 @@ import {
   type ClickPlacement,
   type StartOptions,
 } from "@/lib/price-first";
-import { cheapestIndex, DEFAULT_RESULT_VIEW, isPriceSort, mostExpensiveIndex, priceListHeadCount, priceSummary, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultSort, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
+import { cheapestIndex, DEFAULT_RESULT_VIEW, isPriceSort, mostExpensiveIndex, pieceOfferSummary, priceListHeadCount, priceSummary, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultSort, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
 import { usePreferences } from "@/lib/preferences-context";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";
@@ -227,7 +227,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const [categoryTarget, setCategoryTarget] = useState<{ piece: Piece; hold: boolean } | null>(null);
   const categoryShown = useSheetContent(categoryTarget);
   // Point 7 : « Gardée » se touche pour retirer la pièce des Envies (lib/use-unkeep-piece.ts) : la pièce dont l'Envie
-  // est en train d'être retrouvée (la case est occupée), et, pendant les 5 s d'« Annuler », l'Envie de chaque pièce
+  // est en train d'être retrouvée (la case est occupée), et, pendant les 4 s d'« Annuler », l'Envie de chaque pièce
   // retirée (« Garder » de nouveau l'annule au lieu d'en créer une autre).
   const unkeepPiece = useUnkeepPiece();
   const [unkeepBusy, setUnkeepBusy] = useState<string | null>(null);
@@ -419,6 +419,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       };
   const bigIndex = priceSort && layout.bigCard !== null ? layout.bigCard : selectedIndex;
   const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;
+  // Recette dans le simulateur (retours du fondateur sur le build 11, point 33) : sous le prix de la grande carte, la
+  // ligne « N offres · à partir de X » parle de CETTE pièce, dans SA devise (lib/result-sort.ts, pieceOfferSummary) ;
+  // jamais la devise dominante d'autres propositions (« 1 offre · 1 250 € » sous une pièce à 89,50 $US). Mêmes garde-fous
+  // que la ligne d'avant : rien tant que les boutiques sont attendues.
+  const heroSummary = priceMarksHeld(result) ? null : pieceOfferSummary(marksResult ?? NO_LISTS, bigIndex, startOptions.country, stockOnly);
   // Place de chaque proposition pour les statistiques du clic, dans la disposition de l'écran.
   const placements: ReadonlyMap<number, ClickPlacement> = result ? clickPlacements(result, startIndex) : new Map();
 
@@ -792,7 +797,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
    * message s'affiche ensuite une seule fois (VoiceOver). null : l'Envie n'a
    * pas pu être créée. */
   async function keepPiece(shown: Piece, origin: KeepAlertOrigin): Promise<KeptWish | null> {
-    // Point 7 (retours du fondateur sur le build 11) : retirée il y a moins de 5 s (« Annuler » encore possible) : la
+    // Point 7 (retours du fondateur sur le build 11) : retirée il y a moins de 4 s (« Annuler » encore possible) : la
     // garder de nouveau (« Garder », l'appui long, « Publier sur mon profil »…), c'est annuler le retrait ; son Envie
     // revient telle quelle, avec son alerte (rien n'est créé, et le retrait ne part plus à la fin du message).
     const pendingWish = pendingUnkeep.current.get(shown.id);
@@ -1154,9 +1159,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Grand texte : le titre s'écarte de « Fermer » mesuré (jamais par-dessus) et ne prend jamais ses touchers.
   const [closeWidth, setCloseWidth] = useState(0);
   const titleInset = Math.max(NAV_TITLE_INSET, closeWidth + 8);
-  // Lot « finitions de l'œil » : quand « Fermer » grandit (grand texte, petit écran), le titre n'est plus centré
-  // à tout prix : il prend la place libre jusqu'au « ‹ » de gauche plutôt que d'être coupé.
-  const titleLeft = titleInset > NAV_TITLE_INSET ? NAV_BACK_ZONE : titleInset;
+  // Recette dans le simulateur (retours du fondateur sur le build 11, point 36, 17 décembre 2026) : « N propositions »
+  // n'était pas centré. « Fermer » mesuré (un peu plus de 76 pt au texte normal) décentrait le titre vers la gauche à
+  // chaque fois. Le titre est désormais EXACTEMENT centré (le même écart des deux côtés) tant qu'il y tient, mesuré
+  // (`titleWidth`) ; seulement s'il n'y tient plus (grand texte, petit écran), il prend la place libre jusqu'au « ‹ » de
+  // gauche plutôt que d'être coupé (lot « finitions de l'œil »), jamais sous « Fermer ».
+  const [titleWidth, setTitleWidth] = useState<number | null>(null);
+  const titleFitsCentred = titleWidth === null || windowWidth - 2 * titleInset >= titleWidth;
+  const titleLeft = titleFitsCentred ? titleInset : NAV_BACK_ZONE;
   // Croquis 29 : `pill`, la pastille « prix · Voir chez … » (page des résultats seulement), à droite, à la place de
   // « Fermer », qui s'efface avec le titre quand elle paraît (et ne sont plus lus par VoiceOver) ; « Fermer » revient
   // quand la page remonte (la loupe de la barre du bas ferme aussi). Le filet sous la barre, seulement quand la page
@@ -1173,6 +1183,16 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       >
         <ChevronIcon direction="left" size={NAV_BACK_ICON} tint={color.encre} />
       </Pressable>
+      {/* Point 36 : la largeur du titre sur une ligne, mesurée hors de la vue (jamais vue ni lue par VoiceOver). */}
+      <Text
+        style={[styles.navTitle, styles.navTitleMeasure]}
+        onLayout={(event) => setTitleWidth(Math.ceil(event.nativeEvent.layout.width))}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
+        {title}
+      </Text>
       <View style={[styles.navTitleZone, { left: titleLeft, right: titleInset }]} pointerEvents="none">
         <Animated.Text
           style={[styles.navTitle, pill ? { opacity: titleFade } : null]}
@@ -1209,7 +1229,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   if (state.kind === "loading") {
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         {/* Build 7 : les formes seules (la place de la grande image, qui respire), jamais de fausses lignes de texte.
             VoiceOver : l'étiquette n'était jamais lue (vue non accessible) ; un seul élément occupé, désormais. */}
@@ -1227,7 +1247,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   if (state.kind === "error" || state.kind === "missing") {
     const isError = state.kind === "error";
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         {/* Charte d'homogénéité (R16 ; croquis 26 « Un écran vide », validé par le fondateur le 16 décembre 2026) :
             l'état commun, un titre court, une phrase, UNE action (« Réessayer », ou « Retour à Spotter »). */}
@@ -1272,7 +1292,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   if (failurePage) {
     const reason = result?.failReason ?? "no_match";
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         <FailureView
           reason={reason}
@@ -1359,6 +1379,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const lowest = priceMarks.summary ? priceMarks.summary.cheapest.piece : null;
   const summaryText =
     priceMarks.summary && lowest && lowest.priceFrom !== null ? t.result.offersSummary(priceMarks.summary.count, formatPrice(lowest.priceFrom, lowest.currency, getActiveLocale())) : null;
+  // Point 33 : la ligne posée sous le prix de la grande carte (sa pièce, sa devise) ; `summaryText` reste celle des
+  // pastilles quand aucune grande carte n'est montrée (rien au-dessus d'elle à contredire).
+  const heroLowest = heroSummary ? heroSummary.cheapest.piece : null;
+  const heroSummaryText =
+    heroSummary && heroLowest && heroLowest.priceFrom !== null ? t.result.offersSummary(heroSummary.count, formatPrice(heroLowest.priceFrom, heroLowest.currency, getActiveLocale())) : null;
   // « Aucun prix » : en « Pertinence », comme avant ; trié par prix, quand rien n'a de prix ; jamais avec « Avec prix seulement ».
   const noPriceNotice = !view.withPriceOnly && (priceSort ? result.pieces.length > 0 && !allPieces(marksResult ?? NO_LISTS).some(hasPrice) : noticeShown);
   // La phrase du verdict, sous les pastilles (une seule dans l'écran) ; sinon le résumé des prix.
@@ -1463,7 +1488,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // cases, « Garder · Envoyer · Plus » ; « Je l'ai achetée » et « Partager » passent dans « Plus ».
   const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];
   const screen = (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {total > 0 ? renderNav(t.result.count(total, null), t.result.count(total, result.query), buyPill) : renderNav(t.result.title, undefined, buyPill)}
       {/* Voie B : le champ « Que cherchez-vous ? » est en bas de la liste. */}
       <OfferWatchContext.Provider value={offerWatch}>
@@ -1652,7 +1677,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* Croquis 29 : la ligne grise sous le prix (le verdict, « Même modèle, même couleur »…), avant « Voir chez … » ;
                 rouverte un autre jour, « Prix vus le … » dessous. */}
             <View style={styles.infoUnderPrice}>
-              <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />
+              <ResultInfoLine summary={heroSummaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />
               {seenDay ? <Text style={styles.pricesSeen}>{t.result.pricesSeenOn(formatDayMonth(seenDay, getActiveLocale()))}</Text> : null}
             </View>
 
@@ -1708,7 +1733,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 label={kept.has(piece.id) ? t.result.kept : t.result.keep}
                 onPress={handleKeep}
                 // Point 7 (retours du fondateur sur le build 11) : « Gardée » n'est plus éteinte : touchée, elle retire la
-                // pièce des Envies (« Annuler » 5 s) ; occupée le temps de retrouver son Envie. VoiceOver : allumée, et ce
+                // pièce des Envies (« Annuler » 4 s) ; occupée le temps de retrouver son Envie. VoiceOver : allumée, et ce
                 // que fait le double toucher.
                 busy={unkeepBusy === piece.id}
                 selected={kept.has(piece.id)}
@@ -2078,6 +2103,8 @@ const styles = themedStyles(() => ({
   navTitleZone: { position: "absolute", top: 0, bottom: 0, left: NAV_TITLE_INSET, right: NAV_TITLE_INSET, justifyContent: "center" },
   // Même taille que « Fermer » (maquette 4) : les deux lignes de base sont alignées (lot « finitions de l'œil »).
   navTitle: { textAlign: "center", fontSize: font.body, fontWeight: "500", color: color.encre },
+  // Point 36 : la mesure du titre, hors de la vue, sur une seule ligne, à sa largeur naturelle.
+  navTitleMeasure: { position: "absolute", top: 0, left: 0, opacity: 0 },
   // Croquis 29 et R32 : le filet sous la barre, sa place toujours réservée, visible quand la page passe dessous.
   navEdge: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine },
   navEdgeShown: { borderBottomColor: color.filet },

@@ -37,6 +37,24 @@ export function parseSavedHubParams(params: { section?: unknown; collection?: un
   return { section: found ?? "pieces", collectionId: null };
 }
 
+/** Croquis 57 « Les Collections dans Envies » (validé par le fondateur le 16 décembre 2026) : une carte de la rangée
+ * « Mes collections » ouvre la puce Collections d'Enregistrements sur cette collection (« ?section=collections&id=… »).
+ * Les autres adresses ne changent pas. */
+export function savedCollectionRoute(collectionId: string): { pathname: "/enregistrements"; params: { section: string; id: string } } {
+  return { pathname: "/enregistrements", params: { section: SECTION_PARAM.collections, id: collectionId } };
+}
+
+/** Un identifiant de collection lisible (lettres, chiffres, tirets) : il ne sert qu'à choisir parmi les collections
+ * déjà lues, jamais envoyé tel quel au serveur. */
+const COLLECTION_KEY = /^[0-9a-z-]{1,64}$/i;
+
+/** La collection à montrer d'abord dans la puce Collections (`savedCollectionRoute`) ; null : la première, comme
+ * avant (autre puce, aucun identifiant, ou un identifiant douteux). Une collection inconnue : la première aussi. */
+export function openedCollection(params: { section?: unknown; id?: unknown }): string | null {
+  if (params.section !== SECTION_PARAM.collections) return null;
+  return typeof params.id === "string" && COLLECTION_KEY.test(params.id) ? params.id.toLowerCase() : null;
+}
+
 /** Les puces que le serveur permet : Publications seulement avec les publications enregistrées (migration 0048),
  * Collections seulement avec les collections (migration 0033) ; Pièces et Reçues toujours. */
 export function availableSections(status: Pick<CollectionsStatus, "enabled" | "savedPosts">): SavedSection[] {

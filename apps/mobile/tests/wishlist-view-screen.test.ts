@@ -139,7 +139,11 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
     // Build 11, troisième vague : `onSearchChange`, la recherche ouverte en haut de l'écran (le Profil range sa barre).
     // Croquis 40 : `place` (l'onglet Envies du Profil, ou les puces Pièces et Collections d'Enregistrements) ; « Reçues »
     // n'est plus ici : c'est la puce d'Enregistrements, avec son « tirer pour rafraîchir » (R24).
-    expect(panel).toContain("<MyWishlist news={news} place={place} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} onSearchChange={onSearchChange} scrollProps={scrollProps} />");
+    // Croquis 57 (validé par le fondateur le 16 décembre 2026) : la collection à ouvrir d'abord dans la puce Collections,
+    // et le passage sur place à cette puce depuis la rangée « Mes collections » d'Enregistrements.
+    expect(panel).toMatch(
+      /<MyWishlist\s+news=\{news\}\s+place=\{place\}\s+profileHeader=\{header\}\s+bottomSpace=\{bottomSpace\}\s+attachScroll=\{attachScroll\}\s+onSearchChange=\{onSearchChange\}\s+scrollProps=\{scrollProps\}\s+initialCollectionId=\{initialCollectionId\}\s+onOpenCollection=\{onOpenCollection\}\s+\/>/
+    );
     expect(panel).not.toContain("<ReceivedPieces");
     const hub = read("app/(app)/enregistrements.tsx");
     expect(hub).toMatch(/<ScrollView \{\.\.\.scrollProps\} refreshControl=\{<AppRefreshControl refreshing=\{received\.refreshing\} onRefresh=\{\(\) => void received\.refresh\(\)\} \/>\} showsVerticalScrollIndicator=\{false\} showsHorizontalScrollIndicator=\{false\}>\s*<ReceivedPieces list=\{received\} \/>/);

@@ -246,17 +246,22 @@ describe("la place à 390 × 844 : « Voir chez … » entièrement au-dessus de
   });
 
   it("le bas de la page : la dernière ligne remonte au-dessus de la barre, avec 16 d'air ; jamais moins que les 48 d'avant", () => {
-    // iPhone à Face ID : la pilule recouvre 26 + 60 − 34 = 52 points du bas de la page (qui s'arrête au-dessus de la zone du bas).
-    expect(resultBarCover(34)).toBe(52);
-    expect(resultBottomSpace(34)).toBe(68);
+    // Retours du fondateur sur le build 11 (point 34, simulateur) : la page va jusqu'au bas de l'écran, comme les onglets
+    // (plus de bande vide sous une page coupée net) ; iPhone à Face ID : la pilule recouvre 26 + 60 = 86 points du bas.
+    expect(resultBarCover(34)).toBe(86);
+    expect(resultBottomSpace(34)).toBe(102);
     expect(resultBottomSpace(34)).toBeGreaterThanOrEqual(resultBarCover(34) + FLOATING_BAR.contentGap);
-    // Le même bord que les onglets (dont la page va jusqu'en bas de l'écran) : tabBarSpace moins la zone du bas.
-    expect(resultBottomSpace(34)).toBe(tabBarSpace(34) - 34);
+    // Le même bord que les onglets : exactement tabBarSpace.
+    expect(resultBottomSpace(34)).toBe(tabBarSpace(34));
     // iPhone à bouton et site (pilule de 62 à 12 du bas).
     expect(resultBottomSpace(0)).toBe(88);
     expect(resultBottomSpace(0, FLOATING_BAR.webHeight)).toBe(90);
-    // Refusé : moins que l'espace d'avant la barre.
-    expect(resultBottomSpace(34, 0)).toBe(48);
+    // Refusé : moins que l'espace d'avant la barre, au-dessus du trait d'accueil.
+    expect(resultBottomSpace(34, 0)).toBe(82);
+    expect(resultBottomSpace(0, 0)).toBe(48);
+    // Refusé : un écran des résultats qui retire la zone sûre du bas (la page coupée net, une bande vide dessous).
+    expect(screen).not.toMatch(/<SafeAreaView style=\{styles\.screen\}>/);
+    expect(screen.match(/<SafeAreaView style=\{styles\.screen\} edges=\{\["top", "left", "right"\]\}>/g)?.length).toBeGreaterThanOrEqual(4);
     expect(screen).toContain("contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}");
     expect(screen).toContain("scrollIndicatorInsets={{ bottom: resultBarCover(insets.bottom, barHeight) }}");
     expect(screen).toContain('const barHeight = Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height;');

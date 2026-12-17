@@ -168,10 +168,17 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
   });
 
   it("le Profil range sa barre du haut (@pseudo, réglages) pendant la recherche des Envies, et seulement là", () => {
-    expect(profile).toContain("const [wishlistSearching, setWishlistSearching] = useState(false);");
-    // Charte d'homogénéité (R11, 16 décembre 2026) : cette barre est la barre commune des racines d'onglet.
-    expect(profile).toMatch(/\{wishlistSearching && segment === "wishlist" \? null : \(\s*<TabRootHeader/);
-    expect(profile).toContain("onSearchChange={setWishlistSearching}");
+    // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : la barre du haut (la barre commune des racines
+    // d'onglet, R11) est en tête de l'en-tête du profil, qui défile ; la recherche des Envies efface cet en-tête, barre
+    // comprise (son champ monte en haut de l'écran). Les autres onglets du profil n'ont pas de recherche : elle y reste.
+    const profileTop = profile.slice(profile.indexOf("const profileHeader = (inset: boolean) => ("), profile.indexOf("<View style={styles.head}>"));
+    expect(profileTop).toContain("<TabRootHeader");
+    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)}");
+    const top = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
+    expect(top.indexOf("{search.searching ? null : (")).toBeGreaterThan(-1);
+    expect(top.indexOf("{search.searching ? null : (")).toBeLessThan(top.indexOf("{profileHeader ?"));
+    // Refusé : une barre fixe gardée au-dessus de la liste pendant la recherche.
+    expect(profile).not.toContain("wishlistSearching");
   });
 
   it("chaque champ de recherche de l'app a sa décision (un nouveau champ doit en avoir une)", () => {

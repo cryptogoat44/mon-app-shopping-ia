@@ -90,7 +90,8 @@ describe("temps 2 : la pièce, sans rien que les boutiques pourraient démentir"
     // Croquis 29 (validé par le fondateur le 16 décembre 2026) : la ligne grise est passée sous le prix de la grande carte,
     // où elle garde ces deux lignes pendant l'attente des boutiques ; le squelette n'en réserve plus sous les pastilles.
     expect(skeleton).not.toContain("RESERVED_INFO");
-    expect(screen).toContain("<View style={styles.infoUnderPrice}>\n              <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
+    // Retours du fondateur sur le build 11 (point 33) : sous le prix, la ligne des offres de CETTE pièce, dans sa devise.
+    expect(screen).toContain("<View style={styles.infoUnderPrice}>\n              <ResultInfoLine summary={heroSummaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
     // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
     expect(bar).toMatch(/\n  summary: \{ fontSize: font\.caption, lineHeight: lineHeight\.caption, /);
     expect(INFO_LINE_HEIGHT).toBe(18);

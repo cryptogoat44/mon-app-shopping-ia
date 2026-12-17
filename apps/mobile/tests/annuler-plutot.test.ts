@@ -35,9 +35,9 @@ function removal(overrides: Partial<Removal> = {}) {
   return { value, calls };
 }
 
-describe("croquis 41 : retirer tout de suite, « Annuler » 5 s, l'appel à la fin du message (lib/undo-removal.ts)", () => {
-  it("5 s pour « Annuler »", () => {
-    expect(UNDO_WINDOW_MS).toBe(5000);
+describe("croquis 41 : retirer tout de suite, « Annuler » 4 s, l'appel à la fin du message (lib/undo-removal.ts)", () => {
+  it("4 s pour « Annuler » : le temps du message court (croquis 56, 5 s avant)", () => {
+    expect(UNDO_WINDOW_MS).toBe(4000);
   });
 
   it("caché tout de suite, rien n'est envoyé avant la fin du message ; « Annuler » le rend sans aucun appel", async () => {
@@ -63,7 +63,7 @@ describe("croquis 41 : retirer tout de suite, « Annuler » 5 s, l'appel à la f
     expect(handle.undo()).toBe(false);
   });
 
-  it("une envie effacée reste cachée (une liste relue pendant les 5 s la contient encore, son identifiant ne revient jamais)", async () => {
+  it("une envie effacée reste cachée (une liste relue pendant les 4 s la contient encore, son identifiant ne revient jamais)", async () => {
     const { queue, timers } = queueWithClock();
     await queue.begin(removal().value).send();
     expect(queue.hidden("wish", "w1")).toBe(true);
@@ -94,7 +94,7 @@ describe("croquis 41 : retirer tout de suite, « Annuler » 5 s, l'appel à la f
     expect(calls).toEqual(["failed"]);
   });
 
-  it("enregistrée de nouveau pendant les 5 s : le retrait en attente est abandonné (cancel), sans aucun appel", async () => {
+  it("enregistrée de nouveau pendant les 4 s : le retrait en attente est abandonné (cancel), sans aucun appel", async () => {
     const { queue } = queueWithClock();
     const { value, calls } = removal({ kind: "savedPost", id: "p1" });
     const handle = queue.begin(value);
@@ -158,17 +158,21 @@ describe("croquis 41 : le message court porte UNE action (lib/toast-context.tsx)
     expect(toast).toMatch(/const pending = ending\.current;\s*ending\.current = null;\s*pending\?\.\(\);/);
   });
 
-  it("le bouton : touchable dans la couche du message (le reste laisse passer le doigt), 44 pt, nommé pour VoiceOver", () => {
-    expect(toast).toContain('pointerEvents={action ? "box-none" : "none"}');
+  it("le bouton : touchable dans la couche du message (le reste de la ligne laisse passer le doigt), 44 pt, nommé pour VoiceOver", () => {
+    // Croquis 56 : la ligne laisse passer le doigt ; la capsule, elle, se touche (glisser vers le bas l'efface).
+    expect(toast).toContain('<Animated.View pointerEvents="box-none" style={[styles.place, { opacity, bottom }]}>');
+    expect(toast).toContain("{...swipe.panHandlers}");
     expect(toast).toContain("accessibilityElementsHidden={ios && !action}");
-    expect(toast).toMatch(/<Pressable onPress=\{onAction\} accessibilityRole="button" accessibilityHint=\{action\.accessibilityHint\} style=\{withPressed\(styles\.action\)\}/);
-    expect(toast).toContain("action: { minHeight: size.touchTarget, minWidth: size.touchTarget,");
+    expect(toast).toMatch(/<Pressable\s+onPress=\{onAction\}\s+accessibilityRole="button"\s+accessibilityHint=\{action\.accessibilityHint\}\s+hitSlop=\{ACTION_HIT_SLOP\}\s+style=\{withPressed\(styles\.action\)\}/);
+    // 40 pt dessinés dans la capsule du croquis 56, et les 4 pt qui manquent sous le doigt : 44 pt.
+    expect(toast).toContain("action: { minHeight: CAPSULE_HEIGHT, minWidth: size.touchTarget,");
+    expect(toast).toContain("const ACTION_HIT_SLOP = { top: (size.touchTarget - CAPSULE_HEIGHT) / 2, bottom: (size.touchTarget - CAPSULE_HEIGHT) / 2 };");
     // VoiceOver allumé : le temps d'aller jusqu'au bouton.
     expect(toast).toContain("action && screenReader.current ? Math.max(wait, ACTION_WITH_SCREEN_READER_MS) : wait");
-    // Mêmes couleurs que le message (jetons), la même place calculée (toastBottom).
+    // Mêmes couleurs que le message (jetons : le texte clair de la capsule sombre), la même place calculée (toastBottom).
     const style = toast.slice(toast.indexOf("toastWithAction: {"), toast.indexOf("}));"));
     expect(style).not.toMatch(/#[0-9a-f]{3,6}|rgba?\(/i);
-    expect(style).toContain("color: color.blanc");
+    expect(style).toContain("color: color.surNuit");
   });
 
   it("le crochet des écrans : « Annuler » pendant UNDO_WINDOW_MS, l'appel à la fin du message, filet en arrière-plan", () => {
@@ -210,14 +214,14 @@ describe("croquis 41 : les retraits qui se défont", () => {
     expect(read("src/components/media-remove-sheet.tsx")).toContain("confirmDestructive({");
   });
 
-  it("une publication enregistrée : la carte et la grille ; enregistrée de nouveau pendant les 5 s, le retrait est abandonné", () => {
+  it("une publication enregistrée : la carte et la grille ; enregistrée de nouveau pendant les 4 s, le retrait est abandonné", () => {
     const card = read("src/components/post-card.tsx");
     const unsave = card.slice(card.indexOf("function unsave() {"), card.indexOf("function handleBookmarkPress()"));
     expect(unsave).toContain('dispatchSave({ type: "unsave" });');
     expect(unsave).toContain("send: () => unsavePost(post.id),");
     expect(unsave).toContain('onUndone: () => dispatchSave({ type: "rollback", state: before }),');
     expect(unsave).toContain('onFailed: () => dispatchSave({ type: "rollback", state: before }),');
-    // Un simple toucher pendant les 5 s : le retrait est abandonné et rien d'autre ne part (jamais un état d'avant périmé).
+    // Un simple toucher pendant les 4 s : le retrait est abandonné et rien d'autre ne part (jamais un état d'avant périmé).
     expect(card).toContain('if (removals.cancel("savedPost", post.id) && action === "save") {');
     expect(card).toContain("onRemove={unsave}");
     expect(card).not.toContain('changeSave("unsave")');

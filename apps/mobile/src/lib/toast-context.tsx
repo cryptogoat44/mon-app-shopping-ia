@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, AppState, Keyboard, Platform, Pressable, Text, useWindowDimensions, type KeyboardEvent, type View } from "react-native";
+import { AccessibilityInfo, Animated, AppState, Keyboard, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, type KeyboardEvent, type View } from "react-native";
 import { useIsFocused, usePathname } from "expo-router";
 import { FullWindowOverlay } from "react-native-screens";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { duration, easing } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
@@ -13,7 +13,14 @@ import { createKeepClearRegistry, toastBottom, TOAST_HEIGHT, toastOnNavigation, 
 // Petite confirmation flottante pour les actions qui n'ont pas déjà leur
 // propre retour visuel (ex. un bouton qui change de libellé). Un seul
 // toast affiché à la fois — une nouvelle demande remplace la précédente.
-const VISIBLE_DURATION_MS = 2200;
+// Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026, retour du build 11 n° 14 : « Alerte
+// désactivée » était trop gros, trop visible, et durait trop longtemps) :
+// - un message seulement quand il reste quelque chose à faire (« Annuler ») ou à dire ; un bouton qui garde son état
+//   (la cloche d'une alerte, un interrupteur) change d'icône et de libellé, avec un petit retour haptique, sans message ;
+// - une petite capsule sombre (environ 40 pt de haut, aussi large que son texte), texte clair, « Annuler » en
+//   demi-gras à sa droite, au-dessus de la barre d'onglets (la place commune, lib/toast-placement.ts) ;
+// - 4 s ; glisser vers le bas l'efface ; VoiceOver l'annonce. Un seul composant pour toute l'app (ToastBubble).
+const VISIBLE_DURATION_MS = 4000;
 // Le fondu court commun (theme/motion.ts, analyse « mouvement » du 16 décembre 2026 : 180, 220 et 120 ms avant),
 // sur le fil de l'affichage (le site n'en a pas).
 const FADE_IN_MS = duration.quick;
@@ -23,6 +30,13 @@ const useNativeDriver = Platform.OS !== "web";
 const LEAVE_FADE_MS = duration.quick;
 /** Croquis 41 : un message qui porte « Annuler », VoiceOver allumé : au moins ce temps, pour aller jusqu'au bouton. */
 const ACTION_WITH_SCREEN_READER_MS = 10000;
+/** Croquis 56 : la hauteur de la capsule (une ligne) ; ses bouts sont des demi-cercles. */
+const CAPSULE_HEIGHT = 40;
+/** Croquis 56, glisser vers le bas : le geste commence au-delà de ce déplacement (un toucher reste un toucher)… */
+const SWIPE_START = 6;
+/** … et efface le message au-delà de cette distance, ou lancé assez vite vers le bas. */
+const SWIPE_DISMISS = 24;
+const SWIPE_VELOCITY = 0.4;
 
 /** Croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026) : UNE action au plus dans
  * le message (« Annuler »), à droite du texte. */
@@ -34,7 +48,7 @@ export interface ToastAction {
 }
 
 export interface ToastOptions {
-  /** Durée d'affichage d'un message plus long à lire (2,2 s sinon). */
+  /** Durée d'affichage d'un message plus long à lire (4 s sinon, croquis 56). */
   durationMs?: number;
   /** Croquis 41 : le bouton du message (« Annuler »). Toucher le bouton efface aussi le message. */
   action?: ToastAction;
@@ -185,6 +199,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               toast.action?.onPress();
               hideNow();
             }}
+            // Croquis 56 : glissé vers le bas, le message s'en va comme à la fin de son temps (ce qui attendait part).
+            onDismiss={hideNow}
             opacity={opacity}
             keepClear={keepClear}
           />
@@ -281,17 +297,22 @@ export function useKeyboardHeight(): number {
  * Vault) le cachait, comme le clavier, au-dessus duquel il se place. VoiceOver
  * le lit par l'annonce : la couche ne le retient pas, et le message n'y est
  * pas lu une seconde fois — sauf quand il porte un bouton (croquis 41,
- * « Annuler ») : VoiceOver doit pouvoir l'atteindre. */
+ * « Annuler ») : VoiceOver doit pouvoir l'atteindre.
+ * Croquis 56 : la petite capsule sombre, centrée, aussi large que son texte ;
+ * glissée vers le bas, elle s'efface (le reste de la ligne laisse passer le
+ * doigt). */
 function ToastBubble({
   message,
   action,
   onAction,
+  onDismiss,
   opacity,
   keepClear,
 }: {
   message: string;
   action: ToastAction | null;
   onAction: () => void;
+  onDismiss: () => void;
   opacity: Animated.Value;
   keepClear: KeepClearRegistry<View>;
 }) {
@@ -311,56 +332,90 @@ function ToastBubble({
     toastHeight,
     keepClear: keepClearFrames,
   });
+  // Croquis 56 : la capsule suit le doigt vers le bas (jamais vers le haut) ; lâchée assez loin ou assez vite, elle
+  // s'efface ; sinon elle revient à sa place. Un toucher simple (« Annuler ») reste au bouton.
+  const drag = useRef(new Animated.Value(0)).current;
+  const dismissRef = useRef(onDismiss);
+  dismissRef.current = onDismiss;
+  const [swipe] = useState(() => {
+    const settle = () => Animated.timing(drag, { toValue: 0, duration: duration.quick, easing: easing.standard, useNativeDriver }).start();
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_event, gesture) => gesture.dy > SWIPE_START && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+      onPanResponderMove: (_event, gesture) => drag.setValue(Math.max(0, gesture.dy)),
+      onPanResponderRelease: (_event, gesture) => {
+        if (gesture.dy > SWIPE_DISMISS || gesture.vy > SWIPE_VELOCITY) dismissRef.current();
+        else settle();
+      },
+      onPanResponderTerminate: settle,
+    });
+  });
   const bubble = (
-    <Animated.View
-      pointerEvents={action ? "box-none" : "none"}
-      accessibilityElementsHidden={ios && !action}
-      onLayout={(event) => setToastHeight(event.nativeEvent.layout.height)}
-      style={[styles.toast, action ? styles.toastWithAction : null, { opacity, bottom }]}
-    >
-      <Text style={action ? styles.toastTextWithAction : styles.toastText} accessibilityLiveRegion="polite">
-        {message}
-      </Text>
-      {action ? (
-        // Croquis 41 : « Annuler » à droite, en demi-gras, 44 pt sous le doigt.
-        <Pressable onPress={onAction} accessibilityRole="button" accessibilityHint={action.accessibilityHint} style={withPressed(styles.action)} testID="message-court-action">
-          <Text style={styles.actionLabel}>{action.label}</Text>
-        </Pressable>
-      ) : null}
+    <Animated.View pointerEvents="box-none" style={[styles.place, { opacity, bottom }]}>
+      <Animated.View
+        {...swipe.panHandlers}
+        accessibilityElementsHidden={ios && !action}
+        onLayout={(event) => setToastHeight(event.nativeEvent.layout.height)}
+        style={[styles.toast, action ? styles.toastWithAction : null, { transform: [{ translateY: drag }] }]}
+        testID="message-court"
+      >
+        <Text style={styles.toastText} accessibilityLiveRegion="polite">
+          {message}
+        </Text>
+        {action ? (
+          <>
+            <Text style={styles.toastText} accessibilityElementsHidden importantForAccessibility="no">
+              ·
+            </Text>
+            {/* Croquis 41 et 56 : « Annuler » à droite, en demi-gras, 44 pt sous le doigt (la capsule fait 40 pt). */}
+            <Pressable
+              onPress={onAction}
+              accessibilityRole="button"
+              accessibilityHint={action.accessibilityHint}
+              hitSlop={ACTION_HIT_SLOP}
+              style={withPressed(styles.action)}
+              testID="message-court-action"
+            >
+              <Text style={styles.actionLabel}>{action.label}</Text>
+            </Pressable>
+          </>
+        ) : null}
+      </Animated.View>
     </Animated.View>
   );
   if (!ios) return bubble;
   return <FullWindowOverlay unstable_accessibilityContainerViewIsModal={false}>{bubble}</FullWindowOverlay>;
 }
 
+/** Les 4 pt qui manquent à « Annuler » (dans une capsule de 40 pt) pour les 44 pt sous le doigt. */
+const ACTION_HIT_SLOP = { top: (size.touchTarget - CAPSULE_HEIGHT) / 2, bottom: (size.touchTarget - CAPSULE_HEIGHT) / 2 };
+
 const styles = themedStyles(() => ({
+  // La ligne du message, à 16 pt des bords ; la capsule y est centrée, aussi large que son texte (jamais plus que la ligne).
+  place: { position: "absolute", left: space.md, right: space.md, alignItems: "center" },
+  // Croquis 56 : la petite capsule sombre des deux thèmes (jetons `capsule`, `capsuleFilet`), 40 pt de haut, ses bouts
+  // en demi-cercle ; un long message passe à la ligne (rien n'est coupé), la capsule grandit.
   toast: {
-    position: "absolute",
-    left: space.xl,
-    right: space.xl,
-    backgroundColor: color.encre,
-    borderRadius: radius.full,
-    paddingVertical: 12,
-    paddingHorizontal: space.lg,
-    alignItems: "center",
-  },
-  toastText: { color: color.blanc, fontSize: font.secondary, fontWeight: "600" },
-  // Croquis 41 « Annuler plutôt que confirmer » : la même place et les mêmes couleurs (l'encre, le texte « blanc » du
-  // thème) ; un bandeau de 16 pt de marge, coins de carte, le texte à gauche et « Annuler » à droite (48 pt de haut).
-  toastWithAction: {
-    left: space.md,
-    right: space.md,
-    borderRadius: radius.card,
-    borderCurve: "continuous",
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: space.xs / 2,
-    paddingLeft: space.md,
-    paddingRight: space.xs,
+    justifyContent: "center",
     gap: space.sm,
+    maxWidth: "100%",
+    minHeight: CAPSULE_HEIGHT,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md,
+    borderRadius: CAPSULE_HEIGHT / 2,
+    borderCurve: "continuous",
+    backgroundColor: color.capsule,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.capsuleFilet,
+    shadowColor: color.ombre,
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
   },
-  toastTextWithAction: { flex: 1, color: color.blanc, fontSize: font.secondary, lineHeight: lineHeight.secondary },
-  action: { minHeight: size.touchTarget, minWidth: size.touchTarget, paddingHorizontal: space.sm + space.xs, alignItems: "center", justifyContent: "center" },
-  actionLabel: { color: color.blanc, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold },
+  toastText: { flexShrink: 1, color: color.surNuit, fontSize: font.secondary, lineHeight: lineHeight.secondary },
+  // Croquis 41 et 56 : « Annuler » a sa propre marge ; la capsule la rend à droite.
+  toastWithAction: { paddingVertical: 0, paddingRight: space.xs, gap: space.xs },
+  action: { minHeight: CAPSULE_HEIGHT, minWidth: size.touchTarget, paddingHorizontal: space.sm, alignItems: "center", justifyContent: "center" },
+  actionLabel: { color: color.surNuit, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold },
 }));

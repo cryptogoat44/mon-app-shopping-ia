@@ -124,7 +124,9 @@ describe("« Votre pièce » en pastille sur la grande image", () => {
 describe("la ligne grise sous le prix, « Prix vus le … »", () => {
   it("sous le prix et les mentions, avant « Voir chez … » ; sa place vide reste le 4ᵉ enfant de la page", () => {
     const card = screen.slice(screen.indexOf("<Text style={styles.rankLabel}>"), screen.indexOf("<ActionRow labels={actionLabels}"));
-    const info = card.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
+    // Point 33 (simulateur) : sous le prix, les offres de la pièce montrée, dans sa devise (heroSummaryText).
+    const info = card.indexOf("<ResultInfoLine summary={heroSummaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
+    expect(info).toBeGreaterThan(-1);
     expect(info).toBeGreaterThan(card.indexOf("<StockNote piece={piece} />"));
     expect(info).toBeLessThan(card.indexOf("<View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>"));
     expect(screen).toContain('{showBigCard ? <View collapsable={false} testID="info-line-top" /> : <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />}');

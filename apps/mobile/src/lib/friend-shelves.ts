@@ -112,6 +112,17 @@ export function friendShelvesNoticeLines(profile: ShelvesProfile | null | undefi
   ];
 }
 
+/** L'information en une phrase (retours du fondateur sur le build 11, point 37 : la carte compacte), selon les réglages
+ * allumés : les Envies et les achats, l'un des deux seulement (langue active à l'appel). Le texte complet
+ * (friendShelvesNoticeLines) s'ouvre sur place. */
+export function friendShelvesNoticeShort(profile: ShelvesProfile | null | undefined): string {
+  const wishes = showsWishes(profile);
+  const vault = showsVault(profile);
+  if (wishes && !vault) return t.friendShelves.noticeShortWishes;
+  if (vault && !wishes) return t.friendShelves.noticeShortVault;
+  return t.friendShelves.noticeShortBoth;
+}
+
 /** Ce que la réponse à l'information envoie au serveur : « Compris » note
  * seulement la date ; « Éteindre » éteint les deux réglages et note la date. */
 export function noticeAnswer(choice: "ok" | "off"): { informed: true; wishes?: false; vault?: false } {

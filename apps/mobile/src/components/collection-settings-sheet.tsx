@@ -95,8 +95,9 @@ export function CollectionSettingsSheet({
     void run("visibility", async () => {
       const updated = await updateCollection(current.id, { visibility });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : le choix « Privée | Mes amis »
+      // de la feuille garde son état visible ; plus de message par-dessus (le retour haptique reste).
       onChanged(updated);
-      showToast(updated.visibility === "friends" ? t.collections.shared : t.collections.madePrivate);
     });
   }
 

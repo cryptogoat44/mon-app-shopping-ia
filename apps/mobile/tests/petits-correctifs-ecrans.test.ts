@@ -86,7 +86,9 @@ describe("Fil : une pastille « Rechercher un profil » à la place du lien « P
   // messages) et croquis 15 (touchée, elle devient le champ arrondi de 12, sur la plinthe, « Annuler » à droite).
   it("dans la ligne du titre, au-dessus des segments : la loupe de 44 pt, nommée et expliquée pour VoiceOver", () => {
     const header = feed.slice(feed.indexOf("<View style={styles.header}>"), feed.indexOf("{withForYou ? ("));
-    expect(header).toContain("onPress={profileSearch.start}");
+    // Retours du fondateur sur le build 11 (point 9) : la loupe remonte d'abord la liste en haut, puis ouvre la recherche.
+    expect(header).toContain("onPress={openProfileSearch}");
+    expect(feed).toContain("profileSearch.start();");
     expect(header).not.toContain('router.push("/people-search")');
     expect(header).toContain("<SearchIcon size={24} tint={color.encre}");
     expect(header).toContain("accessibilityLabel={t.feed.searchProfiles}");

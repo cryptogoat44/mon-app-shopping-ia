@@ -537,7 +537,7 @@ describe("la barre flottante : le contenu passe dessous et garde la place en bas
     // Spotter (la grille), Fil (abonnements et « Pour vous »), Messages (la liste), Profil (Vault, Lifestyle ; retours du
     // build 11, point 9 : plus de liste à part pendant le chargement), Activité.
     expect(counts).toEqual({ spotter: 1, fil: 2, messages: 1, profil: 2, activite: 1 });
-    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");
+    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />");
     // Envies : la grille (croquis 40, 16 décembre 2026 : « Reçues » est la puce d'Enregistrements, un écran de la pile).
     expect(panel).toContain("bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null]}");
     expect(panel.match(/scrollIndicatorInsets=\{bottomSpace !== undefined \? \{ bottom: bottomSpace \} : undefined\}/g)).toHaveLength(1);
@@ -563,20 +563,25 @@ describe("la barre flottante : le contenu passe dessous et garde la place en bas
 });
 
 describe("le profil défile en entier (son propre profil)", () => {
-  const fixedPart = profile.slice(profile.indexOf('<SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>'), profile.indexOf("{loading ? ("));
+  const fixedPart = profile.slice(profile.indexOf('<SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>'), profile.indexOf("{segment === \"wishlist\" ? ("));
 
-  it("refusé : la photo, les compteurs et les onglets ne restent plus fixes ; permis : la barre du haut (@pseudo, réglages) reste", () => {
-    // Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des racines d'onglet (le grand titre à gauche).
-    expect(fixedPart).toContain("<TabRootHeader");
-    expect(fixedPart).toContain('router.push("/settings")');
+  it("rien de fixe au-dessus des listes : la barre du haut (@pseudo, réglages) défile aussi, en tête de l'en-tête du profil", () => {
+    // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue « au-dessus des écritures », comme sur
+    // Spotter) : la barre commune des racines d'onglet (R11) est la première chose de l'en-tête qui défile ; refusé :
+    // une barre fixe au-dessus de la liste (la roue de « tirer pour rafraîchir » tournait sous le @pseudo).
+    expect(fixedPart).not.toContain("<TabRootHeader");
     for (const part of ["styles.head", "styles.stats", "styles.seg", "<Avatar"]) expect(fixedPart).not.toContain(part);
+    const header = profile.slice(profile.indexOf("const profileHeader = (inset: boolean) => ("), profile.indexOf("<View style={styles.head}>"));
+    expect(header).toContain("<TabRootHeader");
+    expect(header).toContain('router.push("/settings")');
+    expect(header).not.toContain("scrolled=");
   });
 
   it("l'en-tête est en tête du contenu de chaque onglet, chargement compris", () => {
     expect(profile).toContain("const profileHeader = (inset: boolean) => (");
     // Envies, Vault, Lifestyle (retours du build 11, point 9 : le chargement se fait dans la liste de l'onglet ouvert).
     expect(profile.match(/profileHeader\(/g)).toHaveLength(3);
-    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");
+    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />");
     expect(profile).toMatch(/ListHeaderComponent=\{\s*<>\s*\{profileHeader\(!\(vaultError \|\| isEmptyVault\)\)\}/);
     // Point 18 (retours sur le build 11) : les deux barres de défilement cachées, juste avant l'en-tête.
     expect(profile).toMatch(/refreshControl=\{<AppRefreshControl[^\n]*\/>\}\s*showsVerticalScrollIndicator=\{false\}\s*showsHorizontalScrollIndicator=\{false\}\s*>\s*\{profileHeader\(false\)\}/);

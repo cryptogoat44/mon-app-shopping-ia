@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { setActiveLocale } from "../src/i18n";
-import { WELCOME_VISUAL_HEIGHT, WELCOME_VISUAL_MIN_HEIGHT, welcomeVisualHeight } from "../src/lib/welcome-layout";
+import { VEIL, WALL_FADE, WALL_SPEED, WALL_TILE_RATIO, wallColumns, wallVeil } from "../src/lib/welcome-wall";
 import { NEW_MEMBER_DAYS, dismissProfileCompletion, profileCompletion, profileCompletionDismissed, profileCompletionKey, type CompletionStore } from "../src/lib/profile-completion";
 import { onSpotterEntryFocus, requestSpotterEntryFocus, takeSpotterEntryFocus } from "../src/lib/spotter-entry-focus";
 import { missingFieldsText, missingProfileFields } from "../src/lib/signup-help";
@@ -23,28 +23,54 @@ const code = (path: string) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 
-describe("premier écran : il défile quand le texte est très grand", () => {
-  it("l'image prend la place qui reste, entre la moitié et toute sa hauteur ; rien de mesuré : toute sa hauteur", () => {
-    expect(WELCOME_VISUAL_HEIGHT).toBe(244);
-    expect(WELCOME_VISUAL_MIN_HEIGHT).toBe(122);
-    // Pas encore mesuré : le dessin entier (aucune image écrasée à la première image).
-    expect(welcomeVisualHeight(0, 400)).toBe(244);
-    // Tout tient (grand iPhone) : toute sa hauteur, jamais plus.
-    expect(welcomeVisualHeight(750, 400)).toBe(244);
-    // Petit écran ou texte agrandi : elle cède sa hauteur d'abord…
-    expect(welcomeVisualHeight(600, 400)).toBe(200);
-    // … jusqu'à la moitié ; au-delà, c'est la page qui défile.
-    expect(welcomeVisualHeight(600, 560)).toBe(122);
+describe("premier écran : le mur de tuiles (croquis 55, piste C) et la page qui défile quand le texte est très grand", () => {
+  it("trois colonnes de tuiles du croquis (16 pt des bords, 8 pt entre elles) ; un tour toujours plus haut que l'écran", () => {
+    const wall = wallColumns(390, 844, 6);
+    expect(wall.list).toHaveLength(3);
+    expect(wall.tileWidth).toBeCloseTo((390 - 32 - 16) / 3);
+    expect(wall.tileHeight).toBe(Math.round(wall.tileWidth * WALL_TILE_RATIO));
+    for (const column of wall.list) {
+      // Jamais de vide en bas, même la colonne du milieu décalée vers le haut.
+      expect(column.cycle + column.offset).toBeGreaterThanOrEqual(844);
+      expect(column.tiles.length * (wall.tileHeight + 8)).toBe(column.cycle);
+      // Lent : environ WALL_SPEED points par seconde, chaque colonne à son pas.
+      expect(column.durationMs).toBeGreaterThan((column.cycle / (WALL_SPEED * 1.2)) * 1000);
+      // Deux tuiles voisines n'ont jamais la même teinte.
+      column.tiles.forEach((tint, index) => {
+        if (index > 0) expect(tint).not.toBe(column.tiles[index - 1]);
+      });
+    }
+    // Les colonnes extérieures montent, celle du milieu descend (des sens opposés, comme permis).
+    expect(wall.list.map((column) => column.up)).toEqual([true, false, true]);
+    // Un très grand écran (iPad, site) : toujours assez de tuiles.
+    const tall = wallColumns(390, 2000, 6);
+    for (const column of tall.list) expect(column.cycle + column.offset).toBeGreaterThanOrEqual(2000);
   });
 
-  it("une page qui défile, mesurée (le haut, le texte, le bas) ; rien ne défile pour rien tant que tout tient", () => {
+  it("le voile : plein sous la langue, léger sur les tuiles, plein au-dessus du nom ; texte très grand : presque plein partout", () => {
+    const veil = wallVeil({ height: 844, clearFrom: 110, solidFrom: 470, dense: false });
+    expect(veil[0]).toEqual({ offset: 0, opacity: 1 });
+    expect(veil.find((stop) => stop.opacity === VEIL.light)?.offset).toBeCloseTo((110 + WALL_FADE) / 844);
+    expect(veil.find((stop) => stop.offset === 470 / 844)?.opacity).toBe(1);
+    expect(veil.at(-1)).toEqual({ offset: 1, opacity: 1 });
+    // Les arrêts vont du haut vers le bas.
+    expect(veil.map((stop) => stop.offset)).toEqual([...veil.map((stop) => stop.offset)].sort((x, y) => x - y));
+    // La page défile (texte très grand), ou pas de place pour voir les tuiles : le texte reste lisible partout.
+    const dense = wallVeil({ height: 844, clearFrom: 110, solidFrom: 470, dense: true });
+    expect(Math.min(...dense.map((stop) => stop.opacity))).toBe(VEIL.dense);
+    const cramped = wallVeil({ height: 600, clearFrom: 110, solidFrom: 180, dense: false });
+    expect(Math.min(...cramped.map((stop) => stop.opacity))).toBe(VEIL.dense);
+    // Rien de mesuré : plein.
+    expect(wallVeil({ height: 0, clearFrom: 0, solidFrom: 0, dense: false }).every((stop) => stop.opacity === 1)).toBe(true);
+  });
+
+  it("une page qui défile, mesurée (le haut, le nom) ; rien ne défile pour rien tant que tout tient", () => {
     const welcome = code("app/bienvenue.tsx");
     expect(welcome).toContain("<ScrollView");
     expect(welcome).toContain("onLayout={(event) => setViewport(event.nativeEvent.layout.height)}");
     expect(welcome).toContain("alwaysBounceVertical={false}");
-    for (const part of ['onLayout={measure("top")}', 'onLayout={measure("text")}', 'onLayout={measure("footer")}']) expect(welcome).toContain(part);
-    expect(welcome).toContain("const visualHeight = welcomeVisualHeight(viewport, parts.top + parts.text + parts.footer + CENTER_PADDING * 2);");
-    expect(welcome).toContain("<WelcomeVisual height={visualHeight} />");
+    for (const part of ["onLayout={measureTop}", "onLayout={measureText}"]) expect(welcome).toContain(part);
+    expect(welcome).toContain("<WelcomeWall");
     expect(welcome).toContain("pageContent: { flexGrow: 1 },");
     // Refusé : le milieu qui s'étirait sur un écran fixe (sans défilement, le grand texte était coupé).
     expect(welcome).not.toMatch(/center: \{ flex: 1,/);

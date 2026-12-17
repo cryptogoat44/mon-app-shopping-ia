@@ -231,8 +231,15 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
   it("barre : le titre ne prend aucun toucher et s'écarte de « Fermer » mesuré (permis : 76 au moins)", () => {
     const nav = screen.slice(screen.indexOf("const renderNav = "), screen.indexOf("const nav = renderNav("));
     expect(nav).toContain('<View style={[styles.navTitleZone, { left: titleLeft, right: titleInset }]} pointerEvents="none">');
-    // Grand texte : le titre décentré vers la place libre de gauche (jusqu'au « ‹ »), jamais sous « Fermer ».
-    expect(screen).toContain("const titleLeft = titleInset > NAV_TITLE_INSET ? NAV_BACK_ZONE : titleInset;");
+    // Retours du fondateur sur le build 11 (point 36, simulateur) : le titre est EXACTEMENT centré (le même écart des deux
+    // côtés) tant qu'il y tient, mesuré ; seulement s'il n'y tient plus (grand texte), il prend la place libre jusqu'au
+    // « ‹ », jamais sous « Fermer ». Refusé : le décentrer dès que « Fermer » dépasse 76 pt (le cas du texte normal).
+    expect(screen).toContain("const titleFitsCentred = titleWidth === null || windowWidth - 2 * titleInset >= titleWidth;");
+    expect(screen).toContain("const titleLeft = titleFitsCentred ? titleInset : NAV_BACK_ZONE;");
+    expect(screen).not.toContain("const titleLeft = titleInset > NAV_TITLE_INSET ? NAV_BACK_ZONE : titleInset;");
+    expect(nav).toContain("onLayout={(event) => setTitleWidth(Math.ceil(event.nativeEvent.layout.width))}");
+    expect(styleOf(screen, "navTitleMeasure")).toContain('position: "absolute"');
+    expect(styleOf(screen, "navTitleMeasure")).toContain("opacity: 0");
     expect(screen).toContain("onLayout={(event) => setCloseWidth(event.nativeEvent.layout.width + space.sm)}");
     expect(screen).toContain("const titleInset = Math.max(NAV_TITLE_INSET, closeWidth + 8);");
     expect(screen).toContain("const NAV_TITLE_INSET = 76;");
@@ -544,7 +551,14 @@ describe("Réglages (maquette 7)", () => {
   });
 
   it("le kit des blocs : surtitre commun, carte en surface, lignes de 44 (jamais une hauteur fixe), lien au style commun", () => {
-    expect(styleOf(group, "label")).toContain("...surtitre");
+    // Retours du fondateur sur le build 11 (point 35, simulateur) : UN style pour tous les titres de section des Réglages,
+    // celui du croquis 28 (13 pt en capitales, acier, aligné sur le texte des lignes), repris par les lignes communes ;
+    // refusé : le surtitre de 11 pt d'avant, d'une autre taille et d'un autre alignement.
+    expect(styleOf(group, "label")).toContain('fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5, paddingHorizontal: 14');
+    expect(styleOf(group, "label")).not.toContain("...surtitre");
+    expect(styleOf(group, "card")).toContain("paddingHorizontal: 14");
+    expect(styleOf(group, "card")).toContain("borderRadius: radius.card");
+    expect(code("components/settings-rows.tsx")).toContain("groupLabel: settingsGroupValues().label,");
     expect(group).toContain("backgroundColor: color.surface");
     expect(styleOf(group, "row")).toContain("minHeight: 44");
     expect(styleOf(group, "row")).not.toMatch(/[{ ]height: /);
@@ -731,8 +745,14 @@ describe("partie B1 : l'interrupteur du site", () => {
   const web = code("components/switch.web.tsx");
   const users = ["app/(app)/settings.tsx", "components/activity-push-setting.tsx", "components/discoverable-setting.tsx", "components/latest-video-setting.tsx", "components/message-push-setting.tsx", "components/private-account-setting.tsx", "components/read-receipts-setting.tsx", "components/named-piece-setting.tsx", "components/wish-alert-sheet.tsx", "components/wish-alerts-setting.tsx"];
 
-  it("iPhone : le Switch de React Native, inchangé ; site : un interrupteur annoncé comme tel, piste 51 × 31, zone de 44", () => {
-    expect(code("components/switch.tsx")).toContain('export { Switch } from "react-native";');
+  it("iPhone : le Switch de React Native, centré sur sa ligne ; site : un interrupteur annoncé comme tel, piste 51 × 31, zone de 44", () => {
+    // Retours du fondateur sur le build 11 (point 30, simulateur) : le Switch d'iOS se pose de lui-même en haut de sa
+    // ligne (alignSelf "flex-start") ; l'interrupteur commun le recentre, le style de l'écran passant après.
+    const native = code("components/switch.tsx");
+    expect(native).toContain('import { Switch as NativeSwitch, type SwitchProps } from "react-native";');
+    expect(native).toContain('const CENTRE = { alignSelf: "center" } as const;');
+    expect(native).toContain("<NativeSwitch {...props} style={[CENTRE, style]} />");
+    expect(native).not.toContain('export { Switch } from "react-native";');
     expect(web).toContain("export function Switch(");
     expect(web).toContain('accessibilityRole="switch"');
     expect(web).toContain("aria-checked={value}");

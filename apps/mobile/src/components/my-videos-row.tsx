@@ -34,7 +34,7 @@ const SWEEP_DELAY_MS = 2000;
 // (expirées, fichiers abîmés, plafonds) passe une fois par visite, deux secondes après l'affichage de l'accueil.
 // Croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026) : « Retirer » ne pose plus
 // de question (ce retrait se défait) : l'affiche part tout de suite, « Retirée de « Mes vidéos et photos » · Annuler »
-// pendant 5 s, et la trace n'est effacée du téléphone qu'à la fin du message (lib/use-undo-removal.ts). Tout effacer
+// pendant 4 s, et la trace n'est effacée du téléphone qu'à la fin du message (lib/use-undo-removal.ts). Tout effacer
 // (Réglages › Vos données) garde l'alerte au centre (components/media-remove-sheet.tsx).
 // Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme. L'affiche est la copie du moment
 // spotté (l'image sur laquelle vous avez entouré, prise sur ce téléphone), sinon la photo de boutique de la pièce

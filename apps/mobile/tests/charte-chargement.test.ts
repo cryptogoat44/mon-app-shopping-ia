@@ -93,6 +93,30 @@ describe("un seul indicateur de chargement : la roue de Spotter (retours du buil
     }
   });
 
+  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : « au-dessus des écritures ») : la roue de Spotter
+  // tourne au-dessus de son titre parce que le titre est EN TÊTE de la liste. Le Fil, l'Activité et le Profil font de
+  // même ; refusé : un titre (ou une barre) fixe au-dessus de la liste, sous lequel la roue tournait.
+  it("la roue au-dessus des écritures : le titre de l'onglet est en tête de sa liste, jamais fixe au-dessus (Spotter, Fil, Activité, Profil)", () => {
+    // Du haut de l'écran jusqu'à la première liste (jamais vide : l'écran a les deux).
+    const fixedPart = (code: string) => {
+      const screen = code.slice(code.indexOf("<SafeAreaView"));
+      const part = screen.slice(0, screen.search(/\n\s*<(FlatList|ScrollView|WishlistPanel)\b/));
+      expect(part.length).toBeGreaterThan("<SafeAreaView".length);
+      return part;
+    };
+    expect(read("app/(app)/(tabs)/index.tsx")).toContain("ListHeaderComponent={header}");
+    const feed = read("app/(app)/(tabs)/feed/index.tsx");
+    expect(feed).toContain("ListHeaderComponent={feedTop}");
+    expect(feed).toMatch(/ListHeaderComponent=\{\s*<>\s*\{feedTop\}/);
+    expect(fixedPart(feed)).not.toMatch(/styles\.title|<TabRootHeader|<SegmentedChoice/);
+    const activity = read("app/(app)/(tabs)/activite.tsx");
+    expect(activity).toContain("<View style={isEmpty ? null : styles.topBleed}>{top}</View>");
+    expect(fixedPart(activity)).not.toContain("<TabRootHeader");
+    const profile = read("app/(app)/(tabs)/profile/index.tsx");
+    expect(fixedPart(profile)).not.toContain("<TabRootHeader");
+    expect(profile.slice(profile.indexOf("const profileHeader = (inset: boolean) => ("), profile.indexOf("<View style={styles.head}>"))).toContain("<TabRootHeader");
+  });
+
   it("sous un contenu déjà là (les Envies sous le profil, l'étagère d'un ami, la suite d'une liste, de l'historique) : la même roue, à sa place", () => {
     expect(read("components/wishlist-panel.tsx")).toContain("<LoadingIndicator style={styles.firstLoader} />");
     expect(read("app/(app)/profil.tsx").match(/<LoadingIndicator style=\{styles\.footer\} \/>/g)).toHaveLength(3);

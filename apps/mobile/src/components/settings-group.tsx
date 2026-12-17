@@ -1,7 +1,6 @@
 import { StyleSheet, type TextStyle, type ViewStyle } from "react-native";
 import { color, font, getActiveScheme, lineHeight, radius, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
-import { surtitre } from "@/theme/surtitre";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Blocs groupés de Réglages, à la façon d'iOS (lot « fidélité aux maquettes »,
@@ -31,14 +30,20 @@ interface SettingsGroupValues {
 
 export function settingsGroupValues(): SettingsGroupValues {
   return {
-    section: { marginTop: space.md },
-    label: { ...surtitre, color: color.acier, paddingHorizontal: 4, paddingBottom: space.sm },
+    // Recette dans le simulateur (retours du fondateur sur le build 11, point 35, 17 décembre 2026) : les titres de
+    // section n'avaient ni la même taille ni le même alignement (« COMPTE » / « CONFIDENTIALITÉ DU COMPTE »). Un seul
+    // style, celui du croquis 28 (validé le 16 décembre 2026), pour TOUS les titres des Réglages (ces cartes et
+    // components/settings-rows.tsx, qui le reprend d'ici) : 13 pt en capitales, acier, un peu espacé, aligné sur le texte
+    // des lignes (14 pt du bord de la carte, comme les lignes ci-dessous) ; le même écart au-dessus de chaque section, et
+    // les coins des cartes (radius.card).
+    section: { marginTop: space.md + space.sm },
+    label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5, paddingHorizontal: 14, paddingBottom: space.sm },
     card: {
       backgroundColor: color.surface,
-      borderRadius: radius.md,
+      borderRadius: radius.card,
       borderCurve: "continuous",
       overflow: "hidden",
-      paddingHorizontal: space.md,
+      paddingHorizontal: 14,
       borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,
       borderColor: color.filet,
     },

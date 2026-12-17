@@ -121,6 +121,11 @@ export interface TraceLayerProps {
   accessibilityRole?: "image" | "button";
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** La consigne à montrer à la place de « Entourez la pièce avec votre doigt », dans la même capsule (une seule consigne
+   * à la fois sur le cadre). Retours du fondateur sur le build 11 (point 28, ecran-19/20) : après « Autre moment », le
+   * lecteur posait « Glissez la barre, puis entourez la pièce » PAR-DESSUS la consigne de la couche, deux textes l'un sur
+   * l'autre ; il la donne ici. Absente : la consigne habituelle. */
+  instruction?: string;
   /** Le média, dessiné sous la couche, à la taille du cadre (StyleSheet.absoluteFill, contain). */
   children: ReactNode;
   /** Avant la première mesure du cadre : un fond de plinthe sur toute la largeur (par défaut, l'écran où l'on entoure
@@ -164,6 +169,7 @@ export function TraceLayer({
   accessibilityRole = "image",
   accessibilityLabel = t.crop.label,
   accessibilityHint,
+  instruction: givenInstruction,
   children,
   placeholder = true,
 }: TraceLayerProps) {
@@ -350,7 +356,7 @@ export function TraceLayer({
   // La lueur suit la tête du geste (ou du tracé refusé, pendant son fondu).
   const headTrail = liveTrace ? live : kept;
 
-  const instruction = currentDevice() === "computer" ? t.targeting.instruction.mouse : t.targeting.instruction.finger;
+  const instruction = givenInstruction ?? (currentDevice() === "computer" ? t.targeting.instruction.mouse : t.targeting.instruction.finger);
   const message = drawing || !active ? null : rejected ? t.targeting.tooSmall : zone ? null : instruction;
   // Un tracé trop petit, dit aussi sur l'iPhone (analyse VoiceOver du 16 décembre 2026) ; la consigne, elle, est déjà
   // dite par l'écran qui ouvre le cadre.

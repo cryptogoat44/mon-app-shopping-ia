@@ -182,7 +182,7 @@ export function PostCard({
    * annulé (avec la phrase du serveur) s'il refuse. */
   async function changeSave(action: "save" | { collectionId: string | null }, collections: readonly CollectionSummary[] | null = null) {
     if (saveBusy) return;
-    // Croquis 41 : enregistrée de nouveau pendant les 5 s d'« Annuler » : le retrait en attente est abandonné (rien
+    // Croquis 41 : enregistrée de nouveau pendant les 4 s d'« Annuler » : le retrait en attente est abandonné (rien
     // n'était parti : le serveur la garde, avec sa collection) et le signet revient tel qu'il était. Un simple toucher
     // s'arrête là (relecture finale du 16 décembre 2026) : une nouvelle demande partirait d'un état d'avant périmé
     // (« pas enregistrée » : hors ligne, le signet se viderait alors qu'elle l'est toujours) et compterait une seconde
@@ -202,7 +202,8 @@ export function PostCard({
       // Enregistrée (ou ajoutée à une collection) : le « succès » d'iOS ; retirée : rien (R17). Build 11 (erreurs,
       // point 20) : une fois le serveur d'accord seulement (avant : la vibration, puis hors ligne le signet se vidait).
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showToast(action === "save" ? t.savedPosts.saved : filedMessage(result.collectionId, collections));
+      // Croquis 56 (validé le 16 décembre 2026) : le signet rempli le dit, sans message ; une collection choisie, si.
+      if (action !== "save") showToast(filedMessage(result.collectionId, collections));
       setSaveSheetOpen(false);
     } catch (e) {
       dispatchSave({ type: "rollback", state: before });
@@ -213,7 +214,7 @@ export function PostCard({
   }
 
   /** « Retirer des enregistrées » (croquis 41) : le signet se vide tout de suite, « Retirée des enregistrées · Annuler »
-   * pendant 5 s ; le serveur n'est appelé qu'à la fin du message. « Annuler », ou un refus du serveur (avec sa phrase) :
+   * pendant 4 s ; le serveur n'est appelé qu'à la fin du message. « Annuler », ou un refus du serveur (avec sa phrase) :
    * le signet revient tel qu'il était, sa collection comprise. Rien ne vibre pour un retrait (R17). */
   function unsave() {
     if (saveBusy) return;

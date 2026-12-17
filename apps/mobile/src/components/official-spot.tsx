@@ -937,6 +937,16 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const target = shrink ? circledHeight({ questionPhotoHeight: question.photoTarget, openHeight: open.height, available }) : open.height;
   const stageHeight = target;
   const glide = useStageGlide(target, reduceMotion);
+  // Retours du fondateur sur le build 11 (ecran-21) : la pastille du compte Instagram coupée en haut du cadre. Pour
+  // toucher « Autre moment » (ou « Entourer à nouveau »), on descend la page sous le cadre rétréci ; la zone effacée, le
+  // cadre reprend toute sa hauteur mais la page restait descendue : le haut du cadre (et la pastille) passait sous la
+  // barre du haut. Quand la pièce n'est plus entourée, la page remonte en haut, cadre entier visible.
+  const wasCircled = useRef(circled);
+  useEffect(() => {
+    if (wasCircled.current && !circled) question.scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion });
+    wasCircled.current = circled;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [circled]);
 
   // Le bas d'écran « entourée » apparaît en fondu (les fondus restent sous « Réduire les animations »).
   const panel = useRef(new Animated.Value(0)).current;
@@ -1139,18 +1149,13 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                 if (dragging && tkRef.current.music === true) hook.toggleMusic();
               }}
               onZoom={(gesture) => track("player_zoom", { gesture })}
+              // Build 11 (croquis 23) : « Glissez la barre, puis entourez la pièce », en bas au centre du cadre (annoncée à
+              // VoiceOver par « Autre moment »). Retours du fondateur sur le build 11 (point 28, ecran-19/20) : elle se
+              // posait PAR-DESSUS la consigne de la couche de tracé (« Entourez la pièce avec votre doigt »), deux textes
+              // mêlés dans la capsule ; elle prend désormais la place de cette consigne, dans la même capsule : une seule
+              // consigne à la fois.
+              instruction={momentHintShown ? t.player.native.slideThenCircle : undefined}
             />
-            {/* Build 11 (croquis 23) : « Glissez la barre, puis entourez la pièce », en bas au centre du cadre (le doigt
-                passe au travers ; annoncée à VoiceOver par « Autre moment »). */}
-            {momentHintShown ? (
-              <View pointerEvents="none" style={styles.momentHint} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                <View style={styles.momentHintPill}>
-                  <Text style={styles.momentHintText} numberOfLines={2} maxFontSizeMultiplier={1.4}>
-                    {t.player.native.slideThenCircle}
-                  </Text>
-                </View>
-              </View>
-            ) : null}
           </Animated.View>
           {/* Champ touché (clavier ouvert) : un toucher sur l'image ferme seulement le clavier. */}
           {circled && question.wordsFocused ? (
@@ -1423,9 +1428,6 @@ const styles = themedStyles(() => ({
   clear: { minHeight: sizes.touchTarget, minWidth: sizes.touchTarget, justifyContent: "center", alignItems: "flex-end", marginLeft: "auto", flexShrink: 1 },
   clearLabel: { fontSize: font.secondary, fontWeight: "500", color: color.acier },
   // Build 11 (croquis 23) : la consigne sur le cadre, en bas au centre, sur le voile des images (lisible sur toute image).
-  momentHint: { position: "absolute", left: space.md, right: space.md, bottom: 14, alignItems: "center" },
-  momentHintPill: { minHeight: 34, paddingHorizontal: 14, paddingVertical: 7, borderRadius: radius.full, backgroundColor: color.voileImage, justifyContent: "center" },
-  momentHintText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.surNuit, textAlign: "center" },
   failedBlock: { marginTop: space.xs },
   frameFailed: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   inlineAction: { minHeight: sizes.touchTarget, justifyContent: "center", alignSelf: "flex-start" },

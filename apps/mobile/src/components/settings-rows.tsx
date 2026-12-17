@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon } from "@/components/icons";
 import { Switch } from "@/components/switch";
+import { settingsGroupValues } from "@/components/settings-group";
 import type { MenuAction } from "@/lib/native-menus";
 import { couleursInterrupteur } from "@/theme/accent";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -186,8 +187,9 @@ export function SettingsDestructiveRow({ title, onPress, testID }: { title: stri
 
 const styles = themedStyles(() => ({
   group: { marginTop: space.md + space.sm },
-  // Croquis 28 : 13 pt en capitales, acier, un peu espacé, aligné sur le texte des lignes.
-  groupLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5, paddingHorizontal: 14, paddingBottom: space.sm },
+  // Croquis 28 : 13 pt en capitales, acier, un peu espacé, aligné sur le texte des lignes. Point 35 (simulateur) : LE
+  // style de tous les titres des Réglages, défini une fois (components/settings-group.tsx).
+  groupLabel: settingsGroupValues().label,
   card: {
     backgroundColor: color.surface,
     borderRadius: radius.card,

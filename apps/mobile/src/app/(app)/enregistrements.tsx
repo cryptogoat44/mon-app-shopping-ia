@@ -13,7 +13,7 @@ import { ReceivedPieces, useReceivedPieces } from "@/components/received-pieces"
 import { AppRefreshControl } from "@/components/refresh-control";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
-import { availableSections, parseSavedHubParams, savedSectionLabel, shownSection, type SavedSection } from "@/lib/saved-hub";
+import { availableSections, openedCollection, parseSavedHubParams, savedSectionLabel, shownSection, type SavedSection } from "@/lib/saved-hub";
 
 // Enregistrements (croquis 40 « Un seul endroit pour ce qu'on garde », validé par le fondateur le 16 décembre 2026 ;
 // analyse « expérience », point 19 : huit endroits pour ce qu'on garde, et un signet qui voulait dire deux choses).
@@ -32,19 +32,22 @@ import { availableSections, parseSavedHubParams, savedSectionLabel, shownSection
 // des Pièces monte en haut de l'écran et range la barre et les puces (R5), comme sur le Profil.
 // « ?collection=… » (le menu d'une collection : ses publications) : l'écran de ces seules publications, sans puces,
 // comme avant (titre « Publications enregistrées », le nom de la collection en tête de la grille).
+// Croquis 57 « Les Collections dans Envies » (validé par le fondateur le 16 décembre 2026) : « ?section=collections&id=… »
+// (une carte de la rangée « Mes collections » des Envies) ouvre la puce Collections sur cette collection.
 export default function SavedHubScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ section?: string; collection?: string }>();
+  const params = useLocalSearchParams<{ section?: string; collection?: string; id?: string }>();
   const target = parseSavedHubParams(params);
+  const openCollection = openedCollection(params);
   if (!target) return <Redirect href="/profile" />;
   const onBack = () => (router.canGoBack() ? router.back() : router.replace("/profile"));
   if (target.collectionId) return <CollectionPosts key={target.collectionId} collectionId={target.collectionId} onBack={onBack} />;
-  return <SavedHub requested={target.section} onBack={onBack} />;
+  return <SavedHub requested={target.section} openCollection={openCollection} onBack={onBack} />;
 }
 
 type ScrollProps = { onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; scrollEventThrottle: number };
 
-function SavedHub({ requested, onBack }: { requested: SavedSection; onBack: () => void }) {
+function SavedHub({ requested, openCollection, onBack }: { requested: SavedSection; openCollection: string | null; onBack: () => void }) {
   const status = useCollectionsStatus();
   const sections = availableSections(status);
   // La puce choisie ; une nouvelle adresse (une notification, un lien) l'emporte sur l'ancien choix.
@@ -57,6 +60,10 @@ function SavedHub({ requested, onBack }: { requested: SavedSection; onBack: () =
   const scrollProps: ScrollProps = { onScroll: (event) => setScrolled(event.nativeEvent.contentOffset.y > 0), scrollEventThrottle: 16 };
   // La recherche des Pièces ouverte (R5) : la barre et les puces s'effacent, le champ monte en haut.
   const [searching, setSearching] = useState(false);
+  // Croquis 57 : la collection montrée d'abord dans la puce Collections : celle de l'adresse, ou la carte touchée dans
+  // la rangée « Mes collections » de la puce Pièces (qui passe sur place à la puce Collections).
+  const [picked, setPicked] = useState<{ for: string | null; id: string | null } | null>(null);
+  const collectionToOpen = picked && picked.for === openCollection ? picked.id : openCollection;
 
   function choose(next: SavedSection) {
     setScrolled(false);
@@ -87,9 +94,19 @@ function SavedHub({ requested, onBack }: { requested: SavedSection; onBack: () =
       <View style={styles.body}>
         {/* Une liste par puce (`key` : Pièces et Collections, le même panneau, repartent chacune de zéro). */}
         {section === "pieces" ? (
-          <WishlistPanel key="pieces" place="pieces" news={news} onSearchChange={setSearching} scrollProps={scrollProps} />
+          <WishlistPanel
+            key="pieces"
+            place="pieces"
+            news={news}
+            onSearchChange={setSearching}
+            scrollProps={scrollProps}
+            onOpenCollection={(id) => {
+              setPicked({ for: openCollection, id });
+              choose("collections");
+            }}
+          />
         ) : section === "collections" ? (
-          <WishlistPanel key="collections" place="collections" news={news} onSearchChange={setSearching} scrollProps={scrollProps} />
+          <WishlistPanel key={`collections-${collectionToOpen ?? ""}`} place="collections" initialCollectionId={collectionToOpen} news={news} onSearchChange={setSearching} scrollProps={scrollProps} />
         ) : section === "posts" ? (
           <SavedPostsGrid collectionId={null} scrollProps={scrollProps} />
         ) : (

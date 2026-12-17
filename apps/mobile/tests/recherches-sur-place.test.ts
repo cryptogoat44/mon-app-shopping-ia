@@ -150,27 +150,35 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
   const panel = code("components/profile-search.tsx");
   const screen = code("app/(app)/people-search.tsx");
 
-  it("la pastille s'étire sur la ligne du titre (le titre s'efface), « Annuler » à sa droite ; refusé : un changement d'écran", () => {
+  it("la recherche s'ouvre sur la ligne du titre (le titre s'efface), « Annuler » à sa droite ; refusé : un changement d'écran", () => {
+    // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : la ligne du titre est en tête de la liste (la roue
+    // de « tirer pour rafraîchir » au-dessus du titre, comme sur Spotter). La loupe remonte la liste affichée tout en haut,
+    // puis la ligne de la recherche se pose PAR-DESSUS la ligne du titre (même place, même hauteur) : rien ne bouge.
     const header = feed.slice(feed.indexOf("<View style={styles.header}>"), feed.indexOf("{withForYou ? ("));
-    expect(header).toContain("{profileSearch.active ? null : <Text style={styles.title}");
-    expect(header).toContain("onPress={profileSearch.start}");
-    expect(header).toContain("accessible={!profileSearch.active}");
-    expect(header).toContain("<ProfileSearchInput search={profileSearch} />");
-    expect(header).toContain("{profileSearch.active ? <ProfileSearchCancel search={profileSearch} /> : null}");
+    expect(header).toContain('<Text style={styles.title} accessibilityRole="header">');
+    expect(header).toContain("onPress={openProfileSearch}");
+    expect(feed).toMatch(/function openProfileSearch\(\) \{\s*\(withForYou && segment === "forYou" \? forYouList\.current : followingList\.current\)\?\.scrollToOffset\(\{ offset: 0, animated: false \}\);\s*profileSearch\.start\(\);\s*\}/);
     // Refusé : un changement d'écran pour la recherche (jamais « /people-search » depuis la loupe). Croquis 54 (validé le
     // 16 décembre 2026) : le seul écran ouvert depuis la ligne du titre est « Nouvelle publication », par le « + ».
     expect(header).not.toContain("/people-search");
     expect(header.match(/router\.push\(/g)).toHaveLength(1);
     expect(header).toContain('onPress={() => router.push("/post-item/new")}');
-    // Charte d'homogénéité (16 décembre 2026, croquis 21 et 15) : la loupe de 44 pt devient le champ, qui prend la
-    // ligne (`flex: 1`), arrondi de 12.
-    expect(header).toContain("style={({ pressed }) => [profileSearch.active ? styles.searchField : styles.searchButton,");
+    // La ligne de la recherche ouverte : au fond de l'écran, en haut du fil, la même ligne (styles.header), le champ
+    // arrondi de 12 qui prend la ligne (`flex: 1`), « Annuler » à sa droite (charte, croquis 21 et 15).
+    const bar = feed.slice(feed.indexOf("<View style={styles.searchBar}"), feed.indexOf("</SafeAreaView>"));
+    expect(bar).toContain("onLayout={(event) => setSearchTop(event.nativeEvent.layout.height)}");
+    expect(bar).toContain("<View style={[styles.header, styles.column]}>");
+    expect(bar).toContain("<ProfileSearchInput search={profileSearch} />");
+    expect(bar).toContain("<ProfileSearchCancel search={profileSearch} />");
+    expect(feed).toContain('searchBar: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },');
     expect(feed).toMatch(/searchField: \{\s*flex: 1,/);
-    // Rien ne saute sous la ligne quand le titre s'efface.
+    // Rien ne saute : la ligne garde la hauteur du titre, titre effacé ; le panneau part d'emblée de cette hauteur.
     expect(feed).toContain("minHeight: space.md + serifLineHeight.display + space.sm,");
-    // Les résultats sous la ligne du titre, par-dessus le Fil, l'espace de la barre flottante en bas.
-    expect(feed).toContain("<View onLayout={(event) => setSearchTop(event.nativeEvent.layout.y)} />");
+    expect(feed).toContain("const [searchTop, setSearchTop] = useState(space.md + serifLineHeight.display + space.sm);");
+    // Les résultats sous la ligne de la recherche, par-dessus le fil, l'espace de la barre flottante en bas ; la ligne
+    // de la recherche est dessinée après eux (au-dessus).
     expect(feed).toContain("{profileSearch.active ? <ProfileSearchPanel search={profileSearch} top={searchTop} bottomSpace={tabBarSpace} hiddenIds={blockedIds} onBlocked={handleBlocked} /> : null}");
+    expect(feed.indexOf("<ProfileSearchPanel")).toBeLessThan(feed.indexOf("<View style={styles.searchBar}"));
     expect(panel).toContain('panel: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: color.porcelaine }');
     expect(panel).toContain("<Text style={styles.cancelLabel}>{t.common.cancel}</Text>");
   });

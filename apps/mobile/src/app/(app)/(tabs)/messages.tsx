@@ -18,6 +18,7 @@ import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import type { MenuAction } from "@/lib/native-menus";
 import { ConversationRow } from "@/components/conversation-row";
+import { SegmentedChoice } from "@/components/segmented-choice";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { Button } from "@/components/button";
@@ -54,6 +55,17 @@ import { themedStyles } from "@/theme/themed-styles";
 //   (lib/conversation-search.ts). Touché, il monte en haut de l'écran comme les autres recherches (R5) : le titre
 //   s'efface dans un seul mouvement (un fondu sous « Réduire les animations »), « Annuler » à sa droite efface les mots
 //   et rend l'écran ; aucune conversation trouvée : l'écran vide commun, une phrase.
+// Croquis 58 « Messages : Principal et Demandes » (validé par le fondateur le 16 décembre 2026 ; retour du build 11
+// n° 10 : voir à part les personnes qui écrivent sans être de vos amis) : sous le champ, deux pastilles (le choix
+// commun, forme compacte, R14) : « Principal », vos conversations, et « Demandes · N », les invitations reçues en
+// attente (N), avec la phrase du croquis au-dessus d'elles ; sans aucune demande, les pastilles ne sont pas là (il n'y
+// a que « Principal »). Toucher une demande l'ouvre, avec « Accepter » / « Refuser » en bas, comme avant. Les
+// invitations ENVOYÉES restent dans « Principal », à leur place dans l'ordre des conversations (la plus récente en
+// haut), avec leur ligne « Invitation envoyée, en attente de réponse » : ce sont vos conversations, en attente de
+// l'autre. Pendant une recherche, les pastilles s'effacent : les deux listes filtrées, « Demandes » puis
+// « Conversations », comme avant.
+type MessagesBox = "main" | "requests";
+
 export default function MessagesScreen() {
   const router = useRouter();
   const reportBlock = useReportBlock();
@@ -68,6 +80,8 @@ export default function MessagesScreen() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
+  // Croquis 58 : la pastille choisie (« Principal » à l'arrivée).
+  const [box, setBox] = useState<MessagesBox>("main");
   const lastSeen = useRef("");
   const loadedOlder = useRef(false);
   // Build 11 (erreurs, point 8) : une liste déjà affichée ne laisse plus clignoter une ligne rouge à chaque relecture
@@ -187,6 +201,39 @@ export default function MessagesScreen() {
   const invitations = conversationsMatching(page?.invitations ?? [], query);
   const shownConversations = conversationsMatching(conversations, query);
   const noMatch = page !== null && !isBlankConversationSearch(query) && invitations.length === 0 && shownConversations.length === 0;
+  // Croquis 58 : le nombre de demandes en attente ; la dernière acceptée ou refusée, l'écran revient sur « Principal ».
+  const requestCount = page?.invitations.length ?? 0;
+  const shownBox: MessagesBox = box === "requests" && requestCount > 0 ? "requests" : "main";
+  const boxes =
+    searching || requestCount === 0 ? null : (
+      <View style={styles.boxes} testID="messages-pastilles">
+        <SegmentedChoice
+          compact
+          label={t.messages.boxesLabel}
+          options={[
+            { value: "main", label: t.messages.main },
+            { value: "requests", label: t.messages.requestsCount(requestCount), accessibilityLabel: t.messages.requestsLabel(requestCount) },
+          ]}
+          value={shownBox}
+          onChange={(next) => {
+            setBox(next);
+            list.current?.scrollTo({ y: 0, animated: false });
+          }}
+        />
+      </View>
+    );
+  const invitationRows = invitations.map((summary, index) => (
+    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} separator={index < invitations.length - 1} actions={rowActions(summary)} />
+  ));
+  const conversationRows = shownConversations.map((summary, index) => (
+    <ConversationRow
+      key={summary.id}
+      summary={summary}
+      onPress={() => open(summary)}
+      separator={index < shownConversations.length - 1}
+      actions={rowActions(summary)}
+    />
+  ));
 
   // Le champ du croquis 53, au-dessus de la liste ; en haut de l'écran pendant la recherche, « Annuler » à sa droite.
   const searchField = (
@@ -270,6 +317,7 @@ export default function MessagesScreen() {
         >
           {/* Rien à chercher dans une liste vide : le champ n'y est pas. */}
           {isEmpty ? null : searchField}
+          {isEmpty ? null : boxes}
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
           {page === null ? (
             <FirstLoadPlaceholder />
@@ -286,23 +334,15 @@ export default function MessagesScreen() {
           ) : noMatch ? (
             // Croquis 53 : rien ne répond aux mots tapés ; « Annuler » rend la liste.
             <EmptyState title={t.messages.searchEmpty} />
-          ) : (
+          ) : searching ? (
+            // Pendant une recherche (croquis 53) : les demandes puis les conversations qui répondent aux mots tapés.
             <>
               {invitations.length > 0 ? (
                 <View style={styles.section} testID="invitations">
                   <Text style={styles.sectionTitle} accessibilityRole="header">
                     {t.messages.invitations}
                   </Text>
-                  {searching ? null : <Text style={styles.hint}>{t.messages.invitationsHint}</Text>}
-                  {invitations.map((summary, index) => (
-                    <ConversationRow
-                      key={summary.id}
-                      summary={summary}
-                      onPress={() => open(summary)}
-                      separator={index < invitations.length - 1}
-                      actions={rowActions(summary)}
-                    />
-                  ))}
+                  {invitationRows}
                 </View>
               ) : null}
               {shownConversations.length > 0 ? (
@@ -312,17 +352,28 @@ export default function MessagesScreen() {
                       {t.messages.conversations}
                     </Text>
                   ) : null}
-                  {shownConversations.map((summary, index) => (
-                    <ConversationRow
-                      key={summary.id}
-                      summary={summary}
-                      onPress={() => open(summary)}
-                      separator={index < shownConversations.length - 1}
-                      actions={rowActions(summary)}
-                    />
-                  ))}
+                  {conversationRows}
                 </View>
               ) : null}
+            </>
+          ) : shownBox === "requests" ? (
+            // Croquis 58, « Demandes » : la phrase du croquis, puis les invitations reçues.
+            <View style={styles.section} testID="invitations">
+              <Text style={styles.hint}>{t.messages.invitationsHint}</Text>
+              {invitationRows}
+            </View>
+          ) : shownConversations.length === 0 ? (
+            // Croquis 58, « Principal » sans conversation (seulement des demandes) : l'écran vide commun, et « Nouveau message ».
+            <EmptyState
+              icon={<MessagesIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
+              title={t.messages.emptyTitle}
+              message={t.messages.emptyBody}
+              action={{ label: t.messages.newMessage, onPress: () => router.push("/choisir-conversation"), testID: "messages-vide-nouveau" }}
+            />
+          ) : (
+            // Croquis 58, « Principal » : vos conversations, invitations envoyées comprises, puis les plus anciennes.
+            <>
+              <View style={styles.section}>{conversationRows}</View>
               {moreError ? <ErrorMessage style={styles.error}>{moreError}</ErrorMessage> : null}
               {nextCursor ? <Button variant="secondary" label={t.messages.loadMore} onPress={loadMore} loading={loadingMore} style={styles.loadMore} /> : null}
             </>
@@ -346,7 +397,10 @@ const styles = themedStyles(() => ({
   section: { marginBottom: space.md },
   // « INVITATIONS », « CONVERSATIONS » : les surtitres du croquis.
   sectionTitle: { ...surtitre, color: color.acier, marginTop: space.sm, marginBottom: space.xs },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginBottom: space.xs },
+  // Croquis 58 : la phrase des demandes, au-dessus de leurs lignes.
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xs, marginBottom: space.xs },
+  // Croquis 58 : les deux pastilles, sous le champ.
+  boxes: { paddingBottom: space.sm },
   loadMore: { alignSelf: "center" },
   // Le champ et « Annuler », comme le choix de la personne (choisir-conversation.tsx) : plein, coins de 12, la loupe,
   // la croix.

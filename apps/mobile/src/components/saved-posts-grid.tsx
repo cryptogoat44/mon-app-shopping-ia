@@ -48,7 +48,7 @@ export type SavedGridScrollProps = { onScroll: (event: NativeSyntheticEvent<Nati
 // - l'appui long sur une case (R4) : le menu d'iOS de la publication (« Retirer des enregistrées », « Partager »), les
 //   mêmes gestes que son « ••• » ; VoiceOver les a dans les actions de la case ; « Retirer » enlève la case tout de
 //   suite et la remet, avec un message, si le serveur refuse (R26) ; croquis 41 « Annuler plutôt que confirmer »
-//   (validé par le fondateur le 16 décembre 2026) : « Retirée des enregistrées · Annuler » pendant 5 s, la case
+//   (validé par le fondateur le 16 décembre 2026) : « Retirée des enregistrées · Annuler » pendant 4 s, la case
 //   seulement cachée, et le serveur appelé à la fin du message (lib/use-undo-removal.ts) ;
 // - « plusieurs photos » est dit avec la case (R13) ; vide : l'écran vide commun (R16, croquis 26) ; « Afficher la
 //   suite » : le bouton encadré commun (R9) ; 16 pt de marge (R19).
@@ -152,7 +152,7 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
     setRefreshing(false);
   }
 
-  /** « Retirer des enregistrées » (R26, croquis 41) : la case part tout de suite, « Annuler » pendant 5 s ; le serveur
+  /** « Retirer des enregistrées » (R26, croquis 41) : la case part tout de suite, « Annuler » pendant 4 s ; le serveur
    * n'est appelé qu'à la fin du message. « Annuler », ou un refus du serveur (avec sa phrase) : la case revient à sa
    * place, elle n'a jamais quitté la liste. Rien ne vibre pour un retrait (R17, comme le signet d'une publication). */
   function unsave(post: Post) {

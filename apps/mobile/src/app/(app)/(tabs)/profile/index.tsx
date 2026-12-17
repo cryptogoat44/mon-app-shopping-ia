@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { SpotImage } from "@/components/spot-image";
@@ -88,14 +88,9 @@ export default function ProfileScreen() {
   const [photoOpen, setPhotoOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
-  // R32 : le filet sous la barre, seulement quand la liste affichée passe dessous (remis à zéro en changeant d'onglet).
-  const [scrolled, setScrolled] = useState(false);
   // Un geste du menu d'une publication à la fois (épingle, visibilité, suppression) : deux réponses croisées
   // remettraient à l'écran l'ancien état (même règle que l'écran de la publication).
   const ownerBusy = useRef(false);
-  // Build 11, troisième vague (règle « Instagram » validée par le fondateur le 15 décembre 2026) : la recherche des
-  // Envies ouverte monte en haut de l'écran ; la barre du haut (@pseudo, réglages) s'efface avec le reste de la page.
-  const [wishlistSearching, setWishlistSearching] = useState(false);
   // Lot « alertes visibles » : les nouveautés des Envies (pastille de l'onglet, bandeau de la grille).
   const news = useWishAlertNews();
   const refreshNews = news.refresh;
@@ -142,14 +137,11 @@ export default function ProfileScreen() {
     []
   );
 
-  /** Un onglet choisi : la liste repart du haut (sans filet). Le petit toucher de la barre du bas (R17) vient des
-   * onglets communs (components/profile-tabs.tsx) : le donner ici aussi le ferait vibrer deux fois. */
+  /** Un onglet choisi : la liste repart du haut. Le petit toucher de la barre du bas (R17) vient des onglets communs
+   * (components/profile-tabs.tsx) : le donner ici aussi le ferait vibrer deux fois. */
   function chooseSegment(next: ProfileSegment) {
-    setScrolled(false);
     setSegment(next);
   }
-
-  const onListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => setScrolled(event.nativeEvent.contentOffset.y > 0);
 
   // Profil déjà ouvert : l'onglet demandé s'affiche aussi. Le paramètre est
   // ensuite retiré, pour qu'un prochain « Voir mes Envies » rouvre l'onglet
@@ -350,12 +342,33 @@ export default function ProfileScreen() {
 
   // Retours du build 2 (« ça prend beaucoup trop de place ») : la photo, les
   // compteurs et la rangée Vault · Lifestyle · Envies défilent avec le contenu
-  // de chaque onglet, comme sur les réseaux sociaux ; seule la barre du haut
-  // (@pseudo, réglages) reste fixe. En tête de chaque liste (`inset` : la
-  // liste a ses propres marges, que l'en-tête annule pour garder toute la
-  // largeur). Aucun champ de saisie ici : recréé à chaque affichage, sans risque.
+  // de chaque onglet, comme sur les réseaux sociaux. En tête de chaque liste
+  // (`inset` : la liste a ses propres marges, que l'en-tête annule pour garder
+  // toute la largeur). Aucun champ de saisie ici : recréé à chaque affichage, sans risque.
+  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue « au-dessus des écritures », exactement
+  // comme sur Spotter) : la barre du haut (@pseudo, réglages) défile aussi, en tête de l'en-tête ; la roue de « tirer
+  // pour rafraîchir » (et du premier chargement) tourne donc AU-DESSUS du @pseudo, comme au-dessus du titre de Spotter.
+  // Plus rien de fixe au-dessus des listes : plus de filet (R32 ne s'applique qu'à une barre fixe). La recherche des
+  // Envies (règle « Instagram » du 15 décembre 2026) efface cet en-tête, barre comprise : son champ monte en haut.
   const profileHeader = (inset: boolean) => (
     <View style={inset ? styles.headerInset : styles.headerFull}>
+      <TabRootHeader
+        title={profile?.username ?? ""}
+        right={
+          // Une icône seule ne grandit pas avec le texte : l'appui long montre son nom en grand, comme la barre du bas
+          // (analyse VoiceOver du 16 décembre 2026).
+          <Pressable
+            onPress={() => router.push("/settings")}
+            style={withPressed(styles.navButton)}
+            accessibilityRole="button"
+            accessibilityLabel={t.settings.title}
+            accessibilityLargeContentTitle={t.settings.title}
+            accessibilityShowsLargeContentViewer
+          >
+            <SettingsIcon tint={color.encre} />
+          </Pressable>
+        }
+      />
       <View style={styles.head}>
         <Pressable style={withPressed(styles.avatar)} onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
           <Avatar uri={profile?.avatarUrl} userId={profile?.id ?? ""} displayName={profile?.displayName} username={profile?.username} size={72} />
@@ -449,33 +462,12 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
-      {wishlistSearching && segment === "wishlist" ? null : (
-        <TabRootHeader
-          title={profile?.username ?? ""}
-          scrolled={scrolled && segment !== "wishlist"}
-          right={
-            // Une icône seule ne grandit pas avec le texte : l'appui long montre son nom en grand, comme la barre du bas
-            // (analyse VoiceOver du 16 décembre 2026).
-            <Pressable
-              onPress={() => router.push("/settings")}
-              style={withPressed(styles.navButton)}
-              accessibilityRole="button"
-              accessibilityLabel={t.settings.title}
-              accessibilityLargeContentTitle={t.settings.title}
-              accessibilityShowsLargeContentViewer
-            >
-              <SettingsIcon tint={color.encre} />
-            </Pressable>
-          }
-        />
-      )}
-
       {/* Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui
           de Spotter) : la liste de l'onglet ouvert est posée dès le début ; pendant le premier chargement, sa roue de
           « tirer pour rafraîchir » tourne en haut, au-dessus du profil (components/refresh-control.tsx), plus des cases
           grisées sous les onglets ; quand les pièces arrivent, iOS referme la roue et rien ne saute. */}
       {segment === "wishlist" ? (
-        <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />
+        <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />
       ) : segment === "vault" ? (
         <FlatList
           ref={vaultList}
@@ -484,8 +476,6 @@ export default function ProfileScreen() {
           contentContainerStyle={[vaultError || isEmptyVault ? styles.emptyContent : styles.gridContent, bottomSpace]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
           refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={handleRefresh} />}
-          onScroll={onListScroll}
-          scrollEventThrottle={16}
           renderItem={({ item: row }) => (
             <View style={styles.gridRow}>
               {row.map((item) => (
@@ -580,8 +570,6 @@ export default function ProfileScreen() {
           ref={lifestyleList}
           contentContainerStyle={[isEmptyLifestyle || lifestyleError ? styles.emptyContent : null, bottomSpace]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
-          onScroll={onListScroll}
-          scrollEventThrottle={16}
           refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={handleRefresh} />}
           showsVerticalScrollIndicator={false}
           showsHorizontalScrollIndicator={false}

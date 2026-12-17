@@ -263,18 +263,21 @@ export function bellButtonText(state: Pick<WishAlertState, "priceDrop" | "restoc
 }
 
 /** La phrase sur les notifications, sous les choix de la cloche et sous
- * l'interrupteur des Réglages : notifications pas encore allumées sur le
- * serveur, ou site (elles n'arrivent que sur l'app iPhone). null : rien à dire. */
-export function pushNote(status: Pick<WishAlertsStatus, "available" | "push">, platform: string): "push_soon" | "iphone_only" | null {
-  if (!status.available) return null;
-  if (!status.push) return "push_soon";
+ * l'interrupteur des Réglages : sur le site, elles n'arrivent que sur l'app
+ * iPhone. null : rien à dire. Recette dans le simulateur (retours du fondateur
+ * sur le build 11, point 38, 17 décembre 2026) : plus jamais « les
+ * notifications seront bientôt disponibles » quand le serveur ne les envoie pas
+ * encore (Apple refuse les fonctions annoncées) ; rien n'est dit, et les lignes
+ * des notifications ne paraissent que lorsqu'elles marchent vraiment
+ * (alertsPushPossible ; components/message-push-setting.tsx et
+ * activity-push-setting.tsx sont cachés tant que le serveur ne les propose pas). */
+export function pushNote(status: Pick<WishAlertsStatus, "available" | "push">, platform: string): "iphone_only" | null {
+  if (!status.available || !status.push) return null;
   return platform === "ios" ? null : "iphone_only";
 }
 
-export function pushNoteText(note: "push_soon" | "iphone_only" | null): string | null {
-  if (note === "push_soon") return t.wishAlerts.pushSoon;
-  if (note === "iphone_only") return t.wishAlerts.iphoneOnly;
-  return null;
+export function pushNoteText(note: "iphone_only" | null): string | null {
+  return note === "iphone_only" ? t.wishAlerts.iphoneOnly : null;
 }
 
 /** Message d'une cloche non enregistrée. */

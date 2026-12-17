@@ -37,7 +37,7 @@ import { useSheetContent } from "@/components/sheet";
 // - une recherche qui aboutit pendant la navigation (croquis 45) : l'historique est relu, sa case paraît avec « Nouveau ».
 // - « Retirer de mes Envies » (appui long, retours du fondateur sur le build 11, 16 décembre 2026, point 7) : une case
 //   « Gardée » se retire comme sur la page du résultat (lib/use-unkeep-piece.ts) : « Gardée » s'efface tout de suite,
-//   « Retirée de vos Envies · Annuler » 5 s ; « Garder » de nouveau pendant ce temps vaut « Annuler ».
+//   « Retirée de vos Envies · Annuler » 4 s ; « Garder » de nouveau pendant ce temps vaut « Annuler ».
 // Rien n'est gardé ailleurs qu'en mémoire de l'écran.
 
 export interface RecentSearchActions {
@@ -68,7 +68,7 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
   // Gardées depuis une case pendant cette visite : « Gardée » tout de suite, même avec un serveur qui ne le dit pas encore.
   const [keptHere, setKeptHere] = useState<ReadonlySet<string>>(() => new Set());
   // Point 7 : retirées des Envies depuis une case pendant cette visite (« Gardée » effacé, même si l'historique relu le
-  // dit encore pendant les 5 s d'« Annuler »), et l'Envie de chacune, tant que « Annuler » est possible.
+  // dit encore pendant les 4 s d'« Annuler »), et l'Envie de chacune, tant que « Annuler » est possible.
   const [unkeptHere, setUnkeptHere] = useState<ReadonlySet<string>>(() => new Set());
   const unkeptWishes = useRef(new Map<string, string>());
   const unkeepPiece = useUnkeepPiece();
@@ -133,7 +133,7 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
       stateOf,
       keep: (entry) => {
         if (entry.bought || keptNow(entry)) return;
-        // Retirée il y a moins de 5 s : « Garder », c'est « Annuler » (l'Envie revient telle quelle, rien n'est créé).
+        // Retirée il y a moins de 4 s : « Garder », c'est « Annuler » (l'Envie revient telle quelle, rien n'est créé).
         const pendingWish = unkeptWishes.current.get(entry.piece.id);
         if (pendingWish && removals.cancel("wish", pendingWish)) return;
         setUnkept(entry.piece.id, false);
@@ -172,7 +172,7 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
   }, [stateOf, keepPiece, keptHere, unkeptHere, unkeepPiece]);
 
   async function publish(piece: Piece, privacy: PrivacyLevel) {
-    // Point 7 : retirée il y a moins de 5 s : la publier, c'est d'abord annuler le retrait (sinon l'Envie, et sa
+    // Point 7 : retirée il y a moins de 4 s : la publier, c'est d'abord annuler le retrait (sinon l'Envie, et sa
     // publication avec elle, partiraient à la fin du message) ; elle est alors déjà gardée.
     const pendingWish = unkeptWishes.current.get(piece.id);
     const restored = pendingWish ? removals.cancel("wish", pendingWish) : false;

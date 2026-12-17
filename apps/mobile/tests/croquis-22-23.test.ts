@@ -141,8 +141,23 @@ describe("croquis 23 : une vidéo, un autre moment sans relancer", () => {
     for (const fn of ["const play = useCallback(() => {", "const chooseZone = useCallback(", "const goTo = useCallback("]) {
       expect(SPOT.slice(SPOT.indexOf(fn), SPOT.indexOf("}, [", SPOT.indexOf(fn)))).toContain("setMomentHint(false);");
     }
-    expect(SPOT).toContain("{t.player.native.slideThenCircle}");
-    expect(SPOT).toContain('<View pointerEvents="none" style={styles.momentHint}');
+    // Retours du fondateur sur le build 11 (point 28, ecran-19/20) : la consigne se posait PAR-DESSUS « Entourez la pièce
+    // avec votre doigt » (deux textes dans la capsule). Elle prend désormais la place de cette consigne, dans la capsule
+    // de la couche de tracé (une seule consigne à la fois) ; refusé : une seconde capsule posée sur le cadre.
+    expect(SPOT).toContain("instruction={momentHintShown ? t.player.native.slideThenCircle : undefined}");
+    expect(SPOT).not.toContain("styles.momentHint");
+    expect(SPOT).not.toContain("{t.player.native.slideThenCircle}");
+    expect(code("src/components/official-stage.tsx")).toContain("instruction={p.instruction}");
+    expect(code("src/components/zoom-trace.tsx")).toContain("instruction={p.instruction}");
+    const layer = code("src/components/trace-layer.tsx");
+    expect(layer).toContain('const instruction = givenInstruction ?? (currentDevice() === "computer" ? t.targeting.instruction.mouse : t.targeting.instruction.finger);');
+    expect(layer).toContain("const message = drawing || !active ? null : rejected ? t.targeting.tooSmall : zone ? null : instruction;");
+    // Une seule capsule de consigne dans la couche (un seul texte à la fois).
+    expect(layer.match(/<View style=\{styles\.message\}>/g)).toHaveLength(1);
+  });
+
+  it("ecran-21 : la zone effacée (« Autre moment », « Entourer à nouveau »), la page remonte : le cadre entier et la pastille du compte visibles", () => {
+    expect(SPOT).toMatch(/if \(wasCircled\.current && !circled\) question\.scrollRef\.current\?\.scrollTo\(\{ y: 0, animated: !reduceMotion \}\);\s*wasCircled\.current = circled;/);
   });
 
   it("notre barre sous la vidéo (point 16) : « ‹ » « › » de 0,05 s contre Lecture, au centre exact ; le temps au bout gauche, le son au bout droit", () => {

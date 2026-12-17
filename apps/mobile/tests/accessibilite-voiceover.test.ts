@@ -87,7 +87,10 @@ describe("ce qui change sur place est dit aussi sur l'iPhone", () => {
   it("ce qui est caché derrière sort du parcours : le Fil sous la recherche de profils, Spotter pendant un partage", () => {
     const feed = read("app/(app)/(tabs)/feed/index.tsx");
     expect(feed).toContain('const hiddenBehindSearch = profileSearch.active ? ({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : {};');
-    expect(feed.match(/\{\.\.\.hiddenBehindSearch\}/g)).toHaveLength(3);
+    // Retours du fondateur sur le build 11 (point 9) : le titre et le choix du fil sont en tête de chaque liste ; les
+    // deux corps du fil (Abonnements, Pour vous) sortent du parcours avec tout ce qu'ils contiennent, haut compris.
+    expect(feed.match(/\{\.\.\.hiddenBehindSearch\}/g)).toHaveLength(2);
+    expect(feed.match(/<View style=\{\[styles\.segmentBody, [^\]]+\]\} \{\.\.\.hiddenBehindSearch\}>/g)).toHaveLength(2);
     const home = read("app/(app)/(tabs)/index.tsx");
     expect(home).toContain("accessibilityElementsHidden={searchMode.isOpen || hiddenForShare}");
     expect(home).toContain("useAnnounce(hiddenForShare ? t.share.opening : null);");
@@ -120,7 +123,12 @@ describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => 
   it("les actions d'un commentaire disent lequel ; la grande photo d'un résultat ne répète pas le nom", () => {
     const comments = read("components/comments-section.tsx");
     expect(comments).toContain("accessibilityLabel={t.commentThreads.replyLabel(comment.author.displayName)}");
-    expect(comments).toContain("t.comments.deleteOwnLabel : t.comments.deleteLabel(comment.author.displayName)");
+    // Retours du fondateur sur le build 11 (point 31) : « Supprimer » n'est plus écrit sous le commentaire (il passait seul
+    // à la ligne) ; il reste dans le « ••• », nommé pour VoiceOver, et dans l'appui long, avec l'alerte au centre.
+    expect(comments).toContain('if (comment.canDelete) actions.push({ key: "delete", label: t.comments.delete, systemImage: "trash", destructive: true, onPress: () => askDelete(comment) });');
+    expect(comments).toContain("<ActionMenu label={t.comments.more} actions={actions} style={styles.more}>");
+    const meta = comments.slice(comments.indexOf("<View style={styles.commentMeta}>"), comments.indexOf("</ActionContextMenu>"));
+    expect(meta).not.toContain("askDelete");
     expect(fr.commentThreads.replyLabel("Marie")).toBe("Répondre à Marie");
     expect(read("app/(app)/spot/result.tsx")).toContain("label={t.result.heroPhotoLabel}");
   });

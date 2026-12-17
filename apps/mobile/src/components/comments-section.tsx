@@ -329,8 +329,13 @@ export function CommentsSection({
                   <Text style={styles.commentAuthor}>{comment.author.displayName} </Text>
                   <MentionText body={comment.body} mentions={comment.mentions} onOpenProfile={onOpenProfile} />
                 </Text>
+                {/* Recette dans le simulateur (retours du fondateur sur le build 11, point 31, 17 décembre 2026) : « Supprimer »
+                    passait seul à la ligne sous le commentaire. La rangée tient sur UNE ligne, comme sous un commentaire
+                    d'Instagram : l'heure, le cœur et « Répondre » ; « Supprimer » (le sien, ou sous sa publication) est dans le
+                    « ••• » et l'appui long (R2, R4), avec l'alerte au centre (R3). Au grand texte, l'heure se coupe avant tout
+                    le reste. */}
                 <View style={styles.commentMeta}>
-                  <Text style={styles.time} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale())}>
+                  <Text style={[styles.time, styles.metaTime]} numberOfLines={1} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale())}>
                     {timeAgo(comment.createdAt, getActiveLocale())}
                   </Text>
                   {threaded ? (
@@ -359,16 +364,6 @@ export function CommentsSection({
                         <Text style={styles.metaAction}>{t.commentThreads.reply}</Text>
                       </Pressable>
                     </>
-                  ) : null}
-                  {comment.canDelete ? (
-                    <Pressable
-                      onPress={() => askDelete(comment)}
-                      style={withPressed(styles.metaButton)}
-                      accessibilityRole="button"
-                      accessibilityLabel={comment.author.id === viewerId ? t.comments.deleteOwnLabel : t.comments.deleteLabel(comment.author.displayName)}
-                    >
-                      <Text style={styles.metaAction}>{t.comments.delete}</Text>
-                    </Pressable>
                   ) : null}
                 </View>
               </Pressable>
@@ -531,8 +526,10 @@ const styles = themedStyles(() => ({
   avatarSkeleton: { width: 32, height: 32, borderRadius: radius.full },
   commentText: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   commentAuthor: { fontWeight: weight.semibold },
-  commentMeta: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: 2, flexWrap: "wrap" },
+  // Une seule ligne (point 31) : l'heure se coupe si la place manque ; le cœur et « Répondre » gardent leur largeur.
+  commentMeta: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: 2, flexWrap: "nowrap" },
   time: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  metaTime: { flexShrink: 1 },
   metaAction: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: weight.semibold },
   // Cibles d'au moins 44 points par le remplissage (le site ignore « hitSlop »).
   like: { minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center", gap: 4, marginVertical: -12 },

@@ -116,7 +116,7 @@ export default function PieceVideoScreen() {
   if (state.kind === "loading") {
     const skeletonHero = Math.round(Math.min(width - 2 * space.md, size.contentMaxWidth) * 0.62);
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         <View style={styles.content} accessible accessibilityRole="progressbar" accessibilityLabel={t.videoLink.elsewhere.pieceSurtitle}>
           <Skeleton style={[styles.skeletonLine, styles.skeletonTop]} />
@@ -131,7 +131,7 @@ export default function PieceVideoScreen() {
   }
   if (state.kind !== "ready") {
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         <View style={[styles.center, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>
           {state.kind === "failed" ? (
@@ -151,7 +151,7 @@ export default function PieceVideoScreen() {
   const shopName = piece.merchantName ?? piece.brand;
   const heroHeight = Math.round(Math.min(width - 2 * space.md, size.contentMaxWidth) * 0.62);
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {nav}
       <ScrollView
         ref={scrollRef}

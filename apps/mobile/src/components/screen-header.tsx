@@ -48,7 +48,12 @@ export function ScreenTitle({ children, style }: { children: string; style?: Sty
   );
 }
 
-/** La barre d'une racine d'onglet : le grand titre à gauche, `right` à droite (le crayon de Messages…). */
+/** La barre d'une racine d'onglet : le grand titre à gauche, `right` à droite (le crayon de Messages…).
+ * Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue de chargement « au-dessus des écritures »,
+ * exactement comme sur Spotter) : une racine d'onglet la pose EN TÊTE de sa liste (ListHeaderComponent, ou premier
+ * enfant de sa ScrollView), pas au-dessus : la roue de « tirer pour rafraîchir » tourne alors au-dessus du titre, qui
+ * défile avec le contenu, comme celui de Spotter. Rien de fixe au-dessus de la liste : `scrolled` n'est plus passé (pas
+ * de filet), et la barre garde toute la largeur (une liste à marges l'en fait sortir). */
 export function TabRootHeader({ title, right, scrolled = false }: { title: string; right?: ReactNode; scrolled?: boolean }) {
   return (
     <View style={[styles.rootBar, scrolled ? styles.hairlineShown : null]}>

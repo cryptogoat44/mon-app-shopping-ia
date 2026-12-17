@@ -131,8 +131,32 @@ describe("message flottant sur l'iPhone", () => {
     expect(source).toMatch(/const bottom = toastBottom\(\{\s*insetBottom: insets\.bottom,/);
     expect(source).toContain("keyboardHeight,");
     expect(source).toContain("barHeight: Platform.OS === \"web\" ? FLOATING_BAR.webHeight : FLOATING_BAR.height,");
-    expect(source).toContain("style={[styles.toast, action ? styles.toastWithAction : null, { opacity, bottom }]}");
+    expect(source).toContain("<Animated.View pointerEvents=\"box-none\" style={[styles.place, { opacity, bottom }]}>");
     expect(source).toMatch(/options\?\.durationMs \?\? VISIBLE_DURATION_MS/);
+  });
+
+  // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026 ; retour du build 11 n° 14 : « Alerte
+  // désactivée » trop gros, trop visible, trop long).
+  it("croquis 56 : une petite capsule sombre (40 pt, aussi large que son texte), 4 s, glisser vers le bas l'efface", () => {
+    // Plus la grande pilule blanche étirée d'un bord à l'autre : la capsule est centrée sur sa ligne.
+    expect(source).toContain('place: { position: "absolute", left: space.md, right: space.md, alignItems: "center" },');
+    const capsule = source.slice(source.indexOf("  toast: {"), source.indexOf("  toastText:"));
+    expect(capsule).toContain("minHeight: CAPSULE_HEIGHT,");
+    expect(capsule).toContain("borderRadius: CAPSULE_HEIGHT / 2,");
+    expect(capsule).toContain("backgroundColor: color.capsule,");
+    expect(capsule).toContain('maxWidth: "100%",');
+    expect(capsule).not.toMatch(/left:|right:|radius\.full|color\.encre/);
+    expect(source).toContain("const CAPSULE_HEIGHT = 40;");
+    expect(source).toContain("toastText: { flexShrink: 1, color: color.surNuit,");
+    // Sombre dans les deux thèmes, le texte clair lisible dessus (tests/contrast.test.ts).
+    expect(read("src/theme/tokens.ts")).toMatch(/capsule: "#262422"[\s\S]*capsule: "#2C2A28"/);
+    // 4 s (avant 2,2 s) ; « Annuler » a le même temps (lib/undo-removal.ts).
+    expect(source).toContain("const VISIBLE_DURATION_MS = 4000;");
+    // Glisser vers le bas : la capsule suit le doigt (jamais vers le haut) et s'efface comme à la fin de son temps.
+    expect(source).toContain("onPanResponderMove: (_event, gesture) => drag.setValue(Math.max(0, gesture.dy)),");
+    expect(source).toContain("if (gesture.dy > SWIPE_DISMISS || gesture.vy > SWIPE_VELOCITY) dismissRef.current();");
+    expect(source).toContain("onDismiss={hideNow}");
+    expect(source).toContain("style={[styles.toast, action ? styles.toastWithAction : null, { transform: [{ translateY: drag }] }]}");
   });
 
   it("build 11 (point 15) : les vues déclarées sont mesurées dans la fenêtre, à l'arrivée, à chaque changement et clavier posé", () => {

@@ -24,7 +24,7 @@ import type { MenuAction } from "@/lib/native-menus";
 import { useWishSendSheet } from "@/components/send-sheet";
 import { BookmarkIcon, ClockIcon, LockIcon, MoreIcon, PlusIcon } from "@/components/icons";
 import { savedListRoute } from "@/lib/saved-posts";
-import { savedHubRoute } from "@/lib/saved-hub";
+import { savedCollectionRoute, savedHubRoute } from "@/lib/saved-hub";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { AddToCollectionSheet } from "@/components/add-to-collection-sheet";
 import { Button } from "@/components/button";
@@ -52,6 +52,7 @@ import { useScrollTargetRef, type ScrollTopTarget } from "@/lib/use-tab-scroll-t
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet } from "@/components/sheet";
 import { ZoomLink } from "@/components/zoom-transition";
+import { WishlistCollectionsRow } from "@/components/wishlist-collections-row";
 
 function displayPrice(item: Piece): string | null {
   if (item.priceFrom === null) return null;
@@ -109,6 +110,12 @@ function chunk<T>(items: T[], size: number): T[][] {
 // Reçues », le signet des publications enregistrées et les puces des collections quittent l'onglet Envies du Profil
 // pour Enregistrements (app/(app)/enregistrements.tsx) ; l'onglet Envies garde toutes les envies, le cadenas et
 // l'entrée d'Enregistrements. Le même panneau y est la puce Pièces et la puce Collections (`place`).
+// Croquis 57 « Les Collections dans Envies » (validé par le fondateur le 16 décembre 2026 ; retour du build 11 n° 13) :
+// en haut des Envies (Profil et puce Pièces), la rangée « Mes collections » (components/wishlist-collections-row.tsx) :
+// « + Nouvelle », une carte par collection, « Tout voir › » ; une carte ouvre la puce Collections sur sa collection
+// (`initialCollectionId`), depuis le Profil par l'adresse d'Enregistrements, depuis la puce Pièces sur place
+// (`onOpenCollection`). Les collections sont donc lues partout où elles sont disponibles ; les puces restent à la seule
+// puce Collections.
 /** Où est posé le panneau (croquis 40 « Un seul endroit pour ce qu'on garde », validé par le fondateur le 16 décembre
  * 2026) : « profile », l'onglet Envies du Profil (croquis 34 : toutes les envies, et l'entrée d'Enregistrements) ;
  * « pieces », la puce Pièces d'Enregistrements (les mêmes envies) ; « collections », la puce Collections
@@ -126,6 +133,8 @@ export function WishlistPanel({
   onSearchChange,
   place = "profile",
   scrollProps,
+  initialCollectionId = null,
+  onOpenCollection,
 }: {
   news: WishAlertNewsState;
   header?: ReactNode;
@@ -134,13 +143,28 @@ export function WishlistPanel({
   onSearchChange?: (open: boolean) => void;
   place?: WishlistPlace;
   scrollProps?: WishlistScrollProps;
+  /** Croquis 57 : la puce Collections, ouverte sur cette collection (une carte de la rangée « Mes collections »). */
+  initialCollectionId?: string | null;
+  /** Croquis 57 : dans Enregistrements, une carte (ou « Tout voir ») passe à la puce Collections sur place ; null :
+   * la première collection. Sans elle (le Profil) : l'adresse d'Enregistrements. */
+  onOpenCollection?: (collectionId: string | null) => void;
 }) {
   // Croquis 40 : « Mes Envies | Reçues » quitte les Envies ; les pièces reçues sont la puce Reçues d'Enregistrements
   // (app/(app)/enregistrements.tsx), les publications enregistrées sa puce Publications, les collections sa puce
   // Collections. Une seule entrée vers chacune : plus de doublon.
   const attachScroll = useScrollTargetRef(scrollRef);
   return (
-    <MyWishlist news={news} place={place} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} onSearchChange={onSearchChange} scrollProps={scrollProps} />
+    <MyWishlist
+      news={news}
+      place={place}
+      profileHeader={header}
+      bottomSpace={bottomSpace}
+      attachScroll={attachScroll}
+      onSearchChange={onSearchChange}
+      scrollProps={scrollProps}
+      initialCollectionId={initialCollectionId}
+      onOpenCollection={onOpenCollection}
+    />
   );
 }
 
@@ -152,6 +176,8 @@ function MyWishlist({
   attachScroll: attachTabScroll,
   onSearchChange,
   scrollProps,
+  initialCollectionId,
+  onOpenCollection,
 }: {
   news: WishAlertNewsState;
   place: WishlistPlace;
@@ -160,6 +186,8 @@ function MyWishlist({
   attachScroll?: (node: ScrollTopTarget | null) => void;
   onSearchChange?: (open: boolean) => void;
   scrollProps?: WishlistScrollProps;
+  initialCollectionId: string | null;
+  onOpenCollection?: (collectionId: string | null) => void;
 }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -173,7 +201,10 @@ function MyWishlist({
   // la page suivante (null : toutes sont lues). null : pas encore lues.
   // Build 11 (point 8) : déjà lues pendant cette session de l'app (lib/wishlist-cache.ts) : affichées tout de suite.
   // La puce Collections : sa première collection n'est connue qu'une fois les collections lues (squelette d'ici là).
-  const [list, setList] = useState<WishlistPageOf<WishlistItem> | null>(() => (onlyCollections ? null : cachedWishlist<WishlistItem>(userId, null)));
+  // Croquis 57 : la puce Collections ouverte sur une collection donnée affiche tout de suite ce qui en est gardé.
+  const [list, setList] = useState<WishlistPageOf<WishlistItem> | null>(() =>
+    onlyCollections ? (initialCollectionId ? cachedWishlist<WishlistItem>(userId, initialCollectionId) : null) : cachedWishlist<WishlistItem>(userId, null)
+  );
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -191,7 +222,7 @@ function MyWishlist({
   const { wishlistSort: sort, chooseWishlistSort } = usePreferences();
   const collectionsAvailable = useCollectionsStatus();
   const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(onlyCollections ? initialCollectionId : null);
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState<CollectionSummary | null>(null);
   // Retours du build 2 : la feuille « Qui voit vos Envies » (cadenas). La collection choisie (« … ») ouvre son menu.
@@ -264,10 +295,11 @@ function MyWishlist({
 
   // Les puces : relues à chaque retour sur l'écran (une envie a pu être rangée
   // depuis sa fiche). En échec : pas de puces, les envies restent affichées.
-  // Croquis 40 : seulement sur la puce Collections d'Enregistrements (ailleurs, aucune puce) ; sans aucune collection,
-  // ou en échec, la grille le dit (« Nouvelle collection », ou « Réessayer »).
+  // Croquis 40 : les puces seulement sur la puce Collections d'Enregistrements (ailleurs, aucune puce) ; sans aucune
+  // collection, ou en échec, la grille le dit (« Nouvelle collection », ou « Réessayer »).
+  // Croquis 57 : lues aussi sur le Profil et la puce Pièces, pour la rangée « Mes collections » (en échec : pas de rangée).
   const loadCollections = useCallback(() => {
-    if (!collectionsAvailable.enabled || !onlyCollections) {
+    if (!collectionsAvailable.enabled) {
       setCollections(null);
       return;
     }
@@ -278,7 +310,7 @@ function MyWishlist({
       })
       // En échec : les puces déjà là restent (une relecture ratée ne vide rien) ; aucune encore : « Réessayer ».
       .catch(() => setCollectionsFailed(true));
-  }, [collectionsAvailable.enabled, onlyCollections]);
+  }, [collectionsAvailable.enabled]);
 
   useFocusEffect(
     useCallback(() => {
@@ -417,7 +449,7 @@ function MyWishlist({
 
   /** Retirer une envie depuis la grille : son détail dit d'abord si une publication partira avec elle. Oui (définitif) :
    * l'alerte au centre, rien n'est retiré avant le bouton rouge (R3). Non (croquis 41) : retirée tout de suite,
-   * « Retirée de vos Envies · Annuler » pendant 5 s ; le serveur ne l'efface qu'à la fin du message. */
+   * « Retirée de vos Envies · Annuler » pendant 4 s ; le serveur ne l'efface qu'à la fin du message. */
   async function askRemove(item: WishlistItem) {
     let withPost: boolean;
     try {
@@ -445,7 +477,7 @@ function MyWishlist({
     });
   }
 
-  /** Croquis 41 : « Retirer de cette collection » (l'envie reste dans vos Envies) : tout de suite, avec « Annuler » 5 s.
+  /** Croquis 41 : « Retirer de cette collection » (l'envie reste dans vos Envies) : tout de suite, avec « Annuler » 4 s.
    * À la fin du message, ses collections sont relues puis renvoyées sans celle-ci (aucune autre ne bouge). */
   function removeFromCollection(item: WishlistItem, collection: CollectionSummary) {
     removeWithUndo({
@@ -507,6 +539,16 @@ function MyWishlist({
   // rend la page.
   const search = useWishlistSearch({ available: hasItems, query, setQuery, list: grid, onSearchChange });
 
+  // Croquis 57 : la rangée « Mes collections » (Profil et puce Pièces), dès que les collections sont lues ; rien
+  // tant qu'elles ne le sont pas (ou en échec), ni sur des Envies vides sans aucune collection.
+  const collectionsRow =
+    !onlyCollections && collectionsAvailable.enabled && collections !== null && !loading && (hasItems || collections.length > 0) ? collections : null;
+  /** Une carte de la rangée (ou « Tout voir », null) : la puce Collections d'Enregistrements, sur cette collection. */
+  function openCollection(collectionId: string | null) {
+    if (onOpenCollection) onOpenCollection(collectionId);
+    else router.push(collectionId ? savedCollectionRoute(collectionId) : savedHubRoute("collections"));
+  }
+
   // Tout le haut des Envies, en tête de la liste (il défile avec la grille). JSX
   // en ligne, jamais un composant créé ici : le champ de recherche garderait mal le clavier.
   const header = (
@@ -517,6 +559,17 @@ function MyWishlist({
         <>
           {/* L'en-tête du profil : la liste a ses marges, il les annule pour garder toute la largeur. */}
           {profileHeader ? <View style={styles.profileHeader}>{profileHeader}</View> : null}
+          {/* Croquis 57 : la rangée « Mes collections », en haut des Envies (Profil, puce Pièces) ; pas sur des Envies
+              vides sans aucune collection (l'écran vide y apprend d'abord à garder une pièce). */}
+          {collectionsRow ? (
+            <WishlistCollectionsRow
+              userId={userId}
+              collections={collectionsRow}
+              onCreate={() => setCreating(true)}
+              onOpen={(collection) => openCollection(collection.id)}
+              onSeeAll={() => openCollection(null)}
+            />
+          ) : null}
           {onlyCollections ? null : (
             <View style={styles.topRow}>
               {/* Croquis 40 « Un seul endroit pour ce qu'on garde » : l'entrée d'Enregistrements (Pièces, Publications,
@@ -682,7 +735,9 @@ function MyWishlist({
           setCreating(false);
           showToast(t.collections.created);
           setCollections((current) => [...(current ?? []), collection]);
-          choose(collection.id);
+          // Croquis 57 : créée depuis la rangée « Mes collections » (Profil, puce Pièces), elle y prend sa carte (la
+          // rangée défile jusqu'à elle) ; la grille garde toutes les envies. Dans la puce Collections, elle est choisie.
+          if (onlyCollections) choose(collection.id);
         }}
       />
       <CollectionSettingsSheet

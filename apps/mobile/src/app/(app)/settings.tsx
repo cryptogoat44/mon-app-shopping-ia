@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { Switch } from "@/components/switch";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, type ConsentStatus } from "@monapp/shared-types";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
@@ -124,6 +124,11 @@ export default function SettingsScreen() {
   // Se déconnecter peut prendre quelques secondes (l'appareil est oublié pour les notifications) : un seul départ.
   const [signingOut, setSigningOut] = useState(false);
   const { scrolled, scrollProps } = useScrolledUnder();
+  // Recette dans le simulateur (retours du fondateur sur le build 11, point 34, 17 décembre 2026) : la page était coupée
+  // net au-dessus du bas de l'écran, une bande vide dessous (la zone du trait d'accueil était retirée de la page). Comme
+  // les Réglages d'iOS, la page descend jusqu'au bas de l'écran et passe sous le trait d'accueil ; la zone sûre du bas
+  // est ajoutée sous la dernière carte, qui remonte entièrement au-dessus de lui.
+  const insets = useSafeAreaInsets();
 
   // Retours du build 5 : changer la langue ou l'apparence recrée l'écran (lib/settings-scroll.ts). La place notée
   // juste avant est lue une seule fois à la naissance ; le bloc touché est reposé à la même distance du haut de
@@ -293,13 +298,13 @@ export default function SettingsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {/* Sans écran d'avant (ouvert par son adresse) : le Profil. « Retour » (jamais « Profil ») : l'écran s'ouvre aussi
           depuis le lecteur. */}
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/profile"))} title={t.settings.title} align="leading" scrolled={scrolled} />
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}
         // Build 11 (revue des champs, 14 décembre 2026) : le champ « Supprimer mon compte » est tout en bas ; au clavier,
         // la page le remonte au-dessus de lui en un seul mouvement (avant, on tapait le mot sans le voir), et le premier
         // toucher sur « Supprimer » agit sans d'abord fermer le clavier. Glisser la page range le clavier (R24).

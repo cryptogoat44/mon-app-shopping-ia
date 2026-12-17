@@ -40,7 +40,7 @@ export interface UndoableRemoval extends Removal {
 }
 
 /** Retirer avec « Annuler » : l'élément est caché tout de suite, le message dit ce qui est fait avec « Annuler » pendant
- * 5 s ; l'appel part quand le message s'en va (lib/undo-removal.ts). En échec : l'élément revient, la phrase le dit. */
+ * 4 s ; l'appel part quand le message s'en va (lib/undo-removal.ts). En échec : l'élément revient, la phrase le dit. */
 export function useUndoableRemoval(): (removal: UndoableRemoval) => void {
   const { showToast } = useToast();
   useEffect(watchBackground, []);

@@ -3,7 +3,7 @@
 // directement depuis la page ») : « Gardée » se touche pour la retirer, sur la page d'un résultat (rouvert ou non) et
 // dans le menu d'une case de « Récemment spottées ». Les règles du croquis 41 « Annuler plutôt que confirmer » (validé
 // le 16 décembre 2026, lib/undo-removal.ts) : retirée tout de suite à l'écran, « Retirée de vos Envies · Annuler »
-// pendant 5 s, le serveur ne l'efface qu'à la fin du message ; l'alerte au centre (R3) reste pour ce qui est définitif :
+// pendant 4 s, le serveur ne l'efface qu'à la fin du message ; l'alerte au centre (R3) reste pour ce qui est définitif :
 // une envie dont la publication sur le profil partirait aussi (comme dans les Envies, components/wishlist-panel.tsx).
 // L'Envie d'une pièce gardée pendant la visite est connue ; celle d'une pièce gardée avant (résultat rouvert, case de
 // l'historique) est retrouvée par le serveur : « Garder » de la même proposition rend la même Envie, sans rien créer
@@ -26,7 +26,7 @@ export interface UnkeepHandlers {
   wishId: string | null;
   /** Le temps de retrouver l'Envie (et de savoir si une publication partirait avec elle) : la case est occupée. */
   onBusy?: (busy: boolean) => void;
-  /** Retirée à l'écran (« Garder » revient), avec son Envie : « Garder » de nouveau pendant les 5 s l'annule. */
+  /** Retirée à l'écran (« Garder » revient), avec son Envie : « Garder » de nouveau pendant les 4 s l'annule. */
   onRemoved: (wishId: string) => void;
   /** « Annuler », ou le retrait a échoué : « Gardée » revient, comme avant. */
   onRestored: () => void;

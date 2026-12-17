@@ -1,27 +1,28 @@
 // Croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026 ; analyse « expérience »
 // n° 11) : ce qui se défait — retirer une envie, retirer une envie d'une collection, retirer une publication de « Mes
 // vidéos et photos », retirer une publication des enregistrées — se fait tout de suite à l'écran, et le message court
-// (lib/toast-context.tsx) dit ce qui est fait avec « Annuler » pendant 5 s. L'alerte au centre (R3) reste pour ce qui
+// (lib/toast-context.tsx) dit ce qui est fait avec « Annuler » pendant 4 s. L'alerte au centre (R3) reste pour ce qui
 // est définitif (supprimer, bloquer, une envie dont la publication partirait aussi).
 //
 // L'ordre sûr, choisi ici : tant que le message est là, l'élément est seulement CACHÉ ; l'appel qui le retire vraiment
-// (le serveur, ou le téléphone pour « Mes vidéos et photos ») part quand le message s'en va — fin des 5 s, autre
+// (le serveur, ou le téléphone pour « Mes vidéos et photos ») part quand le message s'en va — fin des 4 s, autre
 // message, écran quitté, app passée en arrière-plan — jamais avant. « Annuler » le rend sans aucun appel. Jamais
 // l'ordre inverse (retirer tout de suite, puis recréer sur « Annuler ») : le serveur efface une envie pour de bon (ses
 // collections, son alerte, la copie montrée aux amis partent en cascade, et une envie recréée aurait un autre
 // identifiant) ; une publication enregistrée de nouveau perdrait sa collection. Ainsi, app fermée de force pendant les
-// 5 s : au pire le retrait n'a pas eu lieu et l'élément est encore là au lancement suivant. Rien n'est jamais perdu.
+// 4 s : au pire le retrait n'a pas eu lieu et l'élément est encore là au lancement suivant. Rien n'est jamais perdu.
 //
 // Logique pure, testée (tests/annuler-plutot.test.ts). Aucun import de React Native ni de l'app : fichier lu par vitest.
 
-/** Le temps laissé pour « Annuler » (croquis 41). */
-export const UNDO_WINDOW_MS = 5000;
+/** Le temps laissé pour « Annuler » (croquis 41) : celui du message court, 4 s (croquis 56 « Le petit message »,
+ * validé par le fondateur le 16 décembre 2026 ; 5 s avant). */
+export const UNDO_WINDOW_MS = 4000;
 
 /** Ce qui peut être retiré avec « Annuler ». `collectionWish` : l'identifiant est `collectionWishKey(collection, envie)`. */
 export type RemovalKind = "wish" | "collectionWish" | "savedPost" | "media";
 
 /** Une envie effacée par le serveur ne revient jamais avec le même identifiant (« Garder » de nouveau en crée une autre) :
- * elle reste cachée après l'envoi, pour une liste relue pendant les 5 s (le retour sur les Envies depuis sa fiche) et
+ * elle reste cachée après l'envoi, pour une liste relue pendant les 4 s (le retour sur les Envies depuis sa fiche) et
  * pour les listes gardées en mémoire (lib/wishlist-cache.ts). Les autres peuvent revenir (une publication enregistrée
  * de nouveau, la même vidéo gardée de nouveau, l'envie remise dans la collection) : elles ne sont plus cachées une fois
  * retirées, et l'écran qui les liste les ôte de ses données (`onSent`, `onRemovalSent`). */
@@ -64,7 +65,7 @@ export interface RemovalQueue {
   /** L'élément est-il caché par un retrait (en attente, en cours d'envoi, envoyé il y a moins de SETTLE_AFTER_SEND_MS,
    * ou envoyé pour une envie) ? */
   hidden: (kind: RemovalKind, id: string) => boolean;
-  /** Annule un retrait encore en attente (ex. : la publication enregistrée de nouveau pendant les 5 s). Vrai s'il y en
+  /** Annule un retrait encore en attente (ex. : la publication enregistrée de nouveau pendant les 4 s). Vrai s'il y en
    * avait un. Un retrait qui vient de partir n'est plus caché. */
   cancel: (kind: RemovalKind, id: string) => boolean;
   /** Tout ce qui attend part maintenant (app passée en arrière-plan). */

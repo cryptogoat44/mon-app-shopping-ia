@@ -200,19 +200,17 @@ describe("les couleurs du logo : plus de disque du « + » dans la barre du bas 
     expect(barreCommune).not.toMatch(/color\.(vertAnglais|dorure)\b/);
   });
 
-  it("les deux couleurs de marque ne servent nulle part ailleurs que sur l'image du premier écran (l'or seul)", () => {
-    // Build 11 (croquis 16 « Premier écran », validé par le fondateur le 14 décembre 2026) : l'image du premier écran
-    // entoure sa pièce d'un trait doré (l'or du logo) ; elle seule, et jamais le vert anglais.
-    const imageDuPremierEcran = join("components", "welcome-visual.tsx");
+  it("les deux couleurs de marque ne servent plus nulle part dans les écrans (seule l'icône de l'app les porte)", () => {
+    // Build 11 (croquis 16) : l'image du premier écran entourait sa pièce d'un trait doré, seule à porter l'or.
+    // Croquis 55 « Écran d'accueil », piste C (validée par le fondateur le 16 décembre 2026) : cette image est retirée
+    // (retour du build 11 n° 15, « très laides ») ; le mur de tuiles est en noir, gris et blanc. Plus aucun écran ne
+    // dessine avec le vert anglais ni l'or (l'icône de l'app, une image, garde ses couleurs).
     const ailleurs = sources
-      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts") && fichier !== imageDuPremierEcran)
+      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts"))
       .filter(({ code }) => /color\.(vertAnglais|dorure)\b/.test(code))
       .map(({ fichier }) => fichier);
     expect(ailleurs).toEqual([]);
-    const image = sources.find(({ fichier }) => fichier === imageDuPremierEcran)?.code ?? "";
-    // Le trait qui entoure la pièce et le fermoir du sac : deux fois l'or, rien d'autre.
-    expect(image.match(/color\.(vertAnglais|dorure)\b/g)).toEqual(["color.dorure", "color.dorure"]);
-    expect(image).toMatch(/stroke=\{color\.dorure\}\s+strokeWidth=\{3\}/);
+    expect(sources.some(({ fichier }) => fichier === join("components", "welcome-visual.tsx"))).toBe(false);
     expect(/color\.(vertAnglais|dorure)\b/.test("<View style={{ backgroundColor: color.dorure }} />")).toBe(true);
   });
 });

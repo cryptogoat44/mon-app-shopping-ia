@@ -14,8 +14,9 @@ import { FLOATING_BAR, tabBarSpace } from "./tab-bar-metrics";
 const CLEARANCE = FLOATING_BAR.contentGap;
 /** Ce qui finit à moins de 8 pt sous le message est jugé collé : il passe au-dessus. */
 const MIN_GAP = 8;
-/** Hauteur d'un message d'une ligne (12 + 20 + 12), avant sa première mesure. */
-export const TOAST_HEIGHT = 44;
+/** Hauteur d'un message d'une ligne, avant sa première mesure : la capsule de 40 pt du croquis 56 « Le petit
+ * message » (validé par le fondateur le 16 décembre 2026 ; avant, la grande pilule de 44 pt). */
+export const TOAST_HEIGHT = 40;
 
 /** Hauteur habituelle (du bas de l'écran au bas du message) : 16 pt au-dessus
  * de la pilule. iPhone à Face ID : 102 ; sans zone du bas : 88 ; site : 90. */
