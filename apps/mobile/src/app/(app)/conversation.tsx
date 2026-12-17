@@ -1249,7 +1249,8 @@ const styles = themedStyles(() => ({
   blockJoined: { marginTop: 2 },
   blockGroup: { marginTop: 10 },
   // La pastille du cœur dépasse sous la bulle : la suivante s'écarte d'autant.
-  blockLiked: { marginBottom: 8 },
+  // La place de la pastille des réactions, qui dépasse de 16 sous la bulle (recette du build 12, ci-dessous).
+  blockLiked: { marginBottom: 16 },
   separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.sm, paddingBottom: space.xs },
   bubbleRow: { flexDirection: "row" },
   rowMine: { justifyContent: "flex-end" },
@@ -1273,10 +1274,12 @@ const styles = themedStyles(() => ({
   quoteMine: { borderLeftColor: color.blanc },
   quoteWho: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
   quoteText: { fontSize: font.caption, color: color.encre, lineHeight: lineHeight.caption, opacity: 0.85 },
-  // La pastille du cœur, au coin de la bulle tourné vers le milieu de l'écran (le croquis).
+  // La pastille du cœur, au coin de la bulle tourné vers le milieu de l'écran (le croquis). Recette du build 12 (grand
+  // texte : la pastille mordait sur la dernière ligne de la bulle, « 😍 » sous « 😂 ») : elle ne recouvre plus que la
+  // marge du bas de la bulle (8 points, space.sm), jamais son texte, quelle que soit sa taille.
   liked: {
     position: "absolute",
-    bottom: -8,
+    bottom: -16,
     minWidth: 24,
     height: 24,
     paddingHorizontal: 5,

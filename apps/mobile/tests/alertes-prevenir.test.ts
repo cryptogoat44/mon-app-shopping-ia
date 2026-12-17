@@ -51,7 +51,8 @@ describe("la proposition des notifications après le premier « Garder »", () =
   it("l'écran Résultat : après « Garder » touché, l'alerte allumée, le seuil fixé par le serveur ; jamais pour la question « Vous l'avez achetée ? »", () => {
     expect(result).toContain('const alertsPushOffer = usePushOffer("alerts");');
     const keep = result.slice(result.indexOf("async function keepPiece("), result.indexOf("/** « Je l'ai achetée » : le menu des catégories"));
-    expect(keep).toContain('if (origin === "save" && alert) {');
+    // Recette du build 12 : jamais pour une pièce dont « Gardée » a été touchée pendant que « Garder » finissait.
+    expect(keep).toContain('if (origin === "save" && alert && !unkeepAfterKeep.current.has(piece.id)) {');
     expect(keep).toContain("alert.targetPrice !== null && alert.targetCurrency ? formatPrice(alert.targetPrice, alert.targetCurrency, getActiveLocale()) : null");
     expect(keep).toContain("alertsPushOffer.offer({ title: t.wishAlerts.keepPushOfferTitle, body: t.wishAlerts.keepPushOfferBody(below), hint: null });");
     // Après l'Envie créée et l'alerte allumée (jamais avant, jamais quand « Garder » échoue).

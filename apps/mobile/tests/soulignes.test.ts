@@ -80,12 +80,9 @@ const LIENS_DANS_UNE_PHRASE: Record<string, string> = {
   "components/official-spot.tsx:sentenceLink": "« Ouvrir dans Instagram › » imbriqué dans « La vidéo ne démarre pas ? » sous la carte d'Instagram telle quelle (toute la ligne est le lien, 44 points)",
 };
 
-// Les seuls traits écrits à la main : des blancs à remplir dans les pages
-// d'aide et les documents (pas des liens, rien à toucher).
-const TRAITS_QUI_NE_SONT_PAS_DES_LIENS: Record<string, string> = {
-  "components/legal-document-view.tsx:placeholder": "blanc à remplir d'un document",
-  "app/aide.tsx:placeholder": "blanc à remplir de la page d'aide",
-};
+// Recette du build 12 (17 décembre 2026) : les deux blancs à remplir (« [À compléter : …] » des documents et de la
+// page d'aide) gardaient un trait écrit à la main ; plus aucun trait nulle part (décision du fondateur du 16 décembre
+// 2026), ils restent en demi-gras.
 
 /** Une ligne de style : refusée si elle écrit un trait à la main. */
 const traitALaMain = (definition: string) => /textDecorationLine: "underline"/.test(definition);
@@ -100,14 +97,13 @@ function lienConforme(definition: string): boolean {
 describe("règle : un lien = ...lienSouligne (seul sur sa ligne) ou ...lienDansUnePhrase (dans une phrase)", () => {
   const tous = styles();
 
-  it("aucun trait écrit à la main dans un écran ; seuls les blancs à remplir listés", () => {
-    expect(tous.filter(({ id, definition }) => traitALaMain(definition) && !(id in TRAITS_QUI_NE_SONT_PAS_DES_LIENS)).map(({ id }) => id)).toEqual([]);
-    // La liste ne garde rien de périmé.
-    const ids = new Set(tous.map(({ id }) => id));
-    expect(Object.keys(TRAITS_QUI_NE_SONT_PAS_DES_LIENS).filter((id) => !ids.has(id))).toEqual([]);
+  it("aucun trait écrit à la main, nulle part : ni sous un lien, ni sous un blanc à remplir", () => {
+    expect(tous.filter(({ definition }) => traitALaMain(definition)).map(({ id }) => id)).toEqual([]);
     // Ni sur plusieurs lignes, ni ailleurs qu'une ligne de style.
-    const hors = sources.filter(({ fichier, code }) => (code.match(/textDecorationLine: "underline"/g) ?? []).length > tous.filter(({ id, definition }) => id.startsWith(`${fichier}:`) && traitALaMain(definition)).length);
-    expect(hors.map(({ fichier }) => fichier)).toEqual([]);
+    expect(sources.filter(({ code }) => /textDecorationLine: "underline"/.test(code)).map(({ fichier }) => fichier)).toEqual([]);
+    // Les deux blancs à remplir : le demi-gras seul.
+    for (const fichier of ["components/legal-document-view.tsx", "app/aide.tsx"])
+      expect(readFileSync(join(SRC, fichier), "utf8"), fichier).toContain("  placeholder: { fontWeight: weight.semibold },");
   });
 
   it("le garde-fou refuse un trait à la main, et accepte les deux styles communs", () => {

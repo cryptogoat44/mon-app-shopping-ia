@@ -144,7 +144,7 @@ describe("l'écran : l'entrée sous la grande carte, ou sous « Ce n'est pas la 
   it("permis : avec la grande carte, juste sous « Plus disponible ? » ; sans grande carte (tri par prix), juste sous le lien des corrections", () => {
     const withCard = screen.indexOf("<LuxuryResaleEntry resale={result.luxuryResale} />");
     expect(withCard).toBeGreaterThan(screen.indexOf("<StockReportLink"));
-    expect(withCard).toBeLessThan(screen.indexOf("{keptSaved.has(piece.id) ? ("));
+    expect(withCard).toBeLessThan(screen.indexOf("{kept.has(piece.id) && keptSaved.has(piece.id) ? ("));
     const withoutCard = screen.indexOf("{!showBigCard ? <LuxuryResaleEntry style={styles.luxuryResaleTop} resale={result.luxuryResale} /> : null}");
     expect(withoutCard).toBeGreaterThan(screen.indexOf("{!showBigCard && sheetActions.length > 0 ? <CorrectionsLink"));
     expect(withoutCard).toBeLessThan(screen.indexOf("{priceSort ? ("));

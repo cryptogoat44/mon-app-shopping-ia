@@ -128,7 +128,9 @@ const styles = themedStyles(() => ({
   question: { marginBottom: space.md },
   questionTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, marginBottom: space.xs },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginBottom: space.xs },
-  placeholder: { fontWeight: weight.semibold, textDecorationLine: "underline" },
+  // Un blanc à remplir de la page d'aide (« [À compléter : …] ») : en demi-gras, sans trait (recette du build 12 ; décision du
+  // fondateur du 16 décembre 2026 : plus aucun texte souligné, nulle part).
+  placeholder: { fontWeight: weight.semibold },
   link: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
   // Un document par ligne, 44 pt sous le doigt (R13).
   docLink: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },

@@ -232,6 +232,12 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const unkeepPiece = useUnkeepPiece();
   const [unkeepBusy, setUnkeepBusy] = useState<string | null>(null);
   const pendingUnkeep = useRef(new Map<string, string>());
+  // Recette du build 12 (« Garder » puis « Gardée » touchées vite : « Ajoutée à vos Envies » restait affichée sous
+  // « Garder », la ligne arrivant après le retrait) : l'Envie que « Garder » est en train de créer, par pièce. Un retrait
+  // demandé pendant ce temps attend qu'elle soit créée (il connaît alors son Envie et retire la ligne avec elle), et la
+  // proposition des notifications ne s'ouvre pas pour une pièce qu'on est en train de retirer.
+  const keepsInFlight = useRef(new Map<string, Promise<KeptWish | null>>());
+  const unkeepAfterKeep = useRef(new Set<string>());
   const [actionError, setActionError] = useState<string | null>(null);
   // La page look (lot « page look ») : « Partager le look » quand le serveur
   // le permet, une feuille de confirmation, puis la feuille de partage.
@@ -749,8 +755,21 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
    * « Gardée », la ligne « Ajoutée à vos Envies » et l'état de son alerte tels qu'ils étaient. */
   async function handleUnkeep(target: Piece) {
     if (unkeepBusy !== null) return;
-    const knownWish = keptWishes.get(target.id) ?? null;
-    const noticeShown = keptSaved.has(target.id);
+    let knownWish = keptWishes.get(target.id) ?? null;
+    let noticeShown = keptSaved.has(target.id);
+    // Recette du build 12 : « Garder » touchée juste avant n'a pas fini ; le retrait l'attend, la case occupée. « Garder »
+    // en échec : la pièce n'est pas gardée (« Garder » est déjà revenu), rien à retirer.
+    const keeping = keepsInFlight.current.get(target.id);
+    if (keeping) {
+      unkeepAfterKeep.current.add(target.id);
+      setUnkeepBusy(target.id);
+      const saved = await keeping;
+      unkeepAfterKeep.current.delete(target.id);
+      setUnkeepBusy(null);
+      if (!saved) return;
+      knownWish = saved;
+      noticeShown = true;
+    }
     const without = (previous: Set<string>) => {
       const next = new Set(previous);
       next.delete(target.id);
@@ -802,6 +821,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     // revient telle quelle, avec son alerte (rien n'est créé, et le retrait ne part plus à la fin du message).
     const pendingWish = pendingUnkeep.current.get(shown.id);
     if (pendingWish && removals.cancel("wish", pendingWish)) return keptWishes.get(shown.id) ?? { wishId: pendingWish, alert: "none" };
+    const settle = startKeep(shown.id);
     // Retours du build 5 : le prix lu par nous n'est pas recopié dans l'Envie (ni dans son alerte) : la pièce telle que Google l'a donnée.
     const piece = withoutReadPrice(shown);
     setKept((prev) => new Set(prev).add(piece.id));
@@ -816,10 +836,12 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       setKeptSaved((prev) => new Set(prev).add(piece.id));
       // Croquis 30 : « Garder » touché (pas la question « Vous l'avez achetée ? », déjà une feuille), alerte allumée : le
       // seuil que le serveur a fixé dit sous quel prix la notification partira.
-      if (origin === "save" && alert) {
+      // Recette du build 12 : pas pour une pièce dont « Gardée » a déjà été touchée (le retrait attend cette Envie).
+      if (origin === "save" && alert && !unkeepAfterKeep.current.has(piece.id)) {
         const below = alert.targetPrice !== null && alert.targetCurrency ? formatPrice(alert.targetPrice, alert.targetCurrency, getActiveLocale()) : null;
         alertsPushOffer.offer({ title: t.wishAlerts.keepPushOfferTitle, body: t.wishAlerts.keepPushOfferBody(below), hint: null });
       }
+      settle(saved);
       return saved;
     } catch {
       setKept((prev) => {
@@ -827,8 +849,23 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         next.delete(piece.id);
         return next;
       });
+      settle(null);
       return null;
     }
+  }
+
+  /** Recette du build 12 : note que « Garder » est en train de créer l'Envie de `id` (keepsInFlight) ; la fonction
+   * rendue dit comment ça s'est fini (l'Envie gardée, ou null) à un retrait qui l'attendrait. */
+  function startKeep(id: string): (saved: KeptWish | null) => void {
+    let finish: (saved: KeptWish | null) => void = () => {};
+    const running = new Promise<KeptWish | null>((resolve) => {
+      finish = resolve;
+    });
+    keepsInFlight.current.set(id, running);
+    return (saved) => {
+      if (keepsInFlight.current.get(id) === running) keepsInFlight.current.delete(id);
+      finish(saved);
+    };
   }
 
   /** « Je l'ai achetée » (retours du fondateur sur le build 11, 16 décembre 2026, point 5 et capture 05 : le sous-menu
@@ -1474,7 +1511,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         importantForAccessibility={pillShown ? "auto" : "no-hide-descendants"}
       >
         {/* Le bouton commun (R9), en taille compacte (44 points sous le doigt) : la flèche « hors de l'app » devant. */}
-        <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} testID="pastille-acheter" />
+        {/* Recette du build 12 (le libellé passait sur trois lignes, coupé en hauteur par la barre) : sur une ligne, la
+            boutique raccourcie par « … » quand la place manque (grand texte) ; VoiceOver lit le libellé entier. */}
+        <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} testID="pastille-acheter" />
       </Animated.View>
     ) : null;
   // Analyse « expérience » du 16 décembre 2026 (n° 14) : rouverte un autre jour, la recherche dit quand ses prix ont été vus.
@@ -1771,8 +1810,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             ) : null}
             {/* Seconde main de luxe : sous « Plus disponible ? », seulement quand le serveur a retenu une seule maison (components/luxury-resale.tsx). */}
             <LuxuryResaleEntry resale={result.luxuryResale} />
-            {/* Sans clé (VoiceOver ne relit pas le message à chaque pièce) : « Couper l'alerte » en cours ou en échec reste à sa pièce par `pieceId`. */}
-            {keptSaved.has(piece.id) ? (
+            {/* Sans clé (VoiceOver ne relit pas le message à chaque pièce) : « Couper l'alerte » en cours ou en échec reste à sa pièce par `pieceId`. Jamais sous « Garder » (recette du build 12 : la ligne arrivée après un retrait rapide). */}
+            {kept.has(piece.id) && keptSaved.has(piece.id) ? (
               <KeptNotice pieceId={piece.id} onOpen={() => openWishlistFromSpotter(router)} alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))} onTurnOff={() => turnOffAlertFor(piece)} />
             ) : null}
             {piece.real && reported ? <ReportedLine reason={reported} actions={reportActions(piece)} /> : null}
@@ -2097,7 +2136,9 @@ const styles = themedStyles(() => ({
   // Points 19 et 20 : le « ‹ » commun des écrans poussés (44 pt sous le doigt, le chevron au centre).
   navBack: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
   // La case de droite : « Fermer », et la pastille du croquis 29 posée à sa place quand elle paraît.
-  navEnd: { minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "flex-end" },
+  // Recette du build 12 : toute la largeur à droite du « ‹ » (flex 1, « Fermer » reste au bout) : la pastille posée
+  // dedans y trouve sa place (dans une case de la largeur de « Fermer », son libellé passait sur trois lignes).
+  navEnd: { flex: 1, minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "flex-end" },
   close: { fontSize: font.body, fontWeight: "400", color: color.encre },
   // Centré sur l'écran comme la maquette (« Fermer » est plus large que la case vide de droite) ; jamais sous les deux côtés.
   navTitleZone: { position: "absolute", top: 0, bottom: 0, left: NAV_TITLE_INSET, right: NAV_TITLE_INSET, justifyContent: "center" },

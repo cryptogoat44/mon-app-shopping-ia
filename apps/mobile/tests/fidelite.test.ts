@@ -95,7 +95,9 @@ describe("Spotter (maquettes 1-accueil)", () => {
     // Lot « finitions de l'œil » : la même taille (16 sur le site), nommée pour le calcul du texte d'attente court.
     expect(styleOf(entry, "input")).toContain("fontSize: INPUT_FONT_SIZE");
     expect(entry).toContain('const INPUT_FONT_SIZE = Platform.OS === "web" ? 16 : font.secondary;');
-    expect(entry).toContain("placeholder={placeholderFor(label, t.player.linkPlaceholderShort, inputWidth, INPUT_FONT_SIZE, fontScale)}");
+    expect(entry).toContain("placeholder={placeholderFor(label, t.player.linkPlaceholderShort, inputWidth, INPUT_FONT_SIZE, fontScale, labelWidth)}");
+    // Recette du build 12 : le libellé mesuré tel qu'il s'affiche, dans le bloc du champ.
+    expect(entry).toContain("<PlaceholderMeasure text={label} style={styles.input} onWidth={setLabelWidth} />");
     expect(entry).toContain("accessibilityLabel={label}");
     expect(entry).toContain('{Platform.OS === "web" ? <Text style={styles.hint}>{t.player.linkHintWeb}</Text> : null}');
     expect(fr.spotter).not.toHaveProperty("linkPlaceholder");

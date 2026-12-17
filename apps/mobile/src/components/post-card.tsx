@@ -484,15 +484,19 @@ export function PostCard({
                   .filter(Boolean)
                   .join(", ")}
               >
-                {/* Pièce taguée : la pastille ouvre la boutique, la mention « Lien affilié » s'écrit dedans. */}
-                <Text style={styles.tagChipLabel}>
+                {/* Pièce taguée : la pastille ouvre la boutique, la mention « Lien affilié » s'écrit dedans. Recette du build 12
+                    (un nom de 80 caractères sortait de l'écran) : la pastille tient sur une ligne, dans la largeur de la
+                    publication ; c'est le nom qui se raccourcit (« … »), la mention reste toujours entière à sa suite. */}
+                <Text style={styles.tagChipLabel} numberOfLines={1}>
                   {piece.productName}
-                  <AffiliateMention isAffiliate={piece.isAffiliate} inline />
                 </Text>
+                <AffiliateMention isAffiliate={piece.isAffiliate} inline />
               </Pressable>
             ) : (
               <View key={piece.id} style={styles.tagChip}>
-                <Text style={styles.tagChipLabel}>{piece.productName}</Text>
+                <Text style={styles.tagChipLabel} numberOfLines={1}>
+                  {piece.productName}
+                </Text>
               </View>
             )
           )}
@@ -560,8 +564,8 @@ const styles = themedStyles(() => ({
   wishLabel: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.acier, borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 2, marginBottom: 4 },
   wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   wishMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  tagChip: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingVertical: 5, paddingHorizontal: 11 },
-  tagChipLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  tagChip: { flexDirection: "row", alignItems: "center", flexShrink: 1, maxWidth: "100%", borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingVertical: 5, paddingHorizontal: 11 },
+  tagChipLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   // La rangée du croquis 24 : chaque icône dans sa cible de 44 pt ; la rangée déborde de 9 pt dans les marges pour
   // que la première icône et le signet rejoignent le bord du contenu. Le signet va tout à droite.
   actions: { flexDirection: "row", alignItems: "center", marginTop: space.xs, marginHorizontal: -ICON_PAD },

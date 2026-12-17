@@ -52,8 +52,14 @@ export function pairStacked(windowWidth: number, fontScale: number, labels: read
 }
 
 /** Texte d'attente d'un champ : le long s'il tient dans la largeur mesurée du champ, sinon le court (jamais coupé au
- * milieu d'une lettre). Largeur inconnue (0, pas encore mesurée) : le court si le texte est agrandi, sinon le long. */
-export function placeholderFor(long: string, short: string, fieldWidth: number, fontSize: number, fontScale: number): string {
+ * milieu d'une lettre). Largeur inconnue (0, pas encore mesurée) : le court si le texte est agrandi, sinon le long.
+ * Recette du build 12 : `longWidth`, la largeur du texte long MESURÉE à l'écran (components/placeholder-measure.tsx),
+ * décide quand elle est connue (2 points d'air) ; sinon, l'estimation d'après le nombre de lettres. */
+export function placeholderFor(long: string, short: string, fieldWidth: number, fontSize: number, fontScale: number, longWidth?: number | null): string {
   if (!(fieldWidth > 0)) return fontScale > 1 ? short : long;
+  if (longWidth != null && longWidth > 0) return longWidth + PLACEHOLDER_AIR <= fieldWidth ? long : short;
   return fitsOnOneLine(long, fontSize, fontScale, fieldWidth) ? long : short;
 }
+
+/** L'air laissé au bout d'un texte d'attente mesuré (arrondis, curseur). */
+export const PLACEHOLDER_AIR = 2;

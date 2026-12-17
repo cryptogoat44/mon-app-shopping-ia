@@ -278,6 +278,12 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 210, 16, 1.3)).toBe(fr.player.linkPlaceholderShort);
     expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 0, 16, 1)).toBe(fr.player.linkLabel);
     expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 0, 16, 1.3)).toBe(fr.player.linkPlaceholderShort);
+    // Recette du build 12 : mesurée à l'écran, la largeur réelle du texte long décide (2 points d'air), même quand
+    // l'estimation se tromperait (texte agrandi que l'appareil ne dit pas, police plus large).
+    expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 210, 16, 1, 246)).toBe(fr.player.linkPlaceholderShort);
+    expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 210, 16, 1.3, 180)).toBe(fr.player.linkLabel);
+    expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 210, 16, 1, 209)).toBe(fr.player.linkPlaceholderShort);
+    expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 210, 16, 1, null)).toBe(fr.player.linkLabel);
     // Les textes courts tiennent là où les longs étaient coupés (captures du rapport des yeux : 320 pt).
     expect(estimatedTextWidth(fr.player.linkPlaceholderShort, 16, 1)).toBeLessThan(140);
     expect(estimatedTextWidth(fr.retrouverPieces.historySearchPlaceholderShort, 15, 1.3)).toBeLessThan(200);
@@ -302,7 +308,9 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     expect(link).toContain("accessibilityLabel={label}");
     expect(link).toContain("onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}");
     const history = read("src/components/recent-searches.tsx");
-    expect(history).toContain("placeholder={placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale)}");
+    // Recette du build 12 : la largeur réelle du texte long, mesurée dans le bloc du champ, décide quand elle est connue.
+    expect(history).toContain("placeholder={placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth)}");
+    expect(history).toContain("<PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />");
     expect(history).toContain("accessibilityLabel={t.retrouverPieces.historySearchLabel}");
     const views = read("src/components/spot-launch-views.tsx");
     expect(views).toContain("shortPlaceholder={t.launch.photoLabel}");

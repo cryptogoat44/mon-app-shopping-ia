@@ -13,6 +13,7 @@ import { linkRefusal, linkStep } from "@/lib/link-step";
 import { useLinkEntry } from "@/lib/use-link-entry";
 import { APPLE_PASTE_TYPES, applePastedText, pasteProblem, showApplePasteButton } from "@/lib/paste-entry";
 import { placeholderFor } from "@/lib/text-fit";
+import { PlaceholderMeasure } from "@/components/placeholder-measure";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -53,6 +54,8 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
   const label = t.player.linkLabel;
   const { fontScale } = useWindowDimensions();
   const [inputWidth, setInputWidth] = useState(0);
+  // Recette du build 12 : la largeur réelle du libellé en texte d'attente (components/placeholder-measure.tsx).
+  const [labelWidth, setLabelWidth] = useState<number | null>(null);
   const openLink = useLinkEntry();
   const [link, setLink] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -146,6 +149,7 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
       {/* Charte d'homogénéité (R8, 16 décembre 2026) : l'aspect du champ commun (components/text-field.tsx) : plein, filet
           fin dans les deux thèmes, coins de 12 ; touché, le bord à l'encre. */}
       <View style={[styles.field, focused ? styles.fieldFocused : null]}>
+        <PlaceholderMeasure text={label} style={styles.input} onWidth={setLabelWidth} />
         <View accessible={false}>
           <LinkIcon size={18} tint={color.acier} />
         </View>
@@ -157,7 +161,7 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
             setLink(text);
             setMessage(null);
           }}
-          placeholder={placeholderFor(label, t.player.linkPlaceholderShort, inputWidth, INPUT_FONT_SIZE, fontScale)}
+          placeholder={placeholderFor(label, t.player.linkPlaceholderShort, inputWidth, INPUT_FONT_SIZE, fontScale, labelWidth)}
           onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}
           placeholderTextColor={color.acier}
           autoCapitalize="none"

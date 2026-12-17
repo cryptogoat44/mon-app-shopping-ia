@@ -7,6 +7,7 @@ import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
 import { PieceTile } from "@/components/piece-tile";
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { placeholderFor } from "@/lib/text-fit";
+import { PlaceholderMeasure } from "@/components/placeholder-measure";
 import { themedStyles } from "@/theme/themed-styles";
 // Charte (R23) : l'appui commun (0,6), plus une opacité à part (0,7).
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -185,6 +186,8 @@ export function HistorySearchField({
   // Lot « finitions de l'œil » : champ étroit ou texte agrandi, le texte d'attente court (jamais coupé au milieu d'une lettre).
   const { fontScale } = useWindowDimensions();
   const [inputWidth, setInputWidth] = useState(0);
+  // Recette du build 12 : la largeur réelle du texte d'attente long (components/placeholder-measure.tsx).
+  const [longWidth, setLongWidth] = useState<number | null>(null);
   if (onActivate) {
     return (
       <Pressable
@@ -195,17 +198,19 @@ export function HistorySearchField({
         accessibilityHint={t.retrouverPieces.historySearchOpenHint}
         testID="recherche-historique-ouvrir"
       >
+        <PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />
         <View style={styles.searchIcon}>
           <SearchIcon size={18} tint={color.acier} strokeWidth={1.6} />
         </View>
         <Text style={[styles.searchInput, value ? null : styles.searchPlaceholder]} numberOfLines={1} onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}>
-          {value || placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale)}
+          {value || placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth)}
         </Text>
       </Pressable>
     );
   }
   return (
     <View style={[styles.searchBar, inHeader ? styles.searchBarHeader : null]}>
+      <PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />
       <View style={styles.searchIcon}>
         <SearchIcon size={18} tint={inHeader ? color.acierSurPlinthe : color.acier} strokeWidth={1.6} />
       </View>
@@ -213,7 +218,7 @@ export function HistorySearchField({
         style={[styles.searchInput, inHeader ? styles.searchInputHeader : null]}
         value={value}
         onChangeText={onChangeText}
-        placeholder={placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale)}
+        placeholder={placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth)}
         onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}
         placeholderTextColor={inHeader ? color.acierSurPlinthe : color.acier}
         accessibilityLabel={t.retrouverPieces.historySearchLabel}

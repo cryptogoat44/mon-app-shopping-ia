@@ -1,5 +1,5 @@
 import { useState, type Ref } from "react";
-import { Pressable, StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { Platform, Pressable, StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { t } from "@/i18n";
 import { ErrorMessage } from "@/components/error-message";
@@ -49,6 +49,12 @@ export function TextField({ label, secure = false, inputRef, error, containerSty
   // Lot « simplicité » : un seul champ de mot de passe, et l'œil pour le relire (caché par défaut).
   const [passwordShown, setPasswordShown] = useState(false);
   const invalid = !!error;
+  // Recette du build 12 (la bio de « Modifier le profil » montrait deux lignes sur trois, la dernière coupée) : sur
+  // l'iPhone, un champ de plusieurs lignes grandit de lui-même avec son texte ; sur le site, la zone de texte de
+  // react-native-web garde sa hauteur de départ. Elle prend donc au moins la hauteur de son contenu (marges comprises),
+  // lue à l'affichage et à chaque frappe, jamais moins que les 52 pt du champ (une hauteur minimale, jamais fixe).
+  const growsOnWeb = multiline === true && Platform.OS === "web";
+  const [webHeight, setWebHeight] = useState(0);
   return (
     <View style={containerStyle}>
       <View style={[styles.field, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null]}>
@@ -56,7 +62,15 @@ export function TextField({ label, secure = false, inputRef, error, containerSty
           {...input}
           ref={inputRef}
           multiline={multiline}
-          style={[styles.input, secure ? styles.inputWithEye : null, multiline ? styles.inputMultiline : null]}
+          style={[styles.input, secure ? styles.inputWithEye : null, multiline ? styles.inputMultiline : null, growsOnWeb && webHeight > size.field ? { minHeight: webHeight } : null]}
+          onContentSizeChange={
+            growsOnWeb
+              ? (event) => {
+                  setWebHeight(Math.ceil(event.nativeEvent.contentSize.height));
+                  input.onContentSizeChange?.(event);
+                }
+              : input.onContentSizeChange
+          }
           placeholder={label}
           placeholderTextColor={color.acier}
           accessibilityLabel={label}

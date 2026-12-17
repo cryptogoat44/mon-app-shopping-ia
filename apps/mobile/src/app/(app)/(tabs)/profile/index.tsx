@@ -676,10 +676,12 @@ const styles = themedStyles(() => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  // Compteurs sur toute la largeur, sous la photo et le nom : quatre
-  // colonnes égales (les libellés se chevauchaient à côté de la photo).
-  stats: { flexDirection: "row", paddingHorizontal: space.md, paddingTop: space.md },
-  statItem: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: size.touchTarget },
+  // Compteurs sur toute la largeur, sous la photo et le nom (les libellés se chevauchaient à côté de la photo).
+  // Recette du build 12 (grand texte : « Abonnés » et « Abonnements » collés, chaque libellé plus large que son quart) :
+  // chaque compteur part de la largeur de son libellé et se partage la place qui reste (même air autour de chacun,
+  // jamais un libellé coupé ni collé au voisin) ; trop serrés (petit écran, très grand texte), ils passent à la ligne.
+  stats: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, paddingHorizontal: space.md, paddingTop: space.md },
+  statItem: { flexGrow: 1, flexShrink: 0, flexBasis: "auto", alignItems: "center", justifyContent: "center", minHeight: size.touchTarget },
   statNumber: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   statLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   who: { flex: 1 },
