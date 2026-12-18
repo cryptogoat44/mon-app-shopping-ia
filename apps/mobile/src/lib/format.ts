@@ -104,3 +104,11 @@ export function formatReadAt(iso: string, locale: Locale, now: Date = new Date()
   const time = `${hours12}:${minutes} ${date.getHours() < 12 ? "am" : "pm"}`;
   return sameDay ? `today at ${time}` : `on ${date.getDate()} ${MONTHS.en[date.getMonth()]} at ${time}`;
 }
+
+/** Texte écrit par un membre (bulle d'un message, citation) : la ponctuation haute et le signe d'une somme ne partent
+ * jamais seuls à la ligne (relecture du lot 6, 18 décembre 2026 : « Elle existe en 38 / ? » ; croquis 59 : « 129 € »).
+ * L'espace ordinaire avant « ? ! : ; » € % » et après « « » devient insécable. Seulement à l'affichage : le texte copié,
+ * transféré ou envoyé reste celui du membre. */
+export function keepMarksTogether(text: string): string {
+  return text.replace(/ (?=[?!:;»€%])/g, "\u00a0").replace(/« /g, "«\u00a0");
+}

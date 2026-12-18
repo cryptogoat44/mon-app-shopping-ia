@@ -81,6 +81,7 @@ import {
   type ReplyTarget,
 } from "@/lib/conversations";
 import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, type BubblePosition } from "@/lib/message-thread";
+import { keepMarksTogether } from "@/lib/format";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterSend, withReadReceipts } from "@/lib/read-receipts";
 import { afterSheetClose } from "@/lib/after-sheet-close";
@@ -357,13 +358,13 @@ function Bubble({
                       </Text>
                     )}
                     <Text style={[styles.quoteText, message.mine ? styles.bubbleTextMine : null]} numberOfLines={2}>
-                      {quoteText(quote)}
+                      {keepMarksTogether(quoteText(quote))}
                     </Text>
                   </View>
                 ) : null}
                 {message.post ? <MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} /> : null}
                 {message.wish ? <MessageWishCard card={message.wish} mine={message.mine} /> : null}
-                {message.text ? <Text style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]}>{message.text}</Text> : null}
+                {message.text ? <Text style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]}>{keepMarksTogether(message.text)}</Text> : null}
               </>
             )}
           </Pressable>
