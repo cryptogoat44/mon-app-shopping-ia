@@ -4,7 +4,7 @@ import { COMMENT_COUNTER_FROM, COMMENT_MAX_LENGTH, type PostComment, type Public
 import { ApiError, createComment, deleteComment, fetchComments, fetchReplies, likeComment, removeMyMention, searchUsers } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
-import { timeAgo, timeAgoSpoken } from "@/lib/format";
+import { timeAgo, timeAgoSpoken, useNow } from "@/lib/format";
 import { confirmDestructive } from "@/lib/confirm";
 import type { MenuAction } from "@/lib/native-menus";
 import {
@@ -93,6 +93,9 @@ export function CommentsSection({
   const { width: windowWidth } = useWindowDimensions();
   const commentWidth = (isReply: boolean) => rowWidth(windowWidth, { beside: (isReply ? REPLIES_INDENT + 24 : 32) + 2 * COMMENT_GAP + size.touchTarget });
   const { profile } = useAuth();
+  // Relecture finale du lot 7 : l'heure de cet affichage (lib/format.ts, useNow), pour que « il y a 5 min » de chaque
+  // commentaire suive le temps comme avant (la liste compilée gardait sinon le texte de son premier affichage).
+  const now = useNow();
   // Le profil ne donne le réglage des mentions que si le serveur a la migration 0046.
   const mentionsOn = profile?.mentionsFrom !== undefined;
   const [comments, setComments] = useState<PostComment[] | null>(null);
@@ -355,8 +358,8 @@ export function CommentsSection({
                     « ••• » et l'appui long (R2, R4), avec l'alerte au centre (R3). Au grand texte, l'heure se coupe avant tout
                     le reste. */}
                 <View style={styles.commentMeta}>
-                  <Text style={[styles.time, styles.metaTime]} numberOfLines={1} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale())}>
-                    {timeAgo(comment.createdAt, getActiveLocale())}
+                  <Text style={[styles.time, styles.metaTime]} numberOfLines={1} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale(), now)}>
+                    {timeAgo(comment.createdAt, getActiveLocale(), now)}
                   </Text>
                   {threaded ? (
                     <>

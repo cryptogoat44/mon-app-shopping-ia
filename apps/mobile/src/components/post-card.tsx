@@ -18,7 +18,7 @@ import { useToast } from "@/lib/toast-context";
 import { removals } from "@/lib/undo-removal";
 import { useUndoableRemoval } from "@/lib/use-undo-removal";
 import { getActiveLocale, t } from "@/i18n";
-import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
+import { formatPrice, timeAgo, timeAgoSpoken, useNow } from "@/lib/format";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { themedStyles } from "@/theme/themed-styles";
@@ -123,6 +123,9 @@ export function PostCard({
   const [heartPop] = useState(() => new Animated.Value(0));
   // Plusieurs photos, personnes identifiées (migration 0047) : absents d'un serveur sans elles.
   const { session } = useAuth();
+  // Relecture finale du lot 7 : l'heure de cet affichage (lib/format.ts, useNow), pour que « il y a 5 min » suive le
+  // temps comme avant (la carte compilée gardait sinon le texte de son premier affichage).
+  const now = useNow();
   const photos = photosOf(post);
   // Les personnes se relisent dans la publication à chaque affichage (fil
   // relu, visibilité changée : le serveur a pu en retirer) ; seuls les
@@ -302,8 +305,8 @@ export function PostCard({
           </View>
         ) : null}
         {/* VoiceOver lit le temps en mots entiers (« il y a 3 jours », pas « 3 j ») : analyse VoiceOver du 16 décembre 2026. */}
-        <Text style={styles.timestamp} accessibilityLabel={timeAgoSpoken(post.createdAt, getActiveLocale())}>
-          {timeAgo(post.createdAt, getActiveLocale())}
+        <Text style={styles.timestamp} accessibilityLabel={timeAgoSpoken(post.createdAt, getActiveLocale(), now)}>
+          {timeAgo(post.createdAt, getActiveLocale(), now)}
         </Text>
         {/* « ••• » : le menu d'iOS accroché au bouton (R2), dans sa zone de 44 pt. */}
         <ActionMenu label={t.common.moreOptions} actions={actions} style={styles.moreButton} testID="publication-options">

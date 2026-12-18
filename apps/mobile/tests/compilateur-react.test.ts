@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -82,5 +83,21 @@ describe("le compilateur React garde les écrans du lot 7 (fluidité)", () => {
     const { compiled, skipped } = compile("src/lib/message-thread.ts");
     expect(skipped).toEqual([]);
     expect(compiled).not.toContain("useDayStart");
+  });
+
+  // Relecture finale du lot 7 : une fois la carte d'une publication et les commentaires compilés, « il y a 5 min » était
+  // gardé tant que la carte restait montée (sa date ne change jamais), même après « tirer pour relire ». L'heure est
+  // donc relue à chaque affichage (lib/format.ts, useNow, jamais gardée), et chaque temps écoulé de ces cartes la reçoit.
+  it("le temps écoulé d'une publication ou d'un commentaire suit l'heure de chaque affichage (jamais gardé par le compilateur)", { timeout: 60_000 }, () => {
+    const { compiled, skipped } = compile("src/lib/format.ts");
+    expect(skipped).toEqual([]);
+    expect(compiled).not.toContain("useNow");
+    for (const path of ["src/components/post-card.tsx", "src/components/comments-section.tsx"]) {
+      const source = readFileSync(join(root, path), "utf8");
+      expect(source).toContain("const now = useNow();");
+      const calls = source.match(/timeAgo(?:Spoken)?\([^()]*getActiveLocale\(\)[^()]*\)/g) ?? [];
+      expect(calls).toHaveLength(2);
+      for (const call of calls) expect(call).toMatch(/, getActiveLocale\(\), now\)$/);
+    }
   });
 });
