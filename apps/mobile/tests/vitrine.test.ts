@@ -263,7 +263,8 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
 
   it("rythme de la grande carte et de la grille", () => {
     // Lot « finitions de l'œil » : resserré (8 au lieu de 12) pour que la rangée d'actions tienne sans défiler.
-    expect(styleOf(screen, "rankLabel")).toContain("marginTop: space.sm");
+    // Point 64 des retours du build 11 : avec la galerie, la bande de ses points (16) passe avant le surtitre.
+    expect(styleOf(screen, "rankLabel")).toContain("marginTop: PIECE_GALLERY ? GALLERY_DOTS_BAND : space.sm");
     // Lot « fidélité aux maquettes » : « Voir chez … » de 52, la rangée d'actions soudée (sans écart), les marges du titre sur sa ligne.
     // Charte d'homogénéité (R9, 16 décembre 2026) : « Voir chez … » est le bouton principal commun (50 pt au moins).
     expect(styleOf(screen, "primary")).toContain("marginTop: 12");

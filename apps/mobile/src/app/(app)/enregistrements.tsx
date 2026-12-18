@@ -13,12 +13,14 @@ import { ReceivedPieces, useReceivedPieces } from "@/components/received-pieces"
 import { AppRefreshControl } from "@/components/refresh-control";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
+import { useBackGesture } from "@/lib/use-back-gesture";
 import { availableSections, openedCollection, parseSavedHubParams, savedSectionLabel, shownSection, type SavedSection } from "@/lib/saved-hub";
 
 // Enregistrements (croquis 40 « Un seul endroit pour ce qu'on garde », validé par le fondateur le 16 décembre 2026 ;
 // analyse « expérience », point 19 : huit endroits pour ce qu'on garde, et un signet qui voulait dire deux choses).
 // Comme les « Enregistrements » d'Instagram : ouvert depuis Profil › Envies (l'entrée sous le signet), un écran poussé
-// (« ‹ » et le geste de retour par le bord gauche, R6 et R11 ; le titre à gauche, comme sur le croquis), puis une
+// (« ‹ » et le geste de retour, R6 et R11 : n'importe où à partir d'iOS 26, lot 6 ; le titre à gauche, comme sur le
+// croquis), puis une
 // rangée de puces (le choix compact commun, R14 ; une seule rangée, qui défile sur le côté en très grand texte) :
 // - Pièces : les Envies, ce que « Garder » met de côté (le panneau des Envies du Profil, components/wishlist-panel.tsx :
 //   recherche, tri, total, cloches, nouveautés, appui long) ;
@@ -60,6 +62,9 @@ function SavedHub({ requested, openCollection, onBack }: { requested: SavedSecti
   const scrollProps: ScrollProps = { onScroll: (event) => setScrolled(event.nativeEvent.contentOffset.y > 0), scrollEventThrottle: 16 };
   // La recherche des Pièces ouverte (R5) : la barre et les puces s'effacent, le champ monte en haut.
   const [searching, setSearching] = useState(false);
+  // Lot 6 (point 66 : « jamais pendant une recherche en cours ») : pendant la recherche, revenir passe par « Annuler »
+  // (R6), comme « Envoyer à… » ; sinon, le geste de l'écran (n'importe où à partir d'iOS 26, lib/back-gesture.ts).
+  useBackGesture(!searching);
   // Croquis 57 : la collection montrée d'abord dans la puce Collections : celle de l'adresse, ou la carte touchée dans
   // la rangée « Mes collections » de la puce Pièces (qui passe sur place à la puce Collections).
   const [picked, setPicked] = useState<{ for: string | null; id: string | null } | null>(null);

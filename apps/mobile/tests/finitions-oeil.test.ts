@@ -185,6 +185,29 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
     expect(card.match(/<CheapestBadge /g)).toHaveLength(1);
   });
 
+  // Retours du build 11, point 68 (capture au texte ×1,8 : « Le moins c… ») : une pastille posée sur une photo ne se
+  // coupe jamais. Son texte grandit jusqu'à 1,4 fois (R20 : la tuile ne grandit pas avec lui) et passe à la ligne,
+  // dans la tuile, s'il ne tient pas ; de même pour ses sœurs (« Récemment spottées », l'envie fantôme).
+  it("« Le moins cher » et les pastilles sœurs ne se coupent plus : plafond de 1,4 et retour à la ligne dans la tuile", () => {
+    const badge = card.slice(card.indexOf("export function CheapestBadge("), card.indexOf("/** Même lien et même libellé que le bouton de la grande carte"));
+    expect(badge).not.toContain("numberOfLines");
+    expect(card).toContain("const TILE_BADGE_MAX_SCALE = 1.4;");
+    expect(badge).toContain("<Text style={styles.badgeLabel} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>");
+    // La grande carte : sa rangée grandit avec le texte, la pastille suit le réglage sans plafond.
+    expect(badge).toContain("<Text style={styles.badgeLabel}>{t.result.cheapestBadge}</Text>");
+    const recent = read("src/components/recent-searches.tsx");
+    const tileBadge = recent.slice(recent.indexOf("function TileBadge("), recent.indexOf("/** Recherche dans l'historique"));
+    expect(tileBadge).not.toContain("numberOfLines");
+    expect(tileBadge).toContain("maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}");
+    expect(recent).toContain("const TILE_BADGE_MAX_SCALE = 1.4;");
+    expect(recent).toContain('maxWidth: "80%",');
+    const ghost = read("src/components/wish-ghost-card.tsx");
+    expect(ghost).not.toContain("numberOfLines");
+    expect(ghost).toContain("<Text style={styles.badgeLabel} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>");
+    expect(ghost).toContain("const TILE_BADGE_MAX_SCALE = 1.4;");
+    expect(ghost).toContain("maxWidth: GHOST_WIDTH - 2 * space.sm,");
+  });
+
   it("rythme : mention remontée vers le prix, lien vers la mention ; rangée des mentions absente quand il n'y a rien à dire (ni chez la voisine)", () => {
     expect(style("marks")).toContain("marginTop: -5, marginBottom: -8");
     expect(style("shopLinkTight")).toContain("marginTop: -6");

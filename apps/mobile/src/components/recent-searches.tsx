@@ -158,10 +158,15 @@ export function RecentSearchTile({ entry, column, onOpen, zoom }: { entry: Recen
  * dit l'état, la couleur ne fait que le souligner). La baisse de prix ressort, comme sur le croquis, mais par l'accent
  * de l'app (l'encre, l'ivoire en sombre) : le vert du croquis est celui du logo, réservé au « + » de la barre du bas
  * (lot « couleurs et logo », tests/couleurs-et-logo.test.ts). Cachée à VoiceOver (la case la dit dans son nom). */
+/** Point 68 des retours du build 11 (« Le moins c… » au texte ×1,8, et ses sœurs posées sur une photo) : la pastille
+ * d'une case ne se coupe plus. Son texte grandit jusqu'à 1,4 fois (R20 : la case ne grandit pas avec lui) et passe à la
+ * ligne, dans la case, s'il ne tient pas. */
+const TILE_BADGE_MAX_SCALE = 1.4;
+
 function TileBadge({ state }: { state: RecentTileState }) {
   return (
     <View style={[styles.badge, state.kind === "drop" ? styles.badgeDrop : null]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Text style={[styles.badgeLabel, state.kind === "drop" ? styles.badgeDropLabel : null]} numberOfLines={1}>
+      <Text style={[styles.badgeLabel, state.kind === "drop" ? styles.badgeDropLabel : null]} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>
         {recentTileBadge(state)}
       </Text>
     </View>

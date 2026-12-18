@@ -22,7 +22,7 @@ import {
   sendRequest,
   sendRoute,
   SEND_PEOPLE_SHOWN,
-  type SendCard,
+  type SendContent,
   type SendPerson,
 } from "@/lib/send-sheet";
 import { ActionMenu } from "@/components/action-menu";
@@ -55,6 +55,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // montrée) ; sur le site, tout de suite, dans le geste même (le navigateur refuse sinon le partage ou la copie).
 // La feuille reste montée par l'appelant (`visible`), jamais montée seulement quand elle est ouverte : la suite
 // attend la fin de sa fermeture.
+// Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026) : « Transférer » un message
+// ouvre cette même feuille, titrée « Transférer » (`title`), sans les ronds du dessous. On y choisit une OU PLUSIEURS
+// personnes (`multiple` : chaque toucher ajoute ou retire un visage) ; « Envoyer à 3 personnes » les fait partir l'une
+// après l'autre. Un refus garde la feuille ouverte, nomme la personne, et ne garde choisies que celles qui n'ont encore
+// rien reçu (rien ne part deux fois).
 
 /** Les actions du dessous ; absente, l'action n'est pas proposée. */
 export interface SendSheetActions {
@@ -70,10 +75,14 @@ export interface SendSheetProps {
   visible: boolean;
   onClose: () => void;
   /** Ce qui part vers une personne ; null : personne à qui l'envoyer (ex. une pièce de démonstration). */
-  card: SendCard | null;
+  card: SendContent | null;
   actions: SendSheetActions;
   /** La pièce est partie vers cette personne (statistiques de l'appelant). */
   onSent?: (to: SendPerson) => void;
+  /** Croquis 59 : le titre de la feuille (« Transférer ») ; absent, « Envoyer ». */
+  title?: string;
+  /** Croquis 59 : plusieurs personnes à la fois (un message transféré seulement) ; absent, une seule. */
+  multiple?: boolean;
   testID?: string;
 }
 
@@ -81,7 +90,7 @@ export interface SendSheetProps {
 const FACE = 64;
 const RING = 2;
 
-export function SendSheet({ visible, onClose, card, actions, onSent, testID = "feuille-envoyer" }: SendSheetProps) {
+export function SendSheet({ visible, onClose, card, actions, onSent, title, multiple = false, testID = "feuille-envoyer" }: SendSheetProps) {
   const { showToast } = useToast();
   const { session, profile } = useAuth();
   const owner = session?.user.id ?? null;
@@ -94,7 +103,9 @@ export function SendSheet({ visible, onClose, card, actions, onSent, testID = "f
   const peopleShown = card !== null && (route !== null || !known);
   const [people, setPeople] = useState<SendPerson[] | null>(null);
   const [peopleFailed, setPeopleFailed] = useState(false);
-  const [selected, setSelected] = useState<SendPerson | null>(null);
+  // Les personnes choisies, dans l'ordre du choix (une seule, sauf un message transféré : croquis 59).
+  const [selected, setSelected] = useState<SendPerson[]>([]);
+  const many = multiple && card?.kind === "forward";
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const search = usePeopleSearch();
@@ -104,7 +115,7 @@ export function SendSheet({ visible, onClose, card, actions, onSent, testID = "f
   // Chaque ouverture repart de zéro : personne de choisi, aucun mot, aucun message.
   useEffect(() => {
     if (!visible) return;
-    setSelected(null);
+    setSelected([]);
     setError(null);
     search.reset();
     if (status.enabled || card === null) return;
@@ -152,32 +163,46 @@ export function SendSheet({ visible, onClose, card, actions, onSent, testID = "f
   }
 
   async function send() {
-    if (!card || !route || !selected || sending) return;
-    const to = selected;
+    if (!card || !route || selected.length === 0 || sending) return;
+    const recipients = selected;
     setSending(true);
     setError(null);
+    // Croquis 59 : vers chaque personne choisie, l'une après l'autre ; celles déjà servies, si l'une refuse.
+    const done: SendPerson[] = [];
+    let message = "";
     try {
-      let message: string;
-      if (route === "received") {
-        await sendPiece(card.id, to.id);
-        message = t.sendPiece.sent(to.displayName);
-      } else {
-        const sent = await sendMessage(sendRequest(card, to.id));
-        const invitation = sent.state === "invitation_sent";
-        message =
-          card.kind === "post"
-            ? invitation
-              ? t.sendSheet.postSentInvitation(to.displayName)
-              : t.sendSheet.postSent(to.displayName)
-            : invitation
-              ? t.messages.pieceSentInvitation(to.displayName)
-              : t.messages.pieceSent(to.displayName);
+      for (const to of recipients) {
+        if (route === "received" && card.kind === "wish") {
+          await sendPiece(card.id, to.id);
+          message = t.sendPiece.sent(to.displayName);
+        } else {
+          const sent = await sendMessage(sendRequest(card, to.id));
+          const invitation = sent.state === "invitation_sent";
+          message =
+            card.kind === "forward"
+              ? invitation
+                ? t.sendSheet.forwardedInvitation(to.displayName)
+                : t.sendSheet.forwarded(to.displayName)
+              : card.kind === "post"
+                ? invitation
+                  ? t.sendSheet.postSentInvitation(to.displayName)
+                  : t.sendSheet.postSent(to.displayName)
+                : invitation
+                  ? t.messages.pieceSentInvitation(to.displayName)
+                  : t.messages.pieceSent(to.displayName);
+        }
+        done.push(to);
+        onSent?.(to);
       }
-      onSent?.(to);
+      if (done.length > 1) message = t.sendSheet.forwardedMany(done.length);
       closeThen(() => showToast(message));
     } catch (e) {
       // Le refus du serveur, tel quel (ne reçoit pas de messages de votre part, invitation en attente…), sans fermer.
-      setError(loadErrorMessage(e, t.messages.sendError));
+      const reason = loadErrorMessage(e, t.messages.sendError);
+      const failed = recipients[done.length];
+      // Plusieurs personnes : le refus dit pour qui, et seules restent choisies celles qui n'ont encore rien reçu.
+      setSelected(recipients.slice(done.length));
+      setError(recipients.length > 1 && failed ? t.sendSheet.failedFor(failed.displayName, reason) : reason);
     } finally {
       setSending(false);
     }
@@ -203,12 +228,12 @@ export function SendSheet({ visible, onClose, card, actions, onSent, testID = "f
   const footer =
     peopleShown ? (
       <Button
-        label={selected ? t.sendSheet.sendTo(selected.displayName) : t.sendSheet.title}
+        label={selected.length > 1 ? t.sendSheet.sendToMany(selected.length) : selected[0] ? t.sendSheet.sendTo(selected[0].displayName) : t.sendSheet.title}
         onPress={send}
         loading={sending}
-        disabled={!selected || route === null}
+        disabled={selected.length === 0 || route === null}
         // R28 : le bouton grisé dit pourquoi (VoiceOver).
-        accessibilityHint={selected ? undefined : t.sendSheet.chooseFirst}
+        accessibilityHint={selected.length > 0 ? undefined : t.sendSheet.chooseFirst}
         fullWidth
         testID="envoyer-a"
       />
@@ -219,7 +244,7 @@ export function SendSheet({ visible, onClose, card, actions, onSent, testID = "f
       visible={visible}
       onClose={onClose}
       onDismiss={() => after.flush()}
-      title={t.sendSheet.title}
+      title={title ?? t.sendSheet.title}
       footer={footer}
       dismissible={!sending}
       avoidKeyboard={peopleShown}
@@ -283,11 +308,14 @@ export function SendSheet({ visible, onClose, card, actions, onSent, testID = "f
             ) : shown.length > 0 ? (
               <View style={styles.grid}>
                 {shown.map((candidate) => {
-                  const chosen = selected?.id === candidate.id;
+                  const chosen = selected.some((person) => person.id === candidate.id);
                   return (
                     <Pressable
                       key={candidate.id}
-                      onPress={() => setSelected(chosen ? null : candidate)}
+                      // Un second toucher retire la personne ; un autre visage la remplace, ou s'ajoute (croquis 59).
+                      onPress={() =>
+                        setSelected(chosen ? selected.filter((person) => person.id !== candidate.id) : many ? [...selected, candidate] : [candidate])
+                      }
                       style={withPressed(styles.personCell)}
                       accessibilityRole="button"
                       accessibilityLabel={candidate.displayName}
@@ -308,7 +336,13 @@ export function SendSheet({ visible, onClose, card, actions, onSent, testID = "f
               </View>
             ) : (
               <Text style={styles.note}>
-                {query ? (search.error ?? t.messages.chooseSearchEmpty) : peopleFailed ? t.sendSheet.peopleError : t.sendSheet.peopleEmpty}
+                {query
+                  ? (search.error ?? t.messages.chooseSearchEmpty)
+                  : peopleFailed
+                    ? t.sendSheet.peopleError
+                    : card?.kind === "forward"
+                      ? t.sendSheet.forwardPeopleEmpty
+                      : t.sendSheet.peopleEmpty}
               </Text>
             )}
             {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}

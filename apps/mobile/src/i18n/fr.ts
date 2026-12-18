@@ -1404,6 +1404,13 @@ export const fr = {
     shareTo: "Partager vers…",
     postSent: (name: string) => `Publication envoyée à ${name}`,
     postSentInvitation: (name: string) => `Invitation envoyée à ${name}, avec la publication`,
+    // Croquis 59 : « Transférer » un message, à une ou plusieurs personnes.
+    sendToMany: (n: number) => `Envoyer à ${n} personnes`,
+    forwardPeopleEmpty: "Cherchez un profil pour lui transférer ce message.",
+    forwarded: (name: string) => `Message transféré à ${name}`,
+    forwardedInvitation: (name: string) => `Invitation envoyée à ${name}, avec le message`,
+    forwardedMany: (n: number) => `Message transféré à ${n} personnes`,
+    failedFor: (name: string, reason: string) => `${name} : ${reason}`,
   },
   // Lot messages : messages privés entre membres (l'onglet Messages, au milieu
   // de la barre du bas, croquis 53 du 16 décembre 2026 ; bouton « Message »
@@ -1476,7 +1483,7 @@ export const fr = {
     receiptSentLabel: "Votre dernier message est envoyé",
     messageOptions: "Options pour ce message",
     // Lu par VoiceOver après le nom du bouton « ••• » d'un message reçu.
-    messageOptionsHint: "Signaler ce message ou bloquer cette personne",
+    messageOptionsHint: "Répondre à ce message, le copier, le transférer ou le signaler",
     reportMessage: "Signaler ce message",
     more: "Signaler ou bloquer",
     // L'appui long sur une conversation de la liste (R4) : voir le profil de l'autre membre.
@@ -2612,9 +2619,13 @@ export const fr = {
     like: "Aimer",
     unlike: "Ne plus aimer",
     reply: "Répondre",
+    // Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026) : copier le texte d'un
+    // message, le transférer à une ou plusieurs personnes. « Bloquer » a quitté ce menu (il reste dans le « ••• » de la
+    // conversation).
+    copy: "Copier",
+    forward: "Transférer",
     delete: "Supprimer",
     report: "Signaler",
-    block: "Bloquer",
     deleteConfirm: "Supprimer ce message pour vous deux ?",
     deleted: "Message supprimé",
     replyingTo: (name: string) => `Réponse à ${name}`,
@@ -2625,13 +2636,16 @@ export const fr = {
     sendPost: "Envoyer dans un message",
     previewPost: "Publication partagée",
     // Ce que VoiceOver lit, et le reste de l'écran.
-    optionsHint: "Aimer ce message, y répondre, le supprimer ou le signaler",
+    optionsHint: "Répondre à ce message, le copier, le transférer ou le supprimer",
     quoteFromYou: "Vous",
     likedByYou: "Aimé par vous",
     likedBy: (name: string) => `Aimé par ${name}`,
     likedByBoth: (name: string) => `Aimé par vous et ${name}`,
     likeError: "Votre j'aime n'a pas pu être enregistré. Réessayez.",
     deleteError: "Ce message n'a pas pu être supprimé. Réessayez.",
+    // Croquis 59 : le message court commun, une fois le texte copié.
+    copied: "Message copié",
+    copyError: "Le message n'a pas pu être copié. Réessayez.",
     attachedPost: "Publication jointe",
     attachedPostBy: (name: string) => `Publication de ${name}`,
     removePost: "Retirer la publication",

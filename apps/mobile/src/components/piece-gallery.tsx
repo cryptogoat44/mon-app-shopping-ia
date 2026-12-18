@@ -47,8 +47,9 @@ import { ChevronIcon } from "@/components/icons";
 // - La première page EST la tuile d'avant (PieceTile « hero », carrée), à la
 //   même place dans l'arbre dès le premier rendu : quand la réponse arrive,
 //   elle n'est ni rechargée ni recadrée ; seuls les points apparaissent, SOUS
-//   l'image, dans les 8 points déjà libres avant « Meilleure proposition »
-//   (la hauteur de la carte ne change pas ; rien de la pièce n'est caché).
+//   l'image, dans leur bande à eux avant « Meilleure proposition »
+//   (GALLERY_DOTS_BAND, gardée par l'écran : la hauteur de la carte ne change
+//   pas ; rien de la pièce n'est caché).
 // - Moins de deux photos, ou la suivante qui ne se charge pas : la grande
 //   image d'avant, sans point, sans message. Une photo trop petite, en
 //   bannière ou qui ne se charge pas est retirée avec son point.
@@ -64,6 +65,12 @@ import { ChevronIcon } from "@/components/icons";
 
 /** Site : temps sans défilement après lequel le glissement d'une flèche est fini (le navigateur ne le dit pas). */
 const WEB_SLIDE_SETTLE_MS = 120;
+
+/** Retours du build 11 (point 64, capture : les points posés SUR « MEILLEURE PROPOSITION AVEC PRIX ») : la bande des
+ * points sous l'image, à eux seuls (16, le jeton space.md, au lieu des 8 d'avant). Le point de 6 y est centré (5 points
+ * libres dessus et dessous) ; l'écran pose le texte qui suit sous cette bande (son écart du haut), à toute taille de
+ * texte : il ne grandit que vers le bas. */
+export const GALLERY_DOTS_BAND = space.md;
 
 // Réponses gardées en mémoire de l'app (jamais sur l'appareil) : une seule demande par pièce, même rechoisie.
 // Retours du build 5 : la réponse entière (photos, prix lu, image principale vérifiée par notre serveur).
@@ -372,11 +379,12 @@ const styles = themedStyles(() => ({
   frame: { width: "100%", aspectRatio: 1, overflow: "hidden" },
   // Page pas encore dessinée : la forme et le fond de la tuile.
   waiting: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous" },
-  // Points SOUS l'image (fiche du lot 9b, décisions 2 et 5 ; relecture galerie-app tour 1) : dans les 8 points libres
-  // entre la tuile et « Meilleure proposition » (marginTop space.sm de l'écran), sans voile, sur le fond de la page ;
-  // posés hors du flux : la hauteur de la carte et « Voir chez … » ne bougent pas. Acier (texte secondaire, 4,9:1 clair,
+  // Points SOUS l'image (fiche du lot 9b, décisions 2 et 5 ; relecture galerie-app tour 1) : dans leur bande, entre la
+  // tuile et « Meilleure proposition » (point 64 des retours du build 11 : la bande de 8 points les collait au texte ;
+  // l'écran pose maintenant le texte sous GALLERY_DOTS_BAND), sans voile, sur le fond de la page ; posés hors du flux :
+  // la hauteur de la carte et « Voir chez … » ne bougent pas quand ils paraissent. Acier (texte secondaire, 4,9:1 clair,
   // 7,6:1 sombre) et encre pour la photo en cours.
-  dots: { position: "absolute", left: 0, right: 0, top: "100%", height: space.sm, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 5 },
+  dots: { position: "absolute", left: 0, right: 0, top: "100%", height: GALLERY_DOTS_BAND, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 5 },
   dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.acier },
   dotActive: { backgroundColor: color.encre },
   // Charte (R31, R23) : le chevron de la famille d'icônes (plus les signes « ‹ » « › » écrits en texte) ; touché, il pâlit.

@@ -189,20 +189,30 @@ export function ShopAndPrice({ shop, price, stacked = false, maxWidth }: { shop:
   );
 }
 
+/** Retours du build 11 (point 68, capture au texte ×1,8 : « Le moins c… ») : la pastille posée sur la photo d'une carte
+ * ne se coupe plus. Son texte grandit jusqu'à 1,4 fois (R20 : la tuile, elle, ne grandit pas avec lui) ; s'il ne tient
+ * toujours pas, il passe à la ligne, dans la tuile. Ailleurs (la grande carte), il suit le réglage sans borne. */
+const TILE_BADGE_MAX_SCALE = 1.4;
+
 /** Pastille « Le moins cher » (lib/result-sort.ts, cheapestIndex) : sur une
  * carte, une ligne de la liste triée ou la grande carte. Lue avec la carte
  * par VoiceOver (son libellé la contient). `onTile` : posée sur le coin de la
- * photo d'une carte de grille (elle ne décale plus les lignes de la carte). */
+ * photo d'une carte de grille (elle ne décale plus les lignes de la carte).
+ * Point 68 : jamais coupée (« Le moins c… ») ; un texte trop long passe à la ligne. */
 export function CheapestBadge({ onTile = false, inline = false }: { onTile?: boolean; inline?: boolean } = {}) {
   const badge = (
     <View style={onTile ? [styles.badge, styles.badgeOnTile] : inline ? [styles.badge, styles.badgeInline] : styles.badge} testID="cheapest-badge">
-      <Text style={styles.badgeLabel} numberOfLines={1}>
-        {t.result.cheapestBadge}
-      </Text>
+      {onTile ? (
+        <Text style={styles.badgeLabel} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>
+          {t.result.cheapestBadge}
+        </Text>
+      ) : (
+        <Text style={styles.badgeLabel}>{t.result.cheapestBadge}</Text>
+      )}
     </View>
   );
   // Sur la photo : une zone posée à 8 points des bords gauche ET droit de la tuile ; la pastille y garde sa largeur
-  // de contenu, bornée par la zone (au grand texte, son texte se raccourcit dans la tuile, jamais au-delà).
+  // de contenu, bornée par la zone (au grand texte, son texte passe à la ligne dans la tuile, jamais au-delà).
   return onTile ? (
     <View style={styles.badgeOnTileZone} pointerEvents="none">
       {badge}

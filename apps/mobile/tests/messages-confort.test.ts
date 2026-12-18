@@ -166,38 +166,48 @@ describe("aimer", () => {
 describe("ce qu'on peut faire d'un message (messageActionsFor)", () => {
   const all = { actions: true, open: true, canWrite: true };
 
-  it("reçu : Aimer, Répondre, Signaler, Bloquer ; le sien : Aimer, Répondre, Supprimer", () => {
-    expect(messageActionsFor(B, all)).toEqual(["like", "reply", "report", "block"]);
-    expect(messageActionsFor(A, all)).toEqual(["like", "reply", "delete"]);
-    expect(messageActionsFor({ ...B, liked: { mine: true, theirs: false } }, all)).toEqual(["unlike", "reply", "report", "block"]);
+  // Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026) : Répondre, Copier,
+  // Transférer, puis Signaler (reçu) ou Supprimer (le sien) ; « Bloquer » a quitté le menu d'un message (il reste dans le
+  // « ••• » de l'en-tête, avec « Signaler » : règle 1.2 d'Apple).
+  it("reçu : Aimer, Répondre, Copier, Transférer, Signaler ; le sien : Aimer, Répondre, Copier, Transférer, Supprimer", () => {
+    expect(messageActionsFor(B, all)).toEqual(["like", "reply", "copy", "forward", "report"]);
+    expect(messageActionsFor(A, all)).toEqual(["like", "reply", "copy", "forward", "delete"]);
+    expect(messageActionsFor({ ...B, liked: { mine: true, theirs: false } }, all)).toEqual(["unlike", "reply", "copy", "forward", "report"]);
+    // Jamais « Bloquer » dans le menu d'un message.
+    expect(messageActionsFor(B, all)).not.toContain("block");
   });
 
-  it("serveur sans ces actions : rien pour ses messages ; « Signaler » et « Bloquer » restent toujours pour un message reçu", () => {
+  it("serveur sans ces actions : copier et transférer le texte restent (rien à demander au serveur de plus qu'un envoi) ; « Signaler » reste toujours pour un message reçu", () => {
     const off = { actions: false, open: true, canWrite: true };
-    expect(messageActionsFor(A, off)).toEqual([]);
-    expect(messageActionsFor(B, off)).toEqual(["report", "block"]);
+    expect(messageActionsFor(A, off)).toEqual(["copy", "forward"]);
+    expect(messageActionsFor(B, off)).toEqual(["copy", "forward", "report"]);
   });
 
   it("invitation (conversation pas encore ouverte) : pas de « j'aime » ; sans pouvoir écrire : pas de réponse", () => {
-    expect(messageActionsFor(B, { actions: true, open: false, canWrite: false })).toEqual(["report", "block"]);
-    expect(messageActionsFor(A, { actions: true, open: false, canWrite: false })).toEqual(["delete"]);
-    expect(messageActionsFor(B, { actions: true, open: false, canWrite: true })).toEqual(["reply", "report", "block"]);
+    expect(messageActionsFor(B, { actions: true, open: false, canWrite: false })).toEqual(["copy", "forward", "report"]);
+    expect(messageActionsFor(A, { actions: true, open: false, canWrite: false })).toEqual(["copy", "forward", "delete"]);
+    expect(messageActionsFor(B, { actions: true, open: false, canWrite: true })).toEqual(["reply", "copy", "forward", "report"]);
   });
 
-  it("message supprimé : plus rien à faire du sien ; celui de l'autre peut encore être signalé", () => {
+  it("message supprimé : plus rien à faire du sien ; celui de l'autre peut encore être signalé (ni copié, ni transféré)", () => {
     expect(messageActionsFor(DELETED(A), all)).toEqual([]);
-    expect(messageActionsFor(DELETED(B), all)).toEqual(["report", "block"]);
+    expect(messageActionsFor(DELETED(B), all)).toEqual(["report"]);
   });
 
-  it("publication reçue ou envoyée : « Voir la publication » en premier, seulement si elle est disponible (VoiceOver ne peut pas toucher la carte)", () => {
+  it("publication reçue ou envoyée : « Voir la publication » après Transférer, seulement si elle est disponible (VoiceOver ne peut pas toucher la carte)", () => {
     const card = { available: true as const, id: "post-1", author: { id: "u", username: "lou", displayName: "Lou", avatarUrl: null }, thumbUrl: null, caption: null };
-    expect(messageActionsFor({ ...B, post: card }, all)).toEqual(["openPost", "like", "reply", "report", "block"]);
-    expect(messageActionsFor({ ...A, post: card }, all)).toEqual(["openPost", "like", "reply", "delete"]);
-    // Indisponible, ou message supprimé : rien à ouvrir.
-    expect(messageActionsFor({ ...B, post: { available: false } }, all)).toEqual(["like", "reply", "report", "block"]);
-    expect(messageActionsFor({ ...DELETED(B), post: card }, all)).toEqual(["report", "block"]);
-    // Invitation reçue : la feuille s'ouvre (trois actions), « Signaler » et « Bloquer » y restent.
-    expect(messageActionsFor({ ...B, post: card }, { actions: true, open: false, canWrite: false })).toEqual(["openPost", "report", "block"]);
+    expect(messageActionsFor({ ...B, post: card }, all)).toEqual(["like", "reply", "copy", "forward", "openPost", "report"]);
+    expect(messageActionsFor({ ...A, post: card }, all)).toEqual(["like", "reply", "copy", "forward", "openPost", "delete"]);
+    // Une publication seule (sans mot) : rien à copier, mais elle se transfère.
+    expect(messageActionsFor({ ...B, text: null, post: card }, all)).toEqual(["like", "reply", "forward", "openPost", "report"]);
+    // Indisponible : rien à ouvrir, et rien à transférer (le serveur refuserait la publication) ; le mot se copie.
+    expect(messageActionsFor({ ...B, post: { available: false } }, all)).toEqual(["like", "reply", "copy", "report"]);
+    // Message supprimé : rien à ouvrir.
+    expect(messageActionsFor({ ...DELETED(B), post: card }, all)).toEqual(["report"]);
+    // Invitation reçue : le menu s'ouvre, « Signaler » y reste.
+    expect(messageActionsFor({ ...B, post: card }, { actions: true, open: false, canWrite: false })).toEqual(["copy", "forward", "openPost", "report"]);
+    // Serveur sans les actions (migration 0044) : une publication ne se joint pas, elle ne se transfère donc pas.
+    expect(messageActionsFor({ ...B, text: null, post: card }, { actions: false, open: true, canWrite: true })).toEqual(["openPost", "report"]);
   });
 });
 
@@ -383,7 +393,10 @@ describe("les écrans, lus comme du texte", () => {
   });
 
   it("toutes les actions sont dans la feuille (le site n'a pas d'appui long) ; « Supprimer » est confirmé avant de partir", () => {
-    for (const action of ["like", "unlike", "reply", "delete", "report", "block"]) expect(sheet).toContain(`${action}: t.messageActions.${action},`);
+    for (const action of ["like", "unlike", "reply", "copy", "forward", "delete", "report"]) expect(sheet).toContain(`${action}: t.messageActions.${action},`);
+    // Croquis 59 : « Bloquer » n'est plus une action du menu d'un message.
+    expect(sheet).not.toContain("t.messageActions.block");
+    expect("block" in fr.messageActions).toBe(false);
     expect(sheet).toContain("openPost: t.messageActions.viewPost,");
     expect(fr.messageActions.viewPost).toBe("Voir la publication");
     // Charte d'homogénéité (R3, 16 décembre 2026) : le menu en verre se ferme, puis l'écran pose l'alerte au centre
@@ -401,14 +414,18 @@ describe("les écrans, lus comme du texte", () => {
     );
   });
 
-  it("« Signaler » et « Bloquer » passent par le menu existant (règle 1.2 d'Apple), ouvert à la bonne étape", () => {
+  it("« Signaler » passe par le menu existant (règle 1.2 d'Apple), ouvert à l'étape des raisons ; « Bloquer » reste dans l'en-tête", () => {
     const menu = read("components/report-block-menu.tsx");
     // Charte d'homogénéité (16 décembre 2026, R3) : « Signaler » ouvre la feuille sur ses motifs ; « Bloquer », l'alerte
     // au centre seule.
     expect(menu).toContain('const asking = visible && initialStep === "confirmBlock";');
     expect(menu).toContain('const reportOnly = initialStep === "report";');
     expect(menu).toContain("await reportContent(reportRequest(target, reason));");
-    expect(screen).toContain('setMenuStep(action === "report" ? "report" : "confirmBlock");');
+    expect(screen).toContain('setMenuStep("report");');
+    // Croquis 59 : « Bloquer » a quitté le menu d'un message ; le « ••• » de l'en-tête le garde (avec « Signaler »).
+    expect(screen).toContain("reportBlock.actionsFor({ userId: other.id }, { name: other.displayName, onBlocked: () => goBack() })");
+    expect(read("components/report-block-menu.tsx")).toContain("label: name ? t.moderation.blockNamed(name) : t.moderation.block,");
+    expect(screen).toContain('<ActionMenu label={t.messages.more} actions={profileActions} testID="conversation-options">');
     // La feuille ne signale ni ne bloque elle-même.
     expect(sheet).not.toMatch(/reportContent|blockUser/);
   });

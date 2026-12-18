@@ -1,0 +1,235 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { ChatMessage } from "@monapp/shared-types";
+import { setActiveLocale } from "../src/i18n";
+import { fr } from "../src/i18n/fr";
+import { en } from "../src/i18n/en";
+import { canForward, copyableText, forwardedContent, hasReactionBadge, messageActionsFor } from "../src/lib/conversations";
+import { REACTION_BADGE_OVERHANG, menuPlacement, messageMenuDate } from "../src/lib/message-thread";
+
+// Croquis 59 « Réactions comme Instagram » (ReactionsInstagram.dc.html), validé par le fondateur le 18 décembre 2026
+// (« Croquis 59 validé ») : le menu d'un message, comme sur Instagram.
+// - En tête, la date du message, petite, grise, en capitales, qui ne se touche pas (« HIER, 23 h 27 »).
+// - Répondre, Copier, Transférer, puis « Voir la publication » (VoiceOver), Supprimer (les vôtres, l'alerte au centre)
+//   ou Signaler en rouge (les messages reçus). « Bloquer » quitte ce menu ; il reste dans le « ••• » de l'en-tête.
+// - L'émoji survolé se pose sur un rond clair DANS la capsule (plus rien ne dépasse de son bord).
+// - La capsule, la bulle soulevée (sa pastille de réactions comprise) et le menu ne se touchent jamais : 10 points.
+// La logique sans écran, puis les fichiers lus comme du texte (pas de rendu de composants ici).
+
+afterEach(() => setActiveLocale("fr"));
+
+const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
+const sheet = read("components/message-actions-sheet.tsx");
+const screen = read("app/(app)/conversation.tsx");
+const icons = read("components/message-icons.tsx");
+/** Une date à l'heure de l'appareil, en texte ISO comme celles du serveur. */
+const at = (year: number, month: number, day: number, hour = 12, minute = 0) => new Date(year, month - 1, day, hour, minute).toISOString();
+
+const message = (over: Partial<ChatMessage> = {}): ChatMessage => ({
+  id: "m-1",
+  mine: false,
+  text: "Elle existe aussi en noir.",
+  wish: null,
+  createdAt: "2026-12-17T22:27:00.000Z",
+  ...over,
+});
+const post = { available: true as const, id: "post-1", author: { id: "u", username: "lou", displayName: "Lou", avatarUrl: null }, thumbUrl: null, caption: null };
+const piece = {
+  title: "Veste",
+  imageUrl: "https://example.test/a.jpg",
+  imageThumbUrl: "https://example.test/a-thumb.jpg",
+  merchantName: null,
+  merchantUrl: null,
+  isAffiliate: false,
+  productMatchId: null,
+  priceMin: null,
+  currency: null,
+};
+
+describe("la date en tête du menu (lib/message-thread.ts, messageMenuDate)", () => {
+  const now = new Date(2026, 11, 18, 10, 5);
+
+  it("aujourd'hui, hier, le jour de la semaine jusqu'à six jours, puis la date ; l'heure comme partout dans l'app", () => {
+    expect(messageMenuDate(at(2026, 12, 18, 10, 5), "fr", now)).toEqual({ day: "Aujourd'hui", time: "10 h 05" });
+    expect(messageMenuDate(at(2026, 12, 17, 23, 27), "fr", now)).toEqual({ day: "Hier", time: "23 h 27" });
+    expect(messageMenuDate(at(2026, 12, 15, 9, 5), "fr", now)).toEqual({ day: "mardi", time: "9 h 05" });
+    expect(messageMenuDate(at(2026, 11, 2, 14, 0), "fr", now)).toEqual({ day: "2 novembre", time: "14 h 00" });
+    expect(messageMenuDate(at(2025, 11, 2, 14, 0), "fr", now)).toEqual({ day: "2 novembre 2025", time: "14 h 00" });
+    // Une date un peu en avance (horloge de l'appareil) reste « aujourd'hui » ; une date illisible : pas de ligne.
+    expect(messageMenuDate(at(2026, 12, 18, 10, 9), "fr", now)?.day).toBe("Aujourd'hui");
+    expect(messageMenuDate("pas une date", "fr", now)).toBeNull();
+  });
+
+  it("en anglais aussi", () => {
+    setActiveLocale("en");
+    expect(messageMenuDate(at(2026, 12, 17, 23, 27), "en", now)).toEqual({ day: "Yesterday", time: "11:27 pm" });
+    expect(messageMenuDate(at(2026, 12, 15, 9, 5), "en", now)).toEqual({ day: "Tuesday", time: "9:05 am" });
+    expect(messageMenuDate(at(2026, 11, 2, 14, 0), "en", now)).toEqual({ day: "November 2", time: "2:00 pm" });
+  });
+
+  it("le menu l'écrit en tête, en petites capitales grises (le surtitre de l'app), le jour seul en capitales, sans bouton", () => {
+    expect(sheet).toContain("const when = date ? messageMenuDate(date, getActiveLocale()) : null;");
+    expect(sheet).toMatch(/<Text style=\{styles\.date\} testID="date-message">\s*\{when\.day\}\s*<Text style=\{styles\.dateTime\}>\{`, \$\{when\.time\}`\}<\/Text>\s*<\/Text>/);
+    expect(sheet).toContain("date: { ...surtitre, color: color.acier, paddingHorizontal: space.md, paddingVertical: (DATE_HEIGHT - (surtitre.lineHeight ?? 0)) / 2 },");
+    expect(sheet).toContain('dateTime: { textTransform: "none" },');
+    expect(sheet).toContain("const DATE_HEIGHT = 34;");
+    // La hauteur attendue avant la mesure compte la date ; une autre date fait remesurer le menu.
+    expect(sheet).toContain("const expected = (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;");
+    expect(sheet).toContain('const content = [when ? `${when.day}, ${when.time}` : "", ...actions].join(" ");');
+    // L'écran lui donne la date du message touché.
+    expect(screen).toContain("date={menuView?.message.createdAt ?? null}");
+  });
+});
+
+describe("ce que propose le menu d'un message (lib/conversations.ts)", () => {
+  const all = { actions: true, open: true, canWrite: true, reactions: true };
+
+  it("dans l'ordre du croquis : Répondre, Copier, Transférer, (Voir la publication), puis Signaler ou Supprimer ; jamais « Bloquer »", () => {
+    expect(messageActionsFor(message(), all)).toEqual(["reply", "copy", "forward", "report"]);
+    expect(messageActionsFor(message({ mine: true }), all)).toEqual(["reply", "copy", "forward", "delete"]);
+    expect(messageActionsFor(message({ post }), all)).toEqual(["reply", "copy", "forward", "openPost", "report"]);
+    for (const list of [messageActionsFor(message(), all), messageActionsFor(message({ deleted: true, text: null }), all)]) expect(list).not.toContain("block");
+  });
+
+  it("sans les six réactions (pas de migration 0060) : « Aimer » reste en tête du menu, faute de capsule", () => {
+    expect(messageActionsFor(message(), { ...all, reactions: false })).toEqual(["like", "reply", "copy", "forward", "report"]);
+  });
+
+  it("copier : le texte de la bulle, tel quel ; rien pour un message supprimé ou une carte seule", () => {
+    expect(copyableText(message())).toBe("Elle existe aussi en noir.");
+    expect(copyableText(message({ text: "  " }))).toBeNull();
+    expect(copyableText(message({ text: null, post }))).toBeNull();
+    expect(copyableText(message({ deleted: true, text: null }))).toBeNull();
+  });
+
+  it("transférer : le texte et la publication, par le chemin d'« Envoyer » ; jamais un message supprimé ni la carte d'une pièce", () => {
+    expect(canForward(message(), { actions: false })).toBe(true);
+    expect(canForward(message({ text: null, post }), { actions: true })).toBe(true);
+    // Une publication ne se joint qu'avec les actions du serveur (0044), et seulement si elle est encore visible.
+    expect(canForward(message({ text: null, post }), { actions: false })).toBe(false);
+    expect(canForward(message({ post: { available: false } }), { actions: true })).toBe(false);
+    // La carte d'une envie ou d'une proposition : le serveur ne joint que les vôtres ; pas de transfert à moitié.
+    expect(canForward(message({ wish: piece }), { actions: true })).toBe(false);
+    expect(canForward(message({ deleted: true, text: null }), { actions: true })).toBe(false);
+    expect(messageActionsFor(message({ wish: piece }), all)).toEqual(["reply", "copy", "report"]);
+    expect(forwardedContent(message({ post }))).toEqual({ text: "Elle existe aussi en noir.", postId: "post-1" });
+    expect(forwardedContent(message({ text: null, post }))).toEqual({ text: null, postId: "post-1" });
+    expect(forwardedContent(message())).toEqual({ text: "Elle existe aussi en noir.", postId: null });
+  });
+
+  it("la pastille des réactions pend sous la bulle dès qu'un des deux membres a réagi", () => {
+    expect(hasReactionBadge(message())).toBe(false);
+    expect(hasReactionBadge(message({ liked: { mine: false, theirs: true } }))).toBe(true);
+    expect(hasReactionBadge(message({ reactions: { mine: "laugh", theirs: null } }))).toBe(true);
+  });
+});
+
+describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () => {
+  const base = { top: 55, bottom: 844 - 70 - 16, gap: 10, capsuleHeight: 52, messageTop: 107 };
+
+  it("menu dessous : il commence 10 points sous la pastille des réactions qui pend sous la bulle", () => {
+    const place = menuPlacement({ ...base, anchorTop: 380, anchorHeight: 60, menuHeight: 198, overhang: REACTION_BADGE_OVERHANG });
+    expect(place).toEqual({ side: "below", previewTop: 380, previewHeight: 60, menuTop: 380 + 60 + 16 + 10 });
+    // Sans pastille : comme avant.
+    expect(menuPlacement({ ...base, anchorTop: 380, anchorHeight: 60, menuHeight: 198 }).menuTop).toBe(380 + 60 + 10);
+  });
+
+  it("peu de place dessous : la bulle remonte d'autant (la pastille comptée), le menu reste au-dessus de la zone d'écriture", () => {
+    const menuHeight = 198;
+    const anchorTop = base.bottom - 10 - menuHeight - 60 + 8;
+    const place = menuPlacement({ ...base, anchorTop, anchorHeight: 60, menuHeight, overhang: REACTION_BADGE_OVERHANG, side: "below" });
+    expect(place.side).toBe("below");
+    expect(place.menuTop + menuHeight).toBeLessThanOrEqual(base.bottom);
+    expect(place.menuTop - (place.previewTop + place.previewHeight + REACTION_BADGE_OVERHANG)).toBe(10);
+  });
+
+  it("menu au-dessus : rien ne change, la pastille pend loin de lui ; la capsule toujours à 10 points du message et du menu", () => {
+    const anchorTop = base.bottom - 40;
+    const place = menuPlacement({ ...base, anchorTop, anchorHeight: 40, menuHeight: 198, overhang: REACTION_BADGE_OVERHANG });
+    expect(place).toEqual({ side: "above", previewTop: anchorTop, previewHeight: 40, menuTop: anchorTop - 10 - 52 - 10 - 198 });
+  });
+
+  it("l'écran donne la pastille au menu ; la conversation lui garde la même place sous la bulle", () => {
+    expect(REACTION_BADGE_OVERHANG).toBe(16);
+    expect(sheet).toContain("overhang: previewOverhang,");
+    expect(screen).toContain("previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) ? REACTION_BADGE_OVERHANG : 0}");
+    expect(screen).toContain("blockLiked: { marginBottom: REACTION_BADGE_OVERHANG },");
+    expect(screen).toContain("bottom: -REACTION_BADGE_OVERHANG,");
+  });
+});
+
+describe("le menu (components/message-actions-sheet.tsx)", () => {
+  it("une seule liste, des filets entre les lignes (et sous la date) ; Signaler et Supprimer en rouge ; plus d'icône de blocage", () => {
+    expect(sheet).toContain('const DESTRUCTIVE: readonly MessageAction[] = ["delete", "report"];');
+    expect(sheet).toContain("{index > 0 || when ? <View style={styles.line} /> : null}");
+    expect(sheet).not.toMatch(/groupGap|GROUP_GAP|BlockIcon/);
+    expect(icons).not.toContain("BlockIcon");
+    // Les libellés lus par VoiceOver (actions de la bulle et boutons du menu) viennent d'ici.
+    expect(sheet).toContain("copy: t.messageActions.copy,");
+    expect(sheet).toContain("forward: t.messageActions.forward,");
+    // Les icônes du croquis, de la famille (trait de 1,4) : deux feuilles pour Copier, l'avion d'« Envoyer » pour Transférer.
+    expect(sheet).toContain('if (action === "copy") return <CopyIcon />;');
+    expect(sheet).toContain('if (action === "forward") return <SendIcon size={20} tint={color.encre} />;');
+    expect(icons).toContain('export function CopyIcon({ size = 20, tint = color.encre, strokeWidth = 1.4 }: IconProps) {');
+    expect(icons).toContain('<Path d="M8 8h11v12H8zM5 16V4h11"');
+  });
+
+  it("l'émoji survolé : un rond clair, doux, dans la capsule ; il grandit un peu sans monter (rien ne dépasse du bord)", () => {
+    const constant = (name: string) => Number(new RegExp(`const ${name} = ([0-9.]+);`).exec(sheet)?.[1]);
+    expect(sheet).not.toContain("translateY");
+    expect(sheet).not.toContain("HOVER_LIFT");
+    // Le rond clair (40) tient dans le rond de l'émoji (44), lui-même dans la capsule (52) ; l'émoji agrandi aussi.
+    expect(constant("HOVER_SIZE")).toBeLessThanOrEqual(constant("REACTION_SIZE"));
+    expect(constant("REACTION_SIZE")).toBeLessThan(constant("CAPSULE_HEIGHT"));
+    expect(32 * constant("HOVER_SCALE")).toBeLessThanOrEqual(constant("HOVER_SIZE"));
+    expect(sheet).toContain("top: (REACTION_SIZE - HOVER_SIZE) / 2,");
+    expect(sheet).toContain("backgroundColor: color.filet,");
+    expect(sheet).toContain('style={[styles.reactionHover, { opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}');
+    // « Réduire les animations » : comme avant, le rond seul, sans élan.
+    expect(sheet).toContain("const toValue = hovered === kind && !reduceMotion ? 1 : 0;");
+    expect(sheet).toContain("hovered === kind && reduceMotion ? styles.reactionChosen : null");
+  });
+});
+
+describe("l'écran : Copier, Transférer, et « Bloquer » dans l'en-tête", () => {
+  it("Copier : le texte part dans le presse-papiers dans le geste même, puis le message court commun", () => {
+    const copy = screen.slice(screen.indexOf("function copyMessage("), screen.indexOf("function handleBubbleAction("));
+    expect(screen).toContain('import * as Clipboard from "expo-clipboard";');
+    expect(copy).toContain("const copying = Clipboard.setStringAsync(text).catch(() => false);");
+    expect(copy).toContain("showToast(copied ? t.messageActions.copied : t.messageActions.copyError)");
+    expect(copy).toContain("if (later) afterSheet.schedule(tell);");
+    expect(screen).toContain('} else if (action === "copy") copyMessage(message, true);');
+  });
+
+  it("Transférer : la feuille « Envoyer » commune, titrée « Transférer », plusieurs personnes, une fois le menu replié", () => {
+    expect(screen).toContain('else if (action === "forward") afterSheet.schedule(() => setForwardOf(message));');
+    const mount = screen.slice(screen.indexOf("<SendSheet"), screen.indexOf("{pushOffer.sheet}"));
+    expect(mount).toContain('card={forwardShown ? { kind: "forward", ...forwardedContent(forwardShown) } : null}');
+    expect(mount).toContain("title={t.messageActions.forward}");
+    expect(mount).toContain("multiple");
+    expect(mount).toContain("actions={{}}");
+    expect(mount).toContain('testID="feuille-transferer"');
+  });
+
+  it("« Bloquer » reste atteignable : le « ••• » de l'en-tête (avec « Signaler »), et le menu existant pour un message qui n'a que « Signaler »", () => {
+    expect(screen).toContain('<ActionMenu label={t.messages.more} actions={profileActions} testID="conversation-options">');
+    expect(screen).toContain('if (!reacting && list.every((action) => action === "report")) {');
+    expect(read("components/report-block-menu.tsx")).toContain('key: "block",');
+  });
+});
+
+describe("textes FR / EN", () => {
+  it("les mêmes clés dans le même ordre, « vous », messages courts sans point, espace insécable avant « : »", () => {
+    expect(Object.keys(en.messageActions)).toEqual(Object.keys(fr.messageActions));
+    expect(Object.keys(en.sendSheet)).toEqual(Object.keys(fr.sendSheet));
+    expect(fr.messageActions.copy).toBe("Copier");
+    expect(fr.messageActions.forward).toBe("Transférer");
+    expect(en.messageActions.forward).toBe("Forward");
+    expect(fr.messageActions.copied).toBe("Message copié");
+    expect(fr.messageActions.copyError).toBe("Le message n'a pas pu être copié. Réessayez.");
+    expect(fr.sendSheet.forwardedInvitation("Lou")).toBe("Invitation envoyée à Lou, avec le message");
+    expect(fr.sendSheet.failedFor("Lou", "x")).toContain("Lou\u00a0: ");
+    for (const text of [fr.messageActions.copyError, fr.sendSheet.forwardPeopleEmpty, fr.messages.messageOptionsHint]) expect(text).not.toMatch(/\b(tu|toi|ton|ta|tes)\b/i);
+  });
+});

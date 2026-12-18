@@ -318,9 +318,16 @@ describe("l'écran (lecture du code)", () => {
   });
 
   it("points SOUS l'image, sans voile (relecture galerie-app tour 1, fiche décisions 2 et 5)", () => {
-    // Permis : dans les 8 points libres entre la tuile et « Meilleure proposition », hors du flux.
-    expect(gallery).toContain('dots: { position: "absolute", left: 0, right: 0, top: "100%", height: space.sm,');
-    expect(screen).toContain("rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm }");
+    // Permis : dans leur bande à eux entre la tuile et « Meilleure proposition », hors du flux.
+    // Point 64 des retours du build 11 (capture : les points posés SUR « MEILLEURE PROPOSITION AVEC PRIX ») : la bande
+    // de 8 points les collait au texte. Le point de 6 est centré dans une bande de 16 (5 points libres dessus et dessous),
+    // et l'écran pose le surtitre sous cette bande : il ne grandit que vers le bas, les points ne le touchent à aucune
+    // taille de texte.
+    expect(gallery).toContain("export const GALLERY_DOTS_BAND = space.md;");
+    expect(gallery).toContain('dots: { position: "absolute", left: 0, right: 0, top: "100%", height: GALLERY_DOTS_BAND,');
+    expect(gallery).toContain('justifyContent: "center", alignItems: "center", gap: 5 },');
+    expect(screen).toContain("rankLabel: { ...surtitre, color: color.acier, marginTop: PIECE_GALLERY ? GALLERY_DOTS_BAND : space.sm },");
+    expect(screen).toContain('import { GALLERY_DOTS_BAND, PieceGallery } from "@/components/piece-gallery";');
     expect(gallery).toContain("dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.acier }");
     expect(gallery).toContain("dotActive: { backgroundColor: color.encre }");
     // Refusé : posés sur l'image (le bas de la tuile, les chaussures d'une photo en pied), sur un voile.

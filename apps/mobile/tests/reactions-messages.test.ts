@@ -100,11 +100,12 @@ describe("qui peut réagir, et ce que devient « Aimer »", () => {
   const all = { actions: true, open: true, canWrite: true };
 
   it("avec les six réactions : plus de « Aimer » ni de « Ne plus aimer » dans le menu, le cœur de la capsule les remplace", () => {
-    expect(messageActionsFor(message(), { ...all, reactions: true })).toEqual(["reply", "report", "block"]);
-    expect(messageActionsFor(message({ mine: true, liked: { mine: true, theirs: false } }), { ...all, reactions: true })).toEqual(["reply", "delete"]);
-    // Sans elles (serveur sans 0060), comme avant.
-    expect(messageActionsFor(message(), { ...all, reactions: false })).toEqual(["like", "reply", "report", "block"]);
-    expect(messageActionsFor(message(), all)).toEqual(["like", "reply", "report", "block"]);
+    // Croquis 59 (validé le 18 décembre 2026) : Répondre, Copier, Transférer, puis Signaler ou Supprimer.
+    expect(messageActionsFor(message(), { ...all, reactions: true })).toEqual(["reply", "copy", "forward", "report"]);
+    expect(messageActionsFor(message({ mine: true, liked: { mine: true, theirs: false } }), { ...all, reactions: true })).toEqual(["reply", "copy", "forward", "delete"]);
+    // Sans elles (serveur sans 0060), « Aimer » reste, en tête du menu (pas de capsule).
+    expect(messageActionsFor(message(), { ...all, reactions: false })).toEqual(["like", "reply", "copy", "forward", "report"]);
+    expect(messageActionsFor(message(), all)).toEqual(["like", "reply", "copy", "forward", "report"]);
   });
 
   it("réagir : le serveur a les actions et les six réactions, la conversation est ouverte, le message n'est pas supprimé", () => {

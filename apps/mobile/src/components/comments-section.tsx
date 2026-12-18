@@ -67,9 +67,10 @@ const REPLIES_INDENT = 42;
 // supprimer demande d'abord, au centre (R3) ; le champ est le champ commun, sur plusieurs lignes (R8), avec
 // « Publier » (le bouton commun, sa roue pendant l'envoi : R9, R25) ; le message flottant ne le couvre jamais (R10) ;
 // chargement en silhouettes, échec avec « Réessayer » (R16, R25) ; 16 pt de marge (R19).
-/** Charte d'homogénéité (R6, 16 décembre 2026) : un commentaire commencé n'est jamais perdu par le geste de retour (le
- * bord gauche ramène en arrière sur la publication) ; son texte est gardé pour ce membre et cette publication, le temps
- * que l'app reste ouverte (comme le brouillon d'une conversation), et retrouvé au retour. Jamais écrit sur le téléphone. */
+/** Charte d'homogénéité (R6, 16 décembre 2026) : un commentaire commencé n'est jamais perdu par le geste de retour (qui
+ * part de n'importe où sur la publication à partir d'iOS 26, lot 6, lib/back-gesture.ts) ; son texte est gardé pour ce
+ * membre et cette publication, le temps que l'app reste ouverte (comme le brouillon d'une conversation), et retrouvé au
+ * retour. Jamais écrit sur le téléphone. */
 const commentDrafts = new Map<string, string>();
 
 export function CommentsSection({

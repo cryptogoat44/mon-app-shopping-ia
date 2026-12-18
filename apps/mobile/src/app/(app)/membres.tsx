@@ -39,6 +39,7 @@ import { CloseIcon, SearchIcon } from "@/components/icons";
 // Le mouvement de la recherche qui monte en haut (R5) : l'étirement, ou le fondu seul de « Réduire les animations ».
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { useBackGesture } from "@/lib/use-back-gesture";
 import type { MenuAction } from "@/lib/native-menus";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -544,6 +545,9 @@ export default function MembersScreen() {
   const { scrolled, scrollProps } = useScrolledUnder();
   // Retours du build 11 (point 12) : pendant la recherche dans la liste, la barre de l'écran s'efface (R5).
   const [searching, setSearching] = useState(false);
+  // Lot 6 (point 66 : « jamais pendant une recherche en cours ») : pendant la recherche, revenir passe par « Annuler »
+  // (R6), comme « Envoyer à… » ; sinon, le geste de l'écran (n'importe où à partir d'iOS 26, lib/back-gesture.ts).
+  useBackGesture(!searching);
   const params = useLocalSearchParams<{ kind?: string; id?: string; count?: string }>();
   const target = parseMemberListParams(params);
   if (!target) return <Redirect href="/activite" />;

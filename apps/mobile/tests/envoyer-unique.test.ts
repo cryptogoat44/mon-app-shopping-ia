@@ -62,6 +62,18 @@ describe("par où la pièce part (lib/send-sheet.ts)", () => {
     expect(sendRequest({ kind: "match", id: "m-1" }, "u-2")).toEqual({ recipientId: "u-2", matchId: "m-1" });
     expect(sendRequest({ kind: "post", id: "p-1" }, "u-2")).toEqual({ recipientId: "u-2", postId: "p-1" });
   });
+
+  // Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026) : « Transférer » un message.
+  it("un message transféré : son texte et sa publication, tels quels, seulement dans les Messages (la publication avec 0044)", () => {
+    expect(sendRequest({ kind: "forward", text: "Elle existe en noir.", postId: null }, "u-2")).toEqual({ recipientId: "u-2", text: "Elle existe en noir." });
+    expect(sendRequest({ kind: "forward", text: "Regarde", postId: "p-1" }, "u-2")).toEqual({ recipientId: "u-2", text: "Regarde", postId: "p-1" });
+    expect(sendRequest({ kind: "forward", text: null, postId: "p-1" }, "u-2")).toEqual({ recipientId: "u-2", postId: "p-1" });
+    expect(sendRoute({ kind: "forward", text: "a", postId: null }, { enabled: true })).toBe("messages");
+    expect(sendRoute({ kind: "forward", text: null, postId: "p-1" }, { enabled: true, actions: true })).toBe("messages");
+    expect(sendRoute({ kind: "forward", text: null, postId: "p-1" }, { enabled: true })).toBeNull();
+    // Jamais dans les « Reçues » : ce n'est pas une envie.
+    expect(sendRoute({ kind: "forward", text: "a", postId: null }, { enabled: false })).toBeNull();
+  });
 });
 
 describe("les visages proposés d'office", () => {
@@ -115,23 +127,33 @@ describe("la recherche dans la feuille", () => {
 describe("la feuille commune (components/send-sheet.tsx)", () => {
   it("la feuille partagée (R1, croquis 27) : titre « Envoyer », UN bouton principal en bas, jamais une Modal à part", () => {
     expect(sheet).toContain("<Sheet");
-    expect(sheet).toContain("title={t.sendSheet.title}");
+    // Croquis 59 : « Transférer » titre la même feuille (`title`) ; sans lui, « Envoyer ».
+    expect(sheet).toContain("title={title ?? t.sendSheet.title}");
     expect(sheet).toContain("footer={footer}");
     expect(sheet).not.toContain("<Modal");
-    expect(sheet).toContain("label={selected ? t.sendSheet.sendTo(selected.displayName) : t.sendSheet.title}");
+    expect(sheet).toContain(
+      "label={selected.length > 1 ? t.sendSheet.sendToMany(selected.length) : selected[0] ? t.sendSheet.sendTo(selected[0].displayName) : t.sendSheet.title}"
+    );
     // R28 : grisé tant que personne n'est choisi, et il dit pourquoi à VoiceOver ; un envoi en cours ne se ferme pas.
-    expect(sheet).toContain("disabled={!selected || route === null}");
-    expect(sheet).toContain("accessibilityHint={selected ? undefined : t.sendSheet.chooseFirst}");
+    expect(sheet).toContain("disabled={selected.length === 0 || route === null}");
+    expect(sheet).toContain("accessibilityHint={selected.length > 0 ? undefined : t.sendSheet.chooseFirst}");
     expect(sheet).toContain("dismissible={!sending}");
   });
 
   it("une personne : la carte part dans ses Messages (sinon, sans messagerie, une envie dans ses « Reçues ») ; le refus reste affiché", () => {
     expect(sheet).toContain("const sent = await sendMessage(sendRequest(card, to.id));");
-    expect(sheet).toContain('if (route === "received") {\n        await sendPiece(card.id, to.id);');
-    expect(sheet).toContain("setError(loadErrorMessage(e, t.messages.sendError));");
+    expect(sheet).toContain('if (route === "received" && card.kind === "wish") {\n          await sendPiece(card.id, to.id);');
+    expect(sheet).toContain("const reason = loadErrorMessage(e, t.messages.sendError);");
     expect(sheet).toContain("closeThen(() => showToast(message));");
     // Choisie : un anneau autour du visage (une forme, R22), et l'état pour VoiceOver.
     expect(sheet).toContain("accessibilityState={{ selected: chosen }}");
+    // Une seule personne, sauf un message transféré (croquis 59) : chaque toucher ajoute ou retire un visage.
+    expect(sheet).toContain('const many = multiple && card?.kind === "forward";');
+    expect(sheet).toContain("setSelected(chosen ? selected.filter((person) => person.id !== candidate.id) : many ? [...selected, candidate] : [candidate])");
+    // Plusieurs personnes : l'une après l'autre ; un refus dit pour qui, et rien ne repart vers celles déjà servies.
+    expect(sheet).toContain("for (const to of recipients) {");
+    expect(sheet).toContain("setSelected(recipients.slice(done.length));");
+    expect(sheet).toContain("setError(recipients.length > 1 && failed ? t.sendSheet.failedFor(failed.displayName, reason) : reason);");
     expect(sheet).toContain("<View style={[styles.ring, chosen ? styles.ringOn : null]}>");
   });
 
@@ -226,5 +248,15 @@ describe("textes FR / EN", () => {
     expect(en.sendSheet.title).toBe("Send");
     expect(en.sendSheet.shareTo).toBe("Share to…");
     expect(fr.sendSheet.postSent("Lou")).toBe("Publication envoyée à Lou");
+    // Croquis 59 : « Transférer » ; les messages courts, des groupes nominaux sans point (glossaire).
+    expect(fr.sendSheet.sendToMany(3)).toBe("Envoyer à 3 personnes");
+    expect(fr.sendSheet.forwarded("Lou")).toBe("Message transféré à Lou");
+    expect(fr.sendSheet.forwardedMany(3)).toBe("Message transféré à 3 personnes");
+    expect(fr.sendSheet.failedFor("Lou", "Réessayez.")).toBe("Lou\u00a0: Réessayez.");
+    expect(en.sendSheet.forwardedMany(3)).toBe("Message forwarded to 3 people");
+    expect(fr.messageActions.forward).toBe("Transférer");
+    expect(fr.messageActions.copy).toBe("Copier");
+    expect(fr.messageActions.copied).toBe("Message copié");
+    expect(en.messageActions.copied).toBe("Message copied");
   });
 });

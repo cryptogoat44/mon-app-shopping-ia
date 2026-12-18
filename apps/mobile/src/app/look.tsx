@@ -135,7 +135,8 @@ export default function LookScreen() {
   }, [router, session]);
 
   const discover = useCallback(() => router.replace("/"), [router]);
-  // Ouverte dans l'app depuis un autre écran : « ‹ » y revient (et le bord gauche, R6) ; arrivée directe : rien.
+  // Ouverte dans l'app depuis un autre écran : « ‹ » y revient (et le geste de retour, R6 : n'importe où à partir
+  // d'iOS 26, lib/back-gesture.ts) ; arrivée directe : rien.
   const canGoBack = router.canGoBack();
   // Croquis 37 : deux colonnes sur un ordinateur assez large (jamais sur l'iPhone).
   const twoColumns = useSiteLayout() === "two-columns";

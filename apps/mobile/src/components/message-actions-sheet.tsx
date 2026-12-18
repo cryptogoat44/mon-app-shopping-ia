@@ -7,14 +7,15 @@ import { color, font, lineHeight, space } from "@/theme/tokens";
 import { PRESSED_OPACITY } from "@/theme/pressed";
 // Le petit ressort commun des choses qui paraissent avec un peu de vie (theme/motion.ts : mêmes valeurs qu'avant).
 import { spring } from "@/theme/motion";
-import { t } from "@/i18n";
+import { getActiveLocale, t } from "@/i18n";
+import { surtitre } from "@/theme/surtitre";
 import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
-import { menuBottom, menuPlacement, reactionIndexAt } from "@/lib/message-thread";
+import { menuBottom, menuPlacement, messageMenuDate, reactionIndexAt } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
-import { FeedIcon, HeartIcon } from "@/components/icons";
-import { BlockIcon, FlagIcon, ReplyIcon, TrashIcon } from "@/components/message-icons";
+import { FeedIcon, HeartIcon, SendIcon } from "@/components/icons";
+import { CopyIcon, FlagIcon, ReplyIcon, TrashIcon } from "@/components/message-icons";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -65,6 +66,16 @@ import { themedStyles } from "@/theme/themed-styles";
 // VoiceOver ne glisse pas : chaque émoji reste un bouton (« Réagir : Rire »), et la bulle garde une action par
 // réaction (écran de la conversation). Les six réactions n'existent que si le serveur les annonce (migration 0060) :
 // sans elle, pas de capsule, « Aimer » seul (ce que montrait le build 11 en production).
+// Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026 : « Croquis 59 validé ») :
+// - en tête du menu, la date du message, en petites capitales grises, qui ne se touche pas (« HIER, 23 h 27 ») ;
+// - puis une seule liste, des filets entre les lignes : Répondre, Copier, Transférer, « Voir la publication » (là où
+//   elle existait), Supprimer pour les vôtres (l'alerte au centre reste), Signaler en rouge pour les messages reçus.
+//   « Bloquer » quitte le menu d'un message : il reste dans le « ••• » de la conversation, avec « Signaler » (règle 1.2
+//   d'Apple). « Copier » et « Transférer » : l'écran de la conversation s'en charge (presse-papiers, feuille « Envoyer ») ;
+// - l'émoji survolé se pose sur un rond clair, doux, DANS la capsule, et grandit un peu sans monter : plus rien ne
+//   dépasse du bord de la capsule (« Réduire les animations » : le rond seul, comme avant) ;
+// - la capsule, la bulle soulevée et le menu ne se touchent jamais : 10 points entre eux, la pastille des réactions qui
+//   pend sous la bulle comprise (`previewOverhang`), le menu au-dessus comme dessous.
 
 /** Libellés lus à l'affichage (la langue peut changer pendant que l'app est ouverte). */
 export function actionLabel(action: MessageAction): string {
@@ -73,15 +84,16 @@ export function actionLabel(action: MessageAction): string {
     like: t.messageActions.like,
     unlike: t.messageActions.unlike,
     reply: t.messageActions.reply,
+    copy: t.messageActions.copy,
+    forward: t.messageActions.forward,
     delete: t.messageActions.delete,
     report: t.messageActions.report,
-    block: t.messageActions.block,
   };
   return labels[action];
 }
 
-/** En rouge, dans le second groupe du menu (le croquis : « Signaler », « Bloquer »). */
-const DESTRUCTIVE: readonly MessageAction[] = ["delete", "report", "block"];
+/** En rouge, en bas du menu (croquis 59 : « Signaler » ; « Supprimer » pour vos messages). */
+const DESTRUCTIVE: readonly MessageAction[] = ["delete", "report"];
 
 /** Le message touché, dans la fenêtre (measureInWindow). */
 export interface MessageMenuAnchor {
@@ -93,9 +105,10 @@ export interface MessageMenuAnchor {
 
 /** Largeur du menu, comme le croquis. */
 const MENU_WIDTH = 250;
-/** Hauteur d'une ligne du menu, et l'espace entre ses deux groupes : la hauteur attendue avant la première mesure. */
+/** Hauteur d'une ligne du menu, et celle de la date en tête (croquis 59 : 34) : la hauteur attendue avant la première
+ * mesure. */
 const ITEM_HEIGHT = 48;
-const GROUP_GAP = 6;
+const DATE_HEIGHT = 34;
 /** Entre le message soulevé et le menu (et entre la capsule des réactions et le message, ou le menu au-dessus d'elle). */
 const ANCHOR_GAP = 10;
 /** Le menu grandit depuis le message (retour du fondateur du 15 décembre 2026) : sa taille de départ, et le ressort. */
@@ -113,17 +126,20 @@ const CAPSULE_WIDTH = MESSAGE_REACTION_KINDS.length * REACTION_SIZE + (MESSAGE_R
 const SLIDE_START = 4;
 /** Le doigt peut déborder d'une hauteur de capsule au-dessus ou au-dessous sans quitter la rangée. */
 const SLIDE_SLOP = CAPSULE_HEIGHT;
-/** L'émoji survolé : un peu plus grand, un peu plus haut (dans la capsule : rien n'est coupé par le verre). */
-const HOVER_SCALE = 1.3;
-const HOVER_LIFT = -4;
+/** L'émoji survolé (croquis 59) : un peu plus grand, à sa place, sur un rond clair de 40 points ; le tout reste dans
+ * son rond de 44, dans la capsule de 52 (rien ne dépasse de son bord). */
+const HOVER_SCALE = 1.15;
+const HOVER_SIZE = 40;
 
 function ActionIcon({ action }: { action: MessageAction }) {
   if (action === "like" || action === "unlike") return <HeartIcon size={20} tint={color.encre} filled={action === "unlike"} />;
   if (action === "reply") return <ReplyIcon />;
+  if (action === "copy") return <CopyIcon />;
+  // L'avion de papier d'« Envoyer » (envoyer à un ami) : « Transférer » prend le même chemin.
+  if (action === "forward") return <SendIcon size={20} tint={color.encre} />;
   if (action === "openPost") return <FeedIcon size={20} />;
   if (action === "delete") return <TrashIcon />;
-  if (action === "report") return <FlagIcon />;
-  return <BlockIcon />;
+  return <FlagIcon />;
 }
 
 export function MessageActionsSheet({
@@ -139,6 +155,8 @@ export function MessageActionsSheet({
   onReact,
   headerHeight = 0,
   composerHeight = 0,
+  date = null,
+  previewOverhang = 0,
 }: {
   visible: boolean;
   actions: readonly MessageAction[];
@@ -162,6 +180,11 @@ export function MessageActionsSheet({
   headerHeight?: number;
   /** La zone d'écriture, posée sur le clavier ou le bas de l'écran : le menu ne se pose jamais sur elle. */
   composerHeight?: number;
+  /** Croquis 59 : la date du message (ISO), écrite en tête du menu ; null : pas de ligne. */
+  date?: string | null;
+  /** Croquis 59 : ce qui pend sous le message soulevé (la pastille de ses réactions) ; le menu posé dessous la laisse
+   * libre. */
+  previewOverhang?: number;
 }) {
   const glass = useMessageGlass();
   const insets = useSafeAreaInsets();
@@ -222,12 +245,11 @@ export function MessageActionsSheet({
     });
   }, [hovered, reduceMotion, lifts]);
 
-  const groups = [actions.filter((action) => !DESTRUCTIVE.includes(action)), actions.filter((action) => DESTRUCTIVE.includes(action))].filter(
-    (group) => group.length > 0
-  );
+  // Croquis 59 : la date en tête du menu (« Hier », « 23 h 27 »), lue à l'affichage (la langue peut changer).
+  const when = date ? messageMenuDate(date, getActiveLocale()) : null;
   // Avant la première mesure : la hauteur attendue ; ensuite, la vraie (texte agrandi compris).
-  const content = actions.join(" ");
-  const expected = actions.length * ITEM_HEIGHT + Math.max(0, groups.length - 1) * GROUP_GAP;
+  const content = [when ? `${when.day}, ${when.time}` : "", ...actions].join(" ");
+  const expected = (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;
   const height = measured?.content === content ? measured.height : expected;
   const cardWidth = Math.min(MENU_WIDTH, screenWidth - 2 * space.md);
   const capsuleWidth = Math.min(CAPSULE_WIDTH, screenWidth - 2 * space.md);
@@ -248,6 +270,7 @@ export function MessageActionsSheet({
         gap: ANCHOR_GAP,
         capsuleHeight: reactions ? CAPSULE_HEIGHT : 0,
         messageTop: headerHeight + space.sm,
+        overhang: previewOverhang,
       })
     : null;
   const side = anchor
@@ -355,15 +378,14 @@ export function MessageActionsSheet({
                     accessibilityState={{ selected: chosen }}
                     testID={`reaction-${kind}`}
                   >
-                    {/* L'émoji survolé grandit un peu et monte (« Réduire les animations » : il se surligne seulement). */}
+                    {/* Croquis 59 : l'émoji survolé se pose sur un rond clair, doux, qui paraît en fondu, dans la capsule
+                        (« Réduire les animations » : le rond du style, sans fondu). */}
                     <Animated.View
-                      style={{
-                        transform: [
-                          { translateY: lift.interpolate({ inputRange: [0, 1], outputRange: [0, HOVER_LIFT] }) },
-                          { scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, HOVER_SCALE] }) },
-                        ],
-                      }}
-                    >
+                      pointerEvents="none"
+                      style={[styles.reactionHover, { opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}
+                    />
+                    {/* … et grandit un peu, à sa place : il ne monte plus au-dessus du bord de la capsule. */}
+                    <Animated.View style={{ transform: [{ scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, HOVER_SCALE] }) }] }}>
                       {/* Un dessin, comme une icône : sa taille ne suit pas le texte agrandi (le nom est lu par VoiceOver). */}
                       <Text style={styles.reactionGlyph} allowFontScaling={false}>
                         {REACTION_GLYPHS[kind]}
@@ -381,25 +403,28 @@ export function MessageActionsSheet({
           testID="actions-message"
         >
           <GlassSurface glass={glass} solid={styles.cardSolid} style={styles.card}>
-            {groups.map((group, groupIndex) => (
-              <View key={group[0]}>
-                {groupIndex > 0 ? <View style={styles.groupGap} /> : null}
-                {group.map((action, index) => (
-                  <View key={action}>
-                    {index > 0 ? <View style={styles.line} /> : null}
-                    <Pressable
-                      ref={!reactions && groupIndex === 0 && index === 0 ? firstChoice : undefined}
-                      style={({ pressed }) => [styles.item, pressed ? styles.itemPressed : null]}
-                      onPress={() => choose(action)}
-                      accessibilityRole="button"
-                      accessibilityLabel={actionLabel(action)}
-                      testID={`action-message-${action}`}
-                    >
-                      <Text style={[styles.itemLabel, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]}>{actionLabel(action)}</Text>
-                      <ActionIcon action={action} />
-                    </Pressable>
-                  </View>
-                ))}
+            {/* Croquis 59 : la date du message, en tête, qui ne se touche pas. Le jour en capitales, l'heure telle
+                quelle (« 23 h 27 ») ; VoiceOver lit le texte d'origine. */}
+            {when ? (
+              <Text style={styles.date} testID="date-message">
+                {when.day}
+                <Text style={styles.dateTime}>{`, ${when.time}`}</Text>
+              </Text>
+            ) : null}
+            {actions.map((action, index) => (
+              <View key={action}>
+                {index > 0 || when ? <View style={styles.line} /> : null}
+                <Pressable
+                  ref={!reactions && index === 0 ? firstChoice : undefined}
+                  style={({ pressed }) => [styles.item, pressed ? styles.itemPressed : null]}
+                  onPress={() => choose(action)}
+                  accessibilityRole="button"
+                  accessibilityLabel={actionLabel(action)}
+                  testID={`action-message-${action}`}
+                >
+                  <Text style={[styles.itemLabel, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]}>{actionLabel(action)}</Text>
+                  <ActionIcon action={action} />
+                </Pressable>
               </View>
             ))}
           </GlassSurface>
@@ -440,6 +465,16 @@ const styles = themedStyles(() => ({
   reactionTrack: { flex: 1, alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   reaction: { width: REACTION_SIZE, height: REACTION_SIZE, borderRadius: REACTION_SIZE / 2, alignItems: "center", justifyContent: "center" },
   reactionChosen: { backgroundColor: color.filet },
+  // Croquis 59 : le rond clair de l'émoji survolé, centré dans son rond de 44 (la matière de la vôtre, le filet).
+  reactionHover: {
+    position: "absolute",
+    top: (REACTION_SIZE - HOVER_SIZE) / 2,
+    left: (REACTION_SIZE - HOVER_SIZE) / 2,
+    width: HOVER_SIZE,
+    height: HOVER_SIZE,
+    borderRadius: HOVER_SIZE / 2,
+    backgroundColor: color.filet,
+  },
   reactionGlyph: { fontSize: 26, lineHeight: 32 },
   // Coins du croquis (18). Sans verre : une carte pleine, avec une ombre légère comme le bandeau (notice-banner),
   // d'une couleur d'ombre dans les deux thèmes (`ombre` ; l'encre faisait un halo ivoire en sombre).
@@ -469,5 +504,7 @@ const styles = themedStyles(() => ({
   itemLabel: { flexShrink: 1, fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
   itemLabelDestructive: { color: color.danger },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet, marginLeft: space.md },
-  groupGap: { height: GROUP_GAP, backgroundColor: color.filet, opacity: 0.5 },
+  // Croquis 59 : la date en tête, 34 points de haut, le surtitre gris de l'app (R21).
+  date: { ...surtitre, color: color.acier, paddingHorizontal: space.md, paddingVertical: (DATE_HEIGHT - (surtitre.lineHeight ?? 0)) / 2 },
+  dateTime: { textTransform: "none" },
 }));

@@ -61,6 +61,22 @@ export function separatorLabel(iso: string, locale: Locale, now: Date = new Date
   return `${day.charAt(0).toUpperCase()}${day.slice(1)} · ${clockTime(new Date(iso), locale)}`;
 }
 
+/** Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026) : la date en tête du menu
+ * d'un message, le jour en mots puis l'heure comme partout dans l'app (clockTime) ; le menu écrit le jour en capitales
+ * (« HIER, 23 h 27 »). Le jour : « Aujourd'hui », « Hier », le jour de la semaine jusqu'à six jours (« lundi »), puis la
+ * date (« 2 novembre », l'année seulement si ce n'est pas l'année en cours). Date illisible : null (pas de ligne). */
+export function messageMenuDate(iso: string, locale: Locale, now: Date = new Date()): { day: string; time: string } | null {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return null;
+  const days = daysBetween(date, now);
+  const time = clockTime(date, locale);
+  // Une date un peu en avance (horloge de l'appareil) reste « aujourd'hui ».
+  if (days <= 1) return { day: recentDayLabel(iso, locale, now), time };
+  if (days < 7) return { day: date.toLocaleDateString(INTL[locale], { weekday: "long" }), time };
+  const sameYear = date.getFullYear() === now.getFullYear();
+  return { day: date.toLocaleDateString(INTL[locale], { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) }), time };
+}
+
 /** L'heure du dernier message, dans la liste des conversations : « 14 h 32 »
  * aujourd'hui, « Hier », le jour de la semaine (« lun. », « Mon ») jusqu'à
  * six jours, puis la date courte (« 2 nov. », « Nov 2 »), l'année seulement
@@ -145,6 +161,11 @@ export interface MenuPlacement {
   menuTop: number;
 }
 
+/** La pastille des réactions (ou du cœur) pend de ce nombre de points sous la bulle qui en porte une ; la conversation
+ * lui garde cette place sous la bulle, et le menu posé sous le message soulevé aussi (croquis 59 : la bulle soulevée et
+ * le menu ne se touchent jamais, 10 points entre eux). */
+export const REACTION_BADGE_OVERHANG = 16;
+
 /** Le bas de la zone où le menu peut se poser, dans la fenêtre : au-dessus du
  * bord sûr du bas ou, s'il est ouvert, du clavier, avec une marge. Sur
  * l'iPhone, le clavier reste au-dessus d'une fenêtre (Modal) : un menu posé
@@ -182,7 +203,11 @@ function fitPreview(anchorTop: number, anchorHeight: number, low: number, high: 
  * place restante est coupé, comme avant. `top` et `bottom` : la zone
  * utilisable (marges, bords sûrs, clavier et zone d'écriture déjà ôtés) ;
  * `capsuleHeight` : 0 sans capsule ; `side` : un côté imposé (la confirmation
- * de « Supprimer » garde celui du menu : rien ne saute). */
+ * de « Supprimer » garde celui du menu : rien ne saute).
+ * Croquis 59 : `overhang`, ce qui pend sous le message soulevé (la pastille
+ * de ses réactions, REACTION_BADGE_OVERHANG ; 0 sans elle) : le menu posé
+ * dessous commence `gap` points sous elle, jamais sur elle. Au-dessus, rien
+ * ne change : la pastille pend vers le bas, loin du menu. */
 export function menuPlacement(input: {
   anchorTop: number;
   anchorHeight: number;
@@ -193,12 +218,14 @@ export function menuPlacement(input: {
   capsuleHeight?: number;
   messageTop?: number;
   side?: MenuPlacement["side"];
+  overhang?: number;
 }): MenuPlacement {
   const { anchorTop, anchorHeight, menuHeight, top, bottom, gap, capsuleHeight = 0 } = input;
+  const overhang = Math.max(0, input.overhang ?? 0);
   const messageTop = Math.max(top, input.messageTop ?? top);
   // La place de la capsule au-dessus du message (elle et son écart) ; rien sans elle.
   const capsule = capsuleHeight > 0 ? capsuleHeight + gap : 0;
-  const below = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + capsule), bottom - gap - menuHeight);
+  const below = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + capsule), bottom - gap - menuHeight - overhang);
   const above = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + menuHeight + gap + capsule), bottom);
   const chosen: MenuPlacement["side"] =
     below.fits && above.fits
@@ -211,7 +238,7 @@ export function menuPlacement(input: {
   // Le côté imposé (« Supprimer ? ») seulement s'il tient encore : la confirmation, plus haute, ne sort pas de l'écran.
   const side = input.side && (input.side === "below" ? below.fits : above.fits) ? input.side : chosen;
   if (side === "below") {
-    return { side: "below", previewTop: below.previewTop, previewHeight: below.previewHeight, menuTop: below.previewTop + below.previewHeight + gap };
+    return { side: "below", previewTop: below.previewTop, previewHeight: below.previewHeight, menuTop: below.previewTop + below.previewHeight + overhang + gap };
   }
   return { side: "above", previewTop: above.previewTop, previewHeight: above.previewHeight, menuTop: above.previewTop - capsule - gap - menuHeight };
 }

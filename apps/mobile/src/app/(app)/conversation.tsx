@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
+import * as Clipboard from "expo-clipboard";
 import {
   MESSAGE_ACTIONS_ERRORS,
   MESSAGE_COUNTER_FROM,
@@ -54,7 +55,10 @@ import {
   canSend,
   canWrite,
   composerNotice,
+  copyableText,
+  forwardedContent,
   hasNewFromOther,
+  hasReactionBadge,
   likeLabel,
   mergeMessages,
   messageActionsFor,
@@ -76,7 +80,7 @@ import {
   type MessageAction,
   type ReplyTarget,
 } from "@/lib/conversations";
-import { bubbleCorners, joinedAbove, threadLayout, type BubblePosition } from "@/lib/message-thread";
+import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, type BubblePosition } from "@/lib/message-thread";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterSend, withReadReceipts } from "@/lib/read-receipts";
 import { afterSheetClose } from "@/lib/after-sheet-close";
@@ -98,6 +102,8 @@ import { MessagePostCard } from "@/components/message-post-card";
 import { MessageWishCard } from "@/components/message-wish-card";
 import { SwipeToReply } from "@/components/swipe-to-reply";
 import { ReportBlockMenu, useReportBlock } from "@/components/report-block-menu";
+import { SendSheet } from "@/components/send-sheet";
+import { useSheetContent } from "@/components/sheet";
 import { ActionMenu } from "@/components/action-menu";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
@@ -472,6 +478,10 @@ export default function ConversationScreen() {
   const [sheetFor, setSheetFor] = useState<ChatMessage | null>(null);
   const [menuView, setMenuView] = useState<MenuView | null>(null);
   const [menuStep, setMenuStep] = useState<"root" | "report" | "confirmBlock">("root");
+  // Croquis 59 : le message transféré (la feuille « Envoyer », titrée « Transférer ») ; gardé affiché pendant qu'elle
+  // redescend.
+  const [forwardOf, setForwardOf] = useState<ChatMessage | null>(null);
+  const forwardShown = useSheetContent(forwardOf);
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   // Croquis 43 : une bulle glissée pour répondre ; la conversation ne défile pas pendant ce temps.
   const [swiping, setSwiping] = useState(false);
@@ -696,14 +706,13 @@ export default function ConversationScreen() {
   }
 
   /** Appui long : le menu en verre, sous le message (`anchor`) ou au-dessus faute de place ; s'il n'y a que
-   * « Signaler » et « Bloquer » (serveur plus ancien, message supprimé,
-   * invitation reçue), le menu existant directement, comme avant. Lot
-   * réactions : le menu en verre dès qu'on peut réagir (sa capsule). */
+   * « Signaler » (message reçu supprimé, serveur plus ancien sans rien à copier), le menu existant directement, comme
+   * avant (« Signaler » et « Bloquer »). Lot réactions : le menu en verre dès qu'on peut réagir (sa capsule). */
   function openOptions(message: ChatMessage, anchor: MessageMenuAnchor | null = null, position: BubblePosition = "alone") {
     const list = actionsFor(message);
     const reacting = reactable(message);
     if (list.length === 0 && !reacting) return;
-    if (!reacting && list.every((action) => action === "report" || action === "block")) {
+    if (!reacting && list.every((action) => action === "report")) {
       setMenuStep("root");
       setMenuFor(message);
     } else {
@@ -813,16 +822,33 @@ export default function ConversationScreen() {
     router.push({ pathname: "/publication", params: { id: openedId } });
   }
 
+  /** Croquis 59 : « Copier » le texte du message, puis le message court commun (« Message copié »). La copie part dans
+   * le geste même (le site refuse sinon d'écrire dans le presse-papiers ; expo-clipboard y rend false sans lever) ; le
+   * message court, une fois le menu en verre replié (`later` : sur l'iPhone, rien ne se montre sous sa fenêtre). */
+  function copyMessage(message: ChatMessage, later: boolean) {
+    const text = copyableText(message);
+    if (text === null) return;
+    const copying = Clipboard.setStringAsync(text).catch(() => false);
+    const tell = () => void copying.then((copied) => showToast(copied ? t.messageActions.copied : t.messageActions.copyError));
+    if (later) afterSheet.schedule(tell);
+    else tell();
+  }
+
   /** Une action choisie par VoiceOver sur la bulle (build 11 : plus de bouton
    * « ••• ») : « Supprimer » pose l'alerte au centre tout de suite (aucun menu
-   * à attendre : rien ne se ferme) ; « Signaler » et « Bloquer », le menu
-   * existant à la bonne étape ; le reste, comme depuis le menu. */
+   * à attendre : rien ne se ferme) ; « Signaler », le menu existant à l'étape
+   * des raisons ; « Copier » et « Transférer » (croquis 59), tout de suite ;
+   * le reste, comme depuis le menu. */
   function handleBubbleAction(message: ChatMessage, action: MessageAction) {
     if (action === "delete") {
       askDelete(message);
-    } else if (action === "report" || action === "block") {
-      setMenuStep(action === "report" ? "report" : "confirmBlock");
+    } else if (action === "report") {
+      setMenuStep("report");
       setMenuFor(message);
+    } else if (action === "copy") {
+      copyMessage(message, false);
+    } else if (action === "forward") {
+      setForwardOf(message);
     } else if (action === "reply") {
       // VoiceOver : aucun menu à attendre, le champ prend le clavier tout de suite (comme le glissé).
       setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
@@ -848,10 +874,15 @@ export default function ConversationScreen() {
     else if (action === "openPost") {
       // Même chemin que la carte dans la bulle (VoiceOver ne peut pas la toucher).
       if (message.post?.available) openPost(message.post.id);
-    } else {
-      // « Signaler » ou « Bloquer » : le menu existant, à l'étape choisie, une fois le menu des actions fermé.
+    } else if (action === "copy") copyMessage(message, true);
+    // Croquis 59 : la feuille « Transférer », une fois le menu en verre replié (sur l'iPhone, une fenêtre demandée
+    // pendant qu'une autre se referme n'est jamais montrée).
+    else if (action === "forward") afterSheet.schedule(() => setForwardOf(message));
+    else {
+      // « Signaler » : le menu existant, à l'étape des raisons, une fois le menu des actions fermé (« Bloquer » reste
+      // dans le « ••• » de l'en-tête, règle 1.2 d'Apple).
       afterSheet.schedule(() => {
-        setMenuStep(action === "report" ? "report" : "confirmBlock");
+        setMenuStep("report");
         setMenuFor(message);
       });
     }
@@ -1205,6 +1236,9 @@ export default function ConversationScreen() {
         // du message quand la place manque dessous) ; le message soulevé ne passe jamais sous l'en-tête.
         headerHeight={headerHeight}
         composerHeight={footerHeight}
+        // Croquis 59 : la date en tête du menu ; la pastille des réactions qui pend sous le message soulevé reste libre.
+        date={menuView?.message.createdAt ?? null}
+        previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) ? REACTION_BADGE_OVERHANG : 0}
         preview={
           menuView?.anchor ? (
             <Bubble
@@ -1230,6 +1264,21 @@ export default function ConversationScreen() {
         onAction={(action) => {
           if (sheetFor) handleAction(sheetFor, action);
         }}
+      />
+      {/* Croquis 59 : « Transférer » un message, par la feuille « Envoyer » (une ou plusieurs personnes ; POST
+          /api/messages, ses règles d'invitation et de blocage). Toujours montée : la suite attend la fin de sa
+          fermeture. Vers la personne de cette conversation : la conversation se relit aussitôt. */}
+      <SendSheet
+        visible={forwardOf !== null}
+        onClose={() => setForwardOf(null)}
+        card={forwardShown ? { kind: "forward", ...forwardedContent(forwardShown) } : null}
+        actions={{}}
+        title={t.messageActions.forward}
+        multiple
+        onSent={(to) => {
+          if (to.id === other.id) kick();
+        }}
+        testID="feuille-transferer"
       />
       {pushOffer.sheet}
     </View>
@@ -1261,7 +1310,7 @@ const styles = themedStyles(() => ({
   blockGroup: { marginTop: 10 },
   // La pastille du cœur dépasse sous la bulle : la suivante s'écarte d'autant.
   // La place de la pastille des réactions, qui dépasse de 16 sous la bulle (recette du build 12, ci-dessous).
-  blockLiked: { marginBottom: 16 },
+  blockLiked: { marginBottom: REACTION_BADGE_OVERHANG },
   separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.sm, paddingBottom: space.xs },
   bubbleRow: { flexDirection: "row" },
   rowMine: { justifyContent: "flex-end" },
@@ -1290,7 +1339,7 @@ const styles = themedStyles(() => ({
   // marge du bas de la bulle (8 points, space.sm), jamais son texte, quelle que soit sa taille.
   liked: {
     position: "absolute",
-    bottom: -16,
+    bottom: -REACTION_BADGE_OVERHANG,
     minWidth: 24,
     height: 24,
     paddingHorizontal: 5,

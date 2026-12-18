@@ -140,7 +140,9 @@ describe("l'action envoie la bonne pièce", () => {
     expect(sheet).toContain("t.messages.pieceSentInvitation(to.displayName)");
     expect(sheet).toContain("t.messages.pieceSent(to.displayName)");
     // Le refus du serveur (ne reçoit pas de messages de votre part, invitation en attente…) reste dans la feuille.
-    expect(sheet).toContain("setError(loadErrorMessage(e, t.messages.sendError));");
+    expect(sheet).toContain("const reason = loadErrorMessage(e, t.messages.sendError);");
+    // Une seule personne : le refus tel quel ; plusieurs (un message transféré), il dit pour qui.
+    expect(sheet).toContain("setError(recipients.length > 1 && failed ? t.sendSheet.failedFor(failed.displayName, reason) : reason);");
     // Statistiques : d'où la proposition est partie, comme avant.
     expect(screen).toContain('if (sendShown) track("piece_sent_to_friend", { from: sendShown.from });');
   });

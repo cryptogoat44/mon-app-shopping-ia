@@ -3,6 +3,7 @@ import { Stack, useSegments } from "expo-router";
 import { AppNotices } from "@/components/app-notices";
 import { SearchReadyBanner } from "@/components/search-ready-banner";
 import { EDGE_BACK_GESTURE, NO_BACK_GESTURE } from "@/lib/back-gesture";
+import { routeBackGesture } from "@/lib/use-back-gesture";
 import { SHARED_LINK_ENTRY } from "@/lib/use-link-entry";
 import { useSharedItemArrival } from "@/lib/use-shared-item";
 import { usePushNotifications } from "@/lib/use-push-notifications";
@@ -40,10 +41,12 @@ export default function AppLayout() {
   return (
     <>
       {/* Charte d'homogénéité (R6, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
-          partout où « ‹ » revient simplement en arrière, le geste de l'iPhone revient en arrière DEPUIS LE BORD GAUCHE
-          (jamais le plein écran d'iOS 26, qui prenait les gestes du contenu : listes qui glissent, frises, tracés).
-          Chaque écran qui perdrait quelque chose le coupe lui-même (lib/use-back-gesture.ts). */}
-      <Stack screenOptions={{ headerShown: false, ...EDGE_BACK_GESTURE }}>
+          partout où « ‹ » revient simplement en arrière, le geste de l'iPhone revient en arrière. Build 12, lot 6
+          (point 66, 18 décembre 2026) : chaque écran reçoit le geste de SON classement (lib/back-gesture.ts) :
+          n'importe où sur les écrans de lecture à partir d'iOS 26 (le geste natif, comme Instagram), depuis le bord
+          gauche là où glisser sur le côté sert déjà (frises, tracés, lecteur, bulles, barre des résultats). Chaque
+          écran qui perdrait quelque chose le coupe lui-même (lib/use-back-gesture.ts). */}
+      <Stack screenOptions={({ route }) => ({ headerShown: false, ...routeBackGesture(route.name) })}>
         <Stack.Screen name="(tabs)" />
         {/* Build 11, troisième vague (« slider vers la droite pour retourner, avec une transition fluide », essai du
             fondateur du 15 décembre 2026 ; lib/back-gesture.ts) : sur les écrans du parcours de Spotter, l'iPhone revient
@@ -53,6 +56,8 @@ export default function AppLayout() {
             résultat (lot recherche coupée) ; retour par « Annuler » ou « Fermer ». « ‹ Retour » reste écrit. */}
         {/* L'attente de l'identification : sans geste au départ ; ouvert seulement sur une recherche restée sans issue. */}
         <Stack.Screen name="spot/analysis" options={NO_BACK_GESTURE} />
+        {/* Les feuilles (classées « none ») : aucun retour de pile ; leur fermeture vers le bas, ouverte ou tenue par
+            l'écran lui-même dès son affichage (SHEET_OPEN / SHEET_LOCKED). */}
         <Stack.Screen name="post-item/new" options={{ presentation: "modal" }} />
         {/* Lot 2 (Vault) : ajout d'une pièce à la main, présenté comme « Nouvelle publication ». */}
         <Stack.Screen name="vault-item/new" options={{ presentation: "modal" }} />

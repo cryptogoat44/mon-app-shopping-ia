@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { PublicProfile } from "@monapp/shared-types";
 import { ApiError, searchUsers, sendPiece } from "@/lib/api";
-import { backGestureOptions } from "@/lib/back-gesture";
+import { useBackGesture } from "@/lib/use-back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useToast } from "@/lib/toast-context";
@@ -53,6 +53,9 @@ export default function SendPieceScreen() {
   const { scrolled, scrollProps } = useScrolledUnder();
   // La recherche reste en haut tant qu'un mot est tapé (jamais un filtre invisible).
   const searching = searchOpen || query.length > 0;
+  // Pendant la recherche, revenir passe par « Annuler » (R6) ; sinon, le geste de l'écran (lot 6, point 66 : n'importe
+  // où à partir d'iOS 26, lib/back-gesture.ts).
+  useBackGesture(!searching);
 
   useEffect(() => {
     return () => {
@@ -138,8 +141,6 @@ export default function SendPieceScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      {/* Pendant la recherche, revenir passe par « Annuler » (R6). */}
-      <Stack.Screen options={backGestureOptions(!searching)} />
       {searching ? null : (
         <>
           <PushedHeader onBack={goBack} title={t.sendPiece.title} backLabel={t.sendPiece.back} />
