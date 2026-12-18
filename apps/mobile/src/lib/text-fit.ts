@@ -222,3 +222,16 @@ export function emptyStateCaps(
     action: wordSafeMaxScale(texts.action ?? "", EMPTY_STATE_BOX.actionSize, actionInner, "system"),
   };
 }
+
+/** Entre la plus grande taille ordinaire du texte d'iOS (React Native : 1,353) et la première taille d'accessibilité
+ * (1,786) : à partir de là, l'appareil est à une taille d'accessibilité (Android compris, dont les tailles varient). */
+export const ACCESSIBILITY_TEXT_SCALE_FROM = 1.5;
+
+/** Point 59 (relecture finale de la recette du build 12, 18 décembre 2026) : la rangée collée du résultat. Jusqu'à la plus
+ * grande taille ordinaire, « À propos ⓘ » reste posé à droite, hors de la partie qui défile (croquis 29 et 47 : la page de
+ * la taille normale ne change pas, « À propos » toujours visible en entier). Aux tailles d'accessibilité seulement, il passe
+ * au bout de la rangée qui défile : posé à droite, il y prenait tant de place qu'une pastille coupée s'y collait
+ * (« Ave À propos ») et semblait chevaucher. */
+export function sortRowAboutScrolls(fontScale: number): boolean {
+  return Number.isFinite(fontScale) && fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
+}

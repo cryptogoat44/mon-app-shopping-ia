@@ -248,9 +248,11 @@ describe("recette à l'écran, très grand texte : Spotter, résultat, Fil", () 
   });
 
   it("la rangée des pastilles du résultat : 8 points d'air avant « À propos ⓘ » (une pastille coupée au bord ne s'y colle pas)", () => {
-    // Point 59 (recette du build 12) : « À propos ⓘ » au bout de la rangée qui défile, poussé à droite quand tout tient ;
-    // les 16 points du bord droit sont ceux de la rangée (filters, paddingHorizontal: space.md).
-    expect(read("components/result-sort-bar.tsx")).toContain('trailing: { flexShrink: 0, marginLeft: "auto", paddingLeft: space.sm },');
+    // Posé à droite, hors de la partie qui défile (jusqu'à la plus grande taille ordinaire) : 16 points du bord droit.
+    expect(read("components/result-sort-bar.tsx")).toContain("trailing: { flexShrink: 0, paddingRight: space.md, paddingLeft: space.sm },");
+    // Point 59 (recette du build 12), aux tailles d'accessibilité : au bout de la rangée qui défile, poussé à droite s'il
+    // reste de la place ; les 16 points du bord droit sont ceux de la rangée (filters, paddingHorizontal: space.md).
+    expect(read("components/result-sort-bar.tsx")).toContain('trailingInRow: { flexShrink: 0, marginLeft: "auto", paddingLeft: space.sm },');
     expect(space.sm).toBe(8);
   });
 

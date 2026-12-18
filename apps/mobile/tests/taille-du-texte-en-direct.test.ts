@@ -5,6 +5,7 @@ import { createFontScaleStore, normalFontScale, TEXT_SIZE_SETTLE_MS, type FontSc
 import { heroAspectRatio } from "../src/lib/result-hero";
 import { keepTallest, reservedInfoHeight, tallestAtScale, type TallestSeen } from "../src/lib/shops-wave";
 import {
+  ACCESSIBILITY_TEXT_SCALE_FROM,
   contentWidth,
   EMPTY_STATE_BOX,
   emptyStateCaps,
@@ -13,6 +14,7 @@ import {
   SETTINGS_VALUE_ROW,
   settingsValueStacked,
   SMALLEST_TEXT_CAP,
+  sortRowAboutScrolls,
   stackedValueMaxScale,
   textWords,
   withBreakHints,
@@ -238,11 +240,25 @@ describe("point 59 : la rangée de pastilles du résultat, jamais coupée ni che
   const bar = read("components/result-sort-bar.tsx");
   const styleOf = (name: string) => bar.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))?.[1] ?? "";
 
-  it("une seule rangée qui défile ; « À propos ⓘ » au bout, DANS la partie qui défile", () => {
+  it("« À propos ⓘ » posé à droite jusqu'à la plus grande taille ordinaire, DANS la partie qui défile au-delà", () => {
+    // Relecture finale : la page de la taille normale ne change pas (croquis 29 et 47, « À propos » visible en entier, à
+    // droite, à 390 points avec « En stock ») ; aux tailles d'accessibilité seulement, au bout de la rangée qui défile.
+    for (const scale of [0.823, SCALES.normal, 1.118, 1.235, SCALES.xxxl]) expect(sortRowAboutScrolls(scale), String(scale)).toBe(false);
+    for (const scale of [SCALES.ax1, SCALES.ax2, SCALES.ax3, SCALES.ax4, SCALES.ax5]) expect(sortRowAboutScrolls(scale), String(scale)).toBe(true);
+    expect(ACCESSIBILITY_TEXT_SCALE_FROM).toBeGreaterThan(SCALES.xxxl);
+    expect(ACCESSIBILITY_TEXT_SCALE_FROM).toBeLessThan(SCALES.ax1);
+    expect(sortRowAboutScrolls(Number.NaN)).toBe(false);
+    // Lue en direct (la taille changée app ouverte déplace « À propos ») ; une seule fois « À propos » dans la rangée.
+    const sortBar = bar.slice(bar.indexOf("export function ResultSortBar("), bar.indexOf("export function ResultInfoLine("));
+    expect(sortBar).toContain("const { fontScale } = useWindowDimensions();");
+    expect(sortBar).toContain("const aboutScrolls = sortRowAboutScrolls(fontScale);");
     const scroller = bar.slice(bar.indexOf("<ScrollView horizontal"), bar.indexOf("</ScrollView>"));
-    expect(scroller).toContain("{trailing ? <View style={styles.trailing}>{trailing}</View> : null}");
-    expect(bar.indexOf("{trailing ? <View style={styles.trailing}>")).toBeGreaterThan(bar.indexOf("<InStockOnlyToggle view={view} onChange={onChange} />"));
-    expect(styleOf("trailing")).toContain('marginLeft: "auto"');
+    expect(scroller).toContain("{trailing && aboutScrolls ? <View style={styles.trailingInRow}>{trailing}</View> : null}");
+    expect(bar.indexOf("{trailing && aboutScrolls ? <View style={styles.trailingInRow}>")).toBeGreaterThan(bar.indexOf("<InStockOnlyToggle view={view} onChange={onChange} />"));
+    expect(bar.slice(bar.indexOf("</ScrollView>"))).toContain("{trailing && !aboutScrolls ? <View style={styles.trailing}>{trailing}</View> : null}");
+    expect(sortBar.match(/\{trailing && !?aboutScrolls \? <View style=\{styles\.trailing(InRow)?\}>\{trailing\}<\/View> : null\}/g)).toHaveLength(2);
+    expect(styleOf("trailingInRow")).toContain('marginLeft: "auto"');
+    expect(styleOf("trailing")).not.toContain("marginLeft");
     expect(styleOf("filters")).toContain("flexGrow: 1");
     // Les pastilles gardent leur largeur : jamais rétrécies, jamais un libellé coupé.
     expect(styleOf("chipZone")).toContain("flexShrink: 0");

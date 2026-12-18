@@ -62,7 +62,12 @@ describe("croquis 47 : la feuille et l'écran", () => {
     expect(screen.match(/<AboutResultsLink /g)).toHaveLength(1);
     expect(screen).toContain("trailing={<AboutResultsLink facts={about} />}");
     expect(screen).toContain("<AboutResultsContext.Provider value>");
-    expect(read("components/result-sort-bar.tsx")).toContain("{trailing ? <View style={styles.trailing}>{trailing}</View> : null}");
+    // Point 59 (recette du build 12) : à droite, hors de la partie qui défile, jusqu'à la plus grande taille ordinaire ; au
+    // bout de la rangée qui défile aux tailles d'accessibilité. Jamais les deux : des conditions contraires.
+    const bar = read("components/result-sort-bar.tsx");
+    expect(bar).toContain("{trailing && !aboutScrolls ? <View style={styles.trailing}>{trailing}</View> : null}");
+    expect(bar).toContain("{trailing && aboutScrolls ? <View style={styles.trailingInRow}>{trailing}</View> : null}");
+    expect(bar.match(/\{trailing && !?aboutScrolls \? <View/g)).toHaveLength(2);
     // La zone touchable : 44 points, nommée pour VoiceOver, avec ce qu'elle explique.
     expect(about).toContain('accessibilityRole="button"');
     expect(about).toContain("accessibilityLabel={t.result.about.linkLabel}");

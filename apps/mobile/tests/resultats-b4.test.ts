@@ -101,13 +101,18 @@ describe("la rangée de pastilles reste collée en haut ; la ligne grise défile
     expect(styleOf(bar, "bar")).toContain("backgroundColor: color.porcelaine");
     expect(styleOf(bar, "bar")).toContain("marginHorizontal: -space.md");
     expect(styleOf(bar, "filters")).toContain("paddingHorizontal: space.md");
-    // Croquis 47 (16 décembre 2026) : « À propos ⓘ » au bout de la rangée. Point 59 (recette du build 12) : dans la partie
-    // qui défile, au bout (posé par-dessus, il chevauchait les pastilles aux tailles d'accessibilité).
-    expect(bar).toContain('<View style={styles.bar} onLayout={onLayout} testID="result-sort-bar">');
-    expect(bar).not.toContain("barWithTrailing");
+    // Croquis 47 (16 décembre 2026) : « À propos ⓘ » au bout de la rangée, hors de la partie qui défile. Point 59 (recette
+    // du build 12) : aux tailles d'accessibilité seulement, dans la partie qui défile, au bout (posé à droite, une pastille
+    // coupée s'y collait) ; la taille normale ne change pas.
+    expect(bar).toContain('<View style={[styles.bar, trailing && !aboutScrolls ? styles.barWithTrailing : null]} onLayout={onLayout} testID="result-sort-bar">');
+    expect(styleOf(bar, "barWithTrailing")).not.toMatch(/margin(Top|Bottom|Vertical)|padding(Top|Bottom|Vertical)|border|shadow|elevation|height/i);
     const scroller = bar.slice(bar.indexOf("<ScrollView horizontal"), bar.indexOf("</ScrollView>"));
-    expect(scroller).toContain("{trailing ? <View style={styles.trailing}>{trailing}</View> : null}");
-    expect(styleOf(bar, "trailing")).not.toMatch(/margin(Top|Bottom|Vertical)|padding(Top|Bottom|Vertical)|border|shadow|elevation|height/i);
+    expect(scroller).toContain("{trailing && aboutScrolls ? <View style={styles.trailingInRow}>{trailing}</View> : null}");
+    expect(scroller).not.toContain("styles.trailing}");
+    expect(bar.slice(bar.indexOf("</ScrollView>"))).toContain("{trailing && !aboutScrolls ? <View style={styles.trailing}>{trailing}</View> : null}");
+    for (const name of ["trailing", "trailingInRow"]) {
+      expect(styleOf(bar, name)).not.toMatch(/margin(Top|Bottom|Vertical)|padding(Top|Bottom|Vertical)|border|shadow|elevation|height/i);
+    }
     expect(screen).toContain("onLayout={heroReveal.onStickyLayout}");
   });
 

@@ -6,6 +6,7 @@ import { t } from "@/i18n";
 import type { ResultSort, ResultView } from "@/lib/result-sort";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { infoLineContent, infoLineFadeKey, INFO_FADE_MS, keepTallest, reservedInfoHeight, tallestAtScale, type TallestSeen } from "@/lib/shops-wave";
+import { sortRowAboutScrolls } from "@/lib/text-fit";
 import { fadeMs } from "@/lib/waiting-timeline";
 import { ChevronIcon } from "@/components/icons";
 import { FadeSwap } from "@/components/fade-swap";
@@ -41,8 +42,10 @@ import { themedStyles } from "@/theme/themed-styles";
 // était cassée : « Pertinence » coupé (« Pertin »), « Avec prix » coupé ou caché, « À propos » qui chevauchait. Désormais :
 // - une seule rangée qui défile sur le côté, dont les pastilles gardent leur largeur naturelle sur UNE ligne (jamais
 //   rétrécies, jamais coupées, jamais l'une sur l'autre) ;
-// - « À propos ⓘ » DANS la rangée qui défile, au bout : à droite quand tout tient (croquis 47, comme avant), à la suite
-//   des pastilles sinon (on l'atteint en faisant défiler la rangée) ; plus rien de posé par-dessus ;
+// - « À propos ⓘ » : posé à droite, hors de la partie qui défile, jusqu'à la plus grande taille ordinaire (croquis 29 et
+//   47, la page de la taille normale inchangée) ; aux tailles d'accessibilité seulement, DANS la rangée qui défile, au
+//   bout (on l'atteint en faisant défiler la rangée ; lib/text-fit.ts, sortRowAboutScrolls) : plus rien de posé à côté
+//   d'une pastille coupée ;
 // - la rangée reste collée en haut de la page : ses textes sont plafonnés (STICKY_ROW_MAX_SCALE, charte R20 : au moins
 //   1,4), pour qu'elle garde sa hauteur de 44 points et laisse la page lisible dessous (point 60, « Voir chez … »).
 /** Plafond du texte agrandi de la rangée collée (pastilles, « À propos ⓘ ») : 2 (13 pt → 26 pt au plus). */
@@ -77,10 +80,14 @@ export function ResultSortBar({
   /** Croquis 47 « Une seule explication » : « À propos ⓘ », au bout de la rangée, à droite (components/about-results.tsx). */
   trailing?: ReactNode;
 }) {
+  // Point 59 (relecture finale) : la taille du texte lue en direct décide où va « À propos ⓘ » (lib/text-fit.ts).
+  const { fontScale } = useWindowDimensions();
+  const aboutScrolls = sortRowAboutScrolls(fontScale);
   return (
-    // Croquis 47 (validé par le fondateur le 16 décembre 2026) : « À propos ⓘ » au bout de la rangée, à droite, collé en
-    // haut avec elle. Point 59 (recette du build 12) : dans la partie qui défile (plus rien de posé par-dessus).
-    <View style={styles.bar} onLayout={onLayout} testID="result-sort-bar">
+    // Croquis 47 (validé par le fondateur le 16 décembre 2026) : « À propos ⓘ » au bout de la rangée, à droite, hors de la
+    // partie qui défile : toujours visible, collé en haut avec elle. Point 59 (recette du build 12) : aux tailles
+    // d'accessibilité seulement, dans la partie qui défile, au bout.
+    <View style={[styles.bar, trailing && !aboutScrolls ? styles.barWithTrailing : null]} onLayout={onLayout} testID="result-sort-bar">
       {/* Une seule rangée de pastilles, qui défile sur le côté quand elle ne tient pas (320 points, grand texte)
           plutôt qu'une pastille seule sur une deuxième rangée (lot « finitions de l'œil »). scrollsToTop={false} :
           toucher l'heure remonte la page, la seule liste de l'écran qui l'accepte (iOS ne remonte rien quand deux
@@ -105,9 +112,10 @@ export function ResultSortBar({
           </View>
         </Pressable>
         {stockShown ? <InStockOnlyToggle view={view} onChange={onChange} /> : null}
-        {/* Point 59 : au bout de la rangée qui défile ; poussé à droite quand il reste de la place. */}
-        {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
+        {/* Point 59 : aux tailles d'accessibilité, au bout de la rangée qui défile ; poussé à droite s'il reste de la place. */}
+        {trailing && aboutScrolls ? <View style={styles.trailingInRow}>{trailing}</View> : null}
       </ScrollView>
+      {trailing && !aboutScrolls ? <View style={styles.trailing}>{trailing}</View> : null}
     </View>
   );
 }
@@ -304,11 +312,18 @@ const styles = themedStyles(() => ({
   // aucune marge ni hauteur en plus (le haut de la page reste celui mesuré au lot « finitions de l'œil »). La gouttière
   // passe dans la rangée qui défile : les pastilles glissent jusqu'au bord de l'écran au lieu d'être coupées à 16 points.
   bar: { backgroundColor: color.porcelaine, marginHorizontal: -space.md },
-  // Croquis 47 et point 59 : « À propos ⓘ » au bout de la rangée qui défile ; `marginLeft: "auto"` le pousse à droite
-  // (à 16 points du bord, la marge de la rangée) quand tout tient, 8 points d'air au moins après la dernière pastille.
-  trailing: { flexShrink: 0, marginLeft: "auto", paddingLeft: space.sm },
+  // Croquis 47 : la rangée qui défile prend la place libre, « À propos ⓘ » garde la sienne, à 16 points du bord droit.
+  // Recette du lot 3 (très grand texte) : 8 points d'air à gauche, pour qu'une pastille coupée au bord de la rangée ne
+  // se lise pas collée à « À propos » (« AveÀ propos »).
+  barWithTrailing: { flexDirection: "row", alignItems: "center" },
+  trailing: { flexShrink: 0, paddingRight: space.md, paddingLeft: space.sm },
+  // Point 59, aux tailles d'accessibilité : « À propos ⓘ » au bout de la rangée qui défile ; `marginLeft: "auto"` le
+  // pousse à droite (à 16 points du bord, la marge de la rangée) s'il reste de la place, 8 points d'air au moins après la
+  // dernière pastille.
+  trailingInRow: { flexShrink: 0, marginLeft: "auto", paddingLeft: space.sm },
   infoLine: { marginBottom: space.xs },
-  // `flexGrow: 1` : la rangée prend au moins toute la largeur (« À propos ⓘ » peut aller à droite) ; plus large, elle défile.
+  // `flexGrow: 1` : la rangée prend au moins toute la largeur qu'on lui laisse (aux tailles d'accessibilité, « À propos ⓘ »
+  // peut y aller à droite) ; plus large, elle défile.
   filters: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, flexGrow: 1 },
   // Zone tactile de 44 points autour d'une pastille de 32 (maquette « Écrin » 4). Grand texte : la pastille grandit
   // (minHeight, jamais height). Point 59 : elle garde sa largeur naturelle sur une ligne (`flexShrink: 0`, la rangée
