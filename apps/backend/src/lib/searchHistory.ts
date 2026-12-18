@@ -24,10 +24,19 @@
 // demande et donc dans les journaux de Supabase). Les propositions sont lues
 // par identifiant de recherche, et le tri se fait ici (matchesHistoryQuery),
 // sur les propositions gardées seulement.
+//
+// Vitesse (lot 7 « fluidité », audit du 18 décembre 2026, cause n° 2 : une
+// recherche dans l'historique prenait 4,5 s, 12 à 20 lectures de la base
+// l'une après l'autre) : les paquets de propositions d'un tour partent
+// ENSEMBLE (5 au plus à la fois) ; pour `q`, le parcours ne lit que les
+// colonnes qui servent à trouver la proposition, et la ligne entière n'est
+// relue que pour les propositions trouvées, en même temps que leurs
+// recherches. Mêmes réponses qu'avant (mêmes lignes, même ordre, mêmes
+// limites, même suite) : seules les attentes changent.
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { chunks, readAll } from "./pagedReads.js";
-import { keptMatchRows, parseMatchRows, parseSearchRows, type MatchRow, type SearchRow } from "./searchRows.js";
+import { keptMatchRows, MATCH_ROW, parseMatchRows, parseSearchRows, type MatchRow, type SearchRow } from "./searchRows.js";
 import { DatabaseReadError } from "./validation.js";
 import { isErasedRow, searchEraseReady } from "./searchErase.js";
 
@@ -59,6 +68,34 @@ export const HISTORY_SCAN_MAX = 5000;
 const PAGE_SCAN_ROUNDS = 5;
 /** Recherches dont on relit toutes les propositions d'un coup. */
 const MATCH_READ_CHUNK = 20;
+/** Lectures de propositions lancées en même temps, au plus (lot 7) : les 5
+ * paquets d'un tour de 100 recherches (HISTORY_SCAN_BATCH / MATCH_READ_CHUNK)
+ * partent ensemble au lieu de l'un après l'autre ; jamais plus, quelle que
+ * soit la longueur de la liste. */
+export const MATCH_READS_AT_ONCE = 5;
+
+/** Recherche dans l'historique (`q`, lot 7) : ce qu'il faut lire de CHAQUE
+ * proposition parcourue pour trouver celle à montrer : son rang, de quoi
+ * juger les boutiques douteuses (keptMatchRows : boutique, prix, devise) et
+ * de quoi chercher les mots (matchesHistoryQuery : nom, marque, boutique).
+ * Toutes ces colonnes existent depuis 0001 : aucune ne manque sur une base
+ * plus ancienne. La ligne entière (« * », la réponse en a besoin) n'est
+ * relue que pour les propositions trouvées (20 au plus par page). */
+const SCAN_ROW = MATCH_ROW.pick({
+  id: true,
+  search_id: true,
+  rank: true,
+  product_name: true,
+  brand: true,
+  merchant_name: true,
+  merchant_url: true,
+  price_min: true,
+  currency: true,
+});
+type ScanRow = z.infer<typeof SCAN_ROW>;
+const SCAN_ROWS = z.array(SCAN_ROW);
+/** Les colonnes demandées à la base : exactement celles de SCAN_ROW. */
+export const HISTORY_SCAN_COLUMNS = Object.keys(SCAN_ROW.shape).join(", ");
 
 /** La recherche exacte : les mots se trouvent, sans tenir compte de la
  * casse, dans le nom de la pièce, sa marque ou sa boutique. */
@@ -75,21 +112,80 @@ export interface HistoryEntry {
 
 const SEARCH_REFS = z.array(z.object({ id: z.string(), created_at: z.string() }));
 
-/** Toutes les propositions de ces recherches, par rang (lecture complète). */
-async function allMatches(fastify: FastifyInstance, searchIds: readonly string[]): Promise<Map<string, MatchRow[]>> {
-  const bySearch = new Map<string, MatchRow[]>();
-  for (const part of chunks(searchIds, MATCH_READ_CHUNK)) {
+/** `work` sur chaque élément, `atOnce` à la fois au plus ; les résultats dans
+ * l'ordre des éléments (jamais celui des réponses). Une erreur : plus rien
+ * n'est lancé et elle est renvoyée (les lectures déjà parties finissent sans
+ * effet). */
+async function atMost<T, R>(atOnce: number, items: readonly T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  let failed = false;
+  const lane = async (): Promise<void> => {
+    while (!failed && next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await work(items[index]!).catch((error: unknown) => {
+        failed = true;
+        throw error;
+      });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, lane));
+  return results;
+}
+
+/** Toutes les propositions de ces recherches, par rang (lecture complète) :
+ * `columns` lues, `parse` les vérifie. Les paquets partent ensemble
+ * (MATCH_READS_AT_ONCE au plus) ; leurs lignes sont rangées dans l'ordre des
+ * paquets, comme quand ils étaient lus l'un après l'autre. Le compte exact
+ * reste demandé : readAll s'en sert pour ne jamais rendre une liste coupée
+ * par « Max rows » (il passe par l'index unique search_id, rank de 0001). */
+async function allMatches<R extends { search_id: string; rank: number }>(
+  fastify: FastifyInstance,
+  searchIds: readonly string[],
+  columns: string,
+  parse: (rows: unknown) => R[] | null
+): Promise<Map<string, R[]>> {
+  const parts = await atMost(MATCH_READS_AT_ONCE, chunks(searchIds, MATCH_READ_CHUNK), async (part) => {
     const rows = await readAll(
       "Historique : propositions",
-      () => fastify.supabaseAdmin.from("product_matches").select("*", { count: "exact" }).in("search_id", part),
+      () => fastify.supabaseAdmin.from("product_matches").select(columns, { count: "exact" }).in("search_id", part),
       ["search_id", "rank", "id"]
     );
-    const matches = parseMatchRows(rows);
+    const matches = parse(rows);
     if (!matches) throw new DatabaseReadError("Historique : propositions illisibles");
-    for (const match of matches) bySearch.set(match.search_id, [...(bySearch.get(match.search_id) ?? []), match]);
+    return matches;
+  });
+  const bySearch = new Map<string, R[]>();
+  for (const matches of parts) {
+    for (const match of matches) {
+      const list = bySearch.get(match.search_id);
+      if (list) list.push(match);
+      else bySearch.set(match.search_id, [match]);
+    }
   }
   for (const list of bySearch.values()) list.sort((a, b) => a.rank - b.rank);
   return bySearch;
+}
+
+function parseScanRows(data: unknown): ScanRow[] | null {
+  const parsed = SCAN_ROWS.safeParse(data ?? []);
+  return parsed.success ? parsed.data : null;
+}
+
+/** Les propositions trouvées par `q`, relues en entier (« * » : la réponse a
+ * besoin de toutes leurs colonnes), par identifiant ; lecture complète.
+ * Absente (sa recherche effacée entre les deux lectures) : pas dans la table. */
+async function shownMatches(fastify: FastifyInstance, matchIds: readonly string[]): Promise<Map<string, MatchRow>> {
+  if (matchIds.length === 0) return new Map();
+  const rows = await readAll(
+    "Historique : propositions trouvées",
+    () => fastify.supabaseAdmin.from("product_matches").select("*", { count: "exact" }).in("id", matchIds),
+    ["id"]
+  );
+  const matches = parseMatchRows(rows);
+  if (!matches) throw new DatabaseReadError("Historique : propositions illisibles");
+  return new Map(matches.map((match) => [match.id, match]));
 }
 
 /** Recherches réussies de la personne, des plus récentes aux plus anciennes,
@@ -117,7 +213,9 @@ async function historyPage(fastify: FastifyInstance, userId: string, limit: numb
     if (!rows) throw new DatabaseReadError("Historique : recherches illisibles");
     const matches = await allMatches(
       fastify,
-      rows.map((row) => row.id)
+      rows.map((row) => row.id),
+      "*",
+      parseMatchRows
     );
     for (const row of rows) {
       const top = keptMatchRows(matches.get(row.id) ?? [])[0];
@@ -148,11 +246,12 @@ async function historySearch(fastify: FastifyInstance, userId: string, limit: nu
     // Une lecture plus courte que demandé n'est pas la fin (« Max rows ») : seule une lecture vide l'est.
     if (batch.length === 0) break;
 
-    // Les propositions lues par identifiant (sans les mots) ; dans l'ordre de
-    // l'historique, la première proposition GARDÉE qui correspond, ici.
+    // Les propositions lues par identifiant (sans les mots), seulement les
+    // colonnes du tri ; dans l'ordre de l'historique, la première proposition
+    // GARDÉE qui correspond, ici.
     const ids = batch.map((ref) => ref.id);
-    const matches = await allMatches(fastify, ids);
-    const hits = new Map<string, MatchRow>();
+    const matches = await allMatches(fastify, ids, HISTORY_SCAN_COLUMNS, parseScanRows);
+    const hits = new Map<string, ScanRow>();
     for (const id of ids) {
       const hit = keptMatchRows(matches.get(id) ?? []).find((match) => matchesHistoryQuery(match, q));
       if (hit) hits.set(id, hit);
@@ -161,7 +260,14 @@ async function historySearch(fastify: FastifyInstance, userId: string, limit: nu
 
     for (const part of chunks(candidates, MATCH_READ_CHUNK)) {
       if (entries.length >= limit) break;
-      const { data: searchData, error: searchError } = await fastify.supabaseAdmin.from("product_searches").select("*").in("id", part).eq("user_id", userId);
+      // Les recherches et leurs propositions trouvées (lignes entières), lues en même temps.
+      const [{ data: searchData, error: searchError }, shown] = await Promise.all([
+        fastify.supabaseAdmin.from("product_searches").select("*").in("id", part).eq("user_id", userId),
+        shownMatches(
+          fastify,
+          part.map((id) => hits.get(id)!.id)
+        ),
+      ]);
       if (searchError) throw new DatabaseReadError("Historique : recherches illisibles");
       // Effacée entre les deux lectures : ignorée.
       const rows = parseSearchRows(Array.isArray(searchData) ? searchData.filter((row) => !isErasedRow(row)) : searchData);
@@ -169,8 +275,8 @@ async function historySearch(fastify: FastifyInstance, userId: string, limit: nu
       const rowById = new Map(rows.map((row) => [row.id, row]));
       for (const id of part) {
         const row = rowById.get(id);
-        const hit = hits.get(id);
-        if (row && hit && entries.length < limit) entries.push({ row, match: hit });
+        const hit = shown.get(hits.get(id)!.id);
+        if (row && hit && hit.search_id === row.id && entries.length < limit) entries.push({ row, match: hit });
       }
     }
     cursor = batch[batch.length - 1]!.created_at;

@@ -80,7 +80,7 @@ import {
   type MessageAction,
   type ReplyTarget,
 } from "@/lib/conversations";
-import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, type BubblePosition } from "@/lib/message-thread";
+import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, useDayStart, type BubblePosition } from "@/lib/message-thread";
 import { keepMarksTogether } from "@/lib/format";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterSend, withReadReceipts } from "@/lib/read-receipts";
@@ -139,6 +139,12 @@ const drafts = new Map<string, string>();
 /** La clé du brouillon : le compte, puis la conversation (ou le membre, si elle n'existe pas encore). */
 function draftKey(owner: string | undefined, conversation: string | undefined): string | null {
   return owner && conversation ? `${owner}/${conversation}` : null;
+}
+
+/** La conversation demandée : par son identifiant, sinon avec ce membre ; ni l'un ni l'autre : null. Lot 7 (fluidité,
+ * audit du 18 décembre 2026) : hors du composant, car le compilateur React refuse ce choix écrit dans un `try`. */
+async function readConversation(id: string | undefined, userId: string | undefined): Promise<ConversationThread | null> {
+  return id ? fetchConversation(id) : userId ? fetchConversationWith(userId) : null;
 }
 
 /** Le clavier est-il ouvert ? La zone d'écriture garde alors sa seule petite
@@ -491,6 +497,8 @@ export default function ConversationScreen() {
   const actionsEnabled = useMessagesStatus().actions === true;
   // Lot réactions (migration 0060) : les six réactions ; absentes, « Aimer » comme avant.
   const reactionsEnabled = useMessagesStatus().reactions === true;
+  // Lot 7 (fluidité) : le jour de cet affichage (« Aujourd'hui », « Hier » des lignes de date, lib/message-thread.ts).
+  const dayStart = useDayStart();
   // Date de la dernière réponse du serveur : il renvoie ce qui a changé depuis.
   const syncedAt = useRef<string | null>(null);
   const [answering, setAnswering] = useState(false);
@@ -524,7 +532,7 @@ export default function ConversationScreen() {
 
   const load = useCallback(async () => {
     try {
-      const data = id ? await fetchConversation(id) : userId ? await fetchConversationWith(userId) : null;
+      const data = await readConversation(id, userId);
       if (!data) {
         setState("not_found");
         return;
@@ -634,7 +642,10 @@ export default function ConversationScreen() {
     if (!thread || sending || !canSend(draft, wish?.id ?? null, MESSAGE_MAX_LENGTH)) return;
     setSending(true);
     setSendError(null);
-    try {
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : l'envoi lui-même, à part, et plus de `finally` (deux formes que le
+    // compilateur React refuse dans un `try` : l'écran entier se redessinait à chaque rendu). Mêmes moments : le bouton
+    // se libère après l'envoi, réussi, abandonné (retour anticipé) ou en échec (l'erreur ne relance rien).
+    const send = async () => {
       const text = draft.trim();
       // Build 11 (erreurs, point 6, lib/lost-reply.ts) : le même texte, après un envoi resté sans réponse : la
       // conversation est relue d'abord ; déjà arrivé, il n'est pas renvoyé (plus de doublon au « Réessayer »).
@@ -677,15 +688,17 @@ export default function ConversationScreen() {
       // clavier ouvert (il cachait « Activer » et « Plus tard ») : quand elle va vraiment
       // s'ouvrir, usePushOffer ferme le clavier et attend qu'il soit descendu.
       offerPush();
+    };
+    try {
+      await send();
     } catch (e) {
       const kind = errorKind(e);
       if ((kind === "offline" || kind === "slow") && !wish) uncertainSend.current = { text: draft.trim(), startedAt: Date.now() };
       setSendError(loadErrorMessage(e, t.messages.sendError));
       // Invitation en attente, réglage changé : l'état réel est relu.
       if (e instanceof ApiError && (e.status === 403 || e.status === 409)) void load();
-    } finally {
-      setSending(false);
     }
+    setSending(false);
   }
 
   // ---- Lot « messages, plus de confort » ----
@@ -761,8 +774,10 @@ export default function ConversationScreen() {
     const next = nextReaction(before, chosen);
     if (next) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, next) : entry)));
+    // Lot 7 (fluidité) : la réaction envoyée, écrite avant le `try` (le compilateur React y refuse `??`).
+    const sentKind = next ?? undefined;
     try {
-      const saved = await setMessageReaction(message.id, next !== null, next ?? undefined);
+      const saved = await setMessageReaction(message.id, next !== null, sentKind);
       setMessages((current) => applyChanges(current, [saved]));
     } catch (e) {
       setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, before) : entry)));
@@ -782,14 +797,24 @@ export default function ConversationScreen() {
    * sans elles, « Aimer » ou « Ne plus aimer », comme le menu. Absent : ce
    * message ne peut pas être aimé (supprimé, invitation, serveur plus ancien). */
   function doubleTapFor(message: ChatMessage): (() => void) | undefined {
-    const toggle = heartToggleFor(message);
-    if (!toggle) return undefined;
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : le geste est choisi au double appui (le même que celui de cet
+    // affichage) et plus pendant l'affichage, que le compilateur React refuse (ce geste lit une référence).
+    if (!heartShown(message)) return undefined;
     return () => {
+      const toggle = heartToggleFor(message);
+      if (!toggle) return;
       const pending = heartsInFlight.current;
       if (pending.has(message.id)) return;
       pending.add(message.id);
       void toggle().finally(() => pending.delete(message.id));
     };
+  }
+
+  /** Ce message peut-il être aimé de deux appuis ? (exactement quand heartToggleFor n'est pas null) */
+  function heartShown(message: ChatMessage): boolean {
+    if (reactable(message)) return true;
+    const list = actionsFor(message);
+    return list.includes("like") || list.includes("unlike");
   }
 
   /** Le cœur des deux appuis, pour ce message ; null : il ne peut pas être aimé. */
@@ -899,9 +924,9 @@ export default function ConversationScreen() {
       await load();
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : t.messages.actionError);
-    } finally {
-      setAnswering(false);
     }
+    // Lot 7 (fluidité) : plus de `finally` (voir handleSend) ; l'erreur ne relance rien.
+    setAnswering(false);
   }
 
   /** « Refuser » (charte, R3) : l'alerte au centre, la question et une ligne, « Annuler » et « Refuser » en rouge. */
@@ -939,9 +964,9 @@ export default function ConversationScreen() {
       setThread((current) => (current ? { ...current, hasOlder: data.hasOlder } : current));
     } catch (e) {
       showToast(loadErrorMessage(e, t.messages.loadConversationError));
-    } finally {
-      setLoadingOlder(false);
     }
+    // Lot 7 (fluidité) : plus de `finally` (voir handleSend) ; l'erreur ne relance rien.
+    setLoadingOlder(false);
   }
 
   /** La fin reste en vue (clavier qui s'ouvre ou se ferme, message envoyé ou reçu) : en glissant, sauf juste après le
@@ -1032,7 +1057,7 @@ export default function ConversationScreen() {
   // « Vu » ou « Envoyé », sous votre dernier message seulement (ou rien).
   const receipt = receiptMention(messages, thread.readReceipts, other.displayName);
   // Groupes de bulles et lignes de date (lib/message-thread.ts).
-  const layout = threadLayout(messages, getActiveLocale());
+  const layout = threadLayout(messages, getActiveLocale(), new Date(dayStart));
 
   return (
     <View style={styles.screen}>

@@ -111,7 +111,7 @@ describe("ce que dit le serveur, sans rien changer pour une app ou un serveur pl
 
 describe("la case (source)", () => {
   const tiles = read("components/recent-searches.tsx");
-  const tile = tiles.slice(tiles.indexOf("export function RecentSearchTile("), tiles.indexOf("export function HistorySearchField("));
+  const tile = tiles.slice(tiles.indexOf("export const RecentSearchTile = memo(function RecentSearchTile("), tiles.indexOf("export function HistorySearchField("));
   const styleOf = (name: string) => tiles.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))?.[1] ?? "";
 
   it("le prix à droite du nom, sur la même ligne (même hauteur pour toutes les cases) ; le nom se coupe avant lui", () => {
@@ -151,7 +151,11 @@ describe("la case (source)", () => {
   it("« Garder » de la case : comme « Garder » d'un résultat (l'Envie, l'alerte si permise, la vibration « enregistré »), tout de suite, et défait si le serveur refuse", () => {
     const actions = read("components/recent-search-actions.tsx");
     expect(actions).toContain("setKeptHere((previous) => new Set(previous).add(piece.id));");
-    expect(actions).toContain("const wish = await addToWishlist(piece);");
+    // Lot 7 (fluidité, 18 décembre 2026) : seule la demande dans le `try` ; la vibration et le message, une fois l'Envie
+    // enregistrée (jamais avant la réponse du serveur).
+    expect(actions).toContain("let wish: Awaited<ReturnType<typeof addToWishlist>>;");
+    expect(actions).toContain("wish = await addToWishlist(piece);");
+    expect(actions.indexOf("Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)")).toBeGreaterThan(actions.indexOf("showToast(t.result.keepError);"));
     expect(actions).toContain("Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)");
     expect(actions).toContain('void turnOnKeepAlert(wish.id, piece, { country: searchCountryFrom(acceptLanguage()), bought: false }, "save")');
     expect(actions).toContain("next.delete(piece.id);");

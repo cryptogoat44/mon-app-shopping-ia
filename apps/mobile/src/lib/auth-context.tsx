@@ -227,7 +227,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = useCallback(async () => {
     try {
       const nextProfile = await fetchMyProfile();
-      setProfile(nextProfile);
+      // Build 12, lot 7 (fluidité, cause 7 de l'audit du 18 décembre 2026) : relu à chaque ouverture de Profil, le profil
+      // garde l'objet affiché quand rien n'a changé ; avant, tous les écrans montés qui lisent `useAuth` (une
+      // cinquantaine) se redessinaient pour rien.
+      setProfile((current) => sameProfileOr(current, nextProfile));
       setProfileStatus("ready");
       void knownProfile.keep(nextProfile).catch(() => {});
     } catch (error) {
@@ -276,6 +279,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
+}
+
+/** Le profil affiché s'il est identique au profil relu (même contenu), sinon le profil relu (lot 7, cause 7). */
+function sameProfileOr(current: Profile | null, next: Profile): Profile {
+  return current !== null && JSON.stringify(current) === JSON.stringify(next) ? current : next;
 }
 
 /** La session retirée de l'appareil sans appeler Supabase (build 11, erreurs, point 22 ; à vérifier sur un iPhone hors

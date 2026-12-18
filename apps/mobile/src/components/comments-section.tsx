@@ -181,8 +181,11 @@ export function CommentsSection({
     const before = replies[rootId] ?? NO_REPLIES;
     if (before.loading) return;
     setReplies((prev) => ({ ...prev, [rootId]: { ...(prev[rootId] ?? NO_REPLIES), loading: true, failed: false } }));
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : la page demandée, choisie avant le `try` (le compilateur React y refuse
+    // ce choix).
+    const cursor = more ? (before.nextCursor ?? undefined) : undefined;
     try {
-      const page = await fetchReplies(rootId, more ? (before.nextCursor ?? undefined) : undefined);
+      const page = await fetchReplies(rootId, cursor);
       setReplies((prev) => {
         const shown = more ? (prev[rootId]?.items ?? []) : [];
         return { ...prev, [rootId]: { items: appendPage(shown, page.comments), nextCursor: page.nextCursor, open: true, loading: false, failed: false } };
@@ -201,7 +204,9 @@ export function CommentsSection({
     if (!body || sending) return;
     setSending(true);
     setSendError(null);
-    try {
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : l'envoi lui-même, à part, et plus de `finally` (deux formes que le
+    // compilateur React refuse dans un `try`) ; l'erreur ne relance rien, le bouton se libère aux mêmes moments.
+    const send = async () => {
       const created = await createComment(postId, body, replyTo?.targetId);
       const rootId = created.parentId ?? null;
       if (rootId !== null && repliesNeedLoading(replies, rootId)) {
@@ -217,12 +222,14 @@ export function CommentsSection({
       setCursor(0);
       setReplyTo(null);
       onChanged?.();
+    };
+    try {
+      await send();
     } catch (e) {
       // La phrase du serveur (commentaire introuvable, trop de commentaires…), sinon la nôtre.
       setSendError(e instanceof ApiError ? e.message : t.comments.error);
-    } finally {
-      setSending(false);
     }
+    setSending(false);
   }
 
   function remove(comment: PostComment) {

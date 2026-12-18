@@ -395,7 +395,9 @@ describe("croquis 32 : Spotter, Réglages, textes et confidentialité", () => {
     expect(spotter).toContain("picked = await prepareSharedPhoto(await screenshotFileUri(shot.id), shot.width, shot.height);");
     expect(spotter).toContain('await openPhoto(picked, t.spotter.screenshotUnavailable, "app", { entry: "photo_library" });');
     // Relue à chaque retour sur Spotter, et au tirer-pour-actualiser.
-    expect(spotter).toContain("void screenshots.refresh();");
+    // Lot 7 (fluidité, 18 décembre 2026) : la fonction elle-même (stable), relue au retour sur Spotter.
+    expect(spotter).toContain("const refreshScreenshots = screenshots.refresh;");
+    expect(spotter).toContain("void refreshScreenshots();");
     expect(spotter).toContain("screenshots.refresh(), limits.refresh()");
     // Et au retour dans l'app (la capture faite dans Instagram arrive en premier), seulement une rangée déjà permise :
     // jamais une demande d'accès aux photos au retour dans l'app.

@@ -203,7 +203,9 @@ describe("les écrans, lus comme du texte", () => {
     const forYouList = feed.slice(feed.indexOf("data={forYouPosts ?? []}"), feed.indexOf("data={posts ?? []}"));
     expect(forYouList.length).toBeGreaterThan(0);
     // Charte d'homogénéité (R2, R4 ; croquis 24) : le menu d'iOS de la publication (« ••• » et appui long).
-    expect(forYouList).toContain("menuActions={postMenu(post)}");
+    // Lot 7 (fluidité, 18 décembre 2026) : la carte mémorisée (FeedPost) reçoit postMenu et le pose sur sa publication.
+    expect(forYouList).toContain("<FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />");
+    expect(feed).toContain("return <PostCard post={post} menuActions={menuFor(post)} onPressAuthor={() => onAuthor(post)} onOpenComments={() => onComments(post)} />;");
     expect(feed).toContain("if (post.author.id === myId) return undefined;");
     expect(feed).toContain("{ name: post.author.displayName, onBlocked: handleBlocked, onReported: () => handleReported(post.id) }");
     expect(feed).toContain("setForYouPosts((prev) => (prev ? prev.filter((p) => p.author.id !== userId) : prev));");

@@ -118,7 +118,9 @@ export function PostCard({
   const [reacted, setReacted] = useState(post.viewerHasReacted);
   const [busy, setBusy] = useState(false);
   const lastTapRef = useRef(0);
-  const heartPop = useRef(new Animated.Value(0)).current;
+  // Lot 7 (fluidité, audit du 18 décembre 2026) : gardée par useState (la même valeur pour toute la vie de la carte), plus
+  // lue dans une référence pendant le rendu, que le compilateur React refuse.
+  const [heartPop] = useState(() => new Animated.Value(0));
   // Plusieurs photos, personnes identifiées (migration 0047) : absents d'un serveur sans elles.
   const { session } = useAuth();
   const photos = photosOf(post);
@@ -139,7 +141,8 @@ export function PostCard({
   // autre écran), sauf pendant une demande, dont la réponse fait foi.
   useEffect(() => {
     if (!saveBusy) dispatchSave({ type: "synced", state: saveStateOf(post) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Seulement quand le serveur dit autre chose (pas à la fin d'une demande). Lot 7 (fluidité, audit du 18 décembre
+    // 2026) : sans consigne pour l'outil de relecture, que le compilateur React refuse ; le comportement ne change pas.
   }, [post.viewerHasSaved, post.viewerSavedCollectionId]);
 
   /** Trop de « j'aime » en peu de temps (429) : le serveur le dit, l'app le répète. Build 11 (erreurs, R26) : tout
@@ -177,9 +180,10 @@ export function PostCard({
       setReacted(post.viewerHasReacted);
       setReactionCount(post.reactionCount);
       likeFailed(e);
-    } finally {
-      setBusy(false);
     }
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : plus de `finally`, que le compilateur React refuse (la carte entière
+    // se redessinait à chaque rendu du fil) ; l'erreur ne relance rien, le bouton se libère aux mêmes moments.
+    setBusy(false);
   }
 
   /** Un geste sur le signet : affiché tout de suite, confirmé par le serveur,
@@ -212,9 +216,9 @@ export function PostCard({
     } catch (e) {
       dispatchSave({ type: "rollback", state: before });
       showToast(e instanceof ApiError ? e.message : t.savedPosts.saveError);
-    } finally {
-      setSaveBusy(false);
     }
+    // Lot 7 (fluidité) : plus de `finally` (voir handleReactButton).
+    setSaveBusy(false);
   }
 
   /** « Retirer des enregistrées » (croquis 41) : le signet se vide tout de suite, « Retirée des enregistrées · Annuler »

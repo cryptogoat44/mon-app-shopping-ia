@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
@@ -44,6 +44,7 @@ import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { ZoomLink } from "@/components/zoom-transition";
+import { oneAtATime } from "@/lib/attempt";
 
 function chunk<T>(items: T[], size: number): T[][] {
   const rows: T[][] = [];
@@ -98,7 +99,9 @@ export default function ProfileScreen() {
   const [loading, setLoading] = useState(true);
   // Un geste du menu d'une publication à la fois (épingle, visibilité, suppression) : deux réponses croisées
   // remettraient à l'écran l'ancien état (même règle que l'écran de la publication).
-  const ownerBusy = useRef(false);
+  // Lot 7 (fluidité) : la garde vit dans un outil créé une fois (lib/attempt), plus dans une référence lue par les menus
+  // construits au rendu : le compilateur React garde ainsi l'écran (même règle : un seul geste à la fois).
+  const [ownerGate] = useState(oneAtATime);
   // Lot « alertes visibles » : les nouveautés des Envies (pastille de l'onglet, bandeau de la grille).
   const news = useWishAlertNews();
   const refreshNews = news.refresh;
@@ -195,15 +198,16 @@ export default function ProfileScreen() {
     if (!vaultNextCursor || vaultLoadingMore || refreshing || (vaultMoreError && !retry)) return;
     setVaultLoadingMore(true);
     setVaultMoreError(null);
+    // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : plus de `finally` (le compilateur React ne sait pas le
+    // lire et laissait tout le Profil de côté) ; rendu aux mêmes moments.
     try {
       const page = await fetchVault(vaultNextCursor);
       setItems((prev) => [...prev, ...page.items]);
       setVaultNextCursor(page.nextCursor);
     } catch (e) {
       setVaultMoreError(loadErrorMessage(e, t.common.loadMoreError));
-    } finally {
-      setVaultLoadingMore(false);
     }
+    setVaultLoadingMore(false);
   }
 
   // Build 11 (erreurs, point 14) : retour dans l'app après un long moment, ou connexion revenue : relu sans bruit.
@@ -214,6 +218,9 @@ export default function ProfileScreen() {
 
   // Épingles (migration 0049) : ses photos épinglées en tête, avec une marque.
   const lifestyleGrid = pinnedFirst(lifestylePosts);
+  // Build 12, lot 7 (fluidité, cause 11) : les rangées de trois de Mes achats, recalculées seulement quand les pièces
+  // changent (avant, à chaque rendu du Profil : toutes les rangées de la grille se redessinaient).
+  const vaultRows = useMemo(() => chunk(items, 3), [items]);
   // Pendant le premier chargement, rien n'est « vide » : la roue tourne en haut de la liste (retours du build 11, point 9).
   const isEmptyVault = segment === "vault" && !loading && !vaultError && items.length === 0;
   const isEmptyLifestyle = segment === "lifestyle" && !loading && !lifestyleError && lifestylePosts.length === 0;
@@ -274,15 +281,13 @@ export default function ProfileScreen() {
   /** Un geste du menu d'une publication : un seul à la fois ; la réponse du serveur fait foi, un refus se dit en
    * message flottant (R10). */
   async function ownerAction(run: () => Promise<void>, fallbackError: string) {
-    if (ownerBusy.current) return;
-    ownerBusy.current = true;
-    try {
-      await run();
-    } catch (e) {
-      showToast(e instanceof ApiError ? e.message : fallbackError);
-    } finally {
-      ownerBusy.current = false;
-    }
+    await ownerGate(async () => {
+      try {
+        await run();
+      } catch (e) {
+        showToast(e instanceof ApiError ? e.message : fallbackError);
+      }
+    });
   }
 
   function replacePost(id: string, change: (post: Post) => Post) {
@@ -479,7 +484,7 @@ export default function ProfileScreen() {
       ) : segment === "vault" ? (
         <FlatList
           ref={vaultList}
-          data={chunk(items, 3)}
+          data={vaultRows}
           keyExtractor={(row) => row.map((item) => item.id).join("-")}
           contentContainerStyle={[vaultError || isEmptyVault ? styles.emptyContent : styles.gridContent, bottomSpace]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}

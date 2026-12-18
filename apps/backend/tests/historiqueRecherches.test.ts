@@ -1,9 +1,22 @@
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
-import { afterEach, describe, expect, it } from "vitest";
+import { z } from "zod";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import searchesRoutes from "../src/routes/searches.js";
 import { requestLogFields, scrubLogLine, withoutErrorDetails } from "../src/lib/logPrivacy.js";
-import { HISTORY_SCAN_BATCH, matchesHistoryQuery, recentSearchesQuerySchema } from "../src/lib/searchHistory.js";
-import { keptMatchRows } from "../src/lib/searchRows.js";
+import { chunks, readAll } from "../src/lib/pagedReads.js";
+import { isErasedRow, resetSearchEraseProbe, searchEraseReady } from "../src/lib/searchErase.js";
+import {
+  HISTORY_SCAN_BATCH,
+  HISTORY_SCAN_COLUMNS,
+  HISTORY_SCAN_MAX,
+  MATCH_READS_AT_ONCE,
+  matchesHistoryQuery,
+  readHistory,
+  recentSearchesQuerySchema,
+  type HistoryEntry,
+} from "../src/lib/searchHistory.js";
+import { keptMatchRows, parseMatchRows, parseSearchRows, type MatchRow } from "../src/lib/searchRows.js";
+import { DatabaseReadError } from "../src/lib/validation.js";
 import { fakeSupabase, type FakeDbOptions, type Row } from "./fakeSupabase.js";
 
 // Retours du build 2, lot « historique » : GET /api/searches reçoit `before`
@@ -344,5 +357,366 @@ describe("vie privée : les mots tapés ne sont ni gardés ni écrits dans le jo
     expect((await list(target, qs({ q: WORDS, limit: "20" }))).status).toBe(500);
     expect(lines.join("\n")).toContain("Échec de lecture de la suite de l'historique des recherches");
     expect(lines.join("\n")).not.toMatch(/zéphyrine|z%C3%A9phyrine|Robe/i);
+  });
+});
+
+// Lot 7 « fluidité » (audit du 18 décembre 2026, cause n° 2 : une recherche dans l'historique prenait 4,5 s, 12 à 20
+// lectures de la base l'une après l'autre). Les lectures d'un même tour partent ensemble ; les réponses, elles, ne
+// changent pas d'un octet.
+describe("lot 7 : mêmes réponses qu'avant, lectures en même temps", () => {
+  beforeEach(() => resetSearchEraseProbe());
+  afterEach(() => resetSearchEraseProbe());
+
+  /** La lecture d'AVANT le lot 7 (3035ea7), recopiée telle quelle : une lecture après l'autre, propositions en
+   * entier (« * »). Sert de référence : la nouvelle doit rendre exactement la même chose. */
+  const ancienne = (() => {
+    const MATCH_READ_CHUNK = 20;
+    const SEARCH_REFS = z.array(z.object({ id: z.string(), created_at: z.string() }));
+    async function allMatches(fastify: FastifyInstance, searchIds: readonly string[]): Promise<Map<string, MatchRow[]>> {
+      const bySearch = new Map<string, MatchRow[]>();
+      for (const part of chunks(searchIds, MATCH_READ_CHUNK)) {
+        const rows = await readAll(
+          "Historique : propositions",
+          () => fastify.supabaseAdmin.from("product_matches").select("*", { count: "exact" }).in("search_id", part),
+          ["search_id", "rank", "id"]
+        );
+        const matches = parseMatchRows(rows);
+        if (!matches) throw new DatabaseReadError("Historique : propositions illisibles");
+        for (const match of matches) bySearch.set(match.search_id, [...(bySearch.get(match.search_id) ?? []), match]);
+      }
+      for (const list of bySearch.values()) list.sort((a, b) => a.rank - b.rank);
+      return bySearch;
+    }
+    function completedSearches(fastify: FastifyInstance, userId: string, columns: string, before: string | undefined, limit: number, hideErased: boolean) {
+      let query = fastify.supabaseAdmin.from("product_searches").select(columns).eq("user_id", userId).eq("status", "completed");
+      if (hideErased) query = query.is("erased_at", null);
+      if (before) query = query.lt("created_at", before);
+      return query.order("created_at", { ascending: false }).limit(limit);
+    }
+    async function historyPage(fastify: FastifyInstance, userId: string, limit: number, before: string | undefined): Promise<HistoryEntry[]> {
+      const entries: HistoryEntry[] = [];
+      let cursor = before;
+      const hideErased = await searchEraseReady(fastify);
+      for (let round = 0; round < 5 && entries.length < limit; round += 1) {
+        const { data, error } = await completedSearches(fastify, userId, "*", cursor, limit, hideErased);
+        if (error) throw new DatabaseReadError("Historique : recherches illisibles");
+        const rows = parseSearchRows(Array.isArray(data) ? data.filter((row) => !isErasedRow(row)) : data);
+        if (!rows) throw new DatabaseReadError("Historique : recherches illisibles");
+        const matches = await allMatches(
+          fastify,
+          rows.map((row) => row.id)
+        );
+        for (const row of rows) {
+          const top = keptMatchRows(matches.get(row.id) ?? [])[0];
+          if (top && entries.length < limit) entries.push({ row, match: top });
+        }
+        const last: unknown = Array.isArray(data) ? data[data.length - 1] : undefined;
+        const lastCreatedAt = typeof last === "object" && last !== null ? (last as { created_at?: unknown }).created_at : undefined;
+        if (typeof lastCreatedAt !== "string") break;
+        cursor = lastCreatedAt;
+      }
+      return entries;
+    }
+    async function historySearch(fastify: FastifyInstance, userId: string, limit: number, before: string | undefined, q: string): Promise<HistoryEntry[]> {
+      const entries: HistoryEntry[] = [];
+      let cursor = before;
+      const hideErased = await searchEraseReady(fastify);
+      for (let scanned = 0; scanned < HISTORY_SCAN_MAX && entries.length < limit; ) {
+        const { data, error } = await completedSearches(fastify, userId, "id, created_at", cursor, HISTORY_SCAN_BATCH, hideErased);
+        if (error) throw new DatabaseReadError("Historique : recherches illisibles");
+        const parsed = SEARCH_REFS.safeParse(data ?? []);
+        if (!parsed.success) throw new DatabaseReadError("Historique : recherches illisibles");
+        const batch = parsed.data;
+        scanned += batch.length;
+        if (batch.length === 0) break;
+        const ids = batch.map((ref) => ref.id);
+        const matches = await allMatches(fastify, ids);
+        const hits = new Map<string, MatchRow>();
+        for (const id of ids) {
+          const hit = keptMatchRows(matches.get(id) ?? []).find((match) => matchesHistoryQuery(match, q));
+          if (hit) hits.set(id, hit);
+        }
+        const candidates = ids.filter((id) => hits.has(id));
+        for (const part of chunks(candidates, MATCH_READ_CHUNK)) {
+          if (entries.length >= limit) break;
+          const { data: searchData, error: searchError } = await fastify.supabaseAdmin.from("product_searches").select("*").in("id", part).eq("user_id", userId);
+          if (searchError) throw new DatabaseReadError("Historique : recherches illisibles");
+          const rows = parseSearchRows(Array.isArray(searchData) ? searchData.filter((row) => !isErasedRow(row)) : searchData);
+          if (!rows) throw new DatabaseReadError("Historique : recherches illisibles");
+          const rowById = new Map(rows.map((row) => [row.id, row]));
+          for (const id of part) {
+            const row = rowById.get(id);
+            const hit = hits.get(id);
+            if (row && hit && entries.length < limit) entries.push({ row, match: hit });
+          }
+        }
+        cursor = batch[batch.length - 1]!.created_at;
+      }
+      return entries;
+    }
+    return (fastify: FastifyInstance, userId: string, options: { limit: number; before?: string; q?: string }) =>
+      options.q !== undefined ? historySearch(fastify, userId, options.limit, options.before, options.q) : historyPage(fastify, userId, options.limit, options.before);
+  })();
+
+  /** Un historique varié et fixe (tirage pseudo-aléatoire, graine donnée) : recherches réussies ou non, effacées (avec
+   * leurs propositions encore là), propositions de 0 à 6 aux rangs non suivis, boutiques masquées, prix, origines,
+   * colonnes facultatives ; Bob aussi. Pièces, marques et boutiques fictives. */
+  function varied(count: number, options: FakeDbOptions = {}) {
+    let seed = 20261218;
+    const rnd = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    const pick = <T,>(list: readonly T[]) => list[Math.floor(rnd() * list.length)]!;
+    const fake = fakeSupabase(options);
+    for (const [owner, total] of [
+      [ALICE, count],
+      [BOB, 30],
+    ] as const) {
+      for (let i = 0; i < total; i += 1) {
+        fake.table("product_searches").push(
+          searchRow(owner, i, {
+            created_at: at(owner === BOB ? i * 3 + 1 : i),
+            status: rnd() < 0.08 ? pick(["failed", "processing"]) : "completed",
+            ...(rnd() < 0.05 ? { erased_at: at(0) } : {}),
+          })
+        );
+        const ranks = Array.from({ length: 12 }, (_, k) => k + 1)
+          .sort(() => rnd() - 0.5)
+          .slice(0, Math.floor(rnd() * 7));
+        for (const rank of ranks) {
+          const price = rnd() < 0.5 ? null : rnd() < 0.1 ? 1.5 : Math.round(rnd() * 30000) / 100;
+          fake.table("product_matches").push(
+            matchRow(owner, i, rank, {
+              product_name: `${pick(["Veste en daim", "Sac cuir noir", "Ceinture tressée", "Robe longue", "Écharpe laine"])} ${i}-${rank}`,
+              brand: pick([null, "Exemplor", "Nuage"]),
+              merchant_name: pick(["Boutique Exemple", "Atelier Nuage", null]),
+              merchant_url: rnd() < 0.12 ? `https://replica-exemple.test/${i}/${rank}` : `https://boutique-exemple.test/${i}/${rank}`,
+              image_hd_url: rnd() < 0.3 ? `https://images.example.test/hd/${i}-${rank}.jpg` : null,
+              price_min: price,
+              price_max: price === null ? null : price + 10,
+              currency: price === null ? null : pick(["EUR", "USD"]),
+              origin: pick(["lens", "lens", "shopping", "words"]),
+              lens_rank: rnd() < 0.3 ? rank : null,
+              brand_shop: rnd() < 0.1 ? true : null,
+              title_tier: rnd() < 0.3 ? Math.floor(rnd() * 3) : null,
+              in_stock: rnd() < 0.3 ? rnd() < 0.5 : null,
+              // Colonnes que la réponse n'utilise pas (« Voir les boutiques », 0027).
+              provider_page_token: "jeton-exemple",
+              stores: null,
+            })
+          );
+        }
+      }
+    }
+    return fake;
+  }
+
+  const serverOn = (db: unknown) => ({ supabaseAdmin: db, log: { warn: () => {}, error: () => {}, info: () => {} } }) as unknown as FastifyInstance;
+
+  /** Toutes les pages, `before` après `before`, jusqu'à une page vide (ou une erreur). */
+  async function allPages(read: typeof readHistory, fastify: FastifyInstance, user: string, options: { limit: number; q?: string; before?: string }) {
+    const pages: (HistoryEntry[] | string)[] = [];
+    let before = options.before;
+    for (let page = 0; page < 40; page += 1) {
+      const entries = await read(fastify, user, { ...options, before }).catch((error: unknown) => `${(error as Error).constructor.name} : ${(error as Error).message}`);
+      pages.push(entries);
+      if (typeof entries === "string" || entries.length === 0) break;
+      before = entries.at(-1)!.row.created_at;
+    }
+    return pages;
+  }
+
+  it("permis : sur un historique varié, chaque page (avec ou sans `q`, toutes les suites) est EXACTEMENT celle d'avant, « Max rows » petit, base sans 0059 ou propositions illisibles compris", async () => {
+    const variants: [string, FakeDbOptions][] = [
+      ["base normale", {}],
+      ["« Max rows » à 7", { maxRows: 7 }],
+      ["base sans 0059", { missingColumns: { product_searches: ["erased_at"] } }],
+      ["propositions illisibles", { missing: ["product_matches"] }],
+    ];
+    let compared = 0;
+    for (const [label, options] of variants) {
+      resetSearchEraseProbe();
+      const fastify = serverOn(varied(230, options).db);
+      for (const user of [ALICE, BOB]) {
+        for (const read of [{ limit: 20 }, { limit: 6 }, { limit: 20, before: at(150) }, ...["veste", "EXEMPLOR", "ceinture tressée", "zz-rien", "12-"].flatMap((q) => [{ q, limit: 20 }, { q, limit: 3 }])]) {
+          const now = await allPages(readHistory, fastify, user, read);
+          const before = await allPages(ancienne, fastify, user, read);
+          expect(now, `${label} ${user} ${JSON.stringify(read)}`).toEqual(before);
+          compared += now.length;
+        }
+      }
+    }
+    // Assez de pages comparées pour que l'égalité veuille dire quelque chose (des pleines, des vides, des erreurs).
+    expect(compared).toBeGreaterThan(200);
+  });
+
+  /** La fausse base, dont les lectures des tables `watched` prennent un peu de temps (une vraie base répond en 50 à
+   * 200 ms) : chaque lecture est notée (table, colonnes, filtre .in(), début et fin), et le nombre de lectures en
+   * cours en même temps est compté. */
+  function slowReads(db: unknown, watched: readonly string[]) {
+    const reads: { table: string; columns: string; inColumn: string | null; ids: number }[] = [];
+    const events: string[] = [];
+    const stats = { inFlight: 0, max: 0, reads, events };
+    const real = db as { from: (table: string) => object } & Record<string, unknown>;
+    const timed = <T,>(table: string, read: { table: string; columns: string; inColumn: string | null; ids: number }, run: () => PromiseLike<T>): Promise<T> => {
+      reads.push(read);
+      events.push(`début ${table}`);
+      stats.inFlight += 1;
+      stats.max = Math.max(stats.max, stats.inFlight);
+      return new Promise<void>((resolve) => setTimeout(resolve, 5))
+        .then(run)
+        .finally(() => {
+          stats.inFlight -= 1;
+          events.push(`fin ${table}`);
+        });
+    };
+    const from = (table: string) => {
+      const chain = real.from(table) as Record<string | symbol, unknown>;
+      if (!watched.includes(table)) return chain;
+      const read = { table, columns: "*", inColumn: null as string | null, ids: 0 };
+      const proxy: object = new Proxy(chain, {
+        get(target, key) {
+          const value = Reflect.get(target, key) as unknown;
+          if (typeof value !== "function") return value;
+          const call = value as (...args: unknown[]) => unknown;
+          if (key === "range") return (from: number, to: number) => timed(table, read, () => call.call(target, from, to) as PromiseLike<unknown>);
+          if (key === "then")
+            return (resolve: (v: unknown) => unknown, reject?: (r: unknown) => unknown) =>
+              timed(table, read, () => new Promise((ok, ko) => void call.call(target, ok, ko))).then(resolve, reject);
+          return (...args: unknown[]) => {
+            if (key === "select") read.columns = String(args[0] ?? "*");
+            if (key === "in") {
+              read.inColumn = String(args[0]);
+              read.ids = (args[1] as unknown[]).length;
+            }
+            const result = call.apply(target, args);
+            return result === target ? proxy : result;
+          };
+        },
+      });
+      return proxy;
+    };
+    return { db: { ...real, from }, stats };
+  }
+
+  it("permis : les 5 paquets de propositions d'un tour de 100 recherches partent ensemble, sans attendre la réponse du premier", async () => {
+    const { db, stats } = slowReads(seeded(HISTORY_SCAN_BATCH).db, ["product_matches"]);
+    const target = await buildApp(db);
+    const res = await list(target, qs({ q: "introuvable", limit: "20" }));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([]);
+    expect(MATCH_READS_AT_ONCE).toBe(HISTORY_SCAN_BATCH / 20);
+    // Avant le lot 7 : 1 (chaque paquet attendait le précédent). Maintenant : les 5 en même temps.
+    expect(stats.max).toBe(MATCH_READS_AT_ONCE);
+    expect(stats.events.slice(0, 5)).toEqual(Array.from({ length: 5 }, () => "début product_matches"));
+    expect(stats.reads).toHaveLength(5);
+  });
+
+  it("refusé : jamais plus de 5 lectures à la fois, même sur un long historique ; permis : chaque recherche lue une fois, tour après tour", async () => {
+    const count = HISTORY_SCAN_BATCH * 2 + 50;
+    const { db, stats } = slowReads(seeded(count).db, ["product_matches", "product_searches"]);
+    const target = await buildApp(db);
+    expect((await list(target, qs({ q: "introuvable", limit: "20" }))).body).toEqual([]);
+    expect(stats.max).toBe(MATCH_READS_AT_ONCE);
+    const matchReads = stats.reads.filter((read) => read.table === "product_matches");
+    // 3 tours (100, 100, 50 recherches) : 5 + 5 + 3 paquets de 20 au plus, rien de lu deux fois.
+    expect(matchReads.map((read) => read.ids)).toEqual([...Array(10).fill(20), 20, 20, 10]);
+    // Les tours (identifiants des recherches, 100 à la fois) : 3 pleins ou partiels, puis un vide qui arrête la lecture.
+    // Le tour suivant attend la fin des paquets du précédent (la suite de l'historique en dépend).
+    const refs = stats.reads.filter((read) => read.table === "product_searches" && read.columns === "id, created_at");
+    expect(refs).toHaveLength(4);
+    let tour = 0;
+    let open = 0;
+    for (const event of stats.events) {
+      if (event === "début product_searches") tour += 1;
+      if (event === "début product_matches") open += 1;
+      if (event === "fin product_matches") open -= 1;
+      // Jamais un tour lancé pendant que des paquets du précédent sont en cours.
+      if (event === "début product_searches") expect(open, `tour ${tour}`).toBe(0);
+    }
+  });
+
+  it("permis : le parcours ne lit que les colonnes qui servent à trouver ; la ligne entière seulement pour les propositions trouvées, avec leurs recherches", async () => {
+    const fake = seeded(60);
+    for (const i of [3, 17, 44]) Object.assign(fake.table("product_matches").find((row) => row.id === matchId(ALICE, i, 2))!, { product_name: `Écharpe ${i}` });
+    const { db, stats } = slowReads(fake.db, ["product_matches", "product_searches"]);
+    const target = await buildApp(db);
+    const found = await list(target, qs({ q: "écharpe", limit: "20" }));
+    expect(found.body.map((search) => search.matches[0]!.id)).toEqual([3, 17, 44].map((i) => matchId(ALICE, i, 2)));
+    const matchReads = stats.reads.filter((read) => read.table === "product_matches");
+    const scan = matchReads.filter((read) => read.inColumn === "search_id");
+    expect(scan.length).toBeGreaterThan(0);
+    expect(scan.every((read) => read.columns === HISTORY_SCAN_COLUMNS)).toBe(true);
+    expect(HISTORY_SCAN_COLUMNS).toBe("id, search_id, rank, product_name, brand, merchant_name, merchant_url, price_min, currency");
+    // Seules les 3 propositions trouvées sont relues en entier, par identifiant…
+    expect(matchReads.filter((read) => read.columns === "*")).toEqual([{ table: "product_matches", columns: "*", inColumn: "id", ids: 3 }]);
+    // … en même temps que leurs recherches (lecture « * » par identifiant).
+    const shown = stats.events.lastIndexOf("début product_matches");
+    expect(stats.events.slice(shown, shown + 2)).toEqual(["début product_matches", "début product_searches"]);
+    // La réponse garde toutes les colonnes de la proposition (image, prix, origine…), comme avant.
+    expect(found.body[0]!.matches[0]).toMatchObject({ productName: "Écharpe 3", imageUrl: "https://images.example.test/3-2.jpg" });
+  });
+
+  it("refusé : un seul paquet illisible parmi ceux qui partent ensemble — 500 comme avant, aucun mot dans le journal, aucune page partielle", async () => {
+    const lines: string[] = [];
+    const fake = seeded(HISTORY_SCAN_BATCH);
+    let reads = 0;
+    const real = fake.db as unknown as { from: (table: string) => Record<string, unknown> };
+    const db = {
+      ...real,
+      from(table: string) {
+        const chain = real.from(table);
+        if (table !== "product_matches") return chain;
+        reads += 1;
+        // Le 3ᵉ paquet échoue (panne passagère) ; les autres répondent normalement.
+        if (reads !== 3) return chain;
+        const failing: object = new Proxy(chain, {
+          get(target, key) {
+            if (key === "range") return async () => ({ data: null, error: { message: "délai dépassé" }, count: null });
+            const value = Reflect.get(target, key) as unknown;
+            if (typeof value !== "function") return value;
+            return (...args: unknown[]) => {
+              const result = (value as (...a: unknown[]) => unknown).apply(target, args);
+              return result === target ? failing : result;
+            };
+          },
+        });
+        return failing;
+      },
+    };
+    const target = await buildApp(db, lines);
+    const res = await list(target, qs({ q: "Robe zéphyrine", limit: "20" }));
+    expect(reads).toBe(5);
+    expect(res.status).toBe(500);
+    expect(lines.join("\n")).toContain("Échec de lecture de la suite de l'historique des recherches");
+    expect(lines.join("\n")).not.toMatch(/zéphyrine|z%C3%A9phyrine|Robe/i);
+  });
+
+  it("permis : liens affiliés, signalements, « Gardée » et « Achetée » lus ensemble à la fin, sur les deux chemins de l'historique, mêmes cases", async () => {
+    const fake = seeded(5);
+    fake.table("affiliate_links").push({ id: "c1000000-0000-4000-8000-000000000001", product_match_id: matchId(ALICE, 1, 1), affiliate_url: "https://lien-affilie.example.test/1" });
+    fake.table("match_feedback").push({ id: "c2000000-0000-4000-8000-000000000001", user_id: ALICE, match_id: matchId(ALICE, 2, 1), reason: "wrong_item" });
+    fake.table("wishlist_items").push({ id: "c3000000-0000-4000-8000-000000000001", user_id: ALICE, product_match_id: matchId(ALICE, 3, 1) });
+    fake.table("vault_items").push({ id: "c4000000-0000-4000-8000-000000000001", user_id: ALICE, product_match_id: matchId(ALICE, 4, 1) });
+    const extras = ["affiliate_links", "match_feedback", "wishlist_items", "vault_items"];
+    for (const url of ["/api/searches?limit=20", qs({ limit: "20", before: new Date(BASE + 60_000).toISOString() }), qs({ q: "pièce", limit: "20" })]) {
+      const { db, stats } = slowReads(fake.db, extras);
+      const target = await buildApp(db);
+      const res = await target.inject({ method: "GET", url, headers: { "x-compte": ALICE } });
+      expect(res.statusCode, url).toBe(200);
+      // Les quatre lectures en cours en même temps (avant : l'une après l'autre).
+      expect(stats.max, url).toBe(4);
+      expect(stats.events.slice(0, 4).every((event) => event.startsWith("début")), url).toBe(true);
+      const body = res.json() as (Listed & { matches: { affiliateUrl: string; feedbackReason: string | null }[]; wishlistMatchIds?: string[]; vaultMatchIds?: string[] })[];
+      const entry = (i: number) => body.find((search) => search.id === searchId(ALICE, i))!;
+      expect(entry(1).matches[0]!.affiliateUrl, url).toBe("https://lien-affilie.example.test/1");
+      expect(entry(2).matches[0]!.feedbackReason, url).toBe("wrong_item");
+      expect(entry(3).wishlistMatchIds, url).toEqual([matchId(ALICE, 3, 1)]);
+      expect(entry(4).vaultMatchIds, url).toEqual([matchId(ALICE, 4, 1)]);
+      expect(entry(0), url).not.toHaveProperty("wishlistMatchIds");
+      await app?.close();
+      app = null;
+    }
   });
 });

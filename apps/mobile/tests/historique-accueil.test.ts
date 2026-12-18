@@ -93,8 +93,9 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     // Retours du build 3, point 7 : deux colonnes (voir « grille de deux colonnes » plus bas) ;
     // retours du build 4, point 3 : par paires de cases, dans des lignes typées.
     // Croquis 33 (16 décembre 2026) : la case ouvre la même page en grandissant (iPhone) ; « Rouvrir » du menu garde openEntry.
-    expect(home).toContain('<RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} zoom={reopenZoom(row.left)} />');
-    expect(home).toContain('<RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} zoom={reopenZoom(row.right)} />');
+    // Lot 7 (fluidité, 18 décembre 2026) : la case (mémorisée) reçoit les fonctions elles-mêmes, appelées avec son entrée.
+    expect(home).toContain('<RecentSearchTile entry={row.left} column="left" onOpen={openEntry} zoomOf={reopenZoom} />');
+    expect(home).toContain('{row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={openEntry} zoomOf={reopenZoom} /> : <View style={styles.pairEmpty} />}');
     expect(home).toContain('const reopenZoom = (entry: HistoryEntry) => ({ href: { pathname: "/spot/result" as const, params: reopenParams(entry) }, onBeforeOpen: clearLastSpotResult });');
     expect(home).toContain("onEndReached={history.loadMore}");
     expect(home).toContain("onEndReachedThreshold={0.5}");
@@ -145,7 +146,8 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     // Retours du build 4, point 3 : le champ est la première ligne de la liste, juste sous l'en-tête qui finit par le titre.
     expect(header).toContain("{t.spotter.recentlySpotted}");
     expect(home.indexOf("<HistoryHeader history={history} />")).toBeLessThan(home.indexOf("<HistorySearchField"));
-    expect(home).toContain("const rows = historyRows(history.entries, historyFieldShown(history));");
+    // Lot 7 (fluidité) : les lignes à jour, figées pendant la recherche dans l'historique (la grille cachée dessous).
+    expect(home).toContain("const liveRows = historyRows(history.entries, historyFieldShown(history));");
     const rows = code("lib/history-rows.ts");
     expect(rows).toContain("return !failedFirst && history.loaded && !history.empty;");
     const field = code("components/recent-searches.tsx");
@@ -199,7 +201,7 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
   const home = code("app/(app)/(tabs)/index.tsx");
   const tiles = code("components/recent-searches.tsx");
   const list = home.slice(home.indexOf("<FlatList"), home.indexOf("</SafeAreaView>"));
-  const tile = tiles.slice(tiles.indexOf("export function RecentSearchTile("), tiles.indexOf("export function HistorySearchField("));
+  const tile = tiles.slice(tiles.indexOf("export const RecentSearchTile = memo(function RecentSearchTile("), tiles.indexOf("export function HistorySearchField("));
 
   // Retours du build 4, point 3 : `numColumns` ne permet pas la ligne pleine largeur collante du champ ;
   // les cases sont rangées par paires (lib/history-rows.ts), une case vide à côté d'une case seule.

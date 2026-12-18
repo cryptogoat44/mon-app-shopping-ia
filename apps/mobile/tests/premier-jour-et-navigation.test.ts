@@ -266,7 +266,7 @@ describe("« Spotter une pièce » : le champ du lien prend la main", () => {
   it("Spotter : en haut, la recherche refermée, le champ du lien touché ; à l'arrivée ou déjà là", () => {
     const screen = code("app/(app)/(tabs)/index.tsx");
     expect(screen).toContain("if (takeSpotterEntryFocus()) focusEntryRef.current();\n      return onSpotterEntryFocus(() => {");
-    expect(screen).toContain("list.current?.scrollToOffset({ offset: 0, animated: false });\n    linkInput.current?.focus();");
+    expect(screen).toContain("list.current?.scrollToOffset({ offset: 0, animated: false });\n      linkInput.current?.focus();");
     expect(screen).toContain("<LinkEntry onHelp={entries.showLinkHelp} inputRef={linkInput} />");
     expect(code("components/link-entry.tsx")).toContain("ref={inputRef}");
   });

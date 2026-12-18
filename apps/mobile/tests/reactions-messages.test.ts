@@ -167,7 +167,9 @@ describe("les écrans, lus comme du texte", () => {
     expect(api).toContain("export async function setMessageReaction(messageId: string, liked: boolean, kind?: MessageReactionKind): Promise<ChatMessage> {");
     expect(api).toContain("const payload: MessageReactionRequest = liked && kind ? { liked, kind } : { liked };");
     expect(api).toContain("/reaction?${SPEAKS}`");
-    expect(screen).toContain("const saved = await setMessageReaction(message.id, next !== null, next ?? undefined);");
+    // Lot 7 (fluidité, 18 décembre 2026) : la réaction envoyée est écrite avant le `try`.
+    expect(screen).toContain("const sentKind = next ?? undefined;");
+    expect(screen).toContain("const saved = await setMessageReaction(message.id, next !== null, sentKind);");
   });
 
   it("l'écran ne propose les réactions que si le serveur les a ; refusées, l'ancienne revient, avec un message, et l'état est relu", () => {

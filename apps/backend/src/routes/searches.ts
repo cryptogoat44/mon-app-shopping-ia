@@ -868,6 +868,21 @@ async function shownOwnership(fastify: FastifyInstance, userId: string, shownIds
   return { kept: new Set(kept), bought: new Set(bought) };
 }
 
+/** Ce qui accompagne les cases de l'historique (les deux chemins de GET /api/searches) : liens affiliés, signalements,
+ * « Que cherchez-vous ? » (voie C) et mentions « Gardée » / « Achetée ». Quatre lectures indépendantes, lancées ENSEMBLE
+ * (lot 7 « fluidité », audit du 18 décembre 2026 : elles partaient l'une après l'autre). Aucune ne lève d'erreur pour
+ * une lecture impossible (chacune répond « rien » et le journalise) : mêmes réponses qu'avant. */
+async function historyExtras(fastify: FastifyInstance, userId: string, shownIds: string[]) {
+  const [affiliateUrls, feedback, textSearchOn, owned] = await Promise.all([
+    fetchAffiliateUrls(fastify, shownIds),
+    fetchFeedbackReasons(fastify, userId, shownIds),
+    // « Que cherchez-vous ? » annoncé seulement si la voie C est en service (coupée : jamais sondée).
+    voieCActive(fastify),
+    shownOwnership(fastify, userId, shownIds),
+  ]);
+  return { affiliateUrls, feedback, textSearchOn, owned };
+}
+
 /** La case de l'historique : `wishlistMatchIds` / `vaultMatchIds` seulement quand sa proposition y est (ajout
  * compatible : une app plus ancienne les ignore, et une case sans rien garde exactement la forme d'avant). */
 function withShownOwnership(search: ProductSearch, shownId: string, owned: { kept: ReadonlySet<string>; bought: ReadonlySet<string> }): ProductSearch {
@@ -1810,11 +1825,8 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
         return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
       }
       const shownIds = entries.map((entry) => entry.match.id);
-      const affiliateUrls = await fetchAffiliateUrls(fastify, shownIds);
-      const feedback = await fetchFeedbackReasons(fastify, userId, shownIds);
-      const textOn = await voieCActive(fastify);
-      const owned = await shownOwnership(fastify, userId, shownIds);
-      return reply.send(entries.map((entry) => withShownOwnership(toProductSearch(entry.row, [entry.match], affiliateUrls, feedback, textOn), entry.match.id, owned)));
+      const { affiliateUrls, feedback, textSearchOn, owned } = await historyExtras(fastify, userId, shownIds);
+      return reply.send(entries.map((entry) => withShownOwnership(toProductSearch(entry.row, [entry.match], affiliateUrls, feedback, textSearchOn), entry.match.id, owned)));
     }
 
     let recent = fastify.supabaseAdmin.from("product_searches").select("*").eq("user_id", userId).eq("status", "completed");
@@ -1870,11 +1882,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     }
 
     const topMatchIds = Array.from(topMatchBySearch.values()).map((m) => m.id);
-    const affiliateUrlByMatchId = await fetchAffiliateUrls(fastify, topMatchIds);
-    const feedbackByMatchId = await fetchFeedbackReasons(fastify, userId, topMatchIds);
-    // « Que cherchez-vous ? » annoncé seulement si la voie C est en service (coupée : jamais sondée).
-    const textSearchOn = await voieCActive(fastify);
-    const owned = await shownOwnership(fastify, userId, topMatchIds);
+    const { affiliateUrls: affiliateUrlByMatchId, feedback: feedbackByMatchId, textSearchOn, owned } = await historyExtras(fastify, userId, topMatchIds);
 
     return reply.send(
       rows

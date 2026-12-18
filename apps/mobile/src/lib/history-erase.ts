@@ -10,7 +10,7 @@
 // Les recherches effacées pendant cette visite sont retenues en mémoire
 // (jamais sur l'appareil) : une relecture de l'historique partie avant
 // l'effacement ne peut pas les faire réapparaître.
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { EraseAllSearchesRequest, HistoryEraseStatus } from "@monapp/shared-types";
 import { ApiError, authorizedFetch } from "./api";
 import { useAuth } from "./auth-context";
@@ -82,11 +82,33 @@ export function resetHistoryEraseForTests(): void {
   cached = null;
   pending = null;
   erasedThisVisit.clear();
+  erasedShown = new Set();
 }
 
 // ---- Les recherches effacées pendant cette visite (mémoire seulement) ----
 
 const erasedThisVisit = new Set<string>();
+// Lot 7 (fluidité, audit du 18 décembre 2026) : une copie, nouvelle à chaque effacement, que les écrans suivent
+// (useErasedThisVisit). Le compilateur React garde la liste affichée tant que ses entrées ne changent pas : une recherche
+// effacée ailleurs (« Supprimer cette recherche », sur le résultat) doit en faire partie pour qu'elle disparaisse.
+let erasedShown: ReadonlySet<string> = new Set();
+const erasedListeners = new Set<() => void>();
+
+function erasedSnapshot(): ReadonlySet<string> {
+  return erasedShown;
+}
+
+function subscribeErased(listener: () => void): () => void {
+  erasedListeners.add(listener);
+  return () => {
+    erasedListeners.delete(listener);
+  };
+}
+
+/** Les recherches effacées pendant cette visite, pour un écran : il se redessine à chaque nouvel effacement. */
+export function useErasedThisVisit(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribeErased, erasedSnapshot, erasedSnapshot);
+}
 
 /** Effacée pendant cette visite (aucune relecture ne la remontre). */
 export function erasedLocally(searchId: string): boolean {
@@ -104,6 +126,8 @@ export async function deleteSearch(searchId: string): Promise<EraseResult> {
     return error instanceof ApiError && error.status === 409 ? "running" : "failed";
   }
   erasedThisVisit.add(searchId);
+  erasedShown = new Set(erasedThisVisit);
+  for (const listener of erasedListeners) listener();
   return "done";
 }
 
@@ -124,9 +148,14 @@ export async function deleteAllSearches(): Promise<EraseResult> {
  * effacées pendant cette visite) ; aucune pendant « tout effacer ». Si le
  * serveur échoue, il suffit de retirer l'identifiant de `hidden` (ou de
  * couper `clearing`) : la case revient à sa place, sans rien relire. */
-export function visibleHistory<T extends { searchId: string }>(entries: readonly T[], hidden: ReadonlySet<string>, clearing: boolean): T[] {
+export function visibleHistory<T extends { searchId: string }>(
+  entries: readonly T[],
+  hidden: ReadonlySet<string>,
+  clearing: boolean,
+  erased: ReadonlySet<string> = erasedThisVisit
+): T[] {
   if (clearing) return [];
-  return entries.filter((entry) => !hidden.has(entry.searchId) && !erasedThisVisit.has(entry.searchId));
+  return entries.filter((entry) => !hidden.has(entry.searchId) && !erased.has(entry.searchId));
 }
 
 // ---- Les textes de la feuille et du message (règles pures) ----

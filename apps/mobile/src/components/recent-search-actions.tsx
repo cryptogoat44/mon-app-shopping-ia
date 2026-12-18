@@ -97,13 +97,11 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
   const keepPiece = useCallback(
     async (piece: Piece, quiet: boolean, alreadyKept = false): Promise<string | null> => {
       setKeptHere((previous) => new Set(previous).add(piece.id));
+      // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : seule la demande dans le `try` (le compilateur React ne sait
+      // pas y lire une condition et laissait tout le crochet de côté) ; la suite, sans rien qui puisse échouer, après.
+      let wish: Awaited<ReturnType<typeof addToWishlist>>;
       try {
-        const wish = await addToWishlist(piece);
-        if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        if (!quiet) showToast(t.result.kept);
-        // Parcours 3 : l'alerte de baisse de prix, si la pièce le permet ; son refus ne défait jamais « Garder ».
-        if (wish && !alreadyKept) void turnOnKeepAlert(wish.id, piece, { country: searchCountryFrom(acceptLanguage()), bought: false }, "save").catch(() => null);
-        return wish?.id ?? null;
+        wish = await addToWishlist(piece);
       } catch {
         // Déjà gardée : elle le reste (seule la publication a échoué).
         if (!alreadyKept)
@@ -115,6 +113,11 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
         showToast(t.result.keepError);
         return null;
       }
+      if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      if (!quiet) showToast(t.result.kept);
+      // Parcours 3 : l'alerte de baisse de prix, si la pièce le permet ; son refus ne défait jamais « Garder ».
+      if (wish && !alreadyKept) void turnOnKeepAlert(wish.id, piece, { country: searchCountryFrom(acceptLanguage()), bought: false }, "save").catch(() => null);
+      return wish?.id ?? null;
     },
     [showToast]
   );
@@ -190,8 +193,10 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
   async function shareLink(piece: Piece, mode: "share" | "copy") {
     const url = piece.affiliateUrl ?? piece.merchantUrl ?? "";
     const message = t.result.shareMessage(piece.name, url, isAffiliateLink(piece));
+    // Lot 7 (fluidité) : décidé avant le `try` (même règle).
+    const copy = mode === "copy" || (Platform.OS === "web" && !(typeof navigator !== "undefined" && "share" in navigator));
     try {
-      if (mode === "copy" || (Platform.OS === "web" && !(typeof navigator !== "undefined" && "share" in navigator))) {
+      if (copy) {
         await Clipboard.setStringAsync(message);
         showToast(t.result.linkCopied);
         return;

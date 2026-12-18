@@ -311,7 +311,9 @@ describe("les écrans, lus comme du texte", () => {
     expect(conversation).toContain("bubbleMine: { backgroundColor: color.vert },");
     expect(conversation).toContain("bubbleTheirs: { backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },");
     expect(conversation).not.toContain("timeAgo");
-    expect(conversation).toContain("const layout = threadLayout(messages, getActiveLocale());");
+    // Lot 7 (fluidité, 18 décembre 2026) : le jour de l'affichage, relu à chaque rendu (« Aujourd'hui », « Hier »).
+    expect(conversation).toContain("const dayStart = useDayStart();");
+    expect(conversation).toContain("const layout = threadLayout(messages, getActiveLocale(), new Date(dayStart));");
     expect(conversation).toMatch(/\{separator && !lifted \? \(\s*<Text style=\{styles\.separator\} accessibilityRole="header">/);
     // Le cœur d'un message aimé : une pastille au coin de la bulle, lue par VoiceOver.
     expect(conversation).toMatch(/<View style=\{\[styles\.liked, message\.mine \? styles\.likedMine : styles\.likedTheirs\]\} accessible accessibilityLabel=\{liked\}/);

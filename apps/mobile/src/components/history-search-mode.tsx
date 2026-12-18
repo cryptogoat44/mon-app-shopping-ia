@@ -1,4 +1,4 @@
-import { useCallback, useContext, useRef, useState, type ReactElement } from "react";
+import { memo, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactElement } from "react";
 import { Animated, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -96,7 +96,9 @@ export type HistorySearchMode = ReturnType<typeof useHistorySearchMode>;
  * débordait parce que la ligne, posée dans le menu d'appui long d'iOS, se mesurait sans largeur : celle-ci lui est
  * maintenant donnée (components/native-menu.ios.tsx). Ici : le « › » ne rétrécit jamais, et en grand texte c'est la
  * boutique qui se raccourcit, jamais le jour (comme les cases de l'accueil). */
-function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void }) {
+// Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : la ligne est mémorisée (React.memo) et reçoit une fonction
+// stable qui prend la ligne (`onOpen(entry)`) : une frappe ne redessine plus les lignes (ni leur menu d'iOS) déjà là.
+const CompactRow = memo(function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: (entry: HistoryEntry) => void }) {
   const { piece } = entry;
   // Lot « effacer l'historique » : l'appui long, comme sur les cases de l'accueil (clavier fermé : l'alerte reste visible).
   const askOne = useContext(HistoryEraseContext).askOne;
@@ -113,7 +115,7 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
   const owned = state?.kind === "kept" || state?.kind === "bought" || state?.kind === "drop";
   const open = () => {
     markSearchOpened(entry.searchId);
-    onOpen();
+    onOpen(entry);
   };
   const actions = recentSearchMenuActions({
     open,
@@ -177,7 +179,7 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
       )}
     </ActionContextMenu>
   );
-}
+});
 
 type SearchModeProps = {
   mode: HistorySearchMode;
@@ -214,7 +216,10 @@ function SearchOverlay({
   // fait son travail habituel, et la recherche est toujours là au retour, avec ses mots. Android appelle d'abord
   // l'écouteur inscrit en dernier : celui-ci, inscrit à chaque retour sur Spotter, passe avant celui d'expo-router.
   const cancelRef = useRef(onCancel);
-  cancelRef.current = onCancel;
+  // Lot 7 (fluidité) : recopiée après chaque rendu, jamais pendant (le compilateur React laissait la recherche de côté).
+  useLayoutEffect(() => {
+    cancelRef.current = onCancel;
+  });
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== "android") return;
@@ -235,6 +240,13 @@ function SearchOverlay({
   const listIn = progress.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1] });
   const listRise = progress.interpolate({ inputRange: [0, 1], outputRange: [travel === 0 ? 0 : space.lg, 0] });
 
+  // La pièce s'ouvre clavier rangé ; au retour, la recherche est là, avec ses mots. Lot 7 : une seule fonction pour
+  // toutes les lignes (mémorisées).
+  const openRow = (entry: HistoryEntry) => {
+    Keyboard.dismiss();
+    onOpen(entry);
+  };
+
   // Mots tapés et liste complète (toutes les pages lues) : le nombre de pièces trouvées.
   const count = history.query !== null && history.status === "idle" && history.ended ? history.entries.length : null;
 
@@ -248,16 +260,7 @@ function SearchOverlay({
         style={[StyleSheet.absoluteFill, { opacity: listIn, transform: [{ translateY: listRise }] }]}
         data={history.entries}
         keyExtractor={(entry: HistoryEntry) => entry.searchId}
-        renderItem={({ item }: { item: HistoryEntry }) => (
-          <CompactRow
-            entry={item}
-            onOpen={() => {
-              // La pièce s'ouvre clavier rangé ; au retour, la recherche est là, avec ses mots.
-              Keyboard.dismiss();
-              onOpen(item);
-            }}
-          />
-        )}
+        renderItem={({ item }: { item: HistoryEntry }) => <CompactRow entry={item} onOpen={openRow} />}
         ListHeaderComponent={
           <Text style={styles.section} accessibilityRole="header" accessibilityLabel={count === null ? undefined : t.retrouverPieces.historySearchCountLabel(count)}>
             {count === null ? t.spotter.recentlySpotted : t.retrouverPieces.historySearchCount(count)}

@@ -441,7 +441,13 @@ describe("les écrans, lus comme du texte", () => {
     expect(doubleTap).toContain('if (reactable(message)) return () => react(message, "heart");');
     expect(doubleTap).toContain('if (list.includes("like")) return () => toggleLike(message, true);');
     expect(doubleTap).toContain('if (list.includes("unlike")) return () => toggleLike(message, false);');
-    expect(doubleTap).toContain("if (!toggle) return undefined;");
+    // Lot 7 (fluidité, 18 décembre 2026) : le geste est choisi au double appui ; aucun double appui sur un message qui ne
+    // peut pas être aimé (heartShown : exactement quand heartToggleFor n'est pas null).
+    expect(doubleTap).toContain("if (!heartShown(message)) return undefined;");
+    expect(doubleTap).toContain("const toggle = heartToggleFor(message);\n      if (!toggle) return;");
+    const shown = screen.slice(screen.indexOf("function heartShown("), screen.indexOf("function heartToggleFor("));
+    expect(shown).toContain("if (reactable(message)) return true;");
+    expect(shown).toContain('return list.includes("like") || list.includes("unlike");');
     const toggle = screen.slice(screen.indexOf("async function toggleLike("), screen.indexOf("async function handleDelete("));
     expect(toggle).toContain("withLike(entry, liked)");
     expect(toggle).toContain("withLike(entry, !liked)");

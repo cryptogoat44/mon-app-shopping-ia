@@ -302,7 +302,9 @@ describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croqu
 
   it("toucher le champ ouvre la recherche (iPhone et Android) ; le site garde le champ accroché d'avant", () => {
     expect(mode).toContain('const available = Platform.OS !== "web";');
-    expect(home).toContain("onActivate={searchMode.available ? () => searchMode.open(fieldOnScreen()) : undefined}");
+    // Lot 7 (fluidité, 18 décembre 2026) : openSearch fige aussi la grille cachée sous la recherche, puis ouvre.
+    expect(home).toContain("onActivate={searchMode.available ? openSearch : undefined}");
+    expect(home).toMatch(/function openSearch\(\) \{\s+setRowsAtOpen\(liveRows\);\s+searchMode\.open\(fieldOnScreen\(\)\);\s+\}/);
     expect(home).toContain("const fieldOnScreen = () => homeFieldTop(fieldY.current, scrollY.current);");
     // Le champ d'apparence : un seul élément pour VoiceOver, un champ de recherche qui dit ce qu'il ouvre.
     const lookalike = field.slice(field.indexOf("if (onActivate) {"), field.indexOf("return (\n    <View style={[styles.searchBar, inHeader"));

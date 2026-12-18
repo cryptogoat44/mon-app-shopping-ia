@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Dimensions, FlatList, Linking, PixelRatio, Platform, Pressable, Text, View, type TextInput, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -50,6 +50,7 @@ import { fetchSearchCapacity } from "@/lib/api";
 import { blocksLaunch, limitsNotice } from "@/lib/search-limits";
 import { WHOLE_IMAGE } from "@/lib/crop-geometry";
 import { updateDraft } from "@/lib/spot-draft";
+import { withFinally } from "@/lib/attempt";
 import {
   CAPACITY_WAIT_MS,
   VISUAL_CAPTURE_WIDE_CHECK,
@@ -119,6 +120,20 @@ const WEB_NO_SCROLL_ANCHOR: ViewStyle | null = Platform.OS === "web" ? ({ overfl
 /** Le Spotter, le temps qu'un lien partagé ouvre le lecteur : invisible (son fond reste). */
 const HIDDEN_FOR_SHARE: ViewStyle = { opacity: 0 };
 
+/** La dernière vidéo et la forme de sa carte, lues ensemble : la carte ne s'affiche jamais grande puis petite. Forme
+ * illisible : repliée, le défaut (jamais la carte cachée pour si peu). Build 12, lot 7 (fluidité, audit du 18 décembre
+ * 2026) : écrite ici, hors du `try` du crochet, parce que le compilateur React ne sait pas lire une condition dans un
+ * `try` (il laissait tout le crochet de côté). */
+function readLatestVideo(userId: string | null) {
+  return Promise.all([loadLatestVideo(userId), userId ? loadLatestVideoReduced(userId).catch(() => true) : Promise.resolve(true)]);
+}
+
+/** Lot 7 (fluidité, cause 8) : la même dernière vidéo relue au retour sur Spotter garde son objet (la carte ne se
+ * redessine pas pour rien). */
+function sameLatestVideo(current: LatestVideoState, next: LatestVideoState): LatestVideoState {
+  return JSON.stringify(current) === JSON.stringify(next) ? current : next;
+}
+
 /** Dernière vidéo de la galerie (app iPhone, en option), relue à chaque retour
  * sur Spotter. L'accès aux photos n'est demandé à iOS qu'après un « oui ». */
 function useLatestVideo() {
@@ -137,11 +152,10 @@ function useLatestVideo() {
   const load = useCallback(async () => {
     const touches = reducedTouches.current;
     try {
-      // Lues ensemble : la carte ne s'affiche jamais grande puis petite. Forme
-      // illisible : repliée, le défaut (jamais la carte cachée pour si peu).
-      const [next, isReduced] = await Promise.all([loadLatestVideo(userId), userId ? loadLatestVideoReduced(userId).catch(() => true) : Promise.resolve(true)]);
+      // Lues ensemble (readLatestVideo, plus haut).
+      const [next, isReduced] = await readLatestVideo(userId);
       if (touches === reducedTouches.current) setReduced(isReduced);
-      setState(next);
+      setState((current) => sameLatestVideo(current, next));
     } catch {
       // Galerie ou réponse illisible : le sélecteur reste proposé.
       setState({ kind: "off" });
@@ -292,9 +306,9 @@ function useSpotterEntries(reveal: () => void) {
     useCallback((picked: ImportResult) => {
       setMessage(null);
       void openPhoto(picked, t.common.photoUnavailable, "web", { entry: "photo_drop" });
-      // openPhoto ne dépend que de setters stables et du routeur.
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, []),
+      // openPhoto ne dépend que de setters stables et du routeur. Build 12, lot 7 (fluidité) : nommée dans les
+      // dépendances plutôt qu'une règle de React coupée en commentaire (le compilateur laissait tout le crochet de côté).
+    }, [openPhoto]),
     useCallback(() => setMessage(t.videoLink.notAnImage), [])
   );
 
@@ -303,13 +317,15 @@ function useSpotterEntries(reveal: () => void) {
   async function takePhoto() {
     setMessage(null);
     setBusy("camera");
-    try {
-      const taken = await takePhotoForSpotter();
-      if (taken.kind === "denied") return setMessage(t.cameraCapture.denied);
-      await openPhoto(taken, t.cameraCapture.unavailable(t.spotter.tilePhoto), "app", { entry: "photo_camera" });
-    } finally {
-      setBusy(null);
-    }
+    // Build 12, lot 7 (fluidité) : le `try … finally` d'avant, écrit hors du crochet (lib/attempt.ts).
+    await withFinally(
+      async () => {
+        const taken = await takePhotoForSpotter();
+        if (taken.kind === "denied") return setMessage(t.cameraCapture.denied);
+        await openPhoto(taken, t.cameraCapture.unavailable(t.spotter.tilePhoto), "app", { entry: "photo_camera" });
+      },
+      () => setBusy(null)
+    );
   }
 
   /** Élément partagé : les mêmes chemins que les boutons de l'écran. */
@@ -341,7 +357,8 @@ function useSpotterEntries(reveal: () => void) {
       return;
     }
     setBusy("photo");
-    try {
+    // Lot 7 (fluidité) : le `try … finally` d'avant, écrit hors du crochet (lib/attempt.ts).
+    await withFinally(async () => {
       const prepared = await prepareSharedPhoto(item.uri, item.width, item.height);
       // L'image préparée est un nouveau fichier : la copie reçue n'a plus d'usage.
       discardLocalFile(item.uri);
@@ -357,9 +374,7 @@ function useSpotterEntries(reveal: () => void) {
         wholeImage: capture?.start,
         visualCapture: capture?.facts,
       });
-    } finally {
-      setBusy(null);
-    }
+    }, () => setBusy(null));
   }
 
   /** « Choisir l'image » sur la dernière vidéo : elle s'ouvre (téléchargée depuis iCloud si besoin), puis le choix du
@@ -368,15 +383,15 @@ function useSpotterEntries(reveal: () => void) {
   async function launchLatest(latest: LatestVideo) {
     setMessage(null);
     setBusy("latest");
+    // Lot 7 (fluidité) : plus de `finally` (le compilateur React ne sait pas le lire) ; `busy` rendu aux mêmes moments.
     try {
       const result = await adoptSpotVideo(await latestVideoUri(latest.id), null, "latest");
-      if (result.kind !== "ready") return setMessage(videoImportMessage(result));
-      router.push({ pathname: "/spot/video", params: {} });
+      if (result.kind !== "ready") setMessage(videoImportMessage(result));
+      else router.push({ pathname: "/spot/video", params: {} });
     } catch {
       setMessage(t.video.unavailable);
-    } finally {
-      setBusy(null);
     }
+    setBusy(null);
   }
 
   /** Croquis 32 (validé par le fondateur le 16 décembre 2026) : une capture de « Vos dernières captures » touchée.
@@ -491,7 +506,6 @@ export default function SpotterScreen() {
   // « Réduire les animations » (le réglage commun, lu à cet instant) : la liste saute en haut au lieu de défiler.
   const entries = useSpotterEntries(() => list.current?.scrollToOffset({ offset: 0, animated: !reduceMotionNow() }));
   useTabScrollToTop(() => list.current);
-  const rows = historyRows(history.entries, historyFieldShown(history));
   const latestVideo = useLatestVideo();
   // Croquis 32 : « Vos dernières captures » (app iPhone, sur accord).
   const screenshots = useLatestScreenshots();
@@ -535,7 +549,11 @@ export default function SpotterScreen() {
   const [pinnedAtEdit, setPinnedAtEdit] = useState(false);
   const holdingField = historyHoldsField(pinnedAtEdit, history);
   const holdingRef = useRef(holdingField);
-  holdingRef.current = holdingField;
+  // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : recopiée après chaque rendu, et non pendant (le compilateur
+  // React laissait tout Spotter de côté) ; lue seulement par la frappe et l'effet plus bas, comme avant.
+  useLayoutEffect(() => {
+    holdingRef.current = holdingField;
+  });
   const markEdit = () => setPinnedAtEdit(historyPinnedAtEdit(holdingRef.current, scrollY.current, fieldY.current));
   // Les mots tapés et la croix, dans le champ accroché (site) comme dans la recherche ouverte (iPhone, build 11) :
   // la même règle, le champ de l'accueil reste où il était pendant que la liste change dessous.
@@ -552,6 +570,17 @@ export default function SpotterScreen() {
   // sa ligne, collante, plus ses 4 pt du haut — et y revient avec « Annuler ».
   const searchMode = useHistorySearchMode();
   const fieldOnScreen = () => homeFieldTop(fieldY.current, scrollY.current);
+  // Build 12, lot 7 (fluidité, cause 9 de l'audit du 18 décembre 2026) : la recherche ouverte (iPhone) cache la grille
+  // de l'accueil ; tant que des mots y sont tapés, cette grille cachée garde les cases qu'elle avait à l'ouverture, au
+  // lieu d'être vidée puis reconstruite à chaque mot. Sans mots (rien de tapé, la croix, « Annuler » qui les efface),
+  // elle suit de nouveau l'historique : rien ne change à l'écran.
+  const [rowsAtOpen, setRowsAtOpen] = useState<HistoryRow<HistoryEntry>[] | null>(null);
+  const liveRows = historyRows(history.entries, historyFieldShown(history));
+  const rows = searchMode.isOpen && history.query !== null && rowsAtOpen !== null ? rowsAtOpen : liveRows;
+  function openSearch() {
+    setRowsAtOpen(liveRows);
+    searchMode.open(fieldOnScreen());
+  }
   function cancelSearch() {
     // « Annuler » efface les mots : tout l'historique revient sous le champ.
     if (history.text !== "" || history.query !== null) onFieldClear();
@@ -576,11 +605,14 @@ export default function SpotterScreen() {
   // 16 décembre 2026) ; l'écoute reste, sans effet tant que personne ne le demande.
   const linkInput = useRef<TextInput>(null);
   const focusEntryRef = useRef(() => {});
-  focusEntryRef.current = () => {
-    if (searchMode.isOpen) cancelSearch();
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-    linkInput.current?.focus();
-  };
+  // Lot 7 (fluidité) : la même chose, posée après chaque rendu (jamais pendant).
+  useLayoutEffect(() => {
+    focusEntryRef.current = () => {
+      if (searchMode.isOpen) cancelSearch();
+      list.current?.scrollToOffset({ offset: 0, animated: false });
+      linkInput.current?.focus();
+    };
+  });
   useFocusEffect(
     useCallback(() => {
       if (takeSpotterEntryFocus()) focusEntryRef.current();
@@ -591,12 +623,16 @@ export default function SpotterScreen() {
   );
 
   const reloadHistory = history.reload;
+  // Lot 7 (fluidité) : les fonctions elles-mêmes (stables), et non un appel sur l'objet entier, que le compilateur React
+  // aurait suivi à chaque rendu.
+  const refreshLatestVideo = latestVideo.refresh;
+  const refreshScreenshots = screenshots.refresh;
   useFocusEffect(
     useCallback(() => {
       void reloadHistory();
-      void latestVideo.refresh();
-      void screenshots.refresh();
-    }, [reloadHistory, latestVideo.refresh, screenshots.refresh])
+      void refreshLatestVideo();
+      void refreshScreenshots();
+    }, [reloadHistory, refreshLatestVideo, refreshScreenshots])
   );
 
   async function handleRefresh() {
@@ -735,7 +771,7 @@ export default function SpotterScreen() {
                 value={history.text}
                 onChangeText={onFieldText}
                 onClear={onFieldClear}
-                onActivate={searchMode.available ? () => searchMode.open(fieldOnScreen()) : undefined}
+                onActivate={searchMode.available ? openSearch : undefined}
               />
             </View>
           ) : row.kind === "lead" ? (
@@ -743,8 +779,9 @@ export default function SpotterScreen() {
             <Text style={styles.recentLead}>{t.retrouverPieces.recentLead}</Text>
           ) : (
             <View style={styles.pairRow}>
-              <RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} zoom={reopenZoom(row.left)} />
-              {row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} zoom={reopenZoom(row.right)} /> : <View style={styles.pairEmpty} />}
+              {/* Lot 7 (fluidité) : des fonctions stables, qui reçoivent la case (components/recent-searches.tsx, mémorisée). */}
+              <RecentSearchTile entry={row.left} column="left" onOpen={openEntry} zoomOf={reopenZoom} />
+              {row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={openEntry} zoomOf={reopenZoom} /> : <View style={styles.pairEmpty} />}
             </View>
           )
         }
@@ -756,6 +793,11 @@ export default function SpotterScreen() {
         scrollEventThrottle={16}
         onEndReached={history.loadMore}
         onEndReachedThreshold={0.5}
+        // Build 12, lot 7 (fluidité, cause 9) : moins de cases montées d'avance (5 hauteurs d'écran, comme le Fil, au lieu
+        // de 21 par défaut) ; les lignes du haut (champ, phrase, premières cases) sont rendues dès l'ouverture.
+        initialNumToRender={6}
+        maxToRenderPerBatch={4}
+        windowSize={5}
         keyboardShouldPersistTaps="handled"
         // Charte d'homogénéité (R24, 16 décembre 2026) : glisser la liste range le clavier (champ du lien, recherche) ;
         // pas sur le site, où react-native-web le fermerait à tout défilement.

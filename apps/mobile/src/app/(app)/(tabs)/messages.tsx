@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -97,23 +97,26 @@ export default function MessagesScreen() {
   const searching = searchOpen || query.length > 0;
 
   const load = useCallback(async (): Promise<"new" | "same"> => {
+    // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : seule la demande dans le `try` (le compilateur React ne
+    // sait pas y lire une condition et laissait tout l'écran de côté) ; la suite, sans rien qui puisse échouer, après.
+    let data: ConversationsPage;
     try {
-      const data = await fetchConversations();
-      const seen = JSON.stringify(data);
-      const changed = seen !== lastSeen.current;
-      lastSeen.current = seen;
-      shownRef.current = true;
-      // Analyse « fluidité » du 16 décembre 2026 : rien de nouveau, rien ne change à l'écran (avant, chaque relecture,
-      // toutes les 5 à 30 s, redessinait toutes les lignes pendant que le membre faisait défiler).
-      if (changed) setPage(data);
-      if (!loadedOlder.current) setNextCursor(data.nextCursor);
-      setError(null);
-      if (changed) fetchMessagesStatus().catch(() => {});
-      return changed ? "new" : "same";
+      data = await fetchConversations();
     } catch (e) {
       if (!shownRef.current) setError(loadErrorMessage(e, t.messages.loadError));
       throw e;
     }
+    const seen = JSON.stringify(data);
+    const changed = seen !== lastSeen.current;
+    lastSeen.current = seen;
+    shownRef.current = true;
+    // Analyse « fluidité » du 16 décembre 2026 : rien de nouveau, rien ne change à l'écran (avant, chaque relecture,
+    // toutes les 5 à 30 s, redessinait toutes les lignes pendant que le membre faisait défiler).
+    if (changed) setPage(data);
+    if (!loadedOlder.current) setNextCursor(data.nextCursor);
+    setError(null);
+    if (changed) fetchMessagesStatus().catch(() => {});
+    return changed ? "new" : "same";
   }, []);
 
   useFocusEffect(
@@ -122,6 +125,13 @@ export default function MessagesScreen() {
     }, [load])
   );
   usePolling(load);
+  // Build 12, lot 7 (fluidité) : un compte bloqué depuis l'appui long d'une conversation : la liste se relit juste après
+  // (par cet effet, et non plus directement depuis le menu, que l'écran prépare pendant son rendu : le compilateur
+  // React laissait alors tout l'écran de côté).
+  const [blockedCount, setBlockedCount] = useState(0);
+  useEffect(() => {
+    if (blockedCount > 0) void load().catch(() => {});
+  }, [blockedCount, load]);
   // Build 11 (erreurs) : la connexion revenue, la liste se relit aussitôt (sans attendre la relecture ralentie).
   useResumeRefresh(() => void load().catch(() => {}));
 
@@ -138,6 +148,7 @@ export default function MessagesScreen() {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
     setMoreError(null);
+    // Lot 7 (fluidité) : plus de `finally` (le compilateur React ne sait pas le lire) ; rendu aux mêmes moments.
     try {
       const data = await fetchConversations(nextCursor);
       loadedOlder.current = true;
@@ -145,9 +156,8 @@ export default function MessagesScreen() {
       setNextCursor(data.nextCursor);
     } catch (e) {
       setMoreError(loadErrorMessage(e, t.messages.loadError));
-    } finally {
-      setLoadingMore(false);
     }
+    setLoadingMore(false);
   }
 
   function nextLayout() {
@@ -164,12 +174,15 @@ export default function MessagesScreen() {
 
   /** « Annuler » (et le retour d'Android) : les mots sont effacés, l'écran revient. */
   const cancelRef = useRef(() => {});
-  cancelRef.current = () => {
-    Keyboard.dismiss();
-    nextLayout();
-    setQuery("");
-    setSearchOpen(false);
-  };
+  // Lot 7 (fluidité) : posée après chaque rendu, jamais pendant (même raison).
+  useLayoutEffect(() => {
+    cancelRef.current = () => {
+      Keyboard.dismiss();
+      nextLayout();
+      setQuery("");
+      setSearchOpen(false);
+    };
+  });
 
   useFocusEffect(
     useCallback(() => {
@@ -192,7 +205,7 @@ export default function MessagesScreen() {
       onPress: () => router.push({ pathname: "/profil", params: { id: summary.other.id } }),
     },
     // Bloqué : la conversation quitte la liste à la relecture.
-    ...reportBlock.actionsFor({ userId: summary.other.id }, { name: summary.other.displayName, onBlocked: () => void load().catch(() => {}) }),
+    ...reportBlock.actionsFor({ userId: summary.other.id }, { name: summary.other.displayName, onBlocked: () => setBlockedCount((count) => count + 1) }),
   ];
   const recentIds = new Set(page?.conversations.map((summary) => summary.id));
   const conversations = [...(page?.conversations ?? []), ...older.filter((summary) => !recentIds.has(summary.id))];

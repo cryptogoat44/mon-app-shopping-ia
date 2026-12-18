@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { StyleSheet, View, type ImageStyle, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { HD_FADE_MS, imageAfterErrors, imageSources, twoStepLayers, twoStepSources, type PieceImageSize, type TwoStepState } from "@/lib/piece-image";
@@ -54,7 +54,9 @@ export function SpotImage({
   onImageLoadedWithoutSize?: (uri: string) => void;
 }) {
   const twoStep = twoStepSources(size, hdUri, fallbackUri);
-  if (twoStep) return <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} />;
+  // Lot 7 (fluidité, audit du 18 décembre 2026) : dans les grilles et les listes (« card »), l'originale du marchand,
+  // souvent très grande, passe après les vignettes à l'écran ; la grande image d'une fiche (« large ») garde sa place.
+  if (twoStep) return <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} hdPriority={size === "card" ? "low" : "normal"} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} />;
   return <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} />;
 }
 
@@ -68,7 +70,11 @@ function naturalSize(source: { width?: number; height?: number } | undefined): I
 /** Appelle `onImageSize` quand la taille ou l'adresse affichées changent (une fois par image). */
 function useReportSize(displayed: ImageNaturalSize | null, uri: string | null, onImageSize: ((size: ImageNaturalSize, uri: string) => void) | undefined) {
   const report = useRef(onImageSize);
-  report.current = onImageSize;
+  // Lot 7 (fluidité, audit du 18 décembre 2026) : suivie une fois l'affichage posé (plus pendant le rendu, que le
+  // compilateur React refuse) ; toujours avant l'effet ci-dessous, qui la lit (les effets de mise en page passent avant).
+  useLayoutEffect(() => {
+    report.current = onImageSize;
+  });
   const width = displayed?.width ?? 0;
   const height = displayed?.height ?? 0;
   useEffect(() => {
@@ -91,6 +97,7 @@ function TwoStepImage({
   accessibilityLabel,
   recyclingKey,
   fullResolution,
+  hdPriority,
   onImageSize,
   onImageLoadedWithoutSize,
 }: {
@@ -101,6 +108,8 @@ function TwoStepImage({
   accessibilityLabel?: string;
   recyclingKey?: string;
   fullResolution: boolean;
+  /** Ordre de chargement de l'originale (`priority` d'expo-image, sans effet sur le site). */
+  hdPriority: "low" | "normal";
   onImageSize?: (size: ImageNaturalSize, uri: string) => void;
   onImageLoadedWithoutSize?: (uri: string) => void;
 }) {
@@ -119,7 +128,9 @@ function TwoStepImage({
     if (!fading) return;
     const timer = setTimeout(() => update({ hdFaded: true }), HD_FADE_MS);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Seulement pour une autre image ou un autre fondu (`update` change à chaque rendu : le minuteur repartirait).
+    // Lot 7 (fluidité) : sans consigne pour l'outil de relecture, que le compilateur React refuse (il laissait la case
+    // de côté) ; le comportement ne change pas.
   }, [key, fading]);
   // L'image du dessus : l'originale arrivée et gardée, sinon la vignette.
   const hdOnTop = showHd && current.hd === "loaded";
@@ -149,6 +160,7 @@ function TwoStepImage({
           cachePolicy="memory-disk"
           recyclingKey={recyclingKey}
           transition={HD_FADE_MS}
+          priority={hdPriority}
           allowDownscaling={!fullResolution}
           onLoad={(event) => {
             update({ hd: "loaded", hdWidth: event.source?.width ?? null, hdSize: naturalSize(event.source) });

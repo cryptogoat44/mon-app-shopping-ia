@@ -10,6 +10,7 @@ import type { CollectionSummary, WishAlertState } from "@monapp/shared-types";
 import { getCollectionWishlist, getWishlist } from "@/api/client";
 import type { Piece, WishlistItem } from "@/api/types";
 import { ApiError, deleteWishlistItem, fetchCollections, fetchWishAlertStates, fetchWishAlertsStatus, fetchWishCollections, fetchWishlistItem, setWishCollections } from "@/lib/api";
+import { withFinally } from "@/lib/attempt";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { bellButtonText, bellVisible, priceDropPrices, trackPriceDropsShown } from "@/lib/wish-alerts";
 import { collectionChips, collectionState, selectedCollection } from "@/lib/collections";
@@ -272,23 +273,30 @@ function MyWishlist({
     const run = ++loadRun.current;
     const active = () => run === loadRun.current;
     setLoadingAll(true);
-    try {
-      const all = await loadAllPages(fetchPage, {
-        max: WISHLIST_LOAD_MAX,
-        active,
-        onFirstPage: (page) => setList((current) => current ?? page),
-      });
-      if (!all) return;
-      keepWishlist(userId, selectedKey, all);
-      setList(all);
-      setError(null);
-    } catch (e) {
-      if (!active()) return;
-      setList((current) => current ?? { items: [], nextCursor: null });
-      setError(e instanceof ApiError ? e.message : t.wishlist.loadError);
-    } finally {
-      if (active()) setLoadingAll(false);
-    }
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : le `finally` passe par lib/attempt (withFinally), que le compilateur
+    // React accepte ; mêmes moments (fin de lecture, réussie, en échec ou abandonnée).
+    await withFinally(
+      async () => {
+        try {
+          const all = await loadAllPages(fetchPage, {
+            max: WISHLIST_LOAD_MAX,
+            active,
+            onFirstPage: (page) => setList((current) => current ?? page),
+          });
+          if (!all) return;
+          keepWishlist(userId, selectedKey, all);
+          setList(all);
+          setError(null);
+        } catch (e) {
+          if (!active()) return;
+          setList((current) => current ?? { items: [], nextCursor: null });
+          setError(e instanceof ApiError ? e.message : t.wishlist.loadError);
+        }
+      },
+      () => {
+        if (active()) setLoadingAll(false);
+      },
+    );
   }, [fetchPage, userId, selectedKey, onlyCollections]);
 
   // Écran quitté (Vault, Lifestyle, une autre puce d'Enregistrements) : la lecture des pages suivantes s'arrête.
@@ -378,13 +386,13 @@ function MyWishlist({
     setLoadingMore(true);
     try {
       const page = await fetchPage(cursor);
-      if (run !== loadRun.current) return;
-      setList((current) => (current ? { items: appendPage(current.items, page.items), nextCursor: page.nextCursor } : current));
+      // Lecture abandonnée (une autre puce, une relecture) : la page est laissée de côté.
+      if (run === loadRun.current) setList((current) => (current ? { items: appendPage(current.items, page.items), nextCursor: page.nextCursor } : current));
     } catch {
       // silencieux : re-scroller vers le bas redéclenche onEndReached
-    } finally {
-      setLoadingMore(false);
     }
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : plus de `finally` (voir load) ; libéré aux mêmes moments.
+    setLoadingMore(false);
   }
 
   const loading = list === null;

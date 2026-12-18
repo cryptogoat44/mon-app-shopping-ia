@@ -40,6 +40,15 @@ function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
+/** Lot 7 (fluidité, audit du 18 décembre 2026) : le début du jour, relu à chaque affichage. Le compilateur React garde
+ * d'un affichage à l'autre ce qui ne dépend que des messages ; « Aujourd'hui » et « Hier » dépendent aussi du jour :
+ * passé minuit, le premier affichage suivant les récrit, comme avant. Nommé comme un crochet (sans en appeler aucun)
+ * pour que le compilateur le relise à chaque affichage, et jamais gardé (« use no memo »). */
+export function useDayStart(): number {
+  "use no memo";
+  return startOfDay(new Date());
+}
+
 /** Jours entiers entre deux dates, à l'heure de l'appareil (arrondi : un jour de changement d'heure dure 23 ou 25 heures). */
 function daysBetween(date: Date, now: Date): number {
   return Math.round((startOfDay(now) - startOfDay(date)) / 86_400_000);

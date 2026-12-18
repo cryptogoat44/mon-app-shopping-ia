@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { memo, useContext, useState } from "react";
 import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
@@ -58,8 +58,23 @@ export interface RecentSearch {
 // rouge, l'alerte au centre). Le menu d'iOS sur l'iPhone, la feuille commune ailleurs ; VoiceOver a les mêmes actions.
 // « Garder » et « Envoyer » viennent de l'accueil (components/recent-search-actions.tsx) ; ailleurs, seulement les deux
 // d'avant. Ouvrir la case lui retire « Nouveau » (croquis 45, lib/background-search.ts).
-export function RecentSearchTile({ entry, column, onOpen, zoom }: { entry: RecentSearch; column: "left" | "right"; onOpen: () => void; zoom?: { href: Href; onBeforeOpen?: () => void } }) {
+// Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : la case est mémorisée (React.memo) ; l'écran lui donne des
+// fonctions stables qui reçoivent la case (`onOpen(entry)`, `zoomOf(entry)`) au lieu de fonctions recréées à chaque
+// rendu : une frappe, un prix ou un retour sur Spotter ne redessinent plus les cases (ni leur menu d'iOS) qui n'ont pas
+// changé. Même affichage, mêmes gestes.
+export const RecentSearchTile = memo(function RecentSearchTile({
+  entry,
+  column,
+  onOpen,
+  zoomOf,
+}: {
+  entry: RecentSearch;
+  column: "left" | "right";
+  onOpen: (entry: RecentSearch) => void;
+  zoomOf?: (entry: RecentSearch) => { href: Href; onBeforeOpen?: () => void };
+}) {
   const { piece } = entry;
+  const zoom = zoomOf?.(entry);
   const askOne = useContext(HistoryEraseContext).askOne;
   const onErase = askOne ? () => askOne(entry.searchId) : undefined;
   const pieceActions = useContext(RecentSearchActionsContext);
@@ -76,7 +91,7 @@ export function RecentSearchTile({ entry, column, onOpen, zoom }: { entry: Recen
   const tileWidth = twoColumnCellWidth(windowWidth);
   const open = () => {
     markSearchOpened(entry.searchId);
-    onOpen();
+    onOpen(entry);
   };
   const owned = state?.kind === "kept" || state?.kind === "bought" || state?.kind === "drop";
   const actions = recentSearchMenuActions({
@@ -152,7 +167,7 @@ export function RecentSearchTile({ entry, column, onOpen, zoom }: { entry: Recen
       </ActionContextMenu>
     </View>
   );
-}
+});
 
 /** La pastille posée sur la photo (croquis 44) : le voile des pastilles sur photo, texte toujours clair (R22 : le mot
  * dit l'état, la couleur ne fait que le souligner). La baisse de prix ressort, comme sur le croquis, mais par l'accent

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 import { t } from "@/i18n";
 import { getHistoryPage, HistorySearchUnavailableError } from "@/api/client";
 import type { Piece } from "@/api/types";
-import { HISTORY_SEARCH_DELAY_MS, historyCursor, mergeHistoryPage, normalizeHistoryQuery } from "@/lib/recent-searches";
-import { deleteAllSearches, deleteSearch, erasedLocally, visibleHistory, type EraseResult } from "@/lib/history-erase";
+import { HISTORY_SEARCH_DELAY_MS, historyCursor, mergeHistoryPage, normalizeHistoryQuery, reuseHistoryEntries } from "@/lib/recent-searches";
+import { deleteAllSearches, deleteSearch, erasedLocally, useErasedThisVisit, visibleHistory, type EraseResult } from "@/lib/history-erase";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 
 /** Une ligne de l'historique : la recherche, sa date et la pièce montrée. Croquis 44 (16 décembre 2026) : `kept` et
@@ -44,7 +44,11 @@ export function useSearchHistory() {
   const requestRef = useRef(0);
   const busyRef = useRef(false);
   const stateRef = useRef({ entries, ended, status, query });
-  stateRef.current = { entries, ended, status, query };
+  // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : recopié à chaque affichage, mais après le rendu et non
+  // pendant (le compilateur React laissait tout ce crochet de côté) ; lu seulement dans les demandes, jamais au rendu.
+  useLayoutEffect(() => {
+    stateRef.current = { entries, ended, status, query };
+  });
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -54,22 +58,27 @@ export function useSearchHistory() {
     []
   );
 
-  /** Première page du mode en cours (tout l'historique, ou la recherche). */
-  const load = useCallback(async (q: string | null = stateRef.current.query) => {
+  /** Première page du mode en cours (tout l'historique, ou la recherche). Sans argument : le mode en cours. */
+  const load = useCallback(async (asked?: string | null) => {
+    const q = asked === undefined ? stateRef.current.query : asked;
     const request = ++requestRef.current;
     busyRef.current = true;
     // Les lignes déjà là restent pendant une relecture du même mode (retour sur Spotter, tirer pour actualiser).
-    setStatus("loading");
-    try {
-      const page = await getHistoryPage({ q });
-      if (request !== requestRef.current) return;
+    // Build 12, lot 7 (fluidité, cause 8 de l'audit du 18 décembre 2026) : cases déjà affichées, sans échec en cours,
+    // la relecture se fait sans bruit — plus de passage par « chargement » (rien ne s'affichait de plus, mais la grille
+    // et son pied se redessinaient deux fois à la fin du retour sur Spotter).
+    const shown = stateRef.current;
+    if (!(shown.query === q && shown.entries.length > 0 && shown.status === "idle")) setStatus("loading");
+    /** La page reçue, à l'écran. */
+    const showPage = (page: HistoryEntry[]) => {
       const previous = stateRef.current;
       if (previous.query === q && previous.entries.length > 0 && page.length > 0) {
         // Relecture du même mode (retour sur Spotter après avoir rouvert une pièce, tirer pour
         // actualiser) : les nouvelles recherches en tête, la suite déjà chargée gardée — la
         // personne ne perd pas sa place dans la liste.
         const fresh = new Set(page.map((entry) => entry.searchId));
-        setEntries([...page, ...previous.entries.filter((entry) => !fresh.has(entry.searchId))]);
+        // Lot 7 (cause 8) : les cases inchangées gardent leur ligne, et la liste reste la même si rien n'a changé.
+        setEntries(reuseHistoryEntries(previous.entries, [...page, ...previous.entries.filter((entry) => !fresh.has(entry.searchId))]));
       } else {
         setEntries(page);
         setEnded(false);
@@ -83,8 +92,16 @@ export function useSearchHistory() {
         // VoiceOver : la liste change sans rien dire sinon.
         if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(page.length === 0 ? t.retrouverPieces.historyNoMatch(q) : t.retrouverPieces.historyResultsShown);
       }
+    };
+    // Lot 7 : plus de `finally` (le compilateur React ne sait pas le lire) ; la demande libérée aux mêmes moments.
+    try {
+      const page = await getHistoryPage({ q });
+      if (request !== requestRef.current) return;
+      showPage(page);
+      busyRef.current = false;
     } catch (error) {
       if (request !== requestRef.current) return;
+      busyRef.current = false;
       if (error instanceof HistorySearchUnavailableError) {
         setEntries([]);
         setStatus("unavailable");
@@ -92,8 +109,6 @@ export function useSearchHistory() {
       }
       // Relecture en échec avec des lignes déjà affichées : on les garde, sans message (comme avant).
       setStatus(stateRef.current.entries.length > 0 && stateRef.current.query === q ? "idle" : "failed");
-    } finally {
-      if (request === requestRef.current) busyRef.current = false;
     }
   }, []);
 
@@ -118,11 +133,11 @@ export function useSearchHistory() {
         setEndConfirmed(true);
       } else if (merged.added === 0) setEnded(true);
       setStatus("idle");
+      busyRef.current = false;
     } catch (error) {
       if (request !== requestRef.current) return;
+      busyRef.current = false;
       setStatus(error instanceof HistorySearchUnavailableError ? "unavailable" : "moreFailed");
-    } finally {
-      if (request === requestRef.current) busyRef.current = false;
     }
   }, []);
 
@@ -180,6 +195,9 @@ export function useSearchHistory() {
   // si le serveur échoue ; rien n'est retiré pour de bon avant sa réponse.
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [clearing, setClearing] = useState(false);
+  // Lot 7 (fluidité) : les recherches effacées pendant cette visite, suivies (le compilateur React garde la liste
+  // visible tant que rien de ce qu'elle lit ne change) ; une recherche effacée depuis le résultat disparaît aussi.
+  const erased = useErasedThisVisit();
 
   /** Une recherche (après la feuille de confirmation). */
   const remove = useCallback(
@@ -231,7 +249,7 @@ export function useSearchHistory() {
     onChangeText,
     clear,
     query,
-    entries: visibleHistory(entries, hidden, clearing),
+    entries: visibleHistory(entries, hidden, clearing, erased),
     status,
     ended,
     endConfirmed,
