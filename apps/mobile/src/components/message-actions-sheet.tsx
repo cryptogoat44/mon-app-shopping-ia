@@ -10,7 +10,7 @@ import { spring } from "@/theme/motion";
 import { getActiveLocale, t } from "@/i18n";
 import { surtitre } from "@/theme/surtitre";
 import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
-import { menuBottom, menuPlacement, messageMenuDate, reactionIndexAt } from "@/lib/message-thread";
+import { menuBottom, menuPlacement, messageMenuDate, previewFitFor, reactionIndexAt } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
@@ -273,6 +273,9 @@ export function MessageActionsSheet({
         overhang: previewOverhang,
       })
     : null;
+  // Le message soulevé plus haut que sa place (texte très agrandi, long message) : réduit pour y tenir en entier,
+  // jamais coupé au milieu d'une ligne (lib/message-thread.ts, previewFitFor).
+  const previewFit = anchor && place ? previewFitFor(anchor.height, place.previewHeight, mine) : null;
   const side = anchor
     ? mine
       ? { right: Math.max(space.md, screenWidth - anchor.x - anchor.width) }
@@ -348,13 +351,12 @@ export function MessageActionsSheet({
             pointerEvents="none"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
-            style={[
-              styles.preview,
-              { left: anchor.x, width: anchor.width, top: place.previewTop },
-              place.previewHeight < anchor.height ? { height: place.previewHeight, overflow: "hidden" } : null,
-            ]}
+            style={[styles.preview, { left: anchor.x, width: anchor.width, top: place.previewTop }, previewFit ? { height: place.previewHeight } : null]}
           >
-            {preview}
+            {/* Recette du lot 6 (très grand texte) : un message plus haut que sa place n'est plus tranché au milieu
+                d'une ligne ; il est réduit pour y tenir en entier, tenu par son coin haut, du côté de son auteur
+                (comme le menu d'un message d'iOS). À sa taille quand il tient. */}
+            {previewFit ? <View style={{ width: anchor.width, transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }] }}>{preview}</View> : preview}
           </View>
         ) : null}
         {/* Les réactions (croquis 12) : leur capsule de verre, au-dessus du message soulevé.

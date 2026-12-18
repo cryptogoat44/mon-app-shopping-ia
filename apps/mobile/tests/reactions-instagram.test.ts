@@ -6,7 +6,7 @@ import { setActiveLocale } from "../src/i18n";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { canForward, copyableText, forwardedContent, hasReactionBadge, messageActionsFor } from "../src/lib/conversations";
-import { REACTION_BADGE_OVERHANG, menuPlacement, messageMenuDate } from "../src/lib/message-thread";
+import { REACTION_BADGE_OVERHANG, menuPlacement, messageMenuDate, previewFitFor } from "../src/lib/message-thread";
 
 // Croquis 59 « Réactions comme Instagram » (ReactionsInstagram.dc.html), validé par le fondateur le 18 décembre 2026
 // (« Croquis 59 validé ») : le menu d'un message, comme sur Instagram.
@@ -156,6 +156,26 @@ describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () =
     expect(screen).toContain("previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) ? REACTION_BADGE_OVERHANG : 0}");
     expect(screen).toContain("blockLiked: { marginBottom: REACTION_BADGE_OVERHANG },");
     expect(screen).toContain("bottom: -REACTION_BADGE_OVERHANG,");
+  });
+
+  it("recette du lot 6 (texte ×1,8) : un message plus haut que sa place y est réduit en entier, jamais tranché au milieu d'une ligne", () => {
+    // La place que laisse le menu (un long message de 400 points, un menu de 290 au texte très agrandi) : 341 points.
+    const place = menuPlacement({ ...base, anchorTop: 250, anchorHeight: 400, menuHeight: 290 });
+    expect(place.previewHeight).toBe(341);
+    const fit = previewFitFor(400, place.previewHeight, true)!;
+    // Réduit pour tenir exactement dans sa place, tenu par son coin haut du côté de son auteur (à droite : le vôtre).
+    expect(fit.scale * 400).toBeCloseTo(place.previewHeight, 6);
+    expect(fit.origin).toBe("top right");
+    expect(previewFitFor(330, 200, false)).toEqual({ scale: 200 / 330, origin: "top left" });
+    // À sa taille quand il tient (rien ne change) ; aucune place : réduit à rien (le menu seul, comme avant).
+    expect(previewFitFor(60, 60, false)).toBeNull();
+    expect(previewFitFor(60, 80, true)).toBeNull();
+    expect(previewFitFor(0, 0, true)).toBeNull();
+    expect(previewFitFor(60, 0, true)).toEqual({ scale: 0, origin: "top right" });
+    // Le menu l'applique à la copie soulevée : plus aucune découpe (« overflow: hidden ») de la bulle.
+    expect(sheet).toContain("const previewFit = anchor && place ? previewFitFor(anchor.height, place.previewHeight, mine) : null;");
+    expect(sheet).toContain("transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }]");
+    expect(sheet).not.toContain('{ height: place.previewHeight, overflow: "hidden" }');
   });
 });
 

@@ -154,7 +154,7 @@ export interface MenuPlacement {
   side: "below" | "above";
   /** Haut du message soulevé, dans la fenêtre. */
   previewTop: number;
-  /** Hauteur montrée du message soulevé (un très long message est coupé). */
+  /** Hauteur de la place du message soulevé (un très long message y est réduit : previewFitFor). */
   previewHeight: number;
   /** Haut du menu : juste sous le message ; au-dessus de lui, son bas posé sur la capsule des réactions (ou à `gap`
    * du message sans elle). */
@@ -179,8 +179,8 @@ export function menuBottom(input: { windowHeight: number; insetBottom: number; k
 }
 
 /** Où le message peut se poser entre `low` (son haut au plus haut) et `high` (son bas au plus bas) : à sa place s'il
- * y tient, sinon déplacé juste assez ; plus haut que la place, il est coupé. `fits` : faux quand même coupé à rien,
- * il n'y a pas la place (le menu sortirait de l'écran de ce côté). */
+ * y tient, sinon déplacé juste assez ; plus haut que la place, il y est réduit (previewFitFor). `fits` : faux quand,
+ * même réduit à rien, il n'y a pas la place (le menu sortirait de l'écran de ce côté). */
 function fitPreview(anchorTop: number, anchorHeight: number, low: number, high: number): { previewTop: number; previewHeight: number; fits: boolean } {
   const previewHeight = Math.max(0, Math.min(anchorHeight, high - low));
   return { previewTop: Math.max(low, Math.min(anchorTop, high - previewHeight)), previewHeight, fits: high >= low };
@@ -197,10 +197,11 @@ function fitPreview(anchorTop: number, anchorHeight: number, low: number, high: 
  *   déplace le moins ; à égalité, dessous, comme avant. Jamais un côté où le
  *   menu sortirait de l'écran quand l'autre tient ; si aucun ne tient (texte
  *   très agrandi, clavier ouvert), au-dessus : le menu reste sous la zone de
- *   l'heure, le message est coupé.
+ *   l'heure, le message est réduit à la place restante.
  * Le message ne passe jamais au-dessus de `messageTop` (le bas de l'en-tête
  * de l'écran) ni le reste au-dessus de `top` ; un message plus haut que la
- * place restante est coupé, comme avant. `top` et `bottom` : la zone
+ * place restante y est réduit pour tenir en entier (previewFitFor, recette du
+ * lot 6 ; il était coupé avant). `top` et `bottom` : la zone
  * utilisable (marges, bords sûrs, clavier et zone d'écriture déjà ôtés) ;
  * `capsuleHeight` : 0 sans capsule ; `side` : un côté imposé (la confirmation
  * de « Supprimer » garde celui du menu : rien ne saute).
@@ -241,6 +242,16 @@ export function menuPlacement(input: {
     return { side: "below", previewTop: below.previewTop, previewHeight: below.previewHeight, menuTop: below.previewTop + below.previewHeight + overhang + gap };
   }
   return { side: "above", previewTop: above.previewTop, previewHeight: above.previewHeight, menuTop: above.previewTop - capsule - gap - menuHeight };
+}
+
+/** Recette du lot 6 (très grand texte, ×1,8 : le message soulevé tranché au milieu d'une ligne, sous le menu) : un
+ * message plus haut que la place que lui laisse le menu (menuPlacement, `previewHeight`) n'est plus coupé, il est réduit
+ * pour y tenir en entier, tenu par son coin haut du côté de son auteur (à droite pour les vôtres), comme le menu d'un
+ * message d'iOS. null quand il tient à sa taille (rien ne change) ; une place nulle le réduit à rien (le menu seul,
+ * comme avant). */
+export function previewFitFor(anchorHeight: number, previewHeight: number, mine: boolean): { scale: number; origin: "top left" | "top right" } | null {
+  if (!(anchorHeight > 0) || !(previewHeight < anchorHeight)) return null;
+  return { scale: Math.max(0, previewHeight) / anchorHeight, origin: mine ? "top right" : "top left" };
 }
 
 /** Glisser sur les émojis (retours du fondateur sur le build 11, point 8, 16 décembre 2026 : « glisser sur les
