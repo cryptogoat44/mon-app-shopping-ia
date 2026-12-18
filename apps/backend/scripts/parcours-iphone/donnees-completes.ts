@@ -667,7 +667,8 @@ export const ENVIES_CAMILLE: readonly PropositionPrevue[] = [
 ];
 /** Les envies de Camille rangées dans sa collection montrée aux amis. */
 export const COLLECTION_AMIE = { nom: "Week-end", envies: [0, 1, 2] } as const;
-/** Les envies de Camille envoyées à Louise (onglet « Reçues ») : la première tout juste, la seconde il y a deux jours. */
+/** Les envies de Camille envoyées à Louise (onglet « Reçues »), dans l'ordre d'envoi : la première datée d'il y a deux
+ * jours, la seconde tout juste (en tête de l'onglet, « il y a 1 min » qui doit avancer, retour 70). */
 export const PIECES_ENVOYEES = [2, 3] as const;
 
 // ---------- Activité de Louise ----------

@@ -52,6 +52,8 @@ import {
   type PropositionPrevue,
 } from "../scripts/parcours-iphone/donnees-completes.js";
 import { estBoutiqueSimulee, installerGalerieSimulee } from "../scripts/parcours-iphone/galerie-simulee.js";
+import { BUCKETS_DES_COMPTES, viderDossiersDuCompte } from "../scripts/lib/suppression-compte-test.js";
+import { USER_STORAGE_BUCKETS } from "../src/lib/storage.js";
 
 const MAINTENANT = new Date(2026, 11, 18, 14, 30, 0);
 const APRES_MINUIT = new Date(2026, 11, 18, 0, 1, 0);
@@ -360,5 +362,54 @@ describe("galerie simulée (page d'une boutique d'example.com)", () => {
       resolution
     );
     expect(autre.photos).toEqual([]);
+  });
+});
+
+// Relecture finale du lot 8 : si la suppression par l'app échoue (serveur local injoignable), l'outil efface lui-même
+// les fichiers du compte, que l'administration laisse.
+describe("nettoyage de secours des fichiers d'un compte de test", () => {
+  it("les mêmes buckets que le serveur (aucun oublié)", () => {
+    expect([...BUCKETS_DES_COMPTES]).toEqual([...USER_STORAGE_BUCKETS]);
+  });
+
+  /** Un faux stockage : `dossiers[bucket]` liste les noms (null : sous-dossier) ; `refus` : buckets illisibles. */
+  function fauxAdmin(dossiers: Record<string, (string | null)[]>, refus: string[] = []) {
+    const effaces: string[] = [];
+    const admin = {
+      storage: {
+        from: (bucket: string) => ({
+          list: async (dossier: string, options: { limit: number }) =>
+            refus.includes(bucket)
+              ? { data: null, error: new Error("illisible") }
+              : {
+                  data: (dossiers[bucket] ?? [])
+                    .filter((nom) => nom === null || !effaces.includes(`${bucket}/${dossier}/${nom}`))
+                    .slice(0, options.limit)
+                    .map((nom, i) => ({ name: nom ?? `sous-dossier-${i}`, id: nom === null ? null : `id-${i}` })),
+                  error: null,
+                },
+          remove: async (chemins: string[]) => {
+            effaces.push(...chemins.map((chemin) => `${bucket}/${chemin}`));
+            return { error: null };
+          },
+        }),
+      },
+    };
+    return { admin: admin as unknown as Parameters<typeof viderDossiersDuCompte>[0], effaces };
+  }
+
+  it("efface tout le dossier du compte, par lots, dans chaque bucket", async () => {
+    const photos = Array.from({ length: 230 }, (_, i) => `photo-${String(i).padStart(3, "0")}.jpg`);
+    const { admin, effaces } = fauxAdmin({ "post-media": photos, avatars: ["avatar.jpg"] });
+    expect(await viderDossiersDuCompte(admin, LOUISE)).toBe(0);
+    expect(effaces).toHaveLength(231);
+    expect(effaces).toContain(`post-media/${LOUISE}/photo-229.jpg`);
+    expect(effaces).toContain(`avatars/${LOUISE}/avatar.jpg`);
+    expect(effaces.every((chemin) => chemin.split("/")[1] === LOUISE)).toBe(true);
+  });
+
+  it("compte ce qui reste : un sous-dossier, un bucket illisible", async () => {
+    const { admin } = fauxAdmin({ "vault-media": ["piece.jpg", null] }, ["screenshots"]);
+    expect(await viderDossiersDuCompte(admin, LOUISE)).toBe(2);
   });
 });
