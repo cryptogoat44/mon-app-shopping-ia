@@ -64,6 +64,27 @@ export function backGestureOptions(allowed: boolean, kind: BackGestureKind = "ed
   return allowed ? backGestureFor(kind, nativeFull) : NO_BACK_GESTURE;
 }
 
+/** Relecture finale du lot 6 : la zone de départ du plein écran quand l'écran coupe son geste, un départ à un million
+ * de points du bord, jamais atteint. react-native-screens 4.26 ne relit « gestureEnabled » et le plein écran qu'au
+ * premier contact de chaque doigt (RNSScreenStack.mm, shouldReceiveTouch) : un doigt posé AVANT la coupure resterait
+ * suivi par le geste plein écran d'iOS 26, qui ramènerait l'écran en arrière. C'est le pincement d'une image sur place
+ * (components/image-viewer.tsx : le second doigt coupe le geste, mais le premier était déjà posé, et le doigt resté
+ * posé déplace ensuite l'image agrandie, de côté aussi). La zone de départ, elle, est relue au moment où le geste
+ * partirait (gestureRecognizerShouldBegin, isInGestureResponseDistance : « x < start » refusé) : coupé, il ne part
+ * plus. Seul le plein écran la lit : le geste du bord n'en dépend pas (et ne reçoit plus aucun doigt nouveau). */
+export const CLOSED_GESTURE_ZONE = { start: 1_000_000 } as const;
+
+/** Les options que pose un écran qui suit ce qu'il fait (lib/use-back-gesture.ts) : celles de backGestureOptions, plus la
+ * zone de départ fermée tant que le geste est coupé ; rouvert, la zone par défaut (laissée vide, react-native-screens la
+ * remet à -1 : aucune limite). Toujours écrite : l'écran remplace la valeur qu'il avait posée avant. */
+export function screenBackGesture(
+  allowed: boolean,
+  kind: BackGestureKind,
+  nativeFull: boolean
+): BackGestureOptions & { gestureResponseDistance: typeof CLOSED_GESTURE_ZONE | undefined } {
+  return { ...backGestureOptions(allowed, kind, nativeFull), gestureResponseDistance: allowed ? undefined : CLOSED_GESTURE_ZONE };
+}
+
 /** Une recherche part ou attend sa réponse (l'attente plein écran), ou l'accord pour l'analyse automatique
  * s'enregistre juste avant de la lancer : revenir en arrière par le geste l'abandonnerait. */
 export function searchUnderway(flow: { phase: { kind: string }; saving?: boolean }): boolean {

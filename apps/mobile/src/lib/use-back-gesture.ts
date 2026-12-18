@@ -1,7 +1,7 @@
 import { useLayoutEffect } from "react";
 import { Platform } from "react-native";
 import { useLocalSearchParams, useNavigation, useRoute } from "expo-router";
-import { backGestureFor, backGestureOptions, nativeFullScreenBack, routeBackGestureKind, type BackGestureOptions } from "@/lib/back-gesture";
+import { backGestureFor, nativeFullScreenBack, routeBackGestureKind, screenBackGesture, type BackGestureOptions } from "@/lib/back-gesture";
 import { SHARED_LINK_ENTRY } from "@/lib/use-link-entry";
 
 /** Build 12, lot 6 (point 66) : le vrai geste plein écran de l'iPhone est-il là (iOS 26 et plus) ? Lu une fois : la
@@ -19,13 +19,14 @@ export function routeBackGesture(name: string): BackGestureOptions {
  * du classement de l'écran (n'importe où sur un écran de lecture sous iOS 26, sinon depuis le bord gauche). Posé avant
  * l'affichage (useLayoutEffect) : la navigation (app/(app)/_layout.tsx) donne la valeur de départ, l'écran la suit
  * ensuite. Le lecteur ouvert par un partage arrive en fondu et repartirait en fondu (notre animation, qui ne suit pas
- * le doigt) : son geste reste coupé, comme avant ; « ‹ Retour » y ramène. */
+ * le doigt) : son geste reste coupé, comme avant ; « ‹ Retour » y ramène. Relecture finale du lot 6 : coupé, le geste
+ * ne part pas non plus s'il était déjà commencé (la zone de départ fermée, lib/back-gesture.ts, screenBackGesture). */
 export function useBackGesture(allowed: boolean): void {
   const navigation = useNavigation();
   const kind = routeBackGestureKind(useRoute().name);
   const { entree } = useLocalSearchParams<{ entree?: string }>();
   const open = allowed && entree !== SHARED_LINK_ENTRY;
   useLayoutEffect(() => {
-    navigation.setOptions(backGestureOptions(open, kind, NATIVE_FULL_SCREEN));
+    navigation.setOptions(screenBackGesture(open, kind, NATIVE_FULL_SCREEN));
   }, [navigation, open, kind]);
 }

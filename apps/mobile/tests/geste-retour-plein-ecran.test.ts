@@ -7,12 +7,14 @@ import {
   EDGE_BACK_GESTURE,
   FULL_BACK_GESTURE,
   NATIVE_FULL_SCREEN_IOS,
+  CLOSED_GESTURE_ZONE,
   NO_BACK_GESTURE,
   ROUTE_BACK_GESTURES,
   backGestureFor,
   backGestureOptions,
   nativeFullScreenBack,
   routeBackGestureKind,
+  screenBackGesture,
   type BackGestureKind,
 } from "../src/lib/back-gesture";
 
@@ -197,7 +199,9 @@ const SIDEWAYS: Record<string, string> = {
 };
 /** Fichiers à glissé qui ne gênent pas un écran « full ». */
 const HARMLESS: Record<string, string> = {
-  "components/image-viewer.tsx": "le pincement sur place se fait à deux doigts (un doigt laisse la page) ; l'image en grand est un Modal",
+  // Relecture finale du lot 6 : le doigt resté posé d'un zoom tenu déplace l'image (de côté aussi) ; l'écran coupe alors
+  // son geste, et le geste déjà commencé ne part pas (la zone de départ fermée) : vérifié plus bas.
+  "components/image-viewer.tsx": "le pincement sur place (deux doigts ; un doigt seul laisse la page) coupe le geste de l'écran tant que l'image est agrandie ; l'image en grand est un Modal",
   "components/sheet.tsx": "dans un Modal (hors de la pile), glissé vers le bas",
   "components/avatar-crop.tsx": "dans le Modal du recadrage de la photo",
   "components/message-actions-sheet.tsx": "dans un Modal (le menu d'un message)",
@@ -308,7 +312,7 @@ describe("branché : les deux piles et le crochet des écrans suivent le classem
   it("un écran qui coupe son geste (saisie, recherche) rouvre celui de SON classement, lu par son nom dans la pile", () => {
     const hook = code("lib/use-back-gesture.ts");
     expect(hook).toContain("const kind = routeBackGestureKind(useRoute().name);");
-    expect(hook).toMatch(/useLayoutEffect\(\(\) => \{\s*navigation\.setOptions\(backGestureOptions\(open, kind, NATIVE_FULL_SCREEN\)\);\s*\}, \[navigation, open, kind\]\);/);
+    expect(hook).toMatch(/useLayoutEffect\(\(\) => \{\s*navigation\.setOptions\(screenBackGesture\(open, kind, NATIVE_FULL_SCREEN\)\);\s*\}, \[navigation, open, kind\]\);/);
     // La lecture « pure » (lib/back-gesture.ts) n'importe rien de React Native : vitest la lit.
     expect(code("lib/back-gesture.ts")).not.toMatch(/from "react-native"/);
   });
@@ -321,6 +325,39 @@ describe("branché : les deux piles et le crochet des écrans suivent le classem
     }
     // Plus de réglage du geste posé à la main dans ces écrans (il ne connaîtrait pas le classement).
     for (const file of ["app/(app)/envoyer-envie.tsx", "app/(app)/choisir-conversation.tsx"]) expect(code(file), file).not.toContain("<Stack.Screen");
+  });
+
+  it("coupé, le geste ne part pas non plus s'il était déjà commencé (la zone de départ du plein écran fermée) ; rouvert, la zone par défaut", () => {
+    for (const kind of ["full", "edge", "none"] as const) {
+      for (const nativeFull of [true, false]) {
+        const off = screenBackGesture(false, kind, nativeFull);
+        expect(off, kind).toEqual({ ...NO_BACK_GESTURE, gestureResponseDistance: CLOSED_GESTURE_ZONE });
+        const on = screenBackGesture(true, kind, nativeFull);
+        expect(on, kind).toEqual({ ...backGestureOptions(true, kind, nativeFull) });
+        // Toujours écrite, vide une fois rouvert : la valeur fermée posée avant par l'écran ne reste pas.
+        expect("gestureResponseDistance" in on, kind).toBe(true);
+        expect(on.gestureResponseDistance, kind).toBeUndefined();
+      }
+    }
+    expect(screenBackGesture(true, "full", true).fullScreenGestureEnabled).toBe(true);
+    // Un départ qu'aucun écran n'atteint.
+    expect(CLOSED_GESTURE_ZONE.start).toBeGreaterThanOrEqual(100_000);
+  });
+
+  it("les écrans « full » qui pincent une image sur place coupent leur geste tant qu'elle est agrandie (le doigt resté posé la déplace)", () => {
+    const pinching = routeFiles()
+      .map((file) => ({ file: `app/${file.replace(/\\/g, "/")}`, route: stackRouteName(file) }))
+      .filter((entry) => entry.route !== null && routeBackGestureKind(entry.route.name) === "full")
+      .filter((entry) => /onZoomStateChange=\{setZoomState\}/.test(code(entry.file)))
+      .map((entry) => entry.file)
+      .sort();
+    expect(pinching).toEqual(["app/(app)/envie.tsx", "app/(app)/vault-item/[id].tsx"]);
+    expect(code("app/(app)/envie.tsx")).toMatch(/const \[zoomState, setZoomState\] = useState<ZoomState>\("idle"\);\s*useBackGesture\(zoomState === "idle"\);/);
+    expect(code("app/(app)/vault-item/[id].tsx")).toContain('useBackGesture(!editing && !saving && zoomState === "idle");');
+    // Le zoom se dit dès le second doigt posé (avant que le geste du système ne parte) et jusqu'au retour en place.
+    const viewer = code("components/image-viewer.tsx");
+    expect(viewer).toMatch(/onPanResponderGrant: \(\) => \{\s*changeStateRef\.current\("zooming"\);/);
+    expect(viewer).toMatch(/if \(finished\) changeStateRef\.current\("idle"\);/);
   });
 
   it("les réglages écrits dans la navigation (départ sans geste, bord) ne visent que des écrans « edge »", () => {
@@ -365,6 +402,18 @@ describe("ce que dit le code installé (react-native-screens 4.26.2, sous expo-r
     expect(stack).toMatch(/\/\/ _UIParallaxTransitionPanGestureRecognizer \(other\.\.\.\)\s*\[self cancelTouchesInParent\];\s*return YES;/);
     // Et « start » est un minimum (x < start refusé) : « start: 50 » ferait partir le geste à 50 pt du bord, pas avant.
     expect(stack).toContain("(start != -1 && x < start)");
+  });
+
+  it("coupé en cours de geste : « gestureEnabled » et le plein écran ne sont relus qu'au premier contact d'un doigt, la zone de départ au départ du geste", () => {
+    const receive = stack.slice(stack.indexOf("shouldReceivePressOrTouchEvent:(NSObject *)event\n{"), stack.indexOf("- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer shouldReceivePress:"));
+    expect(receive).toContain("!topScreen.gestureEnabled");
+    expect(receive).toContain("topScreen.isFullScreenSwipeEffectivelyEnabled");
+    const begin = stack.slice(stack.indexOf("- (BOOL)gestureRecognizerShouldBegin:"), stack.indexOf("- (void)setupGestureHandlers"));
+    expect(begin).not.toContain("gestureEnabled");
+    expect(begin).toMatch(/gestureRecognizer == _controller\.interactiveContentPopGestureRecognizer &&\s*!\[self isInGestureResponseDistance:gestureRecognizer topScreen:topScreen\]\) \{\s*return NO;/);
+    // Relue à chaque mise à jour de l'écran ; laissée vide, -1 (aucune limite).
+    expect(screen).toContain("setGestureResponseDistance:[RNSConvert");
+    expect(readFileSync(join(screens, "src/components/Screen.tsx"), "utf8")).toContain("start: gestureResponseDistance?.start ?? -1,");
   });
 
   it("expo-router passe bien nos options à react-native-screens (et rien à Android)", () => {

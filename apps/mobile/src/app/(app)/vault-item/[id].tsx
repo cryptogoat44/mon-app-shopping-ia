@@ -128,7 +128,9 @@ export default function VaultItemDetailScreen() {
   const editAsked = useRef(edit === "1");
 
   // R6 : le geste de retour par le bord reste, sauf pendant une modification (il perdrait le titre tapé) ou son envoi.
-  useBackGesture(!editing && !saving);
+  // Relecture finale du lot 6 (point 66 : n'importe où à partir d'iOS 26) : coupé aussi tant que l'image est pincée ou
+  // tenue agrandie (le doigt resté posé la déplace, de côté aussi), jusqu'à son retour en place.
+  useBackGesture(!editing && !saving && zoomState === "idle");
 
   function startEditOf(current: VaultItemDetail) {
     setDraftTitle(current.title);

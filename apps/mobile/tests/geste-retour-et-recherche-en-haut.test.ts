@@ -82,7 +82,7 @@ describe("geste de retour : depuis le bord gauche seulement, coupé pendant une 
     const hook = code("lib/use-back-gesture.ts");
     expect(hook).toContain("const open = allowed && entree !== SHARED_LINK_ENTRY;");
     // Build 12, lot 6 : le geste rouvert est celui du classement de l'écran (le bord pour ce parcours).
-    expect(hook).toMatch(/useLayoutEffect\(\(\) => \{\s*navigation\.setOptions\(backGestureOptions\(open, kind, NATIVE_FULL_SCREEN\)\);\s*\}, \[navigation, open, kind\]\);/);
+    expect(hook).toMatch(/useLayoutEffect\(\(\) => \{\s*navigation\.setOptions\(screenBackGesture\(open, kind, NATIVE_FULL_SCREEN\)\);\s*\}, \[navigation, open, kind\]\);/);
   });
 
   it("chaque écran : coupé pendant la recherche ou son attente, ouvert sinon ; appelé avant tout retour anticipé", () => {
