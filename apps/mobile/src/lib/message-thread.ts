@@ -69,7 +69,9 @@ export function messageMenuDate(iso: string, locale: Locale, now: Date = new Dat
   const date = new Date(iso);
   if (!Number.isFinite(date.getTime())) return null;
   const days = daysBetween(date, now);
-  const time = clockTime(date, locale);
+  // L'heure ne se coupe jamais en deux (relecture du lot 6 : « AUJOURD'HUI, 13 h / 30 » en texte très agrandi) :
+  // des espaces insécables entre ses morceaux, comme « 129 € » sur le croquis 59.
+  const time = clockTime(date, locale).replace(/ /g, "\u00a0");
   // Une date un peu en avance (horloge de l'appareil) reste « aujourd'hui ».
   if (days <= 1) return { day: recentDayLabel(iso, locale, now), time };
   if (days < 7) return { day: date.toLocaleDateString(INTL[locale], { weekday: "long" }), time };

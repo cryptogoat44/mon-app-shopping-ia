@@ -51,11 +51,11 @@ describe("la date en tête du menu (lib/message-thread.ts, messageMenuDate)", ()
   const now = new Date(2026, 11, 18, 10, 5);
 
   it("aujourd'hui, hier, le jour de la semaine jusqu'à six jours, puis la date ; l'heure comme partout dans l'app", () => {
-    expect(messageMenuDate(at(2026, 12, 18, 10, 5), "fr", now)).toEqual({ day: "Aujourd'hui", time: "10 h 05" });
-    expect(messageMenuDate(at(2026, 12, 17, 23, 27), "fr", now)).toEqual({ day: "Hier", time: "23 h 27" });
-    expect(messageMenuDate(at(2026, 12, 15, 9, 5), "fr", now)).toEqual({ day: "mardi", time: "9 h 05" });
-    expect(messageMenuDate(at(2026, 11, 2, 14, 0), "fr", now)).toEqual({ day: "2 novembre", time: "14 h 00" });
-    expect(messageMenuDate(at(2025, 11, 2, 14, 0), "fr", now)).toEqual({ day: "2 novembre 2025", time: "14 h 00" });
+    expect(messageMenuDate(at(2026, 12, 18, 10, 5), "fr", now)).toEqual({ day: "Aujourd'hui", time: "10\u00a0h\u00a005" });
+    expect(messageMenuDate(at(2026, 12, 17, 23, 27), "fr", now)).toEqual({ day: "Hier", time: "23\u00a0h\u00a027" });
+    expect(messageMenuDate(at(2026, 12, 15, 9, 5), "fr", now)).toEqual({ day: "mardi", time: "9\u00a0h\u00a005" });
+    expect(messageMenuDate(at(2026, 11, 2, 14, 0), "fr", now)).toEqual({ day: "2 novembre", time: "14\u00a0h\u00a000" });
+    expect(messageMenuDate(at(2025, 11, 2, 14, 0), "fr", now)).toEqual({ day: "2 novembre 2025", time: "14\u00a0h\u00a000" });
     // Une date un peu en avance (horloge de l'appareil) reste « aujourd'hui » ; une date illisible : pas de ligne.
     expect(messageMenuDate(at(2026, 12, 18, 10, 9), "fr", now)?.day).toBe("Aujourd'hui");
     expect(messageMenuDate("pas une date", "fr", now)).toBeNull();
@@ -63,9 +63,9 @@ describe("la date en tête du menu (lib/message-thread.ts, messageMenuDate)", ()
 
   it("en anglais aussi", () => {
     setActiveLocale("en");
-    expect(messageMenuDate(at(2026, 12, 17, 23, 27), "en", now)).toEqual({ day: "Yesterday", time: "11:27 pm" });
-    expect(messageMenuDate(at(2026, 12, 15, 9, 5), "en", now)).toEqual({ day: "Tuesday", time: "9:05 am" });
-    expect(messageMenuDate(at(2026, 11, 2, 14, 0), "en", now)).toEqual({ day: "November 2", time: "2:00 pm" });
+    expect(messageMenuDate(at(2026, 12, 17, 23, 27), "en", now)).toEqual({ day: "Yesterday", time: "11:27\u00a0pm" });
+    expect(messageMenuDate(at(2026, 12, 15, 9, 5), "en", now)).toEqual({ day: "Tuesday", time: "9:05\u00a0am" });
+    expect(messageMenuDate(at(2026, 11, 2, 14, 0), "en", now)).toEqual({ day: "November 2", time: "2:00\u00a0pm" });
   });
 
   it("le menu l'écrit en tête, en petites capitales grises (le surtitre de l'app), le jour seul en capitales, sans bouton", () => {
