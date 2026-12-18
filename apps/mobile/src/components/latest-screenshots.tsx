@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Linking, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { t } from "@/i18n";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { Button } from "@/components/button";
@@ -12,6 +12,7 @@ import { hideScreenshot, loadLatestScreenshots, saveScreenshotsChoice, showHidde
 import { screenshotJustNow, type LatestScreenshot, type LatestScreenshotsState } from "@/lib/latest-screenshots-state";
 import type { MenuAction } from "@/lib/native-menus";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { contentWidth, groupLabelMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -182,6 +183,12 @@ export function LatestScreenshotsStrip({
   onHideRow: () => void;
 }) {
   const [opening, setOpening] = useState<string | null>(null);
+  // Plus grande taille du texte (retours du build 11, point 69) : le surtitre (en capitales espacées, à côté du « ••• »
+  // qui prend 32 pt et 8 d'écart) et « À l'instant » (sur la vignette, qui ne grandit pas) ne grandissent que tant que
+  // chacun de leurs mots tient (lib/text-fit.ts ; aucun effet à la taille normale).
+  const { width } = useWindowDimensions();
+  const titleCap = groupLabelMaxScale(t.spotter.screenshotsTitle, contentWidth(width) - (44 - 12) - space.sm);
+  const badgeCap = wordSafeMaxScale(t.spotter.screenshotJustNow, font.label, SHOT_WIDTH - 2 * (space.xs + 2) - 2 * (space.sm - 2));
   // Le « ••• » de la rangée (R2) : « Réafficher les captures masquées » seulement s'il y en a, puis « Ne plus afficher ».
   const rowActions: MenuAction[] = [];
   if (hiddenCount > 0) rowActions.push({ key: "show-hidden", label: t.spotter.screenshotsShowHidden, systemImage: "eye", onPress: onShowHidden });
@@ -199,7 +206,7 @@ export function LatestScreenshotsStrip({
   return (
     <View style={styles.strip}>
       <View style={styles.stripHeader}>
-        <Text style={styles.stripTitle} accessibilityRole="header">
+        <Text style={styles.stripTitle} accessibilityRole="header" maxFontSizeMultiplier={titleCap}>
           {t.spotter.screenshotsTitle}
         </Text>
         {/* La ligne grise en tête du menu dit que rien n'est supprimé, et où réafficher la rangée. */}
@@ -232,7 +239,9 @@ export function LatestScreenshotsStrip({
                     <FadeInImage source={{ uri: shot.id }} style={styles.shotImage} corner="thumb" />
                     {recent ? (
                       <View style={styles.badge}>
-                        <Text style={styles.badgeLabel}>{t.spotter.screenshotJustNow}</Text>
+                        <Text style={styles.badgeLabel} maxFontSizeMultiplier={badgeCap}>
+                          {t.spotter.screenshotJustNow}
+                        </Text>
                       </View>
                     ) : null}
                     {opening === shot.id ? (

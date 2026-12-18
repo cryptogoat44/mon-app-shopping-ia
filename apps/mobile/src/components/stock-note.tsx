@@ -1,6 +1,7 @@
 import { Text, View } from "react-native";
 import type { Piece } from "@/api/types";
 import { color, font } from "@/theme/tokens";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 import { getActiveLocale, t } from "@/i18n";
 import { formatReadAt } from "@/lib/format";
 import { shownStock } from "@/lib/shop-offer";
@@ -15,7 +16,17 @@ import { themedStyles } from "@/theme/themed-styles";
 // elle ; d'où et de quand vient le stock est dit dans « À propos » (components/about-results.tsx, section « Prix et
 // stock »). VoiceOver entend toujours la source, et l'heure de la lecture pour un stock lu sur la page.
 
-export function StockNote({ piece, withReadStock = true }: { piece: Pick<Piece, "inStock"> & Partial<Pick<Piece, "shopOffer" | "stockReadOnSite">>; withReadStock?: boolean }) {
+/** `maxWidth` : la largeur où la mention est posée (une carte de la grille), quand l'écran la connaît : à la plus grande
+ * taille du texte, la mention ne grandit que tant que ses mots y tiennent (recette AX5, point 69 ; lib/text-fit.ts). */
+export function StockNote({
+  piece,
+  withReadStock = true,
+  maxWidth,
+}: {
+  piece: Pick<Piece, "inStock"> & Partial<Pick<Piece, "shopOffer" | "stockReadOnSite">>;
+  withReadStock?: boolean;
+  maxWidth?: number;
+}) {
   // Retours du build 5 : le stock lu par notre serveur sur la page de la boutique, seulement si Google n'a rien dit
   // (lib/shop-offer.ts) — avec sa propre phrase, jamais « d'après Google ».
   // Cartes de grille (withReadStock à faux) : le stock lu n'y est pas montré (la carte est étroite : « Prix lu sur le
@@ -29,7 +40,9 @@ export function StockNote({ piece, withReadStock = true }: { piece: Pick<Piece, 
   const source = stock.read ? t.result.shopPrice.stockSource : t.result.stock.source;
   return (
     <View style={styles.note} accessible accessibilityLabel={[label, source, when].filter(Boolean).join(", ")} testID="mention-stock">
-      <Text style={stock.inStock ? [styles.label, styles.inStock] : styles.label}>{label}</Text>
+      <Text style={stock.inStock ? [styles.label, styles.inStock] : styles.label} maxFontSizeMultiplier={maxWidth === undefined ? undefined : wordSafeMaxScale(label, font.label, maxWidth)}>
+        {label}
+      </Text>
     </View>
   );
 }

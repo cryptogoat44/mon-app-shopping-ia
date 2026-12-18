@@ -13,10 +13,21 @@ import { themedStyles } from "@/theme/themed-styles";
 
 /** La largeur réelle d'un texte d'attente, à placer DANS le bloc du champ (son parent positionné), avec le style du
  * champ (même police, même taille). `onWidth` reçoit la largeur mesurée, en points entiers (arrondie au-dessus). */
-export function PlaceholderMeasure({ text, style, onWidth }: { text: string; style: StyleProp<TextStyle>; onWidth: (width: number) => void }) {
+export function PlaceholderMeasure({
+  text,
+  style,
+  onWidth,
+  maxFontSizeMultiplier,
+}: {
+  text: string;
+  style: StyleProp<TextStyle>;
+  onWidth: (width: number) => void;
+  /** Le plafond de taille du champ mesuré (recette AX5 : le champ « Lien » plafonné), pour mesurer le texte tel qu'il s'y affiche. */
+  maxFontSizeMultiplier?: number;
+}) {
   return (
     <View pointerEvents="none" style={styles.measure} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-      <Text style={[style, styles.measureText]} numberOfLines={1} onLayout={(event) => onWidth(Math.ceil(event.nativeEvent.layout.width))}>
+      <Text style={[style, styles.measureText]} numberOfLines={1} maxFontSizeMultiplier={maxFontSizeMultiplier} onLayout={(event) => onWidth(Math.ceil(event.nativeEvent.layout.width))}>
         {text}
       </Text>
     </View>

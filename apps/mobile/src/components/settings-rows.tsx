@@ -3,9 +3,9 @@ import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-na
 import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon } from "@/components/icons";
 import { Switch } from "@/components/switch";
-import { settingsGroupValues } from "@/components/settings-group";
+import { settingsGroupValues, useGroupLabelCap } from "@/components/settings-group";
 import type { MenuAction } from "@/lib/native-menus";
-import { stackedValueMaxScale, settingsValueStacked, withBreakHints } from "@/lib/text-fit";
+import { SETTINGS_SWITCH_WIDTH, SETTINGS_VALUE_ROW, settingsRowTitleMaxScale, stackedValueMaxScale, settingsValueStacked, withBreakHints } from "@/lib/text-fit";
 import { couleursInterrupteur } from "@/theme/accent";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
@@ -32,10 +32,12 @@ import { themedStyles } from "@/theme/themed-styles";
  * filet. */
 export function SettingsGroup({ label, children }: { label?: string; children: ReactNode }) {
   const rows = Children.toArray(children);
+  // Le surtitre : plafonné pour qu'aucun mot ne se coupe, en capitales espacées (components/settings-group.tsx).
+  const labelCap = useGroupLabelCap(label ?? "");
   return (
     <View style={styles.group}>
       {label ? (
-        <Text style={styles.groupLabel} accessibilityRole="header">
+        <Text style={styles.groupLabel} accessibilityRole="header" maxFontSizeMultiplier={labelCap}>
           {label}
         </Text>
       ) : null}
@@ -99,14 +101,16 @@ export interface SettingsRowMenu {
 
 /** Une ligne de Réglages (croquis 28). */
 export function SettingsRow(props: SettingsRowProps) {
+  const { width } = useWindowDimensions();
   const footnote = props.footnote ? <Text style={styles.footnote}>{props.footnote}</Text> : null;
   if (props.switchValue !== undefined) {
     const on = props.switchValue;
     return (
       <View>
         <View style={styles.row}>
-          {/* VoiceOver s'arrête une fois, sur l'interrupteur, qui porte le libellé. */}
-          <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {/* VoiceOver s'arrête une fois, sur l'interrupteur, qui porte le libellé. Plus grande taille du texte : le titre ne
+              grandit que tant que chacun de ses mots tient à côté de l'interrupteur (lib/text-fit.ts). */}
+          <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" maxFontSizeMultiplier={settingsRowTitleMaxScale(width, props.title, SETTINGS_SWITCH_WIDTH + space.sm)}>
             {props.title}
           </Text>
           <Switch accessibilityLabel={props.title} value={on} disabled={props.switchDisabled} onValueChange={props.onSwitchChange} testID={props.testID} {...couleursInterrupteur(on)} />
@@ -157,7 +161,7 @@ function TitleAndValue({ title, value, chevron, valueLines }: { title: string; v
   if (!settingsValueStacked(width, fontScale, title, value, chevron)) {
     return (
       <>
-        <Text style={styles.title}>{title}</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title, chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0)}>{title}</Text>
         {value ? (
           <Text style={styles.value} numberOfLines={valueLines}>
             {value}
@@ -174,7 +178,8 @@ function TitleAndValue({ title, value, chevron, valueLines }: { title: string; v
   const hinted = withBreakHints(value ?? "");
   return (
     <View style={styles.stack}>
-      <Text style={styles.stackTitle}>{title}</Text>
+      {/* Recette AX5 (375 points) : le titre empilé ne grandit que tant que chacun de ses mots tient sur la ligne. */}
+      <Text style={styles.stackTitle} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title, chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0)}>{title}</Text>
       <Text style={styles.stackValue} accessibilityLabel={value} maxFontSizeMultiplier={stackedValueMaxScale(width, hinted, chevron)}>
         {hinted}
       </Text>
@@ -208,10 +213,11 @@ function MenuRow({ title, value, menu, footnote, testID }: { title: string; valu
 
 /** « Se déconnecter » (croquis 28) : seul dans sa carte, centré, en rouge. */
 export function SettingsDestructiveRow({ title, onPress, testID }: { title: string; onPress: () => void; testID?: string }) {
+  const { width } = useWindowDimensions();
   return (
     <View style={[styles.group, styles.card]}>
       <Pressable onPress={onPress} accessibilityRole="button" testID={testID} style={({ pressed }) => [styles.row, styles.rowCentered, pressed ? pressedStyle : null]}>
-        <Text style={styles.destructive}>{title}</Text>
+        <Text style={styles.destructive} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title)}>{title}</Text>
       </Pressable>
     </View>
   );

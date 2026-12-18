@@ -31,7 +31,8 @@ import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 import { FriendShelfCell, FriendShelfSheet, useFriendShelf, type ShelfItem } from "@/components/friend-shelf-grid";
 import { currentTab, profileTabs, type ProfileTab } from "@/lib/friend-shelves";
-import { profileGridCellWidth } from "@/lib/cell-width";
+import { frameInnerWidth, profileGridCellWidth, PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
+import { buttonLabelMaxScale, buttonPairMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 
 /** Entre deux compteurs du profil. */
 const COUNT_SEPARATOR = " · ";
@@ -235,21 +236,46 @@ export default function UserProfileScreen() {
   // R30 (glossaire du 16 décembre 2026) : l'état est « Suivi », comme partout ; le toucher ne suit plus (VoiceOver le dit).
   const follow = followButton(followState, t.peopleSearch.following);
   const followHint = followState === "following" ? t.userProfile.unfollowHint : follow.hint;
+  // Recette à la plus grande taille du texte (point 69 : « 402 abonnements » et « Message » sortaient de l'écran). Sur la
+  // largeur du profil (16 pt de marge, 640 au plus), chaque texte de l'en-tête ne grandit que tant que chacun de ses mots
+  // y tient ; les deux boutons côte à côte, que tant que chacun tient dans sa moitié (lib/text-fit.ts ; aucun effet à la
+  // taille normale).
+  const headerWidth = frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH });
+  const countsCap = smallestCap(
+    ...[t.userProfile.posts_count(profile.postsCount), t.userProfile.followers(profile.followersCount), t.userProfile.following(profile.followingCount)].map((count) =>
+      wordSafeMaxScale(`${count}${COUNT_SEPARATOR}`, font.caption, headerWidth)
+    )
+  );
+  const buttonsCap = messages.enabled ? buttonPairMaxScale([follow.label, t.messages.messageButton], headerWidth, "compact") : buttonLabelMaxScale(follow.label, headerWidth, "compact");
 
   const header = (
     <View style={styles.header}>
       <Avatar uri={profile.avatarUrl} userId={profile.id} displayName={profile.displayName} username={profile.username} size={88} accessibilityLabel={profile.displayName} />
-      <Text style={styles.name} accessibilityRole="header">{profile.displayName}</Text>
-      <Text style={styles.handle}>@{profile.username}</Text>
-      {profile.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
+      <Text style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(profile.displayName, font.title, headerWidth, "serif")}>
+        {profile.displayName}
+      </Text>
+      <Text style={styles.handle} maxFontSizeMultiplier={wordSafeMaxScale(`@${profile.username}`, font.secondary, headerWidth)}>
+        @{profile.username}
+      </Text>
+      {profile.bio ? (
+        <Text style={styles.bio} maxFontSizeMultiplier={wordSafeMaxScale(profile.bio, font.secondary, headerWidth)}>
+          {profile.bio}
+        </Text>
+      ) : null}
       <ProfileLink url={profile.linkUrl} />
       {/* Compte privé vu par un inconnu : jamais le nombre de publications, et
           les deux compteurs restent du texte (ses listes ne s'ouvrent qu'à ses
           abonnés acceptés). Sinon, chacun ouvre sa liste. */}
       <View style={styles.counts}>
-        {isShell ? null : <Text style={styles.count}>{`${t.userProfile.posts_count(profile.postsCount)}${COUNT_SEPARATOR}`}</Text>}
+        {isShell ? null : (
+          <Text style={styles.count} maxFontSizeMultiplier={countsCap}>
+            {`${t.userProfile.posts_count(profile.postsCount)}${COUNT_SEPARATOR}`}
+          </Text>
+        )}
         {isShell ? (
-          <Text style={styles.count}>{t.userProfile.followers(profile.followersCount)}</Text>
+          <Text style={styles.count} maxFontSizeMultiplier={countsCap}>
+            {t.userProfile.followers(profile.followersCount)}
+          </Text>
         ) : (
           <Pressable
             style={withPressed(styles.countLink)}
@@ -258,12 +284,18 @@ export default function UserProfileScreen() {
             accessibilityLabel={t.memberLists.openFollowers(profile.followersCount)}
             testID="ouvrir-abonnes"
           >
-            <Text style={styles.count}>{t.userProfile.followers(profile.followersCount)}</Text>
+            <Text style={styles.count} maxFontSizeMultiplier={countsCap}>
+              {t.userProfile.followers(profile.followersCount)}
+            </Text>
           </Pressable>
         )}
-        <Text style={styles.count}>{COUNT_SEPARATOR}</Text>
+        <Text style={styles.count} maxFontSizeMultiplier={countsCap}>
+          {COUNT_SEPARATOR}
+        </Text>
         {isShell ? (
-          <Text style={styles.count}>{t.userProfile.following(profile.followingCount)}</Text>
+          <Text style={styles.count} maxFontSizeMultiplier={countsCap}>
+            {t.userProfile.following(profile.followingCount)}
+          </Text>
         ) : (
           <Pressable
             style={withPressed(styles.countLink)}
@@ -272,7 +304,9 @@ export default function UserProfileScreen() {
             accessibilityLabel={t.memberLists.openFollowing(profile.followingCount)}
             testID="ouvrir-abonnements"
           >
-            <Text style={styles.count}>{t.userProfile.following(profile.followingCount)}</Text>
+            <Text style={styles.count} maxFontSizeMultiplier={countsCap}>
+              {t.userProfile.following(profile.followingCount)}
+            </Text>
           </Pressable>
         )}
       </View>
@@ -285,6 +319,7 @@ export default function UserProfileScreen() {
           accessibilityHint={followHint}
           onPress={() => void handleFollow()}
           style={styles.actionButton}
+          maxFontSizeMultiplier={buttonsCap}
           testID="bouton-suivre"
         />
         {messages.enabled ? (
@@ -295,6 +330,7 @@ export default function UserProfileScreen() {
             accessibilityLabel={t.messages.messageButtonLabel(profile.displayName)}
             onPress={() => router.push({ pathname: "/conversation", params: { userId: profile.id } })}
             style={styles.actionButton}
+            maxFontSizeMultiplier={buttonsCap}
             testID="bouton-message"
           />
         ) : null}

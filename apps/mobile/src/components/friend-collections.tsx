@@ -15,6 +15,7 @@ import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { useReportBlock } from "@/components/report-block-menu";
 import { SpotImage } from "@/components/spot-image";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Section « Collections » du profil d'un ami (lot collections) : les
@@ -106,7 +107,11 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
                     <Text style={[styles.name, { maxWidth: CARD_WIDTH }]} numberOfLines={1}>
                       {collection.name}
                     </Text>
-                    <Text style={styles.count}>{t.collections.itemCount(collection.itemCount)}</Text>
+                    {/* Recette à la plus grande taille du texte (point 69 : « 5 en / vies ») : la carte garde sa largeur ; le
+                        nombre (qui ne se coupe jamais) ne grandit que tant qu'il y tient (lib/text-fit.ts). */}
+                    <Text style={styles.count} maxFontSizeMultiplier={wordSafeMaxScale(t.collections.itemCount(collection.itemCount), font.caption, CARD_WIDTH)}>
+                      {t.collections.itemCount(collection.itemCount)}
+                    </Text>
                   </Pressable>
                 )}
               </ActionContextMenu>

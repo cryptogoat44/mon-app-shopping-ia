@@ -26,6 +26,7 @@ export function SegmentedChoice<V extends string>({
   onChange,
   disabled,
   compact = false,
+  maxFontSizeMultiplier,
 }: {
   label: string;
   options: readonly { value: V; label: string; accessibilityLabel?: string; badge?: ReactNode }[];
@@ -33,6 +34,8 @@ export function SegmentedChoice<V extends string>({
   onChange: (value: V) => void;
   disabled?: boolean;
   compact?: boolean;
+  /** Le plafond de taille des libellés (un écran qui sait la place de la rangée : le premier écran, recette AX5). */
+  maxFontSizeMultiplier?: number;
 }) {
   return (
     <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={label}>
@@ -60,7 +63,9 @@ export function SegmentedChoice<V extends string>({
               pressed && !selected ? pressedStyle : null,
             ]}
           >
-            <Text style={[styles.pillLabel, compact ? styles.pillLabelCompact : null, selected ? styles.pillLabelActive : null]}>{option.label}</Text>
+            <Text style={[styles.pillLabel, compact ? styles.pillLabelCompact : null, selected ? styles.pillLabelActive : null]} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+              {option.label}
+            </Text>
             {option.badge ? (
               <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 {option.badge}

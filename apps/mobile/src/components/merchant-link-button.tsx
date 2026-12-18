@@ -3,6 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { MerchantLinkContext } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
+import { sideBySideMaxScale, widestWord } from "@/lib/text-fit";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { openMerchantLink } from "@/lib/merchant-links";
@@ -35,6 +36,7 @@ export function MerchantLinkButton({
   primary = false,
   externalIcon = false,
   explain = true,
+  maxWidth,
 }: {
   url: string;
   merchantName: string | null;
@@ -50,6 +52,10 @@ export function MerchantLinkButton({
   /** false là où la place manque pour déplier l'explication (vignette de la
    * grille des envies) : la mention reste visible, seule. */
   explain?: boolean;
+  /** Forme compacte : la largeur de la case où le lien est posé, quand l'écran la connaît. Recette à la plus grande taille du
+   * texte (point 69 : « Voir ch… » posé sur le « › » dans les cases étroites) : le libellé et sa flèche ne grandissent que
+   * tant que le plus large mot du libellé tient à côté de la flèche (lib/text-fit.ts ; aucun effet à la taille normale). */
+  maxWidth?: number;
 }) {
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
   // Parcours 3 : la fiche d'une Envie guette le retour de la boutique
@@ -58,6 +64,13 @@ export function MerchantLinkButton({
   // ne change.
   const shop = useShopWatch();
   const label = t.merchant.viewAt(merchantName);
+  const compactCap =
+    compact && maxWidth !== undefined
+      ? sideBySideMaxScale(maxWidth, [
+          { text: widestWord(label), size: font.caption },
+          { text: "\u00a0›", size: font.caption },
+        ])
+      : undefined;
 
   async function handlePress() {
     setBlockedUrl(null);
@@ -75,10 +88,10 @@ export function MerchantLinkButton({
               plus dans les cases étroites), la flèche reste à sa droite, au niveau de sa dernière ligne. Même règle que
               le lien des cartes de propositions (components/proposal-card.tsx, ShopLink). */}
           <View style={styles.compactLine}>
-            <Text style={styles.compactLabel} numberOfLines={2}>
+            <Text style={styles.compactLabel} numberOfLines={2} maxFontSizeMultiplier={compactCap}>
               {label}
             </Text>
-            <Text style={styles.compactChevron} importantForAccessibility="no" accessibilityElementsHidden>
+            <Text style={styles.compactChevron} importantForAccessibility="no" accessibilityElementsHidden maxFontSizeMultiplier={compactCap}>
               {"\u00a0›"}
             </Text>
           </View>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View, type LayoutChangeEvent } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { t } from "@/i18n";
@@ -9,6 +9,7 @@ import { Wordmark } from "@/components/wordmark";
 import { usePreferences } from "@/lib/preferences-context";
 import { sessionEndedNoticePending } from "@/lib/session-expiry";
 import { LOCALES } from "@/lib/preferences";
+import { welcomeTopMaxScale } from "@/lib/text-fit";
 import { Button } from "@/components/button";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { lienSouligne, RETRAIT_DU_TRAIT } from "@/theme/accent";
@@ -31,6 +32,11 @@ import { themedStyles } from "@/theme/themed-styles";
 export default function BienvenueScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Recette à la plus grande taille du texte (point 69 : « English » sortait de l'écran) : les pastilles de langue et
+  // « Aide » ne grandissent que tant qu'elles tiennent toutes, en entier, sur la barre du haut (lib/text-fit.ts ; jamais
+  // sous 1,4, aucun effet à la taille normale).
+  const { width: windowWidth } = useWindowDimensions();
+  const topCap = welcomeTopMaxScale(windowWidth, LOCALES.map((value) => t.preferences.languageNames[value]), t.welcome.help);
   const { locale, chooseLocale } = usePreferences();
   // Ce que le mur doit savoir, mesuré : le bas de la barre du haut, le haut du nom (dans la page), et si la page
   // défile (texte très grand).
@@ -79,10 +85,13 @@ export default function BienvenueScreen() {
               options={LOCALES.map((value) => ({ value, label: t.preferences.languageNames[value] }))}
               value={locale}
               onChange={(value) => chooseLocale(value, "welcome")}
+              maxFontSizeMultiplier={topCap}
             />
             {/* Chantier 3 : aide et contact, sans compte. Le nom lu dit aussi « contact ». */}
             <Pressable accessibilityRole="link" accessibilityLabel={t.help.entry} onPress={() => router.push("/aide")} style={withPressed(styles.help)}>
-              <Text style={styles.helpLabel}>{t.welcome.help}</Text>
+              <Text style={styles.helpLabel} maxFontSizeMultiplier={topCap}>
+                {t.welcome.help}
+              </Text>
             </Pressable>
           </View>
 

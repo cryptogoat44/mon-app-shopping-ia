@@ -7,7 +7,7 @@ import { updateMessagesFrom } from "@/lib/api";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { SettingsChoice } from "@/components/settings-choice";
 import { ErrorMessage } from "@/components/error-message";
-import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
+import { settingsGroup, settingsGroupValues, useGroupLabelCap } from "@/components/settings-group";
 import { space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -16,6 +16,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // ou mes amis seulement. Vos amis peuvent toujours vous écrire. Caché tant
 // que la messagerie n'est pas disponible sur le serveur.
 export function MessagesFromSetting() {
+  // Le surtitre du groupe : plafonné pour qu'aucun mot ne se coupe (components/settings-group.tsx, useGroupLabelCap).
+  const labelCap = useGroupLabelCap(t.settings.messagesFromTitle);
   const { profile, refreshProfile } = useAuth();
   const { enabled } = useMessagesStatus();
   const [value, setValue] = useState<MessagesFrom>(profile?.messagesFrom ?? DEFAULT_MESSAGES_FROM);
@@ -41,7 +43,7 @@ export function MessagesFromSetting() {
   if (!enabled) return null;
   return (
     <View style={styles.section}>
-      <Text style={styles.label}>{t.settings.messagesFromTitle}</Text>
+      <Text style={styles.label} maxFontSizeMultiplier={labelCap}>{t.settings.messagesFromTitle}</Text>
       <View style={settingsGroup.card}>
         {/* Lot « finitions de l'œil » : une liste simple à cocher, du plus ouvert au plus fermé (même ordre et mêmes mots
             dans chaque bloc « Qui peut… »), l'explication en pied de carte. */}

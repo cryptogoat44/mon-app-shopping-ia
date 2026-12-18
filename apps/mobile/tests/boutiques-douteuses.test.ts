@@ -275,10 +275,10 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
   it("sur chaque carte (grille, liste triée — mêmes cartes depuis les retours du build 5 —, grande carte) : une zone à part, avec son libellé ; sa feuille d'une phrase hors du Résultat", () => {
     const card = code("components/proposal-card.tsx");
     const grid = card.slice(card.indexOf("return (\n    <View style={column === undefined ? styles.card"), card.indexOf("export function CheapestBadge"));
-    expect(grid.indexOf("<OfferMarkNote piece={piece} />")).toBeGreaterThan(grid.indexOf("</Pressable>"));
+    expect(grid.indexOf("<OfferMarkNote piece={piece} maxWidth={cardWidth} />")).toBeGreaterThan(grid.indexOf("</Pressable>"));
     expect(code("components/price-sorted-list.tsx")).toContain("<ProposalCard");
     const screen = code("app/(app)/spot/result.tsx");
-    expect(screen.indexOf("<OfferMarkNote piece={piece} />")).toBeGreaterThan(screen.indexOf("<ForeignShopNote piece={piece} />"));
+    expect(screen.indexOf("<OfferMarkNote piece={piece} maxWidth={pageWidth} />")).toBeGreaterThan(screen.indexOf("<ForeignShopNote piece={piece} />"));
     const mark = code("components/offer-mark.tsx");
     // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : sur le Résultat
     // (AboutResultsContext), la mention est écrite, lue avec son libellé, sans « ⓘ » ni feuille ; son explication (et la

@@ -34,6 +34,7 @@ import type { MenuAction } from "@/lib/native-menus";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { rowWidth } from "@/lib/cell-width";
+import { asOneWord, sideBySideMaxScale, widestWord } from "@/lib/text-fit";
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { DOUBLE_TAP_MS, duration, easing, spring } from "@/theme/motion";
 import { Pop } from "@/components/pop";
@@ -284,6 +285,17 @@ export function PostCard({
   actions.push({ key: "share", label: t.post.share, systemImage: "square.and.arrow.up", onPress: () => void share() });
   actions.push(...(menuActions ?? []));
 
+  // Recette à la plus grande taille du texte (point 69 : « Camille » coupé et posé sur « il y a 1 h »). Sur la ligne de
+  // l'auteur, l'avatar (32), « ••• » (44), la coche d'un achat vérifié et leurs écarts (10) ne grandissent pas : le nom
+  // et le temps ne grandissent que tant que le plus large mot du nom tient à côté du temps (lib/text-fit.ts ; le nom passe
+  // à la ligne entre ses mots ; aucun effet à la taille normale).
+  const ago = timeAgo(post.createdAt, getActiveLocale(), now);
+  const verified = post.type !== "wish" && post.vaultItem?.verified === true;
+  const authorCap = sideBySideMaxScale(rowWidth(windowWidth, { beside: 32 + 44 + 3 * 10 + (verified ? 13 + 10 : 0) }), [
+    { text: widestWord(post.author.displayName), size: font.secondary },
+    { text: asOneWord(ago), size: font.caption },
+  ]);
+
   return (
     <View style={styles.post}>
       <View style={styles.author}>
@@ -295,18 +307,20 @@ export function PostCard({
           accessibilityLabel={onPressAuthor ? t.common.viewProfile(post.author.displayName) : undefined}
         >
           <Avatar uri={post.author.avatarUrl} userId={post.author.id} displayName={post.author.displayName} username={post.author.username} size={32} />
-          <Text style={styles.authorName}>{post.author.displayName}</Text>
+          <Text style={styles.authorName} maxFontSizeMultiplier={authorCap}>
+            {post.author.displayName}
+          </Text>
         </Pressable>
         {/* Badge « achat vérifié » : jamais sur une envie (lot 5). */}
         {/* Une coche seule ne dit rien à VoiceOver : « Achat vérifié » (analyse VoiceOver du 16 décembre 2026). */}
-        {post.type !== "wish" && post.vaultItem?.verified ? (
+        {verified ? (
           <View accessible accessibilityRole="image" accessibilityLabel={t.profile.verified}>
             <VerifiedIcon size={13} />
           </View>
         ) : null}
         {/* VoiceOver lit le temps en mots entiers (« il y a 3 jours », pas « 3 j ») : analyse VoiceOver du 16 décembre 2026. */}
-        <Text style={styles.timestamp} accessibilityLabel={timeAgoSpoken(post.createdAt, getActiveLocale(), now)}>
-          {timeAgo(post.createdAt, getActiveLocale(), now)}
+        <Text style={styles.timestamp} accessibilityLabel={timeAgoSpoken(post.createdAt, getActiveLocale(), now)} maxFontSizeMultiplier={authorCap}>
+          {ago}
         </Text>
         {/* « ••• » : le menu d'iOS accroché au bouton (R2), dans sa zone de 44 pt. */}
         <ActionMenu label={t.common.moreOptions} actions={actions} style={styles.moreButton} testID="publication-options">

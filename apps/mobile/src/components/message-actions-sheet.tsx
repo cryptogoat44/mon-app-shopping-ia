@@ -12,6 +12,7 @@ import { surtitre } from "@/theme/surtitre";
 import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
 import { menuBottom, menuPlacement, messageMenuDate, previewFitFor, reactionIndexAt } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
+import { overlineMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { FeedIcon, HeartIcon, SendIcon } from "@/components/icons";
@@ -109,6 +110,8 @@ const MENU_WIDTH = 250;
  * mesure. */
 const ITEM_HEIGHT = 48;
 const DATE_HEIGHT = 34;
+/** Les pictogrammes des lignes du menu (20 points). */
+const ITEM_ICON = 20;
 /** Entre le message soulevé et le menu (et entre la capsule des réactions et le message, ou le menu au-dessus d'elle). */
 const ANCHOR_GAP = 10;
 /** Le menu grandit depuis le message (retour du fondateur du 15 décembre 2026) : sa taille de départ, et le ressort. */
@@ -252,6 +255,12 @@ export function MessageActionsSheet({
   const expected = (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;
   const height = measured?.content === content ? measured.height : expected;
   const cardWidth = Math.min(MENU_WIDTH, screenWidth - 2 * space.md);
+  // Recette à la plus grande taille du texte (point 69 : « Répondre », « Transférer », « Supprimer » sortaient de la carte,
+  // « AUJOURD'HUI » coupé). La carte garde sa largeur (croquis 59) : ses libellés (tous à la même taille) et la date ne
+  // grandissent que tant que chacun de leurs mots y tient, à côté du pictogramme (lib/text-fit.ts ; aucun effet à la
+  // taille normale).
+  const labelCap = smallestCap(...actions.map((action) => wordSafeMaxScale(actionLabel(action), font.body, cardWidth - 2 * space.md - space.sm - ITEM_ICON)));
+  const dateCap = when ? overlineMaxScale(`${when.day}, ${when.time}`, cardWidth - 2 * space.md) : undefined;
   const capsuleWidth = Math.min(CAPSULE_WIDTH, screenWidth - 2 * space.md);
   // Le bas utilisable : au-dessus de la zone d'écriture, posée sur le bord sûr ou sur le clavier s'il est ouvert.
   const bottom = menuBottom({ windowHeight: screenHeight, insetBottom: insets.bottom, keyboardHeight, composerHeight, margin: space.md });
@@ -408,7 +417,7 @@ export function MessageActionsSheet({
             {/* Croquis 59 : la date du message, en tête, qui ne se touche pas. Le jour en capitales, l'heure telle
                 quelle (« 23 h 27 ») ; VoiceOver lit le texte d'origine. */}
             {when ? (
-              <Text style={styles.date} testID="date-message">
+              <Text style={styles.date} testID="date-message" maxFontSizeMultiplier={dateCap}>
                 {when.day}
                 <Text style={styles.dateTime}>{`, ${when.time}`}</Text>
               </Text>
@@ -424,7 +433,9 @@ export function MessageActionsSheet({
                   accessibilityLabel={actionLabel(action)}
                   testID={`action-message-${action}`}
                 >
-                  <Text style={[styles.itemLabel, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]}>{actionLabel(action)}</Text>
+                  <Text style={[styles.itemLabel, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]} maxFontSizeMultiplier={labelCap}>
+                    {actionLabel(action)}
+                  </Text>
                   <ActionIcon action={action} />
                 </Pressable>
               </View>

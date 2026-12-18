@@ -24,6 +24,7 @@ import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 import { fractionCellWidth, twoColumnCellWidth } from "@/lib/cell-width";
+import { centeredSlack, oneLineMaxScale, sideBySideMaxScale, wordSafeMaxScale, widestWord } from "@/lib/text-fit";
 
 // Carte d'une proposition dans les grilles de l'écran Résultat (« Autres
 // propositions » et sections du complément de la voie C). Lot résultats
@@ -92,7 +93,7 @@ export function ProposalCard({
   // les marges de l'écran Résultat, l'écart des deux colonnes ; sans colonne, 48 % : lib/cell-width.ts), jamais mesurée.
   // Donnée au menu d'iOS dès le premier rendu, et aux textes comme largeur maximale : un nom ou une boutique longs se
   // coupent dans la carte, le prix reste entier.
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const cardWidth = column === undefined ? fractionCellWidth(windowWidth, { fraction: 0.48 }) : twoColumnCellWidth(windowWidth);
   const root = useRef<View>(null);
   useEffect(() => {
@@ -114,7 +115,9 @@ export function ProposalCard({
                   carte restent alignées sur celles de sa voisine (lu avec la carte : son libellé le contient). */}
               {cheapest ? <CheapestBadge onTile /> : null}
             </View>
-            <Text style={[styles.cardName, { maxWidth: cardWidth }]} numberOfLines={2}>
+            {/* Plus grande taille du texte (recette du build 12, point 69 : « Escar / pins ») : le nom ne grandit que tant que
+                chacun de ses mots tient sur la largeur de la carte (lib/text-fit.ts) ; il passe à la ligne entre eux. */}
+            <Text style={[styles.cardName, { maxWidth: cardWidth }]} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.secondary, cardWidth)}>
               {piece.name}
             </Text>
             {/* Le prix n'est jamais coupé : c'est le nom de la boutique qui se raccourcit (lot « finitions de l'œil »). */}
@@ -128,24 +131,24 @@ export function ProposalCard({
           Rien à dire dans la rangée (ni ici ni chez la voisine) : pas de rangée (ses marges négatives, rythme de la
           maquette 5, ne tirent rien sur le prix). La voisine en a une : rangée vide de même hauteur (cartes alignées). */}
       {marksRow ? (
-        <View style={styles.marks}>
+        <View style={[styles.marks, marksPull(fontScale)]}>
           {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas ». Croquis 47 (validé par le fondateur
               le 16 décembre 2026) : les mentions restent écrites, sans « ⓘ » ; leur explication est dans « À propos ». */}
-          <OfferMarkNote piece={piece} />
+          <OfferMarkNote piece={piece} maxWidth={cardWidth} />
           {piece.offerMark && typeof piece.inStock === "boolean" ? (
             <Text style={styles.markDot} accessible={false}>
               ·
             </Text>
           ) : null}
           {/* Stock affiché : « En stock » ou « Épuisée » d'après Google (components/stock-note.tsx). */}
-          <StockNote piece={piece} withReadStock={false} />
+          <StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />
           {/* Retours du build 5 : « Prix lu sur le site » (components/shop-price-note.tsx). */}
-          <ShopPriceNote piece={piece} />
+          <ShopPriceNote piece={piece} maxWidth={cardWidth} />
         </View>
       ) : null}
       {/* Sous une rangée de mentions, le lien ne remonte pas : sa zone de 44 points s'arrête sous leur texte
           (correctif du lot « finitions de l'œil » : toucher « En stock » n'ouvre jamais la boutique). */}
-      {piece.merchantUrl ? <ShopLink piece={piece} placement={placement} tight={!marksRow} /> : null}
+      {piece.merchantUrl ? <ShopLink piece={piece} placement={placement} tight={!marksRow} width={cardWidth} /> : null}
     </View>
   );
 }
@@ -161,6 +164,11 @@ export function ShopAndPrice({ shop, price, stacked = false, maxWidth }: { shop:
   if (!shop && !price) return null;
   // Point 41 (17 décembre 2026) : la largeur calculée de la carte, quand elle est donnée (jamais plus large qu'elle).
   const bound = maxWidth === undefined ? null : { maxWidth };
+  // Plus grande taille du texte (retours du build 11, point 69) : le prix, jamais coupé ni raccourci, ne grandit que tant
+  // qu'il tient sur la largeur de la carte (lib/text-fit.ts) : en entier sur sa ligne d'une ligne (la boutique se
+  // raccourcit à côté) ; mot à mot quand il a sa propre ligne et peut passer à la ligne (« à partir de »).
+  const priceText = price === null ? "" : shop && !stacked ? `\u00a0· ${price}` : price;
+  const priceCap = maxWidth === undefined ? undefined : stacked ? wordSafeMaxScale(priceText, font.caption, maxWidth) : oneLineMaxScale(priceText, font.caption, maxWidth);
   if (stacked) {
     return (
       <View style={[styles.cardMetaStack, bound]}>
@@ -169,7 +177,7 @@ export function ShopAndPrice({ shop, price, stacked = false, maxWidth }: { shop:
             {shop}
           </Text>
         ) : null}
-        {price ? <Text style={styles.cardMeta}>{price}</Text> : null}
+        {price ? <Text style={styles.cardMeta} maxFontSizeMultiplier={priceCap}>{price}</Text> : null}
       </View>
     );
   }
@@ -181,8 +189,8 @@ export function ShopAndPrice({ shop, price, stacked = false, maxWidth }: { shop:
         </Text>
       ) : null}
       {price ? (
-        <Text style={[styles.cardMeta, styles.cardPrice]} numberOfLines={1}>
-          {shop ? `\u00a0· ${price}` : price}
+        <Text style={[styles.cardMeta, styles.cardPrice]} numberOfLines={1} maxFontSizeMultiplier={priceCap}>
+          {priceText}
         </Text>
       ) : null}
     </View>
@@ -232,10 +240,17 @@ export function CheapestBadge({ onTile = false, inline = false }: { onTile?: boo
  * pièce (« Vous l'avez achetée ? », lib/use-purchase-question.ts) ; l'appel
  * openMerchantLink lui est confié tel quel. Sans écran qui guette, rien ne
  * change. */
-function ShopLink({ piece, placement, tight = false }: { piece: Piece; placement?: ClickPlacement; tight?: boolean }) {
+function ShopLink({ piece, placement, tight = false, width }: { piece: Piece; placement?: ClickPlacement; tight?: boolean; width: number }) {
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
   const shop = useShopWatch();
   const label = opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");
+  const { fontScale } = useWindowDimensions();
+  // Recette à la plus grande taille du texte (point 69 : « Voir … » posé sur le « › ») : le libellé et sa flèche ne
+  // grandissent que tant que le plus large mot du libellé tient à côté de la flèche, sur la largeur de la carte.
+  const linkCap = sideBySideMaxScale(width, [
+    { text: widestWord(label), size: font.caption },
+    { text: "\u00a0›", size: font.caption },
+  ]);
   const isAffiliate = isAffiliateLink(piece);
 
   async function handlePress() {
@@ -254,7 +269,7 @@ function ShopLink({ piece, placement, tight = false }: { piece: Piece; placement
     <>
       <Pressable
         onPress={handlePress}
-        style={({ pressed }) => [styles.shopLink, tight ? styles.shopLinkTight : null, pressed ? pressedStyle : null]}
+        style={({ pressed }) => [styles.shopLink, tight ? [styles.shopLinkTight, linkPull(fontScale)] : null, pressed ? pressedStyle : null]}
         accessibilityRole="link"
         // Le nom de la pièce : parmi les liens de la page (rotor de VoiceOver), « Voir chez … » seul serait ambigu.
         accessibilityLabel={[label, piece.name, isAffiliate ? t.result.affiliateDisclosure : null].filter(Boolean).join(", ")}
@@ -262,10 +277,12 @@ function ShopLink({ piece, placement, tight = false }: { piece: Piece; placement
         {/* Une seule ligne (lot « finitions de l'œil ») : le libellé souligné se raccourcit (points de suspension),
             le « › », hors du soulignement et du texte raccourci, reste toujours visible. */}
         <View style={styles.shopLinkLine}>
-          <Text style={styles.shopLinkLabel} numberOfLines={1}>
+          <Text style={styles.shopLinkLabel} numberOfLines={1} maxFontSizeMultiplier={linkCap}>
             {label}
           </Text>
-          <Text style={styles.shopLinkChevron}>{"\u00a0›"}</Text>
+          <Text style={styles.shopLinkChevron} maxFontSizeMultiplier={linkCap}>
+            {"\u00a0›"}
+          </Text>
         </View>
       </Pressable>
       <AffiliateMention isAffiliate={isAffiliate} />
@@ -282,6 +299,24 @@ function ShopLink({ piece, placement, tight = false }: { piece: Piece; placement
       ) : null}
     </>
   );
+}
+
+/** Les marges négatives de la maquette 5 (styles `marks` et `shopLinkTight` ci-dessous) : la rangée des mentions remonte
+ * de 5 points vers le prix et le lien de 8 vers elle ; sans mentions, le lien remonte de 6 vers le prix. */
+export const CARD_PULL = { marksTop: 5, marksBottom: 8, linkTop: 6, marksBox: 32 } as const;
+
+/** Plus grande taille du texte (recette du build 12, point 69 : « Voir chez … » posé sur « En stock » et sur le « · »).
+ * Ces marges reprennent le vide des zones de 32 et 44 points autour des lignes de 12 sur 16 ; quand le texte agrandi
+ * remplit ces zones, elles se réduisent d'autant (lib/text-fit.ts, centeredSlack) et aucun texte n'en recouvre un autre.
+ * À la taille normale (8 et 14 points de vide, plus que les 5, 8 et 6 repris), rien ne change : pas de style en plus. */
+function marksPull(fontScale: number) {
+  const top = Math.min(CARD_PULL.marksTop, centeredSlack(lineHeight.caption, fontScale, CARD_PULL.marksBox));
+  const bottom = Math.min(CARD_PULL.marksBottom, centeredSlack(lineHeight.caption, fontScale));
+  return top < CARD_PULL.marksTop || bottom < CARD_PULL.marksBottom ? { marginTop: -top, marginBottom: -bottom } : null;
+}
+function linkPull(fontScale: number) {
+  const top = Math.min(CARD_PULL.linkTop, centeredSlack(lineHeight.caption, fontScale));
+  return top < CARD_PULL.linkTop ? { marginTop: -top } : null;
 }
 
 // Mêmes mesures que l'ancienne carte de la grille ; le lien a la zone

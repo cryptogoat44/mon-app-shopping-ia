@@ -10,7 +10,7 @@
 // La rangée prend la forme de « Vos dernières captures » (croquis 32), juste au-dessus : le surtitre des groupes, une
 // rangée qui va jusqu'au bord, des vignettes au rayon commun (R27, plinthe puis fondu), la pastille posée sur la photo.
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import type { MostSpottedPiece } from "@monapp/shared-types";
 import { getActiveLocale, t } from "@/i18n";
@@ -20,6 +20,7 @@ import { mostSpottedPieceRoute } from "@/lib/most-spotted";
 import { FadeInImage } from "@/components/fade-in-image";
 import { listRowPress, withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { contentWidth, groupLabelMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Le dernier classement lu (le même pour tous les membres : rien de personnel), le temps de la session. */
@@ -60,13 +61,21 @@ function MostSpottedTile({ piece, onOpen }: { piece: MostSpottedPiece; onOpen: (
       <View style={styles.photo}>
         <FadeInImage source={{ uri: piece.imageUrl }} style={styles.photoImage} corner="thumb" />
         <View style={styles.badge}>
-          <Text style={styles.badgeLabel}>{t.spotter.mostSpottedTimes(piece.members)}</Text>
+          {/* Plus grande taille du texte (retours du build 11, point 69) : la pastille posée sur la photo (qui ne grandit
+              pas) et le prix ne grandissent que tant que chacun de leurs mots tient dans la case (lib/text-fit.ts). */}
+          <Text style={styles.badgeLabel} maxFontSizeMultiplier={wordSafeMaxScale(t.spotter.mostSpottedTimes(piece.members), font.label, TILE_WIDTH - 4 * space.sm)}>
+            {t.spotter.mostSpottedTimes(piece.members)}
+          </Text>
         </View>
       </View>
       <Text style={styles.name} numberOfLines={1}>
         {piece.productName}
       </Text>
-      {price ? <Text style={styles.price}>{price}</Text> : null}
+      {price ? (
+        <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(price, font.secondary, TILE_WIDTH)}>
+          {price}
+        </Text>
+      ) : null}
     </Pressable>
   );
 }
@@ -74,10 +83,13 @@ function MostSpottedTile({ piece, onOpen }: { piece: MostSpottedPiece; onOpen: (
 /** La section, ou rien (aucune pièce, ou le serveur ne la donne pas). */
 export function MostSpottedSection({ pieces }: { pieces: readonly MostSpottedPiece[] | null }) {
   const router = useRouter();
+  // Plus grande taille du texte (point 69) : le surtitre des groupes ne grandit que tant que chacun de ses mots, en
+  // capitales espacées, tient sur la largeur du contenu.
+  const { width } = useWindowDimensions();
   if (!pieces || pieces.length === 0) return null;
   return (
     <View style={styles.section} testID="plus-spottees">
-      <Text style={styles.title} accessibilityRole="header">
+      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={groupLabelMaxScale(t.spotter.mostSpottedTitle, contentWidth(width))}>
         {t.spotter.mostSpottedTitle}
       </Text>
       {/* La rangée va jusqu'au bord droit de l'écran (croquis 52) : elle reprend la marge de la page et la rend dedans. */}

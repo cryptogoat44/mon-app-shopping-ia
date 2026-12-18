@@ -8,7 +8,8 @@
 // estimés). L'estimation est volontairement large : dans le doute, la mise en
 // page « grand texte » (plus de place), jamais un mot coupé.
 // Import relatif : fichier lu par vitest.
-import { font, space } from "../theme/tokens";
+import { font, size, space } from "../theme/tokens";
+import { surtitre } from "../theme/surtitre";
 
 /** Largeur d'un caractère, en fois la taille de la police (estimation large). */
 export const CHAR_WIDTH_EM = 0.48;
@@ -111,6 +112,16 @@ export function settingsValueStacked(windowWidth: number, fontScale: number, tit
   return !(side <= row);
 }
 
+/** Un interrupteur d'iOS (51 points de large) au bout d'une ligne des Réglages. */
+export const SETTINGS_SWITCH_WIDTH = 51;
+
+/** Le titre d'une ligne des Réglages (16 pt) : il ne grandit que tant que chacun de ses mots tient sur la ligne, moins ce
+ * qui est posé à côté de lui (`beside` : un interrupteur, le « › », avec leur écart). Recette AX5 (iPhone de 375 points,
+ * plus grande taille) : « d'utilisateur » coupé, la valeur passée dessous. */
+export function settingsRowTitleMaxScale(windowWidth: number, title: string, beside = 0): number {
+  return wordSafeMaxScale(title, SETTINGS_VALUE_ROW.titleSize, contentWidth(windowWidth) - 2 * SETTINGS_VALUE_ROW.padding - beside);
+}
+
 /** Point 63 : la valeur empilée sous son titre (toute la ligne, moins ses marges et le « › ») ne grandit que tant que
  * son plus long morceau (entre deux espaces ou deux indices de coupure) tient sur une ligne. */
 export function stackedValueMaxScale(windowWidth: number, value: string, chevron: boolean): number {
@@ -139,16 +150,31 @@ export type WordFont = keyof typeof WORD_WIDTH_EM;
 const NARROW = new Set([..."ijl\u00ee\u00ef\u00ec\u00ed'’.,;:!|", " ", "\u00a0", "\u202f"]);
 const SEMI_SYSTEM = new Set([..."frt"]);
 const SEMI_SERIF = new Set([..."frtsz"]);
-const WIDE = new Set([..."mwMW@"]);
-const QUOTES = new Set([..."«»"]);
+// Recette du build 12 (plus grande taille du texte, 18 décembre 2026), mesuré dans les mêmes fichiers : œ Œ æ Æ (1,00 à
+// 1,02 fois la taille), « % » (1,00), le tiret long (1,00) et « & » (0,82 en police éditoriale) sont aussi larges que
+// « m » ; « € » (0,68 ; 0,71) compte comme une capitale. Écrits en codes, comme plus haut.
+const WIDE = new Set([..."mwMW@%&", "\u0153", "\u0152", "\u00e6", "\u00c6", "\u2014"]);
+const QUOTES = new Set([..."«»", "\u20ac"]);
+// Les émojis (une pièce, un cœur dans un message) : plus larges qu'une capitale (1,3 fois la taille, large) ; ce qui
+// les colle ou les nuance (sélecteur de variante, liant, teinte de peau) ne prend aucune place.
+const EMOJI_EM = 1.3;
+const ZERO_WIDTH = new Set(["\u200b", "\u200d", "\ufe0f", "\ufe0e"]);
+function isEmoji(code: number): boolean {
+  return (code >= 0x1f300 && code <= 0x1faff) || (code >= 0x2600 && code <= 0x27bf) || (code >= 0x1f000 && code <= 0x1f2ff);
+}
 
-/** Largeur estimée d'un mot (en fois la taille de la police). Les indices de coupure (\u200b) ne prennent aucune place. */
-export function wordWidthEm(word: string, family: WordFont = "system"): number {
+/** Largeur estimée d'un mot (en fois la taille de la police). Les indices de coupure (\u200b) ne prennent aucune place.
+ * `uppercase` : le mot est affiché en capitales (`textTransform: "uppercase"`, les surtitres) ; ses lettres sont
+ * estimées en capitales (recette du build 12, « CONFIDENTIALIT / É » : l'estimation lettre par lettre des minuscules
+ * était trop étroite pour le mot affiché). */
+export function wordWidthEm(word: string, family: WordFont = "system", uppercase = false): number {
   const em = WORD_WIDTH_EM[family];
   let width = 0;
-  for (const ch of word) {
-    if (ch === "\u200b") continue;
-    if (WIDE.has(ch)) width += em.wide;
+  for (const ch of uppercase ? word.toLocaleUpperCase("fr") : word) {
+    const code = ch.codePointAt(0) ?? 0;
+    if (ZERO_WIDTH.has(ch) || (code >= 0x1f3fb && code <= 0x1f3ff)) continue;
+    if (isEmoji(code)) width += EMOJI_EM;
+    else if (WIDE.has(ch)) width += em.wide;
     else if (family === "system" && ch === "I") width += em.narrow;
     else if (NARROW.has(ch)) width += em.narrow;
     else if ((family === "serif" ? SEMI_SERIF : SEMI_SYSTEM).has(ch)) width += em.semi;
@@ -168,9 +194,42 @@ export function textWords(text: string): string[] {
     .filter((word) => word.length > 0);
 }
 
+/** Le mot le plus large d'un texte (estimation large), celui qui décide si le texte tient sans couper de mot. */
+export function widestWord(text: string, family: WordFont = "system"): string {
+  let widest = "";
+  for (const word of textWords(text)) if (wordWidthEm(word, family) > wordWidthEm(widest, family)) widest = word;
+  return widest;
+}
+
+/** Un texte qui ne passe jamais à la ligne (« il y a 5 h » : ses espaces comptent comme des lettres). */
+export function asOneWord(text: string): string {
+  return text.replace(/[ \t\n]/g, "\u00a0");
+}
+
+/** Ce qui change la largeur des mots d'un texte, au-delà de sa taille et de sa police : les capitales affichées
+ * (`textTransform: "uppercase"`) et l'espacement des lettres (`letterSpacing`, en points). L'espacement ne grandit PAS
+ * avec le texte de l'iPhone : React Native le donne tel quel à iOS (RCTAttributedTextUtils.mm, NSKernAttributeName,
+ * sans le multiplicateur de taille), et le site l'écrit en pixels ; il s'ajoute après chaque lettre. */
+export interface WordShape {
+  uppercase?: boolean;
+  letterSpacing?: number;
+}
+
+/** Le nombre de lettres d'un mot qui prennent l'espacement (les indices de coupure et les liants n'en prennent pas). */
+function spacedLetters(word: string): number {
+  let count = 0;
+  for (const ch of word) if (!ZERO_WIDTH.has(ch)) count += 1;
+  return count;
+}
+
+/** Largeur estimée (points) d'un mot à la taille du texte `fontScale`. */
+export function wordWidth(word: string, fontSize: number, fontScale: number, family: WordFont = "system", shape: WordShape = {}): number {
+  return wordWidthEm(word, family, shape.uppercase) * fontSize * Math.max(1, fontScale || 1) + (shape.letterSpacing ?? 0) * spacedLetters(word);
+}
+
 /** Le mot tient-il sur une ligne de `available` points, à la taille du texte de l'appareil ? */
-export function wordFits(word: string, fontSize: number, fontScale: number, available: number, family: WordFont = "system"): boolean {
-  return available > 0 && wordWidthEm(word, family) * fontSize * Math.max(1, fontScale || 1) <= available;
+export function wordFits(word: string, fontSize: number, fontScale: number, available: number, family: WordFont = "system", shape: WordShape = {}): boolean {
+  return available > 0 && wordWidth(word, fontSize, fontScale, family, shape) <= available;
 }
 
 /** La plus grande taille du texte d'accessibilité d'iOS (React Native : 3,571). Au-delà, un plafond ne change rien. */
@@ -181,11 +240,23 @@ export const SMALLEST_TEXT_CAP = 1.4;
 
 /** Le plafond de taille (maxFontSizeMultiplier) d'un texte qui passe à la ligne entre ses mots : son mot le plus large
  * tient toujours sur une ligne de `available` points. Jamais au-dessus de `cap` (le plafond propre au texte, sinon la
- * plus grande taille d'iOS : aucun effet), jamais au-dessous de 1,4 (R20). Largeur inconnue : `cap`. */
-export function wordSafeMaxScale(text: string, fontSize: number, available: number, family: WordFont = "system", cap: number = LARGEST_TEXT_SCALE): number {
-  const widest = Math.max(0, ...textWords(text).map((word) => wordWidthEm(word, family))) * fontSize;
-  if (!(available > 0) || !(widest > 0)) return cap;
-  return Math.max(Math.min(SMALLEST_TEXT_CAP, cap), Math.min(cap, Math.floor((available / widest) * 100) / 100));
+ * plus grande taille d'iOS : aucun effet), jamais au-dessous de 1,4 (R20). Largeur inconnue : `cap`.
+ * `shape` (recette du build 12) : capitales affichées et espacement des lettres, comptés dans la largeur de chaque mot
+ * (l'espacement, fixe, réduit la place laissée aux lettres qui, elles, grandissent). */
+export function wordSafeMaxScale(text: string, fontSize: number, available: number, family: WordFont = "system", cap: number = LARGEST_TEXT_SCALE, shape: WordShape = {}): number {
+  if (!(available > 0)) return cap;
+  let limit = Number.POSITIVE_INFINITY;
+  for (const word of textWords(text)) {
+    const em = wordWidthEm(word, family, shape.uppercase) * fontSize;
+    if (em > 0) limit = Math.min(limit, (available - (shape.letterSpacing ?? 0) * spacedLetters(word)) / em);
+  }
+  if (limit === Number.POSITIVE_INFINITY) return cap;
+  return Math.max(Math.min(SMALLEST_TEXT_CAP, cap), Math.min(cap, Math.floor(limit * 100) / 100));
+}
+
+/** Le plus petit de plusieurs plafonds (des textes qui doivent rester à la même taille : les onglets d'une rangée). */
+export function smallestCap(...caps: number[]): number {
+  return Math.min(LARGEST_TEXT_SCALE, ...caps.filter((cap) => Number.isFinite(cap)));
 }
 
 /** Un identifiant ou une adresse sans espace (« @iphone_l_ec931e ») : des indices de coupure invisibles (\u200b) après
@@ -234,4 +305,134 @@ export const ACCESSIBILITY_TEXT_SCALE_FROM = 1.5;
  * (« Ave À propos ») et semblait chevaucher. */
 export function sortRowAboutScrolls(fontScale: number): boolean {
   return Number.isFinite(fontScale) && fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
+}
+
+// ——— Plus grande taille du texte d'iOS, partout (recette du build 12, point 69, et le simulateur du fondateur sur 1e300bf,
+// 18 décembre 2026 : « Autres propositi / ons », « Escar / pins », « CONFIDENTIALIT / É », 22 constats de plus à la
+// recette AX5) ———
+// Les pièces communes ci-dessous donnent le plafond « mot entier » (wordSafeMaxScale) des textes qui reviennent dans toute
+// l'app, d'après la largeur de l'écran (décidé AVANT de dessiner, rien ne saute ; aucun effet à la taille normale : un
+// plafond n'agit qu'au-delà de lui-même, et il n'est jamais sous 1,4).
+
+/** Le vide au-dessus (et au-dessous) d'une ligne de texte centrée dans une zone de `box` points (la zone touchable de 44
+ * par défaut), au texte agrandi `fontScale` : ce qu'une marge négative peut reprendre sans qu'un texte en recouvre un
+ * autre. Recette AX5 (point 69) : sous les mentions d'une carte de proposition, « Voir chez … » remonte de 8 points ; à la
+ * taille normale (12 sur 16 dans 44), 14 points de vide ; à la plus grande taille, la ligne remplit la zone : 0, et
+ * « Voir chez » recouvrait « En stock ». Jamais négatif ; le plafond d'un texte (plus petit que `fontScale`) ne fait
+ * qu'agrandir le vide réel. */
+export function centeredSlack(line: number, fontScale: number, box: number = size.touchTarget): number {
+  return Math.max(0, (box - line * Math.max(1, fontScale || 1)) / 2);
+}
+
+/** Le surtitre en capitales espacées des maquettes « Écrin » (theme/surtitre.ts : « MEILLEURE PROPOSITION », la date du
+ * menu d'un message) : 11 pt, capitales, 1 pt entre les lettres. */
+export const OVERLINE = { size: surtitre.fontSize as number, shape: { uppercase: true, letterSpacing: surtitre.letterSpacing as number } } as const;
+
+/** Le plafond d'un surtitre posé sur `available` points. */
+export function overlineMaxScale(text: string, available: number): number {
+  return wordSafeMaxScale(text, OVERLINE.size, available, "system", LARGEST_TEXT_SCALE, OVERLINE.shape);
+}
+
+/** Le titre d'une section en police éditoriale (23 pt : « Autres propositions », « Récemment spottées », « Confidentialité
+ * du compte ») sur la largeur du contenu (16 pt de marge, 480 au plus), moins ce qui est posé à côté de lui sur sa ligne
+ * et grandit sans plafond (`beside` : le nombre de propositions ; ses mots estimés à la plus grande taille, plus l'écart). */
+export const SECTION_TITLE = { size: font.title, gap: space.sm } as const;
+export function sectionTitleMaxScale(windowWidth: number, title: string, beside?: { text: string; size: number; gap?: number }, inset = 0): number {
+  const reserved = beside ? wordWidth(beside.text, beside.size, LARGEST_TEXT_SCALE) + (beside.gap ?? SECTION_TITLE.gap) : 0;
+  return wordSafeMaxScale(title, SECTION_TITLE.size, contentWidth(windowWidth) - inset - reserved, "serif");
+}
+
+/** Le surtitre d'un groupe des Réglages (components/settings-group.tsx et settings-rows.tsx, croquis 28) : 13 pt en
+ * capitales, 0,5 pt entre les lettres, 14 pt du bord de la carte de chaque côté. Simulateur du fondateur : « CONFIDENTIALIT
+ * / É » sur l'iPhone de 440 points à la plus grande taille. */
+export const SETTINGS_GROUP_LABEL = { size: font.caption, padding: 14, shape: { uppercase: true, letterSpacing: 0.5 } } as const;
+export function settingsGroupLabelMaxScale(windowWidth: number, label: string): number {
+  return groupLabelMaxScale(label, contentWidth(windowWidth) - 2 * SETTINGS_GROUP_LABEL.padding);
+}
+
+/** Le même surtitre des groupes ailleurs (« Les plus spottées », « Vos dernières captures » de Spotter : 13 pt en
+ * capitales, 0,5 pt entre les lettres) posé sur `available` points. */
+export function groupLabelMaxScale(text: string, available: number): number {
+  return wordSafeMaxScale(text, SETTINGS_GROUP_LABEL.size, available, "system", LARGEST_TEXT_SCALE, SETTINGS_GROUP_LABEL.shape);
+}
+
+/** Le bouton commun (components/button.tsx, R9) posé dans `width` points : le plafond de son libellé pour qu'aucun mot ne
+ * se coupe (« Refuser », « Message » dans une rangée de deux boutons). Marges du bouton : 16 pt de chaque côté en
+ * « compact », 24 en « regular », 8 pour le texte seul ; une icône (`icon`, en points) et 8 d'écart avant le libellé. */
+export const BUTTON_LABEL = {
+  regular: { size: font.button, padding: space.lg },
+  compact: { size: font.secondary, padding: space.md },
+  text: { size: font.button, padding: space.sm },
+} as const;
+export function buttonLabelMaxScale(label: string, width: number, kind: keyof typeof BUTTON_LABEL = "regular", icon = 0, cap: number = LARGEST_TEXT_SCALE): number {
+  const { size: fontSize, padding } = BUTTON_LABEL[kind];
+  return wordSafeMaxScale(label, fontSize, width - 2 * padding - 2 - (icon > 0 ? icon + space.sm : 0), "system", cap);
+}
+
+/** Deux boutons côte à côte sur `width` points, séparés de `gap` (« Accepter · Refuser », « Suivi · Message ») : le
+ * plafond COMMUN de leurs libellés (les deux à la même taille), pour qu'aucun mot ne se coupe dans sa moitié. */
+export function buttonPairMaxScale(labels: readonly string[], width: number, kind: keyof typeof BUTTON_LABEL = "compact", gap: number = space.sm): number {
+  const count = Math.max(1, labels.length);
+  const each = (width - gap * (count - 1)) / count;
+  return smallestCap(...labels.map((label) => buttonLabelMaxScale(label, each, kind)));
+}
+
+/** Le plafond d'un texte qui doit tenir sur UNE ligne de `available` points (le libellé écrit dans un champ vide : une
+ * seule ligne, jamais à la ligne ; ses espaces comptés comme des lettres étroites). Jamais sous 1,4 (R20). */
+export function oneLineMaxScale(text: string, fontSize: number, available: number, cap: number = LARGEST_TEXT_SCALE): number {
+  const em = wordWidthEm(text) * fontSize;
+  if (!(available > 0) || !(em > 0)) return cap;
+  return Math.max(Math.min(SMALLEST_TEXT_CAP, cap), Math.min(cap, Math.floor((available / em) * 100) / 100));
+}
+
+/** Le champ commun (components/text-field.tsx, R8) : 14 pt de marge à gauche du texte ; à droite, 14, ou l'œil d'un mot de
+ * passe (44 pt et 4 de marge). */
+export const TEXT_FIELD = { paddingLeft: 14, paddingRight: 14, eye: 44 + 4, size: font.body } as const;
+
+/** Recette à la plus grande taille du texte (point 69) : « Mot de passe », écrit dans le champ vide, en sortait (389 points
+ * pour 294). Le champ (son libellé et le texte tapé) ne grandit que tant que son libellé tient sur sa ligne, `fieldWidth`
+ * étant la largeur du champ (son bord compris). */
+export function textFieldMaxScale(label: string, fieldWidth: number, secure: boolean): number {
+  return oneLineMaxScale(label, TEXT_FIELD.size, fieldWidth - TEXT_FIELD.paddingLeft - (secure ? TEXT_FIELD.eye : TEXT_FIELD.paddingRight) - PLACEHOLDER_AIR);
+}
+
+/** Des textes d'une ligne posés côte à côte sur `available` points (une barre, un champ et son bouton), séparés de `gap`,
+ * chacun avec sa place fixe (`fixed` : marges, filets, icône, qui ne grandissent pas) : le plafond COMMUN pour qu'ils
+ * tiennent tous sur la ligne, chacun en entier. Jamais sous 1,4 (R20). */
+export function sideBySideMaxScale(available: number, parts: readonly { text: string; size: number; fixed?: number }[], gap = 0): number {
+  const room = available - parts.reduce((sum, part) => sum + (part.fixed ?? 0), 0) - gap * Math.max(0, parts.length - 1);
+  const perScale = parts.reduce((sum, part) => sum + wordWidthEm(part.text) * part.size, 0);
+  if (!(room > 0) || !(perScale > 0)) return SMALLEST_TEXT_CAP;
+  return Math.max(SMALLEST_TEXT_CAP, Math.min(LARGEST_TEXT_SCALE, Math.floor((room / perScale) * 100) / 100));
+}
+
+/** Le champ « Lien » de Spotter (components/link-entry.tsx), sur la largeur du contenu : 14 pt de marge à gauche, 6 à
+ * droite, l'icône (18), deux écarts de 10 ; « Coller » à droite (le bouton de l'app : 14 pt de marge et 1 de filet de
+ * chaque côté, l'icône de 15 et 6 d'écart ; celui d'Apple sur l'iPhone : 112 pt fixes, son texte ne dépend pas de nous). */
+export const LINK_FIELD = { padding: 14 + 6, icon: 18, gap: 10, pasteFixed: 2 * 14 + 2 + 15 + 6, applePaste: 112, pasteSize: font.secondary } as const;
+
+/** Recette à la plus grande taille du texte (point 69) : même « Lien », le plus court des textes d'attente, ne tenait plus
+ * dans le champ, que « Coller » (qui grandit aussi) réduisait à 96 points. Le plafond COMMUN du champ et de « Coller » :
+ * le plus court texte d'attente tient (2 points d'air), « Coller » à côté. */
+export function linkFieldMaxScale(windowWidth: number, texts: { shortest: string; paste: string; applePaste: boolean; inputSize: number }): number {
+  return sideBySideMaxScale(
+    contentWidth(windowWidth) - LINK_FIELD.padding,
+    [
+      { text: "", size: 0, fixed: LINK_FIELD.icon },
+      { text: texts.shortest, size: texts.inputSize, fixed: PLACEHOLDER_AIR },
+      texts.applePaste ? { text: "", size: 0, fixed: LINK_FIELD.applePaste } : { text: texts.paste, size: LINK_FIELD.pasteSize, fixed: LINK_FIELD.pasteFixed },
+    ],
+    LINK_FIELD.gap
+  );
+}
+
+/** Le premier écran (app/bienvenue.tsx) : en haut, les deux pastilles de langue (13 pt, 12 de marge et un filet fin de
+ * chaque côté, 4 entre elles) puis « Aide » (15 pt), 8 d'écart, sur la largeur du contenu. Recette AX5 : « English »
+ * sortait de l'écran. */
+export const WELCOME_TOP = { pillSize: font.caption, pillFixed: 2 * 12 + 1, pillGap: space.xs, helpSize: font.secondary, gap: space.sm } as const;
+export function welcomeTopMaxScale(windowWidth: number, languages: readonly string[], help: string): number {
+  const pills = languages.map((text) => ({ text, size: WELCOME_TOP.pillSize, fixed: WELCOME_TOP.pillFixed }));
+  // Les écarts entre pastilles (4) comptés à part : l'écart de la ligne (8) est celui entre les pastilles et « Aide ».
+  const pillGaps = WELCOME_TOP.pillGap * Math.max(0, languages.length - 1);
+  return sideBySideMaxScale(contentWidth(windowWidth) - pillGaps - WELCOME_TOP.gap, [...pills, { text: help, size: WELCOME_TOP.helpSize }]);
 }

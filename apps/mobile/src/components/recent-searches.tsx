@@ -6,6 +6,7 @@ import type { Piece } from "@/api/types";
 import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
 import { PieceTile } from "@/components/piece-tile";
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
+import { useDayStart } from "@/lib/message-thread";
 import { placeholderFor } from "@/lib/text-fit";
 import { PlaceholderMeasure } from "@/components/placeholder-measure";
 import { themedStyles } from "@/theme/themed-styles";
@@ -81,8 +82,12 @@ export const RecentSearchTile = memo(function RecentSearchTile({
   const state = pieceActions.stateOf(entry);
   const price = recentTilePrice(piece, state, getActiveLocale());
   // Lu par VoiceOver : la date entière ; écrite : la date courte (« Lun. 23 nov. · Le Quai »), lot « finitions de l'œil ».
-  const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
-  const day = recentDayShort(entry.createdAt, getActiveLocale());
+  // Point 70 : le jour de cet affichage (lib/message-thread.ts, useDayStart), comme les lignes de date d'une conversation :
+  // passé minuit, « Aujourd'hui » devient « Hier » au premier affichage suivant (le compilateur React gardait le premier).
+  const dayStart = useDayStart();
+  const today = new Date(dayStart);
+  const spoken = [recentDayLabel(entry.createdAt, getActiveLocale(), today), piece.merchantName].filter(Boolean).join(", ");
+  const day = recentDayShort(entry.createdAt, getActiveLocale(), today);
   const cellStyle = [styles.cell, column === "left" ? styles.cellLeft : styles.cellRight];
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case, calculée (la fenêtre,
   // les marges de Spotter, l'écart des deux colonnes : lib/cell-width.ts), jamais mesurée ; donnée au menu d'iOS dès le

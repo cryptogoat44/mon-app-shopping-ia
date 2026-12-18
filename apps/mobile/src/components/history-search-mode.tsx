@@ -18,8 +18,10 @@ import { recentSearchMenuActions } from "@/lib/native-menus";
 import { markSearchOpened } from "@/lib/background-search";
 // Le verre de l'iPhone et sa version pleine, déjà réglés pour la messagerie (même règle : thème de l'app, « Réduire la transparence »).
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
+import { useDayStart } from "@/lib/message-thread";
 import { SEARCH_HEADER, searchTravel } from "@/lib/history-search-travel";
 import { HISTORY_ROW, historyRowTextWidth, historyRowWidth } from "@/lib/cell-width";
+import { contentWidth, overlineMaxScale } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import type { HistoryEntry, useSearchHistory } from "@/lib/use-search-history";
@@ -130,8 +132,12 @@ const CompactRow = memo(function CompactRow({ entry, onOpen }: { entry: HistoryE
       : undefined,
     erase: onErase,
   });
-  const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
-  const day = recentDayShort(entry.createdAt, getActiveLocale());
+  // Point 70 : le jour de cet affichage (lib/message-thread.ts, useDayStart), comme les lignes de date d'une conversation :
+  // passé minuit, « Aujourd'hui » devient « Hier » au premier affichage suivant (le compilateur React gardait le premier).
+  const dayStart = useDayStart();
+  const today = new Date(dayStart);
+  const spoken = [recentDayLabel(entry.createdAt, getActiveLocale(), today), piece.merchantName].filter(Boolean).join(", ");
+  const day = recentDayShort(entry.createdAt, getActiveLocale(), today);
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : sur l'iPhone, un titre long sortait de
   // l'écran avec la date, et la flèche « › » disparaissait. La largeur de la ligne et celle de son texte sont calculées
   // (la fenêtre, les marges, la vignette, la flèche et leurs écarts : lib/cell-width.ts), jamais mesurées : la ligne
@@ -208,6 +214,7 @@ function SearchOverlay({
 }: SearchModeProps) {
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
+  const { width: windowWidth } = useWindowDimensions();
   const { progress, travel } = mode;
   const headerHeight = insets.top + SEARCH_HEADER.top + SEARCH_HEADER.field + SEARCH_HEADER.bottom;
 
@@ -262,7 +269,9 @@ function SearchOverlay({
         keyExtractor={(entry: HistoryEntry) => entry.searchId}
         renderItem={({ item }: { item: HistoryEntry }) => <CompactRow entry={item} onOpen={openRow} />}
         ListHeaderComponent={
-          <Text style={styles.section} accessibilityRole="header" accessibilityLabel={count === null ? undefined : t.retrouverPieces.historySearchCountLabel(count)}>
+          // Plus grande taille du texte (recette AX5) : le surtitre ne grandit que tant que chacun de ses mots, en capitales
+          // espacées, tient sur la largeur de la liste (lib/text-fit.ts).
+          <Text style={styles.section} accessibilityRole="header" accessibilityLabel={count === null ? undefined : t.retrouverPieces.historySearchCountLabel(count)} maxFontSizeMultiplier={overlineMaxScale(count === null ? t.spotter.recentlySpotted : t.retrouverPieces.historySearchCount(count), contentWidth(windowWidth))}>
             {count === null ? t.spotter.recentlySpotted : t.retrouverPieces.historySearchCount(count)}
           </Text>
         }

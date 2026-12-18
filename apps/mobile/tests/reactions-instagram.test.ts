@@ -70,7 +70,9 @@ describe("la date en tête du menu (lib/message-thread.ts, messageMenuDate)", ()
 
   it("le menu l'écrit en tête, en petites capitales grises (le surtitre de l'app), le jour seul en capitales, sans bouton", () => {
     expect(sheet).toContain("const when = date ? messageMenuDate(date, getActiveLocale()) : null;");
-    expect(sheet).toMatch(/<Text style=\{styles\.date\} testID="date-message">\s*\{when\.day\}\s*<Text style=\{styles\.dateTime\}>\{`, \$\{when\.time\}`\}<\/Text>\s*<\/Text>/);
+    // Plus grande taille du texte (retours du build 11, point 69) : « AUJOURD'HUI » ne grandit que tant qu'il tient entier.
+    expect(sheet).toContain("const dateCap = when ? overlineMaxScale(`${when.day}, ${when.time}`, cardWidth - 2 * space.md) : undefined;");
+    expect(sheet).toMatch(/<Text style=\{styles\.date\} testID="date-message" maxFontSizeMultiplier=\{dateCap\}>\s*\{when\.day\}\s*<Text style=\{styles\.dateTime\}>\{`, \$\{when\.time\}`\}<\/Text>\s*<\/Text>/);
     expect(sheet).toContain("date: { ...surtitre, color: color.acier, paddingHorizontal: space.md, paddingVertical: (DATE_HEIGHT - (surtitre.lineHeight ?? 0)) / 2 },");
     expect(sheet).toContain('dateTime: { textTransform: "none" },');
     expect(sheet).toContain("const DATE_HEIGHT = 34;");

@@ -187,7 +187,8 @@ describe("Réglages : la valeur passe sous le titre plutôt que d'écraser le ti
     expect(rows).toContain("<TitleAndValue title={title} value={value} chevron />");
     expect(rows).toContain("if (!settingsValueStacked(width, fontScale, title, value, chevron)) {");
     const stacked = rows.slice(rows.indexOf("<View style={styles.stack}>"), rows.indexOf("</View>", rows.indexOf("<View style={styles.stack}>")));
-    expect(stacked).toContain("<Text style={styles.stackTitle}>{title}</Text>");
+    // Plus grande taille du texte (retours du build 11, point 69) : le titre empilé ne grandit que tant que ses mots tiennent.
+    expect(stacked).toContain("<Text style={styles.stackTitle} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title, chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0)}>{title}</Text>");
     // Point 63 (recette du build 12) : « @nom_d_utilisateur » passe à la ligne après « _ » ou « . » (repères de largeur
     // nulle, lib/text-fit.ts, withBreakHints), jamais au milieu d'un morceau ; VoiceOver lit la valeur telle quelle.
     expect(stacked).toContain("<Text style={styles.stackValue} accessibilityLabel={value} maxFontSizeMultiplier={stackedValueMaxScale(width, hinted, chevron)}>");
@@ -204,7 +205,8 @@ describe("point 55 : « Voir chez … › » garde toujours sa flèche", () => {
     const button = read("components/merchant-link-button.tsx");
     const compact = button.slice(button.indexOf("{compact ? ("), button.indexOf(") : (", button.indexOf("{compact ? (")));
     expect(compact).toContain("<View style={styles.compactLine}>");
-    expect(compact).toMatch(/<Text style=\{styles\.compactLabel\} numberOfLines=\{2\}>\s+\{label\}\s+<\/Text>/);
+    // Plus grande taille du texte (point 69) : le libellé et la flèche au même plafond (compactCap), la flèche toujours à part.
+    expect(compact).toMatch(/<Text style=\{styles\.compactLabel\} numberOfLines=\{2\} maxFontSizeMultiplier=\{compactCap\}>\s+\{label\}\s+<\/Text>\s+<Text style=\{styles\.compactChevron\} importantForAccessibility="no" accessibilityElementsHidden maxFontSizeMultiplier=\{compactCap\}>\s+\{"\\u00a0›"\}/);
     expect(compact).toContain('{"\\u00a0›"}');
     // Refusé : la flèche au bout du même texte que le libellé (raccourci par « … », elle partait avec la fin).
     expect(compact).not.toMatch(/\{label\} ›/);
@@ -214,7 +216,7 @@ describe("point 55 : « Voir chez … › » garde toujours sa flèche", () => {
 
   it("la même règle que le lien des cartes de propositions (components/proposal-card.tsx)", () => {
     const card = read("components/proposal-card.tsx");
-    expect(card).toMatch(/<Text style=\{styles\.shopLinkLabel\} numberOfLines=\{1\}>\s+\{label\}\s+<\/Text>\s+<Text style=\{styles\.shopLinkChevron\}>\{"\\u00a0›"\}<\/Text>/);
+    expect(card).toMatch(/<Text style=\{styles\.shopLinkLabel\} numberOfLines=\{1\} maxFontSizeMultiplier=\{linkCap\}>\s+\{label\}\s+<\/Text>\s+<Text style=\{styles\.shopLinkChevron\} maxFontSizeMultiplier=\{linkCap\}>\s+\{"\\u00a0›"\}\s+<\/Text>/);
     expect(card).toContain("shopLinkChevron: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, flexShrink: 0 },");
   });
 

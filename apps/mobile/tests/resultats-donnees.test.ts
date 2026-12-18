@@ -279,9 +279,9 @@ describe("B. la file des demandes « prix » : une fois chacune, 2 à la fois, 2
     expect(screen).toContain("const piece = withoutReadPrice(shown);");
     const card = read("src/components/proposal-card.tsx");
     expect(card).toContain("const wanted = watch !== null && offerWanted(piece, true);");
-    expect(card).toContain("<ShopPriceNote piece={piece} />");
+    expect(card).toContain("<ShopPriceNote piece={piece} maxWidth={cardWidth} />");
     // Carte étroite : le stock lu n'y est pas répété (« Prix lu sur le site » seul tient sur une ligne) ; en grand, oui.
-    expect(card).toContain("<StockNote piece={piece} withReadStock={false} />");
+    expect(card).toContain("<StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />");
     // Jamais « d'après Google » pour un prix ou un stock lu par nous.
     const stock = read("src/components/stock-note.tsx");
     expect(stock).toContain("const source = stock.read ? t.result.shopPrice.stockSource : t.result.stock.source;");
@@ -444,7 +444,9 @@ describe("relecture : un prix lu ne change jamais la grande carte, et aucun text
     const stacked = card.slice(card.indexOf("if (stacked) {"), card.indexOf("return (", card.indexOf("if (stacked) {") + 30));
     expect(stacked).toContain("<View style={[styles.cardMetaStack, bound]}>");
     // Le prix « à partir de » n'a pas de limite de lignes : jamais de points de suspension.
-    expect(stacked).toContain("{price ? <Text style={styles.cardMeta}>{price}</Text> : null}");
+    // Plus grande taille du texte (retours du build 11, point 69) : il ne grandit que tant que chacun de ses mots tient.
+    expect(card).toContain("stacked ? wordSafeMaxScale(priceText, font.caption, maxWidth) : oneLineMaxScale(priceText, font.caption, maxWidth)");
+    expect(stacked).toContain("{price ? <Text style={styles.cardMeta} maxFontSizeMultiplier={priceCap}>{price}</Text> : null}");
     expect(stacked).not.toMatch(/\{price\}[^]*numberOfLines/);
   });
 });

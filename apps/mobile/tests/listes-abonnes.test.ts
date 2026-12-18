@@ -176,7 +176,8 @@ describe("compteurs des profils", () => {
     expect(screen).toContain('router.push(memberListRoute("following", profile.id))');
     // Profil réduit : chaque compteur est un simple texte, sans lien.
     const counts = screen.slice(screen.indexOf("<View style={styles.counts}>"), screen.indexOf("<View style={styles.actions}>"));
-    expect(counts.match(/\{isShell \? \(\s*<Text style=\{styles\.count\}>/g)).toHaveLength(2);
+    // Plus grande taille du texte (retours du build 11, point 69) : les compteurs au même plafond (countsCap).
+    expect(counts.match(/\{isShell \? \(\s*<Text style=\{styles\.count\} maxFontSizeMultiplier=\{countsCap\}>/g)).toHaveLength(2);
     expect(counts.match(/<Pressable/g)).toHaveLength(2);
     expect(counts.indexOf("isShell ? (")).toBeLessThan(counts.indexOf("<Pressable"));
     // Le profil réduit se décide comme avant : une demande en attente n'ouvre rien.

@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Dimensions, FlatList, Linking, PixelRatio, Platform, Pressable, Text, View, type TextInput, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Dimensions, FlatList, Linking, PixelRatio, Platform, Pressable, Text, View, useWindowDimensions, type TextInput, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -17,6 +17,7 @@ import { MyVideosRow } from "@/components/my-videos-row";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
 import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
 import { homeFieldTop } from "@/lib/history-search-travel";
+import { sectionTitleMaxScale } from "@/lib/text-fit";
 import { HistoryEraseContext, useHistoryErase } from "@/components/history-erase-sheet";
 import { RecentSearchActionsContext, useRecentSearchActions } from "@/components/recent-search-actions";
 import { MostSpottedSection, useMostSpotted } from "@/components/most-spotted";
@@ -433,11 +434,14 @@ function useSpotterEntries(reveal: () => void) {
 function HistoryHeader({ history }: { history: ReturnType<typeof useSearchHistory> }) {
   // Lot « effacer l'historique » : lien « Effacer », seulement quand le serveur le propose (contexte posé autour de la liste).
   const onEraseAll = useContext(HistoryEraseContext).askAll;
+  // Recette à la plus grande taille du texte (point 69) : « Récemment » sortait de l'écran. Le titre ne grandit que tant
+  // que chacun de ses mots tient sur la largeur du contenu (« Effacer » passe alors dessous : la rangée va à la ligne).
+  const { width: windowWidth } = useWindowDimensions();
   const failedFirst = history.status === "failed" && !history.loaded;
   if (!failedFirst && (!history.loaded || history.empty)) return null;
   return (
     <View style={[styles.recentSection, styles.recentTitleRow]}>
-      <Text style={styles.recentTitle} accessibilityRole="header">
+      <Text style={styles.recentTitle} accessibilityRole="header" maxFontSizeMultiplier={sectionTitleMaxScale(windowWidth, t.spotter.recentlySpotted)}>
         {t.spotter.recentlySpotted}
       </Text>
       {/* Lot « effacer l'historique » : à droite du titre, seulement quand le serveur le propose et qu'il y a un historique. */}

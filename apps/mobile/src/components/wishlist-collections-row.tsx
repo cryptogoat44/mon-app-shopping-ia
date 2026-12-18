@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import type { CollectionSummary } from "@monapp/shared-types";
 import { t } from "@/i18n";
 import { getCollectionWishlist } from "@/api/client";
 import { cachedWishlist } from "@/lib/wishlist-cache";
 import { collectionCoverUrls, COLLECTION_COVER_CELLS, COLLECTION_COVERS_READ_MAX } from "@/lib/collection-covers";
 import { Button } from "@/components/button";
+import { frameInnerWidth, PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
+import { asOneWord, OVERLINE, sideBySideMaxScale, widestWord } from "@/lib/text-fit";
 import { FadeInImage } from "@/components/fade-in-image";
 import { PlusIcon } from "@/components/icons";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
@@ -47,6 +49,16 @@ export function WishlistCollectionsRow({
   onSeeAll: () => void;
 }) {
   const covers = useCollectionCovers(userId, collections);
+  // Recette à la plus grande taille du texte (point 69 : « Tout voir › » sortait de l'écran). Le surtitre (en capitales
+  // espacées, il passe à la ligne entre ses mots) et « Tout voir › » (qui ne se coupe jamais) ne grandissent que tant que le
+  // plus large mot du surtitre tient à côté du bouton, sur la largeur de la liste (16 pt de marge, 640 au plus ; le bouton
+  // déborde de 16 pt dans la marge, ses 16 pt de marge de chaque côté et l'écart de 8 ne grandissent pas).
+  const { width: windowWidth } = useWindowDimensions();
+  const titleWord = widestWord(t.collections.rowTitle.toLocaleUpperCase("fr"));
+  const titleCap = sideBySideMaxScale(frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }) + space.md - space.sm - 2 * space.md, [
+    { text: titleWord, size: OVERLINE.size, fixed: OVERLINE.shape.letterSpacing * [...titleWord].length },
+    { text: collections.length > 0 ? asOneWord(t.collections.seeAll) : "", size: font.secondary },
+  ]);
   // Une collection créée depuis la rangée : elle est ajoutée au bout ; la rangée défile jusqu'à elle.
   const row = useRef<ScrollView>(null);
   const count = useRef(collections.length);
@@ -58,11 +70,11 @@ export function WishlistCollectionsRow({
   return (
     <View style={styles.section} testID="mes-collections">
       <View style={styles.titleRow}>
-        <Text style={styles.title} accessibilityRole="header">
+        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={titleCap}>
           {t.collections.rowTitle}
         </Text>
         {collections.length > 0 ? (
-          <Button variant="tertiary" size="compact" label={t.collections.seeAll} accessibilityLabel={t.collections.seeAllLabel} onPress={onSeeAll} style={styles.seeAll} testID="collections-tout-voir" />
+          <Button variant="tertiary" size="compact" label={t.collections.seeAll} accessibilityLabel={t.collections.seeAllLabel} onPress={onSeeAll} style={styles.seeAll} testID="collections-tout-voir" maxFontSizeMultiplier={titleCap} />
         ) : null}
       </View>
       {/* D'un bord à l'autre de l'écran (la liste a ses marges) ; le toucher de l'heure remonte les Envies, jamais la rangée. */}

@@ -145,11 +145,12 @@ describe("« Votre pièce » en pastille sur la grande image", () => {
 
 describe("la ligne grise sous le prix, « Prix vus le … »", () => {
   it("sous le prix et les mentions, avant « Voir chez … » ; sa place vide reste le 4ᵉ enfant de la page", () => {
-    const card = screen.slice(screen.indexOf("<Text style={styles.rankLabel}>"), screen.indexOf("<ActionRow labels={actionLabels}"));
+    const card = screen.slice(screen.indexOf("<Text style={styles.rankLabel}"), screen.indexOf("<ActionRow labels={actionLabels}"));
     // Point 33 (simulateur) : sous le prix, les offres de la pièce montrée, dans sa devise (heroSummaryText).
     const info = card.indexOf("<ResultInfoLine summary={heroSummaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
     expect(info).toBeGreaterThan(-1);
-    expect(info).toBeGreaterThan(card.indexOf("<StockNote piece={piece} />"));
+    expect(info).toBeGreaterThan(card.indexOf("<StockNote piece={piece} maxWidth={pageWidth} />"));
+    expect(card.indexOf("<StockNote piece={piece} maxWidth={pageWidth} />")).toBeGreaterThan(-1);
     expect(info).toBeLessThan(card.indexOf("<View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>"));
     expect(screen).toContain('{showBigCard ? <View collapsable={false} testID="info-line-top" /> : <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />}');
   });
@@ -160,7 +161,9 @@ describe("la ligne grise sous le prix, « Prix vus le … »", () => {
     expect(pricesSeenDay("2026-12-03", "2026-12-16", false)).toBeNull();
     expect(pricesSeenDay(null, "2026-12-16", true)).toBeNull();
     expect(pricesSeenDay("3 déc.", "2026-12-16", true)).toBeNull();
-    expect(screen).toContain("const seenDay = pricesSeenDay(dayOf(result.createdAt), dayOf(new Date().toISOString()) ?? \"\", !fromLaunch.current);");
+    // Point 70 (retours du build 11) : « aujourd'hui » d'après l'heure de l'affichage (useNow), qui suit le temps.
+    expect(screen).toContain("const now = useNow();");
+    expect(screen).toContain("const seenDay = pricesSeenDay(dayOf(result.createdAt), dayOf(new Date(now).toISOString()) ?? \"\", !fromLaunch.current);");
     expect(screen).toContain("{seenDay ? <Text style={styles.pricesSeen}>{t.result.pricesSeenOn(formatDayMonth(seenDay, getActiveLocale()))}</Text> : null}");
     expect(styleOf(screen, "pricesSeen")).toContain("color: color.acier");
   });
@@ -222,7 +225,8 @@ describe("la pastille « prix · Voir chez … » de la barre du haut", () => {
     expect(screen).toContain("{pill ?? null}");
     expect(screen).toContain('pointerEvents={pill && pillShown ? "none" : "auto"}');
     expect(screen).toContain("style={pill ? { opacity: titleFade } : null}");
-    expect(screen).toContain("<View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null]}>");
+    // Simulateur du fondateur sur 1e300bf (point B) : la pastille n'est jamais tranchée ; plus haute que la barre, la barre la suit.
+    expect(screen).toContain("<View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null, pill && pillHeight > NAV_MIN_HEIGHT ? { minHeight: pillHeight } : null]}>");
     expect(styleOf(screen, "navEdge")).toContain("borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine");
     expect(styleOf(screen, "navEdgeShown")).toContain("borderBottomColor: color.filet");
   });

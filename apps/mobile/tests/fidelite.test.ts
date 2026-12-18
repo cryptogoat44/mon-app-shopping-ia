@@ -98,9 +98,10 @@ describe("Spotter (maquettes 1-accueil)", () => {
     expect(entry).toContain("const placeholder = placeholderFor(label, t.player.linkPlaceholderShort, inputWidth, INPUT_FONT_SIZE, fontScale, labelWidth);");
     // Recette du lot 3 (très grand texte) : quand même le court ne tient pas, le plus court, d'après la largeur mesurée du court.
     expect(entry).toContain("placeholder={placeholder === t.player.linkPlaceholderShort ? shortestPlaceholderFor(placeholder, t.player.linkPlaceholderShortest, inputWidth, INPUT_FONT_SIZE, fontScale, shortWidth) : placeholder}");
-    expect(entry).toContain("<PlaceholderMeasure text={t.player.linkPlaceholderShort} style={styles.input} onWidth={setShortWidth} />");
+    // Plus grande taille du texte (retours du build 11, point 69) : mesuré au même plafond que le champ (fieldCap).
+    expect(entry).toContain("<PlaceholderMeasure text={t.player.linkPlaceholderShort} style={styles.input} onWidth={setShortWidth} maxFontSizeMultiplier={fieldCap} />");
     // Recette du build 12 : le libellé mesuré tel qu'il s'affiche, dans le bloc du champ.
-    expect(entry).toContain("<PlaceholderMeasure text={label} style={styles.input} onWidth={setLabelWidth} />");
+    expect(entry).toContain("<PlaceholderMeasure text={label} style={styles.input} onWidth={setLabelWidth} maxFontSizeMultiplier={fieldCap} />");
     expect(entry).toContain("accessibilityLabel={label}");
     expect(entry).toContain('{Platform.OS === "web" ? <Text style={styles.hint}>{t.player.linkHintWeb}</Text> : null}');
     expect(fr.spotter).not.toHaveProperty("linkPlaceholder");
@@ -331,10 +332,10 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(styleOf(screen, "contextRow")).toContain('flexDirection: "row", alignItems: "center", justifyContent: "space-between"');
     expect(styleOf(screen, "contextRow")).toContain("minHeight: 44");
     // Refusé : un lien entre le titre et le bouton de la grande carte.
-    const block = screen.slice(screen.indexOf("<Text style={styles.rankLabel}>"), screen.indexOf("<Pressable style={styles.primary} onPress={handleOpenMerchant}"));
+    const block = screen.slice(screen.indexOf("<Text style={styles.rankLabel}"), screen.indexOf("<Pressable style={styles.primary} onPress={handleOpenMerchant}"));
     expect(block).not.toContain("CorrectionsLink");
     expect(screen).not.toContain("styles.metaRow");
-    for (const mention of ["<CheapestBadge inline />", "<ForeignShopNote piece={piece} />", "<OfferMarkNote piece={piece} />", "<StockNote piece={piece} />", "<AffiliateMention"]) {
+    for (const mention of ["<CheapestBadge inline />", "<ForeignShopNote piece={piece} />", "<OfferMarkNote piece={piece} maxWidth={pageWidth} />", "<StockNote piece={piece} maxWidth={pageWidth} />", "<AffiliateMention"]) {
       expect(screen, mention).toContain(mention);
     }
     expect(styleOf(code("components/stock-note.tsx"), "inStock")).not.toContain('fontWeight: "600"');
@@ -483,8 +484,8 @@ describe("Résultat, « Autres propositions » (maquette 5)", () => {
     expect(styleOf(card, "cardName")).toContain("minHeight: 2 * lineHeight.secondary");
     expect(styleOf(card, "cardName")).not.toMatch(/[^n]height: /);
     // Lot « finitions de l'œil » : le libellé souligné sur une ligne (raccourci), le « › » dans son propre texte.
-    expect(card).toContain("<Text style={styles.shopLinkLabel} numberOfLines={1}>\n            {label}\n          </Text>");
-    expect(card).toContain("<Text style={styles.shopLinkChevron}>");
+    expect(card).toContain("<Text style={styles.shopLinkLabel} numberOfLines={1} maxFontSizeMultiplier={linkCap}>\n            {label}\n          </Text>");
+    expect(card).toContain("<Text style={styles.shopLinkChevron} maxFontSizeMultiplier={linkCap}>");
     expect(styleOf(card, "shopLinkChevron")).not.toContain("lienSouligne");
   });
 });

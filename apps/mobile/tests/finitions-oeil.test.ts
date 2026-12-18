@@ -89,7 +89,7 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
   const style = (source: string, name: string) => source.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))?.[1] ?? "";
 
   it("refusé : le lien dans la ligne du prix, une marge négative, un zIndex ; permis : une boîte de 44 points dans la rangée du haut", () => {
-    const block = screen.slice(screen.indexOf("<Text style={styles.rankLabel}>"), screen.indexOf("<ForeignShopNote piece={piece} />"));
+    const block = screen.slice(screen.indexOf("<Text style={styles.rankLabel}"), screen.indexOf("<ForeignShopNote piece={piece} />"));
     expect(block).not.toContain("CorrectionsLink");
     expect(screen).not.toContain("<CorrectionsLink inline");
     expect(link).not.toContain("CORRECTIONS_LINK_OVERFLOW_UP");
@@ -164,8 +164,9 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
 
   it("« Voir chez … › » sur une ligne : le libellé souligné raccourci, le chevron hors du texte raccourci et du soulignement", () => {
     const link = card.slice(card.indexOf("<View style={styles.shopLinkLine}>"), card.indexOf("</Pressable>", card.indexOf("<View style={styles.shopLinkLine}>")));
-    expect(link).toContain("<Text style={styles.shopLinkLabel} numberOfLines={1}>");
-    expect(link).toMatch(/<\/Text>\s*<Text style=\{styles\.shopLinkChevron\}>\{"\\u00a0›"\}<\/Text>/);
+    // Plus grande taille du texte (retours du build 11, point 69) : le libellé et sa flèche au même plafond (linkCap).
+    expect(link).toContain("<Text style={styles.shopLinkLabel} numberOfLines={1} maxFontSizeMultiplier={linkCap}>");
+    expect(link).toMatch(/<\/Text>\s*<Text style=\{styles\.shopLinkChevron\} maxFontSizeMultiplier=\{linkCap\}>\s*\{"\\u00a0›"\}\s*<\/Text>/);
     expect(card).not.toContain("<Text numberOfLines={2}>");
     expect(style("shopLinkLabel")).toContain("flexShrink: 1");
     expect(style("shopLinkChevron")).toContain("flexShrink: 0");
@@ -211,10 +212,12 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
   it("rythme : mention remontée vers le prix, lien vers la mention ; rangée des mentions absente quand il n'y a rien à dire (ni chez la voisine)", () => {
     expect(style("marks")).toContain("marginTop: -5, marginBottom: -8");
     expect(style("shopLinkTight")).toContain("marginTop: -6");
-    expect(card).toContain("{marksRow ? (\n        <View style={styles.marks}>");
+    // Plus grande taille du texte (point 69) : les marges négatives réduites seulement quand le texte agrandi remplit les zones.
+    expect(card).toContain("{marksRow ? (\n        <View style={[styles.marks, marksPull(fontScale)]}>");
     expect(card).toContain("const marksRow = hasMarks(piece) || rowHasMarks === true;");
     // Correctif : la marge négative du lien seulement sans rangée de mentions au-dessus.
-    expect(card).toContain("<ShopLink piece={piece} placement={placement} tight={!marksRow} />");
+    expect(card).toContain("<ShopLink piece={piece} placement={placement} tight={!marksRow} width={cardWidth} />");
+    expect(card).toContain("tight ? [styles.shopLinkTight, linkPull(fontScale)] : null");
     // Zones touchables gardées.
     expect(style("shopLink")).toContain("minHeight: size.touchTarget");
   });
@@ -380,8 +383,10 @@ describe("7 · l'accueil : la date courte des cases, le maillon du lien", () => 
 
   it("refusé : la date longue écrite sur la case ; permis : lue par VoiceOver ; la boutique raccourcie avant la date", () => {
     const tile = read("src/components/recent-searches.tsx");
-    expect(tile).toContain("const day = recentDayShort(entry.createdAt, getActiveLocale());");
-    expect(tile).toContain("const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName]");
+    // Point 70 (retours du build 11) : « Aujourd'hui » / « Hier » d'après le jour de l'affichage (useDayStart), qui suit minuit.
+    expect(tile).toContain("const dayStart = useDayStart();\n  const today = new Date(dayStart);");
+    expect(tile).toContain("const day = recentDayShort(entry.createdAt, getActiveLocale(), today);");
+    expect(tile).toContain("const spoken = [recentDayLabel(entry.createdAt, getActiveLocale(), today), piece.merchantName]");
     // Croquis 44 (validé par le fondateur le 16 décembre 2026) : le prix et la mention de la case, lus avant le jour.
     expect(tile).toContain("accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, spoken].filter(Boolean).join(\", \")}");
     expect(tile).not.toMatch(/<Text style=\{styles\.meta\} numberOfLines=\{1\}>\s*\{meta\}/);

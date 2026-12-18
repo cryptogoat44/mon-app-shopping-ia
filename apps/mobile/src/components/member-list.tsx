@@ -181,7 +181,9 @@ const styles = themedStyles(() => ({
   nameLine: { flexDirection: "row", alignItems: "center", gap: 6 },
   displayName: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  actions: { flexDirection: "row", alignItems: "center", gap: space.sm, marginLeft: "auto" },
+  // Recette à la plus grande taille du texte (point 69) : plus large que la ligne, la rangée des boutons passe à la ligne
+  // (un bouton sous l'autre) au lieu de sortir de l'écran ; à la taille normale, elle tient à côté du nom, comme avant.
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginLeft: "auto", flexShrink: 1, maxWidth: "100%" },
   moreError: { fontSize: font.secondary, marginTop: space.md },
   more: { alignSelf: "center", marginTop: space.md },
   footerNote: { fontSize: font.caption, color: color.acier, textAlign: "center", marginTop: space.lg, lineHeight: lineHeight.caption },

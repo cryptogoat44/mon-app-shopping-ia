@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ConversationSummary, ConversationsPage } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
+import { contentWidth, overlineMaxScale } from "@/lib/text-fit";
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { surtitre } from "@/theme/surtitre";
 import { t } from "@/i18n";
@@ -68,6 +69,9 @@ type MessagesBox = "main" | "requests";
 
 export default function MessagesScreen() {
   const router = useRouter();
+  // Plus grande taille du texte (retours du build 11, point 69) : les surtitres « Demandes » et « Conversations » ne
+  // grandissent que tant que chacun de leurs mots, en capitales espacées, tient sur la largeur du contenu.
+  const { width: windowWidth } = useWindowDimensions();
   const reportBlock = useReportBlock();
   const reduceMotion = useReduceMotion();
   const { scrolled, scrollProps } = useScrolledUnder();
@@ -355,7 +359,7 @@ export default function MessagesScreen() {
             <>
               {invitations.length > 0 ? (
                 <View style={styles.section} testID="invitations">
-                  <Text style={styles.sectionTitle} accessibilityRole="header">
+                  <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={overlineMaxScale(t.messages.invitations, contentWidth(windowWidth))}>
                     {t.messages.invitations}
                   </Text>
                   {invitationRows}
@@ -364,7 +368,7 @@ export default function MessagesScreen() {
               {shownConversations.length > 0 ? (
                 <View style={styles.section}>
                   {invitations.length > 0 ? (
-                    <Text style={styles.sectionTitle} accessibilityRole="header">
+                    <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={overlineMaxScale(t.messages.conversations, contentWidth(windowWidth))}>
                       {t.messages.conversations}
                     </Text>
                   ) : null}

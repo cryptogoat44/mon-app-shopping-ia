@@ -320,10 +320,11 @@ describe("les textes et l'accessibilité", () => {
     // Lot « fidélité aux maquettes » : sur la carte de la grille, un « · » (non lu) sépare les deux mentions quand les deux sont là.
     const dot = String.raw`(\s*\{piece\.offerMark && typeof piece\.inStock === "boolean" \? \(\n\s*<Text style=\{styles\.markDot\} accessible=\{false\}>\n\s*·\n\s*<\/Text>\n\s*\) : null\}\n)?`;
     // Retours du build 5 : la ligne de la liste triée a disparu ; la liste triée montre les mêmes cartes de grille.
-    expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} \/>\n` + dot + String.raw`\s*\{\/\*[^\n]*\*\/\}\n\s*<StockNote piece=\{piece\} withReadStock=\{false\} \/>`, "g"))).toHaveLength(1);
+    expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} maxWidth=\{cardWidth\} \/>\n` + dot + String.raw`\s*\{\/\*[^\n]*\*\/\}\n\s*<StockNote piece=\{piece\} withReadStock=\{false\} maxWidth=\{cardWidth\} \/>`, "g"))).toHaveLength(1);
     expect(read("src/components/price-sorted-list.tsx")).toContain("<ProposalCard");
     const screen = read("src/app/(app)/spot/result.tsx");
-    expect(screen.indexOf("<StockNote piece={piece} />")).toBeGreaterThan(screen.indexOf("<OfferMarkNote piece={piece} />"));
+    expect(screen.indexOf("<OfferMarkNote piece={piece} maxWidth={pageWidth} />")).toBeGreaterThan(-1);
+    expect(screen.indexOf("<StockNote piece={piece} maxWidth={pageWidth} />")).toBeGreaterThan(screen.indexOf("<OfferMarkNote piece={piece} maxWidth={pageWidth} />"));
     expect(screen).toContain("bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex))");
   });
 

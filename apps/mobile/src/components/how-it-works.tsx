@@ -1,11 +1,12 @@
 import type { ComponentType } from "react";
-import { Text, View } from "react-native";
+import { Text, View, useWindowDimensions } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { surtitre } from "@/theme/surtitre";
 import { t } from "@/i18n";
 import { TagIcon, VideoIcon } from "@/components/icons";
 import { isPlayerAvailable } from "@/lib/player-access";
+import { contentWidth, overlineMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Un rond tracé à main levée, qui se chevauche : « entourez la pièce » (lot entourer la pièce). */
@@ -19,14 +20,21 @@ function LoopIcon({ size = 18, tint }: { size?: number; tint: string }) {
 
 // Pause et capture, tracé autour de la pièce, boutique : une icône par étape.
 const STEP_ICONS: ComponentType<{ size?: number; tint: string }>[] = [VideoIcon, LoopIcon, TagIcon];
+/** Le rond de l'icône d'une étape (points). */
+const STEP_ICON = 36;
 
 /** Tant qu'aucune pièce n'a été spottée (lot « premier essai ») : le geste en
  * trois étapes, avec des icônes et du texte seulement — jamais d'image
  * d'exemple, ni de vraie recherche (chaque recherche coûte). */
 export function HowItWorksCard() {
+  // Plus grande taille du texte (retours du build 11, point 69) : le surtitre et chaque étape ne grandissent que tant que
+  // chacun de leurs mots tient dans la carte (16 pt de marge et le filet ; l'icône de 36 et son écart de 16 à côté des
+  // étapes). Aucun effet à la taille normale.
+  const { width } = useWindowDimensions();
+  const inner = contentWidth(width) - 2 * space.md - 2;
   return (
     <View style={styles.card}>
-      <Text style={styles.title} accessibilityRole="header">
+      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={overlineMaxScale(t.firstTry.howItWorks.title, inner)}>
         {t.firstTry.howItWorks.title}
       </Text>
       {(isPlayerAvailable() ? t.player.howItWorksSteps(t.player.spot) : t.firstTry.howItWorks.steps(t.spotter.tilePhoto)).map((text, index) => {
@@ -36,7 +44,9 @@ export function HowItWorksCard() {
             <View style={styles.icon}>
               <Icon size={18} tint={color.vert} />
             </View>
-            <Text style={styles.text}>{text}</Text>
+            <Text style={styles.text} maxFontSizeMultiplier={wordSafeMaxScale(text, font.secondary, inner - STEP_ICON - space.md)}>
+              {text}
+            </Text>
           </View>
         );
       })}
@@ -51,6 +61,6 @@ const styles = themedStyles(() => ({
   // (comme « Autres propositions » des résultats, croquis 10, et les sections des Messages).
   title: { ...surtitre, color: color.acier },
   step: { flexDirection: "row", alignItems: "center", gap: space.md },
-  icon: { width: 36, height: 36, borderRadius: radius.full, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
+  icon: { width: STEP_ICON, height: STEP_ICON, borderRadius: radius.full, borderWidth: 1, borderColor: color.filet, alignItems: "center", justifyContent: "center" },
   text: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
 }));

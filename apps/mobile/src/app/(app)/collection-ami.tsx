@@ -16,7 +16,8 @@ import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
 import type { MenuAction } from "@/lib/native-menus";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
-import { PROFILE_GRID_MAX_WIDTH, rowWidth } from "@/lib/cell-width";
+import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth, rowWidth } from "@/lib/cell-width";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionRow } from "@/components/action-row";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
@@ -46,6 +47,9 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
   // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 16 pt, 640 pt au plus).
   const { width: windowWidth } = useWindowDimensions();
+  // Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le texte à côté de la vignette (96 pt et 16
+  // d'écart) ne grandit que tant que chacun de ses mots y tient (lib/text-fit.ts ; aucun effet à la taille normale).
+  const textWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: 96 + space.md });
 
   async function handleKeep() {
     if (keeping || kept) return;
@@ -85,13 +89,17 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
               {image === null ? <ImageUnavailable variant="thumb" /> : <SpotImage hdUri={null} fallbackUri={image} style={styles.fill} fit="cover" accessibilityLabel={item.title} />}
             </View>
             <View style={styles.rowText}>
-              <Text style={styles.itemTitle} numberOfLines={2}>
+              <Text style={styles.itemTitle} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}>
                 {item.title}
               </Text>
-              {meta ? <Text style={styles.meta}>{meta}</Text> : null}
+              {meta ? (
+                <Text style={styles.meta} maxFontSizeMultiplier={wordSafeMaxScale(meta, font.caption, textWidth)}>
+                  {meta}
+                </Text>
+              ) : null}
               {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}
               {item.merchantUrl ? (
-                <MerchantLinkButton url={item.merchantUrl} merchantName={item.merchantName} matchId={item.productMatchId} context="received" isAffiliate={item.isAffiliate} compact />
+                <MerchantLinkButton url={item.merchantUrl} merchantName={item.merchantName} matchId={item.productMatchId} context="received" isAffiliate={item.isAffiliate} compact maxWidth={textWidth} />
               ) : null}
             </View>
           </Pressable>
@@ -141,6 +149,7 @@ export default function FriendCollectionScreen() {
   const { session } = useAuth();
   const reportBlock = useReportBlock();
   const { scrolled, scrollProps } = useScrolledUnder();
+  const { width: screenWidth } = useWindowDimensions();
   const [page, setPage] = useState<SharedCollectionPage | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
   const [loadingMore, setLoadingMore] = useState(false);
@@ -226,7 +235,7 @@ export default function FriendCollectionScreen() {
     <SafeAreaView style={styles.screen}>
       {nav}
       <ScrollView contentContainerStyle={styles.content} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-        <Text style={styles.title} accessibilityRole="header">
+        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(collection.name, font.title, frameInnerWidth(screenWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }), "serif")}>
           {collection.name}
         </Text>
         <Pressable

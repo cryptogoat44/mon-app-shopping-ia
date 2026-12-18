@@ -106,7 +106,9 @@ describe("ce qui change sur place est dit aussi sur l'iPhone", () => {
 describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => {
   it("activité : le temps en mots entiers et « non lu » ; une conversation : l'heure du dernier message", () => {
     const activity = read("app/(app)/(tabs)/activite.tsx");
-    expect(activity).toContain("timeAgoSpoken(notification.createdAt, getActiveLocale()), unread ? t.notifications.unread : null].filter(Boolean)");
+    // Point 70 (retours du build 11) : le temps lu suit l'heure de l'affichage (useNow), comme le temps écrit.
+    expect(activity).toContain("const line = `${actor.displayName} ${actionText(notification)}`;");
+    expect(activity).toContain("[line, timeAgoSpoken(notification.createdAt, getActiveLocale(), now), unread ? t.notifications.unread : null].filter(Boolean)");
     expect(activity).toContain("{unread ? <UnreadDot /> : null}");
     expect(read("components/conversation-row.tsx")).toContain("conversationTimeSpoken(summary.lastMessageAt, getActiveLocale())");
   });

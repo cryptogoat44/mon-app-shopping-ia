@@ -10,7 +10,7 @@ import { disablePush, enablePush, loadActivityDecisions, pushPermission, pushSup
 import { activityPushPossible, pushSwitchValue, switchRolledBack, type ActivityDecisions, type PushPermission } from "@/lib/push-state";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
-import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
+import { settingsGroup, settingsGroupValues, useGroupLabelCap } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
 type Device = { supported: boolean; decisions: ActivityDecisions; permission: PushPermission };
@@ -28,6 +28,8 @@ type Device = { supported: boolean; decisions: ActivityDecisions; permission: Pu
 // interrupteur qui revient en arrière (rien n'a pu être enregistré) le dit,
 // avec un message. iOS les refuse : on dit où les autoriser.
 export function ActivityPushSetting() {
+  // Le surtitre du groupe : plafonné pour qu'aucun mot ne se coupe (components/settings-group.tsx, useGroupLabelCap).
+  const labelCap = useGroupLabelCap(t.activityPush.title);
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const status = useMessagesStatus();
@@ -76,7 +78,7 @@ export function ActivityPushSetting() {
   const denied = device?.permission === "denied";
   return (
     <View style={styles.section}>
-      <Text style={styles.label} accessibilityRole="header">
+      <Text style={styles.label} accessibilityRole="header" maxFontSizeMultiplier={labelCap}>
         {t.activityPush.title}
       </Text>
       <View style={settingsGroup.card}>

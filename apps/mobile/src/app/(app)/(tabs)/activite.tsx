@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { AppNotification, PostAuthor, WishAlertNews } from "@monapp/shared-types";
@@ -14,7 +14,9 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { systemNotificationLines } from "@/lib/moderation-labels";
 import { showsActivity } from "@/lib/push-state";
-import { timeAgo, timeAgoSpoken } from "@/lib/format";
+import { timeAgo, timeAgoSpoken, useNow } from "@/lib/format";
+import { frameInnerWidth, rowWidth } from "@/lib/cell-width";
+import { overlineMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { BellIcon, ChevronIcon, HeartIcon, LockIcon } from "@/components/icons";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
@@ -51,8 +53,24 @@ function UnreadDot() {
   return <View style={styles.unreadDot} />;
 }
 
+// Recette à la plus grande taille du texte (point 69 : « publication. » coupé, « Demandes d'abonnement (2) » hors de
+// l'écran). La place du texte d'une ligne, d'après la largeur de l'écran (lib/cell-width.ts) : la liste (16 pt de marge,
+// 480 au plus) moins ce qui est posé à côté (l'avatar ou la vignette, le point « non lu » ou le « › », leurs écarts). Ses
+// textes ne grandissent que tant que chacun de leurs mots y tient (lib/text-fit.ts ; aucun effet à la taille normale).
+const ROW_GAP = space.sm + space.xs;
+const ROW_TEXT_BESIDE = { avatar: 44 + 2 * ROW_GAP + 8, thumb: 56 + 2 * ROW_GAP + 8, entry: 44 + 2 * ROW_GAP + 20 } as const;
+function useRowTextWidth(beside: keyof typeof ROW_TEXT_BESIDE): number {
+  const { width } = useWindowDimensions();
+  return rowWidth(width, { beside: ROW_TEXT_BESIDE[beside] });
+}
+
 function NotificationRow({ notification, actor, onPress }: { notification: AppNotification; actor: PostAuthor; onPress: () => void }) {
   const unread = !notification.read;
+  // Point 70 : l'heure de cet affichage (lib/format.ts, useNow), comme le Fil : « il y a 5 min » suit le temps.
+  const now = useNow();
+  const textWidth = useRowTextWidth("avatar");
+  const line = `${actor.displayName} ${actionText(notification)}`;
+  const ago = timeAgo(notification.createdAt, getActiveLocale(), now);
   return (
     <Pressable
       {...listRowPress}
@@ -60,14 +78,16 @@ function NotificationRow({ notification, actor, onPress }: { notification: AppNo
       style={withPressed([styles.row, unread ? styles.rowUnread : null])}
       accessibilityRole="link"
       // Qui, quoi, quand (en mots entiers), et « non lu » (analyse VoiceOver du 16 décembre 2026 : le temps manquait).
-      accessibilityLabel={[`${actor.displayName} ${actionText(notification)}`, timeAgoSpoken(notification.createdAt, getActiveLocale()), unread ? t.notifications.unread : null].filter(Boolean).join(", ")}
+      accessibilityLabel={[line, timeAgoSpoken(notification.createdAt, getActiveLocale(), now), unread ? t.notifications.unread : null].filter(Boolean).join(", ")}
     >
       <Avatar uri={actor.avatarUrl} userId={actor.id} displayName={actor.displayName} username={actor.username} size={44} />
       <View style={styles.rowText}>
-        <Text style={styles.rowLine}>
+        <Text style={styles.rowLine} maxFontSizeMultiplier={wordSafeMaxScale(line, font.secondary, textWidth)}>
           <Text style={styles.rowName}>{actor.displayName}</Text> {actionText(notification)}
         </Text>
-        <Text style={[styles.rowTime, unread ? styles.rowTimeUnread : null]}>{timeAgo(notification.createdAt, getActiveLocale())}</Text>
+        <Text style={[styles.rowTime, unread ? styles.rowTimeUnread : null]} maxFontSizeMultiplier={wordSafeMaxScale(ago, font.caption, textWidth)}>
+          {ago}
+        </Text>
       </View>
       {unread ? <UnreadDot /> : null}
     </Pressable>
@@ -80,12 +100,15 @@ function NotificationRow({ notification, actor, onPress }: { notification: AppNo
  * 16 décembre 2026.) */
 function RequestsEntry({ count, onPress }: { count: number; onPress: () => void }) {
   const label = t.privateAccount.requestsEntry(count);
+  const labelWidth = useRowTextWidth("entry");
   return (
     <Pressable onPress={onPress} style={withPressed(styles.entryRow)} accessibilityRole="button" accessibilityLabel={label} testID="entree-demandes">
       <View style={styles.avatar}>
         <LockIcon size={24} tint={color.encre} />
       </View>
-      <Text style={styles.entryLabel}>{label}</Text>
+      <Text style={styles.entryLabel} maxFontSizeMultiplier={wordSafeMaxScale(label, font.button, labelWidth)}>
+        {label}
+      </Text>
       <ChevronIcon direction="right" size={20} tint={color.acier} />
     </Pressable>
   );
@@ -95,23 +118,30 @@ function RequestsEntry({ count, onPress }: { count: number; onPress: () => void 
 function SystemNotificationRow({ notification, lines }: { notification: AppNotification; lines: string[] }) {
   const [first, ...details] = lines;
   const unread = !notification.read;
+  const now = useNow();
+  const textWidth = useRowTextWidth("avatar");
+  const ago = timeAgo(notification.createdAt, getActiveLocale(), now);
   return (
     <View
       style={[styles.row, styles.rowTop, unread ? styles.rowUnread : null]}
       accessible
-      accessibilityLabel={[...lines, timeAgoSpoken(notification.createdAt, getActiveLocale()), unread ? t.notifications.unread : null].filter(Boolean).join(". ")}
+      accessibilityLabel={[...lines, timeAgoSpoken(notification.createdAt, getActiveLocale(), now), unread ? t.notifications.unread : null].filter(Boolean).join(". ")}
     >
       <View style={styles.avatar}>
         <BellIcon size={24} tint={unread ? color.acierSurPlinthe : color.acier} />
       </View>
       <View style={styles.rowText}>
-        <Text style={styles.rowLine}>{first}</Text>
+        <Text style={styles.rowLine} maxFontSizeMultiplier={wordSafeMaxScale(first ?? "", font.secondary, textWidth)}>
+          {first}
+        </Text>
         {details.map((line) => (
-          <Text key={line} style={styles.rowDetail}>
+          <Text key={line} style={styles.rowDetail} maxFontSizeMultiplier={wordSafeMaxScale(line, font.secondary, textWidth)}>
             {line}
           </Text>
         ))}
-        <Text style={[styles.rowTime, unread ? styles.rowTimeUnread : null]}>{timeAgo(notification.createdAt, getActiveLocale())}</Text>
+        <Text style={[styles.rowTime, unread ? styles.rowTimeUnread : null]} maxFontSizeMultiplier={wordSafeMaxScale(ago, font.caption, textWidth)}>
+          {ago}
+        </Text>
       </View>
       {unread ? <UnreadDot /> : null}
     </View>
@@ -125,6 +155,7 @@ function SystemNotificationRow({ notification, lines }: { notification: AppNotif
  * la cloche fine. Toucher ouvre l'Envie (jamais comptée « alerte », comme une ligne du bandeau). */
 function PriceDropRow({ item, fresh, image, today, onPress }: { item: WishAlertNews; fresh: boolean; image: string | null; today: string; onPress: () => void }) {
   const row = dropRow(item, today, getActiveLocale());
+  const textWidth = useRowTextWidth("thumb");
   return (
     <Pressable
       {...listRowPress}
@@ -143,9 +174,15 @@ function PriceDropRow({ item, fresh, image, today, onPress }: { item: WishAlertN
         </View>
       )}
       <View style={styles.rowText}>
-        <Text style={[styles.rowLine, styles.rowName]}>{item.title}</Text>
-        <Text style={styles.rowLine}>{row.change}</Text>
-        <Text style={[styles.rowTime, fresh ? styles.rowTimeUnread : null]}>{row.meta}</Text>
+        <Text style={[styles.rowLine, styles.rowName]} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}>
+          {item.title}
+        </Text>
+        <Text style={styles.rowLine} maxFontSizeMultiplier={wordSafeMaxScale(row.change, font.secondary, textWidth)}>
+          {row.change}
+        </Text>
+        <Text style={[styles.rowTime, fresh ? styles.rowTimeUnread : null]} maxFontSizeMultiplier={wordSafeMaxScale(row.meta, font.caption, textWidth)}>
+          {row.meta}
+        </Text>
       </View>
       {fresh ? <UnreadDot /> : null}
     </Pressable>
@@ -233,7 +270,11 @@ export default function NotificationsScreen() {
   }, [focused, unseenDrops, markNewsSeen]);
   // Les vignettes des Envies déjà lues pendant cette session (Profil › Envies), pour ce compte seulement.
   const wishImages = new Map((cachedWishlist<{ id: string; imageUrl?: string | null }>(session?.user.id, null)?.items ?? []).map((wish) => [wish.id, wish.imageUrl ?? null]));
-  const today = dayOf(new Date().toISOString()) ?? "";
+  // Point 70 : le jour de cet affichage (lib/format.ts, useNow), relu à chaque affichage : passé minuit, « aujourd'hui »
+  // des baisses de prix suit (le compilateur React gardait sinon le jour du premier affichage).
+  const now = useNow();
+  const today = dayOf(new Date(now).toISOString()) ?? "";
+  const { width: windowWidth } = useWindowDimensions();
   const requestsCount = pendingRequestsCount(profile);
   // Lot « découverte » (migration 0051) : la feuille des notifications d'activité est proposée une fois (iPhone
   // seulement, si le serveur les propose et que rien n'a été répondu), quand l'onglet montre une activité.
@@ -350,7 +391,7 @@ export default function NotificationsScreen() {
               <View style={isEmpty ? null : styles.topBleed}>{top}</View>
               {drops.length > 0 ? (
                 <View style={styles.drops} testID="section-baisses">
-                  <Text style={styles.sectionLabel} accessibilityRole="header">
+                  <Text style={styles.sectionLabel} accessibilityRole="header" maxFontSizeMultiplier={overlineMaxScale(t.wishAlerts.activityDropsTitle, frameInnerWidth(windowWidth))}>
                     {t.wishAlerts.activityDropsTitle}
                   </Text>
                   {drops.map((item) => (

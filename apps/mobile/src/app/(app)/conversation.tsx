@@ -11,6 +11,7 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
   type AccessibilityActionEvent,
   type KeyboardEvent,
 } from "react-native";
@@ -82,6 +83,8 @@ import {
 } from "@/lib/conversations";
 import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, useDayStart, type BubblePosition } from "@/lib/message-thread";
 import { keepMarksTogether } from "@/lib/format";
+import { frameInnerWidth } from "@/lib/cell-width";
+import { buttonPairMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterSend, withReadReceipts } from "@/lib/read-receipts";
 import { afterSheetClose } from "@/lib/after-sheet-close";
@@ -123,6 +126,15 @@ const OPENING_SETTLE_MS = 600;
 const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
 /** Coins d'une bulle (croquis « Conversation ») : arrondis, plus petits du côté où deux bulles d'un groupe se touchent. */
 const BUBBLE_RADIUS = 20;
+// Recette à la plus grande taille du texte (point 69 : « Coucou ! » et « regardant » coupés, « Accepter » et « Refuser »
+// qui se chevauchaient). Une bulle prend au plus 78 % de la conversation (16 pt de marge, 640 au plus), son texte 14 pt de
+// marge de chaque côté : son texte ne grandit que tant que chacun de ses mots y tient (lib/text-fit.ts ; aucun effet à la
+// taille normale). La copie soulevée au-dessus du menu est la même bulle : même plafond.
+const BUBBLE_MAX_SHARE = 0.78;
+const BUBBLE_PADDING = 14;
+function bubbleTextWidth(windowWidth: number): number {
+  return Math.floor(frameInnerWidth(windowWidth, { maxWidth: 640 }) * BUBBLE_MAX_SHARE) - 2 * BUBBLE_PADDING;
+}
 const JOINED_RADIUS = 6;
 /** Hauteur de l'en-tête, sous la zone de l'heure (au moins : avec le texte agrandi, il grandit et se mesure). */
 const NAV_HEIGHT = 52;
@@ -282,6 +294,7 @@ function Bubble({
 }) {
   const lastTap = useRef(0);
   const row = useRef<View>(null);
+  const { width: windowWidth } = useWindowDimensions();
   // Qui a réagi, et comment (lu par VoiceOver sur la pastille) ; sans les six réactions, qui aime le message.
   const liked = reactionKinds ? reactionLabel(message, otherName) : likeLabel(message, otherName);
   const mineReaction = reactionsOf(message).mine;
@@ -370,7 +383,11 @@ function Bubble({
                 ) : null}
                 {message.post ? <MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} /> : null}
                 {message.wish ? <MessageWishCard card={message.wish} mine={message.mine} /> : null}
-                {message.text ? <Text style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]}>{keepMarksTogether(message.text)}</Text> : null}
+                {message.text ? (
+                  <Text style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]} maxFontSizeMultiplier={wordSafeMaxScale(keepMarksTogether(message.text), font.body, bubbleTextWidth(windowWidth))}>
+                    {keepMarksTogether(message.text)}
+                  </Text>
+                ) : null}
               </>
             )}
           </Pressable>
@@ -499,6 +516,9 @@ export default function ConversationScreen() {
   const reactionsEnabled = useMessagesStatus().reactions === true;
   // Lot 7 (fluidité) : le jour de cet affichage (« Aujourd'hui », « Hier » des lignes de date, lib/message-thread.ts).
   const dayStart = useDayStart();
+  // Recette AX5 : « Accepter · Refuser » d'une invitation, dans la barre du bas (12 pt de marge, 640 au plus).
+  const { width: screenWidth } = useWindowDimensions();
+  const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { sideMargin: 12, maxWidth: 640 + 2 * 12 }), "regular");
   // Date de la dernière réponse du serveur : il renvoie ce qui a changé depuis.
   const syncedAt = useRef<string | null>(null);
   const [answering, setAnswering] = useState(false);
@@ -1124,9 +1144,11 @@ export default function ConversationScreen() {
               {thread.sendMode === "answer" ? (
                 // Charte d'homogénéité (R3, R9) : les boutons communs ; « Refuser » et « Bloquer » demandent l'alerte au
                 // centre (la question, une ligne, « Annuler » et le verbe en rouge), plus une confirmation écrite ici.
+                // Recette AX5 : « Accepter » et « Refuser », côte à côte, ne grandissent que tant que chacun de leurs mots
+                // tient dans sa moitié de la barre (lib/text-fit.ts, la même taille pour les deux).
                 <View style={styles.answerRow}>
-                  <Button label={t.messages.accept} onPress={handleAccept} loading={answering} style={styles.answerButton} />
-                  <Button variant="secondary" label={t.messages.decline} onPress={askDecline} disabled={answering} style={styles.answerButton} />
+                  <Button label={t.messages.accept} onPress={handleAccept} loading={answering} style={styles.answerButton} maxFontSizeMultiplier={answerCap} />
+                  <Button variant="secondary" label={t.messages.decline} onPress={askDecline} disabled={answering} style={styles.answerButton} maxFontSizeMultiplier={answerCap} />
                   <Button
                     variant="destructive"
                     label={t.messages.block}
@@ -1341,8 +1363,8 @@ const styles = themedStyles(() => ({
   bubbleRow: { flexDirection: "row" },
   rowMine: { justifyContent: "flex-end" },
   rowTheirs: { justifyContent: "flex-start" },
-  bubbleWrap: { maxWidth: "78%" },
-  bubble: { borderRadius: BUBBLE_RADIUS, borderCurve: "continuous", paddingHorizontal: 14, paddingVertical: space.sm, gap: 6 },
+  bubbleWrap: { maxWidth: `${BUBBLE_MAX_SHARE * 100}%` },
+  bubble: { borderRadius: BUBBLE_RADIUS, borderCurve: "continuous", paddingHorizontal: BUBBLE_PADDING, paddingVertical: space.sm, gap: 6 },
   bubbleMine: { backgroundColor: color.vert },
   bubbleTheirs: { backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },
   bubbleBare: { paddingHorizontal: 0, paddingVertical: 0 },

@@ -1,4 +1,4 @@
-import { formatDayMonth, formatLongDate, formatPrice } from "@/lib/format";
+import { formatDayMonth, formatLongDate, formatPrice, useNow } from "@/lib/format";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Keyboard, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,6 +12,7 @@ import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
 import { buyPillShown, buyPillText, heroAspectRatio, pricesSeenDay, type BlockPlace } from "@/lib/result-hero";
 import { BAR_TEXT_MAX_SCALE, TITLE_FIT_MIN_SCALE } from "@/components/screen-header";
+import { contentWidth, overlineMaxScale, sectionTitleMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 import { lienSouligne } from "@/theme/accent";
 import { surtitre } from "@/theme/surtitre";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
@@ -168,6 +169,9 @@ const OTHERS_SHOWN_FIRST = 11;
  * 1,4) ; 16 pt → 32 pt au plus, deux lignes au plus : le bouton reste plus bas que la place libre à toutes les tailles. */
 const VIEW_AT_MAX_SCALE = 2;
 
+/** La hauteur de la barre du haut (styles.nav), que la pastille « prix · Voir chez … » ne dépasse jamais sans la faire grandir. */
+const NAV_MIN_HEIGHT = 44;
+
 type ScreenState = InitialResultState | { kind: "error"; searchId: string };
 
 /** Build 7 (l'attente, croquis 3) : venue de l'attente (`entree: "attente"`, ouverte sans animation), la page
@@ -281,6 +285,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // l'affichage, un fondu seul avec « Réduire les animations ».
   const buyButton = useRef<BlockPlace | null>(null);
   const [pillShown, setPillShown] = useState(false);
+  // La hauteur de la pastille (mesurée) : la barre ne la tranche jamais (au-delà de ses 44 points, elle la suit).
+  const [pillHeight, setPillHeight] = useState(0);
   const pillShownRef = useRef(false);
   const updatePill = (scrollY: number, covered: number) => {
     const next = buyPillShown(scrollY, buyButton.current, covered);
@@ -308,6 +314,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Recette du build 12 (point 51) : au très grand texte, l'image cède de la hauteur pour que « Voir chez … » reste
   // au-dessus de la barre du bas (lib/result-hero.ts).
   const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);
+  // Plus grande taille du texte (recette du build 12, point 69, et le simulateur du fondateur sur 1e300bf) : la largeur de
+  // la page (16 pt de marge, 480 au plus) d'après la fenêtre, pour les plafonds « mot entier » de ses titres
+  // (lib/text-fit.ts) ; « Autres propositions » partage sa ligne avec le nombre de propositions.
+  const pageWidth = contentWidth(windowWidth);
+  // Point 70 (même cause) : l'heure de cet affichage (lib/format.ts, useNow), pour le jour où les prix ont été vus
+  // (« vus le … » d'une recherche rouverte un autre jour) ; le compilateur React gardait sinon le jour du premier affichage.
+  const now = useNow();
+  const othersTitleCap = (count: number) => sectionTitleMaxScale(windowWidth, t.result.otherProposals, { text: String(count), size: font.caption });
   // Retours du build 4 (barre du bas) : la barre flottante des onglets est posée sur cet écran (components/result-tab-bar.tsx) ;
   // la page garde en bas la place qu'elle recouvre (lib/result-tab-bar.ts), et elle se cache clavier ouvert
   // (« Que cherchez-vous ? » est en bas de la page), comme partout ailleurs.
@@ -1223,7 +1237,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // passe dessous (R32).
   const titleFade = pillProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const renderNav = (title: string, label?: string, pill?: ReactNode) => (
-    <View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null]}>
+    <View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null, pill && pillHeight > NAV_MIN_HEIGHT ? { minHeight: pillHeight } : null]}>
       <Pressable
         onPress={() => backOneStep(router)}
         style={withPressed(styles.navBack)}
@@ -1525,6 +1539,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   const total = shownProposalCount(layout);
   const heroPrice = cardPriceText(piece);
+  // Plus grande taille du texte (retours du build 11, point 69) : le prix en grand et la boutique à sa suite (plus petite)
+  // ne grandissent que tant que chacun de leurs mots tient sur la largeur de la page.
+  const heroPriceCap = smallestCap(wordSafeMaxScale(heroPrice ?? "", font.title, pageWidth), wordSafeMaxScale(piece.merchantName ? ` ·\u00a0${piece.merchantName}` : "", font.secondary, pageWidth));
   // Croquis 29 : la pastille de la barre du haut, le même toucher et le même libellé que « Voir chez … », précédé du prix.
   const buyLabel = opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");
   const buyPill =
@@ -1538,11 +1555,16 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         {/* Le bouton commun (R9), en taille compacte (44 points sous le doigt) : la flèche « hors de l'app » devant. */}
         {/* Recette du build 12 (le libellé passait sur trois lignes, coupé en hauteur par la barre) : sur une ligne, la
             boutique raccourcie par « … » quand la place manque (grand texte) ; VoiceOver lit le libellé entier. */}
-        <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} testID="pastille-acheter" />
+        {/* Simulateur du fondateur sur 1e300bf (18 décembre 2026, de AX3 à AX5 : « 1250 € · Voir chez… » tranché en hauteur) :
+            un texte de barre, plafonné comme le titre et « Fermer » (BAR_TEXT_MAX_SCALE) : la pastille tient dans la barre
+            de 44 points ; et si elle était plus haute, la barre la suivrait (pillHeight, mesurée), rien n'est tranché. */}
+        <View onLayout={(event) => setPillHeight(Math.ceil(event.nativeEvent.layout.height))}>
+          <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} testID="pastille-acheter" />
+        </View>
       </Animated.View>
     ) : null;
   // Analyse « expérience » du 16 décembre 2026 (n° 14) : rouverte un autre jour, la recherche dit quand ses prix ont été vus.
-  const seenDay = pricesSeenDay(dayOf(result.createdAt), dayOf(new Date().toISOString()) ?? "", !fromLaunch.current);
+  const seenDay = pricesSeenDay(dayOf(result.createdAt), dayOf(new Date(now).toISOString()) ?? "", !fromLaunch.current);
   // Cases de la rangée d'actions (build 11, croquis 10, décision du fondateur du 14 décembre 2026) : ni cadre ni
   // filets, des parts égales de la largeur ; grand texte, deux rangées de deux ; avec trois cases, la troisième prend
   // toute la largeur (son pictogramme reste centré). Un toucher estompe la case (aucun fond qui la dessinerait).
@@ -1700,12 +1722,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             </View>
             </ZoomTarget>
 
-            <Text style={styles.rankLabel}>
+            {/* Plus grande taille du texte (recette du build 12, point 69 : « Escar / pins ») : le surtitre et le nom de la pièce
+                ne grandissent que tant que chacun de leurs mots tient sur la largeur de la page (lib/text-fit.ts). */}
+            <Text style={styles.rankLabel} maxFontSizeMultiplier={overlineMaxScale(bigOutside ? `${bigLabel} ·\u00a0${t.result.bigCardOutside[bigOutside]}` : bigLabel, pageWidth)}>
               {bigLabel}
               {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
             </Text>
             {/* Croquis 11 (build 11) : hors du filtre, le titre passe au gris lui aussi (l'image est estompée). */}
-            <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header">
+            <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
               {piece.name}
             </Text>
             {/* Retours du build 5 (capture 11, « ça fait cheap ») : le prix en grand, à l'encre, la boutique à sa suite, dans
@@ -1714,7 +1738,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* Retours du build 5 : un prix lu sur le site s'écrit à la même place, en grand ; « à partir de » s'il y en a plusieurs. */}
             {/* Espace insécable après le « · » : la ligne ne se coupe qu'avant lui, jamais un point seul en fin de ligne (320 pt, grand texte). */}
             {heroPrice !== null ? (
-              <Text style={styles.price} accessibilityLabel={[piece.merchantName, heroPrice].filter(Boolean).join(", ")}>
+              <Text style={styles.price} accessibilityLabel={[piece.merchantName, heroPrice].filter(Boolean).join(", ")} maxFontSizeMultiplier={heroPriceCap}>
                 {heroPrice}
                 {piece.merchantName ? <Text style={styles.priceShop}>{` ·\u00a0${piece.merchantName}`}</Text> : null}
               </Text>
@@ -1730,11 +1754,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               <View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }, marksKept ? { minHeight: reservedMarksHeight(fontScale) } : null]}>
                 {cheapestBadge ? <CheapestBadge inline /> : null}
                 {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas » (components/offer-mark.tsx). */}
-                <OfferMarkNote piece={piece} />
+                <OfferMarkNote piece={piece} maxWidth={pageWidth} />
                 {/* Stock affiché : « En stock » ou « Épuisée » d'après Google, au moment de la recherche (components/stock-note.tsx). */}
-                <StockNote piece={piece} />
+                <StockNote piece={piece} maxWidth={pageWidth} />
                 {/* Retours du build 5 : « Prix lu sur le site » (components/shop-price-note.tsx ; croquis 47 : sans « ⓘ »). */}
-                <ShopPriceNote piece={piece} />
+                <ShopPriceNote piece={piece} maxWidth={pageWidth} />
               </View>
             ) : null}
 
@@ -1861,7 +1885,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {result.complement?.pending ? <ShopsPending /> : null}
             {priceList.length > 0 ? (
               <View style={styles.sectionHead}>
-                <Text style={styles.sectionTitle} accessibilityRole="header">
+                {/* Simulateur du fondateur sur 1e300bf (18 décembre 2026, de AX3 à AX5 : « propositi / ons ») : le titre ne
+                    grandit que tant que chacun de ses mots tient sur sa ligne, à côté du nombre (lib/text-fit.ts). */}
+                <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={othersTitleCap(priceListHeadCount(priceList))}>
                   {t.result.otherProposals}
                 </Text>
                 {/* Les seules cartes rangées sous ce titre, comme en « Pertinence » (sans prix : sous leur propre titre). */}
@@ -1877,7 +1903,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {others.length > 0 ? (
               <>
                 <View style={styles.sectionHead}>
-                  <Text style={styles.sectionTitle} accessibilityRole="header">
+                  <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={othersTitleCap(others.length)}>
                     {t.result.otherProposals}
                   </Text>
                   {/* Tout ce que la section peut montrer, « Voir plus » compris (maquette « Écrin » 5). */}

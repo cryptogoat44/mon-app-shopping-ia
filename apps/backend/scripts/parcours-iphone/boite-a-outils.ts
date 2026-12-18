@@ -9,7 +9,10 @@
 //   fichier) — aucune saisie d'identifiant dans l'app. Ce lien est ouvert
 //   par l'outil lui-même : Maestro, qui consigne ses commandes dans ses
 //   journaux, ne le voit jamais ;
-// - comptes toujours supprimés à la fin, même en cas d'échec ou d'arrêt.
+// - comptes toujours supprimés à la fin, même en cas d'échec ou d'arrêt ;
+// - « preparer-complet » seulement : galerie simulée dans le serveur local
+//   (galerie-simulee.ts : pages d'example.com servies sur place, galerie de
+//   photos des pièces allumée pour ce serveur seulement).
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,6 +21,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { config as loadEnv } from "dotenv";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
+import sharp from "sharp";
 import { CONSENT_VERSIONS } from "@monapp/shared-types";
 import { assertDevSupabaseUrl } from "../lib/dev-database.js";
 import { CLE_SIMULATION, FICHIER_SIMULATION, MARQUE_SIMULATION } from "../lib/simulation-anthropic.js";
@@ -27,6 +31,7 @@ import { lireReponses, type ReponseServeur } from "../lib/journal-serveur.js";
 import { codeSansSentry } from "../parcours-ecran/garde-statistiques.js";
 import { PLAFOND_SERPAPI_PARCOURS } from "../lib/plafond-parcours.js";
 import { supprimerCompteParLApp } from "../lib/suppression-compte-test.js";
+import { FICHIER_GALERIE_SIMULEE, MARQUE_GALERIE_SIMULEE } from "./galerie-simulee.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 export const ROOT = resolve(HERE, "../../../..");
@@ -52,6 +57,18 @@ export const OUTILS_ENV = {
 
 export function log(message: string): void {
   process.stdout.write(`${message}\n`);
+}
+
+/** Image de démonstration fabriquée sur place : un fond de couleur et un mot. */
+export async function image(texte: string, fond: string, largeur = 900, hauteur = 1200): Promise<Buffer> {
+  const svg = `<svg width="${largeur}" height="${hauteur}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="${fond}"/>
+    <text x="50%" y="52%" font-family="Georgia, serif" font-size="96" fill="#FAF9F7" text-anchor="middle">${texte}</text></svg>`;
+  return sharp(Buffer.from(svg)).jpeg({ quality: 88 }).toBuffer();
+}
+
+export async function ok(reponse: Response, quoi: string): Promise<Response> {
+  if (!reponse.ok) throw new Error(`${quoi} impossible (${reponse.status})`);
+  return reponse;
 }
 
 export interface Compte {
@@ -131,7 +148,7 @@ function verifierEnvironnement(): { mobileEnv: Record<string, string> } {
 
 /** Serveur local et Metro ; leurs journaux vont dans un dossier temporaire
  * (hors du dépôt), utile pour comprendre un échec. */
-function demarrerServeurs(iaSimulee: boolean, serpapiSimule: boolean, panneAuth: boolean, sentry: boolean): { serveur: ChildProcess; metro: ChildProcess; journaux: string } {
+function demarrerServeurs(iaSimulee: boolean, serpapiSimule: boolean, panneAuth: boolean, sentry: boolean, galerieSimulee: boolean): { serveur: ChildProcess; metro: ChildProcess; journaux: string } {
   const journaux = mkdtempSync(join(tmpdir(), "parcours-iphone-journaux-"));
   // Jamais de vraie clé d'Anthropic ; avec l'IA simulée, une clé factice et
   // le module de simulation (aucun appel réel).
@@ -140,12 +157,16 @@ function demarrerServeurs(iaSimulee: boolean, serpapiSimule: boolean, panneAuth:
   delete env.SENTRY_DSN;
   delete env.ANTHROPIC_API_KEY;
   if (iaSimulee) env.ANTHROPIC_API_KEY = CLE_SIMULATION;
+  // Galerie simulée (preparer-complet) : la galerie des pièces est allumée
+  // pour CE serveur seulement, et ses pages sont servies par la simulation.
+  if (galerieSimulee) env.MERCHANT_GALLERY_ENABLED = "true";
   // SerpApi simulée (lot 4 ter) : propositions fabriquées sur le Mac, pour montrer l'écran des résultats.
   // Coupure simulée vers Supabase Auth (lot 4 ter, relances) : seulement sur signal de l'outil.
   const imports = [
     ...(iaSimulee ? ["--import", FICHIER_SIMULATION] : []),
     ...(serpapiSimule ? ["--import", FICHIER_SIMULATION_SERPAPI] : []),
     ...(panneAuth ? ["--import", FICHIER_PANNE_AUTH] : []),
+    ...(galerieSimulee ? ["--import", FICHIER_GALERIE_SIMULEE] : []),
   ];
   const args = ["tsx", ...imports, "src/server.ts"];
   // Chaque processus écrit DIRECTEMENT dans son journal : pendant un parcours
@@ -211,7 +232,7 @@ async function attendreSimulation(journaux: string, marque: string, delaiMs: num
 export async function lancerParcours(
   sortieNom: string,
   scenario: (o: Outils) => Promise<void>,
-  options: { iaSimulee?: boolean; serpapiSimule?: boolean; panneAuth?: boolean; sentry?: boolean } = {}
+  options: { iaSimulee?: boolean; serpapiSimule?: boolean; panneAuth?: boolean; sentry?: boolean; galerieSimulee?: boolean } = {}
 ): Promise<void> {
   verifierEnvironnement();
   for (const port of [API_PORT, METRO_PORT]) {
@@ -227,7 +248,13 @@ export async function lancerParcours(
   mkdirSync(sortie, { recursive: true });
   const comptes: Compte[] = [];
   rmSync(FICHIER_SIGNAL_PANNE, { force: true });
-  const { serveur, metro, journaux } = demarrerServeurs(options.iaSimulee === true, options.serpapiSimule === true, options.panneAuth === true, options.sentry === true);
+  const { serveur, metro, journaux } = demarrerServeurs(
+    options.iaSimulee === true,
+    options.serpapiSimule === true,
+    options.panneAuth === true,
+    options.sentry === true,
+    options.galerieSimulee === true
+  );
   let nettoye = false;
 
   const nettoyer = async () => {
@@ -324,6 +351,10 @@ export async function lancerParcours(
     if (options.panneAuth) {
       log("  coupures simulées vers Supabase Auth dans le serveur local (sur signal seulement)");
       await attendreSimulation(journaux, MARQUE_PANNE_AUTH, 60_000);
+    }
+    if (options.galerieSimulee) {
+      log("  galerie simulée dans le serveur local (pages d'example.com servies sur place, aucune page réelle lue)");
+      await attendreSimulation(journaux, MARQUE_GALERIE_SIMULEE, 60_000);
     }
     await attendre(`${apiUrl}/health`, "ok", 60_000);
     await attendre(`http://localhost:${METRO_PORT}/status`, "packager-status:running", 90_000);

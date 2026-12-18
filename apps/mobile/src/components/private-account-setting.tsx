@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { updatePrivateAccount } from "@/lib/api";
 import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
-import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
+import { settingsGroup, settingsGroupValues, useGroupLabelCap } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Réglages, bloc « Confidentialité du compte » (lot « vie sociale »,
@@ -22,6 +22,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // question, l'interrupteur reste sur « privé » ; « Annuler » le laisse ainsi. Avant : un cadre et deux boutons sous
 // l'interrupteur.
 export function PrivateAccountSetting() {
+  // Le surtitre du groupe : plafonné pour qu'aucun mot ne se coupe (components/settings-group.tsx, useGroupLabelCap).
+  const labelCap = useGroupLabelCap(t.privateAccount.sectionTitle);
   const { profile, refreshProfile } = useAuth();
   const { showToast } = useToast();
   const stored = profile?.isPrivate;
@@ -67,7 +69,7 @@ export function PrivateAccountSetting() {
   if (stored === undefined) return null;
   return (
     <View style={styles.section}>
-      <Text style={styles.label}>{t.privateAccount.sectionTitle}</Text>
+      <Text style={styles.label} maxFontSizeMultiplier={labelCap}>{t.privateAccount.sectionTitle}</Text>
       <View style={settingsGroup.card}>
         <View style={styles.row}>
           {/* VoiceOver lit l'interrupteur, qui porte ce titre, une seule fois ; l'aide, visible, est lue juste après (la règle de

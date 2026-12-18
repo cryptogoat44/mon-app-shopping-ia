@@ -55,6 +55,7 @@ import { Sheet } from "@/components/sheet";
 import { ZoomLink } from "@/components/zoom-transition";
 import { WishlistCollectionsRow } from "@/components/wishlist-collections-row";
 import { profileGridCellWidth } from "@/lib/cell-width";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 
 function displayPrice(item: Piece): string | null {
   if (item.priceFrom === null) return null;
@@ -819,8 +820,18 @@ function MyWishlist({
                     <Text style={[styles.name, { maxWidth: wishCellWidth }]} numberOfLines={1}>
                       {item.name}
                     </Text>
-                    {displayPrice(item) ? <Text style={styles.price}>{displayPrice(item)}</Text> : null}
-                    {dropLabel(item.id) ? <Text style={styles.priceDrop}>{dropLabel(item.id)}</Text> : null}
+                    {/* Recette à la plus grande taille du texte (point 69 : « 129 / € » coupé) : le prix et la baisse ne grandissent
+                        que tant que chacun de leurs mots tient dans la case (lib/text-fit.ts ; aucun effet à la taille normale). */}
+                    {displayPrice(item) ? (
+                      <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(displayPrice(item) ?? "", font.caption, wishCellWidth)}>
+                        {displayPrice(item)}
+                      </Text>
+                    ) : null}
+                    {dropLabel(item.id) ? (
+                      <Text style={styles.priceDrop} maxFontSizeMultiplier={wordSafeMaxScale(dropLabel(item.id) ?? "", font.caption, wishCellWidth)}>
+                        {dropLabel(item.id)}
+                      </Text>
+                    ) : null}
                   </Pressable>
                   </ZoomLink>
                     )}
@@ -839,6 +850,7 @@ function MyWishlist({
                       compact
                       // Vignette étroite : la mention seule ; ce qu'elle signifie se lit sur la fiche de l'envie.
                       explain={false}
+                      maxWidth={wishCellWidth}
                     />
                   ) : null}
                 </View>

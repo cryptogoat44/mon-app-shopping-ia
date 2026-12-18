@@ -297,7 +297,11 @@ describe("5. « Baisse de prix » dans l'app", () => {
 
   it("affichée sous le prix de la vignette (lue par VoiceOver) et au-dessus du dernier prix vu sur la fiche, sans requête de plus", () => {
     const panel = code("components/wishlist-panel.tsx");
-    expect(panel).toContain("{displayPrice(item) ? <Text style={styles.price}>{displayPrice(item)}</Text> : null}\n                    {dropLabel(item.id) ? <Text style={styles.priceDrop}>{dropLabel(item.id)}</Text> : null}");
+    // Plus grande taille du texte (retours du build 11, point 69) : le prix et la baisse ne grandissent que tant que leurs
+    // mots tiennent dans la case ; la baisse reste juste sous le prix.
+    expect(panel).toContain(
+      '{displayPrice(item) ? (\n                      <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(displayPrice(item) ?? "", font.caption, wishCellWidth)}>\n                        {displayPrice(item)}\n                      </Text>\n                    ) : null}\n                    {dropLabel(item.id) ? (\n                      <Text style={styles.priceDrop} maxFontSizeMultiplier={wordSafeMaxScale(dropLabel(item.id) ?? "", font.caption, wishCellWidth)}>\n                        {dropLabel(item.id)}\n                      </Text>\n                    ) : null}'
+    );
     // Analyse VoiceOver du 16 décembre 2026 : le nom, le prix affiché (avec sa devise), puis la baisse en mots.
     expect(panel).toContain("accessibilityLabel={cellLabel(item)}");
     expect(panel).toContain('return [item.name, displayPrice(item), drop ? t.wishAlerts.priceDropAtSpoken(drop) : null].filter(Boolean).join(", ");');

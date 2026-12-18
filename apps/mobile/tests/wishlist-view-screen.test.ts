@@ -190,7 +190,10 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
   });
 
   it("le prix de chaque envie reste affiché sur sa carte", () => {
-    expect(panel).toContain("{displayPrice(item) ? <Text style={styles.price}>{displayPrice(item)}</Text> : null}");
+    // Plus grande taille du texte (retours du build 11, point 69) : le prix ne grandit que tant que ses mots tiennent dans la case.
+    expect(panel).toContain(
+      '{displayPrice(item) ? (\n                      <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(displayPrice(item) ?? "", font.caption, wishCellWidth)}>\n                        {displayPrice(item)}\n                      </Text>\n                    ) : null}'
+    );
   });
 
   it("le clavier ne bloque pas les boutons de la liste (effacer, puces)", () => {

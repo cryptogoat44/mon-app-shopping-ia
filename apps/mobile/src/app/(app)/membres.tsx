@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { rowWidth } from "@/lib/cell-width";
+import { buttonLabelMaxScale, smallestCap } from "@/lib/text-fit";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, MemberPage, MemberRow } from "@monapp/shared-types";
@@ -147,8 +149,17 @@ function useMemberPages(fetchPage: (cursor?: string) => Promise<MemberPage>, loa
   return { members, error, moreError, loadingMore, refreshing, hasMore: cursor !== null, autoLoad, load, loadMore, refresh, remove, setFollowState };
 }
 
+/** Recette à la plus grande taille du texte (point 69 : « Refuser », « Retirer » hors de l'écran). Les boutons d'une ligne
+ * passent sous le nom quand ils ne tiennent plus à côté (components/member-list.tsx) ; leur libellé ne grandit que tant
+ * que chacun de ses mots tient sur la largeur de la liste (lib/text-fit.ts ; tous à la même taille). */
+function useRowButtonsCap(...labels: string[]): number {
+  const { width } = useWindowDimensions();
+  return smallestCap(...labels.map((label) => buttonLabelMaxScale(label, rowWidth(width), "compact")));
+}
+
 function RequestActions({ member, onDone }: { member: MemberRow; onDone: (id: string) => void }) {
   const { showToast } = useToast();
+  const buttonsCap = useRowButtonsCap(t.privateAccount.accept, t.privateAccount.decline);
   const [busy, setBusy] = useState(false);
 
   async function answer(accept: boolean) {
@@ -169,8 +180,8 @@ function RequestActions({ member, onDone }: { member: MemberRow; onDone: (id: st
 
   return (
     <>
-      <Button size="compact" label={t.privateAccount.accept} accessibilityLabel={t.privateAccount.acceptLabel(member.displayName)} onPress={() => answer(true)} disabled={busy} />
-      <Button variant="secondary" size="compact" label={t.privateAccount.decline} accessibilityLabel={t.privateAccount.declineLabel(member.displayName)} onPress={() => answer(false)} disabled={busy} />
+      <Button size="compact" label={t.privateAccount.accept} accessibilityLabel={t.privateAccount.acceptLabel(member.displayName)} onPress={() => answer(true)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
+      <Button variant="secondary" size="compact" label={t.privateAccount.decline} accessibilityLabel={t.privateAccount.declineLabel(member.displayName)} onPress={() => answer(false)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
     </>
   );
 }
@@ -256,10 +267,12 @@ function RowFollowButton({ member, onState, onChanged }: { member: MemberRow; on
   }
 
   const button = followButton(state, t.peopleSearch.following, member.displayName);
+  const buttonCap = useRowButtonsCap(button.label);
   return (
     <Button
       variant={button.primary ? "primary" : "secondary"}
       size="compact"
+      maxFontSizeMultiplier={buttonCap}
       label={button.label}
       accessibilityLabel={button.accessibilityLabel}
       accessibilityHint={button.hint}
@@ -349,6 +362,7 @@ function FollowList({
   const pages = useMemberPages(fetchPage, t.memberLists.loadError);
   const { load, remove } = pages;
   const reportBlock = useReportBlock();
+  const removeCap = useRowButtonsCap(t.memberLists.remove);
 
   useEffect(() => {
     void load();
@@ -463,7 +477,7 @@ function FollowList({
             <>
               <RowFollowButton member={member} onState={pages.setFollowState} onChanged={countsChanged} />
               {showsRemoveFollower(kind, own, member) ? (
-                <Button variant="secondary" size="compact" label={t.memberLists.remove} accessibilityLabel={t.memberLists.removeLabel(member.displayName)} onPress={() => askRemove(member)} />
+                <Button variant="secondary" size="compact" label={t.memberLists.remove} accessibilityLabel={t.memberLists.removeLabel(member.displayName)} onPress={() => askRemove(member)} maxFontSizeMultiplier={removeCap} />
               ) : null}
             </>
           )
