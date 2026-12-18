@@ -164,6 +164,10 @@ const NO_LISTS = { pieces: [] };
 
 const OTHERS_SHOWN_FIRST = 11;
 
+/** Point 60 (recette du build 12, 18 décembre 2026) : plafond du texte agrandi de « Voir chez … » (charte R20 : au moins
+ * 1,4) ; 16 pt → 32 pt au plus, deux lignes au plus : le bouton reste plus bas que la place libre à toutes les tailles. */
+const VIEW_AT_MAX_SCALE = 2;
+
 type ScreenState = InitialResultState | { kind: "error"; searchId: string };
 
 /** Build 7 (l'attente, croquis 3) : venue de l'attente (`entree: "attente"`, ouverte sans animation), la page
@@ -1745,10 +1749,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun ; la flèche « hors de l'app » devant.
               // Croquis 29 : sa place dans la page, pour la pastille « prix · Voir chez … » de la barre du haut.
               <View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>
+                {/* Recette du build 12 dans le simulateur (point 60, 18 décembre 2026) : à la plus grande taille du texte,
+                    « Voir chez … » devenait plus haut que la place libre entre la rangée collée et la barre du bas, jamais
+                    vu en entier. Charte R20 : son libellé est plafonné (VIEW_AT_MAX_SCALE, au moins 1,4) et tient sur
+                    deux lignes au plus (le nom de la boutique est écrit en entier juste au-dessus, à côté du prix ;
+                    VoiceOver lit tout le libellé) : le bouton garde une hauteur raisonnable, la page défile au-dessus de
+                    la barre du bas (resultBottomSpace). */}
                 <Button
                   label={opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "")}
                   onPress={handleOpenMerchant}
                   icon={(tint) => <ExternalLinkIcon size={18} tint={tint} />}
+                  numberOfLines={2}
+                  maxFontSizeMultiplier={VIEW_AT_MAX_SCALE}
                   fullWidth
                 />
               </View>

@@ -263,7 +263,10 @@ describe("la ligne grise (components/result-sort-bar.tsx)", () => {
     expect(info).toContain("style={awaitedHere ? { minHeight: reservedInfoHeight(fontScale, tallest) } : null}");
     expect(info).toContain("const [awaitedHere, setAwaitedHere] = useState(shopsAwaited);");
     expect(info).toContain("if (shopsAwaited && !awaitedHere) setAwaitedHere(true);");
-    expect(info).toContain("setTallest((previous) => (height > previous ? height : previous));");
+    // Point 62 (recette du build 12) : la plus haute est retenue pour la taille du texte où on l'a mesurée ; la taille
+    // change, l'app ouverte, elle repart de zéro (lib/shops-wave.ts, tallestAtScale / keepTallest).
+    expect(info).toContain("const tallest = tallestAtScale(seen, fontScale);");
+    expect(info).toContain("setSeen((previous) => keepTallest(previous, height, fontScale));");
     // La zone annoncée et le repère du tri par prix restent les mêmes (lib/result-scroll.ts).
     expect(info).toContain('<View style={styles.infoLine} collapsable={false} accessibilityLiveRegion="polite" testID="info-line">');
   });

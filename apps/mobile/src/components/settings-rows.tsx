@@ -5,7 +5,7 @@ import { ChevronIcon } from "@/components/icons";
 import { Switch } from "@/components/switch";
 import { settingsGroupValues } from "@/components/settings-group";
 import type { MenuAction } from "@/lib/native-menus";
-import { settingsValueStacked } from "@/lib/text-fit";
+import { stackedValueMaxScale, settingsValueStacked, withBreakHints } from "@/lib/text-fit";
 import { couleursInterrupteur } from "@/theme/accent";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
@@ -166,10 +166,18 @@ function TitleAndValue({ title, value, chevron, valueLines }: { title: string; v
       </>
     );
   }
+  // Recette du build 12 dans le simulateur (point 63, 18 décembre 2026) : aux deux plus grandes tailles, l'identifiant
+  // était coupé au milieu d'une suite de lettres (« @iphone_l_ec9 / 31e »). Empilée, la valeur peut passer à la ligne
+  // après un « _ » ou un « . » (indices invisibles, lib/text-fit.ts, withBreakHints) ; et si un morceau ne tient toujours
+  // pas sur la ligne, la valeur grandit moins (stackedValueMaxScale) : jamais un morceau coupé. VoiceOver lit la valeur
+  // telle quelle.
+  const hinted = withBreakHints(value ?? "");
   return (
     <View style={styles.stack}>
       <Text style={styles.stackTitle}>{title}</Text>
-      <Text style={styles.stackValue}>{value}</Text>
+      <Text style={styles.stackValue} accessibilityLabel={value} maxFontSizeMultiplier={stackedValueMaxScale(width, hinted, chevron)}>
+        {hinted}
+      </Text>
     </View>
   );
 }

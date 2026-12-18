@@ -87,6 +87,7 @@ describe("Réglages : branchements dans l'écran", () => {
   });
 
   it("le remontage au changement de thème ou de langue existe toujours (sinon, retirer cette mémoire)", () => {
-    expect(src("src/lib/preferences-context.tsx")).toContain("<Fragment key={`${scheme}-${locale}`}>");
+    // Point 62 (recette du build 12) : la clé porte aussi la taille du texte posée ; le thème et la langue y restent.
+    expect(src("src/lib/preferences-context.tsx")).toContain("<Fragment key={`${scheme}-${locale}-${textSize}`}>");
   });
 });

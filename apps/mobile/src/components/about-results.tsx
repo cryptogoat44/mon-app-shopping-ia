@@ -6,6 +6,7 @@ import { getActiveLocale, t } from "@/i18n";
 import { formatReadAt } from "@/lib/format";
 import { aboutSections, type AboutFacts, type AboutSection } from "@/lib/about-results";
 import { Button } from "@/components/button";
+import { STICKY_ROW_MAX_SCALE } from "@/components/result-sort-bar";
 import { Sheet, type SheetHandle } from "@/components/sheet";
 import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
@@ -38,8 +39,9 @@ export function AboutResultsLink({ facts }: { facts: AboutFacts }) {
         accessibilityState={{ expanded: open }}
         testID="a-propos-resultats"
       >
-        {/* Espace insécable : « ⓘ » ne se retrouve jamais seul sur une ligne (grand texte). */}
-        <Text style={styles.linkLabel}>
+        {/* Espace insécable : « ⓘ » ne se retrouve jamais seul sur une ligne (grand texte). Point 59 (recette du build 12) :
+            dans la rangée collée qui défile, plafonné comme ses pastilles (components/result-sort-bar.tsx). */}
+        <Text style={styles.linkLabel} maxFontSizeMultiplier={STICKY_ROW_MAX_SCALE}>
           {t.result.about.link}
           {"\u00A0"}ⓘ
         </Text>

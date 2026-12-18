@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 import { updateMyLocale } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { useForegroundReturn } from "@/lib/use-foreground-return";
+import { useTextSizeEpoch } from "@/lib/use-font-scale";
 import { setForeignScreenReturn } from "./foreign-screen";
 import { track } from "@/lib/analytics";
 import { DEFAULT_RESULT_VIEW, keptResultView, parseResultView, RESULT_VIEW_STORAGE_KEY, resultViewChangeProps, serializeResultView, type ResultView } from "@/lib/result-sort";
@@ -32,7 +33,8 @@ import {
 // Changer l'une ou l'autre REMONTE l'arbre des écrans (clé ci-dessous) :
 // textes et couleurs sont lus au rendu, et le compilateur React garde en
 // mémoire les parties qui n'ont pas changé. L'adresse de la page (site) est
-// conservée ; la session aussi (AuthProvider est au-dessus).
+// conservée ; la session aussi (AuthProvider est au-dessus). La taille du
+// texte de l'iPhone changée app ouverte aussi (point 62, lib/font-scale.ts).
 //
 // Filtres de l'écran Résultat (2026-11-08, lib/result-sort.ts) : gardés
 // sur l'appareil seulement, lus avec la langue (aucun saut d'affichage à
@@ -174,6 +176,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   const locale = stored?.locale ?? null;
   const scheme = resolveScheme(stored?.theme ?? "system", system);
+  // Recette du build 12 (point 62, 18 décembre 2026) : la taille du texte changée app ouverte (Centre de contrôle)
+  // laissait des textes tranchés ou effacés jusqu'à la relance (React garde ses textes mesurés à l'ancienne taille,
+  // lib/font-scale.ts). Une fois la nouvelle taille posée, l'arbre des écrans est remonté comme pour le thème et la
+  // langue (clé ci-dessous) : chaque texte est recréé et mesuré à la nouvelle taille. Rien au démarrage, rien sur le site.
+  const textSize = useTextSizeEpoch();
   // Avant le rendu des écrans : ils lisent directement textes et couleurs.
   setActiveScheme(scheme);
   barScheme = scheme;
@@ -302,7 +309,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       value={{ locale, themePreference: stored.theme, chooseLocale, chooseTheme, resultView: stored.resultView, chooseResultView, wishlistSort: stored.wishlistSort, chooseWishlistSort }}
     >
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-      <Fragment key={`${scheme}-${locale}`}>{children}</Fragment>
+      <Fragment key={`${scheme}-${locale}-${textSize}`}>{children}</Fragment>
     </PreferencesContext.Provider>
   );
 }

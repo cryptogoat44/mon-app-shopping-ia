@@ -133,7 +133,8 @@ describe("branchement (lecture du code)", () => {
     const status = provider.slice(provider.indexOf("export function reaffirmStatusBar"), provider.indexOf("interface Stored"));
     expect(status).not.toContain("Appearance");
     expect(provider).toContain('const scheme = resolveScheme(stored?.theme ?? "system", system);');
-    expect(provider).toContain("<Fragment key={`${scheme}-${locale}`}>{children}</Fragment>");
+    // Point 62 (recette du build 12) : la taille du texte posée remonte l'arbre elle aussi ; le thème et la langue toujours.
+    expect(provider).toContain("<Fragment key={`${scheme}-${locale}-${textSize}`}>{children}</Fragment>");
   });
 
   it("chaque import « @/ » du fournisseur est remplacé dans tests/barre-d-etat.test.ts (vitest n'a pas l'alias)", () => {

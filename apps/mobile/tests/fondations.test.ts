@@ -364,7 +364,8 @@ describe("l'écran vide et l'écran en échec (components/empty-state.tsx, croqu
 
   it("l'échec : même modèle, la phrase annoncée par VoiceOver, « Réessayer » en texte seul ; LoadFailure le prend", () => {
     expect(empty).toContain('{ label: t.common.retry, onPress: props.onRetry, variant: "tertiary" }');
-    expect(empty).toContain('<ErrorMessage tone="plain" style={styles.message}>');
+    // Point 61 (recette du build 12) : le texte agrandi plafonné pour qu'aucun mot ne se coupe (lib/text-fit.ts, emptyStateCaps).
+    expect(empty).toContain('<ErrorMessage tone="plain" style={styles.message} maxFontSizeMultiplier={caps.message}>');
     expect(read("components/load-failure.tsx")).toContain('return <EmptyState variant="error" message={message} onRetry={onRetry} />;');
     const message = read("components/error-message.tsx");
     expect(message).toContain('style={[style, tone === "plain" ? styles.plain : styles.error]} accessibilityRole="alert" accessibilityLiveRegion="assertive"');

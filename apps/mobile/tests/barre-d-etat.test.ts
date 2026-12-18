@@ -30,6 +30,7 @@ vi.mock("@/lib/result-sort", () => ({}));
 vi.mock("@/lib/wishlist-view", () => ({}));
 vi.mock("@/lib/preferences", () => ({}));
 vi.mock("@/lib/use-foreground-return", () => ({ useForegroundReturn() {} }));
+vi.mock("@/lib/use-font-scale", () => ({ useTextSizeEpoch: () => 0 }));
 
 const { expectedBarStyle, holdLightStatusBar, reaffirmStatusBar, refreshStatusBar, STATUS_BAR_SETTLE_MS } = await import("../src/lib/preferences-context");
 

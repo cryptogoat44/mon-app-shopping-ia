@@ -39,6 +39,26 @@ export function reservedInfoHeight(fontScale: number, tallestSeen: number): numb
   return Math.max(INFO_LINE_MIN_LINES * INFO_LINE_HEIGHT * scale, seen);
 }
 
+/** La plus haute ligne grise vue pendant la visite, et la taille du texte à laquelle elle l'a été. */
+export interface TallestSeen {
+  scale: number;
+  height: number;
+}
+
+/** Recette du build 12 (point 62, 18 décembre 2026) : une hauteur mesurée vaut pour UNE taille du texte. La taille
+ * changée app ouverte, la plus haute vue repart de zéro (la ligne reprend la hauteur de deux lignes à la nouvelle taille)
+ * au lieu de garder la place d'un texte plus grand, ou trop peu pour un texte plus grand. */
+export function tallestAtScale(seen: TallestSeen, fontScale: number): number {
+  return seen.scale === fontScale ? seen.height : 0;
+}
+
+/** Une nouvelle hauteur mesurée à la taille `fontScale` : gardée si elle dépasse la plus haute vue à cette taille. */
+export function keepTallest(seen: TallestSeen, height: number, fontScale: number): TallestSeen {
+  const previous = tallestAtScale(seen, fontScale);
+  if (seen.scale === fontScale && !(height > previous)) return seen;
+  return { scale: fontScale, height: height > previous ? height : previous };
+}
+
 /** Le fondu de la ligne grise ne joue qu'à l'arrivée des boutiques : la clé ne change qu'à ce moment-là (les autres
  * changements de la ligne, un filtre par exemple, restent immédiats, comme avant). */
 export function infoLineFadeKey(awaited: boolean): "awaited" | "arrived" {

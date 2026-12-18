@@ -86,11 +86,14 @@ export const ENTRY_TILE = { gap: space.sm, padding: space.xs, labelSize: font.ca
 
 /** Les tuiles passent l'une sous l'autre (une ligne chacune, pictogramme puis libellé) dès qu'un MOT d'un libellé ne
  * tient plus sur une ligne de sa tuile : l'iPhone le couperait au milieu (« Apparei / l »). Un libellé de deux mots
- * qui passe à la ligne entre eux (« Appareil / photo ») reste dans sa tuile, comme aujourd'hui. */
+ * qui passe à la ligne entre eux (« Appareil / photo ») reste dans sa tuile, comme aujourd'hui.
+ * Recette du build 12 (point 62, 18 décembre 2026 : « Vidé », « Pho ») : la largeur d'un MOT est estimée lettre par
+ * lettre (wordWidthEm, plus bas) : la moyenne de 0,48 convient à une ligne de texte, pas à un mot court aux lettres
+ * larges (« Photo » : 0,56 par lettre ; « Camera » ne tenait plus à la troisième taille d'accessibilité). */
 export function entryTilesStacked(windowWidth: number, fontScale: number, labels: readonly string[]): boolean {
   const cells = Math.max(1, labels.length);
   const tile = (contentWidth(windowWidth) - ENTRY_TILE.gap * (cells - 1)) / cells - 2 * ENTRY_TILE.padding;
-  return labels.some((label) => label.split(/\s+/).some((word) => word.length > 0 && !fitsOnOneLine(word, ENTRY_TILE.labelSize, fontScale, tile)));
+  return labels.some((label) => textWords(label).some((word) => !wordFits(word, ENTRY_TILE.labelSize, fontScale, tile)));
 }
 
 /** Réglages, une ligne avec sa valeur à droite (components/settings-rows.tsx, croquis 28) : 14 points de marge de
@@ -106,4 +109,116 @@ export function settingsValueStacked(windowWidth: number, fontScale: number, tit
   const side = estimatedTextWidth(title, SETTINGS_VALUE_ROW.titleSize, fontScale) + SETTINGS_VALUE_ROW.gap + estimatedTextWidth(value, SETTINGS_VALUE_ROW.valueSize, fontScale);
   // Largeur inconnue : empilée (dans le doute, la mise en page « grand texte », comme ci-dessus).
   return !(side <= row);
+}
+
+/** Point 63 : la valeur empilée sous son titre (toute la ligne, moins ses marges et le « › ») ne grandit que tant que
+ * son plus long morceau (entre deux espaces ou deux indices de coupure) tient sur une ligne. */
+export function stackedValueMaxScale(windowWidth: number, value: string, chevron: boolean): number {
+  const row = contentWidth(windowWidth) - 2 * SETTINGS_VALUE_ROW.padding - (chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0);
+  return wordSafeMaxScale(value, SETTINGS_VALUE_ROW.valueSize, row, "system");
+}
+
+// ——— Un mot n'est jamais coupé en deux (recette du build 12 dans le simulateur, points 61 à 63, 18 décembre 2026) ———
+// Aux tailles d'accessibilité d'iOS, un mot plus large que sa ligne est coupé au milieu (« conversatio / n »,
+// « Aucun / e », « @iphone_l_ec9 / 31e »). Le texte passe à la ligne ENTRE ses mots ; un plafond de taille ne vient que
+// là où un mot ne tiendrait plus, et jamais sous 1,4 (charte R20) : seul un mot plus large que sa ligne même à 1,4 (un
+// iPhone de 320 points, zoom d'affichage, à la plus grande taille) pourrait encore passer à la ligne en son milieu.
+// La largeur d'un mot est estimée lettre par lettre, par familles de lettres, chacune un peu plus large que la plus
+// large de sa famille, mesurée dans les fichiers des polices (Bodoni Moda Medium de l'app ; pour la police système de
+// l'iPhone, Inter Medium et SemiBold, de mêmes proportions) : une estimation large, jamais un mot coupé.
+
+/** Familles de lettres et leur largeur (en fois la taille de la police) : étroites, mi-étroites, larges, capitales
+ * (et guillemets), chiffres, les autres. */
+export const WORD_WIDTH_EM = {
+  system: { narrow: 0.34, semi: 0.42, wide: 1.05, capital: 0.78, digit: 0.68, other: 0.63 },
+  serif: { narrow: 0.36, semi: 0.5, wide: 1.08, capital: 0.8, digit: 0.65, other: 0.64 },
+} as const;
+export type WordFont = keyof typeof WORD_WIDTH_EM;
+
+// Les i accentués (î ï ì í) écrits en codes : aucun texte d'interface ici (tests/no-hardcoded-text.test.ts).
+const NARROW = new Set([..."ijl\u00ee\u00ef\u00ec\u00ed'’.,;:!|", " ", "\u00a0", "\u202f"]);
+const SEMI_SYSTEM = new Set([..."frt"]);
+const SEMI_SERIF = new Set([..."frtsz"]);
+const WIDE = new Set([..."mwMW@"]);
+const QUOTES = new Set([..."«»"]);
+
+/** Largeur estimée d'un mot (en fois la taille de la police). Les indices de coupure (\u200b) ne prennent aucune place. */
+export function wordWidthEm(word: string, family: WordFont = "system"): number {
+  const em = WORD_WIDTH_EM[family];
+  let width = 0;
+  for (const ch of word) {
+    if (ch === "\u200b") continue;
+    if (WIDE.has(ch)) width += em.wide;
+    else if (family === "system" && ch === "I") width += em.narrow;
+    else if (NARROW.has(ch)) width += em.narrow;
+    else if ((family === "serif" ? SEMI_SERIF : SEMI_SYSTEM).has(ch)) width += em.semi;
+    else if (ch >= "0" && ch <= "9") width += em.digit;
+    else if (QUOTES.has(ch) || ch !== ch.toLowerCase()) width += em.capital;
+    else width += em.other;
+  }
+  return width;
+}
+
+/** Les mots d'un texte, tels que l'iPhone peut les mettre à la ligne : coupés aux espaces (jamais aux espaces
+ * insécables, qui collent « ? » ou « ⓘ » au mot d'avant), aux indices de coupure (\u200b) et après un trait d'union. */
+export function textWords(text: string): string[] {
+  return text
+    .replace(/-/g, "-\u200b")
+    .split(/[ \t\n\r\u2009\u200b]+/)
+    .filter((word) => word.length > 0);
+}
+
+/** Le mot tient-il sur une ligne de `available` points, à la taille du texte de l'appareil ? */
+export function wordFits(word: string, fontSize: number, fontScale: number, available: number, family: WordFont = "system"): boolean {
+  return available > 0 && wordWidthEm(word, family) * fontSize * Math.max(1, fontScale || 1) <= available;
+}
+
+/** La plus grande taille du texte d'accessibilité d'iOS (React Native : 3,571). Au-delà, un plafond ne change rien. */
+export const LARGEST_TEXT_SCALE = 3.571;
+
+/** Charte R20 : un plafond du texte agrandi n'est jamais sous 1,4 fois. */
+export const SMALLEST_TEXT_CAP = 1.4;
+
+/** Le plafond de taille (maxFontSizeMultiplier) d'un texte qui passe à la ligne entre ses mots : son mot le plus large
+ * tient toujours sur une ligne de `available` points. Jamais au-dessus de `cap` (le plafond propre au texte, sinon la
+ * plus grande taille d'iOS : aucun effet), jamais au-dessous de 1,4 (R20). Largeur inconnue : `cap`. */
+export function wordSafeMaxScale(text: string, fontSize: number, available: number, family: WordFont = "system", cap: number = LARGEST_TEXT_SCALE): number {
+  const widest = Math.max(0, ...textWords(text).map((word) => wordWidthEm(word, family))) * fontSize;
+  if (!(available > 0) || !(widest > 0)) return cap;
+  return Math.max(Math.min(SMALLEST_TEXT_CAP, cap), Math.min(cap, Math.floor((available / widest) * 100) / 100));
+}
+
+/** Un identifiant ou une adresse sans espace (« @iphone_l_ec931e ») : des indices de coupure invisibles (\u200b) après
+ * chaque « _ » et chaque « . » (point 63), pour que l'iPhone le passe à la ligne là plutôt qu'au milieu d'une suite de
+ * lettres. Le texte lu par VoiceOver reste l'original (l'écran le donne en accessibilityLabel). */
+export function withBreakHints(value: string): string {
+  return value.replace(/([_.])(?=[^\u200b])/g, "$1\u200b");
+}
+
+/** L'écran vide commun (components/empty-state.tsx, croquis 26) : 40 pt de marge de chaque côté de la boîte, posée dans
+ * un écran de 16 pt de marge (R19) ; le titre en police éditoriale de 23 pt, la phrase en 15, l'action en 16 (bouton
+ * encadré : 24 pt de marge de chaque côté ; le texte seul : 8). */
+export const EMPTY_STATE_BOX = {
+  padding: space.xl + space.sm,
+  titleSize: font.title,
+  messageSize: font.secondary,
+  actionSize: font.button,
+  actionPadding: space.lg,
+  textActionPadding: space.sm,
+} as const;
+
+/** Point 61 : les plafonds de taille du titre, de la phrase et de l'action d'un écran vide, pour qu'aucun de leurs mots
+ * ne soit coupé en deux, à toutes les tailles du texte (le titre jamais au-dessus de `titleCap`). */
+export function emptyStateCaps(
+  windowWidth: number,
+  texts: { title?: string; message?: string; action?: string; actionTextOnly?: boolean },
+  titleCap: number
+): { title: number; message: number; action: number } {
+  const inner = contentWidth(windowWidth) - 2 * EMPTY_STATE_BOX.padding;
+  const actionInner = inner - 2 * (texts.actionTextOnly ? EMPTY_STATE_BOX.textActionPadding : EMPTY_STATE_BOX.actionPadding);
+  return {
+    title: wordSafeMaxScale(texts.title ?? "", EMPTY_STATE_BOX.titleSize, inner, "serif", titleCap),
+    message: wordSafeMaxScale(texts.message ?? "", EMPTY_STATE_BOX.messageSize, inner, "system"),
+    action: wordSafeMaxScale(texts.action ?? "", EMPTY_STATE_BOX.actionSize, actionInner, "system"),
+  };
 }

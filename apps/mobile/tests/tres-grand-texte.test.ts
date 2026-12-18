@@ -123,8 +123,12 @@ describe("Spotter : les tuiles Vidéo · Photo · Appareil photo s'empilent plut
     expect(entryTilesStacked(320, SCALES.ax1, frTiles)).toBe(true);
     expect(entryTilesStacked(440, SCALES.ax2, frTiles)).toBe(false);
     expect(entryTilesStacked(390, SCALES.ax2, frTiles.slice(0, 2))).toBe(false);
-    // Anglais (« Camera », le mot le plus long fait 6 lettres) : côte à côte plus longtemps.
-    expect(entryTilesStacked(390, SCALES.ax2, enTiles)).toBe(false);
+    // Anglais (« Camera ») : côte à côte jusqu'à la première taille d'accessibilité, empilé au-delà sur 390 (point 62,
+    // recette du build 12 : la largeur est estimée lettre par lettre, « m » et les capitales comptent plus large ; le
+    // « Camera » de la deuxième taille d'accessibilité ne tient pas sûrement dans 106 points). Sur 440, côte à côte.
+    expect(entryTilesStacked(390, SCALES.ax1, enTiles)).toBe(false);
+    expect(entryTilesStacked(390, SCALES.ax2, enTiles)).toBe(true);
+    expect(entryTilesStacked(440, SCALES.ax2, enTiles)).toBe(false);
     expect(entryTilesStacked(390, SCALES.ax5, enTiles)).toBe(true);
   });
 
@@ -184,7 +188,10 @@ describe("Réglages : la valeur passe sous le titre plutôt que d'écraser le ti
     expect(rows).toContain("if (!settingsValueStacked(width, fontScale, title, value, chevron)) {");
     const stacked = rows.slice(rows.indexOf("<View style={styles.stack}>"), rows.indexOf("</View>", rows.indexOf("<View style={styles.stack}>")));
     expect(stacked).toContain("<Text style={styles.stackTitle}>{title}</Text>");
-    expect(stacked).toContain("<Text style={styles.stackValue}>{value}</Text>");
+    // Point 63 (recette du build 12) : « @nom_d_utilisateur » passe à la ligne après « _ » ou « . » (repères de largeur
+    // nulle, lib/text-fit.ts, withBreakHints), jamais au milieu d'un morceau ; VoiceOver lit la valeur telle quelle.
+    expect(stacked).toContain("<Text style={styles.stackValue} accessibilityLabel={value} maxFontSizeMultiplier={stackedValueMaxScale(width, hinted, chevron)}>");
+    expect(stacked).toContain("{hinted}");
     expect(stacked).not.toContain("numberOfLines");
     expect(rows).toContain("stack: { flex: 1, paddingVertical: space.xs },");
     // Refusé : le titre de la colonne avec `flex: 1` (dans une colonne sans hauteur, il s'écraserait à zéro).
@@ -241,7 +248,9 @@ describe("recette à l'écran, très grand texte : Spotter, résultat, Fil", () 
   });
 
   it("la rangée des pastilles du résultat : 8 points d'air avant « À propos ⓘ » (une pastille coupée au bord ne s'y colle pas)", () => {
-    expect(read("components/result-sort-bar.tsx")).toContain("trailing: { flexShrink: 0, paddingRight: space.md, paddingLeft: space.sm },");
+    // Point 59 (recette du build 12) : « À propos ⓘ » au bout de la rangée qui défile, poussé à droite quand tout tient ;
+    // les 16 points du bord droit sont ceux de la rangée (filters, paddingHorizontal: space.md).
+    expect(read("components/result-sort-bar.tsx")).toContain('trailing: { flexShrink: 0, marginLeft: "auto", paddingLeft: space.sm },');
     expect(space.sm).toBe(8);
   });
 
