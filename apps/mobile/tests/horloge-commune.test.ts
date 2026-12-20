@@ -150,16 +150,36 @@ describe("l'horloge commune", () => {
     expect(startOfDay(clock.reading())).toBe(at(2026, 12, 20, 0, 0));
   });
 
-  it("refusé : une heure changée en silence sous des abonnés (ils seraient en retard sans être prévenus)", () => {
+  // Relecture finale du lot 9 : sans minute tenue, l'heure partagée n'avançait qu'à minuit, au changement d'écran et au
+  // premier plan ; l'écran qui revenait au premier plan (le Fil, Activité) se dessinait d'abord avec cette heure ancienne.
+  it("un affichage lit toujours l'heure du moment, même sans minute tenue ; les abonnés prévenus juste après, une fois", async () => {
+    vi.setSystemTime(at(2026, 12, 19, 23, 15, 10));
     const clock = createClock({ now: () => Date.now() });
     const listener = vi.fn();
     clock.subscribe(listener);
-    const before = clock.reading();
-    vi.setSystemTime(at(2026, 12, 20, 0, 1));
-    expect(clock.reading()).toBe(before);
-    clock.refresh();
+    // Vingt minutes sans « il y a N min » à l'écran ni changement d'écran : aucun minuteur n'a sonné.
+    vi.setSystemTime(at(2026, 12, 19, 23, 35, 10));
+    expect(listener).not.toHaveBeenCalled();
+    // Le Fil revient au premier plan : son premier affichage lit l'heure du moment, pas celle d'il y a vingt minutes.
+    expect(clock.reading()).toBe(at(2026, 12, 19, 23, 35, 10));
+    expect(clock.reading()).toBe(at(2026, 12, 19, 23, 35, 10));
+    // Refusé : une heure changée en silence sous des abonnés. Prévenus juste après cet affichage (jamais pendant), une
+    // seule fois même si plusieurs affichages ont lu la nouvelle heure.
+    expect(listener).not.toHaveBeenCalled();
+    await Promise.resolve();
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(clock.reading()).not.toBe(before);
+    // Même minute : la même heure (useSyncExternalStore : rien à redessiner), personne de plus prévenu.
+    vi.setSystemTime(at(2026, 12, 19, 23, 35, 50));
+    expect(clock.reading()).toBe(at(2026, 12, 19, 23, 35, 10));
+    await Promise.resolve();
+    expect(listener).toHaveBeenCalledTimes(1);
+    // Minuit passé, lu par un affichage avant que le minuteur ne sonne : le jour change, les abonnés le savent.
+    vi.setSystemTime(at(2026, 12, 20, 0, 0, 5));
+    expect(startOfDay(clock.reading())).toBe(at(2026, 12, 20, 0, 0));
+    await Promise.resolve();
+    expect(listener).toHaveBeenCalledTimes(2);
+    // Toujours un seul minuteur.
+    expect(vi.getTimerCount()).toBe(1);
   });
 });
 

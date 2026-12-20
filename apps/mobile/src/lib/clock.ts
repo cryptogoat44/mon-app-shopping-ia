@@ -11,7 +11,7 @@
 // prévenus quand elle change :
 // - à minuit, écran ouvert : UN seul minuteur, jusqu'au prochain minuit (jamais un par case ni par écran) ;
 // - au retour sur un écran (l'adresse change : app/_layout.tsx) et au retour de l'app au premier plan : relue tout de
-//   suite ;
+//   suite ; et à chaque lecture par un affichage (les abonnés prévenus juste après si la minute a changé) ;
 // - « il y a 5 min » : tant qu'un écran AU PREMIER PLAN en montre, le même minuteur réveille à chaque minute (au lieu
 //   de minuit) ; aucun écran caché n'est redessiné.
 // Un abonné n'est prévenu que si la minute a changé ; ceux qui ne lisent que le jour (useDayStart) ne se redessinent
@@ -58,7 +58,7 @@ export interface ClockSource {
 }
 
 export interface Clock {
-  /** L'heure partagée : la même pour tous les affichages, jusqu'au prochain changement de minute annoncé. */
+  /** L'heure partagée, relue à chaque lecture : si la minute a changé, les abonnés sont prévenus juste après. */
   reading: () => number;
   /** S'abonner (useSyncExternalStore) : le minuteur et l'écoute du premier plan ne tournent que s'il y a des abonnés. */
   subscribe: (listener: () => void) => () => void;
@@ -143,11 +143,24 @@ export function createClock(source: ClockSource, timers: ClockTimers = SYSTEM_TI
     };
   }
 
+  // Relecture finale du lot 9 : un affichage qui lit l'heure la relit toujours (jamais une heure gardée depuis le dernier
+  // changement d'écran). Sans minute tenue, l'heure partagée n'avançait qu'à minuit, au changement d'écran et au premier
+  // plan : l'écran qui revient au premier plan (le Fil, Activité) se dessinait d'abord avec cette heure ancienne
+  // (« il y a 2 min » au lieu de « il y a 12 min »), puis se corrigeait un instant après. Si la minute a changé, les
+  // abonnés sont prévenus juste après cet affichage (une seule fois, jamais pendant) : personne ne reste en retard.
+  let notifyQueued = false;
+  function notifySoon() {
+    if (notifyQueued) return;
+    notifyQueued = true;
+    void Promise.resolve().then(() => {
+      notifyQueued = false;
+      for (const listener of [...listeners]) listener();
+    });
+  }
+
   return {
     reading: () => {
-      // Personne d'abonné (aucun minuteur) : relue à la demande, pour qu'un premier affichage ne parte jamais d'une heure
-      // ancienne. Avec des abonnés, jamais en silence : ils seraient en retard sur cet affichage sans être prévenus.
-      if (listeners.size === 0) read();
+      if (read() && listeners.size > 0) notifySoon();
       return value;
     },
     subscribe,

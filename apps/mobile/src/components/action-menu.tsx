@@ -41,6 +41,10 @@ export interface ActionMenuProps {
 export function ActionMenu({ label, title, actions, children, style, testID }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
   const native = useSystemMenus();
+  // Relecture finale du lot 9 : feuille de repli ouverte (iOS 18, taille d'accessibilité) quand la taille du texte
+  // redescend et que le menu d'iOS reprend la place : elle est fermée pour de bon, jamais rouverte seule au retour de la
+  // grande taille.
+  if (native && open) setOpen(false);
   if (actions.length === 0) return null;
   if (native) {
     return (
@@ -101,6 +105,8 @@ export function ActionContextMenu({
 }: { actions: readonly MenuAction[]; title?: string; children: (menu: ContextMenuTriggerProps) => ReactElement } & ContextMenuWidth) {
   const [open, setOpen] = useState(false);
   const native = useSystemMenus() && actions.length > 0;
+  // Relecture finale du lot 9 : comme ActionMenu, la feuille de repli ne se rouvre jamais seule après le menu d'iOS.
+  if (native && open) setOpen(false);
   const trigger = children({
     // iPhone : l'appui long appartient au menu d'iOS ; ce « rien » empêche seulement le toucher simple de partir
     // quand le doigt se lève (lib/native-menus.ts, holdForNativeMenu).

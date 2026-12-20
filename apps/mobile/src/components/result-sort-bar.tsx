@@ -189,6 +189,9 @@ function SortMenuButton({ view, onChange, hiddenSummary }: { view: ResultView; o
   const [open, setOpen] = useState(false);
   const sheet = useRef<SheetHandle>(null);
   const native = useSystemMenus();
+  // Relecture finale du lot 9 : la feuille ouverte quand le menu d'iOS reprend la place (iOS 18, taille du texte
+  // redescendue) est fermée pour de bon, jamais rouverte seule au retour de la grande taille (components/action-menu.tsx).
+  if (native && open) setOpen(false);
   const close = () => setOpen(false);
   const current = sortOptions().find((option) => option.value === view.sort) ?? sortOptions()[0];
   const label = hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label);

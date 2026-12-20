@@ -118,6 +118,24 @@ describe("point 72 : menu d'iOS ou feuille de l'app, selon la version d'iOS et l
     }
     expect(ios.match(/<Host /g)).toHaveLength(4);
   });
+
+  // Relecture finale du lot 9 : iOS 18, feuille de repli ouverte à une taille d'accessibilité, puis la taille redescend
+  // (Centre de contrôle) : le menu d'iOS reprend la place et la feuille disparaît ; son état « ouverte » restait vrai, et
+  // elle se rouvrait seule au retour de la grande taille. Fermée pour de bon dès que le menu d'iOS reprend la place.
+  it("la feuille de repli ne se rouvre jamais seule quand la taille du texte change, menu ouvert", () => {
+    const action = source("components/action-menu.tsx");
+    const menu = action.slice(action.indexOf("export function ActionMenu("), action.indexOf("export interface ContextMenuTriggerProps"));
+    expect(menu).toMatch(/const native = useSystemMenus\(\);\n(?:\s*\/\/[^\n]*\n)*\s*if \(native && open\) setOpen\(false\);\n\s*if \(actions\.length === 0\) return null;/);
+    const context = action.slice(action.indexOf("export function ActionContextMenu("), action.indexOf("export function ActionSheet("));
+    expect(context).toMatch(/const native = useSystemMenus\(\) && actions\.length > 0;\n(?:\s*\/\/[^\n]*\n)*\s*if \(native && open\) setOpen\(false\);\n\s*const trigger = children\(/);
+    const sort = source("components/result-sort-bar.tsx");
+    const button = sort.slice(sort.indexOf("function SortMenuButton("));
+    expect(button).toMatch(/const native = useSystemMenus\(\);\n(?:\s*\/\/[^\n]*\n)*\s*if \(native && open\) setOpen\(false\);\n\s*const close = \(\) => setOpen\(false\);/);
+    // La feuille elle-même n'est montrée que hors du menu d'iOS (jamais les deux à la fois).
+    expect(menu.indexOf("if (native) {")).toBeLessThan(menu.indexOf("<ActionSheet visible={open}"));
+    expect(context).toContain("if (native) return <NativeActionContextMenu");
+    expect(button.indexOf("if (native) {")).toBeLessThan(button.indexOf("<Sheet ref={sheet} visible={open}"));
+  });
 });
 
 describe("croquis 17 : le tri des résultats, menu déroulant d'iOS", () => {
