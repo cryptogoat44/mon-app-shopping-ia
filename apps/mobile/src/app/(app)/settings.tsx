@@ -489,7 +489,7 @@ export default function SettingsScreen() {
               // iPhone (R2) : le menu d'iOS accroché à la ligne, les deux formats ; l'export part au choix.
               <>
                 <ActionMenu label={t.settings.exportData} title={t.settings.exportData} actions={exportActions} style={styles.exportTrigger} testID="reglages-exporter">
-                  <View style={group.linkRow}>
+                  <View style={[group.linkRow, styles.exportTriggerRow]}>
                     <Text style={styles.link}>{exporting !== null ? t.settings.exporting : t.settings.exportData}</Text>
                   </View>
                 </ActionMenu>
@@ -562,6 +562,11 @@ const styles = themedStyles(() => {
     exportChoice: { paddingTop: 12 },
     // Le déclencheur du menu d'export : la ligne, calée à gauche comme ses voisines.
     exportTrigger: { alignItems: "flex-start", justifyContent: "center" },
+    // Point 80 b (simulateur, 17 Pro Max, AX3 : « Exporter mes données » perdait un bout de sa dernière lettre). Dans le
+    // menu d'iOS, la vue de SwiftUI prend exactement la largeur mesurée du texte (RNHostView, matchContents) et rogne ce
+    // qui dépasse : le dessin d'une dernière lettre peut déborder de sa largeur mesurée. 4 points d'air à droite, du
+    // côté vide de la ligne : rien ne bouge à l'écran, seule la zone du menu s'élargit d'autant. iPhone seulement.
+    exportTriggerRow: { paddingRight: space.xs },
     exportCancel: { alignSelf: "flex-start", marginLeft: -space.sm },
     // « Nous contacter » : une ligne de la carte (croquis 28 : 48 pt, 16 pt), sans « › » (elle ouvre la messagerie).
     contactRow: { minHeight: size.settingsRow, paddingHorizontal: 14, justifyContent: "center" },

@@ -267,3 +267,11 @@ describe("point 80 d : le nom d'une carte à la même taille que celui de sa voi
     }
   });
 });
+
+describe("point 80 b : « Exporter mes données » entier dans le menu d'iOS", () => {
+  it("la ligne qui déclenche le menu garde un peu d'air à droite de son texte (la vue de SwiftUI rogne ce qui dépasse)", () => {
+    const settings = read("app/(app)/settings.tsx");
+    expect(settings).toMatch(/<View style=\{\[group\.linkRow, styles\.exportTriggerRow\]\}>/);
+    expect(settings).toMatch(/exportTriggerRow: \{ paddingRight: space\.xs \}/);
+  });
+});
