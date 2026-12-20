@@ -53,7 +53,11 @@ export function StockNote({
 // Mêmes mesures et mêmes couleurs que la mention de boutique (contrastes déjà vérifiés) ; 32 points de haut, comme elle :
 // les rangées des cartes voisines restent alignées.
 const styles = themedStyles(() => ({
-  note: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", minHeight: 32 },
+  // Recette du lot 9 (plus grande taille du texte, iPhone de 375 pt : « En stock » d'une carte de la grille débordait sur
+  // la carte voisine, sur son « · » et sur « Voir chez … ») : comme la mention de boutique (components/offer-mark.tsx),
+  // jamais plus large que sa carte ; trop longue, la mention passe à la ligne entre ses mots (R20). Sans effet à la
+  // taille normale : la mention y tient toujours sur sa ligne.
+  note: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", flexShrink: 1, maxWidth: "100%", minHeight: 32 },
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
   label: { fontSize: font.label, color: color.acier, flexShrink: 1 },
   inStock: { color: color.vert },

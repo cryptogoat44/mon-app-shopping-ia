@@ -41,6 +41,19 @@ export function actionsInTwoRows(windowWidth: number, fontScale: number, labels:
   return labels.some((label) => !fitsOnOneLine(label, ACTION_LABEL_SIZE, fontScale, cell));
 }
 
+/** La marge intérieure d'une case de la rangée d'actions, de chaque côté (components/action-row.tsx). */
+export const ACTION_CELL_PADDING = space.xs;
+/** Recette du lot 9 (plus grande taille du texte : sur la fiche d'une envie, « Collections » débordait de sa case, sur
+ * « Je l'ai achetée » et hors de l'écran) : le plafond COMMUN des libellés de la rangée d'actions (tous à la même
+ * taille), pour que chaque mot de chacun tienne sur une ligne de sa case : la moitié de la rangée en deux cases par
+ * rangée, sinon sa part, moins la marge intérieure de la case. Largeur de la rangée : celle des écrans de pièce (16 pt
+ * de marge, 480 au plus), la même que pour décider de deux cases par rangée. Défini plus bas (wordSafeMaxScale) ;
+ * jamais sous 1,4 : rien ne change à la taille normale (R20). */
+export function actionLabelsMaxScale(windowWidth: number, labels: readonly string[], cells: number, twoPerRow: boolean): number {
+  const cell = contentWidth(windowWidth) / (twoPerRow ? 2 : Math.max(1, cells)) - 2 * ACTION_CELL_PADDING;
+  return smallestCap(...labels.map((label) => wordSafeMaxScale(label, ACTION_LABEL_SIZE, cell)));
+}
+
 /** Fiche d'une envie : « Je l'ai achetée » et « Créer une alerte » l'un sous l'autre dès que l'un des deux ne tient
  * plus sur une ligne dans sa moitié (bouton : filet, 12 points de marge de chaque côté, pictogramme de 18 et 8
  * d'écart ; 8 points entre les deux boutons). Libellés en 15 points. */
@@ -385,6 +398,25 @@ export const BUTTON_LABEL = {
 export function buttonLabelMaxScale(label: string, width: number, kind: keyof typeof BUTTON_LABEL = "regular", icon = 0, cap: number = LARGEST_TEXT_SCALE): number {
   const { size: fontSize, padding } = BUTTON_LABEL[kind];
   return wordSafeMaxScale(label, fontSize, width - 2 * padding - 2 - (icon > 0 ? icon + space.sm : 0), "system", cap);
+}
+
+/** « Comptes à découvrir » (components/account-suggestions.tsx) : la carte d'une suggestion, 148 pt de large, 16 de marge.
+ * Recette du lot 9 (plus grande taille du texte : « Suivre » débordait de son bouton, sur celui de la carte voisine) : la
+ * carte s'élargit juste assez pour que le mot le plus large des libellés de son bouton (« Suivre », « Suivi »,
+ * « Demandé » : tous, pour que la carte ne change pas de largeur d'un état à l'autre) tienne entier à la taille du
+ * texte, sans dépasser les trois quarts de la page (la carte suivante reste en vue : la rangée défile). Aux tailles
+ * d'accessibilité seulement (ACCESSIBILITY_TEXT_SCALE_FROM, plus bas) : jusqu'à la plus grande taille ordinaire, la
+ * carte garde ses 148 pt, comme avant. Plus étroite que ce qu'il faudrait (page étroite, très grand texte) : le libellé
+ * est plafonné (buttonLabelMaxScale) sur la largeur obtenue. */
+export const SUGGESTION_CARD = { width: 148, padding: space.md, pageShare: 0.75 } as const;
+export function suggestionCardWidth(windowWidth: number, fontScale: number, labels: readonly string[]): number {
+  if (!(fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM)) return SUGGESTION_CARD.width;
+  const { size: fontSize, padding } = BUTTON_LABEL.compact;
+  let widest = 0;
+  for (const label of labels) for (const word of textWords(label)) widest = Math.max(widest, wordWidth(word, fontSize, fontScale));
+  const needed = Math.ceil(widest + 2 * padding + 2 + 2 * SUGGESTION_CARD.padding);
+  const most = Math.floor(contentWidth(windowWidth) * SUGGESTION_CARD.pageShare);
+  return Math.max(SUGGESTION_CARD.width, Math.min(needed, most));
 }
 
 /** Deux boutons côte à côte sur `width` points, séparés de `gap` (« Accepter · Refuser », « Suivi · Message ») : le

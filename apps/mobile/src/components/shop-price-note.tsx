@@ -38,7 +38,9 @@ export function ShopPriceNote({ piece, maxWidth }: { piece: Pick<Piece, "priceFr
 
 // Mêmes mesures et mêmes couleurs que les mentions de boutique et de stock (contrastes déjà vérifiés).
 const styles = themedStyles(() => ({
-  note: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", minHeight: 32 },
+  // Recette du lot 9 (« En stock » débordait de sa carte à la plus grande taille du texte) : comme les deux autres
+  // mentions, jamais plus large que sa carte ; trop longue, elle passe à la ligne entre ses mots.
+  note: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", flexShrink: 1, maxWidth: "100%", minHeight: 32 },
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
   label: { fontSize: font.label, color: color.acier, flexShrink: 1 },
 }));

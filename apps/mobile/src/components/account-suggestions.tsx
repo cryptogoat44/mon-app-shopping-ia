@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import type { FollowState, MemberRow } from "@monapp/shared-types";
 import { ApiError, fetchSuggestions, followUser, unfollowUser } from "@/lib/api";
 import { followActionFor, followButton, followStateOf } from "@/lib/follow-state";
+import { SUGGESTION_CARD, buttonLabelMaxScale, suggestionCardWidth } from "@/lib/text-fit";
 import { useToast } from "@/lib/toast-context";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
@@ -25,7 +26,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // plein, les autres encadrés), qui change tout de suite et revient en arrière avec un message si le serveur refuse
 // (R26), sans vibrer (R17) ; 16 pt de marge (R19) ; la carte prend le rayon des cartes (R27).
 
-function SuggestionCard({ member, onOpenProfile, onFollowed }: { member: MemberRow; onOpenProfile: () => void; onFollowed?: () => void }) {
+/** `width` : la largeur de la carte (148 pt ; plus aux grandes tailles du texte : lib/text-fit.ts, suggestionCardWidth). */
+function SuggestionCard({ member, width, onOpenProfile, onFollowed }: { member: MemberRow; width: number; onOpenProfile: () => void; onFollowed?: () => void }) {
   // Suivre, Demandé (compte privé) ou Suivi : les trois états du compte privé.
   const [state, setState] = useState<FollowState>(followStateOf(member));
   const busy = useRef(false);
@@ -59,7 +61,7 @@ function SuggestionCard({ member, onOpenProfile, onFollowed }: { member: MemberR
 
   const button = followButton(state, t.peopleSearch.following, member.displayName);
   return (
-    <View style={styles.card}>
+    <View style={[styles.card, width === SUGGESTION_CARD.width ? null : { width }]}>
       <Pressable onPress={onOpenProfile} style={withPressed(styles.person)} accessibilityRole="button" accessibilityLabel={t.common.viewProfile(member.displayName)}>
         <Avatar uri={member.avatarUrl} userId={member.id} displayName={member.displayName} username={member.username} size={56} />
         <Text style={styles.displayName} numberOfLines={1}>
@@ -69,7 +71,20 @@ function SuggestionCard({ member, onOpenProfile, onFollowed }: { member: MemberR
           @{member.username}
         </Text>
       </Pressable>
-      <Button variant={button.primary ? "primary" : "secondary"} size="compact" label={button.label} accessibilityLabel={button.accessibilityLabel} accessibilityHint={button.hint} onPress={() => void handleToggle()} fullWidth />
+      {/* Recette du lot 9 (plus grande taille du texte : « Suivre » débordait de son bouton, sur celui de la carte voisine) :
+          la carte s'élargit pour son libellé ; plus étroite qu'il ne faudrait, le libellé ne grandit que tant qu'il tient
+          entier dans le bouton, sur la largeur de la carte moins ses marges (lib/text-fit.ts ; rien ne change à la taille
+          normale). */}
+      <Button
+        variant={button.primary ? "primary" : "secondary"}
+        size="compact"
+        label={button.label}
+        accessibilityLabel={button.accessibilityLabel}
+        accessibilityHint={button.hint}
+        onPress={() => void handleToggle()}
+        fullWidth
+        maxFontSizeMultiplier={buttonLabelMaxScale(button.label, width - 2 * SUGGESTION_CARD.padding, "compact")}
+      />
     </View>
   );
 }
@@ -77,6 +92,9 @@ function SuggestionCard({ member, onOpenProfile, onFollowed }: { member: MemberR
 /** `onFollowed` : un compte vient d'être suivi depuis la rangée (le Fil relit « Abonnements »). */
 export function AccountSuggestions({ hiddenIds = [], onFollowed }: { hiddenIds?: readonly string[]; onFollowed?: () => void }) {
   const router = useRouter();
+  // Recette du lot 9 : la largeur des cartes, assez pour le libellé le plus large de leur bouton (lib/text-fit.ts).
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const cardWidth = suggestionCardWidth(windowWidth, fontScale, [t.userProfile.follow, t.peopleSearch.following, t.privateAccount.requested]);
   const [members, setMembers] = useState<MemberRow[] | null>(null);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -116,7 +134,9 @@ export function AccountSuggestions({ hiddenIds = [], onFollowed }: { hiddenIds?:
           showsHorizontalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.row}
-          renderItem={({ item: member }) => <SuggestionCard member={member} onOpenProfile={() => router.push({ pathname: "/profil", params: { id: member.id } })} onFollowed={onFollowed} />}
+          renderItem={({ item: member }) => (
+            <SuggestionCard member={member} width={cardWidth} onOpenProfile={() => router.push({ pathname: "/profil", params: { id: member.id } })} onFollowed={onFollowed} />
+          )}
           showsVerticalScrollIndicator={false}
         />
       )}
@@ -131,10 +151,10 @@ const styles = themedStyles(() => ({
   empty: { fontSize: font.secondary, color: color.acier, paddingHorizontal: space.md, marginTop: space.xs },
   row: { gap: space.sm, paddingHorizontal: space.md, paddingTop: space.sm },
   card: {
-    width: 148,
+    width: SUGGESTION_CARD.width,
     alignItems: "center",
     gap: space.sm,
-    padding: space.md,
+    padding: SUGGESTION_CARD.padding,
     borderRadius: radius.card,
     borderCurve: "continuous",
     borderWidth: StyleSheet.hairlineWidth,

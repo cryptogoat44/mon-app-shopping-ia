@@ -2,7 +2,7 @@ import { Children, createContext, useContext, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { ActionMenu } from "@/components/action-menu";
 import type { MenuAction } from "@/lib/native-menus";
-import { ACTION_ICON_SIZE, actionsInTwoRows } from "@/lib/text-fit";
+import { ACTION_CELL_PADDING, ACTION_ICON_SIZE, actionLabelsMaxScale, actionsInTwoRows } from "@/lib/text-fit";
 import { pressedStyle } from "@/theme/pressed";
 import { color, font, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -22,21 +22,25 @@ export type ActionIcon = (tint: string) => ReactNode;
 /** Le pictogramme d'une case : à cette taille (celle du croquis 10). */
 export const ACTION_ROW_ICON_SIZE = ACTION_ICON_SIZE;
 
-const TwoPerRow = createContext(false);
+/** La disposition de la rangée, donnée à ses cases : deux par rangée ou non, et le plafond commun de leurs libellés. */
+const Layout = createContext<{ twoPerRow: boolean; labelCap: number | undefined }>({ twoPerRow: false, labelCap: undefined });
 
 /** La rangée. `labels` : les libellés de départ des cases (pour savoir s'il faut deux cases par rangée). */
 export function ActionRow({ labels, children, style }: { labels: readonly string[]; children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const { width, fontScale } = useWindowDimensions();
   const cells = Children.toArray(children).length;
   const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);
+  // Recette du lot 9 : le plafond commun des libellés, chaque mot entier dans sa case (lib/text-fit.ts).
+  const labelCap = actionLabelsMaxScale(width, labels, cells, twoPerRow);
   return (
-    <TwoPerRow.Provider value={twoPerRow}>
+    <Layout.Provider value={{ twoPerRow, labelCap }}>
       <View style={[styles.row, twoPerRow ? styles.rowWrap : null, style]}>{children}</View>
-    </TwoPerRow.Provider>
+    </Layout.Provider>
   );
 }
 
 function CellContent({ icon, label, disabled, busy }: { icon: ActionIcon; label: string; disabled: boolean; busy: boolean }) {
+  const { labelCap } = useContext(Layout);
   const tint = disabled ? color.acier : color.encre;
   return (
     <>
@@ -44,7 +48,9 @@ function CellContent({ icon, label, disabled, busy }: { icon: ActionIcon; label:
       <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {busy ? <ActivityIndicator color={color.encre} /> : icon(tint)}
       </View>
-      <Text style={[styles.label, disabled ? styles.labelDisabled : null]}>{label}</Text>
+      <Text style={[styles.label, disabled ? styles.labelDisabled : null]} maxFontSizeMultiplier={labelCap}>
+        {label}
+      </Text>
     </>
   );
 }
@@ -71,7 +77,7 @@ export function ActionCell({
   accessibilityHint?: string;
   testID?: string;
 }) {
-  const twoPerRow = useContext(TwoPerRow);
+  const { twoPerRow } = useContext(Layout);
   return (
     <Pressable
       onPress={onPress}
@@ -108,7 +114,7 @@ export function ActionCellMenu({
   busy?: boolean;
   testID?: string;
 }) {
-  const twoPerRow = useContext(TwoPerRow);
+  const { twoPerRow } = useContext(Layout);
   return (
     // La part de la rangée : le menu (sa zone de 44 pt au moins, la taille du contenu) y est centré.
     <View style={[twoPerRow ? styles.half : styles.cell, styles.slot]}>
@@ -137,7 +143,7 @@ const styles = themedStyles(() => ({
   half: { flexBasis: "50%", flexGrow: 1, minHeight: size.touchTarget },
   slot: { alignItems: "center" },
   // Contenu calé en haut : pictogrammes sur une même ligne, libellés alignés même quand l'un passe sur deux lignes.
-  inner: { alignItems: "center", justifyContent: "flex-start", gap: space.xs, paddingHorizontal: space.xs, paddingVertical: 6, minHeight: size.touchTarget },
+  inner: { alignItems: "center", justifyContent: "flex-start", gap: space.xs, paddingHorizontal: ACTION_CELL_PADDING, paddingVertical: 6, minHeight: size.touchTarget },
   icon: { minHeight: ACTION_ICON_SIZE, minWidth: ACTION_ICON_SIZE, alignItems: "center", justifyContent: "center" },
   // Petit libellé du croquis 10 : 12 pt, graisse normale, à l'encre (lisible dans les deux thèmes), comme le Résultat.
   // Charte (R21) : le jeton des petits libellés (12 pt, croquis 10), le même que lib/text-fit.ts estime.

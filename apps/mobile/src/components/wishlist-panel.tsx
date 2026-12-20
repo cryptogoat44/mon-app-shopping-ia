@@ -54,8 +54,8 @@ import { themedStyles } from "@/theme/themed-styles";
 import { Sheet } from "@/components/sheet";
 import { ZoomLink } from "@/components/zoom-transition";
 import { WishlistCollectionsRow } from "@/components/wishlist-collections-row";
-import { profileGridCellWidth } from "@/lib/cell-width";
-import { wordSafeMaxScale } from "@/lib/text-fit";
+import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth, profileGridCellWidth } from "@/lib/cell-width";
+import { buttonLabelMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 
 function displayPrice(item: Piece): string | null {
   if (item.priceFrom === null) return null;
@@ -597,6 +597,11 @@ function MyWishlist({
                   accessibilityHint={t.savedHub.entryHint}
                   icon={(tint) => <BookmarkIcon size={22} tint={tint} />}
                   onPress={() => router.push(savedHubRoute())}
+                  // Recette du lot 9 (plus grande taille du texte : « Enregistrements », un seul mot, sortait de l'écran des
+                  // deux côtés) : le libellé ne grandit que tant qu'il tient, à côté du signet de 22 pt, sur la largeur de la
+                  // grille (16 pt de marge, 640 pt au plus : lib/cell-width.ts ; le bouton remonte de 8 pt sur la marge de
+                  // gauche). Aucun effet à la taille normale (plafond jamais sous 1,4).
+                  maxFontSizeMultiplier={buttonLabelMaxScale(t.savedHub.title, frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }) + space.sm, "text", 22)}
                   style={styles.hubEntry}
                   testID="entree-enregistrements"
                 />
