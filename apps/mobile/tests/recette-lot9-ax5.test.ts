@@ -14,13 +14,14 @@ import {
   actionLabelsMaxScale,
   actionsInTwoRows,
   buttonLabelMaxScale,
+  recentTileShopStacked,
   contentWidth,
   suggestionCardWidth,
   textWords,
   wordSafeMaxScale,
   wordWidth,
 } from "../src/lib/text-fit";
-import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth } from "../src/lib/cell-width";
+import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth, twoColumnCellWidth } from "../src/lib/cell-width";
 import { font, space } from "../src/theme/tokens";
 
 // Recette automatique du lot 9 (20 décembre 2026), à la plus grande taille du texte (AX5, × 3,571), les longs écrans
@@ -199,5 +200,31 @@ describe("« Comptes à découvrir » : « Suivre », « Suivi », « Demandé �
     }
     // Le défaut : « Suivre » à la plus grande taille, dans la carte de 148 pt.
     expect(wordWidth(fr.userProfile.follow, BUTTON_LABEL.compact.size, LARGEST_TEXT_SCALE)).toBeGreaterThan(SUGGESTION_CARD.width - 2 * SUGGESTION_CARD.padding);
+  });
+});
+
+describe("« Récemment spottées » : la boutique d'une case sur sa propre ligne quand « date · boutique » ne tient plus", () => {
+  it("jusqu'à la plus grande taille ordinaire, jamais (rien ne change) ; aux tailles d'accessibilité, dès que les deux ne tiennent plus ensemble", () => {
+    const days = ["Aujourd'hui", "Hier", "Lun. 14 déc."];
+    const shops = ["Maison Rivière", "Atelier Lune", "Les Ateliers du Marais"];
+    for (const width of IPHONES) {
+      const tile = twoColumnCellWidth(width);
+      for (const day of days) {
+        for (const shop of shops) {
+          for (const scale of [1, 1.118, 1.235, 1.353]) expect(recentTileShopStacked(day, shop, tile, scale)).toBe(false);
+          expect(recentTileShopStacked(day, null, tile, LARGEST_TEXT_SCALE)).toBe(false);
+        }
+      }
+      // Le défaut vu à la plus grande taille : « Hier · M » (Maison Rivière), sur chaque iPhone.
+      expect(recentTileShopStacked("Hier", "Maison Rivière", tile, LARGEST_TEXT_SCALE), `${width}`).toBe(true);
+    }
+  });
+
+  it("la case écrit la boutique sous la date dans ce cas, raccourcie sur sa ligne au besoin ; sinon à côté, comme avant", () => {
+    const tiles = read("components/recent-searches.tsx");
+    expect(tiles).toContain("const shopStacked = recentTileShopStacked(day, piece.merchantName, tileWidth, fontScale);");
+    expect(tiles).toContain("{piece.merchantName && !shopStacked ? `${day} ·\\u00a0` : day}");
+    expect(tiles).toMatch(/\{piece\.merchantName && shopStacked \? \(\s*<Text style=\{\[styles\.meta, \{ maxWidth: tileWidth \}\]\} numberOfLines=\{1\}>\s*\{piece\.merchantName\}/);
+    expect(read("lib/text-fit.ts")).toContain("return shopPriceStacked(shop, `${day} ·\\u00a0`, tileWidth, fontScale);");
   });
 });

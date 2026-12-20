@@ -530,6 +530,15 @@ export function shopPriceStacked(shop: string | null | undefined, priceText: str
   return oneLineWidth(shop, font.caption, fontScale) + oneLineWidth(priceText, font.caption, Math.min(fontScale, priceCap)) > width;
 }
 
+/** Recette du lot 9 (plus grande taille du texte, « Récemment spottées » : « Hier · M », la boutique réduite à une
+ * lettre à côté de la date, comme « M. · 129 € » du point 76) : la boutique d'une case a sa propre ligne (raccourcie là
+ * si besoin) quand « date · boutique » ne tient plus en entier sur la ligne de la case. Même règle que le point 76, aux
+ * tailles d'accessibilité seulement (dès 1,5) : jusqu'à la plus grande taille ordinaire, la boutique se raccourcit à côté
+ * de la date, comme avant (rien ne change). Date et boutique en petit (13 points, font.caption). */
+export function recentTileShopStacked(day: string, shop: string | null | undefined, tileWidth: number, fontScale: number): boolean {
+  return shopPriceStacked(shop, `${day} ·\u00a0`, tileWidth, fontScale);
+}
+
 // ——— Deux boutons côte à côte, ou l'un sous l'autre (point 75 : « Désactiver » de « Ce que vos amis peuvent voir »,
 // « Afficher » de la question « Vos dernières captures, ici ? », coupés en deux au très grand texte) ———
 

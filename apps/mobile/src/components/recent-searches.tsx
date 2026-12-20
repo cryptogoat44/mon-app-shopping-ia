@@ -7,7 +7,7 @@ import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
 import { PieceTile } from "@/components/piece-tile";
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { useDayStart } from "@/lib/use-clock";
-import { oneLineMaxScale, placeholderFor, RECENT_TILE_PRICE, recentTilePriceBeside } from "@/lib/text-fit";
+import { oneLineMaxScale, placeholderFor, RECENT_TILE_PRICE, recentTilePriceBeside, recentTileShopStacked } from "@/lib/text-fit";
 import { PlaceholderMeasure } from "@/components/placeholder-measure";
 import { themedStyles } from "@/theme/themed-styles";
 // Charte (R23) : l'appui commun (0,6), plus une opacité à part (0,7).
@@ -101,6 +101,9 @@ export const RecentSearchTile = memo(function RecentSearchTile({
   // nom, sur sa propre ligne, plafonné pour tenir sur la largeur de la case. Aux tailles d'accessibilité, aussi quand le
   // nom n'y tient plus en entier avec lui (point 76 : jamais « Sac… » devant le prix). À la taille normale, rien ne change.
   const priceBeside = price ? recentTilePriceBeside(price, tileWidth, fontScale, piece.name) : true;
+  // Recette du lot 9 : de même, la boutique a sa propre ligne quand « date · boutique » ne tient plus sur la ligne de la
+  // case (aux tailles d'accessibilité : jamais « Hier · M ») ; rien ne change à la taille normale (lib/text-fit.ts).
+  const shopStacked = recentTileShopStacked(day, piece.merchantName, tileWidth, fontScale);
   const open = () => {
     markSearchOpened(entry.searchId);
     onOpen(entry);
@@ -158,14 +161,19 @@ export const RecentSearchTile = memo(function RecentSearchTile({
               {/* À 320 points, la boutique est raccourcie avant la date, jamais l'inverse. */}
               <View style={[styles.metaRow, { maxWidth: tileWidth }]}>
                 <Text style={[styles.meta, styles.metaDay]} numberOfLines={1}>
-                  {piece.merchantName ? `${day} ·\u00a0` : day}
+                  {piece.merchantName && !shopStacked ? `${day} ·\u00a0` : day}
                 </Text>
-                {piece.merchantName ? (
+                {piece.merchantName && !shopStacked ? (
                   <Text style={[styles.meta, styles.metaShop]} numberOfLines={1}>
                     {piece.merchantName}
                   </Text>
                 ) : null}
               </View>
+              {piece.merchantName && shopStacked ? (
+                <Text style={[styles.meta, { maxWidth: tileWidth }]} numberOfLines={1}>
+                  {piece.merchantName}
+                </Text>
+              ) : null}
             </Pressable>
           );
           return zoom ? (
