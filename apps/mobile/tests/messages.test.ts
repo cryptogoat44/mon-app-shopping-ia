@@ -196,7 +196,9 @@ describe("invitations : accepter, refuser, bloquer", () => {
     // Une publication seule n'a pas de bulle autour d'elle : la carte, qui capte le doigt, transmet l'appui long.
     expect(bubble).toContain("<MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} />");
     // Il mesure le message, pour poser le menu juste dessous.
-    expect(bubble).toContain("node.measureInWindow((x, y, width, height) => onOptions(");
+    expect(bubble).toContain("node.measureInWindow((x, y, width, height) => {");
+    // Recette du lot 8 (point 77) : et son texte (sa hauteur, celle d'une ligne), pour n'en montrer que le début au menu.
+    expect(bubble).toContain("text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));");
     // VoiceOver : chaque action du menu, avec le même libellé, sur la bulle elle-même (rotor « Actions »). Lot réactions
     // (build 11) : une action par réaction avant elles, comme la capsule est au-dessus du menu.
     expect(bubble).toContain(

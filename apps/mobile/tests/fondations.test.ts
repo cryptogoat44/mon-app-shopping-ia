@@ -287,7 +287,9 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
 
   it("ActionMenu : le menu d'iOS sur l'iPhone (zone de 44 pt cachée à VoiceOver, le menu porte le nom) ; la feuille ailleurs", () => {
     const menu = read("components/action-menu.tsx");
-    const ios = menu.slice(menu.indexOf('if (Platform.OS === "ios") {'), menu.indexOf("  return (\n    <>"));
+    // Point 72 des retours du build 12 : le menu d'iOS quand useSystemMenus le permet (sinon la feuille, iPhone compris).
+    expect(menu).toContain("const native = useSystemMenus();");
+    const ios = menu.slice(menu.indexOf("if (native) {"), menu.indexOf("  return (\n    <>"));
     expect(ios).toContain("<NativeActionMenu label={label} title={title} actions={actions} testID={testID}>");
     expect(ios).toContain('<View style={[styles.zone, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
     expect(menu).toContain('zone: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },');

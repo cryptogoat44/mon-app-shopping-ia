@@ -413,8 +413,9 @@ describe("croquis 32 : Spotter, Réglages, textes et confidentialité", () => {
 
   it("« Afficher » (plein) et « Plus tard » (texte) : les boutons communs ; une vignette = un bouton nommé", () => {
     const strip = src("components/latest-screenshots.tsx");
-    expect(strip).toContain('<Button label={t.spotter.screenshotsShow} onPress={() => onAnswer("yes")} loading={saving} style={styles.answer} />');
-    expect(strip).toContain('<Button variant="tertiary" label={t.spotter.screenshotsLater} onPress={() => onAnswer("later")} disabled={saving} style={styles.answer} />');
+    // Recette du lot 8 (point 75) : côte à côte à parts égales, ou l'un sous l'autre quand un mot ne tient plus.
+    expect(strip).toContain('<Button label={t.spotter.screenshotsShow} onPress={() => onAnswer("yes")} loading={saving} style={stacked ? null : styles.answer} maxFontSizeMultiplier={buttonLabelMaxScale(t.spotter.screenshotsShow, answerWidth)} />');
+    expect(strip).toContain('variant="tertiary"\n          label={t.spotter.screenshotsLater}\n          onPress={() => onAnswer("later")}\n          disabled={saving}\n          style={stacked ? null : styles.answer}');
     expect(strip).toContain("accessibilityLabel={t.spotter.screenshotLabel(index + 1, shots.length, recent)}");
     expect(fr.spotter.screenshotLabel(1, 10, true)).toBe("Capture d'écran 1 sur 10, à l'instant");
     expect(en.spotter.screenshotLabel(2, 10, false)).toBe("Screenshot 2 of 10");

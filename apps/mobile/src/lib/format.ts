@@ -50,15 +50,9 @@ const AGO: Record<Locale, { now: string; min: (n: number) => string; hour: (n: n
   en: { now: "just now", min: (n) => `${n} min ago`, hour: (n) => `${n} h ago`, day: (n) => (n === 1 ? "1 day ago" : `${n} days ago`) },
 };
 
-/** Build 12, relecture finale du lot 7 (fluidité, 18 décembre 2026) : l'heure de cet affichage, pour « il y a 5 min ».
- * Le compilateur React garde d'un affichage à l'autre ce qui ne dépend que de la publication ou du commentaire (sa date
- * ne change jamais) : sans elle, « à l'instant » restait écrit tant que la carte restait à l'écran, même après un « tirer
- * pour relire ». Relue à chaque affichage, comme avant que ces cartes soient compilées. Nommée comme un crochet (sans
- * en appeler aucun) pour que le compilateur la relise à chaque affichage, et jamais gardée (« use no memo »). */
-export function useNow(): number {
-  "use no memo";
-  return Date.now();
-}
+// Build 12, relecture finale du lot 7 : l'heure d'un temps écoulé (« il y a 5 min ») est donnée par l'écran (`now`).
+// Point 74 des retours du build 12 : elle vient de l'horloge commune (lib/use-clock.ts, useNow), qui prévient
+// l'affichage quand elle change ; plus d'heure relue seulement quand l'écran se redessine.
 
 export function timeAgo(iso: string, locale: Locale, now: number = Date.now()): string {
   const words = AGO[locale];

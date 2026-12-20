@@ -11,7 +11,7 @@ import { pushSwitchValue, pushSwitchVisible, type PushDecision, type PushPermiss
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { PushOfferSheet } from "@/components/push-offer-sheet";
 import { ErrorMessage } from "@/components/error-message";
-import { settingsGroupValues } from "@/components/settings-group";
+import { settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
 type Settings = { supported: boolean; decision: PushDecision | null; permission: PushPermission };
@@ -23,6 +23,8 @@ type Settings = { supported: boolean; decision: PushDecision | null; permission:
 // les a refusées, on dit où les autoriser. Couper : cet appareil est oublié
 // sur le serveur (l'autorisation d'iOS, elle, reste).
 export function MessagePushSetting() {
+  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const status = useMessagesStatus();
@@ -71,7 +73,9 @@ export function MessagePushSetting() {
   return (
     <View style={styles.section}>
       <View style={styles.row}>
-        <Text style={styles.title}>{t.push.settingTitle}</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.push.settingTitle)}>
+          {t.push.settingTitle}
+        </Text>
         <Switch
           accessibilityLabel={t.push.settingSwitchLabel}
           value={value}

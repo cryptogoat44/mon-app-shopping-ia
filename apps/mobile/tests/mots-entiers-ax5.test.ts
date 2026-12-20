@@ -491,14 +491,22 @@ describe("« Voir chez … » sous les mentions d'une carte : les marges négati
 });
 
 describe("point 70 · les jours et les temps écoulés suivent l'heure de l'affichage", () => {
-  it("les deux horloges : relues à chaque affichage, jamais gardées par le compilateur", () => {
-    expect(read("lib/format.ts")).toMatch(/export function useNow\(\): number \{\n  "use no memo";\n  return Date\.now\(\);\n\}/);
-    expect(read("lib/message-thread.ts")).toMatch(/export function useDayStart\(\): number \{\n  "use no memo";\n  return startOfDay\(new Date\(\)\);\n\}/);
+  // Point 74 (retours du build 12, au vrai passage de minuit) : les deux fausses horloges (relues seulement quand l'écran
+  // se redessinait) sont remplacées par l'horloge commune, qui PRÉVIENT l'affichage (lib/clock.ts, lib/use-clock.ts ;
+  // tests/horloge-commune.test.ts).
+  it("une seule horloge : celle de lib/use-clock.ts ; refusé : les fausses horloges du point 70", () => {
+    expect(read("lib/format.ts")).not.toMatch(/export function useNow\b/);
+    expect(read("lib/message-thread.ts")).not.toMatch(/export function useDayStart\b/);
+    const hooks = read("lib/use-clock.ts");
+    expect(hooks).toContain("export function useDayStart(): number {\n  return useSyncExternalStore(clock.subscribe, dayStartReading, dayStartReading);\n}");
+    expect(hooks).toContain("export function useNow(): number {");
+    expect(hooks).not.toContain("use no memo");
   });
 
   it("« Aujourd'hui » / « Hier » des cases de l'historique (Spotter et la recherche dans l'historique)", () => {
     for (const file of ["components/recent-searches.tsx", "components/history-search-mode.tsx"]) {
       const source = read(file);
+      expect(source, file).toContain('import { useDayStart } from "@/lib/use-clock";');
       expect(source, file).toContain("const dayStart = useDayStart();");
       expect(source, file).toContain("const today = new Date(dayStart);");
       expect(source, file).not.toMatch(/recentDay(Label|Short)\([^)]*getActiveLocale\(\)\)/);
@@ -507,8 +515,11 @@ describe("point 70 · les jours et les temps écoulés suivent l'heure de l'affi
 
   it("le temps écoulé des lignes d'Activité, des pièces reçues, de la modération, et « aujourd'hui » des baisses de prix", () => {
     const activity = read("app/(app)/(tabs)/activite.tsx");
-    expect(activity.match(/const now = useNow\(\);/g)?.length).toBeGreaterThanOrEqual(3);
-    expect(activity).toContain("const today = dayOf(new Date(now).toISOString()) ?? \"\";");
+    // Point 74 : les lignes lisent l'heure commune (à la minute, écran au premier plan) ; l'écran, le jour à Paris
+    // seulement (redessiné quand ce jour change, jamais à chaque minute).
+    expect(activity).toContain('import { useClockText, useNow } from "@/lib/use-clock";');
+    expect(activity.match(/const now = useNow\(\);/g)?.length).toBe(2);
+    expect(activity).toContain("const today = useClockText((now) => dayOf(new Date(now).toISOString()) ?? \"\");");
     expect(activity).not.toMatch(/timeAgo(Spoken)?\(notification\.createdAt, getActiveLocale\(\)\)/);
     const received = read("components/received-pieces.tsx");
     expect(received).toContain("const now = useNow();");
@@ -517,7 +528,11 @@ describe("point 70 · les jours et les temps écoulés suivent l'heure de l'affi
     const moderation = read("components/moderation-item.tsx");
     expect(moderation).toContain("const ago = (iso: string, now: number) => timeAgo(iso, getActiveLocale(), now);");
     expect(moderation.match(/const now = useNow\(\);/g)?.length).toBe(3);
-    expect(read("components/search-limits-notice.tsx")).toContain("const now = useNow();");
-    expect(read("app/(app)/spot/result.tsx")).toContain("const seenDay = pricesSeenDay(dayOf(result.createdAt), dayOf(new Date(now).toISOString()) ?? \"\", !fromLaunch.current);");
+    // « Jusqu'à 14 h », « demain à 14 h » ne dépendent que du jour en cours (lib/search-limits.ts, reopenWhen).
+    expect(read("components/search-limits-notice.tsx")).toContain("const now = useDayStart();");
+    expect(read("app/(app)/spot/result.tsx")).toContain("const seenDay = pricesSeenDay(dayOf(result.createdAt), today, !fromLaunch.current);");
+    for (const file of ["components/received-pieces.tsx", "components/moderation-item.tsx", "components/post-card.tsx", "components/comments-section.tsx"]) {
+      expect(read(file), file).toContain('import { useNow } from "@/lib/use-clock";');
+    }
   });
 });

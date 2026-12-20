@@ -79,21 +79,27 @@ describe("le compilateur React garde les écrans du lot 7 (fluidité)", () => {
     });
   }
 
-  it("le jour des lignes de date d'une conversation est relu à chaque affichage (jamais gardé par le compilateur)", { timeout: 60_000 }, () => {
-    const { compiled, skipped } = compile("src/lib/message-thread.ts");
-    expect(skipped).toEqual([]);
-    expect(compiled).not.toContain("useDayStart");
+  // Point 74 des retours du build 12 (au vrai passage de minuit) : relire le jour « à chaque affichage » ne suffisait pas,
+  // une case gardée (memo) ou une ligne compilée ne se redessinant pas. L'horloge commune (lib/use-clock.ts) est un vrai
+  // crochet, compilé comme les autres : c'est elle qui PRÉVIENT l'affichage quand le jour ou la minute changent.
+  it("l'horloge commune se compile ; les cases et lignes qui affichent un jour la lisent (jamais une heure gardée)", { timeout: 60_000 }, () => {
+    const hooks = compile("src/lib/use-clock.ts");
+    expect(hooks.skipped).toEqual([]);
+    for (const name of ["useDayStart", "useNow", "useClockText"]) expect(hooks.compiled).toContain(name);
+    const row = compile("src/components/conversation-row.tsx");
+    expect(row.skipped).toEqual([]);
+    expect(row.compiled).toContain("RowContent");
+    expect(readFileSync(join(root, "src/components/conversation-row.tsx"), "utf8")).toContain("const today = new Date(useDayStart());");
   });
 
   // Relecture finale du lot 7 : une fois la carte d'une publication et les commentaires compilés, « il y a 5 min » était
   // gardé tant que la carte restait montée (sa date ne change jamais), même après « tirer pour relire ». L'heure est
-  // donc relue à chaque affichage (lib/format.ts, useNow, jamais gardée), et chaque temps écoulé de ces cartes la reçoit.
-  it("le temps écoulé d'une publication ou d'un commentaire suit l'heure de chaque affichage (jamais gardé par le compilateur)", { timeout: 60_000 }, () => {
-    const { compiled, skipped } = compile("src/lib/format.ts");
-    expect(skipped).toEqual([]);
-    expect(compiled).not.toContain("useNow");
+  // donc donnée à chaque temps écoulé de ces cartes ; point 74 : celle de l'horloge commune (lib/use-clock.ts), qui avance
+  // à la minute tant que l'écran est au premier plan.
+  it("le temps écoulé d'une publication ou d'un commentaire suit l'heure commune (jamais une heure gardée par le compilateur)", { timeout: 60_000 }, () => {
     for (const path of ["src/components/post-card.tsx", "src/components/comments-section.tsx"]) {
       const source = readFileSync(join(root, path), "utf8");
+      expect(source).toContain('import { useNow } from "@/lib/use-clock";');
       expect(source).toContain("const now = useNow();");
       const calls = source.match(/timeAgo(?:Spoken)?\([^()]*getActiveLocale\(\)[^()]*\)/g) ?? [];
       expect(calls).toHaveLength(2);

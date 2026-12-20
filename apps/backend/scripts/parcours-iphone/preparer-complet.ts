@@ -32,6 +32,7 @@ import { assertDevSupabaseUrl } from "../lib/dev-database.js";
 import { image, log, ok, type Compte, type Outils } from "./boite-a-outils.js";
 import {
   CATALOGUE,
+  COLONNES_0044,
   COLLECTION_AMIE,
   ENVIES_CAMILLE,
   MOINS_CHER_GALERIE,
@@ -39,9 +40,12 @@ import {
   PIECES_ENVOYEES,
   PUBLICATION_CARROUSEL,
   agesActivite,
+  colonnesAbsentes,
   fichierPhotoGalerie,
   historiqueRecherches,
+  memesColonnes,
   messagesConversation,
+  messagesSpeciaux,
   photosGalerie,
   publicationsFil,
   type Amie,
@@ -105,12 +109,22 @@ async function deposer(o: Outils, fichier: string, contenu: Buffer): Promise<str
   return stockage.getPublicUrl(fichier).data.publicUrl;
 }
 
+/** Range un lot de lignes d'un coup, toutes avec les mêmes colonnes (point 78 : sinon supabase-js met null dans celles
+ * qui manquent à une ligne ; donnees-completes.ts, memesColonnes). */
+async function insererLot(o: Outils, table: string, lignes: object[], quoi: string): Promise<void> {
+  memesColonnes(lignes, quoi);
+  verifier(quoi, (await o.admin.from(table).insert(lignes)).error);
+}
+
 /** Insère des lignes ; une colonne facultative absente de la base de test
- * (migration pas encore appliquée) est retirée, avec un avertissement. */
+ * (migration pas encore appliquée) est retirée, avec un avertissement. Seule
+ * une erreur « colonne inconnue » la dit absente (point 78 : une valeur
+ * refusée qui nomme la colonne est une vraie erreur, jamais tue). */
 async function insererAvecRepli(o: Outils, table: string, lignes: Record<string, unknown>[], facultatives: readonly string[], quoi: string): Promise<void> {
+  memesColonnes(lignes, quoi);
   const { error } = await o.admin.from(table).insert(lignes);
   if (!error) return;
-  const absentes = facultatives.filter((colonne) => error.message.includes(colonne));
+  const absentes = colonnesAbsentes(error, facultatives);
   if (absentes.length === 0) throw new Error(`${quoi} impossible : ${error.message}`);
   log(`  ⚠ ${quoi} : colonne(s) ${absentes.join(", ")} absente(s) de la base de test, rangées sans elles`);
   const sans = lignes.map((ligne) => Object.fromEntries(Object.entries(ligne).filter(([colonne]) => !absentes.includes(colonne))));
@@ -151,7 +165,7 @@ interface Historique {
 /** Recherches abouties rangées avec leurs propositions et leurs liens « direct » (comme « preparer ») : aucun appel à SerpApi. */
 async function rangerRecherches(o: Outils, compte: Compte, plan: readonly RecherchePrevue[], adresseImage: (p: PropositionPrevue) => string, quoi: string): Promise<Historique> {
   const recherches = plan.map((r) => ({ id: randomUUID(), user_id: compte.id, source_platform: "photo", method: "manual_screenshot", status: "completed", outcome: "found", created_at: r.date.toISOString() }));
-  verifier(`${quoi} (recherches)`, (await o.admin.from("product_searches").insert(recherches)).error);
+  await insererLot(o, "product_searches", recherches, `${quoi} (recherches)`);
   const propositionIds = plan.map((r) => r.propositions.map(() => randomUUID()));
   const lignes = plan.flatMap((r, i) =>
     r.propositions.map((p, rang) => ({
@@ -171,10 +185,7 @@ async function rangerRecherches(o: Outils, compte: Compte, plan: readonly Recher
   );
   // « En stock » / « Épuisée » (0056) : facultatif.
   await insererAvecRepli(o, "product_matches", lignes, ["in_stock"], `${quoi} (propositions)`);
-  verifier(
-    `${quoi} (liens marchands)`,
-    (await o.admin.from("affiliate_links").insert(lignes.map((l) => ({ product_match_id: l.id, network: "direct", affiliate_url: l.merchant_url })))).error
-  );
+  await insererLot(o, "affiliate_links", lignes.map((l) => ({ product_match_id: l.id, network: "direct", affiliate_url: l.merchant_url })), `${quoi} (liens marchands)`);
   return { rechercheIds: recherches.map((r) => r.id), propositionIds };
 }
 
@@ -292,7 +303,10 @@ async function enviesEtAchatsDeLouise(o: Outils, louise: Compte, { plan, histori
 /** La conversation : le premier message par le serveur local (conversation
  * directe entre amies, comme dans l'app), daté au premier jour ; les autres
  * rangés avec leurs dates. La réponse citée et la carte de la publication à
- * part : sans la migration 0044, elles manquent seulement. */
+ * part : sans la migration 0044, elles manquent seulement (avertissement) ;
+ * toute autre erreur arrête l'outil (point 78 : « null value in column
+ * shared_post » n'était qu'un avertissement, et ces deux messages n'étaient
+ * jamais créés). */
 async function conversation(o: Outils, m: Membres, publicationId: string, maintenant: Date): Promise<string> {
   const plan = messagesConversation(maintenant);
   const compteDe = (amie: Amie) => (amie === "louise" ? m.louise : m.camille);
@@ -311,18 +325,17 @@ async function conversation(o: Outils, m: Membres, publicationId: string, mainte
   const simples = plan.map((_, i) => i).filter((i) => i > 0 && plan[i]!.repondA === null && !plan[i]!.publication);
   // Du plus ancien au plus récent : la base tient l'aperçu et l'ordre de la liste à chaque message (messages_after_insert).
   for (let debutLot = 0; debutLot < simples.length; debutLot += 50) {
-    verifier("Messages de la conversation", (await o.admin.from("messages").insert(simples.slice(debutLot, debutLot + 50).map(ligne))).error);
+    await insererLot(o, "messages", simples.slice(debutLot, debutLot + 50).map(ligne), "Messages de la conversation");
   }
-  const speciaux = plan
-    .map((message, i) => ({ message, i }))
-    .filter(({ message }) => message.repondA !== null || message.publication)
-    .map(({ message, i }) => ({
-      ...ligne(i),
-      ...(message.repondA !== null ? { reply_to_id: ids[message.repondA]! } : {}),
-      ...(message.publication ? { post_id: publicationId, shared_post: true } : {}),
-    }));
+  // Chaque ligne porte les trois colonnes de 0044, avec sa vraie valeur (donnees-completes.ts, messagesSpeciaux).
+  const speciaux = messagesSpeciaux(plan, ligne, ids, publicationId);
+  memesColonnes(speciaux, "Réponse citée et carte de publication");
   const { error } = await o.admin.from("messages").insert(speciaux);
-  if (error) log(`  ⚠ réponse citée et carte de publication non rangées (migration 0044 absente ?) : ${error.message}`);
+  if (error) {
+    const absentes = colonnesAbsentes(error, COLONNES_0044);
+    if (absentes.length === 0) throw new Error(`Réponse citée et carte de publication impossibles : ${error.message}`);
+    log(`  ⚠ réponse citée et carte de publication non rangées (migration 0044 absente : ${absentes.join(", ")})`);
+  }
 
   // Camille a tout lu (« Vu » sous le dernier message de Louise) ; Louise a un message non lu (le dernier, de Camille).
   const dernierDeLouise = [...plan].reverse().find((message) => message.auteur === "louise")!;

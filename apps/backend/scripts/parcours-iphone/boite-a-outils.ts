@@ -35,6 +35,7 @@ import { codeSansSentry } from "../parcours-ecran/garde-statistiques.js";
 import { PLAFOND_SERPAPI_PARCOURS } from "../lib/plafond-parcours.js";
 import { supprimerCompteParLApp, viderDossiersDuCompte } from "../lib/suppression-compte-test.js";
 import { FICHIER_GALERIE_SIMULEE, MARQUE_GALERIE_SIMULEE } from "./galerie-simulee.js";
+import { memesColonnes } from "./donnees-completes.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 export const ROOT = resolve(HERE, "../../../..");
@@ -256,12 +257,16 @@ async function ouvrirSession(admin: SupabaseClient, anon: SupabaseClient, email:
 /** Comptes « à jour » : documents acceptés, choix « statistiques » (refus) enregistré. */
 async function accepterDocuments(admin: SupabaseClient, id: string): Promise<void> {
   const now = new Date().toISOString();
-  const { error } = await admin.from("consents").insert([
-    { user_id: id, type: "terms", granted_at: now, document_version: CONSENT_VERSIONS.terms },
-    { user_id: id, type: "age_declaration", granted_at: now, document_version: CONSENT_VERSIONS.age_declaration },
-    { user_id: id, type: "privacy_policy", granted_at: now, document_version: CONSENT_VERSIONS.privacy_policy },
-    { user_id: id, type: "analytics", revoked_at: now, document_version: CONSENT_VERSIONS.analytics },
-  ]);
+  // Point 78 (recette du lot 8) : chaque ligne d'un lot porte les mêmes colonnes (donnees-completes.ts, memesColonnes) ;
+  // la date qui n'a pas lieu d'être est écrite null, comme supabase-js l'écrivait déjà pour une colonne absente.
+  const lignes = [
+    { user_id: id, type: "terms", granted_at: now, revoked_at: null, document_version: CONSENT_VERSIONS.terms },
+    { user_id: id, type: "age_declaration", granted_at: now, revoked_at: null, document_version: CONSENT_VERSIONS.age_declaration },
+    { user_id: id, type: "privacy_policy", granted_at: now, revoked_at: null, document_version: CONSENT_VERSIONS.privacy_policy },
+    { user_id: id, type: "analytics", granted_at: null, revoked_at: now, document_version: CONSENT_VERSIONS.analytics },
+  ];
+  memesColonnes(lignes, "Acceptations du compte de test");
+  const { error } = await admin.from("consents").insert(lignes);
   if (error) throw new Error(`Acceptations du compte de test impossibles : ${error.message}`);
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Platform, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { color, font, getActiveScheme, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { Button } from "@/components/button";
 import { t } from "@/i18n";
@@ -9,6 +9,7 @@ import { friendShelvesNoticeLines, friendShelvesNoticeShort, needsFriendShelvesN
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
+import { buttonLabelMaxScale, buttonRowStacked } from "@/lib/text-fit";
 
 // Étagères des amis, refonte (décision 3 du fondateur) : « un membre est
 // prévenu avant d'être vu ». Les deux réglages sont allumés par défaut, mais
@@ -36,6 +37,12 @@ import { themedStyles } from "@/theme/themed-styles";
 // par-dessus) : l'id du membre à qui l'information a déjà été lue à VoiceOver.
 let announcedFor: string | null = null;
 
+/** Recette du lot 8 au simulateur (point 75 : « Désac / tiver » au très grand texte) : la largeur des deux boutons,
+ * calculée (jamais mesurée) : la carte, à 16 points des bords de l'écran (640 au plus), moins ses marges (16). */
+export function noticeButtonsWidth(windowWidth: number): number {
+  return Math.min(windowWidth - 2 * space.md, 640) - 2 * space.md;
+}
+
 /** `style` : la marge autour de la carte, seulement quand elle est montrée
  * (cachée, elle ne prend aucune place). */
 export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } = {}) {
@@ -48,6 +55,13 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
   const shown = needsFriendShelvesNotice(profile);
   const memberId = profile?.id ?? null;
   const lines = friendShelvesNoticeLines(profile);
+  // Point 75 : côte à côte tant que chaque mot des deux libellés tient dans sa moitié, à la taille du texte de
+  // l'appareil ; sinon l'un sous l'autre, chacun sur toute la largeur (lib/text-fit.ts, buttonRowStacked). Le libellé
+  // ne grandit que tant que ses mots tiennent dans son bouton. À la taille normale, rien ne change.
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const buttonsWidth = noticeButtonsWidth(windowWidth);
+  const stacked = buttonRowStacked([{ label: t.friendShelves.noticeOff }, { label: t.friendShelves.noticeOk }], buttonsWidth, fontScale);
+  const buttonWidth = stacked ? buttonsWidth : (buttonsWidth - space.sm) / 2;
 
   useEffect(() => {
     const next = noticeAnnouncement(announcedFor, shown, memberId);
@@ -102,7 +116,7 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
           style={styles.more}
         />
         {error ? <ErrorMessage>{t.friendShelves.settingError}</ErrorMessage> : null}
-        <View style={styles.buttons}>
+        <View style={stacked ? styles.buttonsStacked : styles.buttons}>
           <Button
             variant="secondary"
             label={t.friendShelves.noticeOff}
@@ -110,7 +124,8 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
             loading={saving === "off"}
             disabled={saving !== null}
             testID="information-etageres-eteindre"
-            style={styles.button}
+            style={stacked ? null : styles.button}
+            maxFontSizeMultiplier={buttonLabelMaxScale(t.friendShelves.noticeOff, buttonWidth)}
           />
           <Button
             label={t.friendShelves.noticeOk}
@@ -118,7 +133,8 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
             loading={saving === "ok"}
             disabled={saving !== null}
             testID="information-etageres-compris"
-            style={styles.button}
+            style={stacked ? null : styles.button}
+            maxFontSizeMultiplier={buttonLabelMaxScale(t.friendShelves.noticeOk, buttonWidth)}
           />
         </View>
       </View>
@@ -149,6 +165,8 @@ const styles = themedStyles(() => ({
   // déborde sur l'air autour au lieu d'en ajouter.
   more: { alignSelf: "flex-start", marginLeft: -space.sm, marginVertical: -space.xs },
   buttons: { flexDirection: "row", gap: space.sm, marginTop: space.xs },
+  // Point 75 : l'un sous l'autre, chacun sur toute la largeur de la carte, dans le même ordre.
+  buttonsStacked: { gap: space.sm, marginTop: space.xs },
   // Deux moitiés égales ; un libellé agrandi passe à la ligne dans son bouton (R20).
   button: { flex: 1 },
 }));

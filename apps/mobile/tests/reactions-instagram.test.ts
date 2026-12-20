@@ -69,7 +69,9 @@ describe("la date en tête du menu (lib/message-thread.ts, messageMenuDate)", ()
   });
 
   it("le menu l'écrit en tête, en petites capitales grises (le surtitre de l'app), le jour seul en capitales, sans bouton", () => {
-    expect(sheet).toContain("const when = date ? messageMenuDate(date, getActiveLocale()) : null;");
+    // Point 74 (retours du build 12) : le jour en cours de l'horloge commune (le menu reste monté passé minuit).
+    expect(sheet).toContain("const dayStart = useDayStart();");
+    expect(sheet).toContain("const when = date ? messageMenuDate(date, getActiveLocale(), new Date(dayStart)) : null;");
     // Plus grande taille du texte (retours du build 11, point 69) : « AUJOURD'HUI » ne grandit que tant qu'il tient entier.
     expect(sheet).toContain("const dateCap = when ? overlineMaxScale(`${when.day}, ${when.time}`, cardWidth - 2 * space.md) : undefined;");
     expect(sheet).toMatch(/<Text style=\{styles\.date\} testID="date-message" maxFontSizeMultiplier=\{dateCap\}>\s*\{when\.day\}\s*<Text style=\{styles\.dateTime\}>\{`, \$\{when\.time\}`\}<\/Text>\s*<\/Text>/);
@@ -174,8 +176,9 @@ describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () =
     expect(previewFitFor(60, 80, true)).toBeNull();
     expect(previewFitFor(0, 0, true)).toBeNull();
     expect(previewFitFor(60, 0, true)).toEqual({ scale: 0, origin: "top right" });
-    // Le menu l'applique à la copie soulevée : plus aucune découpe (« overflow: hidden ») de la bulle.
-    expect(sheet).toContain("const previewFit = anchor && place ? previewFitFor(anchor.height, place.previewHeight, mine) : null;");
+    // Le menu l'applique à la copie soulevée : plus aucune découpe (« overflow: hidden ») de la bulle. Recette du lot 8
+    // (point 77) : seulement quand le début du texte ne peut pas être montré à sa taille (previewLinesFor).
+    expect(sheet).toContain("const previewFit = anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;");
     expect(sheet).toContain("transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }]");
     expect(sheet).not.toContain('{ height: place.previewHeight, overflow: "hidden" }');
   });

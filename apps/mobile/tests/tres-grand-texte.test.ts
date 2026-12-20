@@ -121,7 +121,10 @@ describe("Spotter : les tuiles Vidéo · Photo · Appareil photo s'empilent plut
     for (const scale of [SCALES.ax2, SCALES.ax3, SCALES.ax4, SCALES.ax5]) expect(entryTilesStacked(390, scale, frTiles), String(scale)).toBe(true);
     // Un iPhone étroit (320) s'empile plus tôt ; un iPhone large (440) plus tard ; le site (deux tuiles) aussi.
     expect(entryTilesStacked(320, SCALES.ax1, frTiles)).toBe(true);
-    expect(entryTilesStacked(440, SCALES.ax2, frTiles)).toBe(false);
+    expect(entryTilesStacked(440, SCALES.ax1, frTiles)).toBe(false);
+    // Recette du lot 8 (point 75, marge de la police système) : « Appareil » à la deuxième taille d'accessibilité sur 440
+    // tenait à 0,1 point près dans l'estimation d'Inter ; l'approche de SF (« Display ») l'aurait coupé : empilé.
+    expect(entryTilesStacked(440, SCALES.ax2, frTiles)).toBe(true);
     expect(entryTilesStacked(390, SCALES.ax2, frTiles.slice(0, 2))).toBe(false);
     // Anglais (« Camera ») : côte à côte jusqu'à la première taille d'accessibilité, empilé au-delà sur 390 (point 62,
     // recette du build 12 : la largeur est estimée lettre par lettre, « m » et les capitales comptent plus large ; le

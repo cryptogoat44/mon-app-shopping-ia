@@ -13,7 +13,7 @@ import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { isAlertsUnavailable, pushNote, pushNoteText } from "@/lib/wish-alerts";
 import { PushOfferSheet } from "@/components/push-offer-sheet";
 import { ErrorMessage } from "@/components/error-message";
-import { settingsGroupValues } from "@/components/settings-group";
+import { settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
 type Device = { supported: boolean; decisions: PushDecisions; permission: PushPermission };
@@ -30,6 +30,8 @@ type Device = { supported: boolean; decisions: PushDecisions; permission: PushPe
 // à part, allumé par défaut — coupé, vos recherches et vos signalements « Plus
 // disponible » ne servent qu'à vos propres envies (vos alertes marchent toujours).
 export function WishAlertsSetting() {
+  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const status = useWishAlertsStatus();
@@ -109,7 +111,9 @@ export function WishAlertsSetting() {
   return (
     <View style={styles.section}>
       <View style={styles.row}>
-        <Text style={styles.title}>{t.wishAlerts.settingTitle}</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.wishAlerts.settingTitle)}>
+          {t.wishAlerts.settingTitle}
+        </Text>
         <Switch
           accessibilityLabel={t.wishAlerts.settingSwitchLabel}
           value={status.enabled}
@@ -140,7 +144,9 @@ export function WishAlertsSetting() {
       {error === "save" ? <ErrorMessage style={styles.body}>{t.wishAlerts.settingFailed}</ErrorMessage> : null}
       {error === "open" ? <ErrorMessage style={styles.body}>{t.push.openSettingsFailed}</ErrorMessage> : null}
       <View style={[styles.row, styles.helpRow]}>
-        <Text style={styles.title}>{t.wishAlerts.helpOthersTitle}</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.wishAlerts.helpOthersTitle)}>
+          {t.wishAlerts.helpOthersTitle}
+        </Text>
         <Switch
           accessibilityLabel={t.wishAlerts.helpOthersSwitchLabel}
           value={status.helpOthers}

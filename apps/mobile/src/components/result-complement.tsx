@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, Text, useWindowDimensions, View } from "react-native";
 import type { TextSearchStatus } from "@monapp/shared-types";
 import { color, font, lineHeight, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { useAnnounce } from "@/lib/accessibility";
+import { sectionTitleMaxScale } from "@/lib/text-fit";
 import { COMPLEMENT_SHOWN_FIRST, firstShown, rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
 import type { ClickPlacement } from "@/lib/price-first";
 import { Button } from "@/components/button";
@@ -64,21 +65,25 @@ export function ResultComplement({
   cheapestIndex?: number | null;
 }) {
   const [showAll, setShowAll] = useState(false);
+  // Recette du lot 8 (AX5, 375 et 390 points) : « boutique / s » coupé en deux dans « Cette pièce dans d'autres
+  // boutiques ». Le titre grandit tant que chacun de ses mots tient sur la largeur du contenu (lib/text-fit.ts).
+  const { width: windowWidth } = useWindowDimensions();
+  const title = source === "ai" ? t.result.complementTitleAi : t.result.complementTitleWords;
   const note = source === "words" && others.length === 0 ? textSearchStatusNote(textStatus) : null;
   if (others.length === 0 && !note) return null;
   const { visible, hiddenCount } = firstShown(others, showAll, COMPLEMENT_SHOWN_FIRST);
 
   return (
     <>
-      <Text style={styles.sectionTitle} accessibilityRole="header">
-        {source === "ai" ? t.result.complementTitleAi : t.result.complementTitleWords}
+      <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={sectionTitleMaxScale(windowWidth, title)}>
+        {title}
       </Text>
       {query ? <Text style={styles.caption}>{t.result.complementQuery(query)}</Text> : null}
       {note ? <Text style={styles.caption}>{note}</Text> : null}
       {visible.length > 0 ? (
         <View style={styles.grid}>
           {visible.map(({ piece, index }, i, list) => (
-            <ProposalCard key={piece.id} piece={piece} onSelect={() => onSelect(index)} placement={placements?.get(index)} cheapest={index === cheapestIndex} column={i % 2 === 0 ? "left" : "right"} rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)} />
+            <ProposalCard key={piece.id} piece={piece} onSelect={() => onSelect(index)} placement={placements?.get(index)} cheapest={index === cheapestIndex} column={i % 2 === 0 ? "left" : "right"} rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)} neighbour={list[i ^ 1]?.piece} />
           ))}
         </View>
       ) : null}

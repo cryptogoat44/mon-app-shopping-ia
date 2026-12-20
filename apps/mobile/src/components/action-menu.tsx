@@ -1,10 +1,11 @@
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Platform, Pressable, View, type AccessibilityActionEvent, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, View, type AccessibilityActionEvent, type StyleProp, type ViewStyle } from "react-native";
 import { t } from "@/i18n";
 import { ChevronIcon } from "@/components/icons";
 import { NativeActionContextMenu, NativeActionMenu } from "@/components/native-menu";
 import { Sheet, SheetRow, SheetRows, type SheetHandle } from "@/components/sheet";
 import { holdForNativeMenu, menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "@/lib/native-menus";
+import { useSystemMenus } from "@/lib/use-system-menus";
 import { pressedStyle } from "@/theme/pressed";
 import { color, size } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -19,6 +20,9 @@ import { themedStyles } from "@/theme/themed-styles";
 //   VoiceOver (balayer vers le haut ou le bas), sous-menus compris.
 // Une action qui détruit ne détruit rien ici : elle demande l'alerte au centre (lib/confirm.ts, R3).
 // Le menu de la messagerie (menu en verre, components/message-glass.tsx) reste à part (R15).
+// Point 72 des retours du build 12 : sur iOS 18, aux tailles d'accessibilité du texte, le menu d'iOS perdait le bouton
+// dessiné par l'app (« Langue », « Apparence ») ; là, la feuille de repli sert aussi sur l'iPhone (lib/native-menus.ts,
+// systemMenusUsable). iOS 26, et iOS 18 jusqu'à la plus grande taille ordinaire : le menu d'iOS, comme avant.
 
 /** Le bouton qui ouvre le menu : 44 pt sous le doigt (R13). */
 export interface ActionMenuProps {
@@ -36,8 +40,9 @@ export interface ActionMenuProps {
 
 export function ActionMenu({ label, title, actions, children, style, testID }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
+  const native = useSystemMenus();
   if (actions.length === 0) return null;
-  if (Platform.OS === "ios") {
+  if (native) {
     return (
       <NativeActionMenu label={label} title={title} actions={actions} testID={testID}>
         {/* La zone de 44 pt ouvre le menu ; VoiceOver lit le menu d'iOS (son nom : `label`), pas le dessin. */}
@@ -95,7 +100,7 @@ export function ActionContextMenu({
   children,
 }: { actions: readonly MenuAction[]; title?: string; children: (menu: ContextMenuTriggerProps) => ReactElement } & ContextMenuWidth) {
   const [open, setOpen] = useState(false);
-  const native = Platform.OS === "ios" && actions.length > 0;
+  const native = useSystemMenus() && actions.length > 0;
   const trigger = children({
     // iPhone : l'appui long appartient au menu d'iOS ; ce « rien » empêche seulement le toucher simple de partir
     // quand le doigt se lève (lib/native-menus.ts, holdForNativeMenu).

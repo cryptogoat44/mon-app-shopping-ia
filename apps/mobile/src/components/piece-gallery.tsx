@@ -44,6 +44,9 @@ import { ChevronIcon } from "@/components/icons";
 //   la liste : deux doigts zooment la photo EN COURS ; un doigt seul n'est
 //   jamais pris par le zoom. Tant que le zoom n'est pas revenu au repos, la
 //   liste ne défile plus, et elle se recale sur la photo en cours.
+// - Le toucher qui ouvre en grand (iPhone) est posé sur CHAQUE page, sous la
+//   liste, jamais autour d'elle (point 71 des retours du build 12) : un
+//   glissé montre la photo suivante, un toucher simple ouvre la photo en cours.
 // - La première page EST la tuile d'avant (PieceTile « hero », carrée), à la
 //   même place dans l'arbre dès le premier rendu : quand la réponse arrive,
 //   elle n'est ni rechargée ni recadrée ; seuls les points apparaissent, SOUS
@@ -292,43 +295,54 @@ export function PieceGallery({
   return (
     <View style={[styles.wrap, zoom !== "idle" ? styles.lifted : dimmed ? styles.dimmed : null]} onLayout={onLayout} {...a11y} testID="galerie-piece">
       <EnlargeableImage hdUri={viewed.hdUri} fallbackUri={viewed.fallbackUri} label={label} style={styles.zoomFrame} onZoomStateChange={handleZoom}>
-        <View style={[styles.frame, { aspectRatio }]} onLayout={handleFrameLayout}>
-          <FlatList
-            ref={listRef}
-            data={data}
-            horizontal
-            pagingEnabled
-            // Une seule photo : rien ne bouge (la grande image d'avant). Zoom pas au repos : la liste est bloquée.
-            scrollEnabled={shown && zoom === "idle"}
-            bounces={shown}
-            // L'heure touchée remonte la page des résultats, jamais cette liste (une seule vue « scrollsToTop » par écran).
-            scrollsToTop={false}
-            showsHorizontalScrollIndicator={false}
-            keyExtractor={pageId}
-            getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
-            initialNumToRender={PRODUCT_MATCH_PHOTOS_MAX}
-            extraData={`${current}\n${width}\n${verdicts.size}\n${shownHd ?? ""}\n${edgeColor ?? ""}`}
-            onScroll={onScroll}
-            onScrollBeginDrag={() => {
-              dragging.current = true;
-            }}
-            onScrollEndDrag={onDragEnd}
-            onMomentumScrollEnd={onScrollEnd}
-            scrollEventThrottle={32}
-            renderItem={({ item, index }) => (
-              <View style={{ width }}>
-                {item.kind === "shown" ? (
-                  <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />
-                ) : pageDrawn(data, index, current, verdicts) ? (
-                  <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={null} fallbackUri={item.url} fullResolution />
+        {(press) => (
+          <View style={[styles.frame, { aspectRatio }]} onLayout={handleFrameLayout}>
+            <FlatList
+              ref={listRef}
+              data={data}
+              horizontal
+              pagingEnabled
+              // Une seule photo : rien ne bouge (la grande image d'avant). Zoom pas au repos : la liste est bloquée.
+              scrollEnabled={shown && zoom === "idle"}
+              bounces={shown}
+              // L'heure touchée remonte la page des résultats, jamais cette liste (une seule vue « scrollsToTop » par écran).
+              scrollsToTop={false}
+              showsHorizontalScrollIndicator={false}
+              keyExtractor={pageId}
+              getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
+              initialNumToRender={PRODUCT_MATCH_PHOTOS_MAX}
+              extraData={`${current}\n${width}\n${verdicts.size}\n${shownHd ?? ""}\n${edgeColor ?? ""}`}
+              onScroll={onScroll}
+              onScrollBeginDrag={() => {
+                dragging.current = true;
+              }}
+              onScrollEndDrag={onDragEnd}
+              onMomentumScrollEnd={onScrollEnd}
+              scrollEventThrottle={32}
+              renderItem={({ item, index }) => {
+                const page =
+                  item.kind === "shown" ? (
+                    <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />
+                  ) : pageDrawn(data, index, current, verdicts) ? (
+                    <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={null} fallbackUri={item.url} fullResolution />
+                  ) : (
+                    <View style={[styles.waiting, { aspectRatio }]} />
+                  );
+                // Point 71 : iPhone, le toucher qui ouvre en grand est posé sur la page, SOUS la liste (comme le carrousel des
+                // publications) : un glissé le reprend et montre la photo suivante ; un toucher simple ouvre la photo en cours.
+                // Site : le clic reste sur l'enveloppe (`press` vaut null).
+                return press ? (
+                  <Pressable {...press} style={{ width }}>
+                    {page}
+                  </Pressable>
                 ) : (
-                  <View style={[styles.waiting, { aspectRatio }]} />
-                )}
-              </View>
-            )}
-            showsVerticalScrollIndicator={false}
-          />
-        </View>
+                  <View style={{ width }}>{page}</View>
+                );
+              }}
+              showsVerticalScrollIndicator={false}
+            />
+          </View>
+        )}
       </EnlargeableImage>
       {shown && zoom === "idle" ? (
         <View style={styles.dots} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

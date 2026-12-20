@@ -8,7 +8,7 @@ import { fetchConsentStatus, recordNamedPieceChoice } from "@/lib/api";
 import { namedPieceChoice, namedPieceSettingShown } from "@/lib/named-piece-ai";
 import { useSearchLimits } from "@/lib/use-search-limits";
 import { ErrorMessage } from "@/components/error-message";
-import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
+import { settingsGroup, settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Réglages → Vos données (lot 7B, corrections) : l'accord « préciser la pièce
@@ -17,6 +17,8 @@ import { themedStyles } from "@/theme/themed-styles";
  * donné : interrupteurs éteints et rien accepté, l'écran ne change pas. Chaque
  * changement est un nouvel événement daté ; un retrait vaut dès la recherche suivante. */
 export function NamedPieceSetting({ consents, onChange }: { consents: ConsentStatus[] | null; onChange: (statuses: ConsentStatus[]) => void }) {
+  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
   const limits = useSearchLimits();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
@@ -41,7 +43,9 @@ export function NamedPieceSetting({ consents, onChange }: { consents: ConsentSta
     <>
       <View style={settingsGroup.divider} />
       <View style={styles.row}>
-        <Text style={styles.title}>{t.settings.namedPieceTitle}</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.settings.namedPieceTitle)}>
+          {t.settings.namedPieceTitle}
+        </Text>
         <Switch
           accessibilityLabel={t.settings.namedPieceSwitchLabel}
           value={enabled}

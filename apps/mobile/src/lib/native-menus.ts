@@ -133,3 +133,30 @@ export function menuLevel(actions: readonly MenuAction[], submenuKey: string | n
   const parent = actions.find((action) => action.key === submenuKey && action.submenu);
   return parent?.submenu ? { title: parent.label, actions: parent.submenu } : { title: null, actions };
 }
+
+// ——— Point 72 des retours du build 12 (recette du lot 8) : sur iOS 18.6 seulement, dès la première
+// taille d'accessibilité du texte (AX1), le libellé dessiné par l'app DANS un menu d'iOS disparaît (la pastille de tri
+// « Pertinence », les lignes « Langue » et « Apparence » des Réglages) ; la pastille répond encore au toucher. Normal
+// jusqu'à la plus grande taille ordinaire (XXXL), et sur iOS 26 à toutes les tailles.
+// La cause n'est pas prouvable depuis les sources : le bouton de l'app est posé dans la vue de SwiftUI par @expo/ui
+// (RNHostView ; expo-modules-core, UIViewHost, le déplace dans chaque nouveau conteneur que SwiftUI demande), et ce que
+// le menu d'iOS 18 fait de son libellé aux tailles d'accessibilité est dans SwiftUI, fermé. Plutôt qu'un correctif
+// deviné, le repli déjà écrit pour le site et Android (la feuille commune de l'app) sert sur iOS 18 à ces tailles-là :
+// le libellé est dessiné par React Native seul, visible à coup sûr. iOS 26, et iOS 18 jusqu'à XXXL : rien ne change. ———
+
+/** Première version d'iOS où le menu d'iOS garde le libellé de l'app à toutes les tailles du texte (recette du lot 8). */
+export const SYSTEM_MENUS_ANY_SIZE_IOS = 26;
+
+/** Entre la plus grande taille ordinaire du texte d'iOS (React Native : 1,353, XXXL) et la première taille
+ * d'accessibilité (1,786, AX1 ; RCTAccessibilityManager.mm) : à partir de là, iOS 18 perd le libellé du menu. */
+export const SYSTEM_MENUS_MAX_SCALE_BEFORE_IOS_26 = 1.5;
+
+/** Le menu d'iOS (@expo/ui) peut-il porter le bouton dessiné par l'app ? iPhone seulement ; iOS 26 et plus, toujours ;
+ * avant (ou version illisible, prise pour une version d'avant), seulement sous les tailles d'accessibilité. Sinon : la
+ * feuille de repli de l'app (celle du site et d'Android). */
+export function systemMenusUsable(os: string, version: string | number, fontScale: number): boolean {
+  if (os !== "ios") return false;
+  const major = typeof version === "number" ? Math.trunc(version) : Number.parseInt(version, 10);
+  if (Number.isFinite(major) && major >= SYSTEM_MENUS_ANY_SIZE_IOS) return true;
+  return !(fontScale >= SYSTEM_MENUS_MAX_SCALE_BEFORE_IOS_26);
+}

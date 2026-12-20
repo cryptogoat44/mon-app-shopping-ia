@@ -24,7 +24,7 @@ import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 import { fractionCellWidth, twoColumnCellWidth } from "@/lib/cell-width";
-import { centeredSlack, oneLineMaxScale, sideBySideMaxScale, wordSafeMaxScale, widestWord } from "@/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, centeredSlack, oneLineMaxScale, shopPriceStacked, sideBySideMaxScale, wordSafeMaxScale, widestWord } from "@/lib/text-fit";
 
 // Carte d'une proposition dans les grilles de l'écran Résultat (« Autres
 // propositions » et sections du complément de la voie C). Lot résultats
@@ -61,6 +61,23 @@ export function cardPriceText(piece: Pick<Piece, "priceFrom" | "currency" | "sho
   return price.from ? t.result.shopPrice.from(text) : text;
 }
 
+/** Le prix tel qu'écrit à côté de la boutique, sur la même ligne (« · 129 € »). */
+function besideShop(price: string): string {
+  return `\u00a0· ${price}`;
+}
+
+/** « <boutique> · <prix> » d'une carte de `width` points passe-t-il sur deux lignes (la boutique, puis le prix) ?
+ * Toujours pour un prix « à partir de » (relecture du lot « résultats-données ») ; recette du lot 8 au simulateur
+ * (point 76, limite AX5 : « M. · 129 € ») : aussi quand, aux tailles d'accessibilité, la boutique et le prix entiers ne
+ * tiennent plus ensemble sur la ligne (lib/text-fit.ts, shopPriceStacked). À la taille normale, rien ne change. */
+export function cardShopPriceStacked(piece: Pick<Piece, "merchantName" | "priceFrom" | "currency" | "shopOffer" | "priceReadOnSite">, width: number, fontScale: number): boolean {
+  if (shownPrice(piece)?.from === true) return true;
+  const price = cardPriceText(piece);
+  if (!price || !piece.merchantName) return false;
+  const priceText = besideShop(price);
+  return shopPriceStacked(piece.merchantName, priceText, width, fontScale, oneLineMaxScale(priceText, font.caption, width));
+}
+
 export function ProposalCard({
   piece,
   onSelect,
@@ -68,6 +85,7 @@ export function ProposalCard({
   cheapest = false,
   column,
   rowHasMarks,
+  neighbour,
 }: {
   piece: Piece;
   onSelect: () => void;
@@ -78,10 +96,11 @@ export function ProposalCard({
   /** Grille : la carte voisine de la même rangée a une mention (rowHasMarks) ; la rangée des mentions est alors
    * réservée, même vide, pour que « Voir chez … » soit à la même hauteur dans les deux cartes. Absent : cette carte seule. */
   rowHasMarks?: boolean;
+  /** Grille : la carte voisine de la même rangée (point 76). Quand sa boutique et son prix passent sur deux lignes aux
+   * tailles d'accessibilité, ceux de cette carte aussi : « Voir chez … » reste à la même hauteur dans les deux cartes. */
+  neighbour?: Piece;
 }) {
   const price = cardPriceText(piece);
-  // Relecture du lot : « à partir de 49 € » est long ; il passe sous le nom de la boutique pour n'être jamais coupé.
-  const priceFrom = shownPrice(piece)?.from === true;
   const label = [piece.name, piece.merchantName, price, cheapest ? t.result.cheapestBadge : null].filter(Boolean).join(", ");
   const marksRow = hasMarks(piece) || rowHasMarks === true;
   // Retours du build 5 : sans prix, la carte se signale à l'écran qui guette ; il demande son prix une fois à l'écran.
@@ -95,6 +114,12 @@ export function ProposalCard({
   // coupent dans la carte, le prix reste entier.
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const cardWidth = column === undefined ? fractionCellWidth(windowWidth, { fraction: 0.48 }) : twoColumnCellWidth(windowWidth);
+  // Relecture du lot : « à partir de 49 € » est long ; il passe sous le nom de la boutique pour n'être jamais coupé.
+  // Point 76 : de même, aux tailles d'accessibilité, quand la boutique et le prix entiers ne tiennent plus ensemble sur
+  // la ligne (ici ou chez la voisine de la rangée) ; la boutique a sa ligne (raccourcie là si besoin), le prix la sienne.
+  const stacked =
+    cardShopPriceStacked(piece, cardWidth, fontScale) ||
+    (fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM && neighbour !== undefined && cardShopPriceStacked(neighbour, cardWidth, fontScale));
   const root = useRef<View>(null);
   useEffect(() => {
     if (!wanted || !watch) return;
@@ -121,7 +146,7 @@ export function ProposalCard({
               {piece.name}
             </Text>
             {/* Le prix n'est jamais coupé : c'est le nom de la boutique qui se raccourcit (lot « finitions de l'œil »). */}
-            <ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} maxWidth={cardWidth} />
+            <ShopAndPrice shop={piece.merchantName} price={price} stacked={stacked} maxWidth={cardWidth} />
             {/* Lot premier essai : prix dans la devise d'un autre pays que celui de la recherche. */}
             <ForeignShopNote piece={piece} compact />
           </Pressable>
@@ -159,7 +184,9 @@ export function ProposalCard({
  * `stacked` (relecture du lot « résultats-données ») : un prix « à partir de »
  * est trop long pour partager la ligne à 320 points ou en grand texte ; il
  * passe sur sa propre ligne sous la boutique et peut aller à la ligne, jamais
- * coupé. Les autres cartes ne changent pas. */
+ * coupé. Recette du lot 8 (point 76) : aussi aux tailles d'accessibilité quand la
+ * boutique et le prix entiers ne tiennent plus ensemble (cardShopPriceStacked) ;
+ * jusqu'à la plus grande taille ordinaire, les autres cartes ne changent pas. */
 export function ShopAndPrice({ shop, price, stacked = false, maxWidth }: { shop: string | null | undefined; price: string | null; stacked?: boolean; maxWidth?: number }) {
   if (!shop && !price) return null;
   // Point 41 (17 décembre 2026) : la largeur calculée de la carte, quand elle est donnée (jamais plus large qu'elle).
@@ -167,7 +194,7 @@ export function ShopAndPrice({ shop, price, stacked = false, maxWidth }: { shop:
   // Plus grande taille du texte (retours du build 11, point 69) : le prix, jamais coupé ni raccourci, ne grandit que tant
   // qu'il tient sur la largeur de la carte (lib/text-fit.ts) : en entier sur sa ligne d'une ligne (la boutique se
   // raccourcit à côté) ; mot à mot quand il a sa propre ligne et peut passer à la ligne (« à partir de »).
-  const priceText = price === null ? "" : shop && !stacked ? `\u00a0· ${price}` : price;
+  const priceText = price === null ? "" : shop && !stacked ? besideShop(price) : price;
   const priceCap = maxWidth === undefined ? undefined : stacked ? wordSafeMaxScale(priceText, font.caption, maxWidth) : oneLineMaxScale(priceText, font.caption, maxWidth);
   if (stacked) {
     return (

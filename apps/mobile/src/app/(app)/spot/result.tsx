@@ -1,4 +1,5 @@
-import { formatDayMonth, formatLongDate, formatPrice, useNow } from "@/lib/format";
+import { formatDayMonth, formatLongDate, formatPrice } from "@/lib/format";
+import { useClockText } from "@/lib/use-clock";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Keyboard, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -318,9 +319,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // la page (16 pt de marge, 480 au plus) d'après la fenêtre, pour les plafonds « mot entier » de ses titres
   // (lib/text-fit.ts) ; « Autres propositions » partage sa ligne avec le nombre de propositions.
   const pageWidth = contentWidth(windowWidth);
-  // Point 70 (même cause) : l'heure de cet affichage (lib/format.ts, useNow), pour le jour où les prix ont été vus
-  // (« vus le … » d'une recherche rouverte un autre jour) ; le compilateur React gardait sinon le jour du premier affichage.
-  const now = useNow();
+  // Point 70 (même cause), puis point 74 des retours du build 12 : le jour (à Paris) de l'horloge commune
+  // (lib/use-clock.ts), pour le jour où les prix ont été vus (« vus le … » d'une recherche rouverte un autre jour) ; le
+  // compilateur React gardait sinon le jour du premier affichage. L'écran n'est redessiné que si ce jour change.
+  const today = useClockText((now) => dayOf(new Date(now).toISOString()) ?? "");
   const othersTitleCap = (count: number) => sectionTitleMaxScale(windowWidth, t.result.otherProposals, { text: String(count), size: font.caption });
   // Retours du build 4 (barre du bas) : la barre flottante des onglets est posée sur cet écran (components/result-tab-bar.tsx) ;
   // la page garde en bas la place qu'elle recouvre (lib/result-tab-bar.ts), et elle se cache clavier ouvert
@@ -1564,7 +1566,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       </Animated.View>
     ) : null;
   // Analyse « expérience » du 16 décembre 2026 (n° 14) : rouverte un autre jour, la recherche dit quand ses prix ont été vus.
-  const seenDay = pricesSeenDay(dayOf(result.createdAt), dayOf(new Date(now).toISOString()) ?? "", !fromLaunch.current);
+  const seenDay = pricesSeenDay(dayOf(result.createdAt), today, !fromLaunch.current);
   // Cases de la rangée d'actions (build 11, croquis 10, décision du fondateur du 14 décembre 2026) : ni cadre ni
   // filets, des parts égales de la largeur ; grand texte, deux rangées de deux ; avec trois cases, la troisième prend
   // toute la largeur (son pictogramme reste centré). Un toucher estompe la case (aucun fond qui la dessinerait).
@@ -1922,6 +1924,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                       cheapest={index === cheapest}
                       column={i % 2 === 0 ? "left" : "right"}
                       rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)}
+                      neighbour={list[i ^ 1]?.piece}
                     />
                   ))}
                 </View>

@@ -4,7 +4,8 @@ import { COMMENT_COUNTER_FROM, COMMENT_MAX_LENGTH, type PostComment, type Public
 import { ApiError, createComment, deleteComment, fetchComments, fetchReplies, likeComment, removeMyMention, searchUsers } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
-import { timeAgo, timeAgoSpoken, useNow } from "@/lib/format";
+import { timeAgo, timeAgoSpoken } from "@/lib/format";
+import { useNow } from "@/lib/use-clock";
 import { confirmDestructive } from "@/lib/confirm";
 import type { MenuAction } from "@/lib/native-menus";
 import {
@@ -93,8 +94,9 @@ export function CommentsSection({
   const { width: windowWidth } = useWindowDimensions();
   const commentWidth = (isReply: boolean) => rowWidth(windowWidth, { beside: (isReply ? REPLIES_INDENT + 24 : 32) + 2 * COMMENT_GAP + size.touchTarget });
   const { profile } = useAuth();
-  // Relecture finale du lot 7 : l'heure de cet affichage (lib/format.ts, useNow), pour que « il y a 5 min » de chaque
-  // commentaire suive le temps comme avant (la liste compilée gardait sinon le texte de son premier affichage).
+  // Relecture finale du lot 7, puis point 74 des retours du build 12 : l'heure de l'horloge commune (lib/use-clock.ts,
+  // useNow), pour que « il y a 5 min » de chaque commentaire suive le temps (la liste compilée gardait sinon le texte de
+  // son premier affichage) : à la minute tant que l'écran est au premier plan, au retour sur l'écran et sur l'app.
   const now = useNow();
   // Le profil ne donne le réglage des mentions que si le serveur a la migration 0046.
   const mentionsOn = profile?.mentionsFrom !== undefined;

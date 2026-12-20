@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Platform, Pressable, ScrollView, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import { Pressable, ScrollView, Text, useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
@@ -11,6 +11,7 @@ import { fadeMs } from "@/lib/waiting-timeline";
 import { ChevronIcon } from "@/components/icons";
 import { FadeSwap } from "@/components/fade-swap";
 import { NativeMenuButton } from "@/components/native-menu";
+import { useSystemMenus } from "@/lib/use-system-menus";
 import { Sheet, SheetRow, SheetRows, type SheetHandle } from "@/components/sheet";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
@@ -180,10 +181,14 @@ export function ResultInfoLine({ summary, verdict = null, shopsAwaited = false }
  * libellés, même règle (le tri ne change que si le choix est nouveau), même nom lu par VoiceOver. Le site garde la feuille.
  * Charte d'homogénéité (règle R1 ; croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026) : la
  * feuille du site et d'Android est la feuille commune (components/sheet.tsx : le voile en fondu, seule la feuille
- * monte, glisser pour fermer), son titre centré et ses lignes de 56 pt, la coche sur le tri en cours. */
+ * monte, glisser pour fermer), son titre centré et ses lignes de 56 pt, la coche sur le tri en cours.
+ * Point 72 des retours du build 12 : sur iOS 18, aux tailles d'accessibilité du texte, le menu d'iOS ne montrait plus la
+ * pastille (« Pertinence » invisible, sa place répondait encore) ; là, la feuille commune sert aussi sur l'iPhone
+ * (lib/native-menus.ts, systemMenusUsable). iOS 26, et iOS 18 jusqu'à la plus grande taille ordinaire : le menu d'iOS. */
 function SortMenuButton({ view, onChange, hiddenSummary }: { view: ResultView; onChange: (view: ResultView) => void; hiddenSummary: string | null }) {
   const [open, setOpen] = useState(false);
   const sheet = useRef<SheetHandle>(null);
+  const native = useSystemMenus();
   const close = () => setOpen(false);
   const current = sortOptions().find((option) => option.value === view.sort) ?? sortOptions()[0];
   const label = hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label);
@@ -197,7 +202,7 @@ function SortMenuButton({ view, onChange, hiddenSummary }: { view: ResultView; o
       </View>
     </View>
   );
-  if (Platform.OS === "ios") {
+  if (native) {
     return (
       <NativeMenuButton
         title={t.result.sortLabel}

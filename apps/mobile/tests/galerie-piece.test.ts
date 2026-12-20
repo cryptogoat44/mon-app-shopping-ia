@@ -297,6 +297,32 @@ describe("l'écran (lecture du code)", () => {
     expect(gallery).toMatch(/const handleZoom = [\s\S]*align\(current, false\);/);
   });
 
+  // Point 71 des retours du build 12 (« glisser sur la photo ouvre le plein écran au lieu de montrer la photo suivante ») :
+  // un bouton posé AUTOUR de la liste reste maître du toucher pendant le glissé (React Native ne demande jamais à la liste,
+  // posée sous lui, de le reprendre) et s'ouvre au relâché. Le toucher est donc posé sur chaque page, sous la liste.
+  it("refusé : un bouton autour de la liste ; permis : le toucher qui ouvre en grand sur chaque page, sous la liste", () => {
+    const viewer = read("src/components/image-viewer.tsx");
+    const inPlace = viewer.slice(viewer.indexOf("function PinchInPlace"), viewer.indexOf("export function ImageViewer"));
+    // iPhone : une fonction reçoit le toucher (mêmes rôle, nom, aide et repère que l'image seule) au lieu d'un bouton autour.
+    expect(inPlace).toContain('{typeof children === "function" ? (');
+    expect(inPlace).toContain(
+      'children({ onPress: onOpen, accessibilityRole: "imagebutton", accessibilityLabel: label, accessibilityHint: t.common.imageViewer.openHint, testID: "image-agrandir" })'
+    );
+    // Site : le clic reste sur l'enveloppe (la souris ne fait pas glisser la liste ; flèches à part).
+    expect(viewer).toContain('{typeof children === "function" ? children(null) : children}');
+    // La galerie passe une fonction ; la liste est dans la fonction, le toucher dans chaque page (comme le carrousel).
+    expect(gallery).toMatch(/onZoomStateChange=\{handleZoom\}>\s*\{\(press\) => \(\s*<View style=\{\[styles\.frame, \{ aspectRatio \}\]\} onLayout=\{handleFrameLayout\}>\s*<FlatList/);
+    const pages = gallery.slice(gallery.indexOf("renderItem={({ item, index }) => {"), gallery.indexOf("showsVerticalScrollIndicator={false}"));
+    expect(pages).toMatch(/return press \? \(\s*<Pressable \{\.\.\.press\} style=\{\{ width \}\}>\s*\{page\}\s*<\/Pressable>\s*\) : \(\s*<View style=\{\{ width \}\}>\{page\}<\/View>\s*\);/);
+    // Refusé : aucun bouton entre l'enveloppe et la liste.
+    const around = gallery.slice(gallery.indexOf("<EnlargeableImage"), gallery.indexOf("<FlatList"));
+    expect(around).not.toContain("Pressable");
+    expect(read("src/components/post-carousel.tsx")).toContain("<Pressable onPress={onPress} style={{ width }} accessible={false}>");
+    // Les autres images agrandissables n'ont aucune liste horizontale dedans : le bouton autour de la tuile reste.
+    expect(read("src/components/piece-tile.tsx")).toMatch(/<EnlargeableImage[\s\S]*?>\s*\{tileView\}\s*<\/EnlargeableImage>/);
+    expect(read("src/components/piece-tile.tsx")).not.toMatch(/<FlatList|<ScrollView|\bhorizontal\b/);
+  });
+
   it("la hauteur de la carte est la même avec et sans galerie : un cadre de la forme donnée (carré par défaut), des points hors du flux", () => {
     expect(gallery).toContain('frame: { width: "100%", aspectRatio: 1, overflow: "hidden" }');
     // Croquis 29 : la forme donnée par l'écran (`aspectRatio`, carré par défaut) pour le cadre, chaque page et sa place.

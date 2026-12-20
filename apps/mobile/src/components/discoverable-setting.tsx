@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth-context";
 import { updateDiscoverable } from "@/lib/api";
 import { discoverableSettingShown } from "@/lib/for-you";
 import { ErrorMessage } from "@/components/error-message";
-import { settingsGroupValues } from "@/components/settings-group";
+import { settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Réglages, bloc « Confidentialité du compte » (lot « découverte », migration
@@ -18,6 +18,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // n'a pas le réglage (le profil n'en dit alors rien). L'interrupteur bouge
 // tout de suite ; si l'enregistrement échoue, il revient et un message le dit.
 export function DiscoverableSetting() {
+  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
   const { profile, refreshProfile } = useAuth();
   const stored = profile?.discoverable;
   const [value, setValue] = useState(stored !== false);
@@ -51,7 +53,7 @@ export function DiscoverableSetting() {
       <View style={styles.row}>
         {/* VoiceOver lit l'interrupteur, qui porte ce titre, une seule fois ; l'aide, visible, est lue juste après (la règle de
             components/settings-rows.tsx ; analyse VoiceOver du 16 décembre 2026 : titre et aide étaient lus deux fois). */}
-        <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.forYou.settingTitle)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {t.forYou.settingTitle}
         </Text>
         <Switch

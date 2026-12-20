@@ -4,6 +4,7 @@ import { color, font } from "@/theme/tokens";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { getActiveLocale, t } from "@/i18n";
 import { formatReadAt } from "@/lib/format";
+import { useDayStart } from "@/lib/use-clock";
 import { shownPrice } from "@/lib/shop-offer";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -19,10 +20,13 @@ import { themedStyles } from "@/theme/themed-styles";
 /** `maxWidth` : la largeur où la mention est posée (une carte de la grille), quand l'écran la connaît : à la plus grande
  * taille du texte, la mention ne grandit que tant que ses mots y tiennent (recette AX5, point 69 ; lib/text-fit.ts). */
 export function ShopPriceNote({ piece, maxWidth }: { piece: Pick<Piece, "priceFrom" | "currency" | "shopOffer" | "priceReadOnSite">; maxWidth?: number }) {
+  // Point 74 des retours du build 12 : « aujourd'hui à 14 h 32 » devient la date passé minuit, écran ouvert ou au retour
+  // (le jour de l'horloge commune, lib/use-clock.ts ; la carte compilée gardait sinon le texte de son premier affichage).
+  const dayStart = useDayStart();
   const price = shownPrice(piece);
   if (!price?.read || !piece.shopOffer) return null;
   const label = t.result.shopPrice.label;
-  const when = formatReadAt(piece.shopOffer.readAt, getActiveLocale());
+  const when = formatReadAt(piece.shopOffer.readAt, getActiveLocale(), new Date(dayStart));
   return (
     <View style={styles.note} accessible accessibilityLabel={when ? `${label}, ${when}` : label} testID="mention-prix-lu">
       <Text style={styles.label} maxFontSizeMultiplier={maxWidth === undefined ? undefined : wordSafeMaxScale(label, font.label, maxWidth)}>

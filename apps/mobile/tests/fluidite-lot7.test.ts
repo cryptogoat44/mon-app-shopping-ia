@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { oneAtATime, withFinally } from "../src/lib/attempt";
-import { useDayStart } from "../src/lib/message-thread";
+import { startOfDay } from "../src/lib/clock";
 import { reuseHistoryEntries } from "../src/lib/recent-searches";
 
 // Build 12, lot 7 (fluidité, audit du 18 décembre 2026), première partie : la même app, plus légère à faire défiler. Rien
@@ -127,9 +127,13 @@ describe("les listes et les cases", () => {
 });
 
 describe("le jour des lignes de date d'une conversation", () => {
-  it("useDayStart : le début du jour de l'appareil, relu à chaque affichage", () => {
+  // Point 74 des retours du build 12 : le jour vient de l'horloge commune (lib/use-clock.ts), qui prévient l'écran à
+  // minuit et au retour (tests/horloge-commune.test.ts) ; plus d'une fausse horloge relue à chaque affichage.
+  it("useDayStart : le début du jour de l'appareil, celui de l'horloge commune", () => {
     const now = new Date();
-    expect(useDayStart()).toBe(new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime());
-    expect(source("lib/message-thread.ts")).toMatch(/export function useDayStart\(\): number \{\s+"use no memo";/);
+    expect(startOfDay(now.getTime())).toBe(new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime());
+    expect(source("lib/use-clock.ts")).toContain("const dayStartReading = () => startOfDay(clock.reading());");
+    expect(source("lib/message-thread.ts")).not.toContain("export function useDayStart");
+    expect(source("app/(app)/conversation.tsx")).toContain('import { useDayStart } from "@/lib/use-clock";');
   });
 });

@@ -161,9 +161,10 @@ describe("la ligne grise sous le prix, « Prix vus le … »", () => {
     expect(pricesSeenDay("2026-12-03", "2026-12-16", false)).toBeNull();
     expect(pricesSeenDay(null, "2026-12-16", true)).toBeNull();
     expect(pricesSeenDay("3 déc.", "2026-12-16", true)).toBeNull();
-    // Point 70 (retours du build 11) : « aujourd'hui » d'après l'heure de l'affichage (useNow), qui suit le temps.
-    expect(screen).toContain("const now = useNow();");
-    expect(screen).toContain("const seenDay = pricesSeenDay(dayOf(result.createdAt), dayOf(new Date(now).toISOString()) ?? \"\", !fromLaunch.current);");
+    // Point 70 (retours du build 11) : « aujourd'hui » d'après l'heure de l'affichage, qui suit le temps ; point 74 (retours
+    // du build 12) : le jour à Paris de l'horloge commune, l'écran redessiné seulement quand ce jour change.
+    expect(screen).toContain("const today = useClockText((now) => dayOf(new Date(now).toISOString()) ?? \"\");");
+    expect(screen).toContain("const seenDay = pricesSeenDay(dayOf(result.createdAt), today, !fromLaunch.current);");
     expect(screen).toContain("{seenDay ? <Text style={styles.pricesSeen}>{t.result.pricesSeenOn(formatDayMonth(seenDay, getActiveLocale()))}</Text> : null}");
     expect(styleOf(screen, "pricesSeen")).toContain("color: color.acier");
   });

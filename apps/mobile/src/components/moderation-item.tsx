@@ -12,7 +12,8 @@ import type {
 } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
-import { formatLongDate, timeAgo, useNow } from "@/lib/format";
+import { formatLongDate, timeAgo } from "@/lib/format";
+import { useNow } from "@/lib/use-clock";
 import { applyModerationDecision, removeCopiedImage, removeProfilePart, undoModerationDecision } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
 import {
@@ -46,7 +47,8 @@ import { Avatar } from "@/components/avatar";
 // R27) ; la carte prend le rayon des cartes.
 
 // Point 70 (le temps écoulé figé tant que l'écran reste affiché) : l'heure de l'affichage est passée (useNow, comme le
-// Fil), jamais relue ici, où le compilateur React gardait le texte du premier affichage.
+// Fil), jamais relue ici, où le compilateur React gardait le texte du premier affichage. Point 74 : c'est l'heure de
+// l'horloge commune (lib/use-clock.ts), qui prévient l'écran quand elle change.
 const ago = (iso: string, now: number) => timeAgo(iso, getActiveLocale(), now);
 
 /** Une décision : le bouton compact commun (R9), encadré, ou le texte rouge (« destructive ») pour ce qui retire. */

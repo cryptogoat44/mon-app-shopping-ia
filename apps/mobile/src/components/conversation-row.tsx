@@ -4,6 +4,7 @@ import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { conversationTime, conversationTimeSpoken } from "@/lib/message-thread";
+import { useDayStart } from "@/lib/use-clock";
 import { conversationPreview } from "@/lib/conversations";
 import type { MenuAction } from "@/lib/native-menus";
 import { themedStyles } from "@/theme/themed-styles";
@@ -73,6 +74,11 @@ function RowContent({
   textMaxWidth?: number;
 }) {
   const preview = conversationPreview(summary);
+  // Point 74 des retours du build 12 (au vrai passage de minuit, la liste gardait « 23 h 55 » au lieu de « Hier ») :
+  // l'heure du dernier message dépend aussi du jour en cours. Sans lui, la ligne, gardée par le compilateur React tant
+  // que la conversation ne change pas, ne le relisait jamais. Le jour de l'horloge commune (lib/use-clock.ts) prévient la
+  // ligne à minuit, au retour sur l'écran et sur l'app ; elle ne se redessine que ce jour-là.
+  const today = new Date(useDayStart());
   return (
     <Pressable
       {...listRowPress}
@@ -81,7 +87,7 @@ function RowContent({
       style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
       accessibilityRole="button"
       // L'heure du dernier message aussi, en mots entiers (analyse VoiceOver du 16 décembre 2026).
-      accessibilityLabel={label ?? [t.messages.rowLabel(summary.other.displayName, preview, summary.unread), conversationTimeSpoken(summary.lastMessageAt, getActiveLocale())].filter(Boolean).join(". ")}
+      accessibilityLabel={label ?? [t.messages.rowLabel(summary.other.displayName, preview, summary.unread), conversationTimeSpoken(summary.lastMessageAt, getActiveLocale(), today)].filter(Boolean).join(". ")}
       testID={`conversation-${summary.id}`}
     >
       <Avatar uri={summary.other.avatarUrl} userId={summary.other.id} displayName={summary.other.displayName} username={summary.other.username} size={AVATAR_SIZE} />
@@ -90,7 +96,7 @@ function RowContent({
           <Text style={[styles.name, summary.unread ? styles.nameUnread : null]} numberOfLines={1}>
             {summary.other.displayName}
           </Text>
-          <Text style={styles.time}>{conversationTime(summary.lastMessageAt, getActiveLocale())}</Text>
+          <Text style={styles.time}>{conversationTime(summary.lastMessageAt, getActiveLocale(), today)}</Text>
         </View>
         <View style={styles.bottomLine}>
           <Text style={[styles.preview, summary.unread ? styles.previewUnread : null]} numberOfLines={1}>

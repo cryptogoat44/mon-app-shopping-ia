@@ -18,7 +18,7 @@ import { recentSearchMenuActions } from "@/lib/native-menus";
 import { markSearchOpened } from "@/lib/background-search";
 // Le verre de l'iPhone et sa version pleine, déjà réglés pour la messagerie (même règle : thème de l'app, « Réduire la transparence »).
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
-import { useDayStart } from "@/lib/message-thread";
+import { useDayStart } from "@/lib/use-clock";
 import { SEARCH_HEADER, searchTravel } from "@/lib/history-search-travel";
 import { HISTORY_ROW, historyRowTextWidth, historyRowWidth } from "@/lib/cell-width";
 import { contentWidth, overlineMaxScale } from "@/lib/text-fit";
@@ -132,8 +132,10 @@ const CompactRow = memo(function CompactRow({ entry, onOpen }: { entry: HistoryE
       : undefined,
     erase: onErase,
   });
-  // Point 70 : le jour de cet affichage (lib/message-thread.ts, useDayStart), comme les lignes de date d'une conversation :
-  // passé minuit, « Aujourd'hui » devient « Hier » au premier affichage suivant (le compilateur React gardait le premier).
+  // Point 70, puis point 74 des retours du build 12 (au vrai passage de minuit, la case gardait « Aujourd'hui », même au
+  // retour sur l'écran) : le jour de l'horloge commune (lib/use-clock.ts, useDayStart), qui PRÉVIENT la case : passé
+  // minuit, « Aujourd'hui » devient « Hier », écran ouvert, au retour sur l'écran et sur l'app ; la case (memo) ne se
+  // redessine que ce jour-là.
   const dayStart = useDayStart();
   const today = new Date(dayStart);
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale(), today), piece.merchantName].filter(Boolean).join(", ");

@@ -155,7 +155,8 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
     expect(card).not.toContain('{[piece.merchantName, price].filter(Boolean).join(" · ")}');
     // Retours du build 5 : un prix « à partir de » passe sous la boutique (stacked), jamais coupé ; sinon la même ligne.
     // Point 41 (retours du build 12, 17 décembre 2026) : jamais plus large que la carte (sa largeur calculée).
-    expect(card).toContain("<ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} maxWidth={cardWidth} />");
+    // Point 76 (recette du lot 8) : aussi sous la boutique aux tailles d'accessibilité quand les deux ne tiennent plus.
+    expect(card).toContain("<ShopAndPrice shop={piece.merchantName} price={price} stacked={stacked} maxWidth={cardWidth} />");
     expect(card).toMatch(/<Text style=\{\[styles\.cardMeta, styles\.cardShop\]\} numberOfLines=\{1\}>/);
     expect(style("cardShop")).toContain("flexShrink: 1");
     expect(style("cardPrice")).toContain("flexShrink: 0");
@@ -383,7 +384,9 @@ describe("7 · l'accueil : la date courte des cases, le maillon du lien", () => 
 
   it("refusé : la date longue écrite sur la case ; permis : lue par VoiceOver ; la boutique raccourcie avant la date", () => {
     const tile = read("src/components/recent-searches.tsx");
-    // Point 70 (retours du build 11) : « Aujourd'hui » / « Hier » d'après le jour de l'affichage (useDayStart), qui suit minuit.
+    // Point 70 (retours du build 11) : « Aujourd'hui » / « Hier » d'après le jour de l'affichage (useDayStart), qui suit minuit ;
+    // point 74 (retours du build 12) : celui de l'horloge commune, qui prévient la case (lib/use-clock.ts).
+    expect(tile).toContain('import { useDayStart } from "@/lib/use-clock";');
     expect(tile).toContain("const dayStart = useDayStart();\n  const today = new Date(dayStart);");
     expect(tile).toContain("const day = recentDayShort(entry.createdAt, getActiveLocale(), today);");
     expect(tile).toContain("const spoken = [recentDayLabel(entry.createdAt, getActiveLocale(), today), piece.merchantName]");

@@ -14,7 +14,8 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { systemNotificationLines } from "@/lib/moderation-labels";
 import { showsActivity } from "@/lib/push-state";
-import { timeAgo, timeAgoSpoken, useNow } from "@/lib/format";
+import { timeAgo, timeAgoSpoken } from "@/lib/format";
+import { useClockText, useNow } from "@/lib/use-clock";
 import { frameInnerWidth, rowWidth } from "@/lib/cell-width";
 import { overlineMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { BellIcon, ChevronIcon, HeartIcon, LockIcon } from "@/components/icons";
@@ -66,7 +67,7 @@ function useRowTextWidth(beside: keyof typeof ROW_TEXT_BESIDE): number {
 
 function NotificationRow({ notification, actor, onPress }: { notification: AppNotification; actor: PostAuthor; onPress: () => void }) {
   const unread = !notification.read;
-  // Point 70 : l'heure de cet affichage (lib/format.ts, useNow), comme le Fil : « il y a 5 min » suit le temps.
+  // Points 70 et 74 : l'heure de l'horloge commune (lib/use-clock.ts, useNow), comme le Fil : « il y a 5 min » suit le temps.
   const now = useNow();
   const textWidth = useRowTextWidth("avatar");
   const line = `${actor.displayName} ${actionText(notification)}`;
@@ -270,10 +271,10 @@ export default function NotificationsScreen() {
   }, [focused, unseenDrops, markNewsSeen]);
   // Les vignettes des Envies déjà lues pendant cette session (Profil › Envies), pour ce compte seulement.
   const wishImages = new Map((cachedWishlist<{ id: string; imageUrl?: string | null }>(session?.user.id, null)?.items ?? []).map((wish) => [wish.id, wish.imageUrl ?? null]));
-  // Point 70 : le jour de cet affichage (lib/format.ts, useNow), relu à chaque affichage : passé minuit, « aujourd'hui »
-  // des baisses de prix suit (le compilateur React gardait sinon le jour du premier affichage).
-  const now = useNow();
-  const today = dayOf(new Date(now).toISOString()) ?? "";
+  // Point 70, puis point 74 des retours du build 12 : le jour (à Paris) de l'horloge commune (lib/use-clock.ts) ; passé
+  // minuit, « aujourd'hui » des baisses de prix suit, écran ouvert ou au retour. L'écran n'est redessiné que si ce jour
+  // change (jamais à chaque minute).
+  const today = useClockText((now) => dayOf(new Date(now).toISOString()) ?? "");
   const { width: windowWidth } = useWindowDimensions();
   const requestsCount = pendingRequestsCount(profile);
   // Lot « découverte » (migration 0051) : la feuille des notifications d'activité est proposée une fois (iPhone

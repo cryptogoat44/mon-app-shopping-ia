@@ -6,8 +6,8 @@ import type { Piece } from "@/api/types";
 import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
 import { PieceTile } from "@/components/piece-tile";
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
-import { useDayStart } from "@/lib/message-thread";
-import { placeholderFor } from "@/lib/text-fit";
+import { useDayStart } from "@/lib/use-clock";
+import { oneLineMaxScale, placeholderFor, RECENT_TILE_PRICE, recentTilePriceBeside } from "@/lib/text-fit";
 import { PlaceholderMeasure } from "@/components/placeholder-measure";
 import { themedStyles } from "@/theme/themed-styles";
 // Charte (R23) : l'appui commun (0,6), plus une opacité à part (0,7).
@@ -82,8 +82,10 @@ export const RecentSearchTile = memo(function RecentSearchTile({
   const state = pieceActions.stateOf(entry);
   const price = recentTilePrice(piece, state, getActiveLocale());
   // Lu par VoiceOver : la date entière ; écrite : la date courte (« Lun. 23 nov. · Le Quai »), lot « finitions de l'œil ».
-  // Point 70 : le jour de cet affichage (lib/message-thread.ts, useDayStart), comme les lignes de date d'une conversation :
-  // passé minuit, « Aujourd'hui » devient « Hier » au premier affichage suivant (le compilateur React gardait le premier).
+  // Point 70, puis point 74 des retours du build 12 (au vrai passage de minuit, la case gardait « Aujourd'hui », même au
+  // retour sur l'écran) : le jour de l'horloge commune (lib/use-clock.ts, useDayStart), qui PRÉVIENT la case : passé
+  // minuit, « Aujourd'hui » devient « Hier », écran ouvert, au retour sur l'écran et sur l'app ; la case (memo) ne se
+  // redessine que ce jour-là.
   const dayStart = useDayStart();
   const today = new Date(dayStart);
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale(), today), piece.merchantName].filter(Boolean).join(", ");
@@ -92,8 +94,13 @@ export const RecentSearchTile = memo(function RecentSearchTile({
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case, calculée (la fenêtre,
   // les marges de Spotter, l'écart des deux colonnes : lib/cell-width.ts), jamais mesurée ; donnée au menu d'iOS dès le
   // premier rendu, et au nom comme largeur maximale : il se coupe dans la case, le prix reste à sa droite.
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const tileWidth = twoColumnCellWidth(windowWidth);
+  // Recette du lot 8 (point 73, 19 décembre 2026) : un prix n'est jamais coupé (« 245… » en AX3, « 24… » en AX5). Il
+  // reste à droite du nom tant qu'il y tient EN ENTIER (lib/text-fit.ts, recentTilePriceBeside) ; sinon il passe sous le
+  // nom, sur sa propre ligne, plafonné pour tenir sur la largeur de la case. Aux tailles d'accessibilité, aussi quand le
+  // nom n'y tient plus en entier avec lui (point 76 : jamais « Sac… » devant le prix). À la taille normale, rien ne change.
+  const priceBeside = price ? recentTilePriceBeside(price, tileWidth, fontScale, piece.name) : true;
   const open = () => {
     markSearchOpened(entry.searchId);
     onOpen(entry);
@@ -136,12 +143,18 @@ export const RecentSearchTile = memo(function RecentSearchTile({
                 <Text style={[styles.name, { maxWidth: tileWidth }]} numberOfLines={1}>
                   {piece.name}
                 </Text>
-                {price ? (
+                {price && priceBeside ? (
                   <Text style={styles.price} numberOfLines={1}>
                     {price}
                   </Text>
                 ) : null}
               </View>
+              {/* Point 73 : sans `numberOfLines`, un prix ne se termine jamais par « … » ; le plafond le garde sur une ligne. */}
+              {price && !priceBeside ? (
+                <Text style={[styles.priceBelow, { maxWidth: tileWidth }]} maxFontSizeMultiplier={oneLineMaxScale(price, RECENT_TILE_PRICE.size, tileWidth)}>
+                  {price}
+                </Text>
+              ) : null}
               {/* À 320 points, la boutique est raccourcie avant la date, jamais l'inverse. */}
               <View style={[styles.metaRow, { maxWidth: tileWidth }]}>
                 <Text style={[styles.meta, styles.metaDay]} numberOfLines={1}>
@@ -294,6 +307,7 @@ const styles = themedStyles(() => ({
   nameRow: { flexDirection: "row", alignItems: "baseline", gap: space.sm, marginTop: space.sm },
   name: { flex: 1, minWidth: 0, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre },
   price: { flexShrink: 0, maxWidth: "60%", fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  priceBelow: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   // Croquis 44 : la pastille en haut à gauche de la photo, 22 pt de haut, en gélule ; 12 pt clair sur le voile des photos.
   badge: {
     position: "absolute",

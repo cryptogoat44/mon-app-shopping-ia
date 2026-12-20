@@ -10,11 +10,12 @@ import { spring } from "@/theme/motion";
 import { getActiveLocale, t } from "@/i18n";
 import { surtitre } from "@/theme/surtitre";
 import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
-import { menuBottom, menuPlacement, messageMenuDate, previewFitFor, reactionIndexAt } from "@/lib/message-thread";
+import { menuBottom, menuPlacement, messageMenuDate, previewFitFor, previewLinesFor, reactionIndexAt } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
 import { overlineMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { useDayStart } from "@/lib/use-clock";
 import { FeedIcon, HeartIcon, SendIcon } from "@/components/icons";
 import { CopyIcon, FlagIcon, ReplyIcon, TrashIcon } from "@/components/message-icons";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
@@ -102,6 +103,9 @@ export interface MessageMenuAnchor {
   y: number;
   width: number;
   height: number;
+  /** Recette du lot 8 (point 77) : le texte du message dans la bulle mesurée, sa hauteur et celle d'une de ses lignes
+   * (à la taille du texte de la conversation) ; absent : pas de texte, ou pas mesuré (la réduction d'avant). */
+  text?: { height: number; line: number };
 }
 
 /** Largeur du menu, comme le croquis. */
@@ -172,8 +176,9 @@ export function MessageActionsSheet({
   anchor?: MessageMenuAnchor | null;
   /** Le menu se range du côté de l'auteur du message (à droite pour les vôtres). */
   mine?: boolean;
-  /** La copie du message, posée au-dessus du voile, à sa place. */
-  preview?: ReactNode;
+  /** La copie du message, posée au-dessus du voile, à sa place. Point 77 : une fonction reçoit le nombre de lignes de
+   * son texte à montrer (null : tout le texte). */
+  preview?: ReactNode | ((lines: number | null) => ReactNode);
   /** Lot réactions : la capsule des six réactions, avec la vôtre (`mine`, null : aucune) ; null : pas de capsule
    * (serveur sans la migration 0060, conversation pas ouverte, message supprimé). */
   reactions?: { mine: MessageReactionKind | null } | null;
@@ -248,8 +253,11 @@ export function MessageActionsSheet({
     });
   }, [hovered, reduceMotion, lifts]);
 
-  // Croquis 59 : la date en tête du menu (« Hier », « 23 h 27 »), lue à l'affichage (la langue peut changer).
-  const when = date ? messageMenuDate(date, getActiveLocale()) : null;
+  // Croquis 59 : la date en tête du menu (« Hier », « 23 h 27 »), lue à l'affichage (la langue peut changer). Point 74
+  // des retours du build 12 : le jour en cours vient de l'horloge commune (lib/use-clock.ts) ; le menu, gardé monté par
+  // l'écran et compilé, redisait sinon « Aujourd'hui » passé minuit pour le même message.
+  const dayStart = useDayStart();
+  const when = date ? messageMenuDate(date, getActiveLocale(), new Date(dayStart)) : null;
   // Avant la première mesure : la hauteur attendue ; ensuite, la vraie (texte agrandi compris).
   const content = [when ? `${when.day}, ${when.time}` : "", ...actions].join(" ");
   const expected = (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;
@@ -269,22 +277,33 @@ export function MessageActionsSheet({
   const capsuleRoom = reactions ? CAPSULE_HEIGHT + ANCHOR_GAP : 0;
   // Sous le message quand le menu y tient ; sinon au-dessus de lui (le message reste à sa place), jamais sur la zone
   // d'écriture ; le message soulevé jamais sous l'en-tête.
-  const place = anchor
-    ? menuPlacement({
-        anchorTop: anchor.y,
-        anchorHeight: anchor.height,
-        menuHeight: height,
-        top: usableTop,
-        bottom,
-        gap: ANCHOR_GAP,
-        capsuleHeight: reactions ? CAPSULE_HEIGHT : 0,
-        messageTop: headerHeight + space.sm,
-        overhang: previewOverhang,
-      })
-    : null;
-  // Le message soulevé plus haut que sa place (texte très agrandi, long message) : réduit pour y tenir en entier,
+  const placeFor = (target: MessageMenuAnchor, targetHeight: number) =>
+    menuPlacement({
+      anchorTop: target.y,
+      anchorHeight: targetHeight,
+      menuHeight: height,
+      top: usableTop,
+      bottom,
+      gap: ANCHOR_GAP,
+      capsuleHeight: reactions ? CAPSULE_HEIGHT : 0,
+      messageTop: headerHeight + space.sm,
+      overhang: previewOverhang,
+    });
+  const fullPlace = anchor ? placeFor(anchor, anchor.height) : null;
+  // Recette du lot 8 au simulateur (point 77, limite AX5) : un long message plus haut que sa place n'est plus réduit
+  // jusqu'à l'illisible ; il en montre le début, à la taille du texte de la conversation, sur les lignes qui y tiennent,
+  // terminé par « … » (lib/message-thread.ts, previewLinesFor). La place est recalculée pour la bulle raccourcie : les
+  // 10 points du croquis 59 entre la capsule, la bulle et le menu restent. Un message qui tient : rien ne change.
+  const previewLines = anchor?.text && fullPlace ? previewLinesFor({ anchorHeight: anchor.height, room: fullPlace.previewHeight, textHeight: anchor.text.height, line: anchor.text.line }) : null;
+  // Pas même une ligne de place (texte très agrandi, petit écran) : pas de copie du message plutôt qu'une copie réduite
+  // jusqu'à l'illisible ; le menu et la capsule restent, à leur place.
+  const noRoom = Boolean(anchor?.text && fullPlace && anchor.height > fullPlace.previewHeight && previewLines === null);
+  const liftedHeight = previewLines ? previewLines.height : (anchor?.height ?? 0);
+  const place = anchor && previewLines ? placeFor(anchor, liftedHeight) : fullPlace;
+  // Le message soulevé plus haut que sa place sans texte à raccourcir (une carte seule) : réduit pour y tenir en entier,
   // jamais coupé au milieu d'une ligne (lib/message-thread.ts, previewFitFor).
-  const previewFit = anchor && place ? previewFitFor(anchor.height, place.previewHeight, mine) : null;
+  const previewFit = anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;
+  const lifted = typeof preview === "function" ? preview(previewLines ? previewLines.lines : null) : preview;
   const side = anchor
     ? mine
       ? { right: Math.max(space.md, screenWidth - anchor.x - anchor.width) }
@@ -355,17 +374,18 @@ export function MessageActionsSheet({
             un verre posé sur un autre verre ne le dépolit pas, le menu perdrait son effet. */}
         <View style={[StyleSheet.absoluteFill, styles.voile]} pointerEvents="none" />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.moderation.cancel} />
-        {preview && anchor && place ? (
+        {lifted && anchor && place && !noRoom ? (
           <View
             pointerEvents="none"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
             style={[styles.preview, { left: anchor.x, width: anchor.width, top: place.previewTop }, previewFit ? { height: place.previewHeight } : null]}
+            testID="message-souleve"
           >
             {/* Recette du lot 6 (très grand texte) : un message plus haut que sa place n'est plus tranché au milieu
                 d'une ligne ; il est réduit pour y tenir en entier, tenu par son coin haut, du côté de son auteur
                 (comme le menu d'un message d'iOS). À sa taille quand il tient. */}
-            {previewFit ? <View style={{ width: anchor.width, transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }] }}>{preview}</View> : preview}
+            {previewFit ? <View style={{ width: anchor.width, transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }] }}>{lifted}</View> : lifted}
           </View>
         ) : null}
         {/* Les réactions (croquis 12) : leur capsule de verre, au-dessus du message soulevé.

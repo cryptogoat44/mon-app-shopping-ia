@@ -19,6 +19,7 @@ import { useMinimumVersionCheck, useUpdateRequired } from "@/lib/use-app-update"
 import { UpdateRequiredScreen } from "@/components/update-required";
 import { color, getActiveScheme } from "@/theme/tokens";
 import { routeBackGesture } from "@/lib/use-back-gesture";
+import { refreshClock } from "@/lib/use-clock";
 import { themedStyles } from "@/theme/themed-styles";
 import { duration, easing } from "@/theme/motion";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
@@ -55,6 +56,12 @@ function navigationTheme(): Theme {
 function RootNavigator() {
   const { session, profile, profileStatus } = useAuth();
   const pathname = usePathname();
+  // Point 74 des retours du build 12 : à chaque changement d'écran (retour sur l'historique, un autre onglet), l'heure
+  // commune est relue (lib/use-clock.ts) : « Aujourd'hui », « Hier » et « il y a 5 min » de l'écran qui revient sont
+  // justes tout de suite, même si un minuteur a pris du retard. Rien n'est redessiné si la minute n'a pas changé.
+  useEffect(() => {
+    refreshClock();
+  }, [pathname]);
   // La police éditoriale (theme/fonts.ts) n'était jamais chargée : tous les
   // titres tombaient dans une police par défaut (audit Lot Q, UX-01). On
   // garde l'écran de démarrage tant qu'elle n'est pas prête — sauf en cas

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState, Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { AppState, Animated, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
@@ -28,6 +28,7 @@ import { useForegroundReturn } from "@/lib/use-foreground-return";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useScreenReader } from "@/lib/use-screen-reader";
 import { FadeInImage } from "@/components/fade-in-image";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, oneLineWidth, wordSafeMaxScale } from "@/lib/text-fit";
 
 // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026 : « Pendant la recherche
 // on peut partir ; une bannière (et un petit retour haptique) prévient quand c'est prêt, n'importe où dans l'app ») :
@@ -125,11 +126,24 @@ export function SearchReadyBanner() {
   return ready ? <Banner key={ready.id} ready={ready} onOpen={() => open(ready, ready.searchId)} /> : null;
 }
 
+/** Recette du lot 8 au simulateur (point 73) : la largeur des textes de la bannière, calculée : la carte (12 points des
+ * bords, 480 au plus), ses marges (12), la vignette et son écart (40 + 12), l'écart et « Voir » à la taille du texte. */
+export function readyBannerTextWidth(windowWidth: number, fontScale: number, thumb: boolean, view: string): number {
+  const card = Math.min(windowWidth - 2 * (space.sm + space.xs), size.contentMaxWidth);
+  return card - 2 * 12 - (thumb ? 40 + 12 : 0) - 12 - oneLineWidth(view, font.secondary, fontScale);
+}
+
 function Banner({ ready, onOpen }: { ready: ReadySearch; onOpen: () => void }) {
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   const screenReader = useScreenReader();
   const texts = readyTexts(ready, getActiveLocale());
+  // Point 73 : « 12 propositions · dès 49 € » n'est jamais coupé. Jusqu'à la plus grande taille ordinaire, ses deux
+  // lignes suffisent (rien ne change) ; aux tailles d'accessibilité, il prend les lignes qu'il lui faut. Point 75 : les
+  // textes ne grandissent que tant que chacun de leurs mots tient sur leur largeur (jamais « propo / sitions »).
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const textWidth = readyBannerTextWidth(windowWidth, fontScale, Boolean(ready.imageUrl), t.searchReady.view);
+  const detailLines = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM ? undefined : 2;
   const [shown] = useState(() => new Animated.Value(0));
   const [drag] = useState(() => new Animated.Value(0));
   const leaving = useRef(false);
@@ -198,11 +212,11 @@ function Banner({ ready, onOpen }: { ready: ReadySearch; onOpen: () => void }) {
         >
           {ready.imageUrl ? <FadeInImage source={{ uri: ready.imageUrl }} style={styles.thumb} /> : null}
           <View style={styles.texts}>
-            <Text style={styles.title} numberOfLines={2}>
+            <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(texts.title, font.secondary, textWidth)}>
               {texts.title}
             </Text>
             {texts.detail ? (
-              <Text style={styles.detail} numberOfLines={2}>
+              <Text style={styles.detail} numberOfLines={detailLines} maxFontSizeMultiplier={wordSafeMaxScale(texts.detail, font.caption, textWidth)}>
                 {texts.detail}
               </Text>
             ) : null}

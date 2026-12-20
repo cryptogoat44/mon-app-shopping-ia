@@ -311,7 +311,9 @@ describe("les écrans, lus comme du texte", () => {
     expect(conversation).toContain("bubbleMine: { backgroundColor: color.vert },");
     expect(conversation).toContain("bubbleTheirs: { backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },");
     expect(conversation).not.toContain("timeAgo");
-    // Lot 7 (fluidité, 18 décembre 2026) : le jour de l'affichage, relu à chaque rendu (« Aujourd'hui », « Hier »).
+    // Lot 7 (fluidité, 18 décembre 2026) : le jour de l'affichage (« Aujourd'hui », « Hier ») ; point 74 (retours du
+    // build 12) : celui de l'horloge commune, qui prévient l'écran à minuit et au retour (lib/use-clock.ts).
+    expect(conversation).toContain('import { useDayStart } from "@/lib/use-clock";');
     expect(conversation).toContain("const dayStart = useDayStart();");
     expect(conversation).toContain("const layout = threadLayout(messages, getActiveLocale(), new Date(dayStart));");
     expect(conversation).toMatch(/\{separator && !lifted \? \(\s*<Text style=\{styles\.separator\} accessibilityRole="header">/);
@@ -396,7 +398,11 @@ describe("les écrans, lus comme du texte", () => {
     expect(list).toContain("separator={index < invitations.length - 1}");
     expect(row).toContain("const AVATAR_SIZE = 52;");
     expect(row).toContain("left: AVATAR_SIZE + AVATAR_GAP, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet");
-    expect(row).toContain("{conversationTime(summary.lastMessageAt, getActiveLocale())}");
+    // Point 74 (retours du build 12, au vrai passage de minuit : « 23 h 55 » au lieu de « Hier ») : la ligne reçoit le
+    // jour en cours de l'horloge commune, qui la prévient (lib/use-clock.ts) ; refusé : l'heure sans le jour.
+    expect(row).toContain("const today = new Date(useDayStart());");
+    expect(row).toContain("{conversationTime(summary.lastMessageAt, getActiveLocale(), today)}");
+    expect(row).not.toContain("conversationTime(summary.lastMessageAt, getActiveLocale())}");
     // Non lu : le nom en gras et la pastille (que VoiceOver ne lit pas : le libellé dit déjà « non lu »).
     // Non lu : le demi-gras commun (theme/tokens.ts : plus de 700 dans l'app) et la pastille (jamais la couleur seule).
     expect(row).toContain("nameUnread: { fontWeight: weight.semibold },");

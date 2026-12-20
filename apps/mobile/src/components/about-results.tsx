@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { formatReadAt } from "@/lib/format";
+import { useDayStart } from "@/lib/use-clock";
 import { aboutSections, type AboutFacts, type AboutSection } from "@/lib/about-results";
 import { Button } from "@/components/button";
 import { STICKY_ROW_MAX_SCALE } from "@/components/result-sort-bar";
@@ -56,6 +57,8 @@ function AboutResultsSheet({ facts, onClose }: { facts: AboutFacts; onClose: () 
   const sheet = useRef<SheetHandle>(null);
   const router = useRouter();
   const texts = t.result.about;
+  // Point 74 des retours du build 12 : « aujourd'hui à 14 h 32 » suit le jour, feuille ouverte (lib/use-clock.ts).
+  const today = new Date(useDayStart());
   return (
     <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={texts.title} testID="a-propos-feuille">
       {/* Grand texte sur un petit écran : tout défile. */}
@@ -65,7 +68,7 @@ function AboutResultsSheet({ facts, onClose }: { facts: AboutFacts; onClose: () 
             <Text style={styles.sectionTitle} accessibilityRole="header">
               {sectionTitle(section)}
             </Text>
-            {sectionParagraphs(section, facts).map((paragraph) => (
+            {sectionParagraphs(section, facts, today).map((paragraph) => (
               <Text key={paragraph} style={styles.body}>
                 {paragraph}
               </Text>
@@ -108,7 +111,7 @@ function sectionTitle(section: AboutSection): string {
 }
 
 /** Les phrases d'une section : la règle générale, puis ce qui ne vaut que si le résultat le montre. */
-function sectionParagraphs(section: AboutSection, facts: AboutFacts): string[] {
+function sectionParagraphs(section: AboutSection, facts: AboutFacts, today: Date): string[] {
   const texts = t.result.about;
   switch (section) {
     case "likeness":
@@ -116,7 +119,7 @@ function sectionParagraphs(section: AboutSection, facts: AboutFacts): string[] {
     case "marks":
       return [texts.marks, facts.brandFirst ? texts.marksBrandFirst : texts.marksOfficial, texts.marksCheck];
     case "prices": {
-      const when = facts.readSince ? formatReadAt(facts.readSince, getActiveLocale()) : null;
+      const when = facts.readSince ? formatReadAt(facts.readSince, getActiveLocale(), today) : null;
       return [texts.prices, ...(facts.stock ? [texts.stock] : []), ...(when ? [texts.readPrice(when)] : [])];
     }
     case "affiliate":

@@ -59,7 +59,7 @@ export function NoPriceSection({
           {caption ? <Text style={styles.caption}>{t.result.noPriceText}</Text> : null}
           <View style={styles.grid}>
             {visible.map(({ piece, index }, i, list) => (
-              <ProposalCard key={piece.id} piece={piece} onSelect={() => onSelect(index)} placement={placements.get(index)} column={i % 2 === 0 ? "left" : "right"} rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)} />
+              <ProposalCard key={piece.id} piece={piece} onSelect={() => onSelect(index)} placement={placements.get(index)} column={i % 2 === 0 ? "left" : "right"} rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)} neighbour={list[i ^ 1]?.piece} />
             ))}
           </View>
           {hiddenCount > 0 ? (

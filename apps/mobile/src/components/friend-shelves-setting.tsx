@@ -11,7 +11,7 @@ import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { FriendShelvesNotice } from "@/components/friend-shelves-notice";
-import { settingsGroupValues } from "@/components/settings-group";
+import { settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
 type Shelf = "wishes" | "vault";
@@ -30,6 +30,8 @@ type Shelf = "wishes" | "vault";
 // membres » juste au-dessus (components/settings-group.tsx), le message
 // d'échec dans la carte du réglage touché.
 export function FriendShelvesSetting() {
+  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
   const { profile, refreshProfile } = useAuth();
   const { showToast } = useToast();
   const collections = useCollectionsStatus();
@@ -67,7 +69,7 @@ export function FriendShelvesSetting() {
       <View style={styles.row}>
         {/* VoiceOver lit l'interrupteur, qui porte ce titre, une seule fois ; l'aide, visible, est lue juste après (la règle de
             components/settings-rows.tsx ; analyse VoiceOver du 16 décembre 2026 : titre et aide étaient lus deux fois). */}
-        <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Text style={styles.title} maxFontSizeMultiplier={titleCap(title)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {title}
         </Text>
         <Switch

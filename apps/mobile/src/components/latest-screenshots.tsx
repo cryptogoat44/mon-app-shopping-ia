@@ -12,7 +12,7 @@ import { hideScreenshot, loadLatestScreenshots, saveScreenshotsChoice, showHidde
 import { screenshotJustNow, type LatestScreenshot, type LatestScreenshotsState } from "@/lib/latest-screenshots-state";
 import type { MenuAction } from "@/lib/native-menus";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { contentWidth, groupLabelMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
+import { buttonLabelMaxScale, buttonRowStacked, contentWidth, groupLabelMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -145,8 +145,21 @@ export function useLatestScreenshots() {
   };
 }
 
+/** Recette du lot 8 au simulateur (point 75 : « Affi / cher » au très grand texte) : la largeur des deux réponses,
+ * calculée : le contenu de Spotter (16 points des bords, 480 au plus), moins le filet (1) et les marges (16) de la carte. */
+export function screenshotsAnswersWidth(windowWidth: number): number {
+  return contentWidth(windowWidth) - 2 * (1 + space.md);
+}
+
 /** La question, posée une fois (puis une semaine après « Plus tard »). */
 export function LatestScreenshotsQuestion({ onAnswer, saving, failed }: { onAnswer: (choice: "yes" | "later") => void; saving: boolean; failed: boolean }) {
+  // Point 75 : les deux réponses côte à côte tant que chaque mot tient dans sa moitié, à la taille du texte de
+  // l'appareil ; sinon l'une sous l'autre, sur toute la largeur (lib/text-fit.ts, buttonRowStacked). Leurs libellés ne
+  // grandissent que tant que leurs mots tiennent dans leur bouton. À la taille normale, rien ne change.
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const answersWidth = screenshotsAnswersWidth(windowWidth);
+  const stacked = buttonRowStacked([{ label: t.spotter.screenshotsShow }, { label: t.spotter.screenshotsLater, kind: "text" }], answersWidth, fontScale);
+  const answerWidth = stacked ? answersWidth : (answersWidth - space.sm) / 2;
   return (
     <View style={styles.card}>
       <Text style={styles.cardTitle} accessibilityRole="header">
@@ -154,9 +167,16 @@ export function LatestScreenshotsQuestion({ onAnswer, saving, failed }: { onAnsw
       </Text>
       <Text style={styles.askBody}>{t.spotter.screenshotsAskBody}</Text>
       {failed ? <ErrorMessage style={styles.notice}>{t.spotter.latestVideoChoiceFailed}</ErrorMessage> : null}
-      <View style={styles.answers}>
-        <Button label={t.spotter.screenshotsShow} onPress={() => onAnswer("yes")} loading={saving} style={styles.answer} />
-        <Button variant="tertiary" label={t.spotter.screenshotsLater} onPress={() => onAnswer("later")} disabled={saving} style={styles.answer} />
+      <View style={stacked ? styles.answersStacked : styles.answers}>
+        <Button label={t.spotter.screenshotsShow} onPress={() => onAnswer("yes")} loading={saving} style={stacked ? null : styles.answer} maxFontSizeMultiplier={buttonLabelMaxScale(t.spotter.screenshotsShow, answerWidth)} />
+        <Button
+          variant="tertiary"
+          label={t.spotter.screenshotsLater}
+          onPress={() => onAnswer("later")}
+          disabled={saving}
+          style={stacked ? null : styles.answer}
+          maxFontSizeMultiplier={buttonLabelMaxScale(t.spotter.screenshotsLater, answerWidth, "text")}
+        />
       </View>
     </View>
   );
@@ -285,6 +305,8 @@ const styles = themedStyles(() => ({
   notice: { marginTop: space.md },
   answers: { flexDirection: "row", gap: space.sm, marginTop: space.md },
   answer: { flex: 1 },
+  // Point 75 : l'une sous l'autre, sur toute la largeur de la carte, dans le même ordre.
+  answersStacked: { gap: space.sm, marginTop: space.md },
   strip: { marginTop: space.lg },
   // Le surtitre et, à sa droite, le « ••• » discret de la rangée (retours du build 11, point 1).
   stripHeader: { flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.sm },

@@ -439,8 +439,9 @@ describe("relecture : un prix lu ne change jamais la grande carte, et aucun text
 
   it("« à partir de » : refusé sur la ligne partagée avec la boutique (coupé en grand texte) ; permis sur sa propre ligne, entier", () => {
     const card = read("src/components/proposal-card.tsx");
-    expect(card).toContain("const priceFrom = shownPrice(piece)?.from === true;");
-    expect(card).toContain("<ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} maxWidth={cardWidth} />");
+    // Point 76 (recette du lot 8) : la décision est dans cardShopPriceStacked ; « à partir de » y passe toujours dessous.
+    expect(card).toContain("if (shownPrice(piece)?.from === true) return true;");
+    expect(card).toContain("<ShopAndPrice shop={piece.merchantName} price={price} stacked={stacked} maxWidth={cardWidth} />");
     const stacked = card.slice(card.indexOf("if (stacked) {"), card.indexOf("return (", card.indexOf("if (stacked) {") + 30));
     expect(stacked).toContain("<View style={[styles.cardMetaStack, bound]}>");
     // Le prix « à partir de » n'a pas de limite de lignes : jamais de points de suspension.

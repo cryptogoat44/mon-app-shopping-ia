@@ -40,14 +40,9 @@ function startOfDay(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
 }
 
-/** Lot 7 (fluidité, audit du 18 décembre 2026) : le début du jour, relu à chaque affichage. Le compilateur React garde
- * d'un affichage à l'autre ce qui ne dépend que des messages ; « Aujourd'hui » et « Hier » dépendent aussi du jour :
- * passé minuit, le premier affichage suivant les récrit, comme avant. Nommé comme un crochet (sans en appeler aucun)
- * pour que le compilateur le relise à chaque affichage, et jamais gardé (« use no memo »). */
-export function useDayStart(): number {
-  "use no memo";
-  return startOfDay(new Date());
-}
+// Lot 7 (fluidité) puis point 74 des retours du build 12 : « Aujourd'hui », « Hier » et l'heure d'aujourd'hui dépendent
+// du jour en cours, donné par l'écran (`now`) depuis l'horloge commune (lib/use-clock.ts, useDayStart), qui prévient
+// l'affichage à minuit, au retour sur l'écran et au retour au premier plan.
 
 /** Jours entiers entre deux dates, à l'heure de l'appareil (arrondi : un jour de changement d'heure dure 23 ou 25 heures). */
 function daysBetween(date: Date, now: Date): number {
@@ -263,6 +258,23 @@ export function menuPlacement(input: {
 export function previewFitFor(anchorHeight: number, previewHeight: number, mine: boolean): { scale: number; origin: "top left" | "top right" } | null {
   if (!(anchorHeight > 0) || !(previewHeight < anchorHeight)) return null;
   return { scale: Math.max(0, previewHeight) / anchorHeight, origin: mine ? "top right" : "top left" };
+}
+
+/** Recette du lot 8 au simulateur (point 77, limite AX5 : la copie d'un long message, réduite par previewFitFor pour
+ * tenir dans la place que lui laisse le menu, devenait illisible). Un message dont le texte est plus haut que cette
+ * place n'est plus réduit : il en montre le DÉBUT, à la taille du texte de la conversation (son plafond compris), sur les
+ * lignes qui y tiennent, terminé par « … ». `anchorHeight` : la bulle mesurée ; `textHeight` : son texte ;
+ * `line` : la hauteur d'une de ses lignes ; `room` : la place (menuPlacement, `previewHeight`). Rend le nombre de lignes
+ * gardées et la hauteur de la bulle ainsi raccourcie ; null quand le message tient (rien ne change : un message court,
+ * ou à la taille normale), sans texte mesuré, ou quand même une ligne n'y tiendrait pas (la réduction d'avant). */
+export function previewLinesFor(input: { anchorHeight: number; room: number; textHeight: number; line: number }): { lines: number; height: number } | null {
+  const { anchorHeight, room, textHeight, line } = input;
+  if (!(anchorHeight > room) || !(textHeight > 0) || !(line > 0)) return null;
+  // Ce qui entoure le texte dans la bulle (ses marges, une citation, une carte) reste entier.
+  const around = Math.max(0, anchorHeight - textHeight);
+  const lines = Math.floor((room - around) / line + 0.001);
+  if (lines < 1) return null;
+  return { lines, height: around + lines * line };
 }
 
 /** Glisser sur les émojis (retours du fondateur sur le build 11, point 8, 16 décembre 2026 : « glisser sur les

@@ -85,6 +85,18 @@ const WEB_ZOOM_CURSOR: ViewStyle | null = Platform.OS === "web" ? ({ cursor: "zo
 
 export type ZoomState = "idle" | "zooming" | "returning";
 
+/** Ce qui ouvre l'image en grand au toucher (iPhone), posé par une galerie sur CHACUNE de ses pages (point 71). */
+export type EnlargePress = {
+  onPress: () => void;
+  accessibilityRole: "imagebutton";
+  accessibilityLabel: string;
+  accessibilityHint: string;
+  testID: string;
+};
+
+/** Le contenu : l'image telle que l'écran la montre, ou (galerie) une fonction qui pose elle-même le toucher sur ses pages. */
+type EnlargeableChildren = ReactNode | ((press: EnlargePress | null) => ReactNode);
+
 /** Retour au relâché : un ressort franc, sans rebond visible — le ressort commun du retour au repos (theme/motion.ts,
  * `spring.settle`), les mêmes valeurs que le zoom validé de components/zoom-trace.tsx (avant : une copie ici). */
 const RETURN_SPRING = spring.settle;
@@ -115,8 +127,10 @@ export function EnlargeableImage({
   onLayout?: (event: LayoutChangeEvent) => void;
   /** iPhone : l'écran bloque son défilement pendant « zooming ». */
   onZoomStateChange?: (state: ZoomState) => void;
-  /** L'image telle que l'écran la montre déjà (la tuile entière). */
-  children: ReactNode;
+  /** L'image telle que l'écran la montre déjà (la tuile entière). Une galerie qui défile (liste horizontale) passe une
+   * fonction : sur iPhone, elle reçoit le toucher qui ouvre en grand et le pose sur chaque page (sur le site : `null`, le
+   * clic reste sur l'enveloppe). */
+  children: EnlargeableChildren;
 }) {
   const [open, setOpen] = useState(false);
   const viewer = open ? <ImageViewer hdUri={hdUri} fallbackUri={fallbackUri} label={label} onClose={() => setOpen(false)} /> : null;
@@ -133,7 +147,7 @@ export function EnlargeableImage({
           accessibilityHint={t.common.imageViewer.openHint}
           testID="image-agrandir"
         >
-          {children}
+          {typeof children === "function" ? children(null) : children}
         </Pressable>
         {viewer}
       </>
@@ -169,7 +183,7 @@ function PinchInPlace({
   onLayout?: (event: LayoutChangeEvent) => void;
   onZoomStateChange?: (state: ZoomState) => void;
   onOpen: () => void;
-  children: ReactNode;
+  children: EnlargeableChildren;
 }) {
   const screenReader = useScreenReader();
   const reduceMotion = useReduceMotion();
@@ -453,17 +467,26 @@ function PinchInPlace({
       onTouchCancel={responder.touchHandlers.onTouchCancel}
     >
       <Animated.View style={{ transform: [{ translateX: tx }, { translateY: ty }, { scale }] }}>
-        <Pressable
-          // Point 21 : un toucher l'ouvre en grand (avec VoiceOver, le double toucher) ; deux doigts la pincent sur place
-          // (le pincement prend alors la main : le toucher ne part pas), un glissé fait défiler la page ou la galerie.
-          onPress={onOpen}
-          accessibilityRole="imagebutton"
-          accessibilityLabel={label}
-          accessibilityHint={t.common.imageViewer.openHint}
-          testID="image-agrandir"
-        >
-          {children}
-        </Pressable>
+        {typeof children === "function" ? (
+          // Point 71 des retours du build 12 (« glisser sur la photo ouvre le plein écran ») : un bouton qui ENVELOPPE une
+          // liste horizontale reste maître du toucher pendant tout le glissé — React Native ne demande jamais à la liste,
+          // posée sous lui, de le reprendre (la négociation part de l'ancêtre commun et saute le maître du toucher) — et il
+          // s'ouvre au relâché. La galerie pose donc ce toucher sur CHACUNE de ses pages, sous la liste, comme le carrousel
+          // des publications (components/post-carousel.tsx) : la liste qui défile le reprend, le toucher ne part pas.
+          children({ onPress: onOpen, accessibilityRole: "imagebutton", accessibilityLabel: label, accessibilityHint: t.common.imageViewer.openHint, testID: "image-agrandir" })
+        ) : (
+          <Pressable
+            // Point 21 : un toucher l'ouvre en grand (avec VoiceOver, le double toucher) ; deux doigts la pincent sur place
+            // (le pincement prend alors la main : le toucher ne part pas), un glissé fait défiler la page.
+            onPress={onOpen}
+            accessibilityRole="imagebutton"
+            accessibilityLabel={label}
+            accessibilityHint={t.common.imageViewer.openHint}
+            testID="image-agrandir"
+          >
+            {children}
+          </Pressable>
+        )}
       </Animated.View>
       {hintShown ? (
         <Animated.View pointerEvents="none" style={[styles.hint, { opacity: hintOpacity }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">

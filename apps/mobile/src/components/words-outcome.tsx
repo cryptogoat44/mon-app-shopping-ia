@@ -201,6 +201,7 @@ export function WordsOutcome({
                 cheapest={index === cheapestIndex}
                 column={i % 2 === 0 ? "left" : "right"}
                 rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)}
+                neighbour={list[i ^ 1]?.piece}
               />
             ))}
           </View>

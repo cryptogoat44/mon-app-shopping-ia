@@ -7,7 +7,7 @@ import { useAuth } from "@/lib/auth-context";
 import { updatePrivateAccount } from "@/lib/api";
 import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
-import { settingsGroup, settingsGroupValues, useGroupLabelCap } from "@/components/settings-group";
+import { settingsGroup, settingsGroupValues, useGroupLabelCap, useSwitchRowTitleCap } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Réglages, bloc « Confidentialité du compte » (lot « vie sociale »,
@@ -22,6 +22,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // question, l'interrupteur reste sur « privé » ; « Annuler » le laisse ainsi. Avant : un cadre et deux boutons sous
 // l'interrupteur.
 export function PrivateAccountSetting() {
+  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
   // Le surtitre du groupe : plafonné pour qu'aucun mot ne se coupe (components/settings-group.tsx, useGroupLabelCap).
   const labelCap = useGroupLabelCap(t.privateAccount.sectionTitle);
   const { profile, refreshProfile } = useAuth();
@@ -74,7 +76,7 @@ export function PrivateAccountSetting() {
         <View style={styles.row}>
           {/* VoiceOver lit l'interrupteur, qui porte ce titre, une seule fois ; l'aide, visible, est lue juste après (la règle de
               components/settings-rows.tsx ; analyse VoiceOver du 16 décembre 2026 : titre et aide étaient lus deux fois). */}
-          <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.privateAccount.settingTitle)} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {t.privateAccount.settingTitle}
           </Text>
           <Switch

@@ -28,7 +28,8 @@ import { AvatarPhotoFlow } from "@/components/avatar-photo-flow";
 import { onVaultChanged } from "@/lib/vault-changes";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { requestedProfileSegment, type ProfileSegment } from "@/lib/wishlist-link";
-import { profileGridCellWidth } from "@/lib/cell-width";
+import { PROFILE_GRID_MAX_WIDTH, profileGridCellWidth, rowWidth } from "@/lib/cell-width";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 import { memberListRoute } from "@/lib/member-lists";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
@@ -77,6 +78,10 @@ export default function ProfileScreen() {
   // donnée au menu d'appui long d'iOS dès le premier rendu, et au nom d'une pièce comme largeur maximale.
   const { width: windowWidth } = useWindowDimensions();
   const cellWidth = profileGridCellWidth(windowWidth, 0.31);
+  // Recette du lot 8 (AX5, 375 et 390 points) : « trouvail / les » coupé en deux dans la bio. Le nom et la bio, à côté de
+  // la photo (72 pt et son écart), grandissent tant que chacun de leurs mots tient sur leur largeur (comme le profil
+  // d'un autre membre, profil.tsx).
+  const whoWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: 72 + space.lg });
   const navigation = useNavigation();
   const { profile, refreshProfile } = useAuth();
   const [items, setItems] = useState<VaultItem[]>([]);
@@ -390,8 +395,14 @@ export default function ProfileScreen() {
           </View>
         </Pressable>
         <View style={styles.who}>
-          <Text style={styles.name} accessibilityRole="header">{profile?.displayName}</Text>
-          {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
+          <Text style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(profile?.displayName ?? "", font.body, whoWidth)}>
+            {profile?.displayName}
+          </Text>
+          {profile?.bio ? (
+            <Text style={styles.bio} maxFontSizeMultiplier={wordSafeMaxScale(profile.bio, font.secondary, whoWidth)}>
+              {profile.bio}
+            </Text>
+          ) : null}
           {/* Lien en bio (migration 0049) : le même écran d'avertissement que pour les autres. */}
           <ProfileLink url={profile?.linkUrl} align="start" />
           {/* Croquis 25 : le bouton compact encadré commun (36 pt dessinés, 44 sous le doigt). */}

@@ -18,7 +18,8 @@ import { useToast } from "@/lib/toast-context";
 import { removals } from "@/lib/undo-removal";
 import { useUndoableRemoval } from "@/lib/use-undo-removal";
 import { getActiveLocale, t } from "@/i18n";
-import { formatPrice, timeAgo, timeAgoSpoken, useNow } from "@/lib/format";
+import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
+import { useNow } from "@/lib/use-clock";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { themedStyles } from "@/theme/themed-styles";
@@ -124,8 +125,9 @@ export function PostCard({
   const [heartPop] = useState(() => new Animated.Value(0));
   // Plusieurs photos, personnes identifiées (migration 0047) : absents d'un serveur sans elles.
   const { session } = useAuth();
-  // Relecture finale du lot 7 : l'heure de cet affichage (lib/format.ts, useNow), pour que « il y a 5 min » suive le
-  // temps comme avant (la carte compilée gardait sinon le texte de son premier affichage).
+  // Relecture finale du lot 7, puis point 74 des retours du build 12 : l'heure de l'horloge commune (lib/use-clock.ts,
+  // useNow), pour que « il y a 5 min » suive le temps (la carte compilée gardait sinon le texte de son premier
+  // affichage) : à la minute tant que l'écran est au premier plan, au retour sur l'écran et sur l'app.
   const now = useNow();
   const photos = photosOf(post);
   // Les personnes se relisent dans la publication à chaque affichage (fil

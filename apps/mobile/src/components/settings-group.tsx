@@ -1,5 +1,5 @@
 import { StyleSheet, useWindowDimensions, type TextStyle, type ViewStyle } from "react-native";
-import { settingsGroupLabelMaxScale } from "@/lib/text-fit";
+import { settingsGroupLabelMaxScale, switchRowTitleMaxScale } from "@/lib/text-fit";
 import { color, font, getActiveScheme, lineHeight, radius, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { themedStyles } from "@/theme/themed-styles";
@@ -70,4 +70,13 @@ export const settingsGroup = themedStyles(settingsGroupValues);
 export function useGroupLabelCap(label: string): number {
   const { width } = useWindowDimensions();
   return settingsGroupLabelMaxScale(width, label);
+}
+
+/** Recette du lot 8 au simulateur (point 75 : « Statistiques d'usage », « Afficher mes dernières captures » coupés en
+ * deux au très grand texte) : le plafond du titre d'une ligne à interrupteur faite avec ces valeurs (`row`, `rowTitle`),
+ * pour TOUTES ces lignes : il ne grandit que tant que chacun de ses mots tient à côté de l'interrupteur
+ * (lib/text-fit.ts, switchRowTitleMaxScale). Jamais sous 1,4 : aucun effet à la taille normale. */
+export function useSwitchRowTitleCap(): (title: string) => number {
+  const { width } = useWindowDimensions();
+  return (title) => switchRowTitleMaxScale(width, title);
 }

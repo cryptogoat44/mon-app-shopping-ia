@@ -39,7 +39,7 @@ import { consentFor, pendingConsents } from "@/lib/legal";
 import { formatLongDate } from "@/lib/format";
 import { confirmDestructive } from "@/lib/confirm";
 import type { MenuAction } from "@/lib/native-menus";
-import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
+import { settingsGroup, settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
 import { SettingsDestructiveRow, SettingsGroup, SettingsRow } from "@/components/settings-rows";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { ActionMenu } from "@/components/action-menu";
@@ -107,6 +107,9 @@ async function saveExportFile(file: ExportFile) {
 // Les réglages posés par leurs propres composants (confidentialité, notifications, « Vos données ») gardent leurs cartes
 // (components/settings-group.tsx) tant qu'ils ne sont pas passés aux lignes communes.
 export default function SettingsScreen() {
+  // Point 75 (recette du lot 8 : « Statistiques d'usage » coupé en deux) : le titre à côté de l'interrupteur ne coupe
+  // aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
   const router = useRouter();
   const { locale, themePreference, chooseLocale, chooseTheme } = usePreferences();
   const { signOut, signOutAfterDeletion, profile } = useAuth();
@@ -437,7 +440,9 @@ export default function SettingsScreen() {
           {/* Une seule carte : les statistiques, puis les lignes des composants (chacune précédée de son filet). */}
           <View style={group.card}>
             <View style={group.row}>
-              <Text style={styles.analyticsTitle}>{t.settings.analyticsTitle}</Text>
+              <Text style={styles.analyticsTitle} maxFontSizeMultiplier={titleCap(t.settings.analyticsTitle)}>
+                {t.settings.analyticsTitle}
+              </Text>
               <Switch
                 accessibilityLabel={t.settings.analyticsSwitchLabel}
                 value={consents ? hasAnalyticsConsent(consents) : false}

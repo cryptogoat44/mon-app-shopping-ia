@@ -155,8 +155,11 @@ describe("0060 : vérification et registre", () => {
     expect([...MESSAGE_REACTION_KINDS].sort()).toEqual(["angry", "heart", "laugh", "sad", "thumbs", "wow"]);
   });
 
-  it("le registre la porte « à appliquer » (après 0044), avec sa vérification, et dit ce que fait le serveur sans elle", () => {
-    expect(REGISTRY).toMatch(/^\| 0060 \| Réactions aux messages[^\n]*\| \*\*à appliquer\*\* \(sur spotto-dev-2 d'abord ; après 0044[^\n]*\) \| — \|$/m);
+  // 20 décembre 2026 : appliquée sur spotto-dev-2 (base de test, script migrer-dev et sa vérification, quatre « true ») ;
+  // la production reste « à appliquer », sans date.
+  it("le registre la porte appliquée sur spotto-dev-2 et « à appliquer » en production (après 0044), avec sa vérification, et dit ce que fait le serveur sans elle", () => {
+    expect(REGISTRY).toMatch(/^\| 0060 \| Réactions aux messages[^\n]*\| appliquée sur spotto-dev-2 \(20 déc\. 2026, avec `migrer-dev` et sa vérification : quatre `true`\) ; \*\*à appliquer\*\* en production \(après 0044[^\n]*\) \| — \|$/m);
+    expect(REGISTRY).not.toMatch(/^\| 0060 \|[^\n]*appliquée en production/m);
     expect(REGISTRY).toContain("| 0060 | le fichier de la migration lui-même (**après 0044**) | `supabase/verifications/0060-verification.sql` (une ligne, quatre `true`) |");
     expect(REGISTRY).toContain("Sans 0060, chacun peut toujours aimer un message (un cœur) : une autre réaction répond « indisponible », et l'app ne propose que « Aimer » (sonde du schéma, lib/messaging.ts).");
     expect(REGISTRY.match(/^\| 0060 \|/gm)).toHaveLength(2);

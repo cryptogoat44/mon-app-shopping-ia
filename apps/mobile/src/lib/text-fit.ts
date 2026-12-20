@@ -146,6 +146,23 @@ export const WORD_WIDTH_EM = {
 } as const;
 export type WordFont = keyof typeof WORD_WIDTH_EM;
 
+/** Recette du lot 8 au simulateur (point 75, 19 décembre 2026 : « Désactiver », « Afficher », « Statistiques d'usage »
+ * coupés en deux sur l'iPhone ; les trois textes n'avaient aucun plafond, ils en ont un maintenant). La police
+ * éditoriale est celle de l'app, la même partout (ses largeurs sont mesurées dans son fichier) ; la police SYSTÈME de
+ * l'iPhone (San Francisco), elle, n'est ni celle qui a servi à mesurer (Inter, de mêmes proportions, chaque famille de
+ * lettres comptée au plus large) ni celle du site. Marge raisonnée, faute de pouvoir mesurer SF ici (police d'Apple) :
+ * dès 20 points, iOS prend la coupe « Display » de SF et lui ajoute un approche positif, au plus +0,38 point par lettre
+ * à 20 points (table d'approche de SF publiée par Apple), soit +0,019 fois la taille, environ 3,5 % d'une lettre
+ * moyenne (0,55 fois la taille) ; moins au-delà (+0,35 à +0,37 point de 22 à 34 points, une part de plus en plus
+ * petite de la lettre), et un approche négatif sous 20 points. 3,5 % de plus sur chaque mot écrit en police système,
+ * dans tous les plafonds « mot entier » et toutes les décisions « ce mot tient-il ? » ci-dessous. Un plafond n'est
+ * jamais sous 1,4 : rien ne change à la taille normale ni jusqu'à la plus grande taille ordinaire (1,353). */
+export const SYSTEM_FONT_MARGIN = 1.035;
+/** La marge d'une famille de police : celle de la police système de l'appareil, aucune pour la police de l'app. */
+export function fontMargin(family: WordFont = "system"): number {
+  return family === "system" ? SYSTEM_FONT_MARGIN : 1;
+}
+
 // Les i accentués (î ï ì í) écrits en codes : aucun texte d'interface ici (tests/no-hardcoded-text.test.ts).
 const NARROW = new Set([..."ijl\u00ee\u00ef\u00ec\u00ed'’.,;:!|", " ", "\u00a0", "\u202f"]);
 const SEMI_SYSTEM = new Set([..."frt"]);
@@ -224,7 +241,8 @@ function spacedLetters(word: string): number {
 
 /** Largeur estimée (points) d'un mot à la taille du texte `fontScale`. */
 export function wordWidth(word: string, fontSize: number, fontScale: number, family: WordFont = "system", shape: WordShape = {}): number {
-  return wordWidthEm(word, family, shape.uppercase) * fontSize * Math.max(1, fontScale || 1) + (shape.letterSpacing ?? 0) * spacedLetters(word);
+  // Point 75 : la marge de la police système de l'iPhone (SYSTEM_FONT_MARGIN) sur les lettres, pas sur l'espacement.
+  return wordWidthEm(word, family, shape.uppercase) * fontMargin(family) * fontSize * Math.max(1, fontScale || 1) + (shape.letterSpacing ?? 0) * spacedLetters(word);
 }
 
 /** Le mot tient-il sur une ligne de `available` points, à la taille du texte de l'appareil ? */
@@ -247,7 +265,7 @@ export function wordSafeMaxScale(text: string, fontSize: number, available: numb
   if (!(available > 0)) return cap;
   let limit = Number.POSITIVE_INFINITY;
   for (const word of textWords(text)) {
-    const em = wordWidthEm(word, family, shape.uppercase) * fontSize;
+    const em = wordWidthEm(word, family, shape.uppercase) * fontMargin(family) * fontSize;
     if (em > 0) limit = Math.min(limit, (available - (shape.letterSpacing ?? 0) * spacedLetters(word)) / em);
   }
   if (limit === Number.POSITIVE_INFINITY) return cap;
@@ -380,7 +398,7 @@ export function buttonPairMaxScale(labels: readonly string[], width: number, kin
 /** Le plafond d'un texte qui doit tenir sur UNE ligne de `available` points (le libellé écrit dans un champ vide : une
  * seule ligne, jamais à la ligne ; ses espaces comptés comme des lettres étroites). Jamais sous 1,4 (R20). */
 export function oneLineMaxScale(text: string, fontSize: number, available: number, cap: number = LARGEST_TEXT_SCALE): number {
-  const em = wordWidthEm(text) * fontSize;
+  const em = wordWidthEm(text) * SYSTEM_FONT_MARGIN * fontSize;
   if (!(available > 0) || !(em > 0)) return cap;
   return Math.max(Math.min(SMALLEST_TEXT_CAP, cap), Math.min(cap, Math.floor((available / em) * 100) / 100));
 }
@@ -401,7 +419,7 @@ export function textFieldMaxScale(label: string, fieldWidth: number, secure: boo
  * tiennent tous sur la ligne, chacun en entier. Jamais sous 1,4 (R20). */
 export function sideBySideMaxScale(available: number, parts: readonly { text: string; size: number; fixed?: number }[], gap = 0): number {
   const room = available - parts.reduce((sum, part) => sum + (part.fixed ?? 0), 0) - gap * Math.max(0, parts.length - 1);
-  const perScale = parts.reduce((sum, part) => sum + wordWidthEm(part.text) * part.size, 0);
+  const perScale = parts.reduce((sum, part) => sum + wordWidthEm(part.text) * SYSTEM_FONT_MARGIN * part.size, 0);
   if (!(room > 0) || !(perScale > 0)) return SMALLEST_TEXT_CAP;
   return Math.max(SMALLEST_TEXT_CAP, Math.min(LARGEST_TEXT_SCALE, Math.floor((room / perScale) * 100) / 100));
 }
@@ -435,4 +453,75 @@ export function welcomeTopMaxScale(windowWidth: number, languages: readonly stri
   // Les écarts entre pastilles (4) comptés à part : l'écart de la ligne (8) est celui entre les pastilles et « Aide ».
   const pillGaps = WELCOME_TOP.pillGap * Math.max(0, languages.length - 1);
   return sideBySideMaxScale(contentWidth(windowWidth) - pillGaps - WELCOME_TOP.gap, [...pills, { text: help, size: WELCOME_TOP.helpSize }]);
+}
+
+// ——— Un prix n'est jamais coupé (recette du lot 8 au simulateur, point 73, 19 décembre 2026 : « 245… » dans une case de
+// « Récemment spottées » en AX3 sur l'iPhone de 390 points, « 24… » en AX5 sur les quatre iPhone) ———
+// Un prix coupé trompe (« 24… » pour 245 €) : il est toujours écrit en entier. Là où il partage sa ligne, la décision
+// (à côté, ou sur sa propre ligne) est prise AVANT de dessiner, d'après la largeur calculée et la taille du texte.
+
+/** Largeur estimée (points) d'un texte écrit d'un seul tenant (un prix, un nom de boutique raccourci à part) : ses
+ * espaces comptent comme des lettres étroites, la marge de la police système comprise. */
+export function oneLineWidth(text: string, fontSize: number, fontScale: number): number {
+  return wordWidth(asOneWord(text), fontSize, fontScale);
+}
+
+/** Le prix tient-il en entier sur une ligne de `available` points, à la taille du texte `fontScale` ? */
+export function priceFits(price: string, fontSize: number, fontScale: number, available: number): boolean {
+  return available > 0 && oneLineWidth(price, fontSize, fontScale) <= available;
+}
+
+/** « Récemment spottées » (components/recent-searches.tsx, croquis 44) : le prix à droite du nom prend au plus 60 % de
+ * la case, en 15 points demi-gras. */
+export const RECENT_TILE_PRICE = { share: 0.6, size: font.secondary } as const;
+
+/** Le prix d'une case reste à droite du nom tant qu'il tient EN ENTIER dans sa part de la case ; sinon il passe sous le
+ * nom, sur sa propre ligne (toute la largeur de la case). À la taille normale, un prix ordinaire tient toujours à côté
+ * (rien ne change) ; un prix très long (« 12 345,67 $US » sur 320 points) passe dessous au lieu d'être coupé. Aux tailles
+ * d'accessibilité (dès 1,5), la règle du point 76 aussi : le prix ne reste à côté que si le nom `name` y tient en entier
+ * avec lui (sinon le nom, réduit à « Sac… » devant le prix, a toute sa ligne et le prix la sienne). */
+export function recentTilePriceBeside(price: string, tileWidth: number, fontScale: number, name?: string | null): boolean {
+  if (!priceFits(price, RECENT_TILE_PRICE.size, fontScale, tileWidth * RECENT_TILE_PRICE.share)) return false;
+  if (!name || !(fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM)) return true;
+  return oneLineWidth(name, RECENT_TILE_PRICE.size, fontScale) + space.sm + oneLineWidth(price, RECENT_TILE_PRICE.size, fontScale) <= tileWidth;
+}
+
+/** Point 76 (limite AX5 : « M. · 129 € » dans la grille des autres propositions) : « boutique · prix » d'une carte
+ * (components/proposal-card.tsx, ShopAndPrice) partagent une ligne tant qu'ils y tiennent tous les deux en entier, le
+ * prix à son plafond `priceCap` ; sinon la boutique a sa propre ligne (raccourcie là si besoin), le prix la sienne,
+ * entier. Seulement aux tailles d'accessibilité (dès 1,5) : jusqu'à la plus grande taille ordinaire, rien ne change (un
+ * nom de boutique très long se raccourcit à côté du prix, comme avant). `priceText` : le prix tel qu'écrit à côté de la
+ * boutique (« · 129 € »). */
+export function shopPriceStacked(shop: string | null | undefined, priceText: string | null | undefined, width: number, fontScale: number, priceCap: number = LARGEST_TEXT_SCALE): boolean {
+  if (!shop || !priceText || !(width > 0) || !(fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM)) return false;
+  // La boutique et le prix d'une carte s'écrivent en petit (12 points, font.caption).
+  return oneLineWidth(shop, font.caption, fontScale) + oneLineWidth(priceText, font.caption, Math.min(fontScale, priceCap)) > width;
+}
+
+// ——— Deux boutons côte à côte, ou l'un sous l'autre (point 75 : « Désactiver » de « Ce que vos amis peuvent voir »,
+// « Afficher » de la question « Vos dernières captures, ici ? », coupés en deux au très grand texte) ———
+
+/** Le libellé d'un bouton commun tient-il dans `width` points sans couper de mot, à la taille du texte `fontScale` ? */
+export function buttonLabelFits(label: string, width: number, fontScale: number, kind: keyof typeof BUTTON_LABEL = "regular"): boolean {
+  const { size: fontSize, padding } = BUTTON_LABEL[kind];
+  const room = width - 2 * padding - 2;
+  return textWords(label).every((word) => wordFits(word, fontSize, fontScale, room));
+}
+
+/** Des boutons à parts égales sur `width` points (`gap` entre eux) passent l'un sous l'autre, chacun sur toute la
+ * largeur, dès qu'un mot d'un libellé ne tient plus dans sa part À LA TAILLE DU TEXTE de l'appareil (charte R20 : la mise
+ * en page s'empile plutôt que de couper un mot). Un plafond seul n'y suffit pas : jamais sous 1,4, et à 1,4 « Désactiver »
+ * ne tient déjà plus dans sa moitié sur un iPhone de 375 points. À la taille normale, ces paires restent côte à côte. */
+export function buttonRowStacked(buttons: readonly { label: string; kind?: keyof typeof BUTTON_LABEL }[], width: number, fontScale: number, gap: number = space.sm): boolean {
+  const count = Math.max(1, buttons.length);
+  const each = (width - gap * (count - 1)) / count;
+  return buttons.some(({ label, kind = "regular" }) => !buttonLabelFits(label, each, fontScale, kind));
+}
+
+/** Les lignes à interrupteur des Réglages faites avec `settingsGroupValues()` (components/settings-group.tsx : `row`,
+ * `rowTitle`) : le titre en 15 points, 14 de marge de chaque côté de la carte, 16 entre le titre et l'interrupteur
+ * d'iOS (51). Point 75 : « Statistiques d'usage », « Afficher mes dernières captures » coupés en deux. */
+export const SWITCH_ROW = { size: font.secondary, padding: 14, gap: space.md } as const;
+export function switchRowTitleMaxScale(windowWidth: number, title: string): number {
+  return wordSafeMaxScale(title, SWITCH_ROW.size, contentWidth(windowWidth) - 2 * SWITCH_ROW.padding - SWITCH_ROW.gap - SETTINGS_SWITCH_WIDTH);
 }

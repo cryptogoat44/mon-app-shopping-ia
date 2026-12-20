@@ -110,7 +110,8 @@ describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => 
     expect(activity).toContain("const line = `${actor.displayName} ${actionText(notification)}`;");
     expect(activity).toContain("[line, timeAgoSpoken(notification.createdAt, getActiveLocale(), now), unread ? t.notifications.unread : null].filter(Boolean)");
     expect(activity).toContain("{unread ? <UnreadDot /> : null}");
-    expect(read("components/conversation-row.tsx")).toContain("conversationTimeSpoken(summary.lastMessageAt, getActiveLocale())");
+    // Point 74 (retours du build 12) : le jour en cours de l'horloge commune (lib/use-clock.ts), lu comme l'heure écrite.
+    expect(read("components/conversation-row.tsx")).toContain("conversationTimeSpoken(summary.lastMessageAt, getActiveLocale(), today)");
   });
 
   it("les compteurs du profil, d'un seul arrêt ; « Achat vérifié » nommé dans le Fil", () => {

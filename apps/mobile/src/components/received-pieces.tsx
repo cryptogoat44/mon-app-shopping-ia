@@ -8,7 +8,8 @@ import { withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { ApiError, fetchReceivedPieces, removeReceivedPiece } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
-import { formatPrice, timeAgo, timeAgoSpoken, useNow } from "@/lib/format";
+import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
+import { useNow } from "@/lib/use-clock";
 import { useToast } from "@/lib/toast-context";
 import { confirmDestructive } from "@/lib/confirm";
 import { copyWishLink, shareWishOutside } from "@/lib/share-wish";
@@ -42,7 +43,7 @@ function PieceRow({ piece, onRemoved, actionsFor }: { piece: ReceivedPiece; onRe
   // Une seule suppression à la fois, vue tout de suite (l'alerte peut être confirmée deux fois très vite).
   const removing = useRef(false);
   const price = piece.priceMin === null ? null : formatPrice(piece.priceMin, piece.currency, getActiveLocale());
-  // Point 70 : l'heure de cet affichage (lib/format.ts, useNow), comme le Fil : « il y a 5 min » suit le temps.
+  // Points 70 et 74 : l'heure de l'horloge commune (lib/use-clock.ts, useNow), comme le Fil : « il y a 5 min » suit le temps.
   const now = useNow();
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
   // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : la liste, 480 pt au plus, ses marges de 16 pt, moins

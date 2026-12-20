@@ -372,6 +372,62 @@ export function messagesConversation(maintenant: Date): MessagePrevu[] {
   });
 }
 
+/** Une ligne de la table messages rangée par l'outil (sans la migration 0044). */
+export interface LigneMessage {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  body: string | null;
+  created_at: string;
+}
+
+/** Une réponse citée ou la carte d'une publication : avec les colonnes de la migration 0044. */
+export interface LigneMessageSpecial extends LigneMessage {
+  reply_to_id: string | null;
+  post_id: string | null;
+  shared_post: boolean;
+}
+
+/** Les colonnes de la migration 0044 : sans elles (base de test pas encore migrée), ces messages manquent seulement. */
+export const COLONNES_0044 = ["reply_to_id", "post_id", "shared_post"] as const;
+
+/** Les messages SPÉCIAUX de la conversation (réponse citée, carte d'une publication), rangés ensemble.
+ * Recette du lot 8 (point 78 : « null value in column shared_post », ni la réponse citée ni la carte n'étaient jamais
+ * créées) : supabase-js range un lot sous l'UNION des colonnes de ses lignes et met null dans celles qu'une ligne n'a
+ * pas (postgrest-js, insert : `columns`, defaultToNull), jamais la valeur par défaut de la base. La réponse, sans
+ * `shared_post`, recevait null dans cette colonne non nulle, et le lot entier était refusé. Ici, CHAQUE ligne porte
+ * les trois colonnes, avec sa vraie valeur. `ligne` : les colonnes communes du message `i` ; `ids` : l'identifiant de
+ * chaque message du plan (celui d'un message cité). */
+export function messagesSpeciaux(plan: readonly MessagePrevu[], ligne: (i: number) => LigneMessage, ids: readonly string[], publicationId: string): LigneMessageSpecial[] {
+  return plan.flatMap((message, i) => {
+    if (message.repondA === null && !message.publication) return [];
+    const cite = message.repondA === null ? null : ids[message.repondA];
+    if (cite === undefined) throw new Error(`Message cité introuvable pour le message ${i + 1}.`);
+    return [{ ...ligne(i), reply_to_id: cite, post_id: message.publication ? publicationId : null, shared_post: message.publication }];
+  });
+}
+
+// ---------- Lignes rangées d'un coup dans la base ----------
+
+/** Garde de CHAQUE lot rangé d'un coup par l'outil (point 78) : toutes les lignes ont exactement les mêmes colonnes.
+ * Sinon supabase-js met null dans celles qui manquent à une ligne (jamais la valeur par défaut de la base) : une
+ * colonne non nulle refuse alors le lot entier, une autre reçoit null en silence. */
+export function memesColonnes(lignes: readonly object[], quoi: string): void {
+  const attendues = Object.keys(lignes[0] ?? {}).sort().join(", ");
+  lignes.forEach((ligne, i) => {
+    const colonnes = Object.keys(ligne).sort().join(", ");
+    if (colonnes !== attendues) throw new Error(`${quoi} : la ligne ${i + 1} n'a pas les colonnes de la première (${colonnes} au lieu de ${attendues}).`);
+  });
+}
+
+/** Les colonnes facultatives qu'une erreur de la base dit ABSENTES (migration pas encore appliquée) : seulement pour
+ * une colonne inconnue (PostgREST : PGRST204 ; Postgres : 42703). Refusé : prendre pour une colonne absente une autre
+ * erreur qui la nomme (« null value in column "shared_post" » : une valeur refusée, à signaler, jamais à taire). */
+export function colonnesAbsentes(erreur: { code?: string; message: string }, facultatives: readonly string[]): string[] {
+  if (erreur.code !== "PGRST204" && erreur.code !== "42703") return [];
+  return facultatives.filter((colonne) => erreur.message.includes(colonne));
+}
+
 // ---------- Fil de Camille ----------
 
 export type Membre = "louise" | "camille" | "ines";

@@ -4,6 +4,7 @@ import { color, font } from "@/theme/tokens";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { getActiveLocale, t } from "@/i18n";
 import { formatReadAt } from "@/lib/format";
+import { useDayStart } from "@/lib/use-clock";
 import { shownStock } from "@/lib/shop-offer";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -31,12 +32,14 @@ export function StockNote({
   // (lib/shop-offer.ts) — avec sa propre phrase, jamais « d'après Google ».
   // Cartes de grille (withReadStock à faux) : le stock lu n'y est pas montré (la carte est étroite : « Prix lu sur le
   // site » seul y tient sur une ligne) ; il l'est en grand.
+  // Point 74 des retours du build 12 : « aujourd'hui à 14 h 32 » suit le jour (l'horloge commune, lib/use-clock.ts).
+  const dayStart = useDayStart();
   const found = shownStock(piece);
   const stock = found && (withReadStock || !found.read) ? found : null;
   if (!stock) return null;
   const label = stock.inStock ? t.result.stock.inStock : t.result.stock.soldOut;
   const readAt = stock.read ? piece.shopOffer?.readAt : undefined;
-  const when = readAt ? formatReadAt(readAt, getActiveLocale()) : null;
+  const when = readAt ? formatReadAt(readAt, getActiveLocale(), new Date(dayStart)) : null;
   const source = stock.read ? t.result.shopPrice.stockSource : t.result.stock.source;
   return (
     <View style={styles.note} accessible accessibilityLabel={[label, source, when].filter(Boolean).join(", ")} testID="mention-stock">

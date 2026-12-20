@@ -81,7 +81,8 @@ import {
   type MessageAction,
   type ReplyTarget,
 } from "@/lib/conversations";
-import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, useDayStart, type BubblePosition } from "@/lib/message-thread";
+import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, type BubblePosition } from "@/lib/message-thread";
+import { useDayStart } from "@/lib/use-clock";
 import { keepMarksTogether } from "@/lib/format";
 import { frameInnerWidth } from "@/lib/cell-width";
 import { buttonPairMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
@@ -263,6 +264,7 @@ function Bubble({
   onReact,
   onSwipeReply,
   onSwiping,
+  previewLines = null,
 }: {
   message: ChatMessage;
   otherName: string;
@@ -291,10 +293,14 @@ function Bubble({
   onSwipeReply?: () => void;
   /** Le glissé commence ou finit : l'écran suspend le défilement de la conversation pendant ce temps. */
   onSwiping?: (active: boolean) => void;
+  /** La copie soulevée d'un long message (recette du lot 8, point 77) : seulement ses premières lignes, terminées par
+   * « … », à la taille du texte de la conversation ; null : tout le texte. */
+  previewLines?: number | null;
 }) {
   const lastTap = useRef(0);
   const row = useRef<View>(null);
-  const { width: windowWidth } = useWindowDimensions();
+  const textRef = useRef<Text>(null);
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   // Qui a réagi, et comment (lu par VoiceOver sur la pastille) ; sans les six réactions, qui aime le message.
   const liked = reactionKinds ? reactionLabel(message, otherName) : likeLabel(message, otherName);
   const mineReaction = reactionsOf(message).mine;
@@ -315,6 +321,12 @@ function Bubble({
     lastTap.current = now;
   }
 
+  // Le texte du message, plafonné pour qu'aucun mot ne se coupe ; la hauteur d'une de ses lignes à cette taille (iOS
+  // agrandit l'interligne comme le texte) : le menu en garde les premières lignes quand le message ne tient pas (point 77).
+  const shownText = message.text ? keepMarksTogether(message.text) : "";
+  const textCap = wordSafeMaxScale(shownText, font.body, bubbleTextWidth(windowWidth));
+  const textLine = lineHeight.body * Math.min(fontScale || 1, textCap);
+
   function handleLongPress() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const node = row.current;
@@ -322,7 +334,19 @@ function Bubble({
       onOptions(null);
       return;
     }
-    node.measureInWindow((x, y, width, height) => onOptions(width > 0 && height > 0 ? { x, y, width, height } : null));
+    node.measureInWindow((x, y, width, height) => {
+      if (!(width > 0 && height > 0)) {
+        onOptions(null);
+        return;
+      }
+      // Point 77 : la hauteur du texte dans la bulle, mesurée elle aussi (sans texte : la bulle seule, comme avant).
+      const text = textRef.current;
+      if (!text) {
+        onOptions({ x, y, width, height });
+        return;
+      }
+      text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));
+    });
   }
 
   // L'appui long : seulement s'il y a une action à proposer, jamais sur la copie soulevée au-dessus du menu.
@@ -384,8 +408,8 @@ function Bubble({
                 {message.post ? <MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} /> : null}
                 {message.wish ? <MessageWishCard card={message.wish} mine={message.mine} /> : null}
                 {message.text ? (
-                  <Text style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]} maxFontSizeMultiplier={wordSafeMaxScale(keepMarksTogether(message.text), font.body, bubbleTextWidth(windowWidth))}>
-                    {keepMarksTogether(message.text)}
+                  <Text ref={textRef} style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]} maxFontSizeMultiplier={textCap} numberOfLines={lifted && previewLines ? previewLines : undefined}>
+                    {shownText}
                   </Text>
                 ) : null}
               </>
@@ -514,7 +538,8 @@ export default function ConversationScreen() {
   const actionsEnabled = useMessagesStatus().actions === true;
   // Lot réactions (migration 0060) : les six réactions ; absentes, « Aimer » comme avant.
   const reactionsEnabled = useMessagesStatus().reactions === true;
-  // Lot 7 (fluidité) : le jour de cet affichage (« Aujourd'hui », « Hier » des lignes de date, lib/message-thread.ts).
+  // Lot 7 (fluidité) : le jour de cet affichage (« Aujourd'hui », « Hier » des lignes de date, lib/message-thread.ts) ;
+  // point 74 : celui de l'horloge commune (lib/use-clock.ts), qui prévient l'écran à minuit et au retour.
   const dayStart = useDayStart();
   // Recette AX5 : « Accepter · Refuser » d'une invitation, dans la barre du bas (12 pt de marge, 640 au plus).
   const { width: screenWidth } = useWindowDimensions();
@@ -1288,20 +1313,23 @@ export default function ConversationScreen() {
         date={menuView?.message.createdAt ?? null}
         previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) ? REACTION_BADGE_OVERHANG : 0}
         preview={
-          menuView?.anchor ? (
-            <Bubble
-              message={menuView.message}
-              otherName={other.displayName}
-              position={menuView.position}
-              separator={null}
-              actions={[]}
-              onOptions={() => {}}
-              onAction={() => {}}
-              onOpenPost={() => {}}
-              lifted
-              reactionKinds={reactionsEnabled}
-            />
-          ) : null
+          menuView?.anchor
+            ? (lines: number | null) => (
+                <Bubble
+                  message={menuView.message}
+                  otherName={other.displayName}
+                  position={menuView.position}
+                  separator={null}
+                  actions={[]}
+                  onOptions={() => {}}
+                  onAction={() => {}}
+                  onOpenPost={() => {}}
+                  lifted
+                  reactionKinds={reactionsEnabled}
+                  previewLines={lines}
+                />
+              )
+            : null
         }
         reactions={menuView?.reacting ? { mine: reactionsOf(menuView.message).mine } : null}
         onReact={(kind) => {
