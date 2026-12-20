@@ -14,6 +14,7 @@ import {
   actionLabelsMaxScale,
   actionsInTwoRows,
   buttonLabelMaxScale,
+  cardNameMaxScale,
   recentTileShopStacked,
   contentWidth,
   suggestionCardWidth,
@@ -226,5 +227,43 @@ describe("« Récemment spottées » : la boutique d'une case sur sa propre lign
     expect(tiles).toContain("{piece.merchantName && !shopStacked ? `${day} ·\\u00a0` : day}");
     expect(tiles).toMatch(/\{piece\.merchantName && shopStacked \? \(\s*<Text style=\{\[styles\.meta, \{ maxWidth: tileWidth \}\]\} numberOfLines=\{1\}>\s*\{piece\.merchantName\}/);
     expect(read("lib/text-fit.ts")).toContain("return shopPriceStacked(shop, `${day} ·\\u00a0`, tileWidth, fontScale);");
+  });
+});
+
+// Retours du build 12, point 80 d (17e, plus grande taille du texte) : le nom d'une proposition à l'étranger écrit plus
+// gros que celui de sa voisine (un nom aux mots courts n'avait aucun plafond ; celui d'à côté, un mot long, en avait un).
+describe("point 80 d : le nom d'une carte à la même taille que celui de sa voisine, aux tailles d'accessibilité", () => {
+  const short = "Sac en cuir";
+  const long = "Escarpins vernis";
+  it("aux tailles d'accessibilité, le plus petit des deux plafonds ; les deux cartes d'une rangée ont le même", () => {
+    for (const width of IPHONES) {
+      const card = twoColumnCellWidth(width);
+      const own = wordSafeMaxScale(short, font.secondary, card);
+      const other = wordSafeMaxScale(long, font.secondary, card);
+      // Le défaut : seul, le nom aux mots courts grandit plus que son voisin.
+      expect(own, `${width}`).toBeGreaterThan(other);
+      for (const scale of [ACCESSIBILITY_TEXT_SCALE_FROM, 1.786, 2.643, LARGEST_TEXT_SCALE]) {
+        expect(cardNameMaxScale(short, card, scale, long), `${width} ${scale}`).toBe(other);
+        expect(cardNameMaxScale(long, card, scale, short), `${width} ${scale}`).toBe(other);
+        // Jamais sous 1,4 ; seule (sans voisine) : son propre plafond.
+        expect(cardNameMaxScale(short, card, scale, long)).toBeGreaterThanOrEqual(SMALLEST_TEXT_CAP);
+        expect(cardNameMaxScale(short, card, scale)).toBe(own);
+        expect(cardNameMaxScale(short, card, scale, null)).toBe(own);
+      }
+    }
+  });
+
+  it("jusqu'à la plus grande taille ordinaire, rien ne change : le plafond du nom seul, comme avant", () => {
+    for (const width of IPHONES) {
+      const card = twoColumnCellWidth(width);
+      for (const scale of [1, 1.118, 1.235, 1.353]) expect(cardNameMaxScale(short, card, scale, long)).toBe(wordSafeMaxScale(short, font.secondary, card));
+    }
+  });
+
+  it("la carte passe le nom de sa voisine (les grilles donnent déjà la voisine de la rangée)", () => {
+    expect(read("components/proposal-card.tsx")).toContain("maxFontSizeMultiplier={cardNameMaxScale(piece.name, cardWidth, fontScale, neighbour?.name)}");
+    for (const grid of ["app/(app)/spot/result.tsx", "components/price-sorted-list.tsx", "components/no-price-section.tsx", "components/result-complement.tsx", "components/words-outcome.tsx"]) {
+      expect(read(grid), grid).toContain("neighbour={list[i ^ 1]?.piece}");
+    }
   });
 });

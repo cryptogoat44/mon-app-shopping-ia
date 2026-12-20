@@ -419,7 +419,8 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
       ["app/(app)/exemple.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(t.exampleGuide.pieceName, font.title, contentWidth(width), "serif")}'],
       ["app/(app)/collection-ami.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}"],
       ["app/(app)/profil.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(profile.displayName, font.title, headerWidth, "serif")}'],
-      ["components/proposal-card.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.secondary, cardWidth)}"],
+      ["components/proposal-card.tsx", "maxFontSizeMultiplier={cardNameMaxScale(piece.name, cardWidth, fontScale, neighbour?.name)}"],
+      ["lib/text-fit.ts", "const own = wordSafeMaxScale(name, CARD_NAME_SIZE, width);"],
       // Prix et mentions des cartes.
       ["app/(app)/spot/result.tsx", "maxFontSizeMultiplier={heroPriceCap}"],
       ["components/proposal-card.tsx", "stacked ? wordSafeMaxScale(priceText, font.caption, maxWidth) : oneLineMaxScale(priceText, font.caption, maxWidth)"],

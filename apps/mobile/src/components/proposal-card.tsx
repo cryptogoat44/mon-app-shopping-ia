@@ -24,7 +24,7 @@ import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 import { fractionCellWidth, twoColumnCellWidth } from "@/lib/cell-width";
-import { ACCESSIBILITY_TEXT_SCALE_FROM, centeredSlack, oneLineMaxScale, shopPriceStacked, sideBySideMaxScale, wordSafeMaxScale, widestWord } from "@/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, cardNameMaxScale, centeredSlack, oneLineMaxScale, shopPriceStacked, sideBySideMaxScale, wordSafeMaxScale, widestWord } from "@/lib/text-fit";
 
 // Carte d'une proposition dans les grilles de l'écran Résultat (« Autres
 // propositions » et sections du complément de la voie C). Lot résultats
@@ -141,8 +141,9 @@ export function ProposalCard({
               {cheapest ? <CheapestBadge onTile /> : null}
             </View>
             {/* Plus grande taille du texte (recette du build 12, point 69 : « Escar / pins ») : le nom ne grandit que tant que
-                chacun de ses mots tient sur la largeur de la carte (lib/text-fit.ts) ; il passe à la ligne entre eux. */}
-            <Text style={[styles.cardName, { maxWidth: cardWidth }]} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.secondary, cardWidth)}>
+                chacun de ses mots tient sur la largeur de la carte (lib/text-fit.ts) ; il passe à la ligne entre eux. Point
+                80 d : à la même taille que celui de la carte voisine (lib/text-fit.ts, cardNameMaxScale). */}
+            <Text style={[styles.cardName, { maxWidth: cardWidth }]} numberOfLines={2} maxFontSizeMultiplier={cardNameMaxScale(piece.name, cardWidth, fontScale, neighbour?.name)}>
               {piece.name}
             </Text>
             {/* Le prix n'est jamais coupé : c'est le nom de la boutique qui se raccourcit (lot « finitions de l'œil »). */}

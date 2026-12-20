@@ -503,6 +503,19 @@ export function priceFits(price: string, fontSize: number, fontScale: number, av
   return available > 0 && oneLineWidth(price, fontSize, fontScale) <= available;
 }
 
+/** Le nom d'une carte de proposition (components/proposal-card.tsx, 15 points) : chacun de ses mots tient sur la largeur
+ * `width` de la carte (point 69 : « Escar / pins »). Retours du build 12, point 80 d (17e, plus grande taille du texte :
+ * le nom d'une proposition à l'étranger plus gros que celui de sa voisine) : aux tailles d'accessibilité, le nom de la
+ * carte voisine de la même rangée compte aussi (le plus petit des deux plafonds) ; un nom aux mots courts n'est plus écrit
+ * plus gros que celui d'à côté, dont un mot long limite la taille. Jamais sous 1,4 ; jusqu'à la plus grande taille
+ * ordinaire, le plafond du nom seul, comme avant (rien ne change). */
+export const CARD_NAME_SIZE = font.secondary;
+export function cardNameMaxScale(name: string, width: number, fontScale: number, neighbourName?: string | null): number {
+  const own = wordSafeMaxScale(name, CARD_NAME_SIZE, width);
+  if (!neighbourName || !(fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM)) return own;
+  return smallestCap(own, wordSafeMaxScale(neighbourName, CARD_NAME_SIZE, width));
+}
+
 /** « Récemment spottées » (components/recent-searches.tsx, croquis 44) : le prix à droite du nom prend au plus 60 % de
  * la case, en 15 points demi-gras. */
 export const RECENT_TILE_PRICE = { share: 0.6, size: font.secondary } as const;

@@ -116,7 +116,8 @@ describe("les écrans : leurs styles sont ceux d'où les largeurs sont calculée
     expect(card).toContain("const cardWidth = column === undefined ? fractionCellWidth(windowWidth, { fraction: 0.48 }) : twoColumnCellWidth(windowWidth);");
     expect(card).toContain("<ActionContextMenu actions={actions} width={cardWidth}>");
     // Plus grande taille du texte (retours du build 11, point 69) : le nom ne grandit que tant que ses mots tiennent sur la carte.
-    expect(card).toContain("<Text style={[styles.cardName, { maxWidth: cardWidth }]} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.secondary, cardWidth)}>");
+    // Point 80 d des retours du build 12 : aux tailles d'accessibilité, au plus le plafond du nom de la carte voisine.
+    expect(card).toContain("<Text style={[styles.cardName, { maxWidth: cardWidth }]} numberOfLines={2} maxFontSizeMultiplier={cardNameMaxScale(piece.name, cardWidth, fontScale, neighbour?.name)}>");
     expect(styleOf(card, "cardColumn")).toContain('width: "50%"');
     expect(styleOf(card, "card")).toContain('width: "48%"');
     expect(styleOf(card, "cardPrice")).toContain("flexShrink: 0");
