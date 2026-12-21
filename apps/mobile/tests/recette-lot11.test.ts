@@ -185,3 +185,20 @@ describe("le texte du menu : sa taille écrite, jamais un plafond", () => {
     expect(sheet).toContain("placeFor(anchor, anchor.height, previewMin)");
   });
 });
+
+// Lot 12 (21 décembre 2026, rapport du simulateur sur 6bb8ecf) : la copie réduite d'un message court, tranchée au bord droit
+// (« l'envoie ce sc ») et sans sa fin. Sa case avait une hauteur, celle de la copie déjà réduite : le moteur de mise en
+// page (Yoga) la passe comme limite jusqu'au texte, mesuré à sa pleine taille ; il n'y gardait que deux lignes sur trois,
+// la dernière sans retour à la ligne (NSLineBreakByClipping). Le site, lui, laisse le texte déborder : rien ne s'y voyait.
+describe("la copie réduite : le texte garde toute sa hauteur, la réduction se fait après", () => {
+  const from = sheet.indexOf("{lifted && anchor && place && !noRoom ? (");
+  const block = sheet.slice(from, sheet.indexOf(") : null}", from));
+
+  it("ni la case de la copie ni la vue réduite n'ont de hauteur", () => {
+    expect(block).toContain('testID="message-souleve"');
+    expect(block).toContain("style={[styles.preview, { left: anchor.x, width: anchor.width, top: place.previewTop }]}");
+    expect(block).toContain("style={{ width: anchor.width, transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }] }}");
+    expect(block).not.toMatch(/[hH]eight:/);
+    expect(sheet).toContain('preview: { position: "absolute" },');
+  });
+});

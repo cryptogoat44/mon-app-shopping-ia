@@ -412,12 +412,14 @@ export function MessageActionsSheet({
             pointerEvents="none"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
-            style={[styles.preview, { left: anchor.x, width: anchor.width, top: place.previewTop }, previewFit ? { height: place.previewHeight } : null]}
+            style={[styles.preview, { left: anchor.x, width: anchor.width, top: place.previewTop }]}
             testID="message-souleve"
           >
             {/* Recette du lot 6 (très grand texte) : un message plus haut que sa place n'est plus tranché au milieu
                 d'une ligne ; il est réduit pour y tenir en entier, tenu par son coin haut, du côté de son auteur
-                (comme le menu d'un message d'iOS). À sa taille quand il tient. */}
+                (comme le menu d'un message d'iOS). À sa taille quand il tient. Lot 12 : jamais de hauteur donnée à cette
+                case. iOS la passait jusqu'au texte AVANT la réduction : il n'y gardait que les lignes qui y tenaient à
+                pleine taille, la dernière tranchée au bord (« l'envoie ce sc », « soir ! » perdu). */}
             {previewFit ? <View style={{ width: anchor.width, transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }] }}>{lifted}</View> : lifted}
           </View>
         ) : null}
