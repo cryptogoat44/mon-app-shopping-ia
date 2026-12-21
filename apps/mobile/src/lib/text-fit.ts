@@ -122,7 +122,15 @@ export function settingsValueStacked(windowWidth: number, fontScale: number, tit
   const row = contentWidth(windowWidth) - 2 * SETTINGS_VALUE_ROW.padding - (chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0);
   const side = estimatedTextWidth(title, SETTINGS_VALUE_ROW.titleSize, fontScale) + SETTINGS_VALUE_ROW.gap + estimatedTextWidth(value, SETTINGS_VALUE_ROW.valueSize, fontScale);
   // Largeur inconnue : empilée (dans le doute, la mise en page « grand texte », comme ci-dessus).
-  return !(side <= row);
+  if (!(side <= row)) return true;
+  // Recette du lot 9 au simulateur (iPhone de 393 points, iOS 18, troisième taille d'accessibilité : « Apparen / ce » à
+  // côté de « Sombre »). La moyenne de 0,48 par lettre convient à une ligne, pas à « Apparence » ni à « Sombre », aux
+  // lettres larges : aux tailles d'accessibilité, la valeur entière (estimée lettre par lettre) et le plus large mot du
+  // titre doivent aussi tenir côte à côte ; sinon, empilée. À la taille normale, rien ne change.
+  if (!(fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM)) return false;
+  const titleWord = wordWidth(widestWord(title), SETTINGS_VALUE_ROW.titleSize, fontScale);
+  const valueWhole = wordWidth(asOneWord(value), SETTINGS_VALUE_ROW.valueSize, fontScale);
+  return !(titleWord + SETTINGS_VALUE_ROW.gap + valueWhole <= row);
 }
 
 /** Un interrupteur d'iOS (51 points de large) au bout d'une ligne des Réglages. */

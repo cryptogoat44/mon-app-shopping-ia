@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { MerchantLinkContext } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
-import { sideBySideMaxScale, widestWord } from "@/lib/text-fit";
+import { buttonLabelMaxScale, contentWidth, sideBySideMaxScale, widestWord } from "@/lib/text-fit";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { openMerchantLink } from "@/lib/merchant-links";
@@ -26,6 +26,12 @@ import { afterForeignScreen } from "@/lib/foreign-screen";
 // plein (`primary`) ou encadré d'un filet ; la forme compacte (cases des grilles) reste un lien d'action (demi-gras, sans trait
 // depuis le 16 décembre 2026 : « Voir chez … › »), à
 // la taille des légendes (13 pt).
+/** La flèche « s'ouvre hors de l'app » du bouton plein. */
+const EXTERNAL_ICON_SIZE = 18;
+/** Une carte autour du bouton (16 points de marge et un filet de chaque côté), comptée quand l'écran ne donne pas la
+ * largeur du bouton. */
+const SHOP_BUTTON_CARD_INSET = 2 * (space.md + 1);
+
 export function MerchantLinkButton({
   url,
   merchantName,
@@ -54,7 +60,8 @@ export function MerchantLinkButton({
   explain?: boolean;
   /** Forme compacte : la largeur de la case où le lien est posé, quand l'écran la connaît. Recette à la plus grande taille du
    * texte (point 69 : « Voir ch… » posé sur le « › » dans les cases étroites) : le libellé et sa flèche ne grandissent que
-   * tant que le plus large mot du libellé tient à côté de la flèche (lib/text-fit.ts ; aucun effet à la taille normale). */
+   * tant que le plus large mot du libellé tient à côté de la flèche (lib/text-fit.ts ; aucun effet à la taille normale).
+   * Bouton plein ou encadré : sa largeur, quand l'écran la connaît (sinon, celle de l'écran moins une carte, plus bas). */
   maxWidth?: number;
 }) {
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
@@ -71,6 +78,13 @@ export function MerchantLinkButton({
           { text: "\u00a0›", size: font.caption },
         ])
       : undefined;
+
+  // Recette du lot 9 (plus grande taille du texte, fiche d'une envie : « Voir chez Maroquine / rie ») : le libellé du bouton
+  // ne grandit que tant que chacun de ses mots tient entier dans le bouton (marges, filet et flèche ôtés). Largeur : celle
+  // donnée par l'écran, sinon celle des écrans de pièce moins une carte posée dedans (16 points de marge et un filet de
+  // chaque côté : dans le doute, la plus étroite). Aucun effet à la taille normale (jamais sous 1,4).
+  const { width: windowWidth } = useWindowDimensions();
+  const fullCap = compact ? undefined : buttonLabelMaxScale(label, maxWidth ?? contentWidth(windowWidth) - SHOP_BUTTON_CARD_INSET, "regular", primary && externalIcon ? EXTERNAL_ICON_SIZE : 0);
 
   async function handlePress() {
     setBlockedUrl(null);
@@ -101,7 +115,8 @@ export function MerchantLinkButton({
           variant={primary ? "primary" : "secondary"}
           label={label}
           onPress={handlePress}
-          icon={primary && externalIcon ? (tint) => <ExternalLinkIcon size={18} tint={tint} /> : undefined}
+          icon={primary && externalIcon ? (tint) => <ExternalLinkIcon size={EXTERNAL_ICON_SIZE} tint={tint} /> : undefined}
+          maxFontSizeMultiplier={fullCap}
           accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label}
           fullWidth
         />

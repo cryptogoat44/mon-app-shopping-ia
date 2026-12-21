@@ -7,7 +7,7 @@ import { cachedWishlist } from "@/lib/wishlist-cache";
 import { collectionCoverUrls, COLLECTION_COVER_CELLS, COLLECTION_COVERS_READ_MAX } from "@/lib/collection-covers";
 import { Button } from "@/components/button";
 import { frameInnerWidth, PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
-import { asOneWord, OVERLINE, sideBySideMaxScale, widestWord } from "@/lib/text-fit";
+import { asOneWord, OVERLINE, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
 import { FadeInImage } from "@/components/fade-in-image";
 import { PlusIcon } from "@/components/icons";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
@@ -91,7 +91,9 @@ export function WishlistCollectionsRow({
           <View style={[styles.cover, styles.newCover]}>
             <PlusIcon size={24} tint={color.acier} strokeWidth={1.6} />
           </View>
-          <Text style={styles.newLabel} numberOfLines={1}>
+          {/* Recette du lot 9 (plus grande taille du texte : « No… ») : « Nouvelle » ne grandit que tant qu'il tient entier
+              dans sa case de 92 points (lib/text-fit.ts) ; aucun effet à la taille normale. */}
+          <Text style={styles.newLabel} numberOfLines={1} maxFontSizeMultiplier={wordSafeMaxScale(t.collections.newShort, font.caption, COLLECTION_CARD_SIZE)}>
             {t.collections.newShort}
           </Text>
         </Pressable>

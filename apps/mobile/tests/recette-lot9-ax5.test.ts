@@ -268,10 +268,5 @@ describe("point 80 d : le nom d'une carte à la même taille que celui de sa voi
   });
 });
 
-describe("point 80 b : « Exporter mes données » entier dans le menu d'iOS", () => {
-  it("la ligne qui déclenche le menu garde un peu d'air à droite de son texte (la vue de SwiftUI rogne ce qui dépasse)", () => {
-    const settings = read("app/(app)/settings.tsx");
-    expect(settings).toMatch(/<View style=\{\[group\.linkRow, styles\.exportTriggerRow\]\}>/);
-    expect(settings).toMatch(/exportTriggerRow: \{ paddingRight: space\.xs \}/);
-  });
-});
+// Point 80 b : les 4 points d'air du lot 9 n'y suffisaient pas sur l'iPhone ; remplacés par une largeur maximale
+// calculée (tests/recette-lot10.test.ts).

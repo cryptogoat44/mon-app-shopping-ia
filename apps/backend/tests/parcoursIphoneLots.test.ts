@@ -147,7 +147,11 @@ describe("point 79 : connectée, le haut de Spotter (jamais « Récemment spott�
   const mobile = (fichier: string) => readFileSync(join(__dirname, "../../mobile/src", fichier), "utf8");
 
   it("le repère attendu après la connexion est la case « Photo » des tuiles du haut de Spotter", () => {
-    expect(index).toContain('const REPERE_SPOTTER = "Ajouter une photo";');
+    // Recette du lot 9 : Maestro compare le nom lu en entier ; le repère l'entoure de « .* ».
+    expect(index).toContain('const REPERE_SPOTTER = ".*Ajouter une photo.*";');
+    expect(index).toContain('ACCUEIL: ".*Add a photo.*",');
+    expect(index).toContain("Récemment spottées|.*Ajouter une photo.*|Nouveau mot de passe");
+    expect(index).not.toMatch(/[|"]Ajouter une photo[|"]/);
     expect(index).toContain("async function connecter(o: Outils, compte: Compte, ecranConnecte = REPERE_SPOTTER): Promise<void> {");
     expect(index).toContain("ACCUEIL: REPERE_SPOTTER,");
     expect(index).not.toMatch(/ecranConnecte = "Récemment spottées"/);

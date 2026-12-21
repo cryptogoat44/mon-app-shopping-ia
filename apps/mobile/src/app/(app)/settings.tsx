@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { Switch } from "@/components/switch";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -38,6 +38,7 @@ import { CONTACT_EMAIL } from "@/lib/contact";
 import { consentFor, pendingConsents } from "@/lib/legal";
 import { formatLongDate } from "@/lib/format";
 import { confirmDestructive } from "@/lib/confirm";
+import { frameInnerWidth } from "@/lib/cell-width";
 import type { MenuAction } from "@/lib/native-menus";
 import { settingsGroup, settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
 import { SettingsDestructiveRow, SettingsGroup, SettingsRow } from "@/components/settings-rows";
@@ -132,6 +133,14 @@ export default function SettingsScreen() {
   // les Réglages d'iOS, la page descend jusqu'au bas de l'écran et passe sous le trait d'accueil ; la zone sûre du bas
   // est ajoutée sous la dernière carte, qui remonte entièrement au-dessus de lui.
   const insets = useSafeAreaInsets();
+  // Recette du lot 9 au simulateur (iOS 26, tailles d'accessibilité : « Exporter mes données » tranché, « Exporter mes
+  // do », « données » disparu). Dans le menu d'iOS, la ligne est mise en page par React Native À L'INTÉRIEUR de la vue de
+  // SwiftUI, une première fois sans largeur donnée : le texte y restait sur une seule ligne, plus large que la carte, qui
+  // le rognait. Sa largeur maximale, CALCULÉE dès le premier rendu (comme les cases du point 41, lib/cell-width.ts) : la
+  // largeur de la carte (marges de l'écran, 14 points de marge et le filet de chaque côté), au point près, vers le bas.
+  // Le texte passe à la ligne entre ses mots ; à la taille normale, il tient sur une ligne : rien ne change.
+  const { width: windowWidth } = useWindowDimensions();
+  const exportMaxWidth = Math.max(0, Math.floor(frameInnerWidth(windowWidth) - 2 * EXPORT_CARD_PADDING - 2));
 
   // Retours du build 5 : changer la langue ou l'apparence recrée l'écran (lib/settings-scroll.ts). La place notée
   // juste avant est lue une seule fois à la naissance ; le bloc touché est reposé à la même distance du haut de
@@ -488,8 +497,8 @@ export default function SettingsScreen() {
             {Platform.OS === "ios" ? (
               // iPhone (R2) : le menu d'iOS accroché à la ligne, les deux formats ; l'export part au choix.
               <>
-                <ActionMenu label={t.settings.exportData} title={t.settings.exportData} actions={exportActions} style={styles.exportTrigger} testID="reglages-exporter">
-                  <View style={[group.linkRow, styles.exportTriggerRow]}>
+                <ActionMenu label={t.settings.exportData} title={t.settings.exportData} actions={exportActions} style={[styles.exportTrigger, { maxWidth: exportMaxWidth }]} testID="reglages-exporter">
+                  <View style={group.linkRow}>
                     <Text style={styles.link}>{exporting !== null ? t.settings.exporting : t.settings.exportData}</Text>
                   </View>
                 </ActionMenu>
@@ -562,11 +571,6 @@ const styles = themedStyles(() => {
     exportChoice: { paddingTop: 12 },
     // Le déclencheur du menu d'export : la ligne, calée à gauche comme ses voisines.
     exportTrigger: { alignItems: "flex-start", justifyContent: "center" },
-    // Point 80 b (simulateur, 17 Pro Max, AX3 : « Exporter mes données » perdait un bout de sa dernière lettre). Dans le
-    // menu d'iOS, la vue de SwiftUI prend exactement la largeur mesurée du texte (RNHostView, matchContents) et rogne ce
-    // qui dépasse : le dessin d'une dernière lettre peut déborder de sa largeur mesurée. 4 points d'air à droite, du
-    // côté vide de la ligne : rien ne bouge à l'écran, seule la zone du menu s'élargit d'autant. iPhone seulement.
-    exportTriggerRow: { paddingRight: space.xs },
     exportCancel: { alignSelf: "flex-start", marginLeft: -space.sm },
     // « Nous contacter » : une ligne de la carte (croquis 28 : 48 pt, 16 pt), sans « › » (elle ouvre la messagerie).
     contactRow: { minHeight: size.settingsRow, paddingHorizontal: 14, justifyContent: "center" },
@@ -575,3 +579,5 @@ const styles = themedStyles(() => {
   };
 });
 const group = settingsGroup;
+/** La marge de chaque côté d'une carte des Réglages (components/settings-group.tsx, `card`). */
+const EXPORT_CARD_PADDING = 14;

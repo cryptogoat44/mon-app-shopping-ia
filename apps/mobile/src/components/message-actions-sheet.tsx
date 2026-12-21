@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Animated, Modal, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MESSAGE_REACTION_KINDS, type MessageReactionKind } from "@monapp/shared-types";
@@ -10,7 +10,7 @@ import { spring } from "@/theme/motion";
 import { getActiveLocale, t } from "@/i18n";
 import { surtitre } from "@/theme/surtitre";
 import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
-import { menuBottom, menuPlacement, messageMenuDate, previewFitFor, previewLinesFor, reactionIndexAt } from "@/lib/message-thread";
+import { menuBottom, menuMaxHeight, menuPlacement, messageMenuDate, previewFitFor, previewLinesFor, previewMinRoom, reactionIndexAt } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
 import { overlineMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
@@ -261,7 +261,7 @@ export function MessageActionsSheet({
   // Avant la première mesure : la hauteur attendue ; ensuite, la vraie (texte agrandi compris).
   const content = [when ? `${when.day}, ${when.time}` : "", ...actions].join(" ");
   const expected = (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;
-  const height = measured?.content === content ? measured.height : expected;
+  const naturalHeight = measured?.content === content ? measured.height : expected;
   const cardWidth = Math.min(MENU_WIDTH, screenWidth - 2 * space.md);
   // Recette à la plus grande taille du texte (point 69 : « Répondre », « Transférer », « Supprimer » sortaient de la carte,
   // « AUJOURD'HUI » coupé). La carte garde sa largeur (croquis 59) : ses libellés (tous à la même taille) et la date ne
@@ -275,6 +275,11 @@ export function MessageActionsSheet({
   // Le haut utilisable : sous la zone de l'heure, avec la place de la capsule des réactions, collée au haut du message.
   const usableTop = insets.top + space.sm;
   const capsuleRoom = reactions ? CAPSULE_HEIGHT + ANCHOR_GAP : 0;
+  // Recette du lot 9 (iPhone SE, très grand texte : plus de copie du message, ou « Je te l'env… ») : le menu garde au
+  // message ses deux premières lignes ; plus haut que la place qui reste, sa liste défile (lib/message-thread.ts).
+  const previewMin = anchor?.text ? previewMinRoom({ anchorHeight: anchor.height, textHeight: anchor.text.height, line: anchor.text.line }) : 0;
+  const menuMax = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, overhang: previewOverhang, previewMin });
+  const height = Math.min(naturalHeight, menuMax);
   // Sous le message quand le menu y tient ; sinon au-dessus de lui (le message reste à sa place), jamais sur la zone
   // d'écriture ; le message soulevé jamais sous l'en-tête.
   const placeFor = (target: MessageMenuAnchor, targetHeight: number) =>
@@ -434,32 +439,37 @@ export function MessageActionsSheet({
           testID="actions-message"
         >
           <GlassSurface glass={glass} solid={styles.cardSolid} style={styles.card}>
-            {/* Croquis 59 : la date du message, en tête, qui ne se touche pas. Le jour en capitales, l'heure telle
-                quelle (« 23 h 27 ») ; VoiceOver lit le texte d'origine. */}
-            {when ? (
-              <Text style={styles.date} testID="date-message" maxFontSizeMultiplier={dateCap}>
-                {when.day}
-                <Text style={styles.dateTime}>{`, ${when.time}`}</Text>
-              </Text>
-            ) : null}
-            {actions.map((action, index) => (
-              <View key={action}>
-                {index > 0 || when ? <View style={styles.line} /> : null}
-                <Pressable
-                  ref={!reactions && index === 0 ? firstChoice : undefined}
-                  style={({ pressed }) => [styles.item, pressed ? styles.itemPressed : null]}
-                  onPress={() => choose(action)}
-                  accessibilityRole="button"
-                  accessibilityLabel={actionLabel(action)}
-                  testID={`action-message-${action}`}
-                >
-                  <Text style={[styles.itemLabel, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]} maxFontSizeMultiplier={labelCap}>
-                    {actionLabel(action)}
-                  </Text>
-                  <ActionIcon action={action} />
-                </Pressable>
-              </View>
-            ))}
+            {/* Recette du lot 9 : la liste défile quand le menu est plus haut que sa place (iPhone SE, très grand texte) ;
+                sinon elle ne bouge pas (aucun rebond quand elle tient) : rien ne change. La hauteur mesurée du menu est
+                alors celle de sa place. */}
+            <ScrollView style={{ maxHeight: menuMax }} alwaysBounceVertical={false} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+              {/* Croquis 59 : la date du message, en tête, qui ne se touche pas. Le jour en capitales, l'heure telle
+                  quelle (« 23 h 27 ») ; VoiceOver lit le texte d'origine. */}
+              {when ? (
+                <Text style={styles.date} testID="date-message" maxFontSizeMultiplier={dateCap}>
+                  {when.day}
+                  <Text style={styles.dateTime}>{`, ${when.time}`}</Text>
+                </Text>
+              ) : null}
+              {actions.map((action, index) => (
+                <View key={action}>
+                  {index > 0 || when ? <View style={styles.line} /> : null}
+                  <Pressable
+                    ref={!reactions && index === 0 ? firstChoice : undefined}
+                    style={({ pressed }) => [styles.item, pressed ? styles.itemPressed : null]}
+                    onPress={() => choose(action)}
+                    accessibilityRole="button"
+                    accessibilityLabel={actionLabel(action)}
+                    testID={`action-message-${action}`}
+                  >
+                    <Text style={[styles.itemLabel, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]} maxFontSizeMultiplier={labelCap}>
+                      {actionLabel(action)}
+                    </Text>
+                    <ActionIcon action={action} />
+                  </Pressable>
+                </View>
+              ))}
+            </ScrollView>
           </GlassSurface>
         </Animated.View>
       </View>

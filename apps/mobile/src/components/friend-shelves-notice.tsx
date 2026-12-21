@@ -9,7 +9,7 @@ import { friendShelvesNoticeLines, friendShelvesNoticeShort, needsFriendShelvesN
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
-import { buttonLabelMaxScale, buttonRowStacked } from "@/lib/text-fit";
+import { buttonLabelMaxScale, buttonRowStacked, smallestCap } from "@/lib/text-fit";
 
 // Étagères des amis, refonte (décision 3 du fondateur) : « un membre est
 // prévenu avant d'être vu ». Les deux réglages sont allumés par défaut, mais
@@ -62,6 +62,9 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
   const buttonsWidth = noticeButtonsWidth(windowWidth);
   const stacked = buttonRowStacked([{ label: t.friendShelves.noticeOff }, { label: t.friendShelves.noticeOk }], buttonsWidth, fontScale);
   const buttonWidth = stacked ? buttonsWidth : (buttonsWidth - space.sm) / 2;
+  // Recette du lot 9 (plus grande taille du texte, l'un sous l'autre : « OK » bien plus grand que « Désactiver ») : les
+  // deux libellés à la même taille, le plus petit des deux plafonds. À la taille normale, rien ne change.
+  const labelCap = smallestCap(buttonLabelMaxScale(t.friendShelves.noticeOff, buttonWidth), buttonLabelMaxScale(t.friendShelves.noticeOk, buttonWidth));
 
   useEffect(() => {
     const next = noticeAnnouncement(announcedFor, shown, memberId);
@@ -125,7 +128,7 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
             disabled={saving !== null}
             testID="information-etageres-eteindre"
             style={stacked ? null : styles.button}
-            maxFontSizeMultiplier={buttonLabelMaxScale(t.friendShelves.noticeOff, buttonWidth)}
+            maxFontSizeMultiplier={labelCap}
           />
           <Button
             label={t.friendShelves.noticeOk}
@@ -134,7 +137,7 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
             disabled={saving !== null}
             testID="information-etageres-compris"
             style={stacked ? null : styles.button}
-            maxFontSizeMultiplier={buttonLabelMaxScale(t.friendShelves.noticeOk, buttonWidth)}
+            maxFontSizeMultiplier={labelCap}
           />
         </View>
       </View>

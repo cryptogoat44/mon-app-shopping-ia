@@ -174,9 +174,13 @@ describe("Réglages : la valeur passe sous le titre plutôt que d'écraser le ti
     expect(settingsValueStacked(390, SCALES.ax5, username, "@nora", false)).toBe(true);
     expect(settingsValueStacked(390, SCALES.ax1, username, "@une_creatrice_de_mode", false)).toBe(true);
     expect(settingsValueStacked(390, 1, username, `@${"a".repeat(40)}`, false)).toBe(true);
-    // Les lignes de choix (« Apparence  Automatique › ») : côte à côte jusqu'à la première taille d'accessibilité.
+    // Les lignes de choix (« Apparence  Automatique › ») : côte à côte à la taille normale. Lot 10 (recette du lot 9,
+    // « Apparen / ce » à côté de « Sombre ») : aux tailles d'accessibilité, le plus large mot du titre et la valeur,
+    // estimés lettre par lettre, doivent aussi tenir côte à côte : « Clair » oui à la première, « Système » non.
     expect(settingsValueStacked(390, 1, fr.preferences.appearance, fr.preferences.themeNames.system, true)).toBe(false);
-    expect(settingsValueStacked(390, SCALES.ax1, fr.preferences.appearance, fr.preferences.themeNames.system, true)).toBe(false);
+    expect(settingsValueStacked(390, SCALES.xxxl, fr.preferences.appearance, fr.preferences.themeNames.system, true)).toBe(false);
+    expect(settingsValueStacked(390, SCALES.ax1, fr.preferences.appearance, fr.preferences.themeNames.light, true)).toBe(false);
+    expect(settingsValueStacked(390, SCALES.ax1, fr.preferences.appearance, fr.preferences.themeNames.system, true)).toBe(true);
     expect(settingsValueStacked(390, SCALES.ax3, fr.preferences.appearance, fr.preferences.themeNames.system, true)).toBe(true);
     // Sans valeur : rien à empiler.
     expect(settingsValueStacked(390, SCALES.ax5, username, undefined, false)).toBe(false);

@@ -44,9 +44,10 @@ const FLOWS = join(import.meta.dirname, "flows");
 // Repère de Spotter, compte connecté : la case « Photo » des tuiles du haut (son nom lu, « Photo, Ajouter une photo »),
 // avec ou sans la dernière vidéo proposée. Recette du lot 8 (point 79) : « Récemment spottées », attendu jusque-là,
 // est sous le bas de l'écran de l'iPhone SE (375 × 667) ; les tuiles sont en haut de Spotter sur tous les iPhone.
-const REPERE_SPOTTER = "Ajouter une photo";
+// Recette du lot 9 : Maestro compare le nom lu en entier (« Photo, Ajouter une photo ») : d'où « .* » de chaque côté.
+const REPERE_SPOTTER = ".*Ajouter une photo.*";
 // Écrans possibles au démarrage, selon l'état laissé par la fois précédente.
-const DEMARRAGE = "J.ai déjà un compte|Récemment spottées|Ajouter une photo|Nouveau mot de passe|Connexion à Spotto.*|Spotto est momentanément injoignable.*";
+const DEMARRAGE = "J.ai déjà un compte|Récemment spottées|.*Ajouter une photo.*|Nouveau mot de passe|Connexion à Spotto.*|Spotto est momentanément injoignable.*";
 
 export interface Donnees {
   louise: Compte;
@@ -220,7 +221,7 @@ async function attendreExplorationComplete(o: Outils): Promise<void> {
 // repère de Spotter, avec ou sans la dernière vidéo proposée.
 const LIBELLES = {
   fr: { PROFIL: "Profil", REGLAGES: "Réglages", RETOUR: "Retour", LANGUE: "Français", CLAIR: "Clair", SOMBRE: "Sombre", SYSTEME: "Système", ACCUEIL: REPERE_SPOTTER, DERNIERE: "Votre dernière vidéo", DESCRIPTION: "veste en daim marron", LANCER: "Lancer", CONSENTEMENT: "Analyse automatique de la vidéo", ACCEPTER: "Accepter", ATTENTE: "Spotto parcourt les boutiques…", MEILLEURE: "Meilleure proposition", PAS_LA_BONNE: "Ce n'est pas la bonne pièce \\?", ESSAYER2: "Essayer un autre moment \\(2 restants\\)", FERMER: "Fermer" },
-  en: { PROFIL: "Profile", REGLAGES: "Settings", RETOUR: "Back", LANGUE: "English", CLAIR: "Light", SOMBRE: "Dark", SYSTEME: "System", ACCUEIL: "Add a photo", DERNIERE: "Your latest video", DESCRIPTION: "brown suede jacket", LANCER: "Search", CONSENTEMENT: "Automatic video analysis", ACCEPTER: "Accept", ATTENTE: "Spotto is browsing the boutiques…", MEILLEURE: "Best suggestion", PAS_LA_BONNE: "Not the right piece\\?", ESSAYER2: "Try another moment \\(2 left\\)", FERMER: "Close" },
+  en: { PROFIL: "Profile", REGLAGES: "Settings", RETOUR: "Back", LANGUE: "English", CLAIR: "Light", SOMBRE: "Dark", SYSTEME: "System", ACCUEIL: ".*Add a photo.*", DERNIERE: "Your latest video", DESCRIPTION: "brown suede jacket", LANCER: "Search", CONSENTEMENT: "Automatic video analysis", ACCEPTER: "Accept", ATTENTE: "Spotto is browsing the boutiques…", MEILLEURE: "Best suggestion", PAS_LA_BONNE: "Not the right piece\\?", ESSAYER2: "Try another moment \\(2 left\\)", FERMER: "Close" },
 } as const;
 const COMBINAISONS = [
   { id: "fr-clair", langue: "fr", theme: "CLAIR" },

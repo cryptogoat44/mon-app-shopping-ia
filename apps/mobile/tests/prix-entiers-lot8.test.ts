@@ -190,7 +190,9 @@ describe("point 75 · « Désactiver », « Afficher » : deux boutons côte à 
     const notice = read("components/friend-shelves-notice.tsx");
     expect(notice).toContain("const stacked = buttonRowStacked([{ label: t.friendShelves.noticeOff }, { label: t.friendShelves.noticeOk }], buttonsWidth, fontScale);");
     expect(notice).toContain("<View style={stacked ? styles.buttonsStacked : styles.buttons}>");
-    expect(notice).toContain("maxFontSizeMultiplier={buttonLabelMaxScale(t.friendShelves.noticeOff, buttonWidth)}");
+    // Lot 10 : les deux libellés au même plafond, le plus petit des deux (tests/recette-lot10.test.ts).
+    expect(notice).toContain("const labelCap = smallestCap(buttonLabelMaxScale(t.friendShelves.noticeOff, buttonWidth), buttonLabelMaxScale(t.friendShelves.noticeOk, buttonWidth));");
+    expect(notice).toContain("maxFontSizeMultiplier={labelCap}");
     expect(notice).toContain("buttonsStacked: { gap: space.sm, marginTop: space.xs },");
     const shots = read("components/latest-screenshots.tsx");
     expect(shots).toContain('const stacked = buttonRowStacked([{ label: t.spotter.screenshotsShow }, { label: t.spotter.screenshotsLater, kind: "text" }], answersWidth, fontScale);');

@@ -354,7 +354,9 @@ describe("les écrans, lus comme du texte", () => {
     expect(sheet).toContain('const menuEdge = place?.side === "above" ? { bottom: screenHeight - (top + height) } : { top };');
     expect(sheet).toContain("style={[styles.menu, side, menuEdge, { width: cardWidth, transformOrigin: growOrigin, transform: [{ scale: growScale }] }]}");
     // La hauteur mesurée d'un autre menu (message précédent, avant « Supprimer ? ») ne sert pas.
-    expect(sheet).toContain("const height = measured?.content === content ? measured.height : expected;");
+    expect(sheet).toContain("const naturalHeight = measured?.content === content ? measured.height : expected;");
+    // Lot 10 : jamais plus haut que sa place (iPhone SE, très grand texte ; tests/recette-lot10.test.ts).
+    expect(sheet).toContain("const height = Math.min(naturalHeight, menuMax);");
     expect(sheet).toContain("onLayout={(event) => setMeasured({ content, height: event.nativeEvent.layout.height })}");
     // Charte d'homogénéité (R3, 16 décembre 2026) : plus de « Supprimer ? » dans le menu (l'alerte au centre, posée par
     // l'écran une fois le menu fermé) : le menu ne change plus de taille ni de côté.

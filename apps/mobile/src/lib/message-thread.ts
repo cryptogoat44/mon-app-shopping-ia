@@ -277,6 +277,31 @@ export function previewLinesFor(input: { anchorHeight: number; room: number; tex
   return { lines, height: around + lines * line };
 }
 
+/** Recette du lot 9 au simulateur (iPhone SE, 375 × 667, troisième et cinquième tailles d'accessibilité : un long message
+ * n'avait plus de copie au-dessus de son menu ; un court, « Je te l'envoie ce soir ! », n'en montrait qu'une ligne,
+ * coupée au milieu d'un mot). Le menu, très haut au très grand texte, prenait toute la place. La place que le message
+ * soulevé garde au moins : ce qui entoure son texte dans la bulle, et ses deux premières lignes (toutes s'il en a
+ * moins). 0 sans texte mesuré (une carte seule : réduite comme avant, previewFitFor). */
+export const PREVIEW_MIN_LINES = 2;
+export function previewMinRoom(input: { anchorHeight: number; textHeight: number; line: number }): number {
+  const { anchorHeight, textHeight, line } = input;
+  if (!(anchorHeight > 0) || !(textHeight > 0) || !(line > 0)) return 0;
+  const around = Math.max(0, anchorHeight - textHeight);
+  const lines = Math.max(1, Math.round(textHeight / line));
+  return Math.min(anchorHeight, around + Math.min(lines, PREVIEW_MIN_LINES) * line);
+}
+
+/** La hauteur que le menu d'un message peut prendre (au-delà, sa liste défile, comme les menus d'iOS au très grand
+ * texte) : la zone utilisable, moins la capsule des réactions et son écart, l'écart entre le menu et le message, ce
+ * qui pend sous le message, et la place gardée au message (previewMinRoom). Jamais moins de la moitié de la zone
+ * utilisable : le menu reste un menu. À la taille normale, le menu est bien plus bas : rien ne change. */
+export function menuMaxHeight(input: { top: number; bottom: number; capsuleRoom: number; gap: number; overhang?: number; previewMin: number }): number {
+  const { top, bottom, capsuleRoom, gap, previewMin } = input;
+  const zone = Math.max(0, bottom - top);
+  const room = zone - Math.max(0, capsuleRoom) - Math.max(0, gap) - Math.max(0, input.overhang ?? 0) - Math.max(0, previewMin);
+  return Math.max(zone / 2, room);
+}
+
 /** Glisser sur les émojis (retours du fondateur sur le build 11, point 8, 16 décembre 2026 : « glisser sur les
  * émojis ») : le doigt posé sur la capsule des réactions glisse d'un émoji à l'autre, lâché il choisit celui qu'il
  * survole. L'émoji sous le doigt (son rang dans la capsule), ou null quand le doigt en est sorti : sur les côtés, au
