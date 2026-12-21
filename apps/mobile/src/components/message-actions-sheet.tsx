@@ -10,7 +10,7 @@ import { spring } from "@/theme/motion";
 import { getActiveLocale, t } from "@/i18n";
 import { surtitre } from "@/theme/surtitre";
 import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
-import { menuBottom, menuFitCap, menuMaxHeight, menuPlacement, messageMenuDate, previewFitFor, previewLinesFor, previewMinRoom, reactionIndexAt } from "@/lib/message-thread";
+import { copyFitFor, menuBottom, menuFitCap, menuMaxHeight, menuPlacement, messageMenuDate, previewFitFor, previewMinRoom, reactionIndexAt } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
 import { asOneWord, OVERLINE, overlineMaxScale, smallestCap, wordSafeMaxScale, wordWidth } from "@/lib/text-fit";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
@@ -260,10 +260,6 @@ export function MessageActionsSheet({
   // l'écran et compilé, redisait sinon « Aujourd'hui » passé minuit pour le même message.
   const dayStart = useDayStart();
   const when = date ? messageMenuDate(date, getActiveLocale(), new Date(dayStart)) : null;
-  // Avant la première mesure : la hauteur attendue ; ensuite, la vraie (texte agrandi compris).
-  const content = [when ? `${when.day}, ${when.time}` : "", ...actions].join(" ");
-  const expected = (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;
-  const naturalHeight = measured?.content === content ? measured.height : expected;
   const cardWidth = Math.min(MENU_WIDTH, screenWidth - 2 * space.md);
   // Recette à la plus grande taille du texte (point 69 : « Répondre », « Transférer », « Supprimer » sortaient de la carte,
   // « AUJOURD'HUI » coupé). La carte garde sa largeur (croquis 59) : ses libellés (tous à la même taille) et la date ne
@@ -277,10 +273,12 @@ export function MessageActionsSheet({
   // Le haut utilisable : sous la zone de l'heure, avec la place de la capsule des réactions, collée au haut du message.
   const usableTop = insets.top + space.sm;
   const capsuleRoom = reactions ? CAPSULE_HEIGHT + ANCHOR_GAP : 0;
-  // Recette du lot 9 (iPhone SE, très grand texte : plus de copie du message, ou « Je te l'env… ») : le menu garde au
-  // message ses deux premières lignes ; plus haut que la place qui reste, sa liste défile (lib/message-thread.ts).
+  // Recette du lot 9 (iPhone SE, très grand texte : plus de copie du message, ou « Je te l'env… ») : le texte du menu vise
+  // une hauteur qui laisse au message ses deux premières lignes. Lot 11 : il ne fait que la viser, aucune action n'est
+  // cachée pour faire de la place ; la liste ne défile que si le menu dépasse la zone entière (lib/message-thread.ts).
   const previewMin = anchor?.text ? previewMinRoom({ anchorHeight: anchor.height, textHeight: anchor.text.height, line: anchor.text.line }) : 0;
-  const menuMax = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, overhang: previewOverhang, previewMin });
+  const menuTarget = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, previewMin });
+  const menuMax = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, previewMin: 0 });
   // Lot 10 : avant de défiler, le texte du menu grandit moins (jamais sous 1,4), pour que toutes ses actions restent en
   // vue : sa hauteur estimée (large) à une taille du texte, ses libellés et sa date passant à la ligne s'il le faut.
   const labelRoom = cardWidth - 2 * space.md - space.sm - ITEM_ICON;
@@ -288,17 +286,28 @@ export function MessageActionsSheet({
     const label = Math.min(scale, labelCap);
     const items = actions.reduce((sum, action) => sum + 1 + Math.max(ITEM_HEIGHT, 2 * space.sm + lineHeight.body * label * (wordWidth(asOneWord(actionLabel(action)), font.body, label) <= labelRoom ? 1 : 2)), 0);
     if (!when) return items;
-    const dateScale = Math.min(scale, dateCap ?? scale);
-    const dateLines = wordWidth(asOneWord(`${when.day}, ${when.time}`), OVERLINE.size, dateScale, "system", OVERLINE.shape) <= cardWidth - 2 * space.md ? 1 : 2;
-    return items + Math.max(DATE_HEIGHT, DATE_HEIGHT - SURTITRE_LINE + dateLines * SURTITRE_LINE * dateScale);
+    const date = Math.min(scale, dateCap ?? scale);
+    const dateLines = wordWidth(asOneWord(`${when.day}, ${when.time}`), OVERLINE.size, date, "system", OVERLINE.shape) <= cardWidth - 2 * space.md ? 1 : 2;
+    return items + Math.max(DATE_HEIGHT, DATE_HEIGHT - SURTITRE_LINE + dateLines * SURTITRE_LINE * date);
   };
-  const fitCap = menuFitCap(menuHeightAt, fontScale, menuMax);
-  const shownLabelCap = fitCap === undefined ? labelCap : Math.min(labelCap, fitCap);
-  const shownDateCap = fitCap === undefined || dateCap === undefined ? dateCap : Math.min(dateCap, fitCap);
-  const height = Math.min(naturalHeight, menuMax);
+  const fitCap = menuFitCap(menuHeightAt, fontScale, menuTarget);
+  // Lot 11 (« Répondr », « Copiei », « Transfére » tranchés sur l'iPhone SE) : la taille est écrite dans le texte, jamais
+  // donnée en plafond. React Native garde la largeur mesurée d'un texte sans regarder son plafond (maxFontSizeMultiplier
+  // absent de la clé de TextMeasureCache.h, 0.86) : ici, le plafond change d'un message à l'autre, et « Répondre »
+  // reprenait la largeur du menu d'avant, plus étroite. Même taille à l'écran.
+  const deviceScale = fontScale || 1;
+  const labelScale = Math.min(deviceScale, labelCap, fitCap ?? deviceScale);
+  const dateScale = Math.min(deviceScale, dateCap ?? deviceScale, fitCap ?? deviceScale);
+  const labelSize = { fontSize: font.body * labelScale, lineHeight: lineHeight.body * labelScale };
+  const dateSize = { fontSize: OVERLINE.size * dateScale, lineHeight: SURTITRE_LINE * dateScale };
+  // Ce que le menu montre, et à quelle taille : la hauteur mesurée ne sert qu'au même menu.
+  const content = [when ? `${when.day}, ${when.time}` : "", ...actions, labelScale, dateScale].join(" ");
+  // Avant la première mesure : la hauteur attendue (texte agrandi compris) ; ensuite, la vraie.
+  const expected = deviceScale > 1 ? menuHeightAt(Math.min(deviceScale, fitCap ?? deviceScale)) : (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;
+  const height = Math.min(measured?.content === content ? measured.height : expected, menuMax);
   // Sous le message quand le menu y tient ; sinon au-dessus de lui (le message reste à sa place), jamais sur la zone
   // d'écriture ; le message soulevé jamais sous l'en-tête.
-  const placeFor = (target: MessageMenuAnchor, targetHeight: number) =>
+  const placeFor = (target: MessageMenuAnchor, targetHeight: number, need: number) =>
     menuPlacement({
       anchorTop: target.y,
       anchorHeight: targetHeight,
@@ -309,22 +318,25 @@ export function MessageActionsSheet({
       capsuleHeight: reactions ? CAPSULE_HEIGHT : 0,
       messageTop: headerHeight + space.sm,
       overhang: previewOverhang,
+      need,
     });
-  const fullPlace = anchor ? placeFor(anchor, anchor.height) : null;
-  // Recette du lot 8 au simulateur (point 77, limite AX5) : un long message plus haut que sa place n'est plus réduit
-  // jusqu'à l'illisible ; il en montre le début, à la taille du texte de la conversation, sur les lignes qui y tiennent,
-  // terminé par « … » (lib/message-thread.ts, previewLinesFor). La place est recalculée pour la bulle raccourcie : les
-  // 10 points du croquis 59 entre la capsule, la bulle et le menu restent. Un message qui tient : rien ne change.
-  const previewLines = anchor?.text && fullPlace ? previewLinesFor({ anchorHeight: anchor.height, room: fullPlace.previewHeight, textHeight: anchor.text.height, line: anchor.text.line }) : null;
-  // Pas même une ligne de place (texte très agrandi, petit écran) : pas de copie du message plutôt qu'une copie réduite
-  // jusqu'à l'illisible ; le menu et la capsule restent, à leur place.
-  const noRoom = Boolean(anchor?.text && fullPlace && anchor.height > fullPlace.previewHeight && previewLines === null);
-  const liftedHeight = previewLines ? previewLines.height : (anchor?.height ?? 0);
-  const place = anchor && previewLines ? placeFor(anchor, liftedHeight) : fullPlace;
-  // Le message soulevé plus haut que sa place sans texte à raccourcir (une carte seule) : réduit pour y tenir en entier,
-  // jamais coupé au milieu d'une ligne (lib/message-thread.ts, previewFitFor).
-  const previewFit = anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;
-  const lifted = typeof preview === "function" ? preview(previewLines ? previewLines.lines : null) : preview;
+  const fullPlace = anchor ? placeFor(anchor, anchor.height, previewMin) : null;
+  // La copie du message dans sa place (lib/message-thread.ts, copyFitFor). Lot 11 : entière, réduite tout entière tant que
+  // son texte reste lisible (1,4 fois la taille normale au moins), comme iOS ; un message trop long : son début, terminé
+  // par « … », sur deux lignes au moins. La place est recalculée pour la copie : les 10 points du croquis 59 entre la
+  // capsule, la bulle et le menu restent. Un message qui tient : rien ne change.
+  const copy =
+    anchor?.text && fullPlace
+      ? copyFitFor({ anchorHeight: anchor.height, room: fullPlace.previewHeight, textHeight: anchor.text.height, line: anchor.text.line, textScale: anchor.text.line / lineHeight.body })
+      : null;
+  // Pas même une ligne lisible (clavier ouvert sur un petit écran) : pas de copie ; le menu et la capsule restent.
+  const noRoom = Boolean(anchor?.text && fullPlace && copy === null);
+  const liftedHeight = copy ? copy.height : (anchor?.height ?? 0);
+  const place = anchor && copy && copy.height < anchor.height ? placeFor(anchor, copy.height, copy.height) : fullPlace;
+  // Une carte seule (sans texte) plus haute que sa place : réduite pour y tenir en entier (previewFitFor).
+  const previewFit =
+    copy && copy.scale < 1 ? { scale: copy.scale, origin: mine ? "top right" : "top left" } : anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;
+  const lifted = typeof preview === "function" ? preview(copy ? copy.lines : null) : preview;
   const side = anchor
     ? mine
       ? { right: Math.max(space.md, screenWidth - anchor.x - anchor.width) }
@@ -462,9 +474,9 @@ export function MessageActionsSheet({
               {/* Croquis 59 : la date du message, en tête, qui ne se touche pas. Le jour en capitales, l'heure telle
                   quelle (« 23 h 27 ») ; VoiceOver lit le texte d'origine. */}
               {when ? (
-                <Text style={styles.date} testID="date-message" maxFontSizeMultiplier={shownDateCap}>
+                <Text style={[styles.date, dateSize]} testID="date-message" allowFontScaling={false}>
                   {when.day}
-                  <Text style={styles.dateTime}>{`, ${when.time}`}</Text>
+                  <Text style={styles.dateTime} allowFontScaling={false}>{`, ${when.time}`}</Text>
                 </Text>
               ) : null}
               {actions.map((action, index) => (
@@ -478,7 +490,7 @@ export function MessageActionsSheet({
                     accessibilityLabel={actionLabel(action)}
                     testID={`action-message-${action}`}
                   >
-                    <Text style={[styles.itemLabel, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]} maxFontSizeMultiplier={shownLabelCap}>
+                    <Text style={[styles.itemLabel, labelSize, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]} allowFontScaling={false}>
                       {actionLabel(action)}
                     </Text>
                     <ActionIcon action={action} />

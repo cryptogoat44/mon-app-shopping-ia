@@ -80,9 +80,9 @@ describe("menu d'un message (iPhone SE, très grand texte) : deux lignes du mess
     expect(previewMinRoom({ anchorHeight: 200, textHeight: 100, line: 0 })).toBe(0);
   });
 
-  it("la hauteur du menu : la zone moins la capsule, l'écart, la pastille et la place du message ; jamais moins de la moitié de la zone", () => {
-    expect(menuMaxHeight({ top: 28, bottom: 560, capsuleRoom: 60, gap: 10, overhang: 0, previewMin: 140 })).toBe(532 - 60 - 10 - 140);
-    expect(menuMaxHeight({ top: 28, bottom: 560, capsuleRoom: 60, gap: 10, overhang: 0, previewMin: 500 })).toBe(532 / 2);
+  it("la hauteur du menu : la zone moins la capsule, l'écart et la place du message ; jamais moins de la moitié de la zone", () => {
+    expect(menuMaxHeight({ top: 28, bottom: 560, capsuleRoom: 60, gap: 10, previewMin: 140 })).toBe(532 - 60 - 10 - 140);
+    expect(menuMaxHeight({ top: 28, bottom: 560, capsuleRoom: 60, gap: 10, previewMin: 500 })).toBe(532 / 2);
     expect(menuMaxHeight({ top: 0, bottom: 0, capsuleRoom: 0, gap: 0, previewMin: 0 })).toBe(0);
   });
 
@@ -126,18 +126,16 @@ describe("menu d'un message (iPhone SE, très grand texte) : deux lignes du mess
     expect(cap).toBeGreaterThanOrEqual(SMALLEST_TEXT_CAP);
     // Trop peu de place même à 1,4 : 1,4, et la liste défile.
     expect(menuFitCap(heightAt, AX5, 100)).toBe(SMALLEST_TEXT_CAP);
-    expect(menuFitCap(heightAt, AX5, 0)).toBeUndefined();
+    expect(menuFitCap(heightAt, AX5, 0)).toBe(SMALLEST_TEXT_CAP);
     const sheet = read("components/message-actions-sheet.tsx");
-    expect(sheet).toContain("const fitCap = menuFitCap(menuHeightAt, fontScale, menuMax);");
-    expect(sheet).toContain("maxFontSizeMultiplier={shownLabelCap}>");
-    expect(sheet).toContain('testID="date-message" maxFontSizeMultiplier={shownDateCap}>');
+    expect(sheet).toContain("const fitCap = menuFitCap(menuHeightAt, fontScale, menuTarget);");
   });
 
   it("l'écran : la liste du menu dans une vue qui défile, à la hauteur calculée ; la place utilise cette hauteur", () => {
     const sheet = read("components/message-actions-sheet.tsx");
     expect(sheet).toContain("const previewMin = anchor?.text ? previewMinRoom({ anchorHeight: anchor.height, textHeight: anchor.text.height, line: anchor.text.line }) : 0;");
-    expect(sheet).toContain("const menuMax = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, overhang: previewOverhang, previewMin });");
-    expect(sheet).toContain("const height = Math.min(naturalHeight, menuMax);");
+    expect(sheet).toContain("const menuMax = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, previewMin: 0 });");
+    expect(sheet).toContain("const height = Math.min(measured?.content === content ? measured.height : expected, menuMax);");
     expect(sheet).toContain("<ScrollView style={{ maxHeight: menuMax }} alwaysBounceVertical={false} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>");
     expect(sheet.indexOf("<ScrollView style={{ maxHeight: menuMax }}")).toBeLessThan(sheet.indexOf('testID="date-message"'));
     expect(sheet.indexOf("</ScrollView>")).toBeGreaterThan(sheet.indexOf("<ActionIcon action={action} />"));

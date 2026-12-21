@@ -74,13 +74,13 @@ describe("la date en tête du menu (lib/message-thread.ts, messageMenuDate)", ()
     expect(sheet).toContain("const when = date ? messageMenuDate(date, getActiveLocale(), new Date(dayStart)) : null;");
     // Plus grande taille du texte (retours du build 11, point 69) : « AUJOURD'HUI » ne grandit que tant qu'il tient entier.
     expect(sheet).toContain("const dateCap = when ? overlineMaxScale(`${when.day}, ${when.time}`, cardWidth - 2 * space.md) : undefined;");
-    expect(sheet).toMatch(/<Text style=\{styles\.date\} testID="date-message" maxFontSizeMultiplier=\{shownDateCap\}>\s*\{when\.day\}\s*<Text style=\{styles\.dateTime\}>\{`, \$\{when\.time\}`\}<\/Text>\s*<\/Text>/);
+    expect(sheet).toMatch(/<Text style=\{\[styles\.date, dateSize\]\} testID="date-message" allowFontScaling=\{false\}>\s*\{when\.day\}\s*<Text style=\{styles\.dateTime\} allowFontScaling=\{false\}>\{`, \$\{when\.time\}`\}<\/Text>\s*<\/Text>/);
     expect(sheet).toContain("date: { ...surtitre, color: color.acier, paddingHorizontal: space.md, paddingVertical: (DATE_HEIGHT - (surtitre.lineHeight ?? 0)) / 2 },");
     expect(sheet).toContain('dateTime: { textTransform: "none" },');
     expect(sheet).toContain("const DATE_HEIGHT = 34;");
     // La hauteur attendue avant la mesure compte la date ; une autre date fait remesurer le menu.
-    expect(sheet).toContain("const expected = (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;");
-    expect(sheet).toContain('const content = [when ? `${when.day}, ${when.time}` : "", ...actions].join(" ");');
+    expect(sheet).toContain(": (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;");
+    expect(sheet).toContain('const content = [when ? `${when.day}, ${when.time}` : "", ...actions, labelScale, dateScale].join(" ");');
     // L'écran lui donne la date du message touché.
     expect(screen).toContain("date={menuView?.message.createdAt ?? null}");
   });
@@ -177,8 +177,8 @@ describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () =
     expect(previewFitFor(0, 0, true)).toBeNull();
     expect(previewFitFor(60, 0, true)).toEqual({ scale: 0, origin: "top right" });
     // Le menu l'applique à la copie soulevée : plus aucune découpe (« overflow: hidden ») de la bulle. Recette du lot 8
-    // (point 77) : seulement quand le début du texte ne peut pas être montré à sa taille (previewLinesFor).
-    expect(sheet).toContain("const previewFit = anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;");
+    // (point 77) : seulement quand le début du texte ne peut pas être montré à sa taille (previewLinesFor). Lot 11 : un message à texte suit copyFitFor ; previewFitFor reste pour une carte seule.
+    expect(sheet).toContain('copy && copy.scale < 1 ? { scale: copy.scale, origin: mine ? "top right" : "top left" } : anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;');
     expect(sheet).toContain("transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }]");
     expect(sheet).not.toContain('{ height: place.previewHeight, overflow: "hidden" }');
   });

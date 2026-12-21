@@ -348,8 +348,8 @@ describe("point 77 · la copie d'un long message dans son menu : son début, à 
 
   it("le menu et la conversation : la même bulle, son texte au même plafond, limité aux premières lignes", () => {
     const sheet = read("components/message-actions-sheet.tsx");
-    expect(sheet).toContain("const place = anchor && previewLines ? placeFor(anchor, liftedHeight) : fullPlace;");
-    expect(sheet).toContain("const lifted = typeof preview === \"function\" ? preview(previewLines ? previewLines.lines : null) : preview;");
+    expect(sheet).toContain("const place = anchor && copy && copy.height < anchor.height ? placeFor(anchor, copy.height, copy.height) : fullPlace;");
+    expect(sheet).toContain("const lifted = typeof preview === \"function\" ? preview(copy ? copy.lines : null) : preview;");
     expect(sheet).toContain("{lifted && anchor && place && !noRoom ? (");
     expect(sheet).toContain('testID="message-souleve"');
     const screen = read("app/(app)/conversation.tsx");

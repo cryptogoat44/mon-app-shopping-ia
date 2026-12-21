@@ -436,8 +436,8 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
       // Bandeau, menu d'un message, onglets, publications, membres, Activité.
       ["components/notice-banner.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(message, font.secondary, inner)}"],
       ["components/notice-banner.tsx", 'maxFontSizeMultiplier={buttonLabelMaxScale(action.label, inner, action.emphasis ? "compact" : "text")}'],
-      // Lot 10 : le plafond « mot entier », abaissé si besoin pour que le menu tienne (tests/recette-lot10.test.ts).
-      ["components/message-actions-sheet.tsx", "maxFontSizeMultiplier={shownLabelCap}"],
+      // Lots 10 et 11 : la taille « mot entier », abaissée si besoin pour que le menu tienne (tests/recette-lot11.test.ts).
+      ["components/message-actions-sheet.tsx", "const labelScale = Math.min(deviceScale, labelCap, fitCap ?? deviceScale);"],
       ["components/profile-tabs.tsx", "maxFontSizeMultiplier={labelCap}"],
       ["components/post-card.tsx", "<Text style={styles.authorName} maxFontSizeMultiplier={authorCap}>"],
       ["app/(app)/membres.tsx", "maxFontSizeMultiplier={removeCap}"],

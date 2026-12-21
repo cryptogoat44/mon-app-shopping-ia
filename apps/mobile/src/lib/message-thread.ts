@@ -215,7 +215,13 @@ function fitPreview(anchorTop: number, anchorHeight: number, low: number, high: 
  * Croquis 59 : `overhang`, ce qui pend sous le message soulevé (la pastille
  * de ses réactions, REACTION_BADGE_OVERHANG ; 0 sans elle) : le menu posé
  * dessous commence `gap` points sous elle, jamais sur elle. Au-dessus, rien
- * ne change : la pastille pend vers le bas, loin du menu. */
+ * ne change : la pastille pend vers le bas, loin du menu.
+ * Lot 11 : `need`, la hauteur qu'il faut au message pour rester lisible (0 :
+ * la règle d'avant). Un seul côté la lui laisse : celui-là, même s'il déplace
+ * plus le message ; aucun : le côté qui lui en laisse le plus. Recette du lot
+ * 10 (iPhone SE, très grand texte) : l'en-tête, très haut, ne laissait
+ * qu'une ligne au message, menu dessous, quand il y en avait deux, menu
+ * au-dessus. */
 export function menuPlacement(input: {
   anchorTop: number;
   anchorHeight: number;
@@ -227,6 +233,7 @@ export function menuPlacement(input: {
   messageTop?: number;
   side?: MenuPlacement["side"];
   overhang?: number;
+  need?: number;
 }): MenuPlacement {
   const { anchorTop, anchorHeight, menuHeight, top, bottom, gap, capsuleHeight = 0 } = input;
   const overhang = Math.max(0, input.overhang ?? 0);
@@ -235,11 +242,19 @@ export function menuPlacement(input: {
   const capsule = capsuleHeight > 0 ? capsuleHeight + gap : 0;
   const below = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + capsule), bottom - gap - menuHeight - overhang);
   const above = fitPreview(anchorTop, anchorHeight, Math.max(messageTop, top + menuHeight + gap + capsule), bottom);
+  const need = Math.min(anchorHeight, Math.max(0, input.need ?? 0)) - 0.01;
+  const roomiest = Math.max(below.previewHeight, above.previewHeight) - 0.01;
+  // Un côté convient s'il laisse au message la hauteur qu'il lui faut ou, si aucun ne la laisse, le plus de place.
+  const suits = (option: { previewHeight: number }) => need <= 0 || option.previewHeight >= Math.min(need, roomiest);
   const chosen: MenuPlacement["side"] =
     below.fits && above.fits
-      ? Math.abs(below.previewTop - anchorTop) <= Math.abs(above.previewTop - anchorTop)
-        ? "below"
-        : "above"
+      ? suits(below) !== suits(above)
+        ? suits(below)
+          ? "below"
+          : "above"
+        : Math.abs(below.previewTop - anchorTop) <= Math.abs(above.previewTop - anchorTop)
+          ? "below"
+          : "above"
       : below.fits
         ? "below"
         : "above";
@@ -292,15 +307,14 @@ export function previewMinRoom(input: { anchorHeight: number; textHeight: number
   return Math.min(anchorHeight, around + Math.min(lines, PREVIEW_MIN_LINES) * line);
 }
 
-/** La hauteur que le menu d'un message peut prendre (au-delà, sa liste défile, comme les menus d'iOS au très grand
- * texte) : la zone utilisable, moins la capsule des réactions et son écart, l'écart entre le menu et le message, ce
- * qui pend sous le message, et la place gardée au message (previewMinRoom). Jamais moins de la moitié de la zone
- * utilisable : le menu reste un menu. À la taille normale, le menu est bien plus bas : rien ne change. */
-export function menuMaxHeight(input: { top: number; bottom: number; capsuleRoom: number; gap: number; overhang?: number; previewMin: number }): number {
+/** La hauteur que le menu d'un message peut prendre : la zone utilisable, moins la capsule des réactions et son écart,
+ * l'écart entre le menu et le message, et la place gardée au message (`previewMin`). Jamais moins de la moitié de la
+ * zone : le menu reste un menu. Lot 11 : le texte du menu vise cette hauteur (menuFitCap), sans jamais cacher une
+ * action pour faire de la place au message ; la liste ne défile qu'au-delà de la zone entière (`previewMin` : 0). */
+export function menuMaxHeight(input: { top: number; bottom: number; capsuleRoom: number; gap: number; previewMin: number }): number {
   const { top, bottom, capsuleRoom, gap, previewMin } = input;
   const zone = Math.max(0, bottom - top);
-  const room = zone - Math.max(0, capsuleRoom) - Math.max(0, gap) - Math.max(0, input.overhang ?? 0) - Math.max(0, previewMin);
-  return Math.max(zone / 2, room);
+  return Math.max(zone / 2, zone - Math.max(0, capsuleRoom) - Math.max(0, gap) - Math.max(0, previewMin));
 }
 
 /** Lot 10 (recette du lot 10, iPhone SE à la plus grande taille : le menu, plus haut que sa place, ne montrait plus que
@@ -310,11 +324,35 @@ export function menuMaxHeight(input: { top: number; bottom: number; capsuleRoom:
  * taille de l'appareil (rien ne change) ; jamais sous 1,4 (R20) : s'il ne tient toujours pas, sa liste défile. */
 export function menuFitCap(heightAt: (scale: number) => number, fontScale: number, room: number): number | undefined {
   const scale = Math.max(1, fontScale || 1);
-  if (!(room > 0) || heightAt(scale) <= room) return undefined;
+  if (Number.isNaN(room) || heightAt(scale) <= room) return undefined;
   for (let cap = Math.floor(scale * 100) / 100; cap > SMALLEST_TEXT_CAP; cap = Math.round(cap * 100 - 2) / 100) {
     if (heightAt(cap) <= room) return cap;
   }
   return SMALLEST_TEXT_CAP;
+}
+
+/** Lot 11 (recette du lot 10 : « Je te l'envoie… », un long message sans copie, sur l'iPhone SE et le 17e au très grand
+ * texte) : la copie du message au-dessus de son menu, dans la place `room` (menuPlacement, `previewHeight`).
+ * 1. Elle tient : à sa taille, entière (rien ne change).
+ * 2. Sinon, réduite tout entière, comme le menu d'un message d'iOS, tant que son texte reste lisible : jamais sous
+ *    1,4 fois la taille normale (R20 ; `textScale` : l'agrandissement du texte de la bulle).
+ * 3. Un message trop long pour cela : son début, terminé par « … », à sa taille si deux lignes y tiennent ; sinon réduit
+ *    juste assez pour deux lignes, sans passer sous cette même limite.
+ * À la taille normale (jusqu'à 1,4), rien n'est réduit : le début du message, comme avant (previewLinesFor).
+ * `scale` : la réduction (1 : aucune) ; `lines` : les lignes de texte gardées (null : toutes) ; `height` : la hauteur
+ * de la copie à l'écran. null : pas même une ligne lisible (le menu seul). */
+export function copyFitFor(input: { anchorHeight: number; room: number; textHeight: number; line: number; textScale: number }): { scale: number; lines: number | null; height: number } | null {
+  const { anchorHeight, room, textHeight, line } = input;
+  if (!(anchorHeight > room)) return { scale: 1, lines: null, height: anchorHeight };
+  if (!(room > 0) || !(textHeight > 0) || !(line > 0)) return null;
+  const smallest = Math.min(1, SMALLEST_TEXT_CAP / Math.max(1, input.textScale || 1));
+  if (room / anchorHeight >= smallest) return { scale: room / anchorHeight, lines: null, height: room };
+  const asIs = previewLinesFor({ anchorHeight, room, textHeight, line });
+  if (asIs && asIs.lines >= PREVIEW_MIN_LINES) return { scale: 1, ...asIs };
+  const two = Math.max(0, anchorHeight - textHeight) + PREVIEW_MIN_LINES * line;
+  if (room / two >= smallest) return { scale: room / two, lines: PREVIEW_MIN_LINES, height: room };
+  const last = previewLinesFor({ anchorHeight, room: room / smallest, textHeight, line });
+  return last ? { scale: smallest, lines: last.lines, height: last.height * smallest } : null;
 }
 
 /** Glisser sur les émojis (retours du fondateur sur le build 11, point 8, 16 décembre 2026 : « glisser sur les
