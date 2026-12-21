@@ -10,9 +10,9 @@ import { spring } from "@/theme/motion";
 import { getActiveLocale, t } from "@/i18n";
 import { surtitre } from "@/theme/surtitre";
 import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
-import { menuBottom, menuMaxHeight, menuPlacement, messageMenuDate, previewFitFor, previewLinesFor, previewMinRoom, reactionIndexAt } from "@/lib/message-thread";
+import { menuBottom, menuFitCap, menuMaxHeight, menuPlacement, messageMenuDate, previewFitFor, previewLinesFor, previewMinRoom, reactionIndexAt } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
-import { overlineMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
+import { asOneWord, OVERLINE, overlineMaxScale, smallestCap, wordSafeMaxScale, wordWidth } from "@/lib/text-fit";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useDayStart } from "@/lib/use-clock";
@@ -114,6 +114,8 @@ const MENU_WIDTH = 250;
  * mesure. */
 const ITEM_HEIGHT = 48;
 const DATE_HEIGHT = 34;
+/** La hauteur d'une ligne de la date (le surtitre de l'app). */
+const SURTITRE_LINE = surtitre.lineHeight ?? 14;
 /** Les pictogrammes des lignes du menu (20 points). */
 const ITEM_ICON = 20;
 /** Entre le message soulevé et le menu (et entre la capsule des réactions et le message, ou le menu au-dessus d'elle). */
@@ -196,7 +198,7 @@ export function MessageActionsSheet({
 }) {
   const glass = useMessageGlass();
   const insets = useSafeAreaInsets();
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight, fontScale } = useWindowDimensions();
   const keyboardHeight = useKeyboardHeight();
   const reduceMotion = useReduceMotion();
   // La hauteur mesurée du menu, avec ce qu'il montrait : celle d'un autre menu (message précédent) ne sert pas, le
@@ -279,6 +281,20 @@ export function MessageActionsSheet({
   // message ses deux premières lignes ; plus haut que la place qui reste, sa liste défile (lib/message-thread.ts).
   const previewMin = anchor?.text ? previewMinRoom({ anchorHeight: anchor.height, textHeight: anchor.text.height, line: anchor.text.line }) : 0;
   const menuMax = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, overhang: previewOverhang, previewMin });
+  // Lot 10 : avant de défiler, le texte du menu grandit moins (jamais sous 1,4), pour que toutes ses actions restent en
+  // vue : sa hauteur estimée (large) à une taille du texte, ses libellés et sa date passant à la ligne s'il le faut.
+  const labelRoom = cardWidth - 2 * space.md - space.sm - ITEM_ICON;
+  const menuHeightAt = (scale: number) => {
+    const label = Math.min(scale, labelCap);
+    const items = actions.reduce((sum, action) => sum + 1 + Math.max(ITEM_HEIGHT, 2 * space.sm + lineHeight.body * label * (wordWidth(asOneWord(actionLabel(action)), font.body, label) <= labelRoom ? 1 : 2)), 0);
+    if (!when) return items;
+    const dateScale = Math.min(scale, dateCap ?? scale);
+    const dateLines = wordWidth(asOneWord(`${when.day}, ${when.time}`), OVERLINE.size, dateScale, "system", OVERLINE.shape) <= cardWidth - 2 * space.md ? 1 : 2;
+    return items + Math.max(DATE_HEIGHT, DATE_HEIGHT - SURTITRE_LINE + dateLines * SURTITRE_LINE * dateScale);
+  };
+  const fitCap = menuFitCap(menuHeightAt, fontScale, menuMax);
+  const shownLabelCap = fitCap === undefined ? labelCap : Math.min(labelCap, fitCap);
+  const shownDateCap = fitCap === undefined || dateCap === undefined ? dateCap : Math.min(dateCap, fitCap);
   const height = Math.min(naturalHeight, menuMax);
   // Sous le message quand le menu y tient ; sinon au-dessus de lui (le message reste à sa place), jamais sur la zone
   // d'écriture ; le message soulevé jamais sous l'en-tête.
@@ -446,7 +462,7 @@ export function MessageActionsSheet({
               {/* Croquis 59 : la date du message, en tête, qui ne se touche pas. Le jour en capitales, l'heure telle
                   quelle (« 23 h 27 ») ; VoiceOver lit le texte d'origine. */}
               {when ? (
-                <Text style={styles.date} testID="date-message" maxFontSizeMultiplier={dateCap}>
+                <Text style={styles.date} testID="date-message" maxFontSizeMultiplier={shownDateCap}>
                   {when.day}
                   <Text style={styles.dateTime}>{`, ${when.time}`}</Text>
                 </Text>
@@ -462,7 +478,7 @@ export function MessageActionsSheet({
                     accessibilityLabel={actionLabel(action)}
                     testID={`action-message-${action}`}
                   >
-                    <Text style={[styles.itemLabel, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]} maxFontSizeMultiplier={labelCap}>
+                    <Text style={[styles.itemLabel, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]} maxFontSizeMultiplier={shownLabelCap}>
                       {actionLabel(action)}
                     </Text>
                     <ActionIcon action={action} />

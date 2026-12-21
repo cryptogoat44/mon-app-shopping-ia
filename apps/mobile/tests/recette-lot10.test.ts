@@ -17,7 +17,7 @@ import {
   wordWidth,
 } from "../src/lib/text-fit";
 import { frameInnerWidth } from "../src/lib/cell-width";
-import { menuMaxHeight, menuPlacement, previewLinesFor, previewMinRoom, PREVIEW_MIN_LINES } from "../src/lib/message-thread";
+import { menuFitCap, menuMaxHeight, menuPlacement, previewLinesFor, previewMinRoom, PREVIEW_MIN_LINES } from "../src/lib/message-thread";
 import { font, space } from "../src/theme/tokens";
 
 // Lot 10 (21 décembre 2026) : les défauts restants du rapport du simulateur sur le lot 9 (abe8fad, quatre iPhone).
@@ -114,6 +114,24 @@ describe("menu d'un message (iPhone SE, très grand texte) : deux lignes du mess
       expect(place.menuTop + menuHeight).toBeLessThanOrEqual(zone.bottom + 0.001);
     });
   }
+
+  it("avant de défiler, le texte du menu grandit moins (le plus grand plafond qui le fait tenir), jamais sous 1,4", () => {
+    // Un menu de 4 actions de 48 points, chacune 16 + 22 × taille du texte.
+    const heightAt = (scale: number) => 4 * Math.max(48, 16 + 22 * scale);
+    expect(menuFitCap(heightAt, 1, 400)).toBeUndefined();
+    expect(menuFitCap(heightAt, AX5, 1000)).toBeUndefined();
+    const cap = menuFitCap(heightAt, AX5, 260)!;
+    expect(heightAt(cap)).toBeLessThanOrEqual(260);
+    expect(heightAt(cap + 0.02)).toBeGreaterThan(260);
+    expect(cap).toBeGreaterThanOrEqual(SMALLEST_TEXT_CAP);
+    // Trop peu de place même à 1,4 : 1,4, et la liste défile.
+    expect(menuFitCap(heightAt, AX5, 100)).toBe(SMALLEST_TEXT_CAP);
+    expect(menuFitCap(heightAt, AX5, 0)).toBeUndefined();
+    const sheet = read("components/message-actions-sheet.tsx");
+    expect(sheet).toContain("const fitCap = menuFitCap(menuHeightAt, fontScale, menuMax);");
+    expect(sheet).toContain("maxFontSizeMultiplier={shownLabelCap}>");
+    expect(sheet).toContain('testID="date-message" maxFontSizeMultiplier={shownDateCap}>');
+  });
 
   it("l'écran : la liste du menu dans une vue qui défile, à la hauteur calculée ; la place utilise cette hauteur", () => {
     const sheet = read("components/message-actions-sheet.tsx");

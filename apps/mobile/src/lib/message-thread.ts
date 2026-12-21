@@ -19,6 +19,7 @@
 // Imports relatifs : fichier testé par vitest.
 import type { Locale } from "./preferences";
 import { recentDayLabel } from "./recent-searches";
+import { SMALLEST_TEXT_CAP } from "./text-fit";
 
 /** Au-delà de ce silence, une ligne de date et d'heure s'intercale, même le même jour. */
 export const SEPARATOR_GAP_MS = 60 * 60_000;
@@ -300,6 +301,20 @@ export function menuMaxHeight(input: { top: number; bottom: number; capsuleRoom:
   const zone = Math.max(0, bottom - top);
   const room = zone - Math.max(0, capsuleRoom) - Math.max(0, gap) - Math.max(0, input.overhang ?? 0) - Math.max(0, previewMin);
   return Math.max(zone / 2, room);
+}
+
+/** Lot 10 (recette du lot 10, iPhone SE à la plus grande taille : le menu, plus haut que sa place, ne montrait plus que
+ * « Répondre » et « Copier », sans rien qui dise que la liste défile ; les barres de défilement sont cachées partout,
+ * point 18). Le texte du menu grandit d'abord moins : le plus grand plafond, au centième, sous lequel le menu entier
+ * (`heightAt` : sa hauteur estimée, large, à une taille du texte) tient dans `room`. undefined quand il tient à la
+ * taille de l'appareil (rien ne change) ; jamais sous 1,4 (R20) : s'il ne tient toujours pas, sa liste défile. */
+export function menuFitCap(heightAt: (scale: number) => number, fontScale: number, room: number): number | undefined {
+  const scale = Math.max(1, fontScale || 1);
+  if (!(room > 0) || heightAt(scale) <= room) return undefined;
+  for (let cap = Math.floor(scale * 100) / 100; cap > SMALLEST_TEXT_CAP; cap = Math.round(cap * 100 - 2) / 100) {
+    if (heightAt(cap) <= room) return cap;
+  }
+  return SMALLEST_TEXT_CAP;
 }
 
 /** Glisser sur les émojis (retours du fondateur sur le build 11, point 8, 16 décembre 2026 : « glisser sur les
