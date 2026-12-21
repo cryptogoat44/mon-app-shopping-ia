@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Animated, Platform, View, type LayoutChangeEvent } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useIsFocused } from "expo-router";
 import { color, radius, size, space, type Palette } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
-import { wallColumns, wallVeil, type WallVeil } from "@/lib/welcome-wall";
+import { wallColumns, wallPosition, wallVeil, type WallMemory, type WallVeil } from "@/lib/welcome-wall";
 
 // Le mur du premier écran (croquis 55 « Écran d'accueil », piste C, validée par le fondateur le 16 décembre 2026, en
 // version simple : « un mur de tuiles unies dans des teintes de gris, noir et blanc (pas d'images), toujours en
@@ -29,14 +29,21 @@ const useNativeDriver = Platform.OS !== "web";
 const linear = (value: number) => value;
 const VEIL_ID = "voile-mur-bienvenue";
 
+// Retour du fondateur sur le build 12 : changer la langue reconstruit tout l'écran (lib/preferences-context.tsx) ; le mur
+// se souvient de sa taille et de la place de ses colonnes, hors de l'écran, et continue sans à-coup.
+let lastBox = { width: 0, height: 0 };
+const columnMemory = new Map<number, WallMemory>();
+
 /** `clearFrom` : le bas de la barre du haut ; `solidFrom` : un peu au-dessus du nom (en points depuis le haut de
  * l'écran, mesurés par le premier écran) ; `dense` : la page défile (texte très grand). */
 export function WelcomeWall({ clearFrom, solidFrom, dense }: { clearFrom: number; solidFrom: number; dense: boolean }) {
   const reduceMotion = useReduceMotion();
   const focused = useIsFocused();
-  const [box, setBox] = useState({ width: 0, height: 0 });
+  // La taille d'avant dès la première image : jamais un écran sans mur le temps de le mesurer à nouveau.
+  const [box, setBox] = useState(() => lastBox);
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
+    lastBox = { width, height };
     setBox((current) => (current.width === width && current.height === height ? current : { width, height }));
   };
   // Sur le site, le mur garde la largeur du contenu (R19) ; sur l'iPhone, tout l'écran.
@@ -49,6 +56,7 @@ export function WelcomeWall({ clearFrom, solidFrom, dense }: { clearFrom: number
           {columns.list.map((column) => (
             <WallColumn
               key={column.index}
+              index={column.index}
               tiles={column.tiles}
               tileWidth={columns.tileWidth}
               tileHeight={columns.tileHeight}
@@ -68,6 +76,7 @@ export function WelcomeWall({ clearFrom, solidFrom, dense }: { clearFrom: number
 
 /** Une colonne : ses tuiles écrites deux fois, qui glissent d'un tour (`cycle`) puis recommencent, sans à-coup. */
 function WallColumn({
+  index: columnIndex,
   tiles,
   tileWidth,
   tileHeight,
@@ -77,6 +86,7 @@ function WallColumn({
   offset,
   moving,
 }: {
+  index: number;
   tiles: readonly number[];
   tileWidth: number;
   tileHeight: number;
@@ -86,17 +96,19 @@ function WallColumn({
   offset: number;
   moving: boolean;
 }) {
-  const progress = useRef(new Animated.Value(0)).current;
+  // La place où la colonne se trouve à cet instant (écran reconstruit par un changement de langue ou de thème), ou 0.
+  const [progress] = useState(() => new Animated.Value(wallPosition(columnMemory.get(columnIndex), Date.now(), durationMs)));
   useEffect(() => {
     if (!moving) {
       progress.stopAnimation();
       return;
     }
-    // Reprendre où il en était (retour de la connexion) : la fin du tour en cours, puis les tours suivants.
+    // Reprendre où il en était (retour de la connexion, langue changée) : la fin du tour en cours, puis les suivants.
     let stopped = false;
     let running: Animated.CompositeAnimation | null = null;
     progress.stopAnimation((from) => {
       if (stopped) return;
+      columnMemory.set(columnIndex, { from, at: Date.now(), moving: true });
       const rest = Animated.timing(progress, { toValue: 1, duration: Math.max(0, 1 - from) * durationMs, easing: linear, useNativeDriver });
       running = rest;
       rest.start(({ finished }) => {
@@ -109,8 +121,10 @@ function WallColumn({
     return () => {
       stopped = true;
       running?.stop();
+      const now = Date.now();
+      columnMemory.set(columnIndex, { from: wallPosition(columnMemory.get(columnIndex), now, durationMs), at: now, moving: false });
     };
-  }, [moving, durationMs, progress]);
+  }, [columnIndex, moving, durationMs, progress]);
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: up ? [0, -cycle] : [-cycle, 0] });
   return (
     <Animated.View style={[styles.column, { width: tileWidth, marginTop: offset, transform: [{ translateY }] }]}>

@@ -57,6 +57,23 @@ export function wallColumns(width: number, height: number, tintCount: number): {
   return { tileWidth, tileHeight, list };
 }
 
+/** Où en était une colonne la dernière fois : `from` (0 à 1, une part de tour) à l'instant `at` ; `moving` : elle a
+ * continué depuis, à sa vitesse. */
+export interface WallMemory {
+  from: number;
+  at: number;
+  moving: boolean;
+}
+
+/** Retour du fondateur sur le build 12 (22 décembre 2026 : « dès que je change de langue, ça se remet à 0, c'est pas
+ * fluide ») : changer la langue (ou le thème) reconstruit tout l'écran, et le mur repartait du début. La part de tour où
+ * reprendre : celle où la colonne se trouve à cet instant, comme si rien n'avait été reconstruit. Jamais vue : 0. */
+export function wallPosition(memory: WallMemory | undefined, now: number, durationMs: number): number {
+  if (!memory) return 0;
+  const travelled = memory.moving && durationMs > 0 ? Math.max(0, now - memory.at) / durationMs : 0;
+  return (memory.from + travelled) % 1;
+}
+
 /** Un arrêt du dégradé du voile : sa place (0 en haut, 1 en bas) et son opacité (1 : le fond, plein). */
 export interface VeilStop {
   offset: number;

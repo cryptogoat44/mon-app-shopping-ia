@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
+import { wallPosition } from "../src/lib/welcome-wall";
 
 // Build 11 (décision du fondateur du 14 décembre 2026, « Oui c'est validé pour le reste ») : croquis 9 et 13
 // « Connexion » (clavier ouvert, clavier fermé) et 16 « Premier écran ». Pas de rendu de composants ici
@@ -223,6 +224,22 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
     expect(wall).toContain("progress.stopAnimation();");
     // La colonne est écrite deux fois : la boucle ne se voit pas.
     expect(wall).toContain("{[...tiles, ...tiles].map((tint, index) => (");
+  });
+
+  it("retour du build 12 : changer la langue ne remet plus le mur à zéro ; il reprend où il se trouve à cet instant", () => {
+    // Jamais vu : le début. Arrêté : sa place. En mouvement : sa place, plus le chemin fait depuis ; un tour fini recommence.
+    expect(wallPosition(undefined, 5_000, 60_000)).toBe(0);
+    expect(wallPosition({ from: 0.4, at: 1_000, moving: false }, 31_000, 60_000)).toBeCloseTo(0.4);
+    expect(wallPosition({ from: 0.4, at: 1_000, moving: true }, 31_000, 60_000)).toBeCloseTo(0.9);
+    expect(wallPosition({ from: 0.9, at: 1_000, moving: true }, 31_000, 60_000)).toBeCloseTo(0.4);
+    // Une horloge reculée ou une durée nulle : sa place, jamais un nombre impossible.
+    expect(wallPosition({ from: 0.4, at: 9_000, moving: true }, 1_000, 60_000)).toBeCloseTo(0.4);
+    expect(wallPosition({ from: 0.4, at: 0, moving: true }, 1_000, 0)).toBeCloseTo(0.4);
+    // La place, la taille du mur et les mesures de l'écran sont gardées hors de l'écran, et lues dès la première image.
+    expect(wall).toContain("useState(() => new Animated.Value(wallPosition(columnMemory.get(columnIndex), Date.now(), durationMs)))");
+    expect(wall).toContain("useState(() => lastBox)");
+    expect(wall).not.toContain("new Animated.Value(0)");
+    expect(welcome).toContain("useState(() => ({ topBottom: lastMeasures.topBottom, textTop: lastMeasures.textTop }))");
   });
 
   it("croquis 55, texte très grand : la page défile, le mur reste derrière et le voile s'épaissit", () => {

@@ -29,6 +29,10 @@ import { themedStyles } from "@/theme/themed-styles";
 // même hauteur que ceux de la connexion et de l'inscription (50 pt) ; tout ce qui se touche pâlit (R23).
 // Charte (R18, R20) : avec un texte très grand, rien n'est coupé ni hors d'atteinte : l'écran devient une page qui
 // défile, le mur reste derrière (à sa place) et le voile s'épaissit partout. Tant que tout tient, rien ne défile.
+// Retour du fondateur sur le build 12 (« dès que je change de langue, ça se remet à 0 ») : l'écran est alors reconstruit ;
+// ses mesures d'avant servent dès la première image, sinon le voile couvrait tout le mur le temps de mesurer à nouveau.
+let lastMeasures = { viewport: 0, contentHeight: 0, topBottom: 0, textTop: 0 };
+
 export default function BienvenueScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -40,9 +44,12 @@ export default function BienvenueScreen() {
   const { locale, chooseLocale } = usePreferences();
   // Ce que le mur doit savoir, mesuré : le bas de la barre du haut, le haut du nom (dans la page), et si la page
   // défile (texte très grand).
-  const [viewport, setViewport] = useState(0);
-  const [contentHeight, setContentHeight] = useState(0);
-  const [marks, setMarks] = useState({ topBottom: 0, textTop: 0 });
+  const [viewport, setViewport] = useState(() => lastMeasures.viewport);
+  const [contentHeight, setContentHeight] = useState(() => lastMeasures.contentHeight);
+  const [marks, setMarks] = useState(() => ({ topBottom: lastMeasures.topBottom, textTop: lastMeasures.textTop }));
+  useEffect(() => {
+    lastMeasures = { viewport, contentHeight, ...marks };
+  }, [viewport, contentHeight, marks]);
   const measureTop = (event: LayoutChangeEvent) => {
     const { y, height } = event.nativeEvent.layout;
     setMarks((current) => (current.topBottom === y + height ? current : { ...current, topBottom: y + height }));
