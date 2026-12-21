@@ -13,6 +13,7 @@ import type {
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { formatLongDate, timeAgo } from "@/lib/format";
+import { useNow } from "@/lib/use-clock";
 import { applyModerationDecision, removeCopiedImage, removeProfilePart, undoModerationDecision } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
 import {
@@ -45,7 +46,10 @@ import { Avatar } from "@/components/avatar";
 // rouge pour celles qui retirent ou suspendent ; les images, l'image commune (fond neutre, fondu, rayon des vignettes,
 // R27) ; la carte prend le rayon des cartes.
 
-const ago = (iso: string) => timeAgo(iso, getActiveLocale());
+// Point 70 (le temps écoulé figé tant que l'écran reste affiché) : l'heure de l'affichage est passée (useNow, comme le
+// Fil), jamais relue ici, où le compilateur React gardait le texte du premier affichage. Point 74 : c'est l'heure de
+// l'horloge commune (lib/use-clock.ts), qui prévient l'écran quand elle change.
+const ago = (iso: string, now: number) => timeAgo(iso, getActiveLocale(), now);
 
 /** Une décision : le bouton compact commun (R9), encadré, ou le texte rouge (« destructive ») pour ce qui retire. */
 function ActionButton({
@@ -209,13 +213,14 @@ function ItemPreview({
 
 /** Lot messages : le message signalé et quelques messages autour, jamais toute la conversation. */
 function MessageExtract({ preview }: { preview: Extract<ModerationPreview, { kind: "message" }> }) {
+  const now = useNow();
   return (
     <View style={styles.extract}>
       <Text style={styles.sectionLabel}>{t.moderationQueue.messageContext}</Text>
       {preview.context.map((entry, index) => (
         <View key={`${entry.createdAt}-${index}`} style={[styles.extractEntry, entry.reported ? styles.extractReported : null]}>
           <Text style={styles.meta}>
-            {[`@${entry.authorUsername}`, ago(entry.createdAt), entry.reported ? t.moderationQueue.messageReported : null, entry.hidden ? t.moderationQueue.hidden : null]
+            {[`@${entry.authorUsername}`, ago(entry.createdAt, now), entry.reported ? t.moderationQueue.messageReported : null, entry.hidden ? t.moderationQueue.hidden : null]
               .filter((part): part is string => part !== null)
               .join(" · ")}
           </Text>
@@ -255,27 +260,28 @@ function ReportDetails({ item }: { item: ModerationItem }) {
   );
 }
 
-function historyLine(entry: ModerationLogEntry): string {
+function historyLine(entry: ModerationLogEntry, now: number): string {
   return [
     moderationActionLabel(entry.action),
     // Chantier 3 : masquage automatique, après plusieurs signalements.
     entry.automatic ? t.accountSafety.automatic : null,
     entry.reason ? moderationReasonLabel(entry.reason) : null,
     entry.adminUsername ? t.moderationQueue.by(entry.adminUsername) : null,
-    ago(entry.createdAt),
+    ago(entry.createdAt, now),
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");
 }
 
 function ItemHistory({ history }: { history: ModerationLogEntry[] }) {
+  const now = useNow();
   if (history.length === 0) return null;
   return (
     <View style={styles.section}>
       <Text style={styles.sectionLabel}>{t.moderationQueue.history}</Text>
       {history.map((entry) => (
         <View key={entry.id} style={styles.historyEntry}>
-          <Text style={styles.meta}>{historyLine(entry)}</Text>
+          <Text style={styles.meta}>{historyLine(entry, now)}</Text>
           {entry.note ? <Text style={styles.note}>{t.common.quoted(entry.note)}</Text> : null}
         </View>
       ))}
@@ -441,10 +447,11 @@ function ItemDecisions({
 export function ModerationItemCard({ item, status, onChanged }: { item: ModerationItem; status: ModerationStatus; onChanged: () => void }) {
   const decisions = useDecisions(item, onChanged);
   const [itemToClear, setItemToClear] = useState<ModerationCollectionItem | null>(null);
+  const now = useNow();
   return (
     <View style={styles.card} testID={`moderation-${item.targetType}-${item.targetId}`}>
       <Text style={styles.title}>{[t.moderationQueue.target[item.targetType], t.moderationQueue.reportCount(item.reportCount)].join(" · ")}</Text>
-      <Text style={styles.meta}>{t.moderationQueue.lastReport(ago(item.lastReportedAt))}</Text>
+      <Text style={styles.meta}>{t.moderationQueue.lastReport(ago(item.lastReportedAt, now))}</Text>
       <ItemPreview preview={item.preview} autoHidden={item.activeHideAutomatic} busy={decisions.busy} onRemoveItemImage={setItemToClear} />
       <ReportDetails item={item} />
       <ItemDecisions item={item} status={status} decisions={decisions} itemToClear={itemToClear} onItemPanelClose={() => setItemToClear(null)} />

@@ -20,13 +20,16 @@ import { themedStyles } from "@/theme/themed-styles";
 export const GHOST_DROP_PERCENT = 20;
 /** La largeur de l'envie fantôme (la case a la forme 4:5 des cases de la grille). */
 const GHOST_WIDTH = 136;
+/** Point 68 des retours du build 11 : la pastille d'une case ne se coupe jamais ; son texte grandit jusqu'à 1,4 fois
+ * (R20 : la case ne grandit pas avec lui) et passe à la ligne, dans la case, s'il ne tient pas. */
+const TILE_BADGE_MAX_SCALE = 1.4;
 
 export function WishGhostCard() {
   return (
     <View style={styles.ghost} testID="envie-fantome">
       <View style={styles.tile}>
         <View style={styles.badge}>
-          <Text style={styles.badgeLabel} numberOfLines={1}>
+          <Text style={styles.badgeLabel} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>
             {t.retrouverPieces.tileDrop(GHOST_DROP_PERCENT)}
           </Text>
         </View>
@@ -49,10 +52,12 @@ const styles = themedStyles(() => ({
     borderCurve: "continuous",
   },
   // La pastille d'une baisse sur une case (croquis 44) : en haut à gauche, 22 pt de haut, en gélule.
+  // Point 68 : bornée par la case (8 points de chaque côté), son texte y passe à la ligne au lieu d'en sortir.
   badge: {
     position: "absolute",
     left: space.sm,
     top: space.sm,
+    maxWidth: GHOST_WIDTH - 2 * space.sm,
     minHeight: 22,
     justifyContent: "center",
     paddingHorizontal: space.sm,

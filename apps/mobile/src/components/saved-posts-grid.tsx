@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { Post } from "@monapp/shared-types";
 import { ApiError, fetchCollections, fetchSavedPosts, unsavePost } from "@/lib/api";
@@ -16,15 +16,15 @@ import { SpotImage } from "@/components/spot-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
-import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { ActionContextMenu } from "@/components/action-menu";
-import { AppRefreshControl } from "@/components/refresh-control";
+import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
+import { profileGridCellWidth } from "@/lib/cell-width";
 
 function chunk<T>(items: T[], size: number): T[][] {
   const rows: T[][] = [];
@@ -49,7 +49,7 @@ export type SavedGridScrollProps = { onScroll: (event: NativeSyntheticEvent<Nati
 // - l'appui long sur une case (R4) : le menu d'iOS de la publication (« Retirer des enregistrées », « Partager »), les
 //   mêmes gestes que son « ••• » ; VoiceOver les a dans les actions de la case ; « Retirer » enlève la case tout de
 //   suite et la remet, avec un message, si le serveur refuse (R26) ; croquis 41 « Annuler plutôt que confirmer »
-//   (validé par le fondateur le 16 décembre 2026) : « Retirée des enregistrées · Annuler » pendant 5 s, la case
+//   (validé par le fondateur le 16 décembre 2026) : « Retirée des enregistrées · Annuler » pendant 4 s, la case
 //   seulement cachée, et le serveur appelé à la fin du message (lib/use-undo-removal.ts) ;
 // - « plusieurs photos » est dit avec la case (R13) ; vide : l'écran vide commun (R16, croquis 26) ; « Afficher la
 //   suite » : le bouton encadré commun (R9) ; 16 pt de marge (R19).
@@ -59,6 +59,10 @@ export type SavedGridScrollProps = { onScroll: (event: NativeSyntheticEvent<Nati
 export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: string | null; scrollProps?: SavedGridScrollProps }) {
   const router = useRouter();
   const { showToast } = useToast();
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case (32 % de la rangée,
+  // marges de 16 pt, 640 pt au plus : lib/cell-width.ts), calculée, donnée au menu d'appui long d'iOS.
+  const { width: windowWidth } = useWindowDimensions();
+  const cellWidth = profileGridCellWidth(windowWidth, 0.32);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -153,7 +157,7 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
     setRefreshing(false);
   }
 
-  /** « Retirer des enregistrées » (R26, croquis 41) : la case part tout de suite, « Annuler » pendant 5 s ; le serveur
+  /** « Retirer des enregistrées » (R26, croquis 41) : la case part tout de suite, « Annuler » pendant 4 s ; le serveur
    * n'est appelé qu'à la fin du message. « Annuler », ou un refus du serveur (avec sa phrase) : la case revient à sa
    * place, elle n'a jamais quitté la liste. Rien ne vibre pour un retrait (R17, comme le signet d'une publication). */
   function unsave(post: Post) {
@@ -185,28 +189,23 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
     </View>
   );
 
+  // Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui de
+  // Spotter) : la grille est posée dès le début ; pendant le premier chargement, sa roue de « tirer pour rafraîchir »
+  // tourne en haut (components/refresh-control.tsx), plus des cases grisées ; quand les publications arrivent, iOS
+  // referme la roue et rien ne saute.
+  const loading = posts === null;
   let body;
-  if (posts === null) {
-    body = error ? (
+  if (posts === null && error) {
+    body = (
       <View style={styles.content}>
         {header}
         <LoadFailure message={error} onRetry={() => void load()} />
-      </View>
-    ) : (
-      // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-      <View style={styles.content} {...loadingAccessibility()}>
-        {header}
-        <View style={styles.gridRow}>
-          {[0, 1, 2].map((index) => (
-            <Skeleton key={index} style={styles.cellBox} />
-          ))}
-        </View>
       </View>
     );
   } else {
     body = (
       <FlatList
-        data={chunk(posts.filter((post) => !removalHidden("savedPost", post.id)), 3)}
+        data={chunk((posts ?? []).filter((post) => !removalHidden("savedPost", post.id)), 3)}
         keyExtractor={(row) => row.map((post) => post.id).join("-")}
         contentContainerStyle={styles.content}
         ListHeaderComponent={header}
@@ -217,9 +216,8 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
               const several = hasSeveralPhotos(post);
               const label = post.caption ?? t.postDetail.title;
               return (
-                // La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx).
                 <View key={post.id} style={styles.cellBox}>
-                  <ActionContextMenu actions={cellActions(post)}>
+                  <ActionContextMenu actions={cellActions(post)} width={cellWidth}>
                     {(menu) => (
                       <Pressable
                         style={withPressed(styles.cell)}
@@ -249,7 +247,9 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
         )}
         // Rien à montrer, et plus rien à charger : l'écran vide commun (croquis 26).
         ListEmptyComponent={
-          cursor !== null ? null : (
+          loading ? (
+            <FirstLoadPlaceholder />
+          ) : cursor !== null ? null : (
             <EmptyState
               icon={<BookmarkIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
               title={savedListEmptyText(collectionId !== null)}
@@ -258,19 +258,23 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
           )
         }
         ListFooterComponent={
+          loading ? null : (
           <View>
             {moreError ? <ErrorMessage style={styles.moreError}>{moreError}</ErrorMessage> : null}
-            {loadingMore ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
+            {loadingMore ? <LoadingIndicator style={styles.loader} /> : null}
             {cursor !== null && !loadingMore ? (
               <Button variant="secondary" label={t.savedPosts.loadMore} onPress={() => loadMore(true)} style={styles.more} testID="enregistrees-suite" />
             ) : null}
           </View>
+          )
         }
         onEndReached={() => {
           if (autoLoad) void loadMore(false);
         }}
         onEndReachedThreshold={0.4}
-        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+        refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={() => void refresh()} />}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       />
     );
   }

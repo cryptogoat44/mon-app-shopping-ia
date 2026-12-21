@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { MOMENT_STEP_SECONDS, arrowTarget, itemArrows, stepMoves } from "../src/lib/circled-row";
-import { stepSeconds, type HostMessage } from "../src/lib/player-state";
+import { FINE_STEP_SECONDS, STEP_FROM_TOLERANCE_S, arrowTarget, itemArrows, stepBase, stepMoves } from "../src/lib/circled-row";
+import { formatFineTime, stepSeconds, type HostMessage } from "../src/lib/player-state";
 import { viewerReducer, type ViewerState } from "../src/lib/viewer-state";
 import { tiktokStart, tiktokStep, type TikTokCommand, type TikTokEvent, type TikTokState } from "../src/lib/tiktok-official";
 import type { PieceZone } from "../src/lib/piece-trace";
@@ -16,8 +16,11 @@ import { en } from "../src/i18n/en";
 //   points), « Effacer » efface la zone et garde la photo ; une seule photo : ni flèches ni compteur. Une photo de la
 //   galerie : « Choisir une autre photo » rouvre la photothèque.
 // - Croquis 23 : une vidéo entourée garde « Reprendre la vidéo » et gagne « Autre moment » (zone effacée SANS lecture) ;
-//   en pause, la barre se glisse et « −1 s » « +1 s » font des pas précis ; vidéo TikTok tenue : le nouveau moment est
-//   l'image montrée. Une vidéo de la galerie : « Choisir un autre moment » revient au choix du moment.
+//   en pause, la barre se glisse et les pas sont précis ; vidéo TikTok tenue : le nouveau moment est l'image montrée.
+//   Une vidéo de la galerie : « Choisir un autre moment » revient au choix du moment.
+// - Retours du fondateur sur le build 11 (16 décembre 2026, point 16 : « les pas −1 s / +1 s ne vont pas. Voulu : pas de
+//   0,05 s ; si la place manque, simplement ‹ › ») : les capsules d'une seconde deviennent « ‹ » « › » de part et
+//   d'autre de Lecture, au pas de 0,05 s, le temps au centième.
 // Logique pure (lib/circled-row.ts, la machine du lecteur TikTok) et tests qui lisent le source (style du projet).
 
 const MOBILE = join(__dirname, "..");
@@ -138,39 +141,119 @@ describe("croquis 23 : une vidéo, un autre moment sans relancer", () => {
     for (const fn of ["const play = useCallback(() => {", "const chooseZone = useCallback(", "const goTo = useCallback("]) {
       expect(SPOT.slice(SPOT.indexOf(fn), SPOT.indexOf("}, [", SPOT.indexOf(fn)))).toContain("setMomentHint(false);");
     }
-    expect(SPOT).toContain("{t.player.native.slideThenCircle}");
-    expect(SPOT).toContain('<View pointerEvents="none" style={styles.momentHint}');
+    // Retours du fondateur sur le build 11 (point 28, ecran-19/20) : la consigne se posait PAR-DESSUS « Entourez la pièce
+    // avec votre doigt » (deux textes dans la capsule). Elle prend désormais la place de cette consigne, dans la capsule
+    // de la couche de tracé (une seule consigne à la fois) ; refusé : une seconde capsule posée sur le cadre.
+    expect(SPOT).toContain("instruction={momentHintShown ? t.player.native.slideThenCircle : undefined}");
+    expect(SPOT).not.toContain("styles.momentHint");
+    expect(SPOT).not.toContain("{t.player.native.slideThenCircle}");
+    expect(code("src/components/official-stage.tsx")).toContain("instruction={p.instruction}");
+    expect(code("src/components/zoom-trace.tsx")).toContain("instruction={p.instruction}");
+    const layer = code("src/components/trace-layer.tsx");
+    expect(layer).toContain('const instruction = givenInstruction ?? (currentDevice() === "computer" ? t.targeting.instruction.mouse : t.targeting.instruction.finger);');
+    expect(layer).toContain("const message = drawing || !active ? null : rejected ? t.targeting.tooSmall : zone ? null : instruction;");
+    // Une seule capsule de consigne dans la couche (un seul texte à la fois).
+    expect(layer.match(/<View style=\{styles\.message\}>/g)).toHaveLength(1);
   });
 
-  it("notre barre sous la vidéo : capsules « −1 s » « +1 s » d'une seconde, aux deux bouts, Lecture au centre", () => {
-    expect(MOMENT_STEP_SECONDS).toBe(1);
+  it("ecran-21 : la zone effacée (« Autre moment », « Entourer à nouveau »), la page remonte : le cadre entier et la pastille du compte visibles", () => {
+    expect(SPOT).toMatch(/if \(wasCircled\.current && !circled\) question\.scrollRef\.current\?\.scrollTo\(\{ y: 0, animated: !reduceMotion \}\);\s*wasCircled\.current = circled;/);
+  });
+
+  it("notre barre sous la vidéo (point 16) : « ‹ » « › » de 0,05 s contre Lecture, au centre exact ; le temps au bout gauche, le son au bout droit", () => {
+    expect(FINE_STEP_SECONDS).toBe(0.05);
     const controls = between(SPOT, "const playerControls = (", "  );\n");
-    expect(controls).toContain("step={MOMENT_STEP_SECONDS}");
-    expect(controls).toContain("capsules");
-    const row = between(CONTROLS, "{p.capsules ? (", ") : (");
-    const parts = ["{capsule(-1)}", "{timeText}", "{playDisc}", "{soundButton}", "{capsule(1)}"].map((part) => row.indexOf(part));
+    expect(controls).toContain("step={FINE_STEP_SECONDS}");
+    expect(controls).toContain("fineSteps");
+    expect(controls).not.toContain("capsules");
+    // L'attente avant le lecteur (et l'accord de la première fois) montre la même rangée : rien ne change de place.
+    expect(code("src/components/official-gate.tsx").match(/step=\{FINE_STEP_SECONDS\} fineSteps/g)).toHaveLength(2);
+    const row = between(CONTROLS, "{fine ? (", ") : (");
+    const parts = ["{timeText}", "{fineStep(-1)}", "{playDisc}", "{fineStep(1)}", "{soundButton}"].map((part) => row.indexOf(part));
     for (const at of parts) expect(at).toBeGreaterThan(-1);
     expect([...parts].sort((a, b) => a - b)).toEqual(parts);
-    // Les capsules : la même mécanique que les pas (appui tenu qui répète, dernier saut toujours envoyé), 44 pt à toucher.
-    const capsule = between(CONTROLS, "const capsule = (direction: 1 | -1) => (", "\n  );\n");
-    expect(capsule).toContain("onPressIn={() => onStepPressIn(direction)}");
-    expect(capsule).toContain("onPressOut={onStepPressOut}");
-    expect(capsule).toContain("accessibilityLabel={direction < 0 ? t.player.scrub.secondBack : t.player.scrub.secondForward}");
-    expect(capsule).toContain("accessibilityState={{ disabled: !enabled }}");
-    expect(CONTROLS).toContain("capsuleTouch: { minHeight: 44, minWidth: 44,");
+    // Plus de capsules ni de leurs textes « −1 s » « +1 s ».
+    expect(CONTROLS).not.toMatch(/capsule|secondBack|secondForward/);
+    // Les pas fins : la même mécanique que les pas (appui tenu qui répète, dernier saut toujours envoyé), 44 pt à toucher,
+    // sans cadre, l'appui visible, éteints (et dits éteints) tant que la barre ne sert pas.
+    const step = between(CONTROLS, "const fineStep = (direction: 1 | -1) => (", "\n  );\n");
+    expect(step).toContain("onPressIn={() => onStepPressIn(direction)}");
+    expect(step).toContain("onPressOut={onStepPressOut}");
+    expect(step).toContain("onPress={() => onStepPress(direction)}");
+    expect(step).toContain("accessibilityLabel={direction < 0 ? t.player.scrub.fineBack : t.player.scrub.fineForward}");
+    expect(step).toContain("accessibilityState={{ disabled: !enabled }}");
+    expect(step).toContain("<ChevronIcon back={direction < 0} stroke={enabled ? color.encre : color.acier} />");
+    expect(step).toContain("pressed && enabled ? pressedStyle : null");
+    expect(CONTROLS).toContain('fineStep: { width: 44, height: 44, alignItems: "center", justifyContent: "center", flexShrink: 0 },');
+    // Le temps au centième (rangée, bulle, VoiceOver) sous les pas fins ; au dixième ailleurs (lecteur de Spotto).
+    expect(CONTROLS).toContain("const fine = p.fineSteps === true;");
+    expect(CONTROLS).toContain("<LiveTime ref={rowTime} initial={shown.current} style={styles.timeNow} fine={fine} />");
+    expect(CONTROLS).toContain("fine ? formatFineTime(shown.current, locale) : formatPreciseTime(shown.current, locale)");
+    expect(CONTROLS).toContain("return fine ? formatFineTime(seconds, getActiveLocale()) : formatPreciseTime(seconds, getActiveLocale());");
+    // La même hauteur de rangée qu'avant : rien ne saute.
+    expect(CONTROLS).toContain('row: { height: CONTROLS_ROW_HEIGHT, flexDirection: "row", alignItems: "center", alignSelf: "stretch" },');
     // Les couleurs : jetons seulement.
     expect(CONTROLS).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });
 
+  it("le temps au centième : « 0:07,45 » (fr), « 0:07.45 » (en), arrondi vers le bas, jamais négatif", () => {
+    expect(formatFineTime(7.45, "fr")).toBe("0:07,45");
+    expect(formatFineTime(7.45, "en")).toBe("0:07.45");
+    expect(formatFineTime(0.29, "fr")).toBe("0:00,29");
+    expect(formatFineTime(3.3333, "fr")).toBe("0:03,33");
+    expect(formatFineTime(63.05, "fr")).toBe("1:03,05");
+    expect(formatFineTime(-1, "fr")).toBe("0:00,00");
+    expect(formatFineTime(Number.NaN, "en")).toBe("0:00.00");
+    // Chaque pas de 0,05 s change le temps montré.
+    const shown = [0, 1, 2, 3, 4].map((n) => formatFineTime(stepSeconds(3.3, n * FINE_STEP_SECONDS, 15) ?? 0, "fr"));
+    expect(new Set(shown).size).toBe(5);
+  });
+
+  it("d'où part un pas : de l'instant demandé par le dernier pas fait en pause, tant que le lecteur montre son image ; sinon de l'instant montré", () => {
+    expect(STEP_FROM_TOLERANCE_S).toBe(0.25);
+    // Instagram montre l'image entière la plus proche (ici 15 images/s : une image toutes les 0,0667 s) et dit son
+    // instant à elle (le début de l'image).
+    const frame = (seconds: number) => Math.floor(seconds * 15 + 1e-6) / 15;
+    const walk = (useFrom: boolean) => {
+      let from: number | null = null;
+      let shown = frame(3.35);
+      const seen: number[] = [];
+      for (let press = 0; press < 6; press += 1) {
+        const next: number = stepSeconds(useFrom ? stepBase(shown, from) : shown, FINE_STEP_SECONDS, 20) ?? 0;
+        from = next;
+        shown = frame(next);
+        seen.push(shown);
+      }
+      return seen;
+    };
+    // En repartant de l'instant demandé : une image de plus au moins tous les deux pas (6 pas de 0,05 s = 0,3 s).
+    const seen = walk(true);
+    expect(seen.at(-1)! - frame(3.35)).toBeGreaterThanOrEqual(0.25);
+    for (let i = 2; i < seen.length; i += 1) expect(seen[i]).toBeGreaterThan(seen[i - 2]);
+    // En repartant de l'image montrée (avant), la même vidéo restait sur la même image, pas après pas.
+    expect(new Set(walk(false)).size).toBe(1);
+    // Après une lecture, un glissé ou VoiceOver (aucun dernier pas), ou loin de lui : de l'instant montré.
+    expect(stepBase(3.34, null)).toBe(3.34);
+    expect(stepBase(8.4, 3.35)).toBe(8.4);
+    expect(stepBase(3.29, 3.35)).toBe(3.35);
+    expect(stepBase(Number.NaN, null)).toBe(0);
+    // Le branchement : la pellicule garde ses crans ; sinon `stepBase`, et « mène-t-il ailleurs ? » depuis le même départ ;
+    // le dernier pas n'est retenu qu'en pause, oublié à la lecture, au glissé et au réglage VoiceOver.
+    expect(CONTROLS).toContain("const from = stops ? shown.current : stepBase(shown.current, stepFrom.current);");
+    expect(CONTROLS).toContain("stepFrom.current = playingNow.current ? null : next;");
+    expect(CONTROLS).toMatch(/useEffect\(\(\) => \{\s*if \(p\.playing\) stepFrom\.current = null;\s*\}, \[p\.playing\]\);/);
+    expect(CONTROLS.match(/stepFrom\.current = null;/g)).toHaveLength(3);
+  });
+
   it("un pas borné à [0, durée − 0,1] ; au bout, aucun saut (ni fin de pas avec un instant d'avant)", () => {
-    expect(stepSeconds(7, -MOMENT_STEP_SECONDS, 15)).toBe(6);
-    expect(stepSeconds(0.4, -MOMENT_STEP_SECONDS, 15)).toBe(0);
-    expect(stepSeconds(14.5, MOMENT_STEP_SECONDS, 15)).toBe(14.9);
-    expect(stepMoves(0.4, stepSeconds(0.4, -1, 15))).toBe(true);
-    expect(stepMoves(0, stepSeconds(0, -1, 15))).toBe(false);
-    expect(stepMoves(14.9, stepSeconds(14.9, 1, 15))).toBe(false);
-    expect(stepMoves(3, stepSeconds(3, 1, null))).toBe(false);
-    expect(CONTROLS).toContain("if (!stepMoves(shown.current, next)) return false;");
+    expect(stepSeconds(7, -FINE_STEP_SECONDS, 15)).toBe(6.95);
+    expect(stepSeconds(0.04, -FINE_STEP_SECONDS, 15)).toBe(0);
+    expect(stepSeconds(14.88, FINE_STEP_SECONDS, 15)).toBe(14.9);
+    expect(stepMoves(0.04, stepSeconds(0.04, -FINE_STEP_SECONDS, 15))).toBe(true);
+    expect(stepMoves(0, stepSeconds(0, -FINE_STEP_SECONDS, 15))).toBe(false);
+    expect(stepMoves(14.9, stepSeconds(14.9, FINE_STEP_SECONDS, 15))).toBe(false);
+    expect(stepMoves(3, stepSeconds(3, FINE_STEP_SECONDS, null))).toBe(false);
+    expect(CONTROLS).toContain("if (!stepMoves(from, next)) return false;");
     expect(between(CONTROLS, "function onStepPressIn(direction: 1 | -1) {", "function onStepPressOut()")).toMatch(/if \(!stepOnce\(direction\)\) return;\s*holdingStep\.current = true;/);
   });
 
@@ -241,12 +324,9 @@ describe("textes : les deux catalogues, mêmes clés, même ordre, « vous »", 
     expect(fr.player.official.photoPosition(3, 8)).toBe("Photo 3 sur 8");
     expect([fr.player.photos.previousPhoto, fr.player.photos.nextPhoto, fr.player.photos.clearZone]).toEqual(["Photo précédente", "Photo suivante", "Effacer"]);
     expect([fr.player.native.otherMoment, fr.player.native.slideThenCircle]).toEqual(["Autre moment", "Glissez la barre, puis entourez la pièce"]);
-    expect([fr.player.scrub.secondBack, fr.player.scrub.secondForward, fr.player.scrub.secondBackShort, fr.player.scrub.secondForwardShort]).toEqual([
-      "Une seconde avant",
-      "Une seconde après",
-      "−1\u00a0s",
-      "+1\u00a0s",
-    ]);
+    expect([fr.player.scrub.fineBack, fr.player.scrub.fineForward]).toEqual(["Reculer de 5 centièmes de seconde", "Avancer de 5 centièmes de seconde"]);
+    expect([en.player.scrub.fineBack, en.player.scrub.fineForward]).toEqual(["Back five hundredths of a second", "Forward five hundredths of a second"]);
+    expect("secondBack" in fr.player.scrub || "secondBackShort" in en.player.scrub).toBe(false);
     expect([fr.targeting.anotherPhoto, fr.targeting.anotherMoment]).toEqual(["Choisir une autre photo", "Choisir un autre moment"]);
     expect([en.player.native.otherMoment, en.player.native.slideThenCircle, en.targeting.anotherPhoto, en.targeting.anotherMoment]).toEqual([
       "Another moment",

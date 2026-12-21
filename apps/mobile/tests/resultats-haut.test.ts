@@ -40,6 +40,28 @@ describe("la grande image plafonnée (lib/result-hero.ts)", () => {
     expect(heroAspectRatio(358, 2000)).toBe(1);
   });
 
+  // Recette du build 12 dans le simulateur (point 51, 17 décembre 2026) : au très grand texte, la barre du bas recouvrait
+  // « Voir chez … ». L'image cède de la hauteur quand le texte grandit (part de l'écran divisée par la taille du texte),
+  // jamais sous la forme la plus large ; au texte normal ou plus petit, rien ne change.
+  it("au grand texte, l'image cède de la hauteur (jamais sous deux fois plus large que haute) ; texte normal : inchangée", () => {
+    const width = 358;
+    const height = (scale: number) => width / heroAspectRatio(width, 844, scale);
+    expect(height(1)).toBeCloseTo(270, 6);
+    expect(height(0.85)).toBeCloseTo(270, 6);
+    expect(height(Number.NaN)).toBeCloseTo(270, 6);
+    expect(heroAspectRatio(width, 844)).toBe(heroAspectRatio(width, 844, 1));
+    expect(height(1.353)).toBeCloseTo(200, 6);
+    // Tailles d'accessibilité d'iOS (1,786 et plus) : la forme la plus large, 179 points (91 de gagnés sur 844).
+    for (const scale of [1.786, 2.143, 3.571]) expect(height(scale), String(scale)).toBeCloseTo(width / HERO_MAX_RATIO, 6);
+    // Refusé : une image qui grandirait avec le texte, ou plus large que deux fois sa hauteur.
+    for (const scale of [1, 1.2, 1.5, 2, 3]) {
+      expect(height(scale)).toBeLessThanOrEqual(height(1));
+      expect(heroAspectRatio(width, 844, scale)).toBeLessThanOrEqual(HERO_MAX_RATIO);
+    }
+    // Sur 844 au texte d'accessibilité le plus petit : « Voir chez … » remonte de 91 points (le prix et le bouton grandissent).
+    expect(height(1) - height(1.786)).toBe(91);
+  });
+
   it("jamais plus de deux fois plus large que haute ; mesures inconnues ou illisibles : le carré", () => {
     expect(HERO_MAX_RATIO).toBe(2);
     expect(heroAspectRatio(358, 300)).toBe(2);
@@ -73,7 +95,7 @@ describe("la grande image plafonnée (lib/result-hero.ts)", () => {
   });
 
   it("l'écran et sa place pendant l'attente prennent la même forme, à la même largeur", () => {
-    const formula = "const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);";
+    const formula = "const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);";
     expect(screen).toContain(formula);
     expect(skeleton).toContain(formula);
     expect(screen).toMatch(/<PieceGallery[^/]*aspectRatio=\{heroRatio\}/);
@@ -98,7 +120,9 @@ describe("« Votre pièce » en pastille sur la grande image", () => {
   it("posée en bas à gauche de l'image, sur le voile des photos, cachée pendant un zoom ; 44 points de zone", () => {
     expect(screen).toContain('{yourPiece && zoomState === "idle" ? <YourPieceChip image={yourPiece} action={yourPieceAction} /> : null}');
     // L'enveloppe porte la mesure de la grande image (révéler la grande carte) et passe devant ce qui suit pendant un zoom.
-    expect(screen).toContain('<View style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>');
+    // Retours du fondateur sur le build 11 (point 21) : une vraie vue (collapsable={false}) : sous la cible du zoom (un seul
+    // enfant natif), la pastille n'est plus laissée de côté.
+    expect(screen).toContain('<View collapsable={false} style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>');
     expect(styleOf(chip, "zone")).toContain('position: "absolute", left: space.xs, bottom: space.xs, minHeight: 44');
     const chipStyle = chip.slice(chip.indexOf("\n  chip: {"), chip.indexOf("\n  },", chip.indexOf("\n  chip: {")));
     expect(chipStyle).toContain("backgroundColor: color.voileImage,");
@@ -111,19 +135,22 @@ describe("« Votre pièce » en pastille sur la grande image", () => {
   });
 
   it("la rangée du haut ne garde que les liens ; refusé : « Votre pièce » au-dessus de l'image", () => {
-    const row = screen.slice(screen.indexOf("{anotherTarget || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
+    const row = screen.slice(screen.indexOf("{videoLink || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
     expect(row).not.toContain("YourPiece");
-    expect(row).toContain("{anotherTarget ? <AnotherPieceButton");
-    expect(row).toContain("<CorrectionsLink trailing={Boolean(anotherTarget)}");
+    expect(row).toContain("{videoLink ? <AnotherPieceButton");
+    expect(row).toContain("<CorrectionsLink trailing={Boolean(videoLink)}");
     expect(screen).not.toContain("contextRowLinkOnly");
   });
 });
 
 describe("la ligne grise sous le prix, « Prix vus le … »", () => {
   it("sous le prix et les mentions, avant « Voir chez … » ; sa place vide reste le 4ᵉ enfant de la page", () => {
-    const card = screen.slice(screen.indexOf("<Text style={styles.rankLabel}>"), screen.indexOf("<ActionRow labels={actionLabels}"));
-    const info = card.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
-    expect(info).toBeGreaterThan(card.indexOf("<StockNote piece={piece} />"));
+    const card = screen.slice(screen.indexOf("<Text style={styles.rankLabel}"), screen.indexOf("<ActionRow labels={actionLabels}"));
+    // Point 33 (simulateur) : sous le prix, les offres de la pièce montrée, dans sa devise (heroSummaryText).
+    const info = card.indexOf("<ResultInfoLine summary={heroSummaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
+    expect(info).toBeGreaterThan(-1);
+    expect(info).toBeGreaterThan(card.indexOf("<StockNote piece={piece} maxWidth={pageWidth} />"));
+    expect(card.indexOf("<StockNote piece={piece} maxWidth={pageWidth} />")).toBeGreaterThan(-1);
     expect(info).toBeLessThan(card.indexOf("<View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>"));
     expect(screen).toContain('{showBigCard ? <View collapsable={false} testID="info-line-top" /> : <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />}');
   });
@@ -134,7 +161,10 @@ describe("la ligne grise sous le prix, « Prix vus le … »", () => {
     expect(pricesSeenDay("2026-12-03", "2026-12-16", false)).toBeNull();
     expect(pricesSeenDay(null, "2026-12-16", true)).toBeNull();
     expect(pricesSeenDay("3 déc.", "2026-12-16", true)).toBeNull();
-    expect(screen).toContain("const seenDay = pricesSeenDay(dayOf(result.createdAt), dayOf(new Date().toISOString()) ?? \"\", !fromLaunch.current);");
+    // Point 70 (retours du build 11) : « aujourd'hui » d'après l'heure de l'affichage, qui suit le temps ; point 74 (retours
+    // du build 12) : le jour à Paris de l'horloge commune, l'écran redessiné seulement quand ce jour change.
+    expect(screen).toContain("const today = useClockText((now) => dayOf(new Date(now).toISOString()) ?? \"\");");
+    expect(screen).toContain("const seenDay = pricesSeenDay(dayOf(result.createdAt), today, !fromLaunch.current);");
     expect(screen).toContain("{seenDay ? <Text style={styles.pricesSeen}>{t.result.pricesSeenOn(formatDayMonth(seenDay, getActiveLocale()))}</Text> : null}");
     expect(styleOf(screen, "pricesSeen")).toContain("color: color.acier");
   });
@@ -191,8 +221,13 @@ describe("la pastille « prix · Voir chez … » de la barre du haut", () => {
   it("le titre s'efface quand elle paraît (et n'est plus lu) ; le filet sous la barre quand la page passe dessous (R32)", () => {
     expect(screen).toContain("const titleFade = pillProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });");
     expect(screen).toContain("accessibilityElementsHidden={Boolean(pill) && pillShown}");
-    expect(screen).toContain("{pill ?? <View style={styles.navSide} />}");
-    expect(screen).toContain("<View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null]}>");
+    // Retours du fondateur sur le build 11 (points 19 et 20) : la pastille paraît à droite, à la place de « Fermer », qui
+    // s'efface avec le titre (et n'est plus lu ni touché).
+    expect(screen).toContain("{pill ?? null}");
+    expect(screen).toContain('pointerEvents={pill && pillShown ? "none" : "auto"}');
+    expect(screen).toContain("style={pill ? { opacity: titleFade } : null}");
+    // Simulateur du fondateur sur 1e300bf (point B) : la pastille n'est jamais tranchée ; plus haute que la barre, la barre la suit.
+    expect(screen).toContain("<View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null, pill && pillHeight > NAV_MIN_HEIGHT ? { minHeight: pillHeight } : null]}>");
     expect(styleOf(screen, "navEdge")).toContain("borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine");
     expect(styleOf(screen, "navEdgeShown")).toContain("borderBottomColor: color.filet");
   });

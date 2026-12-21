@@ -12,7 +12,8 @@ import { detectLink, type LinkDetection } from "@/lib/link-detection";
 import { linkRefusal, linkStep } from "@/lib/link-step";
 import { useLinkEntry } from "@/lib/use-link-entry";
 import { APPLE_PASTE_TYPES, applePastedText, pasteProblem, showApplePasteButton } from "@/lib/paste-entry";
-import { placeholderFor } from "@/lib/text-fit";
+import { linkFieldMaxScale, placeholderFor, shortestPlaceholderFor } from "@/lib/text-fit";
+import { PlaceholderMeasure } from "@/components/placeholder-measure";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -51,8 +52,22 @@ function DetectionCard({ detection }: { detection: LinkDetection }) {
  * pour que Spotter lui donne la main (« Spotter une pièce », lib/spotter-entry-focus.ts). */
 export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?: RefObject<TextInput | null> }) {
   const label = t.player.linkLabel;
-  const { fontScale } = useWindowDimensions();
+  const { width: windowWidth, fontScale: deviceScale } = useWindowDimensions();
+  // iPhone (iOS 16 et suivants) : le bouton « Coller » d'Apple ; ailleurs, ou constante éteinte, celui d'aujourd'hui.
+  const applePaste = showApplePasteButton(Platform.OS, Clipboard.isPasteButtonAvailable);
+  // Recette à la plus grande taille du texte (point 69) : « Lien » ne tenait plus dans le champ, réduit par « Coller »
+  // qui grandissait aussi. Le champ (et ses mesures) et « Coller » grandissent ensemble jusqu'au plafond où le plus court
+  // texte d'attente tient encore à côté de « Coller » (lib/text-fit.ts, d'après la largeur de l'écran ; jamais sous 1,4,
+  // aucun effet à la taille normale). Les choix du texte d'attente se font à la taille plafonnée.
+  const fieldCap = linkFieldMaxScale(windowWidth, { shortest: t.player.linkPlaceholderShortest, paste: t.spotter.paste, applePaste, inputSize: INPUT_FONT_SIZE });
+  const fontScale = Math.min(deviceScale, fieldCap);
   const [inputWidth, setInputWidth] = useState(0);
+  // Recette du build 12 : la largeur réelle du libellé en texte d'attente (components/placeholder-measure.tsx).
+  const [labelWidth, setLabelWidth] = useState<number | null>(null);
+  // Recette du lot 3 (très grand texte) : la largeur réelle du texte d'attente court ; s'il ne tient pas non plus, le
+  // plus court (« Lien »), jamais « Lien de la vi » coupé dans le champ.
+  const [shortWidth, setShortWidth] = useState<number | null>(null);
+  const placeholder = placeholderFor(label, t.player.linkPlaceholderShort, inputWidth, INPUT_FONT_SIZE, fontScale, labelWidth);
   const openLink = useLinkEntry();
   const [link, setLink] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -61,8 +76,6 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
   // Posé dès le toucher (avant la lecture du presse-papiers) : un double toucher n'ouvre la vidéo qu'une fois.
   const opening = useRef(false);
   const detection = detectLink(link);
-  // iPhone (iOS 16 et suivants) : le bouton « Coller » d'Apple ; ailleurs, ou constante éteinte, celui d'aujourd'hui.
-  const applePaste = showApplePasteButton(Platform.OS, Clipboard.isPasteButtonAvailable);
 
   async function handlePaste() {
     if (opening.current || busy) return;
@@ -146,18 +159,21 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
       {/* Charte d'homogénéité (R8, 16 décembre 2026) : l'aspect du champ commun (components/text-field.tsx) : plein, filet
           fin dans les deux thèmes, coins de 12 ; touché, le bord à l'encre. */}
       <View style={[styles.field, focused ? styles.fieldFocused : null]}>
+        <PlaceholderMeasure text={label} style={styles.input} onWidth={setLabelWidth} maxFontSizeMultiplier={fieldCap} />
+        <PlaceholderMeasure text={t.player.linkPlaceholderShort} style={styles.input} onWidth={setShortWidth} maxFontSizeMultiplier={fieldCap} />
         <View accessible={false}>
           <LinkIcon size={18} tint={color.acier} />
         </View>
         <TextInput
           ref={inputRef}
           style={styles.input}
+          maxFontSizeMultiplier={fieldCap}
           value={link}
           onChangeText={(text) => {
             setLink(text);
             setMessage(null);
           }}
-          placeholder={placeholderFor(label, t.player.linkPlaceholderShort, inputWidth, INPUT_FONT_SIZE, fontScale)}
+          placeholder={placeholder === t.player.linkPlaceholderShort ? shortestPlaceholderFor(placeholder, t.player.linkPlaceholderShortest, inputWidth, INPUT_FONT_SIZE, fontScale, shortWidth) : placeholder}
           onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}
           placeholderTextColor={color.acier}
           autoCapitalize="none"
@@ -196,7 +212,9 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
         ) : (
           <Pressable onPress={handlePaste} style={({ pressed }) => [styles.pasteButton, pressed ? pressedStyle : null]} accessibilityRole="button">
             <ClipboardIcon size={15} tint={color.encre} />
-            <Text style={styles.pasteLabel}>{t.spotter.paste}</Text>
+            <Text style={styles.pasteLabel} maxFontSizeMultiplier={fieldCap}>
+              {t.spotter.paste}
+            </Text>
           </Pressable>
         )}
       </View>

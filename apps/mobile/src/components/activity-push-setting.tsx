@@ -10,7 +10,7 @@ import { disablePush, enablePush, loadActivityDecisions, pushPermission, pushSup
 import { activityPushPossible, pushSwitchValue, switchRolledBack, type ActivityDecisions, type PushPermission } from "@/lib/push-state";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
-import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
+import { settingsGroup, settingsGroupValues, useGroupLabelCap, useSwitchRowTitleCap } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
 type Device = { supported: boolean; decisions: ActivityDecisions; permission: PushPermission };
@@ -28,6 +28,10 @@ type Device = { supported: boolean; decisions: ActivityDecisions; permission: Pu
 // interrupteur qui revient en arrière (rien n'a pu être enregistré) le dit,
 // avec un message. iOS les refuse : on dit où les autoriser.
 export function ActivityPushSetting() {
+  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
+  // Le surtitre du groupe : plafonné pour qu'aucun mot ne se coupe (components/settings-group.tsx, useGroupLabelCap).
+  const labelCap = useGroupLabelCap(t.activityPush.title);
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const status = useMessagesStatus();
@@ -76,7 +80,7 @@ export function ActivityPushSetting() {
   const denied = device?.permission === "denied";
   return (
     <View style={styles.section}>
-      <Text style={styles.label} accessibilityRole="header">
+      <Text style={styles.label} accessibilityRole="header" maxFontSizeMultiplier={labelCap}>
         {t.activityPush.title}
       </Text>
       <View style={settingsGroup.card}>
@@ -86,7 +90,7 @@ export function ActivityPushSetting() {
           return (
             <View key={kind} style={styles.row}>
               {/* Lu une seule fois, par l'interrupteur qui porte ce titre (analyse VoiceOver du 16 décembre 2026). */}
-              <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.activityPush[kind])} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                 {t.activityPush[kind]}
               </Text>
               <Switch

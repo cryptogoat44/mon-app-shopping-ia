@@ -122,9 +122,9 @@ describe("les changements d'écran", () => {
     expect(root).toContain("SplashScreen.setOptions({ fade: true, duration: duration.quick });");
   });
 
-  it("le geste de retour depuis le bord gauche, partout par défaut (R6) ; un commentaire commencé n'est jamais perdu", () => {
-    expect(code("app/(app)/_layout.tsx")).toContain("<Stack screenOptions={{ headerShown: false, ...EDGE_BACK_GESTURE }}>");
-    expect(code("app/_layout.tsx")).toContain("<Stack screenOptions={{ headerShown: false, ...EDGE_BACK_GESTURE }}>");
+  it("le geste de retour partout, selon le classement de l'écran (R6 ; lot 6, point 66) ; un commentaire commencé n'est jamais perdu", () => {
+    expect(code("app/(app)/_layout.tsx")).toContain("<Stack screenOptions={({ route }) => ({ headerShown: false, ...routeBackGesture(route.name) })}>");
+    expect(code("app/_layout.tsx")).toContain("<Stack screenOptions={({ route }) => ({ headerShown: false, ...routeBackGesture(route.name) })}>");
     const comments = code("components/comments-section.tsx");
     expect(comments).toContain("const commentDrafts = new Map<string, string>();");
     expect(comments).toContain("const draftKey = viewerId ? `${viewerId}:${postId}` : null;");

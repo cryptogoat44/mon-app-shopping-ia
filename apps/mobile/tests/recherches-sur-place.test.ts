@@ -16,6 +16,7 @@ import {
   type RecentProfilesStorage,
 } from "../src/lib/recent-profiles";
 import { SEARCH_HEADER, homeFieldTop, searchTravel } from "../src/lib/history-search-travel";
+import { HISTORY_ROW } from "../src/lib/cell-width";
 import { duration, FADE_LAYOUT, REDUCED_FADE_MS, SEARCH_LAYOUT } from "../src/theme/motion";
 
 // Build 11, croquis 14 et 15 validés par le fondateur le 14 décembre 2026
@@ -150,27 +151,36 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
   const panel = code("components/profile-search.tsx");
   const screen = code("app/(app)/people-search.tsx");
 
-  it("la pastille s'étire sur la ligne du titre (le titre s'efface), « Annuler » à sa droite ; refusé : un changement d'écran", () => {
+  it("la recherche s'ouvre sur la ligne du titre (le titre s'efface), « Annuler » à sa droite ; refusé : un changement d'écran", () => {
+    // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : la ligne du titre est en tête de la liste (la roue
+    // de « tirer pour rafraîchir » au-dessus du titre, comme sur Spotter). La loupe remonte la liste affichée tout en haut,
+    // puis la ligne de la recherche se pose PAR-DESSUS la ligne du titre (même place, même hauteur) : rien ne bouge.
     const header = feed.slice(feed.indexOf("<View style={styles.header}>"), feed.indexOf("{withForYou ? ("));
-    expect(header).toContain("{profileSearch.active ? null : <Text style={styles.title}");
-    expect(header).toContain("onPress={profileSearch.start}");
-    expect(header).toContain("accessible={!profileSearch.active}");
-    expect(header).toContain("<ProfileSearchInput search={profileSearch} />");
-    expect(header).toContain("{profileSearch.active ? <ProfileSearchCancel search={profileSearch} /> : null}");
+    // Recette du build 12 (point 51) : le titre tient sur une ligne et rétrécit au très grand texte (components/screen-header.tsx).
+    expect(header).toContain('<Text style={styles.title} accessibilityRole="header" {...ONE_LINE_LARGE_TITLE}>');
+    expect(header).toContain("onPress={openProfileSearch}");
+    expect(feed).toMatch(/function openProfileSearch\(\) \{\s*\(withForYou && segment === "forYou" \? forYouList\.current : followingList\.current\)\?\.scrollToOffset\(\{ offset: 0, animated: false \}\);\s*profileSearch\.start\(\);\s*\}/);
     // Refusé : un changement d'écran pour la recherche (jamais « /people-search » depuis la loupe). Croquis 54 (validé le
     // 16 décembre 2026) : le seul écran ouvert depuis la ligne du titre est « Nouvelle publication », par le « + ».
     expect(header).not.toContain("/people-search");
     expect(header.match(/router\.push\(/g)).toHaveLength(1);
     expect(header).toContain('onPress={() => router.push("/post-item/new")}');
-    // Charte d'homogénéité (16 décembre 2026, croquis 21 et 15) : la loupe de 44 pt devient le champ, qui prend la
-    // ligne (`flex: 1`), arrondi de 12.
-    expect(header).toContain("style={({ pressed }) => [profileSearch.active ? styles.searchField : styles.searchButton,");
+    // La ligne de la recherche ouverte : au fond de l'écran, en haut du fil, la même ligne (styles.header), le champ
+    // arrondi de 12 qui prend la ligne (`flex: 1`), « Annuler » à sa droite (charte, croquis 21 et 15).
+    const bar = feed.slice(feed.indexOf("<View style={styles.searchBar}"), feed.indexOf("</SafeAreaView>"));
+    expect(bar).toContain("onLayout={(event) => setSearchTop(event.nativeEvent.layout.height)}");
+    expect(bar).toContain("<View style={[styles.header, styles.column]}>");
+    expect(bar).toContain("<ProfileSearchInput search={profileSearch} />");
+    expect(bar).toContain("<ProfileSearchCancel search={profileSearch} />");
+    expect(feed).toContain('searchBar: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },');
     expect(feed).toMatch(/searchField: \{\s*flex: 1,/);
-    // Rien ne saute sous la ligne quand le titre s'efface.
+    // Rien ne saute : la ligne garde la hauteur du titre, titre effacé ; le panneau part d'emblée de cette hauteur.
     expect(feed).toContain("minHeight: space.md + serifLineHeight.display + space.sm,");
-    // Les résultats sous la ligne du titre, par-dessus le Fil, l'espace de la barre flottante en bas.
-    expect(feed).toContain("<View onLayout={(event) => setSearchTop(event.nativeEvent.layout.y)} />");
+    expect(feed).toContain("const [searchTop, setSearchTop] = useState(space.md + serifLineHeight.display + space.sm);");
+    // Les résultats sous la ligne de la recherche, par-dessus le fil, l'espace de la barre flottante en bas ; la ligne
+    // de la recherche est dessinée après eux (au-dessus).
     expect(feed).toContain("{profileSearch.active ? <ProfileSearchPanel search={profileSearch} top={searchTop} bottomSpace={tabBarSpace} hiddenIds={blockedIds} onBlocked={handleBlocked} /> : null}");
+    expect(feed.indexOf("<ProfileSearchPanel")).toBeLessThan(feed.indexOf("<View style={styles.searchBar}"));
     expect(panel).toContain('panel: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: color.porcelaine }');
     expect(panel).toContain("<Text style={styles.cancelLabel}>{t.common.cancel}</Text>");
   });
@@ -214,7 +224,8 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     // Charte d'homogénéité (16 décembre 2026, R2 et R4) : le menu d'iOS accroché au « ••• » (sa zone de 44 pt :
     // components/action-menu.tsx), le même à l'appui long sur la ligne ; clavier rangé d'abord.
     expect(row).toContain("<ActionMenu label={t.common.moreOptions} actions={menuActions} style={styles.more}>");
-    expect(row).toContain("<ActionContextMenu actions={menuActions}>");
+    // Point 41 (retours du build 12, 17 décembre 2026) : la largeur de la case, calculée dès le premier rendu.
+    expect(row).toContain("<ActionContextMenu actions={menuActions} width={personWidth}>");
     expect(row).toContain("<View onTouchStart={() => Keyboard.dismiss()}>");
     expect(panel).toContain("menuActions={reportBlock.actionsFor({ userId: person.id }, { name: person.displayName, onBlocked: handleBlocked })}");
     const blocked = panel.slice(panel.indexOf("function handleBlocked(userId: string)"), panel.indexOf("const recentShown"));
@@ -291,7 +302,9 @@ describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croqu
 
   it("toucher le champ ouvre la recherche (iPhone et Android) ; le site garde le champ accroché d'avant", () => {
     expect(mode).toContain('const available = Platform.OS !== "web";');
-    expect(home).toContain("onActivate={searchMode.available ? () => searchMode.open(fieldOnScreen()) : undefined}");
+    // Lot 7 (fluidité, 18 décembre 2026) : openSearch fige aussi la grille cachée sous la recherche, puis ouvre.
+    expect(home).toContain("onActivate={searchMode.available ? openSearch : undefined}");
+    expect(home).toMatch(/function openSearch\(\) \{\s+setRowsAtOpen\(liveRows\);\s+searchMode\.open\(fieldOnScreen\(\)\);\s+\}/);
     expect(home).toContain("const fieldOnScreen = () => homeFieldTop(fieldY.current, scrollY.current);");
     // Le champ d'apparence : un seul élément pour VoiceOver, un champ de recherche qui dit ce qu'il ouvre.
     const lookalike = field.slice(field.indexOf("if (onActivate) {"), field.indexOf("return (\n    <View style={[styles.searchBar, inHeader"));
@@ -338,8 +351,24 @@ describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croqu
 
   it("la liste compacte, entre le champ et le clavier : vignette de 52 pt, nom, boutique · jour ; premier toucher gardé, clavier rangé en glissant", () => {
     expect(mode).toContain('<PieceTile variant="grid" size="small" aspectRatio={1}');
-    expect(mode).toContain("thumb: { width: 52, flexShrink: 0 },");
-    expect(mode).toContain("`${piece.merchantName} ·\\u00a0${day}`");
+    // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la vignette de 52 pt, les écarts de 12 pt et
+    // la flèche de 14 pt sont ceux de lib/cell-width.ts (HISTORY_ROW), d'où la largeur du texte est calculée.
+    expect(mode).toContain("thumb: { width: HISTORY_ROW.thumb, flexShrink: 0 },");
+    expect(HISTORY_ROW).toEqual({ thumb: 52, gap: 12, chevron: 14 });
+    // Retours du build 11 (16 décembre 2026, point 3) : sur CHAQUE ligne, le nom sur une ligne, boutique · jour (la
+    // boutique se raccourcit, jamais le jour), et le « › » qui ne rétrécit jamais, à toutes les tailles de texte.
+    // Point 41 : le texte (flex: 1, minWidth: 0) a en plus une largeur maximale calculée, et la ligne sa largeur.
+    expect(mode).toContain("<View style={[styles.rowText, { maxWidth: historyRowTextWidth(windowWidth) }]}>");
+    expect(mode).toContain("rowText: { flex: 1, minWidth: 0, gap: 2 },");
+    expect(mode).toContain("chevron: { flexShrink: 0 },");
+    expect(mode).toMatch(/<Text style=\{styles\.name\} numberOfLines=\{1\}>/);
+    expect(mode).toContain("<Text style={[styles.meta, styles.metaShop]} numberOfLines={1}>");
+    expect(mode).toContain("{piece.merchantName ? `\\u00a0·\\u00a0${day}` : day}");
+    expect(mode).toContain("metaShop: { flexShrink: 1 },");
+    expect(mode).toContain('metaDay: { flexShrink: 0, maxWidth: "100%" },');
+    expect(mode).toContain('<View style={styles.chevron}>\n            <ChevronIcon direction="right" size={HISTORY_ROW.chevron} tint={color.acier} strokeWidth={1.8} />');
+    expect(mode).toContain("chevron: { flexShrink: 0 },");
+    expect(mode).toContain("rowText: { flex: 1, minWidth: 0, gap: 2 },");
     expect(mode).toContain('keyboardShouldPersistTaps="handled"');
     expect(mode).toContain('keyboardDismissMode="on-drag"');
     expect(mode).toContain("automaticallyAdjustKeyboardInsets");
@@ -347,7 +376,7 @@ describe("Spotter : taper dans « Une pièce, une marque, une boutique » (croqu
     // Effacer une recherche : l'appui long et l'action VoiceOver, comme sur les cases de l'accueil. Croquis 44 (validé par
     // le fondateur le 16 décembre 2026) : le même menu que les cases (R4), qui donne aussi ses actions à VoiceOver.
     expect(mode).toContain("const askOne = useContext(HistoryEraseContext).askOne;");
-    expect(mode).toContain("<ActionContextMenu actions={actions}>");
+    expect(mode).toContain("<ActionContextMenu actions={actions} width={historyRowWidth(windowWidth)}>");
     expect(mode).toMatch(/const actions = recentSearchMenuActions\(\{[\s\S]*?erase: onErase,\s+\}\);/);
     expect(mode).toContain("{...menu}");
     // Mots tapés dans la recherche ouverte : la même règle que dans le champ accroché.

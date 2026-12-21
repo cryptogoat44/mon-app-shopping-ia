@@ -3,11 +3,16 @@ import { join, relative } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // Lot « soulignés nets et continus » (retours du build 4, captures 02 et 14) :
-// sur iPhone, le trait d'iOS s'interrompait sous chaque lettre qui descend
-// (y, p, ç, ?). Un lien seul sur sa ligne a maintenant un trait à nous (la
-// bordure basse de son texte), continu, de la couleur du lien, lue pour le
-// thème en cours ; un lien dans une phrase garde le trait d'iOS ; sur le site,
-// le trait du navigateur, rendu continu.
+// un lien seul sur sa ligne avait un trait à nous, un lien dans une phrase le
+// trait d'iOS, le site celui du navigateur.
+// Retours du build 11 (décision du fondateur, 16 décembre 2026 au soir : « les
+// barres soulignées, je trouve vraiment pas ça beau ») : plus AUCUN lien
+// souligné, nulle part. Les deux styles communs d'un lien (theme/accent.ts,
+// noms gardés) sont le demi-gras, sans trait ; le « › » qui suit déjà certains
+// liens reste. Ce fichier tient la nouvelle vérité : refusés, la bordure
+// basse, le trait d'iOS et celui du navigateur, sur un lien comme dans un
+// écran ; refusé aussi, un lien qui remet un poids normal (il ne se
+// distinguerait plus d'un texte).
 
 const SRC = join(__dirname, "../src");
 
@@ -20,58 +25,26 @@ async function chargerAccent(os: "ios" | "web") {
   }));
   const accent = await import("../src/theme/accent");
   const tokens = await import("../src/theme/tokens");
-  const { themedStyles } = await import("../src/theme/themed-styles");
-  return { ...accent, ...tokens, themedStyles };
+  return { ...accent, ...tokens };
 }
 
 afterEach(() => {
   vi.doUnmock("react-native");
 });
 
-describe("iPhone : un lien seul sur sa ligne a un trait à nous, continu", () => {
-  it("permis : une bordure basse d'un point, 2 points sous les lettres, sans le trait d'iOS ; la hauteur ajoutée est rendue par la marge", async () => {
-    const { lienSouligne, RETRAIT_DU_TRAIT } = await chargerAccent("ios");
-    const style = { ...lienSouligne };
-    expect(style.borderBottomWidth).toBe(1);
-    expect(style.paddingBottom).toBe(2);
-    expect(style.marginBottom).toBe(-3);
-    expect(RETRAIT_DU_TRAIT).toBe(-3);
-    // Refusé : le trait d'iOS (interrompu sous y, p, ç, ?) sur un lien seul.
-    expect(style.textDecorationLine).toBeUndefined();
-  });
-
-  it("la couleur du trait suit le thème (lue à chaque feuille construite) ; refusé : une couleur figée au chargement", async () => {
-    const { lienSouligne, setActiveScheme, lightPalette, darkPalette, themedStyles } = await chargerAccent("ios");
-    expect(lightPalette.vert).not.toBe(darkPalette.vert);
-    // Refusé : une valeur posée une fois pour toutes dans l'objet commun.
-    const descripteur = Object.getOwnPropertyDescriptor(lienSouligne, "borderBottomColor");
-    expect(descripteur?.get).toBeTypeOf("function");
-    expect("value" in (descripteur ?? {})).toBe(false);
-    // Permis : la feuille d'un écran, construite une fois par thème, prend la couleur de ce thème.
-    const styles = themedStyles(() => ({ lien: { ...lienSouligne, fontSize: 13 } }));
-    setActiveScheme("light");
-    expect(styles.lien.borderBottomColor).toBe(lightPalette.vert);
-    setActiveScheme("dark");
-    expect(styles.lien.borderBottomColor).toBe(darkPalette.vert);
-    setActiveScheme("light");
-    expect(styles.lien.borderBottomColor).toBe(lightPalette.vert);
-  });
-
-  it("un lien dans une phrase garde le trait d'iOS (un texte imbriqué ne dessine pas de bordure)", async () => {
-    const { lienDansUnePhrase } = await chargerAccent("ios");
-    expect(lienDansUnePhrase).toEqual({ textDecorationLine: "underline" });
-  });
-});
-
-describe("site : le trait du navigateur, continu sous les lettres qui descendent", () => {
-  it("permis : souligné, à 3 pixels, d'un pixel, sans saut d'encre ; refusé : une bordure (le trait serait doublé) ou une marge négative", async () => {
-    const { lienSouligne, lienDansUnePhrase, RETRAIT_DU_TRAIT } = await chargerAccent("web");
-    for (const style of [lienSouligne, lienDansUnePhrase]) {
-      expect(style).toEqual({ textDecorationLine: "underline", textUnderlineOffset: 3, textDecorationThickness: 1, textDecorationSkipInk: "none" });
-      expect(style.borderBottomWidth).toBeUndefined();
-    }
-    expect(RETRAIT_DU_TRAIT).toBe(0);
-  });
+describe("plus aucun trait sous un lien (iPhone et site) : le demi-gras le signale", () => {
+  for (const os of ["ios", "web"] as const) {
+    it(`${os} : les deux styles communs sont le demi-gras seul ; refusés : une bordure basse, le trait d'iOS ou du navigateur`, async () => {
+      const { lienSouligne, lienDansUnePhrase, RETRAIT_DU_TRAIT, weight } = await chargerAccent(os);
+      for (const style of [lienSouligne, lienDansUnePhrase]) {
+        expect(style).toEqual({ fontWeight: weight.semibold });
+        expect(style.borderBottomWidth).toBeUndefined();
+        expect(style.textDecorationLine).toBeUndefined();
+      }
+      // Plus de trait, plus de hauteur à rendre : la marge basse des liens n'est plus retouchée.
+      expect(RETRAIT_DU_TRAIT).toBe(0);
+    });
+  }
 });
 
 // --- Règle de source : chaque lien passe par l'un des deux styles communs ---
@@ -98,43 +71,39 @@ function styles(): { id: string; definition: string }[] {
 // Les seuls liens au milieu d'une phrase (texte imbriqué), avec leur raison.
 const LIENS_DANS_UNE_PHRASE: Record<string, string> = {
   "components/mention-text.tsx:link": "« @pseudo » imbriqué dans le texte d'un commentaire ou d'un message",
-  "components/spot-corrections.tsx:linkLabelWrapped": "« Ce n'est pas la bonne pièce ? » de la ligne du prix, seulement quand il passe sur deux lignes (onTextLayout) : un trait par ligne",
-  "components/another-piece-link.tsx:labelWrapped": "« Une autre pièce de cette vidéo › », seulement quand il passe sur deux lignes (onTextLayout) : un trait par ligne",
+  "components/spot-corrections.tsx:linkLabelWrapped": "« Ce n'est pas la bonne pièce ? » de la ligne du prix, seulement quand il passe sur deux lignes (onTextLayout)",
+  "components/another-piece-link.tsx:labelWrapped": "« Une autre pièce de cette vidéo › », seulement quand il passe sur deux lignes (onTextLayout)",
   "app/(app)/spot/lecteur.tsx:consentLink": "« Réglages » imbriqué dans la phrase sous le lecteur (« … dans Réglages. »)",
   "components/instagram-elsewhere-card.tsx:inlineLink": "« Ouvrir dans Instagram › » imbriqué dans « Votre pièce n'y est pas ? » (toute la ligne est le lien, 44 points)",
   "components/instagram-precheck-gate.tsx:hintLink": "« Ouvrir dans Instagram › » imbriqué dans « La vidéo ne démarre pas ? » (toute la ligne est le lien, 44 points)",
-  "components/official-gate.tsx:consentLink": "« Réglages » imbriqué dans la phrase d'accord sous le lecteur officiel (« … dans Réglages. »)",
+  "components/official-gate.tsx:consentLink": "« Réglages » imbriqué dans la phrase d'accord, dans le cadre du lecteur officiel sous Lecture (« … dans Réglages. »)",
   "components/official-spot.tsx:sentenceLink": "« Ouvrir dans Instagram › » imbriqué dans « La vidéo ne démarre pas ? » sous la carte d'Instagram telle quelle (toute la ligne est le lien, 44 points)",
 };
 
-// Les seuls traits écrits à la main : des blancs à remplir dans les pages
-// d'aide et les documents (pas des liens, rien à toucher).
-const TRAITS_QUI_NE_SONT_PAS_DES_LIENS: Record<string, string> = {
-  "components/legal-document-view.tsx:placeholder": "blanc à remplir d'un document",
-  "app/aide.tsx:placeholder": "blanc à remplir de la page d'aide",
-};
+// Recette du build 12 (17 décembre 2026) : les deux blancs à remplir (« [À compléter : …] » des documents et de la
+// page d'aide) gardaient un trait écrit à la main ; plus aucun trait nulle part (décision du fondateur du 16 décembre
+// 2026), ils restent en demi-gras.
 
 /** Une ligne de style : refusée si elle écrit un trait à la main. */
 const traitALaMain = (definition: string) => /textDecorationLine: "underline"/.test(definition);
-/** Un lien d'une autre couleur que l'accent doit donner la même couleur à son trait. */
-function couleurDuTraitConforme(definition: string): boolean {
-  if (!definition.includes("...lienSouligne")) return true;
-  const texte = /\bcolor: color\.(\w+)/.exec(definition)?.[1];
-  if (!texte || texte === "vert") return !/borderBottomColor/.test(definition);
-  return definition.includes(`borderBottomColor: color.${texte}`);
+/** Un style de lien (16 décembre 2026) : ni trait dessiné par une bordure basse, ni poids normal remis par-dessus le
+ * demi-gras commun (le lien ne se distinguerait plus d'un texte). */
+function lienConforme(definition: string): boolean {
+  if (!/\.\.\.lien(Souligne|DansUnePhrase)\b/.test(definition)) return true;
+  if (/borderBottomWidth|textDecorationLine/.test(definition)) return false;
+  return !/fontWeight: (?:"[1-5]00"|"normal"|weight\.(?:regular|medium))/.test(definition);
 }
 
 describe("règle : un lien = ...lienSouligne (seul sur sa ligne) ou ...lienDansUnePhrase (dans une phrase)", () => {
   const tous = styles();
 
-  it("aucun trait écrit à la main dans un écran ; seuls les blancs à remplir listés", () => {
-    expect(tous.filter(({ id, definition }) => traitALaMain(definition) && !(id in TRAITS_QUI_NE_SONT_PAS_DES_LIENS)).map(({ id }) => id)).toEqual([]);
-    // La liste ne garde rien de périmé.
-    const ids = new Set(tous.map(({ id }) => id));
-    expect(Object.keys(TRAITS_QUI_NE_SONT_PAS_DES_LIENS).filter((id) => !ids.has(id))).toEqual([]);
+  it("aucun trait écrit à la main, nulle part : ni sous un lien, ni sous un blanc à remplir", () => {
+    expect(tous.filter(({ definition }) => traitALaMain(definition)).map(({ id }) => id)).toEqual([]);
     // Ni sur plusieurs lignes, ni ailleurs qu'une ligne de style.
-    const hors = sources.filter(({ fichier, code }) => (code.match(/textDecorationLine: "underline"/g) ?? []).length > tous.filter(({ id, definition }) => id.startsWith(`${fichier}:`) && traitALaMain(definition)).length);
-    expect(hors.map(({ fichier }) => fichier)).toEqual([]);
+    expect(sources.filter(({ code }) => /textDecorationLine: "underline"/.test(code)).map(({ fichier }) => fichier)).toEqual([]);
+    // Les deux blancs à remplir : le demi-gras seul.
+    for (const fichier of ["components/legal-document-view.tsx", "app/aide.tsx"])
+      expect(readFileSync(join(SRC, fichier), "utf8"), fichier).toContain("  placeholder: { fontWeight: weight.semibold },");
   });
 
   it("le garde-fou refuse un trait à la main, et accepte les deux styles communs", () => {
@@ -150,7 +119,7 @@ describe("règle : un lien = ...lienSouligne (seul sur sa ligne) ou ...lienDansU
     const mention = readFileSync(join(SRC, "components/mention-text.tsx"), "utf8");
     expect(mention).toContain("À placer DANS un <Text>");
     expect(mention).toMatch(/<Text\s+key=\{index\}\s+style=\{\[styles\.link, linkStyle\]\}\s+onPress=/);
-    // « Ce n'est pas la bonne pièce ? » : le trait d'iOS seulement sur deux lignes ; sur une ligne, le trait continu.
+    // « Ce n'est pas la bonne pièce ? » : le style d'un lien dans une phrase seulement sur deux lignes.
     const corrections = readFileSync(join(SRC, "components/spot-corrections.tsx"), "utf8");
     expect(corrections).toContain("twoLines ? styles.linkLabelWrapped : styles.linkLabel");
     expect(corrections).toContain("setTwoLines(event.nativeEvent.lines.length > 1)");
@@ -160,13 +129,16 @@ describe("règle : un lien = ...lienSouligne (seul sur sa ligne) ou ...lienDansU
     expect(yourPiece).not.toMatch(/lienSouligne|lienDansUnePhrase/);
   });
 
-  it("couleur du trait : celle du lien, lue dans le thème ; refusé : une couleur en dur ou un trait d'une autre couleur que le texte", () => {
-    expect(tous.filter(({ definition }) => !couleurDuTraitConforme(definition)).map(({ id }) => id)).toEqual([]);
+  it("un lien garde le demi-gras commun et n'a aucun trait ; refusé : une bordure basse, un trait ou un poids normal remis", () => {
+    expect(tous.filter(({ definition }) => !lienConforme(definition)).map(({ id }) => id)).toEqual([]);
     expect(tous.filter(({ definition }) => /border\w*Color: ["'#]/.test(definition) && definition.includes("...lien")).map(({ id }) => id)).toEqual([]);
     // Le garde-fou lui-même.
-    expect(couleurDuTraitConforme(` ...lienSouligne, color: color.acier `)).toBe(false);
-    expect(couleurDuTraitConforme(` ...lienSouligne, color: color.acier, borderBottomColor: color.encre `)).toBe(false);
-    expect(couleurDuTraitConforme(` ...lienSouligne, color: color.acier, borderBottomColor: color.acier `)).toBe(true);
-    expect(couleurDuTraitConforme(` ...lienSouligne, color: color.vert `)).toBe(true);
+    expect(lienConforme(` ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "400" `)).toBe(false);
+    expect(lienConforme(` ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: weight.regular `)).toBe(false);
+    expect(lienConforme(` ...lienSouligne, color: color.acier, borderBottomWidth: 1, borderBottomColor: color.acier `)).toBe(false);
+    expect(lienConforme(` ...lienDansUnePhrase, color: color.vert, textDecorationLine: "underline" `)).toBe(false);
+    expect(lienConforme(` ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: weight.semibold `)).toBe(true);
+    expect(lienConforme(` ...lienDansUnePhrase, color: color.vert `)).toBe(true);
+    expect(lienConforme(` fontSize: font.secondary, fontWeight: "400" `)).toBe(true);
   });
 });

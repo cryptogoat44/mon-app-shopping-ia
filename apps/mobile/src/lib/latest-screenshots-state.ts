@@ -8,6 +8,11 @@
 // les aperçus sont lus sur l'appareil (« ph://… »). Après un lien Instagram refusé, la capture faite entre-temps est
 // la plus récente : elle arrive en premier, marquée « À l'instant ».
 // Logique pure ici (testée) ; lecture de la galerie : latest-screenshots.ts. Imports relatifs : vitest.
+// Retours du fondateur sur le build 11 (16 décembre 2026, point 1 : « impossible de retirer une capture de la rangée,
+// ni de masquer la rangée ») : l'appui long sur une capture propose « Masquer cette capture » — elle quitte la rangée
+// sur CET appareil seulement, pour ce compte (la liste des captures masquées est gardée sur l'appareil, comme la
+// réponse) ; rien n'est supprimé de la photothèque. La capture suivante prend sa place (10 au plus, toujours).
+// « Réafficher les captures masquées » (le « ••• » de la rangée) vide cette liste.
 
 /** Une capture d'écran de la galerie (métadonnées lues sur l'appareil, jamais envoyées). */
 export interface LatestScreenshot {
@@ -33,7 +38,9 @@ export type LatestScreenshotsState =
   | { kind: "no_access"; access: "limited" | "denied" }
   /** Accès complet, mais aucune capture parmi les images récentes. */
   | { kind: "none" }
-  | { kind: "ready"; shots: LatestScreenshot[] };
+  /** `hiddenCount` : captures masquées parmi les images relues (« Réafficher les captures masquées » n'est proposé
+   * que s'il y en a). */
+  | { kind: "ready"; shots: LatestScreenshot[]; hiddenCount: number };
 
 /** Le croquis : les 10 dernières captures. */
 export const SCREENSHOTS_SHOWN = 10;
@@ -44,8 +51,41 @@ export const SCREENSHOTS_LATER_MS = 7 * 24 * 60 * 60 * 1000;
 /** « À l'instant » sur l'aperçu d'une capture de moins de 5 minutes (celle faite pendant un lien refusé). */
 export const SCREENSHOT_JUST_NOW_MS = 5 * 60 * 1000;
 
+/** Captures masquées gardées au plus (les plus récemment masquées) : bien plus que les images relues, la liste reste
+ * courte sur l'appareil. */
+export const SCREENSHOTS_HIDDEN_MAX = 100;
+
 export function screenshotsChoiceKey(userId: string): string {
   return `spotto.latest-screenshots-choice.${userId}`;
+}
+
+/** Les captures masquées de ce compte, sur cet appareil (identifiants de la photothèque, jamais envoyés). */
+export function screenshotsHiddenKey(userId: string): string {
+  return `spotto.latest-screenshots-hidden.${userId}`;
+}
+
+/** La liste gardée (JSON, des identifiants) ; absente ou illisible : aucune capture masquée. */
+export function parseHiddenScreenshots(value: string | null): string[] {
+  if (value === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string" && id.length > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** La liste après « Masquer cette capture » : une seule fois chacune, la dernière masquée à la fin, les plus anciennes
+ * oubliées au-delà de SCREENSHOTS_HIDDEN_MAX. */
+export function withHiddenScreenshot(hidden: readonly string[], id: string): string[] {
+  return [...hidden.filter((other) => other !== id), id].slice(-SCREENSHOTS_HIDDEN_MAX);
+}
+
+/** Les images relues, sans les captures masquées, et combien l'étaient. */
+export function withoutHiddenScreenshots<T extends { id: string }>(images: readonly T[], hidden: readonly string[]): { visible: T[]; hiddenCount: number } {
+  const masked = new Set(hidden);
+  const visible = images.filter((image) => !masked.has(image.id));
+  return { visible, hiddenCount: images.length - visible.length };
 }
 
 /** « yes », « no » ou « later:<heure> » ; toute autre valeur (absente, illisible) : pas de réponse. */

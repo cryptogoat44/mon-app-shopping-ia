@@ -1,8 +1,9 @@
 import { formatDayMonth, formatLongDate, formatPrice } from "@/lib/format";
+import { useClockText } from "@/lib/use-clock";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Keyboard, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
@@ -11,10 +12,12 @@ import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
 import { buyPillShown, buyPillText, heroAspectRatio, pricesSeenDay, type BlockPlace } from "@/lib/result-hero";
+import { BAR_TEXT_MAX_SCALE, TITLE_FIT_MIN_SCALE } from "@/components/screen-header";
+import { contentWidth, overlineMaxScale, sectionTitleMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 import { lienSouligne } from "@/theme/accent";
 import { surtitre } from "@/theme/surtitre";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
-import { closeSpotter } from "@/lib/spot-navigation";
+import { backOneStep, closeSpotter, returnToVideo, videoStepBelow } from "@/lib/spot-navigation";
 import { addToWishlist, loadSpotResult } from "@/api/client";
 import { clearLastSpotResult, getLastSpotResult, rememberLaunchExtras, withLaunchExtras } from "@/api/spotSession";
 import type { Piece, SpotFailReason, SpotResult } from "@/api/types";
@@ -45,7 +48,7 @@ import {
   type ClickPlacement,
   type StartOptions,
 } from "@/lib/price-first";
-import { cheapestIndex, DEFAULT_RESULT_VIEW, isPriceSort, mostExpensiveIndex, priceListHeadCount, priceSummary, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultSort, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
+import { cheapestIndex, DEFAULT_RESULT_VIEW, isPriceSort, mostExpensiveIndex, pieceOfferSummary, priceListHeadCount, priceSummary, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultSort, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
 import { usePreferences } from "@/lib/preferences-context";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";
@@ -53,7 +56,6 @@ import { autoTextSearchDue, autoTextSearchWords, claimAutoTextSearch } from "@/l
 import { failureCorrections, sheetActionCost, successCorrections, successSheetActions, type Correction } from "@/lib/spot-corrections";
 import { withIds } from "@/lib/owned-marks";
 import { capacityMessages } from "@/lib/use-search-limits";
-import { VAULT_CATEGORIES } from "@/lib/vault-labels";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { messagesStatus } from "@/lib/conversations";
 import type { SendToFriendFrom } from "@/lib/send-to-friend";
@@ -64,9 +66,9 @@ import { loadingAccessibility } from "@/components/skeleton";
 import { currentWaitingLook, WaitingEntryOverlay } from "@/components/spot-waiting";
 import { restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PieceTile } from "@/components/piece-tile";
-import { PieceGallery } from "@/components/piece-gallery";
+import { GALLERY_DOTS_BAND, PieceGallery } from "@/components/piece-gallery";
 import { PIECE_GALLERY } from "@/lib/piece-gallery";
-import { BookmarkIcon, ExternalLinkIcon, MoreIcon, SendIcon } from "@/components/icons";
+import { BookmarkIcon, ChevronIcon, ExternalLinkIcon, MoreIcon, SendIcon } from "@/components/icons";
 import type { ZoomState } from "@/components/image-viewer";
 import { ErrorMessage } from "@/components/error-message";
 import { NoPriceNotice } from "@/components/no-price-notice";
@@ -86,7 +88,7 @@ import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/c
 import { EraseThisSearchLink } from "@/components/history-erase-sheet";
 import { WordsOutcome } from "@/components/words-outcome";
 import { bottomWordsSectionHidden, pieceFoundByAiShown, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
-import { yourPieceImage } from "@/lib/your-piece";
+import { rememberYourPiece, reopenedYourPiece, yourPieceImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
 import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
 import { resultBarCover, resultBottomSpace, resultPage } from "@/lib/result-tab-bar";
@@ -130,6 +132,9 @@ import { shareOutsideInMenu } from "@/lib/wish-menu";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { withPressed } from "@/theme/pressed";
+import { CategorySheet, afterMenuCloses } from "@/components/category-sheet";
+import { useUnkeepPiece } from "@/lib/use-unkeep-piece";
+import { removals } from "@/lib/undo-removal";
 import { themedStyles } from "@/theme/themed-styles";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 
@@ -161,6 +166,13 @@ const NO_LISTS = { pieces: [] };
 
 const OTHERS_SHOWN_FIRST = 11;
 
+/** Point 60 (recette du build 12, 18 décembre 2026) : plafond du texte agrandi de « Voir chez … » (charte R20 : au moins
+ * 1,4) ; 16 pt → 32 pt au plus, deux lignes au plus : le bouton reste plus bas que la place libre à toutes les tailles. */
+const VIEW_AT_MAX_SCALE = 2;
+
+/** La hauteur de la barre du haut (styles.nav), que la pastille « prix · Voir chez … » ne dépasse jamais sans la faire grandir. */
+const NAV_MIN_HEIGHT = 44;
+
 type ScreenState = InitialResultState | { kind: "error"; searchId: string };
 
 /** Build 7 (l'attente, croquis 3) : venue de l'attente (`entree: "attente"`, ouverte sans animation), la page
@@ -172,6 +184,14 @@ type ScreenState = InitialResultState | { kind: "error"; searchId: string };
 export default function ResultScreen() {
   const { entree } = useLocalSearchParams<{ entree?: string }>();
   const navigation = useNavigation();
+  // Retours du fondateur sur le build 11 (16 décembre 2026, point 21 : « Toucher la photo d'une pièce dans un résultat
+  // rouvert depuis l'historique : l'image n'apparaît pas, alors qu'elle s'affichait dans les résultats ») : rouverte
+  // depuis « Récemment spottées », la page arrive par l'effet « zoom » d'iOS 18 (croquis 33), qui ajoute ses propres
+  // gestes de fermeture sur TOUTE la page : pincer la grande image (pour la zoomer) ou glisser vers le bas la refermait
+  // vers sa case, au lieu de la montrer en grand. Seule une page ouverte ainsi était touchée (un résultat tout neuf
+  // n'a pas ces gestes). Comme le geste de retour partout ailleurs (lib/back-gesture.ts, R6), la fermeture ne part plus
+  // que du bord gauche ; le pincement et le défilement reviennent à la page. Sans effet sur une page ouverte autrement.
+  usePreventZoomTransitionDismissal({ unstable_dismissalBoundsRect: ZOOM_DISMISS_EDGE });
   const [look] = useState(() => (entree === WAITING_ENTRY ? currentWaitingLook() : null));
   const [overlayShown, setOverlayShown] = useState(look !== null);
   useEffect(() => {
@@ -211,6 +231,23 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // l'état de son alerte de baisse de prix (lib/keep-alert.ts).
   const [keptWishes, setKeptWishes] = useState<ReadonlyMap<string, KeptWish>>(new Map());
   const [bought, setBought] = useState<Set<string>>(new Set());
+  // Retours du fondateur sur le build 11 (16 décembre 2026, point 5) : « Je l'ai achetée » ouvre la feuille commune
+  // « Dans quelle catégorie ? » (components/category-sheet.tsx) pour CETTE pièce, une fois son menu refermé ; plus de
+  // sous-menu posé par-dessus le premier. `hold` : la grande carte (elle ne change plus d'elle-même ensuite).
+  const [categoryTarget, setCategoryTarget] = useState<{ piece: Piece; hold: boolean } | null>(null);
+  const categoryShown = useSheetContent(categoryTarget);
+  // Point 7 : « Gardée » se touche pour retirer la pièce des Envies (lib/use-unkeep-piece.ts) : la pièce dont l'Envie
+  // est en train d'être retrouvée (la case est occupée), et, pendant les 4 s d'« Annuler », l'Envie de chaque pièce
+  // retirée (« Garder » de nouveau l'annule au lieu d'en créer une autre).
+  const unkeepPiece = useUnkeepPiece();
+  const [unkeepBusy, setUnkeepBusy] = useState<string | null>(null);
+  const pendingUnkeep = useRef(new Map<string, string>());
+  // Recette du build 12 (« Garder » puis « Gardée » touchées vite : « Ajoutée à vos Envies » restait affichée sous
+  // « Garder », la ligne arrivant après le retrait) : l'Envie que « Garder » est en train de créer, par pièce. Un retrait
+  // demandé pendant ce temps attend qu'elle soit créée (il connaît alors son Envie et retire la ligne avec elle), et la
+  // proposition des notifications ne s'ouvre pas pour une pièce qu'on est en train de retirer.
+  const keepsInFlight = useRef(new Map<string, Promise<KeptWish | null>>());
+  const unkeepAfterKeep = useRef(new Set<string>());
   const [actionError, setActionError] = useState<string | null>(null);
   // La page look (lot « page look ») : « Partager le look » quand le serveur
   // le permet, une feuille de confirmation, puis la feuille de partage.
@@ -249,6 +286,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // l'affichage, un fondu seul avec « Réduire les animations ».
   const buyButton = useRef<BlockPlace | null>(null);
   const [pillShown, setPillShown] = useState(false);
+  // La hauteur de la pastille (mesurée) : la barre ne la tranche jamais (au-delà de ses 44 points, elle la suit).
+  const [pillHeight, setPillHeight] = useState(0);
   const pillShownRef = useRef(false);
   const updatePill = (scrollY: number, covered: number) => {
     const next = buyPillShown(scrollY, buyButton.current, covered);
@@ -273,7 +312,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     return () => animation.stop();
   }, [pillShown, reduceMotion, pillProgress]);
   // La grande image plafonnée (lib/result-hero.ts) : la même forme que sa place pendant l'attente (results-skeleton.tsx).
-  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);
+  // Recette du build 12 (point 51) : au très grand texte, l'image cède de la hauteur pour que « Voir chez … » reste
+  // au-dessus de la barre du bas (lib/result-hero.ts).
+  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);
+  // Plus grande taille du texte (recette du build 12, point 69, et le simulateur du fondateur sur 1e300bf) : la largeur de
+  // la page (16 pt de marge, 480 au plus) d'après la fenêtre, pour les plafonds « mot entier » de ses titres
+  // (lib/text-fit.ts) ; « Autres propositions » partage sa ligne avec le nombre de propositions.
+  const pageWidth = contentWidth(windowWidth);
+  // Point 70 (même cause), puis point 74 des retours du build 12 : le jour (à Paris) de l'horloge commune
+  // (lib/use-clock.ts), pour le jour où les prix ont été vus (« vus le … » d'une recherche rouverte un autre jour) ; le
+  // compilateur React gardait sinon le jour du premier affichage. L'écran n'est redessiné que si ce jour change.
+  const today = useClockText((now) => dayOf(new Date(now).toISOString()) ?? "");
+  const othersTitleCap = (count: number) => sectionTitleMaxScale(windowWidth, t.result.otherProposals, { text: String(count), size: font.caption });
   // Retours du build 4 (barre du bas) : la barre flottante des onglets est posée sur cet écran (components/result-tab-bar.tsx) ;
   // la page garde en bas la place qu'elle recouvre (lib/result-tab-bar.ts), et elle se cache clavier ouvert
   // (« Que cherchez-vous ? » est en bas de la page), comme partout ailleurs.
@@ -289,8 +339,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const afterCorrectionsSheet = useRef<(() => void) | null>(null);
   // « Votre pièce » : l'image du lancement, encore sur l'appareil ; lue une
   // fois (un autre essai préparé ensuite depuis cet écran ne la change pas).
-  // Rien pour un résultat rouvert : son image n'est gardée nulle part.
-  const [yourPiece] = useState(() => yourPieceImage(fromLaunch.current, getDraft()));
+  // Recette du build 12 (point 53, lib/your-piece.ts) : une page rouverte (« ‹ » depuis la vidéo rouverte par « Une autre
+  // pièce », historique, même session) reprend celle retenue au lancement de sa recherche, tant que le brouillon en cours
+  // montre encore la même image ; sinon rien, comme avant (son image n'est gardée nulle part).
+  const [yourPiece] = useState(() => (fromLaunch.current ? yourPieceImage(true, getDraft()) : reopenedYourPiece(searchId, getDraft())));
   // Build 9 (lot « Instagram prévisible ») : la vidéo associée à cette recherche, lue une fois au lancement (null pour
   // un résultat rouvert) — « C'est bien cette pièce » sous « Votre pièce » (components/video-attest-line.tsx, éteint).
   const [attestVideo] = useState(() => (fromLaunch.current ? (getDraft()?.video ?? null) : null));
@@ -333,7 +385,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const purchase = usePurchaseQuestion({
     userId: session?.user.id ?? null,
     owned: (target) => bought.has(target.matchId),
-    sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null,
+    sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || categoryTarget !== null,
   });
   // Pays de la recherche, pour l'alerte de baisse de prix de « Garder » (lib/keep-alert.ts).
   const keepAlertCountry = searchCountryFrom(acceptLanguage());
@@ -379,7 +431,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const layout = resultLayout(result ?? NO_LISTS, view, { selectedIndex, pickedInPriceList, country: startOptions.country });
   // « Le moins cher », « Le plus cher » et « N offres · à partir de » : sur tous les prix affichés, lus par nous compris.
   // Build 8 (l'attente qui se remplit, lib/shops-wave.ts) : rien de cela tant que les autres boutiques sont attendues
-  // (elles pourraient le démentir) ; la ligne grise dit alors « Recherche dans d'autres boutiques… ».
+  // (elles pourraient le démentir) ; la ligne grise dit alors « D'autres boutiques arrivent… ».
   const stockOnly = { inStockOnly: view.inStockOnly === true };
   const shopsAwaited = shopsPending(result);
   // Build 8 (temps 3) : la rangée des mentions de la grande carte, réservée pendant l'attente des boutiques (même vide, au
@@ -398,6 +450,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       };
   const bigIndex = priceSort && layout.bigCard !== null ? layout.bigCard : selectedIndex;
   const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;
+  // Recette dans le simulateur (retours du fondateur sur le build 11, point 33) : sous le prix de la grande carte, la
+  // ligne « N offres · à partir de X » parle de CETTE pièce, dans SA devise (lib/result-sort.ts, pieceOfferSummary) ;
+  // jamais la devise dominante d'autres propositions (« 1 offre · 1 250 € » sous une pièce à 89,50 dollars US). Mêmes garde-fous
+  // que la ligne d'avant : rien tant que les boutiques sont attendues.
+  const heroSummary = priceMarksHeld(result) ? null : pieceOfferSummary(marksResult ?? NO_LISTS, bigIndex, startOptions.country, stockOnly);
   // Place de chaque proposition pour les statistiques du clic, dans la disposition de l'écran.
   const placements: ReadonlyMap<number, ClickPlacement> = result ? clickPlacements(result, startIndex) : new Map();
 
@@ -535,6 +592,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   useEffect(() => {
     if (!fromLaunch.current || state.kind !== "ready") return;
     rememberLaunchExtras(state.result);
+    // Point 53 : la vignette de ce lancement, retenue en mémoire pour une page rouverte (lib/your-piece.ts).
+    rememberYourPiece(state.result.searchId, yourPiece);
     clearLastSpotResult();
   }, []);
 
@@ -710,10 +769,62 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   }
 
   async function handleKeep() {
-    if (!piece || kept.has(piece.id)) return;
+    if (!piece || unkeepBusy !== null) return;
     holdPiece();
     setActionError(null);
+    // Point 7 : « Gardée » touchée retire la pièce des Envies, avec « Annuler ».
+    if (kept.has(piece.id)) return void handleUnkeep(piece);
     if (!(await keepPiece(piece, "save"))) setActionError(t.result.keepError);
+  }
+
+  /** Point 7 (retours du fondateur sur le build 11) : retirer une pièce gardée de vos Envies, depuis la page (sa case
+   * « Gardée », ou l'appui long sur une carte). « Garder » revient tout de suite ; « Annuler » (5 s) ou un échec remet
+   * « Gardée », la ligne « Ajoutée à vos Envies » et l'état de son alerte tels qu'ils étaient. */
+  async function handleUnkeep(target: Piece) {
+    if (unkeepBusy !== null) return;
+    let knownWish = keptWishes.get(target.id) ?? null;
+    let noticeShown = keptSaved.has(target.id);
+    // Recette du build 12 : « Garder » touchée juste avant n'a pas fini ; le retrait l'attend, la case occupée. « Garder »
+    // en échec : la pièce n'est pas gardée (« Garder » est déjà revenu), rien à retirer.
+    const keeping = keepsInFlight.current.get(target.id);
+    if (keeping) {
+      unkeepAfterKeep.current.add(target.id);
+      setUnkeepBusy(target.id);
+      const saved = await keeping;
+      unkeepAfterKeep.current.delete(target.id);
+      setUnkeepBusy(null);
+      if (!saved) return;
+      knownWish = saved;
+      noticeShown = true;
+    }
+    const without = (previous: Set<string>) => {
+      const next = new Set(previous);
+      next.delete(target.id);
+      return next;
+    };
+    await unkeepPiece(target, {
+      wishId: knownWish?.wishId ?? null,
+      onBusy: (busy) => setUnkeepBusy(busy ? target.id : null),
+      onRemoved: (wishId) => {
+        pendingUnkeep.current.set(target.id, wishId);
+        setKept(without);
+        setKeptSaved(without);
+        setKeptWishes((previous) => {
+          const next = new Map(previous);
+          next.delete(target.id);
+          return next;
+        });
+      },
+      onRestored: () => {
+        pendingUnkeep.current.delete(target.id);
+        setKept((previous) => new Set(previous).add(target.id));
+        if (noticeShown) setKeptSaved((previous) => new Set(previous).add(target.id));
+        if (knownWish) setKeptWishes((previous) => new Map(previous).set(target.id, knownWish));
+      },
+      onSent: () => {
+        pendingUnkeep.current.delete(target.id);
+      },
+    });
   }
 
   /** L'appui long sur une carte (R4) : « Garder » cette pièce-là, sans toucher à la grande carte ; un message court
@@ -732,6 +843,12 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
    * message s'affiche ensuite une seule fois (VoiceOver). null : l'Envie n'a
    * pas pu être créée. */
   async function keepPiece(shown: Piece, origin: KeepAlertOrigin): Promise<KeptWish | null> {
+    // Point 7 (retours du fondateur sur le build 11) : retirée il y a moins de 4 s (« Annuler » encore possible) : la
+    // garder de nouveau (« Garder », l'appui long, « Publier sur mon profil »…), c'est annuler le retrait ; son Envie
+    // revient telle quelle, avec son alerte (rien n'est créé, et le retrait ne part plus à la fin du message).
+    const pendingWish = pendingUnkeep.current.get(shown.id);
+    if (pendingWish && removals.cancel("wish", pendingWish)) return keptWishes.get(shown.id) ?? { wishId: pendingWish, alert: "none" };
+    const settle = startKeep(shown.id);
     // Retours du build 5 : le prix lu par nous n'est pas recopié dans l'Envie (ni dans son alerte) : la pièce telle que Google l'a donnée.
     const piece = withoutReadPrice(shown);
     setKept((prev) => new Set(prev).add(piece.id));
@@ -746,10 +863,12 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       setKeptSaved((prev) => new Set(prev).add(piece.id));
       // Croquis 30 : « Garder » touché (pas la question « Vous l'avez achetée ? », déjà une feuille), alerte allumée : le
       // seuil que le serveur a fixé dit sous quel prix la notification partira.
-      if (origin === "save" && alert) {
+      // Recette du build 12 : pas pour une pièce dont « Gardée » a déjà été touchée (le retrait attend cette Envie).
+      if (origin === "save" && alert && !unkeepAfterKeep.current.has(piece.id)) {
         const below = alert.targetPrice !== null && alert.targetCurrency ? formatPrice(alert.targetPrice, alert.targetCurrency, getActiveLocale()) : null;
         alertsPushOffer.offer({ title: t.wishAlerts.keepPushOfferTitle, body: t.wishAlerts.keepPushOfferBody(below), hint: null });
       }
+      settle(saved);
       return saved;
     } catch {
       setKept((prev) => {
@@ -757,22 +876,31 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         next.delete(piece.id);
         return next;
       });
+      settle(null);
       return null;
     }
   }
 
-  /** « Je l'ai achetée » : le menu des catégories (R2 ; croquis 17, décision du fondateur du 16 décembre 2026 : un
-   * menu d'iOS accroché à la case, plus une feuille) ; chaque catégorie vise la pièce du menu ouvert, jamais celle
-   * affichée au moment du choix. `hold` : la grande carte (elle ne change plus d'elle-même ensuite). */
-  function categoryActions(target: Piece, hold: boolean): MenuAction[] {
-    return VAULT_CATEGORIES.map((category) => ({
-      key: category,
-      label: t.vaultLabels.categories[category],
-      onPress: () => {
-        if (hold) holdPiece();
-        void handleBought(target, category);
-      },
-    }));
+  /** Recette du build 12 : note que « Garder » est en train de créer l'Envie de `id` (keepsInFlight) ; la fonction
+   * rendue dit comment ça s'est fini (l'Envie gardée, ou null) à un retrait qui l'attendrait. */
+  function startKeep(id: string): (saved: KeptWish | null) => void {
+    let finish: (saved: KeptWish | null) => void = () => {};
+    const running = new Promise<KeptWish | null>((resolve) => {
+      finish = resolve;
+    });
+    keepsInFlight.current.set(id, running);
+    return (saved) => {
+      if (keepsInFlight.current.get(id) === running) keepsInFlight.current.delete(id);
+      finish(saved);
+    };
+  }
+
+  /** « Je l'ai achetée » (retours du fondateur sur le build 11, 16 décembre 2026, point 5 et capture 05 : le sous-menu
+   * des catégories s'ouvrait par-dessus le premier menu, « moche, à refaire ») : le menu se referme, puis la feuille
+   * commune « Dans quelle catégorie ? » monte (components/category-sheet.tsx) ; la catégorie choisie vise la pièce du
+   * menu ouvert, jamais celle affichée au moment du choix. `hold` : la grande carte (elle ne change plus d'elle-même). */
+  function openCategories(target: Piece, hold: boolean) {
+    afterMenuCloses(() => setCategoryTarget({ piece: target, hold }));
   }
 
   async function handleBought(target: Piece, category: VaultCategory) {
@@ -848,8 +976,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
    * « Envoyer », puis ce que contient « Plus » : « Je l'ai achetée », « Partager », le signalement). */
   function cardMenu(target: Piece): MenuAction[] {
     return [
+      // Point 7 : gardée, l'appui long propose de la retirer (avec « Annuler »), comme la case « Gardée ».
       kept.has(target.id)
-        ? { key: "keep", label: t.result.kept, systemImage: "bookmark", disabled: true }
+        ? { key: "keep", label: t.wishlistItem.remove, systemImage: "minus.circle", onPress: () => void handleUnkeep(target) }
         : { key: "keep", label: t.result.keep, systemImage: "bookmark", onPress: () => void keepCard(target) },
       { key: "send", label: t.sendSheet.title, systemImage: "paperplane", onPress: () => setSendTarget({ piece: target, from: priceSort ? "price_list" : "section" }) },
       ...moreActions(target, false),
@@ -857,16 +986,19 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   }
 
   /** « Plus » sous la grande carte (croquis 39 : « Garder · Envoyer · Plus ») et la fin de l'appui long sur une carte :
-   * « Je l'ai achetée » (le menu des catégories ; la question « Vous l'avez achetée ? » reste au retour de la boutique),
+   * « Je l'ai achetée » (la feuille des catégories, une fois ce menu refermé ; la question « Vous l'avez achetée ? »
+   * reste au retour de la boutique),
    * « Partager » (la page look quand elle est possible), puis le signalement d'une vraie proposition. `hold` : la
    * grande carte (elle ne change plus d'elle-même ensuite). Sur le site, pas de « Partager » dans ce menu : sa feuille
    * de repli lancerait le partage hors du geste, que le navigateur refuserait (lib/wish-menu.ts) ; « Partager vers… »
    * de la feuille « Envoyer » part, lui, dans le geste. */
   function moreActions(target: Piece, hold: boolean): MenuAction[] {
+    // Retours du build 12 dans le simulateur (point 46, 17 décembre 2026) : « Je l'ai achetée » était la seule ligne du
+    // menu sans symbole ; le sac d'iOS (« bag », déjà permis : lib/native-menus.ts), achetée ou non.
     const actions: MenuAction[] = [
       bought.has(target.id)
-        ? { key: "bought", label: t.result.bought, disabled: true }
-        : { key: "bought", label: t.result.markAsBought, submenu: categoryActions(target, hold) },
+        ? { key: "bought", label: t.result.bought, systemImage: "bag", disabled: true }
+        : { key: "bought", label: t.result.markAsBought, systemImage: "bag", onPress: () => openCategories(target, hold) },
     ];
     if (shareOutsideInMenu()) {
       actions.push({
@@ -1084,31 +1216,61 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // ---- Rendus ----
 
   // Lot « fidélité aux maquettes » (décision 13) : en titre, le nombre de propositions que l'écran peut montrer ;
-  // la requête reste dans le nom lu par VoiceOver. À droite, la case vide de 44 équilibre le titre (décision 12).
+  // la requête reste dans le nom lu par VoiceOver.
+  // Retours du fondateur sur le build 11 (16 décembre 2026, points 19 et 20 : « Flèche retour / « Fermer » sur le
+  // résultat… ramène à l'accueil de Spotter au lieu de l'étape d'avant ») : la barre des autres écrans du Spotter
+  // (components/spot-flow-header.tsx). « ‹ » à gauche (44 pt, « Retour » pour VoiceOver) revient à l'étape d'avant,
+  // telle qu'on l'a laissée : la vidéo au même moment, la photo entourée (rouvert depuis l'historique : Spotter), comme
+  // le geste depuis le bord gauche ; « Fermer » passe à droite et quitte tout le parcours, comme avant.
   // Grand texte : le titre s'écarte de « Fermer » mesuré (jamais par-dessus) et ne prend jamais ses touchers.
   const [closeWidth, setCloseWidth] = useState(0);
   const titleInset = Math.max(NAV_TITLE_INSET, closeWidth + 8);
-  // Lot « finitions de l'œil » : quand « Fermer » grandit (grand texte, petit écran), le titre n'est plus centré
-  // à tout prix : il prend la place libre jusqu'au bord droit (la case de droite est vide) plutôt que d'être coupé.
-  const titleRight = titleInset > NAV_TITLE_INSET ? space.md : titleInset;
-  // Croquis 29 : `pill`, la pastille « prix · Voir chez … » (page des résultats seulement), à la place de la case vide de
-  // droite ; le titre s'efface quand elle paraît (et n'est plus lu par VoiceOver). Le filet sous la barre, seulement
-  // quand la page passe dessous (R32).
+  // Recette dans le simulateur (retours du fondateur sur le build 11, point 36, 17 décembre 2026) : « N propositions »
+  // n'était pas centré. « Fermer » mesuré (un peu plus de 76 pt au texte normal) décentrait le titre vers la gauche à
+  // chaque fois. Le titre est désormais EXACTEMENT centré (le même écart des deux côtés) tant qu'il y tient, mesuré
+  // (`titleWidth`) ; seulement s'il n'y tient plus (grand texte, petit écran), il prend la place libre jusqu'au « ‹ » de
+  // gauche plutôt que d'être coupé (lot « finitions de l'œil »), jamais sous « Fermer ».
+  const [titleWidth, setTitleWidth] = useState<number | null>(null);
+  const titleFitsCentred = titleWidth === null || windowWidth - 2 * titleInset >= titleWidth;
+  const titleLeft = titleFitsCentred ? titleInset : NAV_BACK_ZONE;
+  // Croquis 29 : `pill`, la pastille « prix · Voir chez … » (page des résultats seulement), à droite, à la place de
+  // « Fermer », qui s'efface avec le titre quand elle paraît (et ne sont plus lus par VoiceOver) ; « Fermer » revient
+  // quand la page remonte (la loupe de la barre du bas ferme aussi). Le filet sous la barre, seulement quand la page
+  // passe dessous (R32).
   const titleFade = pillProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const renderNav = (title: string, label?: string, pill?: ReactNode) => (
-    <View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null]}>
+    <View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null, pill && pillHeight > NAV_MIN_HEIGHT ? { minHeight: pillHeight } : null]}>
       <Pressable
-        onPress={() => closeSpotter(router)}
-        onLayout={(event) => setCloseWidth(event.nativeEvent.layout.width + event.nativeEvent.layout.x)}
-        style={withPressed(styles.navSide)}
+        onPress={() => backOneStep(router)}
+        style={withPressed(styles.navBack)}
         accessibilityRole="button"
+        accessibilityLabel={t.common.back}
+        testID="resultats-retour"
       >
-        <Text style={styles.close}>{t.spotter.close}</Text>
+        <ChevronIcon direction="left" size={NAV_BACK_ICON} tint={color.encre} />
       </Pressable>
-      <View style={[styles.navTitleZone, { left: titleInset, right: titleRight }]} pointerEvents="none">
+      {/* Point 36 : la largeur du titre sur une ligne, mesurée hors de la vue (jamais vue ni lue par VoiceOver). */}
+      {/* Recette du build 12 (point 51, très grand texte : « 3 propositions » coupé) : le titre et « Fermer » sont des
+          textes de barre, plafonnés à BAR_TEXT_MAX_SCALE (components/screen-header.tsx), mesure comprise ; s'il ne tient
+          toujours pas, le titre rétrécit sur sa ligne au lieu d'être coupé. */}
+      <Text
+        style={[styles.navTitle, styles.navTitleMeasure]}
+        onLayout={(event) => setTitleWidth(Math.ceil(event.nativeEvent.layout.width))}
+        numberOfLines={1}
+        maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        aria-hidden
+      >
+        {title}
+      </Text>
+      <View style={[styles.navTitleZone, { left: titleLeft, right: titleInset }]} pointerEvents="none">
         <Animated.Text
           style={[styles.navTitle, pill ? { opacity: titleFade } : null]}
           numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={TITLE_FIT_MIN_SCALE}
+          maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}
           accessibilityRole="header" accessibilityLabel={label}
           accessibilityElementsHidden={Boolean(pill) && pillShown}
           importantForAccessibility={pill && pillShown ? "no-hide-descendants" : "auto"}
@@ -1116,14 +1278,36 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
           {title}
         </Animated.Text>
       </View>
-      {pill ?? <View style={styles.navSide} />}
+      <View style={styles.navEnd}>
+        <Animated.View
+          style={pill ? { opacity: titleFade } : null}
+          pointerEvents={pill && pillShown ? "none" : "auto"}
+          accessibilityElementsHidden={Boolean(pill) && pillShown}
+          importantForAccessibility={pill && pillShown ? "no-hide-descendants" : "auto"}
+        >
+          <Pressable
+            onPress={() => closeSpotter(router)}
+            onLayout={(event) => setCloseWidth(event.nativeEvent.layout.width + space.sm)}
+            style={withPressed(styles.navSide)}
+            accessibilityRole="button"
+            accessibilityLargeContentTitle={t.spotter.close}
+            accessibilityShowsLargeContentViewer
+            testID="resultats-fermer"
+          >
+            <Text style={styles.close} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
+              {t.spotter.close}
+            </Text>
+          </Pressable>
+        </Animated.View>
+        {pill ?? null}
+      </View>
     </View>
   );
   const nav = renderNav(t.result.title);
 
   if (state.kind === "loading") {
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         {/* Build 7 : les formes seules (la place de la grande image, qui respire), jamais de fausses lignes de texte.
             VoiceOver : l'étiquette n'était jamais lue (vue non accessible) ; un seul élément occupé, désormais. */}
@@ -1141,7 +1325,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   if (state.kind === "error" || state.kind === "missing") {
     const isError = state.kind === "error";
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         {/* Charte d'homogénéité (R16 ; croquis 26 « Un écran vide », validé par le fondateur le 16 décembre 2026) :
             l'état commun, un titre court, une phrase, UNE action (« Réessayer », ou « Retour à Spotter »). */}
@@ -1186,7 +1370,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   if (failurePage) {
     const reason = result?.failReason ?? "no_match";
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         <FailureView
           reason={reason}
@@ -1243,8 +1427,19 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // image ; « Une autre pièce de cette vidéo › » reste un lien visible, seul à gauche de la rangée du haut (comme sur un
   // résultat rouvert), et la pastille fait alors seulement voir la zone ; sinon, toucher la pastille l'entoure à nouveau.
   const anotherTarget = anotherPiece.target;
+  // Retours du fondateur sur le build 11 (16 décembre 2026, points 17 et 20 : « revenir à la vidéo pour choisir un autre
+  // moment ») : une vidéo de la galerie a le même lien, « Une autre pièce de cette vidéo › » : il revient au choix du
+  // moment resté dessous (la vidéo, le curseur au même moment), au lieu de rouvrir l'image figée pour l'entourer de
+  // nouveau. Un seul lien vers la vidéo, quelle qu'elle soit (lecteur officiel, vidéo de la galerie).
+  const videoBelow = videoStepBelow(resultNavigation.getState());
+  const galleryVideo = !anotherTarget && corrections.context.hasVideo && videoBelow?.step === "spot/video" ? videoBelow : null;
+  const videoLink = anotherTarget
+    ? { kind: anotherTarget.kind, open: () => openAnotherPiece(router, anotherTarget) }
+    : galleryVideo
+      ? { kind: "video" as const, open: () => returnToVideo(router, galleryVideo) }
+      : null;
   const yourPieceAction =
-    !anotherTarget && successList.includes("reframe") && !anotherPiece.pending
+    !videoLink && successList.includes("reframe") && !anotherPiece.pending
       ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }
       : undefined;
   const showBigCard = layout.bigCard !== null;
@@ -1262,6 +1457,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const lowest = priceMarks.summary ? priceMarks.summary.cheapest.piece : null;
   const summaryText =
     priceMarks.summary && lowest && lowest.priceFrom !== null ? t.result.offersSummary(priceMarks.summary.count, formatPrice(lowest.priceFrom, lowest.currency, getActiveLocale())) : null;
+  // Point 33 : la ligne posée sous le prix de la grande carte (sa pièce, sa devise) ; `summaryText` reste celle des
+  // pastilles quand aucune grande carte n'est montrée (rien au-dessus d'elle à contredire).
+  const heroLowest = heroSummary ? heroSummary.cheapest.piece : null;
+  const heroSummaryText =
+    heroSummary && heroLowest && heroLowest.priceFrom !== null ? t.result.offersSummary(heroSummary.count, formatPrice(heroLowest.priceFrom, heroLowest.currency, getActiveLocale())) : null;
   // « Aucun prix » : en « Pertinence », comme avant ; trié par prix, quand rien n'a de prix ; jamais avec « Avec prix seulement ».
   const noPriceNotice = !view.withPriceOnly && (priceSort ? result.pieces.length > 0 && !allPieces(marksResult ?? NO_LISTS).some(hasPrice) : noticeShown);
   // La phrase du verdict, sous les pastilles (une seule dans l'écran) ; sinon le résumé des prix.
@@ -1341,22 +1541,32 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   const total = shownProposalCount(layout);
   const heroPrice = cardPriceText(piece);
+  // Plus grande taille du texte (retours du build 11, point 69) : le prix en grand et la boutique à sa suite (plus petite)
+  // ne grandissent que tant que chacun de leurs mots tient sur la largeur de la page.
+  const heroPriceCap = smallestCap(wordSafeMaxScale(heroPrice ?? "", font.title, pageWidth), wordSafeMaxScale(piece.merchantName ? ` ·\u00a0${piece.merchantName}` : "", font.secondary, pageWidth));
   // Croquis 29 : la pastille de la barre du haut, le même toucher et le même libellé que « Voir chez … », précédé du prix.
   const buyLabel = opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");
   const buyPill =
     showBigCard && piece.merchantUrl ? (
       <Animated.View
-        style={[styles.pillZone, { opacity: pillProgress }, reduceMotion ? null : { transform: [{ translateY: pillProgress.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}
+        style={[styles.pillZone, { opacity: pillProgress, maxWidth: windowWidth - NAV_BACK_ZONE - space.sm }, reduceMotion ? null : { transform: [{ translateY: pillProgress.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}
         pointerEvents={pillShown ? "auto" : "none"}
         accessibilityElementsHidden={!pillShown}
         importantForAccessibility={pillShown ? "auto" : "no-hide-descendants"}
       >
         {/* Le bouton commun (R9), en taille compacte (44 points sous le doigt) : la flèche « hors de l'app » devant. */}
-        <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} testID="pastille-acheter" />
+        {/* Recette du build 12 (le libellé passait sur trois lignes, coupé en hauteur par la barre) : sur une ligne, la
+            boutique raccourcie par « … » quand la place manque (grand texte) ; VoiceOver lit le libellé entier. */}
+        {/* Simulateur du fondateur sur 1e300bf (18 décembre 2026, de AX3 à AX5 : « 1250 € · Voir chez… » tranché en hauteur) :
+            un texte de barre, plafonné comme le titre et « Fermer » (BAR_TEXT_MAX_SCALE) : la pastille tient dans la barre
+            de 44 points ; et si elle était plus haute, la barre la suivrait (pillHeight, mesurée), rien n'est tranché. */}
+        <View onLayout={(event) => setPillHeight(Math.ceil(event.nativeEvent.layout.height))}>
+          <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} testID="pastille-acheter" />
+        </View>
       </Animated.View>
     ) : null;
   // Analyse « expérience » du 16 décembre 2026 (n° 14) : rouverte un autre jour, la recherche dit quand ses prix ont été vus.
-  const seenDay = pricesSeenDay(dayOf(result.createdAt), dayOf(new Date().toISOString()) ?? "", !fromLaunch.current);
+  const seenDay = pricesSeenDay(dayOf(result.createdAt), today, !fromLaunch.current);
   // Cases de la rangée d'actions (build 11, croquis 10, décision du fondateur du 14 décembre 2026) : ni cadre ni
   // filets, des parts égales de la largeur ; grand texte, deux rangées de deux ; avec trois cases, la troisième prend
   // toute la largeur (son pictogramme reste centré). Un toucher estompe la case (aucun fond qui la dessinerait).
@@ -1366,7 +1576,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // cases, « Garder · Envoyer · Plus » ; « Je l'ai achetée » et « Partager » passent dans « Plus ».
   const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];
   const screen = (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {total > 0 ? renderNav(t.result.count(total, null), t.result.count(total, result.query), buyPill) : renderNav(t.result.title, undefined, buyPill)}
       {/* Voie B : le champ « Que cherchez-vous ? » est en bas de la liste. */}
       <OfferWatchContext.Provider value={offerWatch}>
@@ -1400,6 +1610,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         // Les quatre premiers enfants sont toujours rendus, dans cet ordre (lib/result-scroll.ts, RESULT_ROWS).
         stickyHeaderIndices={[RESULT_ROWS.sortChips]}
         scrollEnabled={zoomState !== "zooming"}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         {/* Le repère du haut de la liste : une boîte toujours là, vide (collapsable={false} : jamais aplatie), en premier :
             trié par prix sur iPhone, la phrase du verdict arrivée avec les boutiques (sous les pastilles, lot « finitions
@@ -1432,7 +1644,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
           trailing={<AboutResultsLink facts={about} />}
         />
         {/* Croquis 29 « Résultats : le prix tout de suite » (validé par le fondateur le 16 décembre 2026) : la ligne grise
-            (verdict, sinon le résumé des prix, sinon « Recherche dans d'autres boutiques… ») passe sous le prix de la
+            (verdict, sinon le résumé des prix, sinon « D'autres boutiques arrivent… ») passe sous le prix de la
             grande carte ; ici, sa place vide, toujours posée (l'indice de la rangée collée ne change pas, RESULT_ROWS).
             Sans grande carte (un filtre l'a retirée), elle reste ici, sous les pastilles. */}
         {showBigCard ? <View collapsable={false} testID="info-line-top" /> : <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />}
@@ -1448,10 +1660,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             même place dans les trois tris, visible sans défilement. Croquis 29 : « Votre pièce » est passée sur la grande
             image ; la rangée ne garde que les liens : « Une autre pièce de cette vidéo › » à gauche s'il y a lieu (comme sur
             un résultat rouvert, retours du build 7), « Ce n'est pas la bonne pièce ? » à sa droite, ou seul à gauche. */}
-        {anotherTarget || sheetActions.length > 0 ? (
+        {videoLink || sheetActions.length > 0 ? (
           <View style={styles.contextRow}>
-            {anotherTarget ? <AnotherPieceButton target={anotherTarget} onPress={() => openAnotherPiece(router, anotherTarget)} /> : null}
-            {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(anotherTarget)} onPress={() => setCorrectionsOpen(true)} /> : null}
+            {videoLink ? <AnotherPieceButton kind={videoLink.kind} onPress={videoLink.open} /> : null}
+            {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(videoLink)} onPress={() => setCorrectionsOpen(true)} /> : null}
           </View>
         ) : null}
         <VideoAttestLine video={attestVideo} searchId={result.searchId} fromLaunch={fromLaunch.current} hasResults={allPieces(result).length > 0} />
@@ -1477,7 +1689,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 porte la mesure de la grande image (useHeroReveal) et passe devant ce qui suit pendant un zoom. */}
             {/* Croquis 33 « Transitions comme Instagram » : la case touchée dans « Récemment spottées » grandit jusqu'ici. */}
             <ZoomTarget>
-            <View style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>
+            {/* Point 21 : une vraie vue (collapsable={false}), jamais aplatie : la cible du zoom n'accepte qu'UN enfant natif,
+                et sans elle la galerie et la pastille « Votre pièce » lui arrivaient côte à côte (la seconde était laissée
+                de côté par expo-router, invisible). */}
+            <View collapsable={false} style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>
               {PIECE_GALLERY ? (
                 <PieceGallery
                   matchId={piece.real ? piece.id : null}
@@ -1509,12 +1724,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             </View>
             </ZoomTarget>
 
-            <Text style={styles.rankLabel}>
+            {/* Plus grande taille du texte (recette du build 12, point 69 : « Escar / pins ») : le surtitre et le nom de la pièce
+                ne grandissent que tant que chacun de leurs mots tient sur la largeur de la page (lib/text-fit.ts). */}
+            <Text style={styles.rankLabel} maxFontSizeMultiplier={overlineMaxScale(bigOutside ? `${bigLabel} ·\u00a0${t.result.bigCardOutside[bigOutside]}` : bigLabel, pageWidth)}>
               {bigLabel}
               {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
             </Text>
             {/* Croquis 11 (build 11) : hors du filtre, le titre passe au gris lui aussi (l'image est estompée). */}
-            <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header">
+            <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
               {piece.name}
             </Text>
             {/* Retours du build 5 (capture 11, « ça fait cheap ») : le prix en grand, à l'encre, la boutique à sa suite, dans
@@ -1523,7 +1740,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* Retours du build 5 : un prix lu sur le site s'écrit à la même place, en grand ; « à partir de » s'il y en a plusieurs. */}
             {/* Espace insécable après le « · » : la ligne ne se coupe qu'avant lui, jamais un point seul en fin de ligne (320 pt, grand texte). */}
             {heroPrice !== null ? (
-              <Text style={styles.price} accessibilityLabel={[piece.merchantName, heroPrice].filter(Boolean).join(", ")}>
+              <Text style={styles.price} accessibilityLabel={[piece.merchantName, heroPrice].filter(Boolean).join(", ")} maxFontSizeMultiplier={heroPriceCap}>
                 {heroPrice}
                 {piece.merchantName ? <Text style={styles.priceShop}>{` ·\u00a0${piece.merchantName}`}</Text> : null}
               </Text>
@@ -1539,18 +1756,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               <View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }, marksKept ? { minHeight: reservedMarksHeight(fontScale) } : null]}>
                 {cheapestBadge ? <CheapestBadge inline /> : null}
                 {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas » (components/offer-mark.tsx). */}
-                <OfferMarkNote piece={piece} />
+                <OfferMarkNote piece={piece} maxWidth={pageWidth} />
                 {/* Stock affiché : « En stock » ou « Épuisée » d'après Google, au moment de la recherche (components/stock-note.tsx). */}
-                <StockNote piece={piece} />
+                <StockNote piece={piece} maxWidth={pageWidth} />
                 {/* Retours du build 5 : « Prix lu sur le site » (components/shop-price-note.tsx ; croquis 47 : sans « ⓘ »). */}
-                <ShopPriceNote piece={piece} />
+                <ShopPriceNote piece={piece} maxWidth={pageWidth} />
               </View>
             ) : null}
 
             {/* Croquis 29 : la ligne grise sous le prix (le verdict, « Même modèle, même couleur »…), avant « Voir chez … » ;
                 rouverte un autre jour, « Prix vus le … » dessous. */}
             <View style={styles.infoUnderPrice}>
-              <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />
+              <ResultInfoLine summary={heroSummaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />
               {seenDay ? <Text style={styles.pricesSeen}>{t.result.pricesSeenOn(formatDayMonth(seenDay, getActiveLocale()))}</Text> : null}
             </View>
 
@@ -1558,10 +1775,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun ; la flèche « hors de l'app » devant.
               // Croquis 29 : sa place dans la page, pour la pastille « prix · Voir chez … » de la barre du haut.
               <View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>
+                {/* Recette du build 12 dans le simulateur (point 60, 18 décembre 2026) : à la plus grande taille du texte,
+                    « Voir chez … » devenait plus haut que la place libre entre la rangée collée et la barre du bas, jamais
+                    vu en entier. Charte R20 : son libellé est plafonné (VIEW_AT_MAX_SCALE, au moins 1,4) et tient sur
+                    deux lignes au plus (le nom de la boutique est écrit en entier juste au-dessus, à côté du prix ;
+                    VoiceOver lit tout le libellé) : le bouton garde une hauteur raisonnable, la page défile au-dessus de
+                    la barre du bas (resultBottomSpace). */}
                 <Button
                   label={opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "")}
                   onPress={handleOpenMerchant}
                   icon={(tint) => <ExternalLinkIcon size={18} tint={tint} />}
+                  numberOfLines={2}
+                  maxFontSizeMultiplier={VIEW_AT_MAX_SCALE}
                   fullWidth
                 />
               </View>
@@ -1605,7 +1830,12 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 )}
                 label={kept.has(piece.id) ? t.result.kept : t.result.keep}
                 onPress={handleKeep}
-                disabled={kept.has(piece.id)}
+                // Point 7 (retours du fondateur sur le build 11) : « Gardée » n'est plus éteinte : touchée, elle retire la
+                // pièce des Envies (« Annuler » 4 s) ; occupée le temps de retrouver son Envie. VoiceOver : allumée, et ce
+                // que fait le double toucher.
+                busy={unkeepBusy === piece.id}
+                selected={kept.has(piece.id)}
+                accessibilityHint={kept.has(piece.id) ? t.result.keptRemoveHint : undefined}
               />
               <ActionCell
                 icon={(tint) => <SendIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
@@ -1639,8 +1869,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             ) : null}
             {/* Seconde main de luxe : sous « Plus disponible ? », seulement quand le serveur a retenu une seule maison (components/luxury-resale.tsx). */}
             <LuxuryResaleEntry resale={result.luxuryResale} />
-            {/* Sans clé (VoiceOver ne relit pas le message à chaque pièce) : « Couper l'alerte » en cours ou en échec reste à sa pièce par `pieceId`. */}
-            {keptSaved.has(piece.id) ? (
+            {/* Sans clé (VoiceOver ne relit pas le message à chaque pièce) : « Couper l'alerte » en cours ou en échec reste à sa pièce par `pieceId`. Jamais sous « Garder » (recette du build 12 : la ligne arrivée après un retrait rapide). */}
+            {kept.has(piece.id) && keptSaved.has(piece.id) ? (
               <KeptNotice pieceId={piece.id} onOpen={() => openWishlistFromSpotter(router)} alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))} onTurnOff={() => turnOffAlertFor(piece)} />
             ) : null}
             {piece.real && reported ? <ReportedLine reason={reported} actions={reportActions(piece)} /> : null}
@@ -1657,7 +1887,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {result.complement?.pending ? <ShopsPending /> : null}
             {priceList.length > 0 ? (
               <View style={styles.sectionHead}>
-                <Text style={styles.sectionTitle} accessibilityRole="header">
+                {/* Simulateur du fondateur sur 1e300bf (18 décembre 2026, de AX3 à AX5 : « propositi / ons ») : le titre ne
+                    grandit que tant que chacun de ses mots tient sur sa ligne, à côté du nombre (lib/text-fit.ts). */}
+                <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={othersTitleCap(priceListHeadCount(priceList))}>
                   {t.result.otherProposals}
                 </Text>
                 {/* Les seules cartes rangées sous ce titre, comme en « Pertinence » (sans prix : sous leur propre titre). */}
@@ -1673,7 +1905,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {others.length > 0 ? (
               <>
                 <View style={styles.sectionHead}>
-                  <Text style={styles.sectionTitle} accessibilityRole="header">
+                  <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={othersTitleCap(others.length)}>
                     {t.result.otherProposals}
                   </Text>
                   {/* Tout ce que la section peut montrer, « Voir plus » compris (maquette « Écrin » 5). */}
@@ -1692,6 +1924,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                       cheapest={index === cheapest}
                       column={i % 2 === 0 ? "left" : "right"}
                       rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)}
+                      neighbour={list[i ^ 1]?.piece}
                     />
                   ))}
                 </View>
@@ -1792,6 +2025,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       />
 
       {alerts.available ? <StockReportSheet target={stockReport} onClose={() => setStockReport(null)} /> : null}
+
+      {/* Point 5 (retours du fondateur sur le build 11) : « Je l'ai achetée » → « Dans quelle catégorie ? », la feuille
+          commune, pour la pièce du menu qui l'a ouverte (gardée affichée pendant qu'elle redescend). */}
+      <CategorySheet
+        visible={categoryTarget !== null}
+        onClose={() => setCategoryTarget(null)}
+        onChoose={(category) => {
+          if (!categoryShown) return;
+          if (categoryShown.hold) holdPiece();
+          void handleBought(categoryShown.piece, category);
+        }}
+      />
 
       <CorrectionsSheet visible={correctionsOpen} onClose={() => setCorrectionsOpen(false)} onDismiss={onCorrectionsSheetDismissed} options={sheetOptions}>
         {successList.length === 1 && successList[0] === "add_video" ? (
@@ -1916,6 +2161,8 @@ function FailureView({
       onScrollEndDrag={onScroll}
       onMomentumScrollEnd={onScroll}
       scrollEventThrottle={32}
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
     >
       {/* Charte d'homogénéité (R16 ; croquis 26 « Un écran vide », validé par le fondateur le 16 décembre 2026) : le
           titre court et la phrase de l'état commun ; dessous, les corrections et « Que cherchez-vous ? » restent (ils
@@ -1930,8 +2177,16 @@ function FailureView({
   );
 }
 
+/** Point 21 : la page rouverte par l'effet « zoom » ne se referme plus que depuis le bord gauche (points depuis le bord). */
+const ZOOM_DISMISS_EDGE = { maxX: 32 } as const;
+
 /** Écart minimal du titre de la barre à chaque bord ; plus grand quand « Fermer » mesuré est plus large (grand texte). */
 const NAV_TITLE_INSET = 76;
+/** La place du « ‹ » de gauche (8 pt de marge de la barre, sa case de 44 pt, 8 pt d'air) : le titre décentré par le grand
+ * texte s'arrête là. */
+const NAV_BACK_ZONE = 60;
+/** Le chevron du retour commun des écrans poussés (components/screen-header.tsx, PushedHeader : 28 pt). */
+const NAV_BACK_ICON = 28;
 
 const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: color.porcelaine },
@@ -1940,23 +2195,34 @@ const styles = themedStyles(() => ({
   // barre au lieu de déborder sur le contenu (analyse VoiceOver du 16 décembre 2026, R20).
   nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
+  // Points 19 et 20 : le « ‹ » commun des écrans poussés (44 pt sous le doigt, le chevron au centre).
+  navBack: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
+  // La case de droite : « Fermer », et la pastille du croquis 29 posée à sa place quand elle paraît.
+  // Recette du build 12 : toute la largeur à droite du « ‹ » (flex 1, « Fermer » reste au bout) : la pastille posée
+  // dedans y trouve sa place (dans une case de la largeur de « Fermer », son libellé passait sur trois lignes).
+  navEnd: { flex: 1, minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "flex-end" },
   close: { fontSize: font.body, fontWeight: "400", color: color.encre },
   // Centré sur l'écran comme la maquette (« Fermer » est plus large que la case vide de droite) ; jamais sous les deux côtés.
   navTitleZone: { position: "absolute", top: 0, bottom: 0, left: NAV_TITLE_INSET, right: NAV_TITLE_INSET, justifyContent: "center" },
   // Même taille que « Fermer » (maquette 4) : les deux lignes de base sont alignées (lot « finitions de l'œil »).
   navTitle: { textAlign: "center", fontSize: font.body, fontWeight: "500", color: color.encre },
+  // Point 36 : la mesure du titre, hors de la vue, sur une seule ligne, à sa largeur naturelle.
+  navTitleMeasure: { position: "absolute", top: 0, left: 0, opacity: 0 },
   // Croquis 29 et R32 : le filet sous la barre, sa place toujours réservée, visible quand la page passe dessous.
   navEdge: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine },
   navEdgeShown: { borderBottomColor: color.filet },
-  // Croquis 29 : la pastille « prix · Voir chez … » à droite de la barre (16 points du bord), dans une zone de 44 points :
-  // le bouton principal commun en taille compacte (R9) ; le libellé passe à la ligne plutôt que d'être coupé (R20).
-  pillZone: { minHeight: 44, justifyContent: "center", flexShrink: 1, marginLeft: space.sm, marginRight: space.sm },
+  // Croquis 29 : la pastille « prix · Voir chez … » à droite de la barre (16 points du bord), dans une zone de 44 points,
+  // posée sur la case de « Fermer » : le bouton principal commun en taille compacte (R9) ; le libellé passe à la ligne
+  // plutôt que d'être coupé (R20), jamais plus large que la place à droite du « ‹ » (au rendu).
+  pillZone: { position: "absolute", top: 0, bottom: 0, right: 0, minHeight: 44, justifyContent: "center", marginLeft: space.sm, marginRight: space.sm },
   // Retours du build 4 (barre du bas) : la page des résultats prend en plus la place de la barre (resultBottomSpace, au rendu).
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.xs },
   verdictPlace: { minHeight: 1 },
   // Lot « finitions de l'œil » : marges resserrées pour que la rangée d'actions tienne sans défiler (390 × 844, titre de deux lignes).
-  rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm },
+  // Point 64 des retours du build 11 (les points de la galerie posés SUR ce surtitre) : avec la galerie, il passe sous
+  // la bande de ses points (GALLERY_DOTS_BAND), jamais dessus, à toute taille de texte ; sans elle, 8 points comme avant.
+  rankLabel: { ...surtitre, color: color.acier, marginTop: PIECE_GALLERY ? GALLERY_DOTS_BAND : space.sm },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },
   // Retours du build 5 : le prix en grand (taille du titre, police du téléphone, encre), la boutique à sa suite en gris.
   price: { fontSize: font.title, lineHeight: 28, fontWeight: PRICE_WEIGHT, color: color.encre, marginTop: space.xs },
@@ -1971,9 +2237,16 @@ const styles = themedStyles(() => ({
   // leur zone déborde sur l'espace de la ligne du prix et du bouton, sans les recouvrir (la ligne du prix est au-dessus :
   // sous le lien, c'est lui qui reçoit le toucher). alignSelf : la rangée a la largeur de son contenu ; minHeight :
   // « Le moins cher » seul y reste centré.
-  marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 },
-  // Le haut de la rangée remonte du vide réellement libre au-dessus de son texte : 8 points au texte normal, 6 avec
-  // « Le moins cher » (pastille de 19 points), moins au grand texte (retours du build 4, lib/price-row.ts, marksPullUp).
+  // Recette du build 12 (point 57, 17 décembre 2026 : la pastille touchait le bas du nom de la boutique) : une rangée qui
+  // passe à la ligne (flexWrap) range ses lignes EN HAUT de sa zone (alignContent vaut « flex-start » sur l'iPhone comme
+  // sur le site) : seule, la pastille de 19 points n'était pas centrée dans ses 32 points mais collée en haut, 2 points
+  // AU-DESSUS du bas de la ligne du prix. `alignContent: "center"` la centre vraiment, comme lib/price-row.ts le compte :
+  // 4 points de vide au moins sous la boutique (BADGE_CLEARANCE, space.xs), au texte normal comme au grand texte.
+  marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignContent: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 },
+  // Le haut de la rangée remonte du vide réellement libre au-dessus de son texte : 8 points au texte normal, moins au
+  // grand texte (retours du build 4, lib/price-row.ts, marksPullUp). Avec « Le moins cher » (pastille de 19 points),
+  // point 45 des retours du build 12 (17 décembre 2026) : la pastille garde toujours 4 points de vide sous le prix et sa
+  // boutique, même sur deux lignes (2 points de remontée au texte normal ; la rangée descend au grand texte).
   // Croquis 29 : la ligne grise sous le prix (et « Prix vus le … »), juste au-dessus du bouton.
   infoUnderPrice: { marginTop: space.xs },
   pricesSeen: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.xs },

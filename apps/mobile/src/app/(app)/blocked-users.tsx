@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { BlockedUser } from "@monapp/shared-types";
@@ -18,6 +18,7 @@ import { AppRefreshControl } from "@/components/refresh-control";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
+import { rowWidth, textButtonMaxWidth } from "@/lib/cell-width";
 
 // Comptes bloqués (Réglages › Compte).
 // Charte d'homogénéité (16 décembre 2026) : la barre des écrans poussés (R11) ; « Débloquer » est le bouton compact
@@ -43,11 +44,15 @@ function BlockedUserRow({ user, onUnblocked }: { user: BlockedUser; onUnblocked:
   }
 
   const actions: MenuAction[] = [{ key: "unblock", label: t.blockedUsers.unblock, systemImage: "hand.raised", disabled: busy, onPress: () => void handleUnblock() }];
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case du menu d'appui long
+  // d'iOS, calculée dès le premier rendu (lib/cell-width.ts) : la ligne, moins l'écart et une borne haute du bouton
+  // « Débloquer » (sa largeur suit son texte) ; jamais plus large que la case, que SwiftUI élargit ensuite à sa place.
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const personWidth = rowWidth(windowWidth, { beside: space.sm + space.xs + textButtonMaxWidth(t.blockedUsers.unblock, { fontSize: font.secondary, fontScale, padding: space.md }) });
   return (
     <View style={styles.row}>
-      {/* La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx). */}
       <View style={styles.person}>
-        <ActionContextMenu actions={actions}>
+        <ActionContextMenu actions={actions} width={personWidth}>
           {(menu) => (
             // Rien à ouvrir : la ligne ne porte que l'appui long (et ses actions pour VoiceOver).
             <Pressable {...menu} style={styles.personLine} accessibilityLabel={`${user.displayName}, @${user.username}`}>
@@ -112,7 +117,7 @@ export default function BlockedUsersScreen() {
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.blockedUsers.title} scrolled={scrolled} />
 
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps}>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {users === null && !error ? (
           // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
           <View {...loadingAccessibility()}>

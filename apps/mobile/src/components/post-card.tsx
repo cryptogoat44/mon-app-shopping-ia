@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { Animated, Platform, Pressable, Text, View } from "react-native";
+import { Animated, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import type { CollectionSummary, Post } from "@monapp/shared-types";
@@ -19,6 +19,7 @@ import { removals } from "@/lib/undo-removal";
 import { useUndoableRemoval } from "@/lib/use-undo-removal";
 import { getActiveLocale, t } from "@/i18n";
 import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
+import { useNow } from "@/lib/use-clock";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { themedStyles } from "@/theme/themed-styles";
@@ -33,6 +34,8 @@ import { bookmarkA11y, bookmarkShown, bookmarkTapAction, filedMessage, saveReduc
 import type { MenuAction } from "@/lib/native-menus";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
+import { rowWidth } from "@/lib/cell-width";
+import { asOneWord, sideBySideMaxScale, widestWord } from "@/lib/text-fit";
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { DOUBLE_TAP_MS, duration, easing, spring } from "@/theme/motion";
 import { Pop } from "@/components/pop";
@@ -101,6 +104,9 @@ export function PostCard({
   const removeWithUndo = useUndoableRemoval();
   const router = useRouter();
   const reduceMotion = useReduceMotion();
+  // Point 41 (retours du build 12 dans le simulateur, 17 décembre 2026) : la largeur de la photo dans le menu d'appui
+  // long d'iOS, calculée (la fenêtre, 480 pt au plus, les marges de 16 pt de la carte : lib/cell-width.ts).
+  const { width: windowWidth } = useWindowDimensions();
   // Lot « messages, plus de confort » : « Envoyer dans un message », seulement
   // si le serveur sait envoyer une publication (migration 0044).
   const canSendInMessage = useMessagesStatus().actions === true;
@@ -114,9 +120,15 @@ export function PostCard({
   const [reacted, setReacted] = useState(post.viewerHasReacted);
   const [busy, setBusy] = useState(false);
   const lastTapRef = useRef(0);
-  const heartPop = useRef(new Animated.Value(0)).current;
+  // Lot 7 (fluidité, audit du 18 décembre 2026) : gardée par useState (la même valeur pour toute la vie de la carte), plus
+  // lue dans une référence pendant le rendu, que le compilateur React refuse.
+  const [heartPop] = useState(() => new Animated.Value(0));
   // Plusieurs photos, personnes identifiées (migration 0047) : absents d'un serveur sans elles.
   const { session } = useAuth();
+  // Relecture finale du lot 7, puis point 74 des retours du build 12 : l'heure de l'horloge commune (lib/use-clock.ts,
+  // useNow), pour que « il y a 5 min » suive le temps (la carte compilée gardait sinon le texte de son premier
+  // affichage) : à la minute tant que l'écran est au premier plan, au retour sur l'écran et sur l'app.
+  const now = useNow();
   const photos = photosOf(post);
   // Les personnes se relisent dans la publication à chaque affichage (fil
   // relu, visibilité changée : le serveur a pu en retirer) ; seuls les
@@ -135,7 +147,8 @@ export function PostCard({
   // autre écran), sauf pendant une demande, dont la réponse fait foi.
   useEffect(() => {
     if (!saveBusy) dispatchSave({ type: "synced", state: saveStateOf(post) });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // Seulement quand le serveur dit autre chose (pas à la fin d'une demande). Lot 7 (fluidité, audit du 18 décembre
+    // 2026) : sans consigne pour l'outil de relecture, que le compilateur React refuse ; le comportement ne change pas.
   }, [post.viewerHasSaved, post.viewerSavedCollectionId]);
 
   /** Trop de « j'aime » en peu de temps (429) : le serveur le dit, l'app le répète. Build 11 (erreurs, R26) : tout
@@ -173,16 +186,17 @@ export function PostCard({
       setReacted(post.viewerHasReacted);
       setReactionCount(post.reactionCount);
       likeFailed(e);
-    } finally {
-      setBusy(false);
     }
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : plus de `finally`, que le compilateur React refuse (la carte entière
+    // se redessinait à chaque rendu du fil) ; l'erreur ne relance rien, le bouton se libère aux mêmes moments.
+    setBusy(false);
   }
 
   /** Un geste sur le signet : affiché tout de suite, confirmé par le serveur,
    * annulé (avec la phrase du serveur) s'il refuse. */
   async function changeSave(action: "save" | { collectionId: string | null }, collections: readonly CollectionSummary[] | null = null) {
     if (saveBusy) return;
-    // Croquis 41 : enregistrée de nouveau pendant les 5 s d'« Annuler » : le retrait en attente est abandonné (rien
+    // Croquis 41 : enregistrée de nouveau pendant les 4 s d'« Annuler » : le retrait en attente est abandonné (rien
     // n'était parti : le serveur la garde, avec sa collection) et le signet revient tel qu'il était. Un simple toucher
     // s'arrête là (relecture finale du 16 décembre 2026) : une nouvelle demande partirait d'un état d'avant périmé
     // (« pas enregistrée » : hors ligne, le signet se viderait alors qu'elle l'est toujours) et compterait une seconde
@@ -202,18 +216,19 @@ export function PostCard({
       // Enregistrée (ou ajoutée à une collection) : le « succès » d'iOS ; retirée : rien (R17). Build 11 (erreurs,
       // point 20) : une fois le serveur d'accord seulement (avant : la vibration, puis hors ligne le signet se vidait).
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showToast(action === "save" ? t.savedPosts.saved : filedMessage(result.collectionId, collections));
+      // Croquis 56 (validé le 16 décembre 2026) : le signet rempli le dit, sans message ; une collection choisie, si.
+      if (action !== "save") showToast(filedMessage(result.collectionId, collections));
       setSaveSheetOpen(false);
     } catch (e) {
       dispatchSave({ type: "rollback", state: before });
       showToast(e instanceof ApiError ? e.message : t.savedPosts.saveError);
-    } finally {
-      setSaveBusy(false);
     }
+    // Lot 7 (fluidité) : plus de `finally` (voir handleReactButton).
+    setSaveBusy(false);
   }
 
   /** « Retirer des enregistrées » (croquis 41) : le signet se vide tout de suite, « Retirée des enregistrées · Annuler »
-   * pendant 5 s ; le serveur n'est appelé qu'à la fin du message. « Annuler », ou un refus du serveur (avec sa phrase) :
+   * pendant 4 s ; le serveur n'est appelé qu'à la fin du message. « Annuler », ou un refus du serveur (avec sa phrase) :
    * le signet revient tel qu'il était, sa collection comprise. Rien ne vibre pour un retrait (R17). */
   function unsave() {
     if (saveBusy) return;
@@ -272,6 +287,17 @@ export function PostCard({
   actions.push({ key: "share", label: t.post.share, systemImage: "square.and.arrow.up", onPress: () => void share() });
   actions.push(...(menuActions ?? []));
 
+  // Recette à la plus grande taille du texte (point 69 : « Camille » coupé et posé sur « il y a 1 h »). Sur la ligne de
+  // l'auteur, l'avatar (32), « ••• » (44), la coche d'un achat vérifié et leurs écarts (10) ne grandissent pas : le nom
+  // et le temps ne grandissent que tant que le plus large mot du nom tient à côté du temps (lib/text-fit.ts ; le nom passe
+  // à la ligne entre ses mots ; aucun effet à la taille normale).
+  const ago = timeAgo(post.createdAt, getActiveLocale(), now);
+  const verified = post.type !== "wish" && post.vaultItem?.verified === true;
+  const authorCap = sideBySideMaxScale(rowWidth(windowWidth, { beside: 32 + 44 + 3 * 10 + (verified ? 13 + 10 : 0) }), [
+    { text: widestWord(post.author.displayName), size: font.secondary },
+    { text: asOneWord(ago), size: font.caption },
+  ]);
+
   return (
     <View style={styles.post}>
       <View style={styles.author}>
@@ -283,18 +309,20 @@ export function PostCard({
           accessibilityLabel={onPressAuthor ? t.common.viewProfile(post.author.displayName) : undefined}
         >
           <Avatar uri={post.author.avatarUrl} userId={post.author.id} displayName={post.author.displayName} username={post.author.username} size={32} />
-          <Text style={styles.authorName}>{post.author.displayName}</Text>
+          <Text style={styles.authorName} maxFontSizeMultiplier={authorCap}>
+            {post.author.displayName}
+          </Text>
         </Pressable>
         {/* Badge « achat vérifié » : jamais sur une envie (lot 5). */}
         {/* Une coche seule ne dit rien à VoiceOver : « Achat vérifié » (analyse VoiceOver du 16 décembre 2026). */}
-        {post.type !== "wish" && post.vaultItem?.verified ? (
+        {verified ? (
           <View accessible accessibilityRole="image" accessibilityLabel={t.profile.verified}>
             <VerifiedIcon size={13} />
           </View>
         ) : null}
         {/* VoiceOver lit le temps en mots entiers (« il y a 3 jours », pas « 3 j ») : analyse VoiceOver du 16 décembre 2026. */}
-        <Text style={styles.timestamp} accessibilityLabel={timeAgoSpoken(post.createdAt, getActiveLocale())}>
-          {timeAgo(post.createdAt, getActiveLocale())}
+        <Text style={styles.timestamp} accessibilityLabel={timeAgoSpoken(post.createdAt, getActiveLocale(), now)} maxFontSizeMultiplier={authorCap}>
+          {ago}
         </Text>
         {/* « ••• » : le menu d'iOS accroché au bouton (R2), dans sa zone de 44 pt. */}
         <ActionMenu label={t.common.moreOptions} actions={actions} style={styles.moreButton} testID="publication-options">
@@ -307,7 +335,7 @@ export function PostCard({
         <PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} menuActions={actions} />
       ) : (
       // L'appui long sur la photo : le même menu que « ••• » (R4) ; deux touchers aiment toujours.
-      <ActionContextMenu actions={actions}>
+      <ActionContextMenu actions={actions} width={rowWidth(windowWidth)}>
         {(menu) => (
           <Pressable
             onPress={handleMediaPress}
@@ -483,15 +511,19 @@ export function PostCard({
                   .filter(Boolean)
                   .join(", ")}
               >
-                {/* Pièce taguée : la pastille ouvre la boutique, la mention « Lien affilié » s'écrit dedans. */}
-                <Text style={styles.tagChipLabel}>
+                {/* Pièce taguée : la pastille ouvre la boutique, la mention « Lien affilié » s'écrit dedans. Recette du build 12
+                    (un nom de 80 caractères sortait de l'écran) : la pastille tient sur une ligne, dans la largeur de la
+                    publication ; c'est le nom qui se raccourcit (« … »), la mention reste toujours entière à sa suite. */}
+                <Text style={styles.tagChipLabel} numberOfLines={1}>
                   {piece.productName}
-                  <AffiliateMention isAffiliate={piece.isAffiliate} inline />
                 </Text>
+                <AffiliateMention isAffiliate={piece.isAffiliate} inline />
               </Pressable>
             ) : (
               <View key={piece.id} style={styles.tagChip}>
-                <Text style={styles.tagChipLabel}>{piece.productName}</Text>
+                <Text style={styles.tagChipLabel} numberOfLines={1}>
+                  {piece.productName}
+                </Text>
               </View>
             )
           )}
@@ -545,7 +577,9 @@ const styles = themedStyles(() => ({
   post: { paddingHorizontal: space.md, paddingBottom: space.lg },
   author: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },
   authorName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, flexShrink: 1 },
-  timestamp: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginLeft: "auto" },
+  // Recette du lot 3 (très grand texte) : flexShrink 0 écrit, comme sur l'iPhone (Yoga) ; sur le site, un texte
+  // rétrécit par défaut et « il y a 3 h » passait sur trois lignes à côté d'un long nom. C'est le nom qui passe à la ligne.
+  timestamp: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginLeft: "auto", flexShrink: 0 },
   // « ••• » : sa zone de 44 pt déborde dans la marge, l'icône rejoint le bord du contenu (croquis 24).
   moreButton: { marginRight: -ICON_PAD },
   media: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
@@ -559,8 +593,8 @@ const styles = themedStyles(() => ({
   wishLabel: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.acier, borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 2, marginBottom: 4 },
   wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   wishMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  tagChip: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingVertical: 5, paddingHorizontal: 11 },
-  tagChipLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  tagChip: { flexDirection: "row", alignItems: "center", flexShrink: 1, maxWidth: "100%", borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingVertical: 5, paddingHorizontal: 11 },
+  tagChipLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   // La rangée du croquis 24 : chaque icône dans sa cible de 44 pt ; la rangée déborde de 9 pt dans les marges pour
   // que la première icône et le signet rejoignent le bord du contenu. Le signet va tout à droite.
   actions: { flexDirection: "row", alignItems: "center", marginTop: space.xs, marginHorizontal: -ICON_PAD },

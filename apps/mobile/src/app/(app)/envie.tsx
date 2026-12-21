@@ -1,6 +1,6 @@
 import { formatPrice } from "@/lib/format";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -21,6 +21,7 @@ import { vaultChanged } from "@/lib/vault-changes";
 import { FROM_ALERT } from "@/lib/push-state";
 import { confirmDestructive } from "@/lib/confirm";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { withPressed } from "@/theme/pressed";
 import { lienSouligne } from "@/theme/accent";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
@@ -28,6 +29,7 @@ import { PlusIcon, SendIcon } from "@/components/icons";
 import { ProductFrame } from "@/components/product-frame";
 import { ZoomTarget } from "@/components/zoom-transition";
 import type { ZoomState } from "@/components/image-viewer";
+import { useBackGesture } from "@/lib/use-back-gesture";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { ErrorMessage } from "@/components/error-message";
 import { WishBoughtButton } from "@/components/wish-bought-button";
@@ -94,6 +96,7 @@ export default function WishlistItemScreen() {
   const { showToast } = useToast();
   // Build 11 (point 15) : « Alerte enregistrée » couvrait « Voir chez … » ; le message passe au-dessus du bouton principal.
   const keepToastClear = useToastKeepClear();
+  const { width: windowWidth } = useWindowDimensions();
   const { profile, session } = useAuth();
   const [item, setItem] = useState<WishlistItemDetail | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
@@ -115,6 +118,9 @@ export default function WishlistItemScreen() {
   const [stockReport, setStockReport] = useState<StockReportTarget | null>(null);
   // Zoom à deux doigts sur place (retours du build 3) : la page ne défile pas pendant le pincement.
   const [zoomState, setZoomState] = useState<ZoomState>("idle");
+  // Relecture finale du lot 6 (point 66 : revenir en glissant n'importe où, à partir d'iOS 26) : sauf tant que l'image
+  // est pincée ou tenue agrandie (le doigt resté posé la déplace, de côté aussi), jusqu'à son retour en place.
+  useBackGesture(zoomState === "idle");
   const { scrolled, scrollProps } = useScrolledUnder();
   // Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique, depuis le
   // bouton principal d'une Envie qui a sa proposition d'origine
@@ -257,12 +263,16 @@ export default function WishlistItemScreen() {
           </View>
         )
       ) : (
-        <ScrollView {...scrollProps} contentContainerStyle={styles.content} scrollEnabled={zoomState !== "zooming"}>
+        <ScrollView {...scrollProps} contentContainerStyle={styles.content} scrollEnabled={zoomState !== "zooming"} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {/* Croquis 33 « Transitions comme Instagram » : la case touchée dans les Envies grandit jusqu'ici (iPhone). */}
           <ZoomTarget>
             <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} enlargeable />
           </ZoomTarget>
-          <Text style={styles.title} accessibilityRole="header">{item.title}</Text>
+          {/* Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le nom ne grandit que tant que chacun de
+              ses mots tient sur la largeur du contenu (lib/text-fit.ts) ; il passe à la ligne entre eux. */}
+          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.title, contentWidth(windowWidth), "serif")}>
+            {item.title}
+          </Text>
           {(() => {
             const details = alertDetails(alertState, getActiveLocale());
             const meta = <Text style={styles.meta}>{[item.merchantName, displayPrice(item)].filter(Boolean).join(" · ")}</Text>;

@@ -49,7 +49,7 @@ import {
 } from "./merchantImage.js";
 import type { Resolver } from "./publicImage.js";
 import { completeHeroFacts, shopImageOf, shopOfferFor } from "./shopFacts.js";
-import { shopifySized } from "./shopPage.js";
+import { photoKey, sameImageFamily, shopifySized } from "./shopPage.js";
 import { singleFlight } from "./singleFlight.js";
 
 /** Pages lues au plus par minute pour la galerie, pour tout le serveur. */
@@ -211,6 +211,21 @@ export async function galleryOfMerchantPage(pageUrl: string, log: FastifyBaseLog
   }
 }
 
+/** Retours du build 11 (captures 24 et 25 : la photo d'une basket remplacée,
+ * un instant après, par le logo de la boutique) : l'image principale vérifiée
+ * ne remplace la grande image déjà rangée pour ce résultat (`imageHdUrl` :
+ * celle de Google Lens, prise sur le site de la boutique, ou une grande image
+ * déjà trouvée) que si elle est la même photo ou de la même famille
+ * d'adresses (lib/shopPage.ts, imageFamily : même hôte, mêmes dossiers du
+ * catalogue). Sinon l'app garde l'image d'avant : jamais une moins bonne. Sans
+ * grande image rangée (seulement la vignette de Google), rien à comparer :
+ * permis. Pure. */
+export function mayReplaceShownImage(candidate: string, shown: { imageHdUrl: string | null }): boolean {
+  const reference = shown.imageHdUrl;
+  if (!reference) return true;
+  return photoKey(candidate) === photoKey(reference) || sameImageFamily(candidate, reference);
+}
+
 /** Les photos d'un résultat dont la personne est propriétaire (vérifié par
  * la route) : interrupteur éteint, pas de page de boutique, plafond ou page
  * illisible : liste vide. Ne rejette jamais. */
@@ -238,8 +253,11 @@ export async function productMatchGallery(
   if (!page) return { photos: [] };
   const facts = merchantPageFactsEnabled() && !!page.facts;
   if (facts) page = await completeHeroFacts(match.merchantUrl, page, resolver).catch(() => page!);
-  const image = facts ? shopImageOf(page) : null;
-  const { photos: kept, counts } = galleryPhotos(page, match, image?.url ?? null);
+  const verified = facts ? shopImageOf(page) : null;
+  // Retours du build 11 : jamais à la place d'une grande image d'une autre famille.
+  const image = verified && mayReplaceShownImage(verified.url, match) ? verified : null;
+  // Le garde-fou d'hôte garde l'hôte de l'image vérifiée par notre serveur, comme avant.
+  const { photos: kept, counts } = galleryPhotos(page, match, verified?.url ?? null);
   // Images Shopify demandées en largeur 1 200 (interrupteur des faits).
   const photos = facts ? [...new Set(kept.map(shopifySized))] : kept;
   // Des nombres seulement : ni adresse, ni identifiant, ni nom de boutique.

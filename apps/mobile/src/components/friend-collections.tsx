@@ -15,6 +15,7 @@ import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { useReportBlock } from "@/components/report-block-menu";
 import { SpotImage } from "@/components/spot-image";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Section « Collections » du profil d'un ami (lot collections) : les
@@ -80,13 +81,14 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
       </Text>
       <Text style={styles.hint}>{t.collections.friendSectionHint(displayName)}</Text>
       {/* Retours du build 4 : le toucher de l'heure remonte le profil, jamais cette rangée. */}
-      <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+      <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} showsVerticalScrollIndicator={false}>
         {collections.map((collection) => {
           const actions = actionsFor(collection);
           return (
-            // La largeur de la carte vient de cette vue (le menu d'appui long d'iOS prend celle de son parent).
+            // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur fixe de la carte, donnée au
+            // menu d'appui long d'iOS dès le premier rendu (un nom long se coupe dans la carte).
             <View key={collection.id} style={styles.card}>
-              <ActionContextMenu actions={actions}>
+              <ActionContextMenu actions={actions} width={CARD_WIDTH}>
                 {(menu) => (
                   <Pressable
                     onPress={() => router.push({ pathname: "/collection-ami", params: { id: collection.id } })}
@@ -102,10 +104,14 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
                         <ImageUnavailable variant="thumb" accessible={false} />
                       )}
                     </View>
-                    <Text style={styles.name} numberOfLines={1}>
+                    <Text style={[styles.name, { maxWidth: CARD_WIDTH }]} numberOfLines={1}>
                       {collection.name}
                     </Text>
-                    <Text style={styles.count}>{t.collections.itemCount(collection.itemCount)}</Text>
+                    {/* Recette à la plus grande taille du texte (point 69 : « 5 en / vies ») : la carte garde sa largeur ; le
+                        nombre (qui ne se coupe jamais) ne grandit que tant qu'il y tient (lib/text-fit.ts). */}
+                    <Text style={styles.count} maxFontSizeMultiplier={wordSafeMaxScale(t.collections.itemCount(collection.itemCount), font.caption, CARD_WIDTH)}>
+                      {t.collections.itemCount(collection.itemCount)}
+                    </Text>
                   </Pressable>
                 )}
               </ActionContextMenu>
@@ -128,17 +134,20 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
   );
 }
 
+/** La carte d'une collection (sa couverture carrée), en points : sa largeur est aussi celle du menu d'iOS (point 41). */
+const CARD_WIDTH = 120;
+
 const styles = themedStyles(() => ({
   section: { alignSelf: "stretch", marginTop: space.xl },
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2, marginBottom: space.sm },
   row: { gap: space.sm },
-  card: { width: 120 },
+  card: { width: CARD_WIDTH },
   // La zone de 44 pt sur le coin de la couverture ; le disque de 32 pt y est centré (6 pt du bord, comme avant).
   moreSpot: { position: "absolute", top: space.xs - 6, right: space.xs - 6, width: size.touchTarget, height: size.touchTarget },
   moreDisc: { width: 32, height: 32, borderRadius: radius.full, backgroundColor: color.porcelaine, alignItems: "center", justifyContent: "center" },
   // Charte R27 : UN rayon pour toutes les vignettes et tuiles (radius.thumb).
-  cover: { width: 120, height: 120, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  cover: { width: CARD_WIDTH, height: CARD_WIDTH, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
   name: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, marginTop: space.xs },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },

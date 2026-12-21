@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { ConversationSummary, PublicProfile } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { fetchConversations, searchUsers } from "@/lib/api";
-import { backGestureOptions } from "@/lib/back-gesture";
+import { useBackGesture } from "@/lib/use-back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ConversationRow } from "@/components/conversation-row";
@@ -60,6 +60,9 @@ export default function ChooseConversationScreen() {
   const list = useRef<ScrollView>(null);
   // La recherche reste en haut tant qu'un mot est tapé (jamais un filtre invisible).
   const searching = searchOpen || people.query.length > 0;
+  // Pendant la recherche, revenir passe par « Annuler » (R6) ; sinon, le geste de l'écran (lot 6, point 66 : n'importe
+  // où à partir d'iOS 26, lib/back-gesture.ts).
+  useBackGesture(!searching);
   // La carte suit la personne choisie jusqu'à l'écran de la conversation (une seule à la fois).
   const attached = wishId ? { wishId } : matchId ? { matchId } : postId ? { postId } : {};
   // Croquis 43 : aucune carte à envoyer, c'est « Nouveau message » (le crayon de la liste des conversations).
@@ -175,8 +178,6 @@ export default function ChooseConversationScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      {/* Pendant la recherche, revenir passe par « Annuler » (R6). */}
-      <Stack.Screen options={backGestureOptions(!searching)} />
       {searching ? null : <PushedHeader onBack={goBack} title={compose ? t.messages.newMessage : t.messages.chooseTitle} backLabel={t.messages.back} scrolled={scrolled} />}
       {/* Build 11 (revue des champs, décision du fondateur du 14 décembre 2026) : au clavier, la liste se range au-dessus
           du champ en un seul mouvement ; glisser la liste range le clavier (R24). */}
@@ -188,6 +189,8 @@ export default function ChooseConversationScreen() {
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
         refreshControl={searching ? undefined : <AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         {compose ? searchField : null}
         {searching ? null : (

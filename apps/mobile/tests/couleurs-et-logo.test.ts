@@ -76,7 +76,7 @@ function textesEnAccent(code: string): { cle: string; definition: string }[] {
   return [...code.matchAll(/^\s*(\w+): \{([^\n]*\bcolor: color\.vert\b[^\n]*)\},?$/gm)].map((match) => ({ cle: match[1]!, definition: match[2]! }));
 }
 
-// Textes en accent qui ne sont PAS des liens, donc pas soulignés : libellés
+// Textes en accent qui ne sont PAS des liens, donc sans le style commun des liens : libellés
 // d'un bouton encadré (filet) ou plein, textes d'état qu'on ne touche pas,
 // mentions « ⓘ » qui ouvrent une explication (le signe dit qu'on peut toucher).
 // Charte d'homogénéité (R9, 16 décembre 2026) : les boutons encadrés de Messages, du compte privé, de l'aide à
@@ -97,7 +97,9 @@ const PAS_DES_LIENS: Record<string, string> = {
 // Actions d'une barre de titre ou de l'en-tête d'une feuille (décision du
 // 25 novembre 2026) : reconnues à leur place, comme partout sur iPhone, elles
 // ne sont PAS soulignées ; elles restent en demi-gras (600). Les liens dans le
-// corps d'un écran, eux, restent soulignés.
+// corps d'un écran, eux, prennent le style commun des liens (theme/accent.ts).
+// Retours du build 11 (décision du fondateur, 16 décembre 2026 au soir : « les barres soulignées, je trouve vraiment pas
+// ça beau ») : plus AUCUN lien souligné ; le style commun d'un lien est le demi-gras, sans trait.
 // Charte d'homogénéité (R9, 16 décembre 2026) : « Publier » est devenu le bouton principal commun, en bas du formulaire
 // (app/(app)/post-item/new.tsx) ; il n'est plus une action de barre.
 // Charte d'homogénéité (croquis 27, 16 décembre 2026 : « Pas de bouton « Fermer » ») : l'essayage du site est une
@@ -105,19 +107,19 @@ const PAS_DES_LIENS: Record<string, string> = {
 // barre en accent : la liste reste, pour la prochaine.
 const ACTIONS_DE_BARRE: Record<string, string> = {};
 
-// Lot « soulignés nets et continus » : un lien seul sur sa ligne prend `...lienSouligne` (trait à nous sur
-// iPhone), un lien au milieu d'une phrase `...lienDansUnePhrase` (trait d'iOS) ; les deux sont soulignés.
+// Un lien seul sur sa ligne prend `...lienSouligne`, un lien au milieu d'une phrase `...lienDansUnePhrase` : les deux
+// styles communs d'un lien (demi-gras, sans trait depuis le 16 décembre 2026 ; les noms sont restés).
 // La liste des liens dans une phrase est tenue par tests/soulignes.test.ts.
 const souligne = (definition: string) => definition.includes("...lienSouligne") || definition.includes("...lienDansUnePhrase");
 /** Une action de barre : jamais soulignée, toujours en demi-gras. */
 const actionDeBarreConforme = (definition: string) => !souligne(definition) && !definition.includes("textDecorationLine") && definition.includes('fontWeight: "600"');
 
-describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
+describe("liens : le style commun (demi-gras, sans trait), puisque l'accent a la couleur du texte", () => {
   const tous = sources.flatMap(({ fichier, code }) => textesEnAccent(code).map(({ cle, definition }) => ({ id: `${fichier}:${cle}`, definition })));
 
-  it("chaque texte en accent est soit souligné (lien), soit une action de barre, soit un libellé de bouton ou un texte d'état listé ici", () => {
+  it("chaque texte en accent est soit un lien (style commun), soit une action de barre, soit un libellé de bouton ou un texte d'état listé ici", () => {
     // Lot « fidélité aux maquettes » : les liens de Réglages passent par le style commun de components/settings-group.tsx
-    // (une définition au lieu de huit) ; ce lien commun est lui-même souligné.
+    // (une définition au lieu de huit) ; ce lien commun prend lui-même le style commun des liens.
     // Charte d'homogénéité (R9, 16 décembre 2026) : les libellés de boutons écrits à la main en accent sont devenus le
     // bouton commun (components/button.tsx) ; il en reste moins, la lecture doit toujours en trouver beaucoup.
     // Croquis 29 (16 décembre 2026) : « Entourer à nouveau » écrit sous « Votre pièce » est parti (la pastille posée sur la
@@ -126,7 +128,7 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
     expect(souligne(tous.find(({ id }) => id === "components/settings-group.tsx:link")?.definition ?? "")).toBe(true);
     const nonClasses = tous.filter(({ id, definition }) => !souligne(definition) && !(id in PAS_DES_LIENS) && !(id in ACTIONS_DE_BARRE)).map(({ id }) => id);
     expect(nonClasses).toEqual([]);
-    // Un texte listé comme « pas un lien » n'est pas souligné, et la liste ne garde rien de périmé.
+    // Un texte listé comme « pas un lien » n'a pas le style des liens, et la liste ne garde rien de périmé.
     const ids = new Set(tous.map(({ id }) => id));
     expect(Object.keys(PAS_DES_LIENS).filter((id) => !ids.has(id))).toEqual([]);
     expect(tous.filter(({ id, definition }) => id in PAS_DES_LIENS && souligne(definition)).map(({ id }) => id)).toEqual([]);
@@ -161,19 +163,18 @@ describe("liens : soulignés, puisque l'accent a la couleur du texte", () => {
     expect(actionDeBarreConforme(` fontSize: font.secondary, fontWeight: "600", color: color.vert `)).toBe(true);
   });
 
-  it("un seul style commun : plus de soulignement écrit à la main sur un texte en accent", () => {
+  it("un seul style commun : aucun soulignement écrit à la main sur un texte en accent, et plus de trait du tout", () => {
     expect(tous.filter(({ definition }) => definition.includes("textDecorationLine")).map(({ id }) => id)).toEqual([]);
     const accent = readFileSync(join(SRC, "theme/accent.ts"), "utf8");
-    // Lot « soulignés nets et continus » (nouvelle vérité, détaillée dans tests/soulignes.test.ts) : sur iPhone, un
-    // lien seul a une bordure basse de la couleur du thème, lue à chaque feuille ; sur le site, le trait du
-    // navigateur, continu. Refusé : le trait d'iOS sur un lien seul.
-    expect(accent).toContain("borderBottomWidth: EPAISSEUR_DU_TRAIT,");
-    expect(accent).toMatch(/get borderBottomColor\(\) \{\s*return color\.vert;/);
-    expect(accent).toContain('textDecorationLine: "underline",\n  textUnderlineOffset: 3,\n  textDecorationThickness: 1,\n  textDecorationSkipInk: "none",');
-    expect(accent).toContain('export const lienDansUnePhrase: TextStyle = Platform.OS === "web" ? traitDuSite : { textDecorationLine: "underline" };');
+    // Retours du build 11 (décision du fondateur, 16 décembre 2026 ; détail dans tests/soulignes.test.ts) : les deux
+    // styles communs d'un lien sont le demi-gras, sans trait, sur iPhone comme sur le site. Refusés : la bordure basse
+    // (le trait d'avant sur iPhone), le trait d'iOS et celui du navigateur.
+    expect(accent).toContain("export const lienSouligne: TextStyle = { fontWeight: weight.semibold };");
+    expect(accent).toContain("export const lienDansUnePhrase: TextStyle = { fontWeight: weight.semibold };");
+    expect(accent).not.toMatch(/borderBottomWidth|textDecorationLine|textUnderlineOffset/);
   });
 
-  it("le garde-fou refuse un lien en accent sans soulignement, et accepte le style commun", () => {
+  it("le garde-fou refuse un lien en accent sans le style commun, et accepte le style commun", () => {
     const [nu] = textesEnAccent(`  lienNu: { fontSize: font.secondary, color: color.vert, fontWeight: "600" },`);
     const [ok] = textesEnAccent(`  lien: { ...lienSouligne, fontSize: font.secondary, color: color.vert },`);
     expect(nu && souligne(nu.definition)).toBe(false);
@@ -199,19 +200,17 @@ describe("les couleurs du logo : plus de disque du « + » dans la barre du bas 
     expect(barreCommune).not.toMatch(/color\.(vertAnglais|dorure)\b/);
   });
 
-  it("les deux couleurs de marque ne servent nulle part ailleurs que sur l'image du premier écran (l'or seul)", () => {
-    // Build 11 (croquis 16 « Premier écran », validé par le fondateur le 14 décembre 2026) : l'image du premier écran
-    // entoure sa pièce d'un trait doré (l'or du logo) ; elle seule, et jamais le vert anglais.
-    const imageDuPremierEcran = join("components", "welcome-visual.tsx");
+  it("les deux couleurs de marque ne servent plus nulle part dans les écrans (seule l'icône de l'app les porte)", () => {
+    // Build 11 (croquis 16) : l'image du premier écran entourait sa pièce d'un trait doré, seule à porter l'or.
+    // Croquis 55 « Écran d'accueil », piste C (validée par le fondateur le 16 décembre 2026) : cette image est retirée
+    // (retour du build 11 n° 15, « très laides ») ; le mur de tuiles est en noir, gris et blanc. Plus aucun écran ne
+    // dessine avec le vert anglais ni l'or (l'icône de l'app, une image, garde ses couleurs).
     const ailleurs = sources
-      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts") && fichier !== imageDuPremierEcran)
+      .filter(({ fichier }) => fichier !== join("theme", "tokens.ts"))
       .filter(({ code }) => /color\.(vertAnglais|dorure)\b/.test(code))
       .map(({ fichier }) => fichier);
     expect(ailleurs).toEqual([]);
-    const image = sources.find(({ fichier }) => fichier === imageDuPremierEcran)?.code ?? "";
-    // Le trait qui entoure la pièce et le fermoir du sac : deux fois l'or, rien d'autre.
-    expect(image.match(/color\.(vertAnglais|dorure)\b/g)).toEqual(["color.dorure", "color.dorure"]);
-    expect(image).toMatch(/stroke=\{color\.dorure\}\s+strokeWidth=\{3\}/);
+    expect(sources.some(({ fichier }) => fichier === join("components", "welcome-visual.tsx"))).toBe(false);
     expect(/color\.(vertAnglais|dorure)\b/.test("<View style={{ backgroundColor: color.dorure }} />")).toBe(true);
   });
 });

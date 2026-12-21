@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { EDGE_BACK_GESTURE, NO_BACK_GESTURE, backGestureOptions, searchUnderway } from "../src/lib/back-gesture";
+import { EDGE_BACK_GESTURE, NO_BACK_GESTURE, backGestureOptions, routeBackGestureKind, searchUnderway } from "../src/lib/back-gesture";
 import { searchFieldOpen } from "../src/lib/wishlist-view";
 
 // Build 11, troisième vague (essai du fondateur du 15 décembre 2026 : « slider vers la droite pour retourner, avec une
@@ -61,14 +61,19 @@ describe("geste de retour : depuis le bord gauche seulement, coupé pendant une 
     expect(layout).toContain('<Stack.Screen name="spot/video" options={EDGE_BACK_GESTURE} />');
     expect(layout).toContain('<Stack.Screen name="spot/ciblage" options={EDGE_BACK_GESTURE} />');
     expect(layout).toContain('? { gestureEnabled: false, animation: "fade", animationDuration: duration.quick } : EDGE_BACK_GESTURE)}');
-    // Refusé : un écran du parcours laissé au plein écran d'iOS 26, ou le plein écran ouvert quelque part.
+    // Refusé : un écran du parcours laissé au plein écran d'iOS 26, ou le plein écran ouvert ailleurs que dans le
+    // classement des écrans (lib/back-gesture.ts, build 12, lot 6 : les écrans de lecture seulement, pas ce parcours).
     expect(layout).not.toMatch(/name="spot\/(analysis|video|ciblage|lancer|lecteur)" options=\{\{ gestureEnabled: false \}\}/);
     const everywhere = (dir: string): string[] =>
       readdirSync(dir).flatMap((name) => {
         const path = join(dir, name);
         return statSync(path).isDirectory() ? everywhere(path) : /\.tsx?$/.test(name) ? [path] : [];
       });
-    for (const file of everywhere(SRC)) expect(readFileSync(file, "utf8"), relative(SRC, file)).not.toMatch(/fullScreenGestureEnabled: true/);
+    for (const file of everywhere(SRC)) {
+      if (relative(SRC, file) === join("lib", "back-gesture.ts")) continue;
+      expect(readFileSync(file, "utf8"), relative(SRC, file)).not.toMatch(/fullScreenGestureEnabled: true/);
+    }
+    for (const name of ["spot/analysis", "spot/video", "spot/ciblage", "spot/lancer", "spot/lecteur", "spot/result"]) expect(routeBackGestureKind(name), name).toBe("edge");
     // Les résultats : inchangés (aucune option de geste).
     expect(layout).not.toMatch(/name="spot\/result"[^\n]*(gestureEnabled|GESTURE)/);
   });
@@ -76,7 +81,8 @@ describe("geste de retour : depuis le bord gauche seulement, coupé pendant une 
   it("l'écran suit ce qu'il fait (avant l'affichage) ; le lecteur ouvert par un partage garde le geste coupé", () => {
     const hook = code("lib/use-back-gesture.ts");
     expect(hook).toContain("const open = allowed && entree !== SHARED_LINK_ENTRY;");
-    expect(hook).toMatch(/useLayoutEffect\(\(\) => \{\s*navigation\.setOptions\(backGestureOptions\(open\)\);\s*\}, \[navigation, open\]\);/);
+    // Build 12, lot 6 : le geste rouvert est celui du classement de l'écran (le bord pour ce parcours).
+    expect(hook).toMatch(/useLayoutEffect\(\(\) => \{\s*navigation\.setOptions\(screenBackGesture\(open, kind, NATIVE_FULL_SCREEN\)\);\s*\}, \[navigation, open, kind\]\);/);
   });
 
   it("chaque écran : coupé pendant la recherche ou son attente, ouvert sinon ; appelé avant tout retour anticipé", () => {
@@ -168,10 +174,17 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
   });
 
   it("le Profil range sa barre du haut (@pseudo, réglages) pendant la recherche des Envies, et seulement là", () => {
-    expect(profile).toContain("const [wishlistSearching, setWishlistSearching] = useState(false);");
-    // Charte d'homogénéité (R11, 16 décembre 2026) : cette barre est la barre commune des racines d'onglet.
-    expect(profile).toMatch(/\{wishlistSearching && segment === "wishlist" \? null : \(\s*<TabRootHeader/);
-    expect(profile).toContain("onSearchChange={setWishlistSearching}");
+    // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : la barre du haut (la barre commune des racines
+    // d'onglet, R11) est en tête de l'en-tête du profil, qui défile ; la recherche des Envies efface cet en-tête, barre
+    // comprise (son champ monte en haut de l'écran). Les autres onglets du profil n'ont pas de recherche : elle y reste.
+    const profileTop = profile.slice(profile.indexOf("const profileHeader = (inset: boolean) => ("), profile.indexOf("<View style={styles.head}>"));
+    expect(profileTop).toContain("<TabRootHeader");
+    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)}");
+    const top = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
+    expect(top.indexOf("{search.searching ? null : (")).toBeGreaterThan(-1);
+    expect(top.indexOf("{search.searching ? null : (")).toBeLessThan(top.indexOf("{profileHeader ?"));
+    // Refusé : une barre fixe gardée au-dessus de la liste pendant la recherche.
+    expect(profile).not.toContain("wishlistSearching");
   });
 
   it("chaque champ de recherche de l'app a sa décision (un nouveau champ doit en avoir une)", () => {
@@ -201,6 +214,9 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
       // Croquis 53 (validé par le fondateur le 16 décembre 2026) : le champ « Rechercher » de l'onglet Messages, comme
       // « Envoyer dans… » : le titre s'efface, le champ est en haut de l'écran, « Annuler » à sa droite.
       "app/(app)/(tabs)/messages.tsx": "Messages : la recherche monte en haut de l'écran (le titre s'efface), « Annuler »",
+      // Retours du build 11 (point 12, 16 décembre 2026) : le champ « Rechercher » des listes Abonnés et Abonnements, comme
+      // Messages : la barre de l'écran s'efface, le champ est en haut de l'écran, « Annuler » à sa droite.
+      "app/(app)/membres.tsx": "Abonnés, Abonnements : la recherche monte en haut de l'écran (la barre s'efface), « Annuler »",
     };
     expect(searches).toEqual(Object.keys(decisions).sort());
   });

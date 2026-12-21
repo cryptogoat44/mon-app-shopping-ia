@@ -111,11 +111,15 @@ describe("ce que dit le serveur, sans rien changer pour une app ou un serveur pl
 
 describe("la case (source)", () => {
   const tiles = read("components/recent-searches.tsx");
-  const tile = tiles.slice(tiles.indexOf("export function RecentSearchTile("), tiles.indexOf("export function HistorySearchField("));
+  const tile = tiles.slice(tiles.indexOf("export const RecentSearchTile = memo(function RecentSearchTile("), tiles.indexOf("export function HistorySearchField("));
   const styleOf = (name: string) => tiles.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))?.[1] ?? "";
 
   it("le prix à droite du nom, sur la même ligne (même hauteur pour toutes les cases) ; le nom se coupe avant lui", () => {
-    expect(tile).toMatch(/<View style=\{styles\.nameRow\}>\s+<Text style=\{styles\.name\} numberOfLines=\{1\}>/);
+    // Point 41 (retours du build 12 dans le simulateur, 17 décembre 2026) : la rangée et le nom ont la largeur maximale
+    // calculée de la case (lib/cell-width.ts), jamais mesurée : le nom se coupe dans la case, le prix reste à sa droite.
+    expect(tile).toMatch(/<View style=\{\[styles\.nameRow, \{ maxWidth: tileWidth \}\]\}>\s+<Text style=\{\[styles\.name, \{ maxWidth: tileWidth \}\]\} numberOfLines=\{1\}>/);
+    expect(tile).toContain("const tileWidth = twoColumnCellWidth(windowWidth);");
+    expect(tile).toContain("<ActionContextMenu actions={actions} width={tileWidth}>");
     expect(tile).toMatch(/<Text style=\{styles\.price\} numberOfLines=\{1\}>\s+\{price\}/);
     expect(styleOf("nameRow")).toContain('flexDirection: "row"');
     expect(styleOf("name")).toContain("flex: 1, minWidth: 0");
@@ -147,7 +151,11 @@ describe("la case (source)", () => {
   it("« Garder » de la case : comme « Garder » d'un résultat (l'Envie, l'alerte si permise, la vibration « enregistré »), tout de suite, et défait si le serveur refuse", () => {
     const actions = read("components/recent-search-actions.tsx");
     expect(actions).toContain("setKeptHere((previous) => new Set(previous).add(piece.id));");
-    expect(actions).toContain("const wish = await addToWishlist(piece);");
+    // Lot 7 (fluidité, 18 décembre 2026) : seule la demande dans le `try` ; la vibration et le message, une fois l'Envie
+    // enregistrée (jamais avant la réponse du serveur).
+    expect(actions).toContain("let wish: Awaited<ReturnType<typeof addToWishlist>>;");
+    expect(actions).toContain("wish = await addToWishlist(piece);");
+    expect(actions.indexOf("Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)")).toBeGreaterThan(actions.indexOf("showToast(t.result.keepError);"));
     expect(actions).toContain("Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)");
     expect(actions).toContain('void turnOnKeepAlert(wish.id, piece, { country: searchCountryFrom(acceptLanguage()), bought: false }, "save")');
     expect(actions).toContain("next.delete(piece.id);");
@@ -160,8 +168,12 @@ describe("la case (source)", () => {
     expect(actions).toContain("const message = t.result.shareMessage(piece.name, url, isAffiliateLink(piece));");
     expect(actions).toContain("await republishWish(wishId, privacy);");
     // Relecture finale (16 décembre 2026) : publier une pièce déjà gardée ne rallume jamais son alerte en douce.
-    expect(actions).toContain("sendKept.current = entry.kept === true || entry.bought === true || keptHere.has(entry.piece.id);");
-    expect(actions).toContain("const wishId = await keepPiece(piece, true, sendKept.current);");
+    // Retours du fondateur sur le build 11 (point 7) : une case retirée des Envies pendant la visite ne compte plus.
+    expect(actions).toContain("const keptNow = (entry: HistoryEntry) => (entry.kept === true || keptHere.has(entry.piece.id)) && !unkeptHere.has(entry.piece.id);");
+    expect(actions).toContain("sendKept.current = entry.bought === true || keptNow(entry);");
+    // Point 7 (retours du build 11) : retirée il y a moins de 5 s, la publier annule d'abord le retrait (elle est déjà gardée).
+    expect(actions).toContain("const wishId = await keepPiece(piece, true, sendKept.current || restored);");
+    expect(actions).toContain('const restored = pendingWish ? removals.cancel("wish", pendingWish) : false;');
     expect(actions).toContain("if (wish && !alreadyKept) void turnOnKeepAlert(");
     // Jamais montée seulement à l'ouverture : la suite (partage, message court) attend la fin de sa fermeture.
     expect(actions).toContain("visible={sendTarget !== null}");

@@ -297,6 +297,32 @@ describe("l'écran (lecture du code)", () => {
     expect(gallery).toMatch(/const handleZoom = [\s\S]*align\(current, false\);/);
   });
 
+  // Point 71 des retours du build 12 (« glisser sur la photo ouvre le plein écran au lieu de montrer la photo suivante ») :
+  // un bouton posé AUTOUR de la liste reste maître du toucher pendant le glissé (React Native ne demande jamais à la liste,
+  // posée sous lui, de le reprendre) et s'ouvre au relâché. Le toucher est donc posé sur chaque page, sous la liste.
+  it("refusé : un bouton autour de la liste ; permis : le toucher qui ouvre en grand sur chaque page, sous la liste", () => {
+    const viewer = read("src/components/image-viewer.tsx");
+    const inPlace = viewer.slice(viewer.indexOf("function PinchInPlace"), viewer.indexOf("export function ImageViewer"));
+    // iPhone : une fonction reçoit le toucher (mêmes rôle, nom, aide et repère que l'image seule) au lieu d'un bouton autour.
+    expect(inPlace).toContain('{typeof children === "function" ? (');
+    expect(inPlace).toContain(
+      'children({ onPress: onOpen, accessibilityRole: "imagebutton", accessibilityLabel: label, accessibilityHint: t.common.imageViewer.openHint, testID: "image-agrandir" })'
+    );
+    // Site : le clic reste sur l'enveloppe (la souris ne fait pas glisser la liste ; flèches à part).
+    expect(viewer).toContain('{typeof children === "function" ? children(null) : children}');
+    // La galerie passe une fonction ; la liste est dans la fonction, le toucher dans chaque page (comme le carrousel).
+    expect(gallery).toMatch(/onZoomStateChange=\{handleZoom\}>\s*\{\(press\) => \(\s*<View style=\{\[styles\.frame, \{ aspectRatio \}\]\} onLayout=\{handleFrameLayout\}>\s*<FlatList/);
+    const pages = gallery.slice(gallery.indexOf("renderItem={({ item, index }) => {"), gallery.indexOf("showsVerticalScrollIndicator={false}"));
+    expect(pages).toMatch(/return press \? \(\s*<Pressable \{\.\.\.press\} style=\{\{ width \}\}>\s*\{page\}\s*<\/Pressable>\s*\) : \(\s*<View style=\{\{ width \}\}>\{page\}<\/View>\s*\);/);
+    // Refusé : aucun bouton entre l'enveloppe et la liste.
+    const around = gallery.slice(gallery.indexOf("<EnlargeableImage"), gallery.indexOf("<FlatList"));
+    expect(around).not.toContain("Pressable");
+    expect(read("src/components/post-carousel.tsx")).toContain("<Pressable onPress={onPress} style={{ width }} accessible={false}>");
+    // Les autres images agrandissables n'ont aucune liste horizontale dedans : le bouton autour de la tuile reste.
+    expect(read("src/components/piece-tile.tsx")).toMatch(/<EnlargeableImage[\s\S]*?>\s*\{tileView\}\s*<\/EnlargeableImage>/);
+    expect(read("src/components/piece-tile.tsx")).not.toMatch(/<FlatList|<ScrollView|\bhorizontal\b/);
+  });
+
   it("la hauteur de la carte est la même avec et sans galerie : un cadre de la forme donnée (carré par défaut), des points hors du flux", () => {
     expect(gallery).toContain('frame: { width: "100%", aspectRatio: 1, overflow: "hidden" }');
     // Croquis 29 : la forme donnée par l'écran (`aspectRatio`, carré par défaut) pour le cadre, chaque page et sa place.
@@ -318,9 +344,16 @@ describe("l'écran (lecture du code)", () => {
   });
 
   it("points SOUS l'image, sans voile (relecture galerie-app tour 1, fiche décisions 2 et 5)", () => {
-    // Permis : dans les 8 points libres entre la tuile et « Meilleure proposition », hors du flux.
-    expect(gallery).toContain('dots: { position: "absolute", left: 0, right: 0, top: "100%", height: space.sm,');
-    expect(screen).toContain("rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm }");
+    // Permis : dans leur bande à eux entre la tuile et « Meilleure proposition », hors du flux.
+    // Point 64 des retours du build 11 (capture : les points posés SUR « MEILLEURE PROPOSITION AVEC PRIX ») : la bande
+    // de 8 points les collait au texte. Le point de 6 est centré dans une bande de 16 (5 points libres dessus et dessous),
+    // et l'écran pose le surtitre sous cette bande : il ne grandit que vers le bas, les points ne le touchent à aucune
+    // taille de texte.
+    expect(gallery).toContain("export const GALLERY_DOTS_BAND = space.md;");
+    expect(gallery).toContain('dots: { position: "absolute", left: 0, right: 0, top: "100%", height: GALLERY_DOTS_BAND,');
+    expect(gallery).toContain('justifyContent: "center", alignItems: "center", gap: 5 },');
+    expect(screen).toContain("rankLabel: { ...surtitre, color: color.acier, marginTop: PIECE_GALLERY ? GALLERY_DOTS_BAND : space.sm },");
+    expect(screen).toContain('import { GALLERY_DOTS_BAND, PieceGallery } from "@/components/piece-gallery";');
     expect(gallery).toContain("dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.acier }");
     expect(gallery).toContain("dotActive: { backgroundColor: color.encre }");
     // Refusé : posés sur l'image (le bas de la tuile, les chaussures d'une photo en pied), sur un voile.

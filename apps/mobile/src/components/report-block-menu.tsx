@@ -45,29 +45,34 @@ export function useReportBlock() {
   const { showToast } = useToast();
   const owner = useAuth().session?.user.id;
 
+  // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : seule la demande au serveur dans le `try` (le compilateur
+  // React ne sait pas y lire une condition et laissait ce crochet de côté : ses actions, recréées à chaque rendu,
+  // redessinaient toutes les publications du Fil) ; la suite, sans rien qui puisse échouer, après.
   async function handleReport(target: ReportTarget, reason: ReportReason, onReported?: () => void) {
     try {
       await reportContent(reportRequest(target, reason));
-      // Un contenu (pas un profil) signalé ne vous est plus montré.
-      const content = isContentReport(target);
-      showToast(content && onReported ? t.accountSafety.reportedHidden : t.moderation.reportSuccess);
-      if (content) onReported?.();
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : t.moderation.reportError);
+      return;
     }
+    // Un contenu (pas un profil) signalé ne vous est plus montré.
+    const content = isContentReport(target);
+    showToast(content && onReported ? t.accountSafety.reportedHidden : t.moderation.reportSuccess);
+    if (content) onReported?.();
   }
 
   async function handleBlock(userId: string, onBlocked?: (userId: string) => void) {
     try {
       await blockUser(userId);
-      // Build 11 : le compte bloqué quitte « Récents » de la recherche de profils (avant le retour à l'écran d'avant).
-      forgetBlockedProfile(owner, userId);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showToast(t.moderation.blockSuccess);
-      onBlocked?.(userId);
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : t.moderation.blockError);
+      return;
     }
+    // Build 11 : le compte bloqué quitte « Récents » de la recherche de profils (avant le retour à l'écran d'avant).
+    forgetBlockedProfile(owner, userId);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    showToast(t.moderation.blockSuccess);
+    onBlocked?.(userId);
   }
 
   /** « Bloquer » : l'alerte au centre (R3), une question courte et une ligne ; seul le bouton rouge bloque. */

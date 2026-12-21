@@ -11,6 +11,8 @@ import { BREATH_DELAY_MS, BREATH_HALF_MS, BREATH_LOW, breathingAllowed, fadeMs, 
 import type { UploadStep } from "@/lib/upload-steps";
 import type { YourPieceImage } from "@/lib/your-piece";
 import { heroAspectRatio } from "@/lib/result-hero";
+import { PIECE_GALLERY } from "@/lib/piece-gallery";
+import { GALLERY_DOTS_BAND } from "@/components/piece-gallery";
 import { ResultSortBar } from "@/components/result-sort-bar";
 import { YourPieceChip } from "@/components/your-piece";
 import { FadeSwap } from "@/components/fade-swap";
@@ -190,8 +192,9 @@ export function ResultsSkeleton({
   // La vignette n'a pas été connue d'emblée : quand elle arrive, elle paraît en fondu.
   const startedPending = useRef(thumbnail === "pending");
   // Croquis 29 : la forme de la grande image de la page (lib/result-hero.ts), à la même largeur.
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight);
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
+  // Point 51 (très grand texte) : la même forme que l'écran, taille du texte comprise (lib/result-hero.ts).
+  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);
   const hero = <Animated.View style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
 
   if (shapesOnly) return hero;
@@ -206,7 +209,7 @@ export function ResultsSkeleton({
           <View style={styles.navSide} />
         </View>
       ) : null}
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} scrollsToTop={false}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} scrollsToTop={false} showsHorizontalScrollIndicator={false}>
         <View collapsable={false} style={styles.verdictPlace} />
         {/* Les pastilles du membre, telles qu'elles seront : inertes et cachées à VoiceOver (rien à trier encore). */}
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -275,7 +278,9 @@ const styles = themedStyles(() => ({
     borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,
     borderColor: color.filet,
   },
-  rankLabel: { ...surtitre, color: color.acier, marginTop: space.sm },
+  // Comme l'écran des résultats (point 64 des retours du build 11 : la bande des points de la galerie avant le
+  // surtitre) : rien ne saute quand les résultats arrivent.
+  rankLabel: { ...surtitre, color: color.acier, marginTop: PIECE_GALLERY ? GALLERY_DOTS_BAND : space.sm },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },
   query: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },
   note: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },

@@ -183,9 +183,10 @@ describe("grand texte et colonne étroite : l'instant ne se perd jamais", () => 
   });
 
   it("bulle du glissé — permis : son temps plafonné comme les autres (1,3×) ; refusé : un texte sans plafond", () => {
-    expect(controls).toContain("<LiveTime ref={bubbleTime} initial={shown.current} style={styles.bubbleText} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE} />");
+    // Retours du build 11 (point 16) : au centième sous les pas fins, la bulle (largeur fixe) rapetisse plutôt que d'être coupée.
+    expect(controls).toContain("<LiveTime ref={bubbleTime} initial={shown.current} style={styles.bubbleText} maxFontSizeMultiplier={TIME_MAX_FONT_SCALE} fine={fine} fit />");
     const live = between(controls, "const LiveTime = forwardRef", "function bubbleRange(");
-    expect(live).toContain("<Text style={style} maxFontSizeMultiplier={maxFontSizeMultiplier}>");
+    expect(live).toContain("<Text style={style} maxFontSizeMultiplier={maxFontSizeMultiplier} numberOfLines={fit ? 1 : undefined} adjustsFontSizeToFit={fit} minimumFontScale={fit ? 0.75 : undefined}>");
     expect(live).not.toContain("<Text style={style}>");
   });
 });

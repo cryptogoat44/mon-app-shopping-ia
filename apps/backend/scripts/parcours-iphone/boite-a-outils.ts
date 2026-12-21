@@ -9,7 +9,13 @@
 //   fichier) — aucune saisie d'identifiant dans l'app. Ce lien est ouvert
 //   par l'outil lui-même : Maestro, qui consigne ses commandes dans ses
 //   journaux, ne le voit jamais ;
-// - comptes toujours supprimés à la fin, même en cas d'échec ou d'arrêt.
+// - comptes et leurs fichiers toujours supprimés à la fin, même en cas d'échec
+//   ou d'arrêt (Ctrl+C, un second Ctrl+C, terminal fermé : le nettoyage va
+//   jusqu'au bout ; le serveur local, dans son propre groupe, reste en vie
+//   jusque-là) ;
+// - « preparer-complet » seulement : galerie simulée dans le serveur local
+//   (galerie-simulee.ts : pages d'example.com servies sur place, galerie de
+//   photos des pièces allumée pour ce serveur seulement).
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { closeSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -18,6 +24,7 @@ import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { config as loadEnv } from "dotenv";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
+import sharp from "sharp";
 import { CONSENT_VERSIONS } from "@monapp/shared-types";
 import { assertDevSupabaseUrl } from "../lib/dev-database.js";
 import { CLE_SIMULATION, FICHIER_SIMULATION, MARQUE_SIMULATION } from "../lib/simulation-anthropic.js";
@@ -26,7 +33,9 @@ import { FICHIER_PANNE_AUTH, FICHIER_SIGNAL_PANNE, MARQUE_PANNE_AUTH } from "../
 import { lireReponses, type ReponseServeur } from "../lib/journal-serveur.js";
 import { codeSansSentry } from "../parcours-ecran/garde-statistiques.js";
 import { PLAFOND_SERPAPI_PARCOURS } from "../lib/plafond-parcours.js";
-import { supprimerCompteParLApp } from "../lib/suppression-compte-test.js";
+import { supprimerCompteParLApp, viderDossiersDuCompte } from "../lib/suppression-compte-test.js";
+import { FICHIER_GALERIE_SIMULEE, MARQUE_GALERIE_SIMULEE } from "./galerie-simulee.js";
+import { memesColonnes } from "./donnees-completes.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 export const ROOT = resolve(HERE, "../../../..");
@@ -52,6 +61,18 @@ export const OUTILS_ENV = {
 
 export function log(message: string): void {
   process.stdout.write(`${message}\n`);
+}
+
+/** Image de démonstration fabriquée sur place : un fond de couleur et un mot. */
+export async function image(texte: string, fond: string, largeur = 900, hauteur = 1200): Promise<Buffer> {
+  const svg = `<svg width="${largeur}" height="${hauteur}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="${fond}"/>
+    <text x="50%" y="52%" font-family="Georgia, serif" font-size="96" fill="#FAF9F7" text-anchor="middle">${texte}</text></svg>`;
+  return sharp(Buffer.from(svg)).jpeg({ quality: 88 }).toBuffer();
+}
+
+export async function ok(reponse: Response, quoi: string): Promise<Response> {
+  if (!reponse.ok) throw new Error(`${quoi} impossible (${reponse.status})`);
+  return reponse;
 }
 
 export interface Compte {
@@ -116,13 +137,38 @@ async function portLibre(port: number): Promise<boolean> {
   return fetch(`http://localhost:${port}`, { signal: AbortSignal.timeout(1000) }).then(() => false, () => true);
 }
 
+/** Fichiers que lit Expo pour l'app en développement (@expo/env : le plus précis l'emporte sur .env). */
+const FICHIERS_ENV_APP = [".env", ".env.development", ".env.local", ".env.development.local"] as const;
+
+/** Toutes les valeurs que l'app peut recevoir pour `cle` : celle de chaque fichier lu par Expo, et celle du terminal,
+ * qui l'emporte sur tous les fichiers (@expo/env n'écrase jamais une variable déjà définie) et que Metro reçoit telle
+ * quelle (OUTILS_ENV). Relecture finale du lot 8 : seul apps/mobile/.env était contrôlé ; une adresse posée dans
+ * .env.local ou dans le terminal passait le garde-fou. */
+function valeursApp(cle: string): { origine: string; valeur: string }[] {
+  const valeurs: { origine: string; valeur: string }[] = [];
+  for (const nom of FICHIERS_ENV_APP) {
+    const chemin = join(MOBILE_DIR, nom);
+    const valeur = existsSync(chemin) ? loadEnv({ path: chemin, processEnv: {} }).parsed?.[cle] : undefined;
+    if (valeur !== undefined) valeurs.push({ origine: `apps/mobile/${nom} (${cle})`, valeur });
+  }
+  const terminal = (OUTILS_ENV as NodeJS.ProcessEnv)[cle];
+  if (terminal !== undefined) valeurs.push({ origine: `variable ${cle} du terminal`, valeur: terminal });
+  return valeurs;
+}
+
 function verifierEnvironnement(): { mobileEnv: Record<string, string> } {
   loadEnv({ path: join(BACKEND_DIR, ".env") });
   const mobileEnv = loadEnv({ path: join(MOBILE_DIR, ".env"), processEnv: {} }).parsed ?? {};
   assertDevSupabaseUrl(process.env.SUPABASE_URL, "apps/backend/.env (SUPABASE_URL)");
-  assertDevSupabaseUrl(mobileEnv.EXPO_PUBLIC_SUPABASE_URL, "apps/mobile/.env (EXPO_PUBLIC_SUPABASE_URL)");
-  if (mobileEnv.EXPO_PUBLIC_API_URL !== `http://localhost:${API_PORT}`) {
-    throw new Error(`apps/mobile/.env doit viser le serveur local (http://localhost:${API_PORT}).`);
+  // Chaque valeur possible, pas seulement celle de apps/mobile/.env : aucune ne peut viser autre chose que spotto-dev-2
+  // ou le serveur local.
+  const supabaseApp = valeursApp("EXPO_PUBLIC_SUPABASE_URL");
+  if (supabaseApp.length === 0) assertDevSupabaseUrl(undefined, "apps/mobile/.env (EXPO_PUBLIC_SUPABASE_URL)");
+  for (const { origine, valeur } of supabaseApp) assertDevSupabaseUrl(valeur, origine);
+  const apiApp = valeursApp("EXPO_PUBLIC_API_URL");
+  const autreServeur = apiApp.find(({ valeur }) => valeur !== `http://localhost:${API_PORT}`);
+  if (apiApp.length === 0 || autreServeur) {
+    throw new Error(`${autreServeur?.origine ?? "apps/mobile/.env (EXPO_PUBLIC_API_URL)"} doit viser le serveur local (http://localhost:${API_PORT}).`);
   }
   if (!existsSync(XCODE)) throw new Error("Xcode est introuvable dans /Applications.");
   if (spawnSync("maestro", ["--version"], { env: OUTILS_ENV }).status !== 0) throw new Error("Maestro est introuvable (brew install mobile-dev-inc/tap/maestro).");
@@ -131,40 +177,72 @@ function verifierEnvironnement(): { mobileEnv: Record<string, string> } {
 
 /** Serveur local et Metro ; leurs journaux vont dans un dossier temporaire
  * (hors du dépôt), utile pour comprendre un échec. */
-function demarrerServeurs(iaSimulee: boolean, serpapiSimule: boolean, panneAuth: boolean, sentry: boolean): { serveur: ChildProcess; metro: ChildProcess; journaux: string } {
+function demarrerServeurs(iaSimulee: boolean, serpapiSimule: boolean, panneAuth: boolean, sentry: boolean, galerieSimulee: boolean): { serveur: ChildProcess; metro: ChildProcess; journaux: string } {
   const journaux = mkdtempSync(join(tmpdir(), "parcours-iphone-journaux-"));
+  // Relecture finale du lot 8 : le serveur relit apps/backend/.env au démarrage (src/env.ts, « dotenv/config »), et
+  // dotenv remet toute variable ABSENTE : les « delete » ci-dessous n'avaient aucun effet (la vraie clé d'Anthropic et
+  // l'adresse Sentry revenaient). Le serveur lit donc un fichier vide (DOTENV_CONFIG_PATH, option de dotenv/config) :
+  // il a déjà tout ce qu'il faut, l'outil a chargé ce même .env (verifierEnvironnement).
+  const envVide = join(journaux, "vide.env");
+  writeFileSync(envVide, "");
   // Jamais de vraie clé d'Anthropic ; avec l'IA simulée, une clé factice et
   // le module de simulation (aucun appel réel).
-  const env: NodeJS.ProcessEnv = { ...process.env, PORT: String(API_PORT), SERPAPI_KEY: "cle-invalide-parcours-iphone", ...PLAFOND_SERPAPI_PARCOURS };
+  const env: NodeJS.ProcessEnv = { ...process.env, DOTENV_CONFIG_PATH: envVide, PORT: String(API_PORT), SERPAPI_KEY: "cle-invalide-parcours-iphone", ...PLAFOND_SERPAPI_PARCOURS };
   // Jamais de Sentry : une erreur provoquée par un parcours ne part nulle part.
   delete env.SENTRY_DSN;
   delete env.ANTHROPIC_API_KEY;
   if (iaSimulee) env.ANTHROPIC_API_KEY = CLE_SIMULATION;
+  // Jamais d'essayage virtuel payant (FASHN, IA facturée à l'essai) : éteint pour ce serveur, quoi que dise le .env.
+  delete env.TRYON_ENABLED;
+  delete env.FASHN_API_KEY;
+  // Galerie simulée (preparer-complet) : la galerie des pièces est allumée
+  // pour CE serveur seulement, et ses pages sont servies par la simulation.
+  if (galerieSimulee) env.MERCHANT_GALLERY_ENABLED = "true";
   // SerpApi simulée (lot 4 ter) : propositions fabriquées sur le Mac, pour montrer l'écran des résultats.
   // Coupure simulée vers Supabase Auth (lot 4 ter, relances) : seulement sur signal de l'outil.
   const imports = [
     ...(iaSimulee ? ["--import", FICHIER_SIMULATION] : []),
     ...(serpapiSimule ? ["--import", FICHIER_SIMULATION_SERPAPI] : []),
     ...(panneAuth ? ["--import", FICHIER_PANNE_AUTH] : []),
+    ...(galerieSimulee ? ["--import", FICHIER_GALERIE_SIMULEE] : []),
   ];
   const args = ["tsx", ...imports, "src/server.ts"];
   // Chaque processus écrit DIRECTEMENT dans son journal : pendant un parcours
   // Maestro (lancé en mode bloquant), l'outil ne lit plus rien ; un tuyau non
   // vidé finirait par bloquer le serveur, et les dernières lignes manqueraient
   // au contrôle final (constaté au lot 4, temps 1 bis).
+  // Relecture finale du lot 8 : le serveur dans son propre groupe de processus (detached). Ctrl+C dans le terminal
+  // atteint tout le groupe au premier plan : le serveur s'arrêtait AVANT le nettoyage, qui ne pouvait plus supprimer les
+  // comptes par l'app (DELETE /api/me) et passait par l'administration, qui laisse les fichiers (photos, avatars) dans le
+  // stockage. Il est arrêté par arreterServeur, à la fin du nettoyage, ou à la sortie de l'outil quoi qu'il arrive.
   const journalServeur = openSync(join(journaux, "serveur.log"), "a");
-  const serveur = spawn("npx", args, { cwd: BACKEND_DIR, env, stdio: ["ignore", journalServeur, journalServeur] });
+  const serveur = spawn("npx", args, { cwd: BACKEND_DIR, env, stdio: ["ignore", journalServeur, journalServeur], detached: true });
   closeSync(journalServeur);
+  process.on("exit", () => arreterServeur(serveur));
   // Metro sans « CI » : sinon il ne recharge pas le code modifié. App sans
   // Sentry (une variable définie ici l'emporte sur apps/mobile/.env), sauf le
   // scénario « natif », qui lui envoie volontairement une erreur de test ;
   // cache vidé, sinon l'ancienne adresse pourrait rester dans le code servi.
   const sansCi: NodeJS.ProcessEnv = sentry ? { ...OUTILS_ENV } : { ...OUTILS_ENV, EXPO_PUBLIC_SENTRY_DSN: "" };
   delete sansCi.CI;
+  // Mode développement : Expo lit alors exactement les fichiers contrôlés par verifierEnvironnement (FICHIERS_ENV_APP).
+  delete sansCi.NODE_ENV;
+  delete sansCi.BABEL_ENV;
   const journalMetro = openSync(join(journaux, "metro.log"), "a");
   const metro = spawn("npx", ["expo", "start", "--dev-client", "--clear", "--port", String(METRO_PORT)], { cwd: MOBILE_DIR, env: sansCi, stdio: ["ignore", journalMetro, journalMetro] });
   closeSync(journalMetro);
   return { serveur, metro, journaux };
+}
+
+/** Arrête le serveur local et tout son groupe (npx, tsx, node) ; sans effet s'il est déjà arrêté. Synchrone : appelé
+ * aussi à la sortie de l'outil (« exit »). */
+function arreterServeur(serveur: ChildProcess): void {
+  if (serveur.pid === undefined || serveur.exitCode !== null || serveur.signalCode !== null) return;
+  try {
+    process.kill(-serveur.pid, "SIGTERM");
+  } catch {
+    // Groupe déjà parti.
+  }
 }
 
 async function ouvrirSession(admin: SupabaseClient, anon: SupabaseClient, email: string): Promise<Session> {
@@ -179,12 +257,16 @@ async function ouvrirSession(admin: SupabaseClient, anon: SupabaseClient, email:
 /** Comptes « à jour » : documents acceptés, choix « statistiques » (refus) enregistré. */
 async function accepterDocuments(admin: SupabaseClient, id: string): Promise<void> {
   const now = new Date().toISOString();
-  const { error } = await admin.from("consents").insert([
-    { user_id: id, type: "terms", granted_at: now, document_version: CONSENT_VERSIONS.terms },
-    { user_id: id, type: "age_declaration", granted_at: now, document_version: CONSENT_VERSIONS.age_declaration },
-    { user_id: id, type: "privacy_policy", granted_at: now, document_version: CONSENT_VERSIONS.privacy_policy },
-    { user_id: id, type: "analytics", revoked_at: now, document_version: CONSENT_VERSIONS.analytics },
-  ]);
+  // Point 78 (recette du lot 8) : chaque ligne d'un lot porte les mêmes colonnes (donnees-completes.ts, memesColonnes) ;
+  // la date qui n'a pas lieu d'être est écrite null, comme supabase-js l'écrivait déjà pour une colonne absente.
+  const lignes = [
+    { user_id: id, type: "terms", granted_at: now, revoked_at: null, document_version: CONSENT_VERSIONS.terms },
+    { user_id: id, type: "age_declaration", granted_at: now, revoked_at: null, document_version: CONSENT_VERSIONS.age_declaration },
+    { user_id: id, type: "privacy_policy", granted_at: now, revoked_at: null, document_version: CONSENT_VERSIONS.privacy_policy },
+    { user_id: id, type: "analytics", granted_at: null, revoked_at: now, document_version: CONSENT_VERSIONS.analytics },
+  ];
+  memesColonnes(lignes, "Acceptations du compte de test");
+  const { error } = await admin.from("consents").insert(lignes);
   if (error) throw new Error(`Acceptations du compte de test impossibles : ${error.message}`);
 }
 
@@ -211,7 +293,7 @@ async function attendreSimulation(journaux: string, marque: string, delaiMs: num
 export async function lancerParcours(
   sortieNom: string,
   scenario: (o: Outils) => Promise<void>,
-  options: { iaSimulee?: boolean; serpapiSimule?: boolean; panneAuth?: boolean; sentry?: boolean } = {}
+  options: { iaSimulee?: boolean; serpapiSimule?: boolean; panneAuth?: boolean; sentry?: boolean; galerieSimulee?: boolean } = {}
 ): Promise<void> {
   verifierEnvironnement();
   for (const port of [API_PORT, METRO_PORT]) {
@@ -220,53 +302,110 @@ export async function lancerParcours(
   const udid = simulateur();
   // Lot 4 ter : plus aucun accès aux photos accordé d'avance — l'app ne le
   // demande qu'après « Oui, me la proposer » (parcours 13 et 19).
-  const admin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
+  // Relecture finale du lot 8 : à l'arrêt (Ctrl+C, signal, erreur), plus aucune requête de préparation ne part, et le
+  // nettoyage attend la fin de celles déjà parties (un compte en cours de création échappait à la liste ; une photo
+  // déposée après le vidage du dossier du compte restait dans le stockage). `admin` (donné au scénario) et `api` passent
+  // par fetchSuivi ; le nettoyage a son propre client, jamais bloqué.
+  let arretDemande = false;
+  const enCours = new Set<Promise<unknown>>();
+  const suivre = <T>(travail: Promise<T>): Promise<T> => {
+    const fin = travail.then(
+      () => undefined,
+      () => undefined
+    );
+    enCours.add(fin);
+    void fin.then(() => enCours.delete(fin));
+    return travail;
+  };
+  const fetchSuivi: typeof fetch = (entree, init) =>
+    arretDemande ? Promise.reject(new Error("Arrêt demandé : préparation interrompue, plus rien n'est envoyé.")) : suivre(fetch(entree, init));
+  const admin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false }, global: { fetch: fetchSuivi } });
+  const adminNettoyage = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
   const anon = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } });
   const apiUrl = `http://localhost:${API_PORT}`;
   const sortie = join(ROOT, "docs", sortieNom);
   mkdirSync(sortie, { recursive: true });
   const comptes: Compte[] = [];
   rmSync(FICHIER_SIGNAL_PANNE, { force: true });
-  const { serveur, metro, journaux } = demarrerServeurs(options.iaSimulee === true, options.serpapiSimule === true, options.panneAuth === true, options.sentry === true);
-  let nettoye = false;
+  const { serveur, metro, journaux } = demarrerServeurs(
+    options.iaSimulee === true,
+    options.serpapiSimule === true,
+    options.panneAuth === true,
+    options.sentry === true,
+    options.galerieSimulee === true
+  );
+  let nettoyage: Promise<void> | null = null;
 
-  const nettoyer = async () => {
-    if (nettoye) return;
-    nettoye = true;
+  const supprimerComptes = async () => {
+    arretDemande = true;
     log("Nettoyage…");
+    // Les requêtes déjà parties finissent d'abord (30 s au plus).
+    let delai: NodeJS.Timeout | undefined;
+    await Promise.race([Promise.allSettled([...enCours]), new Promise<void>((fini) => (delai = setTimeout(fini, 30_000)))]);
+    clearTimeout(delai);
     for (const compte of comptes) {
-      if (!(await supprimerCompteParLApp(apiUrl, admin, compte))) await admin.auth.admin.deleteUser(compte.id).catch(() => {});
-      const { data } = await admin.auth.admin.getUserById(compte.id);
-      log(data?.user ? `  ⚠ compte ${compte.username} NON supprimé — à supprimer à la main` : `  compte ${compte.username} supprimé`);
+      // Jeton frais : celui de la création expire au bout d'une heure, et « preparer » / « preparer-complet » attendent
+      // souvent bien plus longtemps avant Ctrl+C (DELETE /api/me était alors refusé).
+      try {
+        compte.jeton = (await ouvrirSession(adminNettoyage, anon, compte.email)).access_token;
+      } catch {
+        // Le jeton de la création, faute de mieux.
+      }
+      let restes = 0;
+      if (!(await supprimerCompteParLApp(apiUrl, adminNettoyage, compte))) {
+        // Serveur local injoignable : l'administration supprime le compte mais laisse ses fichiers, effacés ici.
+        restes = await viderDossiersDuCompte(adminNettoyage, compte.id).catch(() => 1);
+        await adminNettoyage.auth.admin.deleteUser(compte.id).catch(() => {});
+      }
+      const { data } = await adminNettoyage.auth.admin.getUserById(compte.id);
+      if (data?.user) log(`  ⚠ compte ${compte.username} NON supprimé — à supprimer à la main`);
+      else if (restes > 0) log(`  ⚠ compte ${compte.username} supprimé, mais des fichiers restent dans le stockage (dossier ${compte.id}) — à supprimer à la main`);
+      else log(`  compte ${compte.username} supprimé`);
     }
     spawnSync("xcrun", ["simctl", "terminate", udid, BUNDLE_ID], { env: OUTILS_ENV });
-    serveur.kill("SIGTERM");
+    arreterServeur(serveur);
     metro.kill("SIGTERM");
   };
-  const surSignal = () => {
-    nettoyer().finally(() => process.exit(1));
+  /** Un seul nettoyage, quel que soit le chemin (fin, erreur, signal) : les appels suivants attendent le même. */
+  const nettoyer = () => (nettoyage ??= supprimerComptes());
+  let signalRecu = false;
+  const surSignal = (signal: NodeJS.Signals) => {
+    // Terminal fermé : plus aucune sortie possible, le nettoyage continue sans rien afficher.
+    if (signal === "SIGHUP") for (const flux of [process.stdout, process.stderr]) flux.on("error", () => {});
+    if (signalRecu) {
+      log("Nettoyage en cours : patientez, les comptes de test et leurs fichiers sont en train d'être supprimés.");
+      return;
+    }
+    signalRecu = true;
+    void nettoyer().finally(() => process.exit(1));
   };
-  process.once("SIGINT", surSignal);
-  process.once("SIGTERM", surSignal);
+  // Pas « once » : un second Ctrl+C ne doit pas couper le nettoyage en cours.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, surSignal);
 
   const outils: Outils = {
     udid,
     apiUrl,
     admin,
     sortie,
-    async creerCompte(label, displayName) {
-      const suffixe = randomBytes(3).toString("hex");
-      const email = `iphone-${label}-${suffixe}@example.com`;
-      const username = `iphone_${label}_${suffixe}`.slice(0, 20);
-      const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
-      if (error || !data.user) throw new Error(`Création du compte de test impossible : ${error?.message ?? "?"}`);
-      const compte: Compte = { id: data.user.id, email, username, displayName, jeton: "" };
-      comptes.push(compte);
-      await admin.from("profiles").update({ username, display_name: displayName }).eq("id", compte.id);
-      await accepterDocuments(admin, compte.id);
-      compte.jeton = (await ouvrirSession(admin, anon, email)).access_token;
-      log(`  compte de test créé : ${username} (${displayName}), sans mot de passe`);
-      return compte;
+    creerCompte(label, displayName) {
+      // Suivie en entier : le nettoyage attend qu'un compte en cours de création soit dans la liste.
+      return suivre(
+        (async () => {
+          if (arretDemande) throw new Error("Arrêt demandé : aucun compte créé.");
+          const suffixe = randomBytes(3).toString("hex");
+          const email = `iphone-${label}-${suffixe}@example.com`;
+          const username = `iphone_${label}_${suffixe}`.slice(0, 20);
+          const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
+          if (error || !data.user) throw new Error(`Création du compte de test impossible : ${error?.message ?? "?"}`);
+          const compte: Compte = { id: data.user.id, email, username, displayName, jeton: "" };
+          comptes.push(compte);
+          await admin.from("profiles").update({ username, display_name: displayName }).eq("id", compte.id);
+          await accepterDocuments(admin, compte.id);
+          compte.jeton = (await ouvrirSession(admin, anon, email)).access_token;
+          log(`  compte de test créé : ${username} (${displayName}), sans mot de passe`);
+          return compte;
+        })()
+      );
     },
     async lienSession(compte) {
       const session = await ouvrirSession(admin, anon, compte.email);
@@ -281,7 +420,7 @@ export async function lancerParcours(
     },
     async api(compte, method, path, body) {
       const isForm = body instanceof FormData;
-      return fetch(`${apiUrl}${path}`, {
+      return fetchSuivi(`${apiUrl}${path}`, {
         method,
         headers: { authorization: `Bearer ${compte.jeton}`, ...(body !== undefined && !isForm ? { "content-type": "application/json" } : {}) },
         body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
@@ -324,6 +463,10 @@ export async function lancerParcours(
     if (options.panneAuth) {
       log("  coupures simulées vers Supabase Auth dans le serveur local (sur signal seulement)");
       await attendreSimulation(journaux, MARQUE_PANNE_AUTH, 60_000);
+    }
+    if (options.galerieSimulee) {
+      log("  galerie simulée dans le serveur local (pages d'example.com servies sur place, aucune page réelle lue)");
+      await attendreSimulation(journaux, MARQUE_GALERIE_SIMULEE, 60_000);
     }
     await attendre(`${apiUrl}/health`, "ok", 60_000);
     await attendre(`http://localhost:${METRO_PORT}/status`, "packager-status:running", 90_000);

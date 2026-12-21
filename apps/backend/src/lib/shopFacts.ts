@@ -40,7 +40,7 @@ import {
   galleryOfPage,
   hostPaused,
   isMerchantPage,
-  measureLargeImage,
+  measureMainImage,
   merchantPageFactsEnabled,
   noteHostOutcome,
   pageReadFailure,
@@ -50,7 +50,7 @@ import {
   usableRememberedGallery,
 } from "./merchantImage.js";
 import { PublicImageError, downloadPublicImage, openPublicUrl, type Resolver } from "./publicImage.js";
-import { mergePhotos, readShopifyProductJson, shopifySized } from "./shopPage.js";
+import { looksLikeSiteAsset, mergePhotos, readShopifyProductJson, shopifySized } from "./shopPage.js";
 import { singleFlight } from "./singleFlight.js";
 
 /** Pages lues au plus par minute pour les cartes, pour tout le serveur. */
@@ -256,7 +256,10 @@ export async function fetchShopifyImages(jsUrl: string, resolver?: Resolver): Pr
 /** L'image principale : parmi les candidates (images Shopify en largeur
  * 1 200), la première d'au moins 800 px de petit côté, sinon la plus grande
  * d'au moins 400 px ; téléchargées avec les garde-fous habituels, une à la
- * fois, 8 s au plus pour commencer une vérification. null : aucune. */
+ * fois, 8 s au plus pour commencer une vérification. Retours du build 11 :
+ * jamais en bandeau ni un dessin sur fond blanc (measureMainImage : le logo
+ * d'une boutique, son nom et sa devise), sur l'image déjà téléchargée. null :
+ * aucune. */
 export async function verifyMainImage(candidates: readonly string[], resolver?: Resolver): Promise<VerifiedImage | null> {
   const started = Date.now();
   let best: VerifiedImage | null = null;
@@ -264,7 +267,7 @@ export async function verifyMainImage(candidates: readonly string[], resolver?: 
     if (Date.now() - started > MAIN_IMAGE_BUDGET_MS) break;
     const url = shopifySized(candidate);
     try {
-      const size = await measureLargeImage(await downloadPublicImage(url, resolver));
+      const size = await measureMainImage(await downloadPublicImage(url, resolver));
       if (!size) continue;
       const image = { url, ...size };
       if (Math.min(size.width, size.height) >= SHARP_IMAGE_MIN_SIDE) return image;
@@ -293,12 +296,19 @@ export async function completeHeroFacts(pageUrl: string, page: GalleryPage, reso
 async function completeHeroPage(pageUrl: string, page: GalleryPage, resolver?: Resolver): Promise<GalleryPage> {
   const facts = page.facts!;
   let next: GalleryPage = page;
+  let extra: string[] = [];
   if (!facts.shopifyRead && facts.shopifyJsUrl) {
-    const extra = await fetchShopifyImages(facts.shopifyJsUrl, resolver);
+    extra = await fetchShopifyImages(facts.shopifyJsUrl, resolver);
     next = { ...next, photos: mergePhotos([next.photos, extra], pageUrl), facts: { ...next.facts!, shopifyRead: true } };
   } else if (!facts.shopifyRead) next = { ...next, facts: { ...next.facts!, shopifyRead: true } };
   if (next.facts!.image === undefined) {
-    const candidates = next.facts!.mainCandidates.length > 0 ? next.facts!.mainCandidates : next.photos.slice(0, 1);
+    // Retours du build 11 : à défaut de candidate lue sur la page, seulement la
+    // première image du fichier public du produit Shopify (les données du
+    // produit lui-même) qui n'est pas un élément du site — jamais la première
+    // photo de la galerie, souvent l'og:image d'une page qui n'est pas celle
+    // d'un produit (le logo de la boutique).
+    const fromProduct = mergePhotos([extra], pageUrl).filter((address) => !looksLikeSiteAsset(address, "main")).slice(0, 1);
+    const candidates = next.facts!.mainCandidates.length > 0 ? next.facts!.mainCandidates : fromProduct;
     next = { ...next, facts: { ...next.facts!, image: await verifyMainImage(candidates, resolver) } };
   }
   if (next !== page) {

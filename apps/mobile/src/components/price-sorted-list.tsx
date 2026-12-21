@@ -53,6 +53,7 @@ export function PriceSortedList({
             list.map((entry) => entry.piece),
             i
           )}
+          neighbour={list[i ^ 1]?.piece}
         />
       ))}
     </View>

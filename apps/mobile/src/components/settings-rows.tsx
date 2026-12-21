@@ -1,9 +1,11 @@
 import { Children, Fragment, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon } from "@/components/icons";
 import { Switch } from "@/components/switch";
+import { settingsGroupValues, useGroupLabelCap } from "@/components/settings-group";
 import type { MenuAction } from "@/lib/native-menus";
+import { SETTINGS_SWITCH_WIDTH, SETTINGS_VALUE_ROW, settingsRowTitleMaxScale, stackedValueMaxScale, settingsValueStacked, withBreakHints } from "@/lib/text-fit";
 import { couleursInterrupteur } from "@/theme/accent";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
@@ -30,10 +32,12 @@ import { themedStyles } from "@/theme/themed-styles";
  * filet. */
 export function SettingsGroup({ label, children }: { label?: string; children: ReactNode }) {
   const rows = Children.toArray(children);
+  // Le surtitre : plafonné pour qu'aucun mot ne se coupe, en capitales espacées (components/settings-group.tsx).
+  const labelCap = useGroupLabelCap(label ?? "");
   return (
     <View style={styles.group}>
       {label ? (
-        <Text style={styles.groupLabel} accessibilityRole="header">
+        <Text style={styles.groupLabel} accessibilityRole="header" maxFontSizeMultiplier={labelCap}>
           {label}
         </Text>
       ) : null}
@@ -97,14 +101,16 @@ export interface SettingsRowMenu {
 
 /** Une ligne de Réglages (croquis 28). */
 export function SettingsRow(props: SettingsRowProps) {
+  const { width } = useWindowDimensions();
   const footnote = props.footnote ? <Text style={styles.footnote}>{props.footnote}</Text> : null;
   if (props.switchValue !== undefined) {
     const on = props.switchValue;
     return (
       <View>
         <View style={styles.row}>
-          {/* VoiceOver s'arrête une fois, sur l'interrupteur, qui porte le libellé. */}
-          <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {/* VoiceOver s'arrête une fois, sur l'interrupteur, qui porte le libellé. Plus grande taille du texte : le titre ne
+              grandit que tant que chacun de ses mots tient à côté de l'interrupteur (lib/text-fit.ts). */}
+          <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" maxFontSizeMultiplier={settingsRowTitleMaxScale(width, props.title, SETTINGS_SWITCH_WIDTH + space.sm)}>
             {props.title}
           </Text>
           <Switch accessibilityLabel={props.title} value={on} disabled={props.switchDisabled} onValueChange={props.onSwitchChange} testID={props.testID} {...couleursInterrupteur(on)} />
@@ -118,10 +124,7 @@ export function SettingsRow(props: SettingsRowProps) {
     return (
       <View>
         <View style={styles.row} testID={props.testID}>
-          <Text style={styles.title}>{props.title}</Text>
-          <Text style={styles.value} numberOfLines={1}>
-            {props.value}
-          </Text>
+          <TitleAndValue title={props.title} value={props.value} chevron={false} valueLines={1} />
         </View>
         {footnote}
       </View>
@@ -139,11 +142,47 @@ export function SettingsRow(props: SettingsRowProps) {
         testID={props.testID}
         style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
       >
-        <Text style={styles.title}>{props.title}</Text>
-        {props.value ? <Text style={styles.value}>{props.value}</Text> : null}
+        <TitleAndValue title={props.title} value={props.value} chevron />
         <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={2} />
       </Pressable>
       {footnote}
+    </View>
+  );
+}
+
+/** Le titre d'une ligne et sa valeur. Recette du build 12 dans le simulateur (point 51, 17 décembre 2026) : au très
+ * grand texte, « Nom d'utilisateur » s'écrivait une lettre par ligne (la valeur, sur une ligne, prenait toute la place
+ * et le titre, qui partait de zéro, n'en gardait plus). Charte R20 : la valeur passe SOUS le titre (comme les Réglages
+ * d'iOS aux tailles d'accessibilité) dès que les deux ne tiennent plus côte à côte, décidé avant de dessiner d'après la
+ * largeur de l'écran et la taille du texte (lib/text-fit.ts, settingsValueStacked) ; empilée, la valeur passe à la
+ * ligne plutôt que d'être coupée. `valueLines` : côte à côte, la valeur seule sur une ligne (une valeur à lire). */
+function TitleAndValue({ title, value, chevron, valueLines }: { title: string; value?: string; chevron: boolean; valueLines?: number }) {
+  const { width, fontScale } = useWindowDimensions();
+  if (!settingsValueStacked(width, fontScale, title, value, chevron)) {
+    return (
+      <>
+        <Text style={styles.title} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title, chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0)}>{title}</Text>
+        {value ? (
+          <Text style={styles.value} numberOfLines={valueLines}>
+            {value}
+          </Text>
+        ) : null}
+      </>
+    );
+  }
+  // Recette du build 12 dans le simulateur (point 63, 18 décembre 2026) : aux deux plus grandes tailles, l'identifiant
+  // était coupé au milieu d'une suite de lettres (« @iphone_l_ec9 / 31e »). Empilée, la valeur peut passer à la ligne
+  // après un « _ » ou un « . » (indices invisibles, lib/text-fit.ts, withBreakHints) ; et si un morceau ne tient toujours
+  // pas sur la ligne, la valeur grandit moins (stackedValueMaxScale) : jamais un morceau coupé. VoiceOver lit la valeur
+  // telle quelle.
+  const hinted = withBreakHints(value ?? "");
+  return (
+    <View style={styles.stack}>
+      {/* Recette AX5 (375 points) : le titre empilé ne grandit que tant que chacun de ses mots tient sur la ligne. */}
+      <Text style={styles.stackTitle} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title, chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0)}>{title}</Text>
+      <Text style={styles.stackValue} accessibilityLabel={value} maxFontSizeMultiplier={stackedValueMaxScale(width, hinted, chevron)}>
+        {hinted}
+      </Text>
     </View>
   );
 }
@@ -163,8 +202,7 @@ function MenuRow({ title, value, menu, footnote, testID }: { title: string; valu
         style={[styles.menuTrigger, width !== null ? { width } : null]}
       >
         <View style={styles.row}>
-          <Text style={styles.title}>{title}</Text>
-          {value ? <Text style={styles.value}>{value}</Text> : null}
+          <TitleAndValue title={title} value={value} chevron />
           <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={2} />
         </View>
       </ActionMenu>
@@ -175,10 +213,11 @@ function MenuRow({ title, value, menu, footnote, testID }: { title: string; valu
 
 /** « Se déconnecter » (croquis 28) : seul dans sa carte, centré, en rouge. */
 export function SettingsDestructiveRow({ title, onPress, testID }: { title: string; onPress: () => void; testID?: string }) {
+  const { width } = useWindowDimensions();
   return (
     <View style={[styles.group, styles.card]}>
       <Pressable onPress={onPress} accessibilityRole="button" testID={testID} style={({ pressed }) => [styles.row, styles.rowCentered, pressed ? pressedStyle : null]}>
-        <Text style={styles.destructive}>{title}</Text>
+        <Text style={styles.destructive} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title)}>{title}</Text>
       </Pressable>
     </View>
   );
@@ -186,8 +225,9 @@ export function SettingsDestructiveRow({ title, onPress, testID }: { title: stri
 
 const styles = themedStyles(() => ({
   group: { marginTop: space.md + space.sm },
-  // Croquis 28 : 13 pt en capitales, acier, un peu espacé, aligné sur le texte des lignes.
-  groupLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5, paddingHorizontal: 14, paddingBottom: space.sm },
+  // Croquis 28 : 13 pt en capitales, acier, un peu espacé, aligné sur le texte des lignes. Point 35 (simulateur) : LE
+  // style de tous les titres des Réglages, défini une fois (components/settings-group.tsx).
+  groupLabel: settingsGroupValues().label,
   card: {
     backgroundColor: color.surface,
     borderRadius: radius.card,
@@ -204,6 +244,10 @@ const styles = themedStyles(() => ({
   menuTrigger: { alignItems: "stretch", justifyContent: "center" },
   title: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   value: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "right" },
+  // Point 51 : le titre puis, dessous, sa valeur (alignée à gauche, comme les Réglages d'iOS au très grand texte).
+  stack: { flex: 1, paddingVertical: space.xs },
+  stackTitle: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
+  stackValue: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   footnote: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingHorizontal: 14, paddingBottom: 12, marginTop: -space.xs },
   destructive: { fontSize: font.button, lineHeight: lineHeight.button, color: color.danger, textAlign: "center" },
 }));

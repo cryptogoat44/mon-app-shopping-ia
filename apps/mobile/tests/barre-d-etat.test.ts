@@ -30,8 +30,9 @@ vi.mock("@/lib/result-sort", () => ({}));
 vi.mock("@/lib/wishlist-view", () => ({}));
 vi.mock("@/lib/preferences", () => ({}));
 vi.mock("@/lib/use-foreground-return", () => ({ useForegroundReturn() {} }));
+vi.mock("@/lib/use-font-scale", () => ({ useTextSizeEpoch: () => 0 }));
 
-const { expectedBarStyle, holdLightStatusBar, reaffirmStatusBar } = await import("../src/lib/preferences-context");
+const { expectedBarStyle, holdLightStatusBar, reaffirmStatusBar, refreshStatusBar, STATUS_BAR_SETTLE_MS } = await import("../src/lib/preferences-context");
 
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 
@@ -92,6 +93,45 @@ describe("réaffirmer le style auprès d'iOS", () => {
     expect(setBarStyle).toHaveBeenLastCalledWith("light-content", false);
     second();
     expect(setBarStyle).toHaveBeenLastCalledWith("dark-content", false);
+  });
+});
+
+// Recette du build 12 dans le simulateur (point 52, 17 décembre 2026) : passé en sombre app ouverte, l'heure restait
+// noire sur le fond sombre. Après chaque changement d'apparence, une fois la bascule finie, la barre est redessinée de
+// force (le style inverse puis le bon : iOS redessine même s'il croit déjà l'avoir).
+describe("la barre d'état suit le thème en direct (point 52)", () => {
+  beforeEach(() => setBarStyle.mockClear());
+
+  it("redessiner : le style inverse puis le style attendu, sans animation ; le dernier est toujours le bon", () => {
+    refreshStatusBar();
+    expect(setBarStyle.mock.calls).toEqual([
+      ["light-content", false],
+      ["dark-content", false],
+    ]);
+    // Un écran sombre ouvert : le dernier style reste le clair (jamais l'heure sombre sur le plein écran noir).
+    const release = holdLightStatusBar();
+    setBarStyle.mockClear();
+    refreshStatusBar();
+    expect(setBarStyle).toHaveBeenLastCalledWith("light-content", false);
+    expect(setBarStyle).toHaveBeenCalledTimes(2);
+    release();
+  });
+
+  it("le fournisseur redessine la barre une fois la bascule finie : au changement de thème ET à chaque changement d'apparence d'iOS", () => {
+    const provider = read("src/lib/preferences-context.tsx");
+    expect(STATUS_BAR_SETTLE_MS).toBeGreaterThan(0);
+    expect(STATUS_BAR_SETTLE_MS).toBeLessThanOrEqual(600);
+    expect(provider).toMatch(/useEffect\(\(\) => \{\s+if \(Platform\.OS !== "ios"\) return;\s+const settle = setTimeout\(refreshStatusBar, STATUS_BAR_SETTLE_MS\);\s+return \(\) => clearTimeout\(settle\);\s+\}, \[scheme\]\);/);
+    const live = provider.slice(provider.indexOf("const subscription = Appearance.addChangeListener("));
+    expect(live).toContain("refreshStatusBar();");
+    expect(live).toContain("subscription.remove();");
+    // Les crochets passent avant le « return null » (ordre des crochets stable) ; jamais au chargement du fichier.
+    expect(provider.indexOf("Appearance.addChangeListener(")).toBeGreaterThan(provider.indexOf("export function PreferencesProvider"));
+    expect(provider.indexOf("Appearance.addChangeListener(")).toBeLessThan(provider.indexOf("if (!stored || !locale) return null;"));
+    // Refusé : la réaffirmation directe retirée (elle reste au changement de thème et au retour au premier plan).
+    expect(provider).toMatch(/useEffect\(\(\) => \{\s+reaffirmStatusBar\(\);\s+\}, \[scheme\]\);/);
+    // Sur le site, rien (pas de barre d'état).
+    expect(provider).toMatch(/export function refreshStatusBar\(\): void \{\s+if \(Platform\.OS !== "ios"\) return;/);
   });
 });
 

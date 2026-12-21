@@ -3,7 +3,7 @@ import { Animated, Platform, StyleSheet, Text, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { t } from "@/i18n";
-import { AppTileMark } from "@/components/example-art";
+import { AppIcon } from "@/components/app-icon";
 import { GestureLessonCard, hiddenFrom, shownFrom, useLessonTimeline } from "@/components/gesture-lesson";
 import { CheckIcon, MoreIcon } from "@/components/icons";
 import { claimShareGesture, shareGestureDue, supportsShareGesture } from "@/lib/share-gesture";
@@ -15,6 +15,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // étapes : 1. « Plus » est entouré au bout de la rangée des apps ; 2. la ligne « Favoris » paraît, l'app cochée ;
 // 3. la rangée change : l'app passe en premier, où elle restera. Une feuille de partage DESSINÉE : les autres apps
 // sont des tuiles neutres sans nom ni logo (jamais l'icône ou la marque d'une autre app, jamais une vraie capture).
+// Recette dans le simulateur (retours du fondateur sur le build 11, point 32) : notre app, elle, a sa vraie icône
+// (components/app-icon.tsx), plus une tuile noire.
 
 /** Les étapes du dessin (useLessonTimeline). */
 const STEPS = 3;
@@ -54,7 +56,7 @@ function NeutralApp() {
 function OurApp() {
   return (
     <View style={styles.app}>
-      <AppTileMark size={TILE} />
+      <AppIcon size={TILE} />
       <Text style={styles.appName} numberOfLines={1} maxFontSizeMultiplier={ART_TEXT_MAX_SCALE}>
         {APP_NAME_DISPLAY}
       </Text>
@@ -105,7 +107,7 @@ function ShareSheetArt() {
           {t.shareGesture.favorites}
         </Text>
         <View style={styles.favoritesApp}>
-          <AppTileMark size={20} />
+          <AppIcon size={20} />
           <Text style={styles.favoritesName} numberOfLines={1} maxFontSizeMultiplier={ART_TEXT_MAX_SCALE}>
             {APP_NAME_DISPLAY}
           </Text>

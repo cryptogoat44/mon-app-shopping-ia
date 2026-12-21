@@ -12,6 +12,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { VideoFoundPieceDetail, VideoPieceOffer } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { contentWidth, overlineMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 import { surtitre } from "@/theme/surtitre";
 import { getActiveLocale, t } from "@/i18n";
 import { fetchFoundPiece } from "@/lib/api";
@@ -116,7 +117,7 @@ export default function PieceVideoScreen() {
   if (state.kind === "loading") {
     const skeletonHero = Math.round(Math.min(width - 2 * space.md, size.contentMaxWidth) * 0.62);
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         <View style={styles.content} accessible accessibilityRole="progressbar" accessibilityLabel={t.videoLink.elsewhere.pieceSurtitle}>
           <Skeleton style={[styles.skeletonLine, styles.skeletonTop]} />
@@ -131,7 +132,7 @@ export default function PieceVideoScreen() {
   }
   if (state.kind !== "ready") {
     return (
-      <SafeAreaView style={styles.screen}>
+      <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         <View style={[styles.center, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>
           {state.kind === "failed" ? (
@@ -151,7 +152,7 @@ export default function PieceVideoScreen() {
   const shopName = piece.merchantName ?? piece.brand;
   const heroHeight = Math.round(Math.min(width - 2 * space.md, size.contentMaxWidth) * 0.62);
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {nav}
       <ScrollView
         ref={scrollRef}
@@ -160,17 +161,24 @@ export default function PieceVideoScreen() {
         onScroll={heroReveal.onScroll}
         onLayout={heroReveal.onViewportLayout}
         scrollEventThrottle={16}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         <Text style={styles.top}>{t.videoLink.elsewhere.pieceTop(formatDayMonth(notedOn, locale))}</Text>
         <View style={[styles.hero, { height: heroHeight }]}>
           <SpotImage fallbackUri={piece.imageUrl} style={styles.heroImage} fit="contain" size="large" accessibilityLabel={piece.productName} />
         </View>
-        <Text style={styles.surtitle}>{t.videoLink.elsewhere.pieceSurtitle}</Text>
-        <Text style={styles.name} accessibilityRole="header">
+        {/* Plus grande taille du texte (retours du build 11, point 69 : « Escar / pins ») : le surtitre et le nom de la pièce
+            ne grandissent que tant que chacun de leurs mots tient sur la largeur du contenu (lib/text-fit.ts). */}
+        <Text style={styles.surtitle} maxFontSizeMultiplier={overlineMaxScale(t.videoLink.elsewhere.pieceSurtitle, contentWidth(width))}>
+          {t.videoLink.elsewhere.pieceSurtitle}
+        </Text>
+        <Text style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.title, contentWidth(width), "serif")}>
           {piece.productName}
         </Text>
         {price ? (
-          <Text style={styles.price}>
+          // Le prix en grand et la boutique (plus petite, à sa suite) : mots entiers, chacun à sa taille.
+          <Text style={styles.price} maxFontSizeMultiplier={smallestCap(wordSafeMaxScale(price, font.title, contentWidth(width)), wordSafeMaxScale(shopName ? ` · ${shopName}` : "", font.secondary, contentWidth(width)))}>
             {price}
             {shopName ? <Text style={styles.priceShop}> · {shopName}</Text> : null}
           </Text>

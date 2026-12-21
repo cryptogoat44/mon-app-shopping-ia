@@ -490,3 +490,19 @@ describe("textes", () => {
     expect(english).toContain(`“${en.commentThreads.settingTitle}”`);
   });
 });
+
+// Recette dans le simulateur iPhone (retours du fondateur sur le build 11, point 31, 17 décembre 2026) : « Supprimer »
+// passait seul à la ligne sous un commentaire. La rangée tient sur une ligne : l'heure (qui se coupe la première), le cœur
+// et « Répondre » ; « Supprimer » reste dans le « ••• » et l'appui long.
+describe("la rangée sous un commentaire, sur une seule ligne", () => {
+  it("jamais de retour à la ligne ; l'heure se coupe avant le cœur et « Répondre » ; refusé : « Supprimer » écrit dans la rangée", () => {
+    const section = read("components/comments-section.tsx");
+    expect(section).toContain('commentMeta: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: 2, flexWrap: "nowrap" }');
+    expect(section).toContain("metaTime: { flexShrink: 1 }");
+    // Relecture finale du lot 7 : le temps écoulé reçoit l'heure de cet affichage (useNow, tests/compilateur-react.test.ts).
+    expect(section).toContain("<Text style={[styles.time, styles.metaTime]} numberOfLines={1} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale(), now)}>");
+    const meta = section.slice(section.indexOf("<View style={styles.commentMeta}>"), section.indexOf("</ActionContextMenu>"));
+    expect(meta).not.toContain("t.comments.delete");
+    expect(meta).not.toContain('flexWrap: "wrap"');
+  });
+});

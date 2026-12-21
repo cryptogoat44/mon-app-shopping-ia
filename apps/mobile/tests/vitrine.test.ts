@@ -263,7 +263,8 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
 
   it("rythme de la grande carte et de la grille", () => {
     // Lot « finitions de l'œil » : resserré (8 au lieu de 12) pour que la rangée d'actions tienne sans défiler.
-    expect(styleOf(screen, "rankLabel")).toContain("marginTop: space.sm");
+    // Point 64 des retours du build 11 : avec la galerie, la bande de ses points (16) passe avant le surtitre.
+    expect(styleOf(screen, "rankLabel")).toContain("marginTop: PIECE_GALLERY ? GALLERY_DOTS_BAND : space.sm");
     // Lot « fidélité aux maquettes » : « Voir chez … » de 52, la rangée d'actions soudée (sans écart), les marges du titre sur sa ligne.
     // Charte d'homogénéité (R9, 16 décembre 2026) : « Voir chez … » est le bouton principal commun (50 pt au moins).
     expect(styleOf(screen, "primary")).toContain("marginTop: 12");
@@ -283,9 +284,9 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
     expect(styleOf(bar, "bar")).not.toContain("marginBottom");
     expect(styleOf(bar, "filters")).not.toContain("marginTop");
     // Lot « finitions de l'œil » : une seule rangée qui défile sur le côté (refusé : une pastille seule sur une deuxième rangée).
-    expect(styleOf(bar, "filters")).toContain('flexDirection: "row", gap: space.sm');
+    expect(styleOf(bar, "filters")).toContain('flexDirection: "row", alignItems: "center", gap: space.sm');
     expect(styleOf(bar, "filters")).not.toContain("flexWrap");
-    expect(bar).toContain('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips" scrollsToTop={false}>');
+    expect(bar).toContain('<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters} testID="sort-chips" scrollsToTop={false} showsVerticalScrollIndicator={false}>');
     expect(bar).not.toContain("stockLine");
     for (const id of ['testID="result-sort-bar"', 'testID="with-price-only"', 'testID="in-stock-only"', 'testID="price-summary"']) expect(bar).toContain(id);
     expect(screen).toContain('testID="verdict-place"');
@@ -309,8 +310,11 @@ describe("zones tactiles intactes", () => {
     // Relecture du lot : grand texte, la pastille grandit et passe à la ligne ; refusé : une hauteur fixe, un libellé coupé.
     expect(styleOf(bar, "chip")).toContain("minHeight: 32,");
     expect(styleOf(bar, "chip")).not.toMatch(/\bheight: 32/);
-    expect(styleOf(bar, "chipZone")).toContain("flexShrink: 1, maxWidth: \"100%\"");
-    expect(styleOf(bar, "chipLabel")).toContain("flexShrink: 1");
+    // Point 59 (recette du build 12) : aux tailles d'accessibilité, la pastille rétrécie coupait son libellé au milieu du
+    // mot (« Pertin / ence ») ; elle garde désormais sa largeur naturelle et la rangée défile sur le côté.
+    expect(styleOf(bar, "chipZone")).toContain("flexShrink: 0");
+    expect(styleOf(bar, "chipZone")).not.toContain("maxWidth");
+    expect(styleOf(bar, "chipLabel")).toContain("flexShrink: 0");
     expect(bar).not.toMatch(/styles\.chipLabel[^>]*numberOfLines/);
     expect(read("src/components/proposal-card.tsx")).toMatch(/shopLink: \{ minHeight: size\.touchTarget/);
     for (const path of ["src/components/stock-report-sheet.tsx", "src/components/spot-corrections.tsx"]) {
@@ -373,7 +377,8 @@ describe("coins doux partout où une pièce s'affiche", () => {
     ["src/app/(app)/(tabs)/profile/index.tsx", "thumb", "radius.thumb"],
     ["src/components/post-card.tsx", "media", "radius.piece"],
     ["src/components/post-carousel.tsx", "frame", "radius.piece"],
-    ["src/app/(app)/(tabs)/feed/index.tsx", "media", "radius.piece"],
+    // Retours du build 11 (point 9) : la silhouette d'une publication du Fil est partie (la roue commune la remplace) ;
+    // la publication elle-même garde son arrondi (components/post-card.tsx, ci-dessus).
     ["src/app/(app)/spot/video.tsx", "previewBox", "radius.piece"],
     // Build 9 : l'écran des moments de l'analyse d'un lien est retiré ; le cadre du lecteur officiel prend sa place.
     ["src/components/official-stage.tsx", "clip", "radius.piece"],

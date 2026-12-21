@@ -161,7 +161,12 @@ describe("1. « Garder » allume l'alerte de baisse de prix", () => {
     expect(keep).toContain("turnOnKeepAlert(wish.id, piece, { country: keepAlertCountry, bought: bought.has(piece.id) }, origin).catch(() => null)");
     expect(keep).toContain("setKeptWishes((prev) => new Map(prev).set(piece.id, saved));");
     // Charte d'homogénéité (16 décembre 2026) : la case commune de la rangée (components/action-row.tsx).
-    expect(screen).toMatch(/label=\{kept\.has\(piece\.id\) \? t\.result\.kept : t\.result\.keep\}\s+onPress=\{handleKeep\}\s+disabled=\{kept\.has\(piece\.id\)\}/);
+    // Retours du fondateur sur le build 11 (16 décembre 2026, point 7) : « Gardée » n'est plus éteinte : touchée, elle
+    // retire la pièce des Envies (« Annuler » 5 s, lib/use-unkeep-piece.ts) ; occupée le temps de retrouver son Envie.
+    expect(screen).toMatch(/label=\{kept\.has\(piece\.id\) \? t\.result\.kept : t\.result\.keep\}\s+onPress=\{handleKeep\}/);
+    expect(screen).toContain("busy={unkeepBusy === piece.id}\n                selected={kept.has(piece.id)}\n                accessibilityHint={kept.has(piece.id) ? t.result.keptRemoveHint : undefined}");
+    expect(screen).not.toContain("disabled={kept.has(piece.id)}");
+    expect(keep).toContain("if (kept.has(piece.id)) return void handleUnkeep(piece);");
     expect(code("api/client.ts")).toContain("return await addWishlistItem({");
   });
 });
@@ -292,7 +297,11 @@ describe("5. « Baisse de prix » dans l'app", () => {
 
   it("affichée sous le prix de la vignette (lue par VoiceOver) et au-dessus du dernier prix vu sur la fiche, sans requête de plus", () => {
     const panel = code("components/wishlist-panel.tsx");
-    expect(panel).toContain("{displayPrice(item) ? <Text style={styles.price}>{displayPrice(item)}</Text> : null}\n                    {dropLabel(item.id) ? <Text style={styles.priceDrop}>{dropLabel(item.id)}</Text> : null}");
+    // Plus grande taille du texte (retours du build 11, point 69) : le prix et la baisse ne grandissent que tant que leurs
+    // mots tiennent dans la case ; la baisse reste juste sous le prix.
+    expect(panel).toContain(
+      '{displayPrice(item) ? (\n                      <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(displayPrice(item) ?? "", font.caption, wishCellWidth)}>\n                        {displayPrice(item)}\n                      </Text>\n                    ) : null}\n                    {dropLabel(item.id) ? (\n                      <Text style={styles.priceDrop} maxFontSizeMultiplier={wordSafeMaxScale(dropLabel(item.id) ?? "", font.caption, wishCellWidth)}>\n                        {dropLabel(item.id)}\n                      </Text>\n                    ) : null}'
+    );
     // Analyse VoiceOver du 16 décembre 2026 : le nom, le prix affiché (avec sa devise), puis la baisse en mots.
     expect(panel).toContain("accessibilityLabel={cellLabel(item)}");
     expect(panel).toContain('return [item.name, displayPrice(item), drop ? t.wishAlerts.priceDropAtSpoken(drop) : null].filter(Boolean).join(", ");');
@@ -832,7 +841,7 @@ describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écr
     const sheet = code("components/purchase-question-sheet.tsx");
     expect(scrolls(sheet)).toBe(true);
     expect(body(sheet, "  sheet: {", "},")).toContain('maxHeight: "90%",');
-    expect(sheet).toContain('<ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="vous-l-avez-achetee-defilement">');
+    expect(sheet).toContain('<ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="vous-l-avez-achetee-defilement" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>');
     expect(sheet).toContain("scroll: { flexGrow: 0, flexShrink: 1 },");
   });
 

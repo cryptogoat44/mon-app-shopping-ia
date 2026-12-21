@@ -111,6 +111,9 @@ export interface OfficialStageProps {
   onTapPlaying: () => void;
   onDragChange: (dragging: boolean) => void;
   onZoom: (gesture: "double_tap" | "pinch") => void;
+  /** Retours du fondateur sur le build 11 (point 28) : la consigne posée sur le cadre à la place de « Entourez la pièce
+   * avec votre doigt » (« Glissez la barre, puis entourez la pièce » après « Autre moment ») ; une seule à la fois. */
+  instruction?: string;
 }
 
 /** Le glyphe d'Instagram (le carré arrondi, l'objectif et le point), en blanc, comme le permettent les ressources de la
@@ -196,6 +199,7 @@ export function OfficialStage(p: OfficialStageProps) {
             tapAtOnce={!p.isPhoto}
             onDragChange={p.onDragChange}
             onZoom={p.onZoom}
+            instruction={p.instruction}
             // Une photo : l'image « Zone analysée » et l'aide pour entourer ; une vidéo : un bouton qui la relance.
             accessibilityRole={p.isPhoto ? undefined : "button"}
             accessibilityLabel={p.isPhoto ? undefined : t.player.native.pausedAt(formatPlayerTime(p.currentTime))}

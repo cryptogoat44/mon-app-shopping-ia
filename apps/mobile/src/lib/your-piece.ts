@@ -1,11 +1,18 @@
 // « Votre pièce » sur l'écran Résultat (lot résultats lisibles) : la zone
 // montrée à Spotto, en petite vignette au-dessus de la grande image, pour
-// juger « est-ce la même ? » sans avoir à s'en souvenir. Seulement juste
-// après le lancement, quand l'image est encore sur l'appareil (brouillon en
-// mémoire, celui de ce résultat). Une recherche rouverte (historique, page
-// rechargée) n'en montre aucune : le serveur ne garde pas l'image analysée,
-// et rien de nouveau n'est gardé pour cela. Logique pure, testée.
+// juger « est-ce la même ? » sans avoir à s'en souvenir. Seulement quand
+// l'image est encore sur l'appareil (brouillon en mémoire, celui de ce
+// résultat). Une recherche rouverte sans elle (autre brouillon, « Fermer »,
+// page rechargée, app relancée) n'en montre aucune : le serveur ne garde pas
+// l'image analysée, et rien n'est écrit pour cela. Logique pure, testée.
 // Imports relatifs : fichier testé par vitest.
+// Recette du build 12 dans le simulateur (17 décembre 2026, point 53 : « la vignette « Votre pièce » disparaît de la
+// photo quand on revient au résultat ») : revenue par « ‹ » depuis la vidéo rouverte par « Une autre pièce » (point 48),
+// la page des résultats est une NOUVELLE page (l'ancienne a été retirée de la pile) ; la copie du lancement était déjà
+// oubliée (lue une fois), la page se croyait rouverte depuis l'historique et perdait la vignette, alors que son image
+// était toujours là. La vignette de chaque recherche lancée est donc retenue EN MÉMOIRE le temps de la session (jamais
+// écrite sur l'appareil, rien n'est envoyé : son adresse et sa zone seulement), et reprise par la page rouverte tant que
+// le brouillon en cours montre encore la même image (c'est lui qui l'efface : « Fermer », brouillon suivant).
 import type { CropRect } from "@monapp/shared-types";
 import { WHOLE_IMAGE, croppedView, type Box, type Size } from "./crop-geometry";
 import { draftImageUri, type ImageSize, type SpotDraft } from "./spot-draft";
@@ -37,6 +44,42 @@ export function yourPieceImage(fromLaunch: boolean, draft: SpotDraft | null): Yo
   if (draft.crop && !size) return null;
   const capture = draft.visualCapture;
   return capture ? { uri, size, crop: draft.crop, diagnostic: visualCaptureDiagnostic(capture) } : { uri, size, crop: draft.crop };
+}
+
+/** Point 53 : au plus ces recherches retenues (les plus anciennes sont oubliées), comme les mentions du lancement
+ * (api/spotSession.ts, rememberLaunchExtras). */
+export const YOUR_PIECES_KEPT_MAX = 20;
+const launched = new Map<string, YourPieceImage>();
+
+const knownSearch = (searchId: string | null | undefined): searchId is string => typeof searchId === "string" && searchId.length > 0;
+
+/** Point 53 : la vignette montrée au lancement de la recherche `searchId`, retenue en mémoire pour la session (null :
+ * aucune, rien n'est retenu). Ce qu'iOS a envoyé ne vit que dans le brouillon (build 9, lot 7a) : la ligne locale
+ * d'une capture d'iOS n'est pas retenue, seules l'adresse de l'image, sa taille et la zone le sont. */
+export function rememberYourPiece(searchId: string | null | undefined, image: YourPieceImage | null): void {
+  if (!knownSearch(searchId) || !image) return;
+  launched.delete(searchId);
+  launched.set(searchId, { uri: image.uri, size: image.size, crop: image.crop });
+  if (launched.size > YOUR_PIECES_KEPT_MAX) {
+    const oldest = launched.keys().next().value;
+    if (oldest !== undefined) launched.delete(oldest);
+  }
+}
+
+/** Point 53 : la vignette d'une page des résultats rouverte (« ‹ » depuis la vidéo, historique, même session) : celle
+ * retenue au lancement de cette recherche, tant que le brouillon en cours montre encore la même image (le fichier est
+ * alors toujours sur l'appareil) ; sinon null, comme avant. La zone reste celle du lancement, même si le brouillon a été
+ * entouré de nouveau depuis sur la même image. */
+export function reopenedYourPiece(searchId: string | null | undefined, draft: SpotDraft | null): YourPieceImage | null {
+  if (!knownSearch(searchId) || !draft) return null;
+  const kept = launched.get(searchId);
+  if (!kept) return null;
+  return draftImageUri(draft) === kept.uri ? kept : null;
+}
+
+/** Tests seulement : oublie les vignettes retenues. */
+export function forgetYourPieces(): void {
+  launched.clear();
 }
 
 /** Cadre de la vignette (au plus maxWidth × maxHeight, aux proportions de la

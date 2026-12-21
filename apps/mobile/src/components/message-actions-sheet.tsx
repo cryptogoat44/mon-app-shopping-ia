@@ -1,19 +1,23 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Animated, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MESSAGE_REACTION_KINDS, type MessageReactionKind } from "@monapp/shared-types";
 import { color, font, lineHeight, space } from "@/theme/tokens";
 import { PRESSED_OPACITY } from "@/theme/pressed";
 // Le petit ressort commun des choses qui paraissent avec un peu de vie (theme/motion.ts : mêmes valeurs qu'avant).
 import { spring } from "@/theme/motion";
-import { t } from "@/i18n";
+import { getActiveLocale, t } from "@/i18n";
+import { surtitre } from "@/theme/surtitre";
 import { REACTION_GLYPHS, reactionActionLabel, type MessageAction } from "@/lib/conversations";
-import { menuBottom, menuPlacement } from "@/lib/message-thread";
+import { copyFitFor, menuBottom, menuFitCap, menuMaxHeight, menuPlacement, messageMenuDate, previewFitFor, previewMinRoom, reactionIndexAt } from "@/lib/message-thread";
 import { useKeyboardHeight } from "@/lib/toast-context";
+import { asOneWord, OVERLINE, overlineMaxScale, smallestCap, wordSafeMaxScale, wordWidth } from "@/lib/text-fit";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
-import { FeedIcon, HeartIcon } from "@/components/icons";
-import { BlockIcon, FlagIcon, ReplyIcon, TrashIcon } from "@/components/message-icons";
+import { useDayStart } from "@/lib/use-clock";
+import { FeedIcon, HeartIcon, SendIcon } from "@/components/icons";
+import { CopyIcon, FlagIcon, ReplyIcon, TrashIcon } from "@/components/message-icons";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -55,6 +59,25 @@ import { themedStyles } from "@/theme/themed-styles";
 // « Supprimer » ne se confirme plus dans le menu (une phrase et deux lignes à la place des actions). Le menu se ferme,
 // puis l'écran pose l'alerte au centre, la même que partout (lib/confirm.ts : celle d'iOS sur l'iPhone, la boîte au
 // centre de la page sur le site), « Annuler » et « Supprimer » en rouge.
+// Retours du fondateur sur le build 11 (point 8, 16 décembre 2026 : « plusieurs réactions, et glisser sur les
+// émojis ») : on peut aussi poser le doigt sur la capsule et le GLISSER d'un émoji à l'autre, comme sur Instagram :
+// l'émoji survolé grandit un peu (rien ne grandit sous « Réduire les animations » : il se surligne), un petit toucher
+// à chaque nouvel émoji (celui de la barre du bas, R17), et lâcher choisit celui qui est sous le doigt ; sortir de la
+// rangée puis lâcher ne choisit rien. Toucher un émoji reste le même geste. Le geste ne prend le doigt que s'il bouge
+// (un simple toucher reste à l'émoji) ; seulement Animated et PanResponder de React Native, comme la feuille partagée.
+// VoiceOver ne glisse pas : chaque émoji reste un bouton (« Réagir : Rire »), et la bulle garde une action par
+// réaction (écran de la conversation). Les six réactions n'existent que si le serveur les annonce (migration 0060) :
+// sans elle, pas de capsule, « Aimer » seul (ce que montrait le build 11 en production).
+// Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026 : « Croquis 59 validé ») :
+// - en tête du menu, la date du message, en petites capitales grises, qui ne se touche pas (« HIER, 23 h 27 ») ;
+// - puis une seule liste, des filets entre les lignes : Répondre, Copier, Transférer, « Voir la publication » (là où
+//   elle existait), Supprimer pour les vôtres (l'alerte au centre reste), Signaler en rouge pour les messages reçus.
+//   « Bloquer » quitte le menu d'un message : il reste dans le « ••• » de la conversation, avec « Signaler » (règle 1.2
+//   d'Apple). « Copier » et « Transférer » : l'écran de la conversation s'en charge (presse-papiers, feuille « Envoyer ») ;
+// - l'émoji survolé se pose sur un rond clair, doux, DANS la capsule, et grandit un peu sans monter : plus rien ne
+//   dépasse du bord de la capsule (« Réduire les animations » : le rond seul, comme avant) ;
+// - la capsule, la bulle soulevée et le menu ne se touchent jamais : 10 points entre eux, la pastille des réactions qui
+//   pend sous la bulle comprise (`previewOverhang`), le menu au-dessus comme dessous.
 
 /** Libellés lus à l'affichage (la langue peut changer pendant que l'app est ouverte). */
 export function actionLabel(action: MessageAction): string {
@@ -63,15 +86,16 @@ export function actionLabel(action: MessageAction): string {
     like: t.messageActions.like,
     unlike: t.messageActions.unlike,
     reply: t.messageActions.reply,
+    copy: t.messageActions.copy,
+    forward: t.messageActions.forward,
     delete: t.messageActions.delete,
     report: t.messageActions.report,
-    block: t.messageActions.block,
   };
   return labels[action];
 }
 
-/** En rouge, dans le second groupe du menu (le croquis : « Signaler », « Bloquer »). */
-const DESTRUCTIVE: readonly MessageAction[] = ["delete", "report", "block"];
+/** En rouge, en bas du menu (croquis 59 : « Signaler » ; « Supprimer » pour vos messages). */
+const DESTRUCTIVE: readonly MessageAction[] = ["delete", "report"];
 
 /** Le message touché, dans la fenêtre (measureInWindow). */
 export interface MessageMenuAnchor {
@@ -79,13 +103,21 @@ export interface MessageMenuAnchor {
   y: number;
   width: number;
   height: number;
+  /** Recette du lot 8 (point 77) : le texte du message dans la bulle mesurée, sa hauteur et celle d'une de ses lignes
+   * (à la taille du texte de la conversation) ; absent : pas de texte, ou pas mesuré (la réduction d'avant). */
+  text?: { height: number; line: number };
 }
 
 /** Largeur du menu, comme le croquis. */
 const MENU_WIDTH = 250;
-/** Hauteur d'une ligne du menu, et l'espace entre ses deux groupes : la hauteur attendue avant la première mesure. */
+/** Hauteur d'une ligne du menu, et celle de la date en tête (croquis 59 : 34) : la hauteur attendue avant la première
+ * mesure. */
 const ITEM_HEIGHT = 48;
-const GROUP_GAP = 6;
+const DATE_HEIGHT = 34;
+/** La hauteur d'une ligne de la date (le surtitre de l'app). */
+const SURTITRE_LINE = surtitre.lineHeight ?? 14;
+/** Les pictogrammes des lignes du menu (20 points). */
+const ITEM_ICON = 20;
 /** Entre le message soulevé et le menu (et entre la capsule des réactions et le message, ou le menu au-dessus d'elle). */
 const ANCHOR_GAP = 10;
 /** Le menu grandit depuis le message (retour du fondateur du 15 décembre 2026) : sa taille de départ, et le ressort. */
@@ -99,14 +131,24 @@ const REACTION_SIZE = 44;
 const REACTION_GAP = 2;
 const CAPSULE_PADDING = 6;
 const CAPSULE_WIDTH = MESSAGE_REACTION_KINDS.length * REACTION_SIZE + (MESSAGE_REACTION_KINDS.length - 1) * REACTION_GAP + 2 * CAPSULE_PADDING;
+/** Glisser sur les émojis : le doigt doit bouger de 4 points avant que la capsule le prenne (en deçà, un toucher). */
+const SLIDE_START = 4;
+/** Le doigt peut déborder d'une hauteur de capsule au-dessus ou au-dessous sans quitter la rangée. */
+const SLIDE_SLOP = CAPSULE_HEIGHT;
+/** L'émoji survolé (croquis 59) : un peu plus grand, à sa place, sur un rond clair de 40 points ; le tout reste dans
+ * son rond de 44, dans la capsule de 52 (rien ne dépasse de son bord). */
+const HOVER_SCALE = 1.15;
+const HOVER_SIZE = 40;
 
 function ActionIcon({ action }: { action: MessageAction }) {
   if (action === "like" || action === "unlike") return <HeartIcon size={20} tint={color.encre} filled={action === "unlike"} />;
   if (action === "reply") return <ReplyIcon />;
+  if (action === "copy") return <CopyIcon />;
+  // L'avion de papier d'« Envoyer » (envoyer à un ami) : « Transférer » prend le même chemin.
+  if (action === "forward") return <SendIcon size={20} tint={color.encre} />;
   if (action === "openPost") return <FeedIcon size={20} />;
   if (action === "delete") return <TrashIcon />;
-  if (action === "report") return <FlagIcon />;
-  return <BlockIcon />;
+  return <FlagIcon />;
 }
 
 export function MessageActionsSheet({
@@ -122,6 +164,8 @@ export function MessageActionsSheet({
   onReact,
   headerHeight = 0,
   composerHeight = 0,
+  date = null,
+  previewOverhang = 0,
 }: {
   visible: boolean;
   actions: readonly MessageAction[];
@@ -134,8 +178,9 @@ export function MessageActionsSheet({
   anchor?: MessageMenuAnchor | null;
   /** Le menu se range du côté de l'auteur du message (à droite pour les vôtres). */
   mine?: boolean;
-  /** La copie du message, posée au-dessus du voile, à sa place. */
-  preview?: ReactNode;
+  /** La copie du message, posée au-dessus du voile, à sa place. Point 77 : une fonction reçoit le nombre de lignes de
+   * son texte à montrer (null : tout le texte). */
+  preview?: ReactNode | ((lines: number | null) => ReactNode);
   /** Lot réactions : la capsule des six réactions, avec la vôtre (`mine`, null : aucune) ; null : pas de capsule
    * (serveur sans la migration 0060, conversation pas ouverte, message supprimé). */
   reactions?: { mine: MessageReactionKind | null } | null;
@@ -145,10 +190,15 @@ export function MessageActionsSheet({
   headerHeight?: number;
   /** La zone d'écriture, posée sur le clavier ou le bas de l'écran : le menu ne se pose jamais sur elle. */
   composerHeight?: number;
+  /** Croquis 59 : la date du message (ISO), écrite en tête du menu ; null : pas de ligne. */
+  date?: string | null;
+  /** Croquis 59 : ce qui pend sous le message soulevé (la pastille de ses réactions) ; le menu posé dessous la laisse
+   * libre. */
+  previewOverhang?: number;
 }) {
   const glass = useMessageGlass();
   const insets = useSafeAreaInsets();
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight, fontScale } = useWindowDimensions();
   const keyboardHeight = useKeyboardHeight();
   const reduceMotion = useReduceMotion();
   // La hauteur mesurée du menu, avec ce qu'il montrait : celle d'un autre menu (message précédent) ne sert pas, le
@@ -187,34 +237,106 @@ export function MessageActionsSheet({
     onReact?.(kind);
   }
 
-  const groups = [actions.filter((action) => !DESTRUCTIVE.includes(action)), actions.filter((action) => DESTRUCTIVE.includes(action))].filter(
-    (group) => group.length > 0
-  );
-  // Avant la première mesure : la hauteur attendue ; ensuite, la vraie (texte agrandi compris).
-  const content = actions.join(" ");
-  const expected = actions.length * ITEM_HEIGHT + Math.max(0, groups.length - 1) * GROUP_GAP;
-  const height = measured?.content === content ? measured.height : expected;
+  // Glisser sur les émojis : celui que le doigt survole (null : aucun), et le petit élan de chacun.
+  const [hovered, setHovered] = useState<MessageReactionKind | null>(null);
+  const hoveredRef = useRef<MessageReactionKind | null>(null);
+  const lifts = useRef(MESSAGE_REACTION_KINDS.map(() => new Animated.Value(0))).current;
+  // Un menu qui s'ouvre (ou se ferme) ne garde rien d'un glissé précédent.
+  useEffect(() => {
+    hoveredRef.current = null;
+    setHovered(null);
+  }, [visible]);
+  useEffect(() => {
+    MESSAGE_REACTION_KINDS.forEach((kind, index) => {
+      const toValue = hovered === kind && !reduceMotion ? 1 : 0;
+      if (reduceMotion) lifts[index]!.setValue(toValue);
+      // Sur le site, sans animation native, react-native-web la fait tourner en JavaScript (comme le menu qui grandit).
+      else Animated.spring(lifts[index]!, { toValue, useNativeDriver: true, ...spring.pop }).start();
+    });
+  }, [hovered, reduceMotion, lifts]);
+
+  // Croquis 59 : la date en tête du menu (« Hier », « 23 h 27 »), lue à l'affichage (la langue peut changer). Point 74
+  // des retours du build 12 : le jour en cours vient de l'horloge commune (lib/use-clock.ts) ; le menu, gardé monté par
+  // l'écran et compilé, redisait sinon « Aujourd'hui » passé minuit pour le même message.
+  const dayStart = useDayStart();
+  const when = date ? messageMenuDate(date, getActiveLocale(), new Date(dayStart)) : null;
   const cardWidth = Math.min(MENU_WIDTH, screenWidth - 2 * space.md);
+  // Recette à la plus grande taille du texte (point 69 : « Répondre », « Transférer », « Supprimer » sortaient de la carte,
+  // « AUJOURD'HUI » coupé). La carte garde sa largeur (croquis 59) : ses libellés (tous à la même taille) et la date ne
+  // grandissent que tant que chacun de leurs mots y tient, à côté du pictogramme (lib/text-fit.ts ; aucun effet à la
+  // taille normale).
+  const labelCap = smallestCap(...actions.map((action) => wordSafeMaxScale(actionLabel(action), font.body, cardWidth - 2 * space.md - space.sm - ITEM_ICON)));
+  const dateCap = when ? overlineMaxScale(`${when.day}, ${when.time}`, cardWidth - 2 * space.md) : undefined;
   const capsuleWidth = Math.min(CAPSULE_WIDTH, screenWidth - 2 * space.md);
   // Le bas utilisable : au-dessus de la zone d'écriture, posée sur le bord sûr ou sur le clavier s'il est ouvert.
   const bottom = menuBottom({ windowHeight: screenHeight, insetBottom: insets.bottom, keyboardHeight, composerHeight, margin: space.md });
   // Le haut utilisable : sous la zone de l'heure, avec la place de la capsule des réactions, collée au haut du message.
   const usableTop = insets.top + space.sm;
   const capsuleRoom = reactions ? CAPSULE_HEIGHT + ANCHOR_GAP : 0;
+  // Recette du lot 9 (iPhone SE, très grand texte : plus de copie du message, ou « Je te l'env… ») : le texte du menu vise
+  // une hauteur qui laisse au message ses deux premières lignes. Lot 11 : il ne fait que la viser, aucune action n'est
+  // cachée pour faire de la place ; la liste ne défile que si le menu dépasse la zone entière (lib/message-thread.ts).
+  const previewMin = anchor?.text ? previewMinRoom({ anchorHeight: anchor.height, textHeight: anchor.text.height, line: anchor.text.line }) : 0;
+  const menuTarget = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, previewMin });
+  const menuMax = menuMaxHeight({ top: usableTop, bottom, capsuleRoom, gap: ANCHOR_GAP, previewMin: 0 });
+  // Lot 10 : avant de défiler, le texte du menu grandit moins (jamais sous 1,4), pour que toutes ses actions restent en
+  // vue : sa hauteur estimée (large) à une taille du texte, ses libellés et sa date passant à la ligne s'il le faut.
+  const labelRoom = cardWidth - 2 * space.md - space.sm - ITEM_ICON;
+  const menuHeightAt = (scale: number) => {
+    const label = Math.min(scale, labelCap);
+    const items = actions.reduce((sum, action) => sum + 1 + Math.max(ITEM_HEIGHT, 2 * space.sm + lineHeight.body * label * (wordWidth(asOneWord(actionLabel(action)), font.body, label) <= labelRoom ? 1 : 2)), 0);
+    if (!when) return items;
+    const date = Math.min(scale, dateCap ?? scale);
+    const dateLines = wordWidth(asOneWord(`${when.day}, ${when.time}`), OVERLINE.size, date, "system", OVERLINE.shape) <= cardWidth - 2 * space.md ? 1 : 2;
+    return items + Math.max(DATE_HEIGHT, DATE_HEIGHT - SURTITRE_LINE + dateLines * SURTITRE_LINE * date);
+  };
+  const fitCap = menuFitCap(menuHeightAt, fontScale, menuTarget);
+  // Lot 11 (« Répondr », « Copiei », « Transfére » tranchés sur l'iPhone SE) : la taille est écrite dans le texte, jamais
+  // donnée en plafond. React Native garde la largeur mesurée d'un texte sans regarder son plafond (maxFontSizeMultiplier
+  // absent de la clé de TextMeasureCache.h, 0.86) : ici, le plafond change d'un message à l'autre, et « Répondre »
+  // reprenait la largeur du menu d'avant, plus étroite. Même taille à l'écran.
+  const deviceScale = fontScale || 1;
+  const labelScale = Math.min(deviceScale, labelCap, fitCap ?? deviceScale);
+  const dateScale = Math.min(deviceScale, dateCap ?? deviceScale, fitCap ?? deviceScale);
+  const labelSize = { fontSize: font.body * labelScale, lineHeight: lineHeight.body * labelScale };
+  const dateSize = { fontSize: OVERLINE.size * dateScale, lineHeight: SURTITRE_LINE * dateScale };
+  // Ce que le menu montre, et à quelle taille : la hauteur mesurée ne sert qu'au même menu.
+  const content = [when ? `${when.day}, ${when.time}` : "", ...actions, labelScale, dateScale].join(" ");
+  // Avant la première mesure : la hauteur attendue (texte agrandi compris) ; ensuite, la vraie.
+  const expected = deviceScale > 1 ? menuHeightAt(Math.min(deviceScale, fitCap ?? deviceScale)) : (when ? DATE_HEIGHT : 0) + actions.length * ITEM_HEIGHT;
+  const height = Math.min(measured?.content === content ? measured.height : expected, menuMax);
   // Sous le message quand le menu y tient ; sinon au-dessus de lui (le message reste à sa place), jamais sur la zone
   // d'écriture ; le message soulevé jamais sous l'en-tête.
-  const place = anchor
-    ? menuPlacement({
-        anchorTop: anchor.y,
-        anchorHeight: anchor.height,
-        menuHeight: height,
-        top: usableTop,
-        bottom,
-        gap: ANCHOR_GAP,
-        capsuleHeight: reactions ? CAPSULE_HEIGHT : 0,
-        messageTop: headerHeight + space.sm,
-      })
-    : null;
+  const placeFor = (target: MessageMenuAnchor, targetHeight: number, need: number) =>
+    menuPlacement({
+      anchorTop: target.y,
+      anchorHeight: targetHeight,
+      menuHeight: height,
+      top: usableTop,
+      bottom,
+      gap: ANCHOR_GAP,
+      capsuleHeight: reactions ? CAPSULE_HEIGHT : 0,
+      messageTop: headerHeight + space.sm,
+      overhang: previewOverhang,
+      need,
+    });
+  const fullPlace = anchor ? placeFor(anchor, anchor.height, previewMin) : null;
+  // La copie du message dans sa place (lib/message-thread.ts, copyFitFor). Lot 11 : entière, réduite tout entière tant que
+  // son texte reste lisible (1,4 fois la taille normale au moins), comme iOS ; un message trop long : son début, terminé
+  // par « … », sur deux lignes au moins. La place est recalculée pour la copie : les 10 points du croquis 59 entre la
+  // capsule, la bulle et le menu restent. Un message qui tient : rien ne change.
+  const copy =
+    anchor?.text && fullPlace
+      ? copyFitFor({ anchorHeight: anchor.height, room: fullPlace.previewHeight, textHeight: anchor.text.height, line: anchor.text.line, textScale: anchor.text.line / lineHeight.body })
+      : null;
+  // Pas même une ligne lisible (clavier ouvert sur un petit écran) : pas de copie ; le menu et la capsule restent.
+  const noRoom = Boolean(anchor?.text && fullPlace && copy === null);
+  const liftedHeight = copy ? copy.height : (anchor?.height ?? 0);
+  const place = anchor && copy && copy.height < anchor.height ? placeFor(anchor, copy.height, copy.height) : fullPlace;
+  // Une carte seule (sans texte) plus haute que sa place : réduite pour y tenir en entier (previewFitFor).
+  const previewFit =
+    copy && copy.scale < 1 ? { scale: copy.scale, origin: mine ? "top right" : "top left" } : anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;
+  const lifted = typeof preview === "function" ? preview(copy ? copy.lines : null) : preview;
   const side = anchor
     ? mine
       ? { right: Math.max(space.md, screenWidth - anchor.x - anchor.width) }
@@ -238,6 +360,45 @@ export function MessageActionsSheet({
       ? { right: Math.min(capsuleInset, Math.max(space.md, screenWidth - anchor.x - anchor.width)) }
       : { left: Math.min(capsuleInset, Math.max(space.md, anchor.x)) }
     : { left: (screenWidth - capsuleWidth) / 2 };
+  // Le bord gauche de la capsule dans la fenêtre (le doigt glisse en points de la fenêtre).
+  const capsuleLeft = capsuleSide.left ?? screenWidth - (capsuleSide.right ?? 0) - capsuleWidth;
+
+  // Le geste est créé une fois ; il lit ici la place de la capsule et le choix à jour.
+  const slideLatest = useRef({ capsuleLeft, capsuleTop, capsuleWidth, react });
+  useLayoutEffect(() => {
+    slideLatest.current = { capsuleLeft, capsuleTop, capsuleWidth, react };
+  });
+  const slide = useMemo(() => {
+    /** L'émoji sous le doigt : surligné, un petit toucher quand il change. */
+    const follow = (x: number, y: number) => {
+      const { capsuleLeft: left, capsuleTop: top, capsuleWidth: width } = slideLatest.current;
+      const index = reactionIndexAt({ x, y }, { left, top, width, height: CAPSULE_HEIGHT, padding: CAPSULE_PADDING, count: MESSAGE_REACTION_KINDS.length, slop: SLIDE_SLOP });
+      const kind = index === null ? null : (MESSAGE_REACTION_KINDS[index] ?? null);
+      if (kind === hoveredRef.current) return;
+      hoveredRef.current = kind;
+      setHovered(kind);
+      // Le site n'a pas de toucher : la promesse refusée est ignorée (rien de propre au site dans ce menu).
+      if (kind) Haptics.selectionAsync().catch(() => {});
+    };
+    const stop = () => {
+      hoveredRef.current = null;
+      setHovered(null);
+    };
+    return PanResponder.create({
+      // Un toucher reste à l'émoji (son bouton) ; le doigt qui bouge sur la capsule est pris par le geste.
+      onMoveShouldSetPanResponderCapture: (_event, gesture) => Math.abs(gesture.dx) > SLIDE_START || Math.abs(gesture.dy) > SLIDE_START,
+      onPanResponderGrant: (event) => follow(event.nativeEvent.pageX, event.nativeEvent.pageY),
+      onPanResponderMove: (event) => follow(event.nativeEvent.pageX, event.nativeEvent.pageY),
+      // Lâché sur un émoji : il est choisi (le menu se ferme) ; hors de la rangée : rien.
+      onPanResponderRelease: () => {
+        const kind = hoveredRef.current;
+        stop();
+        if (kind) slideLatest.current.react(kind);
+      },
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderTerminate: stop,
+    });
+  }, []);
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose} onDismiss={onDismissed}>
@@ -246,18 +407,20 @@ export function MessageActionsSheet({
             un verre posé sur un autre verre ne le dépolit pas, le menu perdrait son effet. */}
         <View style={[StyleSheet.absoluteFill, styles.voile]} pointerEvents="none" />
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityRole="button" accessibilityLabel={t.moderation.cancel} />
-        {preview && anchor && place ? (
+        {lifted && anchor && place && !noRoom ? (
           <View
             pointerEvents="none"
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
-            style={[
-              styles.preview,
-              { left: anchor.x, width: anchor.width, top: place.previewTop },
-              place.previewHeight < anchor.height ? { height: place.previewHeight, overflow: "hidden" } : null,
-            ]}
+            style={[styles.preview, { left: anchor.x, width: anchor.width, top: place.previewTop }]}
+            testID="message-souleve"
           >
-            {preview}
+            {/* Recette du lot 6 (très grand texte) : un message plus haut que sa place n'est plus tranché au milieu
+                d'une ligne ; il est réduit pour y tenir en entier, tenu par son coin haut, du côté de son auteur
+                (comme le menu d'un message d'iOS). À sa taille quand il tient. Lot 12 : jamais de hauteur donnée à cette
+                case. iOS la passait jusqu'au texte AVANT la réduction : il n'y gardait que les lignes qui y tenaient à
+                pleine taille, la dernière tranchée au bord (« l'envoie ce sc », « soir ! » perdu). */}
+            {previewFit ? <View style={{ width: anchor.width, transformOrigin: previewFit.origin, transform: [{ scale: previewFit.scale }] }}>{lifted}</View> : lifted}
           </View>
         ) : null}
         {/* Les réactions (croquis 12) : leur capsule de verre, au-dessus du message soulevé.
@@ -265,26 +428,39 @@ export function MessageActionsSheet({
             et son bouton dit qu'il la retire. */}
         {reactions ? (
           <GlassSurface glass={glass} solid={styles.capsuleSolid} style={[styles.capsule, capsuleSide, { top: capsuleTop, width: capsuleWidth }]} testID="reactions-message">
-            {MESSAGE_REACTION_KINDS.map((kind) => {
-              const chosen = reactions.mine === kind;
-              return (
-                <Pressable
-                  key={kind}
-                  ref={kind === MESSAGE_REACTION_KINDS[0] ? firstChoice : undefined}
-                  style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null]}
-                  onPress={() => react(kind)}
-                  accessibilityRole="button"
-                  accessibilityLabel={reactionActionLabel(kind, reactions.mine)}
-                  accessibilityState={{ selected: chosen }}
-                  testID={`reaction-${kind}`}
-                >
-                  {/* Un dessin, comme une icône : sa taille ne suit pas le texte agrandi (le nom est lu par VoiceOver). */}
-                  <Text style={styles.reactionGlyph} allowFontScaling={false}>
-                    {REACTION_GLYPHS[kind]}
-                  </Text>
-                </Pressable>
-              );
-            })}
+            {/* Glisser sur les émojis (retours du build 11, point 8) : la rangée prend le doigt qui bouge. */}
+            <View style={styles.reactionTrack} {...slide.panHandlers} testID="reactions-glisser">
+              {MESSAGE_REACTION_KINDS.map((kind) => {
+                const chosen = reactions.mine === kind;
+                const lift = lifts[MESSAGE_REACTION_KINDS.indexOf(kind)]!;
+                return (
+                  <Pressable
+                    key={kind}
+                    ref={kind === MESSAGE_REACTION_KINDS[0] ? firstChoice : undefined}
+                    style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null, hovered === kind && reduceMotion ? styles.reactionChosen : null]}
+                    onPress={() => react(kind)}
+                    accessibilityRole="button"
+                    accessibilityLabel={reactionActionLabel(kind, reactions.mine)}
+                    accessibilityState={{ selected: chosen }}
+                    testID={`reaction-${kind}`}
+                  >
+                    {/* Croquis 59 : l'émoji survolé se pose sur un rond clair, doux, qui paraît en fondu, dans la capsule
+                        (« Réduire les animations » : le rond du style, sans fondu). */}
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[styles.reactionHover, { opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}
+                    />
+                    {/* … et grandit un peu, à sa place : il ne monte plus au-dessus du bord de la capsule. */}
+                    <Animated.View style={{ transform: [{ scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, HOVER_SCALE] }) }] }}>
+                      {/* Un dessin, comme une icône : sa taille ne suit pas le texte agrandi (le nom est lu par VoiceOver). */}
+                      <Text style={styles.reactionGlyph} allowFontScaling={false}>
+                        {REACTION_GLYPHS[kind]}
+                      </Text>
+                    </Animated.View>
+                  </Pressable>
+                );
+              })}
+            </View>
           </GlassSurface>
         ) : null}
         <Animated.View
@@ -293,27 +469,37 @@ export function MessageActionsSheet({
           testID="actions-message"
         >
           <GlassSurface glass={glass} solid={styles.cardSolid} style={styles.card}>
-            {groups.map((group, groupIndex) => (
-              <View key={group[0]}>
-                {groupIndex > 0 ? <View style={styles.groupGap} /> : null}
-                {group.map((action, index) => (
-                  <View key={action}>
-                    {index > 0 ? <View style={styles.line} /> : null}
-                    <Pressable
-                      ref={!reactions && groupIndex === 0 && index === 0 ? firstChoice : undefined}
-                      style={({ pressed }) => [styles.item, pressed ? styles.itemPressed : null]}
-                      onPress={() => choose(action)}
-                      accessibilityRole="button"
-                      accessibilityLabel={actionLabel(action)}
-                      testID={`action-message-${action}`}
-                    >
-                      <Text style={[styles.itemLabel, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]}>{actionLabel(action)}</Text>
-                      <ActionIcon action={action} />
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            ))}
+            {/* Recette du lot 9 : la liste défile quand le menu est plus haut que sa place (iPhone SE, très grand texte) ;
+                sinon elle ne bouge pas (aucun rebond quand elle tient) : rien ne change. La hauteur mesurée du menu est
+                alors celle de sa place. */}
+            <ScrollView style={{ maxHeight: menuMax }} alwaysBounceVertical={false} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+              {/* Croquis 59 : la date du message, en tête, qui ne se touche pas. Le jour en capitales, l'heure telle
+                  quelle (« 23 h 27 ») ; VoiceOver lit le texte d'origine. */}
+              {when ? (
+                <Text style={[styles.date, dateSize]} testID="date-message" allowFontScaling={false}>
+                  {when.day}
+                  <Text style={styles.dateTime} allowFontScaling={false}>{`, ${when.time}`}</Text>
+                </Text>
+              ) : null}
+              {actions.map((action, index) => (
+                <View key={action}>
+                  {index > 0 || when ? <View style={styles.line} /> : null}
+                  <Pressable
+                    ref={!reactions && index === 0 ? firstChoice : undefined}
+                    style={({ pressed }) => [styles.item, pressed ? styles.itemPressed : null]}
+                    onPress={() => choose(action)}
+                    accessibilityRole="button"
+                    accessibilityLabel={actionLabel(action)}
+                    testID={`action-message-${action}`}
+                  >
+                    <Text style={[styles.itemLabel, labelSize, DESTRUCTIVE.includes(action) ? styles.itemLabelDestructive : null]} allowFontScaling={false}>
+                      {actionLabel(action)}
+                    </Text>
+                    <ActionIcon action={action} />
+                  </Pressable>
+                </View>
+              ))}
+            </ScrollView>
           </GlassSurface>
         </Animated.View>
       </View>
@@ -348,8 +534,20 @@ const styles = themedStyles(() => ({
     shadowOffset: { width: 0, height: 10 },
     elevation: 6,
   },
+  // La rangée des six émojis, sur toute la capsule : c'est elle qui suit le doigt qui glisse.
+  reactionTrack: { flex: 1, alignSelf: "stretch", flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   reaction: { width: REACTION_SIZE, height: REACTION_SIZE, borderRadius: REACTION_SIZE / 2, alignItems: "center", justifyContent: "center" },
   reactionChosen: { backgroundColor: color.filet },
+  // Croquis 59 : le rond clair de l'émoji survolé, centré dans son rond de 44 (la matière de la vôtre, le filet).
+  reactionHover: {
+    position: "absolute",
+    top: (REACTION_SIZE - HOVER_SIZE) / 2,
+    left: (REACTION_SIZE - HOVER_SIZE) / 2,
+    width: HOVER_SIZE,
+    height: HOVER_SIZE,
+    borderRadius: HOVER_SIZE / 2,
+    backgroundColor: color.filet,
+  },
   reactionGlyph: { fontSize: 26, lineHeight: 32 },
   // Coins du croquis (18). Sans verre : une carte pleine, avec une ombre légère comme le bandeau (notice-banner),
   // d'une couleur d'ombre dans les deux thèmes (`ombre` ; l'encre faisait un halo ivoire en sombre).
@@ -379,5 +577,7 @@ const styles = themedStyles(() => ({
   itemLabel: { flexShrink: 1, fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
   itemLabelDestructive: { color: color.danger },
   line: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet, marginLeft: space.md },
-  groupGap: { height: GROUP_GAP, backgroundColor: color.filet, opacity: 0.5 },
+  // Croquis 59 : la date en tête, 34 points de haut, le surtitre gris de l'app (R21).
+  date: { ...surtitre, color: color.acier, paddingHorizontal: space.md, paddingVertical: (DATE_HEIGHT - (surtitre.lineHeight ?? 0)) / 2 },
+  dateTime: { textTransform: "none" },
 }));

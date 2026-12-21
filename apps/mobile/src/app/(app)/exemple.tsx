@@ -16,6 +16,7 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing } from "@/theme/motion";
 import { surtitre } from "@/theme/surtitre";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
+import { contentWidth, overlineMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Croquis 49 « Un exemple guidé au premier lancement » (validé par le fondateur le 16 décembre 2026 ; analyse
@@ -88,6 +89,8 @@ export default function ExampleScreen() {
         scrollEnabled={!tracing}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         {phase === "circle" ? (
           <>
@@ -123,8 +126,11 @@ export default function ExampleScreen() {
             <View style={[styles.hero, { height: heroHeight }]} accessible accessibilityRole="image" accessibilityLabel={t.exampleGuide.pieceName}>
               <ExampleBagArt />
             </View>
-            <Text style={styles.best}>{t.exampleGuide.best}</Text>
-            <Text ref={resultTitle} style={styles.name} accessibilityRole="header">
+            {/* Plus grande taille du texte (retours du build 11, point 69) : surtitres et nom de la pièce, mots entiers. */}
+            <Text style={styles.best} maxFontSizeMultiplier={overlineMaxScale(t.exampleGuide.best, contentWidth(width))}>
+              {t.exampleGuide.best}
+            </Text>
+            <Text ref={resultTitle} style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(t.exampleGuide.pieceName, font.title, contentWidth(width), "serif")}>
               {t.exampleGuide.pieceName}
             </Text>
             {best ? (
@@ -135,7 +141,7 @@ export default function ExampleScreen() {
             ) : null}
             {offers.length > 1 ? (
               <>
-                <Text style={styles.sectionTitle} accessibilityRole="header">
+                <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={overlineMaxScale(t.exampleGuide.otherShops, contentWidth(width))}>
                   {t.exampleGuide.otherShops}
                 </Text>
                 {/* Des lignes de simple lecture : rien ne s'ouvre (boutiques fictives, aucun lien). */}

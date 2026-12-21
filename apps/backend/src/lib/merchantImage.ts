@@ -47,7 +47,13 @@
 // L'image trouvée passe les contrôles existants (adresse https vérifiée,
 // téléchargée avec les mêmes garde-fous, vraie image JPEG/PNG/WebP/GIF/HEIF
 // lisible), et doit être assez grande (400 px au moins de chaque côté) et de
-// forme raisonnable (pas une bannière) : sinon rien n'est écrit.
+// forme raisonnable (pas une bannière) : sinon rien n'est écrit. Retours du
+// build 11 (le logo d'une boutique a remplacé la photo d'une basket) : la
+// candidate doit être très probablement la photo du produit (lib/shopPage.ts,
+// mainImageCandidates : jamais un logo, une bannière, une image « de
+// partage » ni l'og:image d'une page qui n'est pas celle d'un produit), et
+// l'image téléchargée n'est ni en bandeau ni un dessin sur fond blanc
+// (measureMainImage). Sinon rien n'est écrit : l'image d'avant reste.
 // Écrit seulement dans la colonne existante product_matches.image_hd_url, et
 // seulement si elle est encore vide (aucune migration, aucun index).
 // fetchHdImageUrls (lib/pieceImages.ts) et GET /api/searches/:id la servent
@@ -63,16 +69,25 @@ import { env } from "../env.js";
 import { isGoogleLink } from "../services/matchFilters.js";
 import { IMAGE_REQUEST_HEADERS, MAX_PUBLIC_IMAGE_BYTES, PublicImageError, checkImageUrl, downloadPublicImage, openPublicUrl, type Resolver } from "./publicImage.js";
 import { MAX_INPUT_PIXELS, imageFormatOf } from "./imageSafety.js";
-import { extractShopPage, redirectedToOtherPage, shopifyProductJsonUrl, type ShopPage, type ShopPageOffer } from "./shopPage.js";
+import {
+  MAIN_IMAGE_MAX_LANDSCAPE,
+  MAIN_IMAGE_MAX_RATIO,
+  MAIN_IMAGE_MIN_SIDE,
+  extractShopPage,
+  redirectedToOtherPage,
+  shopifyProductJsonUrl,
+  type ShopPage,
+  type ShopPageOffer,
+} from "./shopPage.js";
 
 export const MERCHANT_PAGE_MAX_BYTES = 512 * 1024;
 export const MERCHANT_PAGE_TIMEOUT_MS = 6_000;
 /** Plus petit côté accepté pour la grande image (les vignettes de Google
  * font environ 180 à 280 px). */
-export const MERCHANT_IMAGE_MIN_SIDE = 400;
+export const MERCHANT_IMAGE_MIN_SIDE = MAIN_IMAGE_MIN_SIDE;
 /** Rapport largeur/hauteur au plus (dans un sens ou l'autre) : au-delà,
  * c'est une bannière ou un logo, pas la photo d'une pièce. */
-export const MERCHANT_IMAGE_MAX_RATIO = 2.5;
+export const MERCHANT_IMAGE_MAX_RATIO = MAIN_IMAGE_MAX_RATIO;
 const MAX_URL_LENGTH = 2048;
 const ATTEMPT_MEMORY_MS = 24 * 60 * 60 * 1000;
 const ATTEMPT_MEMORY_MAX = 5_000;
@@ -359,6 +374,86 @@ export async function isUsableLargeImage(data: Buffer): Promise<boolean> {
   return (await measureLargeImage(data)) !== null;
 }
 
+// ---------------------------------------------------------------------------
+// L'image principale, vérifiée sur l'image DÉJÀ téléchargée (retours du build
+// 11, captures 24 et 25 : le logo blanc d'une boutique, son nom et sa devise, a
+// remplacé la photo d'une basket ; aucune requête de plus). En plus de
+// measureLargeImage : jamais en largeur au-delà de MAIN_IMAGE_MAX_LANDSCAPE
+// (bandeau, carte « de partage » 1,91:1), jamais un dessin sur fond blanc —
+// un logo ou un nom de marque écrit sur blanc, une image presque vide.
+// Mesuré sur 64 × 64 points pris tels quels (sans mélange : un trait fin reste
+// un trait fin), la transparence posée sur du blanc. Réglé sur les captures du
+// fondateur : la basket a 76 % de blanc et un corps plein (80 % de ses points
+// entourés de points non blancs) ; le logo, 87 à 93 % de blanc et des traits
+// fins (3 à 11 % de points pleins), à 66 à 90 % foncés. Une pièce minuscule ou
+// toute blanche sur fond blanc peut être refusée à tort : l'image d'avant
+// reste alors, jamais une moins bonne.
+
+const FLAT_SAMPLE_SIDE = 64;
+/** Un point « blanc » : ses trois couleurs au moins à cette valeur. */
+const WHITE_LEVEL = 235;
+/** Un point d'« encre » : une de ses couleurs au plus à cette valeur (noir, ou couleur franche). */
+const INK_LEVEL = 155;
+/** Image presque vide : au moins cette part de points blancs. */
+export const BLANK_WHITE_SHARE = 0.985;
+/** Dessin sur fond blanc : au moins cette part de points blancs… */
+export const FLAT_WHITE_SHARE = 0.8;
+/** … dont les autres points forment des traits fins (moins de cette part de
+ * points « pleins », entourés de quatre points non blancs)… */
+export const FLAT_SOLID_SHARE_MAX = 0.3;
+/** … et sont surtout de l'encre (au moins cette part). */
+export const FLAT_INK_SHARE_MIN = 0.5;
+
+/** Vrai si l'image est presque vide, ou un dessin (logo, texte) sur fond
+ * blanc plutôt que la photo d'une pièce. Illisible : faux (measureLargeImage
+ * l'a déjà refusée). */
+export async function looksLikeFlatGraphic(data: Buffer): Promise<boolean> {
+  try {
+    const { data: points, info } = await sharp(data, { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS })
+      .flatten({ background: "#ffffff" })
+      .resize(FLAT_SAMPLE_SIDE, FLAT_SAMPLE_SIDE, { fit: "fill", kernel: "nearest" })
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const side = FLAT_SAMPLE_SIDE;
+    const channels = info.channels;
+    const darkest = (index: number): number => {
+      const at = index * channels;
+      return channels >= 3 ? Math.min(points[at]!, points[at + 1]!, points[at + 2]!) : points[at]!;
+    };
+    const white = (x: number, y: number) => darkest(y * side + x) >= WHITE_LEVEL;
+    let whites = 0;
+    let others = 0;
+    let solid = 0;
+    let ink = 0;
+    for (let y = 0; y < side; y++) {
+      for (let x = 0; x < side; x++) {
+        if (white(x, y)) {
+          whites += 1;
+          continue;
+        }
+        others += 1;
+        if (darkest(y * side + x) <= INK_LEVEL) ink += 1;
+        if (x > 0 && y > 0 && x < side - 1 && y < side - 1 && !white(x - 1, y) && !white(x + 1, y) && !white(x, y - 1) && !white(x, y + 1)) solid += 1;
+      }
+    }
+    const whiteShare = whites / (side * side);
+    if (whiteShare >= BLANK_WHITE_SHARE) return true;
+    return whiteShare >= FLAT_WHITE_SHARE && others > 0 && solid / others < FLAT_SOLID_SHARE_MAX && ink / others >= FLAT_INK_SHARE_MIN;
+  } catch {
+    return false;
+  }
+}
+
+/** Largeur et hauteur d'une image principale acceptable : measureLargeImage,
+ * pas en largeur au-delà de MAIN_IMAGE_MAX_LANDSCAPE, pas un dessin sur fond
+ * blanc (looksLikeFlatGraphic) ; sinon null. */
+export async function measureMainImage(data: Buffer): Promise<{ width: number; height: number } | null> {
+  const size = await measureLargeImage(data);
+  if (!size || size.width / size.height > MAIN_IMAGE_MAX_LANDSCAPE) return null;
+  return (await looksLikeFlatGraphic(data)) ? null : size;
+}
+
 /** Page de la boutique lisible par notre robot : https, et jamais une page de
  * Google (un résultat sans lien direct garde la fiche de Google Shopping). */
 export function isMerchantPage(url: string | null): url is string {
@@ -558,7 +653,8 @@ export async function findMerchantImage(pageUrl: string, resolver?: Resolver, lo
   const imageUrl = shop.mainCandidates[0];
   if (!imageUrl) return null;
   const data = await downloadPublicImage(imageUrl, resolver);
-  return (await isUsableLargeImage(data)) ? imageUrl : null;
+  // Retours du build 11 : ni bandeau, ni logo sur fond blanc (measureMainImage).
+  return (await measureMainImage(data)) ? imageUrl : null;
 }
 
 // ---------------------------------------------------------------------------

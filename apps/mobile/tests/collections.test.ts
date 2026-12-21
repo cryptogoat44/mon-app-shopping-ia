@@ -66,7 +66,10 @@ describe("cachées quand les collections ne sont pas disponibles", () => {
     // les collections ne sont lues que là, et seulement disponibles.
     expect(panel).toMatch(/\{chips && chips\.length > 0 \? \(/);
     expect(panel).toContain("const chips = onlyCollections ? (collectionChips(collectionsAvailable, collections)?.filter((chip) => chip.collectionId !== null) ?? null) : null;");
-    expect(panel).toContain("if (!collectionsAvailable.enabled || !onlyCollections) {");
+    // Croquis 57 (validé par le fondateur le 16 décembre 2026) : lues aussi sur le Profil et la puce Pièces, pour la
+    // rangée « Mes collections » ; toujours seulement disponibles.
+    expect(panel).toContain("if (!collectionsAvailable.enabled) {");
+    expect(panel).toContain("!onlyCollections && collectionsAvailable.enabled && collections !== null && !loading && (hasItems || collections.length > 0) ? collections : null;");
     expect(source("lib/saved-hub.ts")).toContain('section === "collections" ? status.enabled : true');
     // Étagères des amis (refonte) : trois états, dans lib/friend-shelves.ts (tests/etageres-amis.test.ts).
     expect(panel).toContain("wishlistPrivacyNote(profile, collectionsAvailable.enabled)");

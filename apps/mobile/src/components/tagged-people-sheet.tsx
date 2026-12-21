@@ -70,7 +70,7 @@ export function TaggedPeopleSheet({ postId, people, visible, viewerId, onClose, 
 
   return (
     <Sheet visible={visible} onClose={onClose} title={t.carousel.peopleTitle} style={styles.sheet}>
-      <ScrollView style={styles.list}>
+      <ScrollView style={styles.list} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <SheetRows>
           {people.map((person) => (
             <View key={person.id} style={styles.row}>

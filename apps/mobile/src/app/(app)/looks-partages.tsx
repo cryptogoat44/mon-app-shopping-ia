@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
@@ -22,6 +22,7 @@ import { AppRefreshControl } from "@/components/refresh-control";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { LinkIcon } from "@/components/icons";
 import { themedStyles } from "@/theme/themed-styles";
+import { rowWidth } from "@/lib/cell-width";
 
 // « Pages look partagées » (lot « page look », Réglages → Vos données) :
 // chaque page active, avec le nom de la pièce, ses dates, « Copier le lien »
@@ -35,6 +36,9 @@ function LookRow({ look, onStopped }: { look: SharedLookSummary; onStopped: (id:
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
   const locale = getActiveLocale();
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
+  // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 16 pt, 480 pt au plus).
+  const { width: windowWidth } = useWindowDimensions();
 
   async function copy() {
     await Clipboard.setStringAsync(look.url).catch(() => undefined);
@@ -66,7 +70,7 @@ function LookRow({ look, onStopped }: { look: SharedLookSummary; onStopped: (id:
   ];
   return (
     <View style={styles.row}>
-      <ActionContextMenu actions={actions}>
+      <ActionContextMenu actions={actions} width={rowWidth(windowWidth)}>
         {(menu) => (
           // Rien à ouvrir : le titre ne porte que l'appui long (et ses actions pour VoiceOver).
           <Pressable {...menu} style={styles.rowText} accessibilityLabel={`${look.title}. ${t.look.createdExpires(formatLongDate(look.createdAt, locale), formatLongDate(look.expiresAt, locale))}`}>
@@ -116,7 +120,7 @@ export default function SharedLooksScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.look.settingsEntry} scrolled={scrolled} />
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps}>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {looks === null && !error ? (
           // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
           <View {...loadingAccessibility()}>

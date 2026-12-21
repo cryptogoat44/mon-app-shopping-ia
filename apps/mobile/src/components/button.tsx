@@ -46,6 +46,14 @@ export interface ButtonProps {
    * (et au site, aria-expanded). Ajout compatible du groupe « spotter », 16 décembre 2026. */
   expanded?: boolean;
   testID?: string;
+  /** Le libellé sur N lignes au plus, raccourci par « … » (lu en entier par VoiceOver). Seulement là où le bouton ne
+   * peut pas grandir (R20) : la pastille « prix · Voir chez … » posée dans la barre du haut des résultats, de 44 points.
+   * Ajout compatible de la recette du build 12 (17 décembre 2026) ; sans lui, le libellé passe à la ligne. */
+  numberOfLines?: number;
+  /** Le plafond du texte agrandi du libellé (R20 : au moins 1,4), là où le bouton ne doit pas grandir sans fin : « Voir
+   * chez … » du résultat (point 60), l'action d'un écran vide dont un mot ne tiendrait plus (point 61). Ajout compatible
+   * de la recette du build 12 (18 décembre 2026) ; sans lui, le libellé grandit avec le texte de l'iPhone. */
+  maxFontSizeMultiplier?: number;
   /** Placement seulement (marges, flex, alignSelf) : l'aspect est celui du bouton commun. */
   style?: StyleProp<ViewStyle>;
 }
@@ -69,6 +77,8 @@ export function Button({
   accessibilityHint,
   expanded,
   testID,
+  numberOfLines,
+  maxFontSizeMultiplier,
   style,
 }: ButtonProps) {
   const lock = useRef(false);
@@ -108,7 +118,9 @@ export function Button({
       {/* Occupé : le libellé reste là, invisible, et tient la largeur ; la roue se pose par-dessus. */}
       <View style={[styles.content, busy ? styles.hidden : null]}>
         {icon ? icon(tint) : null}
-        <Text style={[styles.label, compact ? styles.labelCompact : null, { color: tint }]}>{label}</Text>
+        <Text style={[styles.label, compact ? styles.labelCompact : null, { color: tint }]} numberOfLines={numberOfLines} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+          {label}
+        </Text>
       </View>
       {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false)} /> : null}
     </Pressable>

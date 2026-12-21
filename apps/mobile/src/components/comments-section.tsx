@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { COMMENT_COUNTER_FROM, COMMENT_MAX_LENGTH, type PostComment, type PublicProfile } from "@monapp/shared-types";
 import { ApiError, createComment, deleteComment, fetchComments, fetchReplies, likeComment, removeMyMention, searchUsers } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { timeAgo, timeAgoSpoken } from "@/lib/format";
+import { useNow } from "@/lib/use-clock";
 import { confirmDestructive } from "@/lib/confirm";
 import type { MenuAction } from "@/lib/native-menus";
 import {
@@ -42,6 +43,12 @@ import { useReportBlock } from "@/components/report-block-menu";
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
+import { rowWidth } from "@/lib/cell-width";
+
+/** Un commentaire (styles `comment`, `replies`, `more`) : sa photo (24 pt pour une réponse, en retrait de 42 pt), les deux
+ * écarts de 10 pt autour du texte, et la zone de 44 pt du « ••• ». */
+const COMMENT_GAP = 10;
+const REPLIES_INDENT = 42;
 
 // Commentaires d'une publication (Lot F, section 5.A) : ordre
 // chronologique ; compteur de caractères visible seulement à partir de 900,
@@ -61,9 +68,10 @@ import { Avatar } from "@/components/avatar";
 // supprimer demande d'abord, au centre (R3) ; le champ est le champ commun, sur plusieurs lignes (R8), avec
 // « Publier » (le bouton commun, sa roue pendant l'envoi : R9, R25) ; le message flottant ne le couvre jamais (R10) ;
 // chargement en silhouettes, échec avec « Réessayer » (R16, R25) ; 16 pt de marge (R19).
-/** Charte d'homogénéité (R6, 16 décembre 2026) : un commentaire commencé n'est jamais perdu par le geste de retour (le
- * bord gauche ramène en arrière sur la publication) ; son texte est gardé pour ce membre et cette publication, le temps
- * que l'app reste ouverte (comme le brouillon d'une conversation), et retrouvé au retour. Jamais écrit sur le téléphone. */
+/** Charte d'homogénéité (R6, 16 décembre 2026) : un commentaire commencé n'est jamais perdu par le geste de retour (qui
+ * part de n'importe où sur la publication à partir d'iOS 26, lot 6, lib/back-gesture.ts) ; son texte est gardé pour ce
+ * membre et cette publication, le temps que l'app reste ouverte (comme le brouillon d'une conversation), et retrouvé au
+ * retour. Jamais écrit sur le téléphone. */
 const commentDrafts = new Map<string, string>();
 
 export function CommentsSection({
@@ -79,7 +87,17 @@ export function CommentsSection({
   onOpenProfile?: (userId: string) => void;
 }) {
   const { showToast } = useToast();
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur du texte d'un commentaire dans le
+  // menu d'appui long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : la ligne de la publication, 480 pt au
+  // plus, ses marges de 16 pt, moins la photo, les écarts et le « ••• », compté entier : jamais plus large que la case,
+  // que SwiftUI élargit ensuite à sa place). Sans elle, un long commentaire pouvait sortir de l'écran.
+  const { width: windowWidth } = useWindowDimensions();
+  const commentWidth = (isReply: boolean) => rowWidth(windowWidth, { beside: (isReply ? REPLIES_INDENT + 24 : 32) + 2 * COMMENT_GAP + size.touchTarget });
   const { profile } = useAuth();
+  // Relecture finale du lot 7, puis point 74 des retours du build 12 : l'heure de l'horloge commune (lib/use-clock.ts,
+  // useNow), pour que « il y a 5 min » de chaque commentaire suive le temps (la liste compilée gardait sinon le texte de
+  // son premier affichage) : à la minute tant que l'écran est au premier plan, au retour sur l'écran et sur l'app.
+  const now = useNow();
   // Le profil ne donne le réglage des mentions que si le serveur a la migration 0046.
   const mentionsOn = profile?.mentionsFrom !== undefined;
   const [comments, setComments] = useState<PostComment[] | null>(null);
@@ -168,8 +186,11 @@ export function CommentsSection({
     const before = replies[rootId] ?? NO_REPLIES;
     if (before.loading) return;
     setReplies((prev) => ({ ...prev, [rootId]: { ...(prev[rootId] ?? NO_REPLIES), loading: true, failed: false } }));
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : la page demandée, choisie avant le `try` (le compilateur React y refuse
+    // ce choix).
+    const cursor = more ? (before.nextCursor ?? undefined) : undefined;
     try {
-      const page = await fetchReplies(rootId, more ? (before.nextCursor ?? undefined) : undefined);
+      const page = await fetchReplies(rootId, cursor);
       setReplies((prev) => {
         const shown = more ? (prev[rootId]?.items ?? []) : [];
         return { ...prev, [rootId]: { items: appendPage(shown, page.comments), nextCursor: page.nextCursor, open: true, loading: false, failed: false } };
@@ -188,7 +209,9 @@ export function CommentsSection({
     if (!body || sending) return;
     setSending(true);
     setSendError(null);
-    try {
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : l'envoi lui-même, à part, et plus de `finally` (deux formes que le
+    // compilateur React refuse dans un `try`) ; l'erreur ne relance rien, le bouton se libère aux mêmes moments.
+    const send = async () => {
       const created = await createComment(postId, body, replyTo?.targetId);
       const rootId = created.parentId ?? null;
       if (rootId !== null && repliesNeedLoading(replies, rootId)) {
@@ -204,12 +227,14 @@ export function CommentsSection({
       setCursor(0);
       setReplyTo(null);
       onChanged?.();
+    };
+    try {
+      await send();
     } catch (e) {
       // La phrase du serveur (commentaire introuvable, trop de commentaires…), sinon la nôtre.
       setSendError(e instanceof ApiError ? e.message : t.comments.error);
-    } finally {
-      setSending(false);
     }
+    setSending(false);
   }
 
   function remove(comment: PostComment) {
@@ -320,18 +345,23 @@ export function CommentsSection({
         >
           <Avatar uri={comment.author.avatarUrl} userId={comment.author.id} displayName={comment.author.displayName} username={comment.author.username} size={isReply ? 24 : 32} />
         </Pressable>
-        {/* L'appui long sur le commentaire : le même menu que son « ••• » (R4). La largeur vient de cette vue. */}
+        {/* L'appui long sur le commentaire : le même menu que son « ••• » (R4), à la largeur calculée (point 41). */}
         <View style={styles.commentBody}>
-          <ActionContextMenu actions={actions}>
+          <ActionContextMenu actions={actions} width={commentWidth(isReply)}>
             {(menu) => (
               <Pressable {...menu} accessible={false} style={styles.commentPress}>
                 <Text style={styles.commentText}>
                   <Text style={styles.commentAuthor}>{comment.author.displayName} </Text>
                   <MentionText body={comment.body} mentions={comment.mentions} onOpenProfile={onOpenProfile} />
                 </Text>
+                {/* Recette dans le simulateur (retours du fondateur sur le build 11, point 31, 17 décembre 2026) : « Supprimer »
+                    passait seul à la ligne sous le commentaire. La rangée tient sur UNE ligne, comme sous un commentaire
+                    d'Instagram : l'heure, le cœur et « Répondre » ; « Supprimer » (le sien, ou sous sa publication) est dans le
+                    « ••• » et l'appui long (R2, R4), avec l'alerte au centre (R3). Au grand texte, l'heure se coupe avant tout
+                    le reste. */}
                 <View style={styles.commentMeta}>
-                  <Text style={styles.time} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale())}>
-                    {timeAgo(comment.createdAt, getActiveLocale())}
+                  <Text style={[styles.time, styles.metaTime]} numberOfLines={1} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale(), now)}>
+                    {timeAgo(comment.createdAt, getActiveLocale(), now)}
                   </Text>
                   {threaded ? (
                     <>
@@ -359,16 +389,6 @@ export function CommentsSection({
                         <Text style={styles.metaAction}>{t.commentThreads.reply}</Text>
                       </Pressable>
                     </>
-                  ) : null}
-                  {comment.canDelete ? (
-                    <Pressable
-                      onPress={() => askDelete(comment)}
-                      style={withPressed(styles.metaButton)}
-                      accessibilityRole="button"
-                      accessibilityLabel={comment.author.id === viewerId ? t.comments.deleteOwnLabel : t.comments.deleteLabel(comment.author.displayName)}
-                    >
-                      <Text style={styles.metaAction}>{t.comments.delete}</Text>
-                    </Pressable>
                   ) : null}
                 </View>
               </Pressable>
@@ -531,8 +551,10 @@ const styles = themedStyles(() => ({
   avatarSkeleton: { width: 32, height: 32, borderRadius: radius.full },
   commentText: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   commentAuthor: { fontWeight: weight.semibold },
-  commentMeta: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: 2, flexWrap: "wrap" },
+  // Une seule ligne (point 31) : l'heure se coupe si la place manque ; le cœur et « Répondre » gardent leur largeur.
+  commentMeta: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: 2, flexWrap: "nowrap" },
   time: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  metaTime: { flexShrink: 1 },
   metaAction: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: weight.semibold },
   // Cibles d'au moins 44 points par le remplissage (le site ignore « hitSlop »).
   like: { minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center", gap: 4, marginVertical: -12 },

@@ -11,12 +11,14 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
   type AccessibilityActionEvent,
   type KeyboardEvent,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
+import * as Clipboard from "expo-clipboard";
 import {
   MESSAGE_ACTIONS_ERRORS,
   MESSAGE_COUNTER_FROM,
@@ -54,7 +56,10 @@ import {
   canSend,
   canWrite,
   composerNotice,
+  copyableText,
+  forwardedContent,
   hasNewFromOther,
+  hasReactionBadge,
   likeLabel,
   mergeMessages,
   messageActionsFor,
@@ -76,7 +81,11 @@ import {
   type MessageAction,
   type ReplyTarget,
 } from "@/lib/conversations";
-import { bubbleCorners, joinedAbove, threadLayout, type BubblePosition } from "@/lib/message-thread";
+import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, type BubblePosition } from "@/lib/message-thread";
+import { useDayStart } from "@/lib/use-clock";
+import { keepMarksTogether } from "@/lib/format";
+import { frameInnerWidth } from "@/lib/cell-width";
+import { buttonPairMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterSend, withReadReceipts } from "@/lib/read-receipts";
 import { afterSheetClose } from "@/lib/after-sheet-close";
@@ -98,11 +107,13 @@ import { MessagePostCard } from "@/components/message-post-card";
 import { MessageWishCard } from "@/components/message-wish-card";
 import { SwipeToReply } from "@/components/swipe-to-reply";
 import { ReportBlockMenu, useReportBlock } from "@/components/report-block-menu";
+import { SendSheet } from "@/components/send-sheet";
+import { useSheetContent } from "@/components/sheet";
 import { ActionMenu } from "@/components/action-menu";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
-import { Skeleton } from "@/components/skeleton";
+import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
 import { SpotImage } from "@/components/spot-image";
 import { WishPicker, type PickedWish } from "@/components/wish-picker";
 import { usePushOffer } from "@/components/push-offer-sheet";
@@ -116,19 +127,20 @@ const OPENING_SETTLE_MS = 600;
 const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
 /** Coins d'une bulle (croquis « Conversation ») : arrondis, plus petits du côté où deux bulles d'un groupe se touchent. */
 const BUBBLE_RADIUS = 20;
+// Recette à la plus grande taille du texte (point 69 : « Coucou ! » et « regardant » coupés, « Accepter » et « Refuser »
+// qui se chevauchaient). Une bulle prend au plus 78 % de la conversation (16 pt de marge, 640 au plus), son texte 14 pt de
+// marge de chaque côté : son texte ne grandit que tant que chacun de ses mots y tient (lib/text-fit.ts ; aucun effet à la
+// taille normale). La copie soulevée au-dessus du menu est la même bulle : même plafond.
+const BUBBLE_MAX_SHARE = 0.78;
+const BUBBLE_PADDING = 14;
+function bubbleTextWidth(windowWidth: number): number {
+  return Math.floor(frameInnerWidth(windowWidth, { maxWidth: 640 }) * BUBBLE_MAX_SHARE) - 2 * BUBBLE_PADDING;
+}
 const JOINED_RADIUS = 6;
 /** Hauteur de l'en-tête, sous la zone de l'heure (au moins : avec le texte agrandi, il grandit et se mesure). */
 const NAV_HEIGHT = 52;
 /** Le « + » rond (40 pt dessinés) : 2 pt de plus de chaque côté pour 44 pt sous le doigt (R13). */
 const ATTACH_HIT_SLOP = 2;
-/** Le chargement (R25) : des bulles grisées de chaque côté, à la place des vraies. */
-const SKELETON_BUBBLES = [
-  { mine: false, width: "58%" },
-  { mine: false, width: "36%" },
-  { mine: true, width: "48%" },
-  { mine: false, width: "64%" },
-  { mine: true, width: "30%" },
-] as const;
 
 // Charte d'homogénéité (R6, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne
 // veux que tu rates aucun endroit ») : le geste de retour depuis le bord gauche reste ouvert ici, comme « ‹ ». Pour
@@ -140,6 +152,12 @@ const drafts = new Map<string, string>();
 /** La clé du brouillon : le compte, puis la conversation (ou le membre, si elle n'existe pas encore). */
 function draftKey(owner: string | undefined, conversation: string | undefined): string | null {
   return owner && conversation ? `${owner}/${conversation}` : null;
+}
+
+/** La conversation demandée : par son identifiant, sinon avec ce membre ; ni l'un ni l'autre : null. Lot 7 (fluidité,
+ * audit du 18 décembre 2026) : hors du composant, car le compilateur React refuse ce choix écrit dans un `try`. */
+async function readConversation(id: string | undefined, userId: string | undefined): Promise<ConversationThread | null> {
+  return id ? fetchConversation(id) : userId ? fetchConversationWith(userId) : null;
 }
 
 /** Le clavier est-il ouvert ? La zone d'écriture garde alors sa seule petite
@@ -246,6 +264,7 @@ function Bubble({
   onReact,
   onSwipeReply,
   onSwiping,
+  previewLines = null,
 }: {
   message: ChatMessage;
   otherName: string;
@@ -274,9 +293,14 @@ function Bubble({
   onSwipeReply?: () => void;
   /** Le glissé commence ou finit : l'écran suspend le défilement de la conversation pendant ce temps. */
   onSwiping?: (active: boolean) => void;
+  /** La copie soulevée d'un long message (recette du lot 8, point 77) : seulement ses premières lignes, terminées par
+   * « … », à la taille du texte de la conversation ; null : tout le texte. */
+  previewLines?: number | null;
 }) {
   const lastTap = useRef(0);
   const row = useRef<View>(null);
+  const textRef = useRef<Text>(null);
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   // Qui a réagi, et comment (lu par VoiceOver sur la pastille) ; sans les six réactions, qui aime le message.
   const liked = reactionKinds ? reactionLabel(message, otherName) : likeLabel(message, otherName);
   const mineReaction = reactionsOf(message).mine;
@@ -297,6 +321,12 @@ function Bubble({
     lastTap.current = now;
   }
 
+  // Le texte du message, plafonné pour qu'aucun mot ne se coupe ; la hauteur d'une de ses lignes à cette taille (iOS
+  // agrandit l'interligne comme le texte) : le menu en garde les premières lignes quand le message ne tient pas (point 77).
+  const shownText = message.text ? keepMarksTogether(message.text) : "";
+  const textCap = wordSafeMaxScale(shownText, font.body, bubbleTextWidth(windowWidth));
+  const textLine = lineHeight.body * Math.min(fontScale || 1, textCap);
+
   function handleLongPress() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const node = row.current;
@@ -304,7 +334,19 @@ function Bubble({
       onOptions(null);
       return;
     }
-    node.measureInWindow((x, y, width, height) => onOptions(width > 0 && height > 0 ? { x, y, width, height } : null));
+    node.measureInWindow((x, y, width, height) => {
+      if (!(width > 0 && height > 0)) {
+        onOptions(null);
+        return;
+      }
+      // Point 77 : la hauteur du texte dans la bulle, mesurée elle aussi (sans texte : la bulle seule, comme avant).
+      const text = textRef.current;
+      if (!text) {
+        onOptions({ x, y, width, height });
+        return;
+      }
+      text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));
+    });
   }
 
   // L'appui long : seulement s'il y a une action à proposer, jamais sur la copie soulevée au-dessus du menu.
@@ -359,13 +401,17 @@ function Bubble({
                       </Text>
                     )}
                     <Text style={[styles.quoteText, message.mine ? styles.bubbleTextMine : null]} numberOfLines={2}>
-                      {quoteText(quote)}
+                      {keepMarksTogether(quoteText(quote))}
                     </Text>
                   </View>
                 ) : null}
                 {message.post ? <MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} /> : null}
                 {message.wish ? <MessageWishCard card={message.wish} mine={message.mine} /> : null}
-                {message.text ? <Text style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]}>{message.text}</Text> : null}
+                {message.text ? (
+                  <Text ref={textRef} style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]} maxFontSizeMultiplier={textCap} numberOfLines={lifted && previewLines ? previewLines : undefined}>
+                    {shownText}
+                  </Text>
+                ) : null}
               </>
             )}
           </Pressable>
@@ -480,6 +526,10 @@ export default function ConversationScreen() {
   const [sheetFor, setSheetFor] = useState<ChatMessage | null>(null);
   const [menuView, setMenuView] = useState<MenuView | null>(null);
   const [menuStep, setMenuStep] = useState<"root" | "report" | "confirmBlock">("root");
+  // Croquis 59 : le message transféré (la feuille « Envoyer », titrée « Transférer ») ; gardé affiché pendant qu'elle
+  // redescend.
+  const [forwardOf, setForwardOf] = useState<ChatMessage | null>(null);
+  const forwardShown = useSheetContent(forwardOf);
   const [replyTo, setReplyTo] = useState<ReplyTarget | null>(null);
   // Croquis 43 : une bulle glissée pour répondre ; la conversation ne défile pas pendant ce temps.
   const [swiping, setSwiping] = useState(false);
@@ -488,6 +538,12 @@ export default function ConversationScreen() {
   const actionsEnabled = useMessagesStatus().actions === true;
   // Lot réactions (migration 0060) : les six réactions ; absentes, « Aimer » comme avant.
   const reactionsEnabled = useMessagesStatus().reactions === true;
+  // Lot 7 (fluidité) : le jour de cet affichage (« Aujourd'hui », « Hier » des lignes de date, lib/message-thread.ts) ;
+  // point 74 : celui de l'horloge commune (lib/use-clock.ts), qui prévient l'écran à minuit et au retour.
+  const dayStart = useDayStart();
+  // Recette AX5 : « Accepter · Refuser » d'une invitation, dans la barre du bas (12 pt de marge, 640 au plus).
+  const { width: screenWidth } = useWindowDimensions();
+  const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { sideMargin: 12, maxWidth: 640 + 2 * 12 }), "regular");
   // Date de la dernière réponse du serveur : il renvoie ce qui a changé depuis.
   const syncedAt = useRef<string | null>(null);
   const [answering, setAnswering] = useState(false);
@@ -521,7 +577,7 @@ export default function ConversationScreen() {
 
   const load = useCallback(async () => {
     try {
-      const data = id ? await fetchConversation(id) : userId ? await fetchConversationWith(userId) : null;
+      const data = await readConversation(id, userId);
       if (!data) {
         setState("not_found");
         return;
@@ -631,7 +687,10 @@ export default function ConversationScreen() {
     if (!thread || sending || !canSend(draft, wish?.id ?? null, MESSAGE_MAX_LENGTH)) return;
     setSending(true);
     setSendError(null);
-    try {
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : l'envoi lui-même, à part, et plus de `finally` (deux formes que le
+    // compilateur React refuse dans un `try` : l'écran entier se redessinait à chaque rendu). Mêmes moments : le bouton
+    // se libère après l'envoi, réussi, abandonné (retour anticipé) ou en échec (l'erreur ne relance rien).
+    const send = async () => {
       const text = draft.trim();
       // Build 11 (erreurs, point 6, lib/lost-reply.ts) : le même texte, après un envoi resté sans réponse : la
       // conversation est relue d'abord ; déjà arrivé, il n'est pas renvoyé (plus de doublon au « Réessayer »).
@@ -674,15 +733,17 @@ export default function ConversationScreen() {
       // clavier ouvert (il cachait « Activer » et « Plus tard ») : quand elle va vraiment
       // s'ouvrir, usePushOffer ferme le clavier et attend qu'il soit descendu.
       offerPush();
+    };
+    try {
+      await send();
     } catch (e) {
       const kind = errorKind(e);
       if ((kind === "offline" || kind === "slow") && !wish) uncertainSend.current = { text: draft.trim(), startedAt: Date.now() };
       setSendError(loadErrorMessage(e, t.messages.sendError));
       // Invitation en attente, réglage changé : l'état réel est relu.
       if (e instanceof ApiError && (e.status === 403 || e.status === 409)) void load();
-    } finally {
-      setSending(false);
     }
+    setSending(false);
   }
 
   // ---- Lot « messages, plus de confort » ----
@@ -704,14 +765,13 @@ export default function ConversationScreen() {
   }
 
   /** Appui long : le menu en verre, sous le message (`anchor`) ou au-dessus faute de place ; s'il n'y a que
-   * « Signaler » et « Bloquer » (serveur plus ancien, message supprimé,
-   * invitation reçue), le menu existant directement, comme avant. Lot
-   * réactions : le menu en verre dès qu'on peut réagir (sa capsule). */
+   * « Signaler » (message reçu supprimé, serveur plus ancien sans rien à copier), le menu existant directement, comme
+   * avant (« Signaler » et « Bloquer »). Lot réactions : le menu en verre dès qu'on peut réagir (sa capsule). */
   function openOptions(message: ChatMessage, anchor: MessageMenuAnchor | null = null, position: BubblePosition = "alone") {
     const list = actionsFor(message);
     const reacting = reactable(message);
     if (list.length === 0 && !reacting) return;
-    if (!reacting && list.every((action) => action === "report" || action === "block")) {
+    if (!reacting && list.every((action) => action === "report")) {
       setMenuStep("root");
       setMenuFor(message);
     } else {
@@ -759,8 +819,10 @@ export default function ConversationScreen() {
     const next = nextReaction(before, chosen);
     if (next) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, next) : entry)));
+    // Lot 7 (fluidité) : la réaction envoyée, écrite avant le `try` (le compilateur React y refuse `??`).
+    const sentKind = next ?? undefined;
     try {
-      const saved = await setMessageReaction(message.id, next !== null, next ?? undefined);
+      const saved = await setMessageReaction(message.id, next !== null, sentKind);
       setMessages((current) => applyChanges(current, [saved]));
     } catch (e) {
       setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, before) : entry)));
@@ -780,14 +842,24 @@ export default function ConversationScreen() {
    * sans elles, « Aimer » ou « Ne plus aimer », comme le menu. Absent : ce
    * message ne peut pas être aimé (supprimé, invitation, serveur plus ancien). */
   function doubleTapFor(message: ChatMessage): (() => void) | undefined {
-    const toggle = heartToggleFor(message);
-    if (!toggle) return undefined;
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : le geste est choisi au double appui (le même que celui de cet
+    // affichage) et plus pendant l'affichage, que le compilateur React refuse (ce geste lit une référence).
+    if (!heartShown(message)) return undefined;
     return () => {
+      const toggle = heartToggleFor(message);
+      if (!toggle) return;
       const pending = heartsInFlight.current;
       if (pending.has(message.id)) return;
       pending.add(message.id);
       void toggle().finally(() => pending.delete(message.id));
     };
+  }
+
+  /** Ce message peut-il être aimé de deux appuis ? (exactement quand heartToggleFor n'est pas null) */
+  function heartShown(message: ChatMessage): boolean {
+    if (reactable(message)) return true;
+    const list = actionsFor(message);
+    return list.includes("like") || list.includes("unlike");
   }
 
   /** Le cœur des deux appuis, pour ce message ; null : il ne peut pas être aimé. */
@@ -821,16 +893,37 @@ export default function ConversationScreen() {
     router.push({ pathname: "/publication", params: { id: openedId } });
   }
 
+  /** Croquis 59 : « Copier » le texte du message, puis le message court commun (« Message copié »). La copie part dans
+   * le geste même (le site refuse sinon d'écrire dans le presse-papiers ; expo-clipboard y rend false sans lever) ; le
+   * message court, une fois le menu en verre replié (`later` : sur l'iPhone, rien ne se montre sous sa fenêtre). */
+  function copyMessage(message: ChatMessage, later: boolean) {
+    const text = copyableText(message);
+    if (text === null) return;
+    const copying = Clipboard.setStringAsync(text).catch(() => false);
+    const tell = () => void copying.then((copied) => showToast(copied ? t.messageActions.copied : t.messageActions.copyError));
+    if (later) afterSheet.schedule(tell);
+    else tell();
+  }
+
   /** Une action choisie par VoiceOver sur la bulle (build 11 : plus de bouton
    * « ••• ») : « Supprimer » pose l'alerte au centre tout de suite (aucun menu
-   * à attendre : rien ne se ferme) ; « Signaler » et « Bloquer », le menu
-   * existant à la bonne étape ; le reste, comme depuis le menu. */
+   * à attendre : rien ne se ferme) ; « Signaler », le menu existant à l'étape
+   * des raisons ; « Copier » et « Transférer » (croquis 59), tout de suite ;
+   * le reste, comme depuis le menu. */
   function handleBubbleAction(message: ChatMessage, action: MessageAction) {
     if (action === "delete") {
       askDelete(message);
-    } else if (action === "report" || action === "block") {
-      setMenuStep(action === "report" ? "report" : "confirmBlock");
+    } else if (action === "report") {
+      setMenuStep("report");
       setMenuFor(message);
+    } else if (action === "copy") {
+      copyMessage(message, false);
+    } else if (action === "forward") {
+      setForwardOf(message);
+    } else if (action === "reply") {
+      // VoiceOver : aucun menu à attendre, le champ prend le clavier tout de suite (comme le glissé).
+      setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
+      inputRef.current?.focus();
     } else {
       handleAction(message, action);
     }
@@ -838,17 +931,29 @@ export default function ConversationScreen() {
 
   function handleAction(message: ChatMessage, action: MessageAction) {
     if (action === "like" || action === "unlike") void toggleLike(message, action === "like");
-    else if (action === "reply") setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
+    else if (action === "reply") {
+      // Retours du build 12 dans le simulateur (point 44, 17 décembre 2026) : après « Répondre » du menu en verre, le
+      // champ n'était pas actif et le clavier ne venait pas. La barre « Réponse à … » paraît tout de suite ; le champ
+      // prend le clavier une fois le menu replié (lib/after-sheet-close.ts, sa fin signalée par `onDismissed`) : sur
+      // l'iPhone, un champ activé pendant que la fenêtre du menu se referme ne reçoit jamais le clavier.
+      setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
+      afterSheet.schedule(() => inputRef.current?.focus());
+    }
     // L'alerte une fois le menu en verre fermé : sur l'iPhone, une alerte demandée pendant qu'une fenêtre se referme
     // n'est jamais montrée (lib/after-sheet-close.ts).
     else if (action === "delete") afterSheet.schedule(() => askDelete(message));
     else if (action === "openPost") {
       // Même chemin que la carte dans la bulle (VoiceOver ne peut pas la toucher).
       if (message.post?.available) openPost(message.post.id);
-    } else {
-      // « Signaler » ou « Bloquer » : le menu existant, à l'étape choisie, une fois le menu des actions fermé.
+    } else if (action === "copy") copyMessage(message, true);
+    // Croquis 59 : la feuille « Transférer », une fois le menu en verre replié (sur l'iPhone, une fenêtre demandée
+    // pendant qu'une autre se referme n'est jamais montrée).
+    else if (action === "forward") afterSheet.schedule(() => setForwardOf(message));
+    else {
+      // « Signaler » : le menu existant, à l'étape des raisons, une fois le menu des actions fermé (« Bloquer » reste
+      // dans le « ••• » de l'en-tête, règle 1.2 d'Apple).
       afterSheet.schedule(() => {
-        setMenuStep(action === "report" ? "report" : "confirmBlock");
+        setMenuStep("report");
         setMenuFor(message);
       });
     }
@@ -864,9 +969,9 @@ export default function ConversationScreen() {
       await load();
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : t.messages.actionError);
-    } finally {
-      setAnswering(false);
     }
+    // Lot 7 (fluidité) : plus de `finally` (voir handleSend) ; l'erreur ne relance rien.
+    setAnswering(false);
   }
 
   /** « Refuser » (charte, R3) : l'alerte au centre, la question et une ligne, « Annuler » et « Refuser » en rouge. */
@@ -904,9 +1009,9 @@ export default function ConversationScreen() {
       setThread((current) => (current ? { ...current, hasOlder: data.hasOlder } : current));
     } catch (e) {
       showToast(loadErrorMessage(e, t.messages.loadConversationError));
-    } finally {
-      setLoadingOlder(false);
     }
+    // Lot 7 (fluidité) : plus de `finally` (voir handleSend) ; l'erreur ne relance rien.
+    setLoadingOlder(false);
   }
 
   /** La fin reste en vue (clavier qui s'ouvre ou se ferme, message envoyé ou reçu) : en glissant, sauf juste après le
@@ -970,18 +1075,17 @@ export default function ConversationScreen() {
   );
 
   if (state !== "ready" || !thread || !other) {
-    // Charte d'homogénéité (R16, R25 ; croquis 26) : le chargement a la forme de la conversation (des bulles grisées,
-    // de chaque côté) ; l'échec, l'état d'erreur commun et « Réessayer » ; une conversation introuvable, l'écran vide
-    // commun avec UNE action, « Retour ».
+    // Charte d'homogénéité (R16 ; croquis 26) : l'échec, l'état d'erreur commun et « Réessayer » ; une conversation
+    // introuvable, l'écran vide commun avec UNE action, « Retour ». Retours du build 11 (point 9, décision du fondateur
+    // du 16 décembre 2026 : un seul indicateur de chargement, celui de Spotter) : le chargement est la roue de « tirer
+    // pour rafraîchir », en haut, sous l'en-tête (components/refresh-control.tsx), plus des bulles grisées.
     return (
       <View style={styles.screen}>
         {header(false)}
         {state === "loading" ? (
-          <View style={styles.thread} accessibilityLabel={t.messages.loadingConversation} accessibilityRole="progressbar" testID="conversation-chargement">
-            {SKELETON_BUBBLES.map((bubble, index) => (
-              <Skeleton key={index} style={[styles.skeletonBubble, bubble.mine ? styles.skeletonMine : null, { width: bubble.width }]} />
-            ))}
-          </View>
+          <ScrollView contentContainerStyle={styles.thread} refreshControl={<AppRefreshControl refreshing={false} loading />} testID="conversation-chargement" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+            <FirstLoadPlaceholder label={t.messages.loadingConversation} />
+          </ScrollView>
         ) : state === "error" ? (
           <LoadFailure message={t.messages.loadConversationError} onRetry={() => void load()} />
         ) : (
@@ -998,7 +1102,7 @@ export default function ConversationScreen() {
   // « Vu » ou « Envoyé », sous votre dernier message seulement (ou rien).
   const receipt = receiptMention(messages, thread.readReceipts, other.displayName);
   // Groupes de bulles et lignes de date (lib/message-thread.ts).
-  const layout = threadLayout(messages, getActiveLocale());
+  const layout = threadLayout(messages, getActiveLocale(), new Date(dayStart));
 
   return (
     <View style={styles.screen}>
@@ -1017,6 +1121,8 @@ export default function ConversationScreen() {
             // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue, en glissant avec lui.
             onLayout={scrollToEndIfStuck}
             onContentSizeChange={scrollToEndIfStuck}
+            showsVerticalScrollIndicator={false}
+            showsHorizontalScrollIndicator={false}
           >
             {thread.hasOlder ? (
               // Charte (R9, R25) : le lien d'action commun ; occupé, la roue à la place du libellé.
@@ -1063,9 +1169,11 @@ export default function ConversationScreen() {
               {thread.sendMode === "answer" ? (
                 // Charte d'homogénéité (R3, R9) : les boutons communs ; « Refuser » et « Bloquer » demandent l'alerte au
                 // centre (la question, une ligne, « Annuler » et le verbe en rouge), plus une confirmation écrite ici.
+                // Recette AX5 : « Accepter » et « Refuser », côte à côte, ne grandissent que tant que chacun de leurs mots
+                // tient dans sa moitié de la barre (lib/text-fit.ts, la même taille pour les deux).
                 <View style={styles.answerRow}>
-                  <Button label={t.messages.accept} onPress={handleAccept} loading={answering} style={styles.answerButton} />
-                  <Button variant="secondary" label={t.messages.decline} onPress={askDecline} disabled={answering} style={styles.answerButton} />
+                  <Button label={t.messages.accept} onPress={handleAccept} loading={answering} style={styles.answerButton} maxFontSizeMultiplier={answerCap} />
+                  <Button variant="secondary" label={t.messages.decline} onPress={askDecline} disabled={answering} style={styles.answerButton} maxFontSizeMultiplier={answerCap} />
                   <Button
                     variant="destructive"
                     label={t.messages.block}
@@ -1201,21 +1309,27 @@ export default function ConversationScreen() {
         // du message quand la place manque dessous) ; le message soulevé ne passe jamais sous l'en-tête.
         headerHeight={headerHeight}
         composerHeight={footerHeight}
+        // Croquis 59 : la date en tête du menu ; la pastille des réactions qui pend sous le message soulevé reste libre.
+        date={menuView?.message.createdAt ?? null}
+        previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) ? REACTION_BADGE_OVERHANG : 0}
         preview={
-          menuView?.anchor ? (
-            <Bubble
-              message={menuView.message}
-              otherName={other.displayName}
-              position={menuView.position}
-              separator={null}
-              actions={[]}
-              onOptions={() => {}}
-              onAction={() => {}}
-              onOpenPost={() => {}}
-              lifted
-              reactionKinds={reactionsEnabled}
-            />
-          ) : null
+          menuView?.anchor
+            ? (lines: number | null) => (
+                <Bubble
+                  message={menuView.message}
+                  otherName={other.displayName}
+                  position={menuView.position}
+                  separator={null}
+                  actions={[]}
+                  onOptions={() => {}}
+                  onAction={() => {}}
+                  onOpenPost={() => {}}
+                  lifted
+                  reactionKinds={reactionsEnabled}
+                  previewLines={lines}
+                />
+              )
+            : null
         }
         reactions={menuView?.reacting ? { mine: reactionsOf(menuView.message).mine } : null}
         onReact={(kind) => {
@@ -1226,6 +1340,21 @@ export default function ConversationScreen() {
         onAction={(action) => {
           if (sheetFor) handleAction(sheetFor, action);
         }}
+      />
+      {/* Croquis 59 : « Transférer » un message, par la feuille « Envoyer » (une ou plusieurs personnes ; POST
+          /api/messages, ses règles d'invitation et de blocage). Toujours montée : la suite attend la fin de sa
+          fermeture. Vers la personne de cette conversation : la conversation se relit aussitôt. */}
+      <SendSheet
+        visible={forwardOf !== null}
+        onClose={() => setForwardOf(null)}
+        card={forwardShown ? { kind: "forward", ...forwardedContent(forwardShown) } : null}
+        actions={{}}
+        title={t.messageActions.forward}
+        multiple
+        onSent={(to) => {
+          if (to.id === other.id) kick();
+        }}
+        testID="feuille-transferer"
       />
       {pushOffer.sheet}
     </View>
@@ -1250,22 +1379,20 @@ const styles = themedStyles(() => ({
   hairlineTop: { position: "absolute", left: 0, right: 0, top: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.xs },
   thread: { paddingHorizontal: space.md, maxWidth: 640, alignSelf: "center", width: "100%" },
-  // Le chargement : des bulles grisées, chacune de son côté (R25).
-  skeletonBubble: { height: 36, borderRadius: BUBBLE_RADIUS, marginTop: space.sm + 2, alignSelf: "flex-start" },
-  skeletonMine: { alignSelf: "flex-end" },
   older: { alignSelf: "center" },
   empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", marginTop: space.xl },
   // Entre deux bulles d'un groupe : 2 points ; entre deux groupes : 10 (le croquis).
   blockJoined: { marginTop: 2 },
   blockGroup: { marginTop: 10 },
   // La pastille du cœur dépasse sous la bulle : la suivante s'écarte d'autant.
-  blockLiked: { marginBottom: 8 },
+  // La place de la pastille des réactions, qui dépasse de 16 sous la bulle (recette du build 12, ci-dessous).
+  blockLiked: { marginBottom: REACTION_BADGE_OVERHANG },
   separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.sm, paddingBottom: space.xs },
   bubbleRow: { flexDirection: "row" },
   rowMine: { justifyContent: "flex-end" },
   rowTheirs: { justifyContent: "flex-start" },
-  bubbleWrap: { maxWidth: "78%" },
-  bubble: { borderRadius: BUBBLE_RADIUS, borderCurve: "continuous", paddingHorizontal: 14, paddingVertical: space.sm, gap: 6 },
+  bubbleWrap: { maxWidth: `${BUBBLE_MAX_SHARE * 100}%` },
+  bubble: { borderRadius: BUBBLE_RADIUS, borderCurve: "continuous", paddingHorizontal: BUBBLE_PADDING, paddingVertical: space.sm, gap: 6 },
   bubbleMine: { backgroundColor: color.vert },
   bubbleTheirs: { backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },
   bubbleBare: { paddingHorizontal: 0, paddingVertical: 0 },
@@ -1283,10 +1410,12 @@ const styles = themedStyles(() => ({
   quoteMine: { borderLeftColor: color.blanc },
   quoteWho: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
   quoteText: { fontSize: font.caption, color: color.encre, lineHeight: lineHeight.caption, opacity: 0.85 },
-  // La pastille du cœur, au coin de la bulle tourné vers le milieu de l'écran (le croquis).
+  // La pastille du cœur, au coin de la bulle tourné vers le milieu de l'écran (le croquis). Recette du build 12 (grand
+  // texte : la pastille mordait sur la dernière ligne de la bulle, « 😍 » sous « 😂 ») : elle ne recouvre plus que la
+  // marge du bas de la bulle (8 points, space.sm), jamais son texte, quelle que soit sa taille.
   liked: {
     position: "absolute",
-    bottom: -8,
+    bottom: -REACTION_BADGE_OVERHANG,
     minWidth: 24,
     height: 24,
     paddingHorizontal: 5,

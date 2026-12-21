@@ -139,10 +139,14 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
     // Build 11, troisième vague : `onSearchChange`, la recherche ouverte en haut de l'écran (le Profil range sa barre).
     // Croquis 40 : `place` (l'onglet Envies du Profil, ou les puces Pièces et Collections d'Enregistrements) ; « Reçues »
     // n'est plus ici : c'est la puce d'Enregistrements, avec son « tirer pour rafraîchir » (R24).
-    expect(panel).toContain("<MyWishlist news={news} place={place} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} onSearchChange={onSearchChange} scrollProps={scrollProps} />");
+    // Croquis 57 (validé par le fondateur le 16 décembre 2026) : la collection à ouvrir d'abord dans la puce Collections,
+    // et le passage sur place à cette puce depuis la rangée « Mes collections » d'Enregistrements.
+    expect(panel).toMatch(
+      /<MyWishlist\s+news=\{news\}\s+place=\{place\}\s+profileHeader=\{header\}\s+bottomSpace=\{bottomSpace\}\s+attachScroll=\{attachScroll\}\s+onSearchChange=\{onSearchChange\}\s+scrollProps=\{scrollProps\}\s+initialCollectionId=\{initialCollectionId\}\s+onOpenCollection=\{onOpenCollection\}\s+\/>/
+    );
     expect(panel).not.toContain("<ReceivedPieces");
     const hub = read("app/(app)/enregistrements.tsx");
-    expect(hub).toMatch(/<ScrollView \{\.\.\.scrollProps\} refreshControl=\{<AppRefreshControl refreshing=\{received\.refreshing\} onRefresh=\{\(\) => void received\.refresh\(\)\} \/>\}>\s*<ReceivedPieces list=\{received\} \/>/);
+    expect(hub).toMatch(/<ScrollView \{\.\.\.scrollProps\} refreshControl=\{<AppRefreshControl refreshing=\{received\.refreshing\} onRefresh=\{\(\) => void received\.refresh\(\)\} \/>\} showsVerticalScrollIndicator=\{false\} showsHorizontalScrollIndicator=\{false\}>\s*<ReceivedPieces list=\{received\} \/>/);
     // Chargement compris : une seule liste, l'en-tête n'est jamais recréé quand une puce est choisie.
     expect(panel.match(/<FlatList/g)).toHaveLength(1);
     expect(panel).not.toContain("{loading ? (\n        <View");
@@ -186,7 +190,10 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
   });
 
   it("le prix de chaque envie reste affiché sur sa carte", () => {
-    expect(panel).toContain("{displayPrice(item) ? <Text style={styles.price}>{displayPrice(item)}</Text> : null}");
+    // Plus grande taille du texte (retours du build 11, point 69) : le prix ne grandit que tant que ses mots tiennent dans la case.
+    expect(panel).toContain(
+      '{displayPrice(item) ? (\n                      <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(displayPrice(item) ?? "", font.caption, wishCellWidth)}>\n                        {displayPrice(item)}\n                      </Text>\n                    ) : null}'
+    );
   });
 
   it("le clavier ne bloque pas les boutons de la liste (effacer, puces)", () => {

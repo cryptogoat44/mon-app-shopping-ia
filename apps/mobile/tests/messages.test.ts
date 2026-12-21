@@ -196,7 +196,9 @@ describe("invitations : accepter, refuser, bloquer", () => {
     // Une publication seule n'a pas de bulle autour d'elle : la carte, qui capte le doigt, transmet l'appui long.
     expect(bubble).toContain("<MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} />");
     // Il mesure le message, pour poser le menu juste dessous.
-    expect(bubble).toContain("node.measureInWindow((x, y, width, height) => onOptions(");
+    expect(bubble).toContain("node.measureInWindow((x, y, width, height) => {");
+    // Recette du lot 8 (point 77) : et son texte (sa hauteur, celle d'une ligne), pour n'en montrer que le début au menu.
+    expect(bubble).toContain("text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));");
     // VoiceOver : chaque action du menu, avec le même libellé, sur la bulle elle-même (rotor « Actions »). Lot réactions
     // (build 11) : une action par réaction avant elles, comme la capsule est au-dessus du menu.
     expect(bubble).toContain(
@@ -207,14 +209,17 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(bubble).toContain("accessibilityLabel={messageSpokenLabel(message, otherName, getActiveLocale())}");
     // Rendu sans condition de plateforme.
     expect(bubble).not.toContain("Platform.OS");
-    // Les actions de VoiceOver : « Supprimer » passe par la confirmation ; « Signaler » et « Bloquer » par le menu
-    // existant, à la bonne étape (aucun menu à attendre : rien ne se ferme) ; le reste comme depuis le menu.
+    // Les actions de VoiceOver : « Supprimer » passe par la confirmation ; « Signaler » par le menu existant, à l'étape
+    // des raisons (aucun menu à attendre : rien ne se ferme) ; « Copier » et « Transférer » (croquis 59) tout de suite ;
+    // le reste comme depuis le menu.
     const voice = screen.slice(screen.indexOf("function handleBubbleAction("), screen.indexOf("function handleAction("));
     expect(voice).toContain('if (action === "delete") {');
     // Charte d'homogénéité (R3) : l'alerte au centre, tout de suite.
     expect(voice).toContain("askDelete(message);");
-    expect(voice).toContain('} else if (action === "report" || action === "block") {');
-    expect(voice).toContain('setMenuStep(action === "report" ? "report" : "confirmBlock");');
+    expect(voice).toContain('} else if (action === "report") {');
+    expect(voice).toContain('setMenuStep("report");');
+    expect(voice).toContain('} else if (action === "copy") {\n      copyMessage(message, false);');
+    expect(voice).toContain('} else if (action === "forward") {\n      setForwardOf(message);');
     expect(voice).toContain("handleAction(message, action);");
     // L'en-tête : « Signaler ou bloquer » la personne, toujours visible, sans condition de plateforme.
     // Charte d'homogénéité (R2, croquis 24) : le menu d'iOS accroché au « ••• » (la feuille commune sur le site).
@@ -228,13 +233,13 @@ describe("invitations : accepter, refuser, bloquer", () => {
     const preview = screen.slice(screen.indexOf("preview={"), screen.indexOf("onClose={() => setSheetFor(null)}"));
     expect(preview).toContain("actions={[]}");
     expect(preview).toContain("lifted");
-    // Un message reçu a toujours « Signaler » et « Bloquer » (lib/conversations.ts, messageActionsFor) :
-    // seuls, le menu existant s'ouvre directement, comme avant ; sinon le menu des actions lui passe la main.
+    // Un message reçu a toujours « Signaler » (lib/conversations.ts, messageActionsFor) : seul, le menu existant
+    // (« Signaler » et « Bloquer ») s'ouvre directement, comme avant ; sinon le menu des actions lui passe la main.
     // Lot réactions (build 11) : quand on peut réagir, toujours le menu en verre (sa capsule des réactions).
     const open = screen.slice(screen.indexOf("function openOptions("), screen.indexOf("async function toggleLike("));
-    expect(open).toContain('if (!reacting && list.every((action) => action === "report" || action === "block")) {');
+    expect(open).toContain('if (!reacting && list.every((action) => action === "report")) {');
     expect(open).toContain("setMenuFor(message);");
-    expect(screen).toContain('setMenuStep(action === "report" ? "report" : "confirmBlock");');
+    expect(screen).toContain('setMenuStep("report");');
     expect(screen).toContain("messageId={menuFor?.id}");
     expect(screen).toContain("initialStep={menuStep}");
     // Le message signalé quitte l'écran (et une réponse qui le citait ne le montre plus).
@@ -268,9 +273,12 @@ describe("invitations : accepter, refuser, bloquer", () => {
 
   it("le bouton dit à quoi il sert, en français et en anglais", () => {
     expect(fr.messages.messageOptions).toBe("Options pour ce message");
-    expect(fr.messages.messageOptionsHint).toBe("Signaler ce message ou bloquer cette personne");
+    // Croquis 59 : ce que le menu d'un message reçu propose maintenant (« Bloquer » est dans le « ••• » de l'en-tête).
+    expect(fr.messages.messageOptionsHint).toBe("Répondre à ce message, le copier, le transférer ou le signaler");
+    expect(fr.messageActions.optionsHint).toBe("Répondre à ce message, le copier, le transférer ou le supprimer");
     expect(en.messages.messageOptions).toBe("Options for this message");
-    expect(en.messages.messageOptionsHint).toBe("Report this message or block this person");
+    expect(en.messages.messageOptionsHint).toBe("Reply to this message, copy, forward or report it");
+    expect(en.messageActions.optionsHint).toBe("Reply to this message, copy, forward or delete it");
     expect(en.messages.reportMessage).toBe("Report this message");
   });
 });

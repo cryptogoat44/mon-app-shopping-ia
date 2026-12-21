@@ -37,6 +37,8 @@ const TEXT_PAIRS: [keyof Palette, keyof Palette][] = [
   ["surInactif", "inactif"],
   ["surNuit", "nuit"],
   ["brume", "nuit"],
+  // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : le texte clair de la capsule sombre.
+  ["surNuit", "capsule"],
 ];
 
 describe("contrastes AA des deux palettes (lot 3)", () => {

@@ -15,6 +15,8 @@ const TOKEN = /^font\.(display|title|body|button|secondary|caption|label)$/;
 const SIZE_ALLOWED: Record<string, Record<string, string>> = {
   "components/message-actions-sheet.tsx": {
     "26": "les émojis des réactions (❤️ 😂 …) dans la capsule du menu en verre : une image à la taille des icônes de rangée (26, R31), pas du texte",
+    "font.body * labelScale": "les libellés du menu : le jeton, à l'agrandissement du téléphone écrit ici (lot 11 : un plafond qui change laissait à iOS une largeur périmée, « Répondr »)",
+    "OVERLINE.size * dateScale": "la date en tête du menu : la taille du surtitre commun, même raison",
   },
   "app/(app)/conversation.tsx": {
     "14": "l'émoji d'une réaction dans sa pastille au coin de la bulle (croquis « Réactions » : 14 points) : une image, pas du texte",
@@ -33,7 +35,11 @@ const SIZE_ALLOWED: Record<string, Record<string, string>> = {
 /** Les hauteurs de ligne hors des jetons (`lineHeight.*`, `serifLineHeight.*`) : « fichier » → valeur écrite → raison. */
 const LINE_ALLOWED: Record<string, Record<string, string>> = {
   "app/(app)/conversation.tsx": { "18": "l'émoji d'une réaction dans sa pastille (14 sur 18) : une image, pas du texte" },
-  "components/message-actions-sheet.tsx": { "32": "les émojis des réactions dans la capsule (26 sur 32) : des images, pas du texte" },
+  "components/message-actions-sheet.tsx": {
+    "32": "les émojis des réactions dans la capsule (26 sur 32) : des images, pas du texte",
+    "lineHeight.body * labelScale": "les libellés du menu : le jeton, à l'agrandissement écrit ici (lot 11)",
+    "SURTITRE_LINE * dateScale": "la date en tête du menu : la ligne du surtitre commun, même raison",
+  },
   "components/wish-alert-sheet.tsx": { "size.field": "le symbole de la devise, centré sur la hauteur du champ commun (52 pt) qu'il précède" },
   "components/action-row.tsx": { "14": "les libellés de 12 pt sous les icônes de 26 (croquis 10) : 26 + 4 + 14 = 44 pt, la cible exacte" },
   "components/tab-bar.tsx": {

@@ -15,14 +15,21 @@ export function isBlankConversationSearch(query: string): boolean {
   return searchWords(query).length === 0;
 }
 
-/** Les conversations dont l'autre membre répond à la recherche : chaque mot tapé se trouve dans son nom affiché ou son
- * nom d'utilisateur (« élise » trouve « Elise », « cam d » trouve « camille.d »). Recherche vide : toutes, dans le même
- * ordre. */
-export function conversationsMatching<T extends Pick<ConversationSummary, "other">>(list: readonly T[], query: string): T[] {
+/** Les éléments dont la personne (`person`) répond à la recherche : chaque mot tapé se trouve dans son nom affiché ou
+ * son nom d'utilisateur (« élise » trouve « Elise », « cam d » trouve « camille.d »). Recherche vide : tous, dans le
+ * même ordre. Retours du build 11 (point 12) : la même règle sert aux listes Abonnés et Abonnements
+ * (lib/member-lists.ts, membersMatching). */
+export function peopleMatching<T>(list: readonly T[], query: string, person: (item: T) => { displayName: string; username: string }): T[] {
   const words = searchWords(query);
   if (words.length === 0) return [...list];
-  return list.filter(({ other }) => {
-    const haystack = `${searchKey(other.displayName)} ${searchKey(other.username)}`;
+  return list.filter((item) => {
+    const { displayName, username } = person(item);
+    const haystack = `${searchKey(displayName)} ${searchKey(username)}`;
     return words.every((word) => haystack.includes(word));
   });
+}
+
+/** Les conversations dont l'autre membre répond à la recherche (peopleMatching). */
+export function conversationsMatching<T extends Pick<ConversationSummary, "other">>(list: readonly T[], query: string): T[] {
+  return peopleMatching(list, query, ({ other }) => other);
 }

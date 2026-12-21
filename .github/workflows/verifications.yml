@@ -142,7 +142,9 @@ jobs:
     # la clé de toute façon) : le job est sauté, pas en échec.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # 25 minutes suffisaient en octobre 2026 ; le 17 décembre, 7 des 73 fichiers qui parlent à la base en avaient pris 22,
+    # sans échec. Estimation pour la suite entière : environ 1 h 30.
+    timeout-minutes: 120
     # Une seule série de tests à la fois sur spotto-dev-2, toutes branches
     # confondues (décision du fondateur, 2026-10-15) : les suivantes attendent
     # leur tour, aucune n'est annulée (« queue: max », jusqu'à 100 en attente).

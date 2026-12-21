@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { Switch } from "@/components/switch";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, type ConsentStatus } from "@monapp/shared-types";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
@@ -38,8 +38,9 @@ import { CONTACT_EMAIL } from "@/lib/contact";
 import { consentFor, pendingConsents } from "@/lib/legal";
 import { formatLongDate } from "@/lib/format";
 import { confirmDestructive } from "@/lib/confirm";
+import { frameInnerWidth } from "@/lib/cell-width";
 import type { MenuAction } from "@/lib/native-menus";
-import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
+import { settingsGroup, settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
 import { SettingsDestructiveRow, SettingsGroup, SettingsRow } from "@/components/settings-rows";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { ActionMenu } from "@/components/action-menu";
@@ -107,6 +108,9 @@ async function saveExportFile(file: ExportFile) {
 // Les réglages posés par leurs propres composants (confidentialité, notifications, « Vos données ») gardent leurs cartes
 // (components/settings-group.tsx) tant qu'ils ne sont pas passés aux lignes communes.
 export default function SettingsScreen() {
+  // Point 75 (recette du lot 8 : « Statistiques d'usage » coupé en deux) : le titre à côté de l'interrupteur ne coupe
+  // aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
   const router = useRouter();
   const { locale, themePreference, chooseLocale, chooseTheme } = usePreferences();
   const { signOut, signOutAfterDeletion, profile } = useAuth();
@@ -124,6 +128,19 @@ export default function SettingsScreen() {
   // Se déconnecter peut prendre quelques secondes (l'appareil est oublié pour les notifications) : un seul départ.
   const [signingOut, setSigningOut] = useState(false);
   const { scrolled, scrollProps } = useScrolledUnder();
+  // Recette dans le simulateur (retours du fondateur sur le build 11, point 34, 17 décembre 2026) : la page était coupée
+  // net au-dessus du bas de l'écran, une bande vide dessous (la zone du trait d'accueil était retirée de la page). Comme
+  // les Réglages d'iOS, la page descend jusqu'au bas de l'écran et passe sous le trait d'accueil ; la zone sûre du bas
+  // est ajoutée sous la dernière carte, qui remonte entièrement au-dessus de lui.
+  const insets = useSafeAreaInsets();
+  // Recette du lot 9 au simulateur (iOS 26, tailles d'accessibilité : « Exporter mes données » tranché, « Exporter mes
+  // do », « données » disparu). Dans le menu d'iOS, la ligne est mise en page par React Native À L'INTÉRIEUR de la vue de
+  // SwiftUI, une première fois sans largeur donnée : le texte y restait sur une seule ligne, plus large que la carte, qui
+  // le rognait. Sa largeur maximale, CALCULÉE dès le premier rendu (comme les cases du point 41, lib/cell-width.ts) : la
+  // largeur de la carte (marges de l'écran, 14 points de marge et le filet de chaque côté), au point près, vers le bas.
+  // Le texte passe à la ligne entre ses mots ; à la taille normale, il tient sur une ligne : rien ne change.
+  const { width: windowWidth } = useWindowDimensions();
+  const exportMaxWidth = Math.max(0, Math.floor(frameInnerWidth(windowWidth) - 2 * EXPORT_CARD_PADDING - 2));
 
   // Retours du build 5 : changer la langue ou l'apparence recrée l'écran (lib/settings-scroll.ts). La place notée
   // juste avant est lue une seule fois à la naissance ; le bloc touché est reposé à la même distance du haut de
@@ -293,13 +310,13 @@ export default function SettingsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.screen}>
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {/* Sans écran d'avant (ouvert par son adresse) : le Profil. « Retour » (jamais « Profil ») : l'écran s'ouvre aussi
           depuis le lecteur. */}
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/profile"))} title={t.settings.title} align="leading" scrolled={scrolled} />
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}
         // Build 11 (revue des champs, 14 décembre 2026) : le champ « Supprimer mon compte » est tout en bas ; au clavier,
         // la page le remonte au-dessus de lui en un seul mouvement (avant, on tapait le mot sans le voir), et le premier
         // toucher sur « Supprimer » agit sans d'abord fermer le clavier. Glisser la page range le clavier (R24).
@@ -323,6 +340,8 @@ export default function SettingsScreen() {
         }}
         onScrollBeginDrag={stopRestoring}
         onTouchStart={stopRestoring}
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         {/* Lot « fidélité aux maquettes » (maquette « Écrin » 7) puis croquis 28 : des blocs groupés à la façon d'iOS.
             Ordre : Compte, confidentialité, notifications, Langue, Apparence, Vos données, Documents, Aide. */}
@@ -430,7 +449,9 @@ export default function SettingsScreen() {
           {/* Une seule carte : les statistiques, puis les lignes des composants (chacune précédée de son filet). */}
           <View style={group.card}>
             <View style={group.row}>
-              <Text style={styles.analyticsTitle}>{t.settings.analyticsTitle}</Text>
+              <Text style={styles.analyticsTitle} maxFontSizeMultiplier={titleCap(t.settings.analyticsTitle)}>
+                {t.settings.analyticsTitle}
+              </Text>
               <Switch
                 accessibilityLabel={t.settings.analyticsSwitchLabel}
                 value={consents ? hasAnalyticsConsent(consents) : false}
@@ -476,7 +497,7 @@ export default function SettingsScreen() {
             {Platform.OS === "ios" ? (
               // iPhone (R2) : le menu d'iOS accroché à la ligne, les deux formats ; l'export part au choix.
               <>
-                <ActionMenu label={t.settings.exportData} title={t.settings.exportData} actions={exportActions} style={styles.exportTrigger} testID="reglages-exporter">
+                <ActionMenu label={t.settings.exportData} title={t.settings.exportData} actions={exportActions} style={[styles.exportTrigger, { maxWidth: exportMaxWidth }]} testID="reglages-exporter">
                   <View style={group.linkRow}>
                     <Text style={styles.link}>{exporting !== null ? t.settings.exporting : t.settings.exportData}</Text>
                   </View>
@@ -558,3 +579,5 @@ const styles = themedStyles(() => {
   };
 });
 const group = settingsGroup;
+/** La marge de chaque côté d'une carte des Réglages (components/settings-group.tsx, `card`). */
+const EXPORT_CARD_PADDING = 14;

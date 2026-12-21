@@ -9,7 +9,7 @@ import { latestScreenshotsSettings, loadLatestScreenshots, saveScreenshotsChoice
 import type { ScreenshotsChoice } from "@/lib/latest-screenshots-state";
 import type { GalleryAccess } from "@/lib/latest-video-state";
 import { ErrorMessage } from "@/components/error-message";
-import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
+import { settingsGroup, settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
 import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -28,6 +28,8 @@ function describe({ choice, access }: Settings): { body: string; accessLeft: boo
 }
 
 export function LatestScreenshotsSetting() {
+  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -73,7 +75,9 @@ export function LatestScreenshotsSetting() {
       {/* Lignes posées dans la carte « Vos données » de Réglages (components/settings-group.tsx) : un filet, jamais une carte à elles. */}
       <View style={settingsGroup.divider} />
       <View style={styles.row}>
-        <Text style={styles.title}>{t.settings.screenshotsTitle}</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.settings.screenshotsTitle)}>
+          {t.settings.screenshotsTitle}
+        </Text>
         <Switch
           accessibilityLabel={t.settings.screenshotsSwitchLabel}
           value={on}

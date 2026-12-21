@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +20,7 @@ import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { setActiveLocale } from "../src/i18n";
 import { eraseAlertText, eraseSheetText } from "../src/lib/history-erase";
-import { holdForNativeMenu, recentSearchMenuActions } from "../src/lib/native-menus";
+import { SYSTEM_MENUS_MAX_SCALE_BEFORE_IOS_26, holdForNativeMenu, recentSearchMenuActions, systemMenusUsable } from "../src/lib/native-menus";
 import { TOAST_NAVIGATION_GRACE_MS, toastOnNavigation } from "../src/lib/toast-placement";
 
 const SRC = join(__dirname, "../src");
@@ -47,13 +47,107 @@ describe("les briques d'@expo/ui utilisées existent dans le paquet installé", 
   });
 });
 
+// Point 72 des retours du build 12 (recette du lot 8) : sur iOS 18.6, dès AX1, le libellé dessiné par l'app dans un menu
+// d'iOS disparaît (pastille « Pertinence », « Langue », « Apparence ») ; normal jusqu'à XXXL et sur iOS 26. Cause dans
+// SwiftUI (fermé) : pas de correctif deviné ; la feuille de repli de l'app sert sur iOS 18 aux tailles d'accessibilité.
+describe("point 72 : menu d'iOS ou feuille de l'app, selon la version d'iOS et la taille du texte", () => {
+  // Tailles de React Native sur iOS (RCTAccessibilityManager.mm) : XXXL 1,353 ; AX1 1,786 ; AX5 3,571.
+  const XXXL = 1.353;
+  const AX1 = 1.786;
+  const AX5 = 3.571;
+
+  it("iOS 26 : le menu d'iOS à toutes les tailles (rien ne change)", () => {
+    for (const scale of [0.823, 1, XXXL, AX1, AX5]) {
+      expect(systemMenusUsable("ios", "26.5", scale), String(scale)).toBe(true);
+      expect(systemMenusUsable("ios", "26.0", scale)).toBe(true);
+      expect(systemMenusUsable("ios", 27, scale)).toBe(true);
+    }
+  });
+
+  it("iOS 18 : le menu d'iOS jusqu'à XXXL (rien ne change) ; dès AX1, la feuille de l'app", () => {
+    for (const scale of [0.823, 1, 1.118, XXXL]) expect(systemMenusUsable("ios", "18.6", scale), String(scale)).toBe(true);
+    for (const scale of [AX1, 2.143, 2.643, 3.143, AX5]) expect(systemMenusUsable("ios", "18.6", scale), String(scale)).toBe(false);
+    expect(systemMenusUsable("ios", "17.5", AX1)).toBe(false);
+    // Le seuil : entre la plus grande taille ordinaire et AX1, celui des autres réglages d'accessibilité (lib/text-fit.ts).
+    expect(SYSTEM_MENUS_MAX_SCALE_BEFORE_IOS_26).toBeGreaterThan(XXXL);
+    expect(SYSTEM_MENUS_MAX_SCALE_BEFORE_IOS_26).toBeLessThan(AX1);
+    expect(systemMenusUsable("ios", "18.6", SYSTEM_MENUS_MAX_SCALE_BEFORE_IOS_26)).toBe(false);
+  });
+
+  it("version illisible : prise pour une version d'avant iOS 26 (la feuille aux tailles d'accessibilité)", () => {
+    expect(systemMenusUsable("ios", "", AX1)).toBe(false);
+    expect(systemMenusUsable("ios", "inconnue", AX1)).toBe(false);
+    expect(systemMenusUsable("ios", Number.NaN, 1)).toBe(true);
+  });
+
+  it("refusé : le menu d'iOS sur le site ou Android, quelle que soit la taille", () => {
+    for (const os of ["web", "android"]) {
+      expect(systemMenusUsable(os, "26.5", 1)).toBe(false);
+      expect(systemMenusUsable(os, 34, AX1)).toBe(false);
+    }
+  });
+
+  it("chaque écran qui monte un menu d'iOS choisit par useSystemMenus ; chaque enveloppe a le filet", () => {
+    const hook = source("lib/use-system-menus.ts");
+    expect(hook).toContain("const { fontScale } = useWindowDimensions();");
+    expect(hook).toContain("return systemMenusUsable(Platform.OS, Platform.Version, fontScale);");
+    // Les écrans : plus jamais Platform.OS seul pour choisir le menu d'iOS.
+    const action = source("components/action-menu.tsx");
+    expect(action).toContain("const native = useSystemMenus();");
+    expect(action).toContain("const native = useSystemMenus() && actions.length > 0;");
+    expect(action).not.toContain('Platform.OS === "ios"');
+    const sort = source("components/result-sort-bar.tsx");
+    expect(sort).toContain("const native = useSystemMenus();");
+    expect(sort).not.toContain('Platform.OS === "ios"');
+    expect(source("components/avatar-photo-flow.tsx")).toContain("const nativeMenu = useSystemMenus() && children !== undefined;");
+    // Tout fichier qui monte une enveloppe d'@expo/ui passe par useSystemMenus.
+    const walk = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const path = join(dir, name);
+        return statSync(path).isDirectory() ? walk(path) : /\.tsx?$/.test(name) ? [path] : [];
+      });
+    const users = walk(SRC).filter((path) => !/native-menu(\.ios)?\.tsx$/.test(path) && readFileSync(path, "utf8").includes('from "@/components/native-menu"'));
+    expect(users.length).toBeGreaterThan(0);
+    for (const path of users) expect(readFileSync(path, "utf8"), path).toContain("useSystemMenus()");
+    // Le filet : les quatre enveloppes, en tête, avant SwiftUI.
+    const ios = source("components/native-menu.ios.tsx");
+    for (const name of ["NativeMenuButton", "NativeContextMenu", "NativeActionMenu", "NativeActionContextMenu"]) {
+      const start = ios.indexOf(`export function ${name}`);
+      const body = ios.slice(start, ios.indexOf("<Host", start));
+      expect(body, name).toContain("const usable = useSystemMenus();\n  if (!usable) return children;");
+    }
+    expect(ios.match(/<Host /g)).toHaveLength(4);
+  });
+
+  // Relecture finale du lot 9 : iOS 18, feuille de repli ouverte à une taille d'accessibilité, puis la taille redescend
+  // (Centre de contrôle) : le menu d'iOS reprend la place et la feuille disparaît ; son état « ouverte » restait vrai, et
+  // elle se rouvrait seule au retour de la grande taille. Fermée pour de bon dès que le menu d'iOS reprend la place.
+  it("la feuille de repli ne se rouvre jamais seule quand la taille du texte change, menu ouvert", () => {
+    const action = source("components/action-menu.tsx");
+    const menu = action.slice(action.indexOf("export function ActionMenu("), action.indexOf("export interface ContextMenuTriggerProps"));
+    expect(menu).toMatch(/const native = useSystemMenus\(\);\n(?:\s*\/\/[^\n]*\n)*\s*if \(native && open\) setOpen\(false\);\n\s*if \(actions\.length === 0\) return null;/);
+    const context = action.slice(action.indexOf("export function ActionContextMenu("), action.indexOf("export function ActionSheet("));
+    expect(context).toMatch(/const native = useSystemMenus\(\) && actions\.length > 0;\n(?:\s*\/\/[^\n]*\n)*\s*if \(native && open\) setOpen\(false\);\n\s*const trigger = children\(/);
+    const sort = source("components/result-sort-bar.tsx");
+    const button = sort.slice(sort.indexOf("function SortMenuButton("));
+    expect(button).toMatch(/const native = useSystemMenus\(\);\n(?:\s*\/\/[^\n]*\n)*\s*if \(native && open\) setOpen\(false\);\n\s*const close = \(\) => setOpen\(false\);/);
+    // La feuille elle-même n'est montrée que hors du menu d'iOS (jamais les deux à la fois).
+    expect(menu.indexOf("if (native) {")).toBeLessThan(menu.indexOf("<ActionSheet visible={open}"));
+    expect(context).toContain("if (native) return <NativeActionContextMenu");
+    expect(button.indexOf("if (native) {")).toBeLessThan(button.indexOf("<Sheet ref={sheet} visible={open}"));
+  });
+});
+
 describe("croquis 17 : le tri des résultats, menu déroulant d'iOS", () => {
   const bar = source("components/result-sort-bar.tsx");
   const ios = source("components/native-menu.ios.tsx");
   const other = source("components/native-menu.tsx");
 
   it("iPhone : le menu d'iOS accroché à la pastille, « Trier les résultats » en tête, la coche sur le tri en cours", () => {
-    const branch = bar.slice(bar.indexOf('if (Platform.OS === "ios") {'), bar.indexOf("return (\n    <>"));
+    // Point 72 des retours du build 12 : la branche du menu d'iOS dépend de useSystemMenus (iPhone, sauf iOS 18 aux tailles
+    // d'accessibilité), plus de Platform.OS seul.
+    expect(bar).toContain("const native = useSystemMenus();");
+    const branch = bar.slice(bar.indexOf("if (native) {"), bar.indexOf("return (\n    <>"));
     expect(branch).toContain("<NativeMenuButton");
     expect(branch).toContain("title={t.result.sortLabel}");
     expect(branch).toContain("label={label}");
@@ -70,7 +164,8 @@ describe("croquis 17 : le tri des résultats, menu déroulant d'iOS", () => {
 
   it("le site garde la feuille (son groupe radio, Échap) ; rien d'@expo/ui hors de l'iPhone", () => {
     // Charte d'homogénéité (R1, 16 décembre 2026) : la feuille commune (components/sheet.tsx) sur le site et Android.
-    expect(bar.indexOf('if (Platform.OS === "ios") {')).toBeLessThan(bar.indexOf("<Sheet ref={sheet} visible={open}"));
+    expect(bar.indexOf("if (native) {")).toBeGreaterThan(-1);
+    expect(bar.indexOf("if (native) {")).toBeLessThan(bar.indexOf("<Sheet ref={sheet} visible={open}"));
     expect(bar).toContain('accessibilityRole="radiogroup" accessibilityLabel={t.result.sortLabel}');
     expect(other).not.toMatch(/from "@expo\/ui/);
     expect(ios).toContain('from "@expo/ui/swift-ui";');
@@ -110,9 +205,14 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
   });
 
   it("les cases de l'accueil et les lignes de la recherche : le menu commun (iOS sur l'iPhone, la feuille ailleurs) ; VoiceOver a les mêmes actions", () => {
-    for (const path of ["components/recent-searches.tsx", "components/history-search-mode.tsx"]) {
+    // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case ou de la ligne, calculée
+    // (lib/cell-width.ts), donnée au menu dès le premier rendu.
+    for (const [path, width] of [
+      ["components/recent-searches.tsx", "width={tileWidth}"],
+      ["components/history-search-mode.tsx", "width={historyRowWidth(windowWidth)}"],
+    ]) {
       const file = source(path);
-      expect(file, path).toContain("<ActionContextMenu actions={actions}>");
+      expect(file, path).toContain(`<ActionContextMenu actions={actions} ${width}>`);
       expect(file, path).toContain("{...menu}");
       expect(file, path).toMatch(/const actions = recentSearchMenuActions\(\{\s+open,/);
       expect(file, path).toContain("keep: pieceActions.keep && !owned ? () => pieceActions.keep?.(entry) : undefined,");
@@ -126,7 +226,7 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
     // Charte d'homogénéité (R23, 16 décembre 2026) : l'appui commun (theme/pressed.ts), plus une opacité à part.
     expect(tile).toContain("style={({ pressed }) => [pressed ? pressedStyle : null]}");
     expect(tile).toMatch(/<View style=\{cellStyle\}>\s*<ActionContextMenu/);
-    // Le menu prend la largeur donnée par l'écran et la hauteur de la case.
+    // Le menu prend la largeur donnée par l'écran (calculée : point 41) et la hauteur de la case.
     const ios = source("components/native-menu.ios.tsx");
     expect(ios).toContain("<Host matchContents={{ vertical: true }} ignoreSafeArea=\"all\">");
     expect(ios).toContain("<RNHostView matchContents={{ vertical: true }}>{children}</RNHostView>");

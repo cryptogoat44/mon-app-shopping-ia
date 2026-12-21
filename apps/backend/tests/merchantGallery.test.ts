@@ -386,7 +386,7 @@ describe("GET /api/product-matches/:id/photos", () => {
       switches.results = true;
       answer = (url) =>
         url === PAGE
-          ? { status: 200, headers: HTML, body: page(`<meta property="og:image" content="${photo(1)}">`) }
+          ? { status: 200, headers: HTML, body: page(`<meta property="og:type" content="product"><meta property="og:image" content="${photo(1)}">`) }
           : { status: 200, headers: { "content-type": "image/jpeg" }, body: portrait };
       const db = seeded();
       const app = await photoApp(db);

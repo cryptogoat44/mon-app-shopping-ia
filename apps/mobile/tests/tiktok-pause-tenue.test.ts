@@ -777,6 +777,32 @@ describe("photos TikTok : la musique du diaporama, à la demande du membre", () 
     expect(kinds(followed.commands)).toEqual(["timer:still"]);
   });
 
+  // Retours du fondateur sur le build 11 (16 décembre 2026, point 26) : « les photos défilent toutes seules ; voulu : quand
+  // on choisit une photo, elle reste figée pour avoir le temps d'entourer ». Le lecteur de TikTok n'a que lecture et pause :
+  // la musique (qui fait défiler) s'arrête quand le membre choisit une photo ; son bouton la relance.
+  it("une photo choisie pendant la musique : la musique s'arrête (la pause, puis le son coupé), puis la photo est demandée ; elle ne défile plus", () => {
+    const ready = { ...photos(), phase: "ready" as const, kind: "photos" as const, music: false, pendingPhoto: null, photoIndex: 0, photoCount: 4 };
+    const playing = tiktokStep(ready, { type: "music" }).state;
+    expect(playing.music).toBe(true);
+    const chosen = tiktokStep(playing, { type: "photo", index: 2, now: 10_000 });
+    expect(kinds(chosen.commands)).toEqual(["pause", "mute", "navigate", "timer:navigate"]);
+    expect(sent(chosen.commands)).toContainEqual({ kind: "navigate", index: 2 });
+    expect(chosen.state).toMatchObject({ music: false, muted: true, photoIndex: 2, pendingPhoto: 2 });
+    // La photo demandée arrive : arrêt confirmé ; un défilement de TikTok arrivé ensuite est défait (plus de musique).
+    const shown = tiktokStep(chosen.state, message({ kind: "image", index: 2 }, 10_300));
+    expect(shown.state).toMatchObject({ photoIndex: 2, pendingPhoto: null });
+    const drifted = tiktokStep(shown.state, message({ kind: "image", index: 3 }, 14_000));
+    expect(drifted.state.photoIndex).toBe(2);
+    expect(sent(drifted.commands)).toEqual([{ kind: "navigate", index: 2 }]);
+    // Sans musique, rien ne change : la photo demandée seule, ni pause ni son coupé.
+    expect(kinds(tiktokStep(ready, { type: "photo", index: 2, now: 10_000 }).commands)).toEqual(["navigate", "timer:navigate"]);
+    // Le bouton relance la musique (et le défilement avec elle).
+    expect(kinds(tiktokStep(shown.state, { type: "music" }).commands)).toEqual(["unMute", "play"]);
+    // L'écran : le point de la photo montrée, touché pendant la musique, la garde aussi (la musique s'arrête).
+    const screen = read("src", "components", "official-spot.tsx");
+    expect(screen).toMatch(/if \(next === current\.photoIndex\) \{\s*if \(current\.music === true\) hook\.toggleMusic\(\);\s*return;\s*\}/);
+  });
+
   it("la musique tourne en boucle (demande du fondateur du 13 décembre 2026) : arrivée à sa fin, elle est relancée ; arrêtée par l'écran (app en retrait, écran recouvert) : le bouton le montre ; rien pour une vidéo", () => {
     const ready = { ...photos(), phase: "ready" as const, kind: "photos" as const, music: false, pendingPhoto: null };
     const playing = tiktokStep(ready, { type: "music" }).state;
@@ -851,5 +877,80 @@ describe("photos TikTok : la musique par défaut, la photo sous le doigt", () =>
   it("le doigt posé pour entourer ou agrandir arrête la musique (le diaporama ne change plus la photo sous le doigt)", () => {
     const screen = read("src", "components", "official-spot.tsx");
     expect(screen).toMatch(/onDragChange=\{\(dragging\) => \{\s*setTracing\(dragging\);[\s\S]{0,330}if \(dragging && tkRef\.current\.music === true\) hook\.toggleMusic\(\);/);
+  });
+});
+
+// Recette du build 12 dans le simulateur (17 décembre 2026, point 54 : « TikTok : après « Une autre pièce », l'icône du
+// son est passée à « coupé » sans que je la touche ») : le son montré est celui que le membre a choisi ; une annonce du
+// lecteur (en retard, ou un son coupé par TikTok lui-même écran recouvert) ne le change jamais, et la lecture suivante
+// rend le son voulu. Aucune commande des chemins validés ne change (tests/reglages-valides.test.ts).
+describe("le son montré ne change jamais tout seul (point 54)", () => {
+  const paused = () => run(playingAt(3, 10_000), [{ type: "pause", now: 10_300 }, frozen(true, true, 10_400)]).state;
+
+  it("« Une autre pièce » : la reprise sous la vue figée, puis l'annonce EN RETARD du son coupé par elle : l'icône reste sur le son", () => {
+    const resumed = run(paused(), [
+      { type: "play", now: 20_000 },
+      message({ kind: "state", state: "playing" }, 20_080),
+      timerEvent("resumeSound", 20_230),
+    ]).state;
+    expect(resumed).toMatchObject({ muted: false, stepMuted: false });
+    // L'annonce du son coupé de la reprise arrive après que le son a été rouvert : elle n'est pas montrée.
+    const late = tiktokStep(resumed, message({ kind: "muted", muted: true }, 20_400));
+    expect(late.state.muted).toBe(false);
+    expect(late.state.playerMuted).toBe(true);
+    expect(late.commands).toEqual([]);
+  });
+
+  it("un son coupé par TikTok pendant que l'écran était recouvert : l'icône ne change pas, la reprise rend le son", () => {
+    const covered = tiktokStep(paused(), message({ kind: "muted", muted: true }, 15_000)).state;
+    expect(covered).toMatchObject({ muted: false, playerMuted: true });
+    // Sous la vue figée : la reprise validée (son coupé, lecture), puis le son rouvert après elle.
+    const resumed = tiktokStep(covered, { type: "play", now: 20_000 });
+    expect(kinds(resumed.commands)).toEqual(["mute", "play", "timer:holdRelease"]);
+    const heard = run(resumed.state, [message({ kind: "state", state: "playing" }, 20_080), timerEvent("resumeSound", 20_230)]);
+    expect(sent(heard.commands)).toEqual([{ kind: "send", command: "unMute" }]);
+    expect(heard.state.muted).toBe(false);
+    // Sans vue figée (le téléphone n'a pas pu figer : la pause du build 9) : le son est rouvert avec la lecture.
+    const unheld = tiktokStep({ ...covered, held: false }, { type: "play", now: 20_000 });
+    expect(kinds(unheld.commands)).toEqual(["unMute", "play"]);
+  });
+
+  it("sans annonce de son coupé, rien de plus n'est envoyé (les chemins validés sont inchangés)", () => {
+    const unheld = tiktokStep({ ...paused(), held: false }, { type: "play", now: 20_000 });
+    expect(kinds(unheld.commands)).toEqual(["play"]);
+    const heardOn = tiktokStep({ ...paused(), held: false, playerMuted: false }, { type: "play", now: 20_000 });
+    expect(kinds(heardOn.commands)).toEqual(["play"]);
+  });
+
+  it("le son coupé par le membre reste coupé : une annonce « son ouvert » ne le change pas, la lecture ne le rouvre pas", () => {
+    const muted = run(playingAt(3, 10_000), [{ type: "sound" }, { type: "pause", now: 10_300 }, frozen(true, true, 10_400)]).state;
+    const heard = tiktokStep(muted, message({ kind: "muted", muted: false }, 11_000)).state;
+    expect(heard.muted).toBe(true);
+    const resumed = tiktokStep({ ...heard, held: false }, { type: "play", now: 20_000 });
+    expect(kinds(resumed.commands)).toEqual(["play"]);
+  });
+
+  it("avant que la vidéo soit prête, et pendant « tapPlay » (le bouton du son de TikTok à portée du doigt), l'annonce reste montrée", () => {
+    const priming = run(tiktokStart({ kind: "video", startAt: 3, hold: true }).state, [message({ kind: "ready" })]).state;
+    expect(tiktokStep(priming, message({ kind: "muted", muted: false })).state.muted).toBe(false);
+    const tapPlay = tiktokStep(priming, message({ kind: "error", code: 3002, errorType: null })).state;
+    expect(tapPlay.phase).toBe("tapPlay");
+    expect(tiktokStep(tapPlay, message({ kind: "muted", muted: true })).state.muted).toBe(true);
+  });
+
+  it("un rechargement (vue web arrêtée par iOS) : le son ouvert avant lui est rouvert au premier Lecture ; coupé par le membre, il reste coupé", () => {
+    const reprime = (state: TikTokState) =>
+      run(tiktokStep(state, { type: "crash" }).state, [
+        message({ kind: "ready" }, 30_000),
+        message({ kind: "state", state: "playing" }, 30_500),
+        message({ kind: "time", currentTime: 3.3, duration: 20 }, 30_700),
+        frozen(true, true, 31_000),
+      ]).state;
+    const withSound = reprime(paused());
+    expect(withSound).toMatchObject({ phase: "ready", playing: false, mutedByUs: true, soundTouched: false });
+    expect(kinds(tiktokStep(withSound, { type: "play", now: 32_000 }).commands)).toEqual(["unMute", "play", "timer:holdRelease"]);
+    const memberMuted = reprime(run(playingAt(3, 10_000), [{ type: "sound" }, { type: "pause", now: 10_300 }, frozen(true, true, 10_400)]).state);
+    expect(memberMuted).toMatchObject({ phase: "ready", muted: true, soundTouched: true });
+    expect(kinds(tiktokStep(memberMuted, { type: "play", now: 32_000 }).commands)).toEqual(["play", "timer:holdRelease"]);
   });
 });

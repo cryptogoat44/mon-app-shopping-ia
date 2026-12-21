@@ -60,6 +60,21 @@ export function mergeHistoryPage<T extends { searchId: string }>(current: readon
   return { entries: fresh.length > 0 ? [...current, ...fresh] : [...current], added: fresh.length };
 }
 
+/** Build 12, lot 7 (fluidité, cause 8 de l'audit du 18 décembre 2026) : la liste relue au retour sur Spotter, en gardant
+ * chaque ligne déjà affichée qui n'a pas changé (même contenu : le même objet, donc sa case ne se redessine pas), et la
+ * liste affichée elle-même quand rien n'a changé du tout (ni ordre, ni contenu : la grille ne se redessine pas). */
+export function reuseHistoryEntries<T extends { searchId: string }>(shown: T[], next: T[]): T[] {
+  const byId = new Map(shown.map((entry) => [entry.searchId, entry]));
+  let same = next.length === shown.length;
+  const merged = next.map((entry, index) => {
+    const old = byId.get(entry.searchId);
+    const kept = old !== undefined && (old === entry || JSON.stringify(old) === JSON.stringify(entry)) ? old : entry;
+    if (kept !== shown[index]) same = false;
+    return kept;
+  });
+  return same ? shown : merged;
+}
+
 /** Curseur de la page suivante : la date de la dernière ligne affichée. */
 export function historyCursor(entries: readonly { createdAt: string }[]): string | null {
   return entries.length > 0 ? entries[entries.length - 1]!.createdAt : null;

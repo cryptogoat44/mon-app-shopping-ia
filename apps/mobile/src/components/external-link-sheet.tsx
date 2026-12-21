@@ -56,7 +56,7 @@ export function ExternalLinkSheet({ url, onClose }: ExternalLinkSheetProps) {
 
   return (
     <Sheet visible={url !== null && parts !== null} onClose={onClose} closeLabel={t.profilePins.cancel} style={styles.sheet}>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="feuille-lien-defilement">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} bounces={false} testID="feuille-lien-defilement" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <Text style={styles.title} accessibilityRole="header">
           {t.profilePins.leaveTitle}
         </Text>

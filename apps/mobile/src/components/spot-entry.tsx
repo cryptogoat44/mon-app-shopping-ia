@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
@@ -9,6 +9,7 @@ import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import type { LatestVideo, LatestVideoChoice } from "@/lib/latest-video-state";
 import { formatClock, videoRejection } from "@/lib/video-timeline";
+import { entryTilesStacked } from "@/lib/text-fit";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -28,6 +29,7 @@ function Tile({
   onPress,
   busy,
   disabled,
+  stacked,
 }: {
   icon: ReactNode;
   label: string;
@@ -35,12 +37,21 @@ function Tile({
   onPress: () => void;
   busy: boolean;
   disabled: boolean;
+  /** Point 51 : les tuiles l'une sous l'autre (très grand texte) : le pictogramme puis le libellé, sur une ligne. */
+  stacked: boolean;
 }) {
   return (
-    <Pressable style={({ pressed }) => [styles.tile, pressed ? pressedStyle : null]} onPress={onPress} disabled={disabled} accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ busy, disabled }}>
+    <Pressable
+      style={({ pressed }) => [styles.tile, stacked ? styles.tileStacked : null, pressed ? pressedStyle : null]}
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ busy, disabled }}
+    >
       {busy ? <ActivityIndicator color={color.vert} /> : icon}
       {/* Aucune limite de lignes : au grand texte, le libellé passe à la ligne et la tuile grandit (minHeight). */}
-      <Text style={styles.tileLabel}>{label}</Text>
+      <Text style={[styles.tileLabel, stacked ? styles.tileLabelStacked : null]}>{label}</Text>
     </Pressable>
   );
 }
@@ -63,8 +74,15 @@ export function EntryTiles({
   onCamera?: () => void;
   busy: "video" | "photo" | "camera" | "latest" | null;
 }) {
+  // Recette du build 12 dans le simulateur (point 51, 17 décembre 2026 : au très grand texte, « Vidéo », « Photo » et
+  // « Appareil photo » étaient coupés dans leurs tuiles). Charte R20 : dès qu'un mot d'un libellé ne tient plus sur une
+  // ligne de sa tuile, les tuiles passent l'une sous l'autre, toute la largeur (lib/text-fit.ts, entryTilesStacked),
+  // décidé avant de dessiner d'après la largeur de l'écran et la taille du texte.
+  const { width, fontScale } = useWindowDimensions();
+  const labels = onCamera ? [t.spotter.tileVideo, t.spotter.tilePhoto, t.spotter.tileCamera] : [t.spotter.tileVideo, t.spotter.tilePhoto];
+  const stacked = entryTilesStacked(width, fontScale, labels);
   return (
-    <View style={styles.tiles}>
+    <View style={[styles.tiles, stacked ? styles.tilesStacked : null]}>
       <Tile
         icon={<VideoIcon size={24} tint={color.vert} />}
         label={t.spotter.tileVideo}
@@ -72,6 +90,7 @@ export function EntryTiles({
         onPress={onVideo}
         busy={busy === "video"}
         disabled={busy !== null}
+        stacked={stacked}
       />
       <Tile
         icon={<CameraIcon size={24} tint={color.vert} />}
@@ -80,6 +99,7 @@ export function EntryTiles({
         onPress={onPhoto}
         busy={busy === "photo"}
         disabled={busy !== null}
+        stacked={stacked}
       />
       {onCamera ? (
         <Tile
@@ -89,6 +109,7 @@ export function EntryTiles({
           onPress={onCamera}
           busy={busy === "camera"}
           disabled={busy !== null}
+          stacked={stacked}
         />
       ) : null}
     </View>
@@ -105,7 +126,7 @@ export function EntryTiles({
  * part encore).
  * Retours du build 3, point 3 (« pouvoir la réduire au lieu de la
  * supprimer ») : plus de croix. Le chevron réduit la carte en une ligne fine
- * (petite vignette, titre, « Rouvrir » souligné) ; toucher la ligne la rouvre.
+ * (petite vignette, titre, « Rouvrir » en lien, sans trait depuis le 16 décembre 2026) ; toucher la ligne la rouvre.
  * La forme est retenue sur l'appareil, par compte ; éteindre la proposition
  * (et la lecture de la galerie) ne se fait plus que dans Réglages. */
 export function LatestVideoCard({
@@ -238,6 +259,11 @@ const styles = themedStyles(() => ({
     paddingHorizontal: space.xs,
   },
   tileLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.medium, color: color.encre, textAlign: "center" },
+  // Point 51 (très grand texte) : l'une sous l'autre, chacune une ligne de toute la largeur (pictogramme, puis libellé à
+  // gauche), 56 pt au moins comme une ligne de feuille ; `flex: 0` : sa hauteur est celle de son contenu.
+  tilesStacked: { flexDirection: "column" },
+  tileStacked: { flex: 0, flexDirection: "row", justifyContent: "flex-start", minHeight: size.sheetRow, paddingHorizontal: space.md },
+  tileLabelStacked: { flexShrink: 1, textAlign: "left" },
   // Charte d'homogénéité (R27, 16 décembre 2026) : le rayon des encadrés.
   card: { marginTop: space.lg, borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md },
   cardHead: { flexDirection: "row", alignItems: "center", gap: space.sm },
@@ -264,7 +290,7 @@ const styles = themedStyles(() => ({
   // Deux textes : « Votre dernière vidéo » en 500, puis « · 0:27 » en acier (jamais de « @pseudo » : une vidéo de la galerie n'a pas d'auteur).
   slimTitle: { fontWeight: "500" },
   slimDuration: { color: color.acier },
-  slimLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "400" },
+  slimLink: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   cardText: { flex: 1 },
   // Charte d'homogénéité (R21) : la police éditoriale reste aux grands titres ; ici, celle du téléphone, demi-grasse.
   cardTitle: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },

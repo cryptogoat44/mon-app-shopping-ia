@@ -61,10 +61,14 @@ export interface ShopPage {
   chosen: boolean;
   /** Les photos de la pièce : celles du produit retenu, puis les og:image ;
    * https, sans doublon (même photo en une autre taille comprise),
-   * SHOP_PAGE_PHOTOS_MAX au plus. */
+   * SHOP_PAGE_PHOTOS_MAX au plus ; jamais le logo déclaré par la page ni un
+   * élément du site (retours du build 11, looksLikeSiteAsset). */
   photos: string[];
   /** Candidates pour l'image principale, dans l'ordre : première image du
-   * produit retenu, og:image, twitter:image (3 au plus, sans doublon). */
+   * produit retenu qui passe, og:image, twitter:image (3 au plus, sans
+   * doublon) ; og:image et twitter:image seulement sur une page « produit »
+   * et dans la famille des images du produit (retours du build 11,
+   * mainImageCandidates). */
   mainCandidates: string[];
   offer: ShopPageOffer | null;
   price: ShopPagePriceOutcome;
@@ -629,8 +633,7 @@ function metaPrice(html: string): { entry: PriceEntry | null; stock: ShopPageSto
 /** Microdonnées : seulement s'il y a exactement un itemtype Product dans la
  * page, une seule valeur de price et une de priceCurrency. */
 function microdataPrice(html: string): { entry: PriceEntry | null; stock: ShopPageStock | null } {
-  const products = html.match(/itemtype\s*=\s*["']?[^"'\s<>]*schema\.org\/(?:Product|ProductGroup|IndividualProduct)(?![A-Za-z])/gi) ?? [];
-  if (products.length !== 1) return { entry: null, stock: null };
+  if (microdataProducts(html) !== 1) return { entry: null, stock: null };
   const prices: string[] = [];
   const currencies: string[] = [];
   const stocks: string[] = [];
@@ -695,6 +698,250 @@ export function readShopifyProductJson(text: string): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// L'image principale : la photo de la pièce, jamais un élément du site
+// (retours du build 11, captures 24 et 25 du fondateur : la grande image d'une
+// basket, juste, puis remplacée un instant après par le logo blanc de la
+// boutique, son nom et sa devise, lu sur sa page). Règle du
+// fondateur : jamais remplacer une bonne image par une moins bonne. Une image
+// lue sur la page n'est candidate que si elle est très probablement la photo
+// du produit :
+// - d'abord les images du produit décrit par la page (JSON-LD) ;
+// - og:image et twitter:image seulement sur une page « produit » (produit
+//   JSON-LD retenu, og:type produit, balises product:price, un seul produit en
+//   microdonnées, page /products/ de Shopify) et, quand le produit a ses
+//   propres images, seulement dans la MÊME FAMILLE d'adresses qu'elles
+//   (imageFamily) ; jamais une og:image annoncée trop petite ou en bandeau ;
+// - jamais une adresse qui désigne un élément du site (logo, marque,
+//   bannière, favicon, icône, image d'attente, sprite, image « de partage »),
+//   jamais un SVG ni une icône .ico, jamais le logo que la page déclare
+//   elle-même (siteLogoKeys).
+// La galerie (photos) écarte aussi les éléments du site et le logo déclaré ;
+// les mots « de partage » n'y sont pas refusés (une og:image « -social » est
+// souvent la photo du produit, montrée seulement en page suivante).
+
+/** Plus petit côté d'une image principale (comme MERCHANT_IMAGE_MIN_SIDE, lib/merchantImage.ts). */
+export const MAIN_IMAGE_MIN_SIDE = 400;
+/** Rapport largeur/hauteur au plus d'une image principale en hauteur (portrait). */
+export const MAIN_IMAGE_MAX_RATIO = 2.5;
+/** Rapport largeur/hauteur au plus d'une image principale en largeur : la
+ * photo d'une pièce est carrée ou en hauteur ; au-delà (16:9, 1,91:1 des
+ * cartes de partage), c'est un bandeau ou une image « pour les réseaux
+ * sociaux », souvent le logo de la boutique sur fond blanc. */
+export const MAIN_IMAGE_MAX_LANDSCAPE = 1.7;
+
+/** Éléments du site, refusés partout (image principale et galerie). */
+const SITE_ASSET_WORDS = new Set(["favicon", "favicons", "sprite", "sprites", "placeholder", "placeholders", "noimage", "noimg", "nophoto", "nopicture", "spacer", "spinner", "loader"]);
+/** Logo, marque, bannière, icône : refusés pour l'image principale (toutes
+ * sources) et pour les og:image de la galerie. Un mot qui commence ou finit
+ * par « logo » aussi (« sitelogo », « logowhite »). */
+const LOGO_WORDS = new Set(["logo", "logos", "logotype", "logotipo", "icon", "icons", "banner", "banners", "brand", "brands", "branding", "watermark", "header", "footer", "badge", "badges", "emblem"]);
+/** Images « de partage » : refusées pour l'image principale seulement. */
+const SHARE_WORDS = new Set(["social", "share", "sharing", "opengraph", "og", "ogimage", "seo", "facebook", "fb", "twitter"]);
+/** Formes composées : « no-image », « image_not_found », « coming-soon ». */
+const SITE_ASSET_PHRASES = /(?:^|[^a-z])no[-_ ]?(?:image|img|photo|picture|foto)s?(?:[^a-z]|$)|image[-_ ]?not[-_ ]?(?:found|available)|coming[-_ ]?soon/;
+/** Un dessin vectoriel ou une icône de navigateur, jamais une photo. */
+const VECTOR_OR_ICON = /\.(?:svgz?|ico)$/;
+
+/** Les mots d'une adresse d'image : chemin et requête (jamais le nom d'hôte),
+ * en minuscules, coupés à chaque caractère qui n'est ni lettre ni chiffre. */
+function addressWords(url: URL): { text: string; words: string[] } {
+  let text = `${url.pathname} ${url.search}`.toLowerCase();
+  try {
+    text = decodeURIComponent(text);
+  } catch {
+    // Encodage cassé : le texte brut.
+  }
+  return { text, words: text.split(/[^a-z0-9]+/).filter(Boolean) };
+}
+
+export type ImageUse = "main" | "gallery" | "gallery-og";
+
+/** Vrai si l'adresse désigne un élément du site plutôt que la photo d'une
+ * pièce, pour cet usage : "main" (image principale : tous les mots),
+ * "gallery-og" (og:image de la galerie : éléments du site et logos),
+ * "gallery" (images du produit pour la galerie : éléments du site seulement).
+ * Une adresse illisible est refusée. */
+export function looksLikeSiteAsset(address: string, use: ImageUse): boolean {
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return true;
+  }
+  if (VECTOR_OR_ICON.test(url.pathname.toLowerCase())) return true;
+  const { text, words } = addressWords(url);
+  if (SITE_ASSET_PHRASES.test(text)) return true;
+  for (const word of words) {
+    if (SITE_ASSET_WORDS.has(word)) return true;
+    if (use === "gallery") continue;
+    if (LOGO_WORDS.has(word) || word.startsWith("logo") || word.endsWith("logo")) return true;
+    if (use === "main" && SHARE_WORDS.has(word)) return true;
+  }
+  return false;
+}
+
+/** La « famille » d'une adresse d'image : son hôte (sans « www. ») et ses deux
+ * premiers dossiers, chiffres et longues empreintes effacés (« /12345-large/ »
+ * et « /12346-large/ » sont de la même famille). Les photos d'un même
+ * catalogue sont presque toujours de la même famille ; le logo, rangé ailleurs
+ * (« /media/logo/… », « /static/… », un autre hôte), non. null : illisible. */
+export function imageFamily(address: string): string | null {
+  try {
+    const url = new URL(address);
+    const folders = url.pathname
+      .split("/")
+      .filter(Boolean)
+      .slice(0, -1)
+      .slice(0, 2)
+      .map((folder) => folder.toLowerCase().replace(/[0-9a-f]{16,}/g, "#").replace(/\d+/g, "0"));
+    return `${siteOf(url.hostname)}/${folders.join("/")}`;
+  } catch {
+    return null;
+  }
+}
+
+/** Vrai si deux adresses d'images sont de la même famille (imageFamily). */
+export function sameImageFamily(a: string, b: string): boolean {
+  const family = imageFamily(a);
+  return family !== null && family === imageFamily(b);
+}
+
+/** Types JSON-LD d'un site, d'une boutique ou d'une marque : leur `image` est leur logo. */
+function isSiteNode(node: Node): boolean {
+  return typesOf(node).some((type) => ["organization", "corporation", "onlinestore", "onlinebusiness", "localbusiness", "brand", "website"].includes(type) || type.endsWith("store"));
+}
+
+/** Les adresses d'une valeur image ou logo (texte, ImageObject, tableau), 20 au plus. */
+function logoAddresses(value: unknown, resolve: (value: unknown) => unknown): string[] {
+  return imagesOf(Array.isArray(value) ? value.slice(0, 20) : value, resolve);
+}
+
+/** Pour chercher le logo dans le HTML : un élément marqué « logo » (classe ou id). */
+const LOGO_MARK = /logo/i;
+/** Balises lues au plus pour trouver le logo (balises marquées « logo », <link>). */
+const LOGO_TAGS_MAX = 12;
+/** Caractères regardés après un élément marqué « logo » pour y trouver son <img>. */
+const LOGO_IMG_WINDOW = 600;
+
+/** L'adresse d'une balise <img> : src, sinon data-src, sinon la première de srcset. */
+function imgAddress(tag: string): string | null {
+  const attributes = attributesOf(tag);
+  const srcset = (attributes.get("srcset") ?? attributes.get("data-srcset") ?? "").trim().split(/\s+/)[0];
+  return attributes.get("src") || attributes.get("data-src") || srcset || null;
+}
+
+/** Les images que la page déclare comme son logo ou ses icônes, en clés
+ * photoKey (même image en une autre taille comprise) : JSON-LD (la propriété
+ * `logo` de n'importe quel nœud ; l'image d'une Organization, d'une boutique,
+ * d'une marque ou du site), <link rel="icon" | "apple-touch-icon" |
+ * "mask-icon">, <meta itemprop="logo"> et og:logo, l'image d'un élément marqué
+ * « logo » par sa classe ou son id (sur l'image, ou juste autour : « <a
+ * class="header__logo"><img …> »). Jamais d'après le texte de remplacement
+ * (« Sweat à logo » est une pièce). Lecture bornée et linéaire. Pure. */
+export function siteLogoKeys(html: string, pageUrl: string, blocks: readonly unknown[] = jsonLdBlocks(html)): Set<string> {
+  const found: string[] = [];
+  const resolve = resolver(indexIds(blocks));
+  const stack: { value: unknown; depth: number }[] = blocks.map((value) => ({ value, depth: 0 }));
+  for (let seen = 0; stack.length > 0 && seen < MAX_NODES; seen++) {
+    const { value, depth } = stack.pop()!;
+    if (depth > 12) continue;
+    if (Array.isArray(value)) {
+      for (const entry of value.slice(0, 200)) stack.push({ value: entry, depth: depth + 1 });
+    } else if (isNode(value)) {
+      if (value.logo != null) found.push(...logoAddresses(value.logo, resolve));
+      if (isSiteNode(value) && value.image != null) found.push(...logoAddresses(value.image, resolve));
+      for (const entry of Object.values(value)) if (entry && typeof entry === "object") stack.push({ value: entry, depth: depth + 1 });
+    }
+  }
+  let links = 0;
+  for (const tag of html.match(/<link\b[^<>]*>/gi) ?? []) {
+    if (tag.length > MAX_TAG_LENGTH) continue;
+    const attributes = attributesOf(tag);
+    const rel = (attributes.get("rel") ?? "").toLowerCase().split(/\s+/);
+    const href = attributes.get("href");
+    if (!href || !rel.some((value) => value === "icon" || value === "mask-icon" || value.startsWith("apple-touch-icon"))) continue;
+    found.push(href);
+    if (++links >= LOGO_TAGS_MAX) break;
+  }
+  found.push(...allMetaContents(html, ["og:logo", "logo", "msapplication-tileimage"]).slice(0, LOGO_TAGS_MAX));
+  let marked = 0;
+  for (const match of html.matchAll(/<(?:img|a|div|span|p|h1|figure|picture|header)\b[^<>]*>/gi)) {
+    const tag = match[0];
+    if (tag.length > MAX_TAG_LENGTH || !LOGO_MARK.test(tag)) continue;
+    const attributes = attributesOf(tag);
+    if (!LOGO_MARK.test(`${attributes.get("class") ?? ""} ${attributes.get("id") ?? ""}`)) continue;
+    if (/^<img\b/i.test(tag)) {
+      const address = imgAddress(tag);
+      if (address) found.push(address);
+    } else {
+      // L'image du logo est juste dans l'élément marqué (« <a class="logo"><img …> ») :
+      // jamais au-delà de la première balise fermante (un logo dessiné en <svg> ne
+      // fait pas prendre pour logo la photo qui le suit).
+      const after = html.slice(match.index + tag.length, match.index + tag.length + LOGO_IMG_WINDOW).split(/<\/(?:a|div|span|p|h1|figure|picture|header|svg)\s*>/i)[0]!;
+      const img = /<img\b[^<>]*>/i.exec(after);
+      const address = img && img[0].length <= MAX_TAG_LENGTH ? imgAddress(img[0]) : null;
+      if (address) found.push(address);
+    }
+    if (++marked >= LOGO_TAGS_MAX) break;
+  }
+  const keys = new Set<string>();
+  for (const candidate of found) {
+    const address = checkedImageAddress(candidate, pageUrl);
+    if (address) keys.add(photoKey(address));
+  }
+  return keys;
+}
+
+/** Nombre de produits en microdonnées (itemtype Product, ProductGroup ou IndividualProduct). */
+function microdataProducts(html: string): number {
+  return (html.match(/itemtype\s*=\s*["']?[^"'\s<>]*schema\.org\/(?:Product|ProductGroup|IndividualProduct)(?![A-Za-z])/gi) ?? []).length;
+}
+
+/** Vrai si la page se dit page « produit » : og:type produit, balises du prix
+ * ou de la disponibilité d'un produit, ou un seul produit en microdonnées. */
+function markedAsProductPage(html: string, ogType: string): boolean {
+  if (ogType.includes("product")) return true;
+  if (allMetaContents(html, ["product:price:amount", "og:price:amount", "product:sale_price:amount", "product:retailer_item_id", "product:availability", "og:availability"]).length > 0) return true;
+  return microdataProducts(html) === 1;
+}
+
+/** Vrai si une og:image annoncée avec sa taille (og:image:width/height) est
+ * trop petite ou en bandeau pour être l'image principale ; faux si la taille
+ * n'est pas annoncée. */
+function declaredTooSmallOrWide(html: string): boolean {
+  const width = Number(metaContent(html, ["og:image:width"]));
+  const height = Number(metaContent(html, ["og:image:height"]));
+  if (!(width > 0) || !(height > 0)) return false;
+  return Math.min(width, height) < MAIN_IMAGE_MIN_SIDE || width / height > MAIN_IMAGE_MAX_LANDSCAPE || height / width > MAIN_IMAGE_MAX_RATIO;
+}
+
+/** Les candidates pour l'image principale (voir plus haut), dans l'ordre :
+ * la première image du produit qui passe, puis og:image, puis twitter:image ;
+ * SHOP_PAGE_MAIN_CANDIDATES_MAX au plus, sans doublon. Pure. */
+function mainImageCandidates(
+  page: { html: string; pageUrl: string; ownImages: readonly string[]; ogImages: readonly string[]; twitter: string | null; productPage: boolean; logos: ReadonlySet<string> }
+): string[] {
+  const { html, pageUrl, logos } = page;
+  const usable = (candidate: string): string | null => {
+    const address = checkedImageAddress(candidate, pageUrl);
+    if (!address || logos.has(photoKey(address)) || looksLikeSiteAsset(address, "main")) return null;
+    return address;
+  };
+  const own = page.ownImages.map(usable).filter((address): address is string => address !== null);
+  const families = new Set(own.map(imageFamily));
+  // Les balises de partage : seulement sur une page « produit », et dans la
+  // famille des images du produit quand il en a.
+  const shared = (candidate: string | undefined): string[] => {
+    if (!candidate || !page.productPage) return [];
+    const address = usable(candidate);
+    if (!address || (own.length > 0 && !families.has(imageFamily(address)))) return [];
+    return [address];
+  };
+  const og = declaredTooSmallOrWide(html) ? [] : shared(page.ogImages[0]);
+  return mergePhotos([own.slice(0, 1), og, shared(page.twitter ?? undefined)], pageUrl, SHOP_PAGE_MAIN_CANDIDATES_MAX);
+}
+
+// ---------------------------------------------------------------------------
 // La page entière
 
 /** Lit une page de boutique (texte HTML et adresse finale). Pure. */
@@ -702,19 +949,29 @@ export function extractShopPage(html: string, pageUrl: string): ShopPage {
   const blocks = jsonLdBlocks(html);
   const resolve = resolver(indexIds(blocks));
   const { product, count } = chooseProduct(collectProducts(blocks, resolve), pageUrl, resolve);
+  const ogType = (metaContent(html, ["og:type"]) ?? "").toLowerCase();
+  const platform = SHOPIFY_MARK.test(html) ? "shopify" : null;
+  const shopifyHandle = platform ? shopifyHandleOf(pageUrl) : null;
 
   const ogImages = allMetaContents(html, ["og:image:secure_url", "og:image", "og:image:url"]);
   const twitter = metaContent(html, ["twitter:image", "twitter:image:src"]);
   const ownImages = product ? productImages(product, pageUrl, resolve) : [];
-  const photos = mergePhotos([ownImages, ogImages], pageUrl);
-  const mainCandidates = mergePhotos([ownImages.slice(0, 1), ogImages.slice(0, 1), twitter ? [twitter] : []], pageUrl, SHOP_PAGE_MAIN_CANDIDATES_MAX);
+  // Retours du build 11 : jamais le logo déclaré par la page, ni un élément du site.
+  const logos = siteLogoKeys(html, pageUrl, blocks);
+  const notLogo = (use: ImageUse) => (candidates: readonly string[]) =>
+    candidates.filter((candidate) => {
+      const address = checkedImageAddress(candidate, pageUrl);
+      return address !== null && !logos.has(photoKey(address)) && !looksLikeSiteAsset(address, use);
+    });
+  const photos = mergePhotos([notLogo("gallery")(ownImages), notLogo("gallery-og")(ogImages)], pageUrl);
+  const productPage = product !== null || shopifyHandle !== null || markedAsProductPage(html, ogType);
+  const mainCandidates = mainImageCandidates({ html, pageUrl, ownImages, ogImages, twitter, productPage, logos });
 
   // Le prix : la première source qui répond (un doute arrête tout : rien).
   let source: ShopPageSource = "none";
   let outcome: ShopPagePriceOutcome = "none";
   let offer: ShopPageOffer | null = null;
   let stock: ShopPageStock = "unknown";
-  const ogType = (metaContent(html, ["og:type"]) ?? "").toLowerCase();
   const sources: [ShopPageSource, () => { entries: PriceEntry[]; stock: ShopPageStock | null }][] = [
     ["jsonld", () => {
       const entries = product ? productEntries(product, pageUrl, resolve) : [];
@@ -752,7 +1009,6 @@ export function extractShopPage(html: string, pageUrl: string): ShopPage {
     }
   }
 
-  const platform = SHOPIFY_MARK.test(html) ? "shopify" : null;
   return {
     products: count,
     chosen: product !== null,
@@ -763,6 +1019,6 @@ export function extractShopPage(html: string, pageUrl: string): ShopPage {
     stock,
     source,
     platform,
-    shopifyHandle: platform ? shopifyHandleOf(pageUrl) : null,
+    shopifyHandle,
   };
 }

@@ -273,31 +273,72 @@ export function replyTargetOf(message: ChatMessage, otherName: string): ReplyTar
   return { id: message.id, title: message.mine ? t.messageActions.replyingToSelf : t.messageActions.replyingTo(otherName), excerpt };
 }
 
-/** Ce que la personne peut faire d'un message, dans l'ordre de la feuille :
- * - voir la publication envoyée, si elle est disponible (VoiceOver lit la
- *   bulle comme un seul élément : la carte ne peut pas y être touchée) ;
- * - aimer et répondre : seulement si le serveur a ces actions, pour un
- *   message qui n'est pas supprimé ; aimer demande une conversation ouverte,
- *   répondre de pouvoir écrire. Lot réactions (`reactions` : le serveur a les
- *   six réactions) : plus de « Aimer » ni de « Ne plus aimer », le cœur de la
- *   capsule les remplace (canReact) ;
+/** Ce que la personne peut faire d'un message, dans l'ordre du menu.
+ * Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026 : « Croquis 59 validé ») :
+ * sous la date, Répondre, Copier, Transférer, puis Signaler en couleur d'alerte ; « Bloquer » quitte le menu d'un
+ * message et reste dans le « ••• » de la conversation (règle 1.2 d'Apple : signaler et bloquer restent atteignables).
+ * - aimer : sans les six réactions du serveur (`reactions` faux : pas de migration 0060), « Aimer » ou « Ne plus
+ *   aimer », en tête, là où serait la capsule ; avec elles, le cœur de la capsule les remplace (canReact). Seulement si
+ *   le serveur a les actions, pour un message qui n'est pas supprimé, dans une conversation ouverte ;
+ * - répondre : mêmes conditions, et pouvoir écrire ;
+ * - copier : le texte d'un message qui en a un (rien à copier d'une carte seule), sans rien demander au serveur ;
+ * - transférer : ce que montre le message, tel quel (canForward) ;
+ * - voir la publication envoyée, si elle est disponible : pour VoiceOver, qui lit la bulle comme un seul élément (la
+ *   carte ne peut pas y être touchée) ;
  * - supprimer : ses propres messages ;
- * - signaler et bloquer : les messages reçus, toujours (règle 1.2 d'Apple),
- *   même supprimés, même sur un serveur plus ancien. */
-export type MessageAction = "openPost" | "like" | "unlike" | "reply" | "delete" | "report" | "block";
+ * - signaler : les messages reçus, toujours (règle 1.2 d'Apple), même supprimés, même sur un serveur plus ancien. */
+export type MessageAction = "openPost" | "like" | "unlike" | "reply" | "copy" | "forward" | "delete" | "report";
 
 export function messageActionsFor(
-  message: Pick<ChatMessage, "mine" | "deleted" | "liked" | "post">,
+  message: Pick<ChatMessage, "mine" | "deleted" | "liked" | "post"> & Partial<Pick<ChatMessage, "text" | "wish">>,
   context: { actions: boolean; open: boolean; canWrite: boolean; reactions?: boolean }
 ): MessageAction[] {
   const list: MessageAction[] = [];
   const live = context.actions && message.deleted !== true;
-  if (message.deleted !== true && message.post?.available === true) list.push("openPost");
   if (live && context.open && context.reactions !== true) list.push(message.liked?.mine === true ? "unlike" : "like");
   if (live && context.canWrite) list.push("reply");
+  if (copyableText(message) !== null) list.push("copy");
+  if (canForward(message, context)) list.push("forward");
+  if (message.deleted !== true && message.post?.available === true) list.push("openPost");
   if (live && message.mine) list.push("delete");
-  if (!message.mine) list.push("report", "block");
+  if (!message.mine) list.push("report");
   return list;
+}
+
+/** Croquis 59 : le texte copié par « Copier » (celui de la bulle, tel quel) ; null : rien à copier (message supprimé,
+ * carte seule). */
+export function copyableText(message: Partial<Pick<ChatMessage, "text" | "deleted">>): string | null {
+  if (message.deleted === true || !message.text?.trim()) return null;
+  return message.text;
+}
+
+/** Croquis 59 : « Transférer » refait partir ce que le message montre, tel quel, vers une ou plusieurs personnes, par
+ * le chemin d'« Envoyer » (POST /api/messages : ses règles d'invitation et de blocage). Seulement ce que ce chemin sait
+ * faire suivre : le texte, et la publication s'il en porte une (que le serveur reverra : la personne qui transfère doit
+ * pouvoir la voir ; une publication demande les actions du serveur, migration 0044). Jamais un message supprimé ; jamais
+ * une pièce jointe (carte d'une envie ou d'une proposition) : le serveur ne joint que vos propres envies et vos propres
+ * propositions, il refuserait celle de l'autre membre ; le message n'est alors pas proposé plutôt que transféré à
+ * moitié. Une publication devenue indisponible : de même. */
+export function canForward(
+  message: Pick<ChatMessage, "deleted" | "post"> & Partial<Pick<ChatMessage, "text" | "wish">>,
+  context: { actions: boolean }
+): boolean {
+  if (message.deleted === true || message.wish) return false;
+  if (message.post) return message.post.available === true && context.actions;
+  return Boolean(message.text?.trim());
+}
+
+/** Ce que « Transférer » envoie : le texte du message et la publication qu'il porte (null : aucune). */
+export function forwardedContent(message: Pick<ChatMessage, "text" | "post">): { text: string | null; postId: string | null } {
+  const text = message.text?.trim() ? message.text : null;
+  return { text, postId: message.post?.available === true ? message.post.id : null };
+}
+
+/** La pastille des réactions (ou du cœur) pend sous la bulle : le menu posé dessous la laisse libre (croquis 59 : la
+ * bulle soulevée et le menu ne se touchent jamais). Vrai dès qu'un des deux membres a réagi. */
+export function hasReactionBadge(message: Pick<ChatMessage, "liked" | "reactions">): boolean {
+  const { mine, theirs } = reactionsOf(message);
+  return mine !== null || theirs !== null;
 }
 
 /** Date du dernier message reçu (curseur `after` de la relecture), ou null. */

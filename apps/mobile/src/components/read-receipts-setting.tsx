@@ -9,7 +9,7 @@ import { updateReadReceipts } from "@/lib/api";
 import { changeReadReceipts, readReceiptsOffered } from "@/lib/read-receipts";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { ErrorMessage } from "@/components/error-message";
-import { settingsGroupValues } from "@/components/settings-group";
+import { settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
 // « Confirmations de lecture » (lot « messages vus »), sous « Qui peut
@@ -21,6 +21,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // Caché tant que la messagerie n'est pas disponible, ou que le serveur ne
 // propose pas ce réglage (profil sans `readReceipts`).
 export function ReadReceiptsSetting() {
+  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
   const { profile, refreshProfile } = useAuth();
   const { enabled } = useMessagesStatus();
   const [value, setValue] = useState(profile?.readReceipts ?? true);
@@ -41,7 +43,9 @@ export function ReadReceiptsSetting() {
   return (
     <View style={styles.section}>
       <View style={styles.row}>
-        <Text style={styles.title}>{t.settings.readReceiptsTitle}</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.settings.readReceiptsTitle)}>
+          {t.settings.readReceiptsTitle}
+        </Text>
         <Switch
           accessibilityLabel={t.settings.readReceiptsSwitchLabel}
           value={value}

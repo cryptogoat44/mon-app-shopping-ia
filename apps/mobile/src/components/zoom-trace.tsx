@@ -84,6 +84,8 @@ export interface ZoomTraceProps {
   /** Build 10 : posé par-dessus, à ×1 seulement (le compte et la plateforme écrits sur le cadre d'Instagram) : retiré
    * dès qu'on agrandit, comme tout ce qui n'est pas l'image. */
   restOverlay?: ReactNode;
+  /** La consigne de la couche de tracé à la place de l'habituelle (components/trace-layer.tsx, point 28). */
+  instruction?: string;
   /** Build 10 : à ×1, l'image posée n'est pas montrée (la vue figée du lecteur, dessous, est l'image de la pause). */
   restHidden?: boolean;
   /** Build 10 : une zone tracée à ×1 pendant que l'image posée est cachée → la même zone dans l'image posée. */
@@ -286,6 +288,7 @@ export function ZoomTrace(p: ZoomTraceProps) {
         accessibilityRole={p.accessibilityRole}
         accessibilityLabel={p.accessibilityLabel}
         accessibilityHint={p.accessibilityHint}
+        instruction={p.instruction}
       >
         <View ref={originView} collapsable={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
           <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ translateX: shownX }, { translateY: shownY }, { scale }] }, p.restHidden === true && !zoomShown ? styles.rest : null]}>

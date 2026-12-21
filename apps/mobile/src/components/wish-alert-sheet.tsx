@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Switch } from "@/components/switch";
 import type { WishAlertState } from "@monapp/shared-types";
@@ -11,7 +11,6 @@ import { updateWishAlert } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { loadPushDecision, pushPermission, pushSupported, savePushDecision, syncPushDevice } from "@/lib/push";
 import { alertsPushStep } from "@/lib/push-state";
-import { useToast } from "@/lib/toast-context";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import {
   activeKinds,
@@ -91,13 +90,23 @@ export function WishAlertBell({ title, state, onPress, style }: { title: string;
 
 /** La cloche sur la fiche d'une envie : une case de la rangée d'actions sous la pièce (charte d'homogénéité, règle
  * R7 ; croquis 10) : la cloche pleine et « Alerte activée » quand une alerte est allumée ; VoiceOver lit ce qui est
- * suivi. */
+ * suivi.
+ * Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : l'alerte coupée ici ne montre plus
+ * de message (« Alerte désactivée », trop gros, trop long) : la case le dit elle-même, cloche barrée et « Alerte
+ * coupée », tant que la fiche reste ouverte (une envie jamais suivie garde « Alerte »). */
 export function WishAlertButton({ title, state, onPress }: { title: string; state: WishAlertState | null; onPress: () => void }) {
   const on = bellOn(state);
+  // Allumée puis coupée pendant que la fiche est ouverte : « coupée » (rallumée : « activée »).
+  const [previous, setPrevious] = useState(on);
+  const [cut, setCut] = useState(false);
+  if (previous !== on) {
+    setPrevious(on);
+    setCut(!on);
+  }
   return (
     <ActionCell
-      icon={(tint) => <BellIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} filled={on} />}
-      label={on ? t.wishAlerts.cellOn : t.wishAlerts.cellOff}
+      icon={(tint) => <BellIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} filled={on} slashed={cut && !on} />}
+      label={on ? t.wishAlerts.cellOn : cut ? t.wishAlerts.cellCut : t.wishAlerts.cellOff}
       onPress={onPress}
       selected={on}
       accessibilityLabel={bellLabel(title, state)}
@@ -123,7 +132,6 @@ export function WishAlertSheet({
   const status = useWishAlertsStatus();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
-  const { showToast } = useToast();
   const [choice, setChoice] = useState<AlertChoice>(() => choiceOf(state));
   const initial = useRef<AlertChoice>(choiceOf(state));
   const locale = getActiveLocale();
@@ -202,8 +210,11 @@ export function WishAlertSheet({
       // Réponse illisible : le choix envoyé fait foi pour le message.
       const on = saved ? bellOn(saved) : activeKinds(choice).length > 0;
       // Charte (R17) : la vibration de réussite d'iOS quand l'alerte est enregistrée, comme les autres enregistrements.
+      // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : plus de message ; la cloche
+      // (fiche, grille) change d'elle-même ; coupée, un petit retour haptique. VoiceOver l'entend toujours.
       if (on) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-      showToast(on ? t.wishAlerts.saved : t.wishAlerts.removed);
+      else Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(on ? t.wishAlerts.saved : t.wishAlerts.cellCut);
       onClose();
     } catch (e) {
       // Alertes devenues indisponibles : tout est caché, la feuille aussi.

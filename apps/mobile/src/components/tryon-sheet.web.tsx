@@ -309,7 +309,7 @@ export function TryonSheet({ itemId, title, onClose }: { itemId: string; title: 
 
   return (
     <Sheet ref={sheet} visible onClose={onClose} title={tryonText.sheet.title} closeLabel={tryonText.sheet.close} avoidKeyboard style={styles.sheet} testID="feuille-essayage">
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <Text style={styles.piece} numberOfLines={2}>
           {title}
         </Text>

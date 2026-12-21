@@ -21,7 +21,9 @@ const signUp = read("app/sign-up.tsx");
 const forgot = read("app/mot-de-passe-oublie.tsx");
 const reset = read("app/nouveau-mot-de-passe.tsx");
 const welcome = read("app/bienvenue.tsx");
-const visual = read("components/welcome-visual.tsx");
+// Croquis 55 « Écran d'accueil », piste C (validée par le fondateur le 16 décembre 2026, version simple) : le mur de
+// tuiles unies remplace les trois cartes illustrées (retour du build 11 n° 15, « très laides »).
+const wall = read("components/welcome-wall.tsx");
 
 const AUTH_SCREENS = { "sign-in": signIn, "sign-up": signUp, "mot-de-passe-oublie": forgot, "nouveau-mot-de-passe": reset };
 
@@ -168,9 +170,9 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
     // Le nom lu contient le mot affiché (« Aide » dans « Aide et contact ») : la commande vocale le retrouve.
     expect(fr.help.entry.startsWith(fr.welcome.help)).toBe(true);
     expect(en.help.entry.startsWith(en.welcome.help)).toBe(true);
-    // « Aide » est dans la barre du haut, avec la langue, avant l'image.
+    // « Aide » est dans la barre du haut, avec la langue, avant le nom (croquis 55 : le mur est derrière tout l'écran).
     expect(welcome.indexOf("<SegmentedChoice")).toBeLessThan(welcome.indexOf("accessibilityLabel={t.help.entry}"));
-    expect(welcome.indexOf("accessibilityLabel={t.help.entry}")).toBeLessThan(welcome.indexOf("<WelcomeVisual height={visualHeight} />"));
+    expect(welcome.indexOf("accessibilityLabel={t.help.entry}")).toBeLessThan(welcome.indexOf('<Wordmark size="large" heading />'));
   });
 
   it("la langue en pastilles compactes : 32 pt dessinés, 44 pt sous le doigt", () => {
@@ -181,8 +183,8 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
     expect(choice).toContain("hitSlop={compact ? COMPACT_HIT_SLOP : undefined}");
   });
 
-  it("l'image, puis le mot-symbole et la phrase ; en bas « Créer un compte » pleine, « J'ai déjà un compte » encadrée, puis les documents", () => {
-    const order = ["<WelcomeVisual height={visualHeight} />", '<Wordmark size="large" heading />', "{t.welcome.explain}", "{t.welcome.cta}", "{t.welcome.login}", "{t.welcome.terms}", "{t.welcome.privacy}"].map((part) => welcome.indexOf(part));
+  it("le mur derrière, puis le mot-symbole et la phrase ; en bas « Créer un compte » pleine, « J'ai déjà un compte » encadrée, puis les documents", () => {
+    const order = ["<WelcomeWall", "<SegmentedChoice", "<View style={styles.wallSpace} />", '<Wordmark size="large" heading />', "{t.welcome.explain}", "{t.welcome.cta}", "{t.welcome.login}", "{t.welcome.terms}", "{t.welcome.privacy}"].map((part) => welcome.indexOf(part));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // Charte d'homogénéité (R9, 16 décembre 2026) : LE bouton commun, plein puis encadré, à la hauteur de ceux de la
@@ -198,19 +200,36 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
     expect([en.welcome.cta, en.welcome.login, en.welcome.help]).toEqual(["Create an account", "I already have an account", "Help"]);
   });
 
-  it("l'image : dessinée (react-native-svg), sans fichier d'image ni couleur écrite en dur, et sautée par VoiceOver", () => {
-    expect(visual).toContain('from "react-native-svg"');
-    expect(visual).not.toMatch(/require\(|<Image\b|expo-image|\.png|\.jpe?g/);
-    expect(visual).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);
-    expect(visual).toContain('accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden');
-    // Trois tuiles arrondies, celle de devant pleine (l'encre du thème) ; la pièce entourée d'un trait fin doré.
-    expect(visual.match(/<Rect x=\{\d+\} y=\{\d+\} width=\{1[35]0\} height=\{(190|220)\} rx=\{1[68]\}/g)).toHaveLength(3);
-    expect(visual).toContain("fill={color.encre}");
-    expect(visual).toMatch(/stroke=\{color\.dorure\}\s+strokeWidth=\{3\}\s+strokeLinecap="round"/);
-    // Sur un petit écran, l'image cède sa hauteur la première, sans se déformer : sur un écran fixe, d'elle-même ; dans la
-    // page qui défile du premier écran, à la hauteur mesurée qu'il lui donne (lib/welcome-layout.ts).
-    expect(visual).toMatch(/visual: \{[^\n]*flexShrink: 1,/);
-    expect(visual).toContain("height === undefined ? null : { height, flexBasis: height }");
-    expect(visual).toContain('<Svg width="100%" height="100%" viewBox={VIEW_BOX}>');
+  it("croquis 55 : plus d'image illustrée ; le mur de tuiles unies, aux teintes du thème, sans image ni couleur écrite en dur, sauté par VoiceOver", () => {
+    // Refusé : les trois cartes illustrées (components/welcome-visual.tsx, retirées) et toute image sur ce mur.
+    expect(welcome).not.toMatch(/WelcomeVisual|welcome-visual|welcome-layout/);
+    expect(wall).not.toMatch(/require\(|<Image\b|expo-image|\.png|\.jpe?g/);
+    expect(wall).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);
+    expect(wall).toContain('pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden');
+    // Des teintes de noir, gris et blanc, des jetons (les deux thèmes) ; des tuiles unies, aux coins des cartes.
+    expect(wall).toContain('const TINTS: readonly (keyof Palette)[] = ["encre", "nuitFilet", "brume", "plinthe", "acierSurPlinthe", "filet"];');
+    expect(wall).toContain("backgroundColor: color[TINTS[tint] ?? \"filet\"]");
+    expect(wall).toMatch(/tile: \{ borderRadius: radius\.card,/);
+    // Sous un voile de la couleur du fond (react-native-svg) : le texte ne se pose jamais sur une tuile visible.
+    expect(wall).toContain('from "react-native-svg"');
+    expect(wall).toContain("stopColor={color.porcelaine}");
+  });
+
+  it("croquis 55 : toujours en mouvement, lent et sans fin, au fil de l'affichage ; immobile avec « Réduire les animations »", () => {
+    expect(wall).toContain('const useNativeDriver = Platform.OS !== "web";');
+    expect(wall).toContain("Animated.loop(Animated.timing(progress, { toValue: 1, duration: durationMs, easing: linear, useNativeDriver }))");
+    expect(wall).toContain("moving={focused && !reduceMotion}");
+    // Arrêté (Réduire les animations, écran recouvert) : il ne bouge plus, et reprend où il en était.
+    expect(wall).toContain("progress.stopAnimation();");
+    // La colonne est écrite deux fois : la boucle ne se voit pas.
+    expect(wall).toContain("{[...tiles, ...tiles].map((tint, index) => (");
+  });
+
+  it("croquis 55, texte très grand : la page défile, le mur reste derrière et le voile s'épaissit", () => {
+    expect(welcome).toContain("dense={scrolls}");
+    expect(welcome).toContain("const scrolls = viewport > 0 && contentHeight > viewport + 1;");
+    expect(welcome).toContain("showsVerticalScrollIndicator={false}");
+    // Le mur est posé hors de la page qui défile : il ne bouge pas avec elle.
+    expect(welcome.indexOf("<WelcomeWall")).toBeLessThan(welcome.indexOf("<ScrollView"));
   });
 });

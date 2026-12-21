@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { setActiveLocale } from "../src/i18n";
-import { SAVED_SECTIONS, availableSections, parseSavedHubParams, savedHubRoute, savedSectionLabel, shownSection } from "../src/lib/saved-hub";
+import { SAVED_SECTIONS, availableSections, openedCollection, parseSavedHubParams, savedCollectionRoute, savedHubRoute, savedSectionLabel, shownSection } from "../src/lib/saved-hub";
 import { savedListRoute } from "../src/lib/saved-posts";
 
 // Croquis 40 « Un seul endroit pour ce qu'on garde » (validé par le fondateur le 16 décembre 2026 ; analyse
@@ -49,6 +49,13 @@ describe("l'adresse d'Enregistrements", () => {
     expect(parseSavedHubParams({ section: ["recues"] })).toEqual({ section: "pieces", collectionId: null });
     expect(parseSavedHubParams({ collection: "../profil" })).toBeNull();
     expect(parseSavedHubParams({ collection: ["a", "b"] })).toBeNull();
+    // Croquis 57 : une collection à ouvrir dans la puce Collections ; ailleurs, ou un identifiant douteux : aucune.
+    expect(savedCollectionRoute(SUMMER)).toEqual({ pathname: "/enregistrements", params: { section: "collections", id: SUMMER } });
+    expect(parseSavedHubParams(savedCollectionRoute(SUMMER).params)).toEqual({ section: "collections", collectionId: null });
+    expect(openedCollection(savedCollectionRoute(SUMMER.toUpperCase()).params)).toBe(SUMMER);
+    expect(openedCollection({ section: "pieces", id: SUMMER })).toBeNull();
+    expect(openedCollection({ section: "collections", id: "../profil" })).toBeNull();
+    expect(openedCollection({ section: "collections" })).toBeNull();
   });
 
   it("les puces que le serveur permet : Publications avec 0048, Collections avec 0033 ; sinon, Pièces", () => {
@@ -87,8 +94,13 @@ describe("l'écran : un écran poussé, une rangée de puces, les écrans d'avan
   });
 
   it("chaque puce : le panneau des Envies (Pièces, Collections), la grille des publications, les pièces reçues", () => {
-    expect(hub).toContain('<WishlistPanel key="pieces" place="pieces" news={news} onSearchChange={setSearching} scrollProps={scrollProps} />');
-    expect(hub).toContain('<WishlistPanel key="collections" place="collections" news={news} onSearchChange={setSearching} scrollProps={scrollProps} />');
+    expect(hub).toMatch(/<WishlistPanel\s+key="pieces"\s+place="pieces"\s+news=\{news\}\s+onSearchChange=\{setSearching\}\s+scrollProps=\{scrollProps\}\s+onOpenCollection=\{/);
+    // Croquis 57 (validé par le fondateur le 16 décembre 2026) : la puce Collections s'ouvre sur la collection touchée
+    // dans la rangée « Mes collections » des Envies (« ?section=collections&id=… »), sinon sur la première.
+    expect(hub).toContain('<WishlistPanel key={`collections-${collectionToOpen ?? ""}`} place="collections" initialCollectionId={collectionToOpen} news={news} onSearchChange={setSearching} scrollProps={scrollProps} />');
+    expect(hub).toContain("const openCollection = openedCollection(params);");
+    // Depuis la puce Pièces, une carte de la rangée passe sur place à la puce Collections (pas un second écran).
+    expect(hub).toContain('choose("collections");');
     expect(hub).toContain("<SavedPostsGrid collectionId={null} scrollProps={scrollProps} />");
     expect(hub).toContain("<ReceivedPieces list={received} />");
     // Les pièces reçues ne sont lues que quand leur puce est ouverte.
@@ -122,7 +134,7 @@ describe("une seule entrée vers chaque chose gardée ; les anciennes adresses m
     expect(panel).toContain("if (onlyCollections && selectedKey === null) return;");
     // Le Profil garde ses onglets (croquis 34) et ouvre toujours les Envies (Spotter, notification, nouveautés).
     const profile = code("app/(app)/(tabs)/profile/index.tsx");
-    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />");
+    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />");
   });
 
   it("/enregistrees et /pieces-recues restent, et mènent à Enregistrements ; l'Activité ouvre la puce Reçues", () => {

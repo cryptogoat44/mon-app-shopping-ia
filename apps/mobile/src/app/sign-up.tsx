@@ -18,6 +18,7 @@ import { useRobotCheck } from "@/components/robot-check";
 import { AuthField, AuthScreen } from "@/components/auth-form";
 import { SignupCodeScreen } from "@/components/signup-code";
 import { AppleSignInButton } from "@/components/apple-sign-in-button";
+import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { optInFeatures } from "@/lib/features";
 import { withCaptchaOption } from "@/lib/robot-check";
 import { useAccessibilityFocus } from "@/lib/accessibility";
@@ -154,7 +155,7 @@ export default function SignUpScreen() {
       // Analyse « parcours » (16 décembre 2026) : plus une impasse ; « ‹ » rouvre le formulaire rempli, pour corriger
       // l'adresse (rien n'est perdu ; un nouvel envoi part de là).
       <AuthScreen onBack={() => setConfirmationSentAt(null)}>
-        <Text ref={confirmTitleRef} style={styles.title} accessibilityRole="header">
+        <Text ref={confirmTitleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
           {t.auth.signUp.confirmTitle}
         </Text>
         <Text style={styles.subtitle}>{t.auth.signUp.confirmBody(email.trim())}</Text>
@@ -177,7 +178,7 @@ export default function SignUpScreen() {
         </>
       }
     >
-      <Text style={styles.title} accessibilityRole="header">{t.auth.signUp.title}</Text>
+      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.signUp.title}</Text>
       <Text style={styles.subtitle}>{t.auth.signUp.subtitle}</Text>
 
       {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}

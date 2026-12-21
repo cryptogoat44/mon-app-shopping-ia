@@ -13,10 +13,14 @@ import { galleryAccessFrom, type GalleryAccess } from "./latest-video-state";
 import {
   SCREENSHOTS_SCANNED,
   formatScreenshotsChoice,
+  parseHiddenScreenshots,
   parseScreenshotsChoice,
   pickScreenshots,
   screenshotsAskDue,
   screenshotsChoiceKey,
+  screenshotsHiddenKey,
+  withHiddenScreenshot,
+  withoutHiddenScreenshots,
   type LatestScreenshot,
   type LatestScreenshotsState,
   type ScreenshotsChoice,
@@ -29,16 +33,20 @@ async function currentAccess(): Promise<GalleryAccess> {
   return galleryAccessFrom(await getPermissionsAsync());
 }
 
-/** Les captures d'écran parmi les images les plus récentes, la plus récente d'abord. */
-async function findLatestScreenshots(): Promise<LatestScreenshot[]> {
+/** Les captures d'écran parmi les images les plus récentes, la plus récente d'abord, sans celles masquées sur cet
+ * appareil (retours du build 11, point 1) : la suivante prend leur place. */
+async function findLatestScreenshots(hidden: readonly string[]): Promise<{ shots: LatestScreenshot[]; hiddenCount: number }> {
   const images = await new Query()
     .eq(AssetField.MEDIA_TYPE, MediaType.IMAGE)
     .orderBy({ key: AssetField.CREATION_TIME, ascending: false })
     .limit(SCREENSHOTS_SCANNED)
     .exeForMetadata();
+  // Une capture masquée n'est pas relue (son sous-type ne sert plus) ; elle compte pour « Réafficher ».
+  const { visible, hiddenCount } = withoutHiddenScreenshots(images, hidden);
   // Une image illisible (supprimée entre-temps) ne compte simplement pas comme capture.
-  const subtypes = await Promise.all(images.map((image) => new Asset(image.id).getMediaSubtypes().catch((): string[] => [])));
-  return pickScreenshots(images, subtypes).map((image) => ({ id: image.id, width: image.width, height: image.height, createdAt: image.creationTime }));
+  const subtypes = await Promise.all(visible.map((image) => new Asset(image.id).getMediaSubtypes().catch((): string[] => [])));
+  const shots = pickScreenshots(visible, subtypes).map((image) => ({ id: image.id, width: image.width, height: image.height, createdAt: image.creationTime }));
+  return { shots, hiddenCount };
 }
 
 /** Réglages : la réponse donnée et l'accès accordé par iOS, sans rien demander. */
@@ -56,14 +64,27 @@ export async function loadLatestScreenshots(userId: string | null, now: number =
   let access = await currentAccess();
   if (access === "undetermined") access = galleryAccessFrom(await requestPermissionsAsync());
   if (access !== "full") return { kind: "no_access", access: access === "limited" ? "limited" : "denied" };
-  const shots = await findLatestScreenshots();
-  return shots.length > 0 ? { kind: "ready", shots } : { kind: "none" };
+  const { shots, hiddenCount } = await findLatestScreenshots(parseHiddenScreenshots(await AsyncStorage.getItem(screenshotsHiddenKey(userId))));
+  return shots.length > 0 ? { kind: "ready", shots, hiddenCount } : { kind: "none" };
 }
 
 /** Enregistre la réponse (sur l'appareil, pour ce compte). Après « Afficher », le chargement suivant
  * (loadLatestScreenshots) fait demander l'accès par iOS. */
 export async function saveScreenshotsChoice(userId: string, choice: ScreenshotsChoice): Promise<void> {
   await AsyncStorage.setItem(screenshotsChoiceKey(userId), formatScreenshotsChoice(choice));
+}
+
+/** « Masquer cette capture » (retours du build 11, point 1) : elle quitte la rangée sur cet appareil, pour ce compte.
+ * Rien n'est supprimé ni modifié dans la photothèque. */
+export async function hideScreenshot(userId: string, id: string): Promise<void> {
+  const key = screenshotsHiddenKey(userId);
+  const hidden = parseHiddenScreenshots(await AsyncStorage.getItem(key));
+  await AsyncStorage.setItem(key, JSON.stringify(withHiddenScreenshot(hidden, id)));
+}
+
+/** « Réafficher les captures masquées » : la liste des captures masquées est vidée (sur cet appareil, pour ce compte). */
+export async function showHiddenScreenshots(userId: string): Promise<void> {
+  await AsyncStorage.removeItem(screenshotsHiddenKey(userId));
 }
 
 /** Le fichier de la capture touchée (téléchargé depuis iCloud si besoin), pour « Entourez la pièce ». */

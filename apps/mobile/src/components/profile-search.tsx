@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { FollowState, PublicProfile } from "@monapp/shared-types";
 import { ApiError, followUser, unfollowUser } from "@/lib/api";
@@ -26,6 +26,12 @@ import { useRecentProfiles } from "@/lib/use-recent-profiles";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useAnnounce } from "@/lib/accessibility";
 import type { RecentProfile } from "@/lib/recent-profiles";
+import { rowWidth, textButtonMaxWidth } from "@/lib/cell-width";
+
+/** Les lignes de la recherche de profils (styles `resultRow`, `recentRow`, `person`, `more`, `remove`) : l'écart entre
+ * leurs morceaux, et la place prise par le « ••• » ou la croix (leur zone de 44 pt, dont 12 pt débordent à droite). */
+const ROW_GAP = 12;
+const TRAILING_ZONE = size.touchTarget - ROW_GAP;
 
 // Build 11 (croquis « Rechercher un profil, sur place », validé par le
 // fondateur le 14 décembre 2026) : la pastille « Rechercher un profil » du Fil
@@ -162,15 +168,21 @@ function ResultRow({ person, onOpenProfile, menuActions }: { person: PublicProfi
   }
 
   const button = followButton(state, t.peopleSearch.following, person.displayName);
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case du menu d'appui long
+  // d'iOS, calculée dès le premier rendu (lib/cell-width.ts) : la ligne, moins le « ••• », les écarts et une borne haute
+  // du bouton « Suivre » (sa largeur suit son texte) ; jamais plus large que la case, que SwiftUI élargit ensuite à sa
+  // vraie place. Le texte : au plus la ligne moins la photo.
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const line = rowWidth(windowWidth);
+  const personWidth = Math.max(0, line - 2 * ROW_GAP - TRAILING_ZONE - textButtonMaxWidth(button.label, { fontSize: font.secondary, fontScale, padding: space.md }));
   return (
     <View style={styles.resultRow}>
-      {/* La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx). */}
       <View style={styles.personCell}>
-        <ActionContextMenu actions={menuActions}>
+        <ActionContextMenu actions={menuActions} width={personWidth}>
           {(menu) => (
             <Pressable {...listRowPress} onPress={onOpenProfile} {...menu} style={withPressed(styles.person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
               <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={48} />
-              <View style={styles.personText}>
+              <View style={[styles.personText, { maxWidth: Math.max(0, line - 48 - ROW_GAP) }]}>
                 <Text style={styles.resultName} numberOfLines={1}>
                   {person.displayName}
                 </Text>
@@ -198,14 +210,17 @@ function ResultRow({ person, onOpenProfile, menuActions }: { person: PublicProfi
 /** Un profil récent : photo, nom, @pseudo, et la croix qui le retire (l'appui long aussi : « Retirer des récents »). */
 function RecentRow({ person, onOpenProfile, onRemove }: { person: RecentProfile; onOpenProfile: () => void; onRemove: () => void }) {
   const actions: MenuAction[] = [{ key: "remove", label: t.peopleSearch.recentRemoveAction, systemImage: "minus.circle", destructive: true, onPress: onRemove }];
+  // Point 41 (17 décembre 2026) : la ligne moins la croix et son écart, calculée (lib/cell-width.ts), dès le premier rendu.
+  const { width: windowWidth } = useWindowDimensions();
+  const personWidth = rowWidth(windowWidth, { beside: ROW_GAP + TRAILING_ZONE });
   return (
     <View style={styles.recentRow}>
       <View style={styles.personCell}>
-        <ActionContextMenu actions={actions}>
+        <ActionContextMenu actions={actions} width={personWidth}>
           {(menu) => (
             <Pressable {...listRowPress} onPress={onOpenProfile} {...menu} style={withPressed(styles.person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
               <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={44} />
-              <View style={styles.personText}>
+              <View style={[styles.personText, { maxWidth: Math.max(0, personWidth - 44 - ROW_GAP) }]}>
                 <Text style={styles.recentName} numberOfLines={1}>
                   {person.displayName}
                 </Text>
@@ -316,6 +331,8 @@ export function ProfileSearchPanel({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
         {loading ? <ResultSkeleton /> : null}

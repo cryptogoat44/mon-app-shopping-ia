@@ -116,8 +116,12 @@ export function PieceTile({
   }
 
   const handleLayout = (event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
-    setFrame((previous) => (previous.width === width && previous.height === height ? previous : { width, height }));
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : le cadre ne sert qu'à la grande image ; en grille (sa forme seule
+    // compte), il n'est plus gardé : un rendu de moins par case pendant le défilement.
+    if (variant === "hero") {
+      const { width, height } = event.nativeEvent.layout;
+      setFrame((previous) => (previous.width === width && previous.height === height ? previous : { width, height }));
+    }
     onLayout?.(event);
   };
   // Agrandissable : la mesure de l'écran (onLayout) est celle de l'enveloppe, posée dans la page.

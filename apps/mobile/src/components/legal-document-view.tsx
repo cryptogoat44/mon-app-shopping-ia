@@ -142,7 +142,7 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
     <SafeAreaView style={styles.screen}>
       <WebTitle title={`${document.title} — ${APP_NAME_DISPLAY}`} />
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))} scrolled={scrolled} maxWidth={size.contentMaxWidth} />
-      <ScrollView contentContainerStyle={styles.content} {...scrollProps}>
+      <ScrollView contentContainerStyle={styles.content} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <ScreenTitle>{document.title}</ScreenTitle>
         <Text style={styles.meta}>{t.legal.version(versionLabel)}</Text>
         {version.isDraft ? (
@@ -195,7 +195,9 @@ const styles = themedStyles(() => ({
   section: { marginTop: space.lg },
   sectionTitle: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, marginBottom: space.sm },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginBottom: space.sm },
-  placeholder: { fontWeight: weight.semibold, textDecorationLine: "underline" },
+  // Un blanc à remplir d'un document (« [À compléter : …] ») : en demi-gras, sans trait (recette du build 12 ; décision du
+  // fondateur du 16 décembre 2026 : plus aucun texte souligné, nulle part).
+  placeholder: { fontWeight: weight.semibold },
   list: { marginBottom: space.sm },
   listItem: { flexDirection: "row", gap: space.sm },
   listText: { flex: 1 },

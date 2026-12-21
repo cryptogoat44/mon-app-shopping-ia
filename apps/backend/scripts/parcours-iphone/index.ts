@@ -3,6 +3,18 @@
 //   pnpm --filter backend parcours-iphone natif      parcours complet (Maestro) + erreur de test Sentry
 //   pnpm --filter backend parcours-iphone preparer   données de test prêtes et session ouverte dans
 //                                                    l'app, puis attente (Ctrl+C : nettoyage)
+//   pnpm --filter backend parcours-iphone preparer-complet
+//                                                    comme « preparer », avec un jeu de données riche
+//                                                    et inventé (preparer-complet.ts) : Louise, Camille
+//                                                    et Inès (test), conversation de plus de 120
+//                                                    messages, Fil de 22 publications (carrousel,
+//                                                    commentaires), 64 recherches dont une avec
+//                                                    galerie et « Le moins cher », collection d'amie,
+//                                                    envies, Mes achats, invitation ; une courte vidéo
+//                                                    dans la photothèque si ffmpeg est là. IA, SerpApi
+//                                                    et pages de boutique simulées : aucun appel payant.
+//                                                    Tout est supprimé à l'arrêt (Ctrl+C), même après
+//                                                    une erreur
 //   pnpm --filter backend parcours-iphone parcours-unique
 //                                                    lot 4 ter : dernière vidéo de la galerie, quelques
 //                                                    mots, « Lancer », dans les 4 combinaisons ; IA et
@@ -22,25 +34,20 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { BUNDLE_ID, essaiMaestro, lancerParcours, LIEN_DEV_CLIENT, log, maestro, type Compte, type Outils } from "./boite-a-outils.js";
+import { BUNDLE_ID, essaiMaestro, image, lancerParcours, LIEN_DEV_CLIENT, log, maestro, ok, type Compte, type Outils } from "./boite-a-outils.js";
 import { z } from "zod";
 import { genererVideosEssai } from "../lib/videos-essai.js";
+import { preparerComplet } from "./preparer-complet.js";
 import { verifierSentry } from "./sentry.js";
 
 const FLOWS = join(import.meta.dirname, "flows");
+// Repère de Spotter, compte connecté : la case « Photo » des tuiles du haut (son nom lu, « Photo, Ajouter une photo »),
+// avec ou sans la dernière vidéo proposée. Recette du lot 8 (point 79) : « Récemment spottées », attendu jusque-là,
+// est sous le bas de l'écran de l'iPhone SE (375 × 667) ; les tuiles sont en haut de Spotter sur tous les iPhone.
+// Recette du lot 9 : Maestro compare le nom lu en entier (« Photo, Ajouter une photo ») : d'où « .* » de chaque côté.
+const REPERE_SPOTTER = ".*Ajouter une photo.*";
 // Écrans possibles au démarrage, selon l'état laissé par la fois précédente.
-const DEMARRAGE = "J.ai déjà un compte|Récemment spottées|Ajouter une photo|Nouveau mot de passe|Connexion à Spotto.*|Spotto est momentanément injoignable.*";
-
-async function image(texte: string, fond: string, largeur = 900, hauteur = 1200): Promise<Buffer> {
-  const svg = `<svg width="${largeur}" height="${hauteur}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="${fond}"/>
-    <text x="50%" y="52%" font-family="Georgia, serif" font-size="96" fill="#FAF9F7" text-anchor="middle">${texte}</text></svg>`;
-  return sharp(Buffer.from(svg)).jpeg({ quality: 88 }).toBuffer();
-}
-
-async function ok(reponse: Response, quoi: string): Promise<Response> {
-  if (!reponse.ok) throw new Error(`${quoi} impossible (${reponse.status})`);
-  return reponse;
-}
+const DEMARRAGE = "J.ai déjà un compte|Récemment spottées|.*Ajouter une photo.*|Nouveau mot de passe|Connexion à Spotto.*|Spotto est momentanément injoignable.*";
 
 export interface Donnees {
   louise: Compte;
@@ -130,8 +137,9 @@ function etape(o: Outils, flow: string, variables: Record<string, string> = {}):
 }
 
 /** Connexion par le lien « mot de passe oublié » (ouvert par l'outil), puis
- * app relancée : la session doit être conservée. */
-async function connecter(o: Outils, compte: Compte, ecranConnecte = "Récemment spottées"): Promise<void> {
+ * app relancée : la session doit être conservée. Connectée : le haut de
+ * Spotter, visible sur tous les iPhone (REPERE_SPOTTER). */
+async function connecter(o: Outils, compte: Compte, ecranConnecte = REPERE_SPOTTER): Promise<void> {
   o.relancerApp();
   etape(o, "00-lien-ouvert", { ATTENDRE: DEMARRAGE, CAPTURE: "00-demarrage" });
   o.ouvrirLien(await o.lienSession(compte));
@@ -150,28 +158,70 @@ async function natif(o: Outils): Promise<void> {
   etape(o, "05-deconnexion");
 }
 
-/** Exploration : données prêtes, session ouverte dans l'app, identifiants
- * (rien de secret) dans un fichier temporaire privé, attente jusqu'à l'arrêt. */
+/** Fin d'une exploration : identifiants (rien de secret) dans un fichier
+ * temporaire privé, puis attente jusqu'à l'arrêt (Ctrl+C ou signal), qui
+ * déclenche le nettoyage complet (lancerParcours). */
+async function attendreArret(contexte: Record<string, string>): Promise<never> {
+  const dossier = mkdtempSync(join(tmpdir(), "parcours-iphone-ctx-"));
+  process.on("exit", () => rmSync(dossier, { recursive: true, force: true }));
+  const fichier = join(dossier, "contexte.json");
+  writeFileSync(fichier, JSON.stringify({ LIEN_DEV: LIEN_DEV_CLIENT, ...contexte }));
+  chmodSync(fichier, 0o600);
+  log(`Contexte des commandes d'exploration : ${fichier}`);
+  log("Données prêtes, Louise (test) connectée. Arrêt (Ctrl+C ou signal) : nettoyage complet.");
+  return new Promise<never>(() => {});
+}
+
+/** Exploration : données prêtes, session ouverte dans l'app, attente jusqu'à l'arrêt. */
 async function attendreExploration(o: Outils): Promise<void> {
   const d = await preparer(o);
   await photosSimulateur(o);
   await connecter(o, d.louise);
-  const dossier = mkdtempSync(join(tmpdir(), "parcours-iphone-ctx-"));
-  process.on("exit", () => rmSync(dossier, { recursive: true, force: true }));
-  const fichier = join(dossier, "contexte.json");
-  writeFileSync(fichier, JSON.stringify({ LIEN_DEV: LIEN_DEV_CLIENT, RECHERCHE: d.rechercheId, ENVIE: d.envieId, PUBLICATION: d.publicationId, LOUISE: d.louise.id }));
-  chmodSync(fichier, 0o600);
-  log(`Contexte des commandes d'exploration : ${fichier}`);
-  log("Données prêtes, Louise (test) connectée. Arrêt (Ctrl+C ou signal) : nettoyage complet.");
-  await new Promise(() => {});
+  await attendreArret({ RECHERCHE: d.rechercheId, ENVIE: d.envieId, PUBLICATION: d.publicationId, LOUISE: d.louise.id });
+}
+
+/** Une vidéo courte (12 s) dans la photothèque du simulateur, pour le choix
+ * d'un moment. Fabriquée sur place par ffmpeg (lib/videos-essai.ts) ; sans
+ * ffmpeg sur le Mac, l'étape est sautée, sans faire échouer la préparation. */
+async function videoCourte(o: Outils): Promise<void> {
+  let videos: Awaited<ReturnType<typeof genererVideosEssai>>;
+  try {
+    videos = await genererVideosEssai();
+  } catch (error) {
+    log(`  ⚠ vidéo d'essai non ajoutée (${error instanceof Error ? error.message : String(error)})`);
+    return;
+  }
+  try {
+    ajouterVideos(o, [videos.courte]);
+    log("  vidéo d'essai de 12 s ajoutée à la photothèque du simulateur");
+  } finally {
+    rmSync(videos.dossier, { recursive: true, force: true });
+  }
+}
+
+/** Exploration avec le jeu de données riche (preparer-complet.ts) : Louise (test) connectée. */
+async function attendreExplorationComplete(o: Outils): Promise<void> {
+  const d = await preparerComplet(o);
+  await photosSimulateur(o);
+  await videoCourte(o);
+  await connecter(o, d.louise);
+  await attendreArret({
+    LOUISE: d.louise.id,
+    CAMILLE: d.camille.id,
+    INES: d.ines.id,
+    CONVERSATION: d.conversationId,
+    RECHERCHE_GALERIE: d.rechercheGalerieId,
+    PUBLICATION_CARROUSEL: d.publicationCarrouselId,
+    COLLECTION: d.collectionId,
+  });
 }
 
 // Libellés de l'app dans chaque langue (le sélecteur d'iOS, lui, suit la langue
 // de l'iPhone). Expressions régulières : « ? » échappé. « Ajouter une photo » :
 // repère de Spotter, avec ou sans la dernière vidéo proposée.
 const LIBELLES = {
-  fr: { PROFIL: "Profil", REGLAGES: "Réglages", RETOUR: "Retour", LANGUE: "Français", CLAIR: "Clair", SOMBRE: "Sombre", SYSTEME: "Système", ACCUEIL: "Ajouter une photo", DERNIERE: "Votre dernière vidéo", DESCRIPTION: "veste en daim marron", LANCER: "Lancer", CONSENTEMENT: "Analyse automatique de la vidéo", ACCEPTER: "Accepter", ATTENTE: "Spotto parcourt les boutiques…", MEILLEURE: "Meilleure proposition", PAS_LA_BONNE: "Ce n'est pas la bonne pièce \\?", ESSAYER2: "Essayer un autre moment \\(2 restants\\)", FERMER: "Fermer" },
-  en: { PROFIL: "Profile", REGLAGES: "Settings", RETOUR: "Back", LANGUE: "English", CLAIR: "Light", SOMBRE: "Dark", SYSTEME: "System", ACCUEIL: "Add a photo", DERNIERE: "Your latest video", DESCRIPTION: "brown suede jacket", LANCER: "Search", CONSENTEMENT: "Automatic video analysis", ACCEPTER: "Accept", ATTENTE: "Spotto is browsing the boutiques…", MEILLEURE: "Best suggestion", PAS_LA_BONNE: "Not the right piece\\?", ESSAYER2: "Try another moment \\(2 left\\)", FERMER: "Close" },
+  fr: { PROFIL: "Profil", REGLAGES: "Réglages", RETOUR: "Retour", LANGUE: "Français", CLAIR: "Clair", SOMBRE: "Sombre", SYSTEME: "Système", ACCUEIL: REPERE_SPOTTER, DERNIERE: "Votre dernière vidéo", DESCRIPTION: "veste en daim marron", LANCER: "Lancer", CONSENTEMENT: "Analyse automatique de la vidéo", ACCEPTER: "Accepter", ATTENTE: "Spotto parcourt les boutiques…", MEILLEURE: "Meilleure proposition", PAS_LA_BONNE: "Ce n'est pas la bonne pièce \\?", ESSAYER2: "Essayer un autre moment \\(2 restants\\)", FERMER: "Fermer" },
+  en: { PROFIL: "Profile", REGLAGES: "Settings", RETOUR: "Back", LANGUE: "English", CLAIR: "Light", SOMBRE: "Dark", SYSTEME: "System", ACCUEIL: ".*Add a photo.*", DERNIERE: "Your latest video", DESCRIPTION: "brown suede jacket", LANCER: "Search", CONSENTEMENT: "Automatic video analysis", ACCEPTER: "Accept", ATTENTE: "Spotto is browsing the boutiques…", MEILLEURE: "Best suggestion", PAS_LA_BONNE: "Not the right piece\\?", ESSAYER2: "Try another moment \\(2 left\\)", FERMER: "Close" },
 } as const;
 const COMBINAISONS = [
   { id: "fr-clair", langue: "fr", theme: "CLAIR" },
@@ -345,10 +395,16 @@ async function relancesSession(o: Outils, panne: boolean): Promise<void> {
   log(`  ${perdues} session(s) perdue(s) sur ${n} relances — rapport : relances.md`);
 }
 
-const SCENARIOS: Record<string, { run: (o: Outils) => Promise<void>; sortie: string; iaSimulee?: boolean; serpapiSimule?: boolean; panneAuth?: boolean; sentry?: boolean }> = {
+const SCENARIOS: Record<
+  string,
+  { run: (o: Outils) => Promise<void>; sortie: string; iaSimulee?: boolean; serpapiSimule?: boolean; panneAuth?: boolean; sentry?: boolean; galerieSimulee?: boolean }
+> = {
   // « natif » envoie volontairement une erreur de test à Sentry (région UE) : seul scénario avec Sentry.
   natif: { run: natif, sortie: "lot-3bis-captures", sentry: true },
   preparer: { run: attendreExploration, sortie: "lot-3bis-captures" },
+  // Jeu de données riche : IA et SerpApi simulées (une recherche lancée dans l'app ne coûte rien),
+  // pages de boutique simulées (galerie des pièces, retour 64).
+  "preparer-complet": { run: attendreExplorationComplete, sortie: "lot-3bis-captures", iaSimulee: true, serpapiSimule: true, galerieSimulee: true },
   "parcours-unique": { run: parcoursUnique, sortie: "lot-4-ter-iphone-captures", iaSimulee: true, serpapiSimule: true },
   "relance-session": { run: (o) => relancesSession(o, false), sortie: "lot-4-ter-relances" },
   "relance-session-panne": { run: (o) => relancesSession(o, true), sortie: "lot-4-ter-relances-panne", panneAuth: true },
@@ -360,7 +416,13 @@ if (!scenario) {
   console.error(`Indiquez un scénario : ${Object.keys(SCENARIOS).join(", ")}.`);
   process.exit(1);
 }
-lancerParcours(scenario.sortie, scenario.run, { iaSimulee: scenario.iaSimulee === true, serpapiSimule: scenario.serpapiSimule === true, panneAuth: scenario.panneAuth === true, sentry: scenario.sentry === true }).catch((error: unknown) => {
+lancerParcours(scenario.sortie, scenario.run, {
+  iaSimulee: scenario.iaSimulee === true,
+  serpapiSimule: scenario.serpapiSimule === true,
+  panneAuth: scenario.panneAuth === true,
+  sentry: scenario.sentry === true,
+  galerieSimulee: scenario.galerieSimulee === true,
+}).catch((error: unknown) => {
   console.error(`Erreur : ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
 });

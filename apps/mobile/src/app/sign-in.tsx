@@ -15,6 +15,7 @@ import { useRobotCheck } from "@/components/robot-check";
 import { AuthField, AuthScreen } from "@/components/auth-form";
 import { Button } from "@/components/button";
 import { AppleSignInButton } from "@/components/apple-sign-in-button";
+import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { withCaptchaOption } from "@/lib/robot-check";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -79,7 +80,7 @@ export default function SignInScreen() {
         </>
       }
     >
-      <Text style={styles.title} accessibilityRole="header">{t.auth.signIn.title}</Text>
+      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.signIn.title}</Text>
       <Text style={styles.subtitle}>{t.auth.signIn.subtitle}</Text>
 
       {sessionEnded && !error ? (

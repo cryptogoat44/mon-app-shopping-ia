@@ -274,7 +274,9 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
     expect(items).toContain("const modifiers = action.disabled ? [disabled(true)] : undefined;");
     const menu = ios.slice(ios.indexOf("export function NativeActionMenu("));
     expect(menu).toContain('<Menu label={<RNHostView matchContents>{children}</RNHostView>} modifiers={[accessibilityLabel(label), menuOrder("fixed")]}>');
-    expect(menu).toContain("<ContextMenu.Items>{actionItems(actions)}</ContextMenu.Items>");
+    expect(menu).toContain("<ContextMenu.Items>{items}</ContextMenu.Items>");
+    // Retours du build 11 (16 décembre 2026) : un titre facultatif en tête du menu d'appui long (une ligne grise).
+    expect(menu).toContain("const items = title ? <Section title={title}>{actionItems(actions)}</Section> : actionItems(actions);");
     // L'API existe dans le paquet installé : un menu imbriqué (string + symbole), le modificateur « disabled ».
     expect(expoUi("build/swift-ui/Menu/types.d.ts")).toContain("Can contain `Button`, `Toggle`, `Picker`, `Section`, `Divider` or nested `Menu` components.");
     expect(expoUi("build/swift-ui/Menu/types.d.ts")).toContain("systemImage?: string;");
@@ -285,7 +287,9 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
 
   it("ActionMenu : le menu d'iOS sur l'iPhone (zone de 44 pt cachée à VoiceOver, le menu porte le nom) ; la feuille ailleurs", () => {
     const menu = read("components/action-menu.tsx");
-    const ios = menu.slice(menu.indexOf('if (Platform.OS === "ios") {'), menu.indexOf("  return (\n    <>"));
+    // Point 72 des retours du build 12 : le menu d'iOS quand useSystemMenus le permet (sinon la feuille, iPhone compris).
+    expect(menu).toContain("const native = useSystemMenus();");
+    const ios = menu.slice(menu.indexOf("if (native) {"), menu.indexOf("  return (\n    <>"));
     expect(ios).toContain("<NativeActionMenu label={label} title={title} actions={actions} testID={testID}>");
     expect(ios).toContain('<View style={[styles.zone, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
     expect(menu).toContain('zone: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },');
@@ -298,12 +302,20 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
     expect(menu).toContain("onLongPress: native ? holdForNativeMenu : () => setOpen(actions.length > 0),");
     expect(menu).toContain("accessibilityActions: menuAccessibilityActions(actions),");
     expect(menu).toContain("onAccessibilityAction: (event) => menuActionByName(actions, event.nativeEvent.actionName)?.onPress?.(),");
-    expect(menu).toContain("if (native) return <NativeActionContextMenu actions={actions} hug={hug}>{trigger}</NativeActionContextMenu>;");
+    expect(menu).toContain("if (native) return <NativeActionContextMenu actions={actions} title={title} hug={hug} width={width}>{trigger}</NativeActionContextMenu>;");
     // Groupe « envies » (16 décembre 2026) : `hug`, une pastille dans une rangée qui défile prend la largeur de son contenu
-    // (sans lui, la largeur vient de la vue autour, comme avant).
+    // (sans lui, la largeur calculée `width`).
     const ios = read("components/native-menu.ios.tsx");
     expect(ios).toContain("const fit = hug ? true : { vertical: true };");
-    expect(ios).toContain("<RNHostView matchContents={fit}>{children}</RNHostView>");
+    expect(ios).toContain("<RNHostView matchContents={fit}>{hosted}</RNHostView>");
+    // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur mesurée après coup (build 11)
+    // n'avait aucun effet sur l'iPhone. La largeur de la case est OBLIGATOIRE (ou `hug`), calculée par l'écran
+    // (lib/cell-width.ts) et donnée dès le premier rendu ; refusé : toute mesure de la case (onLayout) dans le menu.
+    expect(menu).toContain("export type ContextMenuWidth = { hug: true; width?: undefined } | { hug?: false; width: number };");
+    expect(ios).toContain("<View collapsable={false} style={{ width }}>");
+    expect(ios).toContain("hug || width === undefined ? (");
+    const contextMenu = ios.slice(ios.indexOf("export function NativeActionContextMenu("));
+    expect(contextMenu).not.toMatch(/onLayout|useState|measure/);
   });
 
   it("la feuille de repli : une ligne par action, l'action part une fois la feuille redescendue ; rouverte, la liste du haut", () => {
@@ -354,7 +366,8 @@ describe("l'écran vide et l'écran en échec (components/empty-state.tsx, croqu
 
   it("l'échec : même modèle, la phrase annoncée par VoiceOver, « Réessayer » en texte seul ; LoadFailure le prend", () => {
     expect(empty).toContain('{ label: t.common.retry, onPress: props.onRetry, variant: "tertiary" }');
-    expect(empty).toContain('<ErrorMessage tone="plain" style={styles.message}>');
+    // Point 61 (recette du build 12) : le texte agrandi plafonné pour qu'aucun mot ne se coupe (lib/text-fit.ts, emptyStateCaps).
+    expect(empty).toContain('<ErrorMessage tone="plain" style={styles.message} maxFontSizeMultiplier={caps.message}>');
     expect(read("components/load-failure.tsx")).toContain('return <EmptyState variant="error" message={message} onRetry={onRetry} />;');
     const message = read("components/error-message.tsx");
     expect(message).toContain('style={[style, tone === "plain" ? styles.plain : styles.error]} accessibilityRole="alert" accessibilityLiveRegion="assertive"');
@@ -430,7 +443,8 @@ describe("petites pièces communes : appui, rafraîchissement, images (R23, R24,
   it("tirer pour rafraîchir : la roue à l'encre du thème, jamais une couleur passée par l'écran", () => {
     const refresh = read("components/refresh-control.tsx");
     expect(refresh).toContain('Omit<RefreshControlProps, "tintColor" | "colors" | "progressBackgroundColor" | "titleColor">');
-    expect(refresh).toContain("<RefreshControl {...props} tintColor={color.encre} titleColor={color.acier} colors={[color.encre]} progressBackgroundColor={color.surface} />");
+    // Retours du build 11 (point 9) : la même roue tourne aussi au premier chargement (`loading`), avant qu'on la tire.
+    expect(refresh).toContain("<RefreshControl {...props} refreshing={refreshing || loading} tintColor={color.encre} titleColor={color.acier} colors={[color.encre]} progressBackgroundColor={color.surface} />");
   });
 
   it("les images : fond neutre puis fondu (aucun sous « Réduire les animations »), un rayon par rôle, muettes sans nom", () => {

@@ -172,7 +172,7 @@ export function VideoProducts({ products, videoUrl, showEmpty, post = false }: {
       <PiecesPeek products={products} onOpen={() => setOpen(true)} />
       <Sheet visible={open} onClose={() => setOpen(false)} title={post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle} style={styles.sheet} testID="feuille-deja-trouvee">
         <Text style={styles.sheetLead}>{t.videoLink.peekLead}</Text>
-        <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
+        <ScrollView style={styles.list} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {products.map((product) => (
             <ProductCard
               key={product.productKey}

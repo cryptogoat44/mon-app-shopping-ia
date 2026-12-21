@@ -20,6 +20,8 @@ const INPUT_ALLOWED: Record<string, string> = {
   "app/(app)/(tabs)/messages.tsx":
     "le champ « Rechercher » au-dessus des conversations (croquis 53, R5) : la loupe et la croix dans la pastille, il filtre la liste sur le téléphone",
   "app/(app)/envoyer-envie.tsx": "le champ de recherche d'un profil (envoyer une envie, R5)",
+  "app/(app)/membres.tsx":
+    "le champ « Rechercher » des listes Abonnés et Abonnements (retours du build 11, point 12 ; R5) : celui de Messages, la loupe et la croix dans la pastille, il filtre la liste sur le téléphone",
   "components/send-sheet.tsx": "le champ « Rechercher un profil » de la feuille « Envoyer » (croquis 39) : la loupe et la croix dans la pastille, en haut de la feuille",
   "app/(app)/post-item/new.tsx": "le champ de recherche des personnes à identifier sur une photo",
   "components/spot-launch-views.tsx": "le champ des mots d'une recherche de pièce (« Préciser », croquis 22) : un champ de recherche",

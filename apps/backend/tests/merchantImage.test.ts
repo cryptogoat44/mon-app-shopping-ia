@@ -77,7 +77,8 @@ function answerNext(answer: Answer) {
 
 const HTML = { "content-type": "text/html; charset=utf-8" };
 const JPEG = { "content-type": "image/jpeg" };
-const page = (head: string) => Buffer.from(`<!doctype html><html><head>${head}</head><body>…</body></html>`);
+// Une page « produit » (og:type product) : retours du build 11, son og:image peut être la grande image.
+const page = (head: string) => Buffer.from(`<!doctype html><html><head><meta property="og:type" content="product">${head}</head><body>…</body></html>`);
 
 let portrait: Buffer;
 let small: Buffer;
@@ -93,14 +94,19 @@ beforeEach(() => {
   switches.on = false;
 });
 
+// Retours du build 11 (le logo d'une boutique a remplacé la photo d'une
+// basket) : og:image et twitter:image ne comptent que sur une page « produit »
+// (ici og:type product, comme sur les vraies pages de boutique).
+const PRODUIT = `<meta property="og:type" content="product">`;
+
 describe("adresse de la grande image annoncée par la page", () => {
   it("og:image d'abord (entités décodées, adresse relative rendue absolue)", () => {
-    const html = `<meta name="twitter:image" content="https://cdn.example/t.jpg"><meta property="og:image" content="/media/veste.jpg?w=1600&amp;h=2000">`;
+    const html = `${PRODUIT}<meta name="twitter:image" content="https://cdn.example/t.jpg"><meta property="og:image" content="/media/veste.jpg?w=1600&amp;h=2000">`;
     expect(extractMerchantImageUrl(html, PAGE)).toBe("https://boutique.example/media/veste.jpg?w=1600&h=2000");
   });
 
   it("twitter:image quand og:image manque ; adresse « //cdn » en https", () => {
-    expect(extractMerchantImageUrl(`<meta content='//cdn.example/t.jpg' name='twitter:image'>`, PAGE)).toBe("https://cdn.example/t.jpg");
+    expect(extractMerchantImageUrl(`${PRODUIT}<meta content='//cdn.example/t.jpg' name='twitter:image'>`, PAGE)).toBe("https://cdn.example/t.jpg");
   });
 
   it("l'image du produit en JSON-LD : texte, tableau, objet, @graph", () => {
@@ -120,9 +126,9 @@ describe("adresse de la grande image annoncée par la page", () => {
 
   it("refusé : http://, data:, localhost, identifiants, port inhabituel (le candidat suivant est pris)", () => {
     for (const bad of ["http://cdn.example/a.jpg", "data:image/png;base64,AAAA", "https://localhost/a.jpg", "https://u:p@cdn.example/a.jpg", "https://cdn.example:8443/a.jpg"]) {
-      expect(extractMerchantImageUrl(`<meta property="og:image" content="${bad}">`, PAGE), bad).toBeNull();
+      expect(extractMerchantImageUrl(`${PRODUIT}<meta property="og:image" content="${bad}">`, PAGE), bad).toBeNull();
     }
-    expect(extractMerchantImageUrl(`<meta property="og:image" content="http://cdn.example/a.jpg"><meta name="twitter:image" content="https://cdn.example/t.jpg">`, PAGE)).toBe(
+    expect(extractMerchantImageUrl(`${PRODUIT}<meta property="og:image" content="http://cdn.example/a.jpg"><meta name="twitter:image" content="https://cdn.example/t.jpg">`, PAGE)).toBe(
       "https://cdn.example/t.jpg"
     );
   });
@@ -149,10 +155,10 @@ describe("adresse de la grande image annoncée par la page", () => {
   });
 
   it("permis : og:image est trouvée après une balise <meta> géante, et sans blanc entre les attributs", () => {
-    expect(extractMerchantImageUrl(`<meta ${"a".repeat(512 * 1024)}><meta property="og:image" content="https://cdn.example/g.jpg">`, PAGE)).toBe(
+    expect(extractMerchantImageUrl(`${PRODUIT}<meta ${"a".repeat(512 * 1024)}><meta property="og:image" content="https://cdn.example/g.jpg">`, PAGE)).toBe(
       "https://cdn.example/g.jpg"
     );
-    expect(extractMerchantImageUrl(`<meta property="og:image"content='https://cdn.example/h.jpg'/>`, PAGE)).toBe("https://cdn.example/h.jpg");
+    expect(extractMerchantImageUrl(`${PRODUIT}<meta property="og:image"content='https://cdn.example/h.jpg'/>`, PAGE)).toBe("https://cdn.example/h.jpg");
   });
 
   it("refusé : des milliers de blocs JSON-LD ouverts et un seul </script> final sont lus en moins de 100 ms", () => {
@@ -171,7 +177,7 @@ describe("adresse de la grande image annoncée par la page", () => {
 
   it("permis : après un bloc JSON-LD illisible ou une balise <meta coupée, l'image suivante est trouvée", () => {
     expect(
-      extractMerchantImageUrl(`<meta property="og:title" content="x"<meta property="og:image" content="https://cdn.example/m.jpg">`, PAGE)
+      extractMerchantImageUrl(`${PRODUIT}<meta property="og:title" content="x"<meta property="og:image" content="https://cdn.example/m.jpg">`, PAGE)
     ).toBe("https://cdn.example/m.jpg");
     expect(
       extractMerchantImageUrl(

@@ -571,6 +571,14 @@ export function acceptPlayerTime(input: { now: number; lastSeekAt: number | null
   return Math.abs(input.currentTime - input.target) <= 0.25;
 }
 
+/** Recette du build 12 dans le simulateur (17 décembre 2026, point 56 : « Instagram, en pause en fin de vidéo, le
+ * compteur affiche 0:13,30 / 0:13 ») : l'instant montré sous un lecteur n'est jamais après la durée (le lecteur peut
+ * annoncer, en fin de vidéo, un temps un rien plus long qu'elle), ni avant 0. Durée inconnue : borné à 0 seulement. */
+export function timeWithinDuration(seconds: number, duration: number | null): number {
+  const at = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+  return duration !== null && Number.isFinite(duration) && duration > 0 ? Math.min(at, duration) : at;
+}
+
 /** « 0:05 », « 1:02 » : minutes et secondes entières, jamais négatif. */
 export function formatPlayerTime(seconds: number): string {
   const whole = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
@@ -585,6 +593,16 @@ export function formatPreciseTime(seconds: number, locale: "fr" | "en"): string 
   const whole = Math.floor(tenths / 10);
   const minutes = Math.floor(whole / 60);
   return `${minutes}:${String(whole % 60).padStart(2, "0")}${locale === "fr" ? "," : "."}${tenths % 10}`;
+}
+
+/** Temps au centième sous les lecteurs officiels (retours du fondateur sur le build 11, 16 décembre 2026, point 16 : des
+ * pas de 0,05 s ; au dixième, un pas sur deux ne changeait pas le temps montré) : « 0:07,45 » en français, « 0:07.45 »
+ * en anglais. Arrondi vers le BAS comme le dixième, jamais négatif. */
+export function formatFineTime(seconds: number, locale: "fr" | "en"): string {
+  const hundredths = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds * 100 + 1e-6)) : 0;
+  const whole = Math.floor(hundredths / 100);
+  const minutes = Math.floor(whole / 60);
+  return `${minutes}:${String(whole % 60).padStart(2, "0")}${locale === "fr" ? "," : "."}${String(hundredths % 100).padStart(2, "0")}`;
 }
 
 // ---- Amorçage : la vidéo TikTok s'ouvre en pause sur sa première image (lot 4b) ----

@@ -370,10 +370,15 @@ describe("la première cloche allume l'interrupteur, après l'explication des no
 });
 
 describe("notifications coupées sur le serveur, et le site", () => {
-  it("on explique : « Les alertes sont enregistrées ; les notifications seront bientôt disponibles »", () => {
-    expect(pushNote({ available: true, push: false }, "ios")).toBe("push_soon");
-    expect(pushNote({ available: true, push: false }, "web")).toBe("push_soon");
-    expect(pushNoteText("push_soon")).toBe("Les alertes sont enregistrées ; les notifications seront bientôt disponibles.");
+  // Recette dans le simulateur (retours du fondateur sur le build 11, point 38) : Apple refuse les fonctions annoncées ;
+  // plus jamais « les notifications seront bientôt disponibles » : rien n'est dit tant qu'elles ne marchent pas.
+  it("notifications pas encore envoyées par le serveur : rien n'est annoncé (refusé : « bientôt disponibles »)", () => {
+    expect(pushNote({ available: true, push: false }, "ios")).toBeNull();
+    expect(pushNote({ available: true, push: false }, "web")).toBeNull();
+    expect(pushNoteText(null)).toBeNull();
+    for (const catalog of [JSON.stringify(fr), JSON.stringify(en)]) {
+      expect(catalog).not.toMatch(/bientôt disponible|available soon|pushSoon/i);
+    }
     expect(pushNote({ available: true, push: true }, "ios")).toBeNull();
     expect(pushNote({ available: false, push: false }, "ios")).toBeNull();
     expect(sheet).toContain("const note = pushNoteText(pushNote(status, Platform.OS));");
@@ -577,12 +582,10 @@ describe("textes en français et en anglais", () => {
     expect(fr.wishAlerts.kinds.restock).toBe("Retour en stock");
     expect(fr.wishAlerts.settingTitle).toBe("Alertes prix et stock");
     expect(fr.wishAlerts.reportLink).toBe("Plus disponible ?");
-    expect(fr.wishAlerts.pushSoon).toBe("Les alertes sont enregistrées ; les notifications seront bientôt disponibles.");
     expect(en.wishAlerts.kinds.price_drop).toBe("Price drop");
     expect(en.wishAlerts.kinds.restock).toBe("Back in stock");
     expect(en.wishAlerts.settingTitle).toBe("Price and stock alerts");
     expect(en.wishAlerts.reportLink).toBe("No longer available?");
-    expect(en.wishAlerts.pushSoon).toBe("Your alerts are saved; notifications will be available soon.");
     const french = JSON.stringify(fr.wishAlerts);
     expect(french).toContain("vous");
     expect(french).not.toMatch(/(?<!\p{L})(tu|ton|ta|tes|toi|te)(?!\p{L})/iu);

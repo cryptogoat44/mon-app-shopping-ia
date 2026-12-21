@@ -6,9 +6,11 @@ import { REDUCED_FADE_MS, duration, easing } from "@/theme/motion";
 import { pressedStyle } from "@/theme/pressed";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { themedStyles } from "@/theme/themed-styles";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, asOneWord, smallestCap, wordSafeMaxScale, wordWidth } from "@/lib/text-fit";
 
 // Les onglets du Profil (croquis 34 « Profil : onglets et premier jour », validé par le fondateur le 16 décembre 2026) :
-// Mes achats · Lifestyle · Envies, sur toute la largeur, comme sur Instagram :
+// Lifestyle · Mes achats · Envies (retours du build 11, point 11 : « du moins privé à gauche au plus privé à droite »),
+// sur toute la largeur, comme sur Instagram :
 // - chaque onglet prend sa part de la largeur, 44 pt de haut au moins (R13 ; le texte agrandi le fait grandir, R20) ;
 //   l'onglet ouvert est à l'encre, en demi-gras ; les autres en acier ;
 // - un trait de 2 pt sous l'onglet ouvert, qui GLISSE vers le nouvel onglet (pilote natif, la courbe commune
@@ -19,7 +21,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // - changer d'onglet donne le petit toucher de la barre du bas (R17), jamais sur l'onglet déjà ouvert.
 // Une marque après un libellé (`badge`, la pastille des nouveautés des Envies) reste cachée à VoiceOver : le nom lu de
 // l'onglet (`accessibilityLabel`) la dit.
-// Vague 6 (16 décembre 2026) : le profil d'un ami prend ces mêmes onglets (Publications · Envies · Achats), pour que les
+// Vague 6 (16 décembre 2026) : le profil d'un ami prend ces mêmes onglets (Publications · Achats · Envies), pour que les
 // deux profils se ressemblent. Texte agrandi (R13, R20) : tant que chaque libellé tient sur UNE ligne dans sa part de
 // la largeur, rien ne change ; dès qu'un libellé ne tient plus (« Publications » au plus grand texte, sur un iPhone de
 // 320 points), la rangée défile sur le côté : chaque onglet prend la largeur de son libellé, le trait le suit, et
@@ -64,12 +66,21 @@ export function ProfileTabs<V extends string>({
   // (iPhone tourné, texte agrandi dans les Réglages de l'iPhone), les onglets reprennent leur part, et on remesure.
   const fitKey = `${width}|${fontScale}|${options.map((option) => option.label).join("|")}`;
   const [overflowFor, setOverflowFor] = useState<string | null>(null);
-  const scrolls = width > 0 && overflowFor === fitKey;
+  const tabWidth = options.length > 0 ? width / options.length : 0;
+  // Recette à la plus grande taille du texte (point 69 : « Lifestyle » et « Mes achats » sortaient de leur part et se
+  // chevauchaient sur le site, qui ne donne pas les lignes d'un texte). Aux tailles d'accessibilité, la rangée défile aussi
+  // dès que l'estimation large d'un libellé, sur une ligne (lib/text-fit.ts), dépasse sa part : décidé avant de dessiner.
+  // À la taille normale, seule la mesure des lignes décide, comme avant.
+  // Un libellé ne grandit que tant qu'il tient sur l'écran, dans la rangée qui défile (tous à la même taille).
+  const labelCap = width > 0 ? smallestCap(...options.map((option) => wordSafeMaxScale(asOneWord(option.label), font.secondary, width - 2 * SCROLL_TAB_PADDING))) : undefined;
+  const labelScale = Math.min(fontScale, labelCap ?? fontScale);
+  const estimatedOverflow =
+    fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM && tabWidth > 0 && options.some((option) => wordWidth(asOneWord(option.label), font.secondary, labelScale) > tabWidth - 2 * space.xs);
+  const scrolls = width > 0 && (overflowFor === fitKey || estimatedOverflow);
   // La rangée qui défile : la place et la largeur mesurées de chaque onglet (pour cette mesure-là seulement).
   const [measured, setMeasured] = useState<{ key: string; frames: Record<number, TabFrame> }>({ key: "", frames: {} });
   const scroller = useRef<ScrollView>(null);
   const index = Math.max(0, options.findIndex((option) => option.value === value));
-  const tabWidth = options.length > 0 ? width / options.length : 0;
   const frames = options.map((_, at): TabFrame | undefined =>
     scrolls ? (measured.key === fitKey ? measured.frames[at] : undefined) : tabWidth > 0 ? { x: at * tabWidth, width: tabWidth } : undefined
   );
@@ -167,6 +178,7 @@ export function ProfileTabs<V extends string>({
           key={fitKey}
           style={[styles.label, selected ? styles.labelActive : null]}
           numberOfLines={scrolls ? 1 : undefined}
+          maxFontSizeMultiplier={labelCap}
           // Dans sa part de la largeur, un libellé qui passe sur deux lignes ne tient pas : la rangée défilera.
           onTextLayout={
             scrolls
@@ -203,6 +215,7 @@ export function ProfileTabs<V extends string>({
           scrollsToTop={false}
           style={styles.scroller}
           contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
         >
           {tabs}
           {underline}

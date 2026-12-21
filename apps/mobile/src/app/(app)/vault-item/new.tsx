@@ -180,7 +180,7 @@ export default function NewVaultItemScreen() {
         <View style={styles.navSide} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets>
+      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {/* Étagères des amis (migration 0058) : la phrase suit « Montrer mon Vault à mes amis ». */}
         <Text style={styles.note}>{vaultFormNote(profile)}</Text>
 

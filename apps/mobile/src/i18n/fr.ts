@@ -173,6 +173,14 @@ export const fr = {
       `Sans l'accès complet à vos photos, ${BRAND} ne peut pas afficher vos captures : choisissez-les avec « Photo ». L'accès se modifie dans les Réglages de l'iPhone.`,
     screenshotsEmpty: "Aucune capture d'écran récente sur cet iPhone : la prochaine apparaîtra ici.",
     screenshotUnavailable: "Cette capture n'a pas pu être ouverte. Réessayez, ou choisissez-la avec « Photo ».",
+    // Retours du fondateur sur le build 11 (16 décembre 2026, point 1) : retirer une capture de la rangée (appui long),
+    // ou la rangée entière (« ••• »). Rien n'est supprimé de la photothèque.
+    screenshotsOptions: "Options de vos dernières captures",
+    screenshotsMenuNote: "Rien n'est supprimé de vos photos. Pour réafficher la rangée : Réglages › Vos données.",
+    screenshotsShowHidden: "Réafficher les captures masquées",
+    screenshotsHideRow: "Ne plus afficher",
+    screenshotHide: "Masquer cette capture",
+    screenshotHideNote: "Masquée sur cet iPhone seulement : elle reste dans vos photos.",
     // Croquis 52 « Les plus spottées cette semaine » (validé par le fondateur le 16 décembre 2026) : les pièces
     // confirmées par la communauté, sans aucun nom de membre ; « 128 fois » = 128 membres.
     mostSpottedTitle: "Les plus spottées cette semaine",
@@ -457,7 +465,7 @@ export const fr = {
     firstPlay: {
       play: (platform: string) => `Lire la vidéo ${platform}`,
       hint: "La vidéo est alors chargée et votre choix est retenu.",
-      // Une phrase, « Réglages » souligné (lien vers les Réglages).
+      // Une phrase, « Réglages » en demi-gras (lien vers les Réglages ; plus de soulignement depuis le 16 décembre 2026).
       lineLead: (platform: string) => `En touchant Lecture, la vidéo est chargée chez ${platform}, qui reçoit votre adresse IP et peut utiliser ses propres traceurs. Modifiable dans `,
       lineLink: "Réglages",
       lineEnd: ".",
@@ -465,6 +473,8 @@ export const fr = {
     privacyFrame: (platform: string) => `Vidéo lue par ${platform}. Pour l'image de ce moment, notre serveur demande la vidéo publique à ${platform}, sans votre identité, et ne la garde pas. À défaut, seule l'image prise sur votre iPhone est envoyée, puis effacée de votre iPhone.`,
     // Lot « finitions de l'œil » : texte d'attente court quand le champ est étroit ou le texte agrandi (jamais coupé au milieu d'une lettre).
     linkPlaceholderShort: "Lien de la vidéo",
+    // Très grand texte, quand même le court ne tient pas (lib/text-fit.ts, shortestPlaceholderFor).
+    linkPlaceholderShortest: "Lien",
     // Lot 4b (retours du build 4) : la vidéo s'ouvre en pause, la grande barre au dixième, le moment figé au toucher.
     preparingVideo: "Préparation de la vidéo…",
     scrub: {
@@ -472,12 +482,10 @@ export const fr = {
       back: "Reculer d'un dixième de seconde",
       forward: "Avancer d'un dixième de seconde",
       value: (current: string, total: string) => `${current} sur ${total}`,
-      // Build 11 (croquis 23, décision du fondateur du 15 décembre 2026) : les capsules d'une seconde sous une vidéo du
-      // lecteur officiel (components/player-controls.tsx, `capsules`).
-      secondBack: "Une seconde avant",
-      secondForward: "Une seconde après",
-      secondBackShort: "−1 s",
-      secondForwardShort: "+1 s",
+      // Retours du fondateur sur le build 11 (16 décembre 2026, point 16) : « ‹ » et « › » au pas de 0,05 s sous une vidéo
+      // du lecteur officiel (components/player-controls.tsx, `fineSteps`), à la place des capsules « −1 s » « +1 s ».
+      fineBack: "Reculer de 5 centièmes de seconde",
+      fineForward: "Avancer de 5 centièmes de seconde",
     },
     moment: {
       title: (time: string) => `Moment ${time}`,
@@ -934,6 +942,8 @@ export const fr = {
     keep: "Garder",
     kept: "Gardée",
     keepError: "La pièce n'a pas pu être ajoutée à vos Envies. Réessayez.",
+    // Retours du fondateur sur le build 11 (16 décembre 2026, point 7) : « Gardée » se touche pour retirer la pièce.
+    keptRemoveHint: "Touchez deux fois pour la retirer de vos Envies.",
     markAsBought: "Je l'ai achetée",
     bought: "Ajoutée à Mes achats",
     boughtToast: "Ajoutée à Mes achats",
@@ -1040,8 +1050,9 @@ export const fr = {
     complementQuery: (query: string) => `Recherche écrite par une IA : « ${query} »`,
     // Boutiques ensuite (2026-11-08) : les résultats s'affichent tout de suite ;
     // cette ligne discrète attend « Cette pièce dans d'autres boutiques », puis
-    // disparaît (sans message si rien n'est trouvé). Texte à valider.
-    shopsPending: "Recherche dans d'autres boutiques…",
+    // disparaît (sans message si rien n'est trouvé). Retours du fondateur sur le build 11 (16 décembre 2026, point 23 :
+    // « on ne sait pas pourquoi on attend ») : la ligne dit que la suite arrive, les premières propositions étant déjà là.
+    shopsPending: "D'autres boutiques arrivent…",
     // Tri des résultats (2026-11-08, lib/result-sort.ts). Textes à valider.
     sortLabel: "Trier les résultats",
     sortRelevance: "Pertinence",
@@ -1393,6 +1404,13 @@ export const fr = {
     shareTo: "Partager vers…",
     postSent: (name: string) => `Publication envoyée à ${name}`,
     postSentInvitation: (name: string) => `Invitation envoyée à ${name}, avec la publication`,
+    // Croquis 59 : « Transférer » un message, à une ou plusieurs personnes.
+    sendToMany: (n: number) => `Envoyer à ${n} personnes`,
+    forwardPeopleEmpty: "Cherchez un profil pour lui transférer ce message.",
+    forwarded: (name: string) => `Message transféré à ${name}`,
+    forwardedInvitation: (name: string) => `Invitation envoyée à ${name}, avec le message`,
+    forwardedMany: (n: number) => `Message transféré à ${n} personnes`,
+    failedFor: (name: string, reason: string) => `${name} : ${reason}`,
   },
   // Lot messages : messages privés entre membres (l'onglet Messages, au milieu
   // de la barre du bas, croquis 53 du 16 décembre 2026 ; bouton « Message »
@@ -1402,9 +1420,17 @@ export const fr = {
     entryLabel: (n: number) => (n === 0 ? "Messages" : `Messages, ${n} non lu${n > 1 ? "s" : ""}`),
     title: "Messages",
     back: "Retour",
-    invitations: "Invitations",
-    invitationsHint: "Ces personnes vous écrivent sans que vous vous suiviez l'un l'autre. Elles ne savent rien de votre choix tant que vous n'acceptez pas.",
+    // Croquis 58 « Messages : Principal et Demandes » (validé par le fondateur le 16 décembre 2026) : les invitations
+    // reçues sont les « Demandes », à part ; la phrase du croquis, exacte : une demande vient d'un membre qui n'est pas
+    // de vos amis (il peut vous suivre sans que vous le suiviez), et ne voit pas votre lecture avant votre accord.
+    invitations: "Demandes",
+    invitationsHint: "Ces personnes ne font pas partie de vos amis. Elles ne savent pas que vous avez lu leur message tant que vous ne l'acceptez pas.",
     conversations: "Conversations",
+    // Croquis 58 : les deux pastilles sous la recherche ; « Demandes » porte leur nombre (cachées quand il n'y en a aucune).
+    boxesLabel: "Conversations ou demandes",
+    main: "Principal",
+    requestsCount: (n: number) => `Demandes · ${n}`,
+    requestsLabel: (n: number) => `Demandes, ${n} en attente`,
     // Charte d'homogénéité (R16, croquis 26) : l'écran vide commun, un titre court, une phrase, une action.
     // Analyse « expérience », n° 21 (16 décembre 2026) : la phrase dit ce qui arrivera ici ; l'action est « Nouveau
     // message » (croquis 43), plus besoin de passer par un profil.
@@ -1457,7 +1483,7 @@ export const fr = {
     receiptSentLabel: "Votre dernier message est envoyé",
     messageOptions: "Options pour ce message",
     // Lu par VoiceOver après le nom du bouton « ••• » d'un message reçu.
-    messageOptionsHint: "Signaler ce message ou bloquer cette personne",
+    messageOptionsHint: "Répondre à ce message, le copier, le transférer ou le signaler",
     reportMessage: "Signaler ce message",
     more: "Signaler ou bloquer",
     // L'appui long sur une conversation de la liste (R4) : voir le profil de l'autre membre.
@@ -1541,6 +1567,9 @@ export const fr = {
     // Charte (R7) : le libellé court de la cloche dans la rangée d'actions de la fiche d'une envie.
     cellOff: "Alerte",
     cellOn: "Alerte activée",
+    // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : la cloche coupée depuis la fiche
+    // change de libellé (et se barre), sans message ; VoiceOver l'entend aussi.
+    cellCut: "Alerte coupée",
     sheetTitle: "Alerte pour cette pièce",
     sheetIntro:
       `${BRAND} vous prévient tout de suite quand une recherche faite dans ${BRAND} montre cette pièce dans la même boutique, sous votre prix ou de nouveau en stock. Personne ne sait qui l'a cherchée, ni qui la suit.`,
@@ -1562,13 +1591,11 @@ export const fr = {
     stockAvailable: "Disponible",
     stockSoldOut: "Épuisée",
     switchTurnsOn: "Cela active aussi « Alertes prix et stock » dans Réglages.",
-    pushSoon: "Les alertes sont enregistrées ; les notifications seront bientôt disponibles.",
     iphoneOnly: `Les notifications des alertes arrivent sur l'app ${BRAND} pour iPhone.`,
     save: "Enregistrer",
     saving: "Enregistrement…",
     cancel: "Annuler",
     saved: "Alerte enregistrée",
-    removed: "Alerte désactivée",
     saveError: "Votre choix n'a pas pu être enregistré. Vérifiez votre connexion, puis réessayez.",
     notTrackable: "Cette pièce ne peut pas être suivie : sa boutique ou son produit n'est pas reconnu.",
     bought: "Cette pièce est dans vos achats : aucune alerte ne partira pour elle.",
@@ -1644,6 +1671,12 @@ export const fr = {
     chipLabel: (name: string, shared: boolean) => (shared ? `${name}, visible par vos amis` : name),
     sharedBadge: "Amis",
     newCollection: "Nouvelle collection",
+    // Croquis 57 « Les Collections dans Envies » (validé par le fondateur le 16 décembre 2026) : la rangée « Mes
+    // collections » en haut des Envies (« + Nouvelle », puis une carte par collection), et « Tout voir » vers la liste.
+    rowTitle: "Mes collections",
+    newShort: "Nouvelle",
+    seeAll: "Tout voir\u00a0›",
+    seeAllLabel: "Voir toutes vos collections",
     nameLabel: "Nom de la collection",
     nameCounter: (n: number, max: number) => `${n} / ${max} caractères`,
     create: "Créer",
@@ -1773,9 +1806,6 @@ export const fr = {
     sending: "Envoi…",
     empty: "Aucun commentaire pour l'instant.",
     delete: "Supprimer",
-    // Lu par VoiceOver sur « Supprimer » (analyse VoiceOver du 16 décembre 2026) : quel commentaire, sans le chercher.
-    deleteLabel: (name: string) => `Supprimer le commentaire de ${name}`,
-    deleteOwnLabel: "Supprimer votre commentaire",
     deleteConfirm: "Supprimer ce commentaire ?",
     deleted: "Commentaire supprimé",
     error: "L'envoi a échoué. Réessayez.",
@@ -2589,9 +2619,13 @@ export const fr = {
     like: "Aimer",
     unlike: "Ne plus aimer",
     reply: "Répondre",
+    // Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026) : copier le texte d'un
+    // message, le transférer à une ou plusieurs personnes. « Bloquer » a quitté ce menu (il reste dans le « ••• » de la
+    // conversation).
+    copy: "Copier",
+    forward: "Transférer",
     delete: "Supprimer",
     report: "Signaler",
-    block: "Bloquer",
     deleteConfirm: "Supprimer ce message pour vous deux ?",
     deleted: "Message supprimé",
     replyingTo: (name: string) => `Réponse à ${name}`,
@@ -2602,13 +2636,16 @@ export const fr = {
     sendPost: "Envoyer dans un message",
     previewPost: "Publication partagée",
     // Ce que VoiceOver lit, et le reste de l'écran.
-    optionsHint: "Aimer ce message, y répondre, le supprimer ou le signaler",
+    optionsHint: "Répondre à ce message, le copier, le transférer ou le supprimer",
     quoteFromYou: "Vous",
     likedByYou: "Aimé par vous",
     likedBy: (name: string) => `Aimé par ${name}`,
     likedByBoth: (name: string) => `Aimé par vous et ${name}`,
     likeError: "Votre j'aime n'a pas pu être enregistré. Réessayez.",
     deleteError: "Ce message n'a pas pu être supprimé. Réessayez.",
+    // Croquis 59 : le message court commun, une fois le texte copié.
+    copied: "Message copié",
+    copyError: "Le message n'a pas pu être copié. Réessayez.",
     attachedPost: "Publication jointe",
     attachedPostBy: (name: string) => `Publication de ${name}`,
     removePost: "Retirer la publication",
@@ -2701,6 +2738,11 @@ export const fr = {
     openFollowers: (n: number) => `${n} abonné${n > 1 ? "s" : ""}, ouvrir la liste`,
     openFollowing: (n: number) => `${n} abonnement${n > 1 ? "s" : ""}, ouvrir la liste`,
     loadMore: "Afficher la suite",
+    // Retours du build 11 (point 12) : le champ « Rechercher » des listes Abonnés et Abonnements (glossaire : « Rechercher
+    // un profil », « Aucun profil trouvé. »).
+    search: "Rechercher",
+    searchLabel: "Rechercher un profil",
+    searchEmpty: "Aucun profil trouvé.",
     // Liste « Aimé par » (lot « vie sociale »).
     likesTitle: "Aimé par",
     likesEmpty: "Personne n'a encore aimé cette publication.",
@@ -2943,6 +2985,14 @@ export const fr = {
     noticeWishes: "Vos Envies, avec leur prix, votre alerte de prix et le nom de vos collections « Mes amis ». Une envie rangée dans une collection « Privée » n'y apparaît pas, sauf si elle est aussi dans une collection « Mes amis ».",
     noticeVault: "Vos achats, avec leur photo (y compris celles que vous avez prises vous-même), leur date d'ajout et la mention « Achat vérifié ».",
     noticeOutro: "Vos Envies et vos achats ne s'ouvrent à vos amis qu'après votre réponse (vos collections « Mes amis » restent montrées comme avant). Personne n'est prévenu quand vos amis regardent. Vous pourrez changer d'avis à tout moment dans Réglages.",
+    // Recette dans le simulateur (retours du fondateur sur le build 11, point 37, 17 décembre 2026) : la carte occupait
+    // tout l'écran du profil. Elle dit l'essentiel en une phrase (selon ce qui est allumé) ; le texte complet ci-dessus
+    // s'ouvre sur place avec « En savoir plus », avant de répondre (rien n'est montré aux amis avant la réponse).
+    noticeShortBoth: "Vos amis pourront voir vos Envies et vos achats sur votre profil, sans rien pouvoir modifier.",
+    noticeShortWishes: "Vos amis pourront voir vos Envies sur votre profil, sans rien pouvoir modifier.",
+    noticeShortVault: "Vos amis pourront voir vos achats sur votre profil, sans rien pouvoir modifier.",
+    noticeMore: "En savoir plus",
+    noticeLess: "Voir moins",
     // Glossaire (R30, 16 décembre 2026) : « OK » accuse réception, « Désactiver » pour l'interrupteur ; la politique de
     // confidentialité nomme ces deux boutons (mise à jour en même temps, à relire par l'avocat).
     noticeOk: "OK",

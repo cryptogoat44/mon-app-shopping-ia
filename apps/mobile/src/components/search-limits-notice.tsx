@@ -3,6 +3,7 @@ import { AccessibilityInfo, Platform, Text, View, type StyleProp, type ViewStyle
 import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { getActiveLocale } from "@/i18n";
 import { isQuietNotice, noticeText, type LimitsNotice } from "@/lib/search-limits";
+import { useDayStart } from "@/lib/use-clock";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Lot limites annoncées (2026-11-03) : Spotter en pause ou part du jour
@@ -11,7 +12,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // échoué). Les dernières recherches du jour (ou, lot quotas, du mois) : une
 // ligne discrète.
 export function SearchLimitsNotice({ notice, style }: { notice: LimitsNotice | null; style?: StyleProp<ViewStyle> }) {
-  const text = notice ? noticeText(notice, Date.now(), getActiveLocale()) : null;
+  // Point 70 (même cause), puis point 74 des retours du build 12 : le jour de l'horloge commune (lib/use-clock.ts) ; le
+  // compilateur React gardait sinon le texte du premier affichage. « Jusqu'à 14 h » ou « demain à 14 h » ne dépendent
+  // que du jour en cours (lib/search-limits.ts, reopenWhen) : le texte suit à minuit, au retour sur l'écran et sur l'app.
+  const now = useDayStart();
+  const text = notice ? noticeText(notice, now, getActiveLocale()) : null;
   const spoken = text && !isQuietNotice(notice) ? [text.title, text.body].filter(Boolean).join(" ") : null;
 
   // VoiceOver ignore les zones annoncées (Android seulement) : dit une fois, à l'apparition.

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { listRowPress, withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
@@ -12,6 +12,7 @@ import { friendShelfDetails, shelfCellImageSize, shelfCellLabel, type ShelfItem,
 
 export type { ShelfItem } from "@/lib/friend-shelves";
 import { ActionContextMenu } from "@/components/action-menu";
+import { profileGridCellWidth } from "@/lib/cell-width";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PieceTile } from "@/components/piece-tile";
@@ -135,10 +136,12 @@ export function useFriendShelf(userId: string, kind: ShelfKind, active: boolean,
 export function FriendShelfCell({ entry, onOpen }: { entry: ShelfItem; onOpen: (entry: ShelfItem) => void }) {
   const thumb = entry.kind === "wishes" ? sharedItemImage(entry.item) : entry.item.imageUrl;
   const hd = entry.kind === "wishes" ? entry.item.imageUrl : (entry.item.imageHdUrl ?? entry.item.imageUrl);
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case (32 % de la rangée du
+  // profil d'un ami : lib/cell-width.ts), calculée et donnée au menu d'appui long d'iOS dès le premier rendu.
+  const { width: windowWidth } = useWindowDimensions();
   return (
-    // La largeur de la case vient de cette vue (le menu d'appui long d'iOS prend celle de son parent).
     <View style={styles.cell}>
-      <ActionContextMenu actions={shelfCellActions(entry, onOpen)}>
+      <ActionContextMenu actions={shelfCellActions(entry, onOpen)} width={profileGridCellWidth(windowWidth, 0.32)}>
         {(menu) => (
           <Pressable {...listRowPress} onPress={() => onOpen(entry)} {...menu} style={withPressed()} accessibilityRole="button" accessibilityLabel={shelfCellLabel(entry)} testID={`etagere-${entry.kind}-${entry.item.id}`}>
             {thumb === null ? (
@@ -192,7 +195,7 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
   // pièce en titre de la feuille (centré, 17 pt), et plus de bouton « Fermer » : on tire vers le bas ou on touche le fond.
   return (
     <Sheet visible={opened !== null} onClose={onClose} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title}>
-      <ScrollView contentContainerStyle={styles.sheetContent}>
+      <ScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {small === null || large === null ? (
           <ImageUnavailable variant="frame" />
         ) : (

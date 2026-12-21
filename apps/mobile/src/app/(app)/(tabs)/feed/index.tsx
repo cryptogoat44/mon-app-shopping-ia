@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { Post } from "@monapp/shared-types";
@@ -12,13 +12,12 @@ import { AccountSuggestions } from "@/components/account-suggestions";
 import { FeedIcon, NewPostIcon, SearchIcon } from "@/components/icons";
 import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfileSearch } from "@/components/profile-search";
 import { color, font, lineHeight, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { useReportBlock } from "@/components/report-block-menu";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
-import { AppRefreshControl } from "@/components/refresh-control";
-import { useScrolledUnder } from "@/components/screen-header";
+import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
+import { ONE_LINE_LARGE_TITLE, useScrolledUnder } from "@/components/screen-header";
 import { PostCard } from "@/components/post-card";
-import { pressedStyle, withPressed } from "@/theme/pressed";
+import { withPressed } from "@/theme/pressed";
 import { useAuth } from "@/lib/auth-context";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
@@ -28,18 +27,30 @@ import { errorKind, loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { mergeFeedOnFocus } from "@/lib/feed-focus-merge";
 import { useToast } from "@/lib/toast-context";
+import type { MenuAction } from "@/lib/native-menus";
 
-function FeedSkeletonRow() {
-  return (
-    <View style={styles.post}>
-      <View style={styles.author}>
-        <Skeleton style={styles.avatar} />
-        <Skeleton style={{ width: 100, height: 12 }} />
-      </View>
-      <Skeleton style={styles.media} />
-      <Skeleton style={{ width: "70%", height: 12, marginTop: 12 }} />
-    </View>
-  );
+// Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : une publication du fil, mémorisée (React.memo). L'écran lui
+// donne des fonctions stables qui reçoivent la publication, au lieu de fonctions recréées à chaque rendu : un défilement
+// sous la barre, « Pour vous » ouvert ou une page de plus ne redessinent plus les publications déjà là (ni leur menu
+// d'iOS). Même carte, mêmes gestes.
+const FeedPost = memo(function FeedPost({
+  post,
+  menuFor,
+  onAuthor,
+  onComments,
+}: {
+  post: Post;
+  menuFor: (post: Post) => readonly MenuAction[] | undefined;
+  onAuthor: (post: Post) => void;
+  onComments: (post: Post) => void;
+}) {
+  return <PostCard post={post} menuActions={menuFor(post)} onPressAuthor={() => onAuthor(post)} onOpenComments={() => onComments(post)} />;
+});
+
+/** Le filet entre deux publications : un composant fixe (lot 7 ; écrit sur place, il était recréé à chaque rendu, et
+ * tous les filets avec lui). */
+function FeedDivider() {
+  return <View style={styles.divider} />;
 }
 
 // Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre à gauche, 16 pt de
@@ -102,7 +113,9 @@ export default function FeedScreen() {
   // VoiceOver : la recherche de profils ouverte couvre le fil ; les choix et les publications dessous sortent de son
   // parcours, comme l'accueil de Spotter sous sa recherche (analyse VoiceOver du 16 décembre 2026).
   const hiddenBehindSearch = profileSearch.active ? ({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : {};
-  const [searchTop, setSearchTop] = useState(0);
+  // Le bas de la ligne de la recherche ouverte (sa hauteur mesurée) ; d'emblée, la hauteur de la ligne du titre (le
+  // panneau ne passe jamais, même une image, par-dessus le champ).
+  const [searchTop, setSearchTop] = useState(space.md + serifLineHeight.display + space.sm);
   useTabScrollToTop(() => (withForYou && segment === "forYou" ? forYouList.current : followingList.current));
 
   function handleBlocked(userId: string) {
@@ -125,6 +138,17 @@ export default function FeedScreen() {
       { userId: post.author.id, postId: post.id },
       { name: post.author.displayName, onBlocked: handleBlocked, onReported: () => handleReported(post.id) }
     );
+  }
+
+  /** L'auteur d'une publication : son profil (le sien : l'onglet Profil). */
+  function openAuthor(post: Post) {
+    if (post.author.id === myId) router.push("/profile");
+    else router.push({ pathname: "/profil", params: { id: post.author.id } });
+  }
+
+  /** La publication et ses commentaires. */
+  function openComments(post: Post) {
+    router.push({ pathname: "/publication", params: { id: post.id } });
   }
 
   /** Échec de « Pour vous » : un serveur d'avant ce lot (404) cache le choix
@@ -151,7 +175,9 @@ export default function FeedScreen() {
     } catch (e) {
       forYouFailed(e);
     }
-  }, []);
+    // Lot 7 (fluidité) : ce dont elle dépend vraiment (stable : des réglages d'état et le message court), pour que le
+    // compilateur React garde l'écran.
+  }, [forYouFailed]);
 
   // « Pour vous » se charge la première fois qu'il est montré, puis garde sa
   // liste et sa position ; tirer vers le bas le relit.
@@ -177,6 +203,7 @@ export default function FeedScreen() {
     if (forYouNext === null || forYouLoadingMore || forYouRefreshing || (forYouMoreError && !retry)) return;
     setForYouLoadingMore(true);
     setForYouMoreError(null);
+    // Lot 7 (fluidité) : plus de `finally` (le compilateur React ne sait pas le lire) ; rendu aux mêmes moments.
     try {
       const page = await fetchUntilShown(fetchForYou, forYouNext);
       // Le classement a pu être refait entre deux pages : sans doublon.
@@ -184,9 +211,8 @@ export default function FeedScreen() {
       setForYouNext(page.nextOffset);
     } catch (e) {
       setForYouMoreError(loadErrorMessage(e, t.common.loadMoreError));
-    } finally {
-      setForYouLoadingMore(false);
     }
+    setForYouLoadingMore(false);
   }
 
   function retryForYou() {
@@ -208,7 +234,8 @@ export default function FeedScreen() {
       if (!followingShown.current) setError(message);
       else if (manual && errorKind(e) !== "offline") showToast(message);
     }
-  }, []);
+    // Lot 7 (fluidité) : le message court, stable, nommé (même raison que plus haut).
+  }, [showToast]);
 
   useFocusEffect(
     useCallback(() => {
@@ -254,15 +281,15 @@ export default function FeedScreen() {
     if (!nextCursor || loadingMore || refreshing || (moreError && !retry)) return;
     setLoadingMore(true);
     setMoreError(null);
+    // Lot 7 (fluidité) : plus de `finally`, comme plus haut.
     try {
       const page = await fetchFeed(nextCursor);
       setPosts((prev) => (prev ? [...prev, ...page.posts] : page.posts));
       setNextCursor(page.nextCursor);
     } catch (e) {
       setMoreError(loadErrorMessage(e, t.common.loadMoreError));
-    } finally {
-      setLoadingMore(false);
     }
+    setLoadingMore(false);
   }
 
   function retryFollowing() {
@@ -271,55 +298,55 @@ export default function FeedScreen() {
     void load();
   }
 
-  return (
-    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+  /** La loupe : la liste affichée remonte d'abord tout en haut (sans animation), pour que sa ligne du titre soit
+   * exactement sous la ligne de la recherche, posée par-dessus (rien ne bouge), puis la recherche s'ouvre. */
+  function openProfileSearch() {
+    (withForYou && segment === "forYou" ? forYouList.current : followingList.current)?.scrollToOffset({ offset: 0, animated: false });
+    profileSearch.start();
+  }
+
+  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue « au-dessus des écritures », exactement
+  // comme sur Spotter) : la ligne du titre (« Fil », la loupe, le « + ») et le choix « Abonnements | Pour vous » sont en
+  // tête de chacune des deux listes, comme le titre de Spotter ; la roue de « tirer pour rafraîchir » (et du premier
+  // chargement) tourne donc AU-DESSUS du titre, et le haut défile avec le fil. Plus rien de fixe au-dessus du fil : plus
+  // de filet (R32 ne s'applique qu'à une barre fixe). Chaque liste a le sien (une seule est montrée à la fois).
+  const feedTop = (
+    <View style={styles.top}>
       <View style={styles.header}>
-        {profileSearch.active ? null : <Text style={styles.title} accessibilityRole="header">{t.feed.title}</Text>}
+        {/* Recette du build 12 (point 51) : une ligne qui rétrécit, plafonnée comme le grand titre d'iOS (le même
+            réglage que les autres racines d'onglet, components/screen-header.tsx). */}
+        <Text style={styles.title} accessibilityRole="header" {...ONE_LINE_LARGE_TITLE}>
+          {t.feed.title}
+        </Text>
         {/* La loupe de 44 pt, puis le « + » (croquis 54). Build 11 (croquis 15 « Rechercher un profil, sur place »,
-            validé le 14 décembre 2026) : touchée, elle devient le champ, sur place, étiré sur toute la ligne, clavier
-            ouvert, « Annuler » à sa droite (components/profile-search.tsx) ; l'écran « Rechercher un profil » reste pour
-            les autres chemins. */}
+            validé le 14 décembre 2026) : touchée, la recherche s'ouvre sur place, sur la ligne du titre (la ligne de la
+            recherche, ci-dessous), clavier ouvert, « Annuler » à droite du champ (components/profile-search.tsx) ;
+            l'écran « Rechercher un profil » reste pour les autres chemins. */}
         <Pressable
-          style={({ pressed }) => [profileSearch.active ? styles.searchField : styles.searchButton, pressed && !profileSearch.active ? pressedStyle : null]}
+          style={withPressed(styles.searchButton)}
           accessibilityRole="button"
           accessibilityLabel={t.feed.searchProfiles}
           accessibilityHint={t.feed.searchProfilesHint}
-          // Ouvert, le champ n'est plus un bouton : VoiceOver atteint le champ qu'il contient.
-          accessible={!profileSearch.active}
-          disabled={profileSearch.active}
-          onPress={profileSearch.start}
+          onPress={openProfileSearch}
           testID="fil-rechercher-profil"
         >
-          {profileSearch.active ? (
-            <>
-              <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
-              <ProfileSearchInput search={profileSearch} />
-            </>
-          ) : (
-            <SearchIcon size={24} tint={color.encre} strokeWidth={1.6} />
-          )}
+          <SearchIcon size={24} tint={color.encre} strokeWidth={1.6} />
         </Pressable>
-        {profileSearch.active ? <ProfileSearchCancel search={profileSearch} /> : null}
         {/* Croquis 54 « Publier depuis le Fil » (validé par le fondateur le 16 décembre 2026) : à la place de l'icône des
             messages (Messages est devenu un onglet, croquis 53), le « + » dans un carré arrondi ouvre directement
-            « Nouvelle publication », sans menu (photos seulement ; l'écran de publication ne change pas). La recherche
-            ouverte prend toute la ligne. */}
-        {profileSearch.active ? null : (
-          <Pressable
-            onPress={() => router.push("/post-item/new")}
-            style={withPressed(styles.newPost)}
-            accessibilityRole="button"
-            accessibilityLabel={t.publish.title}
-            testID="fil-nouvelle-publication"
-          >
-            <NewPostIcon size={NEW_POST_ICON_SIZE} tint={color.encre} />
-          </Pressable>
-        )}
+            « Nouvelle publication », sans menu (photos seulement ; l'écran de publication ne change pas). */}
+        <Pressable
+          onPress={() => router.push("/post-item/new")}
+          style={withPressed(styles.newPost)}
+          accessibilityRole="button"
+          accessibilityLabel={t.publish.title}
+          testID="fil-nouvelle-publication"
+        >
+          <NewPostIcon size={NEW_POST_ICON_SIZE} tint={color.encre} />
+        </Pressable>
       </View>
-      {/* Le bas de la ligne du titre : la recherche ouverte se pose juste dessous. */}
-      <View onLayout={(event) => setSearchTop(event.nativeEvent.layout.y)} />
       {withForYou ? (
-        <View style={styles.segments} {...hiddenBehindSearch}>
+        <View style={styles.segments}>
           <SegmentedChoice
             compact
             label={t.forYou.tabsLabel}
@@ -334,28 +361,27 @@ export default function FeedScreen() {
           {segment === "forYou" ? <Text style={styles.how}>{t.forYou.how}</Text> : null}
         </View>
       ) : null}
-      {/* R32 : le filet sous le haut fixe (titre, choix du fil), seulement quand le fil passe dessous ; sa place est
-          toujours là (rien ne saute). */}
-      <View style={[styles.hairline, scrolled && !profileSearch.active ? styles.hairlineShown : null]} />
+    </View>
+  );
 
+  return (
+    <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
+      {/* Le fil et, ouverte, la recherche de profils posée par-dessus. */}
+      <View style={styles.body}>
       {/* « Pour vous » : monté dès qu'il a été ouvert, caché sans être démonté quand on revient aux abonnements. */}
       {withForYou && (segment === "forYou" || forYouPosts !== null) ? (
         <View style={[styles.segmentBody, segment === "forYou" ? null : styles.hiddenSegment]} {...hiddenBehindSearch}>
           {forYouPosts === null && forYouError ? (
             <View style={styles.content}>
+              {feedTop}
               <LoadFailure message={forYouError} onRetry={retryForYou} />
             </View>
-          ) : forYouPosts === null ? (
-            // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-            <View style={styles.content} {...loadingAccessibility()}>
-              <FeedSkeletonRow />
-              <View style={styles.divider} />
-              <FeedSkeletonRow />
-            </View>
           ) : (
+            // Retours du build 11 (point 9) : le premier chargement est la roue de « tirer pour rafraîchir », en haut de
+            // la liste déjà posée (components/refresh-control.tsx), plus des silhouettes au milieu.
             <FlatList
               ref={forYouList}
-              data={forYouPosts}
+              data={forYouPosts ?? []}
               keyExtractor={(post) => post.id}
               initialNumToRender={3}
               maxToRenderPerBatch={3}
@@ -363,27 +389,27 @@ export default function FeedScreen() {
               removeClippedSubviews={Platform.OS !== "web"}
               contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
               scrollIndicatorInsets={{ bottom: tabBarSpace }}
-              refreshControl={<AppRefreshControl refreshing={forYouRefreshing} onRefresh={handleForYouRefresh} />}
+              refreshControl={<AppRefreshControl refreshing={forYouRefreshing} loading={forYouPosts === null} onRefresh={handleForYouRefresh} />}
               {...scrollProps}
               renderItem={({ item: post }) => (
-                <PostCard
-                  post={post}
-                  // Publications de membres que l'on ne suit pas : toujours « signaler / bloquer » (règle 1.2 d'Apple).
-                  menuActions={postMenu(post)}
-                  onPressAuthor={() =>
-                    post.author.id === myId ? router.push("/profile") : router.push({ pathname: "/profil", params: { id: post.author.id } })
-                  }
-                  onOpenComments={() => router.push({ pathname: "/publication", params: { id: post.id } })}
-                />
+                // Publications de membres que l'on ne suit pas : toujours « signaler / bloquer » (règle 1.2 d'Apple).
+                <FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />
               )}
-              ItemSeparatorComponent={() => <View style={styles.divider} />}
+              ItemSeparatorComponent={FeedDivider}
               ListHeaderComponent={
-                <View>
-                  <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />
-                </View>
+                <>
+                  {feedTop}
+                  {forYouPosts === null ? (
+                    <FirstLoadPlaceholder />
+                  ) : (
+                    <View>
+                      <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />
+                    </View>
+                  )}
+                </>
               }
               ListEmptyComponent={
-                forYouNext === null ? (
+                forYouPosts !== null && forYouNext === null ? (
                   <EmptyState
                     icon={<FeedIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
                     title={t.forYou.emptyTitle}
@@ -395,13 +421,15 @@ export default function FeedScreen() {
               onEndReachedThreshold={0.4}
               ListFooterComponent={
                 forYouLoadingMore ? (
-                  <ActivityIndicator color={color.encre} style={styles.footerLoader} />
+                  <LoadingIndicator style={styles.footerLoader} />
                 ) : forYouMoreError ? (
                   <EmptyState variant="error" message={forYouMoreError} onRetry={() => handleForYouMore(true)} />
-                ) : forYouNext === null && forYouPosts.length > 0 ? (
+                ) : forYouNext === null && (forYouPosts?.length ?? 0) > 0 ? (
                   <Text style={styles.forYouNote}>{t.forYou.end}</Text>
                 ) : null
               }
+              showsVerticalScrollIndicator={false}
+              showsHorizontalScrollIndicator={false}
             />
           )}
         </View>
@@ -410,15 +438,12 @@ export default function FeedScreen() {
       <View style={[styles.segmentBody, withForYou && segment === "forYou" ? styles.hiddenSegment : null]} {...hiddenBehindSearch}>
         {posts === null && error ? (
           <View style={styles.content}>
+            {feedTop}
             <LoadFailure message={error} onRetry={retryFollowing} />
           </View>
-        ) : posts === null ? (
-          <View style={styles.content} {...loadingAccessibility()}>
-            <FeedSkeletonRow />
-            <View style={styles.divider} />
-            <FeedSkeletonRow />
-          </View>
         ) : (
+          // Retours du build 11 (point 9) : le premier chargement est la roue de « tirer pour rafraîchir », en haut de la
+          // liste déjà posée (components/refresh-control.tsx), plus des silhouettes au milieu.
           <FlatList
             ref={followingList}
             data={posts ?? []}
@@ -432,20 +457,14 @@ export default function FeedScreen() {
             removeClippedSubviews={Platform.OS !== "web"}
             contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
             scrollIndicatorInsets={{ bottom: tabBarSpace }}
-            refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+            refreshControl={<AppRefreshControl refreshing={refreshing} loading={posts === null} onRefresh={handleRefresh} />}
             {...scrollProps}
             renderItem={({ item: post }) => (
-              <PostCard
-                post={post}
-                // Ses propres publications (Lot F) : pas de « signaler / bloquer ».
-                menuActions={postMenu(post)}
-                onPressAuthor={() =>
-                  post.author.id === myId ? router.push("/profile") : router.push({ pathname: "/profil", params: { id: post.author.id } })
-                }
-                onOpenComments={() => router.push({ pathname: "/publication", params: { id: post.id } })}
-              />
+              // Ses propres publications (Lot F) : pas de « signaler / bloquer ».
+              <FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />
             )}
-            ItemSeparatorComponent={() => <View style={styles.divider} />}
+            ItemSeparatorComponent={FeedDivider}
+            ListHeaderComponent={feedTop}
             ListEmptyComponent={
               posts !== null && !error ? (
                 // Fil vide (Lot F) : lot « découverte », des comptes à découvrir ; puis l'écran vide commun
@@ -459,23 +478,41 @@ export default function FeedScreen() {
                     action={{ label: t.feed.emptyFind, onPress: () => router.push("/people-search") }}
                   />
                 </View>
+              ) : posts === null ? (
+                <FirstLoadPlaceholder />
               ) : null
             }
             onEndReached={() => void handleLoadMore()}
             onEndReachedThreshold={0.4}
             ListFooterComponent={
               loadingMore ? (
-                <ActivityIndicator color={color.encre} style={styles.footerLoader} />
+                <LoadingIndicator style={styles.footerLoader} />
               ) : moreError ? (
                 <EmptyState variant="error" message={moreError} onRetry={() => handleLoadMore(true)} />
               ) : null
             }
+            showsVerticalScrollIndicator={false}
+            showsHorizontalScrollIndicator={false}
           />
         )}
       </View>
 
-
+      {/* Croquis 15 : la recherche ouverte, sur la ligne du titre (la liste affichée, remontée en haut, a la même ligne
+          juste dessous) : la pastille étirée sur la ligne, « Annuler » à sa droite ; les résultats juste sous cette
+          ligne, par-dessus le fil, l'espace de la barre flottante en bas. */}
       {profileSearch.active ? <ProfileSearchPanel search={profileSearch} top={searchTop} bottomSpace={tabBarSpace} hiddenIds={blockedIds} onBlocked={handleBlocked} /> : null}
+      {profileSearch.active ? (
+        <View style={styles.searchBar} onLayout={(event) => setSearchTop(event.nativeEvent.layout.height)}>
+          <View style={[styles.header, styles.column]}>
+            <View style={styles.searchField}>
+              <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+              <ProfileSearchInput search={profileSearch} />
+            </View>
+            <ProfileSearchCancel search={profileSearch} />
+          </View>
+        </View>
+      ) : null}
+      </View>
     </SafeAreaView>
   );
 }
@@ -486,6 +523,15 @@ const NEW_POST_EDGE = -(size.touchTarget - NEW_POST_ICON_SIZE) / 2;
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
+  // Le fil, et la recherche de profils posée par-dessus (ses places comptent depuis le haut du fil, sous l'heure).
+  body: { flex: 1 },
+  // Point 9 : le haut du fil, en tête de chaque liste ; 8 pt d'air avant la première publication (comme avant, sous le
+  // filet de l'ancienne barre fixe).
+  top: { paddingBottom: space.sm },
+  // La ligne de la recherche ouverte, par-dessus la ligne du titre de la liste (même place, même hauteur), au fond de
+  // l'écran ; la colonne du contenu sur le site.
+  searchBar: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },
+  column: { maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // La barre d'une racine d'onglet (components/screen-header.tsx, TabRootHeader) : 16 pt de marge.
   header: {
     flexDirection: "row",
@@ -498,12 +544,10 @@ const styles = themedStyles(() => ({
     // Build 11 : la hauteur de la ligne du titre, même quand la recherche ouverte l'efface (rien ne saute dessous).
     minHeight: space.md + serifLineHeight.display + space.sm,
   },
-  // Le filet de R32 : toujours à sa place, de la couleur du fond tant que rien ne passe dessous.
-  hairline: { height: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
-  hairlineShown: { backgroundColor: color.filet },
   // `marginRight: "auto"` : la place qui reste va après le titre ; la loupe et le « + » (croquis 54) restent ensemble à
-  // droite (site large compris).
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre, marginRight: "auto" },
+  // droite (site large compris). `flexShrink` (point 51) : au très grand texte, le titre cède la place et rétrécit sur sa
+  // ligne (ONE_LINE_LARGE_TITLE), la loupe et le « + » restent entiers.
+  title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre, marginRight: "auto" },
   // La loupe, dans sa zone de 44 pt, à côté du « + ».
   searchButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   // Croquis 54 : le « + » (26 pt, comme une icône de rangée d'actions) dans sa zone de 44 pt, qui dépasse dans la marge :
@@ -529,12 +573,8 @@ const styles = themedStyles(() => ({
   segmentBody: { flex: 1 },
   hiddenSegment: { display: "none" },
   forYouNote: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, paddingHorizontal: space.md, lineHeight: lineHeight.secondary },
-  content: { paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // Squelette de chargement (mêmes proportions qu'une publication, components/post-card.tsx).
-  post: { paddingHorizontal: space.md, paddingBottom: space.lg },
-  author: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },
-  avatar: { width: 32, height: 32, borderRadius: radius.full },
-  media: { width: "100%", aspectRatio: 1, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
+  // Point 9 : le haut du fil est dans la liste ; la ligne du titre garde ses 16 pt sous l'heure (comme Spotter).
+  content: { paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet, marginHorizontal: space.md, marginBottom: space.lg },
   footerLoader: { paddingVertical: space.lg },
 }));

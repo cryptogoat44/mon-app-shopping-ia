@@ -34,7 +34,7 @@ const SWEEP_DELAY_MS = 2000;
 // (expirées, fichiers abîmés, plafonds) passe une fois par visite, deux secondes après l'affichage de l'accueil.
 // Croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026) : « Retirer » ne pose plus
 // de question (ce retrait se défait) : l'affiche part tout de suite, « Retirée de « Mes vidéos et photos » · Annuler »
-// pendant 5 s, et la trace n'est effacée du téléphone qu'à la fin du message (lib/use-undo-removal.ts). Tout effacer
+// pendant 4 s, et la trace n'est effacée du téléphone qu'à la fin du message (lib/use-undo-removal.ts). Tout effacer
 // (Réglages › Vos données) garde l'alerte au centre (components/media-remove-sheet.tsx).
 // Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme. L'affiche est la copie du moment
 // spotté (l'image sur laquelle vous avez entouré, prise sur ce téléphone), sinon la photo de boutique de la pièce
@@ -80,7 +80,7 @@ export function MyVideosRow() {
       <Text style={styles.title} accessibilityRole="header">
         {t.retrouverPieces.library.title}
       </Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroller} contentContainerStyle={styles.row}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroller} contentContainerStyle={styles.row} showsVerticalScrollIndicator={false}>
         {items.map((item) => (
           <KeptPoster key={item.id} item={item} onOpen={() => open(item)} onRemove={() => askRemove(item)} />
         ))}
@@ -97,9 +97,10 @@ function KeptPoster({ item, onOpen, onRemove }: { item: KeptMedia; onOpen: () =>
     { key: "remove", label: t.retrouverPieces.library.removeAction, systemImage: "minus.circle", destructive: true, onPress: onRemove },
   ];
   return (
-    // iPhone : la largeur de la case soulevée vient de cette vue (components/recent-searches.tsx).
+    // La colonne de l'affiche ; sur l'iPhone, le menu d'appui long reçoit sa largeur fixe (point 41, ci-dessous).
     <View style={styles.cell}>
-      <ActionContextMenu actions={actions}>
+      {/* Point 41 (17 décembre 2026) : la largeur fixe de l'affiche, donnée au menu d'iOS dès le premier rendu. */}
+      <ActionContextMenu actions={actions} width={POSTER_WIDTH}>
         {(menu) => (
           <Pressable
             style={({ pressed }) => [styles.cell, pressed ? pressedStyle : null]}

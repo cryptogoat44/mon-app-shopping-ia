@@ -215,7 +215,9 @@ describe("components/player-controls.tsx", () => {
     expect(controls).toContain("accessibilityLabel={t.player.controls.position}");
     expect(controls).toContain('accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}');
     expect(controls).toContain("const ACCESSIBILITY_STEP_S = 1;");
-    expect(controls).toContain("t.player.scrub.value(formatPreciseTime(shown.current, locale), formatPlayerTime(p.duration))");
+    // Retours du build 11 (point 16) : au centième sous les pas fins de 0,05 s (lecteurs officiels), au dixième ailleurs.
+    // Recette du build 12 (point 56) : la durée à la même précision que le temps (jamais « 0:13,30 sur 0:13 »).
+    expect(controls).toContain("t.player.scrub.value(fine ? formatFineTime(shown.current, locale) : formatPreciseTime(shown.current, locale), fine ? formatFineTime(p.duration, locale) : formatPreciseTime(p.duration, locale))");
   });
 
   it("aucune couleur en dur : jetons seulement (piste filet, partie lue et rond encre, temps et son acier)", () => {

@@ -16,6 +16,7 @@ import { CAN_TAKE_PHOTO, pickAvatarFromLibrary, releasePickedImage, takeAvatarPh
 import { renderAvatarCrop } from "@/lib/avatar-image";
 import type { PixelCrop } from "@/lib/avatar-crop";
 import type { MenuAction } from "@/lib/native-menus";
+import { useSystemMenus } from "@/lib/use-system-menus";
 import { ErrorMessage } from "@/components/error-message";
 import { AvatarCrop } from "@/components/avatar-crop";
 import { ActionMenu } from "@/components/action-menu";
@@ -63,8 +64,10 @@ export function AvatarPhotoFlow({
   const [flow, dispatch] = useReducer(avatarFlow, CLOSED);
   // Le cadrage monte du bas comme un écran entier d'iOS ; sous « Réduire les animations », il apparaît en fondu (R13).
   const reduceMotion = useReduceMotion();
-  // Le menu d'iOS accroché à l'écran (pas de feuille) : iPhone, avec un déclencheur dessiné par l'écran.
-  const nativeMenu = Platform.OS === "ios" && children !== undefined;
+  // Le menu d'iOS accroché à l'écran (pas de feuille) : iPhone, avec un déclencheur dessiné par l'écran. Point 72 des
+  // retours du build 12 : pas sur iOS 18 aux tailles d'accessibilité du texte (le menu d'iOS y perd le déclencheur) ;
+  // la feuille, comme sur le site (lib/native-menus.ts, systemMenusUsable).
+  const nativeMenu = useSystemMenus() && children !== undefined;
   // Ce qui part une fois la feuille fermée (iPhone : la galerie ou l'alerte ne s'ouvrent pas par-dessus une feuille
   // qui se ferme).
   const pendingPick = useRef<(() => Promise<AvatarPick>) | null>(null);

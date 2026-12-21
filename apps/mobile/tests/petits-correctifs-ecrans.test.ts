@@ -43,7 +43,7 @@ describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", ()
     expect(shared).toContain('dock: { flex: 1, justifyContent: "flex-end" },');
     expect(post).toMatch(/modalSheet: \{[^}]*maxHeight: "70%", flexShrink: 1 \}/);
     // R24 : glisser la liste range le clavier.
-    expect(people).toContain('<ScrollView style={styles.peopleList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">');
+    expect(people).toContain('<ScrollView style={styles.peopleList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>');
     expect(people).toContain("autoFocus");
   });
 
@@ -86,7 +86,9 @@ describe("Fil : une pastille « Rechercher un profil » à la place du lien « P
   // messages) et croquis 15 (touchée, elle devient le champ arrondi de 12, sur la plinthe, « Annuler » à droite).
   it("dans la ligne du titre, au-dessus des segments : la loupe de 44 pt, nommée et expliquée pour VoiceOver", () => {
     const header = feed.slice(feed.indexOf("<View style={styles.header}>"), feed.indexOf("{withForYou ? ("));
-    expect(header).toContain("onPress={profileSearch.start}");
+    // Retours du fondateur sur le build 11 (point 9) : la loupe remonte d'abord la liste en haut, puis ouvre la recherche.
+    expect(header).toContain("onPress={openProfileSearch}");
+    expect(feed).toContain("profileSearch.start();");
     expect(header).not.toContain('router.push("/people-search")');
     expect(header).toContain("<SearchIcon size={24} tint={color.encre}");
     expect(header).toContain("accessibilityLabel={t.feed.searchProfiles}");

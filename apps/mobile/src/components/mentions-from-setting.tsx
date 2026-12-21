@@ -6,7 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import { updateMentionsFrom } from "@/lib/api";
 import { SettingsChoice } from "@/components/settings-choice";
 import { ErrorMessage } from "@/components/error-message";
-import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
+import { settingsGroup, settingsGroupValues, useGroupLabelCap } from "@/components/settings-group";
 import { space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -16,6 +16,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // pas les mentions (le profil ne dit alors rien du réglage). Le choix bouge
 // tout de suite ; si l'enregistrement échoue, il revient et un message le dit.
 export function MentionsFromSetting() {
+  // Le surtitre du groupe : plafonné pour qu'aucun mot ne se coupe (components/settings-group.tsx, useGroupLabelCap).
+  const labelCap = useGroupLabelCap(t.commentThreads.settingTitle);
   const { profile, refreshProfile } = useAuth();
   const stored = profile?.mentionsFrom;
   const [value, setValue] = useState<MentionsFrom>(stored ?? DEFAULT_MENTIONS_FROM);
@@ -41,7 +43,7 @@ export function MentionsFromSetting() {
   if (stored === undefined) return null;
   return (
     <View style={styles.section}>
-      <Text style={styles.label}>{t.commentThreads.settingTitle}</Text>
+      <Text style={styles.label} maxFontSizeMultiplier={labelCap}>{t.commentThreads.settingTitle}</Text>
       <View style={settingsGroup.card}>
         {/* Lot « finitions de l'œil » : une liste simple à cocher, du plus ouvert au plus fermé (même ordre et mêmes mots
             dans chaque bloc « Qui peut… »), l'explication en pied de carte. */}

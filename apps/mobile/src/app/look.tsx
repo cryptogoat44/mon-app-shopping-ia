@@ -30,7 +30,7 @@ import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { Skeleton } from "@/components/skeleton";
-import { PushedHeader } from "@/components/screen-header";
+import { LARGE_TITLE_MAX_SCALE, PushedHeader } from "@/components/screen-header";
 import { SiteHeader, useSiteLayout } from "@/components/site-header";
 import { SITE_TWO_COLUMNS_MAX_WIDTH, headingLevel } from "@/lib/site-layout";
 import { color, font, lineHeight, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
@@ -135,7 +135,8 @@ export default function LookScreen() {
   }, [router, session]);
 
   const discover = useCallback(() => router.replace("/"), [router]);
-  // Ouverte dans l'app depuis un autre écran : « ‹ » y revient (et le bord gauche, R6) ; arrivée directe : rien.
+  // Ouverte dans l'app depuis un autre écran : « ‹ » y revient (et le geste de retour, R6 : n'importe où à partir
+  // d'iOS 26, lib/back-gesture.ts) ; arrivée directe : rien.
   const canGoBack = router.canGoBack();
   // Croquis 37 : deux colonnes sur un ordinateur assez large (jamais sur l'iPhone).
   const twoColumns = useSiteLayout() === "two-columns";
@@ -144,7 +145,7 @@ export default function LookScreen() {
     <SafeAreaView style={styles.screen}>
       <LookHead />
       {canGoBack ? <PushedHeader onBack={() => router.back()} title={t.look.pageTitle} /> : twoColumns ? <SiteHeader /> : null}
-      <ScrollView contentContainerStyle={[styles.content, twoColumns ? styles.contentWide : null]}>
+      <ScrollView contentContainerStyle={[styles.content, twoColumns ? styles.contentWide : null]} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {canGoBack || twoColumns ? null : <Text style={styles.kicker}>{t.look.pageTitle}</Text>}
         {state.kind === "loading" ? (
           <View accessibilityLiveRegion="polite" style={styles.block}>
@@ -193,7 +194,7 @@ function LookContentView({ look, onFindMine, twoColumns, kicker }: { look: Publi
   ) : null;
   const identity = (
     <>
-      <Text style={twoColumns ? styles.titleWide : styles.title} accessibilityRole="header">
+      <Text style={twoColumns ? styles.titleWide : styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
         {look.piece.name}
       </Text>
       {look.piece.brand ? <Text style={styles.brand}>{look.piece.brand}</Text> : null}

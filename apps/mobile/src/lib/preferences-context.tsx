@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 import { updateMyLocale } from "@/lib/api";
 import { supabase } from "@/lib/supabase";
 import { useForegroundReturn } from "@/lib/use-foreground-return";
+import { useTextSizeEpoch } from "@/lib/use-font-scale";
 import { setForeignScreenReturn } from "./foreign-screen";
 import { track } from "@/lib/analytics";
 import { DEFAULT_RESULT_VIEW, keptResultView, parseResultView, RESULT_VIEW_STORAGE_KEY, resultViewChangeProps, serializeResultView, type ResultView } from "@/lib/result-sort";
@@ -32,7 +33,8 @@ import {
 // Changer l'une ou l'autre REMONTE l'arbre des écrans (clé ci-dessous) :
 // textes et couleurs sont lus au rendu, et le compilateur React garde en
 // mémoire les parties qui n'ont pas changé. L'adresse de la page (site) est
-// conservée ; la session aussi (AuthProvider est au-dessus).
+// conservée ; la session aussi (AuthProvider est au-dessus). La taille du
+// texte de l'iPhone changée app ouverte aussi (point 62, lib/font-scale.ts).
 //
 // Filtres de l'écran Résultat (2026-11-08, lib/result-sort.ts) : gardés
 // sur l'appareil seulement, lus avec la langue (aucun saut d'affichage à
@@ -88,6 +90,24 @@ export function reaffirmStatusBar(): void {
 
 // Navigateur d'une boutique, partage, sélecteur de photos : la barre est réaffirmée à leur fermeture (lib/foreign-screen.ts).
 setForeignScreenReturn(reaffirmStatusBar);
+
+// Recette du build 12 dans le simulateur (point 52, 17 décembre 2026) : passé en sombre app ouverte, l'heure restait
+// NOIRE sur le fond sombre. Le style demandé suivait pourtant le thème (les écrans, eux, étaient sombres). Cause
+// probable, non prouvée (rien à mesurer ici sans l'iPhone) : la demande arrive pendant qu'iOS fait passer les fenêtres
+// dans l'autre apparence, iOS garde la barre d'avant, et un style redemandé identique ne lui fait rien redessiner.
+// Après chaque changement d'apparence (celle du téléphone, ou le thème choisi dans l'app), une fois la bascule finie
+// (STATUS_BAR_SETTLE_MS), la barre est donc redessinée de force : le style inverse puis le bon, l'un après l'autre
+// sans attendre (iOS ne dessine qu'ensuite : aucun clignotement attendu, à vérifier sur l'iPhone). iPhone seulement.
+/** Le temps laissé à iOS pour finir de passer l'app dans l'autre thème, avant de redessiner la barre d'état. */
+export const STATUS_BAR_SETTLE_MS = 400;
+
+/** Redessine la barre d'état dans le style attendu, même si iOS croit l'avoir déjà (style inverse, puis le bon). */
+export function refreshStatusBar(): void {
+  if (Platform.OS !== "ios") return;
+  const expected = expectedBarStyle(barScheme, darkScreensOpen);
+  NativeStatusBar.setBarStyle(expected === "light-content" ? "dark-content" : "light-content", false);
+  NativeStatusBar.setBarStyle(expected, false);
+}
 
 /** Un écran sombre s'ouvre (heure claire) ; la fonction rendue le ferme et rend le style du thème. */
 export function holdLightStatusBar(): () => void {
@@ -156,6 +176,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 
   const locale = stored?.locale ?? null;
   const scheme = resolveScheme(stored?.theme ?? "system", system);
+  // Recette du build 12 (point 62, 18 décembre 2026) : la taille du texte changée app ouverte (Centre de contrôle)
+  // laissait des textes tranchés ou effacés jusqu'à la relance (React garde ses textes mesurés à l'ancienne taille,
+  // lib/font-scale.ts). Une fois la nouvelle taille posée, l'arbre des écrans est remonté comme pour le thème et la
+  // langue (clé ci-dessous) : chaque texte est recréé et mesuré à la nouvelle taille. Rien au démarrage, rien sur le site.
+  const textSize = useTextSizeEpoch();
   // Avant le rendu des écrans : ils lisent directement textes et couleurs.
   setActiveScheme(scheme);
   barScheme = scheme;
@@ -167,6 +192,31 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     reaffirmStatusBar();
   }, [scheme]);
   useForegroundReturn(reaffirmStatusBar);
+
+  // Point 52 (recette du build 12) : la barre suit le thème EN DIRECT. Une fois la bascule d'apparence finie, elle est
+  // redessinée de force (refreshStatusBar) : après un changement du thème de l'app (`scheme`), et après chaque
+  // changement d'apparence signalé par iOS, même quand le thème de l'app n'en dépend pas (Clair ou Sombre imposés) ou
+  // que l'app n'est pas au premier plan à cet instant (le thème suivra au retour, et la barre avec lui).
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    const settle = setTimeout(refreshStatusBar, STATUS_BAR_SETTLE_MS);
+    return () => clearTimeout(settle);
+  }, [scheme]);
+  useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    let settle: ReturnType<typeof setTimeout> | null = null;
+    const subscription = Appearance.addChangeListener(() => {
+      if (settle) clearTimeout(settle);
+      settle = setTimeout(() => {
+        settle = null;
+        refreshStatusBar();
+      }, STATUS_BAR_SETTLE_MS);
+    });
+    return () => {
+      subscription.remove();
+      if (settle) clearTimeout(settle);
+    };
+  }, []);
 
   // Build 11 (décision du fondateur du 14 décembre 2026, « un mode sombre qui passe quand on écrit ») : le clavier,
   // les alertes, les menus et le verre d'iOS suivaient le thème du TÉLÉPHONE, l'app le sien : un clavier sombre
@@ -259,7 +309,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       value={{ locale, themePreference: stored.theme, chooseLocale, chooseTheme, resultView: stored.resultView, chooseResultView, wishlistSort: stored.wishlistSort, chooseWishlistSort }}
     >
       <StatusBar style={scheme === "dark" ? "light" : "dark"} />
-      <Fragment key={`${scheme}-${locale}`}>{children}</Fragment>
+      <Fragment key={`${scheme}-${locale}-${textSize}`}>{children}</Fragment>
     </PreferencesContext.Provider>
   );
 }

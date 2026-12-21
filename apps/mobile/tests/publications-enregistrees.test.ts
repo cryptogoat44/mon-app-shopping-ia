@@ -254,13 +254,16 @@ describe("la liste « Publications enregistrées »", () => {
     // Les publications d'une collection : leur écran, sous la barre « Publications enregistrées », comme avant.
     expect(hub).toContain("<PushedHeader onBack={onBack} title={t.savedPosts.listTitle} scrolled={scrolled} />");
     expect(hub).toContain("<SavedPostsGrid collectionId={collectionId} scrollProps={scrollProps} />");
-    expect(screen).toContain("<ActionContextMenu actions={cellActions(post)}>");
+    // Point 41 (retours du build 12, 17 décembre 2026) : la largeur calculée de la case (32 % de la rangée).
+    expect(screen).toContain("const cellWidth = profileGridCellWidth(windowWidth, 0.32);");
+    expect(screen).toContain("<ActionContextMenu actions={cellActions(post)} width={cellWidth}>");
     expect(screen).toContain('{ key: "unsave", label: t.savedPosts.unsave, systemImage: "bookmark", onPress: () => void unsave(post) }');
     // Croquis 41 « Annuler plutôt que confirmer » (16 décembre 2026) : la case est cachée tout de suite, « Annuler » 5 s ;
     // le serveur n'est appelé qu'à la fin du message ; un refus la remet à sa place, avec sa phrase.
     expect(screen).toContain('kind: "savedPost",');
     expect(screen).toContain("send: () => unsavePost(post.id),");
-    expect(screen).toContain('data={chunk(posts.filter((post) => !removalHidden("savedPost", post.id)), 3)}');
+    // Retours du build 11 (point 9) : la grille est posée dès le premier chargement (sa roue tourne en haut).
+    expect(screen).toContain('data={chunk((posts ?? []).filter((post) => !removalHidden("savedPost", post.id)), 3)}');
     expect(screen).toContain("failedMessage: (e) => (e instanceof ApiError ? e.message : t.savedPosts.unsaveError),");
     expect(screen).toContain("title={savedListEmptyText(collectionId !== null)}");
   });

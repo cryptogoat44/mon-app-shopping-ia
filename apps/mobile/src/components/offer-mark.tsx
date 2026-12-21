@@ -2,6 +2,7 @@ import { useContext, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { Piece } from "@/api/types";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 import { t } from "@/i18n";
 import { Button } from "@/components/button";
 import { AboutResultsContext } from "@/components/about-results";
@@ -22,18 +23,24 @@ import { themedStyles } from "@/theme/themed-styles";
 // (AboutResultsContext), la mention reste écrite, courte, sans « ⓘ » ni feuille à elle : son explication (et la règle
 // de la boutique de la marque en premier, quand une pièce chez sa marque est là) est dans « À propos »
 // (components/about-results.tsx). Ailleurs (page look, pièce d'une vidéo), la feuille d'une phrase reste.
-export function OfferMarkNote({ piece }: { piece: Pick<Piece, "offerMark"> }) {
+/** `maxWidth` : la largeur où la mention est posée (une carte de la grille), quand l'écran la connaît. Recette à la plus
+ * grande taille du texte (point 69 : « Boutique officielle de la marque » débordait sur la carte voisine) : la mention ne
+ * grandit que tant que chacun de ses mots y tient, à côté de la coche (lib/text-fit.ts ; aucun effet à la taille normale). */
+export function OfferMarkNote({ piece, maxWidth }: { piece: Pick<Piece, "offerMark">; maxWidth?: number }) {
   const [open, setOpen] = useState(false);
   const plain = useContext(AboutResultsContext);
   const mark = piece.offerMark;
   if (!mark) return null;
   const label = t.result.offerMark[mark];
   const known = mark === "known_shop" || mark === "official_shop";
+  const cap = maxWidth === undefined ? undefined : wordSafeMaxScale(plain ? label : `${label}\u00a0ⓘ`, font.label, maxWidth - (known ? 12 + space.xs : 0));
   if (plain) {
     return (
       <View style={styles.note} accessible accessibilityLabel={label} testID="mention-offre">
         {known ? <VerifiedIcon size={12} tint={color.vert} /> : null}
-        <Text style={known ? [styles.label, styles.known] : styles.label}>{label}</Text>
+        <Text style={known ? [styles.label, styles.known] : styles.label} maxFontSizeMultiplier={cap}>
+          {label}
+        </Text>
       </View>
     );
   }
@@ -50,7 +57,7 @@ export function OfferMarkNote({ piece }: { piece: Pick<Piece, "offerMark"> }) {
         testID="mention-offre"
       >
         {known ? <VerifiedIcon size={12} tint={color.vert} /> : null}
-        <Text style={known ? [styles.label, styles.known] : styles.label}>
+        <Text style={known ? [styles.label, styles.known] : styles.label} maxFontSizeMultiplier={cap}>
           {label} <Text style={styles.more}>ⓘ</Text>
         </Text>
       </Pressable>
@@ -74,7 +81,9 @@ function OfferMarkSheet({ title, body, onClose }: { title: string; body: string;
 }
 
 const styles = themedStyles(() => ({
-  note: { flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start", minHeight: 32 },
+  // Recette du build 12 (« Boutique officielle de la marque » débordait de sa colonne, sur « Épuisée » de la voisine et
+  // hors de l'écran) : jamais plus large que sa carte ; trop longue, la mention passe à la ligne (R20).
+  note: { flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start", flexShrink: 1, maxWidth: "100%", minHeight: 32 },
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
   label: { fontSize: font.label, color: color.acier, flexShrink: 1 },
   known: { color: color.vert, fontWeight: weight.semibold },

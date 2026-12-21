@@ -1,6 +1,6 @@
 import { formatPrice } from "@/lib/format";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -10,6 +10,7 @@ import type { CollectionSummary, WishAlertState } from "@monapp/shared-types";
 import { getCollectionWishlist, getWishlist } from "@/api/client";
 import type { Piece, WishlistItem } from "@/api/types";
 import { ApiError, deleteWishlistItem, fetchCollections, fetchWishAlertStates, fetchWishAlertsStatus, fetchWishCollections, fetchWishlistItem, setWishCollections } from "@/lib/api";
+import { withFinally } from "@/lib/attempt";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { bellButtonText, bellVisible, priceDropPrices, trackPriceDropsShown } from "@/lib/wish-alerts";
 import { collectionChips, collectionState, selectedCollection } from "@/lib/collections";
@@ -24,7 +25,7 @@ import type { MenuAction } from "@/lib/native-menus";
 import { useWishSendSheet } from "@/components/send-sheet";
 import { BookmarkIcon, ClockIcon, LockIcon, MoreIcon, PlusIcon } from "@/components/icons";
 import { savedListRoute } from "@/lib/saved-posts";
-import { savedHubRoute } from "@/lib/saved-hub";
+import { savedCollectionRoute, savedHubRoute } from "@/lib/saved-hub";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { AddToCollectionSheet } from "@/components/add-to-collection-sheet";
 import { Button } from "@/components/button";
@@ -33,8 +34,7 @@ import { CollectionSettingsSheet } from "@/components/collection-settings-sheet"
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { WishGhostCard } from "@/components/wish-ghost-card";
 import { LoadFailure } from "@/components/load-failure";
-import { AppRefreshControl } from "@/components/refresh-control";
-import { Skeleton, loadingAccessibility } from "@/components/skeleton";
+import { AppRefreshControl, LoadingIndicator } from "@/components/refresh-control";
 import { TAB_ROLE } from "@/lib/accessibility";
 import { ErrorMessage } from "@/components/error-message";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
@@ -53,6 +53,9 @@ import { useScrollTargetRef, type ScrollTopTarget } from "@/lib/use-tab-scroll-t
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet } from "@/components/sheet";
 import { ZoomLink } from "@/components/zoom-transition";
+import { WishlistCollectionsRow } from "@/components/wishlist-collections-row";
+import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth, profileGridCellWidth } from "@/lib/cell-width";
+import { buttonLabelMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 
 function displayPrice(item: Piece): string | null {
   if (item.priceFrom === null) return null;
@@ -110,6 +113,12 @@ function chunk<T>(items: T[], size: number): T[][] {
 // Reçues », le signet des publications enregistrées et les puces des collections quittent l'onglet Envies du Profil
 // pour Enregistrements (app/(app)/enregistrements.tsx) ; l'onglet Envies garde toutes les envies, le cadenas et
 // l'entrée d'Enregistrements. Le même panneau y est la puce Pièces et la puce Collections (`place`).
+// Croquis 57 « Les Collections dans Envies » (validé par le fondateur le 16 décembre 2026 ; retour du build 11 n° 13) :
+// en haut des Envies (Profil et puce Pièces), la rangée « Mes collections » (components/wishlist-collections-row.tsx) :
+// « + Nouvelle », une carte par collection, « Tout voir › » ; une carte ouvre la puce Collections sur sa collection
+// (`initialCollectionId`), depuis le Profil par l'adresse d'Enregistrements, depuis la puce Pièces sur place
+// (`onOpenCollection`). Les collections sont donc lues partout où elles sont disponibles ; les puces restent à la seule
+// puce Collections.
 /** Où est posé le panneau (croquis 40 « Un seul endroit pour ce qu'on garde », validé par le fondateur le 16 décembre
  * 2026) : « profile », l'onglet Envies du Profil (croquis 34 : toutes les envies, et l'entrée d'Enregistrements) ;
  * « pieces », la puce Pièces d'Enregistrements (les mêmes envies) ; « collections », la puce Collections
@@ -127,6 +136,8 @@ export function WishlistPanel({
   onSearchChange,
   place = "profile",
   scrollProps,
+  initialCollectionId = null,
+  onOpenCollection,
 }: {
   news: WishAlertNewsState;
   header?: ReactNode;
@@ -135,13 +146,28 @@ export function WishlistPanel({
   onSearchChange?: (open: boolean) => void;
   place?: WishlistPlace;
   scrollProps?: WishlistScrollProps;
+  /** Croquis 57 : la puce Collections, ouverte sur cette collection (une carte de la rangée « Mes collections »). */
+  initialCollectionId?: string | null;
+  /** Croquis 57 : dans Enregistrements, une carte (ou « Tout voir ») passe à la puce Collections sur place ; null :
+   * la première collection. Sans elle (le Profil) : l'adresse d'Enregistrements. */
+  onOpenCollection?: (collectionId: string | null) => void;
 }) {
   // Croquis 40 : « Mes Envies | Reçues » quitte les Envies ; les pièces reçues sont la puce Reçues d'Enregistrements
   // (app/(app)/enregistrements.tsx), les publications enregistrées sa puce Publications, les collections sa puce
   // Collections. Une seule entrée vers chacune : plus de doublon.
   const attachScroll = useScrollTargetRef(scrollRef);
   return (
-    <MyWishlist news={news} place={place} profileHeader={header} bottomSpace={bottomSpace} attachScroll={attachScroll} onSearchChange={onSearchChange} scrollProps={scrollProps} />
+    <MyWishlist
+      news={news}
+      place={place}
+      profileHeader={header}
+      bottomSpace={bottomSpace}
+      attachScroll={attachScroll}
+      onSearchChange={onSearchChange}
+      scrollProps={scrollProps}
+      initialCollectionId={initialCollectionId}
+      onOpenCollection={onOpenCollection}
+    />
   );
 }
 
@@ -153,6 +179,8 @@ function MyWishlist({
   attachScroll: attachTabScroll,
   onSearchChange,
   scrollProps,
+  initialCollectionId,
+  onOpenCollection,
 }: {
   news: WishAlertNewsState;
   place: WishlistPlace;
@@ -161,8 +189,15 @@ function MyWishlist({
   attachScroll?: (node: ScrollTopTarget | null) => void;
   onSearchChange?: (open: boolean) => void;
   scrollProps?: WishlistScrollProps;
+  initialCollectionId: string | null;
+  onOpenCollection?: (collectionId: string | null) => void;
 }) {
   const router = useRouter();
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case des Envies (31 % de la
+  // rangée, marges de 16 pt, 640 pt au plus : lib/cell-width.ts), calculée, jamais mesurée ; donnée au menu d'appui long
+  // d'iOS dès le premier rendu, et au nom comme largeur maximale : il se coupe dans la case.
+  const { width: windowWidth } = useWindowDimensions();
+  const wishCellWidth = profileGridCellWidth(windowWidth, 0.31);
   const { showToast } = useToast();
   // Étagères des amis : la phrase « Qui voit vos Envies » suit le réglage.
   const { profile, session } = useAuth();
@@ -174,7 +209,10 @@ function MyWishlist({
   // la page suivante (null : toutes sont lues). null : pas encore lues.
   // Build 11 (point 8) : déjà lues pendant cette session de l'app (lib/wishlist-cache.ts) : affichées tout de suite.
   // La puce Collections : sa première collection n'est connue qu'une fois les collections lues (squelette d'ici là).
-  const [list, setList] = useState<WishlistPageOf<WishlistItem> | null>(() => (onlyCollections ? null : cachedWishlist<WishlistItem>(userId, null)));
+  // Croquis 57 : la puce Collections ouverte sur une collection donnée affiche tout de suite ce qui en est gardé.
+  const [list, setList] = useState<WishlistPageOf<WishlistItem> | null>(() =>
+    onlyCollections ? (initialCollectionId ? cachedWishlist<WishlistItem>(userId, initialCollectionId) : null) : cachedWishlist<WishlistItem>(userId, null)
+  );
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -192,7 +230,7 @@ function MyWishlist({
   const { wishlistSort: sort, chooseWishlistSort } = usePreferences();
   const collectionsAvailable = useCollectionsStatus();
   const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(onlyCollections ? initialCollectionId : null);
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState<CollectionSummary | null>(null);
   // Retours du build 2 : la feuille « Qui voit vos Envies » (cadenas). La collection choisie (« … ») ouvre son menu.
@@ -236,23 +274,30 @@ function MyWishlist({
     const run = ++loadRun.current;
     const active = () => run === loadRun.current;
     setLoadingAll(true);
-    try {
-      const all = await loadAllPages(fetchPage, {
-        max: WISHLIST_LOAD_MAX,
-        active,
-        onFirstPage: (page) => setList((current) => current ?? page),
-      });
-      if (!all) return;
-      keepWishlist(userId, selectedKey, all);
-      setList(all);
-      setError(null);
-    } catch (e) {
-      if (!active()) return;
-      setList((current) => current ?? { items: [], nextCursor: null });
-      setError(e instanceof ApiError ? e.message : t.wishlist.loadError);
-    } finally {
-      if (active()) setLoadingAll(false);
-    }
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : le `finally` passe par lib/attempt (withFinally), que le compilateur
+    // React accepte ; mêmes moments (fin de lecture, réussie, en échec ou abandonnée).
+    await withFinally(
+      async () => {
+        try {
+          const all = await loadAllPages(fetchPage, {
+            max: WISHLIST_LOAD_MAX,
+            active,
+            onFirstPage: (page) => setList((current) => current ?? page),
+          });
+          if (!all) return;
+          keepWishlist(userId, selectedKey, all);
+          setList(all);
+          setError(null);
+        } catch (e) {
+          if (!active()) return;
+          setList((current) => current ?? { items: [], nextCursor: null });
+          setError(e instanceof ApiError ? e.message : t.wishlist.loadError);
+        }
+      },
+      () => {
+        if (active()) setLoadingAll(false);
+      },
+    );
   }, [fetchPage, userId, selectedKey, onlyCollections]);
 
   // Écran quitté (Vault, Lifestyle, une autre puce d'Enregistrements) : la lecture des pages suivantes s'arrête.
@@ -265,10 +310,11 @@ function MyWishlist({
 
   // Les puces : relues à chaque retour sur l'écran (une envie a pu être rangée
   // depuis sa fiche). En échec : pas de puces, les envies restent affichées.
-  // Croquis 40 : seulement sur la puce Collections d'Enregistrements (ailleurs, aucune puce) ; sans aucune collection,
-  // ou en échec, la grille le dit (« Nouvelle collection », ou « Réessayer »).
+  // Croquis 40 : les puces seulement sur la puce Collections d'Enregistrements (ailleurs, aucune puce) ; sans aucune
+  // collection, ou en échec, la grille le dit (« Nouvelle collection », ou « Réessayer »).
+  // Croquis 57 : lues aussi sur le Profil et la puce Pièces, pour la rangée « Mes collections » (en échec : pas de rangée).
   const loadCollections = useCallback(() => {
-    if (!collectionsAvailable.enabled || !onlyCollections) {
+    if (!collectionsAvailable.enabled) {
       setCollections(null);
       return;
     }
@@ -279,7 +325,7 @@ function MyWishlist({
       })
       // En échec : les puces déjà là restent (une relecture ratée ne vide rien) ; aucune encore : « Réessayer ».
       .catch(() => setCollectionsFailed(true));
-  }, [collectionsAvailable.enabled, onlyCollections]);
+  }, [collectionsAvailable.enabled]);
 
   useFocusEffect(
     useCallback(() => {
@@ -341,13 +387,13 @@ function MyWishlist({
     setLoadingMore(true);
     try {
       const page = await fetchPage(cursor);
-      if (run !== loadRun.current) return;
-      setList((current) => (current ? { items: appendPage(current.items, page.items), nextCursor: page.nextCursor } : current));
+      // Lecture abandonnée (une autre puce, une relecture) : la page est laissée de côté.
+      if (run === loadRun.current) setList((current) => (current ? { items: appendPage(current.items, page.items), nextCursor: page.nextCursor } : current));
     } catch {
       // silencieux : re-scroller vers le bas redéclenche onEndReached
-    } finally {
-      setLoadingMore(false);
     }
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : plus de `finally` (voir load) ; libéré aux mêmes moments.
+    setLoadingMore(false);
   }
 
   const loading = list === null;
@@ -418,7 +464,7 @@ function MyWishlist({
 
   /** Retirer une envie depuis la grille : son détail dit d'abord si une publication partira avec elle. Oui (définitif) :
    * l'alerte au centre, rien n'est retiré avant le bouton rouge (R3). Non (croquis 41) : retirée tout de suite,
-   * « Retirée de vos Envies · Annuler » pendant 5 s ; le serveur ne l'efface qu'à la fin du message. */
+   * « Retirée de vos Envies · Annuler » pendant 4 s ; le serveur ne l'efface qu'à la fin du message. */
   async function askRemove(item: WishlistItem) {
     let withPost: boolean;
     try {
@@ -446,7 +492,7 @@ function MyWishlist({
     });
   }
 
-  /** Croquis 41 : « Retirer de cette collection » (l'envie reste dans vos Envies) : tout de suite, avec « Annuler » 5 s.
+  /** Croquis 41 : « Retirer de cette collection » (l'envie reste dans vos Envies) : tout de suite, avec « Annuler » 4 s.
    * À la fin du message, ses collections sont relues puis renvoyées sans celle-ci (aucune autre ne bouge). */
   function removeFromCollection(item: WishlistItem, collection: CollectionSummary) {
     removeWithUndo({
@@ -508,6 +554,16 @@ function MyWishlist({
   // rend la page.
   const search = useWishlistSearch({ available: hasItems, query, setQuery, list: grid, onSearchChange });
 
+  // Croquis 57 : la rangée « Mes collections » (Profil et puce Pièces), dès que les collections sont lues ; rien
+  // tant qu'elles ne le sont pas (ou en échec), ni sur des Envies vides sans aucune collection.
+  const collectionsRow =
+    !onlyCollections && collectionsAvailable.enabled && collections !== null && !loading && (hasItems || collections.length > 0) ? collections : null;
+  /** Une carte de la rangée (ou « Tout voir », null) : la puce Collections d'Enregistrements, sur cette collection. */
+  function openCollection(collectionId: string | null) {
+    if (onOpenCollection) onOpenCollection(collectionId);
+    else router.push(collectionId ? savedCollectionRoute(collectionId) : savedHubRoute("collections"));
+  }
+
   // Tout le haut des Envies, en tête de la liste (il défile avec la grille). JSX
   // en ligne, jamais un composant créé ici : le champ de recherche garderait mal le clavier.
   const header = (
@@ -518,6 +574,17 @@ function MyWishlist({
         <>
           {/* L'en-tête du profil : la liste a ses marges, il les annule pour garder toute la largeur. */}
           {profileHeader ? <View style={styles.profileHeader}>{profileHeader}</View> : null}
+          {/* Croquis 57 : la rangée « Mes collections », en haut des Envies (Profil, puce Pièces) ; pas sur des Envies
+              vides sans aucune collection (l'écran vide y apprend d'abord à garder une pièce). */}
+          {collectionsRow ? (
+            <WishlistCollectionsRow
+              userId={userId}
+              collections={collectionsRow}
+              onCreate={() => setCreating(true)}
+              onOpen={(collection) => openCollection(collection.id)}
+              onSeeAll={() => openCollection(null)}
+            />
+          ) : null}
           {onlyCollections ? null : (
             <View style={styles.topRow}>
               {/* Croquis 40 « Un seul endroit pour ce qu'on garde » : l'entrée d'Enregistrements (Pièces, Publications,
@@ -530,6 +597,11 @@ function MyWishlist({
                   accessibilityHint={t.savedHub.entryHint}
                   icon={(tint) => <BookmarkIcon size={22} tint={tint} />}
                   onPress={() => router.push(savedHubRoute())}
+                  // Recette du lot 9 (plus grande taille du texte : « Enregistrements », un seul mot, sortait de l'écran des
+                  // deux côtés) : le libellé ne grandit que tant qu'il tient, à côté du signet de 22 pt, sur la largeur de la
+                  // grille (16 pt de marge, 640 pt au plus : lib/cell-width.ts ; le bouton remonte de 8 pt sur la marge de
+                  // gauche). Aucun effet à la taille normale (plafond jamais sous 1,4).
+                  maxFontSizeMultiplier={buttonLabelMaxScale(t.savedHub.title, frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }) + space.sm, "text", 22)}
                   style={styles.hubEntry}
                   testID="entree-enregistrements"
                 />
@@ -560,6 +632,7 @@ function MyWishlist({
                 contentContainerStyle={styles.chips}
                 accessibilityRole="tablist"
                 accessibilityLabel={t.collections.chipsLabel}
+                showsVerticalScrollIndicator={false}
               >
                 {chips.map((chip) => {
                   const active = selectedKey === chip.collectionId;
@@ -682,7 +755,9 @@ function MyWishlist({
           setCreating(false);
           showToast(t.collections.created);
           setCollections((current) => [...(current ?? []), collection]);
-          choose(collection.id);
+          // Croquis 57 : créée depuis la rangée « Mes collections » (Profil, puce Pièces), elle y prend sa carte (la
+          // rangée défile jusqu'à elle) ; la grille garde toutes les envies. Dans la puce Collections, elle est choisie.
+          if (onlyCollections) choose(collection.id);
         }}
       />
       <CollectionSettingsSheet
@@ -725,8 +800,8 @@ function MyWishlist({
             <View style={styles.gridRow}>
               {row.map((item) => (
                 <View key={item.id} style={styles.card}>
-                  {/* Appui long : les actions de l'envie (la largeur vient de la carte, la vue autour du menu). */}
-                  <ActionContextMenu actions={wishActions(item)}>
+                  {/* Appui long : les actions de l'envie ; la largeur de la case, calculée (point 41), donnée au menu d'iOS. */}
+                  <ActionContextMenu actions={wishActions(item)} width={wishCellWidth}>
                     {(menu) => (
                   // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case grandit jusqu'à la grande
                   // image de l'envie sur l'iPhone (components/zoom-transition.tsx), sinon le glissement habituel.
@@ -747,11 +822,21 @@ function MyWishlist({
                         <ClockIcon size={30} tint={color.encre} />
                       </View>
                     )}
-                    <Text style={styles.name} numberOfLines={1}>
+                    <Text style={[styles.name, { maxWidth: wishCellWidth }]} numberOfLines={1}>
                       {item.name}
                     </Text>
-                    {displayPrice(item) ? <Text style={styles.price}>{displayPrice(item)}</Text> : null}
-                    {dropLabel(item.id) ? <Text style={styles.priceDrop}>{dropLabel(item.id)}</Text> : null}
+                    {/* Recette à la plus grande taille du texte (point 69 : « 129 / € » coupé) : le prix et la baisse ne grandissent
+                        que tant que chacun de leurs mots tient dans la case (lib/text-fit.ts ; aucun effet à la taille normale). */}
+                    {displayPrice(item) ? (
+                      <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(displayPrice(item) ?? "", font.caption, wishCellWidth)}>
+                        {displayPrice(item)}
+                      </Text>
+                    ) : null}
+                    {dropLabel(item.id) ? (
+                      <Text style={styles.priceDrop} maxFontSizeMultiplier={wordSafeMaxScale(dropLabel(item.id) ?? "", font.caption, wishCellWidth)}>
+                        {dropLabel(item.id)}
+                      </Text>
+                    ) : null}
                   </Pressable>
                   </ZoomLink>
                     )}
@@ -770,6 +855,7 @@ function MyWishlist({
                       compact
                       // Vignette étroite : la mention seule ; ce qu'elle signifie se lit sur la fiche de l'envie.
                       explain={false}
+                      maxWidth={wishCellWidth}
                     />
                   ) : null}
                 </View>
@@ -795,15 +881,10 @@ function MyWishlist({
                 />
               </View>
             ) : loading ? (
-              // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-              <View style={styles.gridRow} {...loadingAccessibility()}>
-                {[0, 1, 2].map((i) => (
-                  <View key={i} style={styles.card}>
-                    <Skeleton style={styles.thumb} />
-                    <Skeleton style={{ width: "80%", height: 11 }} />
-                  </View>
-                ))}
-              </View>
+              // Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de
+              // chargement, celui de Spotter) : la même roue, en haut de la grille, sous le profil déjà là (la roue du
+              // geste pousserait tout le profil) ; plus des cases grisées.
+              <LoadingIndicator style={styles.firstLoader} />
             ) : error && !hasItems ? (
               // Rien n'a pu être lu : la phrase et « Réessayer » (croquis 26, même modèle pour une erreur).
               <View style={styles.empty}>
@@ -839,7 +920,9 @@ function MyWishlist({
           }
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.4}
-          ListFooterComponent={loadingMore || readingNext ? <ActivityIndicator color={color.encre} style={styles.footerLoader} /> : null}
+          ListFooterComponent={loadingMore || readingNext ? <LoadingIndicator style={styles.footerLoader} /> : null}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
       />
     </>
   );
@@ -892,4 +975,6 @@ const styles = themedStyles(() => ({
   // Parcours 3 : « Baisse de prix · 89 € », en vert (le seul accent).
   priceDrop: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
   footerLoader: { paddingVertical: space.lg },
+  // La roue du premier chargement, en haut de la grille (la hauteur de la roue du geste au-dessus des textes).
+  firstLoader: { paddingVertical: space.lg, minHeight: size.touchTarget },
 }));

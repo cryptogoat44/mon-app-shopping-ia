@@ -187,6 +187,8 @@ export default function PostDetailScreen() {
           keyboardDismissMode="interactive"
           automaticallyAdjustKeyboardInsets
           {...scrollProps}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
         >
           <PostCard
             post={post}

@@ -93,6 +93,16 @@ describe("la conversation : glisser pour répondre, et VoiceOver", () => {
     expect(conversation).toContain("scrollEnabled={!swiping}");
   });
 
+  it("« Répondre » du menu en verre : la barre « Réponse à … » tout de suite, puis le champ prend le clavier une fois le menu replié (point 44) ; VoiceOver : tout de suite", () => {
+    // Retours du build 12 dans le simulateur (17 décembre 2026) : le champ n'était pas actif, le clavier ne venait pas.
+    const handle = conversation.slice(conversation.indexOf("function handleAction("), conversation.indexOf("async function handleAccept("));
+    expect(handle).toMatch(/else if \(action === "reply"\) \{[^}]*setReplyTo\(replyTargetOf\(message, thread\?\.other\.displayName \?\? ""\)\);\s+afterSheet\.schedule\(\(\) => inputRef\.current\?\.focus\(\)\);\s+\}/);
+    // Le délai commun après un menu : la fin signalée par le menu en verre (onDismissed), avec son secours.
+    expect(conversation).toContain("onDismissed={afterSheet.flush}");
+    const bubble = conversation.slice(conversation.indexOf("function handleBubbleAction("), conversation.indexOf("function handleAction("));
+    expect(bubble).toMatch(/\} else if \(action === "reply"\) \{[^}]*setReplyTo\(replyTargetOf\(message, thread\?\.other\.displayName \?\? ""\)\);\s+inputRef\.current\?\.focus\(\);\s+\}/);
+  });
+
   it("la réponse part avec la référence du message (le serveur a les réponses : migration 0044)", () => {
     expect(conversation).toContain("...(replyTo ? { replyToId: replyTo.id } : {})");
   });

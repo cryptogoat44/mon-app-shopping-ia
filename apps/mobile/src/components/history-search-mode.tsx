@@ -1,5 +1,5 @@
-import { useCallback, useContext, useRef, useState, type ReactElement } from "react";
-import { Animated, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { memo, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactElement } from "react";
+import { Animated, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
@@ -18,7 +18,10 @@ import { recentSearchMenuActions } from "@/lib/native-menus";
 import { markSearchOpened } from "@/lib/background-search";
 // Le verre de l'iPhone et sa version pleine, déjà réglés pour la messagerie (même règle : thème de l'app, « Réduire la transparence »).
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
+import { useDayStart } from "@/lib/use-clock";
 import { SEARCH_HEADER, searchTravel } from "@/lib/history-search-travel";
+import { HISTORY_ROW, historyRowTextWidth, historyRowWidth } from "@/lib/cell-width";
+import { contentWidth, overlineMaxScale } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import type { HistoryEntry, useSearchHistory } from "@/lib/use-search-history";
@@ -88,8 +91,16 @@ export function useHistorySearchMode() {
 
 export type HistorySearchMode = ReturnType<typeof useHistorySearchMode>;
 
-/** Une ligne de la liste compacte : vignette de 52 pt, nom sur une ligne, boutique · jour, chevron. */
-function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void }) {
+/** Une ligne de la liste compacte : vignette de 52 pt, nom sur une ligne, boutique · jour, chevron.
+ * Retours du fondateur sur le build 11 (16 décembre 2026, point 3 : « certaines lignes ont une petite flèche ›,
+ * d'autres un titre interminable qui dépasse l'écran ») : CHAQUE ligne garde sa vignette, son nom sur UNE ligne
+ * (coupé, points de suspension), boutique · jour dessous et le « › » au bout, à toutes les tailles de texte. Le nom
+ * débordait parce que la ligne, posée dans le menu d'appui long d'iOS, se mesurait sans largeur : celle-ci lui est
+ * maintenant donnée (components/native-menu.ios.tsx). Ici : le « › » ne rétrécit jamais, et en grand texte c'est la
+ * boutique qui se raccourcit, jamais le jour (comme les cases de l'accueil). */
+// Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : la ligne est mémorisée (React.memo) et reçoit une fonction
+// stable qui prend la ligne (`onOpen(entry)`) : une frappe ne redessine plus les lignes (ni leur menu d'iOS) déjà là.
+const CompactRow = memo(function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: (entry: HistoryEntry) => void }) {
   const { piece } = entry;
   // Lot « effacer l'historique » : l'appui long, comme sur les cases de l'accueil (clavier fermé : l'alerte reste visible).
   const askOne = useContext(HistoryEraseContext).askOne;
@@ -106,11 +117,13 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
   const owned = state?.kind === "kept" || state?.kind === "bought" || state?.kind === "drop";
   const open = () => {
     markSearchOpened(entry.searchId);
-    onOpen();
+    onOpen(entry);
   };
   const actions = recentSearchMenuActions({
     open,
     keep: pieceActions.keep && !owned ? () => pieceActions.keep?.(entry) : undefined,
+    // Retours du fondateur sur le build 11 (point 7) : comme sur les cases de l'accueil, une pièce gardée se retire d'ici.
+    unkeep: pieceActions.unkeep && (state?.kind === "kept" || state?.kind === "drop") ? () => pieceActions.unkeep?.(entry) : undefined,
     send: pieceActions.send
       ? () => {
           Keyboard.dismiss();
@@ -119,10 +132,22 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
       : undefined,
     erase: onErase,
   });
-  const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName].filter(Boolean).join(", ");
-  const day = recentDayShort(entry.createdAt, getActiveLocale());
+  // Point 70, puis point 74 des retours du build 12 (au vrai passage de minuit, la case gardait « Aujourd'hui », même au
+  // retour sur l'écran) : le jour de l'horloge commune (lib/use-clock.ts, useDayStart), qui PRÉVIENT la case : passé
+  // minuit, « Aujourd'hui » devient « Hier », écran ouvert, au retour sur l'écran et sur l'app ; la case (memo) ne se
+  // redessine que ce jour-là.
+  const dayStart = useDayStart();
+  const today = new Date(dayStart);
+  const spoken = [recentDayLabel(entry.createdAt, getActiveLocale(), today), piece.merchantName].filter(Boolean).join(", ");
+  const day = recentDayShort(entry.createdAt, getActiveLocale(), today);
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : sur l'iPhone, un titre long sortait de
+  // l'écran avec la date, et la flèche « › » disparaissait. La largeur de la ligne et celle de son texte sont calculées
+  // (la fenêtre, les marges, la vignette, la flèche et leurs écarts : lib/cell-width.ts), jamais mesurées : la ligne
+  // les a dès le premier rendu ; le texte (flex: 1, minWidth: 0, et cette largeur maximale) se coupe, la vignette et la
+  // flèche ne rétrécissent jamais.
+  const { width: windowWidth } = useWindowDimensions();
   return (
-    <ActionContextMenu actions={actions}>
+    <ActionContextMenu actions={actions} width={historyRowWidth(windowWidth)}>
       {(menu) => (
         <Pressable
           {...listRowPress}
@@ -139,21 +164,30 @@ function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: () => void
               <ClockIcon size={20} tint={color.acier} />
             </View>
           )}
-          <View style={styles.rowText}>
+          <View style={[styles.rowText, { maxWidth: historyRowTextWidth(windowWidth) }]}>
             <Text style={styles.name} numberOfLines={1}>
               {piece.name}
             </Text>
-            <Text style={styles.meta} numberOfLines={1}>
-              {piece.merchantName ? `${piece.merchantName} ·\u00a0${day}` : day}
-            </Text>
+            <View style={styles.metaRow}>
+              {piece.merchantName ? (
+                <Text style={[styles.meta, styles.metaShop]} numberOfLines={1}>
+                  {piece.merchantName}
+                </Text>
+              ) : null}
+              <Text style={[styles.meta, styles.metaDay]} numberOfLines={1}>
+                {piece.merchantName ? `\u00a0·\u00a0${day}` : day}
+              </Text>
+            </View>
           </View>
-          <ChevronIcon direction="right" size={14} tint={color.acier} strokeWidth={1.8} />
+          <View style={styles.chevron}>
+            <ChevronIcon direction="right" size={HISTORY_ROW.chevron} tint={color.acier} strokeWidth={1.8} />
+          </View>
           <View style={styles.separator} />
         </Pressable>
       )}
     </ActionContextMenu>
   );
-}
+});
 
 type SearchModeProps = {
   mode: HistorySearchMode;
@@ -182,6 +216,7 @@ function SearchOverlay({
 }: SearchModeProps) {
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
+  const { width: windowWidth } = useWindowDimensions();
   const { progress, travel } = mode;
   const headerHeight = insets.top + SEARCH_HEADER.top + SEARCH_HEADER.field + SEARCH_HEADER.bottom;
 
@@ -190,7 +225,10 @@ function SearchOverlay({
   // fait son travail habituel, et la recherche est toujours là au retour, avec ses mots. Android appelle d'abord
   // l'écouteur inscrit en dernier : celui-ci, inscrit à chaque retour sur Spotter, passe avant celui d'expo-router.
   const cancelRef = useRef(onCancel);
-  cancelRef.current = onCancel;
+  // Lot 7 (fluidité) : recopiée après chaque rendu, jamais pendant (le compilateur React laissait la recherche de côté).
+  useLayoutEffect(() => {
+    cancelRef.current = onCancel;
+  });
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== "android") return;
@@ -211,6 +249,13 @@ function SearchOverlay({
   const listIn = progress.interpolate({ inputRange: [0, 0.45, 1], outputRange: [0, 0, 1] });
   const listRise = progress.interpolate({ inputRange: [0, 1], outputRange: [travel === 0 ? 0 : space.lg, 0] });
 
+  // La pièce s'ouvre clavier rangé ; au retour, la recherche est là, avec ses mots. Lot 7 : une seule fonction pour
+  // toutes les lignes (mémorisées).
+  const openRow = (entry: HistoryEntry) => {
+    Keyboard.dismiss();
+    onOpen(entry);
+  };
+
   // Mots tapés et liste complète (toutes les pages lues) : le nombre de pièces trouvées.
   const count = history.query !== null && history.status === "idle" && history.ended ? history.entries.length : null;
 
@@ -224,18 +269,11 @@ function SearchOverlay({
         style={[StyleSheet.absoluteFill, { opacity: listIn, transform: [{ translateY: listRise }] }]}
         data={history.entries}
         keyExtractor={(entry: HistoryEntry) => entry.searchId}
-        renderItem={({ item }: { item: HistoryEntry }) => (
-          <CompactRow
-            entry={item}
-            onOpen={() => {
-              // La pièce s'ouvre clavier rangé ; au retour, la recherche est là, avec ses mots.
-              Keyboard.dismiss();
-              onOpen(item);
-            }}
-          />
-        )}
+        renderItem={({ item }: { item: HistoryEntry }) => <CompactRow entry={item} onOpen={openRow} />}
         ListHeaderComponent={
-          <Text style={styles.section} accessibilityRole="header" accessibilityLabel={count === null ? undefined : t.retrouverPieces.historySearchCountLabel(count)}>
+          // Plus grande taille du texte (recette AX5) : le surtitre ne grandit que tant que chacun de ses mots, en capitales
+          // espacées, tient sur la largeur de la liste (lib/text-fit.ts).
+          <Text style={styles.section} accessibilityRole="header" accessibilityLabel={count === null ? undefined : t.retrouverPieces.historySearchCountLabel(count)} maxFontSizeMultiplier={overlineMaxScale(count === null ? t.spotter.recentlySpotted : t.retrouverPieces.historySearchCount(count), contentWidth(windowWidth))}>
             {count === null ? t.spotter.recentlySpotted : t.retrouverPieces.historySearchCount(count)}
           </Text>
         }
@@ -248,6 +286,8 @@ function SearchOverlay({
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       />
       {/* L'en-tête couvre la barre d'état : la liste passe dessous. Charte d'homogénéité (règle R15 ; décision du fondateur :
           « menu en verre sur les messages seulement ») : un fond plein et un filet, comme la recherche de profils du Fil ;
@@ -277,12 +317,19 @@ const styles = themedStyles(() => ({
   // Même largeur que l'accueil (site et iPad : 480 au plus, centrée).
   list: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   section: { ...surtitre, color: color.acier, paddingBottom: space.sm },
-  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: space.sm },
-  thumb: { width: 52, flexShrink: 0 },
+  // Vignette, écarts et flèche : les valeurs de lib/cell-width.ts (HISTORY_ROW), d'où la largeur du texte est calculée.
+  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: HISTORY_ROW.gap, paddingVertical: space.sm },
+  thumb: { width: HISTORY_ROW.thumb, flexShrink: 0 },
   thumbEmpty: { height: 52, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
   rowText: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre },
   meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // Boutique · jour : la boutique se raccourcit d'abord ; le jour reste entier (au plus la largeur de la ligne).
+  metaRow: { flexDirection: "row" },
+  metaShop: { flexShrink: 1 },
+  metaDay: { flexShrink: 0, maxWidth: "100%" },
+  // Le « › » de chaque ligne : jamais poussé ni écrasé par le nom.
+  chevron: { flexShrink: 0 },
   // Filet fin, décalé après la vignette (52 + 12).
   separator: { position: "absolute", left: 64, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   headerBack: { position: "absolute", top: 0, left: 0, right: 0 },

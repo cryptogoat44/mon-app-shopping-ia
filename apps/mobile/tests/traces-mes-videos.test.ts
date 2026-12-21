@@ -678,7 +678,12 @@ describe("branchements du lot", () => {
     expect(link).toContain('if (target.playerBelow) return router.dismissTo({ pathname: "/spot/lecteur", params: { ...target.playerBelow, search: target.searchId } });');
     expect(link).toContain('router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });');
     expect(link.match(/dismissTo\(/g)).toHaveLength(1);
-    expect(link).toContain("samePlayerBelow(navigation.getState(), found.target.url)");
+    expect(link).toContain("const playerBelow = samePlayerBelow(state, found.target.url);");
+    // Retours du fondateur sur le build 11 (points 17 et 20) : dans la pile, on REVIENT au lecteur tel quel (rien n'est
+    // rouvert ni reposé en image figée), qui efface la zone et reprend la vidéo ; l'ancien chemin reste le repli.
+    // Recette du build 12 (point 48) : la recherche de la page quittée part avec la demande (« ‹ » de la vidéo la rouvre).
+    expect(link).toContain("if (target.playerBelow && target.backTo) return returnToVideo(router, target.backTo, target.searchId);");
+    expect(link.indexOf("returnToVideo(router, target.backTo, target.searchId)")).toBeLessThan(link.indexOf("router.dismissTo("));
     expect(link).toContain("void anotherPieceFor(userId, searchId)");
     expect(link).not.toMatch(/mediaForSearch\(|expo-file-system|fetch\(/);
   });

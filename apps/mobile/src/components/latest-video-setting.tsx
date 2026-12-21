@@ -8,7 +8,7 @@ import { useAuth } from "@/lib/auth-context";
 import { latestVideoSettings, loadLatestVideo, saveLatestVideoChoice } from "@/lib/latest-video";
 import type { GalleryAccess, LatestVideoChoice } from "@/lib/latest-video-state";
 import { ErrorMessage } from "@/components/error-message";
-import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
+import { settingsGroup, settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
 type Settings = { choice: LatestVideoChoice | null; access: GalleryAccess };
@@ -23,6 +23,8 @@ function describe({ choice, access }: Settings): { body: string; accessLeft: boo
  * dernière vidéo » (lot 4 ter). Activer fait demander l'accès par iOS (une
  * fois) ; désactiver ne retire pas l'accès accordé à iOS — on dit où le faire. */
 export function LatestVideoSetting() {
+  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
+  const titleCap = useSwitchRowTitleCap();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -67,7 +69,9 @@ export function LatestVideoSetting() {
       {/* Lignes posées dans la carte « Vos données » de Réglages (components/settings-group.tsx) : un filet, jamais une carte à elles. */}
       <View style={settingsGroup.divider} />
       <View style={styles.row}>
-        <Text style={styles.title}>{t.settings.latestVideoTitle}</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.settings.latestVideoTitle)}>
+          {t.settings.latestVideoTitle}
+        </Text>
         <Switch
           accessibilityLabel={t.settings.latestVideoSwitchLabel}
           value={settings?.choice === "yes"}

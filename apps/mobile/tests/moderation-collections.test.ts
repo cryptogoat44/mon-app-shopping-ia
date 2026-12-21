@@ -115,7 +115,8 @@ describe("écran de la collection d'un ami et section du profil", () => {
     expect(section).toContain("label={t.collections.optionsLabel(collection.name)}");
     expect(section).toContain("{ userId, collectionId: collection.id },");
     expect(section).toContain("onReported: () => setCollections((current) => withoutCollection(current, collection.id)),");
-    expect(section).toContain("<ActionContextMenu actions={actions}>");
+    // Point 41 (retours du build 12, 17 décembre 2026) : la largeur fixe de la carte, donnée au menu d'iOS.
+    expect(section).toContain("<ActionContextMenu actions={actions} width={CARD_WIDTH}>");
     // Le bouton « … » n'est jamais dans celui qui ouvre la collection (deux boutons voisins).
     expect(section).toMatch(/<\/ActionContextMenu>\s*\{\/\* Un bouton à part/);
     const list = [

@@ -122,8 +122,9 @@ describe("F0-3 : l'élément vidéo d'un carrousel garde notre barre, son pas de
     expect(photos).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
     expect(photos).toContain("{canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}");
     const controls = between(SCREEN, "const playerControls = (", "  );\n");
-    // Build 11 (croquis 23, décision du fondateur du 15 décembre 2026) : les pas sont les capsules « −1 s » « +1 s ».
-    for (const prop of ["onSeek={seek}", "onSound={hook.toggleSound}", "onSettled={hook.settle}", "step={MOMENT_STEP_SECONDS}", "capsules", "onDraggingChange={setScrubbing}"]) expect(controls).toContain(prop);
+    // Retours du fondateur sur le build 11 (16 décembre 2026, point 16) : les pas sont « ‹ » « › » de 0,05 s (avant, les
+    // capsules « −1 s » « +1 s » du croquis 23).
+    for (const prop of ["onSeek={seek}", "onSound={hook.toggleSound}", "onSettled={hook.settle}", "step={FINE_STEP_SECONDS}", "fineSteps", "onDraggingChange={setScrubbing}"]) expect(controls).toContain(prop);
     expect(SCREEN).toContain("reserved: { height: CONTROLS_HEIGHT },");
     // Le message de la plateforme et la carte telle quelle prennent la même hauteur (rien ne saute).
     expect(SCREEN).toContain("const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;");

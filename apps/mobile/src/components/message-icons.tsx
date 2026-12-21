@@ -1,11 +1,11 @@
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Path } from "react-native-svg";
 import { color } from "@/theme/tokens";
 
 // Build 11 (croquis « Conversation » et « Menu en verre » validés par le
 // fondateur le 14 décembre 2026) : les icônes propres à la messagerie, au
 // trait comme celles de components/icons.tsx (grille de 24, trait de 1,4) :
 // la flèche d'envoi dans la capsule du champ, et celles du menu des actions
-// d'un message (répondre, supprimer, signaler, bloquer).
+// d'un message (répondre, copier, supprimer, signaler).
 
 interface IconProps {
   size?: number;
@@ -46,11 +46,13 @@ export function FlagIcon({ size = 20, tint = color.danger, strokeWidth = 1.4 }: 
   );
 }
 
-export function BlockIcon({ size = 20, tint = color.danger, strokeWidth = 1.4 }: IconProps) {
+/** Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026) : « Copier », deux feuilles
+ * l'une sur l'autre (le tracé du croquis). « Bloquer » a quitté le menu d'un message (il reste dans le « ••• » de la
+ * conversation) : son icône est partie avec lui. */
+export function CopyIcon({ size = 20, tint = color.encre, strokeWidth = 1.4 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={12} r={7} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M7 17L17 7" stroke={tint} strokeWidth={strokeWidth} />
+      <Path d="M8 8h11v12H8zM5 16V4h11" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }

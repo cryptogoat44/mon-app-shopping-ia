@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlatList, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { SpotImage } from "@/components/spot-image";
@@ -28,14 +28,15 @@ import { AvatarPhotoFlow } from "@/components/avatar-photo-flow";
 import { onVaultChanged } from "@/lib/vault-changes";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { requestedProfileSegment, type ProfileSegment } from "@/lib/wishlist-link";
+import { PROFILE_GRID_MAX_WIDTH, profileGridCellWidth, rowWidth } from "@/lib/cell-width";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 import { memberListRoute } from "@/lib/member-lists";
-import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { ActionContextMenu } from "@/components/action-menu";
-import { AppRefreshControl } from "@/components/refresh-control";
+import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { ProfileTabs } from "@/components/profile-tabs";
 import { ProfileCompletionRow } from "@/components/profile-completion-row";
 import { TabRootHeader } from "@/components/screen-header";
@@ -44,6 +45,7 @@ import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { ZoomLink } from "@/components/zoom-transition";
+import { oneAtATime } from "@/lib/attempt";
 
 function chunk<T>(items: T[], size: number): T[][] {
   const rows: T[][] = [];
@@ -71,6 +73,15 @@ export default function ProfileScreen() {
   // Envies, Vault, Lifestyle) ; leur dernière rangée remonte au-dessus d'elle.
   const tabBarSpace = useTabBarSpace();
   const bottomSpace = { paddingBottom: tabBarSpace };
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case de Mes achats et de
+  // Lifestyle (31 % de la rangée, marges de 16 pt, 640 pt au plus : lib/cell-width.ts), calculée, jamais mesurée ;
+  // donnée au menu d'appui long d'iOS dès le premier rendu, et au nom d'une pièce comme largeur maximale.
+  const { width: windowWidth } = useWindowDimensions();
+  const cellWidth = profileGridCellWidth(windowWidth, 0.31);
+  // Recette du lot 8 (AX5, 375 et 390 points) : « trouvail / les » coupé en deux dans la bio. Le nom et la bio, à côté de
+  // la photo (72 pt et son écart), grandissent tant que chacun de leurs mots tient sur leur largeur (comme le profil
+  // d'un autre membre, profil.tsx).
+  const whoWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: 72 + space.lg });
   const navigation = useNavigation();
   const { profile, refreshProfile } = useAuth();
   const [items, setItems] = useState<VaultItem[]>([]);
@@ -82,21 +93,20 @@ export default function ProfileScreen() {
   const [lifestylePosts, setLifestylePosts] = useState<Post[]>([]);
   const [vaultError, setVaultError] = useState<string | null>(null);
   const [lifestyleError, setLifestyleError] = useState<string | null>(null);
-  // « Voir mes Envies » (Spotter) ouvre l'onglet Envies ; sinon le Vault, comme toujours.
+  // « Voir mes Envies » (Spotter) ouvre l'onglet Envies ; sinon le PREMIER onglet, Lifestyle (retours du build 12 dans
+  // le simulateur, point 49, 17 décembre 2026 : le profil s'ouvrait sur « Mes achats », au milieu de la rangée
+  // Lifestyle · Mes achats · Envies voulue par le fondateur ; comme le profil d'un ami, qui s'ouvre sur son premier).
   const { segment: segmentParam } = useLocalSearchParams<{ segment?: string }>();
-  const [segment, setSegment] = useState<ProfileSegment>(() => requestedProfileSegment(segmentParam) ?? "vault");
+  const [segment, setSegment] = useState<ProfileSegment>(() => requestedProfileSegment(segmentParam) ?? "lifestyle");
   // Lot « profil et icône des réglages » : choix, cadrage ou suppression de la photo.
   const [photoOpen, setPhotoOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
-  // R32 : le filet sous la barre, seulement quand la liste affichée passe dessous (remis à zéro en changeant d'onglet).
-  const [scrolled, setScrolled] = useState(false);
   // Un geste du menu d'une publication à la fois (épingle, visibilité, suppression) : deux réponses croisées
   // remettraient à l'écran l'ancien état (même règle que l'écran de la publication).
-  const ownerBusy = useRef(false);
-  // Build 11, troisième vague (règle « Instagram » validée par le fondateur le 15 décembre 2026) : la recherche des
-  // Envies ouverte monte en haut de l'écran ; la barre du haut (@pseudo, réglages) s'efface avec le reste de la page.
-  const [wishlistSearching, setWishlistSearching] = useState(false);
+  // Lot 7 (fluidité) : la garde vit dans un outil créé une fois (lib/attempt), plus dans une référence lue par les menus
+  // construits au rendu : le compilateur React garde ainsi l'écran (même règle : un seul geste à la fois).
+  const [ownerGate] = useState(oneAtATime);
   // Lot « alertes visibles » : les nouveautés des Envies (pastille de l'onglet, bandeau de la grille).
   const news = useWishAlertNews();
   const refreshNews = news.refresh;
@@ -115,14 +125,12 @@ export default function ProfileScreen() {
     if (profileFocused && newsUnseen) setSegment("wishlist");
   }, [profileFocused, newsUnseen]);
   // Retours du build 4 (point 2) : toucher « Profil » quand on y est déjà remonte la liste
-  // affichée — une référence par cas (chargement, Envies, Vault, Lifestyle), choisie au toucher.
-  const loadingList = useRef<ScrollView>(null);
+  // affichée — une référence par cas (Envies, Vault, Lifestyle), choisie au toucher. Retours du build 11 (point 9) : plus
+  // de liste à part pendant le chargement (chaque onglet a la sienne dès le début, sa roue tournant en haut).
   const wishlistList = useRef<ScrollTopTarget | null>(null);
   const vaultList = useRef<FlatList<VaultItem[]>>(null);
   const lifestyleList = useRef<ScrollView>(null);
-  useTabScrollToTop(() =>
-    loading ? loadingList.current : segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current
-  );
+  useTabScrollToTop(() => (segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current));
 
   const load = useCallback(
     () =>
@@ -145,14 +153,11 @@ export default function ProfileScreen() {
     []
   );
 
-  /** Un onglet choisi : la liste repart du haut (sans filet). Le petit toucher de la barre du bas (R17) vient des
-   * onglets communs (components/profile-tabs.tsx) : le donner ici aussi le ferait vibrer deux fois. */
+  /** Un onglet choisi : la liste repart du haut. Le petit toucher de la barre du bas (R17) vient des onglets communs
+   * (components/profile-tabs.tsx) : le donner ici aussi le ferait vibrer deux fois. */
   function chooseSegment(next: ProfileSegment) {
-    setScrolled(false);
     setSegment(next);
   }
-
-  const onListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => setScrolled(event.nativeEvent.contentOffset.y > 0);
 
   // Profil déjà ouvert : l'onglet demandé s'affiche aussi. Le paramètre est
   // ensuite retiré, pour qu'un prochain « Voir mes Envies » rouvre l'onglet
@@ -198,15 +203,16 @@ export default function ProfileScreen() {
     if (!vaultNextCursor || vaultLoadingMore || refreshing || (vaultMoreError && !retry)) return;
     setVaultLoadingMore(true);
     setVaultMoreError(null);
+    // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : plus de `finally` (le compilateur React ne sait pas le
+    // lire et laissait tout le Profil de côté) ; rendu aux mêmes moments.
     try {
       const page = await fetchVault(vaultNextCursor);
       setItems((prev) => [...prev, ...page.items]);
       setVaultNextCursor(page.nextCursor);
     } catch (e) {
       setVaultMoreError(loadErrorMessage(e, t.common.loadMoreError));
-    } finally {
-      setVaultLoadingMore(false);
     }
+    setVaultLoadingMore(false);
   }
 
   // Build 11 (erreurs, point 14) : retour dans l'app après un long moment, ou connexion revenue : relu sans bruit.
@@ -217,8 +223,12 @@ export default function ProfileScreen() {
 
   // Épingles (migration 0049) : ses photos épinglées en tête, avec une marque.
   const lifestyleGrid = pinnedFirst(lifestylePosts);
-  const isEmptyVault = segment === "vault" && !vaultError && items.length === 0;
-  const isEmptyLifestyle = segment === "lifestyle" && !lifestyleError && lifestylePosts.length === 0;
+  // Build 12, lot 7 (fluidité, cause 11) : les rangées de trois de Mes achats, recalculées seulement quand les pièces
+  // changent (avant, à chaque rendu du Profil : toutes les rangées de la grille se redessinaient).
+  const vaultRows = useMemo(() => chunk(items, 3), [items]);
+  // Pendant le premier chargement, rien n'est « vide » : la roue tourne en haut de la liste (retours du build 11, point 9).
+  const isEmptyVault = segment === "vault" && !loading && !vaultError && items.length === 0;
+  const isEmptyLifestyle = segment === "lifestyle" && !loading && !lifestyleError && lifestylePosts.length === 0;
 
   // Lot 2 (Vault) : ajout d'une pièce à la main. Au retour, le Vault se relit
   // (useFocusEffect ci-dessus) : la nouvelle pièce apparaît en tête.
@@ -276,15 +286,13 @@ export default function ProfileScreen() {
   /** Un geste du menu d'une publication : un seul à la fois ; la réponse du serveur fait foi, un refus se dit en
    * message flottant (R10). */
   async function ownerAction(run: () => Promise<void>, fallbackError: string) {
-    if (ownerBusy.current) return;
-    ownerBusy.current = true;
-    try {
-      await run();
-    } catch (e) {
-      showToast(e instanceof ApiError ? e.message : fallbackError);
-    } finally {
-      ownerBusy.current = false;
-    }
+    await ownerGate(async () => {
+      try {
+        await run();
+      } catch (e) {
+        showToast(e instanceof ApiError ? e.message : fallbackError);
+      }
+    });
   }
 
   function replacePost(id: string, change: (post: Post) => Post) {
@@ -352,12 +360,33 @@ export default function ProfileScreen() {
 
   // Retours du build 2 (« ça prend beaucoup trop de place ») : la photo, les
   // compteurs et la rangée Vault · Lifestyle · Envies défilent avec le contenu
-  // de chaque onglet, comme sur les réseaux sociaux ; seule la barre du haut
-  // (@pseudo, réglages) reste fixe. En tête de chaque liste (`inset` : la
-  // liste a ses propres marges, que l'en-tête annule pour garder toute la
-  // largeur). Aucun champ de saisie ici : recréé à chaque affichage, sans risque.
+  // de chaque onglet, comme sur les réseaux sociaux. En tête de chaque liste
+  // (`inset` : la liste a ses propres marges, que l'en-tête annule pour garder
+  // toute la largeur). Aucun champ de saisie ici : recréé à chaque affichage, sans risque.
+  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue « au-dessus des écritures », exactement
+  // comme sur Spotter) : la barre du haut (@pseudo, réglages) défile aussi, en tête de l'en-tête ; la roue de « tirer
+  // pour rafraîchir » (et du premier chargement) tourne donc AU-DESSUS du @pseudo, comme au-dessus du titre de Spotter.
+  // Plus rien de fixe au-dessus des listes : plus de filet (R32 ne s'applique qu'à une barre fixe). La recherche des
+  // Envies (règle « Instagram » du 15 décembre 2026) efface cet en-tête, barre comprise : son champ monte en haut.
   const profileHeader = (inset: boolean) => (
     <View style={inset ? styles.headerInset : styles.headerFull}>
+      <TabRootHeader
+        title={profile?.username ?? ""}
+        right={
+          // Une icône seule ne grandit pas avec le texte : l'appui long montre son nom en grand, comme la barre du bas
+          // (analyse VoiceOver du 16 décembre 2026).
+          <Pressable
+            onPress={() => router.push("/settings")}
+            style={withPressed(styles.navButton)}
+            accessibilityRole="button"
+            accessibilityLabel={t.settings.title}
+            accessibilityLargeContentTitle={t.settings.title}
+            accessibilityShowsLargeContentViewer
+          >
+            <SettingsIcon tint={color.encre} />
+          </Pressable>
+        }
+      />
       <View style={styles.head}>
         <Pressable style={withPressed(styles.avatar)} onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
           <Avatar uri={profile?.avatarUrl} userId={profile?.id ?? ""} displayName={profile?.displayName} username={profile?.username} size={72} />
@@ -366,8 +395,14 @@ export default function ProfileScreen() {
           </View>
         </Pressable>
         <View style={styles.who}>
-          <Text style={styles.name} accessibilityRole="header">{profile?.displayName}</Text>
-          {profile?.bio ? <Text style={styles.bio}>{profile.bio}</Text> : null}
+          <Text style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(profile?.displayName ?? "", font.body, whoWidth)}>
+            {profile?.displayName}
+          </Text>
+          {profile?.bio ? (
+            <Text style={styles.bio} maxFontSizeMultiplier={wordSafeMaxScale(profile.bio, font.secondary, whoWidth)}>
+              {profile.bio}
+            </Text>
+          ) : null}
           {/* Lien en bio (migration 0049) : le même écran d'avertissement que pour les autres. */}
           <ProfileLink url={profile?.linkUrl} align="start" />
           {/* Croquis 25 : le bouton compact encadré commun (36 pt dessinés, 44 sous le doigt). */}
@@ -380,13 +415,15 @@ export default function ProfileScreen() {
             devient « Mes achats », décision du fondateur du 16 décembre 2026 ; « Mes » n'a pas sa place sous un nombre). */}
         {/* Chaque compteur, un seul arrêt pour VoiceOver : « 12 achats », pas « 12 » puis « Achats » (analyse VoiceOver du
             16 décembre 2026). */}
-        <View style={styles.statItem} accessible accessibilityLabel={t.profile.purchasesCount(vaultTotal)}>
-          <Text style={styles.statNumber}>{vaultTotal}</Text>
-          <Text style={styles.statLabel}>{t.profile.purchases}</Text>
-        </View>
+        {/* Retours du build 11 (point 11, décision du fondateur du 16 décembre 2026) : les compteurs dans l'ordre des
+            onglets, du moins privé au plus privé : Publications, puis Achats. */}
         <View style={styles.statItem} accessible accessibilityLabel={t.profile.postsCount(profile?.postsCount ?? 0)}>
           <Text style={styles.statNumber}>{profile?.postsCount ?? 0}</Text>
           <Text style={styles.statLabel}>{t.profile.posts}</Text>
+        </View>
+        <View style={styles.statItem} accessible accessibilityLabel={t.profile.purchasesCount(vaultTotal)}>
+          <Text style={styles.statNumber}>{vaultTotal}</Text>
+          <Text style={styles.statLabel}>{t.profile.purchases}</Text>
         </View>
         {/* Lot « vie sociale » : les deux compteurs ouvrent la liste des abonnés et celle des abonnements. */}
         <Pressable
@@ -423,7 +460,9 @@ export default function ProfileScreen() {
 
       {/* Croquis 34 : les onglets sur toute la largeur, le trait qui glisse sous l'onglet ouvert, le petit toucher de la
           barre du bas (R17) ; une rangée d'onglets pour VoiceOver. Lot « alertes visibles » : une pastille discrète sur
-          « Envies » tant qu'il reste des nouveautés non vues. */}
+          « Envies » tant qu'il reste des nouveautés non vues. Retours du build 11 (point 11, décision du fondateur du
+          16 décembre 2026 : « du moins privé à gauche au plus privé à droite ») : Lifestyle · Mes achats · Envies ;
+          l'onglet ouvert d'emblée est le premier, « Lifestyle » (point 49, 17 décembre 2026). */}
       <View style={styles.seg}>
         <ProfileTabs
           label={t.profile.tabsLabel}
@@ -431,8 +470,8 @@ export default function ProfileScreen() {
           onChange={chooseSegment}
           testID="onglets-profil"
           options={[
-            { value: "vault", label: t.profile.vault },
             { value: "lifestyle", label: t.profile.lifestyle },
+            { value: "vault", label: t.profile.vault },
             {
               value: "wishlist",
               label: t.wishlist.title,
@@ -447,58 +486,25 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
-      {wishlistSearching && segment === "wishlist" ? null : (
-        <TabRootHeader
-          title={profile?.username ?? ""}
-          scrolled={scrolled && segment !== "wishlist"}
-          right={
-            // Une icône seule ne grandit pas avec le texte : l'appui long montre son nom en grand, comme la barre du bas
-            // (analyse VoiceOver du 16 décembre 2026).
-            <Pressable
-              onPress={() => router.push("/settings")}
-              style={withPressed(styles.navButton)}
-              accessibilityRole="button"
-              accessibilityLabel={t.settings.title}
-              accessibilityLargeContentTitle={t.settings.title}
-              accessibilityShowsLargeContentViewer
-            >
-              <SettingsIcon tint={color.encre} />
-            </Pressable>
-          }
-        />
-      )}
-
-      {loading ? (
-        <ScrollView ref={loadingList} contentContainerStyle={bottomSpace} scrollIndicatorInsets={{ bottom: tabBarSpace }}>
-          {profileHeader(false)}
-          {/* VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026). */}
-          <View style={styles.grid} {...loadingAccessibility()}>
-            {[0, 1, 2].map((i) => (
-              <View key={i} style={styles.piece}>
-                <Skeleton style={styles.vaultThumb} />
-                <Skeleton style={styles.nameSkeleton} />
-              </View>
-            ))}
-          </View>
-        </ScrollView>
-      ) : segment === "wishlist" ? (
-        <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} onSearchChange={setWishlistSearching} />
+      {/* Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui
+          de Spotter) : la liste de l'onglet ouvert est posée dès le début ; pendant le premier chargement, sa roue de
+          « tirer pour rafraîchir » tourne en haut, au-dessus du profil (components/refresh-control.tsx), plus des cases
+          grisées sous les onglets ; quand les pièces arrivent, iOS referme la roue et rien ne saute. */}
+      {segment === "wishlist" ? (
+        <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />
       ) : segment === "vault" ? (
         <FlatList
           ref={vaultList}
-          data={chunk(items, 3)}
+          data={vaultRows}
           keyExtractor={(row) => row.map((item) => item.id).join("-")}
           contentContainerStyle={[vaultError || isEmptyVault ? styles.emptyContent : styles.gridContent, bottomSpace]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
-          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
-          onScroll={onListScroll}
-          scrollEventThrottle={16}
+          refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={handleRefresh} />}
           renderItem={({ item: row }) => (
             <View style={styles.gridRow}>
               {row.map((item) => (
-                // La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx).
                 <View key={item.id} style={styles.piece}>
-                  <ActionContextMenu actions={vaultActions(item)}>
+                  <ActionContextMenu actions={vaultActions(item)} width={cellWidth}>
                     {(menu) => (
                       // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case grandit jusqu'à la grande
                       // image de la pièce sur l'iPhone (components/zoom-transition.tsx), sinon le glissement habituel.
@@ -524,7 +530,7 @@ export default function ProfileScreen() {
                             <VerifiedIcon size={16} />
                           </View>
                         ) : null}
-                        <Text style={styles.pname} numberOfLines={1}>
+                        <Text style={[styles.pname, { maxWidth: cellWidth }]} numberOfLines={1}>
                           {item.title}
                         </Text>
                       </Pressable>
@@ -552,7 +558,9 @@ export default function ProfileScreen() {
             </>
           }
           ListEmptyComponent={
-            vaultError ? (
+            loading ? (
+              <FirstLoadPlaceholder />
+            ) : vaultError ? (
               <View style={[styles.empty, styles.emptyBelowHeader]}>
                 <LoadFailure message={vaultError} onRetry={() => void load()} />
               </View>
@@ -572,23 +580,27 @@ export default function ProfileScreen() {
           onEndReachedThreshold={0.4}
           ListFooterComponent={
             vaultLoadingMore ? (
-              <ActivityIndicator color={color.encre} style={styles.footerLoader} />
+              <LoadingIndicator style={styles.footerLoader} />
             ) : vaultMoreError ? (
               <EmptyState variant="error" message={vaultMoreError} onRetry={() => handleLoadMoreVault(true)} />
             ) : null
           }
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
         />
       ) : (
         <ScrollView
           ref={lifestyleList}
           contentContainerStyle={[isEmptyLifestyle || lifestyleError ? styles.emptyContent : null, bottomSpace]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
-          onScroll={onListScroll}
-          scrollEventThrottle={16}
-          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={handleRefresh} />}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
         >
           {profileHeader(false)}
-          {lifestyleError ? (
+          {loading ? (
+            <FirstLoadPlaceholder />
+          ) : lifestyleError ? (
             <View style={[styles.empty, styles.emptyBelowHeader]}>
               <LoadFailure message={lifestyleError} onRetry={() => void load()} />
             </View>
@@ -604,9 +616,8 @@ export default function ProfileScreen() {
           ) : (
             <View style={styles.grid}>
               {lifestyleGrid.posts.map((post) => (
-                // La largeur de la case du menu d'iOS vient de cette vue (components/action-menu.tsx).
                 <View key={post.id} style={styles.piece}>
-                  <ActionContextMenu actions={postActions(post)}>
+                  <ActionContextMenu actions={postActions(post)} width={cellWidth}>
                     {(menu) => (
                       <Pressable
                         {...listRowPress}
@@ -687,10 +698,12 @@ const styles = themedStyles(() => ({
     alignItems: "center",
     justifyContent: "center",
   },
-  // Compteurs sur toute la largeur, sous la photo et le nom : quatre
-  // colonnes égales (les libellés se chevauchaient à côté de la photo).
-  stats: { flexDirection: "row", paddingHorizontal: space.md, paddingTop: space.md },
-  statItem: { flex: 1, alignItems: "center", justifyContent: "center", minHeight: size.touchTarget },
+  // Compteurs sur toute la largeur, sous la photo et le nom (les libellés se chevauchaient à côté de la photo).
+  // Recette du build 12 (grand texte : « Abonnés » et « Abonnements » collés, chaque libellé plus large que son quart) :
+  // chaque compteur part de la largeur de son libellé et se partage la place qui reste (même air autour de chacun,
+  // jamais un libellé coupé ni collé au voisin) ; trop serrés (petit écran, très grand texte), ils passent à la ligne.
+  stats: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, paddingHorizontal: space.md, paddingTop: space.md },
+  statItem: { flexGrow: 1, flexShrink: 0, flexBasis: "auto", alignItems: "center", justifyContent: "center", minHeight: size.touchTarget },
   statNumber: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   statLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   who: { flex: 1 },
@@ -752,7 +765,6 @@ const styles = themedStyles(() => ({
   thumbImage: { width: "100%", height: "100%" },
   // Vault sans image (et squelette) : la forme de la tuile, sans photo donc sans bande.
   vaultThumb: { backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", aspectRatio: 4 / 5, alignItems: "center", justifyContent: "center", overflow: "hidden" },
-  nameSkeleton: { width: "80%", height: 11, marginTop: space.xs },
   verifiedBadge: {
     position: "absolute",
     top: 8,

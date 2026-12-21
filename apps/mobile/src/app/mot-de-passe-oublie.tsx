@@ -12,6 +12,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { useRobotCheck } from "@/components/robot-check";
 import { AuthField, AuthScreen } from "@/components/auth-form";
 import { Button } from "@/components/button";
+import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { withCaptcha } from "@/lib/robot-check";
 import { useAccessibilityFocus } from "@/lib/accessibility";
 import { themedStyles } from "@/theme/themed-styles";
@@ -69,7 +70,7 @@ export default function ForgotPasswordScreen() {
     <AuthScreen onBack={goBack}>
       {sentTo ? (
         <>
-          <Text ref={sentTitleRef} style={styles.title} accessibilityRole="header">
+          <Text ref={sentTitleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
             {t.auth.forgot.sentTitle}
           </Text>
           <Text style={styles.subtitle} accessibilityLiveRegion="polite">{t.auth.forgot.sentBody(sentTo)}</Text>
@@ -79,7 +80,7 @@ export default function ForgotPasswordScreen() {
         </>
       ) : (
         <>
-          <Text style={styles.title} accessibilityRole="header">{t.auth.forgot.title}</Text>
+          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.forgot.title}</Text>
           <Text style={styles.subtitle}>{t.auth.forgot.subtitle}</Text>
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
           <AuthField

@@ -50,6 +50,10 @@ const AGO: Record<Locale, { now: string; min: (n: number) => string; hour: (n: n
   en: { now: "just now", min: (n) => `${n} min ago`, hour: (n) => `${n} h ago`, day: (n) => (n === 1 ? "1 day ago" : `${n} days ago`) },
 };
 
+// Build 12, relecture finale du lot 7 : l'heure d'un temps écoulé (« il y a 5 min ») est donnée par l'écran (`now`).
+// Point 74 des retours du build 12 : elle vient de l'horloge commune (lib/use-clock.ts, useNow), qui prévient
+// l'affichage quand elle change ; plus d'heure relue seulement quand l'écran se redessine.
+
 export function timeAgo(iso: string, locale: Locale, now: number = Date.now()): string {
   const words = AGO[locale];
   const seconds = Math.max(0, (now - new Date(iso).getTime()) / 1000);
@@ -103,4 +107,12 @@ export function formatReadAt(iso: string, locale: Locale, now: Date = new Date()
   const hours12 = date.getHours() % 12 === 0 ? 12 : date.getHours() % 12;
   const time = `${hours12}:${minutes} ${date.getHours() < 12 ? "am" : "pm"}`;
   return sameDay ? `today at ${time}` : `on ${date.getDate()} ${MONTHS.en[date.getMonth()]} at ${time}`;
+}
+
+/** Texte écrit par un membre (bulle d'un message, citation) : la ponctuation haute et le signe d'une somme ne partent
+ * jamais seuls à la ligne (relecture du lot 6, 18 décembre 2026 : « Elle existe en 38 / ? » ; croquis 59 : « 129 € »).
+ * L'espace ordinaire avant « ? ! : ; » € % » et après « « » devient insécable. Seulement à l'affichage : le texte copié,
+ * transféré ou envoyé reste celui du membre. */
+export function keepMarksTogether(text: string): string {
+  return text.replace(/ (?=[?!:;»€%])/g, "\u00a0").replace(/« /g, "«\u00a0");
 }

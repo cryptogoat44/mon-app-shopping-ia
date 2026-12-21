@@ -15,7 +15,8 @@ import Svg, { Ellipse } from "react-native-svg";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { AppTileMark, ExampleLookArt } from "@/components/example-art";
+import { ExampleLookArt } from "@/components/example-art";
+import { AppIcon } from "@/components/app-icon";
 import { GestureLessonCard, shownFrom, useLessonTimeline } from "@/components/gesture-lesson";
 import { EXAMPLE_IMAGE, EXAMPLE_PIECE } from "@/lib/example-guide";
 import { VISUAL_SEARCH_TIP_KEY, supportsVisualSearch } from "@/lib/visual-search-link";
@@ -83,7 +84,7 @@ function CaptureCircleArt() {
         </Animated.View>
       </View>
       <Animated.View style={[styles.choice, { opacity: chosen, transform: [{ translateY: chosenRise }] }]}>
-        <AppTileMark size={40} />
+        <AppIcon size={40} />
         <Text style={styles.choiceName} numberOfLines={1} maxFontSizeMultiplier={ART_TEXT_MAX_SCALE}>
           {APP_NAME_DISPLAY}
         </Text>

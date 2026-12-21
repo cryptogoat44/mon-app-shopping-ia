@@ -10,13 +10,25 @@ import { themedStyles } from "@/theme/themed-styles";
 // Charte d'homogénéité (croquis 26 « Un écran vide », validé par le fondateur le 16 décembre 2026) : l'état
 // « erreur » d'un écran (components/empty-state.tsx) dit l'échec dans le texte de l'écran (`tone="plain"`), annoncé
 // de la même façon ; les mots portent le sens, jamais la couleur seule (R22).
-export function ErrorMessage({ children, style, tone = "error" }: { children: string; style?: StyleProp<TextStyle>; tone?: "error" | "plain" }) {
+// `maxFontSizeMultiplier` (ajout compatible de la recette du build 12, point 61, 18 décembre 2026) : l'écran vide en
+// échec garde chaque mot entier au très grand texte (components/empty-state.tsx) ; sans lui, rien ne change.
+export function ErrorMessage({
+  children,
+  style,
+  tone = "error",
+  maxFontSizeMultiplier,
+}: {
+  children: string;
+  style?: StyleProp<TextStyle>;
+  tone?: "error" | "plain";
+  maxFontSizeMultiplier?: number;
+}) {
   useEffect(() => {
     if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(children);
   }, [children]);
 
   return (
-    <Text style={[style, tone === "plain" ? styles.plain : styles.error]} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+    <Text style={[style, tone === "plain" ? styles.plain : styles.error]} accessibilityRole="alert" accessibilityLiveRegion="assertive" maxFontSizeMultiplier={maxFontSizeMultiplier}>
       {children}
     </Text>
   );

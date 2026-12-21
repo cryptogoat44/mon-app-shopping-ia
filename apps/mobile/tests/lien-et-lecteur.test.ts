@@ -188,8 +188,10 @@ describe("carte « Votre dernière vidéo » : réduire au lieu de supprimer (re
     expect(card).toContain('slimTitle: { fontWeight: "500" }');
     expect(card).toContain("slimDuration: { color: color.acier }");
     expect(slim).not.toContain("@");
-    expect(card).toContain('slimLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "400" }');
-    expect(card).not.toMatch(/slimLink: \{[^}]*fontWeight: "600"/);
+    // Retours du build 11 (décision du fondateur, 16 décembre 2026 : plus aucun lien souligné) : « Rouvrir » n'a plus de
+    // trait ; il garde le demi-gras du style commun des liens (theme/accent.ts), plus de poids normal remis par-dessus.
+    expect(card).toContain("slimLink: { ...lienSouligne, fontSize: font.caption, color: color.vert }");
+    expect(card).not.toMatch(/slimLink: \{[^}]*fontWeight/);
   });
 
   it("refusé : réduire éteint la proposition (« no ») ; permis : la seule écriture de « no » est la réponse à la question, et Réglages", () => {
@@ -207,11 +209,16 @@ describe("carte « Votre dernière vidéo » : réduire au lieu de supprimer (re
   it("la forme retenue est lue AVEC l'état, avant d'afficher (jamais grande puis petite) ; un geste pendant la relecture l'emporte", () => {
     const load = hook.slice(hook.indexOf("const load = useCallback("), hook.indexOf("const refresh = useCallback("));
     // Lot « fidélité aux maquettes » : repliée par défaut, chemins de repli compris.
-    expect(load).toContain("await Promise.all([loadLatestVideo(userId), userId ? loadLatestVideoReduced(userId).catch(() => true) : Promise.resolve(true)])");
+    // Lot 7 (fluidité, 18 décembre 2026) : lues ensemble dans readLatestVideo (hors du crochet, que le compilateur React
+    // garde ainsi) ; la même vidéo relue garde son objet.
+    expect(home).toContain("return Promise.all([loadLatestVideo(userId), userId ? loadLatestVideoReduced(userId).catch(() => true) : Promise.resolve(true)]);");
+    expect(load).toContain("const [next, isReduced] = await readLatestVideo(userId);");
     expect(load).not.toContain(".catch(() => false)");
+    expect(home).not.toContain("loadLatestVideoReduced(userId).catch(() => false)");
     expect(hook).toContain("const [reduced, setReduced] = useState(true);");
     expect(hook).not.toContain("const [reduced, setReduced] = useState(false);");
-    expect(load.indexOf("setReduced(isReduced)")).toBeLessThan(load.indexOf("setState(next)"));
+    expect(load.indexOf("setReduced(isReduced)")).toBeGreaterThan(-1);
+    expect(load.indexOf("setReduced(isReduced)")).toBeLessThan(load.indexOf("setState((current) => sameLatestVideo(current, next));"));
     expect(load).toContain("if (touches === reducedTouches.current) setReduced(isReduced);");
     // Retour sur Spotter : la carte repliée (champ des mots fermé), sa forme gardée.
     const refresh = hook.slice(hook.indexOf("const refresh = useCallback"), hook.indexOf("async function choose("));

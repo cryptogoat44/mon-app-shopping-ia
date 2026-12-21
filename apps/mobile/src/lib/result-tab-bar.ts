@@ -68,19 +68,21 @@ export function resultBarAction(tab: ResultBarTab, viewport: Viewport): ResultBa
   return { kind: "close", href: TAB_HREFS[tab] };
 }
 
-/** Hauteur du bas de la page des résultats que la pilule recouvre. L'écran
- * garde la zone sûre du bas (SafeAreaView) ; la pilule, elle, y descend (à
- * 26 du bas sur un iPhone à Face ID) : elle recouvre barBottom + hauteur −
- * zone du bas (26 + 60 − 34 = 52 sur un iPhone à Face ID). Aussi la marge de
+/** Hauteur du bas de la page des résultats que la pilule recouvre, depuis le bas de l'écran. Recette dans le simulateur
+ * (retours du fondateur sur le build 11, point 34, 17 décembre 2026) : la page était coupée net au-dessus du bas de
+ * l'écran, une bande vide dessous ; l'écran retirait la zone sûre du bas (SafeAreaView) alors que la pilule y descend.
+ * Comme sur les onglets, la page va désormais jusqu'au bas de l'écran et passe sous la pilule (et sous le trait
+ * d'accueil) : la pilule recouvre barBottom + hauteur (26 + 60 = 86 sur un iPhone à Face ID). Aussi la marge de
  * l'indicateur de défilement. */
 export function resultBarCover(insetBottom: number, height: number = FLOATING_BAR.height): number {
   const inset = Number.isFinite(insetBottom) && insetBottom > 0 ? insetBottom : 0;
-  return Math.max(0, barBottom(inset) + height - inset);
+  return Math.max(0, barBottom(inset) + height);
 }
 
-/** Espace à laisser sous le contenu de la page des résultats : la dernière
- * ligne remonte entièrement au-dessus de la pilule, avec les 16 d'air des
- * onglets ; jamais moins que les 48 d'avant la barre. */
+/** Espace à laisser sous le contenu de la page des résultats : la dernière ligne remonte entièrement au-dessus de la
+ * pilule, avec les 16 d'air des onglets (le même espace que sous les listes des onglets, tabBarSpace) ; jamais moins
+ * que les 48 d'avant la barre au-dessus du trait d'accueil. */
 export function resultBottomSpace(insetBottom: number, height: number = FLOATING_BAR.height, atLeast = 48): number {
-  return Math.max(atLeast, resultBarCover(insetBottom, height) + FLOATING_BAR.contentGap);
+  const inset = Number.isFinite(insetBottom) && insetBottom > 0 ? insetBottom : 0;
+  return Math.max(inset + atLeast, resultBarCover(inset, height) + FLOATING_BAR.contentGap);
 }

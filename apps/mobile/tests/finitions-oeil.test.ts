@@ -70,7 +70,8 @@ describe("3 · le haut du Résultat : une seule ligne grise sous les pastilles",
     // Croquis 47 : la phrase n'est plus touchable ; « À propos ⓘ » garde 44 points sous le doigt.
     expect(verdict).not.toContain("hitSlop");
     expect(read("src/components/about-results.tsx")).toContain("link: { minHeight: size.touchTarget, minWidth: size.touchTarget,");
-    expect(screen).toContain('marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 }');
+    // Point 57 (recette du build 12, lot 3) : `alignContent: "center"` centre vraiment « Le moins cher » seul dans sa zone.
+    expect(screen).toContain('marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, alignItems: "center", alignContent: "center", alignSelf: "flex-start", minHeight: 32, marginVertical: -8 }');
     // Refusé : la rangée vide des mentions qui tirerait le bouton sur le prix.
     // Retours du build 5 : le stock lu sur la page et « Prix lu sur le site » sont aussi des mentions de la rangée.
     // Build 8 (temps 3) : seule exception, la rangée réservée pendant l'attente des boutiques (marksKept), là où
@@ -88,7 +89,7 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
   const style = (source: string, name: string) => source.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))?.[1] ?? "";
 
   it("refusé : le lien dans la ligne du prix, une marge négative, un zIndex ; permis : une boîte de 44 points dans la rangée du haut", () => {
-    const block = screen.slice(screen.indexOf("<Text style={styles.rankLabel}>"), screen.indexOf("<ForeignShopNote piece={piece} />"));
+    const block = screen.slice(screen.indexOf("<Text style={styles.rankLabel}"), screen.indexOf("<ForeignShopNote piece={piece} />"));
     expect(block).not.toContain("CorrectionsLink");
     expect(screen).not.toContain("<CorrectionsLink inline");
     expect(link).not.toContain("CORRECTIONS_LINK_OVERFLOW_UP");
@@ -135,7 +136,9 @@ describe("3 · le prix en grand, le lien des corrections hors de la ligne du pri
     expect(screen).toContain("<View style={[styles.marks, { marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }, marksKept ? { minHeight: reservedMarksHeight(fontScale) } : null]}>");
     expect(style(screen, "marks")).toContain("marginVertical: -8");
     expect(marksPullUp(1, false)).toBe(8);
-    expect(marksPullUp(1, true)).toBe(6);
+    // Point 45 (retours du build 12 dans le simulateur, 17 décembre 2026) : avec « Le moins cher », 4 points de vide
+    // gardés sous la boutique (2 points de remontée au texte normal, au lieu de 6).
+    expect(marksPullUp(1, true)).toBe(2);
     expect(screen).not.toContain("marksWithBadge");
     // Croquis 47 : sur le Résultat, les mentions sont écrites (plus touchables) ; la mention de boutique garde sa zone de
     // 44 points là où elle ouvre encore sa feuille (page look, pièce d'une vidéo).
@@ -151,7 +154,9 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
   it("refusé : un seul texte « boutique · prix » tronqué ; permis : la boutique rétrécit (une ligne), le prix ne rétrécit pas", () => {
     expect(card).not.toContain('{[piece.merchantName, price].filter(Boolean).join(" · ")}');
     // Retours du build 5 : un prix « à partir de » passe sous la boutique (stacked), jamais coupé ; sinon la même ligne.
-    expect(card).toContain("<ShopAndPrice shop={piece.merchantName} price={price} stacked={priceFrom} />");
+    // Point 41 (retours du build 12, 17 décembre 2026) : jamais plus large que la carte (sa largeur calculée).
+    // Point 76 (recette du lot 8) : aussi sous la boutique aux tailles d'accessibilité quand les deux ne tiennent plus.
+    expect(card).toContain("<ShopAndPrice shop={piece.merchantName} price={price} stacked={stacked} maxWidth={cardWidth} />");
     expect(card).toMatch(/<Text style=\{\[styles\.cardMeta, styles\.cardShop\]\} numberOfLines=\{1\}>/);
     expect(style("cardShop")).toContain("flexShrink: 1");
     expect(style("cardPrice")).toContain("flexShrink: 0");
@@ -160,8 +165,9 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
 
   it("« Voir chez … › » sur une ligne : le libellé souligné raccourci, le chevron hors du texte raccourci et du soulignement", () => {
     const link = card.slice(card.indexOf("<View style={styles.shopLinkLine}>"), card.indexOf("</Pressable>", card.indexOf("<View style={styles.shopLinkLine}>")));
-    expect(link).toContain("<Text style={styles.shopLinkLabel} numberOfLines={1}>");
-    expect(link).toMatch(/<\/Text>\s*<Text style=\{styles\.shopLinkChevron\}>\{"\\u00a0›"\}<\/Text>/);
+    // Plus grande taille du texte (retours du build 11, point 69) : le libellé et sa flèche au même plafond (linkCap).
+    expect(link).toContain("<Text style={styles.shopLinkLabel} numberOfLines={1} maxFontSizeMultiplier={linkCap}>");
+    expect(link).toMatch(/<\/Text>\s*<Text style=\{styles\.shopLinkChevron\} maxFontSizeMultiplier=\{linkCap\}>\s*\{"\\u00a0›"\}\s*<\/Text>/);
     expect(card).not.toContain("<Text numberOfLines={2}>");
     expect(style("shopLinkLabel")).toContain("flexShrink: 1");
     expect(style("shopLinkChevron")).toContain("flexShrink: 0");
@@ -181,13 +187,38 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
     expect(card.match(/<CheapestBadge /g)).toHaveLength(1);
   });
 
+  // Retours du build 11, point 68 (capture au texte ×1,8 : « Le moins c… ») : une pastille posée sur une photo ne se
+  // coupe jamais. Son texte grandit jusqu'à 1,4 fois (R20 : la tuile ne grandit pas avec lui) et passe à la ligne,
+  // dans la tuile, s'il ne tient pas ; de même pour ses sœurs (« Récemment spottées », l'envie fantôme).
+  it("« Le moins cher » et les pastilles sœurs ne se coupent plus : plafond de 1,4 et retour à la ligne dans la tuile", () => {
+    const badge = card.slice(card.indexOf("export function CheapestBadge("), card.indexOf("/** Même lien et même libellé que le bouton de la grande carte"));
+    expect(badge).not.toContain("numberOfLines");
+    expect(card).toContain("const TILE_BADGE_MAX_SCALE = 1.4;");
+    expect(badge).toContain("<Text style={styles.badgeLabel} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>");
+    // La grande carte : sa rangée grandit avec le texte, la pastille suit le réglage sans plafond.
+    expect(badge).toContain("<Text style={styles.badgeLabel}>{t.result.cheapestBadge}</Text>");
+    const recent = read("src/components/recent-searches.tsx");
+    const tileBadge = recent.slice(recent.indexOf("function TileBadge("), recent.indexOf("/** Recherche dans l'historique"));
+    expect(tileBadge).not.toContain("numberOfLines");
+    expect(tileBadge).toContain("maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}");
+    expect(recent).toContain("const TILE_BADGE_MAX_SCALE = 1.4;");
+    expect(recent).toContain('maxWidth: "80%",');
+    const ghost = read("src/components/wish-ghost-card.tsx");
+    expect(ghost).not.toContain("numberOfLines");
+    expect(ghost).toContain("<Text style={styles.badgeLabel} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>");
+    expect(ghost).toContain("const TILE_BADGE_MAX_SCALE = 1.4;");
+    expect(ghost).toContain("maxWidth: GHOST_WIDTH - 2 * space.sm,");
+  });
+
   it("rythme : mention remontée vers le prix, lien vers la mention ; rangée des mentions absente quand il n'y a rien à dire (ni chez la voisine)", () => {
     expect(style("marks")).toContain("marginTop: -5, marginBottom: -8");
     expect(style("shopLinkTight")).toContain("marginTop: -6");
-    expect(card).toContain("{marksRow ? (\n        <View style={styles.marks}>");
+    // Plus grande taille du texte (point 69) : les marges négatives réduites seulement quand le texte agrandi remplit les zones.
+    expect(card).toContain("{marksRow ? (\n        <View style={[styles.marks, marksPull(fontScale)]}>");
     expect(card).toContain("const marksRow = hasMarks(piece) || rowHasMarks === true;");
     // Correctif : la marge négative du lien seulement sans rangée de mentions au-dessus.
-    expect(card).toContain("<ShopLink piece={piece} placement={placement} tight={!marksRow} />");
+    expect(card).toContain("<ShopLink piece={piece} placement={placement} tight={!marksRow} width={cardWidth} />");
+    expect(card).toContain("tight ? [styles.shopLinkTight, linkPull(fontScale)] : null");
     // Zones touchables gardées.
     expect(style("shopLink")).toContain("minHeight: size.touchTarget");
   });
@@ -278,6 +309,12 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 210, 16, 1.3)).toBe(fr.player.linkPlaceholderShort);
     expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 0, 16, 1)).toBe(fr.player.linkLabel);
     expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 0, 16, 1.3)).toBe(fr.player.linkPlaceholderShort);
+    // Recette du build 12 : mesurée à l'écran, la largeur réelle du texte long décide (2 points d'air), même quand
+    // l'estimation se tromperait (texte agrandi que l'appareil ne dit pas, police plus large).
+    expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 210, 16, 1, 246)).toBe(fr.player.linkPlaceholderShort);
+    expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 210, 16, 1.3, 180)).toBe(fr.player.linkLabel);
+    expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 210, 16, 1, 209)).toBe(fr.player.linkPlaceholderShort);
+    expect(placeholderFor(fr.player.linkLabel, fr.player.linkPlaceholderShort, 210, 16, 1, null)).toBe(fr.player.linkLabel);
     // Les textes courts tiennent là où les longs étaient coupés (captures du rapport des yeux : 320 pt).
     expect(estimatedTextWidth(fr.player.linkPlaceholderShort, 16, 1)).toBeLessThan(140);
     expect(estimatedTextWidth(fr.retrouverPieces.historySearchPlaceholderShort, 15, 1.3)).toBeLessThan(200);
@@ -302,7 +339,9 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     expect(link).toContain("accessibilityLabel={label}");
     expect(link).toContain("onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}");
     const history = read("src/components/recent-searches.tsx");
-    expect(history).toContain("placeholder={placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale)}");
+    // Recette du build 12 : la largeur réelle du texte long, mesurée dans le bloc du champ, décide quand elle est connue.
+    expect(history).toContain("placeholder={placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth)}");
+    expect(history).toContain("<PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />");
     expect(history).toContain("accessibilityLabel={t.retrouverPieces.historySearchLabel}");
     const views = read("src/components/spot-launch-views.tsx");
     expect(views).toContain("shortPlaceholder={t.launch.photoLabel}");
@@ -315,7 +354,9 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen).toMatch(/\n  navTitle: \{[^}]*fontSize: font\.body/);
     expect(screen).toMatch(/\n  close: \{[^}]*fontSize: font\.body/);
-    expect(screen).toContain("{ left: titleInset, right: titleRight }");
+    // Retours du fondateur sur le build 11 (points 19 et 20) : « Fermer » est passé à droite (« ‹ » à gauche) ; le titre
+    // s'en écarte de la même façon et, au grand texte, prend la place libre jusqu'au « ‹ ».
+    expect(screen).toContain("{ left: titleLeft, right: titleInset }");
   });
 });
 
@@ -343,8 +384,12 @@ describe("7 · l'accueil : la date courte des cases, le maillon du lien", () => 
 
   it("refusé : la date longue écrite sur la case ; permis : lue par VoiceOver ; la boutique raccourcie avant la date", () => {
     const tile = read("src/components/recent-searches.tsx");
-    expect(tile).toContain("const day = recentDayShort(entry.createdAt, getActiveLocale());");
-    expect(tile).toContain("const spoken = [recentDayLabel(entry.createdAt, getActiveLocale()), piece.merchantName]");
+    // Point 70 (retours du build 11) : « Aujourd'hui » / « Hier » d'après le jour de l'affichage (useDayStart), qui suit minuit ;
+    // point 74 (retours du build 12) : celui de l'horloge commune, qui prévient la case (lib/use-clock.ts).
+    expect(tile).toContain('import { useDayStart } from "@/lib/use-clock";');
+    expect(tile).toContain("const dayStart = useDayStart();\n  const today = new Date(dayStart);");
+    expect(tile).toContain("const day = recentDayShort(entry.createdAt, getActiveLocale(), today);");
+    expect(tile).toContain("const spoken = [recentDayLabel(entry.createdAt, getActiveLocale(), today), piece.merchantName]");
     // Croquis 44 (validé par le fondateur le 16 décembre 2026) : le prix et la mention de la case, lus avant le jour.
     expect(tile).toContain("accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, spoken].filter(Boolean).join(\", \")}");
     expect(tile).not.toMatch(/<Text style=\{styles\.meta\} numberOfLines=\{1\}>\s*\{meta\}/);

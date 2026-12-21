@@ -13,7 +13,7 @@ import {
   sectionScrollTarget,
   shouldRevealHero,
 } from "../src/lib/result-scroll";
-import { marksPullUp } from "../src/lib/price-row";
+import { BADGE_CLEARANCE, marksPullUp } from "../src/lib/price-row";
 
 // Retours du build 4 (29 novembre 2026, captures 14 et 02) — lot « résultats » :
 // la rangée « Pertinence / Avec prix / En stock » reste collée en haut,
@@ -101,9 +101,18 @@ describe("la rangée de pastilles reste collée en haut ; la ligne grise défile
     expect(styleOf(bar, "bar")).toContain("backgroundColor: color.porcelaine");
     expect(styleOf(bar, "bar")).toContain("marginHorizontal: -space.md");
     expect(styleOf(bar, "filters")).toContain("paddingHorizontal: space.md");
-    // Croquis 47 (16 décembre 2026) : « À propos ⓘ » au bout de la rangée, hors de la partie qui défile.
-    expect(bar).toContain('<View style={[styles.bar, trailing ? styles.barWithTrailing : null]} onLayout={onLayout} testID="result-sort-bar">');
+    // Croquis 47 (16 décembre 2026) : « À propos ⓘ » au bout de la rangée, hors de la partie qui défile. Point 59 (recette
+    // du build 12) : aux tailles d'accessibilité seulement, dans la partie qui défile, au bout (posé à droite, une pastille
+    // coupée s'y collait) ; la taille normale ne change pas.
+    expect(bar).toContain('<View style={[styles.bar, trailing && !aboutScrolls ? styles.barWithTrailing : null]} onLayout={onLayout} testID="result-sort-bar">');
     expect(styleOf(bar, "barWithTrailing")).not.toMatch(/margin(Top|Bottom|Vertical)|padding(Top|Bottom|Vertical)|border|shadow|elevation|height/i);
+    const scroller = bar.slice(bar.indexOf("<ScrollView horizontal"), bar.indexOf("</ScrollView>"));
+    expect(scroller).toContain("{trailing && aboutScrolls ? <View style={styles.trailingInRow}>{trailing}</View> : null}");
+    expect(scroller).not.toContain("styles.trailing}");
+    expect(bar.slice(bar.indexOf("</ScrollView>"))).toContain("{trailing && !aboutScrolls ? <View style={styles.trailing}>{trailing}</View> : null}");
+    for (const name of ["trailing", "trailingInRow"]) {
+      expect(styleOf(bar, name)).not.toMatch(/margin(Top|Bottom|Vertical)|padding(Top|Bottom|Vertical)|border|shadow|elevation|height/i);
+    }
     expect(screen).toContain("onLayout={heroReveal.onStickyLayout}");
   });
 
@@ -172,7 +181,7 @@ describe("sections amenées en haut : posées sous la rangée collée", () => {
 
 describe("toucher l'heure remonte la page : la rangée horizontale refuse ce geste", () => {
   it("permis : les pastilles portent scrollsToTop={false} ; refusé : une autre liste horizontale de l'écran sans lui", () => {
-    expect(bar).toContain('testID="sort-chips" scrollsToTop={false}>');
+    expect(bar).toContain('testID="sort-chips" scrollsToTop={false} showsVerticalScrollIndicator={false}>');
     const parts = [
       "src/app/(app)/spot/result.tsx",
       "src/components/result-sort-bar.tsx",
@@ -221,21 +230,43 @@ describe("« Ce n'est pas la bonne pièce ? » ne chevauche plus les mentions (c
 
   it("au grand texte, la rangée des mentions ne remonte que du vide libre au-dessus de son texte : jamais sur le prix", () => {
     expect(marksPullUp(1, false)).toBe(8);
-    expect(marksPullUp(1, true)).toBe(6);
+    // Point 45 (retours du build 12 dans le simulateur, 17 décembre 2026) : avec « Le moins cher », la pastille garde
+    // 4 points de vide sous le prix et sa boutique (même sur deux lignes) : 2 points de remontée au texte normal ; au très
+    // grand texte, la rangée descend de 4 points (valeur négative).
+    expect(BADGE_CLEARANCE).toBe(4);
+    expect(marksPullUp(1, true)).toBe(2);
     expect(marksPullUp(2, false)).toBeLessThan(8);
     expect(marksPullUp(2.5, false)).toBe(0);
-    expect(marksPullUp(3.1, true)).toBe(0);
+    expect(marksPullUp(3.1, true)).toBe(-4);
     expect(marksPullUp(Number.NaN, false)).toBe(8);
-    // Refusé : un texte qui mord au-dessus de la zone (vide restant négatif) ; permis : vide restant ≥ 0 à toute taille.
+    expect(marksPullUp(Number.NaN, true)).toBe(2);
+    // Refusé : un texte qui mord au-dessus de la zone (vide restant négatif) ; permis : vide restant ≥ 0 à toute taille,
+    // et ≥ 4 points au-dessus de « Le moins cher ».
     for (const scale of [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.35, 3.1]) {
       for (const badge of [false, true]) {
         const content = 14 * scale + (badge ? 5 : 0);
         // Au-delà de 32 points, la rangée grandit (minHeight) et son texte part de son haut : aucun vide, aucune remontée.
-        expect(Math.max(0, (32 - content) / 2) - marksPullUp(scale, badge), `${scale} ${badge}`).toBeGreaterThanOrEqual(0);
-        expect(marksPullUp(scale, badge)).toBeGreaterThanOrEqual(0);
+        expect(Math.max(0, (32 - content) / 2) - marksPullUp(scale, badge), `${scale} ${badge}`).toBeGreaterThanOrEqual(badge ? BADGE_CLEARANCE : 0);
+        if (!badge) expect(marksPullUp(scale, badge)).toBeGreaterThanOrEqual(0);
       }
     }
     expect(screen).toContain("{ marginTop: -marksPullUp(fontScale, cheapestBadge || marksKept) }");
+  });
+
+  // Recette du build 12, lot 3 (point 57, 17 décembre 2026) : « Le moins cher » touchait encore le bas du nom de la
+  // boutique. Le calcul ci-dessus suppose la pastille CENTRÉE dans sa zone de 32 points ; or une rangée qui passe à la
+  // ligne (flexWrap) range ses lignes en haut (alignContent « flex-start » par défaut, iPhone et site) : seule, la
+  // pastille y était collée en haut, 2 points au-dessus du bas du prix.
+  it("« Le moins cher » seul est centré dans sa zone (alignContent) : au moins 4 points (space.xs) sous la boutique", () => {
+    const marks = styleOf(screen, "marks");
+    expect(marks).toContain('flexWrap: "wrap"');
+    expect(marks).toContain('alignContent: "center"');
+    // Refusé : la ligne de la rangée laissée en haut de sa zone.
+    expect(marks).not.toContain('alignContent: "flex-start"');
+    expect(read("src/lib/price-row.ts")).toContain("export const BADGE_CLEARANCE = space.xs;");
+    // La pastille (texte de 12 points et 2 points de marge en haut et en bas, entre 18 et 19 points) centrée dans 32 :
+    // le vide sous la boutique reste d'au moins 4 points au texte normal.
+    for (const pill of [18, 18.3, 19]) expect((32 - pill) / 2 - marksPullUp(1, true), String(pill)).toBeGreaterThanOrEqual(BADGE_CLEARANCE);
   });
 
   it("« Plus disponible ? » reste visible, à sa place ; « Envoyer » est une case de la rangée (croquis 39)", () => {

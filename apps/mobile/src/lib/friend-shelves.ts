@@ -29,11 +29,14 @@ export function friendShelvesSettingShown(profile: Pick<Profile, "showWishesToFr
 
 /** Les onglets du profil d'un ami : « Publications », puis chaque étagère
  * ouverte (exactement `true`). Aucune étagère : un seul onglet, et l'écran
- * n'affiche pas de rangée d'onglets. */
+ * n'affiche pas de rangée d'onglets. Retours du build 11 (point 11, décision du
+ * fondateur du 16 décembre 2026 : « du moins privé à gauche au plus privé à
+ * droite ») : le même ordre que sur son propre profil, Publications · Achats ·
+ * Envies. */
 export function profileTabs(shelves: FriendShelvesOpen | null | undefined): ProfileTab[] {
   const tabs: ProfileTab[] = ["posts"];
-  if (shelves?.wishes === true) tabs.push("wishes");
   if (shelves?.vault === true) tabs.push("vault");
+  if (shelves?.wishes === true) tabs.push("wishes");
   return tabs;
 }
 
@@ -107,6 +110,17 @@ export function friendShelvesNoticeLines(profile: ShelvesProfile | null | undefi
     ...(showsVault(profile) ? [t.friendShelves.noticeVault] : []),
     t.friendShelves.noticeOutro,
   ];
+}
+
+/** L'information en une phrase (retours du fondateur sur le build 11, point 37 : la carte compacte), selon les réglages
+ * allumés : les Envies et les achats, l'un des deux seulement (langue active à l'appel). Le texte complet
+ * (friendShelvesNoticeLines) s'ouvre sur place. */
+export function friendShelvesNoticeShort(profile: ShelvesProfile | null | undefined): string {
+  const wishes = showsWishes(profile);
+  const vault = showsVault(profile);
+  if (wishes && !vault) return t.friendShelves.noticeShortWishes;
+  if (vault && !wishes) return t.friendShelves.noticeShortVault;
+  return t.friendShelves.noticeShortBoth;
 }
 
 /** Ce que la réponse à l'information envoie au serveur : « Compris » note

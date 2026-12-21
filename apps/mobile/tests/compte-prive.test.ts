@@ -112,7 +112,7 @@ describe("profil d'un compte privé", () => {
     expect(profil).toContain(': chunk(posts ?? [], 3).map((row) => ({ kind: "posts" as const, row }))');
     // Build 11 (erreurs) : la suite d'un échec ne se relance qu'avec « Réessayer » (handleLoadMore(true)).
     expect(profil).toContain("onEndReached={isShell ? undefined : shelf ? shelf.loadMore : () => void handleLoadMore()}");
-    expect(profil).toContain("{isShell ? null : <Text style={styles.count}>{`${t.userProfile.posts_count(profile.postsCount)}${COUNT_SEPARATOR}`}</Text>}");
+    expect(profil).toContain("{isShell ? null : (\n          <Text style={styles.count} maxFontSizeMultiplier={countsCap}>\n            {`${t.userProfile.posts_count(profile.postsCount)}${COUNT_SEPARATOR}`}\n          </Text>\n        )}");
     expect(profil).toContain("<Text style={styles.shellText}>{t.privateAccount.shellNotice}</Text>");
     const shell = profil.slice(profil.indexOf("{isShell ? ("), profil.indexOf("<Text style={styles.sectionTitle}>"));
     expect(shell.indexOf("<LockIcon")).toBeGreaterThan(-1);
@@ -202,7 +202,9 @@ describe("écran des demandes", () => {
     const list = read("components/member-list.tsx");
     expect(list).toContain("<LoadFailure message={error} onRetry={onRetry} />");
     // La phrase « personne » n'apparaît que s'il ne reste rien à charger.
-    expect(list).toMatch(/ListEmptyComponent=\{\s*hasMore \? null : \(/);
+    // Retours du build 11 (point 9) : pendant le premier chargement, l'élément « Chargement… » (la roue commune tourne
+    // en haut de la liste).
+    expect(list).toMatch(/ListEmptyComponent=\{\s*loading \? \(\s*<FirstLoadPlaceholder \/>\s*\) : hasMore \? null : \(/);
     // Charte (R16, croquis 26) : l'écran vide commun, la phrase en titre.
     expect(list).toContain("title={emptyText} action={emptyAction} />");
     // Jamais de date dans une ligne.
@@ -227,7 +229,9 @@ describe("réglage « Compte privé »", () => {
     // « Montrer mes Envies / mon Vault à mes amis » (migration 0058), du même bloc.
     const between = settings.slice(account + "<PrivateAccountSetting />".length, pieces).replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
     expect(between.replace(/\s+/g, " ").trim()).toBe("<MentionsFromSetting /> <DiscoverableSetting /> <FriendShelvesSetting />");
-    expect(setting).toContain("<Text style={styles.label}>{t.privateAccount.sectionTitle}</Text>");
+    // Plus grande taille du texte (simulateur du fondateur sur 1e300bf) : le titre de section au plafond commun des Réglages.
+    expect(setting).toContain("const labelCap = useGroupLabelCap(t.privateAccount.sectionTitle);");
+    expect(setting).toContain("<Text style={styles.label} maxFontSizeMultiplier={labelCap}>{t.privateAccount.sectionTitle}</Text>");
   });
 
   it("caché tant que le serveur n'a pas le compte privé ; un vrai interrupteur, avec son libellé", () => {

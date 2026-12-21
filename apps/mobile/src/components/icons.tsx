@@ -235,7 +235,9 @@ export function CloseIcon({ size = 14, tint = color.acier, strokeWidth = 1.8, fi
 }
 
 /** `filled` : cloche pleine (alerte allumée sur une envie, lot alertes prix). */
-export function BellIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, filled = false }: IconProps & { filled?: boolean }) {
+/** `slashed` : la cloche barrée d'une alerte coupée (croquis 56 « Le petit message », validé par le fondateur le
+ * 16 décembre 2026 : l'icône change, sans message). */
+export function BellIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, filled = false, slashed = false }: IconProps & { filled?: boolean; slashed?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -246,6 +248,7 @@ export function BellIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, fil
         strokeLinejoin="round"
       />
       <Path d="M10 19.5a2 2 0 0 0 4 0" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
+      {slashed ? <Path d="M4 4l16 16" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" /> : null}
     </Svg>
   );
 }

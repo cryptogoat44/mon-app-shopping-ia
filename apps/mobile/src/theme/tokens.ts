@@ -8,8 +8,9 @@
 // Lot « couleurs et logo » (validé par le fondateur, 25 novembre 2026) :
 // « Noir et ivoire ». Plus aucune couleur d'accent dans l'app : l'accent
 // (jeton `vert`, nom gardé) est l'encre en clair et l'ivoire en sombre. Un
-// lien ne se distingue donc plus par sa couleur : il est souligné
-// (`lienSouligne`, theme/accent.ts). Seule exception, le « + » de la barre du
+// lien ne se distingue donc plus par sa couleur : il était souligné ; depuis
+// le 16 décembre 2026 (décision du fondateur : plus aucun lien souligné), il
+// est en demi-gras (`lienSouligne`, theme/accent.ts). Seule exception, le « + » de la barre du
 // bas, aux couleurs du logo (`vertAnglais` et `dorure`, identiques dans les
 // deux thèmes).
 
@@ -21,7 +22,7 @@ export interface Palette {
   acier: string; // texte secondaire (AA sur fond, surface et plinthe)
   acierSurPlinthe: string; // texte exceptionnel sur plinthe (AA)
   filet: string; // séparateurs, bordures fines
-  vert: string; // l'accent (il n'est plus vert, le nom est resté) : action principale, liens (soulignés), marque « vérifié » ; même teinte que le texte
+  vert: string; // l'accent (il n'est plus vert, le nom est resté) : action principale, liens (demi-gras, sans trait), marque « vérifié » ; même teinte que le texte
   blanc: string; // texte ou icône posé sur un élément plein (accent ou encre)
   surImage: string; // texte ou icône posé sur une PHOTO : toujours clair
   danger: string; // actions destructrices uniquement
@@ -50,6 +51,11 @@ export interface Palette {
   // Build 11 (point 4 des retours du build 10, décision du fondateur du 14 décembre 2026) : en thème sombre, un
   // interrupteur allumé paraissait parfois tout blanc (curseur blanc d'iOS sur la piste ivoire : 1,1:1).
   interrupteur: string; // piste d'un interrupteur allumé, sous un curseur toujours blanc (theme/accent.ts) : l'accent en clair, une pierre moyenne en sombre
+  // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : le message court (lib/toast-context.tsx)
+  // est une petite capsule sombre dans les deux thèmes, texte clair (`surNuit`), comme sur iPhone ; plus la grande
+  // pilule blanche. Pleine (pas de verre : R15), un filet clair à peine visible pour la détacher du fond sombre.
+  capsule: string; // fond du message court : sombre dans les deux thèmes
+  capsuleFilet: string; // le bord fin de la capsule
 }
 
 export const lightPalette: Palette = {
@@ -87,6 +93,8 @@ export const lightPalette: Palette = {
   barreOmbre: "rgba(20, 19, 18, 0.12)", // nuit à 12 %
   ombre: "#1D1D1F", // l'encre, comme avant
   interrupteur: "#1D1D1F", // l'accent (encre) : 16,8:1 sous le curseur blanc, 13:1 sur la piste éteinte
+  capsule: "#262422", // surNuit dessus : 13,8:1
+  capsuleFilet: "rgba(244, 242, 238, 0.1)",
 };
 
 export const darkPalette: Palette = {
@@ -120,6 +128,8 @@ export const darkPalette: Palette = {
   barreOmbre: "rgba(0, 0, 0, 0.45)",
   ombre: "#000000", // une ombre, jamais un halo (le fond, lui, n'est jamais un noir pur)
   interrupteur: "#918D87", // pierre : 3,3:1 sous le curseur blanc, 3,9:1 sur la piste éteinte (filet), au moins 3,2:1 sur celle d'iOS
+  capsule: "#2C2A28", // la capsule du croquis 56, plus claire que le fond (porcelaine) ; surNuit dessus : 12,8:1
+  capsuleFilet: "rgba(244, 242, 238, 0.12)",
 };
 
 export type ColorScheme = "light" | "dark";

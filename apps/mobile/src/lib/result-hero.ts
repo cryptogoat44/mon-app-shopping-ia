@@ -16,10 +16,15 @@ export const HERO_SCREEN_SHARE = 0.32;
 export const HERO_MAX_RATIO = 2;
 
 /** Forme (largeur / hauteur) du cadre de la grande image, pour une largeur de cadre et une hauteur d'écran : un carré
- * quand l'écran est assez haut, sinon un cadre plus large que haut. Mesures inconnues : le carré d'avant. */
-export function heroAspectRatio(width: number, windowHeight: number): number {
+ * quand l'écran est assez haut, sinon un cadre plus large que haut. Mesures inconnues : le carré d'avant.
+ * Recette du build 12 dans le simulateur (point 51, 17 décembre 2026) : au très grand texte, la barre du bas recouvrait
+ * « Voir chez … » (le nom, le prix et le bouton grandissent, l'image non). La part de l'écran prise par l'image
+ * diminue donc avec la taille du texte (`fontScale`, celle de l'iPhone) : divisée par elle, jamais sous la forme la
+ * plus large (deux fois plus large que haute). Au texte normal (et plus petit), rien ne change. */
+export function heroAspectRatio(width: number, windowHeight: number, fontScale = 1): number {
   if (!(Number.isFinite(width) && width > 0) || !(Number.isFinite(windowHeight) && windowHeight > 0)) return 1;
-  const height = Math.max(width / HERO_MAX_RATIO, Math.min(width, Math.round(windowHeight * HERO_SCREEN_SHARE)));
+  const textScale = Number.isFinite(fontScale) && fontScale > 1 ? fontScale : 1;
+  const height = Math.max(width / HERO_MAX_RATIO, Math.min(width, Math.round((windowHeight * HERO_SCREEN_SHARE) / textScale)));
   return width / height;
 }
 

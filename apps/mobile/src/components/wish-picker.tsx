@@ -85,7 +85,7 @@ export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onC
   // feuille qui monte, glisser vers le bas pour fermer.
   return (
     <Sheet visible={visible} onClose={onClose} closeLabel={t.messages.pickerClose} style={styles.sheet} title={t.messages.pickerTitle}>
-      <ScrollView contentContainerStyle={styles.list}>
+      <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {items === null && error ? (
           <LoadFailure message={error} onRetry={() => setRun((n) => n + 1)} />
         ) : items === null ? (

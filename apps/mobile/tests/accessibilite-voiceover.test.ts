@@ -33,21 +33,32 @@ describe("les chargements disent « Chargement… » (silhouettes, R25)", () => 
   });
 
   it("sur chaque liste chargée du serveur, jamais une silhouette muette", () => {
+    // Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui de
+    // Spotter) : ces écrans n'ont plus de silhouettes ; leur chargement est la roue commune, et l'élément « Chargement… »
+    // de components/refresh-control.tsx (FirstLoadPlaceholder dans la liste, LoadingIndicator à sa place).
+    const refresh = read("components/refresh-control.tsx");
+    expect(refresh).toContain("<View style={[styles.placeholder, style]} {...loadingAccessibility(label)} testID=\"premier-chargement\">");
+    expect(refresh).toContain("<View style={style} {...loadingAccessibility(label ?? t.common.loading)}>");
     for (const file of [
       "app/(app)/(tabs)/activite.tsx",
       "app/(app)/(tabs)/feed/index.tsx",
       "app/(app)/(tabs)/profile/index.tsx",
       "app/(app)/(tabs)/messages.tsx",
-      // Croquis 40 : la grille des publications enregistrées (puce Publications d'Enregistrements).
+      "app/(app)/profil.tsx",
       "components/saved-posts-grid.tsx",
+      "components/member-list.tsx",
+    ]) {
+      expect(read(file), file).toContain("<FirstLoadPlaceholder");
+    }
+    expect(read("components/wishlist-panel.tsx")).toContain("<LoadingIndicator style={styles.firstLoader} />");
+    expect(read("app/(app)/conversation.tsx")).toContain("<FirstLoadPlaceholder label={t.messages.loadingConversation} />");
+    for (const file of [
       "app/(app)/looks-partages.tsx",
       "app/(app)/blocked-users.tsx",
       "app/(app)/moderation.tsx",
       "app/(app)/vault-item/[id].tsx",
-      "components/member-list.tsx",
       "components/received-pieces.tsx",
       "components/wish-picker.tsx",
-      "components/wishlist-panel.tsx",
     ]) {
       expect(read(file), file).toContain("{...loadingAccessibility()}");
     }
@@ -76,7 +87,10 @@ describe("ce qui change sur place est dit aussi sur l'iPhone", () => {
   it("ce qui est caché derrière sort du parcours : le Fil sous la recherche de profils, Spotter pendant un partage", () => {
     const feed = read("app/(app)/(tabs)/feed/index.tsx");
     expect(feed).toContain('const hiddenBehindSearch = profileSearch.active ? ({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : {};');
-    expect(feed.match(/\{\.\.\.hiddenBehindSearch\}/g)).toHaveLength(3);
+    // Retours du fondateur sur le build 11 (point 9) : le titre et le choix du fil sont en tête de chaque liste ; les
+    // deux corps du fil (Abonnements, Pour vous) sortent du parcours avec tout ce qu'ils contiennent, haut compris.
+    expect(feed.match(/\{\.\.\.hiddenBehindSearch\}/g)).toHaveLength(2);
+    expect(feed.match(/<View style=\{\[styles\.segmentBody, [^\]]+\]\} \{\.\.\.hiddenBehindSearch\}>/g)).toHaveLength(2);
     const home = read("app/(app)/(tabs)/index.tsx");
     expect(home).toContain("accessibilityElementsHidden={searchMode.isOpen || hiddenForShare}");
     expect(home).toContain("useAnnounce(hiddenForShare ? t.share.opening : null);");
@@ -92,9 +106,12 @@ describe("ce qui change sur place est dit aussi sur l'iPhone", () => {
 describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => {
   it("activité : le temps en mots entiers et « non lu » ; une conversation : l'heure du dernier message", () => {
     const activity = read("app/(app)/(tabs)/activite.tsx");
-    expect(activity).toContain("timeAgoSpoken(notification.createdAt, getActiveLocale()), unread ? t.notifications.unread : null].filter(Boolean)");
+    // Point 70 (retours du build 11) : le temps lu suit l'heure de l'affichage (useNow), comme le temps écrit.
+    expect(activity).toContain("const line = `${actor.displayName} ${actionText(notification)}`;");
+    expect(activity).toContain("[line, timeAgoSpoken(notification.createdAt, getActiveLocale(), now), unread ? t.notifications.unread : null].filter(Boolean)");
     expect(activity).toContain("{unread ? <UnreadDot /> : null}");
-    expect(read("components/conversation-row.tsx")).toContain("conversationTimeSpoken(summary.lastMessageAt, getActiveLocale())");
+    // Point 74 (retours du build 12) : le jour en cours de l'horloge commune (lib/use-clock.ts), lu comme l'heure écrite.
+    expect(read("components/conversation-row.tsx")).toContain("conversationTimeSpoken(summary.lastMessageAt, getActiveLocale(), today)");
   });
 
   it("les compteurs du profil, d'un seul arrêt ; « Achat vérifié » nommé dans le Fil", () => {
@@ -109,7 +126,12 @@ describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => 
   it("les actions d'un commentaire disent lequel ; la grande photo d'un résultat ne répète pas le nom", () => {
     const comments = read("components/comments-section.tsx");
     expect(comments).toContain("accessibilityLabel={t.commentThreads.replyLabel(comment.author.displayName)}");
-    expect(comments).toContain("t.comments.deleteOwnLabel : t.comments.deleteLabel(comment.author.displayName)");
+    // Retours du fondateur sur le build 11 (point 31) : « Supprimer » n'est plus écrit sous le commentaire (il passait seul
+    // à la ligne) ; il reste dans le « ••• », nommé pour VoiceOver, et dans l'appui long, avec l'alerte au centre.
+    expect(comments).toContain('if (comment.canDelete) actions.push({ key: "delete", label: t.comments.delete, systemImage: "trash", destructive: true, onPress: () => askDelete(comment) });');
+    expect(comments).toContain("<ActionMenu label={t.comments.more} actions={actions} style={styles.more}>");
+    const meta = comments.slice(comments.indexOf("<View style={styles.commentMeta}>"), comments.indexOf("</ActionContextMenu>"));
+    expect(meta).not.toContain("askDelete");
     expect(fr.commentThreads.replyLabel("Marie")).toBe("Répondre à Marie");
     expect(read("app/(app)/spot/result.tsx")).toContain("label={t.result.heroPhotoLabel}");
   });

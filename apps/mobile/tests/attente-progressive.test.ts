@@ -90,7 +90,8 @@ describe("temps 2 : la pièce, sans rien que les boutiques pourraient démentir"
     // Croquis 29 (validé par le fondateur le 16 décembre 2026) : la ligne grise est passée sous le prix de la grande carte,
     // où elle garde ces deux lignes pendant l'attente des boutiques ; le squelette n'en réserve plus sous les pastilles.
     expect(skeleton).not.toContain("RESERVED_INFO");
-    expect(screen).toContain("<View style={styles.infoUnderPrice}>\n              <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
+    // Retours du fondateur sur le build 11 (point 33) : sous le prix, la ligne des offres de CETTE pièce, dans sa devise.
+    expect(screen).toContain("<View style={styles.infoUnderPrice}>\n              <ResultInfoLine summary={heroSummaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />");
     // Charte d'homogénéité (R21, 16 décembre 2026) : 18, par le jeton de la légende (lineHeight.caption).
     expect(bar).toMatch(/\n  summary: \{ fontSize: font\.caption, lineHeight: lineHeight\.caption, /);
     expect(INFO_LINE_HEIGHT).toBe(18);
@@ -171,9 +172,10 @@ describe("temps 3 : la rangée des mentions de la grande carte, où arrive « Le
   }
   const SCALES = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2, 2.35, 2.76, 3.1];
 
-  it("refusé : la rangée qui paraît avec la pastille (18 points de plus sous le prix) ou disparaît quand elle va ailleurs ; permis : réservée dès le temps 2, gardée toute la visite", () => {
-    // Le défaut relevé : sans réservation, la rangée naissait avec la pastille.
-    expect(addedHeight(1, { shown: true, kept: false, badge: true }) - addedHeight(1, { shown: false, kept: false, badge: false })).toBe(18);
+  it("refusé : la rangée qui paraît avec la pastille (22 points de plus sous le prix) ou disparaît quand elle va ailleurs ; permis : réservée dès le temps 2, gardée toute la visite", () => {
+    // Le défaut relevé : sans réservation, la rangée naissait avec la pastille. Point 45 (retours du build 12,
+    // 17 décembre 2026) : 4 points de vide gardés au-dessus de la pastille (22 points au lieu de 18).
+    expect(addedHeight(1, { shown: true, kept: false, badge: true }) - addedHeight(1, { shown: false, kept: false, badge: false })).toBe(22);
     // Boutiques attendues, puis arrivées : la rangée reste, quelle que soit la suite.
     expect(visit([{ awaited: true, priceSort: false }, { awaited: true, priceSort: false }, { awaited: false, priceSort: false }, { awaited: false, priceSort: false }])).toEqual([true, true, true, true]);
     expect(marksRowReserved({ reservedBefore: true, awaited: false, priceSort: true })).toBe(true);
@@ -183,8 +185,8 @@ describe("temps 3 : la rangée des mentions de la grande carte, où arrive « Le
       expect(addedHeight(scale, { shown: true, kept: true, badge: true }), `${scale}`).toBe(waiting);
       expect(addedHeight(scale, { shown: true, kept: true, badge: false }), `${scale}`).toBe(waiting);
     }
-    // Au texte normal, la place exacte de la rangée avec « Le moins cher » : 18 points.
-    expect(addedHeight(1, { shown: true, kept: true, badge: false })).toBe(18);
+    // Au texte normal, la place exacte de la rangée avec « Le moins cher » : 22 points (4 de vide au-dessus de la pastille).
+    expect(addedHeight(1, { shown: true, kept: true, badge: false })).toBe(22);
   });
 
   it("permis : en tri par prix, rien n'est réservé (« Le moins cher » est dans le surtitre) ; sans boutiques attendues (ancien serveur, historique), la rangée comme avant", () => {
@@ -261,7 +263,10 @@ describe("la ligne grise (components/result-sort-bar.tsx)", () => {
     expect(info).toContain("style={awaitedHere ? { minHeight: reservedInfoHeight(fontScale, tallest) } : null}");
     expect(info).toContain("const [awaitedHere, setAwaitedHere] = useState(shopsAwaited);");
     expect(info).toContain("if (shopsAwaited && !awaitedHere) setAwaitedHere(true);");
-    expect(info).toContain("setTallest((previous) => (height > previous ? height : previous));");
+    // Point 62 (recette du build 12) : la plus haute est retenue pour la taille du texte où on l'a mesurée ; la taille
+    // change, l'app ouverte, elle repart de zéro (lib/shops-wave.ts, tallestAtScale / keepTallest).
+    expect(info).toContain("const tallest = tallestAtScale(seen, fontScale);");
+    expect(info).toContain("setSeen((previous) => keepTallest(previous, height, fontScale));");
     // La zone annoncée et le repère du tri par prix restent les mêmes (lib/result-scroll.ts).
     expect(info).toContain('<View style={styles.infoLine} collapsable={false} accessibilityLiveRegion="polite" testID="info-line">');
   });

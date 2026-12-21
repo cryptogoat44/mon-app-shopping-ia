@@ -45,6 +45,8 @@ export function RobotCheckFrame({ siteKey, locale, title, onMessage }: { siteKey
       bounces={false}
       style={{ width: 300, height: 65, backgroundColor: "transparent" }}
       containerStyle={{ flexGrow: 0, flexShrink: 0, width: 300, height: 65 }}
+      showsVerticalScrollIndicator={false}
+      showsHorizontalScrollIndicator={false}
     />
   );
 }

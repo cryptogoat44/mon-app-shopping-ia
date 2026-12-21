@@ -228,8 +228,10 @@ describe("une seule demande des boutiques par recherche, jamais d'erreur", () =>
 
 describe("textes et statistiques", () => {
   it("la ligne d'attente, en français et en anglais", () => {
-    expect(fr.result.shopsPending).toBe("Recherche dans d'autres boutiques…");
-    expect(en.result.shopsPending).toBe("Searching other shops…");
+    // Retours du fondateur sur le build 11 (16 décembre 2026, point 23 : « on ne sait pas pourquoi on attend ») : la
+    // ligne dit que la suite arrive, les premières propositions étant déjà à l'écran.
+    expect(fr.result.shopsPending).toBe("D'autres boutiques arrivent…");
+    expect(en.result.shopsPending).toBe("More shops on the way…");
   });
 
   it("spot_completed accepte « unknown » (issue des boutiques jamais reçue), et rien d'autre de nouveau", () => {

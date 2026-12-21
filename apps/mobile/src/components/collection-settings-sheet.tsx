@@ -95,8 +95,9 @@ export function CollectionSettingsSheet({
     void run("visibility", async () => {
       const updated = await updateCollection(current.id, { visibility });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : le choix « Privée | Mes amis »
+      // de la feuille garde son état visible ; plus de message par-dessus (le retour haptique reste).
       onChanged(updated);
-      showToast(updated.visibility === "friends" ? t.collections.shared : t.collections.madePrivate);
     });
   }
 
@@ -134,7 +135,7 @@ export function CollectionSettingsSheet({
   // wish-alert-sheet.tsx (avoidKeyboard) ; la feuille rétrécit et son contenu défile.
   return (
     <Sheet visible={collection !== null} onClose={onClose} closeLabel={t.collections.close} avoidKeyboard style={styles.sheet} title={current.name}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <Text style={styles.label}>{t.collections.nameLabel}</Text>
         <CollectionNameField value={name} onChange={setName} onSubmit={handleRename} />
         <Button

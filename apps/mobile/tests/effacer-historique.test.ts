@@ -96,7 +96,8 @@ describe("rien n'apparaît tant que le serveur n'annonce pas la fonction", () =>
     // ouvre le menu de la case (le menu d'iOS sur l'iPhone, la feuille commune ailleurs, les mêmes actions pour
     // VoiceOver) ; « Supprimer » n'y est qu'avec le feu vert, et fait la même demande (tests/menus-ios.test.ts).
     expect(tile).toMatch(/const actions = recentSearchMenuActions\(\{[\s\S]*?erase: onErase,\s+\}\);/);
-    expect(tile).toContain("<ActionContextMenu actions={actions}>");
+    // Point 41 (retours du build 12, 17 décembre 2026) : sa largeur calculée, donnée dès le premier rendu.
+    expect(tile).toContain("<ActionContextMenu actions={actions} width={tileWidth}>");
     expect(tile).toContain("{...menu}");
     const setting = source("components/history-erase-setting.tsx");
     expect(setting).toMatch(/const available = useHistoryEraseAvailable\(\);[\s\S]*?if \(!available\) return null;[\s\S]*?<View style=\{settingsGroup\.divider\} \/>/);
@@ -167,6 +168,9 @@ describe("la case disparaît tout de suite, et revient si le serveur échoue", (
     expect(erasedLocally("a")).toBe(true);
     // Une relecture partie avant l'effacement ne la remontre pas.
     expect(visibleHistory([entry("a"), entry("b")], new Set(), false).map((e) => e.searchId)).toEqual(["b"]);
+    // Lot 7 (fluidité, 18 décembre 2026) : la copie suivie par l'accueil (useErasedThisVisit) donne la même règle.
+    expect(visibleHistory([entry("a"), entry("b")], new Set(), false, new Set(["a"])).map((e) => e.searchId)).toEqual(["b"]);
+    expect(visibleHistory([entry("a"), entry("b")], new Set(["b"]), false, new Set(["a"]))).toEqual([]);
     expect(calls.at(-1)!.init?.method).toBe("DELETE");
     expect(calls.at(-1)!.url).toMatch(/\/api\/searches\/a$/);
   });
@@ -185,7 +189,10 @@ describe("la case disparaît tout de suite, et revient si le serveur échoue", (
     expect(remove).toMatch(/next\.delete\(searchId\);[\s\S]*?if \(result !== "done"\) return result;[\s\S]*?setEntries\(remaining\)/);
     const clearAll = hook.slice(hook.indexOf("const clearAll = useCallback("));
     expect(clearAll).toMatch(/if \(result !== "done"\) \{\n\s+setClearing\(false\);\n\s+void load\(\);\n\s+return result;/);
-    expect(hook).toContain("entries: visibleHistory(entries, hidden, clearing),");
+    // Lot 7 (fluidité, 18 décembre 2026) : les recherches effacées pendant la visite sont suivies par le crochet (une
+    // recherche effacée depuis le résultat disparaît de l'accueil, même gardé par le compilateur React).
+    expect(hook).toContain("const erased = useErasedThisVisit();");
+    expect(hook).toContain("entries: visibleHistory(entries, hidden, clearing, erased),");
   });
 });
 

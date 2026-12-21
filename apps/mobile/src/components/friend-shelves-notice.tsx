@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Platform, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Platform, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
 import { color, font, getActiveScheme, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { Button } from "@/components/button";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { updateFriendShelves } from "@/lib/api";
-import { friendShelvesNoticeLines, needsFriendShelvesNotice, noticeAnnouncement, noticeAnswer, noticeAnswerProfilePatch } from "@/lib/friend-shelves";
+import { friendShelvesNoticeLines, friendShelvesNoticeShort, needsFriendShelvesNotice, noticeAnnouncement, noticeAnswer, noticeAnswerProfilePatch } from "@/lib/friend-shelves";
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
+import { buttonLabelMaxScale, buttonRowStacked, smallestCap } from "@/lib/text-fit";
 
 // Étagères des amis, refonte (décision 3 du fondateur) : « un membre est
 // prévenu avant d'être vu ». Les deux réglages sont allumés par défaut, mais
@@ -28,9 +29,19 @@ import { themedStyles } from "@/theme/themed-styles";
 // Charte d'homogénéité (16 décembre 2026, règle R9) : les deux boutons communs (components/button.tsx), côte à côte, à
 // parts égales : « Éteindre » secondaire, « Compris » principal ; celui qui part tourne sur place (même largeur), et
 // les deux restent intouchables pendant l'envoi. La carte : le groupe des Réglages (croquis 28, coins de 12).
+// Recette dans le simulateur (retours du fondateur sur le build 11, point 37, 17 décembre 2026) : la carte occupait
+// tout l'écran du profil à la première visite. Elle est compacte : le titre, UNE phrase (ce qui sera montré, selon les
+// réglages allumés), « En savoir plus » qui ouvre sur place le texte complet (rien n'est retiré de l'information), puis
+// les deux boutons, comme avant. VoiceOver entend toujours le texte complet à l'apparition de la carte.
 // `announcedFor` (partagé par toutes les cartes montées : profil, Réglages
 // par-dessus) : l'id du membre à qui l'information a déjà été lue à VoiceOver.
 let announcedFor: string | null = null;
+
+/** Recette du lot 8 au simulateur (point 75 : « Désac / tiver » au très grand texte) : la largeur des deux boutons,
+ * calculée (jamais mesurée) : la carte, à 16 points des bords de l'écran (640 au plus), moins ses marges (16). */
+export function noticeButtonsWidth(windowWidth: number): number {
+  return Math.min(windowWidth - 2 * space.md, 640) - 2 * space.md;
+}
 
 /** `style` : la marge autour de la carte, seulement quand elle est montrée
  * (cachée, elle ne prend aucune place). */
@@ -39,9 +50,21 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
   const { showToast } = useToast();
   const [saving, setSaving] = useState<"ok" | "off" | null>(null);
   const [error, setError] = useState(false);
+  // Point 37 : le texte complet, ouvert sur place par « En savoir plus » (fermé à chaque apparition de la carte).
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const shown = needsFriendShelvesNotice(profile);
   const memberId = profile?.id ?? null;
   const lines = friendShelvesNoticeLines(profile);
+  // Point 75 : côte à côte tant que chaque mot des deux libellés tient dans sa moitié, à la taille du texte de
+  // l'appareil ; sinon l'un sous l'autre, chacun sur toute la largeur (lib/text-fit.ts, buttonRowStacked). Le libellé
+  // ne grandit que tant que ses mots tiennent dans son bouton. À la taille normale, rien ne change.
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const buttonsWidth = noticeButtonsWidth(windowWidth);
+  const stacked = buttonRowStacked([{ label: t.friendShelves.noticeOff }, { label: t.friendShelves.noticeOk }], buttonsWidth, fontScale);
+  const buttonWidth = stacked ? buttonsWidth : (buttonsWidth - space.sm) / 2;
+  // Recette du lot 9 (plus grande taille du texte, l'un sous l'autre : « OK » bien plus grand que « Désactiver ») : les
+  // deux libellés à la même taille, le plus petit des deux plafonds. À la taille normale, rien ne change.
+  const labelCap = smallestCap(buttonLabelMaxScale(t.friendShelves.noticeOff, buttonWidth), buttonLabelMaxScale(t.friendShelves.noticeOk, buttonWidth));
 
   useEffect(() => {
     const next = noticeAnnouncement(announcedFor, shown, memberId);
@@ -78,13 +101,25 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
         <Text style={styles.title} accessibilityRole="alert">
           {t.friendShelves.noticeTitle}
         </Text>
-        {lines.map((line) => (
-          <Text key={line} style={styles.text}>
-            {line}
-          </Text>
-        ))}
+        {detailsOpen ? (
+          lines.map((line) => (
+            <Text key={line} style={styles.text}>
+              {line}
+            </Text>
+          ))
+        ) : (
+          <Text style={styles.text}>{friendShelvesNoticeShort(profile)}</Text>
+        )}
+        <Button
+          variant="tertiary"
+          label={detailsOpen ? t.friendShelves.noticeLess : t.friendShelves.noticeMore}
+          onPress={() => setDetailsOpen((open) => !open)}
+          expanded={detailsOpen}
+          testID="information-etageres-details"
+          style={styles.more}
+        />
         {error ? <ErrorMessage>{t.friendShelves.settingError}</ErrorMessage> : null}
-        <View style={styles.buttons}>
+        <View style={stacked ? styles.buttonsStacked : styles.buttons}>
           <Button
             variant="secondary"
             label={t.friendShelves.noticeOff}
@@ -92,7 +127,8 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
             loading={saving === "off"}
             disabled={saving !== null}
             testID="information-etageres-eteindre"
-            style={styles.button}
+            style={stacked ? null : styles.button}
+            maxFontSizeMultiplier={labelCap}
           />
           <Button
             label={t.friendShelves.noticeOk}
@@ -100,7 +136,8 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
             loading={saving === "ok"}
             disabled={saving !== null}
             testID="information-etageres-compris"
-            style={styles.button}
+            style={stacked ? null : styles.button}
+            maxFontSizeMultiplier={labelCap}
           />
         </View>
       </View>
@@ -127,7 +164,12 @@ const styles = themedStyles(() => ({
   },
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   text: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  // « En savoir plus » : le lien d'action commun (R9), son texte aligné sur celui de la carte ; sa zone de 44 pt
+  // déborde sur l'air autour au lieu d'en ajouter.
+  more: { alignSelf: "flex-start", marginLeft: -space.sm, marginVertical: -space.xs },
   buttons: { flexDirection: "row", gap: space.sm, marginTop: space.xs },
+  // Point 75 : l'un sous l'autre, chacun sur toute la largeur de la carte, dans le même ordre.
+  buttonsStacked: { gap: space.sm, marginTop: space.xs },
   // Deux moitiés égales ; un libellé agrandi passe à la ligne dans son bouton (R20).
   button: { flex: 1 },
 }));

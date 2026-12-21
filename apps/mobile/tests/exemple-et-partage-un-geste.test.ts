@@ -191,6 +191,18 @@ describe("croquis 50 : la carte du partage en un geste, une fois, après la prem
     // Les autres apps de la feuille dessinée : des tuiles neutres sans nom (aucune app réelle nommée).
     const card = code("components/share-gesture-card.tsx");
     expect(card).not.toMatch(/Messages|Mail|Notes|WhatsApp|TikTok|Instagram/);
+    // Retours du fondateur sur le build 11 (point 32, simulateur) : notre app a sa vraie icône (le « S » doré sur le vert),
+    // plus un rond noir ; la seule image de ces cartes, et la seule permise : l'icône de Spotto.
+    expect(card).toContain("<AppIcon size={TILE} />");
+    expect(card).toContain("<AppIcon size={20} />");
+    expect(code("components/visual-search-tip.tsx")).toContain("<AppIcon size={40} />");
+    const icon = code("components/app-icon.tsx");
+    expect([...icon.matchAll(/require\("([^"]+)"\)/g)].map((match) => match[1])).toEqual(["../../assets/images/icon.png"]);
+    expect(icon).not.toMatch(/https?:\/\//);
+    expect(icon).toContain('accessibilityElementsHidden importantForAccessibility="no-hide-descendants"');
+    for (const file of ["components/share-gesture-card.tsx", "components/visual-search-tip.tsx", "components/example-art.tsx"]) {
+      expect(code(file), file).not.toContain("AppTileMark");
+    }
   });
 
   it("les textes du croquis 50, « Compris » comme le guide, en français et en anglais", () => {

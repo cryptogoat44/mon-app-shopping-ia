@@ -16,7 +16,9 @@ import { searchCountryFrom } from "@/lib/foreign-shop";
 import { turnOnKeepAlert } from "@/lib/keep-alert";
 import { priceDropFor, recentTileState, type RecentTileState } from "@/lib/recent-search-state";
 import { useToast } from "@/lib/toast-context";
+import { removals } from "@/lib/undo-removal";
 import type { HistoryEntry } from "@/lib/use-search-history";
+import { useUnkeepPiece } from "@/lib/use-unkeep-piece";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { SendSheet } from "@/components/send-sheet";
 import { useSheetContent } from "@/components/sheet";
@@ -33,6 +35,9 @@ import { useSheetContent } from "@/components/sheet";
 //   une personne (Messages), « Publier sur mon profil » (gardée d'abord : une publication part d'une Envie), « Copier
 //   le lien » et « Partager vers… » (le lien de la boutique et sa mention « lien affilié », comme sur un résultat).
 // - une recherche qui aboutit pendant la navigation (croquis 45) : l'historique est relu, sa case paraît avec « Nouveau ».
+// - « Retirer de mes Envies » (appui long, retours du fondateur sur le build 11, 16 décembre 2026, point 7) : une case
+//   « Gardée » se retire comme sur la page du résultat (lib/use-unkeep-piece.ts) : « Gardée » s'efface tout de suite,
+//   « Retirée de vos Envies · Annuler » 4 s ; « Garder » de nouveau pendant ce temps vaut « Annuler ».
 // Rien n'est gardé ailleurs qu'en mémoire de l'écran.
 
 export interface RecentSearchActions {
@@ -42,6 +47,8 @@ export interface RecentSearchActions {
   keep?: (entry: HistoryEntry) => void;
   /** « Envoyer » ; absent hors de l'accueil. */
   send?: (entry: HistoryEntry) => void;
+  /** Point 7 : « Retirer de mes Envies » (une case gardée) ; absent hors de l'accueil. */
+  unkeep?: (entry: HistoryEntry) => void;
 }
 
 /** Hors de l'accueil : ce que dit le serveur seulement, sans « Garder » ni « Envoyer ». */
@@ -60,6 +67,11 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
   const background = useSyncExternalStore(subscribeBackground, backgroundSnapshot, backgroundSnapshot);
   // Gardées depuis une case pendant cette visite : « Gardée » tout de suite, même avec un serveur qui ne le dit pas encore.
   const [keptHere, setKeptHere] = useState<ReadonlySet<string>>(() => new Set());
+  // Point 7 : retirées des Envies depuis une case pendant cette visite (« Gardée » effacé, même si l'historique relu le
+  // dit encore pendant les 4 s d'« Annuler »), et l'Envie de chacune, tant que « Annuler » est possible.
+  const [unkeptHere, setUnkeptHere] = useState<ReadonlySet<string>>(() => new Set());
+  const unkeptWishes = useRef(new Map<string, string>());
+  const unkeepPiece = useUnkeepPiece();
   const [sendTarget, setSendTarget] = useState<Piece | null>(null);
   const shown = useSheetContent(sendTarget);
   // La pièce de la feuille « Envoyer » était-elle déjà gardée (ou achetée) quand la feuille s'est ouverte ?
@@ -72,11 +84,11 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
     (entry: HistoryEntry) =>
       recentTileState({
         fresh: isFreshSearch(background, entry.searchId),
-        kept: entry.kept === true || keptHere.has(entry.piece.id),
+        kept: (entry.kept === true || keptHere.has(entry.piece.id)) && !unkeptHere.has(entry.piece.id),
         bought: entry.bought === true,
         drop: priceDropFor(news.items, entry.piece.id),
       }),
-    [background, keptHere, news.items]
+    [background, keptHere, unkeptHere, news.items]
   );
 
   /** Garde la pièce ; rend son Envie (null : refusée ou pièce de démonstration). `alreadyKept` : la pièce est déjà dans
@@ -85,13 +97,11 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
   const keepPiece = useCallback(
     async (piece: Piece, quiet: boolean, alreadyKept = false): Promise<string | null> => {
       setKeptHere((previous) => new Set(previous).add(piece.id));
+      // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : seule la demande dans le `try` (le compilateur React ne sait
+      // pas y lire une condition et laissait tout le crochet de côté) ; la suite, sans rien qui puisse échouer, après.
+      let wish: Awaited<ReturnType<typeof addToWishlist>>;
       try {
-        const wish = await addToWishlist(piece);
-        if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
-        if (!quiet) showToast(t.result.kept);
-        // Parcours 3 : l'alerte de baisse de prix, si la pièce le permet ; son refus ne défait jamais « Garder ».
-        if (wish && !alreadyKept) void turnOnKeepAlert(wish.id, piece, { country: searchCountryFrom(acceptLanguage()), bought: false }, "save").catch(() => null);
-        return wish?.id ?? null;
+        wish = await addToWishlist(piece);
       } catch {
         // Déjà gardée : elle le reste (seule la publication a échoué).
         if (!alreadyKept)
@@ -103,27 +113,73 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
         showToast(t.result.keepError);
         return null;
       }
+      if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      if (!quiet) showToast(t.result.kept);
+      // Parcours 3 : l'alerte de baisse de prix, si la pièce le permet ; son refus ne défait jamais « Garder ».
+      if (wish && !alreadyKept) void turnOnKeepAlert(wish.id, piece, { country: searchCountryFrom(acceptLanguage()), bought: false }, "save").catch(() => null);
+      return wish?.id ?? null;
     },
     [showToast]
   );
 
-  const context = useMemo<RecentSearchActions>(
-    () => ({
+  const context = useMemo<RecentSearchActions>(() => {
+    const keptNow = (entry: HistoryEntry) => (entry.kept === true || keptHere.has(entry.piece.id)) && !unkeptHere.has(entry.piece.id);
+    const setUnkept = (pieceId: string, on: boolean) =>
+      setUnkeptHere((previous) => {
+        if (previous.has(pieceId) === on) return previous;
+        const next = new Set(previous);
+        if (on) next.add(pieceId);
+        else next.delete(pieceId);
+        return next;
+      });
+    return {
       stateOf,
       keep: (entry) => {
-        if (entry.kept || entry.bought || keptHere.has(entry.piece.id)) return;
+        if (entry.bought || keptNow(entry)) return;
+        // Retirée il y a moins de 4 s : « Garder », c'est « Annuler » (l'Envie revient telle quelle, rien n'est créé).
+        const pendingWish = unkeptWishes.current.get(entry.piece.id);
+        if (pendingWish && removals.cancel("wish", pendingWish)) return;
+        setUnkept(entry.piece.id, false);
         void keepPiece(entry.piece, false);
       },
       send: (entry) => {
-        sendKept.current = entry.kept === true || entry.bought === true || keptHere.has(entry.piece.id);
+        sendKept.current = entry.bought === true || keptNow(entry);
         setSendTarget(entry.piece);
       },
-    }),
-    [stateOf, keepPiece, keptHere]
-  );
+      unkeep: (entry) => {
+        if (entry.bought || !keptNow(entry)) return;
+        const pieceId = entry.piece.id;
+        void unkeepPiece(entry.piece, {
+          wishId: null,
+          onRemoved: (wishId) => {
+            unkeptWishes.current.set(pieceId, wishId);
+            setUnkept(pieceId, true);
+          },
+          onRestored: () => {
+            unkeptWishes.current.delete(pieceId);
+            setUnkept(pieceId, false);
+          },
+          onSent: () => {
+            unkeptWishes.current.delete(pieceId);
+            // Retirée pour de bon : gardée de nouveau plus tard, elle repartira d'une nouvelle Envie.
+            setKeptHere((previous) => {
+              if (!previous.has(pieceId)) return previous;
+              const next = new Set(previous);
+              next.delete(pieceId);
+              return next;
+            });
+          },
+        });
+      },
+    };
+  }, [stateOf, keepPiece, keptHere, unkeptHere, unkeepPiece]);
 
   async function publish(piece: Piece, privacy: PrivacyLevel) {
-    const wishId = await keepPiece(piece, true, sendKept.current);
+    // Point 7 : retirée il y a moins de 4 s : la publier, c'est d'abord annuler le retrait (sinon l'Envie, et sa
+    // publication avec elle, partiraient à la fin du message) ; elle est alors déjà gardée.
+    const pendingWish = unkeptWishes.current.get(piece.id);
+    const restored = pendingWish ? removals.cancel("wish", pendingWish) : false;
+    const wishId = await keepPiece(piece, true, sendKept.current || restored);
     if (!wishId) return;
     try {
       await republishWish(wishId, privacy);
@@ -137,8 +193,10 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
   async function shareLink(piece: Piece, mode: "share" | "copy") {
     const url = piece.affiliateUrl ?? piece.merchantUrl ?? "";
     const message = t.result.shareMessage(piece.name, url, isAffiliateLink(piece));
+    // Lot 7 (fluidité) : décidé avant le `try` (même règle).
+    const copy = mode === "copy" || (Platform.OS === "web" && !(typeof navigator !== "undefined" && "share" in navigator));
     try {
-      if (mode === "copy" || (Platform.OS === "web" && !(typeof navigator !== "undefined" && "share" in navigator))) {
+      if (copy) {
         await Clipboard.setStringAsync(message);
         showToast(t.result.linkCopied);
         return;

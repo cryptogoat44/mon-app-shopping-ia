@@ -16,6 +16,19 @@ export interface SendCard {
   id: string;
 }
 
+/** Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026) : « Transférer » un message
+ * passe par la même feuille. Ce qui part : son texte et la publication qu'il porte (lib/conversations.ts, canForward et
+ * forwardedContent), à une ou plusieurs personnes, par le même chemin (POST /api/messages : ses règles d'invitation et
+ * de blocage). */
+export interface ForwardCard {
+  kind: "forward";
+  text: string | null;
+  postId: string | null;
+}
+
+/** Ce que la feuille fait partir : une pièce, une publication, ou un message transféré. */
+export type SendContent = SendCard | ForwardCard;
+
 /** Par où la pièce part vers une personne :
  * - "messages" : dans une conversation, la carte jointe (le chemin d'« Envoyer dans une conversation ») ;
  * - "received" : une envie, quand le serveur n'a pas la messagerie : dans les « Reçues » de la personne
@@ -24,7 +37,9 @@ export interface SendCard {
  *   la migration 0044, qui permet de la joindre). La feuille garde alors ses autres actions. */
 export type SendRoute = "messages" | "received" | null;
 
-export function sendRoute(card: SendCard, status: Pick<MessagesStatus, "enabled" | "actions">): SendRoute {
+export function sendRoute(card: SendContent, status: Pick<MessagesStatus, "enabled" | "actions">): SendRoute {
+  // Un message transféré : seulement dans les Messages ; avec une publication, seulement si le serveur sait la joindre.
+  if (card.kind === "forward") return status.enabled && (card.postId === null || status.actions === true) ? "messages" : null;
   if (status.enabled) return card.kind === "post" && status.actions !== true ? null : "messages";
   return card.kind === "wish" ? "received" : null;
 }
@@ -86,8 +101,9 @@ export function searchedPeople(known: readonly SendPerson[], found: readonly Sen
 }
 
 /** Le message qui part dans la conversation : la carte seule, sans texte (comme « Envoyer » de la conversation quand
- * la personne n'ajoute pas de mot). */
-export function sendRequest(card: SendCard, recipientId: string): SendMessageRequest {
+ * la personne n'ajoute pas de mot). Un message transféré : son texte et sa publication, tels quels. */
+export function sendRequest(card: SendContent, recipientId: string): SendMessageRequest {
+  if (card.kind === "forward") return { recipientId, ...(card.text ? { text: card.text } : {}), ...(card.postId ? { postId: card.postId } : {}) };
   return { recipientId, ...attachmentFor({ id: card.id, kind: card.kind }) };
 }
 

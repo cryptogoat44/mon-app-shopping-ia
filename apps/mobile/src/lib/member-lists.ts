@@ -1,6 +1,7 @@
 import type { FollowState } from "@monapp/shared-types";
 import { t } from "../i18n";
 import { parseMemberListKind } from "./follow-state";
+import { isBlankConversationSearch, peopleMatching } from "./conversation-search";
 
 // Listes des abonnés et des abonnements (lot « vie sociale ») : ce que
 // l'écran « membres » affiche selon son adresse, et quand il charge la suite
@@ -74,6 +75,35 @@ export function nextEmptyStreak(previous: number, shownOnPage: number, hasMore: 
 /** L'app peut-elle charger la suite sans que la personne le demande ? */
 export function loadsWithoutTap(emptyPagesInARow: number): boolean {
   return emptyPagesInARow < MAX_EMPTY_PAGES_IN_A_ROW;
+}
+
+// ---- Rechercher dans les listes Abonnés et Abonnements ----
+// Retours du build 11 (point 12, capture des Abonnements) : un champ « Rechercher » en haut des deux listes. Le serveur
+// n'a pas de recherche dans ces listes (/api/users/:id/followers et /following lisent 30 lignes par page, triées par
+// date) : le champ filtre, sur le téléphone, les membres déjà chargés, par nom affiché ou nom d'utilisateur (la règle
+// de la recherche des conversations, lib/conversation-search.ts), et la suite se charge d'elle-même pendant qu'on
+// cherche, pour que le filtre porte sur toute la liste. Jusqu'à 20 pages par recherche (600 membres ; la limite du
+// serveur est de 600 pages par heure) : au-delà, « Afficher la suite » reste à toucher. Rien ne part au serveur
+// d'autre que les pages de la liste elle-même.
+
+/** Les membres qui répondent aux mots tapés ; recherche vide : tous, dans le même ordre. */
+export function membersMatching<T extends { displayName: string; username: string }>(members: readonly T[], query: string): T[] {
+  return peopleMatching(members, query, (member) => member);
+}
+
+/** Des mots sont-ils tapés (autre chose que des espaces ou des « @ ») ? */
+export function filtersMembers(query: string): boolean {
+  return !isBlankConversationSearch(query);
+}
+
+/** Pages chargées d'elles-mêmes pour une même recherche, au plus. */
+export const SEARCH_MAX_AUTO_PAGES = 20;
+
+/** Pendant une recherche, la suite de la liste se charge-t-elle d'elle-même ? Seulement si des mots sont tapés, qu'il
+ * reste une suite que l'app peut demander sans qu'on la touche (`autoLoad` : jamais après une erreur ni après trois
+ * pages vides de rang), qu'aucune page n'est en route, et sous la limite de pages par recherche. */
+export function searchLoadsMore(state: { filtering: boolean; autoLoad: boolean; loadingMore: boolean; pagesForSearch: number }): boolean {
+  return state.filtering && state.autoLoad && !state.loadingMore && state.pagesForSearch < SEARCH_MAX_AUTO_PAGES;
 }
 
 /** Les deux actions du compteur d'un profil : où mène chacune. */

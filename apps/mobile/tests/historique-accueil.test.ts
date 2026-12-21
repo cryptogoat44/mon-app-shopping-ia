@@ -93,8 +93,9 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     // Retours du build 3, point 7 : deux colonnes (voir « grille de deux colonnes » plus bas) ;
     // retours du build 4, point 3 : par paires de cases, dans des lignes typées.
     // Croquis 33 (16 décembre 2026) : la case ouvre la même page en grandissant (iPhone) ; « Rouvrir » du menu garde openEntry.
-    expect(home).toContain('<RecentSearchTile entry={row.left} column="left" onOpen={() => openEntry(row.left)} zoom={reopenZoom(row.left)} />');
-    expect(home).toContain('<RecentSearchTile entry={row.right} column="right" onOpen={() => openEntry(row.right!)} zoom={reopenZoom(row.right)} />');
+    // Lot 7 (fluidité, 18 décembre 2026) : la case (mémorisée) reçoit les fonctions elles-mêmes, appelées avec son entrée.
+    expect(home).toContain('<RecentSearchTile entry={row.left} column="left" onOpen={openEntry} zoomOf={reopenZoom} />');
+    expect(home).toContain('{row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={openEntry} zoomOf={reopenZoom} /> : <View style={styles.pairEmpty} />}');
     expect(home).toContain('const reopenZoom = (entry: HistoryEntry) => ({ href: { pathname: "/spot/result" as const, params: reopenParams(entry) }, onBeforeOpen: clearLastSpotResult });');
     expect(home).toContain("onEndReached={history.loadMore}");
     expect(home).toContain("onEndReachedThreshold={0.5}");
@@ -145,7 +146,8 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     // Retours du build 4, point 3 : le champ est la première ligne de la liste, juste sous l'en-tête qui finit par le titre.
     expect(header).toContain("{t.spotter.recentlySpotted}");
     expect(home.indexOf("<HistoryHeader history={history} />")).toBeLessThan(home.indexOf("<HistorySearchField"));
-    expect(home).toContain("const rows = historyRows(history.entries, historyFieldShown(history));");
+    // Lot 7 (fluidité) : les lignes à jour, figées pendant la recherche dans l'historique (la grille cachée dessous).
+    expect(home).toContain("const liveRows = historyRows(history.entries, historyFieldShown(history));");
     const rows = code("lib/history-rows.ts");
     expect(rows).toContain("return !failedFirst && history.loaded && !history.empty;");
     const field = code("components/recent-searches.tsx");
@@ -168,7 +170,8 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
 
   it("chaque état sous la liste : chargement (dit à VoiceOver), aucune correspondance, échec avec « Réessayer », fin de l'historique, recherche indisponible", () => {
     const footer = home.slice(home.indexOf("function HistoryFooter("), home.indexOf("export default function SpotterScreen"));
-    expect(footer).toContain("accessibilityLabel={t.retrouverPieces.historyLoading}");
+    // Retours du build 11 (point 9) : la roue commune (components/refresh-control.tsx), son nom lu par VoiceOver.
+    expect(footer).toContain("<LoadingIndicator style={styles.historyLoading} label={t.retrouverPieces.historyLoading} />");
     expect(footer).toContain("t.retrouverPieces.historyNoMatch(query)");
     expect(footer).toContain("t.retrouverPieces.historyMoreFailed");
     expect(footer).toContain("t.retrouverPieces.recentLoadError");
@@ -198,7 +201,7 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
   const home = code("app/(app)/(tabs)/index.tsx");
   const tiles = code("components/recent-searches.tsx");
   const list = home.slice(home.indexOf("<FlatList"), home.indexOf("</SafeAreaView>"));
-  const tile = tiles.slice(tiles.indexOf("export function RecentSearchTile("), tiles.indexOf("export function HistorySearchField("));
+  const tile = tiles.slice(tiles.indexOf("export const RecentSearchTile = memo(function RecentSearchTile("), tiles.indexOf("export function HistorySearchField("));
 
   // Retours du build 4, point 3 : `numColumns` ne permet pas la ligne pleine largeur collante du champ ;
   // les cases sont rangées par paires (lib/history-rows.ts), une case vide à côté d'une case seule.
@@ -230,7 +233,8 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
 
   // Lot « fidélité aux maquettes » : 8 pt entre les colonnes (4 + 4), le nom sur une ligne.
   it("deux cases de 50 %, 8 pt entre les colonnes, 16 entre les rangées ; même hauteur : nom sur une ligne, méta sur une", () => {
-    expect(tiles).toContain('cell: { width: "50%", marginBottom: space.md }');
+    // Retours du build 11 (16 décembre 2026, point 2) : rien ne dépasse de la case (jamais sur la colonne voisine).
+    expect(tiles).toContain('cell: { width: "50%", marginBottom: space.md, overflow: "hidden" }');
     expect(tiles).toContain("cellLeft: { paddingRight: 4 }");
     expect(tiles).toContain("cellRight: { paddingLeft: 4 }");
     expect(tiles).not.toContain("cellLeft: { paddingRight: 6 }");
@@ -238,8 +242,9 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
     // Charte d'homogénéité (R21, 16 décembre 2026) : 15/21, par le jeton (lineHeight.secondary).
     expect(tiles).toMatch(/name: \{[^}]*lineHeight: lineHeight\.secondary,/);
     expect(tiles).not.toMatch(/name: \{[^}]*minHeight: 40/);
-    expect(tile).toMatch(/<Text style=\{styles\.name\} numberOfLines=\{1\}>/);
-    expect(tile).not.toMatch(/<Text style=\{styles\.name\} numberOfLines=\{2\}>/);
+    // Point 41 (retours du build 12, 17 décembre 2026) : avec sa largeur maximale calculée (lib/cell-width.ts).
+    expect(tile).toMatch(/<Text style=\{\[styles\.name, \{ maxWidth: tileWidth \}\]\} numberOfLines=\{1\}>/);
+    expect(tile).not.toMatch(/<Text style=\{[^}]*styles\.name[^}]*\} numberOfLines=\{2\}>/);
     // Lot « finitions de l'œil » : la méta sur une ligne, en deux textes (la date courte, puis la boutique qui se raccourcit).
     expect(tile).toMatch(/<Text style=\{\[styles\.meta, styles\.metaDay\]\} numberOfLines=\{1\}>/);
     expect(tile).toMatch(/<Text style=\{\[styles\.meta, styles\.metaShop\]\} numberOfLines=\{1\}>/);

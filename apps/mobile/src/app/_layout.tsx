@@ -18,7 +18,8 @@ import { useAppFonts } from "@/theme/fonts";
 import { useMinimumVersionCheck, useUpdateRequired } from "@/lib/use-app-update";
 import { UpdateRequiredScreen } from "@/components/update-required";
 import { color, getActiveScheme } from "@/theme/tokens";
-import { EDGE_BACK_GESTURE } from "@/lib/back-gesture";
+import { routeBackGesture } from "@/lib/use-back-gesture";
+import { refreshClock } from "@/lib/use-clock";
 import { themedStyles } from "@/theme/themed-styles";
 import { duration, easing } from "@/theme/motion";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
@@ -55,6 +56,12 @@ function navigationTheme(): Theme {
 function RootNavigator() {
   const { session, profile, profileStatus } = useAuth();
   const pathname = usePathname();
+  // Point 74 des retours du build 12 : à chaque changement d'écran (retour sur l'historique, un autre onglet), l'heure
+  // commune est relue (lib/use-clock.ts) : « Aujourd'hui », « Hier » et « il y a 5 min » de l'écran qui revient sont
+  // justes tout de suite, même si un minuteur a pris du retard. Rien n'est redessiné si la minute n'a pas changé.
+  useEffect(() => {
+    refreshClock();
+  }, [pathname]);
   // La police éditoriale (theme/fonts.ts) n'était jamais chargée : tous les
   // titres tombaient dans une police par défaut (audit Lot Q, UX-01). On
   // garde l'écran de démarrage tant qu'elle n'est pas prête — sauf en cas
@@ -104,9 +111,11 @@ function RootNavigator() {
   return (
     <ThemeProvider value={navigationTheme()}>
       <OnAppBackground opacity={navigatorOpacity}>
-        {/* Charte d'homogénéité (R6) : le geste de retour depuis le bord gauche seulement, comme dans l'app
-            (app/(app)/_layout.tsx) : connexion, inscription, mot de passe, aide, documents. */}
-        <Stack screenOptions={{ headerShown: false, ...EDGE_BACK_GESTURE }}>
+        {/* Charte d'homogénéité (R6), puis build 12, lot 6 (point 66) : le geste de retour de chaque écran selon son
+            classement (lib/back-gesture.ts), comme dans l'app (app/(app)/_layout.tsx) : n'importe où sur les
+            documents et l'aide à partir d'iOS 26 ; depuis le bord gauche sur la connexion, l'inscription, le mot de
+            passe (des saisies sans garde). */}
+        <Stack screenOptions={({ route }) => ({ headerShown: false, ...routeBackGesture(route.name) })}>
           {/* Analyse « mouvement » du 16 décembre 2026 : entrer dans l'app ou en sortir (déconnexion, profil complété,
               serveur revenu) change de contexte sans qu'on ait touché un lien : un fondu court, comme après la
               connexion, jamais un glissement de côté. Les écrans poussés depuis l'accueil (connexion, inscription)

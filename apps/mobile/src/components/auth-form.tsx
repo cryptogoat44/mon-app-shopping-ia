@@ -56,6 +56,8 @@ export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; 
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
+        showsVerticalScrollIndicator={false}
+        showsHorizontalScrollIndicator={false}
       >
         <View style={styles.content}>
           {children}

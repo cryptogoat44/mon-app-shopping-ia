@@ -142,7 +142,10 @@ describe("les onglets du profil d'un ami : une seule rangée, jamais un onglet s
     // autre taille de texte ou d'autres libellés.
     expect(tabs).toContain("if (event.nativeEvent.lines.length > 1) setOverflowFor(fitKey);");
     expect(tabs).toContain("const fitKey = `${width}|${fontScale}|${options.map((option) => option.label).join(\"|\")}`;");
-    expect(tabs).toContain("const scrolls = width > 0 && overflowFor === fitKey;");
+    // Plus grande taille du texte (retours du build 11, point 69) : aux tailles d'accessibilité seulement, aussi dès que
+    // l'estimation large d'un libellé sur une ligne dépasse sa part (le site ne donne pas les lignes d'un texte).
+    expect(tabs).toContain("fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM && tabWidth > 0 && options.some((option) => wordWidth(asOneWord(option.label), font.secondary, labelScale) > tabWidth - 2 * space.xs);");
+    expect(tabs).toContain("const scrolls = width > 0 && (overflowFor === fitKey || estimatedOverflow);");
     // Alors : une rangée qui défile sur le côté, chaque onglet à la largeur de son libellé, sur une seule ligne.
     const scroller = tabs.slice(tabs.indexOf("<ScrollView"), tabs.indexOf("</ScrollView>"));
     expect(scroller).toContain("horizontal");

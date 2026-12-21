@@ -332,10 +332,15 @@ describe("« Votre pièce » touchable : « Entourer à nouveau » (source et te
     // Croquis 29 : « Une autre pièce de cette vidéo › » reste un lien visible dans la rangée du haut ; la pastille ne fait
     // alors que montrer la zone (jamais deux actions).
     expect(result).toContain(
-      '    !anotherTarget && successList.includes("reframe") && !anotherPiece.pending\n      ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }\n      : undefined;'
+      '    !videoLink && successList.includes("reframe") && !anotherPiece.pending\n      ? { label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel, onPress: corrections.actions.reframe.onPress }\n      : undefined;'
     );
     // Croquis 42 (16 décembre 2026) : l'écran où l'on entoure rouvre avec le cercle de la recherche (`again`), modifiable.
-    expect(read("src/components/spot-corrections.tsx")).toContain('reframe: { label: t.result.reframe, onPress: () => router.replace({ pathname: "/spot/ciblage", params: { again: "1" } }) },');
+    // Retours du fondateur sur le build 11 (points 17 et 19) : s'il est juste dessous, on y revient tel quel (le cercle y
+    // est encore), plutôt qu'un second écran identique par-dessus.
+    const corrections = read("src/components/spot-corrections.tsx");
+    expect(corrections).toContain("reframe: { label: t.result.reframe, onPress: reframe },");
+    expect(corrections).toContain('if (below === "spot/ciblage" || below === "spot/lancer") return router.back();');
+    expect(corrections).toContain('router.replace({ pathname: "/spot/ciblage", params: { again: "1" } });');
   });
 
   it("refusé : une recherche lancée d'un toucher sur la vignette (elle n'ouvre que l'écran où l'on entoure)", () => {

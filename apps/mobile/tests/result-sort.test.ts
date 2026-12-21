@@ -22,6 +22,7 @@ import {
   priceSummary,
   resultLayout,
   mostExpensiveIndex,
+  pieceOfferSummary,
   resultViewChangeProps,
   sectionsWithPriceOnly,
   serializeResultView,
@@ -217,6 +218,43 @@ describe("« Avec prix seulement » : les propositions sans prix masquées, dans
     expect(bigCardShown({ sort: ASC, withPriceOnly: true }, piece("l1", null))).toBe(false);
     // Retours du build 5 : le tri ne cache plus la grande carte, seuls les filtres le font.
     expect(bigCardShown(PRICE_ASC, piece("l1", 30))).toBe(true);
+  });
+});
+
+// Recette dans le simulateur iPhone (retours du fondateur sur le build 11, point 33, 17 décembre 2026) : sous une pièce
+// à 89,50 $US, « 1 offre · 1 250 € » parlait d'une autre proposition (la devise dominante de toutes les propositions).
+// Sous le prix de la grande carte, la ligne décrit cette pièce, dans sa devise.
+describe("la ligne des offres sous le prix de la grande carte : la même pièce, la même devise", () => {
+  it("le cas du fondateur : grande carte en $US, une seule offre en € ailleurs → rien (jamais « 1 offre · 1 250 € »)", () => {
+    const result = lists([piece("l1", 89.5, "USD"), piece("l2", 1250, "EUR"), piece("l3", null)]);
+    expect(priceSummary(result, "fr")).toMatchObject({ count: 1, cheapest: { index: 1 } });
+    expect(pieceOfferSummary(result, 0, "fr")).toBeNull();
+  });
+
+  it("les offres de la devise de la grande carte, elle comprise ; la moins chère d'entre elles", () => {
+    const result = lists([piece("l1", 89.5, "USD"), piece("l2", 1250, "EUR"), piece("l3", 79, "USD"), piece("l4", 120, "EUR")], [piece("s1", 95, "USD")]);
+    expect(pieceOfferSummary(result, 0, "fr")).toMatchObject({ count: 3, cheapest: { index: 2 } });
+    // La grande carte en euros : les offres en euros seulement.
+    expect(pieceOfferSummary(result, 3, "fr")).toMatchObject({ count: 2, cheapest: { index: 3 } });
+  });
+
+  it("rien quand la ligne répéterait le prix (seule offre de sa devise), ou que la pièce n'a pas de prix comparable", () => {
+    expect(pieceOfferSummary(lists([piece("l1", 59), piece("l2", 30, "USD")]), 0, "fr")).toBeNull();
+    expect(pieceOfferSummary(lists([piece("l1", null), piece("l2", 30), piece("l3", 40)]), 0, "fr")).toBeNull();
+    expect(pieceOfferSummary(lists([piece("l1", 0), piece("l2", 30), piece("l3", 40)]), 0, "fr")).toBeNull();
+    expect(pieceOfferSummary(lists([piece("l1", 30, null), piece("l2", 30), piece("l3", 40)]), 0, "fr")).toBeNull();
+    // Hors de la liste : rien.
+    expect(pieceOfferSummary(lists([piece("l1", 30), piece("l2", 40)]), 7, "fr")).toBeNull();
+  });
+
+  it("« Prix inhabituellement bas » et épuisée cachée par « En stock seulement » : la grande carte n'est pas une offre comptée", () => {
+    const unusual = lists([{ ...piece("l1", 5), offerMark: "unusual_price" as const }, piece("l2", 30), piece("l3", 40)]);
+    expect(pieceOfferSummary(unusual, 0, "fr")).toBeNull();
+    expect(pieceOfferSummary(unusual, 1, "fr")).toMatchObject({ count: 2, cheapest: { index: 1 } });
+    const soldOut = lists([{ ...piece("l1", 20), inStock: false }, piece("l2", 30), piece("l3", 40)]);
+    expect(pieceOfferSummary(soldOut, 0, "fr", { inStockOnly: true })).toBeNull();
+    expect(pieceOfferSummary(soldOut, 1, "fr", { inStockOnly: true })).toMatchObject({ count: 2, cheapest: { index: 1 } });
+    expect(pieceOfferSummary(soldOut, 0, "fr")).toMatchObject({ count: 3, cheapest: { index: 0 } });
   });
 });
 

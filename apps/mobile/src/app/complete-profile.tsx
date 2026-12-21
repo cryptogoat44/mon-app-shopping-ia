@@ -15,6 +15,7 @@ import { CHECKBOX_SIZE, CheckboxRow } from "@/components/checkbox-row";
 import { AuthScreen } from "@/components/auth-form";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/button";
+import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
 import { takeSignupFromLook } from "@/lib/look-page";
 import { displayNameAfterUsername, missingFieldsText, missingProfileFields } from "@/lib/signup-help";
@@ -150,7 +151,7 @@ export default function CompleteProfileScreen() {
         </View>
       }
     >
-      <Text style={styles.title} accessibilityRole="header">{t.completeProfile.title}</Text>
+      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.completeProfile.title}</Text>
       <Text style={styles.subtitle}>{suggested ? t.completeProfile.suggested : t.completeProfile.subtitle}</Text>
       {sharedWaiting ? <Text style={styles.sharedWaiting}>{t.completeProfile.sharedWaiting}</Text> : null}
 

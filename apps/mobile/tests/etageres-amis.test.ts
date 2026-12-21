@@ -11,6 +11,7 @@ import {
   currentTab,
   friendShelfDetails,
   friendShelvesNoticeLines,
+  friendShelvesNoticeShort,
   friendShelvesSettingShown,
   needsFriendShelvesNotice,
   noticeAnnouncement,
@@ -131,6 +132,26 @@ describe("l'information « Ce que vos amis peuvent voir » : prévenu avant d'ê
     expect(friendShelvesNoticeLines({ ...base, showWishesToFriends: false })).toEqual([fr.friendShelves.noticeIntro, fr.friendShelves.noticeVault, fr.friendShelves.noticeOutro]);
   });
 
+  // Recette dans le simulateur (retours du fondateur sur le build 11, point 37) : la carte occupait tout l'écran du profil.
+  it("compacte : une phrase selon les réglages allumés, le texte complet sur place par « En savoir plus » ; refusé : toutes les lignes d'office", () => {
+    expect(friendShelvesNoticeShort(base)).toBe(fr.friendShelves.noticeShortBoth);
+    expect(friendShelvesNoticeShort({ ...base, showVaultToFriends: false })).toBe(fr.friendShelves.noticeShortWishes);
+    expect(friendShelvesNoticeShort({ ...base, showWishesToFriends: false })).toBe(fr.friendShelves.noticeShortVault);
+    expect(fr.friendShelves.noticeShortBoth).toBe("Vos amis pourront voir vos Envies et vos achats sur votre profil, sans rien pouvoir modifier.");
+    expect(fr.friendShelves.noticeMore).toBe("En savoir plus");
+    expect(en.friendShelves.noticeMore).toBe("Learn more");
+    const notice = source("components/friend-shelves-notice.tsx");
+    expect(notice).toContain("const [detailsOpen, setDetailsOpen] = useState(false);");
+    expect(notice).toContain("<Text style={styles.text}>{friendShelvesNoticeShort(profile)}</Text>");
+    expect(notice).toContain("label={detailsOpen ? t.friendShelves.noticeLess : t.friendShelves.noticeMore}");
+    expect(notice).toContain("expanded={detailsOpen}");
+    // Les lignes complètes ne sont rendues que dans la branche ouverte.
+    expect(notice.indexOf("lines.map((line) => (")).toBeGreaterThan(notice.indexOf("{detailsOpen ? ("));
+    expect(notice.indexOf("lines.map((line) => (")).toBeLessThan(notice.indexOf("friendShelvesNoticeShort(profile)}</Text>"));
+    // VoiceOver entend toujours le texte complet à l'apparition.
+    expect(notice).toContain("AccessibilityInfo.announceForAccessibility([t.friendShelves.noticeTitle, ...lines].join(\" \"));");
+  });
+
   it("réponse enregistrée : appliquée aussitôt au profil affiché (carte cachée, phrases « privé » vraies), même si le rechargement échoue ; jamais à un autre membre", () => {
     const me = { ...base, id: "u1" };
     // Permis : pas encore répondu, la carte est là et les phrases disent « privé » (rien n'est montré).
@@ -245,10 +266,12 @@ describe("le profil d'un ami : des onglets seulement si le serveur les annonce",
     expect(profileTabs({ wishes: false, vault: false })).toEqual(["posts"]);
   });
 
-  it("annoncées : les onglets ouverts, dans l'ordre Publications, Envies, Vault", () => {
+  it("annoncées : les onglets ouverts, dans l'ordre Publications, Achats, Envies (retours du build 11, point 11)", () => {
+    // Décision du fondateur du 16 décembre 2026 : « du moins privé à gauche au plus privé à droite », le même ordre que
+    // sur son propre profil (Lifestyle · Mes achats · Envies).
     expect(profileTabs({ wishes: true, vault: false })).toEqual(["posts", "wishes"]);
     expect(profileTabs({ wishes: false, vault: true })).toEqual(["posts", "vault"]);
-    expect(profileTabs({ wishes: true, vault: true })).toEqual(["posts", "wishes", "vault"]);
+    expect(profileTabs({ wishes: true, vault: true })).toEqual(["posts", "vault", "wishes"]);
   });
 
   it("une étagère refermée entre deux chargements : retour à « Publications »", () => {

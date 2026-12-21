@@ -127,5 +127,5 @@ export function EraseThisSearchLink({ searchId, onErased }: { searchId: string; 
 
 const styles = themedStyles(() => ({
   linkRow: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
-  link: { ...lienSouligne, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.vert, fontWeight: "400" },
+  link: { ...lienSouligne, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.vert },
 }));
