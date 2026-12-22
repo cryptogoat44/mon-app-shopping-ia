@@ -10,8 +10,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // LE champ de saisie de l'app (charte d'homogénéité, règles R8 et R28 ; décision du fondateur du 16 décembre 2026 :
 // « une application homogène, élégante… Je ne veux que tu rates aucun endroit »). C'est le champ des écrans de
 // connexion (build 11, croquis 9 et 13 « Connexion », validés le 14 décembre 2026), rendu commun à tous les écrans :
-// - plein et arrondi (52 pt de haut au moins, coins de 12), sur la surface avec un filet fin ; touché, son bord passe
-//   à l'encre ; une erreur : son bord et sa phrase, juste sous lui, dans la couleur d'erreur, annoncée par VoiceOver ;
+// - plein, en capsule (52 pt de haut au moins), sans bord au repos ; sur plusieurs lignes, un arrondi doux de 18 ;
+//   touché, son bord passe à l'encre ; une erreur : son bord et sa phrase, juste sous lui, dans la couleur d'erreur, annoncée par VoiceOver ;
 // - le libellé sert d'indication dans le champ vide et reste son nom pour VoiceOver ;
 // - sur plusieurs lignes (`multiline`), il grandit avec le texte, depuis la même hauteur ;
 // - le clavier suit le thème de l'app, pas celui du téléphone (croquis 9 : clavier sombre en thème sombre) ;
@@ -43,8 +43,8 @@ export type TextFieldProps = Omit<TextInputProps, "style" | "placeholder" | "pla
   containerStyle?: StyleProp<ViewStyle>;
 };
 
-/** Un champ plein et arrondi (52 pt de haut au moins, coins de 12), sur la surface avec un filet fin ; touché, son bord passe
- * à l'encre. Les réglages de remplissage automatique (textContentType, autoComplete) viennent de l'écran. */
+/** Un champ plein, en capsule (52 pt de haut au moins ; 18 d'arrondi sur plusieurs lignes) ; touché, son bord passe à
+ * l'encre. Les réglages de remplissage automatique (textContentType, autoComplete) viennent de l'écran. */
 export function TextField({ label, secure = false, inputRef, error, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   // Lot « simplicité » : un seul champ de mot de passe, et l'œil pour le relire (caché par défaut).
@@ -128,18 +128,18 @@ const styles = themedStyles(() => ({
     borderColor: color.plinthe,
     flexDirection: "row",
     alignItems: "center",
-    paddingLeft: 14,
+    paddingLeft: space.page,
   },
   fieldFocused: { borderWidth: 1, borderColor: color.encre },
   // Après le bord touché : un champ en erreur garde son bord d'erreur, même touché.
   fieldInvalid: { borderWidth: 1, borderColor: color.erreur },
   // Plusieurs lignes : le texte part du haut et le champ grandit avec lui.
-  fieldMultiline: { alignItems: "stretch" },
+  fieldMultiline: { alignItems: "stretch", borderRadius: radius.photo, paddingLeft: space.md },
   // Site : le bord du champ montre déjà où l'on écrit ; pas d'anneau du navigateur en plus, dans la boîte.
-  input: { flex: 1, minWidth: 0, alignSelf: "stretch", paddingRight: 14, fontSize: font.body, color: color.encre, outlineStyle: "solid", outlineWidth: 0 },
+  input: { flex: 1, minWidth: 0, alignSelf: "stretch", paddingRight: space.page, fontSize: font.button, color: color.encre, outlineStyle: "solid", outlineWidth: 0 },
   inputWithEye: { paddingRight: 0 },
   // (52 − 22) / 2 : la première ligne tombe où tombe le texte d'un champ d'une ligne.
-  inputMultiline: { minHeight: size.field, lineHeight: lineHeight.body, paddingTop: 15, paddingBottom: 15, textAlignVertical: "top" },
-  eye: { minHeight: 44, minWidth: 44, marginRight: 4, alignItems: "center", justifyContent: "center" },
-  error: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs, paddingHorizontal: 14 },
+  inputMultiline: { minHeight: size.field, lineHeight: lineHeight.body, paddingRight: space.md, paddingTop: 15, paddingBottom: 15, textAlignVertical: "top" },
+  eye: { minHeight: 44, minWidth: 44, marginRight: space.sm, alignItems: "center", justifyContent: "center" },
+  error: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs, paddingHorizontal: space.page },
 }));

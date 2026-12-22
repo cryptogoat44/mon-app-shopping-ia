@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { color, getActiveScheme, radius, serifFont } from "@/theme/tokens";
 import { avatarColors, avatarInitials } from "@/lib/avatar-look";
@@ -37,6 +37,8 @@ export function Avatar({ uri, userId, displayName, username, size, style, access
     return (
       <View style={[frame, { backgroundColor: color.plinthe }, style]} {...a11y}>
         <Image source={{ uri }} style={{ width: "100%", height: "100%" }} contentFit="cover" transition={reduceMotion ? 0 : IMAGE_FADE_MS} onError={() => setFailedUri(uri)} />
+        {/* Le bord fin d'une photo (version 6) : une photo claire garde son rond sur la page blanche. */}
+        <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: radius.full, borderWidth: StyleSheet.hairlineWidth, borderColor: color.lisere }]} />
       </View>
     );
   }
@@ -47,7 +49,7 @@ export function Avatar({ uri, userId, displayName, username, size, style, access
     <View style={[frame, { backgroundColor: colors.background }, style]} {...a11y} testID="avatar-initiales">
       {initials ? (
         <Text
-          style={{ color: colors.text, fontFamily: serifFont, fontSize: Math.max(11, Math.round(size * 0.42)), lineHeight: size, fontWeight: "500", textAlign: "center" }}
+          style={{ color: colors.text, fontFamily: serifFont, fontSize: Math.max(11, Math.round(size * 0.38)), lineHeight: size, fontWeight: "500", textAlign: "center" }}
           allowFontScaling={false}
           numberOfLines={1}
         >

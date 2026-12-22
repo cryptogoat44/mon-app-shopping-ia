@@ -9,7 +9,7 @@ import { fetchModerationQueue } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
 import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
-import { SegmentedChoice } from "@/components/segmented-choice";
+import { TextTabs } from "@/components/text-tabs";
 import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { LoadFailure } from "@/components/load-failure";
 import { ErrorMessage } from "@/components/error-message";
@@ -183,8 +183,8 @@ export default function ModerationScreen() {
       >
         <StopLookField />
         <View style={styles.tabs}>
-          <SegmentedChoice
-            compact
+          <TextTabs
+            gutter={0}
             label={t.moderationQueue.tabs}
             options={STATUSES.map((value) => ({ value, label: value === "open" ? t.moderationQueue.open : t.moderationQueue.handled }))}
             value={status}

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Keyboard, Platform, ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { PushedHeader } from "@/components/screen-header";
+import { HEADER_HEIGHT, PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { useSiteLayout } from "@/components/site-header";
 import { color, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -15,9 +15,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // - le pied (« Pas encore de compte ? » + « Créer un compte ») est posé en bas, au-dessus de la barre d'accueil ;
 //   le clavier passe dessus quand il s'ouvre.
 // Charte d'homogénéité (R11, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
-// le retour est celui de tous les écrans poussés (components/screen-header.tsx : « ‹ » de 28 pt dans 44 pt, « Retour »
+// le retour est celui de tous les écrans poussés (components/screen-header.tsx : « ‹ » de 24 pt dans 44 pt, « Retour »
 // pour VoiceOver, l'appui commun) ; sans retour, la même hauteur reste, pour que les titres tombent au même endroit.
-// Charte (R19, R24) : 16 pt de marge, comme tous les écrans (le contenu s'aligne sur la flèche de retour) ; glisser la
+// Charte (R19, R24) : 20 pt de marge, comme tous les écrans (le contenu s'aligne sur la flèche de retour) ; glisser la
 // page range le clavier.
 // Site, sur un ordinateur (revue « site web » du 16 décembre 2026 ; un seul cadre pour les pages publiques, avec les
 // documents et l'aide) : la barre s'aligne sur la colonne du contenu (« ‹ » au-dessus des champs, plus au bord de la
@@ -43,19 +43,21 @@ function useKeyboardShown(): boolean {
  * contenu accroché en haut, et le pied en bas de l'écran. */
 export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; footer?: ReactNode; children: ReactNode }) {
   const keyboardShown = useKeyboardShown();
+  const { scrolled, scrollProps } = useScrolledUnder();
   // Fenêtre d'ordinateur (lib/site-layout.ts) : le pied sous le formulaire, dans la colonne.
   const footerUnderForm = useSiteLayout() !== "phone";
   // Croquis 13 : le pied à 8 pt au-dessus de la barre d'accueil ; sans barre d'accueil (iPhone SE), à 16 pt du bord.
   const footerBottom = useSafeAreaInsets().bottom > 0 ? space.sm : space.md;
   return (
     <SafeAreaView style={styles.screen}>
-      {onBack ? <PushedHeader onBack={onBack} maxWidth={size.contentMaxWidth} /> : <View style={styles.nav} />}
+      {onBack ? <PushedHeader onBack={onBack} maxWidth={size.contentMaxWidth} scrolled={scrolled} /> : <View style={styles.nav} />}
       <ScrollView
         style={styles.flex}
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
+        {...scrollProps}
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       >
@@ -91,10 +93,10 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   flex: { flex: 1 },
   scroll: { flexGrow: 1 },
-  // La place de la barre (44 pt) quand l'écran n'a pas de retour.
-  nav: { minHeight: size.touchTarget },
-  content: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.lg, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  footer: { paddingHorizontal: space.md, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // La place de la barre quand l'écran n'a pas de retour.
+  nav: { minHeight: HEADER_HEIGHT },
+  content: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.lg, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  footer: { paddingHorizontal: space.page, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   footerHidden: { display: "none" },
   // Site, sur un ordinateur : le pied sous le bouton principal.
   footerUnderForm: { marginTop: space.xl },

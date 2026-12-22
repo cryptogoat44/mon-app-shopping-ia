@@ -210,8 +210,8 @@ export const color: Readonly<Palette> = new Proxy({} as Palette, {
 // conversation, ligne des conditions du croquis 16) prennent `label` ; avant, chaque écran écrivait 11,5, 12 ou
 // `font.caption - 1`.
 export const font = {
-  display: 27, // nom de l'app (écran Bienvenue), grands titres
-  title: 21, // titres de sous-écrans (police éditoriale)
+  display: 26, // titre d'un écran principal, nom d'utilisateur (version 6)
+  title: 20, // titre d'une partie, nom d'une grande pièce, les deux titres du Fil (version 6)
   body: 17, // texte courant (police système)
   button: 16, // boutons (R9), lignes des feuilles et des Réglages, titre de la barre d'un écran poussé (croquis 25 à 28)
   secondary: 15, // texte secondaire (police système, Acier)
@@ -304,8 +304,8 @@ export const serifFont = "BodoniModa_500Medium";
 // prénom ou une marque turcs), plus haut que « É » (0,985) et « Å » (1,02).
 // Noms de membres, de collections et de pièces s'écrivent avec cette police.
 export const serifLineHeight = {
-  display: 40,
-  title: 31,
+  display: 38,
+  title: 30,
   body: 25,
 } as const;
 

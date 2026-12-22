@@ -1,12 +1,12 @@
 import { useState } from "react";
-import { ScrollView, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { t } from "@/i18n";
-import { color, space } from "@/theme/tokens";
+import { color } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
-import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
-import { ProfileTabs } from "@/components/profile-tabs";
+import { HeaderHairline, PushedHeader, useScrolledUnder, type HeaderScrollProps } from "@/components/screen-header";
+import { TextTabs } from "@/components/text-tabs";
 import { WishlistPanel } from "@/components/wishlist-panel";
 import { SavedPostsGrid } from "@/components/saved-posts-grid";
 import { ReceivedPieces, useReceivedPieces } from "@/components/received-pieces";
@@ -47,8 +47,6 @@ export default function SavedHubScreen() {
   return <SavedHub requested={target.section} openCollection={openCollection} onBack={onBack} />;
 }
 
-type ScrollProps = { onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; scrollEventThrottle: number };
-
 function SavedHub({ requested, openCollection, onBack }: { requested: SavedSection; openCollection: string | null; onBack: () => void }) {
   const status = useCollectionsStatus();
   const sections = availableSections(status);
@@ -57,9 +55,8 @@ function SavedHub({ requested, openCollection, onBack }: { requested: SavedSecti
   const section = shownSection(chosen.for === requested ? chosen.section : requested, sections);
   // Les nouveautés des Envies : la même copie que le Profil et la barre du bas (le bandeau des Pièces).
   const news = useWishAlertNews();
-  // R32 : le filet sous les puces, seulement quand la liste affichée passe dessous (remis à zéro en changeant de puce).
-  const [scrolled, setScrolled] = useState(false);
-  const scrollProps: ScrollProps = { onScroll: (event) => setScrolled(event.nativeEvent.contentOffset.y > 0), scrollEventThrottle: 16 };
+  // R32 : le filet sous les onglets, seulement quand la liste affichée passe dessous (remis à zéro en changeant d'onglet).
+  const { scrolled, scrollProps, reset: hideHairline } = useScrolledUnder();
   // La recherche des Pièces ouverte (R5) : la barre et les puces s'effacent, le champ monte en haut.
   const [searching, setSearching] = useState(false);
   // Lot 6 (point 66 : « jamais pendant une recherche en cours ») : pendant la recherche, revenir passe par « Annuler »
@@ -71,7 +68,7 @@ function SavedHub({ requested, openCollection, onBack }: { requested: SavedSecti
   const collectionToOpen = picked && picked.for === openCollection ? picked.id : openCollection;
 
   function choose(next: SavedSection) {
-    setScrolled(false);
+    hideHairline();
     setSearching(false);
     setChosen({ for: requested, section: next });
   }
@@ -80,17 +77,17 @@ function SavedHub({ requested, openCollection, onBack }: { requested: SavedSecti
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {searching ? null : (
         <>
-          <PushedHeader onBack={onBack} title={t.savedHub.title} align="leading" />
-          <View style={[styles.chipsBar, scrolled ? styles.chipsBarScrolled : null]}>
-            {/* Une seule rangée de puces, qui défile sur le côté quand elle ne tient pas (très grand texte) ; le petit
-                toucher (R17) vient du choix commun. */}
-              <ProfileTabs
-                testID="enregistrements-onglets"
-                label={t.savedHub.chipsLabel}
-                options={sections.map((value) => ({ value, label: savedSectionLabel(value) }))}
-                value={section}
-                onChange={choose}
-              />
+          <PushedHeader onBack={onBack} title={t.savedHub.title} />
+          <View style={styles.tabsBar}>
+            {/* Une seule rangée d'onglets, qui défile sur le côté quand elle ne tient pas (très grand texte). */}
+            <TextTabs
+              testID="enregistrements-onglets"
+              label={t.savedHub.chipsLabel}
+              options={sections.map((value) => ({ value, label: savedSectionLabel(value) }))}
+              value={section}
+              onChange={choose}
+            />
+            <HeaderHairline scrolled={scrolled} />
           </View>
         </>
       )}
@@ -121,7 +118,7 @@ function SavedHub({ requested, openCollection, onBack }: { requested: SavedSecti
 }
 
 /** Reçues : les pièces reçues, lues seulement quand la puce est ouverte ; « tirer pour rafraîchir » (R24). */
-function ReceivedSection({ scrollProps }: { scrollProps: ScrollProps }) {
+function ReceivedSection({ scrollProps }: { scrollProps: HeaderScrollProps }) {
   const received = useReceivedPieces();
   return (
     <ScrollView {...scrollProps} refreshControl={<AppRefreshControl refreshing={received.refreshing} onRefresh={() => void received.refresh()} />} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
@@ -144,8 +141,6 @@ function CollectionPosts({ collectionId, onBack }: { collectionId: string; onBac
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   body: { flex: 1 },
-  // Croquis 40 : les puces sous le titre, 16 pt de marge (R19) ; la place du filet toujours là (rien ne saute, R32).
-  chipsBar: { backgroundColor: color.porcelaine, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine },
-  chipsBarScrolled: { borderBottomColor: color.filet },
-  chips: {},
+  // Croquis 40 : les onglets sous le titre ; la place du filet toujours là (rien ne saute, R32).
+  tabsBar: { backgroundColor: color.porcelaine, paddingBottom: StyleSheet.hairlineWidth },
 }));

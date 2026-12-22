@@ -1,0 +1,124 @@
+import { useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, Text, View, type AccessibilityRole, type StyleProp, type ViewStyle } from "react-native";
+import { ActionMenu } from "@/components/action-menu";
+import { ChevronIcon, ExternalLinkIcon } from "@/components/icons";
+import type { MenuAction } from "@/lib/native-menus";
+import { listRowPress, pressedStyle } from "@/theme/pressed";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
+import { themedStyles } from "@/theme/themed-styles";
+
+// LA ligne d'action (version 6) : « Plus disponible ? », « Une autre pièce de cette vidéo », « Publication de Camille »…
+// Du texte de 15 sur 48 pt de haut, posé sur la page, sans fond ni cadre ; un filet fin entre deux lignes seulement
+// (ActionLines). Le signe du bout dit ce qui va se passer, toujours le même :
+// - « next » (›) : on avance dans l'app ; - « leave » (carré fléché) : on quitte l'app pour la boutique ;
+// - « ⌄ » : un menu s'ouvre (donner `menu` au lieu de `onPress`) ; - « none » : l'action se fait tout de suite.
+
+export interface ActionLineProps {
+  label: string;
+  onPress?: () => void;
+  /** Le menu ouvert par la ligne (iPhone : celui d'iOS, accroché à elle). */
+  menu?: { label?: string; title?: string; actions: readonly MenuAction[] };
+  sign?: "next" | "leave" | "none";
+  /** Une précision sous le mot, en 13 gris. */
+  detail?: string;
+  /** La valeur en cours, à droite, en gris (« Récentes »). */
+  value?: string;
+  /** Devant le mot : une icône de 24, ou une vignette de 40. Muette pour VoiceOver. */
+  leading?: ReactNode;
+  destructive?: boolean;
+  disabled?: boolean;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  accessibilityRole?: AccessibilityRole;
+  testID?: string;
+}
+
+/** Des lignes l'une sous l'autre : le filet du haut de la première est coupé, une ligne qui ne montre rien ne laisse
+ * aucun filet. */
+export function ActionLines({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[styles.lines, style]}>
+      <View style={styles.stack}>{children}</View>
+    </View>
+  );
+}
+
+export function ActionLine({ label, onPress, menu, sign = "next", detail, value, leading, destructive = false, disabled = false, accessibilityLabel, accessibilityHint, accessibilityRole, testID }: ActionLineProps) {
+  const tint = disabled ? color.acier : destructive ? color.danger : color.encre;
+  const spoken = accessibilityLabel ?? [label, value, detail].filter(Boolean).join(", ");
+  const content = (
+    <>
+      {leading ? (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {leading}
+        </View>
+      ) : null}
+      <View style={styles.text}>
+        <Text style={[styles.label, { color: tint }]}>{label}</Text>
+        {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+      </View>
+      {value ? <Text style={styles.value}>{value}</Text> : null}
+      {menu ? (
+        <ChevronIcon direction="down" size={16} tint={color.acier} strokeWidth={2} />
+      ) : sign === "next" ? (
+        <View style={styles.next}>
+          <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={2} />
+        </View>
+      ) : sign === "leave" ? (
+        <ExternalLinkIcon size={18} tint={color.acier} />
+      ) : null}
+    </>
+  );
+  return (
+    <View>
+      {menu ? (
+        <LineMenu label={menu.label ?? spoken} title={menu.title} actions={menu.actions} testID={testID}>
+          {content}
+        </LineMenu>
+      ) : (
+        <Pressable
+          {...listRowPress}
+          onPress={onPress}
+          disabled={disabled}
+          accessibilityRole={accessibilityRole ?? (sign === "leave" ? "link" : "button")}
+          accessibilityLabel={spoken}
+          accessibilityHint={accessibilityHint}
+          accessibilityState={{ disabled }}
+          testID={testID}
+          style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
+        >
+          {content}
+        </Pressable>
+      )}
+      <View pointerEvents="none" style={styles.divider} />
+    </View>
+  );
+}
+
+/** Le menu d'iOS prend la taille de ce qu'il entoure : la largeur de la ligne, mesurée, lui est donnée (comme les lignes
+ * des Réglages, components/settings-rows.tsx). */
+function LineMenu({ label, title, actions, testID, children }: { label: string; title?: string; actions: readonly MenuAction[]; testID?: string; children: ReactNode }) {
+  const [width, setWidth] = useState<number | null>(null);
+  return (
+    <>
+      <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} />
+      <ActionMenu label={label} title={title} actions={actions} testID={testID} style={[styles.menuTrigger, width !== null ? { width } : null]}>
+        <View style={styles.row}>{children}</View>
+      </ActionMenu>
+    </>
+  );
+}
+
+const styles = themedStyles(() => ({
+  lines: { overflow: "hidden" },
+  stack: { marginTop: -StyleSheet.hairlineWidth },
+  row: { minHeight: size.settingsRow, paddingVertical: space.sm, flexDirection: "row", alignItems: "center", gap: space.cell },
+  text: { flex: 1, minWidth: 0 },
+  label: { fontSize: font.secondary, lineHeight: lineHeight.secondary },
+  detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  value: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "right" },
+  // Le « › » est au milieu de son carré de 16 : son dessin vient sur la marge.
+  next: { marginRight: -space.xs },
+  menuTrigger: { alignItems: "stretch", justifyContent: "center" },
+  divider: { position: "absolute", top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
+}));

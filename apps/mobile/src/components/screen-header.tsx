@@ -1,30 +1,40 @@
-import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextStyle } from "react-native";
+import { useRef, useState, type ReactNode } from "react";
+import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextStyle } from "react-native";
 import { t } from "@/i18n";
+import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon } from "@/components/icons";
+import type { MenuAction } from "@/lib/native-menus";
+import { duration, easing } from "@/theme/motion";
 import { withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
-// Les barres du haut de toute l'app (charte d'homogénéité, règles R11, R18, R19 et R32 ; décision du fondateur du
-// 16 décembre 2026 : « une application homogène, élégante… Je ne veux que tu rates aucun endroit »). Avant : six
-// marges différentes (4 à 24 pt), un retour « ‹ Retour » en texte ici, une flèche de 24, 26 ou 28 pt là.
+// Les barres du haut de toute l'app (charte d'homogénéité, règles R11, R18, R19 et R32 ; version 6). 44 pt sous l'heure,
+// des icônes nues de 24 (jamais de rond ni de capsule derrière), 20 pt de marge :
 // - TabRootHeader : la racine d'un onglet (Spotter, Fil, Messages, Activité, Profil) : le grand titre en police
-//   éditoriale à gauche, comme Spotter et le Fil, et à droite ce que l'écran y pose (le crayon de Messages ; le Fil, lui,
-//   a sa propre barre : la loupe et le « + », croquis 54). 16 pt de marge (R19) ; la ligne garde la hauteur du titre.
-// - PushedHeader : un écran poussé : « ‹ » (44 pt, nommé « Retour » pour VoiceOver), le titre de la barre en 16 pt
-//   demi-gras (croquis 25 et 28, validés le 16 décembre 2026), à droite une action (« ••• ») ou rien. La flèche
-//   tombe à 16 pt du bord, alignée sur le contenu (barre à 8 pt + zone de 44 pt).
-// - ScreenTitle : le grand titre d'un écran poussé, posé dans son contenu (croquis 3 « Conversations »).
-// - Un filet sous la barre SEULEMENT quand le contenu passe dessous (R32) : `useScrolledUnder` sur la liste ; la
-//   place du filet est toujours là (de la couleur du fond au repos) : la barre ne saute jamais.
+//   éditoriale à gauche (ou les deux titres du Fil), et à droite ce que l'écran y pose (le crayon de Messages) ;
+// - PushedHeader : un écran ouvert : « ‹ » (44 pt sous le doigt, nommé « Retour » pour VoiceOver), le titre en 17
+//   demi-gras, toujours au milieu de l'écran, à droite une action ou rien. `titleMenu` : le titre porte « ⌄ » et ouvre un
+//   menu (Résultat : l'ordre et les filtres), l'état du menu écrit dessous en 13 ;
+// - HeaderButton : une action de barre, icône nue ou mot (« Modifier », « Fermer »), 44 pt sous le doigt ;
+// - ScreenTitle : le grand titre posé dans le contenu d'un écran.
+// - Un filet fin sous la barre SEULEMENT quand la page passe dessous (R32) : `useScrolledUnder` sur la liste. Rien ne se
+//   redessine en défilant : le filet est une vue posée sur la place qui lui est gardée, son opacité une valeur animée.
 // Le geste de retour (bord gauche) est celui de la pile (R6) ; rien ici ne le coupe.
 // Site (revue « site web » du 16 décembre 2026) : `maxWidth` aligne la barre d'un écran poussé sur la colonne de son
 // contenu (connexion, inscription, documents, aide) : sur un ordinateur, « ‹ » tombe au-dessus du texte, plus au bord
 // de la fenêtre, à 400 px de la colonne. Sur l'iPhone, plus étroit que la colonne, rien ne change.
 
-/** La flèche de retour : celle de l'écran des messages (croquis 3), dessinée à 28 pt dans sa zone de 44. */
-const BACK_ICON_SIZE = 28;
+const useNativeDriver = Platform.OS !== "web";
+
+/** Les icônes des barres (version 6). */
+export const HEADER_ICON_SIZE = 24;
+/** La hauteur d'une barre du haut, sans son filet ; le texte agrandi la fait grandir. */
+export const HEADER_HEIGHT = size.touchTarget;
+/** Le trait de « ‹ » commence à 8 pt du bord de son dessin de 24 : posé à 12, il tombe sur la marge de 20. */
+const BACK_ICON_LEFT = space.page - 8;
+/** Les icônes de droite, au milieu de leur zone de 44, tombent sur la marge de 20 quand la barre s'arrête à 8. */
+const BAR_RIGHT = space.sm;
 
 // Très grand texte (recette du build 12 dans le simulateur, point 51, 17 décembre 2026 : aux tailles d'accessibilité
 // d'iOS, le titre de Spotter était tranché en haut, celui de Messages passait à la ligne au milieu du mot, « Message » /
@@ -51,20 +61,36 @@ export const ONE_LINE_LARGE_TITLE = {
   maxFontSizeMultiplier: LARGE_TITLE_MAX_SCALE,
 } as const;
 
-/** Le contenu est-il passé sous la barre ? `scrollProps` se pose sur la ScrollView ou la FlatList. */
-export function useScrolledUnder(): { scrolled: boolean; scrollProps: { onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; scrollEventThrottle: number } } {
-  const [scrolled, setScrolled] = useState(false);
+/** Le filet d'une barre : 0 au repos, 1 quand la page passe dessous (une valeur animée ; un booléen reste accepté). */
+export type ScrolledUnder = Animated.Value | boolean;
+/** Ce que la liste d'un écran reçoit (`{...scrollProps}`). */
+export type HeaderScrollProps = { onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; scrollEventThrottle: number };
+
+/** Le contenu est-il passé sous la barre ? `scrollProps` se pose sur la ScrollView ou la FlatList, `scrolled` sur la
+ * barre. Aucun rendu en défilant : au passage du haut, l'opacité du filet part en fondu, et c'est tout. `reset` : une
+ * autre liste vient de prendre la place, tout en haut. */
+export function useScrolledUnder(): { scrolled: Animated.Value; scrollProps: HeaderScrollProps; reset: () => void } {
+  const [scrolled] = useState(() => new Animated.Value(0));
+  const under = useRef(false);
+  const show = (next: boolean) => {
+    if (next === under.current) return;
+    under.current = next;
+    Animated.timing(scrolled, { toValue: next ? 1 : 0, duration: duration.quick, easing: easing.standard, useNativeDriver }).start();
+  };
   return {
     scrolled,
-    scrollProps: {
-      // Même valeur d'une image à l'autre : React ne redessine rien.
-      onScroll: (event) => setScrolled(event.nativeEvent.contentOffset.y > 0),
-      scrollEventThrottle: 16,
-    },
+    scrollProps: { onScroll: (event) => show(event.nativeEvent.contentOffset.y > 0), scrollEventThrottle: 16 },
+    reset: () => show(false),
   };
 }
 
-/** Le grand titre (police éditoriale, 34 pt) : racine d'un onglet, ou haut du contenu d'un écran poussé.
+/** Le filet fin, posé au bas de la barre (ou d'une rangée d'onglets) ; son parent garde sa place. */
+export function HeaderHairline({ scrolled }: { scrolled: ScrolledUnder }) {
+  if (scrolled === false) return null;
+  return <Animated.View pointerEvents="none" style={[styles.hairline, scrolled === true ? null : { opacity: scrolled }]} />;
+}
+
+/** Le grand titre (police éditoriale, 26 pt) : racine d'un onglet, ou haut du contenu d'un écran poussé.
  * Point 51 : `lines` lignes au plus (2 par défaut : « Politique de / confidentialité ») ; au très grand texte, il
  * rétrécit pour y tenir plutôt que de couper un mot ; une racine d'onglet en a UNE (un seul mot : « Messages »). */
 export function ScreenTitle({ children, style, lines = 2 }: { children: string; style?: StyleProp<TextStyle>; lines?: 1 | 2 }) {
@@ -82,112 +108,186 @@ export function ScreenTitle({ children, style, lines = 2 }: { children: string; 
   );
 }
 
-/** La barre d'une racine d'onglet : le grand titre à gauche, `right` à droite (le crayon de Messages…).
+/** Une action de barre : `icon` seule (nue, 24), ou le mot en 16. 44 pt sous le doigt ; `label` est lu par VoiceOver, et
+ * montré en grand à l'appui long (la loupe d'iOS du grand texte). */
+export function HeaderButton({
+  label,
+  icon,
+  onPress,
+  hint,
+  disabled = false,
+  testID,
+}: {
+  label: string;
+  icon?: ReactNode;
+  onPress: () => void;
+  hint?: string;
+  disabled?: boolean;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={withPressed(icon ? styles.side : styles.word)}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={{ disabled }}
+      accessibilityLargeContentTitle={label}
+      accessibilityShowsLargeContentViewer
+      testID={testID}
+    >
+      {icon ?? (
+        <Text style={[styles.wordLabel, disabled ? styles.wordDisabled : null]} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
+          {label}
+        </Text>
+      )}
+    </Pressable>
+  );
+}
+
+/** La barre d'une racine d'onglet : le grand titre à gauche (`title` ; ou, pour le Fil, ses deux titres : `titles`),
+ * `right` à droite (le crayon de Messages…).
  * Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue de chargement « au-dessus des écritures »,
  * exactement comme sur Spotter) : une racine d'onglet la pose EN TÊTE de sa liste (ListHeaderComponent, ou premier
  * enfant de sa ScrollView), pas au-dessus : la roue de « tirer pour rafraîchir » tourne alors au-dessus du titre, qui
  * défile avec le contenu, comme celui de Spotter. Rien de fixe au-dessus de la liste : `scrolled` n'est plus passé (pas
  * de filet), et la barre garde toute la largeur (une liste à marges l'en fait sortir). */
-export function TabRootHeader({ title, right, scrolled = false }: { title: string; right?: ReactNode; scrolled?: boolean }) {
+export function TabRootHeader({ title, titles, right, scrolled = false }: { title: string; titles?: ReactNode; right?: ReactNode; scrolled?: ScrolledUnder }) {
   return (
-    <View style={[styles.rootBar, scrolled ? styles.hairlineShown : null]}>
-      <ScreenTitle style={styles.rootTitle} lines={1}>
-        {title}
-      </ScreenTitle>
+    <View style={styles.rootBar}>
+      {titles ? (
+        <View style={styles.rootTitles}>{titles}</View>
+      ) : (
+        <ScreenTitle style={styles.rootTitle} lines={1}>
+          {title}
+        </ScreenTitle>
+      )}
       {right ? <View style={styles.rootRight}>{right}</View> : null}
+      <HeaderHairline scrolled={scrolled} />
     </View>
   );
 }
 
-/** La barre d'un écran poussé : « ‹ » qui revient, le titre (facultatif), une action à droite (facultative).
- * `align` : « center » (croquis 25, le profil d'un membre ; par défaut) ou « leading » (croquis 28, Réglages : le titre
- * juste après la flèche). */
+/** Le menu ouvert par le titre d'une barre (Résultat, une collection). */
+export interface HeaderTitleMenu {
+  /** Le nom du bouton pour VoiceOver (« Trier et filtrer »). */
+  label: string;
+  /** L'en-tête du menu (iPhone) et le titre de la feuille (ailleurs). */
+  title?: string;
+  actions: readonly MenuAction[];
+  /** L'état du menu, écrit sous le titre en 13 (« Prix croissant », « En stock seulement »). */
+  detail?: string;
+  testID?: string;
+}
+
+/** La barre d'un écran poussé : « ‹ » qui revient, le titre (facultatif) au milieu de l'écran, une action à droite
+ * (facultative). `ground` : le fond de la page dessous (« groups » : les Réglages, à peine plus gris). */
 export function PushedHeader({
   onBack,
   title,
+  titleMenu,
   right,
   scrolled = false,
-  align = "center",
   backLabel,
   backTestID,
   maxWidth,
+  ground = "page",
 }: {
   onBack: () => void;
   title?: string;
+  titleMenu?: HeaderTitleMenu;
   right?: ReactNode;
-  scrolled?: boolean;
-  align?: "center" | "leading";
+  scrolled?: ScrolledUnder;
   /** Le nom du retour pour VoiceOver (« Retour » par défaut). */
   backLabel?: string;
   backTestID?: string;
   /** Site : la largeur de la colonne du contenu de l'écran ; la barre s'y aligne, centrée. */
   maxWidth?: number;
+  ground?: "page" | "groups";
 }) {
-  const centered = align === "center";
+  // Le titre au milieu de l'écran, quelle que soit la droite : la même place gardée des deux côtés.
+  const [rightWidth, setRightWidth] = useState(0);
+  const sides = Math.max(BACK_ICON_LEFT + HEADER_ICON_SIZE, rightWidth + BAR_RIGHT) + space.sm;
+  // Le titre et le filtre actif dessous : 39 pt, dans les 44 de la barre ; en texte agrandi, elle grandit avec eux.
+  const { fontScale } = useWindowDimensions();
+  const twoLines = titleMenu?.detail ? Math.ceil((lineHeight.body + lineHeight.label) * Math.min(fontScale, BAR_TEXT_MAX_SCALE)) : 0;
+  const words = title ? (
+    <Text
+      style={styles.pushedTitle}
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={TITLE_FIT_MIN_SCALE}
+      maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}
+      accessibilityRole="header"
+    >
+      {title}
+    </Text>
+  ) : null;
   return (
-    <View style={[styles.pushedBar, maxWidth !== undefined ? [styles.column, { maxWidth }] : null, scrolled ? styles.hairlineShown : null]}>
+    <View style={[styles.pushedBar, twoLines > HEADER_HEIGHT ? { minHeight: twoLines } : null, ground === "groups" ? styles.groupsGround : null, maxWidth !== undefined ? [styles.column, { maxWidth }] : null]}>
       <Pressable
         onPress={onBack}
-        style={withPressed(styles.side)}
+        style={withPressed(styles.back)}
         accessibilityRole="button"
         accessibilityLabel={backLabel ?? t.common.back}
         testID={backTestID}
       >
-        <ChevronIcon direction="left" size={BACK_ICON_SIZE} tint={color.encre} />
+        <ChevronIcon direction="left" size={HEADER_ICON_SIZE} tint={color.encre} />
       </Pressable>
       {title ? (
-        <Text
-          style={[styles.pushedTitle, centered ? styles.pushedTitleCentered : null]}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={TITLE_FIT_MIN_SCALE}
-          maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}
-          accessibilityRole="header"
-        >
-          {title}
-        </Text>
-      ) : (
-        <View style={styles.flex} />
-      )}
-      {/* Titre centré : une place de 44 pt à droite, même vide, pour qu'il tombe au milieu. */}
-      {right ? <View style={styles.side}>{right}</View> : centered ? <View style={styles.side} /> : null}
+        <View style={[styles.titleLayer, { left: sides, right: sides }]} pointerEvents="box-none">
+          {titleMenu ? (
+            <ActionMenu label={titleMenu.label} title={titleMenu.title} actions={titleMenu.actions} testID={titleMenu.testID} style={styles.titleMenu}>
+              <View style={styles.titleRow}>
+                {words}
+                <ChevronIcon direction="down" size={14} tint={color.encre} strokeWidth={2.4} />
+              </View>
+              {titleMenu.detail ? (
+                <Text style={styles.titleDetail} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
+                  {titleMenu.detail}
+                </Text>
+              ) : null}
+            </ActionMenu>
+          ) : (
+            words
+          )}
+        </View>
+      ) : null}
+      {right ? (
+        <View style={styles.right} onLayout={title ? (event) => setRightWidth(Math.ceil(event.nativeEvent.layout.width)) : undefined}>
+          {right}
+        </View>
+      ) : null}
+      <HeaderHairline scrolled={scrolled} />
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  flex: { flex: 1 },
-  // Le filet de R32 : toujours sa place, de la couleur du fond au repos (rien ne bouge quand il paraît).
-  rootBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    paddingHorizontal: space.md,
-    paddingTop: space.md,
-    paddingBottom: space.sm,
-    minHeight: space.md + serifLineHeight.display + space.sm,
-    backgroundColor: color.porcelaine,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.porcelaine,
-  },
-  hairlineShown: { borderBottomColor: color.filet },
+  // La place du filet, toujours gardée (rien ne bouge quand il paraît, R32).
+  rootBar: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", gap: space.sm, paddingLeft: space.page, paddingRight: BAR_RIGHT, paddingBottom: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
+  hairline: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   // Site : la barre prend la largeur de la colonne du contenu, centrée comme elle.
   column: { width: "100%", alignSelf: "center" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   // Point 51 : en très grand texte, le titre rétrécit sur sa ligne (ScreenTitle, lines={1}) ; ce qui est à droite reste.
   rootTitle: { flexShrink: 1, marginRight: "auto" },
-  // L'icône de droite rejoint la marge du contenu (sa zone de 44 pt dépasse dans la marge, comme le crayon de Messages).
+  rootTitles: { flexShrink: 1, minWidth: 0, marginRight: "auto" },
   rootRight: { flexDirection: "row", alignItems: "center" },
-  pushedBar: {
-    minHeight: size.touchTarget,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: space.sm,
-    backgroundColor: color.porcelaine,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.porcelaine,
-  },
+  pushedBar: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", paddingRight: BAR_RIGHT, paddingBottom: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
+  groupsGround: { backgroundColor: color.fondGroupes },
+  back: { minWidth: BACK_ICON_LEFT + HEADER_ICON_SIZE + space.sm, minHeight: size.touchTarget, paddingLeft: BACK_ICON_LEFT, alignItems: "flex-start", justifyContent: "center" },
   side: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  pushedTitle: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
-  pushedTitleCentered: { textAlign: "center" },
+  right: { marginLeft: "auto", minHeight: size.touchTarget, flexDirection: "row", alignItems: "center" },
+  // Un mot (« Modifier », « Fermer ») : 8 et 12 pt, il finit sur la marge de 20.
+  word: { minWidth: size.touchTarget, minHeight: size.touchTarget, paddingLeft: space.sm, paddingRight: space.page - BAR_RIGHT, alignItems: "flex-end", justifyContent: "center" },
+  wordLabel: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
+  wordDisabled: { color: color.acier },
+  titleLayer: { position: "absolute", top: 0, bottom: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
+  titleMenu: { flexDirection: "column", maxWidth: "100%" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "100%" },
+  pushedTitle: { flexShrink: 1, fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
+  titleDetail: { fontSize: font.caption, lineHeight: lineHeight.label, color: color.acier, textAlign: "center" },
 }));

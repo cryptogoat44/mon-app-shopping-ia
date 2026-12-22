@@ -82,7 +82,7 @@ export default function ExampleScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      <PushedHeader onBack={leave} align="leading" scrolled={scrolled} />
+      <PushedHeader onBack={leave} scrolled={scrolled} />
       <ScrollView
         ref={scroll}
         {...scrollProps}

@@ -1,12 +1,11 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { EmptyState } from "@/components/empty-state";
-import { BAR_TEXT_MAX_SCALE, PushedHeader } from "@/components/screen-header";
-import { pressedStyle } from "@/theme/pressed";
-import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
+import { HEADER_HEIGHT, HeaderButton, PushedHeader } from "@/components/screen-header";
+import { color, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // La barre du haut des écrans du Spotter (lancer, entourer, choisir l'image d'une vidéo, lecteur, attente, page de
@@ -16,27 +15,14 @@ import { themedStyles } from "@/theme/themed-styles";
 // - à gauche, le retour commun des écrans poussés (components/screen-header.tsx, PushedHeader : « ‹ » de 44 pt, nommé
 //   « Retour » pour VoiceOver), qui fait ce que fait le geste du bord gauche ;
 // - à droite, « Fermer » : il quitte tout le parcours du Spotter (lib/spot-navigation.ts, closeSpotter), une action de
-//   barre comme partout sur iPhone (16 pt demi-gras, à l'encre, jamais soulignée) ;
+//   barre comme partout (HeaderButton : le mot en 16, à l'encre, sur la marge de 20) ;
 // - sans retour (l'attente de l'analyse : on en sort par « Annuler » ou « Fermer »), « Fermer » seul, à la même place.
 
 export function SpotFlowHeader({ onBack, onClose, backTestID }: { onBack?: () => void; onClose?: () => void; backTestID?: string }) {
   // Recette du build 12 (point 51) : une action de barre, plafonnée comme le titre de la barre (BAR_TEXT_MAX_SCALE) ;
   // l'appui long la montre en grand (la loupe d'iOS du grand texte), comme les boutons de la barre d'iOS.
-  const close = onClose ? (
-    <Pressable
-      onPress={onClose}
-      style={({ pressed }) => [styles.close, pressed ? pressedStyle : null]}
-      accessibilityRole="button"
-      accessibilityLargeContentTitle={t.spotter.close}
-      accessibilityShowsLargeContentViewer
-      testID="spot-fermer"
-    >
-      <Text style={styles.closeLabel} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
-        {t.spotter.close}
-      </Text>
-    </Pressable>
-  ) : undefined;
-  if (onBack) return <PushedHeader onBack={onBack} align="leading" right={close} backTestID={backTestID} />;
+  const close = onClose ? <HeaderButton label={t.spotter.close} onPress={onClose} testID="spot-fermer" /> : undefined;
+  if (onBack) return <PushedHeader onBack={onBack} right={close} backTestID={backTestID} />;
   return <View style={styles.bar}>{close}</View>;
 }
 
@@ -57,18 +43,6 @@ export function SpotDraftMissing() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   centered: { flex: 1, justifyContent: "center" },
-  // Les mesures de PushedHeader (8 pt de marge, 44 pt de haut, la place du filet) : rien ne bouge d'un écran à l'autre.
-  bar: {
-    minHeight: size.touchTarget,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "flex-end",
-    paddingHorizontal: space.sm,
-    backgroundColor: color.porcelaine,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.porcelaine,
-  },
-  // 44 pt sous le doigt ; le mot tombe à 16 pt du bord, aligné sur le contenu.
-  close: { minHeight: size.touchTarget, minWidth: size.touchTarget, paddingHorizontal: space.sm, alignItems: "flex-end", justifyContent: "center" },
-  closeLabel: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
+  // La hauteur de PushedHeader, la place du filet comprise : rien ne bouge d'un écran à l'autre.
+  bar: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingRight: space.sm, paddingBottom: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
 }));

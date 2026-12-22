@@ -149,7 +149,7 @@ const styles = themedStyles(() => ({
     width: "100%",
   },
   // « Aide » est rangé dans la barre du haut, comme une action de barre : demi-gras, sans trait ; 44 pt sous le doigt.
-  help: { minHeight: 38, minWidth: size.touchTarget, paddingHorizontal: 14, justifyContent: "center", alignItems: "center", borderRadius: 12, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: "0 0 0 0.5px " + color.filet + ", 0 4px 14px rgba(15, 15, 14, 0.07)" },
+  help: { minHeight: 38, minWidth: size.touchTarget, paddingHorizontal: 14, justifyContent: "center", alignItems: "center", borderRadius: 19, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: "0 0 0 0.5px " + color.filet + ", 0 4px 14px rgba(15, 15, 14, 0.07)" },
   helpLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, fontWeight: weight.semibold },
   // Croquis 55 : les tuiles se voient ici ; elle prend la place libre (au moins un peu de mur, sinon la page défile).
   wallSpace: { flexGrow: 1, minHeight: space.xxl },

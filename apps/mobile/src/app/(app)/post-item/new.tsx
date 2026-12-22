@@ -41,6 +41,7 @@ import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { SegmentedChoice } from "@/components/segmented-choice";
+import { TextTabs } from "@/components/text-tabs";
 import { Skeleton } from "@/components/skeleton";
 import { TextField } from "@/components/text-field";
 import { themedStyles } from "@/theme/themed-styles";
@@ -389,8 +390,8 @@ export default function NewPostScreen() {
         showsHorizontalScrollIndicator={false}
       >
         <View style={styles.modes}>
-          <SegmentedChoice
-            compact
+          <TextTabs
+            gutter={0}
             label={t.publish.modeLabel}
             options={[
               { value: "photo", label: t.publish.modePhoto },

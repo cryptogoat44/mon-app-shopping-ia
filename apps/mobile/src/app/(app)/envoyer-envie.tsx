@@ -15,7 +15,7 @@ import { CloseIcon, SearchIcon } from "@/components/icons";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
-import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { HeaderHairline, PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { Skeleton } from "@/components/skeleton";
 // Le mouvement de la recherche de profils du Fil : l'étirement, ou le fondu seul de « Réduire les animations ».
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
@@ -148,7 +148,7 @@ export default function SendPieceScreen() {
         </>
       )}
       {/* Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS. */}
-      <View style={[styles.searchRow, scrolled ? styles.searchRowScrolled : null]}>
+      <View style={styles.searchRow}>
         <View style={styles.searchBar}>
           <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
           <TextInput
@@ -187,6 +187,7 @@ export default function SendPieceScreen() {
             <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
           </Pressable>
         ) : null}
+        <HeaderHairline scrolled={scrolled} />
       </View>
       {/* Clavier ouvert, les derniers membres trouvés restent atteignables au-dessus de lui ; glisser la liste le range. */}
       <ScrollView
@@ -256,10 +257,7 @@ const styles = themedStyles(() => ({
     maxWidth: size.contentMaxWidth,
     alignSelf: "center",
     width: "100%",
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.porcelaine,
   },
-  searchRowScrolled: { borderBottomColor: color.filet },
   // Le champ de Spotter en haut de l'écran (components/recent-searches.tsx, croquis 14) : plein, coins de 12.
   searchBar: {
     flex: 1,

@@ -41,7 +41,7 @@ import { confirmDestructive } from "@/lib/confirm";
 import { frameInnerWidth } from "@/lib/cell-width";
 import type { MenuAction } from "@/lib/native-menus";
 import { settingsGroup, settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
-import { SettingsDestructiveRow, SettingsGroup, SettingsRow } from "@/components/settings-rows";
+import { SettingsDestructiveRow, SettingsGroup, SettingsLine, SettingsRow } from "@/components/settings-rows";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { ActionMenu } from "@/components/action-menu";
 import { Button } from "@/components/button";
@@ -137,10 +137,10 @@ export default function SettingsScreen() {
   // do », « données » disparu). Dans le menu d'iOS, la ligne est mise en page par React Native À L'INTÉRIEUR de la vue de
   // SwiftUI, une première fois sans largeur donnée : le texte y restait sur une seule ligne, plus large que la carte, qui
   // le rognait. Sa largeur maximale, CALCULÉE dès le premier rendu (comme les cases du point 41, lib/cell-width.ts) : la
-  // largeur de la carte (marges de l'écran, 14 points de marge et le filet de chaque côté), au point près, vers le bas.
+  // largeur du bloc (marges de l'écran, 16 points de marge de chaque côté), au point près, vers le bas.
   // Le texte passe à la ligne entre ses mots ; à la taille normale, il tient sur une ligne : rien ne change.
   const { width: windowWidth } = useWindowDimensions();
-  const exportMaxWidth = Math.max(0, Math.floor(frameInnerWidth(windowWidth) - 2 * EXPORT_CARD_PADDING - 2));
+  const exportMaxWidth = Math.max(0, Math.floor(frameInnerWidth(windowWidth, { sideMargin: space.page }) - 2 * EXPORT_CARD_PADDING));
 
   // Retours du build 5 : changer la langue ou l'apparence recrée l'écran (lib/settings-scroll.ts). La place notée
   // juste avant est lue une seule fois à la naissance ; le bloc touché est reposé à la même distance du haut de
@@ -313,7 +313,7 @@ export default function SettingsScreen() {
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {/* Sans écran d'avant (ouvert par son adresse) : le Profil. « Retour » (jamais « Profil ») : l'écran s'ouvre aussi
           depuis le lecteur. */}
-      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/profile"))} title={t.settings.title} align="leading" scrolled={scrolled} />
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/profile"))} title={t.settings.title} scrolled={scrolled} ground="groups" />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}
@@ -539,7 +539,11 @@ export default function SettingsScreen() {
             l'adresse écrite dessous ; elle ouvre la messagerie comme avant (une autre app : pas de « › »). */}
         <SettingsGroup label={t.contact.settingsSection}>
           <SettingsRow title={t.help.entry} onPress={() => router.push("/aide")} />
-          {CONTACT_EMAIL ? <ContactEntry email={CONTACT_EMAIL} rowStyle={styles.contactRow} linkStyle={styles.contactLabel} textStyle={styles.contactError} /> : null}
+          {CONTACT_EMAIL ? (
+            <SettingsLine>
+              <ContactEntry email={CONTACT_EMAIL} rowStyle={styles.contactRow} linkStyle={styles.contactLabel} textStyle={styles.contactError} />
+            </SettingsLine>
+          ) : null}
         </SettingsGroup>
 
         <SettingsDestructiveRow title={t.settings.signOut} onPress={askSignOut} testID="reglages-se-deconnecter" />
@@ -561,9 +565,10 @@ export default function SettingsScreen() {
 const styles = themedStyles(() => {
   const g = settingsGroupValues();
   return {
-    screen: { flex: 1, backgroundColor: color.porcelaine },
-    // R19 : 16 pt de marge, la largeur du contenu gardée sur le site.
-    content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+    // Version 6 : la page à peine plus grise que les autres, sous les blocs blancs.
+    screen: { flex: 1, backgroundColor: color.fondGroupes },
+    // La largeur du contenu gardée sur le site.
+    content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
     analyticsTitle: g.rowTitle,
     // Explications et lignes d'acceptation : 13 pt acier, sous leur ligne, dans la carte, mot pour mot.
     sectionBody: g.hint,
@@ -573,11 +578,11 @@ const styles = themedStyles(() => {
     exportTrigger: { alignItems: "flex-start", justifyContent: "center" },
     exportCancel: { alignSelf: "flex-start", marginLeft: -space.sm },
     // « Nous contacter » : une ligne de la carte (croquis 28 : 48 pt, 16 pt), sans « › » (elle ouvre la messagerie).
-    contactRow: { minHeight: size.settingsRow, paddingHorizontal: 14, justifyContent: "center" },
+    contactRow: { minHeight: size.settingsRow, paddingHorizontal: space.md, justifyContent: "center" },
     contactLabel: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
-    contactError: { fontSize: font.caption, lineHeight: lineHeight.caption, paddingHorizontal: 14, paddingBottom: 12 },
+    contactError: { fontSize: font.caption, lineHeight: lineHeight.caption, paddingHorizontal: space.md, paddingBottom: space.cell },
   };
 });
 const group = settingsGroup;
 /** La marge de chaque côté d'une carte des Réglages (components/settings-group.tsx, `card`). */
-const EXPORT_CARD_PADDING = 14;
+const EXPORT_CARD_PADDING = space.md;

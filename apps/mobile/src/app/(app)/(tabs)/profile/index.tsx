@@ -39,7 +39,7 @@ import { ActionContextMenu } from "@/components/action-menu";
 import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { ProfileTabs } from "@/components/profile-tabs";
 import { ProfileCompletionRow } from "@/components/profile-completion-row";
-import { TabRootHeader } from "@/components/screen-header";
+import { HeaderButton, TabRootHeader } from "@/components/screen-header";
 import { FriendShelvesNotice } from "@/components/friend-shelves-notice";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
@@ -60,7 +60,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 // - « Modifier le profil » : le bouton compact encadré commun (R9, croquis 25) ;
 // - Mes achats · Lifestyle · Envies : les onglets du croquis 34 (« Profil : onglets et premier jour », validé par le
 //   fondateur le 16 décembre 2026) : toute la largeur, 44 pt, un trait de 2 pt qui glisse sous l'onglet ouvert
-//   (components/profile-tabs.tsx), le petit toucher de la barre du bas (R17) ; au-dessus, pour un nouveau membre,
+//   (components/text-tabs.tsx), le petit toucher de la barre du bas (R17) ; au-dessus, pour un nouveau membre,
 //   « Compléter votre profil · 1 sur 2 », que sa croix range (components/profile-completion-row.tsx) ;
 // - l'appui long sur une case (R4) : le menu d'iOS de la pièce (Modifier, Supprimer en rouge) ou de la publication
 //   (Épingler, Visibilité ›, Supprimer en rouge, comme son « ••• ») ; une suppression demande d'abord, au centre (R3) ;
@@ -154,7 +154,7 @@ export default function ProfileScreen() {
   );
 
   /** Un onglet choisi : la liste repart du haut. Le petit toucher de la barre du bas (R17) vient des onglets communs
-   * (components/profile-tabs.tsx) : le donner ici aussi le ferait vibrer deux fois. */
+   * (components/text-tabs.tsx) : le donner ici aussi le ferait vibrer deux fois. */
   function chooseSegment(next: ProfileSegment) {
     setSegment(next);
   }
@@ -375,16 +375,7 @@ export default function ProfileScreen() {
         right={
           // Une icône seule ne grandit pas avec le texte : l'appui long montre son nom en grand, comme la barre du bas
           // (analyse VoiceOver du 16 décembre 2026).
-          <Pressable
-            onPress={() => router.push("/settings")}
-            style={withPressed(styles.navButton)}
-            accessibilityRole="button"
-            accessibilityLabel={t.settings.title}
-            accessibilityLargeContentTitle={t.settings.title}
-            accessibilityShowsLargeContentViewer
-          >
-            <SettingsIcon tint={color.encre} />
-          </Pressable>
+          <HeaderButton label={t.settings.title} icon={<SettingsIcon tint={color.encre} />} onPress={() => router.push("/settings")} />
         }
       />
       <View style={styles.head}>
@@ -467,6 +458,7 @@ export default function ProfileScreen() {
       <View style={styles.seg}>
         <ProfileTabs
           label={t.profile.tabsLabel}
+          memory="onglets-profil"
           value={segment}
           onChange={chooseSegment}
           testID="onglets-profil"
@@ -682,7 +674,6 @@ function cellLabel(label: string, severalPhotos: boolean): string {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Les réglages : 44 pt sous le doigt, l'icône au bord du contenu (comme l'icône des messages du Fil).
-  navButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "flex-end", justifyContent: "center" },
   // R19 : 16 pt de marge, comme toutes les racines d'onglet.
   head: { paddingHorizontal: space.md, flexDirection: "row", gap: space.md, alignItems: "flex-start" },
   avatar: { width: 72, height: 72 },

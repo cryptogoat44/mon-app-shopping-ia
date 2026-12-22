@@ -5,7 +5,8 @@ import { usePathname } from "expo-router";
 import { t } from "@/i18n";
 import { connectivity, type ConnectionState } from "@/lib/connectivity";
 import { useConnectionChecking, useConnectionState, useConnectivityWatch } from "@/lib/use-connectivity";
-import { color, font, lineHeight, radius, serifLineHeight, size, space, weight } from "@/theme/tokens";
+import { HEADER_HEIGHT } from "@/components/screen-header";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { pressedStyle } from "@/theme/pressed";
 import { duration } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
@@ -20,9 +21,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // « De nouveau en ligne » quand le réseau revient. Montée UNE fois, à la racine (app/_layout.tsx), par-dessus la
 // navigation ; la logique : lib/connectivity.ts.
 
-/** La place de la capsule, sous la zone du haut : sous la barre d'une racine d'onglet (le grand titre, la plus haute
- * des barres, components/screen-header.tsx), 8 pt plus bas. La même sur tous les écrans. */
-export const CAPSULE_TOP = space.md + serifLineHeight.display + space.sm + space.sm;
+/** La place de la capsule, sous la zone du haut : sous la barre de l'écran (la même hauteur partout,
+ * components/screen-header.tsx), 8 pt plus bas. La même sur tous les écrans. */
+export const CAPSULE_TOP = HEADER_HEIGHT + space.sm;
 /** Le fondu court commun (theme/motion.ts), le même que les autres messages qui paraissent sur place. */
 const FADE_MS = duration.quick;
 

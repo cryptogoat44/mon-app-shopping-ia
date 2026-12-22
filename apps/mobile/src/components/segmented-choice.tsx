@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -85,22 +85,25 @@ export function SegmentedChoice<V extends string>({
 /** 32 pt dessinés + 6 pt au-dessus et au-dessous : 44 pt sous le doigt. */
 const COMPACT_HIT_SLOP = { top: 6, bottom: 6 };
 
+/** Version 6 : des capsules ; un libellé agrandi sur deux lignes garde ce même arrondi doux. */
+const PILL_RADIUS = { regular: size.touchTarget / 2, compact: 16 };
+
 const styles = themedStyles(() => ({
   row: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  rowBlock: { flexWrap: "nowrap", gap: 2, padding: 3, borderRadius: radius.md, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: "0 0 0 0.5px " + color.filet + ", 0 4px 14px rgba(15, 15, 14, 0.07)" },
+  rowBlock: { flexWrap: "nowrap", gap: 2, padding: 3, borderRadius: PILL_RADIUS.compact + 3, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: "0 0 0 0.5px " + color.filet + ", 0 4px 14px rgba(15, 15, 14, 0.07)" },
   pill: {
     minHeight: 44,
     minWidth: 44,
     maxWidth: "100%",
     paddingHorizontal: space.md,
     paddingVertical: space.xs,
-    borderRadius: 10,
+    borderRadius: PILL_RADIUS.regular,
     borderCurve: "continuous",
     backgroundColor: color.pose,
     alignItems: "center",
     justifyContent: "center",
   },
-  pillCompact: { minHeight: 32, paddingHorizontal: 13, paddingVertical: 0, borderRadius: 9 },
+  pillCompact: { minHeight: 32, paddingHorizontal: 14, paddingVertical: 0, borderRadius: PILL_RADIUS.compact },
   pillBlock: { backgroundColor: "transparent" },
   pillActive: { backgroundColor: color.vert },
   pillWithBadge: { flexDirection: "row", gap: space.xs },

@@ -19,13 +19,13 @@ import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import type { MenuAction } from "@/lib/native-menus";
 import { ConversationRow } from "@/components/conversation-row";
-import { ProfileTabs } from "@/components/profile-tabs";
+import { TextTabs } from "@/components/text-tabs";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
-import { TabRootHeader, useScrolledUnder } from "@/components/screen-header";
+import { HEADER_ICON_SIZE, HeaderButton, TabRootHeader, useScrolledUnder } from "@/components/screen-header";
 import { CloseIcon, SearchIcon } from "@/components/icons";
 import { ComposeIcon, MessagesIcon } from "@/components/message-icons";
 import { useReportBlock } from "@/components/report-block-menu";
@@ -227,12 +227,12 @@ export default function MessagesScreen() {
   const boxes =
     searching || requestCount === 0 ? null : (
       <View style={styles.boxes} testID="messages-pastilles">
-        <ProfileTabs
+        <TextTabs
           testID="messages-onglets"
           label={t.messages.boxesLabel}
           options={[
             { value: "main", label: t.messages.main },
-            { value: "requests", label: t.messages.requests, accessibilityLabel: t.messages.requestsLabel(requestCount), badge: <View style={styles.requestBadge}><Text style={styles.requestBadgeLabel} allowFontScaling={false}>{requestCount}</Text></View> },
+            { value: "requests", label: t.messages.requests, count: requestCount, accessibilityLabel: t.messages.requestsLabel(requestCount) },
           ]}
           value={shownBox}
           onChange={(next) => {
@@ -307,15 +307,12 @@ export default function MessagesScreen() {
           title={t.messages.title}
           scrolled={scrolled}
           right={
-            <Pressable
+            <HeaderButton
+              label={t.messages.newMessage}
+              icon={<ComposeIcon size={HEADER_ICON_SIZE} tint={color.encre} />}
               onPress={() => router.push("/choisir-conversation")}
-              style={withPressed(styles.compose)}
-              accessibilityRole="button"
-              accessibilityLabel={t.messages.newMessage}
               testID="nouveau-message"
-            >
-              <ComposeIcon size={COMPOSE_ICON_SIZE} tint={color.encre} />
-            </Pressable>
+            />
           }
         />
       )}
@@ -404,14 +401,8 @@ export default function MessagesScreen() {
   );
 }
 
-/** Le crayon du croquis 43 : 24 points (la taille des icônes de rangée, R31), dans les 44 de la place de droite. */
-const COMPOSE_ICON_SIZE = 24;
-/** Sa zone de 44 pt dépasse dans la marge : le bord du crayon rejoint celui du contenu (comme les icônes du Fil). */
-const COMPOSE_EDGE = -(size.touchTarget - COMPOSE_ICON_SIZE) / 2;
-
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  compose: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center", marginRight: COMPOSE_EDGE },
   content: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },
   section: { marginBottom: space.md },
@@ -419,10 +410,8 @@ const styles = themedStyles(() => ({
   sectionTitle: { ...surtitre, color: color.acier, marginTop: space.sm, marginBottom: space.xs },
   // Croquis 58 : la phrase des demandes, au-dessus de leurs lignes.
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xs, marginBottom: space.xs },
-  // Croquis 58 : les deux pastilles, sous le champ.
+  // Croquis 58 : les deux onglets, sous le champ, d'un bord à l'autre de l'écran (la liste a ses marges).
   boxes: { marginHorizontal: -space.md, marginBottom: space.xs },
-  requestBadge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", backgroundColor: color.repere },
-  requestBadgeLabel: { fontSize: font.label, lineHeight: 16, fontWeight: "600", color: color.surRepere },
   loadMore: { alignSelf: "center" },
   // Le champ et « Annuler », comme le choix de la personne (choisir-conversation.tsx) : plein, coins de 12, la loupe,
   // la croix.

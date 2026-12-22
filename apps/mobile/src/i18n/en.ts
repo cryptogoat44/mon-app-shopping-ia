@@ -13,6 +13,7 @@ export const en: Catalog = {
     close: "Close",
     retry: "Try again",
     moreOptions: "More options",
+    learnMore: "Learn more",
     menuPath: (menu: string, action: string) => `${menu}: ${action}`,
     viewProfile: (name: string) => `View ${name}'s profile`,
     // Glossary (R30, 16 December 2026): “Try again.” without “Please”; never “Unknown server error”.

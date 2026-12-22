@@ -18,6 +18,12 @@ import type { LayoutAnimationConfig } from "react-native";
  * `large` pour une partie de l'écran qui voyage loin (la recherche qui monte en haut). */
 export const duration = { quick: 180, standard: 240, large: 320 } as const;
 
+/** Version 6 : un bouton plein s'enfonce à peine sous le doigt (0,98), et le trait des onglets glisse d'un mot à
+ * l'autre ; deux gestes si courts qu'ils ont leur durée à eux. */
+export const PRESS_MS = 120;
+export const PRESSED_SCALE = 0.98;
+export const TAB_SLIDE_MS = 200;
+
 /** Une courbe d'animation (la forme attendue par `Animated.timing({ easing })`). */
 export type EasingCurve = (value: number) => number;
 

@@ -1,0 +1,78 @@
+import type { ReactNode } from "react";
+import { Pressable, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { ActionMenu } from "@/components/action-menu";
+import { ChevronIcon } from "@/components/icons";
+import type { MenuAction } from "@/lib/native-menus";
+import { headingLevel } from "@/lib/site-layout";
+import { sectionTitleMaxScale } from "@/lib/text-fit";
+import { withPressed } from "@/theme/pressed";
+import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { themedStyles } from "@/theme/themed-styles";
+
+// LE titre d'une partie (version 6) : « Récemment spottées », « Mes collections », « Autres propositions ». En police
+// éditoriale de 20 ; 28 pt au-dessus, 12 au-dessous. Sur la même ligne, à droite, une seule chose :
+// - `action` : un mot en 15 (« Tout voir ») qui agit ou ouvre un écran ;
+// - `menu` : la valeur choisie et « ⌄ » (« Récentes ⌄ ») : le menu d'iOS accroché au mot (components/action-menu.tsx) ;
+// - `right` : une ou deux icônes nues (HeaderButton, components/screen-header.tsx), leur dessin sur la marge.
+// Le mot et les icônes gardent 44 pt sous le doigt sans grandir la ligne. Texte agrandi : aucun mot du titre n'est coupé
+// (lib/text-fit.ts) ; la droite passe dessous si elle ne tient plus à côté.
+
+export interface SectionTitleProps {
+  title: string;
+  /** Un nombre ou deux mots après le titre, en 13 gris. */
+  detail?: string;
+  action?: { label: string; onPress: () => void; accessibilityLabel?: string; testID?: string };
+  menu?: { label: string; value: string; title?: string; actions: readonly MenuAction[]; testID?: string };
+  right?: ReactNode;
+  /** La première partie d'un écran, ou une ligne qui reste collée en haut : pas de vide au-dessus. */
+  first?: boolean;
+  testID?: string;
+  /** Placement seulement (marges). */
+  style?: StyleProp<ViewStyle>;
+}
+
+export function SectionTitle({ title, detail, action, menu, right, first = false, testID, style }: SectionTitleProps) {
+  const { width } = useWindowDimensions();
+  const beside = action?.label ?? menu?.value ?? detail;
+  return (
+    <View style={[styles.row, first ? styles.first : null, style]} testID={testID}>
+      <Text style={styles.title} accessibilityRole="header" {...headingLevel(2)} maxFontSizeMultiplier={sectionTitleMaxScale(width, title, beside ? { text: beside, size: font.secondary, gap: space.md } : undefined)}>
+        {title}
+      </Text>
+      {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+      {action ? (
+        <Pressable onPress={action.onPress} style={withPressed([styles.side, styles.zone])} accessibilityRole="button" accessibilityLabel={action.accessibilityLabel ?? action.label} testID={action.testID}>
+          <Text style={styles.word}>{action.label}</Text>
+        </Pressable>
+      ) : menu ? (
+        <View style={styles.side}>
+          <ActionMenu label={menu.label} title={menu.title} actions={menu.actions} testID={menu.testID}>
+            <View style={styles.menu}>
+              <Text style={styles.word}>{menu.value}</Text>
+              <ChevronIcon direction="down" size={14} tint={color.encre} strokeWidth={2.2} />
+            </View>
+          </ActionMenu>
+        </View>
+      ) : right ? (
+        <View style={[styles.side, styles.icons]}>{right}</View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Une zone de 44 pt posée sur une ligne de 30 : elle dépasse de 7 au-dessus et au-dessous. */
+const OVERHANG = -(size.touchTarget - serifLineHeight.title) / 2;
+/** Une icône de 24 au milieu de sa zone de 44 : son dessin tombe sur la marge. */
+const ICON_OVERHANG = -space.cell;
+
+const styles = themedStyles(() => ({
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, marginTop: space.section, marginBottom: space.cell },
+  first: { marginTop: 0 },
+  title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
+  detail: { top: 2, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  side: { marginLeft: "auto", marginVertical: OVERHANG },
+  zone: { minHeight: size.touchTarget, justifyContent: "center" },
+  icons: { flexDirection: "row", marginRight: ICON_OVERHANG },
+  menu: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  word: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+}));

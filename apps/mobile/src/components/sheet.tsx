@@ -300,7 +300,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
         </Text>
       ) : null}
       {children}
-      {/* Le bouton principal (croquis 27) : 16 pt de marge, 8 au-dessus de la barre d'accueil (16 sans elle). */}
+      {/* Le bouton principal (croquis 27) : 20 pt de marge, 8 au-dessus de la barre d'accueil (16 sans elle). */}
       {footer ? <View style={[styles.footer, bottomSpace > 0 ? styles.footerAboveHome : null]}>{footer}</View> : null}
       {/* La barre d'accueil de l'iPhone (rien au-dessus du clavier, qui la couvre). */}
       {bottomSpace > 0 ? <View style={{ height: bottomSpace }} /> : null}
@@ -339,7 +339,7 @@ export function useSheetContent<T>(value: T | null): T | null {
   return value ?? last;
 }
 
-/** Les lignes d'une feuille (croquis 27) : séparées par un filet, sur toute la largeur. Les enfants vides
+/** Les lignes d'une feuille (croquis 27) : séparées par un filet qui part du texte. Les enfants vides
  * (`cond ? <SheetRow …/> : null`) ne laissent ni ligne ni filet. */
 export function SheetRows({ children }: { children: ReactNode }) {
   const rows = Children.toArray(children);
@@ -355,7 +355,7 @@ export function SheetRows({ children }: { children: ReactNode }) {
   );
 }
 
-/** Une ligne de feuille (croquis 27) : 56 pt au moins, 16 pt de marge, une vignette ou une icône facultative devant,
+/** Une ligne de feuille (croquis 27) : 56 pt au moins, 20 pt de marge, une vignette ou une icône facultative devant,
  * le libellé en 16 pt (rouge si l'action détruit), la coche à droite pour le choix en cours (`checked`). */
 export function SheetRow({
   label,
@@ -375,7 +375,7 @@ export function SheetRow({
   /** Croquis 42 : une précision sous le libellé (13 pt, acier ; « 12 autres propositions »), lue avec lui par VoiceOver. */
   detail?: string;
   onPress: () => void;
-  /** Devant le libellé : vignette (40 pt, radius.thumb) ou icône (24 pt). Muette pour VoiceOver. */
+  /** Devant le libellé : vignette (40 pt, radius.vignette) ou icône (24 pt). Muette pour VoiceOver. */
   leading?: ReactNode;
   /** Après le libellé (une valeur, un « › ») ; muet pour VoiceOver. La coche de `checked` passe avant. */
   trailing?: ReactNode;
@@ -466,15 +466,16 @@ const styles = themedStyles(() => ({
   },
   grabber: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: size.sheetHandle.height / 2, backgroundColor: color.filet },
   // Croquis 27 : le titre centré, 17 pt demi-gras, puis les lignes.
-  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center", paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.sm + space.xs },
-  footer: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.md },
+  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center", paddingHorizontal: space.page, paddingTop: space.xs, paddingBottom: space.cell },
+  footer: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.md },
   footerAboveHome: { paddingBottom: space.sm },
-  row: { minHeight: size.sheetRow, paddingHorizontal: space.md, paddingVertical: space.sm, flexDirection: "row", alignItems: "center", gap: space.sm + space.xs },
+  row: { minHeight: size.sheetRow, paddingHorizontal: space.page, paddingVertical: space.sm, flexDirection: "row", alignItems: "center", gap: space.cell },
   rowLabel: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   rowLabelDestructive: { color: color.danger },
   rowLabelDisabled: { color: color.acier },
   // Croquis 42 : le libellé et sa précision, l'un sous l'autre (la ligne grandit avec le texte agrandi, R20).
   rowText: { flex: 1, gap: space.xs / 2 },
   rowDetail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  rowDivider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
+  // Du texte jusqu'au bord droit (version 6).
+  rowDivider: { height: StyleSheet.hairlineWidth, marginLeft: space.page, backgroundColor: color.filet },
 }));

@@ -92,8 +92,8 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
 }
 
 const styles = themedStyles(() => ({
-  // Dans la carte : la marge des lignes (14 pt, croquis 28).
-  confirm: { paddingHorizontal: 14, paddingTop: space.md, paddingBottom: space.sm, gap: space.sm },
+  // Dans le bloc : la marge des lignes.
+  confirm: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.sm, gap: space.sm },
   title: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.danger },
   body: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   field: { marginVertical: space.xs },

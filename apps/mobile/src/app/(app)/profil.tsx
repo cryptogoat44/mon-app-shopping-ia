@@ -70,7 +70,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 // la barre des écrans poussés (R11 : « ‹ », @nom au centre, « ••• » à droite, le menu d'iOS : Signaler ›, Bloquer en
 // rouge, R2) ; « Suivre » (plein) et « Message » (encadré), le bouton compact commun, côte à côte (R9) ; suivre change
 // l'écran tout de suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; les
-// onglets d'un ami sont ceux de son propre profil (croquis 34, vague 6 : components/profile-tabs.tsx), une seule
+// onglets d'un ami sont ceux de son propre profil (croquis 34, vague 6 : components/text-tabs.tsx), une seule
 // rangée, qui ne défile sur le côté que si elle ne tient pas ; l'appui long sur une case de la grille
 // ouvre le menu de la publication (R4) ; chargement par la roue commune (retours du build 11, point 9), échec avec
 // « Réessayer », vides communs (R16) ;
@@ -349,9 +349,9 @@ export default function UserProfileScreen() {
           {tabs.length > 1 ? (
             <>
               {/* Étagères des amis : les onglets, seulement ceux que le serveur annonce. Vague 6 (16 décembre 2026,
-                  croquis 34) : les onglets de son propre profil (components/profile-tabs.tsx), pour que les deux
+                  croquis 34) : les onglets de son propre profil (components/text-tabs.tsx), pour que les deux
                   profils se ressemblent : toute la largeur, le trait qui glisse sous l'onglet ouvert, le petit toucher
-                  de la barre du bas (R17, donné par les onglets : rien de plus ici, sinon deux vibrations). Une seule
+                  de la barre du bas (R17, donné par les onglets). Une seule
                   rangée, qui défile sur le côté seulement quand elle ne tient pas (320 points avec un grand texte) :
                   jamais un onglet seul sur une deuxième ligne, où il se lirait comme un titre. Une seule rangée par
                   écran : aucun souvenir d'un autre profil (`memory={null}`). */}
@@ -362,7 +362,6 @@ export default function UserProfileScreen() {
                   value={activeTab}
                   onChange={setTab}
                   testID="onglets-ami"
-                  memory={null}
                 />
               </View>
               {activeTab === "posts" ? null : <Text style={styles.shelfHint}>{t.friendShelves.shownBecauseFriends}</Text>}
@@ -521,7 +520,7 @@ const styles = themedStyles(() => ({
   photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.disque, alignItems: "center", justifyContent: "center" },
   pinMark: { position: "absolute", top: 6, left: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.disque, alignItems: "center", justifyContent: "center" },
   // Croquis 34 : les onglets d'un bord à l'autre de l'écran (la liste a ses marges de 16 pt, la rangée les annule),
-  // comme sur son propre profil ; une seule rangée (components/profile-tabs.tsx la fait défiler si elle ne tient pas).
+  // comme sur son propre profil ; une seule rangée (components/text-tabs.tsx la fait défiler si elle ne tient pas).
   tabsRow: { alignSelf: "stretch", marginHorizontal: -space.md, marginTop: space.xl },
   shelfHint: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
   footer: { paddingVertical: space.lg },

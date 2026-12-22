@@ -24,18 +24,19 @@ export function fitsOnOneLine(text: string, fontSize: number, fontScale: number,
   return available > 0 && estimatedTextWidth(text, fontSize, fontScale) <= available;
 }
 
-/** Largeur du contenu des écrans de pièce (Résultat, fiche d'une envie) : 16 points de chaque côté, 480 au plus. */
-export function contentWidth(windowWidth: number, maxWidth = 480, gutter = 16): number {
+/** Largeur du contenu des écrans (Résultat, fiche d'une envie, Réglages) : la marge commune de 20 points de chaque côté
+ * (version 6), 480 au plus. */
+export function contentWidth(windowWidth: number, maxWidth = 480, gutter: number = space.page): number {
   return Math.min(windowWidth, maxWidth) - 2 * gutter;
 }
 
 /** Rangée « Garder / Je l'ai achetée / Partager / Plus » (spot/result.tsx) : en deux rangées de deux dès qu'un
  * libellé ne tient plus sur une ligne dans sa case (quart de la rangée ; aucune marge intérieure sur les côtés),
- * selon la largeur ET la taille du texte. `cells` : 4 (ou 3 sans « Plus »). Libellés en 12 points. Build 11
+ * selon la largeur ET la taille du texte. `cells` : 4 (ou 3 sans « Plus »). Libellés en 13 points. Build 11
  * (croquis 10, décision du fondateur du 14 décembre 2026) : la rangée n'a plus ni cadre ni filets, la case est la
- * part entière de la largeur (rien à retirer). Pictogrammes en 26 points (ceux du croquis). */
-export const ACTION_LABEL_SIZE = font.label;
-export const ACTION_ICON_SIZE = 26;
+ * part entière de la largeur (rien à retirer). Pictogrammes en 24 points (version 6 : la taille de toutes les icônes). */
+export const ACTION_LABEL_SIZE = font.caption;
+export const ACTION_ICON_SIZE = 24;
 export function actionsInTwoRows(windowWidth: number, fontScale: number, labels: readonly string[], cells = 4): boolean {
   const cell = contentWidth(windowWidth) / cells;
   return labels.some((label) => !fitsOnOneLine(label, ACTION_LABEL_SIZE, fontScale, cell));
@@ -46,7 +47,7 @@ export const ACTION_CELL_PADDING = space.xs;
 /** Recette du lot 9 (plus grande taille du texte : sur la fiche d'une envie, « Collections » débordait de sa case, sur
  * « Je l'ai achetée » et hors de l'écran) : le plafond COMMUN des libellés de la rangée d'actions (tous à la même
  * taille), pour que chaque mot de chacun tienne sur une ligne de sa case : la moitié de la rangée en deux cases par
- * rangée, sinon sa part, moins la marge intérieure de la case. Largeur de la rangée : celle des écrans de pièce (16 pt
+ * rangée, sinon sa part, moins la marge intérieure de la case. Largeur de la rangée : celle des écrans de pièce (20 pt
  * de marge, 480 au plus), la même que pour décider de deux cases par rangée. Défini plus bas (wordSafeMaxScale) ;
  * jamais sous 1,4 : rien ne change à la taille normale (R20). */
 export function actionLabelsMaxScale(windowWidth: number, labels: readonly string[], cells: number, twoPerRow: boolean): number {
@@ -110,9 +111,9 @@ export function entryTilesStacked(windowWidth: number, fontScale: number, labels
   return labels.some((label) => textWords(label).some((word) => !wordFits(word, ENTRY_TILE.labelSize, fontScale, tile)));
 }
 
-/** Réglages, une ligne avec sa valeur à droite (components/settings-rows.tsx, croquis 28) : 14 points de marge de
+/** Réglages, une ligne avec sa valeur à droite (components/settings-rows.tsx, croquis 28) : 16 points de marge de
  * chaque côté de la ligne, 8 entre ses éléments, le « › » de 16 ; le titre en 16 points, la valeur en 15. */
-export const SETTINGS_VALUE_ROW = { padding: 14, gap: space.sm, chevron: 16, titleSize: font.button, valueSize: font.secondary } as const;
+export const SETTINGS_VALUE_ROW = { padding: space.md, gap: space.sm, chevron: 16, titleSize: font.button, valueSize: font.secondary } as const;
 
 /** La valeur passe SOUS le titre (comme les Réglages d'iOS aux tailles d'accessibilité) dès que le titre et la valeur
  * ne tiennent plus côte à côte sur une ligne : jamais un titre écrasé, écrit une lettre par ligne (« Nom
@@ -306,8 +307,8 @@ export function withBreakHints(value: string): string {
 }
 
 /** L'écran vide commun (components/empty-state.tsx, croquis 26) : 40 pt de marge de chaque côté de la boîte, posée dans
- * un écran de 16 pt de marge (R19) ; le titre en police éditoriale de 23 pt, la phrase en 15, l'action en 16 (bouton
- * encadré : 24 pt de marge de chaque côté ; le texte seul : 8). */
+ * un écran de 20 pt de marge (R19) ; le titre en police éditoriale de 20 pt, la phrase en 15, l'action en 16 (bouton
+ * plein : 24 pt de marge de chaque côté ; le texte seul : 8). */
 export const EMPTY_STATE_BOX = {
   padding: space.xl + space.sm,
   titleSize: font.title,
@@ -372,8 +373,8 @@ export function overlineMaxScale(text: string, available: number): number {
   return wordSafeMaxScale(text, OVERLINE.size, available, "system", LARGEST_TEXT_SCALE, OVERLINE.shape);
 }
 
-/** Le titre d'une section en police éditoriale (23 pt : « Autres propositions », « Récemment spottées », « Confidentialité
- * du compte ») sur la largeur du contenu (16 pt de marge, 480 au plus), moins ce qui est posé à côté de lui sur sa ligne
+/** Le titre d'une section en police éditoriale (20 pt : « Autres propositions », « Récemment spottées », « Confidentialité
+ * du compte ») sur la largeur du contenu (20 pt de marge, 480 au plus), moins ce qui est posé à côté de lui sur sa ligne
  * et grandit sans plafond (`beside` : le nombre de propositions ; ses mots estimés à la plus grande taille, plus l'écart). */
 export const SECTION_TITLE = { size: font.title, gap: space.sm } as const;
 export function sectionTitleMaxScale(windowWidth: number, title: string, beside?: { text: string; size: number; gap?: number }, inset = 0): number {
@@ -381,16 +382,16 @@ export function sectionTitleMaxScale(windowWidth: number, title: string, beside?
   return wordSafeMaxScale(title, SECTION_TITLE.size, contentWidth(windowWidth) - inset - reserved, "serif");
 }
 
-/** Le surtitre d'un groupe des Réglages (components/settings-group.tsx et settings-rows.tsx, croquis 28) : 13 pt en
- * capitales, 0,5 pt entre les lettres, 14 pt du bord de la carte de chaque côté. Simulateur du fondateur : « CONFIDENTIALIT
+/** Le surtitre d'un groupe des Réglages (components/settings-group.tsx et settings-rows.tsx, croquis 28) : 13 pt,
+ * sans capitales ni lettres espacées (version 6), 16 pt du bord du bloc de chaque côté. Simulateur du fondateur : « CONFIDENTIALIT
  * / É » sur l'iPhone de 440 points à la plus grande taille. */
-export const SETTINGS_GROUP_LABEL = { size: font.caption, padding: 14, shape: { uppercase: true, letterSpacing: 0.5 } } as const;
+export const SETTINGS_GROUP_LABEL = { size: font.caption, padding: space.md, shape: { uppercase: false, letterSpacing: 0 } } as const;
 export function settingsGroupLabelMaxScale(windowWidth: number, label: string): number {
   return groupLabelMaxScale(label, contentWidth(windowWidth) - 2 * SETTINGS_GROUP_LABEL.padding);
 }
 
-/** Le même surtitre des groupes ailleurs (« Les plus spottées », « Vos dernières captures » de Spotter : 13 pt en
- * capitales, 0,5 pt entre les lettres) posé sur `available` points. */
+/** Le même surtitre des groupes ailleurs (« Les plus spottées », « Vos dernières captures » de Spotter : 13 pt)
+ * posé sur `available` points. */
 export function groupLabelMaxScale(text: string, available: number): number {
   return wordSafeMaxScale(text, SETTINGS_GROUP_LABEL.size, available, "system", LARGEST_TEXT_SCALE, SETTINGS_GROUP_LABEL.shape);
 }
@@ -443,9 +444,9 @@ export function oneLineMaxScale(text: string, fontSize: number, available: numbe
   return Math.max(Math.min(SMALLEST_TEXT_CAP, cap), Math.min(cap, Math.floor((available / em) * 100) / 100));
 }
 
-/** Le champ commun (components/text-field.tsx, R8) : 14 pt de marge à gauche du texte ; à droite, 14, ou l'œil d'un mot de
- * passe (44 pt et 4 de marge). */
-export const TEXT_FIELD = { paddingLeft: 14, paddingRight: 14, eye: 44 + 4, size: font.body } as const;
+/** Le champ commun (components/text-field.tsx, R8) : 20 pt de marge à gauche du texte (une capsule) ; à droite, 20, ou l'œil
+ * d'un mot de passe (44 pt et 8 de marge). */
+export const TEXT_FIELD = { paddingLeft: space.page, paddingRight: space.page, eye: 44 + space.sm, size: font.button } as const;
 
 /** Recette à la plus grande taille du texte (point 69) : « Mot de passe », écrit dans le champ vide, en sortait (389 points
  * pour 294). Le champ (son libellé et le texte tapé) ne grandit que tant que son libellé tient sur sa ligne, `fieldWidth`
@@ -581,9 +582,9 @@ export function buttonRowStacked(buttons: readonly { label: string; kind?: keyof
 }
 
 /** Les lignes à interrupteur des Réglages faites avec `settingsGroupValues()` (components/settings-group.tsx : `row`,
- * `rowTitle`) : le titre en 15 points, 14 de marge de chaque côté de la carte, 16 entre le titre et l'interrupteur
+ * `rowTitle`) : le titre en 16 points, 16 de marge de chaque côté du bloc, 16 entre le titre et l'interrupteur
  * d'iOS (51). Point 75 : « Statistiques d'usage », « Afficher mes dernières captures » coupés en deux. */
-export const SWITCH_ROW = { size: font.secondary, padding: 14, gap: space.md } as const;
+export const SWITCH_ROW = { size: font.button, padding: space.md, gap: space.md } as const;
 export function switchRowTitleMaxScale(windowWidth: number, title: string): number {
   return wordSafeMaxScale(title, SWITCH_ROW.size, contentWidth(windowWidth) - 2 * SWITCH_ROW.padding - SWITCH_ROW.gap - SETTINGS_SWITCH_WIDTH);
 }

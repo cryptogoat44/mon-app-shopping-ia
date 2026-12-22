@@ -1,22 +1,27 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { pressOnce } from "@/lib/press-lock";
-import { HOVERED_OPACITY, PRESSED_OPACITY, type PressableWebState } from "@/theme/pressed";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { PRESSED_SCALE, PRESS_MS, easing } from "@/theme/motion";
+import { HOVERED_OPACITY, PRESSED_OPACITY } from "@/theme/pressed";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // LE bouton de l'app (charte d'homogénéité, règle R9 ; décision du 16 décembre 2026 tirée des croquis 9, 13, 16 et 25
 // validés par le fondateur : « une application homogène, élégante… Je ne veux que tu rates aucun endroit »). Avant,
 // chaque écran dessinait les siens : six hauteurs (32 à 56 pt), quatre rayons, des libellés de 13 à 17 pt.
-// - « primary » : plein, à l'encre (l'accent), libellé blanc du thème ; « secondary » : même forme, un filet autour ;
-//   « tertiary » : le texte seul (un lien d'action, 44 pt sous le doigt) ; « destructive » : le texte seul, en rouge.
+// Version 6 : une capsule, un seul bouton noir par écran, aucun bouton au contour.
+// - « primary » : plein, à l'encre (l'accent), libellé blanc du thème : UN par écran ; « tertiary » : le texte seul,
+//   l'action suivante (16 demi-gras, 44 pt sous le doigt) ; « secondary » : la même capsule, gris plein ;
+//   « destructive » : le texte seul, en rouge.
 // - Taille « regular » : 50 pt de haut au moins, 16 pt demi-gras ; « compact » (les rangées : « Suivre »,
-//   « Message ») : 36 pt dessinés, 44 pt sous le doigt, 15 pt demi-gras. Rayon `radius.md` (10), courbe continue.
+//   « Message ») : 36 pt dessinés, 44 pt sous le doigt, 15 pt demi-gras.
 // - Hauteurs minimales : le texte agrandi (« Texte plus grand » d'iOS) fait grandir le bouton et passe à la ligne (R20).
 // - Occupé (`loading`, ou l'action qui rend une promesse) : une roue À LA PLACE du libellé, le bouton garde sa largeur,
 //   ne se touche plus, et le dit à VoiceOver (busy) ; jamais deux départs (lib/press-lock.ts, R25).
 // - Désactivé : il en a l'air (fond `inactif`, ou libellé acier) et le dit à VoiceOver (disabled, R23).
-// - Touché : il pâlit (le sien, plus doux sur un fond plein ; le texte seul prend l'appui commun, theme/pressed.ts).
+// - Touché : la capsule s'enfonce à peine (0,98) en 120 ms, sans rien redessiner (pilote natif) ; le texte seul pâlit
+//   (l'appui commun, theme/pressed.ts), comme la capsule sous « Réduire les animations ».
 // - Site, à la souris (revue « site web » du 16 décembre 2026) : survolé, il pâlit un peu, moins que touché (le survol
 //   commun, theme/pressed.ts) ; rien sur l'iPhone.
 
@@ -60,8 +65,11 @@ export interface ButtonProps {
 
 /** 36 pt dessinés + 4 au-dessus et au-dessous : 44 pt sous le doigt (R13). */
 const COMPACT_HIT_SLOP = { top: 4, bottom: 4 };
-/** Un bouton plein ou encadré touché : il pâlit moins qu'un texte seul (le fond reste lisible). */
-const PRESSED_SHAPE_OPACITY = 0.8;
+/** Une capsule touchée pâlit à peine en s'enfonçant ; davantage quand elle ne s'enfonce pas (animations réduites). */
+const PRESSED_SHAPE_OPACITY = 0.88;
+const PRESSED_STILL_OPACITY = 0.75;
+const useNativeDriver = Platform.OS !== "web";
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export function Button({
   label,
@@ -87,12 +95,25 @@ export function Button({
   const compact = buttonSize === "compact";
   const textOnly = variant === "tertiary" || variant === "destructive";
   const tint = labelColor(variant, disabled && !busy);
+  const reduceMotion = useReduceMotion();
+  // L'appui : 0 au repos, 1 sous le doigt.
+  const [press] = useState(() => new Animated.Value(0));
+  const [hovered, setHovered] = useState(false);
+  const pressTo = (toValue: number) => Animated.timing(press, { toValue, duration: PRESS_MS, easing: easing.standard, useNativeDriver }).start();
+  const pressedOpacity = textOnly ? PRESSED_OPACITY : reduceMotion ? PRESSED_STILL_OPACITY : PRESSED_SHAPE_OPACITY;
   return (
-    <Pressable
+    <AnimatedPressable
       onPress={() => {
         if (!busy && !disabled) pressOnce(lock, onPress, setPending);
       }}
-      onPressIn={onPressIn}
+      onPressIn={() => {
+        pressTo(1);
+        onPressIn?.();
+      }}
+      onPressOut={() => pressTo(0)}
+      // Le site, à la souris ; jamais appelés sur l'iPhone.
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
       disabled={disabled || busy}
       hitSlop={compact ? COMPACT_HIT_SLOP : undefined}
       accessibilityRole="button"
@@ -104,15 +125,17 @@ export function Button({
       aria-busy={busy}
       aria-expanded={expanded}
       testID={testID}
-      style={({ pressed, hovered }: PressableWebState) => [
+      style={[
         styles.base,
         compact ? styles.compact : textOnly ? styles.textRegular : styles.regular,
         variant === "primary" ? (disabled && !busy ? styles.primaryDisabled : styles.primary) : null,
         variant === "secondary" ? styles.secondary : null,
         fullWidth ? styles.fullWidth : null,
         style,
-        pressed ? (textOnly ? styles.pressedText : styles.pressedShape) : null,
-        hovered && !pressed ? styles.hovered : null,
+        {
+          opacity: press.interpolate({ inputRange: [0, 1], outputRange: [hovered ? HOVERED_OPACITY : 1, pressedOpacity] }),
+          transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, textOnly || reduceMotion ? 1 : PRESSED_SCALE] }) }],
+        },
       ]}
     >
       {/* Occupé : le libellé reste là, invisible, et tient la largeur ; la roue se pose par-dessus. */}
@@ -123,7 +146,7 @@ export function Button({
         </Text>
       </View>
       {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false)} /> : null}
-    </Pressable>
+    </AnimatedPressable>
   );
 }
 
@@ -149,7 +172,4 @@ const styles = themedStyles(() => ({
   hidden: { opacity: 0 },
   label: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, textAlign: "center", flexShrink: 1 },
   labelCompact: { fontSize: font.secondary, lineHeight: lineHeight.secondary },
-  pressedShape: { opacity: PRESSED_SHAPE_OPACITY },
-  pressedText: { opacity: PRESSED_OPACITY },
-  hovered: { opacity: HOVERED_OPACITY },
 }));

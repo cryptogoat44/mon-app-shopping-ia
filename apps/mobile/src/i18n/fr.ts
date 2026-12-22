@@ -12,6 +12,8 @@ export const fr = {
     close: "Fermer",
     retry: "Réessayer",
     moreOptions: "Plus d'options",
+    /** Au bout d'une note courte : ouvre la feuille du texte complet (components/text-sheet.tsx, version 6). */
+    learnMore: "En savoir plus",
     /** Une action d'un sous-menu, lue par VoiceOver (« Signaler : Spam ») : charte d'homogénéité, R4. */
     menuPath: (menu: string, action: string) => `${menu} : ${action}`,
     viewProfile: (name: string) => `Voir le profil de ${name}`,

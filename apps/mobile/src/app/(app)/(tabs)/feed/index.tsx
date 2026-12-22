@@ -6,18 +6,17 @@ import type { Post } from "@monapp/shared-types";
 import { fetchFeed, fetchForYou } from "@/lib/api";
 import { track } from "@/lib/analytics";
 import { appendUnique, fetchUntilShown, forYouShown, noteForYouFailure, rememberSegment, rememberedSegment, type FeedSegment } from "@/lib/for-you";
-import { ProfileTabs } from "@/components/profile-tabs";
+import { TextTabs } from "@/components/text-tabs";
 import { LoadFailure } from "@/components/load-failure";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { FeedIcon, NewPostIcon, SearchIcon } from "@/components/icons";
 import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfileSearch } from "@/components/profile-search";
-import { color, font, lineHeight, radius, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { useReportBlock } from "@/components/report-block-menu";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
-import { ONE_LINE_LARGE_TITLE, useScrolledUnder } from "@/components/screen-header";
+import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderButton, TabRootHeader, type HeaderScrollProps } from "@/components/screen-header";
 import { PostCard } from "@/components/post-card";
-import { withPressed } from "@/theme/pressed";
 import { useAuth } from "@/lib/auth-context";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
@@ -71,7 +70,6 @@ export default function FeedScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const reportBlock = useReportBlock();
-  const { scrolled, scrollProps } = useScrolledUnder();
   // Lot « découverte » : « Abonnements | Pour vous ». Chaque fil garde sa
   // liste, sa suite et sa position (les deux listes restent montées) ; le
   // choix est gardé pour la session. Serveur d'avant ce lot : pas de choix.
@@ -94,12 +92,16 @@ export default function FeedScreen() {
   // abonnements est-elle tout en haut ? » (les nouvelles publications n'arrivent qu'alors).
   const postsRef = useRef<Post[] | null>(null);
   const followingAtTop = useRef(true);
+  // Noté par la liste elle-même, sans rien redessiner.
+  const followingScroll: HeaderScrollProps = {
+    onScroll: (event) => {
+      followingAtTop.current = event.nativeEvent.contentOffset.y <= 0;
+    },
+    scrollEventThrottle: 16,
+  };
   useEffect(() => {
     postsRef.current = posts;
   }, [posts]);
-  useEffect(() => {
-    if (!withForYou || segment === "following") followingAtTop.current = !scrolled;
-  }, [scrolled, segment, withForYou]);
   const forYouShownRef = useRef(false);
   const { showToast } = useToast();
   // Comptes bloqués depuis cet écran : retirés aussi des suggestions.
@@ -115,7 +117,7 @@ export default function FeedScreen() {
   const hiddenBehindSearch = profileSearch.active ? ({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : {};
   // Le bas de la ligne de la recherche ouverte (sa hauteur mesurée) ; d'emblée, la hauteur de la ligne du titre (le
   // panneau ne passe jamais, même une image, par-dessus le champ).
-  const [searchTop, setSearchTop] = useState(space.md + serifLineHeight.display + space.sm);
+  const [searchTop, setSearchTop] = useState<number>(HEADER_HEIGHT);
   useTabScrollToTop(() => (withForYou && segment === "forYou" ? forYouList.current : followingList.current));
 
   function handleBlocked(userId: string) {
@@ -312,55 +314,49 @@ export default function FeedScreen() {
   // de filet (R32 ne s'applique qu'à une barre fixe). Chaque liste a le sien (une seule est montrée à la fois).
   const feedTop = (
     <View style={styles.top}>
-      <View style={styles.header}>
-        {/* Recette du build 12 (point 51) : une ligne qui rétrécit, plafonnée comme le grand titre d'iOS (le même
-            réglage que les autres racines d'onglet, components/screen-header.tsx). */}
-        <Text style={styles.title} accessibilityRole="header" {...ONE_LINE_LARGE_TITLE}>
-          {t.feed.title}
-        </Text>
-        {/* La loupe de 44 pt, puis le « + » (croquis 54). Build 11 (croquis 15 « Rechercher un profil, sur place »,
-            validé le 14 décembre 2026) : touchée, la recherche s'ouvre sur place, sur la ligne du titre (la ligne de la
-            recherche, ci-dessous), clavier ouvert, « Annuler » à droite du champ (components/profile-search.tsx) ;
-            l'écran « Rechercher un profil » reste pour les autres chemins. */}
-        <Pressable
-          style={withPressed(styles.searchButton)}
-          accessibilityRole="button"
-          accessibilityLabel={t.feed.searchProfiles}
-          accessibilityHint={t.feed.searchProfilesHint}
-          onPress={openProfileSearch}
-          testID="fil-rechercher-profil"
-        >
-          <SearchIcon size={24} tint={color.encre} strokeWidth={1.6} />
-        </Pressable>
-        {/* Croquis 54 « Publier depuis le Fil » (validé par le fondateur le 16 décembre 2026) : à la place de l'icône des
-            messages (Messages est devenu un onglet, croquis 53), le « + » dans un carré arrondi ouvre directement
-            « Nouvelle publication », sans menu (photos seulement ; l'écran de publication ne change pas). */}
-        <Pressable
-          onPress={() => router.push("/post-item/new")}
-          style={withPressed(styles.newPost)}
-          accessibilityRole="button"
-          accessibilityLabel={t.publish.title}
-          testID="fil-nouvelle-publication"
-        >
-          <NewPostIcon size={NEW_POST_ICON_SIZE} tint={color.encre} />
-        </Pressable>
-      </View>
-      {withForYou ? (
-        <View style={styles.segments}>
-          <ProfileTabs
-            testID="fil-onglets"
-            label={t.forYou.tabsLabel}
-            options={[
-              { value: "following", label: t.forYou.tabFollowing },
-              { value: "forYou", label: t.forYou.tabForYou },
-            ]}
-            value={segment}
-            onChange={chooseSegment}
-          />
-          {/* Comment le fil est classé : toujours affiché, jamais derrière un geste. */}
-          {segment === "forYou" ? <Text style={styles.how}>{t.forYou.how}</Text> : null}
-        </View>
-      ) : null}
+      {/* Version 6 : « Abonnements » et « Pour vous » à la place du titre, dans la police des titres ; sans « Pour vous »
+          (serveur d'avant), le titre de l'écran. À droite, nues, la loupe puis le « + » (croquis 54). Build 11 (croquis
+          15 « Rechercher un profil, sur place ») : la loupe ouvre la recherche sur place, sur cette ligne, clavier ouvert
+          (components/profile-search.tsx) ; l'écran « Rechercher un profil » reste pour les autres chemins. Le « + » ouvre
+          directement « Nouvelle publication », sans menu. */}
+      <TabRootHeader
+        title={t.feed.title}
+        titles={
+          withForYou ? (
+            <TextTabs
+              variant="titles"
+              gutter={0}
+              testID="fil-onglets"
+              label={t.forYou.tabsLabel}
+              options={[
+                { value: "following", label: t.forYou.tabFollowing },
+                { value: "forYou", label: t.forYou.tabForYou },
+              ]}
+              value={segment}
+              onChange={chooseSegment}
+            />
+          ) : undefined
+        }
+        right={
+          <>
+            <HeaderButton
+              label={t.feed.searchProfiles}
+              hint={t.feed.searchProfilesHint}
+              icon={<SearchIcon size={HEADER_ICON_SIZE} tint={color.encre} strokeWidth={1.6} />}
+              onPress={openProfileSearch}
+              testID="fil-rechercher-profil"
+            />
+            <HeaderButton
+              label={t.publish.title}
+              icon={<NewPostIcon size={HEADER_ICON_SIZE} tint={color.encre} />}
+              onPress={() => router.push("/post-item/new")}
+              testID="fil-nouvelle-publication"
+            />
+          </>
+        }
+      />
+      {/* Comment le fil est classé : toujours affiché, jamais derrière un geste. */}
+      {withForYou && segment === "forYou" ? <Text style={styles.how}>{t.forYou.how}</Text> : null}
     </View>
   );
 
@@ -390,7 +386,6 @@ export default function FeedScreen() {
               contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
               scrollIndicatorInsets={{ bottom: tabBarSpace }}
               refreshControl={<AppRefreshControl refreshing={forYouRefreshing} loading={forYouPosts === null} onRefresh={handleForYouRefresh} />}
-              {...scrollProps}
               renderItem={({ item: post }) => (
                 // Publications de membres que l'on ne suit pas : toujours « signaler / bloquer » (règle 1.2 d'Apple).
                 <FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />
@@ -458,7 +453,7 @@ export default function FeedScreen() {
             contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
             scrollIndicatorInsets={{ bottom: tabBarSpace }}
             refreshControl={<AppRefreshControl refreshing={refreshing} loading={posts === null} onRefresh={handleRefresh} />}
-            {...scrollProps}
+            {...followingScroll}
             renderItem={({ item: post }) => (
               // Ses propres publications (Lot F) : pas de « signaler / bloquer ».
               <FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />
@@ -517,10 +512,6 @@ export default function FeedScreen() {
   );
 }
 
-/** Le « + » du croquis 54 : 26 points (le dessin du croquis), dans sa zone de 44. */
-const NEW_POST_ICON_SIZE = 26;
-const NEW_POST_EDGE = -(size.touchTarget - NEW_POST_ICON_SIZE) / 2;
-
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Le fil, et la recherche de profils posée par-dessus (ses places comptent depuis le haut du fil, sous l'heure).
@@ -532,27 +523,8 @@ const styles = themedStyles(() => ({
   // l'écran ; la colonne du contenu sur le site.
   searchBar: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },
   column: { maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // La barre d'une racine d'onglet (components/screen-header.tsx, TabRootHeader) : 16 pt de marge.
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: space.xs,
-    paddingHorizontal: space.md,
-    paddingTop: space.md,
-    paddingBottom: space.sm,
-    // Build 11 : la hauteur de la ligne du titre, même quand la recherche ouverte l'efface (rien ne saute dessous).
-    minHeight: space.md + serifLineHeight.display + space.sm,
-  },
-  // `marginRight: "auto"` : la place qui reste va après le titre ; la loupe et le « + » (croquis 54) restent ensemble à
-  // droite (site large compris). `flexShrink` (point 51) : au très grand texte, le titre cède la place et rétrécit sur sa
-  // ligne (ONE_LINE_LARGE_TITLE), la loupe et le « + » restent entiers.
-  title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre, marginRight: "auto" },
-  // La loupe, dans sa zone de 44 pt, à côté du « + ».
-  searchButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  // Croquis 54 : le « + » (26 pt, comme une icône de rangée d'actions) dans sa zone de 44 pt, qui dépasse dans la marge :
-  // le bord du carré rejoint celui du contenu, comme l'icône des messages avant lui.
-  newPost: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center", marginRight: NEW_POST_EDGE },
+  // La ligne de la recherche ouverte : celle de la barre (components/screen-header.tsx, TabRootHeader), rien ne saute.
+  header: { flexDirection: "row", alignItems: "center", gap: space.xs, paddingHorizontal: space.page, minHeight: HEADER_HEIGHT },
   // Croquis 15 : ouverte, le champ arrondi (12) de 40 pt sur la plinthe prend toute la ligne (le titre s'efface,
   // « Annuler » à sa droite) ; texte acierSurPlinthe (seul gris lisible sur la plinthe).
   searchField: {
@@ -567,9 +539,8 @@ const styles = themedStyles(() => ({
     paddingLeft: 12,
     paddingRight: space.sm,
   },
-  // « Abonnements | Pour vous », puis la phrase qui explique le classement.
-  segments: { paddingBottom: space.sm, gap: 12, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.md },
+  // La phrase qui explique le classement, sous les deux titres.
+  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, paddingBottom: space.xs },
   segmentBody: { flex: 1 },
   hiddenSegment: { display: "none" },
   forYouNote: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, paddingHorizontal: space.md, lineHeight: lineHeight.secondary },

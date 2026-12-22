@@ -4,13 +4,14 @@ import { ActionMenu } from "@/components/action-menu";
 import type { MenuAction } from "@/lib/native-menus";
 import { ACTION_CELL_PADDING, ACTION_ICON_SIZE, actionLabelsMaxScale, actionsInTwoRows } from "@/lib/text-fit";
 import { pressedStyle } from "@/theme/pressed";
-import { color, font, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // La rangée d'actions sous un contenu (charte d'homogénéité, règle R7 ; croquis 10 « Résultats », validé par le
 // fondateur le 14 décembre 2026, rappelé le 16 : « une application homogène, élégante… ») : des pictogrammes nus
-// (26 pt) et leur petit libellé (12 pt), sans cadre ni filet, à parts égales, comme la rangée sous une publication
-// Instagram ; chaque case fait 44 pt au moins sous le doigt, pâlit quand on la touche, et se dit désactivée à VoiceOver.
+// (24 pt) au-dessus de leur mot (13 pt), sans cadre ni fond, à parts égales, de deux à quatre actions (version 6 : LE
+// groupe d'actions de l'app : entrées de Spotter, Résultat, fiche d'une envie, achat) ; 58 pt de haut, la case pâlit
+// quand on la touche, et se dit désactivée à VoiceOver.
 // Mêmes mesures que la rangée du Résultat (app/(app)/spot/result.tsx, lib/text-fit.ts) : dès qu'un libellé ne tient
 // plus sur une ligne dans sa case (petit écran, texte agrandi), deux cases par rangée.
 // - ActionCell : une case qui agit d'un toucher ;
@@ -19,8 +20,11 @@ import { themedStyles } from "@/theme/themed-styles";
 
 export type ActionIcon = (tint: string) => ReactNode;
 
-/** Le pictogramme d'une case : à cette taille (celle du croquis 10). */
+/** Le pictogramme d'une case : à cette taille. */
 export const ACTION_ROW_ICON_SIZE = ACTION_ICON_SIZE;
+
+/** 6 + 24 + 4 + 18 + 6 : la hauteur d'une case à la taille normale du texte. */
+const CELL_HEIGHT = 58;
 
 /** La disposition de la rangée, donnée à ses cases : deux par rangée ou non, et le plafond commun de leurs libellés. */
 const Layout = createContext<{ twoPerRow: boolean; labelCap: number | undefined }>({ twoPerRow: false, labelCap: undefined });
@@ -138,15 +142,14 @@ const styles = themedStyles(() => ({
   rowWrap: { flexWrap: "wrap" },
   // Parts égales (flex: 1), l'écart du « space-around » du croquis ; minHeight (jamais height) : un libellé long passe
   // à la ligne et la case grandit.
-  cell: { flex: 1, minHeight: size.touchTarget },
+  cell: { flex: 1, minHeight: CELL_HEIGHT },
   // Deux par rangée ; seule sur la dernière rangée, la case prend toute la largeur.
-  half: { flexBasis: "50%", flexGrow: 1, minHeight: size.touchTarget },
+  half: { flexBasis: "50%", flexGrow: 1, minHeight: CELL_HEIGHT },
   slot: { alignItems: "center" },
   // Contenu calé en haut : pictogrammes sur une même ligne, libellés alignés même quand l'un passe sur deux lignes.
-  inner: { alignItems: "center", justifyContent: "flex-start", gap: space.xs, paddingHorizontal: ACTION_CELL_PADDING, paddingVertical: 6, minHeight: size.touchTarget },
+  inner: { alignItems: "center", justifyContent: "flex-start", gap: space.xs, paddingHorizontal: ACTION_CELL_PADDING, paddingVertical: 6, minHeight: CELL_HEIGHT },
   icon: { minHeight: ACTION_ICON_SIZE, minWidth: ACTION_ICON_SIZE, alignItems: "center", justifyContent: "center" },
-  // Petit libellé du croquis 10 : 12 pt, graisse normale, à l'encre (lisible dans les deux thèmes), comme le Résultat.
-  // Charte (R21) : le jeton des petits libellés (12 pt, croquis 10), le même que lib/text-fit.ts estime.
-  label: { fontSize: font.label, lineHeight: 14, fontWeight: weight.regular, color: color.encre, textAlign: "center" },
+  // Le mot : 13 pt, graisse normale, à l'encre (lisible dans les deux thèmes), le même que lib/text-fit.ts estime.
+  label: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.regular, color: color.encre, textAlign: "center" },
   labelDisabled: { color: color.acier },
 }));

@@ -18,7 +18,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // « button » ; sans `onKeyDown`, l'espace ferait défiler la page.
 const TRACK = { width: 51, height: 31 };
 const THUMB = 25;
-// Un filet de 1 pt fait le tour de la piste (allumée : de sa couleur ; éteinte : visible sur la carte) : le
+// Un filet de 1 pt, de la couleur de la piste, en fait le tour (version 6 : plus de contour sombre éteint) : le
 // curseur, placé à l'intérieur du filet, est à 3 pt du bord extérieur (2 + 1), allumé comme éteint.
 const BORDER = 1;
 const OFF_LEFT = 2;
@@ -61,7 +61,7 @@ export function Switch({ value = false, onValueChange, disabled = false, accessi
       testID={testID}
       style={[styles.zone, disabled ? styles.disabled : null]}
     >
-      <View style={[styles.track, { backgroundColor: track, borderColor: value ? track : color.nuitFilet }]}>
+      <View style={[styles.track, { backgroundColor: track, borderColor: track }]}>
         <Animated.View style={[styles.thumb, { left, backgroundColor: thumbColor ?? color.surImage }]} />
       </View>
     </Pressable>

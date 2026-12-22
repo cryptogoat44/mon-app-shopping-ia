@@ -271,7 +271,7 @@ const styles = themedStyles(() => ({
   fieldHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.sm + space.xs },
   consents: { marginTop: space.xs },
   consentRow: { marginTop: space.xs },
-  legalLinks: { marginLeft: CHECKBOX_SIZE + space.sm, flexDirection: "row", flexWrap: "wrap", columnGap: space.md },
+  legalLinks: { marginLeft: CHECKBOX_SIZE + space.cell, flexDirection: "row", flexWrap: "wrap", columnGap: space.md },
   legalLinkPress: { minHeight: size.touchTarget, justifyContent: "center" },
   legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
   cta: { marginTop: space.lg },

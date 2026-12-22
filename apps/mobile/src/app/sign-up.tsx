@@ -290,7 +290,7 @@ const styles = themedStyles(() => ({
   fieldHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm, marginBottom: space.xs },
   consentRow: { marginTop: space.xs },
   // Les deux liens côte à côte, chacun dans sa zone de 44 pt (plus de zones agrandies qui se chevauchaient).
-  legalLinks: { marginLeft: CHECKBOX_SIZE + space.sm, flexDirection: "row", flexWrap: "wrap", columnGap: space.md },
+  legalLinks: { marginLeft: CHECKBOX_SIZE + space.cell, flexDirection: "row", flexWrap: "wrap", columnGap: space.md },
   legalLinkPress: { minHeight: size.touchTarget, justifyContent: "center" },
   legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
   cta: { marginTop: space.lg },
