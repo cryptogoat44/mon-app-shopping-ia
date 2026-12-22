@@ -4,9 +4,10 @@
 // lue par components/tab-bar.tsx et par les tests (pas de rendu ici).
 // - Le verre : seulement sur un iPhone qui l'a (iOS 26) et sans « Réduire la
 //   transparence » ; sinon le fond d'aujourd'hui (94 %, plein avec ce réglage).
-// - La pastille de l'onglet ouvert s'étire comme une goutte : son bord du côté
+// - La pastille s'étire comme une goutte : son bord du côté
 //   où elle va part devant (ressort ferme), l'autre suit (ressort doux), puis
-//   elle se resserre sous le nouvel onglet (environ 0,35 s en tout).
+//   elle se resserre sous le nouvel onglet (environ 0,35 s en tout) et
+//   s'efface (version 6 : plus de pastille au repos).
 // - Sous le pouce, la barre se creuse un peu vers lui (environ 4 % en hauteur)
 //   et reprend sa forme quand le doigt se lève.
 // - « Réduire les animations » : ni pli ni étirement, un simple fondu.
@@ -23,7 +24,7 @@ export function barSurface(liquidGlass: boolean, reduceTransparency: boolean): B
   return liquidGlass ? "glass" : "translucent";
 }
 
-/** La pastille au repos : 56 × 44 (maquettes « Écrin »), jamais plus large
+/** La pastille posée : 56 × 44 (maquettes « Écrin »), jamais plus large
  * qu'une place ; étirée, elle s'amincit un peu (40 de haut, croquis « Sous le
  * pouce », étape 3). */
 export const PILL = { width: 56, height: 44, stretchedHeight: 40 } as const;
@@ -32,7 +33,7 @@ export const PILL = { width: 56, height: 44, stretchedHeight: 40 } as const;
  * rangée d'onglets. */
 export type PillEdges = { lead: number; trail: number };
 
-/** La pastille au repos derrière la place `index` d'une rangée de `rowWidth`
+/** La pastille posée derrière la place `index` d'une rangée de `rowWidth`
  * points partagée en `count` places égales : centrée, 56 de large au plus. */
 export function pillEdges(index: number, rowWidth: number, count: number): PillEdges {
   const width = Number.isFinite(rowWidth) && rowWidth > 0 ? rowWidth : 0;
@@ -67,6 +68,10 @@ export const PILL_FADE = { out: 90, in: 160 } as const;
  * s'efface sous un onglet caché ouvert par son adresse (croquis 53 : plus de « + » dans la barre). Nommée ici avec les autres valeurs de la barre (charte d'homogénéité R13, analyse
  * « mouvement » du 16 décembre 2026 : aucune durée écrite en chiffres dans un composant). */
 export const PILL_GLIDE_FADE_MS = 120;
+
+/** Version 6 : aucune pastille au repos. Arrivée sous le nouvel onglet (`hold`, le temps que la goutte se resserre),
+ * elle s'efface (`out`) ; il reste l'icône pleine. */
+export const PILL_REST = { hold: 200, out: 220 } as const;
 
 /** La barre sous le pouce : elle se creuse vers lui (1,5 % en largeur, 4 % en
  * hauteur), vite et sans rebond ; au lever du doigt, elle reprend sa forme avec

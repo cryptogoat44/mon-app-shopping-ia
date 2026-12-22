@@ -110,8 +110,8 @@ const styles = themedStyles(() => ({
   section: { marginTop: space.lg },
   // Le surtitre des groupes, comme « Vos dernières captures » (components/latest-screenshots.tsx) : petites capitales acier.
   title: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: space.sm },
-  scroll: { marginHorizontal: -space.md },
-  row: { paddingHorizontal: space.md, gap: 10 },
+  scroll: { marginHorizontal: -space.page },
+  row: { paddingHorizontal: space.page, gap: 10 },
   tile: { width: TILE_WIDTH },
   photo: { width: TILE_WIDTH, height: PHOTO_HEIGHT, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   photoImage: { width: TILE_WIDTH, height: PHOTO_HEIGHT },

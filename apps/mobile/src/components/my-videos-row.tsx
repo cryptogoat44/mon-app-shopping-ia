@@ -151,10 +151,10 @@ const styles = themedStyles(() => ({
   // Même titre que « Récemment spottées » (app/(app)/(tabs)/index.tsx).
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   // La rangée va jusqu'aux bords de l'écran (on voit qu'elle continue), alignée sur le texte au repos.
-  scroller: { marginHorizontal: -space.md, marginTop: space.sm },
-  row: { paddingHorizontal: space.md, gap: 10 },
+  scroller: { marginHorizontal: -space.page, marginTop: space.sm },
+  row: { paddingHorizontal: space.page, gap: 10 },
   cell: { width: POSTER_WIDTH },
-  poster: { width: POSTER_WIDTH, aspectRatio: 3 / 4, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  poster: { width: POSTER_WIDTH, aspectRatio: 3 / 4, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   posterImage: { width: "100%", height: "100%" },
   // Build 9 (traces), sans copie du moment ni photo de boutique : le nom de la plateforme, écrit (jamais son logo).
   markBox: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.xs },

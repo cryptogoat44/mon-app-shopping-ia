@@ -15,6 +15,8 @@ import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { MyVideosRow } from "@/components/my-videos-row";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
+import { PieceRow } from "@/components/piece-grid";
+import { pieceCellWidth } from "@/lib/piece-grid";
 import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
 import { homeFieldTop } from "@/lib/history-search-travel";
 import { sectionTitleMaxScale } from "@/lib/text-fit";
@@ -487,9 +489,8 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
 // comme un élément (jamais un composant recréé à chaque rendu : les champs
 // perdraient le clavier et le texte) ; puis « Récemment spottées », tout
 // l'historique, chargé par pages de 20 en descendant.
-// Retours du build 3, point 7 : l'historique en grille de deux colonnes (l'écart
-// entre les colonnes est porté par chaque case, pour qu'une case seule en fin
-// de liste garde sa demi-largeur, à côté d'une case vide).
+// Retours du build 3, point 7 : l'historique en grille de deux colonnes ; une
+// case seule en fin de liste garde sa largeur (components/piece-grid.tsx).
 // Retours du build 4, points 2 et 3 : toucher la loupe de la barre, déjà sur
 // Spotter, remonte tout en haut ; le champ de recherche de l'historique reste
 // accroché en haut en descendant (lignes typées, lib/history-rows.ts : le
@@ -498,6 +499,8 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
 export default function SpotterScreen() {
   const router = useRouter();
   const history = useSearchHistory();
+  // La largeur d'une case de « Récemment spottées », calculée (lib/piece-grid.ts).
+  const cellWidth = pieceCellWidth(useWindowDimensions().width);
   // Lot « effacer l'historique » : appui long sur une case, lien « Effacer », feuille de confirmation (rien sans 0059).
   const historyErase = useHistoryErase(history);
   // Croquis 44 et 45 (validés par le fondateur le 16 décembre 2026) : la mention de chaque case, « Garder » et « Envoyer »
@@ -782,11 +785,13 @@ export default function SpotterScreen() {
             // Règle du quota : gardée, juste au-dessus des cases qu'elle concerne (lot « fidélité aux maquettes »).
             <Text style={styles.recentLead}>{t.retrouverPieces.recentLead}</Text>
           ) : (
-            <View style={styles.pairRow}>
-              {/* Lot 7 (fluidité) : des fonctions stables, qui reçoivent la case (components/recent-searches.tsx, mémorisée). */}
-              <RecentSearchTile entry={row.left} column="left" onOpen={openEntry} zoomOf={reopenZoom} />
-              {row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={openEntry} zoomOf={reopenZoom} /> : <View style={styles.pairEmpty} />}
-            </View>
+            // La rangée commune des grilles (components/piece-grid.tsx). Lot 7 (fluidité) : des fonctions stables, qui
+            // reçoivent la case (components/recent-searches.tsx, mémorisée) ; `neighbour` : l'autre case de la rangée.
+            <PieceRow
+              width={cellWidth}
+              left={<RecentSearchTile entry={row.left} neighbour={row.right} onOpen={openEntry} zoomOf={reopenZoom} />}
+              right={row.right ? <RecentSearchTile entry={row.right} neighbour={row.left} onOpen={openEntry} zoomOf={reopenZoom} /> : null}
+            />
           )
         }
         stickyHeaderIndices={historyStickyIndices(rows, true)}
@@ -832,7 +837,7 @@ export default function SpotterScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, paddingTop: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingTop: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // La ligne du titre (croquis 53 : l'icône des messages en est partie) : en très grand texte, le titre rétrécit sur sa
   // ligne (point 51, ONE_LINE_LARGE_TITLE).
   titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
@@ -849,9 +854,6 @@ const styles = themedStyles(() => ({
   fieldRow: { backgroundColor: color.porcelaine, paddingTop: space.xs, paddingBottom: space.xs },
   // Le champ ne colle pas à la première rangée de photos : 12 pt, la maquette (lot « fidélité aux maquettes »).
   recentLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, marginBottom: 12 },
-  // Deux cases côte à côte ; une case seule en fin de liste garde sa demi-largeur à côté d'une case vide.
-  pairRow: { flexDirection: "row" },
-  pairEmpty: { width: "50%" },
   historyLoading: { marginTop: space.lg, minHeight: size.touchTarget },
   historyNote: { marginTop: space.sm },
   historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.lg, textAlign: "center" },

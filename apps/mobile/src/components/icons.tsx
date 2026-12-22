@@ -7,47 +7,55 @@ interface IconProps {
   strokeWidth?: number;
 }
 
-// L'onglet choisi de la barre du bas (analyse VoiceOver du 16 décembre 2026, R22 : jamais la couleur seule ; comme
-// Instagram et les apps d'Apple) : `filled` dessine l'icône pleine (Fil, Activité, Profil) ou, pour la loupe, qui n'a
-// pas de forme pleine dans iOS, d'un trait plus appuyé.
-/** La loupe en trait appuyé : l'onglet Spotter choisi. */
-const SEARCH_FILLED_STROKE = 2.2;
+// Version 6 : un trait régulier. L'épaisseur À L'ÉCRAN ne dépend que de la taille (24 : 1,5 pt ; 20 : 1,4 ; 12 : 1,25),
+// au lieu de fondre ou de grossir avec le dessin. `strokeWidth` (dans la boîte du dessin) reste possible ; à éviter.
+/** L'épaisseur du trait pour une icône de `size` points, dans la boîte du dessin (`box`). */
+export function iconStroke(size: number, box = 24): number {
+  const points = size >= 22 ? 1.5 : size >= 15 ? 1.4 : 1.25;
+  return (points * box) / size;
+}
 
-export function SearchIcon({ size = 24, tint = color.encre, strokeWidth = 1.5, filled = false }: IconProps & { filled?: boolean }) {
+// L'onglet choisi de la barre du bas (analyse VoiceOver du 16 décembre 2026, R22 : jamais la couleur seule ; comme
+// Instagram et les apps d'Apple) : `filled` dessine l'icône pleine (Fil, Activité, Profil), au même gabarit que son
+// trait, ou, pour la loupe, qui n'a pas de forme pleine dans iOS, d'un trait plus appuyé.
+/** La loupe en trait appuyé : l'onglet Spotter choisi. */
+const SEARCH_FILLED_STROKE = 2.3;
+
+export function SearchIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size), filled = false }: IconProps & { filled?: boolean }) {
   const stroke = filled ? SEARCH_FILLED_STROKE : strokeWidth;
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={11} cy={11} r={6.5} stroke={tint} strokeWidth={stroke} />
-      <Path d="M20 20l-4.3-4.3" stroke={tint} strokeWidth={stroke} strokeLinecap="round" />
+      <Circle cx={10.75} cy={10.75} r={6.75} stroke={tint} strokeWidth={stroke} />
+      <Path d="M20.25 20.25l-4.7-4.7" stroke={tint} strokeWidth={stroke} strokeLinecap="round" />
     </Svg>
   );
 }
 
 /** `filled` : le cadre plein, sa ligne du haut gardée en creux (l'onglet Fil choisi). */
-export function FeedIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, filled = false }: IconProps & { filled?: boolean }) {
+export function FeedIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size), filled = false }: IconProps & { filled?: boolean }) {
   if (filled) {
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-        {/* Les bords pleins vont jusqu'où allait le trait (± la moitié de son épaisseur) ; 1 pt de creux au milieu. */}
-        <Path d="M2.8 7a2.7 2.7 0 012.7-2.7h13a2.7 2.7 0 012.7 2.7V9H2.8V7z" fill={tint} />
-        <Path d="M2.8 10h18.4v7a2.7 2.7 0 01-2.7 2.7h-13A2.7 2.7 0 012.8 17v-7z" fill={tint} />
+        {/* Les bords pleins vont jusqu'où allait le trait (± la moitié de son épaisseur) ; un creux du trait au milieu. */}
+        <Path d="M2.75 7.25a3 3 0 0 1 3-3h12.5a3 3 0 0 1 3 3v1.5H2.75z" fill={tint} />
+        <Path d="M2.75 10.25h18.5v6.5a3 3 0 0 1-3 3H5.75a3 3 0 0 1-3-3z" fill={tint} />
       </Svg>
     );
   }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Rect x={3.5} y={5} width={17} height={14} rx={2} stroke={tint} strokeWidth={strokeWidth} />
+      <Rect x={3.5} y={5} width={17} height={14} rx={2.25} stroke={tint} strokeWidth={strokeWidth} />
       <Path d="M3.5 9.5h17" stroke={tint} strokeWidth={strokeWidth} />
     </Svg>
   );
 }
 
 /** `filled` : signet plein (publication enregistrée, migration 0048). */
-export function BookmarkIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, filled = false }: IconProps & { filled?: boolean }) {
+export function BookmarkIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size), filled = false }: IconProps & { filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
-        d="M6.5 4.5h11a1 1 0 011 1V20l-6.5-4L5.5 20V5.5a1 1 0 011-1z"
+        d="M7 4h10a1.25 1.25 0 0 1 1.25 1.25V20L12 15.75 5.75 20V5.25A1.25 1.25 0 0 1 7 4z"
         stroke={tint}
         strokeWidth={strokeWidth}
         strokeLinejoin="round"
@@ -58,12 +66,12 @@ export function BookmarkIcon({ size = 24, tint = color.encre, strokeWidth = 1.4,
 }
 
 /** `filled` : la tête et le buste pleins (l'onglet Profil choisi). */
-export function PersonIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, filled = false }: IconProps & { filled?: boolean }) {
+export function PersonIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size), filled = false }: IconProps & { filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={12} cy={8.5} r={3.5} stroke={tint} strokeWidth={strokeWidth} fill={filled ? tint : "none"} />
+      <Circle cx={12} cy={7.9} r={3.6} stroke={tint} strokeWidth={strokeWidth} fill={filled ? tint : "none"} />
       <Path
-        d={filled ? "M5 20c1.2-3.8 4-5.5 7-5.5s5.8 1.7 7 5.5z" : "M5 20c1.2-3.8 4-5.5 7-5.5s5.8 1.7 7 5.5"}
+        d={filled ? "M5.4 20c-.4 0-.6-.3-.5-.7.9-3.3 3.6-5 7.1-5s6.2 1.7 7.1 5c.1.4-.1.7-.5.7z" : "M4.9 20c.8-3.7 3.6-5.7 7.1-5.7s6.3 2 7.1 5.7"}
         stroke={tint}
         strokeWidth={strokeWidth}
         strokeLinecap="round"
@@ -74,7 +82,7 @@ export function PersonIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, f
   );
 }
 
-export function VerifiedIcon({ size = 16, tint = color.vert, strokeWidth = 1.4 }: IconProps) {
+export function VerifiedIcon({ size = 16, tint = color.vert, strokeWidth = iconStroke(size, 16) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 16 16" fill="none">
       <Circle cx={8} cy={8} r={7} stroke={tint} strokeWidth={strokeWidth} />
@@ -85,7 +93,7 @@ export function VerifiedIcon({ size = 16, tint = color.vert, strokeWidth = 1.4 }
 
 /** Le maillon de chaîne (lot « finitions de l'œil ») : deux anneaux qui se tiennent en diagonale, tracé de la
  * maquette « Écrin » 1 (l'ancien tracé se lisait comme un « S »). `strokeWidth` reste exprimé pour une boîte de 18. */
-export function LinkIcon({ size = 18, tint = color.blanc, strokeWidth = 1.3 }: IconProps) {
+export function LinkIcon({ size = 18, tint = color.blanc, strokeWidth = iconStroke(size, 18) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -99,28 +107,28 @@ export function LinkIcon({ size = 18, tint = color.blanc, strokeWidth = 1.3 }: I
   );
 }
 
-export function CameraIcon({ size = 18, tint = color.encre, strokeWidth = 1.2 }: IconProps) {
+export function CameraIcon({ size = 18, tint = color.encre, strokeWidth = iconStroke(size, 18) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
       <Rect x={2.5} y={4} width={13} height={10.5} rx={1.5} stroke={tint} strokeWidth={strokeWidth} />
-      <Circle cx={6.5} cy={8} r={1.4} stroke={tint} strokeWidth={strokeWidth * 0.9} />
-      <Path d="M15.5 11.5L11.5 8.5 6 13" stroke={tint} strokeWidth={strokeWidth * 0.9} strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={6.5} cy={8} r={1.4} stroke={tint} strokeWidth={strokeWidth} />
+      <Path d="M15.5 11.5L11.5 8.5 6 13" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
 
 /** Lot 4 : « Importer une vidéo » (même cadre que l'appareil photo, avec le triangle de lecture). */
-export function VideoIcon({ size = 18, tint = color.encre, strokeWidth = 1.2 }: IconProps) {
+export function VideoIcon({ size = 18, tint = color.encre, strokeWidth = iconStroke(size, 18) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
       <Rect x={2.5} y={4} width={13} height={10.5} rx={1.5} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M7.6 7.1v4.8l3.9-2.4z" stroke={tint} strokeWidth={strokeWidth * 0.9} strokeLinejoin="round" />
+      <Path d="M7.6 7.1v4.8l3.9-2.4z" stroke={tint} strokeWidth={strokeWidth} strokeLinejoin="round" />
     </Svg>
   );
 }
 
 /** Lot « app iPhone prête » : « Prendre une photo » (un boîtier d'appareil et son objectif). */
-export function TakePhotoIcon({ size = 18, tint = color.encre, strokeWidth = 1.2 }: IconProps) {
+export function TakePhotoIcon({ size = 18, tint = color.encre, strokeWidth = iconStroke(size, 18) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
       <Path
@@ -129,12 +137,12 @@ export function TakePhotoIcon({ size = 18, tint = color.encre, strokeWidth = 1.2
         strokeWidth={strokeWidth}
         strokeLinejoin="round"
       />
-      <Circle cx={9} cy={9.6} r={2.6} stroke={tint} strokeWidth={strokeWidth * 0.9} />
+      <Circle cx={9} cy={9.6} r={2.6} stroke={tint} strokeWidth={strokeWidth} />
     </Svg>
   );
 }
 
-export function ClockIcon({ size = 24, tint = color.encre, strokeWidth = 1.1 }: IconProps) {
+export function ClockIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Circle cx={12} cy={12} r={7.5} stroke={tint} strokeWidth={strokeWidth} />
@@ -145,7 +153,7 @@ export function ClockIcon({ size = 24, tint = color.encre, strokeWidth = 1.1 }: 
 
 /** Le cœur. `strokeWidth` (pour sa boîte de 18) : réglable comme les autres icônes (charte d'homogénéité, R31 : la
  * rangée d'actions d'une publication garde un seul trait, croquis 24) ; 1,2 par défaut, comme avant. */
-export function HeartIcon({ size = 19, tint = color.acier, filled = false, strokeWidth = 1.2 }: IconProps & { filled?: boolean }) {
+export function HeartIcon({ size = 19, tint = color.acier, filled = false, strokeWidth = iconStroke(size, 18) }: IconProps & { filled?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
       <Path
@@ -161,8 +169,8 @@ export function HeartIcon({ size = 19, tint = color.acier, filled = false, strok
 /** Réglages (lot « profil et icône des réglages ») : une roue dentée à six
  * dents, au trait, à la place de l'ancien soleil (un rond et huit rayons, lu
  * comme « luminosité »). Même grille (24), même taille et même épaisseur de
- * trait (1,4) que les icônes de la barre d'onglets (Profil, Activité, Fil). */
-export function SettingsIcon({ size = 24, tint = color.encre, strokeWidth = 1.4 }: IconProps) {
+ * trait que les icônes de la barre d'onglets (Profil, Activité, Fil). */
+export function SettingsIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -176,7 +184,7 @@ export function SettingsIcon({ size = 24, tint = color.encre, strokeWidth = 1.4 
   );
 }
 
-export function PlusIcon({ size = 24, tint = color.blanc, strokeWidth = 1.6 }: IconProps) {
+export function PlusIcon({ size = 24, tint = color.blanc, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d="M12 5v14M5 12h14" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
@@ -186,7 +194,7 @@ export function PlusIcon({ size = 24, tint = color.blanc, strokeWidth = 1.6 }: I
 
 /** Croquis 54 « Publier depuis le Fil » (validé par le fondateur le 16 décembre 2026) : le « + » dans un carré arrondi,
  * en haut à droite du Fil, après la loupe ; il ouvre « Nouvelle publication » (le tracé et le trait du croquis, 1,5). */
-export function NewPostIcon({ size = 26, tint = color.encre, strokeWidth = 1.5 }: IconProps) {
+export function NewPostIcon({ size = 26, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Rect x={3.5} y={3.5} width={17} height={17} rx={5} stroke={tint} strokeWidth={strokeWidth} />
@@ -196,7 +204,7 @@ export function NewPostIcon({ size = 26, tint = color.encre, strokeWidth = 1.5 }
 }
 
 /** « Dézoomer » du recadrage de la photo de profil (pendant de PlusIcon). */
-export function MinusIcon({ size = 24, tint = color.encre, strokeWidth = 1.6 }: IconProps) {
+export function MinusIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d="M5 12h14" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
@@ -207,8 +215,8 @@ export function MinusIcon({ size = 24, tint = color.encre, strokeWidth = 1.6 }: 
 /** Chevron (retours du build 3, point 3) : vers le haut, « réduire » la carte
  * « Votre dernière vidéo » ; vers le bas, la rouvrir (et la pastille de tri du
  * Résultat, lot « fidélité aux maquettes ») ; vers la gauche, un retour ; vers la droite (build 11), une ligne qui s'ouvre. */
-export function ChevronIcon({ size = 24, tint = color.encre, strokeWidth = 1.6, direction }: IconProps & { direction: "up" | "down" | "left" | "right" }) {
-  const d = direction === "up" ? "M6 15l6-6 6 6" : direction === "left" ? "M14.5 6l-6 6 6 6" : direction === "right" ? "M9 6l6 6-6 6" : "M6 9l6 6 6-6";
+export function ChevronIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size), direction }: IconProps & { direction: "up" | "down" | "left" | "right" }) {
+  const d = direction === "up" ? "M6 15l6-6 6 6" : direction === "left" ? "M15 6l-6 6 6 6" : direction === "right" ? "M9 6l6 6-6 6" : "M6 9l6 6 6-6";
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d={d} stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -218,7 +226,7 @@ export function ChevronIcon({ size = 24, tint = color.encre, strokeWidth = 1.6, 
 
 /** Croix (build 11, croquis des recherches validés le 14 décembre 2026) : retirer un profil des « Récents » ;
  * `filled` : dans un rond plein (`tint`), la croix de la couleur `cross`, pour effacer un champ de recherche. */
-export function CloseIcon({ size = 14, tint = color.acier, strokeWidth = 1.8, filled = false, cross }: IconProps & { filled?: boolean; cross?: string }) {
+export function CloseIcon({ size = 14, tint = color.acier, strokeWidth = iconStroke(size), filled = false, cross }: IconProps & { filled?: boolean; cross?: string }) {
   if (filled) {
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -237,17 +245,25 @@ export function CloseIcon({ size = 14, tint = color.acier, strokeWidth = 1.8, fi
 /** `filled` : cloche pleine (alerte allumée sur une envie, lot alertes prix). */
 /** `slashed` : la cloche barrée d'une alerte coupée (croquis 56 « Le petit message », validé par le fondateur le
  * 16 décembre 2026 : l'icône change, sans message). */
-export function BellIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, filled = false, slashed = false }: IconProps & { filled?: boolean; slashed?: boolean }) {
+export function BellIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size), filled = false, slashed = false }: IconProps & { filled?: boolean; slashed?: boolean }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
-        d="M6 10.5a6 6 0 0 1 12 0v3.8l1.6 2.7H4.4L6 14.3v-3.8Z"
+        d="M12 3.6a5.9 5.9 0 0 0-5.9 5.9v3.2c0 .6-.15 1.15-.45 1.65l-1.1 1.8c-.25.4.05.95.55.95h13.8c.5 0 .8-.55.55-.95l-1.1-1.8c-.3-.5-.45-1.05-.45-1.65V9.5A5.9 5.9 0 0 0 12 3.6z"
         stroke={tint}
         fill={filled ? tint : "none"}
         strokeWidth={strokeWidth}
         strokeLinejoin="round"
       />
-      <Path d="M10 19.5a2 2 0 0 0 4 0" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
+      {/* Le battant : une demi-lune, pleine avec la cloche pleine. */}
+      <Path
+        d={filled ? "M9.9 19.7h4.2a2.1 2.1 0 0 1-4.2 0z" : "M9.7 19.6a2.4 2.4 0 0 0 4.6 0"}
+        stroke={tint}
+        fill={filled ? tint : "none"}
+        strokeWidth={filled ? strokeWidth / 2 : strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
       {slashed ? <Path d="M4 4l16 16" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" /> : null}
     </Svg>
   );
@@ -256,14 +272,14 @@ export function BellIcon({ size = 24, tint = color.encre, strokeWidth = 1.4, fil
 export function MoreIcon({ size = 20, tint = color.acier }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={5} cy={12} r={1.6} fill={tint} />
-      <Circle cx={12} cy={12} r={1.6} fill={tint} />
-      <Circle cx={19} cy={12} r={1.6} fill={tint} />
+      <Circle cx={5} cy={12} r={1.7} fill={tint} />
+      <Circle cx={12} cy={12} r={1.7} fill={tint} />
+      <Circle cx={19} cy={12} r={1.7} fill={tint} />
     </Svg>
   );
 }
 
-export function TagIcon({ size = 16, tint = color.encre, strokeWidth = 1.4 }: IconProps) {
+export function TagIcon({ size = 16, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -288,17 +304,18 @@ export function NotFoundIcon({ size = 44, tint = color.acier, strokeWidth = 1.3 
 }
 
 /** Image retirée (lot 5, partie B) : un cadre d'image barré. */
-export function ImageOffIcon({ size = 24, tint = color.acier, strokeWidth = 1.4 }: IconProps) {
+export function ImageOffIcon({ size = 24, tint = color.acier, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Rect x={3.5} y={5} width={17} height={14} rx={2} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M3.5 16l4.5-4.5 3.5 3.5 2.5-2.5 6.5 6.5" stroke={tint} strokeWidth={strokeWidth} strokeLinejoin="round" />
+      <Path d="M3.5 15.75l3.75-3.75 3.25 3.25" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cx={15.75} cy={9.25} r={1.4} stroke={tint} strokeWidth={strokeWidth} />
       <Path d="M4 3.5l16 17" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
     </Svg>
   );
 }
 
-export function ClipboardIcon({ size = 16, tint = color.encre, strokeWidth = 1.6 }: IconProps) {
+export function ClipboardIcon({ size = 16, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Rect x={7.5} y={3.5} width={9} height={4} rx={1} stroke={tint} strokeWidth={strokeWidth} />
@@ -312,7 +329,7 @@ export function ClipboardIcon({ size = 16, tint = color.encre, strokeWidth = 1.6
   );
 }
 
-export function CheckIcon({ size = 12, tint = color.blanc, strokeWidth = 3 }: IconProps) {
+export function CheckIcon({ size = 12, tint = color.blanc, strokeWidth = iconStroke(size) * 1.2 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d="M5 12l5 5L20 7" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
@@ -320,7 +337,7 @@ export function CheckIcon({ size = 12, tint = color.blanc, strokeWidth = 3 }: Ic
   );
 }
 
-export function CommentIcon({ size = 19, tint = color.acier, strokeWidth = 1.4 }: IconProps) {
+export function CommentIcon({ size = 19, tint = color.acier, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
@@ -333,7 +350,7 @@ export function CommentIcon({ size = 19, tint = color.acier, strokeWidth = 1.4 }
   );
 }
 
-export function ShareIcon({ size = 19, tint = color.acier, strokeWidth = 1.4 }: IconProps) {
+export function ShareIcon({ size = 19, tint = color.acier, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d="M12 3.5v11" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
@@ -344,7 +361,7 @@ export function ShareIcon({ size = 19, tint = color.acier, strokeWidth = 1.4 }: 
 }
 
 /** Envoyer dans un message (lot « messages, plus de confort ») : un avion en papier. */
-export function SendIcon({ size = 19, tint = color.acier, strokeWidth = 1.4 }: IconProps) {
+export function SendIcon({ size = 19, tint = color.acier, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d="M20.5 3.5L3.5 10.5l6.5 3 3 6.5 7.5-16.5z" stroke={tint} strokeWidth={strokeWidth} strokeLinejoin="round" />
@@ -354,7 +371,7 @@ export function SendIcon({ size = 19, tint = color.acier, strokeWidth = 1.4 }: I
 }
 
 /** Cadenas : compte privé (lot « vie sociale »). */
-export function LockIcon({ size = 24, tint = color.acier, strokeWidth = 1.4 }: IconProps) {
+export function LockIcon({ size = 24, tint = color.acier, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Rect x={5} y={10.5} width={14} height={9.5} rx={2} stroke={tint} strokeWidth={strokeWidth} />
@@ -364,7 +381,7 @@ export function LockIcon({ size = 24, tint = color.acier, strokeWidth = 1.4 }: I
 }
 
 /** Deux cadres superposés : une publication de plusieurs photos (migration 0047). */
-export function PhotosIcon({ size = 16, tint = color.surImage, strokeWidth = 1.6 }: IconProps) {
+export function PhotosIcon({ size = 16, tint = color.surImage, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Rect x={7.5} y={3.5} width={13} height={13} rx={2} stroke={tint} strokeWidth={strokeWidth} />
@@ -374,7 +391,7 @@ export function PhotosIcon({ size = 16, tint = color.surImage, strokeWidth = 1.6
 }
 
 /** Deux silhouettes : les personnes identifiées sur une publication (migration 0047). Jamais à la place d'une photo de profil. */
-export function TaggedPeopleIcon({ size = 16, tint = color.surImage, strokeWidth = 1.6 }: IconProps) {
+export function TaggedPeopleIcon({ size = 16, tint = color.surImage, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Circle cx={9} cy={8.5} r={3} stroke={tint} strokeWidth={strokeWidth} />
@@ -385,7 +402,7 @@ export function TaggedPeopleIcon({ size = 16, tint = color.surImage, strokeWidth
 }
 
 /** Une punaise : une publication épinglée en haut d'un profil (migration 0049). */
-export function PinIcon({ size = 16, tint = color.surImage, strokeWidth = 1.6 }: IconProps) {
+export function PinIcon({ size = 16, tint = color.surImage, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d="M9 3.5h6l-1 5.5 3.5 3.5v1.5h-11V12.5L10 9 9 3.5z" stroke={tint} strokeWidth={strokeWidth} strokeLinejoin="round" />
@@ -394,18 +411,25 @@ export function PinIcon({ size = 16, tint = color.surImage, strokeWidth = 1.6 }:
   );
 }
 
-/** Lien qui quitte l'app (lot « fidélité aux maquettes ») : « Voir chez … », un cadre et une flèche qui en sort. */
-export function ExternalLinkIcon({ size = 18, tint = color.blanc, strokeWidth = 1.6 }: IconProps) {
+/** Le carré fléché (lot « fidélité aux maquettes » ; version 6 : un seul sens, « on quitte l'app pour la boutique »).
+ * Tracé fait pour rester lisible à 12 pt, à côté d'un texte de 13. */
+export function ExternalLinkIcon({ size = 18, tint = color.blanc, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path d="M10 5H5.5v13.5H19V14" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
-      <Path d="M13.5 4.5H19.5V10.5M19 5l-8 8" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+      <Path
+        d="M9.5 5H6.75A2.25 2.25 0 0 0 4.5 7.25v10a2.25 2.25 0 0 0 2.25 2.25h10A2.25 2.25 0 0 0 19 17.25V14.5"
+        stroke={tint}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path d="M14 4h6v6M19.75 4.25L11.5 12.5" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
     </Svg>
   );
 }
 
 /** « Je l'ai achetée » (lot « fidélité aux maquettes ») : un sac et une coche. */
-export function BagCheckIcon({ size = 18, tint = color.encre, strokeWidth = 1.6 }: IconProps) {
+export function BagCheckIcon({ size = 18, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path d="M5.5 8.5h13l-1 11h-11z" stroke={tint} strokeWidth={strokeWidth} strokeLinejoin="round" />

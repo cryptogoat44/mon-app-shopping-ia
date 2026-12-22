@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { StyleSheet, View, type ImageStyle, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { HD_FADE_MS, imageAfterErrors, imageSources, twoStepLayers, twoStepSources, type PieceImageSize, type TwoStepState } from "@/lib/piece-image";
 
 // Image d'une proposition. Grande carte et fiches (« large », par défaut) :
@@ -26,6 +27,7 @@ export function SpotImage({
   recyclingKey,
   size = "large",
   fullResolution = false,
+  fadeIn = false,
   onImageSize,
   onImageLoadedWithoutSize,
 }: {
@@ -45,6 +47,9 @@ export function SpotImage({
    * pour que le zoom montre les vrais détails. Les fiches et grilles gardent
    * la réduction (mémoire). */
   fullResolution?: boolean;
+  /** La première image arrive en fondu court (version 6 ; toutes les tuiles de pièce) ; d'un coup avec « Réduire les
+   * animations ». Absent : d'un coup. */
+  fadeIn?: boolean;
   /** Taille naturelle (pixels) de l'image réellement affichée : la vignette,
    * puis l'originale si elle la remplace (tuile de pièce, piece-tile.tsx : son cadrage), avec son adresse
    * (la tuile n'en garde que la taille depuis le retrait des bords prolongés, lot « photos sans bandes »). */
@@ -53,11 +58,13 @@ export function SpotImage({
    * pièce ne peut plus attendre sa taille pour la montrer (filet de secours, piece-tile.tsx). */
   onImageLoadedWithoutSize?: (uri: string) => void;
 }) {
+  const reduceMotion = useReduceMotion();
+  const firstFade = fadeIn && !reduceMotion ? HD_FADE_MS : 0;
   const twoStep = twoStepSources(size, hdUri, fallbackUri);
   // Lot 7 (fluidité, audit du 18 décembre 2026) : dans les grilles et les listes (« card »), l'originale du marchand,
   // souvent très grande, passe après les vignettes à l'écran ; la grande image d'une fiche (« large ») garde sa place.
-  if (twoStep) return <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} hdPriority={size === "card" ? "low" : "normal"} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} />;
-  return <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} />;
+  if (twoStep) return <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} firstFade={firstFade} hdPriority={size === "card" ? "low" : "normal"} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} />;
+  return <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} firstFade={firstFade} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} />;
 }
 
 export type ImageNaturalSize = { width: number; height: number };
@@ -97,6 +104,7 @@ function TwoStepImage({
   accessibilityLabel,
   recyclingKey,
   fullResolution,
+  firstFade,
   hdPriority,
   onImageSize,
   onImageLoadedWithoutSize,
@@ -108,6 +116,8 @@ function TwoStepImage({
   accessibilityLabel?: string;
   recyclingKey?: string;
   fullResolution: boolean;
+  /** Le fondu de la vignette à son arrivée (ms ; 0 : aucun). */
+  firstFade: number;
   /** Ordre de chargement de l'originale (`priority` d'expo-image, sans effet sur le site). */
   hdPriority: "low" | "normal";
   onImageSize?: (size: ImageNaturalSize, uri: string) => void;
@@ -144,6 +154,7 @@ function TwoStepImage({
           contentFit={fit}
           cachePolicy="memory-disk"
           recyclingKey={recyclingKey}
+          transition={firstFade}
           allowDownscaling={!fullResolution}
           onLoad={(event) => {
             update({ thumbLoaded: true, thumbWidth: event.source?.width ?? null, thumbSize: naturalSize(event.source) });
@@ -183,6 +194,7 @@ function OneImage({
   recyclingKey,
   size,
   fullResolution,
+  firstFade,
   onImageSize,
   onImageLoadedWithoutSize,
 }: {
@@ -194,6 +206,7 @@ function OneImage({
   recyclingKey?: string;
   size: PieceImageSize;
   fullResolution: boolean;
+  firstFade: number;
   onImageSize?: (size: ImageNaturalSize, uri: string) => void;
   onImageLoadedWithoutSize?: (uri: string) => void;
 }) {
@@ -215,6 +228,7 @@ function OneImage({
       // arrière dans le fil ne les recharge pas.
       cachePolicy="memory-disk"
       recyclingKey={recyclingKey}
+      transition={firstFade}
       allowDownscaling={!fullResolution}
       // Seulement quand on demande la taille : les autres cases ne se redessinent pas.
       onLoad={
