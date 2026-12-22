@@ -43,7 +43,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
   const [keeping, setKeeping] = useState(false);
   const [kept, setKept] = useState(false);
   const image = sharedItemImage(item);
-  const meta = [item.merchantName, sharedItemPrice(item, getActiveLocale())].filter(Boolean).join(" · ");
+  const meta = [item.merchantName, sharedItemPrice(item, getActiveLocale())].filter(Boolean).join(", ");
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
   // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 16 pt, 640 pt au plus).
   const { width: windowWidth } = useWindowDimensions();
@@ -246,7 +246,7 @@ export default function FriendCollectionScreen() {
         >
           <Avatar uri={collection.owner.avatarUrl} userId={collection.owner.id} displayName={collection.owner.displayName} username={collection.owner.username} size={24} />
           <Text style={styles.owner}>
-            {t.collections.by(collection.owner.displayName)} · {t.collections.itemCount(collection.itemCount)}
+            {t.collections.by(collection.owner.displayName)}{", "}{t.collections.itemCount(collection.itemCount)}
           </Text>
         </Pressable>
         {items.length === 0 ? <EmptyState title={t.collections.friendEmpty} /> : null}

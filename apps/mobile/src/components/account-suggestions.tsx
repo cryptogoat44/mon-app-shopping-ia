@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { FlatList, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import type { FollowState, MemberRow } from "@monapp/shared-types";
 import { ApiError, fetchSuggestions, followUser, unfollowUser } from "@/lib/api";
@@ -157,8 +157,7 @@ const styles = themedStyles(() => ({
     padding: SUGGESTION_CARD.padding,
     borderRadius: radius.card,
     borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.filet,
+    backgroundColor: color.plinthe,
   },
   person: { alignItems: "center", gap: 4, minHeight: 44, alignSelf: "stretch" },
   displayName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },

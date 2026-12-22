@@ -63,7 +63,7 @@ export function cardPriceText(piece: Pick<Piece, "priceFrom" | "currency" | "sho
 
 /** Le prix tel qu'écrit à côté de la boutique, sur la même ligne (« · 129 € »). */
 function besideShop(price: string): string {
-  return `\u00a0· ${price}`;
+  return `${price}\u2002`;
 }
 
 /** « <boutique> · <prix> » d'une carte de `width` points passe-t-il sur deux lignes (la boutique, puis le prix) ?
@@ -157,15 +157,10 @@ export function ProposalCard({
           Rien à dire dans la rangée (ni ici ni chez la voisine) : pas de rangée (ses marges négatives, rythme de la
           maquette 5, ne tirent rien sur le prix). La voisine en a une : rangée vide de même hauteur (cartes alignées). */}
       {marksRow ? (
-        <View style={[styles.marks, marksPull(fontScale)]}>
+        <View style={styles.marks}>
           {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas ». Croquis 47 (validé par le fondateur
               le 16 décembre 2026) : les mentions restent écrites, sans « ⓘ » ; leur explication est dans « À propos ». */}
           <OfferMarkNote piece={piece} maxWidth={cardWidth} />
-          {piece.offerMark && typeof piece.inStock === "boolean" ? (
-            <Text style={styles.markDot} accessible={false}>
-              ·
-            </Text>
-          ) : null}
           {/* Stock affiché : « En stock » ou « Épuisée » d'après Google (components/stock-note.tsx). */}
           <StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />
           {/* Retours du build 5 : « Prix lu sur le site » (components/shop-price-note.tsx). */}
@@ -211,14 +206,14 @@ export function ShopAndPrice({ shop, price, stacked = false, maxWidth }: { shop:
   }
   return (
     <View style={[styles.cardMetaRow, bound]}>
-      {shop ? (
-        <Text style={[styles.cardMeta, styles.cardShop]} numberOfLines={1}>
-          {shop}
-        </Text>
-      ) : null}
       {price ? (
         <Text style={[styles.cardMeta, styles.cardPrice]} numberOfLines={1} maxFontSizeMultiplier={priceCap}>
           {priceText}
+        </Text>
+      ) : null}
+      {shop ? (
+        <Text style={[styles.cardMeta, styles.cardShop]} numberOfLines={1}>
+          {shop}
         </Text>
       ) : null}
     </View>
@@ -359,16 +354,16 @@ const styles = themedStyles(() => ({
   // l'espace vide de leurs voisines, sans les recouvrir.
   // Sous les mentions (32 points, texte de 12 centré : 8 points vides en bas), le lien commence où finit leur texte :
   // marginBottom -8 seul, jamais de marge négative du lien en plus (shopLinkTight). minHeight : rangée vide réservée.
-  marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, marginTop: -5, marginBottom: -8, alignItems: "center", minHeight: 32 },
+  marks: { gap: 2, marginTop: 5, marginBottom: 2 },
   markDot: { fontSize: font.label, color: color.acier },
   // Deux lignes réservées : les rangées restent alignées (minHeight, jamais height).
   cardName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre, marginTop: 8, minHeight: 2 * lineHeight.secondary },
-  cardMetaRow: { flexDirection: "row", marginTop: 2 },
+  cardMetaRow: { flexDirection: "row", alignItems: "baseline", marginTop: 2 },
   cardMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   cardShop: { flexShrink: 1 },
-  cardPrice: { flexShrink: 0 },
+  cardPrice: { flexShrink: 0, fontSize: font.secondary, fontWeight: "600", color: color.encre },
   cardMetaStack: { marginTop: 2 },
-  shopLink: { minHeight: size.touchTarget, justifyContent: "center" },
+  shopLink: { minHeight: size.touchTarget, justifyContent: "center", marginTop: "auto" },
   // Carte de grille : la zone de 44 points remonte sur l'espace vide de la ligne d'au-dessus.
   shopLinkTight: { marginTop: -6 },
   shopLinkLine: { flexDirection: "row", alignItems: "center" },
@@ -376,10 +371,10 @@ const styles = themedStyles(() => ({
   shopLinkChevron: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, flexShrink: 0 },
   blockedLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", marginBottom: space.xs + RETRAIT_DU_TRAIT, alignSelf: "flex-start" },
   // Pastille pleine : blanc sur vert (contraste AA vérifié, tests/contrast.test.ts).
-  badge: { alignSelf: "flex-start", backgroundColor: color.vert, borderRadius: radius.full, paddingHorizontal: space.sm, paddingVertical: 2, marginTop: 4 },
-  badgeLabel: { fontSize: font.label, color: color.blanc, fontWeight: "600" },
+  badge: { alignSelf: "flex-start", backgroundColor: color.disque, borderRadius: 8, borderCurve: "continuous", paddingHorizontal: space.sm, paddingVertical: 4, marginTop: 4 },
+  badgeLabel: { fontSize: font.label, color: color.surDisque, fontWeight: "600" },
   badgeOnTileZone: { position: "absolute", top: space.sm, left: space.sm, right: space.sm, alignItems: "flex-start" },
   badgeOnTile: { marginTop: 0, maxWidth: "100%" },
   // Sur la rangée des mentions de la grande carte : centrée sur la ligne, sans marge.
-  badgeInline: { marginTop: 0, alignSelf: "center" },
+  badgeInline: { marginTop: 0, alignSelf: "center", backgroundColor: color.pose },
 }));

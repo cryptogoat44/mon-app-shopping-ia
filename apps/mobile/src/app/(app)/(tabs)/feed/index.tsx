@@ -6,7 +6,7 @@ import type { Post } from "@monapp/shared-types";
 import { fetchFeed, fetchForYou } from "@/lib/api";
 import { track } from "@/lib/analytics";
 import { appendUnique, fetchUntilShown, forYouShown, noteForYouFailure, rememberSegment, rememberedSegment, type FeedSegment } from "@/lib/for-you";
-import { SegmentedChoice } from "@/components/segmented-choice";
+import { ProfileTabs } from "@/components/profile-tabs";
 import { LoadFailure } from "@/components/load-failure";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { FeedIcon, NewPostIcon, SearchIcon } from "@/components/icons";
@@ -347,8 +347,8 @@ export default function FeedScreen() {
       </View>
       {withForYou ? (
         <View style={styles.segments}>
-          <SegmentedChoice
-            compact
+          <ProfileTabs
+            testID="fil-onglets"
             label={t.forYou.tabsLabel}
             options={[
               { value: "following", label: t.forYou.tabFollowing },
@@ -568,8 +568,8 @@ const styles = themedStyles(() => ({
     paddingRight: space.sm,
   },
   // « Abonnements | Pour vous », puis la phrase qui explique le classement.
-  segments: { paddingHorizontal: space.md, paddingBottom: space.sm, gap: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
+  segments: { paddingBottom: space.sm, gap: 12, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.md },
   segmentBody: { flex: 1 },
   hiddenSegment: { display: "none" },
   forYouNote: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, paddingHorizontal: space.md, lineHeight: lineHeight.secondary },

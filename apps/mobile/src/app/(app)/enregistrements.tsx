@@ -6,7 +6,7 @@ import { t } from "@/i18n";
 import { color, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
-import { SegmentedChoice } from "@/components/segmented-choice";
+import { ProfileTabs } from "@/components/profile-tabs";
 import { WishlistPanel } from "@/components/wishlist-panel";
 import { SavedPostsGrid } from "@/components/saved-posts-grid";
 import { ReceivedPieces, useReceivedPieces } from "@/components/received-pieces";
@@ -84,15 +84,13 @@ function SavedHub({ requested, openCollection, onBack }: { requested: SavedSecti
           <View style={[styles.chipsBar, scrolled ? styles.chipsBarScrolled : null]}>
             {/* Une seule rangée de puces, qui défile sur le côté quand elle ne tient pas (très grand texte) ; le petit
                 toucher (R17) vient du choix commun. */}
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} alwaysBounceHorizontal={false} scrollsToTop={false} contentContainerStyle={styles.chips} testID="puces-enregistrements" showsVerticalScrollIndicator={false}>
-              <SegmentedChoice
-                compact
+              <ProfileTabs
+                testID="enregistrements-onglets"
                 label={t.savedHub.chipsLabel}
                 options={sections.map((value) => ({ value, label: savedSectionLabel(value) }))}
                 value={section}
                 onChange={choose}
               />
-            </ScrollView>
           </View>
         </>
       )}
@@ -149,5 +147,5 @@ const styles = themedStyles(() => ({
   // Croquis 40 : les puces sous le titre, 16 pt de marge (R19) ; la place du filet toujours là (rien ne saute, R32).
   chipsBar: { backgroundColor: color.porcelaine, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine },
   chipsBarScrolled: { borderBottomColor: color.filet },
-  chips: { paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.sm },
+  chips: {},
 }));

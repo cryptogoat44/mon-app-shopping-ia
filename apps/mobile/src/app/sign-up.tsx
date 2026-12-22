@@ -16,6 +16,7 @@ import { CHECKBOX_SIZE, CheckboxRow } from "@/components/checkbox-row";
 import { ExistingAccountNotice, ResendEmailButton } from "@/components/signup-help";
 import { useRobotCheck } from "@/components/robot-check";
 import { AuthField, AuthScreen } from "@/components/auth-form";
+import { MailWait } from "@/components/mail-wait";
 import { SignupCodeScreen } from "@/components/signup-code";
 import { AppleSignInButton } from "@/components/apple-sign-in-button";
 import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
@@ -155,6 +156,7 @@ export default function SignUpScreen() {
       // Analyse « parcours » (16 décembre 2026) : plus une impasse ; « ‹ » rouvre le formulaire rempli, pour corriger
       // l'adresse (rien n'est perdu ; un nouvel envoi part de là).
       <AuthScreen onBack={() => setConfirmationSentAt(null)}>
+        <MailWait />
         <Text ref={confirmTitleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
           {t.auth.signUp.confirmTitle}
         </Text>

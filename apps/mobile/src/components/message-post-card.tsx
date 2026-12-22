@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import type { MessagePostCard as PostCard } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
@@ -53,7 +53,7 @@ export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard;
 
 const styles = themedStyles(() => ({
   // Build 11 (croquis « Conversation », 14 décembre 2026) : les coins doux des bulles, un filet fin.
-  card: { width: 220, borderRadius: 16, borderCurve: "continuous", backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, overflow: "hidden" },
+  card: { width: 220, borderRadius: 16, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   unavailable: { paddingHorizontal: space.sm, paddingVertical: space.md, alignItems: "center" },
   unavailableText: { fontSize: font.secondary, color: color.acier, fontStyle: "italic" },
   author: { flexDirection: "row", alignItems: "center", gap: space.xs, padding: space.xs },

@@ -143,7 +143,7 @@ const styles = themedStyles(() => ({
   compact: { minHeight: size.buttonCompact, paddingHorizontal: space.md, paddingVertical: space.xs },
   primary: { backgroundColor: color.vert },
   primaryDisabled: { backgroundColor: color.inactif },
-  secondary: { borderWidth: 1, borderColor: color.filet },
+  secondary: { backgroundColor: color.pose },
   fullWidth: { alignSelf: "stretch" },
   content: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, flexShrink: 1 },
   hidden: { opacity: 0 },

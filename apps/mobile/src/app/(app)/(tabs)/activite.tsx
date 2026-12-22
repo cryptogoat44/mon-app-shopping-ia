@@ -484,7 +484,7 @@ const styles = themedStyles(() => ({
   rowTime: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2 },
   // Sur la plinthe d'une ligne non lue, le gris lisible sur la plinthe (R22 : 4,5:1 dans les deux thèmes).
   rowTimeUnread: { color: color.acierSurPlinthe },
-  unreadDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.encre },
+  unreadDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.point },
   entryWrap: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Croquis 30 : la section « Baisses de prix », en tête de la liste ; son surtitre (le style commun des surtitres).
   drops: { marginBottom: space.md },

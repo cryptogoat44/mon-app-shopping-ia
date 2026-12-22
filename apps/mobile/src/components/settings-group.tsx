@@ -40,7 +40,7 @@ export function settingsGroupValues(): SettingsGroupValues {
     section: { marginTop: space.md + space.sm },
     // (taille, capitales, espacement et marges : repris par l'estimation de lib/text-fit.ts, SETTINGS_GROUP_LABEL ;
     // tests/mots-entiers-ax5.test.ts vérifie qu'ils restent les mêmes)
-    label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5, paddingHorizontal: 14, paddingBottom: space.sm },
+    label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: "500", paddingHorizontal: 14, paddingBottom: space.sm },
     card: {
       backgroundColor: color.surface,
       borderRadius: radius.card,

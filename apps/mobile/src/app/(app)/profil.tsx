@@ -35,7 +35,7 @@ import { frameInnerWidth, profileGridCellWidth, PROFILE_GRID_MAX_WIDTH } from "@
 import { buttonLabelMaxScale, buttonPairMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 
 /** Entre deux compteurs du profil. */
-const COUNT_SEPARATOR = " · ";
+const COUNT_SEPARATOR = "\u2003";
 
 /** Une rangée de la grille : trois publications, ou trois cases d'une étagère. */
 type GridRow = { kind: "posts"; row: Post[] } | { kind: "shelf"; row: ShelfItem[] };
@@ -455,7 +455,7 @@ export default function UserProfileScreen() {
                           VoiceOver lit « Épinglée » dans le libellé de la case. */}
                       {pinnedIds.has(post.id) ? (
                         <View style={styles.pinMark} testID="marque-epinglee">
-                          <PinIcon size={13} />
+                          <PinIcon size={13} tint={color.surDisque} />
                         </View>
                       ) : null}
                     </Pressable>
@@ -518,8 +518,8 @@ const styles = themedStyles(() => ({
   // La case : sa largeur (un tiers de la rangée) vient de cette vue ; la case touchable la remplit.
   cellBox: { width: "32%", aspectRatio: 1 },
   cell: { width: "100%", aspectRatio: 1, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
-  photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
-  pinMark: { position: "absolute", top: 6, left: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
+  photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.disque, alignItems: "center", justifyContent: "center" },
+  pinMark: { position: "absolute", top: 6, left: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.disque, alignItems: "center", justifyContent: "center" },
   // Croquis 34 : les onglets d'un bord à l'autre de l'écran (la liste a ses marges de 16 pt, la rangée les annule),
   // comme sur son propre profil ; une seule rangée (components/profile-tabs.tsx la fait défiler si elle ne tient pas).
   tabsRow: { alignSelf: "stretch", marginHorizontal: -space.md, marginTop: space.xl },

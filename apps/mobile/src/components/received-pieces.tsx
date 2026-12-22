@@ -101,7 +101,7 @@ function PieceRow({ piece, onRemoved, actionsFor }: { piece: ReceivedPiece; onRe
                   accessibilityHint={t.common.viewProfile(piece.sender.displayName)}
                 >
                   <Text style={styles.meta}>
-                    {[t.received.from(piece.sender.displayName), timeAgo(piece.createdAt, getActiveLocale(), now), price].filter(Boolean).join(" · ")}
+                    {[t.received.from(piece.sender.displayName), timeAgo(piece.createdAt, getActiveLocale(), now), price].filter(Boolean).join(", ")}
                   </Text>
                 </Pressable>
                 {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}

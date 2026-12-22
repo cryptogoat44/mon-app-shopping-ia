@@ -3,11 +3,11 @@ import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-nat
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import type { Piece } from "@/api/types";
-import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
+import { BookmarkIcon, ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
 import { PieceTile } from "@/components/piece-tile";
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { useDayStart } from "@/lib/use-clock";
-import { oneLineMaxScale, placeholderFor, RECENT_TILE_PRICE, recentTilePriceBeside, recentTileShopStacked } from "@/lib/text-fit";
+import { oneLineMaxScale, placeholderFor, RECENT_TILE_PRICE, recentTilePriceBeside } from "@/lib/text-fit";
 import { PlaceholderMeasure } from "@/components/placeholder-measure";
 import { themedStyles } from "@/theme/themed-styles";
 // Charte (R23) : l'appui commun (0,6), plus une opacité à part (0,7).
@@ -103,7 +103,6 @@ export const RecentSearchTile = memo(function RecentSearchTile({
   const priceBeside = price ? recentTilePriceBeside(price, tileWidth, fontScale, piece.name) : true;
   // Recette du lot 9 : de même, la boutique a sa propre ligne quand « date · boutique » ne tient plus sur la ligne de la
   // case (aux tailles d'accessibilité : jamais « Hier · M ») ; rien ne change à la taille normale (lib/text-fit.ts).
-  const shopStacked = recentTileShopStacked(day, piece.merchantName, tileWidth, fontScale);
   const open = () => {
     markSearchOpened(entry.searchId);
     onOpen(entry);
@@ -146,11 +145,6 @@ export const RecentSearchTile = memo(function RecentSearchTile({
                 <Text style={[styles.name, { maxWidth: tileWidth }]} numberOfLines={1}>
                   {piece.name}
                 </Text>
-                {price && priceBeside ? (
-                  <Text style={styles.price} numberOfLines={1}>
-                    {price}
-                  </Text>
-                ) : null}
               </View>
               {/* Point 73 : sans `numberOfLines`, un prix ne se termine jamais par « … » ; le plafond le garde sur une ligne. */}
               {price && !priceBeside ? (
@@ -160,16 +154,16 @@ export const RecentSearchTile = memo(function RecentSearchTile({
               ) : null}
               {/* À 320 points, la boutique est raccourcie avant la date, jamais l'inverse. */}
               <View style={[styles.metaRow, { maxWidth: tileWidth }]}>
-                <Text style={[styles.meta, styles.metaDay]} numberOfLines={1}>
-                  {piece.merchantName && !shopStacked ? `${day} ·\u00a0` : day}
-                </Text>
-                {piece.merchantName && !shopStacked ? (
-                  <Text style={[styles.meta, styles.metaShop]} numberOfLines={1}>
-                    {piece.merchantName}
+                {price && priceBeside ? (
+                  <Text style={styles.price} numberOfLines={1}>
+                    {price}
                   </Text>
                 ) : null}
+                <Text style={[styles.meta, styles.metaDay]} numberOfLines={1}>
+                  {day}
+                </Text>
               </View>
-              {piece.merchantName && shopStacked ? (
+              {piece.merchantName ? (
                 <Text style={[styles.meta, { maxWidth: tileWidth }]} numberOfLines={1}>
                   {piece.merchantName}
                 </Text>
@@ -207,6 +201,7 @@ const TILE_BADGE_MAX_SCALE = 1.4;
 function TileBadge({ state }: { state: RecentTileState }) {
   return (
     <View style={[styles.badge, state.kind === "drop" ? styles.badgeDrop : null]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {state.kind === "kept" ? <BookmarkIcon size={12} tint={color.bronze} filled /> : null}
       <Text style={[styles.badgeLabel, state.kind === "drop" ? styles.badgeDropLabel : null]} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>
         {recentTileBadge(state)}
       </Text>
@@ -314,7 +309,7 @@ const styles = themedStyles(() => ({
   // le prix à droite du nom, sur la même ligne (il ne rétrécit pas ; le nom se coupe avant lui).
   nameRow: { flexDirection: "row", alignItems: "baseline", gap: space.sm, marginTop: space.sm },
   name: { flex: 1, minWidth: 0, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre },
-  price: { flexShrink: 0, maxWidth: "60%", fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  price: { flexShrink: 0, marginRight: 7, maxWidth: "60%", fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   priceBelow: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   // Croquis 44 : la pastille en haut à gauche de la photo, 22 pt de haut, en gélule ; 12 pt clair sur le voile des photos.
   badge: {
@@ -322,20 +317,22 @@ const styles = themedStyles(() => ({
     left: space.sm,
     top: space.sm,
     maxWidth: "80%",
-    minHeight: 22,
-    justifyContent: "center",
-    paddingHorizontal: space.sm,
-    borderRadius: radius.full,
-    backgroundColor: color.voileImage,
+    minHeight: 24,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    borderCurve: "continuous",
+    backgroundColor: color.disque,
   },
   badgeDrop: { backgroundColor: color.vert },
-  badgeLabel: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.medium, color: color.surImage },
+  badgeLabel: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.semibold, color: color.surDisque, flexShrink: 1 },
   badgeDropLabel: { color: color.blanc },
-  metaRow: { flexDirection: "row", marginTop: 2 },
+  metaRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 1 },
   meta: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   // maxWidth : la boutique disparaît d'abord, puis la date se raccourcit DANS la case (grand texte, année affichée).
   metaDay: { flexShrink: 0, maxWidth: "100%" },
-  metaShop: { flexShrink: 1 },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -345,9 +342,7 @@ const styles = themedStyles(() => ({
     // les coins du champ commun (12).
     borderRadius: radius.field,
     borderCurve: "continuous",
-    backgroundColor: color.surface,
-    borderWidth: getActiveScheme() === "light" ? 1 : 0,
-    borderColor: color.filet,
+    backgroundColor: color.plinthe,
     paddingLeft: 14,
   },
   // Site (react-native-web) à 320 pt : sans `minWidth: 0`, le champ garde sa

@@ -1,13 +1,14 @@
 import { useEffect, useReducer, useRef, useState } from "react";
 import { Animated, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
+import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import type { CollectionSummary, Post } from "@monapp/shared-types";
 import { ApiError, reactToPost, savePost, unsavePost } from "@/lib/api";
 import { likeCountOpensList, likesListRoute } from "@/lib/member-lists";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon } from "@/components/icons";
+import { ChevronIcon, BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon } from "@/components/icons";
 import { copyPostLink, sharePost } from "@/lib/share-post";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { SpotImage } from "@/components/spot-image";
@@ -458,7 +459,7 @@ export function PostCard({
             }}
             testID="bouton-enregistrer"
           >
-            <BookmarkIcon size={ACTION_ICON} tint={color.encre} filled={saveState.saved} strokeWidth={ACTION_STROKE} />
+            <BookmarkIcon size={ACTION_ICON} tint={saveState.saved ? color.bronze : color.encre} filled={saveState.saved} strokeWidth={ACTION_STROKE} />
           </Pressable>
         ) : null}
       </View>
@@ -476,7 +477,7 @@ export function PostCard({
             <Text style={styles.wishMeta}>
               {[post.wish.merchantName, post.wish.priceMin !== null ? formatPrice(post.wish.priceMin, post.wish.currency, getActiveLocale()) : null]
                 .filter(Boolean)
-                .join(" · ")}
+                .join(", ")}
             </Text>
           ) : null}
           {post.wish.merchantUrl ? (
@@ -514,10 +515,19 @@ export function PostCard({
                 {/* Pièce taguée : la pastille ouvre la boutique, la mention « Lien affilié » s'écrit dedans. Recette du build 12
                     (un nom de 80 caractères sortait de l'écran) : la pastille tient sur une ligne, dans la largeur de la
                     publication ; c'est le nom qui se raccourcit (« … »), la mention reste toujours entière à sa suite. */}
-                <Text style={styles.tagChipLabel} numberOfLines={1}>
-                  {piece.productName}
-                </Text>
+                {piece.imageUrl ? <Image source={{ uri: piece.imageUrl }} style={styles.tagThumb} contentFit="cover" /> : null}
+                <View style={styles.tagText}>
+                  <Text style={styles.tagChipLabel} numberOfLines={1}>
+                    {piece.productName}
+                  </Text>
+                  {piece.merchantName ? (
+                    <Text style={styles.tagShop} numberOfLines={1}>
+                      {piece.merchantName}
+                    </Text>
+                  ) : null}
+                </View>
                 <AffiliateMention isAffiliate={piece.isAffiliate} inline />
+                <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={1.6} />
               </Pressable>
             ) : (
               <View key={piece.id} style={styles.tagChip}>
@@ -588,13 +598,16 @@ const styles = themedStyles(() => ({
   peopleButton: { position: "absolute", left: 0, bottom: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   peopleBadge: { width: 28, height: 28, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
   caption: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, marginTop: space.xs },
-  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: 10 },
+  tagRow: { gap: space.sm, marginTop: 12 },
+  tagThumb: { width: 44, height: 44, borderRadius: 9, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.pose },
+  tagText: { flex: 1, minWidth: 0 },
+  tagShop: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   wishBox: { marginTop: 12, gap: 2 },
-  wishLabel: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.acier, borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 2, marginBottom: 4 },
+  wishLabel: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.acier, backgroundColor: color.pose, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 2, marginBottom: 4 },
   wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   wishMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  tagChip: { flexDirection: "row", alignItems: "center", flexShrink: 1, maxWidth: "100%", borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingVertical: 5, paddingHorizontal: 11 },
-  tagChipLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  tagChip: { flexDirection: "row", alignItems: "center", gap: 10, maxWidth: "100%", backgroundColor: color.plinthe, borderRadius: radius.md, borderCurve: "continuous", padding: 7, paddingRight: 12 },
+  tagChipLabel: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.medium, color: color.encre },
   // La rangée du croquis 24 : chaque icône dans sa cible de 44 pt ; la rangée déborde de 9 pt dans les marges pour
   // que la première icône et le signet rejoignent le bord du contenu. Le signet va tout à droite.
   actions: { flexDirection: "row", alignItems: "center", marginTop: space.xs, marginHorizontal: -ICON_PAD },

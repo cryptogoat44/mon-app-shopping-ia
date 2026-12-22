@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
-import { color, getActiveScheme, radius } from "@/theme/tokens";
+import { color, getActiveScheme, radius, serifFont } from "@/theme/tokens";
 import { avatarColors, avatarInitials } from "@/lib/avatar-look";
 import { PersonIcon } from "@/components/icons";
 import { IMAGE_FADE_MS } from "@/components/fade-in-image";
@@ -47,7 +47,7 @@ export function Avatar({ uri, userId, displayName, username, size, style, access
     <View style={[frame, { backgroundColor: colors.background }, style]} {...a11y} testID="avatar-initiales">
       {initials ? (
         <Text
-          style={{ color: colors.text, fontSize: Math.max(10, Math.round(size * 0.4)), fontWeight: "600", letterSpacing: 0.3 }}
+          style={{ color: colors.text, fontFamily: serifFont, fontSize: Math.max(11, Math.round(size * 0.42)), lineHeight: size, fontWeight: "500", textAlign: "center" }}
           allowFontScaling={false}
           numberOfLines={1}
         >

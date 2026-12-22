@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { MessageWishCard as WishCard } from "@monapp/shared-types";
 import { color, font, radius, space } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
@@ -13,7 +13,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // bouton lui-même).
 export function MessageWishCard({ card, mine }: { card: WishCard; mine: boolean }) {
   const price = wishCardPrice(card, getActiveLocale());
-  const meta = [card.merchantName, price].filter(Boolean).join(" · ");
+  const meta = [card.merchantName, price].filter(Boolean).join(", ");
   return (
     <View style={styles.card} testID="carte-envie">
       <View style={styles.image}>
@@ -41,7 +41,7 @@ export function MessageWishCard({ card, mine }: { card: WishCard; mine: boolean 
 
 const styles = themedStyles(() => ({
   // Build 11 (croquis « Conversation », 14 décembre 2026) : les coins doux des bulles, un filet fin.
-  card: { width: 220, borderRadius: 16, borderCurve: "continuous", backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, overflow: "hidden" },
+  card: { width: 220, borderRadius: 16, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   image: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
   body: { padding: space.sm, gap: 4 },

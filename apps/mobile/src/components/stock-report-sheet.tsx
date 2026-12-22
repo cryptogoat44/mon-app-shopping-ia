@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { Pressable, Text, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
-import { color, font, lineHeight, size } from "@/theme/tokens";
+import { color, font, lineHeight } from "@/theme/tokens";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
-import { lienSouligne } from "@/theme/accent";
+import { ChevronIcon } from "@/components/icons";
 import { t } from "@/i18n";
 import { reportStockGone } from "@/lib/api";
 import { confirmDestructive } from "@/lib/confirm";
@@ -36,6 +36,7 @@ export function StockReportLink({ pieceName, onPress, style }: { pieceName: stri
       >
         {t.wishAlerts.reportLink}
       </Text>
+      <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={1.6} />
     </Pressable>
   );
 }
@@ -85,7 +86,7 @@ export function StockReportSheet({ target, onClose, onReported }: { target: Stoc
 
 const styles = themedStyles(() => ({
   // maxWidth : jamais plus large que la rangée qui le porte (recette du lot 9).
-  link: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "flex-start", maxWidth: "100%" },
-  linkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
+  link: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", alignSelf: "flex-start", maxWidth: "100%" },
+  linkLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   linkLabelWrapped: { textAlign: "center" },
 }));

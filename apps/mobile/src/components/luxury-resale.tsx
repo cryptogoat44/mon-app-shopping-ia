@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle, StyleSheet } from "react-native";
 import type { LuxuryResale } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
@@ -7,6 +7,7 @@ import { track } from "@/lib/analytics";
 import { openResaleSite, resaleHost } from "@/lib/luxury-resale";
 import { openExternalLink } from "@/components/external-link-sheet";
 import { Button } from "@/components/button";
+import { ChevronIcon } from "@/components/icons";
 import { Sheet, type SheetHandle } from "@/components/sheet";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
@@ -51,6 +52,7 @@ export function LuxuryResaleEntry({ resale, style }: { resale: LuxuryResale | un
         testID="seconde-main-luxe"
       >
         <Text style={styles.linkLabel}>{t.result.luxuryResale.entry}</Text>
+        <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={1.6} />
       </Pressable>
       {open ? <LuxuryResaleSheet resale={resale} onClose={() => setOpen(false)} /> : null}
     </>
@@ -99,8 +101,8 @@ function LuxuryResaleSheet({ resale, onClose }: { resale: LuxuryResale; onClose:
 // Mêmes mesures et mêmes couleurs que « Envoyer à un ami », la feuille du verdict et external-link-sheet.tsx
 // (contrastes déjà vérifiés). Aucune hauteur imposée ni nombre de lignes : tout passe à la ligne (320 points, grand texte).
 const styles = themedStyles(() => ({
-  link: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "center", marginTop: space.xs },
-  linkLabel: { fontSize: font.caption, color: color.acier, fontWeight: weight.semibold, lineHeight: lineHeight.caption, textAlign: "center" },
+  link: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", alignSelf: "stretch", borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.filet },
+  linkLabel: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
   sheet: { maxHeight: "80%", width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
   scroll: { flexGrow: 0, flexShrink: 1 },

@@ -376,7 +376,7 @@ export function FloatingBarShell({
 
 /** Pastille ronde, sans chiffre (Activité, partage qui attend le Spotter) ; couleur lue à l'affichage, selon le thème
  * en cours. Une seule pour les onglets ((tabs)/_layout.tsx) et la barre des résultats (components/result-tab-bar.tsx). */
-export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });
+export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.point, top: 2 });
 
 /** La pastille discrète derrière l'onglet ouvert : ses bords gauche (`lead`) et droit (`trail`), comptés depuis le bord
  * gauche de la rangée (lib/tab-bar-motion.ts, pillEdges), la placent et l'étirent. Build 11 : trois morceaux de la
@@ -523,13 +523,13 @@ const styles = themedStyles(() => ({
     borderRadius: radius.full,
     borderWidth: 2,
     borderColor: color.surface,
-    backgroundColor: color.vert,
+    backgroundColor: color.repere,
     alignItems: "center",
     justifyContent: "center",
   },
   // Charte (R21) : le petit libellé de 12 pt, demi-gras ; une hauteur de ligne de 16, celle du rond (20 moins son
   // cerclage).
-  countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.blanc },
+  countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.surRepere },
   // La pastille de l'onglet ouvert (56 × 44 au repos, maquettes « Écrin » ; lib/tab-bar-motion.ts, PILL) : toujours là
   // hors glissé, elle suit le doigt pendant le glissé. Couleur du filet, pleine : discrète dans les deux thèmes, et les
   // morceaux qui se chevauchent ne se voient pas (une couleur translucide foncerait les chevauchements).

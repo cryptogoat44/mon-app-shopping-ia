@@ -26,6 +26,7 @@ export function SegmentedChoice<V extends string>({
   onChange,
   disabled,
   compact = false,
+  block = false,
   maxFontSizeMultiplier,
 }: {
   label: string;
@@ -34,11 +35,13 @@ export function SegmentedChoice<V extends string>({
   onChange: (value: V) => void;
   disabled?: boolean;
   compact?: boolean;
+  /** Les choix dans un seul bloc clair, sur une ligne (la langue, posée sur le mur du premier écran). */
+  block?: boolean;
   /** Le plafond de taille des libellés (un écran qui sait la place de la rangée : le premier écran, recette AX5). */
   maxFontSizeMultiplier?: number;
 }) {
   return (
-    <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={label}>
+    <View style={block ? [styles.row, styles.rowBlock] : styles.row} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -58,6 +61,7 @@ export function SegmentedChoice<V extends string>({
             style={({ pressed }) => [
               styles.pill,
               compact ? styles.pillCompact : null,
+              block ? styles.pillBlock : null,
               selected ? styles.pillActive : null,
               option.badge ? styles.pillWithBadge : null,
               pressed && !selected ? pressedStyle : null,
@@ -82,21 +86,23 @@ export function SegmentedChoice<V extends string>({
 const COMPACT_HIT_SLOP = { top: 6, bottom: 6 };
 
 const styles = themedStyles(() => ({
-  row: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  rowBlock: { flexWrap: "nowrap", gap: 2, padding: 3, borderRadius: radius.md, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: "0 0 0 0.5px " + color.filet + ", 0 4px 14px rgba(15, 15, 14, 0.07)" },
   pill: {
     minHeight: 44,
     minWidth: 44,
     maxWidth: "100%",
     paddingHorizontal: space.md,
     paddingVertical: space.xs,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: color.filet,
+    borderRadius: 10,
+    borderCurve: "continuous",
+    backgroundColor: color.pose,
     alignItems: "center",
     justifyContent: "center",
   },
-  pillCompact: { minHeight: 32, paddingHorizontal: 12, paddingVertical: 0, borderWidth: StyleSheet.hairlineWidth },
-  pillActive: { backgroundColor: color.vert, borderColor: color.vert },
+  pillCompact: { minHeight: 32, paddingHorizontal: 13, paddingVertical: 0, borderRadius: 9 },
+  pillBlock: { backgroundColor: "transparent" },
+  pillActive: { backgroundColor: color.vert },
   pillWithBadge: { flexDirection: "row", gap: space.xs },
   pillLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, textAlign: "center" },
   pillLabelCompact: { fontSize: font.caption, lineHeight: lineHeight.caption },

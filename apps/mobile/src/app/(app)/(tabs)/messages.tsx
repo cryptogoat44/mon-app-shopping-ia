@@ -19,7 +19,7 @@ import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import type { MenuAction } from "@/lib/native-menus";
 import { ConversationRow } from "@/components/conversation-row";
-import { SegmentedChoice } from "@/components/segmented-choice";
+import { ProfileTabs } from "@/components/profile-tabs";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { Button } from "@/components/button";
@@ -227,12 +227,12 @@ export default function MessagesScreen() {
   const boxes =
     searching || requestCount === 0 ? null : (
       <View style={styles.boxes} testID="messages-pastilles">
-        <SegmentedChoice
-          compact
+        <ProfileTabs
+          testID="messages-onglets"
           label={t.messages.boxesLabel}
           options={[
             { value: "main", label: t.messages.main },
-            { value: "requests", label: t.messages.requestsCount(requestCount), accessibilityLabel: t.messages.requestsLabel(requestCount) },
+            { value: "requests", label: t.messages.requests, accessibilityLabel: t.messages.requestsLabel(requestCount), badge: <View style={styles.requestBadge}><Text style={styles.requestBadgeLabel} allowFontScaling={false}>{requestCount}</Text></View> },
           ]}
           value={shownBox}
           onChange={(next) => {
@@ -420,7 +420,9 @@ const styles = themedStyles(() => ({
   // Croquis 58 : la phrase des demandes, au-dessus de leurs lignes.
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xs, marginBottom: space.xs },
   // Croquis 58 : les deux pastilles, sous le champ.
-  boxes: { paddingBottom: space.sm },
+  boxes: { marginHorizontal: -space.md, marginBottom: space.xs },
+  requestBadge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: "center", justifyContent: "center", backgroundColor: color.repere },
+  requestBadgeLabel: { fontSize: font.label, lineHeight: 16, fontWeight: "600", color: color.surRepere },
   loadMore: { alignSelf: "center" },
   // Le champ et « Annuler », comme le choix de la personne (choisir-conversation.tsx) : plein, coins de 12, la loupe,
   // la croix.

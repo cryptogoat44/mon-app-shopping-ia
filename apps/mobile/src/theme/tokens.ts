@@ -56,80 +56,107 @@ export interface Palette {
   // pilule blanche. Pleine (pas de verre : R15), un filet clair à peine visible pour la détacher du fond sombre.
   capsule: string; // fond du message court : sombre dans les deux thèmes
   capsuleFilet: string; // le bord fin de la capsule
+  pose: string;
+  repere: string;
+  surRepere: string;
+  point: string;
+  bronze: string;
+  disque: string;
+  surDisque: string;
+  bulle: string;
+  surBulle: string;
 }
 
 export const lightPalette: Palette = {
-  porcelaine: "#FBFBFA",
-  surface: "#FFFFFF",
-  plinthe: "#F1F1EE",
-  encre: "#1D1D1F", // 16,3:1 sur porcelaine
+  porcelaine: "#FBFAF7",
+  surface: "#FFFFFE",
+  plinthe: "#F2F1EE",
+  encre: "#161615", // 16,3:1 sur porcelaine
   // Charte d'homogénéité (R22, 16 décembre 2026) : un 255e plus sombre que #6E6E73 (invisible à l'œil) pour passer
   // AA sur la plinthe aussi (4,48 → 4,55:1), où 17 textes secondaires et textes d'attente se posent (approfondir/echelles.md).
-  acier: "#6D6D72", // 5,0:1 sur porcelaine, 5,1:1 sur surface, 4,55:1 sur plinthe
-  acierSurPlinthe: "#57575C", // 6,4:1 sur plinthe
-  filet: "#E4E4E0",
-  vert: "#1D1D1F", // l'encre : 16,3:1 sur porcelaine
-  blanc: "#FFFFFF", // 16,8:1 sur l'accent
+  acier: "#656460", // 5,0:1 sur porcelaine, 5,1:1 sur surface, 4,55:1 sur plinthe
+  acierSurPlinthe: "#57564F", // 6,4:1 sur plinthe
+  filet: "#E6E5E1",
+  vert: "#161615", // l'encre : 16,3:1 sur porcelaine
+  blanc: "#FFFFFE", // 16,8:1 sur l'accent
   surImage: "#FFFFFF",
   danger: "#B3432B", // 5,4:1
   erreur: "#B3432B",
-  nuit: "#141312",
+  nuit: "#0F0F0E",
   surNuit: "#F4F2EE", // 16,6:1 sur nuit
-  brume: "#A9A6A0", // 7,6:1 sur nuit
-  nuitCadre: "#1E1C1A",
-  nuitFilet: "#4A4744",
+  brume: "#A7A6A1", // 7,6:1 sur nuit
+  nuitCadre: "#1B1B1A",
+  nuitFilet: "#3B3B38",
   lueur: "rgba(255,255,255,0.85)",
   voile: "rgba(20,19,18,0.35)",
   // 0,62 dans les deux thèmes (analyse « échelles » du 16 décembre 2026, R22) : le texte clair d'une pastille posée
   // sur une photo blanche (pire cas) passe de 4,1:1 à 5,2:1 (surImage) et de 3,7:1 à 4,6:1 (surNuit).
   voileImage: "rgba(20,19,18,0.62)",
-  inactif: "#E4E4E0",
-  surInactif: "#57575C", // 5,5:1 sur inactif
+  inactif: "#E6E5E1",
+  surInactif: "#57564F", // 5,5:1 sur inactif
   vertAnglais: "#004225", // 11,2:1 sur porcelaine
   dorure: "#D4AF37", // 5,5:1 sur vertAnglais
-  barre: "rgba(255, 255, 255, 0.94)", // la surface #FFFFFF à 94 %
+  barre: "rgba(255, 255, 254, 0.95)", // la surface #FFFFFF à 94 %
   barreVerre: "rgba(255, 255, 255, 0.8)", // la surface #FFFFFF à 80 %
   barreReflet: "rgba(255, 255, 255, 0.95)",
   barreOmbre: "rgba(20, 19, 18, 0.12)", // nuit à 12 %
-  ombre: "#1D1D1F", // l'encre, comme avant
-  interrupteur: "#1D1D1F", // l'accent (encre) : 16,8:1 sous le curseur blanc, 13:1 sur la piste éteinte
-  capsule: "#262422", // surNuit dessus : 13,8:1
+  ombre: "#161615", // l'encre, comme avant
+  interrupteur: "#161615", // l'accent (encre) : 16,8:1 sous le curseur blanc, 13:1 sur la piste éteinte
+  capsule: "#232322", // surNuit dessus : 13,8:1
   capsuleFilet: "rgba(244, 242, 238, 0.1)",
+  pose: "#ECEBE7", // fond d'un bouton secondaire, d'une pastille au repos
+  repere: "#004225", // nombre sur une pastille, point « non lu » : la touche verte
+  surRepere: "#FFFFFE",
+  point: "#004225",
+  bronze: "#86694A", // le marque-page d'une pièce gardée : la touche bronze
+  disque: "rgba(255, 255, 254, 0.94)", // petit disque clair posé sur une photo
+  surDisque: "#161615",
+  bulle: "#161615", // message envoyé
+  surBulle: "#FFFFFE",
 };
 
 export const darkPalette: Palette = {
-  porcelaine: "#141312",
-  surface: "#1E1C1A",
-  plinthe: "#24221F",
-  encre: "#F4F2EE", // 16,6:1 sur porcelaine, 15,2:1 sur surface
-  acier: "#A9A6A0", // 7,6:1
-  acierSurPlinthe: "#B3AFA8", // 7,3:1 sur plinthe
-  filet: "#35322F",
-  vert: "#F4F2EE", // l'ivoire (comme encre) : 16,6:1 sur porcelaine, 15,2:1 sur surface
-  blanc: "#141312", // 16,6:1 sur l'accent et sur encre
+  porcelaine: "#0F0F0E",
+  surface: "#1A1A19",
+  plinthe: "#1D1D1C",
+  encre: "#F4F3EF", // 16,6:1 sur porcelaine, 15,2:1 sur surface
+  acier: "#A7A6A1", // 7,6:1
+  acierSurPlinthe: "#B2B1AB", // 7,3:1 sur plinthe
+  filet: "#2D2D2B",
+  vert: "#F4F3EF", // l'ivoire (comme encre) : 16,6:1 sur porcelaine, 15,2:1 sur surface
+  blanc: "#0F0F0E", // 16,6:1 sur l'accent et sur encre
   surImage: "#FFFFFF",
   danger: "#E8917B", // 7,8:1
   erreur: "#E8917B",
-  nuit: "#141312",
+  nuit: "#0F0F0E",
   surNuit: "#F4F2EE",
-  brume: "#A9A6A0",
-  nuitCadre: "#1E1C1A",
-  nuitFilet: "#4A4744",
+  brume: "#A7A6A1",
+  nuitCadre: "#1B1B1A",
+  nuitFilet: "#3B3B38",
   lueur: "rgba(255,255,255,0.85)",
   voile: "rgba(0,0,0,0.6)",
   voileImage: "rgba(20,19,18,0.62)",
-  inactif: "#35322F",
-  surInactif: "#B3AFA8", // 5,9:1 sur inactif
+  inactif: "#2D2D2B",
+  surInactif: "#B2B1AB", // 5,9:1 sur inactif
   vertAnglais: "#004225", // le cercle doré le détache du fond (8,8:1 sur porcelaine)
   dorure: "#D4AF37", // 5,5:1 sur vertAnglais
-  barre: "rgba(30, 28, 26, 0.94)", // la surface #1E1C1A à 94 %
-  barreVerre: "rgba(30, 28, 26, 0.8)", // la surface #1E1C1A à 80 %
+  barre: "rgba(26, 26, 25, 0.95)", // la surface #1E1C1A à 94 %
+  barreVerre: "rgba(26, 26, 25, 0.8)", // la surface #1E1C1A à 80 %
   barreReflet: "rgba(244, 242, 238, 0.2)", // l'ivoire (encre) à 20 %
   barreOmbre: "rgba(0, 0, 0, 0.45)",
   ombre: "#000000", // une ombre, jamais un halo (le fond, lui, n'est jamais un noir pur)
   interrupteur: "#918D87", // pierre : 3,3:1 sous le curseur blanc, 3,9:1 sur la piste éteinte (filet), au moins 3,2:1 sur celle d'iOS
-  capsule: "#2C2A28", // la capsule du croquis 56, plus claire que le fond (porcelaine) ; surNuit dessus : 12,8:1
+  capsule: "#2A2A28", // la capsule du croquis 56, plus claire que le fond (porcelaine) ; surNuit dessus : 12,8:1
   capsuleFilet: "rgba(244, 242, 238, 0.12)",
+  pose: "#262624",
+  repere: "#0B4A2F",
+  surRepere: "#F4F3EF",
+  point: "#F4F3EF",
+  bronze: "#B89C7A",
+  disque: "rgba(20, 20, 19, 0.82)",
+  surDisque: "#F4F3EF",
+  bulle: "#3A3A37",
+  surBulle: "#F4F3EF",
 };
 
 export type ColorScheme = "light" | "dark";
@@ -145,8 +172,8 @@ export type ColorScheme = "light" | "dark";
 // rang. Initiales écrites en `blanc` du thème (blanc en clair, brun très
 // profond en sombre) : au moins 6:1 partout (tests/avatar-look.test.ts).
 export const avatarBackgrounds: Readonly<Record<ColorScheme, readonly string[]>> = {
-  light: ["#004225", "#A1412C", "#57575C", "#5B5A2C", "#3E5266", "#6A3F57", "#855A2E", "#2F5D62"],
-  dark: ["#B1A8D0", "#E8917B", "#B3AFA8", "#C8C38A", "#A7BBCF", "#D4A7BE", "#D8B48A", "#C4948C"],
+  light: ["#E8E7E2", "#DFDDD7", "#E3E1DA", "#DAD9D3", "#E8E7E2", "#DFDDD7", "#E3E1DA", "#DAD9D3"],
+  dark: ["#2D2D2B", "#363633", "#31312E", "#3B3B38", "#2D2D2B", "#363633", "#31312E", "#3B3B38"],
 };
 
 let activePalette: Palette = lightPalette;
@@ -177,8 +204,8 @@ export const color: Readonly<Palette> = new Proxy({} as Palette, {
 // conversation, ligne des conditions du croquis 16) prennent `label` ; avant, chaque écran écrivait 11,5, 12 ou
 // `font.caption - 1`.
 export const font = {
-  display: 34, // nom de l'app (écran Bienvenue), grands titres
-  title: 23, // titres de sous-écrans (police éditoriale)
+  display: 27, // nom de l'app (écran Bienvenue), grands titres
+  title: 21, // titres de sous-écrans (police éditoriale)
   body: 17, // texte courant (police système)
   button: 16, // boutons (R9), lignes des feuilles et des Réglages, titre de la barre d'un écran poussé (croquis 25 à 28)
   secondary: 15, // texte secondaire (police système, Acier)
@@ -215,8 +242,8 @@ export const space = {
 
 export const radius = {
   sm: 4, // bulles, verdict, squelettes — plus les pièces (voir piece, thumb)
-  md: 10, // boutons
-  lg: 16, // feuilles (sheets) — coins hauts uniquement
+  md: 12, // boutons
+  lg: 20, // feuilles (sheets) — coins hauts uniquement
   full: 999, // pastilles, avatar
   // Pièces, direction « Écrin » (retours du build 3, 26 novembre 2026) :
   // coins doux, en courbe continue sur iPhone (borderCurve: "continuous").
@@ -224,8 +251,8 @@ export const radius = {
   // Charte d'homogénéité (R8, R27 ; croquis 14, 15 et 28 validés par le fondateur le 16 décembre 2026) : UN rayon
   // par rôle. `pieceGrid` (10, tuiles des grilles) et `pieceThumb` (6, vignettes de moins de 100 pt) sont partis avec
   // la dernière vignette qui les lisait : toutes prennent `thumb`.
-  thumb: 10, // toute vignette (image de 100 pt ou moins, tuile de grille) : la vignette de 52 pt du croquis 14
-  card: 12, // carte, encadré, groupe de Réglages (croquis 28)
+  thumb: 12, // toute vignette (image de 100 pt ou moins, tuile de grille) : la vignette de 52 pt du croquis 14
+  card: 14, // carte, encadré, groupe de Réglages (croquis 28)
   field: 12, // champ de saisie et de recherche (R8, champ de connexion des croquis 9 et 13)
 } as const;
 
@@ -262,12 +289,12 @@ export const serifFont = "BodoniModa_500Medium";
 // prénom ou une marque turcs), plus haut que « É » (0,985) et « Å » (1,02).
 // Noms de membres, de collections et de pièces s'écrivent avec cette police.
 export const serifLineHeight = {
-  display: 50,
-  title: 34,
+  display: 40,
+  title: 31,
   body: 25,
 } as const;
 
 // Grands titres (taille « display ») : resserrés d'un demi-point. Bodoni Moda
 // est un peu plus large que Newsreader ; ainsi « Mot de passe oublié » tient
 // encore sur une ligne d'un iPhone de 375 points de large, comme avant.
-export const serifDisplayLetterSpacing = -0.5;
+export const serifDisplayLetterSpacing = -0.3;

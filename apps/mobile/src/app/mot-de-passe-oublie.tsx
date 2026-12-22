@@ -10,6 +10,7 @@ import { t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { ErrorMessage } from "@/components/error-message";
 import { useRobotCheck } from "@/components/robot-check";
+import { MailWait } from "@/components/mail-wait";
 import { AuthField, AuthScreen } from "@/components/auth-form";
 import { Button } from "@/components/button";
 import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
@@ -70,6 +71,7 @@ export default function ForgotPasswordScreen() {
     <AuthScreen onBack={goBack}>
       {sentTo ? (
         <>
+          <MailWait />
           <Text ref={sentTitleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
             {t.auth.forgot.sentTitle}
           </Text>

@@ -122,6 +122,6 @@ const styles = themedStyles(() => ({
   time: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   preview: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   previewUnread: { color: color.encre },
-  dot: { width: 9, height: 9, borderRadius: radius.full, backgroundColor: color.vert },
+  dot: { width: 9, height: 9, borderRadius: radius.full, backgroundColor: color.point },
   separator: { position: "absolute", left: AVATAR_SIZE + AVATAR_GAP, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
 }));

@@ -187,7 +187,7 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
   const large = entry.kind === "wishes" ? (entry.item.imageUrl ?? entry.item.imageThumbUrl) : (entry.item.imageHdUrl ?? entry.item.imageUrl);
   const small = entry.kind === "wishes" ? sharedItemImage(entry.item) : entry.item.imageUrl;
   const price = entry.kind === "wishes" ? sharedItemPrice(entry.item, getActiveLocale()) : null;
-  const meta = entry.kind === "wishes" ? [entry.item.merchantName, price].filter(Boolean).join(" · ") : (t.vaultLabels.categories[entry.item.category] ?? t.vaultLabels.categories.other);
+  const meta = entry.kind === "wishes" ? [entry.item.merchantName, price].filter(Boolean).join(", ") : (t.vaultLabels.categories[entry.item.category] ?? t.vaultLabels.categories.other);
   const details = friendShelfDetails(entry, getActiveLocale());
   // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
   // feuille qui monte, glisser vers le bas pour fermer.

@@ -105,12 +105,12 @@ export function wallVeil({ height, clearFrom, solidFrom, dense }: { height: numb
       { offset: 1, opacity: VEIL.dense },
     ];
   }
-  const mid = Math.max(light, solidFrom - SOLID_FADE);
+  // Essai de décembre : le mur net presque partout, un seul fondu au-dessus du nom.
+  const mid = Math.max(light, solidFrom - 150);
   return [
-    { offset: 0, opacity: 1 },
-    { offset: at(top), opacity: 1 },
-    { offset: at(light), opacity: VEIL.light },
-    { offset: at(mid), opacity: VEIL.mid },
+    { offset: 0, opacity: 0 },
+    { offset: at(mid), opacity: 0 },
+    { offset: at(mid + (solidFrom - mid) * 0.5), opacity: 0.55 },
     { offset: at(solidFrom), opacity: 1 },
     { offset: 1, opacity: 1 },
   ];

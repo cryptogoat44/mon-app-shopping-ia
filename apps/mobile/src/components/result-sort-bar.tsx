@@ -196,12 +196,12 @@ function SortMenuButton({ view, onChange, hiddenSummary }: { view: ResultView; o
   const current = sortOptions().find((option) => option.value === view.sort) ?? sortOptions()[0];
   const label = hiddenSummary ? `${t.result.sortMenuLabel(current.label)}. ${hiddenSummary}` : t.result.sortMenuLabel(current.label);
   const chip = (
-    <View style={[styles.chip, styles.chipActive]}>
-      <Text style={[styles.chipLabel, styles.chipLabelActive]} maxFontSizeMultiplier={STICKY_ROW_MAX_SCALE}>
+    <View style={styles.chip}>
+      <Text style={[styles.chipLabel, styles.chipLabelMenu]} maxFontSizeMultiplier={STICKY_ROW_MAX_SCALE}>
         {current.label}
       </Text>
       <View accessible={false}>
-        <ChevronIcon direction="down" size={14} tint={color.blanc} strokeWidth={1.7} />
+        <ChevronIcon direction="down" size={14} tint={color.encre} strokeWidth={1.7} />
       </View>
     </View>
   );
@@ -344,16 +344,17 @@ const styles = themedStyles(() => ({
     minHeight: 32,
     paddingVertical: 4,
     paddingHorizontal: 12,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: color.filet,
+    borderRadius: 10,
+    borderCurve: "continuous",
+    backgroundColor: color.plinthe,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
   },
-  chipActive: { backgroundColor: color.vert, borderColor: color.vert },
+  chipActive: { backgroundColor: color.vert },
   chipLabel: { fontSize: font.caption, fontWeight: "500", color: color.encre, flexShrink: 0 },
   chipLabelActive: { color: color.blanc },
+  chipLabelMenu: { fontWeight: "600" },
   summary: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: "400" },
   // Sur un grand écran (site), la feuille garde la largeur du contenu ; l'espace au-dessus de la barre d'accueil.
   sheet: { width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center", paddingBottom: space.md },

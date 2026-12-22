@@ -53,7 +53,7 @@ function ProductCard({
   onConfirm: () => void;
 }) {
   const price = product.priceMin !== null ? formatPrice(product.priceMin, product.currency, getActiveLocale()) : null;
-  const details = [product.brand, price, product.merchantName].filter(Boolean).join(" · ");
+  const details = [product.brand, price, product.merchantName].filter(Boolean).join(", ");
 
   const done = state === "done";
   const kept = keep?.kind === "kept";

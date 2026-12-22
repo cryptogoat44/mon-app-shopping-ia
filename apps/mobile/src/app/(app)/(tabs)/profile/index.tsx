@@ -406,7 +406,6 @@ export default function ProfileScreen() {
           {/* Lien en bio (migration 0049) : le même écran d'avertissement que pour les autres. */}
           <ProfileLink url={profile?.linkUrl} align="start" />
           {/* Croquis 25 : le bouton compact encadré commun (36 pt dessinés, 44 sous le doigt). */}
-          <Button variant="secondary" size="compact" label={t.editProfile.title} onPress={() => router.push("/edit-profile")} style={styles.editButton} />
         </View>
       </View>
       <View style={styles.stats}>
@@ -449,6 +448,8 @@ export default function ProfileScreen() {
           <Text style={styles.statLabel}>{t.profile.followingCount}</Text>
         </Pressable>
       </View>
+
+      <Button variant="secondary" size="compact" label={t.editProfile.title} onPress={() => router.push("/edit-profile")} style={styles.editButton} />
 
       {/* Étagères des amis (refonte) : l'information « Ce que vos amis peuvent voir », tant que vous n'y avez pas répondu.
           Sa marge n'existe que si elle est montrée : sinon, l'en-tête reste celui d'avant. */}
@@ -643,7 +644,7 @@ export default function ProfileScreen() {
                         )}
                         {post.taggedPieces.length > 0 ? (
                           <View style={styles.tagBadge}>
-                            <TagIcon size={14} tint={color.surImage} />
+                            <TagIcon size={14} tint={color.surDisque} />
                           </View>
                         ) : null}
                         {/* Plusieurs photos (migration 0047) : une petite marque dans le coin. */}
@@ -656,7 +657,7 @@ export default function ProfileScreen() {
                             VoiceOver lit « Épinglée » dans le libellé de la case. */}
                         {lifestyleGrid.pinnedIds.has(post.id) ? (
                           <View style={styles.pinMark} testID="marque-epinglee">
-                            <PinIcon size={14} />
+                            <PinIcon size={14} tint={color.surDisque} />
                           </View>
                         ) : null}
                       </Pressable>
@@ -683,7 +684,7 @@ const styles = themedStyles(() => ({
   // Les réglages : 44 pt sous le doigt, l'icône au bord du contenu (comme l'icône des messages du Fil).
   navButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "flex-end", justifyContent: "center" },
   // R19 : 16 pt de marge, comme toutes les racines d'onglet.
-  head: { paddingHorizontal: space.md, flexDirection: "row", gap: space.lg, alignItems: "center" },
+  head: { paddingHorizontal: space.md, flexDirection: "row", gap: space.md, alignItems: "flex-start" },
   avatar: { width: 72, height: 72 },
   avatarBadge: {
     position: "absolute",
@@ -708,14 +709,14 @@ const styles = themedStyles(() => ({
   statLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   who: { flex: 1 },
   name: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
-  bio: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.secondary },
-  editButton: { alignSelf: "flex-start", marginTop: space.sm },
+  bio: { fontSize: font.secondary, color: color.encre, marginTop: 2, lineHeight: lineHeight.secondary },
+  editButton: { marginHorizontal: space.md, marginTop: 12 },
   noticeWrap: { paddingHorizontal: space.md, paddingTop: space.md },
   // Croquis 34 : la ligne « Compléter votre profil » dans les marges de l'écran ; les onglets d'un bord à l'autre.
   completion: { marginHorizontal: space.md, marginTop: space.md },
   seg: { paddingTop: space.md },
   // La pastille des nouveautés des Envies : l'accent, à côté du libellé (ouvert ou non).
-  segDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.vert },
+  segDot: { width: 7, height: 7, borderRadius: radius.full, backgroundColor: color.point },
   grid: {
     paddingHorizontal: space.md,
     paddingTop: space.md,
@@ -723,7 +724,7 @@ const styles = themedStyles(() => ({
     flexWrap: "wrap",
     // 3 colonnes de 31 % : un écart horizontal de 16 points faisait passer
     // la 3ᵉ photo à la ligne sur iPhone (constaté sur les captures).
-    columnGap: space.sm,
+    columnGap: 12,
     rowGap: space.md,
     maxWidth: 640,
     alignSelf: "center",
@@ -736,7 +737,7 @@ const styles = themedStyles(() => ({
     alignSelf: "center",
     width: "100%",
   },
-  gridRow: { flexDirection: "row", gap: space.md, marginBottom: space.md },
+  gridRow: { flexDirection: "row", gap: 12, marginBottom: space.md },
   footerLoader: { paddingVertical: space.lg },
   emptyContent: { flexGrow: 1 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", marginTop: -60 },
@@ -783,7 +784,7 @@ const styles = themedStyles(() => ({
     width: 22,
     height: 22,
     borderRadius: radius.full,
-    backgroundColor: color.voileImage,
+    backgroundColor: color.disque,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -794,7 +795,7 @@ const styles = themedStyles(() => ({
     width: 22,
     height: 22,
     borderRadius: radius.full,
-    backgroundColor: color.voileImage,
+    backgroundColor: color.disque,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -805,7 +806,7 @@ const styles = themedStyles(() => ({
     width: 22,
     height: 22,
     borderRadius: radius.full,
-    backgroundColor: color.voileImage,
+    backgroundColor: color.disque,
     alignItems: "center",
     justifyContent: "center",
   },

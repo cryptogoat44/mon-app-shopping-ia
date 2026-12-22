@@ -25,7 +25,7 @@ const LETTER_WIDTH = 0.69 + WORDMARK_TRACKING;
 // plus étroit des écrans (320 points) moins les marges de l'écran Bienvenue.
 // `minFontSize` : en dessous, les capitales ne se lisent plus.
 const SIZES: Record<WordmarkSize, { fontSize: number; maxWidth: number; minFontSize: number }> = {
-  large: { fontSize: font.display, maxWidth: 256, minFontSize: 20 },
+  large: { fontSize: 34, maxWidth: 256, minFontSize: 20 },
   // Croquis 37 et 38 : des capitales de 20 à 22 points en haut des pages du site ; la taille des titres (23) est la
   // plus proche des jetons. Avant, 15 points (font.secondary), une taille prévue pour un en-tête jamais dessiné.
   small: { fontSize: font.title, maxWidth: 160, minFontSize: 11 },

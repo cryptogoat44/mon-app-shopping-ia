@@ -112,12 +112,12 @@ export function PostCarousel({
       {/* Site : des boutons, la souris ne fait pas glisser une liste. */}
       {Platform.OS === "web" && current > 0 ? (
         <Pressable onPress={() => goTo(current - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
-          <ChevronIcon size={22} direction="left" tint={color.surImage} strokeWidth={2} />
+          <ChevronIcon size={18} direction="left" tint={color.surDisque} strokeWidth={1.7} />
         </Pressable>
       ) : null}
       {Platform.OS === "web" && current < count - 1 ? (
         <Pressable onPress={() => goTo(current + 1)} style={({ pressed }) => [styles.arrow, styles.arrowRight, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
-          <ChevronIcon size={22} direction="right" tint={color.surImage} strokeWidth={2} />
+          <ChevronIcon size={18} direction="right" tint={color.surDisque} strokeWidth={1.7} />
         </Pressable>
       ) : null}
     </View>
@@ -141,7 +141,10 @@ const styles = themedStyles(() => ({
     width: 44,
     height: 44,
     borderRadius: radius.full,
-    backgroundColor: color.voileImage,
+    borderWidth: 5,
+    borderColor: "transparent",
+    backgroundClip: "padding-box",
+    backgroundColor: color.disque,
     alignItems: "center",
     justifyContent: "center",
   },

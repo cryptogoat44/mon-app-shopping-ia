@@ -657,7 +657,7 @@ function MyWishlist({
                           <View style={[styles.chip, active ? styles.chipActive : null]}>
                             <Text style={[styles.chipLabel, active ? styles.chipLabelActive : null]} numberOfLines={1}>
                               {chip.label}
-                              {chip.hidden ? ` · ${t.collections.hiddenBadge}` : chip.shared ? ` · ${t.collections.sharedBadge}` : ""}
+                              {chip.hidden ? ` (${t.collections.hiddenBadge.toLocaleLowerCase()})` : chip.shared ? ` (${t.collections.sharedBadge.toLocaleLowerCase()})` : ""}
                             </Text>
                           </View>
                         </Pressable>
@@ -944,11 +944,11 @@ const styles = themedStyles(() => ({
   // La forme compacte du choix commun (components/segmented-choice.tsx, R14) : 32 pt dessinés, filet fin, pastille,
   // dans une zone de 44 pt sous le doigt.
   chipZone: { minHeight: size.touchTarget, justifyContent: "center", maxWidth: 220 },
-  chip: { minHeight: 32, maxWidth: 220, paddingHorizontal: 12, borderRadius: radius.full, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: space.xs },
-  chipActive: { backgroundColor: color.vert, borderColor: color.vert },
+  chip: { minHeight: 34, maxWidth: 220, paddingHorizontal: 13, borderRadius: 10, borderCurve: "continuous", backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: space.xs },
+  chipActive: { backgroundColor: color.vert },
   chipLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   chipLabelActive: { color: color.blanc, fontWeight: weight.semibold },
-  chipNew: { borderStyle: "dashed", borderWidth: 1, borderColor: color.vert },
+  chipNew: { backgroundColor: "transparent" },
   chipNewLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
   sheet: { paddingHorizontal: space.md, gap: space.sm, width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
   sheetBody: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary },
@@ -963,7 +963,7 @@ const styles = themedStyles(() => ({
     alignSelf: "center",
     width: "100%",
   },
-  gridRow: { flexDirection: "row", gap: space.md, marginBottom: space.md },
+  gridRow: { flexDirection: "row", gap: 12, marginBottom: space.md },
   card: { width: "31%" },
   // La zone de 44 pt de la cloche (son disque de 30 pt au centre) : le disque reste à 4 pt du coin de la vignette.
   bell: { position: "absolute", top: space.xs - 7, right: space.xs - 7 },
@@ -971,7 +971,7 @@ const styles = themedStyles(() => ({
   // Sans image (et squelette) : la même forme que la tuile, sans photo donc sans bande.
   thumb: { backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", aspectRatio: 4 / 5, alignItems: "center", justifyContent: "center", marginBottom: space.xs, overflow: "hidden" },
   name: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
-  price: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  price: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: "600", color: color.encre },
   // Parcours 3 : « Baisse de prix · 89 € », en vert (le seul accent).
   priceDrop: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
   footerLoader: { paddingVertical: space.lg },

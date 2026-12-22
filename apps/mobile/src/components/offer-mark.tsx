@@ -1,7 +1,7 @@
 import { useContext, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { Piece } from "@/api/types";
-import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { t } from "@/i18n";
 import { Button } from "@/components/button";
@@ -83,10 +83,10 @@ function OfferMarkSheet({ title, body, onClose }: { title: string; body: string;
 const styles = themedStyles(() => ({
   // Recette du build 12 (« Boutique officielle de la marque » débordait de sa colonne, sur « Épuisée » de la voisine et
   // hors de l'écran) : jamais plus large que sa carte ; trop longue, la mention passe à la ligne (R20).
-  note: { flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start", flexShrink: 1, maxWidth: "100%", minHeight: 32 },
+  note: { flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start", flexShrink: 1, maxWidth: "100%", minHeight: 18 },
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
-  label: { fontSize: font.label, color: color.acier, flexShrink: 1 },
-  known: { color: color.vert, fontWeight: weight.semibold },
+  label: { fontSize: font.label, lineHeight: 16, color: color.acier, flexShrink: 1 },
+  known: { color: color.encre },
   more: { fontSize: font.label },
   // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
   sheet: { width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },

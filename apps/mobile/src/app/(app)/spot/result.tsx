@@ -1728,7 +1728,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 ne grandissent que tant que chacun de leurs mots tient sur la largeur de la page (lib/text-fit.ts). */}
             <Text style={styles.rankLabel} maxFontSizeMultiplier={overlineMaxScale(bigOutside ? `${bigLabel} ·\u00a0${t.result.bigCardOutside[bigOutside]}` : bigLabel, pageWidth)}>
               {bigLabel}
-              {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
+              {bigOutside ? <Text style={styles.outsideNote}>{`, ${t.result.bigCardOutside[bigOutside].toLocaleLowerCase()}`}</Text> : null}
             </Text>
             {/* Croquis 11 (build 11) : hors du filtre, le titre passe au gris lui aussi (l'image est estompée). */}
             <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
@@ -1742,10 +1742,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {heroPrice !== null ? (
               <Text style={styles.price} accessibilityLabel={[piece.merchantName, heroPrice].filter(Boolean).join(", ")} maxFontSizeMultiplier={heroPriceCap}>
                 {heroPrice}
-                {piece.merchantName ? <Text style={styles.priceShop}>{` ·\u00a0${piece.merchantName}`}</Text> : null}
+                {piece.merchantName ? <Text style={styles.priceShop}>{`\u2002chez ${piece.merchantName}`}</Text> : null}
               </Text>
             ) : (
-              <Text style={styles.noPrice}>{[piece.merchantName, displayPrice(piece)].filter(Boolean).join(" · ")}</Text>
+              <Text style={styles.noPrice}>{[piece.merchantName, displayPrice(piece)].filter(Boolean).join(", ")}</Text>
             )}
             <ForeignShopNote piece={piece} />
             {/* Rien à dire (ni pastille, ni mention, ni stock) : pas de rangée, sa marge négative ne tire pas le bouton sur le prix.
@@ -1825,7 +1825,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 // sous « Réduire les animations ») ; une autre grande carte repart sans ressort (clé de la pièce).
                 icon={(tint) => (
                   <Pop key={piece.id} active={kept.has(piece.id)}>
-                    <BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} filled={kept.has(piece.id)} />
+                    <BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={kept.has(piece.id) ? color.bronze : tint} strokeWidth={1.5} filled={kept.has(piece.id)} />
                   </Pop>
                 )}
                 label={kept.has(piece.id) ? t.result.kept : t.result.keep}
@@ -2267,9 +2267,9 @@ const styles = themedStyles(() => ({
   actions: { marginTop: space.sm },
   actionError: { fontSize: font.caption, marginTop: space.sm },
   extraActions: { marginTop: space.sm },
-  quietLinks: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.lg, marginTop: 4 },
-  quietLink: { alignSelf: "center", marginTop: 0 },
-  luxuryResaleTop: { alignSelf: "flex-start", marginTop: 0 },
+  quietLinks: { marginTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
+  quietLink: { alignSelf: "stretch", marginTop: 0 },
+  luxuryResaleTop: { marginTop: 0 },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: space.lg, marginBottom: 12 },
   sectionTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, flexShrink: 1 },
   sectionCount: { fontSize: font.caption, color: color.acier },

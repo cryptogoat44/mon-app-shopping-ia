@@ -88,6 +88,7 @@ export default function BienvenueScreen() {
           <View style={styles.top} onLayout={measureTop}>
             <SegmentedChoice
               compact
+              block
               label={t.preferences.language}
               options={LOCALES.map((value) => ({ value, label: t.preferences.languageNames[value] }))}
               value={locale}
@@ -118,7 +119,6 @@ export default function BienvenueScreen() {
               <Pressable accessibilityRole="link" onPress={() => router.push("/conditions")} style={withPressed(styles.legalPress)}>
                 <Text style={styles.legal}>{t.welcome.terms}</Text>
               </Pressable>
-              <Text style={styles.legalDot} importantForAccessibility="no">·</Text>
               <Pressable accessibilityRole="link" onPress={() => router.push("/confidentialite")} style={withPressed(styles.legalPress)}>
                 <Text style={styles.legal}>{t.welcome.privacy}</Text>
               </Pressable>
@@ -149,18 +149,17 @@ const styles = themedStyles(() => ({
     width: "100%",
   },
   // « Aide » est rangé dans la barre du haut, comme une action de barre : demi-gras, sans trait ; 44 pt sous le doigt.
-  help: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "flex-end" },
-  helpLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, fontWeight: weight.semibold },
+  help: { minHeight: 38, minWidth: size.touchTarget, paddingHorizontal: 14, justifyContent: "center", alignItems: "center", borderRadius: 12, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: "0 0 0 0.5px " + color.filet + ", 0 4px 14px rgba(15, 15, 14, 0.07)" },
+  helpLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, fontWeight: weight.semibold },
   // Croquis 55 : les tuiles se voient ici ; elle prend la place libre (au moins un peu de mur, sinon la page défile).
   wallSpace: { flexGrow: 1, minHeight: space.xxl },
   // Le mot-symbole et la phrase, sur le fond plein, au-dessus des deux entrées (le croquis : environ 96 pt d'air).
-  textBlock: { alignItems: "center", alignSelf: "stretch", paddingHorizontal: space.xl, paddingBottom: space.xxl + space.xl, gap: space.md },
+  textBlock: { alignItems: "center", alignSelf: "stretch", paddingHorizontal: space.xl, paddingBottom: space.xl, gap: space.md },
   explain: { fontSize: font.body, color: color.encre, textAlign: "center", lineHeight: lineHeight.body, maxWidth: 330 },
   footer: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.sm + 2, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  legalRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: space.sm },
+  legalRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: space.lg },
   // Deux liens côte à côte, chacun 44 pt sous le doigt, sans déborder l'un sur l'autre (R13).
   legalPress: { minHeight: size.touchTarget, justifyContent: "center" },
   // Sans trait (décision du fondateur du 16 décembre 2026) : la marge haute gardée, rien ne bouge.
   legal: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, borderBottomColor: color.acier, paddingTop: space.xs, marginBottom: space.xs + RETRAIT_DU_TRAIT },
-  legalDot: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

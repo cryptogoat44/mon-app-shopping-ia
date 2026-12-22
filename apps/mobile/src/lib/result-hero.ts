@@ -44,7 +44,7 @@ export function buyPillShown(scrollY: number, button: BlockPlace | null, covered
 
 /** Le texte de la pastille : le prix affiché puis le libellé du bouton ; sans prix, le libellé seul. */
 export function buyPillText(price: string | null, buttonLabel: string): string {
-  return price ? `${price} · ${buttonLabel}` : buttonLabel;
+  return price ? `${price}\u2002${buttonLabel}` : buttonLabel;
 }
 
 /** « Prix vus le … » : le jour de la recherche (« AAAA-MM-JJ »), seulement quand elle est rouverte (jamais juste après

@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Animated, Platform, View, type LayoutChangeEvent } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useIsFocused } from "expo-router";
-import { color, radius, size, space, type Palette } from "@/theme/tokens";
+import { Image } from "expo-image";
+import { color, radius, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { wallColumns, wallPosition, wallVeil, type WallMemory, type WallVeil } from "@/lib/welcome-wall";
@@ -22,7 +23,26 @@ import { wallColumns, wallPosition, wallVeil, type WallMemory, type WallVeil } f
 //   derrière (lib/welcome-wall.ts).
 
 /** Les teintes des tuiles, des jetons du thème : noir, gris, blanc (d'autres valeurs en clair et en sombre). */
-const TINTS: readonly (keyof Palette)[] = ["encre", "nuitFilet", "brume", "plinthe", "acierSurPlinthe", "filet"];
+const TINTS: readonly number[] = [
+  require("../../assets/images/mur/01.webp") as number,
+  require("../../assets/images/mur/02.webp") as number,
+  require("../../assets/images/mur/03.webp") as number,
+  require("../../assets/images/mur/04.webp") as number,
+  require("../../assets/images/mur/05.webp") as number,
+  require("../../assets/images/mur/06.webp") as number,
+  require("../../assets/images/mur/07.webp") as number,
+  require("../../assets/images/mur/08.webp") as number,
+  require("../../assets/images/mur/09.webp") as number,
+  require("../../assets/images/mur/10.webp") as number,
+  require("../../assets/images/mur/11.webp") as number,
+  require("../../assets/images/mur/12.webp") as number,
+  require("../../assets/images/mur/13.webp") as number,
+  require("../../assets/images/mur/14.webp") as number,
+  require("../../assets/images/mur/15.webp") as number,
+  require("../../assets/images/mur/16.webp") as number,
+  require("../../assets/images/mur/17.webp") as number,
+  require("../../assets/images/mur/18.webp") as number,
+];
 
 const useNativeDriver = Platform.OS !== "web";
 /** Un défilement régulier, sans accélération : le mur ne s'arrête jamais. */
@@ -129,7 +149,9 @@ function WallColumn({
   return (
     <Animated.View style={[styles.column, { width: tileWidth, marginTop: offset, transform: [{ translateY }] }]}>
       {[...tiles, ...tiles].map((tint, index) => (
-        <View key={index} style={[styles.tile, { height: tileHeight, backgroundColor: color[TINTS[tint] ?? "filet"] }]} />
+        <View key={index} style={[styles.tile, { height: tileHeight }]}>
+          <Image source={TINTS[tint] ?? TINTS[0]} style={styles.photo} contentFit="cover" />
+        </View>
       ))}
     </Animated.View>
   );
@@ -157,6 +179,7 @@ const styles = themedStyles(() => ({
   columns: { flex: 1, alignSelf: "center", flexDirection: "row", gap: space.sm, paddingHorizontal: space.md },
   column: { gap: space.sm },
   // Les coins des cartes (le croquis : 12, R27).
-  tile: { borderRadius: radius.card, borderCurve: "continuous" },
+  tile: { borderRadius: radius.card, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.pose },
+  photo: { width: "100%", height: "100%" },
   veil: { position: "absolute", top: 0, left: 0 },
 }));

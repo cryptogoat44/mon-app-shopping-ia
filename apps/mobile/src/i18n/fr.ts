@@ -308,7 +308,7 @@ export const fr = {
       "Vos mots et la zone entourée sont analysés par une IA (Anthropic) pour isoler la pièce, si vous l'avez accepté. Si aucune proposition ne nomme la pièce, vos mots peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
     // Retours du build 5 (« préciser » toujours visible) : sous la question, ce qui arrive sans précision ; le texte gris du champ.
     wordsRisk: "Sans précision, la recherche peut se tromper de pièce.",
-    photoWordsOptional: "Facultatif · ex. le pantalon rose",
+    photoWordsOptional: "Facultatif, ex. le pantalon rose",
   },
   // Site (lot 4 ter) : un onglet resté ouvert propose la version en ligne.
   siteVersion: {
@@ -549,9 +549,9 @@ export const fr = {
       photoTitle: (platform: string) => `Photo ${platform}`,
       postBy: (platform: string, handle: string) => `Publication ${platform} de @${handle}`,
       postTitle: (platform: string) => `Publication ${platform}`,
-      attachedPhotos: (platform: string, position: string) => `Associée aux photos ${platform} · ${position}`,
+      attachedPhotos: (platform: string, position: string) => `Associée aux photos ${platform}, ${position}`,
       attachedPhoto: (platform: string) => `Associée à la photo ${platform}`,
-      attachedPost: (platform: string, position: string) => `Associée à la publication ${platform} · ${position}`,
+      attachedPost: (platform: string, position: string) => `Associée à la publication ${platform}, ${position}`,
       videoPosition: (i: number, n: number) => `Vidéo ${i} sur ${n}`,
       previous: "Élément précédent",
       next: "Élément suivant",
@@ -609,7 +609,7 @@ export const fr = {
     productsTitlePost: "Pièces déjà repérées dans cette publication",
     // Build 11, croquis 46 « Déjà trouvée » (validé par le fondateur le 16 décembre 2026) : l'aperçu juste sous le
     // lecteur, qui ouvre la feuille des pièces déjà repérées (« Garder » sur chacune), sans nouvelle recherche.
-    peekTitle: (count: number) => (count === 1 ? "Déjà trouvée · 1 pièce" : `Déjà trouvée · ${count} pièces`),
+    peekTitle: (count: number) => (count === 1 ? "Déjà trouvée : 1 pièce" : `Déjà trouvée : ${count} pièces`),
     peekLead: "par la communauté, sans nouvelle recherche",
     // Lu par VoiceOver : des virgules, jamais « · » (analyse VoiceOver du 16 décembre 2026).
     peekLabel: (count: number) => `Déjà trouvée, ${count === 1 ? "1 pièce" : `${count} pièces`}, par la communauté, sans nouvelle recherche`,
@@ -659,7 +659,7 @@ export const fr = {
       notStartingLead: "La vidéo ne démarre pas ?",
       notStartingLink: "Ouvrir dans Instagram ›",
       mutedLine: "Le son de cette vidéo ne se lit que sur Instagram.",
-      pieceTop: (date: string) => `Trouvée par la communauté ${BRAND} · prix relevés le ${date}`,
+      pieceTop: (date: string) => `Trouvée par la communauté ${BRAND}, prix relevés le ${date}`,
       pieceSurtitle: "La pièce trouvée depuis cette vidéo",
       pieceGone: "Cette pièce n'est plus disponible.",
       attestQuestion: "La pièce entourée vient bien de cette vidéo ?",
@@ -809,7 +809,7 @@ export const fr = {
     seeResultHint: "Montre le résultat préparé pour ce sac.",
     skip: "Passer",
     skipHint: "Revient à Spotter, sans l'exemple.",
-    resultTop: "Exemple · résultat préparé",
+    resultTop: "Exemple, résultat préparé",
     best: "Meilleure proposition",
     pieceName: "Sac seau en cuir",
     otherShops: "Autres boutiques",
@@ -1061,7 +1061,7 @@ export const fr = {
     withPriceOnly: "Avec prix seulement",
     withPriceOnlyHint: "Masque les propositions sans prix.",
     // Offres avec un prix dans la devise la plus fréquente ; le prix le plus bas, sans conversion.
-    offersSummary: (n: number, price: string) => (n > 1 ? `${n} offres · à partir de ${price}` : `1 offre · ${price}`),
+    offersSummary: (n: number, price: string) => (n > 1 ? `${n} offres, à partir de ${price}` : `1 offre à ${price}`),
     cheapestBadge: "Le moins cher",
     // Boutiques douteuses (lot « recherche confiance ») : mentions neutres et factuelles,
     // jamais une accusation ; touchées, une explication courte. Ordre des boutiques
@@ -1262,7 +1262,7 @@ export const fr = {
     republishing: "Publication…",
     republished: "Envie publiée sur votre profil",
     republishError: "La publication a échoué. Réessayez.",
-    sharedState: (privacy: string) => `Sur votre profil · ${privacy}`,
+    sharedState: (privacy: string) => `Sur votre profil, ${privacy}`,
     viewPost: "Voir la publication",
     shareAgainHint:
       "Pour changer qui la voit, modifiez la visibilité depuis la publication. Pour obtenir une nouvelle image, supprimez la publication puis republiez l'envie.",
@@ -1429,6 +1429,7 @@ export const fr = {
     // Croquis 58 : les deux pastilles sous la recherche ; « Demandes » porte leur nombre (cachées quand il n'y en a aucune).
     boxesLabel: "Conversations ou demandes",
     main: "Principal",
+    requests: "Demandes",
     requestsCount: (n: number) => `Demandes · ${n}`,
     requestsLabel: (n: number) => `Demandes, ${n} en attente`,
     // Charte d'homogénéité (R16, croquis 26) : l'écran vide commun, un titre court, une phrase, une action.
@@ -1637,7 +1638,7 @@ export const fr = {
     // Parcours 3 : la baisse de prix se voit dans l'app (grille des Envies,
     // fiche d'une Envie), même interrupteur « Alertes prix et stock » coupé.
     priceDrop: "Baisse de prix",
-    priceDropAt: (price: string) => `Baisse de prix · ${price}`,
+    priceDropAt: (price: string) => `Baisse de prix : ${price}`,
     // Le même, lu par VoiceOver (une virgule plutôt que « · » ; analyse VoiceOver du 16 décembre 2026).
     priceDropAtSpoken: (price: string) => `baisse de prix : ${price}`,
     // Lot « alertes visibles » : les nouveautés en tête de vos Envies. Chaque
@@ -1646,9 +1647,9 @@ export const fr = {
     newsTitle: (count: number) => (count === 1 ? "1 nouveauté" : `${count} nouveautés`),
     newsSource: `Repérées dans les recherches faites dans ${BRAND}.`,
     newsPriceDrop: (title: string, price: string, gap: string, day: string, shop: string | null) =>
-      shop ? `${title} : ${price}, ${gap} sous votre seuil · prix vu le ${day} chez ${shop}` : `${title} : ${price}, ${gap} sous votre seuil · prix vu le ${day}`,
+      shop ? `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day} chez ${shop}` : `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day}`,
     newsRestock: (title: string, day: string, shop: string | null) =>
-      shop ? `De nouveau disponible : ${title} · vu le ${day} chez ${shop}` : `De nouveau disponible : ${title} · vu le ${day}`,
+      shop ? `De nouveau disponible : ${title}, vu le ${day} chez ${shop}` : `De nouveau disponible : ${title}, vu le ${day}`,
     newsOpenHint: "Ouvre cette envie",
     newsHide: "Masquer",
     newsHideLabel: "Masquer les nouveautés",
@@ -1657,7 +1658,7 @@ export const fr = {
     // dans Activité (« 375 € → 319 € (−15 %) », la boutique et le jour) ; l'écart est celui avec VOTRE seuil.
     activityDropsTitle: "Baisses de prix",
     dropChange: (from: string, to: string, percent: number | null) => (percent ? `${from} → ${to} (−${percent} %)` : `${from} → ${to}`),
-    dropMeta: (shop: string | null, day: string) => (shop ? `chez ${shop} · ${day}` : day),
+    dropMeta: (shop: string | null, day: string) => (shop ? `chez ${shop}, ${day}` : day),
     dropLabel: (title: string, price: string, threshold: string, shop: string | null, day: string) =>
       `${title} : ${price}, sous votre seuil de ${threshold}${shop ? `, chez ${shop}` : ""}, ${day}`,
     newsToday: "aujourd'hui",
@@ -1878,9 +1879,9 @@ export const fr = {
     sortPriceDesc: "Prix décroissant",
     // Total des envies affichées, dans la devise la plus fréquente, sans conversion.
     totalLine: (n: number, total: string, scope: "all" | "collection" | "search") =>
-      `${n} ${n > 1 ? "envies" : "envie"}${scope === "search" ? (n > 1 ? " trouvées" : " trouvée") : scope === "collection" ? " dans cette collection" : ""} · total ${total}`,
+      `${n} ${n > 1 ? "envies" : "envie"}${scope === "search" ? (n > 1 ? " trouvées" : " trouvée") : scope === "collection" ? " dans cette collection" : ""}, total ${total}`,
     noPriceLine: (n: number, scope: "all" | "collection" | "search") =>
-      `${n} ${n > 1 ? "envies" : "envie"}${scope === "search" ? (n > 1 ? " trouvées" : " trouvée") : scope === "collection" ? " dans cette collection" : ""} · aucun prix indiqué`,
+      `${n} ${n > 1 ? "envies" : "envie"}${scope === "search" ? (n > 1 ? " trouvées" : " trouvée") : scope === "collection" ? " dans cette collection" : ""}, aucun prix indiqué`,
     totalOtherCurrency: (n: number) => (n > 1 ? `+ ${n} dans d'autres devises` : "+ 1 dans une autre devise"),
     totalWithoutPrice: (n: number) => `+ ${n} sans prix`,
     totalLoading: "Calcul du total…",
@@ -1948,7 +1949,7 @@ export const fr = {
     shareVisibility: "Publication visible par",
     share: "Publier sur mon profil",
     shared: "Publiée sur votre profil",
-    sharedState: (visibility: string) => `Publiée sur votre profil · ${visibility}`,
+    sharedState: (visibility: string) => `Publiée sur votre profil, ${visibility}`,
     viewPost: "Voir la publication",
     shareAgainHint: "Pour changer qui la voit, modifiez la visibilité depuis la publication.",
     // Charte (R3, R30) : la pièce est détruite, donc « Supprimer » ; l'alerte au centre pose la question, la ligne dessous
@@ -2915,7 +2916,7 @@ export const fr = {
     shopsPending: "Les boutiques arrivent encore : réessayez dans un instant.",
     limitReached: "Vous avez déjà 30 pages partagées : arrêtez-en une dans Réglages › Vos données.",
     pageTitle: `Une pièce trouvée avec ${BRAND}`,
-    priceSeen: (price: string, date: string) => `${price} · vu le ${date}`,
+    priceSeen: (price: string, date: string) => `${price}, vu le ${date}`,
     dateNote: (date: string) => `Prix et stock vus dans les boutiques le ${date}. Ils ont pu changer depuis : vérifiez sur le site de la boutique.`,
     inStock: (date: string) => `En stock, d'après Google le ${date}`,
     soldOut: (date: string) => `Épuisée, d'après Google le ${date}`,
@@ -2939,7 +2940,7 @@ export const fr = {
     loading: "Chargement de la page…",
     loadError: "La page n'a pas pu être chargée.",
     settingsEntry: "Pages look partagées",
-    createdExpires: (created: string, expires: string) => `Créée le ${created} · disparaît le ${expires}`,
+    createdExpires: (created: string, expires: string) => `Créée le ${created}, disparaît le ${expires}`,
     copyLink: "Copier le lien",
     stop: "Arrêter le partage",
     stopConfirm: "Arrêter ce partage ?",

@@ -222,7 +222,7 @@ export function WishlistTools({
                 <Text style={styles.sortChipLabel} numberOfLines={1}>
                   {t.wishlist.sortShort[sort]}
                 </Text>
-                <ChevronIcon direction="down" size={14} tint={color.blanc} strokeWidth={1.7} />
+                <ChevronIcon direction="down" size={14} tint={color.encre} strokeWidth={1.7} />
               </View>
             </ActionMenu>
           </>
@@ -279,13 +279,14 @@ const styles = themedStyles(() => ({
     minHeight: 32,
     paddingVertical: space.xs,
     paddingHorizontal: 12,
-    borderRadius: radius.full,
-    backgroundColor: color.vert,
+    borderRadius: 10,
+    borderCurve: "continuous",
+    backgroundColor: color.plinthe,
     flexDirection: "row",
     alignItems: "center",
     gap: space.xs,
   },
-  sortChipLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.medium, color: color.blanc, flexShrink: 1 },
+  sortChipLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, flexShrink: 1 },
   total: { fontSize: font.caption, color: color.encre, fontWeight: weight.semibold, lineHeight: lineHeight.caption },
   totalUnder: { marginTop: space.xs },
   note: { fontSize: font.caption, color: color.acier, marginTop: 2, lineHeight: lineHeight.caption },

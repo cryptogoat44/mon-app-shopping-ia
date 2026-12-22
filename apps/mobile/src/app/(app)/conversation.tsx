@@ -1393,8 +1393,8 @@ const styles = themedStyles(() => ({
   rowTheirs: { justifyContent: "flex-start" },
   bubbleWrap: { maxWidth: `${BUBBLE_MAX_SHARE * 100}%` },
   bubble: { borderRadius: BUBBLE_RADIUS, borderCurve: "continuous", paddingHorizontal: BUBBLE_PADDING, paddingVertical: space.sm, gap: 6 },
-  bubbleMine: { backgroundColor: color.vert },
-  bubbleTheirs: { backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },
+  bubbleMine: { backgroundColor: color.bulle },
+  bubbleTheirs: { backgroundColor: color.pose },
   bubbleBare: { paddingHorizontal: 0, paddingVertical: 0 },
   joinTopMine: { borderTopRightRadius: JOINED_RADIUS },
   joinBottomMine: { borderBottomRightRadius: JOINED_RADIUS },
@@ -1404,10 +1404,10 @@ const styles = themedStyles(() => ({
   // (`ombre` ; l'encre faisait un halo ivoire en sombre).
   bubbleLifted: { shadowColor: color.ombre, shadowOpacity: 0.14, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
   bubbleText: { fontSize: font.body, color: color.encre, lineHeight: lineHeight.body },
-  bubbleTextMine: { color: color.blanc },
+  bubbleTextMine: { color: color.surBulle },
   bubbleDeleted: { fontSize: font.secondary, fontStyle: "italic", color: color.acier, lineHeight: lineHeight.secondary },
   quote: { borderLeftWidth: 2, borderLeftColor: color.acier, paddingLeft: space.sm, gap: 1 },
-  quoteMine: { borderLeftColor: color.blanc },
+  quoteMine: { borderLeftColor: color.surBulle },
   quoteWho: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
   quoteText: { fontSize: font.caption, color: color.encre, lineHeight: lineHeight.caption, opacity: 0.85 },
   // La pastille du cœur, au coin de la bulle tourné vers le milieu de l'écran (le croquis). Recette du build 12 (grand
@@ -1442,7 +1442,7 @@ const styles = themedStyles(() => ({
   footerInner: { gap: space.sm, maxWidth: 640, alignSelf: "center", width: "100%" },
   notice: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
-  attach: { width: 40, height: 40, borderRadius: radius.full, backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
+  attach: { width: 40, height: 40, borderRadius: radius.full, backgroundColor: color.pose, alignItems: "center", justifyContent: "center" },
   // La capsule du croquis : le champ, et le rond d'envoi dedans, en bas à droite (le champ grandit vers le haut).
   capsule: {
     flex: 1,
@@ -1454,9 +1454,7 @@ const styles = themedStyles(() => ({
     paddingRight: 5,
     borderRadius: 20,
     borderCurve: "continuous",
-    backgroundColor: color.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.filet,
+    backgroundColor: color.plinthe,
   },
   input: { flex: 1, minHeight: 38, maxHeight: 120, paddingTop: 9, paddingBottom: 9, paddingHorizontal: 0, fontSize: font.body, color: color.encre },
   send: { width: 30, height: 30, marginBottom: 4, borderRadius: radius.full, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },

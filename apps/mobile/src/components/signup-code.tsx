@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import { t } from "@/i18n";
+import { MailWait } from "@/components/mail-wait";
 import { AuthScreen } from "@/components/auth-form";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
@@ -94,6 +95,7 @@ export function SignupCodeScreen({ email, sentAt, robot, onBack, onSignIn }: { e
 
   return (
     <AuthScreen onBack={onBack}>
+      <MailWait />
       <Text ref={titleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
         {t.auth.signUpCode.title}
       </Text>
@@ -183,9 +185,9 @@ const styles = themedStyles(() => ({
     minHeight: size.field,
     borderRadius: radius.field,
     borderCurve: "continuous",
-    backgroundColor: color.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.filet,
+    backgroundColor: color.plinthe,
+    borderWidth: 1,
+    borderColor: color.plinthe,
     alignItems: "center",
     justifyContent: "center",
   },

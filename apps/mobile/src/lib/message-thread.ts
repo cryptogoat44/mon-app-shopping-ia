@@ -63,7 +63,7 @@ export function clockTime(date: Date, locale: Locale): string {
  * « Hier · 21 h 10 », « Lundi 2 novembre · 9 h 05 » ; « Today · 2:28 pm ». */
 export function separatorLabel(iso: string, locale: Locale, now: Date = new Date()): string {
   const day = recentDayLabel(iso, locale, now);
-  return `${day.charAt(0).toUpperCase()}${day.slice(1)} · ${clockTime(new Date(iso), locale)}`;
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)}, ${clockTime(new Date(iso), locale)}`;
 }
 
 /** Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026) : la date en tête du menu

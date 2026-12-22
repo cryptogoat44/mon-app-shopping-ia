@@ -211,7 +211,7 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
           />
         ) : (
           <Pressable onPress={handlePaste} style={({ pressed }) => [styles.pasteButton, pressed ? pressedStyle : null]} accessibilityRole="button">
-            <ClipboardIcon size={15} tint={color.encre} />
+            <ClipboardIcon size={15} tint={color.blanc} />
             <Text style={styles.pasteLabel} maxFontSizeMultiplier={fieldCap}>
               {t.spotter.paste}
             </Text>
@@ -249,9 +249,9 @@ const styles = themedStyles(() => ({
     minHeight: size.field,
     borderRadius: radius.field,
     borderCurve: "continuous",
-    backgroundColor: color.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.filet,
+    backgroundColor: color.plinthe,
+    borderWidth: 1,
+    borderColor: color.plinthe,
     paddingLeft: 14,
     paddingRight: 6,
     gap: 10,
@@ -270,15 +270,13 @@ const styles = themedStyles(() => ({
     paddingHorizontal: 14,
     borderRadius: radius.md,
     borderCurve: "continuous",
-    backgroundColor: color.porcelaine,
-    borderWidth: 1,
-    borderColor: color.filet,
+    backgroundColor: color.encre,
   },
   // Le bouton d'Apple : taille fixe obligatoire ; 44 de haut (la cible), assez large pour l'icône et « Coller ».
   applePasteButton: { width: 112, height: 44 },
-  pasteLabel: { fontSize: font.secondary, fontWeight: weight.medium, color: color.encre },
+  pasteLabel: { fontSize: font.secondary, fontWeight: weight.semibold, color: color.blanc },
   detected: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.md },
-  platformChip: { backgroundColor: color.encre, borderRadius: radius.full, paddingHorizontal: 11, height: 26, justifyContent: "center" },
+  platformChip: { backgroundColor: color.encre, borderRadius: 8, paddingHorizontal: 11, height: 26, justifyContent: "center" },
   platformChipLabel: { color: color.blanc, fontSize: font.caption, fontWeight: "600" },
   detectedLabel: { fontSize: font.secondary, color: color.vert, fontWeight: "600" },
   feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: lineHeight.caption },

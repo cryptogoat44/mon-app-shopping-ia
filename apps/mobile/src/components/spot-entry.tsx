@@ -246,19 +246,18 @@ const styles = themedStyles(() => ({
   // Tuiles pleines de la maquette « Écrin » (lot « fidélité aux maquettes ») : minHeight, jamais height (grand texte).
   tile: {
     flex: 1,
-    minHeight: 76,
+    minHeight: size.field,
+    flexDirection: "row",
     borderRadius: radius.md,
     borderCurve: "continuous",
-    backgroundColor: color.surface,
-    borderWidth: getActiveScheme() === "light" ? 1 : 0,
-    borderColor: color.filet,
+    backgroundColor: color.plinthe,
     alignItems: "center",
     justifyContent: "center",
     gap: space.sm,
     paddingVertical: 12,
     paddingHorizontal: space.xs,
   },
-  tileLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.medium, color: color.encre, textAlign: "center" },
+  tileLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
   // Point 51 (très grand texte) : l'une sous l'autre, chacune une ligne de toute la largeur (pictogramme, puis libellé à
   // gauche), 56 pt au moins comme une ligne de feuille ; `flex: 0` : sa hauteur est celle de son contenu.
   tilesStacked: { flexDirection: "column" },

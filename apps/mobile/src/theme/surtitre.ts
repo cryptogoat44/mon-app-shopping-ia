@@ -5,4 +5,4 @@ import type { TextStyle } from "react-native";
 // fois : la seule taille de texte hors des jetons (11). La couleur est donnée
 // par l'écran : `{ ...surtitre, color: color.acier }`. Les capitales viennent
 // de `textTransform` : VoiceOver lit le texte d'origine, pas des lettres épelées.
-export const surtitre: TextStyle = { fontSize: 11, lineHeight: 14, letterSpacing: 1, textTransform: "uppercase", fontWeight: "500" };
+export const surtitre: TextStyle = { fontSize: 13, lineHeight: 18, fontWeight: "500" };

@@ -275,7 +275,12 @@ export default function WishlistItemScreen() {
           </Text>
           {(() => {
             const details = alertDetails(alertState, getActiveLocale());
-            const meta = <Text style={styles.meta}>{[item.merchantName, displayPrice(item)].filter(Boolean).join(" · ")}</Text>;
+            const meta = (
+              <Text style={styles.meta}>
+                {displayPrice(item) ? <Text style={styles.price}>{displayPrice(item)}</Text> : null}
+                {item.merchantName ? `${displayPrice(item) ? "\u2002" : ""}${item.merchantName}` : ""}
+              </Text>
+            );
             if (!details.lastPrice && !details.stock) return <View style={styles.priceRow}>{meta}</View>;
             // Parcours 3 : « Baisse de prix » au-dessus du dernier prix vu, même interrupteur coupé (lib/wish-alerts.ts).
             const drop = priceDropNow(alerts, alertState, { priceFrom: item.priceMin, currency: item.currency }, { country, inVault: item.inVault === true });
@@ -297,7 +302,7 @@ export default function WishlistItemScreen() {
                         {lastSeenParts(details.lastPrice).value}
                       </Text>
                     ) : null}
-                    {details.lastPrice && details.stock ? <Text style={styles.alertDetail}>{" · "}</Text> : null}
+                    {details.lastPrice && details.stock ? <Text style={styles.alertDetail}>{", "}</Text> : null}
                     {details.stock ? (
                       <Text style={[styles.alertDetail, alertState?.stock === "sold_out" ? styles.alertSoldOut : null]} testID="etat-du-stock">
                         {details.stock}
@@ -434,7 +439,8 @@ const styles = themedStyles(() => ({
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginBottom: space.sm },
   title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
   priceRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, marginTop: space.xs },
-  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  meta: { fontSize: font.secondary, lineHeight: 26, color: color.acier },
+  price: { fontSize: font.title, lineHeight: 26, fontWeight: "600", color: color.encre },
   alertDetails: { fontSize: font.caption, lineHeight: lineHeight.caption },
   alertDetail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   alertDetailLabel: { color: color.acier },

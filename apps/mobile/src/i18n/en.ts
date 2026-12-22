@@ -1240,6 +1240,7 @@ export const en: Catalog = {
     conversations: "Conversations",
     boxesLabel: "Conversations or requests",
     main: "Primary",
+    requests: "Requests",
     requestsCount: (n: number) => `Requests · ${n}`,
     requestsLabel: (n: number) => `Requests, ${n} waiting`,
     emptyTitle: "No conversations yet",
