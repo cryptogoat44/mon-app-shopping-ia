@@ -352,7 +352,7 @@ const styles = themedStyles(() => ({
     gap: 4,
   },
   chipActive: { backgroundColor: color.vert },
-  chipLabel: { fontSize: font.caption, fontWeight: "500", color: color.encre, flexShrink: 0 },
+  chipLabel: { fontSize: font.caption, color: color.encre, flexShrink: 0 },
   chipLabelActive: { color: color.blanc },
   chipLabelMenu: { fontWeight: "600" },
   summary: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: "400" },

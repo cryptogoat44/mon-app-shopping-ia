@@ -1,4 +1,4 @@
-import { createContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextStyle } from "react-native";
 import { t } from "@/i18n";
 import { ActionMenu } from "@/components/action-menu";
@@ -60,8 +60,9 @@ export type HeaderScrollProps = { onScroll: (event: NativeSyntheticEvent<NativeS
 
 /** Le contenu est-il passé sous la barre ? `scrollProps` se pose sur la ScrollView ou la FlatList, `scrolled` sur la
  * barre. Aucun rendu en défilant : au passage du haut, l'opacité du filet part en fondu, et c'est tout. `reset` : une
- * autre liste vient de prendre la place, tout en haut. */
-export function useScrolledUnder(): { scrolled: Animated.Value; scrollProps: HeaderScrollProps; reset: () => void } {
+ * autre liste vient de prendre la place, tout en haut. `stickyAt` : pour une ligne de la liste qui reste collée en haut
+ * (le champ ou le titre de l'historique de Spotter), sa place dans la liste ; le filet paraît quand la page la dépasse. */
+export function useScrolledUnder(stickyAt?: RefObject<number | null>): { scrolled: Animated.Value; scrollProps: HeaderScrollProps; reset: () => void } {
   const [scrolled] = useState(() => new Animated.Value(0));
   const under = useRef(false);
   const show = (next: boolean) => {
@@ -71,7 +72,13 @@ export function useScrolledUnder(): { scrolled: Animated.Value; scrollProps: Hea
   };
   return {
     scrolled,
-    scrollProps: { onScroll: (event) => show(event.nativeEvent.contentOffset.y > 0), scrollEventThrottle: 16 },
+    scrollProps: {
+      onScroll: (event) => {
+        const from = stickyAt === undefined ? 0 : stickyAt.current;
+        show(from !== null && event.nativeEvent.contentOffset.y > from);
+      },
+      scrollEventThrottle: 16,
+    },
     reset: () => show(false),
   };
 }
@@ -220,7 +227,7 @@ export function PushedHeader({
   backTestID?: string;
   /** Site : la largeur de la colonne du contenu de l'écran ; la barre s'y aligne, centrée. */
   maxWidth?: number;
-  /** La marge du contenu de l'écran (20 ; 16 sous les lecteurs vidéo) : « ‹ » et la droite s'y alignent. */
+  /** La marge du contenu de l'écran (20 ; une autre si l'écran en a une) : « ‹ » et la droite s'y alignent. */
   gutter?: number;
   ground?: "page" | "groups";
 }) {

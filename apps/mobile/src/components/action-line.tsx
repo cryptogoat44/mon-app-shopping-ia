@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type StyleProp, type ViewStyle } from "react-native";
 import { ActionMenu } from "@/components/action-menu";
-import { ChevronIcon, ExternalLinkIcon } from "@/components/icons";
+import { ChevronIcon, ExternalLinkIcon, iconEdge } from "@/components/icons";
 import type { MenuAction } from "@/lib/native-menus";
 import { asOneWord, contentWidth, lineValueStacked, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -35,7 +35,8 @@ export interface ActionLineProps {
 }
 
 /** La place du signe et de la vignette, avec leur écart. */
-const SIGN_ROOM = 18 + space.cell;
+const LEAVE_SIZE = 18;
+const SIGN_ROOM = LEAVE_SIZE + space.cell;
 const LEADING_ROOM = 40 + space.cell;
 
 /** Des lignes l'une sous l'autre : le filet du haut de la première est coupé, une ligne qui ne montre rien ne laisse
@@ -84,7 +85,7 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
         </Text>
       ) : null}
       {menu ? (
-        <View style={styles.next}>
+        <View style={styles.down}>
           <ChevronIcon direction="down" size={16} tint={color.acier} />
         </View>
       ) : sign === "next" ? (
@@ -92,14 +93,23 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
           <ChevronIcon direction="right" size={16} tint={color.acier} />
         </View>
       ) : sign === "leave" ? (
-        <ExternalLinkIcon size={18} tint={color.acier} />
+        <View style={styles.leave}>
+          <ExternalLinkIcon size={LEAVE_SIZE} tint={color.acier} />
+        </View>
       ) : null}
     </>
   );
   return (
     <View>
       {menu ? (
-        <LineMenu label={menu.label ?? spoken} title={menu.title} actions={menu.actions} testID={testID}>
+        // Le menu d'iOS cache les mots dessinés : son nom dit aussi la valeur, la précision et l'indice.
+        <LineMenu
+          label={[menu.label ? [menu.label, value, detail].filter(Boolean).join(", ") : spoken, accessibilityHint].filter(Boolean).join(". ")}
+          title={menu.title}
+          actions={menu.actions}
+          disabled={disabled}
+          testID={testID}
+        >
           {content}
         </LineMenu>
       ) : (
@@ -124,8 +134,16 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
 
 /** Le menu d'iOS prend la taille de ce qu'il entoure : la largeur de la ligne, mesurée, lui est donnée (comme les lignes
  * des Réglages, components/settings-rows.tsx). */
-function LineMenu({ label, title, actions, testID, children }: { label: string; title?: string; actions: readonly MenuAction[]; testID?: string; children: ReactNode }) {
+function LineMenu({ label, title, actions, disabled, testID, children }: { label: string; title?: string; actions: readonly MenuAction[]; disabled: boolean; testID?: string; children: ReactNode }) {
   const [width, setWidth] = useState<number | null>(null);
+  // Désactivée : la même ligne, sans menu ; VoiceOver la dit estompée.
+  if (disabled) {
+    return (
+      <Pressable disabled accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: true }} testID={testID} style={styles.row}>
+        {children}
+      </Pressable>
+    );
+  }
   return (
     <>
       <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} />
@@ -145,8 +163,10 @@ const styles = themedStyles(() => ({
   detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   value: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "right" },
   valueBelow: { textAlign: "left" },
-  // « › » et « ⌄ » sont au milieu de leur carré de 16 : leur dessin vient sur la marge.
-  next: { marginRight: -space.xs },
+  // Les signes finissent sur la marge par leur DESSIN, pas par leur boîte (components/icons.tsx, iconEdge).
+  next: { marginRight: -iconEdge("next", 16) },
+  down: { marginRight: -iconEdge("down", 16) },
+  leave: { marginRight: -iconEdge("leave", LEAVE_SIZE) },
   menuTrigger: { alignItems: "stretch", justifyContent: "center" },
   divider: { position: "absolute", top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
 }));

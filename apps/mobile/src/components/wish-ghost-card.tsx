@@ -64,7 +64,7 @@ const styles = themedStyles(() => ({
     borderRadius: radius.full,
     backgroundColor: color.vert,
   },
-  badgeLabel: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.medium, color: color.blanc },
+  badgeLabel: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.semibold, color: color.blanc },
   // Les deux traits du croquis : le nom (70 % de la case), le prix (35 %), à la couleur des squelettes.
   line: { height: 10, borderRadius: radius.full, backgroundColor: color.plinthe },
   lineName: { width: "70%" },

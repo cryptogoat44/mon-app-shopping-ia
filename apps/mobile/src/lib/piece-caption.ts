@@ -7,7 +7,7 @@
 // Logique pure ; imports relatifs : fichier lu par vitest.
 import { font, lineHeight, space } from "../theme/tokens";
 import { textWidthEm } from "./letter-widths";
-import { oneLineMaxScale, smallestCap, wordSafeMaxScale } from "./text-fit";
+import { SYSTEM_FONT_MARGIN, oneLineMaxScale, smallestCap, wordSafeMaxScale } from "./text-fit";
 
 /** Ce que dit une légende. Tout est déjà écrit dans la langue de l'app. */
 export interface PieceCaptionText {
@@ -32,15 +32,15 @@ export const PIECE_CAPTION = { top: 8, price: space.xs, beside: 6, detail: 8, ke
 /** Le demi-gras est un peu plus large. */
 const SEMIBOLD = 1.04;
 
-/** Largeur estimée (points) d'un texte sur une ligne. */
+/** Largeur estimée (points) d'un texte sur une ligne, la marge de la police de l'iPhone comprise. */
 export function captionTextWidth(text: string, fontSize: number, scale: number, semibold = false): number {
-  return textWidthEm(text) * fontSize * scale * (semibold ? SEMIBOLD : 1);
+  return textWidthEm(text) * SYSTEM_FONT_MARGIN * fontSize * scale * (semibold ? SEMIBOLD : 1);
 }
 
 /** La mise en page commune à deux cases voisines. */
 export interface PieceCaptionLayout {
   width: number;
-  /** Lignes du nom : 1 ou 2, les mêmes dans les deux cases. */
+  /** Lignes réservées au nom : 1 ou 2, les mêmes dans les deux cases (il peut toujours en prendre deux). */
   nameLines: number;
   /** Hauteur réservée au nom (points), la même dans les deux cases. */
   nameHeight: number;

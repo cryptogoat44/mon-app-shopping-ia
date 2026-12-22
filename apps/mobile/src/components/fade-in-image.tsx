@@ -15,7 +15,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // - UN rayon par rôle : `thumb` (vignettes et tuiles, `radius.thumb`), `piece` (grandes images, `radius.piece`), ou
 //   `none` (plein cadre) ; la courbe continue de l'iPhone. Version 6, à préférer partout sauf dans le lecteur : `vignette`
 //   (8), `tile` (affiche, couverture : 14), `tileSmall` (12), `photo` (18) : la photo remplit sa case, le trait
-//   très fin (components/photo-edge.tsx) est posé par-dessus, et le fond neutre s'en va quand elle est là.
+//   très fin (components/photo-edge.tsx) est posé par-dessus. Une pièce détourée (`contentFit` « contain ») perd le fond
+//   neutre quand elle est là ; une photo pleine le garde dessous, caché : aucun rendu de plus à son arrivée.
 // - Proportions gardées : l'image remplit son cadre sans se déformer (`contentFit`, « cover » par défaut).
 // - Une image qui dit quelque chose a un nom (`label`), lu par VoiceOver ; sans nom, elle est décorative et muette.
 
@@ -34,14 +35,15 @@ export function FadeInImage({ label, corner = "thumb", style, contentFit = "cove
   const reduceMotion = useReduceMotion();
   const named = !!label;
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const cutout = contentFit === "contain";
   if (isPosed(corner)) {
     const key = imageKey(image);
     return (
-      <View style={[styles[corner], loadedKey === key ? null : styles.placeholder, style as StyleProp<ViewStyle>]}>
+      <View style={[styles[corner], cutout && loadedKey === key ? null : styles.placeholder, style as StyleProp<ViewStyle>]}>
         <Image
           {...image}
           onLoad={(event) => {
-            setLoadedKey(key);
+            if (cutout) setLoadedKey(key);
             image.onLoad?.(event);
           }}
           contentFit={contentFit}

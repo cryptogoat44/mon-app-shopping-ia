@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { pressOnce } from "@/lib/press-lock";
+import { usePlayerScreen } from "@/lib/use-player-screen";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { PRESSED_SCALE, PRESS_MS, easing } from "@/theme/motion";
 import { HOVERED_OPACITY, PRESSED_OPACITY } from "@/theme/pressed";
@@ -22,6 +23,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // - Désactivé : il en a l'air (fond `inactif`, ou libellé acier) et le dit à VoiceOver (disabled, R23).
 // - Touché : la capsule s'enfonce à peine (0,98) en 120 ms, sans rien redessiner (pilote natif) ; le texte seul pâlit
 //   (l'appui commun, theme/pressed.ts), comme la capsule sous « Réduire les animations ».
+// - L'écran du lecteur vidéo ne change pas : il garde les coins de 12 et l'appui qui pâlit (lib/use-player-screen.ts).
 // - Site, à la souris (revue « site web » du 16 décembre 2026) : survolé, il pâlit un peu, moins que touché (le survol
 //   commun, theme/pressed.ts) ; rien sur l'iPhone.
 
@@ -43,6 +45,9 @@ export interface ButtonProps {
   disabled?: boolean;
   /** Une icône devant le libellé, dessinée de la couleur donnée (celle du libellé). */
   icon?: (tint: string) => ReactNode;
+  /** Un signe APRÈS le libellé, de la même couleur : le carré fléché de « Voir chez … » (on quitte l'app). Il ne rétrécit
+   * jamais : un nom trop long se coupe, le signe reste. Tailles : 16 (regular), 14 (compact). */
+  trailingIcon?: (tint: string) => ReactNode;
   /** Toute la largeur de son parent (colonne). Dans une rangée, l'écran passe `style={{ flex: 1 }}`. */
   fullWidth?: boolean;
   accessibilityLabel?: string;
@@ -68,6 +73,8 @@ const COMPACT_HIT_SLOP = { top: 4, bottom: 4 };
 /** Une capsule touchée pâlit à peine en s'enfonçant ; davantage quand elle ne s'enfonce pas (animations réduites). */
 const PRESSED_SHAPE_OPACITY = 0.88;
 const PRESSED_STILL_OPACITY = 0.75;
+/** L'appui d'avant, gardé dans l'écran du lecteur. */
+const PRESSED_PLAYER_OPACITY = 0.8;
 const useNativeDriver = Platform.OS !== "web";
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -80,6 +87,7 @@ export function Button({
   loading = false,
   disabled = false,
   icon,
+  trailingIcon,
   fullWidth = false,
   accessibilityLabel,
   accessibilityHint,
@@ -96,11 +104,12 @@ export function Button({
   const textOnly = variant === "tertiary" || variant === "destructive";
   const tint = labelColor(variant, disabled && !busy);
   const reduceMotion = useReduceMotion();
+  const inPlayer = usePlayerScreen();
   // L'appui : 0 au repos, 1 sous le doigt.
   const [press] = useState(() => new Animated.Value(0));
   const [hovered, setHovered] = useState(false);
   const pressTo = (toValue: number) => Animated.timing(press, { toValue, duration: PRESS_MS, easing: easing.standard, useNativeDriver }).start();
-  const pressedOpacity = textOnly ? PRESSED_OPACITY : reduceMotion ? PRESSED_STILL_OPACITY : PRESSED_SHAPE_OPACITY;
+  const pressedOpacity = textOnly ? PRESSED_OPACITY : inPlayer ? PRESSED_PLAYER_OPACITY : reduceMotion ? PRESSED_STILL_OPACITY : PRESSED_SHAPE_OPACITY;
   return (
     <AnimatedPressable
       onPress={() => {
@@ -127,6 +136,7 @@ export function Button({
       testID={testID}
       style={[
         styles.base,
+        inPlayer ? styles.basePlayer : null,
         compact ? styles.compact : textOnly ? styles.textRegular : styles.regular,
         variant === "primary" ? (disabled && !busy ? styles.primaryDisabled : styles.primary) : null,
         variant === "secondary" ? styles.secondary : null,
@@ -134,16 +144,17 @@ export function Button({
         style,
         {
           opacity: press.interpolate({ inputRange: [0, 1], outputRange: [hovered ? HOVERED_OPACITY : 1, pressedOpacity] }),
-          transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, textOnly || reduceMotion ? 1 : PRESSED_SCALE] }) }],
+          transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, textOnly || reduceMotion || inPlayer ? 1 : PRESSED_SCALE] }) }],
         },
       ]}
     >
       {/* Occupé : le libellé reste là, invisible, et tient la largeur ; la roue se pose par-dessus. */}
-      <View style={[styles.content, busy ? styles.hidden : null]}>
+      <View style={[styles.content, compact ? styles.contentCompact : null, busy ? styles.hidden : null]}>
         {icon ? icon(tint) : null}
         <Text style={[styles.label, compact ? styles.labelCompact : null, { color: tint }]} numberOfLines={numberOfLines} maxFontSizeMultiplier={maxFontSizeMultiplier}>
           {label}
         </Text>
+        {trailingIcon ? <View style={styles.trailing}>{trailingIcon(tint)}</View> : null}
       </View>
       {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false)} /> : null}
     </AnimatedPressable>
@@ -159,7 +170,8 @@ function labelColor(variant: ButtonVariant, disabled: boolean): string {
 }
 
 const styles = themedStyles(() => ({
-  base: { flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: radius.md, borderCurve: "continuous" },
+  base: { flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: radius.button, borderCurve: "continuous" },
+  basePlayer: { borderRadius: radius.md },
   regular: { minHeight: size.button, paddingHorizontal: space.lg, paddingVertical: space.sm },
   // Le texte seul : 44 pt sous le doigt, presque sans marge (il s'aligne sur le texte voisin).
   textRegular: { minHeight: size.touchTarget, paddingHorizontal: space.sm, paddingVertical: space.xs },
@@ -169,6 +181,8 @@ const styles = themedStyles(() => ({
   secondary: { backgroundColor: color.pose },
   fullWidth: { alignSelf: "stretch" },
   content: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, flexShrink: 1 },
+  contentCompact: { gap: 6 },
+  trailing: { flexShrink: 0 },
   hidden: { opacity: 0 },
   label: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, textAlign: "center", flexShrink: 1 },
   labelCompact: { fontSize: font.secondary, lineHeight: lineHeight.secondary },

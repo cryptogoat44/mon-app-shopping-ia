@@ -181,5 +181,5 @@ const styles = themedStyles(() => ({
   },
   favoritesLabel: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   favoritesApp: { flexDirection: "row", alignItems: "center", gap: space.xs + 2 },
-  favoritesName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.medium, color: color.encre },
+  favoritesName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
 }));

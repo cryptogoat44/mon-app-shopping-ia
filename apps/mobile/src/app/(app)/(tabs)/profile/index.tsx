@@ -602,7 +602,7 @@ export default function ProfileScreen() {
           ) : isEmptyLifestyle ? (
             <View style={[styles.empty, styles.emptyBelowHeader]}>
               <EmptyState
-                icon={<CameraIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE * 0.75} />}
+                icon={<CameraIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
                 title={t.profile.emptyLifestyle}
                 message={t.profile.emptyLifestyleBody}
                 action={{ label: t.profile.emptyLifestyleCta, onPress: () => router.push("/post-item/new") }}
@@ -671,7 +671,7 @@ export default function ProfileScreen() {
 /** La pastille de la photo : « + » (12) sans photo, l'appareil (14) avec ; traits de 1,5 et 1,25 pt, dans l'unité de
  * chaque dessin. */
 const BADGE_PLUS_STROKE = (1.5 * 24) / 12;
-const BADGE_PHOTO_STROKE = (1.25 * 18) / 14;
+const BADGE_PHOTO_STROKE = (1.25 * 24) / 14;
 
 /** Le nom d'une case de la grille Lifestyle pour VoiceOver : sa légende (et « Épinglée »), puis « plusieurs photos ». */
 function cellLabel(label: string, severalPhotos: boolean): string {

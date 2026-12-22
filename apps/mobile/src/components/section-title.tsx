@@ -36,10 +36,13 @@ export function SectionTitle({ title, detail, action, menu, right, first = false
   const beside = action?.label ?? menu?.value ?? detail;
   return (
     <View style={[styles.row, first ? styles.first : null, style]} testID={testID}>
-      <Text style={styles.title} accessibilityRole="header" {...headingLevel(2)} maxFontSizeMultiplier={sectionTitleMaxScale(width, title, beside ? { text: beside, size: font.secondary, gap: space.md } : undefined)}>
-        {title}
-      </Text>
-      {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+      {/* Le titre et son détail, plus petit, sur la même ligne d'écriture. */}
+      <View style={styles.words}>
+        <Text style={styles.title} accessibilityRole="header" {...headingLevel(2)} maxFontSizeMultiplier={sectionTitleMaxScale(width, title, beside ? { text: beside, size: font.secondary, gap: space.md } : undefined)}>
+          {title}
+        </Text>
+        {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+      </View>
       {action ? (
         <Pressable onPress={action.onPress} style={withPressed([styles.side, styles.zone])} accessibilityRole="button" accessibilityLabel={action.accessibilityLabel ?? action.label} testID={action.testID}>
           <Text style={styles.word}>{action.label}</Text>
@@ -70,7 +73,8 @@ const styles = themedStyles(() => ({
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, marginTop: space.section, marginBottom: space.cell },
   first: { marginTop: 0 },
   title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  detail: { top: 2, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  words: { flexShrink: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
+  detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   side: { marginLeft: "auto", marginVertical: OVERHANG },
   zone: { minHeight: size.touchTarget, justifyContent: "center" },
   icons: { flexDirection: "row", marginRight: ICON_OVERHANG },

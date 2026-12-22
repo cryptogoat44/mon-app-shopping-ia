@@ -25,6 +25,7 @@ import { contentWidth, overlineMaxScale } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import type { HistoryEntry, useSearchHistory } from "@/lib/use-search-history";
+import { HeaderHairline, useScrolledUnder } from "@/components/screen-header";
 import { SearchCancel } from "@/components/search-field";
 
 // Build 11 (croquis « Taper dans une recherche », validé par le fondateur le
@@ -219,6 +220,7 @@ function SearchOverlay({
   const tabBarSpace = useTabBarSpace();
   const { width: windowWidth } = useWindowDimensions();
   const { progress, travel } = mode;
+  const { scrolled, scrollProps } = useScrolledUnder();
   const headerHeight = insets.top + SEARCH_HEADER.top + SEARCH_HEADER.field + SEARCH_HEADER.bottom;
 
   // Android : le bouton retour ferme la recherche (comme « Annuler »), seulement tant que Spotter est à l'écran
@@ -281,6 +283,7 @@ function SearchOverlay({
         ListFooterComponent={footer}
         contentContainerStyle={[styles.list, { paddingTop: headerHeight + space.md, paddingBottom: tabBarSpace }]}
         scrollIndicatorInsets={{ top: headerHeight, bottom: tabBarSpace }}
+        {...scrollProps}
         onEndReached={history.loadMore}
         onEndReachedThreshold={0.5}
         // Le premier toucher ouvre la pièce, clavier levé ; glisser la liste range le clavier.
@@ -291,10 +294,10 @@ function SearchOverlay({
         showsHorizontalScrollIndicator={false}
       />
       {/* L'en-tête couvre la barre d'état : la liste passe dessous. Charte d'homogénéité (règle R15 ; décision du fondateur :
-          « menu en verre sur les messages seulement ») : un fond plein et un filet, comme la recherche de profils du Fil ;
+          « menu en verre sur les messages seulement ») : un fond plein, et le filet commun quand la liste passe dessous ;
           le verre reste à la barre du bas et à la messagerie. */}
       <Animated.View pointerEvents="none" style={[styles.headerBack, styles.headerSolid, { height: headerHeight, opacity: veil }]}>
-        <View style={styles.headerEdge} />
+        <HeaderHairline scrolled={scrolled} />
       </Animated.View>
       <Animated.View style={[styles.headerRow, { top: insets.top + SEARCH_HEADER.top, transform: [{ translateY: rise }] }]}>
         <View style={styles.headerInner}>
@@ -321,7 +324,7 @@ const styles = themedStyles(() => ({
   thumb: { width: HISTORY_ROW.thumb, flexShrink: 0 },
   thumbEmpty: { height: 52, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
   rowText: { flex: 1, minWidth: 0, gap: 2 },
-  name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre },
+  name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Boutique · jour : la boutique se raccourcit d'abord ; le jour reste entier (au plus la largeur de la ligne).
   metaRow: { flexDirection: "row" },
@@ -333,7 +336,6 @@ const styles = themedStyles(() => ({
   separator: { position: "absolute", left: 64, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   headerBack: { position: "absolute", top: 0, left: 0, right: 0 },
   headerSolid: { backgroundColor: color.porcelaine },
-  headerEdge: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   // Le champ et « Annuler », à la largeur de l'accueil (480 au plus, centrés).
   headerRow: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   headerInner: { width: "100%", maxWidth: size.contentMaxWidth, minHeight: SEARCH_HEADER.field, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page },

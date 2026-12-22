@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { t } from "@/i18n";
 import { ActionMenu } from "@/components/action-menu";
-import { ChevronIcon } from "@/components/icons";
+import { ChevronIcon, iconEdge } from "@/components/icons";
 import { Switch } from "@/components/switch";
 import { settingsGroupValues, useGroupLabelCap } from "@/components/settings-group";
 import { TextSheet, type TextSheetSection } from "@/components/text-sheet";
@@ -86,8 +86,9 @@ function GroupNote({ note, more, label }: { note?: string; more?: SettingsMore; 
   );
 }
 
-/** Une note d'une ligne fait 26 pt : 44 sous le doigt, sans repousser le groupe suivant. */
-const NOTE_HIT_SLOP = { top: space.sm, bottom: space.cell };
+/** Une note d'une ligne fait 26 pt : 44 sous le doigt, pris dans les 28 de vide avant le groupe suivant, jamais sur la
+ * dernière ligne du bloc. */
+const NOTE_HIT_SLOP = { top: 0, bottom: 18 };
 
 /** La place d'une ligne dans un groupe, avec son filet au-dessus (celui de la première est caché par le bloc). */
 export function SettingsLine({ children }: { children: ReactNode }) {
@@ -145,7 +146,7 @@ export function SettingsAccountRow({ avatar, name, handle, detail, onPress, test
 /** Le signe au bout d'une ligne : « › » ouvre un écran, « ⌄ » un menu. */
 function RowSign({ direction }: { direction: "right" | "down" }) {
   return (
-    <View style={styles.sign}>
+    <View style={direction === "down" ? styles.signDown : styles.signNext}>
       <ChevronIcon direction={direction} size={SETTINGS_VALUE_ROW.chevron} tint={color.acier} />
     </View>
   );
@@ -335,8 +336,9 @@ const styles = themedStyles(() => ({
   divider: { position: "absolute", top: 0, left: space.md, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   row: { minHeight: size.settingsRow, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", gap: space.sm },
   rowCentered: { justifyContent: "center" },
-  // « › » et « ⌄ » sont au milieu de leur carré de 16 : leur dessin finit sous la valeur et les interrupteurs des autres lignes.
-  sign: { marginRight: -space.xs },
+  // « › » et « ⌄ » finissent par leur DESSIN (components/icons.tsx, iconEdge) sous la valeur et les interrupteurs des autres lignes.
+  signNext: { marginRight: -iconEdge("next", SETTINGS_VALUE_ROW.chevron) },
+  signDown: { marginRight: -iconEdge("down", SETTINGS_VALUE_ROW.chevron) },
   // Le déclencheur du menu : toute la ligne (la zone de 44 pt du menu, étirée sur la largeur).
   menuTrigger: { alignItems: "stretch", justifyContent: "center" },
   title: { flex: 1, paddingVertical: space.sm, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },

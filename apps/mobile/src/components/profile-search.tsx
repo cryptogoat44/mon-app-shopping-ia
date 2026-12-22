@@ -372,7 +372,7 @@ const styles = themedStyles(() => ({
   avatarSkeleton: { width: 48, height: 48, borderRadius: radius.full },
   personText: { flex: 1, minWidth: 0, gap: 2 },
   resultName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  recentName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.medium, color: color.encre },
+  recentName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   handle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   recents: { marginTop: space.sm },
   recentHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: space.sm },

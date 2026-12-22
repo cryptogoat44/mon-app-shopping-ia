@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import { BookmarkIcon } from "@/components/icons";
 import { PIECE_CAPTION, type PieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
 import { TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
-import { LeaveSign } from "@/components/text-signs";
+import { SignedText } from "@/components/text-signs";
 import { withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, size, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -25,7 +25,9 @@ export function PieceCaption({ text, layout, shop }: { text: PieceCaptionText; l
   ) : null;
   return (
     <View style={[styles.caption, { maxWidth: width }]}>
-      <Text style={[styles.name, { minHeight: layout.nameHeight }]} numberOfLines={layout.nameLines} maxFontSizeMultiplier={layout.nameCap}>
+      {/* Toujours deux lignes au plus ; `layout.nameLines` ne sert qu'à la hauteur réservée (jamais « … » après un nom
+          estimé trop court d'un point). */}
+      <Text style={[styles.name, { minHeight: layout.nameHeight }]} numberOfLines={2} maxFontSizeMultiplier={layout.nameCap}>
         {text.name}
       </Text>
       {text.price || text.state || text.kept || detail ? (
@@ -74,7 +76,7 @@ export function PieceCaptionAction({ layout, photoHeight = (layout.width * 5) / 
 }
 
 /** Le lien vers la boutique, sous la légende : 13 demi-gras et le carré fléché (on quitte l'app). Le nom passe à la ligne
- * entre ses mots, il n'est jamais coupé. 44 points sous le doigt. */
+ * entre ses mots, il n'est jamais coupé ; le signe reste collé à son dernier mot. 44 points sous le doigt. */
 export function PieceShopLink({
   label,
   onPress,
@@ -94,10 +96,7 @@ export function PieceShopLink({
   const cap = wordSafeMaxScale(label, font.caption, width - TEXT_SIGN.leave - TEXT_SIGN.gap);
   return (
     <Pressable onPress={onPress} style={withPressed([styles.shopLink, { maxWidth: width }])} accessibilityRole="link" accessibilityLabel={accessibilityLabel ?? label} testID={testID}>
-      <Text style={styles.shopLabel} maxFontSizeMultiplier={cap}>
-        {label}
-      </Text>
-      <LeaveSign maxFontSizeMultiplier={cap} />
+      <SignedText text={label} sign="leave" style={styles.shopLabel} maxFontSizeMultiplier={cap} />
     </Pressable>
   );
 }
@@ -116,6 +115,6 @@ const styles = themedStyles(() => ({
   // 13 à droite de la case : une icône de 18 au milieu de 44 arrive au ras du bord.
   action: { position: "absolute", right: -(size.touchTarget - 18) / 2, width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
   // 44 points sous le doigt pour une ligne de 18, sans rien décaler : l'air est pris dans l'écart entre deux rangées.
-  shopLink: { flexDirection: "row", alignItems: "flex-end", alignSelf: "flex-start", paddingTop: 6, marginTop: -6, paddingBottom: 20, marginBottom: -20 },
-  shopLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
+  shopLink: { alignSelf: "flex-start", paddingTop: 6, marginTop: -6, paddingBottom: 20, marginBottom: -20 },
+  shopLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
 }));

@@ -25,7 +25,7 @@ import { RecentSearchActionsContext, useRecentSearchActions } from "@/components
 import { MostSpottedSection, useMostSpotted } from "@/components/most-spotted";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { EntryTiles, LatestVideoCard, LatestVideoNote, LatestVideoQuestion } from "@/components/spot-entry";
-import { TabRootHeader } from "@/components/screen-header";
+import { HeaderHairline, TabRootHeader, useScrolledUnder } from "@/components/screen-header";
 import { LatestScreenshotsNote, LatestScreenshotsQuestion, LatestScreenshotsStrip, useLatestScreenshots } from "@/components/latest-screenshots";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
 import { VisualSearchTip, useVisualSearchTipDue } from "@/components/visual-search-tip";
@@ -550,6 +550,8 @@ export default function SpotterScreen() {
   // liste + hauteur de l'en-tête ; mesures prises à l'affichage, défilement suivi.
   const scrollY = useRef(0);
   const fieldY = useRef<number | null>(null);
+  // Version 6 : le filet du champ accroché, seulement quand la page passe dessous.
+  const { scrolled: underField, scrollProps: fieldScroll } = useScrolledUnder(fieldY);
   // La même position, pour le rendu : l'écran n'est redessiné que si l'en-tête change de hauteur.
   const [fieldTop, setFieldTop] = useState<number | null>(null);
   const [listHeight, setListHeight] = useState(0);
@@ -777,6 +779,7 @@ export default function SpotterScreen() {
                 onClear={onFieldClear}
                 onActivate={searchMode.available ? openSearch : undefined}
               />
+              <HeaderHairline scrolled={underField} />
             </View>
           ) : row.kind === "lead" ? (
             // Règle du quota : gardée, juste au-dessus des cases qu'elle concerne (lot « fidélité aux maquettes »).
@@ -795,8 +798,11 @@ export default function SpotterScreen() {
         ListHeaderComponent={header}
         ListFooterComponent={<HistoryFooter history={history} />}
         onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
-        onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}
-        scrollEventThrottle={16}
+        onScroll={(event) => {
+          scrollY.current = event.nativeEvent.contentOffset.y;
+          fieldScroll.onScroll(event);
+        }}
+        scrollEventThrottle={fieldScroll.scrollEventThrottle}
         onEndReached={history.loadMore}
         onEndReachedThreshold={0.5}
         // Build 12, lot 7 (fluidité, cause 9) : moins de cases montées d'avance (5 hauteurs d'écran, comme le Fil, au lieu
@@ -845,10 +851,11 @@ const styles = themedStyles(() => ({
   dropHint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm, textAlign: "center" },
   recentSection: { marginTop: space.lg },
   recentTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  // Le champ, ligne collante : mêmes écarts qu'avant (4 pt sous le titre, 8 au-dessus de la phrase), fond de l'écran.
-  fieldRow: { backgroundColor: color.porcelaine, paddingTop: space.xs, paddingBottom: space.xs },
-  // Le champ ne colle pas à la première rangée de photos : 12 pt, la maquette (lot « fidélité aux maquettes »).
-  recentLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, marginBottom: 12 },
+  // Le champ, ligne collante : 4 au-dessus (lib/history-search-travel.ts le sait), 12 au-dessous, le fond de l'écran d'un
+  // bord à l'autre : collé, il ne touche ni les légendes ni les photos qui passent dessous.
+  fieldRow: { backgroundColor: color.porcelaine, paddingTop: space.xs, paddingBottom: space.cell, marginHorizontal: -space.page, paddingHorizontal: space.page },
+  // La phrase, entre les 12 du champ et la première rangée de photos.
+  recentLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.cell },
   historyLoading: { marginTop: space.lg, minHeight: size.touchTarget },
   historyNote: { marginTop: space.sm },
   historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.lg, textAlign: "center" },

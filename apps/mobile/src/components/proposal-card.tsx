@@ -353,7 +353,7 @@ const styles = themedStyles(() => ({
   marks: { gap: 2, marginTop: 5, marginBottom: 2 },
   markDot: { fontSize: font.label, color: color.acier },
   // Deux lignes réservées : les rangées restent alignées (minHeight, jamais height).
-  cardName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre, marginTop: 8, minHeight: 2 * lineHeight.secondary },
+  cardName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, marginTop: 8, minHeight: 2 * lineHeight.secondary },
   cardMetaRow: { flexDirection: "row", alignItems: "baseline", marginTop: 2 },
   cardMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   cardShop: { flexShrink: 1 },

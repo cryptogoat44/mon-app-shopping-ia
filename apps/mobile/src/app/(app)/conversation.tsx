@@ -97,7 +97,7 @@ import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { usePolling } from "@/lib/use-polling";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
-import { HEADER_ICON_SIZE } from "@/components/screen-header";
+import { HEADER_HEIGHT, HEADER_ICON_SIZE } from "@/components/screen-header";
 import { ChevronIcon, CloseIcon, HeartIcon, iconEdge, MoreIcon, PlusIcon } from "@/components/icons";
 import { SendArrowIcon } from "@/components/message-icons";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
@@ -139,7 +139,7 @@ function bubbleTextWidth(windowWidth: number): number {
 }
 const JOINED_RADIUS = 6;
 /** Hauteur de l'en-tête, sous la zone de l'heure (au moins : avec le texte agrandi, il grandit et se mesure). */
-const NAV_HEIGHT = 52;
+const NAV_HEIGHT = HEADER_HEIGHT;
 /** Le « + » rond (40 pt dessinés) : 2 pt de plus de chaque côté pour 44 pt sous le doigt (R13). */
 const ATTACH_HIT_SLOP = 2;
 
@@ -1368,7 +1368,7 @@ const styles = themedStyles(() => ({
   // En-tête et zone d'écriture : pleins (porcelaine) quand le verre n'est pas là.
   barSolid: { backgroundColor: color.porcelaine },
   headerFloating: { position: "absolute", top: 0, left: 0, right: 0 },
-  // Au moins 52 pt (R20) : avec le texte agrandi, le nom et le @ passent sur plus de hauteur, jamais rognés.
+  // La hauteur de toutes les barres, 44 (la photo de 34, le nom et le @ y tiennent) ; R20 : avec le texte agrandi, le nom et le @ passent sur plus de hauteur, jamais rognés.
   // (à droite : le dernier point de « ••• » sur la marge de 20, dans sa zone de 44)
   nav: { minHeight: NAV_HEIGHT, flexDirection: "row", alignItems: "center", paddingRight: space.page - (size.touchTarget - HEADER_ICON_SIZE) / 2 - iconEdge("more", HEADER_ICON_SIZE), gap: space.xs },
   // Le « ‹ » de tous les écrans (components/screen-header.tsx) : son trait sur la marge de 20.

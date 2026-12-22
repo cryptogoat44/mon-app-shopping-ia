@@ -122,5 +122,5 @@ const styles = themedStyles(() => ({
   // L'éclair de la capture : la surface du thème, un instant.
   flash: { backgroundColor: color.surface },
   choice: { alignItems: "center", gap: space.xs + 2 },
-  choiceName: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.medium, color: color.encre },
+  choiceName: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.semibold, color: color.encre },
 }));

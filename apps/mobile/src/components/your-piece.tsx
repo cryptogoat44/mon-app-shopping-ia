@@ -131,7 +131,7 @@ const styles = themedStyles(() => ({
   ring: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius.full, borderWidth: 1.5, borderStyle: "dashed", borderColor: color.surImage },
   texts: { flexShrink: 1 },
   // Croquis 29 : 12 points (la taille des pastilles posées sur une photo), clair sur le voile.
-  label: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.medium, color: color.surImage },
+  label: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.semibold, color: color.surImage },
   // Build 9 (lot 7a) : la ligne locale d'une capture d'iOS (appui long), discrète, chiffres alignés.
   diagnostic: { fontSize: font.label, lineHeight: lineHeight.label, color: color.surImage, fontVariant: ["tabular-nums"] },
 }));

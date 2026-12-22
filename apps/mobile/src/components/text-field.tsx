@@ -1,5 +1,5 @@
 import { useState, type Ref } from "react";
-import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { t } from "@/i18n";
 import { ErrorMessage } from "@/components/error-message";
@@ -12,7 +12,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // connexion (build 11, croquis 9 et 13 « Connexion », validés le 14 décembre 2026), rendu commun à tous les écrans :
 // - plein, en capsule (52 pt de haut au moins), sans bord au repos ; sur plusieurs lignes, un arrondi doux de 18 ;
 //   touché, son bord passe à l'encre ; une erreur : son bord et sa phrase, juste sous lui, dans la couleur d'erreur, annoncée par VoiceOver ;
-// - le libellé sert d'indication dans le champ vide et reste son nom pour VoiceOver ;
+// - le libellé sert d'indication dans le champ vide et reste son nom pour VoiceOver ; dans un écran dont les champs sont
+//   DÉJÀ remplis (« Modifier le profil »), `labelAbove` l'écrit au-dessus : sans lui, rien ne dit ce qu'est chaque valeur ;
 // - sur plusieurs lignes (`multiline`), il grandit avec le texte, depuis la même hauteur ;
 // - le clavier suit le thème de l'app, pas celui du téléphone (croquis 9 : clavier sombre en thème sombre) ;
 // - clavier, remplissage automatique, majuscules et correction viennent de l'écran (tests/champs-de-saisie.test.ts les
@@ -33,6 +34,9 @@ function EyeIcon({ crossed }: { crossed: boolean }) {
 export type TextFieldProps = Omit<TextInputProps, "style" | "placeholder" | "placeholderTextColor" | "accessibilityLabel" | "secureTextEntry"> & {
   /** Le libellé : écrit dans le champ vide, et nom du champ pour VoiceOver. */
   label: string;
+  /** Le libellé écrit AU-DESSUS du champ (écrans déjà remplis), plus dedans. VoiceOver ne l'entend qu'une fois. Entre
+   * deux champs, l'écran laisse 20 (`containerStyle`). */
+  labelAbove?: boolean;
   /** Mot de passe : caché, avec l'œil pour le relire (« Afficher » / « Masquer », 44 pt). */
   secure?: boolean;
   inputRef?: Ref<TextInput>;
@@ -45,7 +49,7 @@ export type TextFieldProps = Omit<TextInputProps, "style" | "placeholder" | "pla
 
 /** Un champ plein, en capsule (52 pt de haut au moins ; 18 d'arrondi sur plusieurs lignes) ; touché, son bord passe à
  * l'encre. Les réglages de remplissage automatique (textContentType, autoComplete) viennent de l'écran. */
-export function TextField({ label, secure = false, inputRef, error, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
+export function TextField({ label, labelAbove = false, secure = false, inputRef, error, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   // Lot « simplicité » : un seul champ de mot de passe, et l'œil pour le relire (caché par défaut).
   const [passwordShown, setPasswordShown] = useState(false);
@@ -64,6 +68,12 @@ export function TextField({ label, secure = false, inputRef, error, containerSty
   const textCap = multiline ? undefined : textFieldMaxScale(label, fieldWidth > 0 ? fieldWidth : contentWidth(windowWidth), secure);
   return (
     <View style={containerStyle}>
+      {labelAbove ? (
+        // Déjà le nom du champ pour VoiceOver : ici, seulement à l'œil.
+        <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+          <Text style={styles.labelAbove}>{label}</Text>
+        </View>
+      ) : null}
       <View
         style={[styles.field, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null]}
         onLayout={multiline ? undefined : (event) => setFieldWidth(Math.floor(event.nativeEvent.layout.width))}
@@ -82,7 +92,7 @@ export function TextField({ label, secure = false, inputRef, error, containerSty
                 }
               : input.onContentSizeChange
           }
-          placeholder={label}
+          placeholder={labelAbove ? undefined : label}
           placeholderTextColor={color.acier}
           accessibilityLabel={label}
           // L'erreur est relue quand VoiceOver revient sur le champ (elle a déjà été annoncée en paraissant).
@@ -117,6 +127,8 @@ export function TextField({ label, secure = false, inputRef, error, containerSty
 }
 
 const styles = themedStyles(() => ({
+  // Au-dessus du champ, aligné sur le texte tapé : 13 en acier, 6 avant la capsule.
+  labelAbove: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingHorizontal: space.page, marginBottom: 6 },
   // 52 pt au repos (le croquis), plus haut si le texte grandit (« Texte plus grand » d'iOS, relecture du build 11) :
   // une hauteur fixe rognait le texte tapé et le libellé.
   field: {

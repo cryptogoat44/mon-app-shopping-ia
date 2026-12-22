@@ -436,7 +436,7 @@ const styles = themedStyles(() => ({
   skeletonImage: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.photo },
   skeletonTitle: { width: "70%", height: 22, marginTop: space.md },
   skeletonMeta: { width: "45%", height: 13, marginTop: space.sm },
-  skeletonButton: { width: "100%", height: size.button, borderRadius: radius.md, marginTop: space.md },
+  skeletonButton: { width: "100%", height: size.button, borderRadius: radius.button, marginTop: space.md },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginBottom: space.sm },
   title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
   priceRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, marginTop: space.xs },

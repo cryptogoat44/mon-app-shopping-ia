@@ -28,6 +28,11 @@ const ICON_EDGE = {
   search: { box: 24, left: 4, right: 3.75, stroke: true },
   close: { box: 24, left: 6, right: 6, stroke: true },
   plus: { box: 24, left: 5, right: 5, stroke: true },
+  // Les signes au bout d'une ligne : « › », « ⌄ », le carré fléché, la coche.
+  next: { box: 24, left: 9, right: 9, stroke: true },
+  down: { box: 24, left: 6, right: 6, stroke: true },
+  leave: { box: 24, left: 4.5, right: 4, stroke: true },
+  check: { box: 24, left: 5, right: 4, stroke: true },
 } as const;
 export type EdgedIcon = keyof typeof ICON_EDGE;
 
@@ -54,22 +59,13 @@ export function SearchIcon({ size = 24, tint = color.encre, strokeWidth = iconSt
   );
 }
 
-/** Le Fil : une publication debout, sa photo puis sa ligne de texte. `filled` : la même, pleine, un creux entre les deux
- * (l'onglet Fil choisi). */
+/** Le Fil : une pile de cartes, celle de devant et les deux qui la suivent. `filled` : la carte de devant pleine, les deux
+ * autres gardent leur trait (l'onglet Fil choisi). */
 export function FeedIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size), filled = false }: IconProps & { filled?: boolean }) {
-  if (filled) {
-    return (
-      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-        {/* Les bords pleins vont jusqu'où allait le trait (la moitié de son épaisseur) ; un creux du trait au milieu. */}
-        <Path d="M4 6.5a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4V15H4z" fill={tint} />
-        <Path d="M4 16.5h16v1a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" fill={tint} />
-      </Svg>
-    );
-  }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Rect x={4.75} y={3.25} width={14.5} height={17.5} rx={3.25} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M4.75 15.75h14.5" stroke={tint} strokeWidth={strokeWidth} />
+      <Path d="M8.5 3.75h7M6.25 6.75h11.5" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
+      <Rect x={4} y={9.75} width={16} height={10.5} rx={3} stroke={tint} strokeWidth={strokeWidth} fill={filled ? tint : "none"} />
     </Svg>
   );
 }
@@ -131,37 +127,45 @@ export function LinkIcon({ size = 18, tint = color.blanc, strokeWidth = iconStro
   );
 }
 
-export function CameraIcon({ size = 18, tint = color.encre, strokeWidth = iconStroke(size, 18) }: IconProps) {
+// Les trois entrées de Spotter partagent un seul cadre (17,5 sur 14,5, coins de 3,25) : photo, vidéo, appareil photo.
+/** « Importer une photo » : le cadre, un soleil et la ligne des montagnes. */
+export function CameraIcon({ size = 18, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
-      <Rect x={2.5} y={4} width={13} height={10.5} rx={1.5} stroke={tint} strokeWidth={strokeWidth} />
-      <Circle cx={6.5} cy={8} r={1.4} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M15.5 11.5L11.5 8.5 6 13" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
-/** Lot 4 : « Importer une vidéo » (même cadre que l'appareil photo, avec le triangle de lecture). */
-export function VideoIcon({ size = 18, tint = color.encre, strokeWidth = iconStroke(size, 18) }: IconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
-      <Rect x={2.5} y={4} width={13} height={10.5} rx={1.5} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M7.6 7.1v4.8l3.9-2.4z" stroke={tint} strokeWidth={strokeWidth} strokeLinejoin="round" />
-    </Svg>
-  );
-}
-
-/** Lot « app iPhone prête » : « Prendre une photo » (un boîtier d'appareil et son objectif). */
-export function TakePhotoIcon({ size = 18, tint = color.encre, strokeWidth = iconStroke(size, 18) }: IconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 18 18" fill="none">
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={3.25} y={4.75} width={17.5} height={14.5} rx={3.25} stroke={tint} strokeWidth={strokeWidth} />
+      <Circle cx={8.5} cy={9.75} r={1.5} stroke={tint} strokeWidth={strokeWidth} />
       <Path
-        d="M2.5 6.5A1.5 1.5 0 014 5h2l1.2-1.8h3.6L12 5h2a1.5 1.5 0 011.5 1.5V13a1.5 1.5 0 01-1.5 1.5H4A1.5 1.5 0 012.5 13z"
+        d="M3.6 17.4l4-3.6a1.6 1.6 0 0 1 2.1 0l1.8 1.6 3.4-3.2a1.6 1.6 0 0 1 2.2 0l3.4 3.2"
+        stroke={tint}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
+/** Lot 4 : « Importer une vidéo » (le même cadre, avec le triangle de lecture). */
+export function VideoIcon({ size = 18, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Rect x={3.25} y={4.75} width={17.5} height={14.5} rx={3.25} stroke={tint} strokeWidth={strokeWidth} />
+      <Path d="M10.25 9.1v5.8l4.75-2.9z" stroke={tint} strokeWidth={strokeWidth} strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
+/** Lot « app iPhone prête » : « Prendre une photo » (le même cadre, avec le viseur et l'objectif d'un appareil). */
+export function TakePhotoIcon({ size = 18, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M3.25 10.25A3.25 3.25 0 0 1 6.5 7h.95a1.6 1.6 0 0 0 1.36-.75l.46-.75a1.6 1.6 0 0 1 1.36-.75h2.74a1.6 1.6 0 0 1 1.36.75l.46.75a1.6 1.6 0 0 0 1.36.75h.95a3.25 3.25 0 0 1 3.25 3.25V16a3.25 3.25 0 0 1-3.25 3.25h-11A3.25 3.25 0 0 1 3.25 16z"
         stroke={tint}
         strokeWidth={strokeWidth}
         strokeLinejoin="round"
       />
-      <Circle cx={9} cy={9.6} r={2.6} stroke={tint} strokeWidth={strokeWidth} />
+      <Circle cx={12} cy={13} r={3.25} stroke={tint} strokeWidth={strokeWidth} />
     </Svg>
   );
 }
@@ -339,20 +343,6 @@ export function ImageOffIcon({ size = 24, tint = color.acier, strokeWidth = icon
   );
 }
 
-export function ClipboardIcon({ size = 16, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Rect x={7.5} y={3.5} width={9} height={4} rx={1} stroke={tint} strokeWidth={strokeWidth} />
-      <Path
-        d="M7.5 5.5H6a1 1 0 00-1 1v13a1 1 0 001 1h12a1 1 0 001-1v-13a1 1 0 00-1-1h-1.5"
-        stroke={tint}
-        strokeWidth={strokeWidth}
-        strokeLinecap="round"
-      />
-    </Svg>
-  );
-}
-
 export function CheckIcon({ size = 12, tint = color.blanc, strokeWidth = iconStroke(size) * 1.2 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
@@ -361,11 +351,12 @@ export function CheckIcon({ size = 12, tint = color.blanc, strokeWidth = iconStr
   );
 }
 
+/** Commenter : une bulle carrée, coins doux (celle de Messages est ronde). */
 export function CommentIcon({ size = 19, tint = color.acier, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Path
-        d="M4.5 5.5h15a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H10l-4.5 3.5V16.5h-1a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"
+        d="M6 5h12a2.5 2.5 0 0 1 2.5 2.5V14a2.5 2.5 0 0 1-2.5 2.5h-7.75L6.25 19.75V16.5H6A2.5 2.5 0 0 1 3.5 14V7.5A2.5 2.5 0 0 1 6 5z"
         stroke={tint}
         strokeWidth={strokeWidth}
         strokeLinejoin="round"
@@ -398,7 +389,7 @@ export function SendIcon({ size = 19, tint = color.acier, strokeWidth = iconStro
 export function LockIcon({ size = 24, tint = color.acier, strokeWidth = iconStroke(size) }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Rect x={5} y={10.5} width={14} height={9.5} rx={2} stroke={tint} strokeWidth={strokeWidth} />
+      <Rect x={5} y={10.5} width={14} height={9.5} rx={2.5} stroke={tint} strokeWidth={strokeWidth} />
       <Path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
     </Svg>
   );

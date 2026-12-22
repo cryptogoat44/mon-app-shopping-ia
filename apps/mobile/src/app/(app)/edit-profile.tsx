@@ -156,6 +156,7 @@ export default function EditProfileScreen() {
 
           <TextField
             label={t.editProfile.username}
+            labelAbove
             autoCapitalize="none"
             autoCorrect={false}
             // Build 11 (revue des champs, 14 décembre 2026) : le pseudo n'a que des lettres sans accent, des chiffres et
@@ -178,6 +179,7 @@ export default function EditProfileScreen() {
           />
           <TextField
             label={t.editProfile.displayName}
+            labelAbove
             inputRef={displayNameRef}
             autoCapitalize="words"
             // Un nom de personne : l'iPhone peut proposer le sien (sa fiche de contact).
@@ -197,6 +199,7 @@ export default function EditProfileScreen() {
           />
           <TextField
             label={t.editProfile.bio}
+            labelAbove
             inputRef={bioRef}
             value={bio}
             onChangeText={(typed) => setBio((previous) => nextBioInput(previous, typed))}
@@ -217,6 +220,7 @@ export default function EditProfileScreen() {
             <View style={styles.field}>
               <TextField
                 label={t.profilePins.linkLabel}
+                labelAbove
                 inputRef={linkRef}
                 value={link}
                 onChangeText={setLink}
@@ -261,13 +265,14 @@ const styles = themedStyles(() => ({
   // R19 : 20 pt de marge sur les côtés, comme les autres écrans poussés ; la largeur du contenu gardée sur le site.
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.danger, marginBottom: space.md },
-  field: { marginBottom: space.md },
+  // Version 6 : 20 entre deux champs, chacun sous son libellé.
+  field: { marginBottom: space.page },
   hint: { flex: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, paddingHorizontal: space.page },
-  underBio: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, marginBottom: space.md },
+  underBio: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, marginBottom: space.page },
   counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"], marginTop: space.xs, paddingRight: space.page },
   counterOver: { color: color.erreur, fontWeight: weight.semibold },
   // La photo et « Changer la photo » : un seul déclencheur, celui du menu de la photo.
   photoRow: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.lg, minHeight: 72 },
   photoLinkLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: weight.semibold, alignSelf: "center" },
-  cta: { marginTop: space.lg },
+  cta: { marginTop: space.sm },
 }));

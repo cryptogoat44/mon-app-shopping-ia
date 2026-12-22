@@ -116,12 +116,12 @@ const styles = themedStyles(() => ({
   text: { flex: 1, minWidth: 0, gap: 2 },
   topLine: { flexDirection: "row", alignItems: "baseline", gap: space.sm },
   bottomLine: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  name: { flex: 1, fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.medium, color: color.encre },
-  // Non lu : le nom en gras ET la pastille (jamais la couleur seule, R22).
+  name: { flex: 1, fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
+  // Non lu (version 6) : le nom ET l'aperçu en demi-gras, avec le point (jamais la couleur seule, R22).
   nameUnread: { fontWeight: weight.semibold },
   time: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   preview: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
-  previewUnread: { color: color.encre },
+  previewUnread: { fontWeight: weight.semibold, color: color.encre },
   dot: { width: 9, height: 9, borderRadius: radius.full, backgroundColor: color.point },
   separator: { position: "absolute", left: AVATAR_SIZE + AVATAR_GAP, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
 }));

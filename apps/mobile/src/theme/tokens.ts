@@ -257,7 +257,8 @@ export const space = {
 
 export const radius = {
   sm: 4, // bulles, verdict, squelettes — plus les pièces (voir piece, thumb)
-  md: 26, // boutons : une capsule (version 6)
+  md: 12, // petite ligne encadrée ; le lecteur le lit, il ne bouge pas
+  button: 26, // boutons : une capsule (version 6)
   lg: 20, // feuilles (sheets) — coins hauts uniquement
   full: 999, // pastilles, avatar
   // Pièces, direction « Écrin » (retours du build 3, 26 novembre 2026) :

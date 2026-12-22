@@ -497,10 +497,10 @@ export function lineValueStacked(room: number, fontScale: number, label: string,
   return !(wordWidth(widestWord(label), font.secondary, fontScale) + gap + wordWidth(asOneWord(value), font.secondary, fontScale) <= room);
 }
 
-/** Le champ « Lien » de Spotter (components/link-entry.tsx), sur la largeur du contenu : 14 pt de marge à gauche, 6 à
- * droite, l'icône (18), deux écarts de 10 ; « Coller » à droite (le bouton de l'app : 14 pt de marge et 1 de filet de
- * chaque côté, l'icône de 15 et 6 d'écart ; celui d'Apple sur l'iPhone : 112 pt fixes, son texte ne dépend pas de nous). */
-export const LINK_FIELD = { padding: space.page + 6, icon: 0, gap: space.sm, pasteFixed: 2 * 14 + 2 + 15 + 6, applePaste: 112, pasteSize: font.secondary } as const;
+/** Le champ « Lien » de Spotter (components/link-entry.tsx), sur la largeur du contenu : 20 pt de marge à gauche, 4 à
+ * droite (bord compris), 8 d'écart ; « Coller » à droite (le bouton de l'app : 20 pt de marge de chaque côté, le mot
+ * seul ; celui d'Apple sur l'iPhone : 112 pt fixes, son texte ne dépend pas de nous). */
+export const LINK_FIELD = { padding: space.page + space.xs, icon: 0, gap: space.sm, pasteFixed: 2 * space.page, applePaste: 112, pasteSize: font.button } as const;
 
 /** Recette à la plus grande taille du texte (point 69) : même « Lien », le plus court des textes d'attente, ne tenait plus
  * dans le champ, que « Coller » (qui grandit aussi) réduisait à 96 points. Le plafond COMMUN du champ et de « Coller » :

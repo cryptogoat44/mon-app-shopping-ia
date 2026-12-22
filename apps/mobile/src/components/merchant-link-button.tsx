@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, Text, useWindowDimensions } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { MerchantLinkContext } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
@@ -11,7 +11,7 @@ import { useShopWatch } from "@/lib/use-purchase-question";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { Button } from "@/components/button";
 import { ExternalLinkIcon } from "@/components/icons";
-import { LeaveSign } from "@/components/text-signs";
+import { SignedText } from "@/components/text-signs";
 import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { afterForeignScreen } from "@/lib/foreign-screen";
@@ -28,7 +28,7 @@ import { afterForeignScreen } from "@/lib/foreign-screen";
 // depuis le 16 décembre 2026 : « Voir chez … » et le carré fléché), à
 // la taille des légendes (13 pt).
 /** La flèche « s'ouvre hors de l'app » du bouton plein. */
-const EXTERNAL_ICON_SIZE = 18;
+const EXTERNAL_ICON_SIZE = 16;
 /** Une carte autour du bouton (16 points de marge et un filet de chaque côté), comptée quand l'écran ne donne pas la
  * largeur du bouton. */
 const SHOP_BUTTON_CARD_INSET = 2 * (space.md + 1);
@@ -94,24 +94,17 @@ export function MerchantLinkButton({
     <>
       {compact ? (
         <Pressable onPress={handlePress} hitSlop={10} style={withPressed(styles.compact)} accessibilityRole="link" accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label}>
-          {/* Recette du build 12 dans le simulateur (point 55, 17 décembre 2026 : « Voir chez Une boutique au no… » sans
-              sa flèche dans les Envies). La flèche était au bout du MÊME texte : raccourci par « … », elle partait avec la
-              fin. Version 6 : le carré fléché (components/text-signs.tsx : on quitte l'app). Il est à côté du texte, à part, jamais rétréci : le libellé seul se raccourcit (deux lignes au
-              plus dans les cases étroites), le signe reste à sa droite, au niveau de sa dernière ligne. Même règle que
-              le lien des cartes de propositions (components/proposal-card.tsx, ShopLink). */}
-          <View style={styles.compactLine}>
-            <Text style={styles.compactLabel} numberOfLines={2} maxFontSizeMultiplier={compactCap}>
-              {label}
-            </Text>
-            <LeaveSign maxFontSizeMultiplier={compactCap} />
-          </View>
+          {/* Point 55 (17 décembre 2026) : le carré fléché ne disparaît jamais. Version 6 : il suit le dernier mot du
+              libellé (SignedText), au lieu de rester seul au bout de la case quand le nom passe à la ligne ; le nom de la
+              boutique s'écrit en entier. */}
+          <SignedText text={label} sign="leave" style={styles.compactLabel} maxFontSizeMultiplier={compactCap} />
         </Pressable>
       ) : (
         <Button
           variant={primary ? "primary" : "secondary"}
           label={label}
           onPress={handlePress}
-          icon={primary && externalIcon ? (tint) => <ExternalLinkIcon size={EXTERNAL_ICON_SIZE} tint={tint} /> : undefined}
+          trailingIcon={primary && externalIcon ? (tint) => <ExternalLinkIcon size={EXTERNAL_ICON_SIZE} tint={tint} /> : undefined}
           maxFontSizeMultiplier={fullCap}
           accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label}
           fullWidth
@@ -136,8 +129,6 @@ export function MerchantLinkButton({
 
 const styles = themedStyles(() => ({
   compact: { minHeight: 32, justifyContent: "center" },
-  // Point 55 : le libellé et sa flèche côte à côte ; la flèche en bas, au niveau de la dernière ligne du libellé.
-  compactLine: { flexDirection: "row", alignItems: "flex-end", alignSelf: "flex-start", maxWidth: "100%" },
-  compactLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold, flexShrink: 1 },
+  compactLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
   blocked: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, marginTop: space.xs, alignSelf: "flex-start" },
 }));

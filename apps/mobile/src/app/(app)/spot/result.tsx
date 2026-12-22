@@ -159,8 +159,8 @@ function sortedCardLabelText(label: SortedCardLabel): string {
   return label === "words" ? t.result.matchesYourWords : t.result.otherProposal;
 }
 
-/** Retours du build 5 : poids du prix de la grande carte, à côté du titre en Bodoni (réglé à l'œil sur le banc). */
-const PRICE_WEIGHT = "500" as const;
+/** Retours du build 5 : poids du prix de la grande carte, à côté du titre en Bodoni (version 6 : 600, la graisse de tous les prix). */
+const PRICE_WEIGHT = "600" as const;
 
 /** Un résultat vide, pour calculer la disposition avant de savoir s'il y a un résultat (aucune proposition). */
 const NO_LISTS = { pieces: [] };
@@ -1555,14 +1555,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         accessibilityElementsHidden={!pillShown}
         importantForAccessibility={pillShown ? "auto" : "no-hide-descendants"}
       >
-        {/* Le bouton commun (R9), en taille compacte (44 points sous le doigt) : la flèche « hors de l'app » devant. */}
+        {/* Le bouton commun (R9), en taille compacte (44 points sous le doigt) : le carré fléché « hors de l'app » après le nom. */}
         {/* Recette du build 12 (le libellé passait sur trois lignes, coupé en hauteur par la barre) : sur une ligne, la
             boutique raccourcie par « … » quand la place manque (grand texte) ; VoiceOver lit le libellé entier. */}
         {/* Simulateur du fondateur sur 1e300bf (18 décembre 2026, de AX3 à AX5 : « 1250 € · Voir chez… » tranché en hauteur) :
             un texte de barre, plafonné comme le titre et « Fermer » (BAR_TEXT_MAX_SCALE) : la pastille tient dans la barre
             de 44 points ; et si elle était plus haute, la barre la suivrait (pillHeight, mesurée), rien n'est tranché. */}
         <View onLayout={(event) => setPillHeight(Math.ceil(event.nativeEvent.layout.height))}>
-          <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} testID="pastille-acheter" />
+          <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} trailingIcon={(tint) => <ExternalLinkIcon size={14} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} testID="pastille-acheter" />
         </View>
       </Animated.View>
     ) : null;
@@ -1773,7 +1773,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             </View>
 
             {piece.merchantUrl ? (
-              // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun ; la flèche « hors de l'app » devant.
+              // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun ; le carré fléché « hors de l'app » après le nom.
               // Croquis 29 : sa place dans la page, pour la pastille « prix · Voir chez … » de la barre du haut.
               <View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>
                 {/* Recette du build 12 dans le simulateur (point 60, 18 décembre 2026) : à la plus grande taille du texte,
@@ -1785,7 +1785,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 <Button
                   label={opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "")}
                   onPress={handleOpenMerchant}
-                  icon={(tint) => <ExternalLinkIcon size={18} tint={tint} />}
+                  trailingIcon={(tint) => <ExternalLinkIcon size={16} tint={tint} />}
                   numberOfLines={2}
                   maxFontSizeMultiplier={VIEW_AT_MAX_SCALE}
                   fullWidth

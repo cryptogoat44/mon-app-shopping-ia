@@ -180,9 +180,9 @@ export function QueryInput({
   const [focused, setFocused] = useState(false);
   const { fontScale } = useWindowDimensions();
   const [inputWidth, setInputWidth] = useState(0);
-  // Bloc plein : 14 points de marge intérieure de chaque côté.
+  // Bloc plein : 20 points de chaque côté du texte, bord compris.
   const shownPlaceholder =
-    placeholder && shortPlaceholder ? placeholderFor(placeholder, shortPlaceholder, inputWidth - (boxed ? 28 : 0), boxed ? BOXED_FONT_SIZE : font.body, fontScale) : placeholder;
+    placeholder && shortPlaceholder ? placeholderFor(placeholder, shortPlaceholder, inputWidth - (boxed ? 2 * space.page : 0), boxed ? BOXED_FONT_SIZE : font.body, fontScale) : placeholder;
   return (
     <TextInput
       style={[styles.input, boxed ? styles.inputBoxed : null, focused ? styles.inputFocused : null, style]}
@@ -444,15 +444,15 @@ const styles = themedStyles(() => ({
   frameActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
   anotherAction: { minHeight: size.touchTarget, justifyContent: "center", marginTop: 4, flexShrink: 1 },
   body: { fontSize: font.secondary, color: color.encre, marginTop: space.md, lineHeight: lineHeight.secondary },
-  // Le champ commun (R8, components/text-field.tsx) : plein, filet fin, coins de 12, 52 pt au moins (le texte agrandi le
-  // fait grandir) ; touché, le bord à l'encre. Contour « plein » de largeur nulle : remplace l'anneau du navigateur.
+  // Le champ commun (R8, components/text-field.tsx) : une capsule pleine, le texte à 20, 52 pt au moins (le texte agrandi
+  // la fait grandir) ; touché, le bord à l'encre : il est toujours là, couleur du fond au repos (rien ne bouge). Contour « plein » de largeur nulle : remplace l'anneau du navigateur.
   input: {
     minHeight: size.field,
     borderRadius: radius.field,
     borderCurve: "continuous",
     backgroundColor: color.plinthe,
-    paddingHorizontal: 14,
-    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: space.page - 1,
+    borderWidth: 1,
     borderColor: color.plinthe,
     marginTop: space.sm,
     fontSize: font.body,
@@ -460,7 +460,7 @@ const styles = themedStyles(() => ({
     outlineStyle: "solid",
     outlineWidth: 0,
   },
-  inputFocused: { borderWidth: 1, borderColor: color.encre },
+  inputFocused: { borderColor: color.encre },
   // Photo : 16 sur le site (Safari sur iPhone zoome toute la page sous 16 px), 15 sur l'iPhone, comme avant.
   inputBoxed: { fontSize: BOXED_FONT_SIZE },
   photoNote: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
@@ -476,7 +476,7 @@ const styles = themedStyles(() => ({
   wideHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, textAlign: "center" },
   primaryPhoto: { marginTop: 12 },
   // Retours du build 5 (« pas assez visible ») : la question en texte courant, à l'encre ; dessous, ce qui arrive sans précision.
-  wordsQuestion: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "500", marginTop: space.xs },
+  wordsQuestion: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "600", marginTop: space.xs },
   wordsRisk: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2 },
   // Lot 7A : mesure invisible de la question et de la note (aucune place dans la page, à la largeur du contenu).
   measureBox: { height: 0, overflow: "hidden", opacity: 0 },

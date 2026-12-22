@@ -8,7 +8,7 @@ import { ApiError, reactToPost, savePost, unsavePost } from "@/lib/api";
 import { likeCountOpensList, likesListRoute } from "@/lib/member-lists";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { ChevronIcon, BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon, iconEdge } from "@/components/icons";
+import { ChevronIcon, BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon, iconEdge, iconStroke } from "@/components/icons";
 import { copyPostLink, sharePost } from "@/lib/share-post";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { PhotoEdge } from "@/components/photo-edge";
@@ -64,9 +64,11 @@ const useNativeDriver = Platform.OS !== "web";
 const MORE_ICON = 22;
 /** La taille des icônes de la rangée d'actions (R31 : 26 pt, croquis 10 et 24). */
 const ACTION_ICON = 26;
-/** Leur trait, pour une boîte de 24 (1,5) ; le cœur, dessiné dans une boîte de 18, prend le même trait rendu. */
-const ACTION_STROKE = 1.5;
-const HEART_STROKE = (ACTION_STROKE * 18) / 24;
+/** Leur trait : 1,5 pt à l'écran, comme toutes les icônes. */
+const ACTION_STROKE = iconStroke(ACTION_ICON);
+/** Le cœur, plus large dans sa boîte que les trois autres dessins, paraissait plus gros : un point de moins, même trait. */
+const HEART_ICON = 25;
+const HEART_STROKE = iconStroke(HEART_ICON, 18);
 
 function mediaLabel(post: Post): string {
   const label = post.type === "wish" ? t.post.wishBy(post.author.displayName) : t.post.photoBy(post.author.displayName);
@@ -405,7 +407,7 @@ export function PostCard({
             {/* Analyse « expérience » (n° 23) : le cœur du bouton prend un petit ressort quand on aime (rien sous « Réduire
                 les animations », aucune vibration de plus) ; une autre publication dans la même case repart sans ressort. */}
             <Pop key={post.id} active={reacted}>
-              <HeartIcon size={ACTION_ICON} tint={color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
+              <HeartIcon size={HEART_ICON} tint={color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
             </Pop>
             {likeCountOpensList(reactionCount) ? null : <Text style={styles.reactCount}>{reactionCount}</Text>}
           </Pressable>
@@ -618,15 +620,15 @@ const styles = themedStyles(() => ({
   wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   wishMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   tagChip: { flexDirection: "row", alignItems: "center", gap: 10, maxWidth: "100%", backgroundColor: color.plinthe, borderRadius: radius.md, borderCurve: "continuous", padding: 7, paddingRight: 12 },
-  tagChipLabel: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.medium, color: color.encre },
+  tagChipLabel: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   // La rangée du croquis 24 : chaque icône dans sa cible de 44 pt ; la rangée déborde de 9 pt dans les marges pour
   // que la première icône et le signet rejoignent le bord du contenu. Le signet va tout à droite.
   actions: { flexDirection: "row", alignItems: "center", marginTop: space.xs, marginHorizontal: -ICON_PAD },
   reactRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, minWidth: 44, paddingHorizontal: ICON_PAD },
   iconButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
-  likeGroup: { flexDirection: "row", alignItems: "center", marginLeft: -iconEdge("heart", ACTION_ICON) },
+  likeGroup: { flexDirection: "row", alignItems: "center", marginLeft: -iconEdge("heart", HEART_ICON) },
   // Le cœur : une cible de 44 points au moins, par le remplissage (pas par
-  // « hitSlop », que le site ignore) : 9 + 26 (l'icône) + 9 = 44.
+  // « hitSlop », que le site ignore) : 9 + 25 (l'icône) + 9, et jamais moins de 44.
   likeButton: { flexDirection: "row", alignItems: "center", minHeight: 44, minWidth: 44, paddingLeft: 9 },
   likeButtonBeforeCount: { paddingRight: 9 },
   // À zéro, le nombre est dans le bouton : le toucher aime.

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { color, space } from "@/theme/tokens";
-import { CheckIcon } from "@/components/icons";
+import { CheckIcon, iconEdge } from "@/components/icons";
 import { settingsGroupValues } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -39,7 +39,7 @@ export function SettingsChoice<V extends string>({
           >
             <Text style={styles.rowTitle}>{option.label}</Text>
             {selected ? (
-              <View accessible={false}>
+              <View accessible={false} style={styles.check}>
                 <CheckIcon size={18} tint={color.encre} />
               </View>
             ) : null}
@@ -57,6 +57,8 @@ const styles = themedStyles(() => {
     // Le filet entre deux choix part du texte et va jusqu'au bord droit du bloc.
     toEdge: { marginRight: -space.md, paddingRight: space.md },
     rowTitle: g.rowTitle,
+    // La coche finit par son dessin, sous les « › » et les interrupteurs des autres blocs.
+    check: { marginRight: -iconEdge("check", 18) },
     divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
   };
 });

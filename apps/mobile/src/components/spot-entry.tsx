@@ -254,7 +254,7 @@ const styles = themedStyles(() => ({
     flex: 1,
     minHeight: size.field,
     flexDirection: "row",
-    borderRadius: radius.md,
+    borderRadius: radius.button,
     borderCurve: "continuous",
     backgroundColor: color.plinthe,
     alignItems: "center",
@@ -284,7 +284,7 @@ const styles = themedStyles(() => ({
     gap: 10,
     borderWidth: 1,
     borderColor: color.filet,
-    borderRadius: radius.md,
+    borderRadius: radius.button,
     borderCurve: "continuous",
     paddingLeft: space.xs + 2,
     paddingRight: 12,
@@ -292,8 +292,8 @@ const styles = themedStyles(() => ({
   },
   slimThumb: { width: 32, height: 32, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   slimLabel: { flex: 1, fontSize: font.secondary, color: color.encre, fontVariant: ["tabular-nums"] },
-  // Deux textes : « Votre dernière vidéo » en 500, puis « · 0:27 » en acier (jamais de « @pseudo » : une vidéo de la galerie n'a pas d'auteur).
-  slimTitle: { fontWeight: "500" },
+  // Deux textes : « Votre dernière vidéo » en 600, puis « · 0:27 » en acier (jamais de « @pseudo » : une vidéo de la galerie n'a pas d'auteur).
+  slimTitle: { fontWeight: "600" },
   slimDuration: { color: color.acier },
   slimLink: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   cardText: { flex: 1 },

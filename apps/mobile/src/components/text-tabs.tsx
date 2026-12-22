@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Platform, Pressable, ScrollView, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, PixelRatio, Platform, Pressable, ScrollView, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import { LARGE_TITLE_MAX_SCALE, RootTitlesRoom } from "@/components/screen-header";
 import { asOneWord, smallestCap, titlesMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
@@ -29,6 +29,8 @@ const useNativeDriver = Platform.OS !== "web";
 const HALF_GAP = { tabs: space.cell, titles: 10 } as const;
 /** Le trait mesure 100 points ; `scaleX` le met à la largeur du mot (le pilote natif n'anime pas une largeur). */
 const UNDERLINE_BASE = 100;
+/** 1,5 pt, arrondi au pixel de l'écran : le trait est net sur toute sa hauteur. Le site ramènerait 1,5 à 1 : 2. */
+const UNDERLINE_HEIGHT = Platform.OS === "web" ? 2 : PixelRatio.roundToNearestPixel(1.5);
 
 type Line = { x: number; width: number };
 
@@ -40,7 +42,7 @@ const remembered = new Map<string, { widths: Record<string, number>; line: Line 
 export interface TextTabOption<V extends string> {
   value: V;
   label: string;
-  /** Le nombre écrit après le mot (« Lifestyle 6 »). */
+  /** Le nombre écrit après le mot (« Lifestyle 6 ») ; `variant="tabs"` seulement. */
   count?: number | string;
   /** Le nom lu par VoiceOver, quand le mot et son nombre ne suffisent pas. */
   accessibilityLabel?: string;
@@ -126,8 +128,12 @@ export function TextTabs<V extends string>({ label, options, value, onChange, va
   // La rangée plus large que l'écran : l'onglet ouvert vient au milieu.
   const overflow = viewport > 0 && measured ? sum(options) + start - viewport : 0;
   const scrollTarget = placed && overflow > 1 ? Math.round(Math.max(0, Math.min(overflow, lineX + lineWidth / 2 - viewport / 2))) : null;
+  // À l'ouverture, la rangée est déjà à sa place ; elle ne glisse que pour un changement d'onglet.
+  const scrollPlaced = useRef(false);
   useEffect(() => {
-    if (scrollTarget !== null) scroller.current?.scrollTo({ x: scrollTarget, animated: !reduceMotion });
+    if (scrollTarget === null) return;
+    scroller.current?.scrollTo({ x: scrollTarget, animated: scrollPlaced.current && !reduceMotion });
+    scrollPlaced.current = true;
   }, [scrollTarget, reduceMotion]);
 
   return (
@@ -178,20 +184,23 @@ export function TextTabs<V extends string>({ label, options, value, onChange, va
                   {option.label}
                 </Text>
               ) : (
-                <View>
-                  <Text style={[styles.label, styles.over, selected ? [styles.labelBold, styles.active] : null]} numberOfLines={1} maxFontSizeMultiplier={labelCap}>
-                    {option.label}
-                  </Text>
-                  {/* La place du demi-gras, toujours prise : rien ne bouge quand l'onglet s'ouvre. */}
-                  <Text style={[styles.label, styles.labelBold, styles.reserve]} numberOfLines={1} maxFontSizeMultiplier={labelCap} aria-hidden importantForAccessibility="no">
-                    {option.label}
-                  </Text>
+                // Le mot et son nombre, plus petit, sur la même ligne d'écriture.
+                <View style={styles.words}>
+                  <View>
+                    <Text style={[styles.label, styles.over, selected ? [styles.labelBold, styles.active] : null]} numberOfLines={1} maxFontSizeMultiplier={labelCap}>
+                      {option.label}
+                    </Text>
+                    {/* La place du demi-gras, toujours prise : rien ne bouge quand l'onglet s'ouvre. */}
+                    <Text style={[styles.label, styles.labelBold, styles.reserve]} numberOfLines={1} maxFontSizeMultiplier={labelCap} aria-hidden importantForAccessibility="no">
+                      {option.label}
+                    </Text>
+                  </View>
+                  {option.count === undefined ? null : (
+                    <Text style={styles.count} numberOfLines={1} maxFontSizeMultiplier={labelCap}>
+                      {option.count}
+                    </Text>
+                  )}
                 </View>
-              )}
-              {option.count === undefined ? null : (
-                <Text style={styles.count} numberOfLines={1} maxFontSizeMultiplier={labelCap}>
-                  {option.count}
-                </Text>
               )}
               {option.badge ? (
                 <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -221,7 +230,7 @@ const styles = themedStyles(() => ({
   reserve: { opacity: 0 },
   over: { position: "absolute", left: 0, top: 0, zIndex: 1 },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.acier },
-  // (1 pt plus bas : sur la ligne du mot, plus grand)
-  count: { top: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"] },
-  underline: { position: "absolute", left: 0, bottom: 4, width: UNDERLINE_BASE, height: 1.5, transformOrigin: "left center", backgroundColor: color.encre },
+  words: { flexDirection: "row", alignItems: "baseline", gap: space.xs },
+  count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"] },
+  underline: { position: "absolute", left: 0, bottom: 4, width: UNDERLINE_BASE, height: UNDERLINE_HEIGHT, transformOrigin: "left center", backgroundColor: color.encre },
 }));

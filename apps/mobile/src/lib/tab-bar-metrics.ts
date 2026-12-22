@@ -21,7 +21,8 @@ export const FLOATING_BAR = {
   aboveHomeIndicator: 8,
   /** Jamais à moins de 12 pt du bord (iPhone à bouton, site). */
   minBottom: 12,
-  /** Air entre la dernière ligne d'une liste et le haut de la pilule. */
+  /** Air entre un message posé au-dessus de la pilule et son haut (bandeau, petit message). Sous une liste, c'est toute
+   * la hauteur du fondu : listBottomSpace, plus bas. */
   contentGap: 16,
 } as const;
 
@@ -32,8 +33,7 @@ export function barBottom(insetBottom: number): number {
   return Math.max(FLOATING_BAR.minBottom, inset - FLOATING_BAR.aboveHomeIndicator);
 }
 
-/** Espace à laisser sous le contenu d'un onglet pour que sa dernière ligne
- * remonte entièrement au-dessus de la pilule. */
+/** La place d'un message posé au-dessus de la pilule (lib/toast-placement.ts). */
 export function tabBarSpace(insetBottom: number, height: number = FLOATING_BAR.height): number {
   return barBottom(insetBottom) + height + FLOATING_BAR.contentGap;
 }
@@ -49,17 +49,23 @@ export function barFrame(windowWidth: number, insetSide: number): { left: number
 
 /** Le fondu derrière la barre (version 6, components/bar-fade.tsx), en points comptés depuis le haut de la pilule :
  * il commence `rise` au-dessus et il est plein `fall` au-dessous (0 : pile au bord de la barre, rien ne se devine
- * derrière). À 25 pt au-dessus de la barre, le voile reste sous 6 %. */
-export const BAR_FADE = { rise: 32, fall: 0, steps: 8 } as const;
+ * derrière). À 25 pt au-dessus de la barre, le voile reste sous 13 %. */
+export const BAR_FADE = { rise: 32, fall: 0, steps: 12 } as const;
 
-/** La hauteur du fondu, du bas de l'écran, et ses étapes (`offset` de 0, en haut, à 1, en bas) : une courbe qui
- * part très doucement (le carré), pour qu'aucun bord ne se voie, puis la couleur pleine jusqu'en bas. */
+/** La hauteur du fondu, du bas de l'écran, et ses étapes (`offset` de 0, en haut, à 1, en bas) : une courbe en S,
+ * douce aux deux bouts, pour qu'aucun bord ne se voie ni en haut ni contre la barre, puis la couleur pleine. */
 export function barFade(insetBottom: number, barHeight: number = FLOATING_BAR.height): { height: number; stops: { offset: number; opacity: number }[] } {
   const height = barBottom(insetBottom) + barHeight + BAR_FADE.rise;
   const reach = (BAR_FADE.rise + BAR_FADE.fall) / height;
   const stops = Array.from({ length: BAR_FADE.steps + 1 }, (_, step) => {
     const t = step / BAR_FADE.steps;
-    return { offset: t * reach, opacity: t * t };
+    return { offset: t * reach, opacity: t * t * (3 - 2 * t) };
   });
   return { height, stops: [...stops, { offset: 1, opacity: 1 }] };
+}
+
+/** Espace à laisser sous le contenu d'un onglet : sa dernière ligne remonte au-dessus de la pilule ET de son fondu, elle
+ * n'est jamais pâlie. */
+export function listBottomSpace(insetBottom: number, height: number = FLOATING_BAR.height): number {
+  return barBottom(insetBottom) + height + BAR_FADE.rise;
 }
