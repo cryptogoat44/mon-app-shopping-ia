@@ -65,6 +65,8 @@ export interface Palette {
   surDisque: string;
   bulle: string;
   surBulle: string;
+  fondGroupes: string; // version 6 : derrière les blocs blancs des Réglages, seulement là
+  lisere: string; // version 6 : le bord très fin d'une photo posée sur le fond (garde ses coins quand elle est blanche)
 }
 
 export const lightPalette: Palette = {
@@ -113,6 +115,8 @@ export const lightPalette: Palette = {
   surDisque: "#161615",
   bulle: "#161615", // message envoyé
   surBulle: "#FFFFFE",
+  fondGroupes: "#F4F4F2",
+  lisere: "rgba(22, 22, 21, 0.07)",
 };
 
 export const darkPalette: Palette = {
@@ -157,6 +161,8 @@ export const darkPalette: Palette = {
   surDisque: "#F4F3EF",
   bulle: "#3A3A37",
   surBulle: "#F4F3EF",
+  fondGroupes: "#0F0F0E",
+  lisere: "rgba(244, 243, 239, 0.08)",
 };
 
 export type ColorScheme = "light" | "dark";
@@ -234,15 +240,18 @@ export const weight = {
 export const space = {
   xs: 4,
   sm: 8,
+  cell: 12, // version 6 : entre deux éléments d'une bande
   md: 16,
-  lg: 24, // padding horizontal standard des écrans
+  page: 20, // version 6 : marge à gauche et à droite de tous les écrans (sauf l'écran du lecteur)
+  lg: 24,
+  section: 28, // version 6 : au-dessus d'une partie, entre deux rangées d'une grille, entre deux groupes
   xl: 32,
   xxl: 48,
 } as const;
 
 export const radius = {
   sm: 4, // bulles, verdict, squelettes — plus les pièces (voir piece, thumb)
-  md: 12, // boutons
+  md: 26, // boutons : une capsule (version 6)
   lg: 20, // feuilles (sheets) — coins hauts uniquement
   full: 999, // pastilles, avatar
   // Pièces, direction « Écrin » (retours du build 3, 26 novembre 2026) :
@@ -253,7 +262,13 @@ export const radius = {
   // la dernière vignette qui les lisait : toutes prennent `thumb`.
   thumb: 12, // toute vignette (image de 100 pt ou moins, tuile de grille) : la vignette de 52 pt du croquis 14
   card: 14, // carte, encadré, groupe de Réglages (croquis 28)
-  field: 12, // champ de saisie et de recherche (R8, champ de connexion des croquis 9 et 13)
+  field: 26, // champ de saisie et de recherche : une capsule (version 6)
+  // Version 6 : un rayon par rôle. `piece` et `thumb` ne bougent pas, le lecteur les lit.
+  vignette: 8, // petite image dans une ligne (40 à 56 pt)
+  tile: 14, // photo d'une grille à deux colonnes, affiche, couverture de collection
+  tileSmall: 12, // photo d'une grille à trois colonnes
+  photo: 18, // grande photo (résultat, fiche, fil) et blocs des Réglages
+  bubble: 20, // bulle et photo d'une conversation
 } as const;
 
 // Dimensions communes des contrôles (2026-10-15) : zone tactile minimale
