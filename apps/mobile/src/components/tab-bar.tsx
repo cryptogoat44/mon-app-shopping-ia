@@ -7,9 +7,10 @@ import { color, font, getActiveScheme, radius, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { isSlide, liftedAbove, shownTabs, tabIndexAt } from "@/lib/tab-bar-gesture";
 import { FLOATING_BAR, barBottom, barFrame } from "@/lib/tab-bar-metrics";
-import { BEND, PILL, PILL_FADE, PILL_GLIDE_FADE_MS, barSurface, bendShift, pillEdges, pillSprings, type PillEdges } from "@/lib/tab-bar-motion";
+import { BEND, PILL, PILL_FADE, PILL_GLIDE_FADE_MS, PILL_REST, barSurface, bendShift, pillEdges, pillSprings, type PillEdges } from "@/lib/tab-bar-motion";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useReduceTransparency } from "@/lib/use-reduce-transparency";
+import { BarFade } from "@/components/bar-fade";
 import { Pop } from "@/components/pop";
 
 // Barre d'onglets maison (retours du build 2, point 8 : « comme sur
@@ -35,9 +36,9 @@ import { Pop } from "@/components/pop";
 // l'iPhone ») : une pilule qui flotte au-dessus du contenu, détachée des
 // bords (mesures dans lib/tab-bar-metrics.ts), fond à 94 % (plein avec
 // « Réduire la transparence »), icônes seules (le nom de l'onglet reste pour
-// VoiceOver et pour la loupe d'iOS du grand texte), et une pastille
-// discrète, toujours là, derrière l'onglet ouvert. Aucune vue pleine
-// largeur : à côté de la pilule, c'est le contenu qui reçoit le toucher.
+// VoiceOver et pour la loupe d'iOS du grand texte). Aucune vue pleine
+// largeur qui prenne un toucher : à côté de la pilule, c'est le contenu qui
+// le reçoit.
 // Les listes des onglets gardent la place qu'il faut en bas (lib/use-tab-bar-space.ts).
 //
 // Build 11 (décision du fondateur du 14 décembre 2026, croquis validés « Barre
@@ -53,6 +54,10 @@ import { Pop } from "@/components/pop";
 // - En changeant d'onglet, la pastille s'étire comme une goutte vers le nouvel
 //   onglet puis s'y resserre (deux ressorts, environ 0,35 s).
 // - « Réduire les animations » : ni pli ni étirement, un fondu.
+//
+// Version 6 : au repos, aucune pastille ; l'onglet ouvert a son icône pleine, à l'encre. La pastille n'est là que sous
+// le doigt qui glisse et pendant le changement d'onglet, puis elle s'efface (lib/tab-bar-motion.ts, PILL_REST). La page
+// s'éteint dans la couleur du fond derrière la barre (components/bar-fade.tsx).
 
 // Icône 25 dans un cadre de 31 × 28 (mêmes mesures que la barre d'expo-router).
 const ICON_SIZE = 25;
@@ -101,6 +106,8 @@ export function TabBar({ state, descriptors, navigation, insets, hiddenRoutes = 
   const pillAt = useRef<PillEdges>({ lead: 0, trail: 0 });
   // La pastille a-t-elle déjà été posée une première fois (sans glisser depuis le bord) ?
   const pillPlaced = useRef(false);
+  // L'onglet ouvert la dernière fois : si seule la largeur a changé, la pastille se replace sans se montrer.
+  const lastSlot = useRef(slot);
   // Place sous le doigt pendant un glissé (null : pas de glissé en cours).
   const hovered = useRef<number | null>(null);
   // Site : le clic du navigateur arrive aussi après un glissé à la souris ;
@@ -145,6 +152,12 @@ export function TabBar({ state, descriptors, navigation, insets, hiddenRoutes = 
     pillAt.current = at;
   }
 
+  // Hors glissé, la pastille arrivée s'efface : au repos, l'onglet ouvert n'a que son icône pleine (version 6).
+  function restPill(hold: number) {
+    if (hovered.current !== null) return;
+    Animated.timing(pillOpacity, { toValue: 0, delay: hold, duration: PILL_REST.out, useNativeDriver }).start();
+  }
+
   function showPill(index: number) {
     const { count: n, reduceMotion: still } = latest.current;
     // Un onglet caché, ouvert par son adresse, n'a pas de place : la pastille s'efface là où elle est.
@@ -154,6 +167,11 @@ export function TabBar({ state, descriptors, navigation, insets, hiddenRoutes = 
     }
     const to = pillEdges(index, measure.current.width, n);
     const from = pillAt.current;
+    // Déjà là, sans doigt dessus (fin d'un glissé, puis l'onglet qui s'ouvre) : elle ne fait que s'effacer.
+    if (hovered.current === null && from.lead === to.lead && from.trail === to.trail) {
+      restPill(PILL_REST.hold);
+      return;
+    }
     if (still) {
       // « Réduire les animations » (croquis « Transparence et mouvements réduits ») : ni ressort ni étirement, la
       // pastille s'efface puis réapparaît sous le nouvel onglet. Déjà là : le fondu seul.
@@ -167,7 +185,9 @@ export function TabBar({ state, descriptors, navigation, insets, hiddenRoutes = 
         pillLead.setValue(to.lead);
         pillTrail.setValue(to.trail);
         pillAt.current = to;
-        Animated.timing(pillOpacity, { toValue: 1, duration: PILL_FADE.in, useNativeDriver }).start();
+        Animated.timing(pillOpacity, { toValue: 1, duration: PILL_FADE.in, useNativeDriver }).start(({ finished: shown }) => {
+          if (shown) restPill(PILL_REST.hold);
+        });
       });
       return;
     }
@@ -178,8 +198,11 @@ export function TabBar({ state, descriptors, navigation, insets, hiddenRoutes = 
     Animated.parallel([
       Animated.spring(pillLead, { toValue: to.lead, ...springs.lead, useNativeDriver }),
       Animated.spring(pillTrail, { toValue: to.trail, ...springs.trail, useNativeDriver }),
-      Animated.timing(pillOpacity, { toValue: 1, duration: PILL_GLIDE_FADE_MS, useNativeDriver }),
     ]).start();
+    // Son fondu, à part des ressorts (ils finissent plus tard que ce que l'œil voit) : elle paraît, puis s'efface.
+    Animated.timing(pillOpacity, { toValue: 1, duration: PILL_GLIDE_FADE_MS, useNativeDriver }).start(({ finished }) => {
+      if (finished) restPill(PILL_REST.hold);
+    });
   }
 
   function follow(pageX: number) {
@@ -198,14 +221,17 @@ export function TabBar({ state, descriptors, navigation, insets, hiddenRoutes = 
     const index = hovered.current;
     hovered.current = null;
     slidUntil.current = Date.now() + 300;
-    // Retours du build 3 : la pastille ne s'efface plus, elle revient derrière l'onglet ouvert
-    // (puis suit le nouvel onglet s'il s'ouvre, voir plus bas).
-    showPill(latest.current.slot);
-    if (!open || index === null) return;
     // Doigt levé bien au-dessus de la barre, dans le contenu : rien ne s'ouvre.
-    if (releaseY !== undefined && liftedAbove(releaseY, measure.current.y)) return;
-    // Croquis 53 : chaque place est un onglet (plus de « + » à sauter) ; lever le doigt ouvre celui qui est dessous.
-    if (index !== latest.current.slot) openTab(index);
+    const lifted = releaseY !== undefined && liftedAbove(releaseY, measure.current.y);
+    if (!open || index === null || lifted || index === latest.current.slot) {
+      // Rien à ouvrir : la pastille revient sous l'onglet ouvert, puis s'efface.
+      showPill(latest.current.slot);
+      return;
+    }
+    // Croquis 53 : chaque place est un onglet (plus de « + » à sauter) ; lever le doigt ouvre celui qui est dessous. La
+    // pastille y est déjà : elle s'efface sur place.
+    showPill(index);
+    openTab(index);
   }
 
   const responder = useRef(
@@ -226,17 +252,18 @@ export function TabBar({ state, descriptors, navigation, insets, hiddenRoutes = 
     })
   ).current;
 
-  // La pastille permanente : derrière l'onglet ouvert, hors glissé. Posée d'un coup la
-  // première fois, puis elle suit l'onglet ouvert (la goutte, ou un fondu avec « Réduire
-  // les animations ») ; effacée sous un onglet caché.
+  // La pastille, hors glissé : posée sans se montrer la première fois (et quand seule la largeur de la barre change),
+  // puis elle suit l'onglet qui s'ouvre (la goutte, ou un fondu avec « Réduire les animations ») et s'efface.
   useEffect(() => {
     if (rowWidth <= 0 || hovered.current !== null) return;
-    if (!pillPlaced.current) {
+    if (!pillPlaced.current || lastSlot.current === slot) {
       pillPlaced.current = true;
+      lastSlot.current = slot;
       placePill(Math.max(slot, 0));
-      pillOpacity.setValue(slot < 0 ? 0 : 1);
+      pillOpacity.setValue(0);
       return;
     }
+    lastSlot.current = slot;
     showPill(slot);
     // placePill et showPill sont relus à chaque rendu (latest) ; seuls la place ouverte, la largeur et le nombre de
     // places comptent ici.
@@ -339,7 +366,7 @@ export function FloatingBarShell({
     else Animated.spring(bend, { toValue: 0, ...BEND.release, useNativeDriver }).start();
   }
 
-  return (
+  const bar = (
     <Animated.View
       onTouchStart={pressIn}
       onTouchMove={pressMove}
@@ -372,13 +399,20 @@ export function FloatingBarShell({
       </View>
     </Animated.View>
   );
+  return (
+    <>
+      <BarFade insetBottom={insets.bottom} />
+      {bar}
+    </>
+  );
 }
 
 /** Pastille ronde, sans chiffre (Activité, partage qui attend le Spotter) ; couleur lue à l'affichage, selon le thème
- * en cours. Une seule pour les onglets ((tabs)/_layout.tsx) et la barre des résultats (components/result-tab-bar.tsx). */
-export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.point, top: 2 });
+ * en cours. Une seule pour les onglets ((tabs)/_layout.tsx) et la barre des résultats (components/result-tab-bar.tsx).
+ * Version 6 : 7 pt, cernée du fond de la barre comme le compteur de Messages, posée sur l'épaule de l'icône. */
+export const tabBadgeDot = () => ({ minWidth: 11, maxHeight: 11, borderWidth: 2, borderColor: color.surface, borderRadius: radius.full, backgroundColor: color.point, top: 2 });
 
-/** La pastille discrète derrière l'onglet ouvert : ses bords gauche (`lead`) et droit (`trail`), comptés depuis le bord
+/** La pastille sous le doigt qui glisse et pendant le changement d'onglet : ses bords gauche (`lead`) et droit (`trail`), comptés depuis le bord
  * gauche de la rangée (lib/tab-bar-motion.ts, pillEdges), la placent et l'étirent. Build 11 : trois morceaux de la
  * même couleur, un rond à chaque bout et un milieu qui s'allonge, pour que les bouts restent ronds quand elle s'étire
  * (une pastille étirée d'un bloc aurait des bouts ovales) ; étirée, elle s'amincit un peu. Rien que des déplacements
@@ -507,16 +541,16 @@ const styles = themedStyles(() => ({
   item: { flex: 1, alignItems: "center", justifyContent: "center" },
   // Au moins 31 × 28 (la place d'une icône de 24 à 25).
   icon: { minWidth: 31, minHeight: 28, alignItems: "center", justifyContent: "center" },
-  badge: { position: "absolute", end: -3, top: -3, width: 9, height: 9, borderRadius: radius.full },
+  badge: { position: "absolute", left: "50%", marginLeft: 1, width: 11, height: 11, borderRadius: radius.full },
   // Le compteur de Messages (croquis 53, la pastille du croquis 21) : en haut à droite de la bulle, l'accent de l'app
   // (comme le point des autres onglets), le chiffre de la couleur posée sur l'accent, cerclé du fond de la barre pour se
   // détacher du trait de l'icône, dans les deux thèmes. Il ne grandit pas avec le texte (la barre ne grandit pas) :
   // l'appui long montre le nom de l'onglet en grand, et VoiceOver lit le nombre dans le libellé.
   count: {
     position: "absolute",
-    top: -7,
+    top: -5,
     left: "50%",
-    marginLeft: 2,
+    marginLeft: 0,
     minWidth: 20,
     height: 20,
     paddingHorizontal: 3,
@@ -530,8 +564,8 @@ const styles = themedStyles(() => ({
   // Charte (R21) : le petit libellé de 12 pt, demi-gras ; une hauteur de ligne de 16, celle du rond (20 moins son
   // cerclage).
   countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.surRepere },
-  // La pastille de l'onglet ouvert (56 × 44 au repos, maquettes « Écrin » ; lib/tab-bar-motion.ts, PILL) : toujours là
-  // hors glissé, elle suit le doigt pendant le glissé. Couleur du filet, pleine : discrète dans les deux thèmes, et les
+  // La pastille (56 × 44 posée, maquettes « Écrin » ; lib/tab-bar-motion.ts, PILL) : sous le doigt qui glisse et
+  // pendant le changement d'onglet seulement (version 6). Couleur du filet, pleine : discrète dans les deux thèmes, et les
   // morceaux qui se chevauchent ne se voient pas (une couleur translucide foncerait les chevauchements).
   pillTrack: { position: "absolute", top: 0, bottom: 0, left: 0, flexDirection: "row", alignItems: "center" },
   pillCap: { width: PILL.height, height: PILL.height, borderRadius: radius.full, backgroundColor: color.filet },

@@ -3,8 +3,9 @@
 // aux bords de l'iPhone ») : les mesures de la pilule, en logique pure, lues
 // par components/tab-bar.tsx, par l'espace laissé sous les listes des quatre
 // onglets (lib/use-tab-bar-space.ts), par le bandeau d'annonces et par les
-// tests. Maquettes « Écrin » (1-accueil, 7-reglages) : pilule de 60 pt, à
-// 16 pt des côtés, environ 26 pt du bas sur un iPhone à Face ID.
+// tests. Maquettes « Écrin » (1-accueil, 7-reglages) : pilule de 60 pt, environ
+// 26 pt du bas sur un iPhone à Face ID. Version 6 : à 20 pt des côtés, la
+// marge de toutes les pages (avant, 16) : elle tombe sur le bord des photos.
 
 export const FLOATING_BAR = {
   /** Hauteur de la pilule sur le téléphone. */
@@ -12,7 +13,7 @@ export const FLOATING_BAR = {
   /** Sur le site : 62, comme la barre d'avant (libellés jamais coupés). */
   webHeight: 62,
   /** Écart à gauche et à droite (en plus de la zone sûre des côtés). */
-  side: 16,
+  side: 20,
   /** Site large : la pilule ne s'étire pas (même largeur que les contenus). */
   maxWidth: 480,
   /** La pilule reste au-dessus du trait d'accueil d'iOS : elle descend dans
@@ -37,11 +38,28 @@ export function tabBarSpace(insetBottom: number, height: number = FLOATING_BAR.h
   return barBottom(insetBottom) + height + FLOATING_BAR.contentGap;
 }
 
-/** Position de la pilule : 16 pt de chaque côté (plus la zone sûre des côtés,
+/** Position de la pilule : 20 pt de chaque côté (plus la zone sûre des côtés,
  * iPhone couché), 480 de large au plus, toujours centrée. */
 export function barFrame(windowWidth: number, insetSide: number): { left: number; width: number } {
   const window = Number.isFinite(windowWidth) && windowWidth > 0 ? windowWidth : 0;
   const inset = Number.isFinite(insetSide) && insetSide > 0 ? insetSide : 0;
   const width = Math.max(0, Math.min(window - 2 * (FLOATING_BAR.side + inset), FLOATING_BAR.maxWidth));
   return { left: (window - width) / 2, width };
+}
+
+/** Le fondu derrière la barre (version 6, components/bar-fade.tsx), en points comptés depuis le haut de la pilule :
+ * il commence `rise` au-dessus et il est plein `fall` au-dessous. La dernière ligne d'une page, 16 pt au-dessus de la
+ * barre (`contentGap`), n'en reçoit presque rien. */
+export const BAR_FADE = { rise: 22, fall: 4, steps: 8 } as const;
+
+/** La hauteur du fondu, du bas de l'écran, et ses étapes (`offset` de 0, en haut, à 1, en bas) : une courbe douce aux
+ * deux bouts, pour qu'aucun bord ne se voie, puis la couleur pleine jusqu'en bas. */
+export function barFade(insetBottom: number, barHeight: number = FLOATING_BAR.height): { height: number; stops: { offset: number; opacity: number }[] } {
+  const height = barBottom(insetBottom) + barHeight + BAR_FADE.rise;
+  const reach = (BAR_FADE.rise + BAR_FADE.fall) / height;
+  const stops = Array.from({ length: BAR_FADE.steps + 1 }, (_, step) => {
+    const t = step / BAR_FADE.steps;
+    return { offset: t * reach, opacity: t * t * (3 - 2 * t) };
+  });
+  return { height, stops: [...stops, { offset: 1, opacity: 1 }] };
 }

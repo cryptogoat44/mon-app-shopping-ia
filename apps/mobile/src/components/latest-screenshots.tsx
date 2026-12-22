@@ -315,8 +315,8 @@ const styles = themedStyles(() => ({
   // « ••• » : sa zone de 44 pt (ActionMenu) déborde dans la marge de droite et autour du surtitre, sans le pousser ;
   // l'icône s'aligne sur le bord du contenu.
   more: { marginRight: -12, marginVertical: -10 },
-  stripScroll: { marginHorizontal: -space.md },
-  stripRow: { paddingHorizontal: space.md, gap: space.sm },
+  stripScroll: { marginHorizontal: -space.page },
+  stripRow: { paddingHorizontal: space.page, gap: space.sm },
   shotCell: { width: SHOT_WIDTH },
   shot: { width: SHOT_WIDTH, height: SHOT_HEIGHT, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
   shotImage: { width: SHOT_WIDTH, height: SHOT_HEIGHT },

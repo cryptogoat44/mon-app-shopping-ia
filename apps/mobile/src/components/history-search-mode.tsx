@@ -158,7 +158,7 @@ const CompactRow = memo(function CompactRow({ entry, onOpen }: { entry: HistoryE
           accessibilityLabel={`${piece.name}, ${spoken}`}
         >
           {piece.imageUrl ? (
-            <PieceTile variant="grid" size="small" aspectRatio={1} hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} style={styles.thumb} />
+            <PieceTile variant="grid" size="small" aspectRatio={1} corner="vignette" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} style={styles.thumb} />
           ) : (
             <View style={[styles.thumb, styles.thumbEmpty]}>
               <ClockIcon size={20} tint={color.acier} />

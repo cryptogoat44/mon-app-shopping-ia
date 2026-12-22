@@ -1,0 +1,127 @@
+import type { ReactNode } from "react";
+import { Pressable, Text, View } from "react-native";
+import { BookmarkIcon, ExternalLinkIcon } from "@/components/icons";
+import { PIECE_CAPTION, type PieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
+import { wordSafeMaxScale } from "@/lib/text-fit";
+import { withPressed } from "@/theme/pressed";
+import { color, font, lineHeight, size, weight } from "@/theme/tokens";
+import { themedStyles } from "@/theme/themed-styles";
+
+// Version 6 : la légende d'une case de pièce, la même partout (Spotter, Résultat, Enregistrements, achats, envies d'un
+// ami). Sous la photo : le nom (15, deux lignes au plus), le prix (15, demi-gras) et l'état juste après (un mot, ou le
+// signet bronze), le détail en gris à droite, puis la boutique, jamais coupée. Rien n'est posé sur la photo.
+// La mise en page (`layout`) est décidée d'avance pour les deux cases d'une rangée (lib/piece-caption.ts) : les prix
+// voisins sont à la même hauteur, sans rien mesurer. À poser dans le Pressable de la case, qui porte seul le libellé de
+// VoiceOver ; la cloche (PieceCaptionAction) et le lien de la boutique (PieceShopLink) se posent À CÔTÉ de ce Pressable,
+// jamais dedans : VoiceOver ne verrait pas un bouton dans un bouton.
+
+export function PieceCaption({ text, layout, shop }: { text: PieceCaptionText; layout: PieceCaptionLayout; shop?: string | null }) {
+  const { width } = layout;
+  const detail = text.detail ? (
+    <Text style={styles.detail} maxFontSizeMultiplier={layout.detailCap}>
+      {text.detail}
+    </Text>
+  ) : null;
+  return (
+    <View style={[styles.caption, { maxWidth: width }]}>
+      <Text style={[styles.name, { minHeight: layout.nameHeight }]} numberOfLines={layout.nameLines} maxFontSizeMultiplier={layout.nameCap}>
+        {text.name}
+      </Text>
+      {text.price || text.state || text.kept || detail ? (
+        <View style={[styles.priceRow, { minHeight: layout.priceHeight }, text.action ? styles.beforeAction : null]}>
+          {text.price || text.state || text.kept ? (
+            <View style={styles.lead}>
+              {text.price ? (
+                // Sans `numberOfLines` : un prix ne se termine jamais par « … » ; le plafond le garde sur une ligne.
+                <Text style={styles.price} maxFontSizeMultiplier={layout.priceCap}>
+                  {text.price}
+                </Text>
+              ) : null}
+              {text.oldPrice ? (
+                <Text style={styles.oldPrice} maxFontSizeMultiplier={wordSafeMaxScale(text.oldPrice, font.caption, width)}>
+                  {text.oldPrice}
+                </Text>
+              ) : null}
+              {text.kept ? (
+                <BookmarkIcon size={PIECE_CAPTION.kept} tint={color.bronze} filled />
+              ) : text.state ? (
+                <Text style={styles.state} maxFontSizeMultiplier={wordSafeMaxScale(text.state, font.caption, width)}>
+                  {text.state}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+          {layout.detailBelow ? null : detail}
+        </View>
+      ) : null}
+      {layout.detailBelow ? detail : null}
+      {shop ? (
+        <Text style={styles.detail} maxFontSizeMultiplier={wordSafeMaxScale(shop, font.caption, width)}>
+          {shop}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** La cloche d'une case, à droite de la ligne du prix : une zone de 44 points posée par-dessus, le dessin au ras du bord de
+ * la photo. `children` : le bouton (44 × 44), à côté du Pressable de la case, dans la vue qui les entoure. La légende
+ * reçoit `action: true` (sa place est gardée). `photoHeight` : la hauteur de la photo (largeur × 5 / 4 par défaut). */
+export function PieceCaptionAction({ layout, photoHeight = (layout.width * 5) / 4, children }: { layout: PieceCaptionLayout; photoHeight?: number; children: ReactNode }) {
+  const top = photoHeight + PIECE_CAPTION.top + layout.nameHeight + (layout.priceHeight - size.touchTarget) / 2;
+  return <View style={[styles.action, { top }]}>{children}</View>;
+}
+
+/** Le lien vers la boutique, sous la légende : 13 demi-gras et le carré fléché (on quitte l'app). Le nom passe à la ligne
+ * entre ses mots, il n'est jamais coupé. 44 points sous le doigt. */
+export function PieceShopLink({
+  label,
+  onPress,
+  width,
+  accessibilityLabel,
+  testID,
+}: {
+  /** Ce qui est écrit (« Maison Rivière »). */
+  label: string;
+  onPress: () => void;
+  /** La largeur de la case. */
+  width: number;
+  /** Ce que VoiceOver lit (« Voir chez Maison Rivière, lien affilié ») ; absent : le nom écrit. */
+  accessibilityLabel?: string;
+  testID?: string;
+}) {
+  const cap = wordSafeMaxScale(label, font.caption, width - SHOP_ICON - SHOP_GAP);
+  return (
+    <Pressable onPress={onPress} style={withPressed([styles.shopLink, { maxWidth: width }])} accessibilityRole="link" accessibilityLabel={accessibilityLabel ?? label} testID={testID}>
+      <Text style={styles.shopLabel} maxFontSizeMultiplier={cap}>
+        {label}
+      </Text>
+      <View style={styles.shopIcon}>
+        <ExternalLinkIcon size={SHOP_ICON} tint={color.encre} />
+      </View>
+    </Pressable>
+  );
+}
+
+const SHOP_ICON = 12;
+const SHOP_GAP = 4;
+
+const styles = themedStyles(() => ({
+  caption: { marginTop: PIECE_CAPTION.top },
+  name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  // Le détail va à droite ; s'il ne tenait pas (estimation trop juste), il passe à la ligne, à gauche.
+  priceRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: PIECE_CAPTION.detail },
+  beforeAction: { paddingRight: PIECE_CAPTION.action },
+  lead: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: PIECE_CAPTION.beside, flexShrink: 1 },
+  price: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  oldPrice: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textDecorationLine: "line-through" },
+  state: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // 13 à droite de la case : une icône de 18 au milieu de 44 arrive au ras du bord.
+  action: { position: "absolute", right: -(size.touchTarget - 18) / 2, width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
+  // 44 points sous le doigt pour une ligne de 18, sans rien décaler : l'air est pris dans l'écart entre deux rangées.
+  shopLink: { flexDirection: "row", alignItems: "flex-end", alignSelf: "flex-start", gap: SHOP_GAP, paddingTop: 6, marginTop: -6, paddingBottom: 20, marginBottom: -20 },
+  shopLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
+  // Au niveau de la dernière ligne du nom.
+  shopIcon: { height: lineHeight.caption, justifyContent: "center" },
+}));

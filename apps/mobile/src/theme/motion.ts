@@ -62,6 +62,10 @@ export const spring = {
   pop: { stiffness: 340, damping: 28, mass: 1 },
 } as const satisfies Record<"sheet" | "settle" | "pop", MotionSpring>;
 
+/** Un battement (version 6) : ce qui vient de s'allumer (le signet gardé, le cœur) grandit un peu et revient, UNE fois :
+ * 1 → 1,15 → 1 en 250 ms (components/pop.tsx). */
+export const beat = { scale: 1.15, up: 100, down: 150 } as const;
+
 /** La respiration des squelettes : un seul rythme (1,2 s par demi-souffle, de 1 à 0,6), qui ne commence qu'après
  * 0,6 s (un chargement rapide ne montre aucun mouvement). */
 export const breath = { delay: 600, half: 1200, low: 0.6 } as const;

@@ -26,7 +26,7 @@ const NONE_HIDDEN = [] as const;
 
 /** Les icônes de la barre : 24 points, le trait de Fil, Activité et Profil (croquis 53 : la bulle a leur taille). */
 const TAB_ICON_SIZE = 24;
-const TAB_ICON_STROKE = 1.4;
+const TAB_ICON_STROKE = 1.5;
 
 // Barre de navigation (Lot F, proposition A validée par le fondateur), puis croquis 53, variante A (validée par le
 // fondateur le 16 décembre 2026 : « Messages devient l'onglet central ») : Spotter · Fil · Messages · Activité ·

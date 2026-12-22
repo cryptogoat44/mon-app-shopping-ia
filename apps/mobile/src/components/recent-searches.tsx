@@ -1,13 +1,16 @@
 import { memo, useContext, useState } from "react";
 import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
-import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, getActiveScheme, radius, size } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import type { Piece } from "@/api/types";
-import { BookmarkIcon, ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
+import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
+import { PieceCaption } from "@/components/piece-caption";
 import { PieceTile } from "@/components/piece-tile";
-import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
+import { pieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
+import { pieceCellWidth } from "@/lib/piece-grid";
+import { recentDayCompact, recentDayLabel } from "@/lib/recent-searches";
 import { useDayStart } from "@/lib/use-clock";
-import { oneLineMaxScale, placeholderFor, RECENT_TILE_PRICE, recentTilePriceBeside } from "@/lib/text-fit";
+import { placeholderFor } from "@/lib/text-fit";
 import { PlaceholderMeasure } from "@/components/placeholder-measure";
 import { themedStyles } from "@/theme/themed-styles";
 // Charte (R23) : l'appui commun (0,6), plus une opacité à part (0,7).
@@ -19,7 +22,6 @@ import { recentSearchMenuActions } from "@/lib/native-menus";
 import { markSearchOpened } from "@/lib/background-search";
 import { recentTileBadge, recentTilePrice, recentTileSpoken, type RecentTileState } from "@/lib/recent-search-state";
 import { ZoomLink } from "@/components/zoom-transition";
-import { twoColumnCellWidth } from "@/lib/cell-width";
 import type { Href } from "expo-router";
 
 /** Une recherche récente : sa meilleure proposition et son jour ; croquis 44 : `kept` / `bought` quand un serveur récent
@@ -63,14 +65,18 @@ export interface RecentSearch {
 // fonctions stables qui reçoivent la case (`onOpen(entry)`, `zoomOf(entry)`) au lieu de fonctions recréées à chaque
 // rendu : une frappe, un prix ou un retour sur Spotter ne redessinent plus les cases (ni leur menu d'iOS) qui n'ont pas
 // changé. Même affichage, mêmes gestes.
+// Version 6 : la case et la légende communes (components/piece-tile.tsx, components/piece-caption.tsx) : le nom sur deux
+// lignes au plus, le prix et l'état (un mot, ou le signet bronze) juste après, la date courte à droite, la boutique
+// dessous. Plus rien n'est posé sur la photo. `neighbour` : l'autre case de la rangée ; les deux décident ensemble de leur
+// mise en page (lib/piece-caption.ts), les prix sont à la même hauteur.
 export const RecentSearchTile = memo(function RecentSearchTile({
   entry,
-  column,
+  neighbour,
   onOpen,
   zoomOf,
 }: {
   entry: RecentSearch;
-  column: "left" | "right";
+  neighbour: RecentSearch | null;
   onOpen: (entry: RecentSearch) => void;
   zoomOf?: (entry: RecentSearch) => { href: Href; onBeforeOpen?: () => void };
 }) {
@@ -81,7 +87,7 @@ export const RecentSearchTile = memo(function RecentSearchTile({
   const pieceActions = useContext(RecentSearchActionsContext);
   const state = pieceActions.stateOf(entry);
   const price = recentTilePrice(piece, state, getActiveLocale());
-  // Lu par VoiceOver : la date entière ; écrite : la date courte (« Lun. 23 nov. · Le Quai »), lot « finitions de l'œil ».
+  // Lu par VoiceOver : la date entière ; écrite : la date courte (« 23 nov. »).
   // Point 70, puis point 74 des retours du build 12 (au vrai passage de minuit, la case gardait « Aujourd'hui », même au
   // retour sur l'écran) : le jour de l'horloge commune (lib/use-clock.ts, useDayStart), qui PRÉVIENT la case : passé
   // minuit, « Aujourd'hui » devient « Hier », écran ouvert, au retour sur l'écran et sur l'app ; la case (memo) ne se
@@ -89,20 +95,15 @@ export const RecentSearchTile = memo(function RecentSearchTile({
   const dayStart = useDayStart();
   const today = new Date(dayStart);
   const spoken = [recentDayLabel(entry.createdAt, getActiveLocale(), today), piece.merchantName].filter(Boolean).join(", ");
-  const day = recentDayShort(entry.createdAt, getActiveLocale(), today);
-  const cellStyle = [styles.cell, column === "left" ? styles.cellLeft : styles.cellRight];
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case, calculée (la fenêtre,
-  // les marges de Spotter, l'écart des deux colonnes : lib/cell-width.ts), jamais mesurée ; donnée au menu d'iOS dès le
-  // premier rendu, et au nom comme largeur maximale : il se coupe dans la case, le prix reste à sa droite.
+  // la marge des pages, l'écart des deux colonnes : lib/piece-grid.ts), jamais mesurée ; donnée au menu d'iOS dès le
+  // premier rendu, et à la légende comme largeur maximale.
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const tileWidth = twoColumnCellWidth(windowWidth);
-  // Recette du lot 8 (point 73, 19 décembre 2026) : un prix n'est jamais coupé (« 245… » en AX3, « 24… » en AX5). Il
-  // reste à droite du nom tant qu'il y tient EN ENTIER (lib/text-fit.ts, recentTilePriceBeside) ; sinon il passe sous le
-  // nom, sur sa propre ligne, plafonné pour tenir sur la largeur de la case. Aux tailles d'accessibilité, aussi quand le
-  // nom n'y tient plus en entier avec lui (point 76 : jamais « Sac… » devant le prix). À la taille normale, rien ne change.
-  const priceBeside = price ? recentTilePriceBeside(price, tileWidth, fontScale, piece.name) : true;
-  // Recette du lot 9 : de même, la boutique a sa propre ligne quand « date · boutique » ne tient plus sur la ligne de la
-  // case (aux tailles d'accessibilité : jamais « Hier · M ») ; rien ne change à la taille normale (lib/text-fit.ts).
+  const tileWidth = pieceCellWidth(windowWidth);
+  // Recette du lot 8 (point 73, 19 décembre 2026) : un prix n'est jamais coupé ; la légende le plafonne pour qu'il tienne
+  // sur sa ligne, et passe la date dessous quand elle ne tient plus à côté.
+  const text = tileCaption(entry, state, today);
+  const captionLayout = pieceCaptionLayout(text, neighbour ? tileCaption(neighbour, pieceActions.stateOf(neighbour), today) : null, tileWidth, fontScale);
   const open = () => {
     markSearchOpened(entry.searchId);
     onOpen(entry);
@@ -117,9 +118,9 @@ export const RecentSearchTile = memo(function RecentSearchTile({
     erase: onErase,
   });
   return (
-    // La colonne (largeur, écart, marge) est portée par la vue autour du menu : sur l'iPhone, la case soulevée n'emporte
-    // qu'elle-même, à la largeur calculée `tileWidth` (la même colonne, moins l'écart).
-    <View style={cellStyle}>
+    // La colonne (largeur, écart) est portée par la rangée (components/piece-grid.tsx) : sur l'iPhone, la case soulevée
+    // n'emporte qu'elle-même, à la largeur calculée `tileWidth`.
+    <View style={styles.cell}>
       <ActionContextMenu actions={actions} width={tileWidth}>
         {(menu) => {
           const pressable = (
@@ -131,43 +132,14 @@ export const RecentSearchTile = memo(function RecentSearchTile({
               accessibilityRole="button"
               accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, spoken].filter(Boolean).join(", ")}
             >
-              <View>
-                {piece.imageUrl ? (
-                  <PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} />
-                ) : (
-                  <View style={styles.tileEmpty}>
-                    <ClockIcon size={22} tint={color.acier} />
-                  </View>
-                )}
-                {state ? <TileBadge state={state} /> : null}
-              </View>
-              <View style={[styles.nameRow, { maxWidth: tileWidth }]}>
-                <Text style={[styles.name, { maxWidth: tileWidth }]} numberOfLines={1}>
-                  {piece.name}
-                </Text>
-              </View>
-              {/* Point 73 : sans `numberOfLines`, un prix ne se termine jamais par « … » ; le plafond le garde sur une ligne. */}
-              {price && !priceBeside ? (
-                <Text style={[styles.priceBelow, { maxWidth: tileWidth }]} maxFontSizeMultiplier={oneLineMaxScale(price, RECENT_TILE_PRICE.size, tileWidth)}>
-                  {price}
-                </Text>
-              ) : null}
-              {/* À 320 points, la boutique est raccourcie avant la date, jamais l'inverse. */}
-              <View style={[styles.metaRow, { maxWidth: tileWidth }]}>
-                {price && priceBeside ? (
-                  <Text style={styles.price} numberOfLines={1}>
-                    {price}
-                  </Text>
-                ) : null}
-                <Text style={[styles.meta, styles.metaDay]} numberOfLines={1}>
-                  {day}
-                </Text>
-              </View>
-              {piece.merchantName ? (
-                <Text style={[styles.meta, { maxWidth: tileWidth }]} numberOfLines={1}>
-                  {piece.merchantName}
-                </Text>
-              ) : null}
+              {piece.imageUrl ? (
+                <PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} />
+              ) : (
+                <View style={styles.tileEmpty}>
+                  <ClockIcon size={24} tint={color.acier} />
+                </View>
+              )}
+              <PieceCaption text={text} layout={captionLayout} shop={piece.merchantName} />
             </Pressable>
           );
           return zoom ? (
@@ -189,24 +161,17 @@ export const RecentSearchTile = memo(function RecentSearchTile({
   );
 });
 
-/** La pastille posée sur la photo (croquis 44) : le voile des pastilles sur photo, texte toujours clair (R22 : le mot
- * dit l'état, la couleur ne fait que le souligner). La baisse de prix ressort, comme sur le croquis, mais par l'accent
- * de l'app (l'encre, l'ivoire en sombre) : le vert du croquis est celui du logo, réservé au « + » de la barre du bas
- * (lot « couleurs et logo », tests/couleurs-et-logo.test.ts). Cachée à VoiceOver (la case la dit dans son nom). */
-/** Point 68 des retours du build 11 (« Le moins c… » au texte ×1,8, et ses sœurs posées sur une photo) : la pastille
- * d'une case ne se coupe plus. Son texte grandit jusqu'à 1,4 fois (R20 : la case ne grandit pas avec lui) et passe à la
- * ligne, dans la case, s'il ne tient pas. */
-const TILE_BADGE_MAX_SCALE = 1.4;
-
-function TileBadge({ state }: { state: RecentTileState }) {
-  return (
-    <View style={[styles.badge, state.kind === "drop" ? styles.badgeDrop : null]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      {state.kind === "kept" ? <BookmarkIcon size={12} tint={color.bronze} filled /> : null}
-      <Text style={[styles.badgeLabel, state.kind === "drop" ? styles.badgeDropLabel : null]} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>
-        {recentTileBadge(state)}
-      </Text>
-    </View>
-  );
+/** Ce qu'écrit la légende d'une case. Croquis 44 : le prix et où elle en est (« Nouveau », « Achetée », « −20 % », ou le
+ * signet bronze d'une pièce gardée ; lib/recent-search-state.ts). R22 : VoiceOver le lit dans le nom de la case. */
+function tileCaption(entry: RecentSearch, state: RecentTileState | null, today: Date): PieceCaptionText {
+  const kept = state?.kind === "kept";
+  return {
+    name: entry.piece.name,
+    price: recentTilePrice(entry.piece, state, getActiveLocale()),
+    state: state && !kept ? recentTileBadge(state) : null,
+    kept,
+    detail: recentDayCompact(entry.createdAt, getActiveLocale(), today),
+  };
 }
 
 /** Recherche dans l'historique (lot « historique ») : sous le titre de la
@@ -296,43 +261,10 @@ export function HistorySearchField({
 }
 
 const styles = themedStyles(() => ({
-  // Grille de deux colonnes : 8 pt entre les colonnes (4 + 4), 16 entre deux rangées (maquette « Écrin »).
-  // Retours du fondateur sur le build 11 (16 décembre 2026, point 2 : deux titres voisins se chevauchaient) : le nom
-  // se coupe dans la case (sa largeur calculée, lib/cell-width.ts, twoColumnCellWidth : la moitié de la rangée moins
-  // ces 4 pt) ; et, quoi qu'il arrive, rien ne dépasse de la case : elle coupe ce qui déborderait, jamais sur la
-  // colonne voisine.
-  cell: { width: "50%", marginBottom: space.md, overflow: "hidden" },
-  cellLeft: { paddingRight: 4 },
-  cellRight: { paddingLeft: 4 },
-  tileEmpty: { width: "100%", aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
-  // Une ligne (le nom entier est dans l'étiquette VoiceOver de la case) : même hauteur pour toutes les cases. Croquis 44 :
-  // le prix à droite du nom, sur la même ligne (il ne rétrécit pas ; le nom se coupe avant lui).
-  nameRow: { flexDirection: "row", alignItems: "baseline", gap: space.sm, marginTop: space.sm },
-  name: { flex: 1, minWidth: 0, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre },
-  price: { flexShrink: 0, marginRight: 7, maxWidth: "60%", fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  priceBelow: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  // Croquis 44 : la pastille en haut à gauche de la photo, 22 pt de haut, en gélule ; 12 pt clair sur le voile des photos.
-  badge: {
-    position: "absolute",
-    left: space.sm,
-    top: space.sm,
-    maxWidth: "80%",
-    minHeight: 24,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    borderCurve: "continuous",
-    backgroundColor: color.disque,
-  },
-  badgeDrop: { backgroundColor: color.vert },
-  badgeLabel: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.semibold, color: color.surDisque, flexShrink: 1 },
-  badgeDropLabel: { color: color.blanc },
-  metaRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginTop: 1 },
-  meta: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
-  // maxWidth : la boutique disparaît d'abord, puis la date se raccourcit DANS la case (grand texte, année affichée).
-  metaDay: { flexShrink: 0, maxWidth: "100%" },
+  // Retours du fondateur sur le build 11 (16 décembre 2026, point 2 : deux titres voisins se chevauchaient) : quoi qu'il
+  // arrive, rien ne dépasse de la case ; elle coupe ce qui déborderait, jamais sur la colonne voisine.
+  cell: { overflow: "hidden" },
+  tileEmpty: { width: "100%", aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.tile, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
   searchBar: {
     flexDirection: "row",
     alignItems: "center",

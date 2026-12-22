@@ -4,7 +4,7 @@ import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { gridFraming, heroFirstSight, heroPhotoBox, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
-import { color, getActiveScheme, radius } from "@/theme/tokens";
+import { color, radius } from "@/theme/tokens";
 import { duration } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -22,8 +22,8 @@ export type { PieceTileVariant } from "@/lib/piece-image";
 // - grande image (« hero ») : remplie dans les tolérances ; sinon entière sur
 //   la couleur unie de ses bords (`edgeColor`, mesurée par le serveur,
 //   interrupteur EDGE_COLOR_ENABLED) ; sinon selon HERO_UNFILLED_PHOTO
-//   (« whole » par défaut, choix du fondateur : entière dans un passe-partout
-//   du fond neutre de la carte, coins arrondis ; « crop » : recadrée)
+//   (« whole » par défaut, choix du fondateur : entière, coins arrondis, avec
+//   une marge tout autour ; « crop » : recadrée)
 //   (heroFraming). Une seule règle (heroFirstSight) : la photo reste cachée
 //   (le fond de la tuile, comme pendant le chargement) tant que rien n'est
 //   décidé ; la décision est prise UNE fois par image, au premier des deux
@@ -38,9 +38,13 @@ export type { PieceTileVariant } from "@/lib/piece-image";
 // Sous une photo, aucun fond d'une autre couleur (plus la plinthe sombre :
 // fine ligne de la capture 14), et la photo entière est posée au pixel près
 // (heroPhotoBox). Une image seule n'est jamais agrandie au-delà d'un point
-// par pixel. Thème clair seulement : un filet très fin, pour qu'une photo sur
-// fond blanc ne se fonde pas dans la page. Aucun geste propre : la tuile peut
-// être posée telle quelle dans une galerie horizontale.
+// par pixel. Aucun geste propre : la tuile peut être posée telle quelle dans
+// une galerie horizontale.
+// Version 6 : une photo arrondie posée sur la page, jamais dans un cadre gris.
+// Un bord très fin (`lisere`, dans les deux thèmes) garde ses coins quand elle
+// est blanche. Entière sur le fond neutre (« whole-on-tile ») : c'est la photo
+// qui porte ses coins et son bord, la tuile autour ne se voit plus. Le gris
+// (plinthe) ne sert que pendant le chargement ; la photo arrive en fondu.
 export function PieceTile({
   hdUri,
   fallbackUri,
@@ -55,10 +59,11 @@ export function PieceTile({
   style,
   onLayout,
   aspectRatio,
+  corner = "tile",
 }: {
   hdUri?: string | null;
   fallbackUri: string;
-  /** « hero » : grandes images (rayon 14) ; « grid » : grilles (rayon 10). */
+  /** « hero » : grandes images (radius.photo, 18) ; « grid » : grilles (radius.tile, 14). */
   variant: PieceTileVariant;
   /** Passé à SpotImage (« card » dans les grilles). */
   size?: PieceImageSize;
@@ -80,6 +85,9 @@ export function PieceTile({
   onLayout?: (event: LayoutChangeEvent) => void;
   /** Absent : 4:5, la forme de toutes les tuiles. Grande image du Résultat : 1 (carrée, maquette « Écrin » 4). */
   aspectRatio?: number;
+  /** Grilles seulement : l'arrondi de la case. « tile » : deux colonnes (14) ; « tileSmall » : trois colonnes (12) ;
+   * « vignette » : une petite vignette de ligne (8). */
+  corner?: "tile" | "tileSmall" | "vignette";
 }) {
   const reduceMotion = useReduceMotion();
   const [frame, setFrame] = useState({ width: 0, height: 0 });
@@ -99,8 +107,8 @@ export function PieceTile({
   if (revealedKey !== null && revealedKey !== imageKey) setRevealedKey(null);
   const timedOut = revealedKey === imageKey;
 
-  // Cadre intérieur : onLayout mesure la tuile filet compris (thème clair), la photo est posée à l'intérieur du filet.
-  const border = getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0;
+  // Cadre intérieur : onLayout mesure la tuile bord compris, la photo est posée à l'intérieur du bord.
+  const border = StyleSheet.hairlineWidth;
   const inner = { width: Math.max(0, frame.width - 2 * border), height: Math.max(0, frame.height - 2 * border) };
   // La décision unique de cette image (heroFirstSight) : prise au premier des deux moments, taille et cadre connus ou
   // filet écoulé, puis gardée telle quelle tant que la même image reste. Avant elle, la photo est cachée.
@@ -155,6 +163,7 @@ export function PieceTile({
       fallbackUri={fallbackUri}
       size={size}
       fullResolution={fullResolution}
+      fadeIn
       fit={foreground.fit}
       style={foreground.style}
       // Agrandissable : le libellé est porté par le bouton qui l'entoure (lu une seule fois).
@@ -168,7 +177,12 @@ export function PieceTile({
 
   const tileView = (
     <View
-      style={[variant === "hero" ? styles.hero : styles.grid, enlargeable ? null : style, aspectRatio !== undefined ? { aspectRatio } : null]}
+      style={[
+        variant === "hero" ? styles.hero : styles[corner],
+        enlargeable ? null : style,
+        aspectRatio !== undefined ? { aspectRatio } : null,
+        shown?.kind === "whole-on-tile" ? styles.onPage : null,
+      ]}
       onLayout={enlargeable ? handleTileLayout : handleLayout}
     >
       {background ? (
@@ -212,29 +226,31 @@ const tile = (rounded: number): ViewStyle => ({
   overflow: "hidden",
   borderRadius: rounded,
   borderCurve: "continuous",
-  // Pendant le chargement, image en erreur, et passe-partout de la photo entière (« whole ») : la plinthe, fond neutre.
+  // Pendant le chargement, ou image en erreur : la plinthe, fond neutre.
   backgroundColor: color.plinthe,
   padding: 0,
-  // Thème clair seulement : un filet très fin (aucun en sombre).
-  borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,
-  borderColor: color.filet,
+  borderWidth: StyleSheet.hairlineWidth,
+  borderColor: color.lisere,
 });
 
 const styles = themedStyles(() => ({
-  hero: tile(radius.piece),
-  grid: tile(radius.thumb),
+  hero: tile(radius.photo),
+  tile: tile(radius.tile),
+  tileSmall: tile(radius.tileSmall),
+  vignette: tile(radius.vignette),
+  // Photo entière sur le fond neutre : la tuile s'efface, la photo est posée sur la page.
+  onPage: { backgroundColor: "transparent", borderColor: "transparent" },
   // Enveloppe de zoom (agrandissable) : aussi large que la tuile le serait seule.
   zoomFrame: { width: "100%" },
   // Photo entière, centrée (position au pixel : heroPhotoBox).
   whole: { position: "absolute" },
-  // Entière dans le passe-partout du fond neutre : coins arrondis au rayon des tuiles, et en thème clair le même filet
-  // très fin que la tuile (une photo sur fond blanc garde son bord ; aucun en sombre).
+  // Entière, posée sur la page : c'est elle qui porte les coins et le bord très fin de la tuile.
   wholeOnTile: {
-    borderRadius: radius.thumb,
+    borderRadius: radius.photo,
     borderCurve: "continuous",
     overflow: "hidden",
-    borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,
-    borderColor: color.filet,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.lisere,
   },
   // Grande image dont le cadrage n'est pas encore décidé : rien n'est montré (le fond de la tuile reste).
   hidden: { opacity: 0 },
