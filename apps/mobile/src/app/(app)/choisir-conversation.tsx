@@ -137,7 +137,7 @@ export default function ChooseConversationScreen() {
   const searchField = (
     <View style={styles.searchRow}>
       <View style={styles.searchBar}>
-        <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+        <SearchIcon size={18} tint={color.acierSurPlinthe} />
         <TextInput
           style={styles.searchInput}
           placeholder={t.messages.chooseSearchLabel}
@@ -332,8 +332,8 @@ function usePeopleSearch() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // R19 : 16 pt de marge, la largeur du contenu gardée sur le site.
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // R19 : 20 pt de marge, la largeur du contenu gardée sur le site.
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingTop: space.xs, marginBottom: space.sm },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm, marginBottom: space.sm },
   empty: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.md },

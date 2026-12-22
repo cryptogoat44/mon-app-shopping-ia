@@ -42,7 +42,7 @@ export function ConversationRow({
   actions?: readonly MenuAction[];
 }) {
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : dans le menu d'appui long d'iOS, la largeur de
-  // la ligne est calculée (la fenêtre, 480 pt au plus, les marges de 16 pt de la liste : lib/cell-width.ts), jamais
+  // la ligne est calculée (la fenêtre, 480 pt au plus, les marges de 20 pt de la liste : lib/cell-width.ts), jamais
   // mesurée, et donnée dès le premier rendu ; le texte reçoit sa largeur maximale (la ligne moins la photo et son
   // écart) : un nom ou un message longs se coupent, l'heure et la pastille restent.
   const { width: windowWidth } = useWindowDimensions();

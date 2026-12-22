@@ -213,7 +213,7 @@ export function HistorySearchField({
       >
         <PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />
         <View style={styles.searchIcon}>
-          <SearchIcon size={18} tint={color.acier} strokeWidth={1.6} />
+          <SearchIcon size={18} tint={color.acier} />
         </View>
         <Text style={[styles.searchInput, value ? null : styles.searchPlaceholder]} numberOfLines={1} onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}>
           {value || placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth)}
@@ -225,7 +225,7 @@ export function HistorySearchField({
     <View style={[styles.searchBar, inHeader ? styles.searchBarHeader : null]}>
       <PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />
       <View style={styles.searchIcon}>
-        <SearchIcon size={18} tint={inHeader ? color.acierSurPlinthe : color.acier} strokeWidth={1.6} />
+        <SearchIcon size={18} tint={inHeader ? color.acierSurPlinthe : color.acier} />
       </View>
       <TextInput
         style={[styles.searchInput, inHeader ? styles.searchInputHeader : null]}

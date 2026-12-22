@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { getActiveScheme } from "@/theme/tokens";
 import { surtitre } from "@/theme/surtitre";
 import { easing } from "@/theme/motion";
 import { t } from "@/i18n";
@@ -194,7 +193,7 @@ export function ResultsSkeleton({
   // Croquis 29 : la forme de la grande image de la page (lib/result-hero.ts), à la même largeur.
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   // Point 51 (très grand texte) : la même forme que l'écran, taille du texte comprise (lib/result-hero.ts).
-  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);
+  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale);
   const hero = <Animated.View style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
 
   if (shapesOnly) return hero;
@@ -256,27 +255,27 @@ export function ResultsSkeleton({
   );
 }
 
-// Mesures de spot/result.tsx (nav, navSide, close, content, verdictPlace, contextRow, heroSkeleton, rankLabel,
-// name) : les mêmes au point près, pour que le passage aux résultats ne fasse rien sauter.
+// Mesures de spot/result.tsx (nav, close, content, verdictPlace, contextRow, heroSkeleton, rankLabel, name) : les mêmes
+// au point près, pour que le passage aux résultats ne fasse rien sauter. « Annuler » commence sur la marge de 20.
 const styles = themedStyles(() => ({
   // Au moins 44 pt, jamais une hauteur fixe : aux plus grandes tailles de texte, « Fermer » et le titre poussent la
   // barre au lieu de déborder sur le contenu (analyse VoiceOver du 16 décembre 2026, R20).
-  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-  close: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.cell },
+  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: space.sm, justifyContent: "center" },
+  close: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: "400", color: color.encre },
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   verdictPlace: { minHeight: 1 },
   contextRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.md, minHeight: 44, marginBottom: space.xs },
   // La place de la grande image : celle de la galerie pendant son chargement (piece-gallery.tsx, `waiting`), avec le
-  // filet très fin de la tuile en thème clair (piece-tile.tsx). Le carré par défaut ; sa forme vraie au rendu (heroRatio).
+  // bord très fin de la tuile (piece-tile.tsx). Le carré par défaut ; sa forme vraie au rendu (heroRatio).
   hero: {
     width: "100%",
     aspectRatio: 1,
-    borderRadius: radius.piece,
+    borderRadius: radius.photo,
     borderCurve: "continuous",
     backgroundColor: color.plinthe,
-    borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,
-    borderColor: color.filet,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.lisere,
   },
   // Comme l'écran des résultats (point 64 des retours du build 11 : la bande des points de la galerie avant le
   // surtitre) : rien ne saute quand les résultats arrivent.

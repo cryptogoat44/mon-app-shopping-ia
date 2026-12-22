@@ -31,7 +31,7 @@ export default function PeopleSearchScreen() {
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <View style={styles.header}>
         <View style={styles.field}>
-          <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+          <SearchIcon size={18} tint={color.acierSurPlinthe} />
           <ProfileSearchInput search={search} />
         </View>
         <ProfileSearchCancel search={search} onCancel={goBack} />
@@ -51,8 +51,8 @@ export default function PeopleSearchScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // Croquis 15 : la ligne du champ, 16 pt de marge, « Annuler » à droite.
-  header: { flexDirection: "row", alignItems: "center", gap: space.xs, paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.sm },
+  // Croquis 15 : la ligne du champ, 20 pt de marge, « Annuler » à droite.
+  header: { flexDirection: "row", alignItems: "center", gap: space.xs, paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.sm },
   // Le champ arrondi (12) de 40 pt sur la plinthe, comme celui du Fil.
   field: {
     flex: 1,

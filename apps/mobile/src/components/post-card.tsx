@@ -106,7 +106,7 @@ export function PostCard({
   const router = useRouter();
   const reduceMotion = useReduceMotion();
   // Point 41 (retours du build 12 dans le simulateur, 17 décembre 2026) : la largeur de la photo dans le menu d'appui
-  // long d'iOS, calculée (la fenêtre, 480 pt au plus, les marges de 16 pt de la carte : lib/cell-width.ts).
+  // long d'iOS, calculée (la fenêtre, 480 pt au plus, les marges de 20 pt de la carte : lib/cell-width.ts).
   const { width: windowWidth } = useWindowDimensions();
   // Lot « messages, plus de confort » : « Envoyer dans un message », seulement
   // si le serveur sait envoyer une publication (migration 0044).
@@ -527,7 +527,7 @@ export function PostCard({
                   ) : null}
                 </View>
                 <AffiliateMention isAffiliate={piece.isAffiliate} inline />
-                <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={1.6} />
+                <ChevronIcon direction="right" size={16} tint={color.acier} />
               </Pressable>
             ) : (
               <View key={piece.id} style={styles.tagChip}>
@@ -583,8 +583,8 @@ export function PostCard({
 const ICON_PAD = (44 - ACTION_ICON) / 2;
 
 const styles = themedStyles(() => ({
-  // R19 : 16 pt de marge, comme le reste de l'app.
-  post: { paddingHorizontal: space.md, paddingBottom: space.lg },
+  // R19 : 20 pt de marge, comme le reste de l'app.
+  post: { paddingHorizontal: space.page, paddingBottom: space.lg },
   author: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },
   authorName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, flexShrink: 1 },
   // Recette du lot 3 (très grand texte) : flexShrink 0 écrit, comme sur l'iPhone (Yoga) ; sur le site, un texte

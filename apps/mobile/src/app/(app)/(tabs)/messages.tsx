@@ -257,9 +257,9 @@ export default function MessagesScreen() {
 
   // Le champ du croquis 53, au-dessus de la liste ; en haut de l'écran pendant la recherche, « Annuler » à sa droite.
   const searchField = (
-    <View style={[styles.searchRow, searching ? styles.searchRowTop : null]}>
+    <View style={styles.searchRow}>
       <View style={styles.searchBar}>
-        <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+        <SearchIcon size={18} tint={color.acierSurPlinthe} />
         <TextInput
           style={styles.searchInput}
           placeholder={t.messages.search}
@@ -403,7 +403,7 @@ export default function MessagesScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },
   section: { marginBottom: space.md },
   // « INVITATIONS », « CONVERSATIONS » : les surtitres du croquis.
@@ -411,13 +411,11 @@ const styles = themedStyles(() => ({
   // Croquis 58 : la phrase des demandes, au-dessus de leurs lignes.
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xs, marginBottom: space.xs },
   // Croquis 58 : les deux onglets, sous le champ, d'un bord à l'autre de l'écran (la liste a ses marges).
-  boxes: { marginHorizontal: -space.md, marginBottom: space.xs },
+  boxes: { marginHorizontal: -space.page, marginBottom: space.xs },
   loadMore: { alignSelf: "center" },
   // Le champ et « Annuler », comme le choix de la personne (choisir-conversation.tsx) : plein, coins de 12, la loupe,
   // la croix.
-  searchRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: space.sm },
-  // En haut de l'écran (le titre effacé) : un peu d'air sous l'heure.
-  searchRowTop: { paddingTop: space.sm },
+  searchRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: space.sm },
   searchBar: {
     flex: 1,
     minWidth: 0,

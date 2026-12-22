@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState }
 import { AccessibilityInfo, Animated, Dimensions, FlatList, Linking, PixelRatio, Platform, Pressable, Text, View, useWindowDimensions, type TextInput, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { clearLastSpotResult } from "@/api/spotSession";
@@ -25,7 +25,7 @@ import { RecentSearchActionsContext, useRecentSearchActions } from "@/components
 import { MostSpottedSection, useMostSpotted } from "@/components/most-spotted";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { EntryTiles, LatestVideoCard, LatestVideoNote, LatestVideoQuestion } from "@/components/spot-entry";
-import { ONE_LINE_LARGE_TITLE } from "@/components/screen-header";
+import { TabRootHeader } from "@/components/screen-header";
 import { LatestScreenshotsNote, LatestScreenshotsQuestion, LatestScreenshotsStrip, useLatestScreenshots } from "@/components/latest-screenshots";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
 import { VisualSearchTip, useVisualSearchTipDue } from "@/components/visual-search-tip";
@@ -664,19 +664,16 @@ export default function SpotterScreen() {
   const header = (
     <View
       onLayout={(event) => {
-        const top = space.md + event.nativeEvent.layout.height;
+        const top = event.nativeEvent.layout.height;
         fieldY.current = top;
         setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));
       }}
     >
       {/* Croquis 53 (validé par le fondateur le 16 décembre 2026) : plus d'icône des messages en haut à droite (elle
           ferait doublon avec l'onglet Messages, au milieu de la barre du bas) ; le titre seul, la ligne garde sa hauteur. */}
-      <View style={styles.titleRow}>
-        {/* Recette du build 12 (point 51) : au très grand texte, une ligne qui rétrécit, plafonnée comme le grand titre
-            d'iOS (components/screen-header.tsx) ; avant, le titre grandissait sans fin et était tranché en haut. */}
-        <Text style={styles.title} accessibilityRole="header" {...ONE_LINE_LARGE_TITLE}>
-          {t.spotter.title}
-        </Text>
+      <View style={styles.bar}>
+        {/* Version 6 : la barre de tous les onglets, à la même hauteur (point 51 : au très grand texte, elle rétrécit). */}
+        <TabRootHeader title={t.spotter.title} />
       </View>
       <Text style={styles.lead}>{t.spotter.lead}</Text>
       <SearchLimitsNotice notice={limits.notice} />
@@ -837,12 +834,10 @@ export default function SpotterScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.page, paddingTop: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // La ligne du titre (croquis 53 : l'icône des messages en est partie) : en très grand texte, le titre rétrécit sur sa
-  // ligne (point 51, ONE_LINE_LARGE_TITLE).
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
-  title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  lead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
+  content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // La barre va d'un bord à l'autre et porte ses propres marges.
+  bar: { marginHorizontal: -space.page },
+  lead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: lineHeight.caption },
   // Le texte seul du bouton commun, aligné sur le bord du message au-dessus.
   openSettings: { alignSelf: "flex-start", marginLeft: -space.sm },

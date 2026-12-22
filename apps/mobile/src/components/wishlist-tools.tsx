@@ -141,7 +141,7 @@ export function WishlistTools({
         {searching ? (
           <>
             <View style={styles.searchBar}>
-              <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+              <SearchIcon size={18} tint={color.acierSurPlinthe} />
               <TextInput
                 style={styles.searchInput}
                 value={query}
@@ -200,7 +200,7 @@ export function WishlistTools({
               accessibilityLabel={t.wishlist.searchLabel}
               testID="ouvrir-recherche-envies"
             >
-              <SearchIcon size={22} tint={color.encre} strokeWidth={1.6} />
+              <SearchIcon size={22} tint={color.encre} />
             </Pressable>
             {/* Le tri, hors de la recherche ouverte (sa ligne : le champ et « Annuler », rien d'autre). Le tri ne change
                 que si le choix est nouveau ; VoiceOver lit le tri choisi en entier. */}
@@ -222,7 +222,7 @@ export function WishlistTools({
                 <Text style={styles.sortChipLabel} numberOfLines={1}>
                   {t.wishlist.sortShort[sort]}
                 </Text>
-                <ChevronIcon direction="down" size={14} tint={color.encre} strokeWidth={1.7} />
+                <ChevronIcon direction="down" size={14} tint={color.encre} />
               </View>
             </ActionMenu>
           </>

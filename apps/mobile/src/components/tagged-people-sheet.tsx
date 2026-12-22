@@ -99,8 +99,8 @@ export function TaggedPeopleSheet({ postId, people, visible, viewerId, onClose, 
 const styles = themedStyles(() => ({
   sheet: { paddingBottom: space.md, maxHeight: "70%" },
   list: { flexGrow: 0 },
-  // Une ligne du croquis 27 : 56 pt au moins, 16 pt de marge.
-  row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: size.sheetRow, paddingHorizontal: space.md },
+  // Une ligne du croquis 27 : 56 pt au moins, 20 pt de marge.
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: size.sheetRow, paddingHorizontal: space.page },
   person: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, minHeight: size.touchTarget },
   names: { flexShrink: 1 },
   displayName: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },

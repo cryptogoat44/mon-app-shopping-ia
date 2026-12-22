@@ -137,8 +137,8 @@ const styles = themedStyles(() => ({
   // Croquis 27 : la vignette de 40 pt d'une ligne de feuille, au rayon des vignettes (R27).
   thumb: { width: 40, height: 40, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
-  skeletonRow: { minHeight: size.sheetRow, flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, paddingHorizontal: space.md },
+  skeletonRow: { minHeight: size.sheetRow, flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, paddingHorizontal: space.page },
   skeletonText: { width: "55%", height: 13 },
-  moreError: { marginTop: space.sm, paddingHorizontal: space.md },
+  moreError: { marginTop: space.sm, paddingHorizontal: space.page },
   more: { alignSelf: "center", marginTop: space.xs },
 }));

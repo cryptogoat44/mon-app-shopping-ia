@@ -88,7 +88,7 @@ const styles = themedStyles(() => ({
   label: { fontSize: font.label, lineHeight: 16, color: color.acier, flexShrink: 1 },
   known: { color: color.encre },
   more: { fontSize: font.label },
-  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
+  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 20 pt de marge (croquis 27).
   sheet: { width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
-  body: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, paddingHorizontal: space.md, textAlign: "center" },
+  body: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, paddingHorizontal: space.page, textAlign: "center" },
 }));

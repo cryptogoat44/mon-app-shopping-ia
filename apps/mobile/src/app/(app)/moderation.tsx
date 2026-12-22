@@ -218,8 +218,8 @@ export default function ModerationScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // Les écrans de réglages : la largeur du contenu de l'app (R19), 16 pt de marge.
-  content: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // Les écrans de réglages : la largeur du contenu de l'app (R19), 20 pt de marge.
+  content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   tabs: { marginBottom: space.lg },
   skeletonCard: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginBottom: space.md },
   inlineError: { fontSize: font.secondary, marginBottom: space.md },

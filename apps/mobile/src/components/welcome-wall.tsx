@@ -175,8 +175,8 @@ function Veil({ veil, width, height }: { veil: WallVeil; width: number; height: 
 
 const styles = themedStyles(() => ({
   wall: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, overflow: "hidden", backgroundColor: color.porcelaine },
-  // Les trois colonnes, à 16 pt des bords, 8 pt entre elles (le croquis).
-  columns: { flex: 1, alignSelf: "center", flexDirection: "row", gap: space.sm, paddingHorizontal: space.md },
+  // Les trois colonnes, à 20 pt des bords, 8 pt entre elles.
+  columns: { flex: 1, alignSelf: "center", flexDirection: "row", gap: space.sm, paddingHorizontal: space.page },
   column: { gap: space.sm },
   // Les coins des cartes (le croquis : 12, R27).
   tile: { borderRadius: radius.card, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.pose },

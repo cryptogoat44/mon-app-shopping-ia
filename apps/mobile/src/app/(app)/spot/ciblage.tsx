@@ -138,7 +138,7 @@ const NO_PARAMS = {};
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // Charte d'homogénéité (R19, 16 décembre 2026) : 16 pt de marge, comme les autres écrans du Spotter.
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // Charte d'homogénéité (R19, 16 décembre 2026) : 20 pt de marge, comme les autres écrans du Spotter.
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   limits: { marginTop: 0, marginBottom: space.md },
 }));

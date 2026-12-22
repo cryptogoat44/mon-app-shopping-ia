@@ -28,7 +28,8 @@ import { AvatarPhotoFlow } from "@/components/avatar-photo-flow";
 import { onVaultChanged } from "@/lib/vault-changes";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { requestedProfileSegment, type ProfileSegment } from "@/lib/wishlist-link";
-import { PROFILE_GRID_MAX_WIDTH, profileGridCellWidth, rowWidth } from "@/lib/cell-width";
+import { PROFILE_GRID_MAX_WIDTH, rowWidth } from "@/lib/cell-width";
+import { PIECE_GRID_SMALL, pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { memberListRoute } from "@/lib/member-lists";
 import { ErrorMessage } from "@/components/error-message";
@@ -65,7 +66,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 // - l'appui long sur une case (R4) : le menu d'iOS de la pièce (Modifier, Supprimer en rouge) ou de la publication
 //   (Épingler, Visibilité ›, Supprimer en rouge, comme son « ••• ») ; une suppression demande d'abord, au centre (R3) ;
 // - vide : l'écran vide commun, une icône fine, un titre, une phrase, UNE action (R16, croquis 26) ; échec : la phrase
-//   et « Réessayer » ; tirer pour rafraîchir aux couleurs du thème (R24) ; 16 pt de marge (R19).
+//   et « Réessayer » ; tirer pour rafraîchir aux couleurs du thème (R24) ; 20 pt de marge (R19).
 export default function ProfileScreen() {
   const router = useRouter();
   const { showToast } = useToast();
@@ -74,10 +75,11 @@ export default function ProfileScreen() {
   const tabBarSpace = useTabBarSpace();
   const bottomSpace = { paddingBottom: tabBarSpace };
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case de Mes achats et de
-  // Lifestyle (31 % de la rangée, marges de 16 pt, 640 pt au plus : lib/cell-width.ts), calculée, jamais mesurée ;
+  // Lifestyle (trois colonnes, 6 pt entre elles, 640 pt au plus : lib/piece-grid.ts), calculée, jamais mesurée ;
   // donnée au menu d'appui long d'iOS dès le premier rendu, et au nom d'une pièce comme largeur maximale.
   const { width: windowWidth } = useWindowDimensions();
-  const cellWidth = profileGridCellWidth(windowWidth, 0.31);
+  const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
+  const cellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);
   // Recette du lot 8 (AX5, 375 et 390 points) : « trouvail / les » coupé en deux dans la bio. Le nom et la bio, à côté de
   // la photo (72 pt et son écart), grandissent tant que chacun de leurs mots tient sur leur largeur (comme le profil
   // d'un autre membre, profil.tsx).
@@ -382,7 +384,7 @@ export default function ProfileScreen() {
         <Pressable style={withPressed(styles.avatar)} onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
           <Avatar uri={profile?.avatarUrl} userId={profile?.id ?? ""} displayName={profile?.displayName} username={profile?.username} size={72} />
           <View style={styles.avatarBadge}>
-            <CameraIcon size={12} tint={color.blanc} strokeWidth={1.6} />
+            <CameraIcon size={12} tint={color.blanc} />
           </View>
         </Pressable>
         <View style={styles.who}>
@@ -494,9 +496,9 @@ export default function ProfileScreen() {
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
           refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={handleRefresh} />}
           renderItem={({ item: row }) => (
-            <View style={styles.gridRow}>
+            <View style={[styles.gridRow, { gap: cellGap }]}>
               {row.map((item) => (
-                <View key={item.id} style={styles.piece}>
+                <View key={item.id} style={{ width: cellWidth }}>
                   <ActionContextMenu actions={vaultActions(item)} width={cellWidth}>
                     {(menu) => (
                       // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case grandit jusqu'à la grande
@@ -512,7 +514,7 @@ export default function ProfileScreen() {
                       >
                         {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) : 4:5, la pièce entière. */}
                         {item.imageUrl ? (
-                          <PieceTile variant="grid" size="card" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} accessibilityLabel={item.title} edgeColor={item.edgeColor} recyclingKey={item.id} />
+                          <PieceTile variant="grid" size="card" corner="tileSmall" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} accessibilityLabel={item.title} edgeColor={item.edgeColor} recyclingKey={item.id} />
                         ) : (
                           <View style={styles.vaultThumb}>
                             <ClockIcon size={30} tint={color.encre} />
@@ -543,7 +545,7 @@ export default function ProfileScreen() {
                 <Button
                   variant="tertiary"
                   label={t.profile.addPiece}
-                  icon={(tint) => <PlusIcon size={16} tint={tint} strokeWidth={1.8} />}
+                  icon={(tint) => <PlusIcon size={16} tint={tint} />}
                   onPress={openAddPiece}
                   style={styles.addPiece}
                 />
@@ -607,9 +609,9 @@ export default function ProfileScreen() {
               />
             </View>
           ) : (
-            <View style={styles.grid}>
+            <View style={[styles.grid, { columnGap: cellGap }]}>
               {lifestyleGrid.posts.map((post) => (
-                <View key={post.id} style={styles.piece}>
+                <View key={post.id} style={{ width: cellWidth }}>
                   <ActionContextMenu actions={postActions(post)} width={cellWidth}>
                     {(menu) => (
                       <Pressable
@@ -674,8 +676,8 @@ function cellLabel(label: string, severalPhotos: boolean): string {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Les réglages : 44 pt sous le doigt, l'icône au bord du contenu (comme l'icône des messages du Fil).
-  // R19 : 16 pt de marge, comme toutes les racines d'onglet.
-  head: { paddingHorizontal: space.md, flexDirection: "row", gap: space.md, alignItems: "flex-start" },
+  // R19 : 20 pt de marge, comme toutes les racines d'onglet.
+  head: { paddingHorizontal: space.page, paddingTop: space.sm, flexDirection: "row", gap: space.md, alignItems: "flex-start" },
   avatar: { width: 72, height: 72 },
   avatarBadge: {
     position: "absolute",
@@ -694,41 +696,38 @@ const styles = themedStyles(() => ({
   // Recette du build 12 (grand texte : « Abonnés » et « Abonnements » collés, chaque libellé plus large que son quart) :
   // chaque compteur part de la largeur de son libellé et se partage la place qui reste (même air autour de chacun,
   // jamais un libellé coupé ni collé au voisin) ; trop serrés (petit écran, très grand texte), ils passent à la ligne.
-  stats: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, paddingHorizontal: space.md, paddingTop: space.md },
+  stats: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, paddingHorizontal: space.page, paddingTop: space.md },
   statItem: { flexGrow: 1, flexShrink: 0, flexBasis: "auto", alignItems: "center", justifyContent: "center", minHeight: size.touchTarget },
   statNumber: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   statLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   who: { flex: 1 },
   name: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   bio: { fontSize: font.secondary, color: color.encre, marginTop: 2, lineHeight: lineHeight.secondary },
-  editButton: { marginHorizontal: space.md, marginTop: 12 },
-  noticeWrap: { paddingHorizontal: space.md, paddingTop: space.md },
+  editButton: { marginHorizontal: space.page, marginTop: 12 },
+  noticeWrap: { paddingHorizontal: space.page, paddingTop: space.md },
   // Croquis 34 : la ligne « Compléter votre profil » dans les marges de l'écran ; les onglets d'un bord à l'autre.
-  completion: { marginHorizontal: space.md, marginTop: space.md },
+  completion: { marginHorizontal: space.page, marginTop: space.md },
   seg: { paddingTop: space.md },
   // La pastille des nouveautés des Envies : l'accent, à côté du libellé (ouvert ou non).
   segDot: { width: 7, height: 7, borderRadius: radius.full, backgroundColor: color.point },
   grid: {
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.page,
     paddingTop: space.md,
     flexDirection: "row",
     flexWrap: "wrap",
-    // 3 colonnes de 31 % : un écart horizontal de 16 points faisait passer
-    // la 3ᵉ photo à la ligne sur iPhone (constaté sur les captures).
-    columnGap: 12,
-    rowGap: space.md,
+    rowGap: PIECE_GRID_SMALL.rowGap,
     maxWidth: 640,
     alignSelf: "center",
     width: "100%",
   },
   gridContent: {
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.page,
     paddingTop: space.md,
     maxWidth: 640,
     alignSelf: "center",
     width: "100%",
   },
-  gridRow: { flexDirection: "row", gap: 12, marginBottom: space.md },
+  gridRow: { flexDirection: "row", marginBottom: space.md },
   footerLoader: { paddingVertical: space.lg },
   emptyContent: { flexGrow: 1 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", marginTop: -60 },
@@ -738,11 +737,10 @@ const styles = themedStyles(() => ({
   // L'en-tête du profil en tête d'une liste : même largeur que la grille sur le site.
   headerFull: { width: "100%", maxWidth: 640, alignSelf: "center" },
   // … dans une liste qui a ses marges (Vault) : il les annule, et garde l'écart d'avant sous les onglets.
-  headerInset: { marginHorizontal: -space.md, marginTop: -space.md, marginBottom: space.md },
+  headerInset: { marginHorizontal: -space.page, marginTop: -space.md, marginBottom: space.md },
   inlineError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.sm },
   // Le texte seul du bouton commun, aligné sur le bord de la grille.
   addPiece: { alignSelf: "flex-start", marginLeft: -space.sm, marginBottom: space.xs },
-  piece: { width: "31%" },
   pieceButton: { width: "100%" },
   // Grille « Lifestyle » (photos des membres) : carrée, le rayon de toutes les vignettes (R27).
   thumb: {

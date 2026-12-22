@@ -24,7 +24,7 @@ import { rowWidth, textButtonMaxWidth } from "@/lib/cell-width";
 // Charte d'homogénéité (16 décembre 2026) : la barre des écrans poussés (R11) ; « Débloquer » est le bouton compact
 // commun (R9, 44 pt sous le doigt), nommé avec le compte pour VoiceOver (R13 : « Débloquer Alice ») ; l'appui long
 // sur une ligne propose aussi « Débloquer » (R4) ; un échec de chargement a « Réessayer », la liste vide est l'écran
-// vide commun (R16) ; tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
+// vide commun (R16) ; tirer pour rafraîchir (R24) ; 20 pt de marge (R19).
 
 function BlockedUserRow({ user, onUnblocked }: { user: BlockedUser; onUnblocked: (id: string) => void }) {
   const { showToast } = useToast();
@@ -144,7 +144,7 @@ export default function BlockedUsersScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   row: {
     flexDirection: "row",
     alignItems: "center",

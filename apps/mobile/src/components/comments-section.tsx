@@ -67,7 +67,7 @@ const REPLIES_INDENT = 42;
 // Bloquer en rouge ; Supprimer pour le sien), le même que l'appui long sur le commentaire (R4), que VoiceOver garde ;
 // supprimer demande d'abord, au centre (R3) ; le champ est le champ commun, sur plusieurs lignes (R8), avec
 // « Publier » (le bouton commun, sa roue pendant l'envoi : R9, R25) ; le message flottant ne le couvre jamais (R10) ;
-// chargement en silhouettes, échec avec « Réessayer » (R16, R25) ; 16 pt de marge (R19).
+// chargement en silhouettes, échec avec « Réessayer » (R16, R25) ; 20 pt de marge (R19).
 /** Charte d'homogénéité (R6, 16 décembre 2026) : un commentaire commencé n'est jamais perdu par le geste de retour (qui
  * part de n'importe où sur la publication à partir d'iOS 26, lot 6, lib/back-gesture.ts) ; son texte est gardé pour ce
  * membre et cette publication, le temps que l'app reste ouverte (comme le brouillon d'une conversation), et retrouvé au
@@ -89,7 +89,7 @@ export function CommentsSection({
   const { showToast } = useToast();
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur du texte d'un commentaire dans le
   // menu d'appui long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : la ligne de la publication, 480 pt au
-  // plus, ses marges de 16 pt, moins la photo, les écarts et le « ••• », compté entier : jamais plus large que la case,
+  // plus, ses marges de 20 pt, moins la photo, les écarts et le « ••• », compté entier : jamais plus large que la case,
   // que SwiftUI élargit ensuite à sa place). Sans elle, un long commentaire pouvait sortir de l'écran.
   const { width: windowWidth } = useWindowDimensions();
   const commentWidth = (isReply: boolean) => rowWidth(windowWidth, { beside: (isReply ? REPLIES_INDENT + 24 : 32) + 2 * COMMENT_GAP + size.touchTarget });
@@ -536,8 +536,8 @@ function CommentsSkeleton() {
 }
 
 const styles = themedStyles(() => ({
-  // R19 : 16 pt de marge, comme la publication au-dessus.
-  section: { paddingHorizontal: space.md, paddingTop: space.sm },
+  // R19 : 20 pt de marge, comme la publication au-dessus.
+  section: { paddingHorizontal: space.page, paddingTop: space.sm },
   title: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, marginBottom: space.sm },
   message: { fontSize: font.caption, marginVertical: space.xs },
   empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginBottom: space.sm },

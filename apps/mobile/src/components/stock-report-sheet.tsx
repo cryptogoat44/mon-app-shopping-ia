@@ -1,15 +1,10 @@
 import { useEffect, useRef } from "react";
-import { Pressable, Text, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
-import { color, font, lineHeight } from "@/theme/tokens";
-import { ACCESSIBILITY_TEXT_SCALE_FROM, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
-import { ChevronIcon } from "@/components/icons";
+import { ActionLine } from "@/components/action-line";
 import { t } from "@/i18n";
 import { reportStockGone } from "@/lib/api";
 import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
 import { isAlertsUnavailable, stockReportErrorMessage, stockReportRequest, type StockReportTarget } from "@/lib/wish-alerts";
-import { pressedStyle } from "@/theme/pressed";
-import { themedStyles } from "@/theme/themed-styles";
 
 // Lot 2 — « Plus disponible » : un lien discret, en gris, sous une
 // proposition (grande carte, sections, liste triée par prix) ou sur la fiche
@@ -17,28 +12,11 @@ import { themedStyles } from "@/theme/themed-styles";
 // les membres qui la suivent, SANS leur envoyer d'alerte ; son retour en
 // stock, plus tard, pourra les prévenir. Personne ne sait qui a signalé.
 
-/** « Plus disponible ? » : zone séparée de la carte (jamais dans la zone qui
- * la met en grand). Le nom de la pièce est lu par VoiceOver.
- * Recette du lot 9 (plus grande taille du texte sur l'iPhone SE, retours du build 12, point 80 c : « Plus disponible ? »
- * raccourci ; sur le site, la ligne sortait de l'écran des deux côtés) : une ligne jusqu'à la plus grande taille
- * ordinaire, comme avant ; aux tailles d'accessibilité, le lien passe à la ligne entre ses mots (« disponible ? » reste
- * entier : espace insécable), centré, jamais plus large que la page, et ne grandit que tant que chaque mot tient sur la
- * largeur de la page (lib/text-fit.ts ; les deux écrans le posent au milieu de la page, 16 pt de marge). */
-export function StockReportLink({ pieceName, onPress, style }: { pieceName: string; onPress: () => void; style?: StyleProp<ViewStyle> }) {
-  const { width, fontScale } = useWindowDimensions();
-  const wraps = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.link, style, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.wishAlerts.reportLinkLabel(pieceName)} testID="plus-disponible">
-      <Text
-        style={wraps ? [styles.linkLabel, styles.linkLabelWrapped] : styles.linkLabel}
-        numberOfLines={wraps ? undefined : 1}
-        maxFontSizeMultiplier={wordSafeMaxScale(t.wishAlerts.reportLink, font.caption, contentWidth(width))}
-      >
-        {t.wishAlerts.reportLink}
-      </Text>
-      <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={1.6} />
-    </Pressable>
-  );
+/** « Plus disponible ? » : la ligne d'action commune (version 6), à poser dans <ActionLines>, séparée de la carte (jamais
+ * dans la zone qui la met en grand). Le nom de la pièce est lu par VoiceOver. En très grand texte, elle passe à la ligne
+ * entre ses mots (« disponible ? » reste entier : espace insécable), jamais coupée ni plus large que la page. */
+export function StockReportLink({ pieceName, onPress }: { pieceName: string; onPress: () => void }) {
+  return <ActionLine label={t.wishAlerts.reportLink} accessibilityLabel={t.wishAlerts.reportLinkLabel(pieceName)} onPress={onPress} testID="plus-disponible" />;
 }
 
 /** La confirmation. Posée dès que `target` n'est plus null ; `onReported` après un signalement accepté.
@@ -83,10 +61,3 @@ export function StockReportSheet({ target, onClose, onReported }: { target: Stoc
 
   return null;
 }
-
-const styles = themedStyles(() => ({
-  // maxWidth : jamais plus large que la rangée qui le porte (recette du lot 9).
-  link: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", alignSelf: "flex-start", maxWidth: "100%" },
-  linkLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
-  linkLabelWrapped: { textAlign: "center" },
-}));

@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Platform, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { Post } from "@monapp/shared-types";
@@ -342,7 +342,7 @@ export default function FeedScreen() {
             <HeaderButton
               label={t.feed.searchProfiles}
               hint={t.feed.searchProfilesHint}
-              icon={<SearchIcon size={HEADER_ICON_SIZE} tint={color.encre} strokeWidth={1.6} />}
+              icon={<SearchIcon size={HEADER_ICON_SIZE} tint={color.encre} />}
               onPress={openProfileSearch}
               testID="fil-rechercher-profil"
             />
@@ -500,7 +500,7 @@ export default function FeedScreen() {
         <View style={styles.searchBar} onLayout={(event) => setSearchTop(event.nativeEvent.layout.height)}>
           <View style={[styles.header, styles.column]}>
             <View style={styles.searchField}>
-              <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+              <SearchIcon size={18} tint={color.acierSurPlinthe} />
               <ProfileSearchInput search={profileSearch} />
             </View>
             <ProfileSearchCancel search={profileSearch} />
@@ -543,9 +543,9 @@ const styles = themedStyles(() => ({
   how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, paddingBottom: space.xs },
   segmentBody: { flex: 1 },
   hiddenSegment: { display: "none" },
-  forYouNote: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, paddingHorizontal: space.md, lineHeight: lineHeight.secondary },
+  forYouNote: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, paddingHorizontal: space.page, lineHeight: lineHeight.secondary },
   // Point 9 : le haut du fil est dans la liste ; la ligne du titre garde ses 16 pt sous l'heure (comme Spotter).
   content: { paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet, marginHorizontal: space.md, marginBottom: space.lg },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet, marginHorizontal: space.page, marginBottom: space.lg },
   footerLoader: { paddingVertical: space.lg },
 }));

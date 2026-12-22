@@ -133,10 +133,10 @@ const styles = themedStyles(() => ({
   // Croquis 47 : à droite de la rangée des pastilles, petit et gris ; la zone touchable garde ses 44 points.
   link: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "flex-end" },
   linkLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
+  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 20 pt de marge (croquis 27).
   sheet: { width: "100%", maxWidth: size.contentMaxWidth, maxHeight: "85%", alignSelf: "center" },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  content: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.md },
+  content: { paddingHorizontal: space.page, paddingBottom: space.md, gap: space.md },
   section: { gap: space.xs },
   sectionTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   body: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },

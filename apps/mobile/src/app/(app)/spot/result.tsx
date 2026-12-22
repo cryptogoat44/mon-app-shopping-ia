@@ -12,7 +12,7 @@ import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
 import { buyPillShown, buyPillText, heroAspectRatio, pricesSeenDay, type BlockPlace } from "@/lib/result-hero";
-import { BAR_TEXT_MAX_SCALE, TITLE_FIT_MIN_SCALE } from "@/components/screen-header";
+import { BAR_TEXT_MAX_SCALE, HEADER_ICON_SIZE, TITLE_FIT_MIN_SCALE } from "@/components/screen-header";
 import { contentWidth, overlineMaxScale, sectionTitleMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 import { lienSouligne } from "@/theme/accent";
 import { surtitre } from "@/theme/surtitre";
@@ -103,6 +103,7 @@ import { StockNote } from "@/components/stock-note";
 import { VerdictLine, verdictLineShown } from "@/components/verdict-line";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/components/action-row";
 import { verdictToTrack } from "@/lib/verdict";
+import { ActionLines } from "@/components/action-line";
 import { LuxuryResaleEntry } from "@/components/luxury-resale";
 import { luxuryResaleToTrack } from "@/lib/luxury-resale";
 import { KeptNotice } from "@/components/kept-notice";
@@ -314,9 +315,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // La grande image plafonnée (lib/result-hero.ts) : la même forme que sa place pendant l'attente (results-skeleton.tsx).
   // Recette du build 12 (point 51) : au très grand texte, l'image cède de la hauteur pour que « Voir chez … » reste
   // au-dessus de la barre du bas (lib/result-hero.ts).
-  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);
+  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale);
   // Plus grande taille du texte (recette du build 12, point 69, et le simulateur du fondateur sur 1e300bf) : la largeur de
-  // la page (16 pt de marge, 480 au plus) d'après la fenêtre, pour les plafonds « mot entier » de ses titres
+  // la page (20 pt de marge, 480 au plus) d'après la fenêtre, pour les plafonds « mot entier » de ses titres
   // (lib/text-fit.ts) ; « Autres propositions » partage sa ligne avec le nombre de propositions.
   const pageWidth = contentWidth(windowWidth);
   // Point 70 (même cause), puis point 74 des retours du build 12 : le jour (à Paris) de l'horloge commune
@@ -1247,7 +1248,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         accessibilityLabel={t.common.back}
         testID="resultats-retour"
       >
-        <ChevronIcon direction="left" size={NAV_BACK_ICON} tint={color.encre} />
+        <ChevronIcon direction="left" size={HEADER_ICON_SIZE} tint={color.encre} />
       </Pressable>
       {/* Point 36 : la largeur du titre sur une ligne, mesurée hors de la vue (jamais vue ni lue par VoiceOver). */}
       {/* Recette du build 12 (point 51, très grand texte : « 3 propositions » coupé) : le titre et « Fermer » sont des
@@ -1700,7 +1701,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   fallbackUri={piece.imageUrl}
                   edgeColor={piece.edgeColor}
                   label={t.result.heroPhotoLabel}
-                  estimatedWidth={Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md}
+                  estimatedWidth={Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page}
                   aspectRatio={heroRatio}
                   onZoomStateChange={setZoomState}
                   onOffer={receiveOffer}
@@ -1862,13 +1863,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             />
             {/* Le lien visible, à sa place (jamais sous « … » : décision du fondateur du 26 novembre). Croquis 39 : « Envoyer
                 à un ami » est parti dans la case « Envoyer » ; « Plus disponible ? » reste seul. */}
-            {canReportResult(alerts, piece) ? (
-              <View style={styles.quietLinks}>
-                <StockReportLink style={styles.quietLink} pieceName={piece.name} onPress={handleStockReport} />
-              </View>
+            {canReportResult(alerts, piece) || result.luxuryResale ? (
+              <ActionLines style={styles.quietLinks}>
+                {canReportResult(alerts, piece) ? <StockReportLink pieceName={piece.name} onPress={handleStockReport} /> : null}
+                {/* Seconde main de luxe : sous « Plus disponible ? », seulement quand le serveur a retenu une seule maison (components/luxury-resale.tsx). */}
+                <LuxuryResaleEntry resale={result.luxuryResale} />
+              </ActionLines>
             ) : null}
-            {/* Seconde main de luxe : sous « Plus disponible ? », seulement quand le serveur a retenu une seule maison (components/luxury-resale.tsx). */}
-            <LuxuryResaleEntry resale={result.luxuryResale} />
             {/* Sans clé (VoiceOver ne relit pas le message à chaque pièce) : « Couper l'alerte » en cours ou en échec reste à sa pièce par `pieceId`. Jamais sous « Garder » (recette du build 12 : la ligne arrivée après un retrait rapide). */}
             {kept.has(piece.id) && keptSaved.has(piece.id) ? (
               <KeptNotice pieceId={piece.id} onOpen={() => openWishlistFromSpotter(router)} alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))} onTurnOff={() => turnOffAlertFor(piece)} />
@@ -1878,7 +1879,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
           </>
         ) : null}
         {/* Seconde main de luxe, sans grande carte : en haut de la liste. */}
-        {!showBigCard ? <LuxuryResaleEntry style={styles.luxuryResaleTop} resale={result.luxuryResale} /> : null}
+        {!showBigCard ? (
+          <ActionLines>
+            <LuxuryResaleEntry resale={result.luxuryResale} />
+          </ActionLines>
+        ) : null}
 
         {priceSort ? (
           <>
@@ -2182,41 +2187,39 @@ const ZOOM_DISMISS_EDGE = { maxX: 32 } as const;
 
 /** Écart minimal du titre de la barre à chaque bord ; plus grand quand « Fermer » mesuré est plus large (grand texte). */
 const NAV_TITLE_INSET = 76;
-/** La place du « ‹ » de gauche (8 pt de marge de la barre, sa case de 44 pt, 8 pt d'air) : le titre décentré par le grand
- * texte s'arrête là. */
-const NAV_BACK_ZONE = 60;
-/** Le chevron du retour commun des écrans poussés (components/screen-header.tsx, PushedHeader : 28 pt). */
-const NAV_BACK_ICON = 28;
+/** La place du « ‹ » de gauche (sa case de 44 pt, 8 pt d'air) : le titre décentré par le grand texte s'arrête là. */
+const NAV_BACK_ZONE = 52;
 
 const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: color.porcelaine },
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Au moins 44 pt, jamais une hauteur fixe : aux plus grandes tailles de texte, « Fermer » et le titre poussent la
   // barre au lieu de déborder sur le contenu (analyse VoiceOver du 16 décembre 2026, R20).
-  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
-  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
-  // Points 19 et 20 : le « ‹ » commun des écrans poussés (44 pt sous le doigt, le chevron au centre).
-  navBack: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
+  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: space.sm },
+  // « Fermer » finit sur la marge de 20, comme les mots de PushedHeader (components/screen-header.tsx).
+  navSide: { minHeight: 44, minWidth: 44, paddingLeft: space.sm, paddingRight: space.cell, alignItems: "flex-end", justifyContent: "center" },
+  // Points 19 et 20 : le « ‹ » commun des écrans poussés (44 pt sous le doigt), son trait sur la marge de 20.
+  navBack: { minHeight: 44, minWidth: 44, paddingLeft: space.cell, alignItems: "flex-start", justifyContent: "center" },
   // La case de droite : « Fermer », et la pastille du croquis 29 posée à sa place quand elle paraît.
   // Recette du build 12 : toute la largeur à droite du « ‹ » (flex 1, « Fermer » reste au bout) : la pastille posée
   // dedans y trouve sa place (dans une case de la largeur de « Fermer », son libellé passait sur trois lignes).
   navEnd: { flex: 1, minHeight: 44, minWidth: 44, justifyContent: "center", alignItems: "flex-end" },
-  close: { fontSize: font.body, fontWeight: "400", color: color.encre },
+  close: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: "400", color: color.encre },
   // Centré sur l'écran comme la maquette (« Fermer » est plus large que la case vide de droite) ; jamais sous les deux côtés.
   navTitleZone: { position: "absolute", top: 0, bottom: 0, left: NAV_TITLE_INSET, right: NAV_TITLE_INSET, justifyContent: "center" },
-  // Même taille que « Fermer » (maquette 4) : les deux lignes de base sont alignées (lot « finitions de l'œil »).
-  navTitle: { textAlign: "center", fontSize: font.body, fontWeight: "500", color: color.encre },
+  // Le titre des écrans ouverts (PushedHeader).
+  navTitle: { textAlign: "center", fontSize: font.body, lineHeight: lineHeight.body, fontWeight: "600", color: color.encre },
   // Point 36 : la mesure du titre, hors de la vue, sur une seule ligne, à sa largeur naturelle.
   navTitleMeasure: { position: "absolute", top: 0, left: 0, opacity: 0 },
   // Croquis 29 et R32 : le filet sous la barre, sa place toujours réservée, visible quand la page passe dessous.
   navEdge: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine },
   navEdgeShown: { borderBottomColor: color.filet },
-  // Croquis 29 : la pastille « prix · Voir chez … » à droite de la barre (16 points du bord), dans une zone de 44 points,
+  // Croquis 29 : la pastille « prix · Voir chez … » à droite de la barre (20 points du bord), dans une zone de 44 points,
   // posée sur la case de « Fermer » : le bouton principal commun en taille compacte (R9) ; le libellé passe à la ligne
   // plutôt que d'être coupé (R20), jamais plus large que la place à droite du « ‹ » (au rendu).
-  pillZone: { position: "absolute", top: 0, bottom: 0, right: 0, minHeight: 44, justifyContent: "center", marginLeft: space.sm, marginRight: space.sm },
+  pillZone: { position: "absolute", top: 0, bottom: 0, right: 0, minHeight: 44, justifyContent: "center", marginLeft: space.sm, marginRight: space.cell },
   // Retours du build 4 (barre du bas) : la page des résultats prend en plus la place de la barre (resultBottomSpace, au rendu).
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.xs },
   verdictPlace: { minHeight: 1 },
   // Lot « finitions de l'œil » : marges resserrées pour que la rangée d'actions tienne sans défiler (390 × 844, titre de deux lignes).
@@ -2267,16 +2270,14 @@ const styles = themedStyles(() => ({
   actions: { marginTop: space.sm },
   actionError: { fontSize: font.caption, marginTop: space.sm },
   extraActions: { marginTop: space.sm },
-  quietLinks: { marginTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
-  quietLink: { alignSelf: "stretch", marginTop: 0 },
-  luxuryResaleTop: { marginTop: 0 },
+  quietLinks: { marginTop: space.sm },
   sectionHead: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginTop: space.lg, marginBottom: 12 },
   sectionTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, flexShrink: 1 },
   sectionCount: { fontSize: font.caption, color: color.acier },
   // Deux colonnes à 8 pt (4 + 4, portés par chaque carte) : une carte seule en fin de rangée garde sa demi-largeur.
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
-  failContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // L'état commun, sans ses marges propres : l'écran a déjà les siennes (16 pt).
+  failContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // L'état commun, sans ses marges propres : l'écran a déjà les siennes (20 pt).
   failState: { paddingHorizontal: 0, paddingVertical: 0 },
   failTip: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.sm, textAlign: "center" },
 }));

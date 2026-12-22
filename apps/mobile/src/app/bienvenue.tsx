@@ -156,7 +156,7 @@ const styles = themedStyles(() => ({
   // Le mot-symbole et la phrase, sur le fond plein, au-dessus des deux entrées (le croquis : environ 96 pt d'air).
   textBlock: { alignItems: "center", alignSelf: "stretch", paddingHorizontal: space.xl, paddingBottom: space.xl, gap: space.md },
   explain: { fontSize: font.body, color: color.encre, textAlign: "center", lineHeight: lineHeight.body, maxWidth: 330 },
-  footer: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.sm + 2, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  footer: { paddingHorizontal: space.page, paddingBottom: space.md, gap: space.sm + 2, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   legalRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: space.lg },
   // Deux liens côte à côte, chacun 44 pt sous le doigt, sans déborder l'un sur l'autre (R13).
   legalPress: { minHeight: size.touchTarget, justifyContent: "center" },

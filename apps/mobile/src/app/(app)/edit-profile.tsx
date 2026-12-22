@@ -258,8 +258,8 @@ export default function EditProfileScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   flex: { flex: 1 },
-  // R19 : 16 pt de marge sur les côtés, comme les autres écrans poussés ; la largeur du contenu gardée sur le site.
-  content: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // R19 : 20 pt de marge sur les côtés, comme les autres écrans poussés ; la largeur du contenu gardée sur le site.
+  content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.danger, marginBottom: space.md },
   field: { marginBottom: space.md },
   hint: { flex: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, paddingHorizontal: 14 },

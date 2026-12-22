@@ -241,8 +241,8 @@ export function usePushOffer(kind: "messages" | "activity" | "alerts" = "message
 }
 
 const styles = themedStyles(() => ({
-  // R19 : 16 pt de marge ; le bas de la feuille garde la place de la barre d'accueil (components/sheet.tsx).
-  sheet: { paddingHorizontal: space.md, paddingBottom: space.lg, gap: space.sm },
+  // R19 : 20 pt de marge ; le bas de la feuille garde la place de la barre d'accueil (components/sheet.tsx).
+  sheet: { paddingHorizontal: space.page, paddingBottom: space.lg, gap: space.sm },
   // Le titre des feuilles (croquis 27) : centré, 17 pt demi-gras.
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center", marginBottom: space.xs },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },

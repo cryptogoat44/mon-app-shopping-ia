@@ -449,11 +449,11 @@ export default function VaultItemDetailScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   centered: { flex: 1, justifyContent: "center" },
-  // R19 : 16 pt de marge, la largeur du contenu gardée sur le site.
-  content: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // R19 : 20 pt de marge, la largeur du contenu gardée sur le site.
+  content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   banner: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },
   // Squelette de chargement : la forme de la grande tuile (components/piece-tile.tsx).
-  image: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.piece, borderCurve: "continuous" },
+  image: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.photo, borderCurve: "continuous" },
   titleSkeleton: { width: "60%", height: 20, marginTop: space.md, marginBottom: space.xs },
   subtitleSkeleton: { width: "35%", height: 14 },
   changePhoto: { alignSelf: "center", marginBottom: space.xs },

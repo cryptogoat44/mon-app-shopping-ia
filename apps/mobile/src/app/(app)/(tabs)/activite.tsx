@@ -42,7 +42,7 @@ import { FadeInImage } from "@/components/fade-in-image";
 
 const actionText = (notification: AppNotification): string => notificationActionText(notification.type);
 
-// Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre, 16 pt de marge, un
+// Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre, 20 pt de marge, un
 // filet seulement quand la liste passe dessous, R32) ; une activité non lue se dit aussi autrement que par la couleur
 // (R22 : un point, et « Non lu » pour VoiceOver), son texte secondaire reste lisible sur la plinthe ; la liste vide
 // est l'écran vide commun (R16, croquis 26 : « Rien de nouveau », une phrase, « Rechercher des profils ») ;
@@ -55,7 +55,7 @@ function UnreadDot() {
 }
 
 // Recette à la plus grande taille du texte (point 69 : « publication. » coupé, « Demandes d'abonnement (2) » hors de
-// l'écran). La place du texte d'une ligne, d'après la largeur de l'écran (lib/cell-width.ts) : la liste (16 pt de marge,
+// l'écran). La place du texte d'une ligne, d'après la largeur de l'écran (lib/cell-width.ts) : la liste (20 pt de marge,
 // 480 au plus) moins ce qui est posé à côté (l'avatar ou la vignette, le point « non lu » ou le « › », leurs écarts). Ses
 // textes ne grandissent que tant que chacun de leurs mots y tient (lib/text-fit.ts ; aucun effet à la taille normale).
 const ROW_GAP = space.sm + space.xs;
@@ -448,10 +448,10 @@ export default function NotificationsScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Point 9 : le titre en tête de la liste ; l'écran vide occupe la place qui reste sous lui, centré dedans.
   emptyContent: { flexGrow: 1 },
-  topBleed: { marginHorizontal: -space.md },
+  topBleed: { marginHorizontal: -space.page },
   errorText: { fontSize: font.secondary, marginBottom: space.md },
   empty: { flexGrow: 1, justifyContent: "center", paddingBottom: space.xxl },
   loadMore: { alignSelf: "center", marginTop: space.md },
@@ -485,7 +485,7 @@ const styles = themedStyles(() => ({
   // Sur la plinthe d'une ligne non lue, le gris lisible sur la plinthe (R22 : 4,5:1 dans les deux thèmes).
   rowTimeUnread: { color: color.acierSurPlinthe },
   unreadDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.point },
-  entryWrap: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  entryWrap: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Croquis 30 : la section « Baisses de prix », en tête de la liste ; son surtitre (le style commun des surtitres).
   drops: { marginBottom: space.md },
   sectionLabel: { ...surtitre, color: color.acier, marginTop: space.sm, marginBottom: space.xs },

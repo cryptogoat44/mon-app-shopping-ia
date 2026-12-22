@@ -109,7 +109,7 @@ function useAnnouncements(state: ConnectionState): void {
 }
 
 const styles = themedStyles(() => ({
-  place: { position: "absolute", left: space.md, right: space.md, alignItems: "center", zIndex: 20 },
+  place: { position: "absolute", left: space.page, right: space.page, alignItems: "center", zIndex: 20 },
   capsule: {
     minHeight: size.buttonCompact,
     flexDirection: "row",

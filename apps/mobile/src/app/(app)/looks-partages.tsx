@@ -30,14 +30,14 @@ import { rowWidth } from "@/lib/cell-width";
 // Charte d'homogénéité (16 décembre 2026) : la barre des écrans poussés, titre compris (R11) ; « Arrêter le partage »
 // demande d'abord, au centre (R3 : « Arrêter ce partage ? », une ligne, « Arrêter » en rouge) ; les deux actions sont
 // les boutons communs (R9 : le texte seul, 44 pt), et l'appui long sur une page les propose aussi (R4) ; échec de
-// chargement avec « Réessayer », liste vide commune (R16) ; tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
+// chargement avec « Réessayer », liste vide commune (R16) ; tirer pour rafraîchir (R24) ; 20 pt de marge (R19).
 
 function LookRow({ look, onStopped }: { look: SharedLookSummary; onStopped: (id: string) => void }) {
   const { showToast } = useToast();
   const [busy, setBusy] = useState(false);
   const locale = getActiveLocale();
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
-  // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 16 pt, 480 pt au plus).
+  // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 20 pt, 480 pt au plus).
   const { width: windowWidth } = useWindowDimensions();
 
   async function copy() {
@@ -142,7 +142,7 @@ export default function SharedLooksScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   skeleton: { height: 64, marginBottom: space.sm, borderRadius: radius.card },
   row: { paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
   rowText: { gap: space.xs, paddingTop: space.xs },

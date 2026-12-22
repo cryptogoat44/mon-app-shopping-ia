@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -150,7 +150,7 @@ export default function SendPieceScreen() {
       {/* Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS. */}
       <View style={styles.searchRow}>
         <View style={styles.searchBar}>
-          <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+          <SearchIcon size={18} tint={color.acierSurPlinthe} />
           <TextInput
             style={styles.searchInput}
             placeholder={t.sendPiece.searchLabel}
@@ -246,13 +246,13 @@ export default function SendPieceScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.md, paddingTop: space.xs, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, paddingTop: space.xs, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Le champ, à la largeur du contenu (480 au plus) ; le filet dessous seulement quand la liste passe dessous (R32).
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.page,
     paddingVertical: space.sm,
     maxWidth: size.contentMaxWidth,
     alignSelf: "center",
@@ -275,7 +275,7 @@ const styles = themedStyles(() => ({
   clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center" },
   cancelLabel: { fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm, marginBottom: space.sm },
   // La ligne de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
   row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12 },

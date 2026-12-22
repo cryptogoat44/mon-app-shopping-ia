@@ -168,8 +168,8 @@ export function AvatarCrop({ image, busy, error, onCancel, onValidate }: AvatarC
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   nav: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", paddingHorizontal: space.sm },
-  // R19 : 16 pt de marge ; la largeur du contenu gardée sur le site.
-  content: { flex: 1, alignItems: "center", paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // R19 : 20 pt de marge ; la largeur du contenu gardée sur le site.
+  content: { flex: 1, alignItems: "center", paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, alignSelf: "flex-start" },
   hint: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.xs, marginBottom: space.md, alignSelf: "flex-start" },
   viewport: { overflow: "hidden", backgroundColor: color.nuit, borderRadius: radius.sm },

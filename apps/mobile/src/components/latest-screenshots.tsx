@@ -146,7 +146,7 @@ export function useLatestScreenshots() {
 }
 
 /** Recette du lot 8 au simulateur (point 75 : « Affi / cher » au très grand texte) : la largeur des deux réponses,
- * calculée : le contenu de Spotter (16 points des bords, 480 au plus), moins le filet (1) et les marges (16) de la carte. */
+ * calculée : le contenu de Spotter (20 points des bords, 480 au plus), moins le filet (1) et les marges (16) de la carte. */
 export function screenshotsAnswersWidth(windowWidth: number): number {
   return contentWidth(windowWidth) - 2 * (1 + space.md);
 }

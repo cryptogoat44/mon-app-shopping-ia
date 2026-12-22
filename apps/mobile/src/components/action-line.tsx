@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, type AccessibilityRole, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type StyleProp, type ViewStyle } from "react-native";
 import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon, ExternalLinkIcon } from "@/components/icons";
 import type { MenuAction } from "@/lib/native-menus";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -33,6 +34,10 @@ export interface ActionLineProps {
   testID?: string;
 }
 
+/** La place du signe et de la vignette, avec leur écart. */
+const SIGN_ROOM = 18 + space.cell;
+const LEADING_ROOM = 40 + space.cell;
+
 /** Des lignes l'une sous l'autre : le filet du haut de la première est coupé, une ligne qui ne montre rien ne laisse
  * aucun filet. */
 export function ActionLines({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -45,6 +50,9 @@ export function ActionLines({ children, style }: { children: ReactNode; style?: 
 
 export function ActionLine({ label, onPress, menu, sign = "next", detail, value, leading, destructive = false, disabled = false, accessibilityLabel, accessibilityHint, accessibilityRole, testID }: ActionLineProps) {
   const tint = disabled ? color.acier : destructive ? color.danger : color.encre;
+  // Très grand texte : le mot passe à la ligne entre ses mots, jamais au milieu d'un mot.
+  const { width } = useWindowDimensions();
+  const labelCap = wordSafeMaxScale(label, font.secondary, contentWidth(width) - SIGN_ROOM - (leading ? LEADING_ROOM : 0));
   const spoken = accessibilityLabel ?? [label, value, detail].filter(Boolean).join(", ");
   const content = (
     <>
@@ -54,15 +62,19 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
         </View>
       ) : null}
       <View style={styles.text}>
-        <Text style={[styles.label, { color: tint }]}>{label}</Text>
+        <Text style={[styles.label, { color: tint }]} maxFontSizeMultiplier={labelCap}>
+          {label}
+        </Text>
         {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       </View>
       {value ? <Text style={styles.value}>{value}</Text> : null}
       {menu ? (
-        <ChevronIcon direction="down" size={16} tint={color.acier} strokeWidth={2} />
+        <View style={styles.next}>
+          <ChevronIcon direction="down" size={16} tint={color.acier} />
+        </View>
       ) : sign === "next" ? (
         <View style={styles.next}>
-          <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={2} />
+          <ChevronIcon direction="right" size={16} tint={color.acier} />
         </View>
       ) : sign === "leave" ? (
         <ExternalLinkIcon size={18} tint={color.acier} />
@@ -117,7 +129,7 @@ const styles = themedStyles(() => ({
   label: { fontSize: font.secondary, lineHeight: lineHeight.secondary },
   detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   value: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "right" },
-  // Le « › » est au milieu de son carré de 16 : son dessin vient sur la marge.
+  // « › » et « ⌄ » sont au milieu de leur carré de 16 : leur dessin vient sur la marge.
   next: { marginRight: -space.xs },
   menuTrigger: { alignItems: "stretch", justifyContent: "center" },
   divider: { position: "absolute", top: 0, left: 0, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },

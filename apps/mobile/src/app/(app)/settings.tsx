@@ -97,7 +97,7 @@ async function saveExportFile(file: ExportFile) {
 // le même jour : « Comme les Réglages d'iOS : groupes arrondis, lignes de 48 pt avec ›, choix affiché à droite (menu
 // d'iOS). Se déconnecter → alerte au centre. ») :
 // - la barre des écrans poussés, « ‹ » et le titre juste après lui (R11, croquis 28) ; un filet seulement quand la
-//   page passe dessous (R32) ; 16 pt de marge (R19) ;
+//   page passe dessous (R32) ; 20 pt de marge (R19) ;
 // - les blocs de cet écran (Compte, Préférences, Documents, Aide) : les lignes communes (components/settings-rows.tsx),
 //   « › » pour ce qui ouvre un écran, un seul rôle (bouton) pour toutes ces lignes (R13) ;
 // - Langue et Apparence (iPhone) : une ligne, le choix à droite, le menu d'iOS coché (R2) ; le site garde sa liste à

@@ -45,7 +45,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
   const image = sharedItemImage(item);
   const meta = [item.merchantName, sharedItemPrice(item, getActiveLocale())].filter(Boolean).join(", ");
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
-  // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 16 pt, 640 pt au plus).
+  // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 20 pt, 640 pt au plus).
   const { width: windowWidth } = useWindowDimensions();
   // Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le texte à côté de la vignette (96 pt et 16
   // d'écart) ne grandit que tant que chacun de ses mots y tient (lib/text-fit.ts ; aucun effet à la taille normale).
@@ -140,7 +140,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
 // - « ••• » ouvre le menu d'iOS accroché au bouton (R2, croquis 24) : « Signaler cette collection › » et ses motifs,
 //   « Bloquer » en rouge, qui demande d'abord au centre (R3) ; le site garde la feuille commune des menus ;
 // - chargement : la forme des lignes à venir (R25) ; échec : la phrase et « Réessayer » (R16) ; « Afficher la suite » :
-//   le bouton encadré commun (R9) ; 16 pt de marge (R19).
+//   le bouton encadré commun (R9) ; 20 pt de marge (R19).
 export default function FriendCollectionScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
@@ -283,8 +283,8 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   centered: { flex: 1, justifyContent: "center" },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.xs },
-  // R19 : 16 pt de marge, la largeur des grilles de profil gardée sur le site.
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
+  // R19 : 20 pt de marge, la largeur des grilles de profil gardée sur le site.
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   ownerLine: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.sm, minHeight: size.touchTarget, marginBottom: space.sm },
   owner: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },

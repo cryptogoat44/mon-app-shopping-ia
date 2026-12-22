@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FlatList, Platform, Pressable, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Platform, Pressable, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Image } from "expo-image";
 import { PRODUCT_MATCH_PHOTOS_MAX } from "@monapp/shared-types";
 import { PieceTile } from "@/components/piece-tile";
@@ -27,7 +27,7 @@ import {
 } from "@/lib/piece-gallery";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { t } from "@/i18n";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { pressedStyle } from "@/theme/pressed";
 import { ChevronIcon } from "@/components/icons";
@@ -354,12 +354,12 @@ export function PieceGallery({
       {/* Site : des boutons (la souris ne fait pas glisser une liste), atteints au clavier. */}
       {web && shown && current > 0 ? (
         <Pressable onPress={() => goTo(current - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
-          <ChevronIcon size={18} direction="left" tint={color.surDisque} strokeWidth={1.7} />
+          <ChevronIcon size={18} direction="left" tint={color.surDisque} />
         </Pressable>
       ) : null}
       {web && shown && current < count - 1 ? (
         <Pressable onPress={() => goTo(current + 1)} style={({ pressed }) => [styles.arrow, styles.arrowRight, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
-          <ChevronIcon size={18} direction="right" tint={color.surDisque} strokeWidth={1.7} />
+          <ChevronIcon size={18} direction="right" tint={color.surDisque} />
         </Pressable>
       ) : null}
       {/* Vérification : la photo en cours et la suivante, chargées dans une image d'un point, invisible. */}

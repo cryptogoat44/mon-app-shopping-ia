@@ -201,7 +201,7 @@ function SortMenuButton({ view, onChange, hiddenSummary }: { view: ResultView; o
         {current.label}
       </Text>
       <View accessible={false}>
-        <ChevronIcon direction="down" size={14} tint={color.encre} strokeWidth={1.7} />
+        <ChevronIcon direction="down" size={14} tint={color.encre} />
       </View>
     </View>
   );
@@ -316,23 +316,23 @@ export function WithPriceOnlyEmpty({ onShowAll }: { onShowAll: () => void }) {
 }
 
 const styles = themedStyles(() => ({
-  // La rangée collée : le fond de l'écran jusqu'aux bords (la gouttière de 16 points comprise), sans trait ni ombre ;
+  // La rangée collée : le fond de l'écran jusqu'aux bords (la gouttière de 20 points comprise), sans trait ni ombre ;
   // aucune marge ni hauteur en plus (le haut de la page reste celui mesuré au lot « finitions de l'œil »). La gouttière
-  // passe dans la rangée qui défile : les pastilles glissent jusqu'au bord de l'écran au lieu d'être coupées à 16 points.
-  bar: { backgroundColor: color.porcelaine, marginHorizontal: -space.md },
-  // Croquis 47 : la rangée qui défile prend la place libre, « À propos ⓘ » garde la sienne, à 16 points du bord droit.
+  // passe dans la rangée qui défile : les pastilles glissent jusqu'au bord de l'écran au lieu d'être coupées à 20 points.
+  bar: { backgroundColor: color.porcelaine, marginHorizontal: -space.page },
+  // Croquis 47 : la rangée qui défile prend la place libre, « À propos ⓘ » garde la sienne, à 20 points du bord droit.
   // Recette du lot 3 (très grand texte) : 8 points d'air à gauche, pour qu'une pastille coupée au bord de la rangée ne
   // se lise pas collée à « À propos » (« AveÀ propos »).
   barWithTrailing: { flexDirection: "row", alignItems: "center" },
-  trailing: { flexShrink: 0, paddingRight: space.md, paddingLeft: space.sm },
+  trailing: { flexShrink: 0, paddingRight: space.page, paddingLeft: space.sm },
   // Point 59, aux tailles d'accessibilité : « À propos ⓘ » au bout de la rangée qui défile ; `marginLeft: "auto"` le
-  // pousse à droite (à 16 points du bord, la marge de la rangée) s'il reste de la place, 8 points d'air au moins après la
+  // pousse à droite (à 20 points du bord, la marge de la rangée) s'il reste de la place, 8 points d'air au moins après la
   // dernière pastille.
   trailingInRow: { flexShrink: 0, marginLeft: "auto", paddingLeft: space.sm },
   infoLine: { marginBottom: space.xs },
   // `flexGrow: 1` : la rangée prend au moins toute la largeur qu'on lui laisse (aux tailles d'accessibilité, « À propos ⓘ »
   // peut y aller à droite) ; plus large, elle défile.
-  filters: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md, flexGrow: 1 },
+  filters: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.page, flexGrow: 1 },
   // Zone tactile de 44 points autour d'une pastille de 32 (maquette « Écrin » 4). Grand texte : la pastille grandit
   // (minHeight, jamais height). Point 59 : elle garde sa largeur naturelle sur une ligne (`flexShrink: 0`, la rangée
   // défile) : refusé, la pastille rétrécie dont le libellé passait à la ligne au milieu du mot (« Pertin / ence »).

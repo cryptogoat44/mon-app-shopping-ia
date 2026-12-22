@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, Post, UserProfile } from "@monapp/shared-types";
 import { ApiError, fetchUserPosts, fetchUserProfile, followUser, unfollowUser } from "@/lib/api";
-import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { FeedIcon, LockIcon, MoreIcon, PhotosIcon, PinIcon } from "@/components/icons";
 import { hasSeveralPhotos } from "@/lib/post-extras";
@@ -31,7 +31,8 @@ import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 import { FriendShelfCell, FriendShelfSheet, useFriendShelf, type ShelfItem } from "@/components/friend-shelf-grid";
 import { currentTab, profileTabs, type ProfileTab } from "@/lib/friend-shelves";
-import { frameInnerWidth, profileGridCellWidth, PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
+import { frameInnerWidth, PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
+import { PIECE_GRID_SMALL, pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
 import { buttonLabelMaxScale, buttonPairMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 
 /** Entre deux compteurs du profil. */
@@ -74,15 +75,16 @@ function chunk<T>(items: T[], size: number): T[][] {
 // rangée, qui ne défile sur le côté que si elle ne tient pas ; l'appui long sur une case de la grille
 // ouvre le menu de la publication (R4) ; chargement par la roue commune (retours du build 11, point 9), échec avec
 // « Réessayer », vides communs (R16) ;
-// tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
+// tirer pour rafraîchir (R24) ; 20 pt de marge (R19).
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { showToast } = useToast();
-  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case de la grille (32 % de la
-  // rangée, marges de 16 pt, 640 pt au plus : lib/cell-width.ts), calculée, donnée au menu d'appui long d'iOS.
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case de la grille (trois
+  // colonnes, 6 pt entre elles, 640 pt au plus : lib/piece-grid.ts), calculée, donnée au menu d'appui long d'iOS.
   const { width: windowWidth } = useWindowDimensions();
-  const cellWidth = profileGridCellWidth(windowWidth, 0.32);
+  const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
+  const cellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [pinnedIds, setPinnedIds] = useState<ReadonlySet<string>>(new Set());
@@ -237,7 +239,7 @@ export default function UserProfileScreen() {
   const follow = followButton(followState, t.peopleSearch.following);
   const followHint = followState === "following" ? t.userProfile.unfollowHint : follow.hint;
   // Recette à la plus grande taille du texte (point 69 : « 402 abonnements » et « Message » sortaient de l'écran). Sur la
-  // largeur du profil (16 pt de marge, 640 au plus), chaque texte de l'en-tête ne grandit que tant que chacun de ses mots
+  // largeur du profil (20 pt de marge, 640 au plus), chaque texte de l'en-tête ne grandit que tant que chacun de ses mots
   // y tient ; les deux boutons côte à côte, que tant que chacun tient dans sa moitié (lib/text-fit.ts ; aucun effet à la
   // taille normale).
   const headerWidth = frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH });
@@ -410,16 +412,16 @@ export default function UserProfileScreen() {
         {...scrollProps}
         renderItem={({ item }) =>
           item.kind === "shelf" ? (
-            <View style={styles.gridRow}>
+            <View style={[styles.gridRow, { gap: cellGap }]}>
               {item.row.map((entry) => (
                 <FriendShelfCell key={`${entry.kind}-${entry.item.id}`} entry={entry} onOpen={setOpenEntry} />
               ))}
             </View>
           ) : (
-          <View style={styles.gridRow}>
+          <View style={[styles.gridRow, { gap: cellGap }]}>
             {item.row.map((post) => (
-              // Point 41 (17 décembre 2026) : la largeur de la case (32 % de la rangée), calculée, donnée au menu d'iOS.
-              <View key={post.id} style={styles.cellBox}>
+              // Point 41 (17 décembre 2026) : la largeur de la case (lib/piece-grid.ts), calculée, donnée au menu d'iOS.
+              <View key={post.id} style={[styles.cellBox, { width: cellWidth }]}>
                 <ActionContextMenu actions={cellActions(post)} width={cellWidth}>
                   {(menu) => (
                     <Pressable
@@ -498,8 +500,8 @@ export default function UserProfileScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   centered: { flex: 1, justifyContent: "center" },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
-  header: { alignItems: "center", paddingBottom: space.md },
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
+  header: { alignItems: "center", paddingTop: space.sm, paddingBottom: space.md },
   fill: { width: "100%", height: "100%" },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
   handle: { fontSize: font.secondary, color: color.acier, marginTop: 2 },
@@ -513,15 +515,15 @@ const styles = themedStyles(() => ({
   sectionTitle: { alignSelf: "flex-start", fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, marginTop: space.xl },
   shell: { alignItems: "center", gap: space.sm, marginTop: space.xl, paddingHorizontal: space.lg },
   shellText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: lineHeight.secondary },
-  gridRow: { flexDirection: "row", gap: space.sm, marginBottom: space.sm },
+  gridRow: { flexDirection: "row", marginBottom: PIECE_GRID_SMALL.rowGap },
   // La case : sa largeur (un tiers de la rangée) vient de cette vue ; la case touchable la remplit.
-  cellBox: { width: "32%", aspectRatio: 1 },
+  cellBox: { aspectRatio: 1 },
   cell: { width: "100%", aspectRatio: 1, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.disque, alignItems: "center", justifyContent: "center" },
   pinMark: { position: "absolute", top: 6, left: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.disque, alignItems: "center", justifyContent: "center" },
-  // Croquis 34 : les onglets d'un bord à l'autre de l'écran (la liste a ses marges de 16 pt, la rangée les annule),
+  // Croquis 34 : les onglets d'un bord à l'autre de l'écran (la liste a ses marges de 20 pt, la rangée les annule),
   // comme sur son propre profil ; une seule rangée (components/text-tabs.tsx la fait défiler si elle ne tient pas).
-  tabsRow: { alignSelf: "stretch", marginHorizontal: -space.md, marginTop: space.xl },
+  tabsRow: { alignSelf: "stretch", marginHorizontal: -space.page, marginTop: space.xl },
   shelfHint: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
   footer: { paddingVertical: space.lg },
 }));

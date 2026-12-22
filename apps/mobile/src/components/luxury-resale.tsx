@@ -1,15 +1,14 @@
 import { useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle, StyleSheet } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import type { LuxuryResale } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
 import { openResaleSite, resaleHost } from "@/lib/luxury-resale";
 import { openExternalLink } from "@/components/external-link-sheet";
 import { Button } from "@/components/button";
-import { ChevronIcon } from "@/components/icons";
+import { ActionLine } from "@/components/action-line";
 import { Sheet, type SheetHandle } from "@/components/sheet";
-import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Seconde main de luxe (lot « seconde main de luxe », lib/luxury-resale.ts) :
@@ -34,26 +33,23 @@ import { themedStyles } from "@/theme/themed-styles";
 // ce qu'il est : « Site de revente en seconde main », sur la petite ligne sous son bouton (avant son adresse), et dans
 // ce que VoiceOver lit du bouton. Mêmes jetons, même rôle typographique que l'adresse (légende, acier).
 
-export function LuxuryResaleEntry({ resale, style }: { resale: LuxuryResale | undefined; style?: StyleProp<ViewStyle> }) {
+/** La ligne d'action commune (version 6), à poser dans <ActionLines>. */
+export function LuxuryResaleEntry({ resale }: { resale: LuxuryResale | undefined }) {
   const [open, setOpen] = useState(false);
   if (!resale) return null;
   const sitesCount = resale.sites.length;
   return (
     <>
-      <Pressable
+      <ActionLine
+        label={t.result.luxuryResale.entry}
         onPress={() => {
           track("luxury_resale_opened", { sites_count: sitesCount });
           setOpen(true);
         }}
-        style={({ pressed }) => [styles.link, style, pressed ? pressedStyle : null]}
-        accessibilityRole="button"
         accessibilityLabel={t.result.luxuryResale.entryLabel(resale.house)}
         accessibilityHint={t.result.luxuryResale.entryHint}
         testID="seconde-main-luxe"
-      >
-        <Text style={styles.linkLabel}>{t.result.luxuryResale.entry}</Text>
-        <ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={1.6} />
-      </Pressable>
+      />
       {open ? <LuxuryResaleSheet resale={resale} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -101,12 +97,10 @@ function LuxuryResaleSheet({ resale, onClose }: { resale: LuxuryResale; onClose:
 // Mêmes mesures et mêmes couleurs que « Envoyer à un ami », la feuille du verdict et external-link-sheet.tsx
 // (contrastes déjà vérifiés). Aucune hauteur imposée ni nombre de lignes : tout passe à la ligne (320 points, grand texte).
 const styles = themedStyles(() => ({
-  link: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", alignSelf: "stretch", borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: color.filet },
-  linkLabel: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
-  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
+  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 20 pt de marge (croquis 27).
   sheet: { maxHeight: "80%", width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xl },
+  content: { paddingHorizontal: space.page, paddingBottom: space.xl },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.sm },
   // L'encadré des mots (R27 : le rayon des encadrés), sur la plinthe : l'encre y garde son contraste.
   words: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: space.md, padding: space.md, borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.plinthe },

@@ -111,7 +111,7 @@ function ShareSheetArt() {
           <Text style={styles.favoritesName} numberOfLines={1} maxFontSizeMultiplier={ART_TEXT_MAX_SCALE}>
             {APP_NAME_DISPLAY}
           </Text>
-          <CheckIcon size={14} tint={color.encre} strokeWidth={2.4} />
+          <CheckIcon size={14} tint={color.encre} />
         </View>
       </Animated.View>
     </View>

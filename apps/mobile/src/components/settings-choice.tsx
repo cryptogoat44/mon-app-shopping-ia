@@ -40,7 +40,7 @@ export function SettingsChoice<V extends string>({
             <Text style={[styles.rowTitle, selected ? styles.selected : null]}>{option.label}</Text>
             {selected ? (
               <View accessible={false}>
-                <CheckIcon size={18} tint={color.encre} strokeWidth={2} />
+                <CheckIcon size={18} tint={color.encre} />
               </View>
             ) : null}
           </Pressable>

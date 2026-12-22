@@ -243,12 +243,12 @@ const styles = themedStyles(() => ({
   sheet: { flex: 1, backgroundColor: color.porcelaine },
   // La poignée de la feuille commune (components/sheet.tsx) : 36 × 5, même couleur, même place.
   handle: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: size.sheetHandle.height / 2, backgroundColor: color.filet, alignSelf: "center", marginTop: space.sm },
-  nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.sm, paddingTop: space.xs },
+  nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.cell, paddingTop: space.xs },
   // Les deux côtés de la même largeur : le titre tombe au milieu.
   navSide: { flex: 1, alignItems: "flex-start" },
   cancel: { alignSelf: "flex-start" },
   navTitle: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
-  body: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  body: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginBottom: space.md },
   // Cadre 4:5 de l'écran de la pièce, en plus petit : le formulaire tient
   // presque entier sur un écran d'iPhone. Coins des grandes images (R27).

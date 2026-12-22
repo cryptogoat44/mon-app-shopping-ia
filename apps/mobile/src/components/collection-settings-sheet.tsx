@@ -187,8 +187,8 @@ export function CollectionSettingsSheet({
 
 const styles = themedStyles(() => ({
   sheet: { maxHeight: "85%", flexShrink: 1 },
-  // Croquis 27 : 16 pt de marge, comme le titre de la feuille.
-  content: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.sm },
+  // Croquis 27 : 20 pt de marge, comme le titre de la feuille.
+  content: { paddingHorizontal: space.page, paddingBottom: space.md, gap: space.sm },
   label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   hidden: { color: color.danger, fontWeight: weight.semibold },

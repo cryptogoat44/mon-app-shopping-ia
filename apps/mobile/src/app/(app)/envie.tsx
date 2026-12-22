@@ -36,6 +36,7 @@ import { WishBoughtButton } from "@/components/wish-bought-button";
 import { PieceExtraActions } from "@/components/piece-extra-actions";
 import { AddToCollectionSheet } from "@/components/add-to-collection-sheet";
 import { WishAlertButton, WishAlertSheet } from "@/components/wish-alert-sheet";
+import { ActionLines } from "@/components/action-line";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionRow } from "@/components/action-row";
@@ -72,7 +73,7 @@ function displayPrice(item: WishlistItemDetail): string | null {
 // vu dans votre pays, et l'état du stock quand il est connu).
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
 // que tu rates aucun endroit ») :
-// - R11 : la barre commune des écrans poussés (« ‹ » de 44 pt, nommé « Retour aux Envies »), 16 pt de marge ;
+// - R11 : la barre commune des écrans poussés (« ‹ » de 44 pt, nommé « Retour aux Envies »), 20 pt de marge ;
 // - R16, R25 : pendant la lecture, la forme de la fiche en squelette ; en échec, la phrase et « Réessayer » ;
 // - R7 : sous « Voir chez … », UNE rangée d'actions comme sous un résultat (croquis 10) : « Je l'ai achetée » (menu des
 //   catégories), « Alerte », « Collections », « Envoyer » ;
@@ -367,12 +368,12 @@ export default function WishlistItemScreen() {
               testID="envoyer-envie"
             />
           </ActionRow>
-          {/* « Plus disponible ? » (discret), centré juste sous la rangée, pour une pièce reconnue. */}
-          <View style={styles.alerts}>
+          {/* « Plus disponible ? », la ligne d'action juste sous la rangée, pour une pièce reconnue. */}
+          <ActionLines style={styles.alerts}>
             {canReportWish(alerts, alertState) ? (
-              <StockReportLink pieceName={item.title} onPress={() => setStockReport({ kind: "wish", id: item.id, title: item.title })} style={styles.stockReport} />
+              <StockReportLink pieceName={item.title} onPress={() => setStockReport({ kind: "wish", id: item.id, title: item.title })} />
             ) : null}
-          </View>
+          </ActionLines>
 
           {/* Croquis 39 : publier, envoyer et partager passent par « Envoyer » ; ici, qui voit vos Envies et, une fois
               l'envie publiée, son état réel (jamais un choix reproposé). */}
@@ -431,8 +432,8 @@ function lastSeenParts(text: string): { label: string | null; value: string } {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   state: { flex: 1, justifyContent: "center" },
-  content: { paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  skeletonImage: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.piece },
+  content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  skeletonImage: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.photo },
   skeletonTitle: { width: "70%", height: 22, marginTop: space.md },
   skeletonMeta: { width: "45%", height: 13, marginTop: space.sm },
   skeletonButton: { width: "100%", height: size.button, borderRadius: radius.md, marginTop: space.md },
@@ -451,7 +452,6 @@ const styles = themedStyles(() => ({
   extraActions: { marginTop: space.sm },
   actions: { marginTop: space.sm },
   alerts: { marginBottom: space.md },
-  stockReport: { alignSelf: "center", marginTop: 0 },
   shareSection: { borderTopWidth: 1, borderTopColor: color.filet, paddingTop: space.lg, marginBottom: space.lg, gap: space.sm },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   // Un encadré de contenu (R27 : le rayon des cartes).

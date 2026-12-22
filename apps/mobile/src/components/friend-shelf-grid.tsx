@@ -12,7 +12,8 @@ import { friendShelfDetails, shelfCellImageSize, shelfCellLabel, type ShelfItem,
 
 export type { ShelfItem } from "@/lib/friend-shelves";
 import { ActionContextMenu } from "@/components/action-menu";
-import { profileGridCellWidth } from "@/lib/cell-width";
+import { PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
+import { pieceSmallCellWidth } from "@/lib/piece-grid";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PieceTile } from "@/components/piece-tile";
@@ -136,12 +137,13 @@ export function useFriendShelf(userId: string, kind: ShelfKind, active: boolean,
 export function FriendShelfCell({ entry, onOpen }: { entry: ShelfItem; onOpen: (entry: ShelfItem) => void }) {
   const thumb = entry.kind === "wishes" ? sharedItemImage(entry.item) : entry.item.imageUrl;
   const hd = entry.kind === "wishes" ? entry.item.imageUrl : (entry.item.imageHdUrl ?? entry.item.imageUrl);
-  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case (32 % de la rangée du
-  // profil d'un ami : lib/cell-width.ts), calculée et donnée au menu d'appui long d'iOS dès le premier rendu.
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la case (trois colonnes, le
+  // profil d'un ami : lib/piece-grid.ts), calculée et donnée au menu d'appui long d'iOS dès le premier rendu.
   const { width: windowWidth } = useWindowDimensions();
+  const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
   return (
-    <View style={styles.cell}>
-      <ActionContextMenu actions={shelfCellActions(entry, onOpen)} width={profileGridCellWidth(windowWidth, 0.32)}>
+    <View style={{ width: cellWidth }}>
+      <ActionContextMenu actions={shelfCellActions(entry, onOpen)} width={cellWidth}>
         {(menu) => (
           <Pressable {...listRowPress} onPress={() => onOpen(entry)} {...menu} style={withPressed()} accessibilityRole="button" accessibilityLabel={shelfCellLabel(entry)} testID={`etagere-${entry.kind}-${entry.item.id}`}>
             {thumb === null ? (
@@ -149,7 +151,7 @@ export function FriendShelfCell({ entry, onOpen }: { entry: ShelfItem; onOpen: (
                 <ImageUnavailable variant="tile" accessible={false} />
               </View>
             ) : (
-              <PieceTile variant="grid" size={shelfCellImageSize(entry.kind)} hdUri={hd} fallbackUri={thumb} recyclingKey={`${entry.kind}-${entry.item.id}`} />
+              <PieceTile variant="grid" size={shelfCellImageSize(entry.kind)} corner="tileSmall" hdUri={hd} fallbackUri={thumb} recyclingKey={`${entry.kind}-${entry.item.id}`} />
             )}
           </Pressable>
         )}
@@ -217,7 +219,6 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
 }
 
 const styles = themedStyles(() => ({
-  cell: { width: "32%" },
   // Case sans image : la place de la tuile, « Image indisponible » sur le fond des pièces.
   cellEmpty: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
   sheet: {
@@ -227,7 +228,7 @@ const styles = themedStyles(() => ({
     maxWidth: size.contentMaxWidth,
     alignSelf: "center",
   },
-  sheetContent: { paddingHorizontal: space.md, paddingBottom: space.xl, gap: space.sm },
+  sheetContent: { paddingHorizontal: space.page, paddingBottom: space.xl, gap: space.sm },
   image: { maxWidth: size.contentMaxWidth, alignSelf: "center" },
   meta: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
 }));

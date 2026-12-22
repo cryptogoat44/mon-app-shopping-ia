@@ -179,11 +179,11 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
 
 const styles = themedStyles(() => ({
   sheet: { maxHeight: "80%" },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.md, textAlign: "center", marginBottom: space.sm },
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, textAlign: "center", marginBottom: space.sm },
   list: { flexGrow: 0 },
-  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.md, marginTop: space.sm, textAlign: "center" },
-  empty: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, paddingHorizontal: space.md, marginBottom: space.sm },
-  skeletonRow: { minHeight: size.sheetRow, paddingHorizontal: space.md, justifyContent: "center" },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.page, marginTop: space.sm, textAlign: "center" },
+  empty: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, paddingHorizontal: space.page, marginBottom: space.sm },
+  skeletonRow: { minHeight: size.sheetRow, paddingHorizontal: space.page, justifyContent: "center" },
   skeletonLabel: { width: "45%", height: 14 },
   badge: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
   plus: { width: 40, height: 40, borderRadius: radius.thumb, borderCurve: "continuous", borderWidth: 1, borderStyle: "dashed", borderColor: color.filet, alignItems: "center", justifyContent: "center" },

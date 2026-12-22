@@ -82,7 +82,7 @@ export function WishAlertBell({ title, state, onPress, style }: { title: string;
       testID="cloche-envie"
     >
       <View style={[styles.bell, on ? styles.bellOn : null]}>
-        <BellIcon size={16} tint={on ? color.blanc : color.encre} strokeWidth={1.6} filled={on} />
+        <BellIcon size={16} tint={on ? color.blanc : color.encre} filled={on} />
       </View>
     </Pressable>
   );
@@ -363,7 +363,7 @@ const styles = themedStyles(() => ({
   },
   bellOn: { backgroundColor: color.vert, borderColor: color.vert },
   sheet: {
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.page,
     paddingBottom: space.sm,
     gap: space.sm,
     width: "100%",

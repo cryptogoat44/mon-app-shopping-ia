@@ -165,7 +165,7 @@ export function TextTabs<V extends string>({ label, options, value, onChange, va
                 const { width } = event.nativeEvent.layout;
                 setWidths((known) => (known[option.value] === width ? known : { ...known, [option.value]: width }));
               }}
-              style={({ pressed }) => [styles.tab, { paddingHorizontal: half }, pressed && !selected ? pressedStyle : null]}
+              style={({ pressed }) => [styles.tab, titles ? styles.tabTitles : null, { paddingHorizontal: half }, pressed && !selected ? pressedStyle : null]}
             >
               {titles ? (
                 <Text style={[styles.title, selected ? styles.active : null]} numberOfLines={1} maxFontSizeMultiplier={labelCap}>
@@ -207,6 +207,8 @@ const styles = themedStyles(() => ({
   rowTitles: { flexShrink: 1, minWidth: 0 },
   scroller: { flexGrow: 0 },
   tab: { minHeight: size.touchTarget, minWidth: size.touchTarget, flexDirection: "row", alignItems: "center", gap: space.xs, paddingVertical: 10 },
+  // Une ligne de 30 dans la barre de 44 : à la même hauteur que le titre des autres onglets.
+  tabTitles: { paddingVertical: (size.touchTarget - serifLineHeight.title) / 2 },
   label: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   labelBold: { fontWeight: weight.semibold },
   active: { color: color.encre },

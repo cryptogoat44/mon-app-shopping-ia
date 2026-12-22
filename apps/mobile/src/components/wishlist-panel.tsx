@@ -1,6 +1,6 @@
 import { formatPrice } from "@/lib/format";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { FlatList, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, ScrollView, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -54,7 +54,8 @@ import { themedStyles } from "@/theme/themed-styles";
 import { Sheet } from "@/components/sheet";
 import { ZoomLink } from "@/components/zoom-transition";
 import { WishlistCollectionsRow } from "@/components/wishlist-collections-row";
-import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth, profileGridCellWidth } from "@/lib/cell-width";
+import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth } from "@/lib/cell-width";
+import { pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
 import { buttonLabelMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 
 function displayPrice(item: Piece): string | null {
@@ -107,7 +108,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 //   envie ouvre ses actions (Ouvrir, Ajouter à une collection, l'alerte, Partager ›, Retirer de mes Envies, confirmé
 //   par l'alerte au centre, R3) ; VoiceOver a les mêmes actions ;
 // - R16 : rien n'a pu être lu : la phrase et « Réessayer » ; vide : l'écran vide commun (croquis 26) ;
-// - R19, R24 : 16 pt de marge, « tirer pour rafraîchir » aux couleurs du thème ; la feuille « Qui voit vos Envies »
+// - R19, R24 : 20 pt de marge, « tirer pour rafraîchir » aux couleurs du thème ; la feuille « Qui voit vos Envies »
 //   est la feuille type (croquis 27 : titre centré, « Compris » en bouton principal).
 // Croquis 40 « Un seul endroit pour ce qu'on garde » (validé par le fondateur le 16 décembre 2026) : « Mes Envies |
 // Reçues », le signet des publications enregistrées et les puces des collections quittent l'onglet Envies du Profil
@@ -193,11 +194,12 @@ function MyWishlist({
   onOpenCollection?: (collectionId: string | null) => void;
 }) {
   const router = useRouter();
-  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case des Envies (31 % de la
-  // rangée, marges de 16 pt, 640 pt au plus : lib/cell-width.ts), calculée, jamais mesurée ; donnée au menu d'appui long
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case des Envies (trois
+  // colonnes, 6 pt entre elles, 640 pt au plus : lib/piece-grid.ts), calculée, jamais mesurée ; donnée au menu d'appui long
   // d'iOS dès le premier rendu, et au nom comme largeur maximale : il se coupe dans la case.
   const { width: windowWidth } = useWindowDimensions();
-  const wishCellWidth = profileGridCellWidth(windowWidth, 0.31);
+  const wishCellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
+  const wishCellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const { showToast } = useToast();
   // Étagères des amis : la phrase « Qui voit vos Envies » suit le réglage.
   const { profile, session } = useAuth();
@@ -599,7 +601,7 @@ function MyWishlist({
                   onPress={() => router.push(savedHubRoute())}
                   // Recette du lot 9 (plus grande taille du texte : « Enregistrements », un seul mot, sortait de l'écran des
                   // deux côtés) : le libellé ne grandit que tant qu'il tient, à côté du signet de 22 pt, sur la largeur de la
-                  // grille (16 pt de marge, 640 pt au plus : lib/cell-width.ts ; le bouton remonte de 8 pt sur la marge de
+                  // grille (20 pt de marge, 640 pt au plus : lib/cell-width.ts ; le bouton remonte de 8 pt sur la marge de
                   // gauche). Aucun effet à la taille normale (plafond jamais sous 1,4).
                   maxFontSizeMultiplier={buttonLabelMaxScale(t.savedHub.title, frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }) + space.sm, "text", 22)}
                   style={styles.hubEntry}
@@ -797,9 +799,9 @@ function MyWishlist({
           // Enregistrements : le filet sous sa barre quand la grille passe dessous (R32).
           {...scrollProps}
           renderItem={({ item: row }) => (
-            <View style={styles.gridRow}>
+            <View style={[styles.gridRow, { gap: wishCellGap }]}>
               {row.map((item) => (
-                <View key={item.id} style={styles.card}>
+                <View key={item.id} style={{ width: wishCellWidth }}>
                   {/* Appui long : les actions de l'envie ; la largeur de la case, calculée (point 41), donnée au menu d'iOS. */}
                   <ActionContextMenu actions={wishActions(item)} width={wishCellWidth}>
                     {(menu) => (
@@ -816,7 +818,7 @@ function MyWishlist({
                   >
                     {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) : 4:5, la pièce entière ; le libellé est celui du bouton. */}
                     {item.imageUrl ? (
-                      <PieceTile variant="grid" size="card" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} recyclingKey={item.id} style={styles.tile} />
+                      <PieceTile variant="grid" size="card" corner="tileSmall" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} recyclingKey={item.id} style={styles.tile} />
                     ) : (
                       <View style={styles.thumb}>
                         <ClockIcon size={30} tint={color.encre} />
@@ -930,7 +932,7 @@ function MyWishlist({
 
 const styles = themedStyles(() => ({
   // En-tête du profil en haut de la liste (lot « navigation ») : sans les marges de la grille, avec l'écart d'avant dessous.
-  profileHeader: { marginHorizontal: -space.md, marginTop: -space.sm, marginBottom: space.sm },
+  profileHeader: { marginHorizontal: -space.page, marginTop: -space.sm, marginBottom: space.sm },
   // Ligne 1 : l'entrée d'Enregistrements (croquis 40), puis le cadenas (passe à la ligne en grand texte).
   topRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: space.xs, paddingBottom: space.xs },
   // Le texte seul du bouton commun (R9), son signet aligné sur le bord de la grille.
@@ -938,9 +940,9 @@ const styles = themedStyles(() => ({
   topIcons: { flexDirection: "row", alignItems: "center", marginLeft: "auto" },
   iconButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   // Ligne 2 : les puces, d'un bord à l'autre de l'écran (la liste a ses marges), puis « … ».
-  chipsWrap: { flexDirection: "row", alignItems: "center", marginHorizontal: -space.md, paddingRight: space.xs, paddingBottom: space.xs },
+  chipsWrap: { flexDirection: "row", alignItems: "center", marginHorizontal: -space.page, paddingRight: space.xs, paddingBottom: space.xs },
   chipsScroll: { flex: 1 },
-  chips: { paddingHorizontal: space.md, gap: space.xs, alignItems: "center", minHeight: size.touchTarget },
+  chips: { paddingHorizontal: space.page, gap: space.xs, alignItems: "center", minHeight: size.touchTarget },
   // La forme compacte du choix commun (components/segmented-choice.tsx, R14) : 32 pt dessinés, filet fin, pastille,
   // dans une zone de 44 pt sous le doigt.
   chipZone: { minHeight: size.touchTarget, justifyContent: "center", maxWidth: 220 },
@@ -950,21 +952,20 @@ const styles = themedStyles(() => ({
   chipLabelActive: { color: color.blanc, fontWeight: weight.semibold },
   chipNew: { backgroundColor: "transparent" },
   chipNewLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
-  sheet: { paddingHorizontal: space.md, gap: space.sm, width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
+  sheet: { paddingHorizontal: space.page, gap: space.sm, width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
   sheetBody: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary },
   emptyContent: { flexGrow: 1 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center" },
   errorLine: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginBottom: space.sm },
   gridContent: {
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.page,
     paddingTop: space.sm,
     paddingBottom: space.xxl,
     maxWidth: 640,
     alignSelf: "center",
     width: "100%",
   },
-  gridRow: { flexDirection: "row", gap: 12, marginBottom: space.md },
-  card: { width: "31%" },
+  gridRow: { flexDirection: "row", marginBottom: space.md },
   // La zone de 44 pt de la cloche (son disque de 30 pt au centre) : le disque reste à 4 pt du coin de la vignette.
   bell: { position: "absolute", top: space.xs - 7, right: space.xs - 7 },
   tile: { marginBottom: space.xs },

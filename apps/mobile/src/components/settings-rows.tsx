@@ -144,7 +144,11 @@ export function SettingsAccountRow({ avatar, name, handle, detail, onPress, test
 
 /** Le signe au bout d'une ligne : « › » ouvre un écran, « ⌄ » un menu. */
 function RowSign({ direction }: { direction: "right" | "down" }) {
-  return <ChevronIcon direction={direction} size={SETTINGS_VALUE_ROW.chevron} tint={color.acier} strokeWidth={2} />;
+  return (
+    <View style={styles.sign}>
+      <ChevronIcon direction={direction} size={SETTINGS_VALUE_ROW.chevron} tint={color.acier} />
+    </View>
+  );
 }
 
 type SettingsRowProps = {
@@ -329,6 +333,8 @@ const styles = themedStyles(() => ({
   divider: { position: "absolute", top: 0, left: space.md, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   row: { minHeight: size.settingsRow, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", gap: space.sm },
   rowCentered: { justifyContent: "center" },
+  // « › » et « ⌄ » sont au milieu de leur carré de 16 : leur dessin finit sous la valeur et les interrupteurs des autres lignes.
+  sign: { marginRight: -space.xs },
   // Le déclencheur du menu : toute la ligne (la zone de 44 pt du menu, étirée sur la largeur).
   menuTrigger: { alignItems: "stretch", justifyContent: "center" },
   title: { flex: 1, paddingVertical: space.sm, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },

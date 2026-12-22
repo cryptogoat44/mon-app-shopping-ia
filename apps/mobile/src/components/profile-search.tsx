@@ -46,7 +46,7 @@ const TRAILING_ZONE = size.touchTarget - ROW_GAP;
 // Charte d'homogénéité (16 décembre 2026) : le « ••• » d'un résultat est le menu d'iOS (R2 : Signaler ›, Bloquer en
 // rouge) ; l'appui long sur un résultat ouvre ce même menu, sur un récent « Retirer des récents » (R4) ; « Tout
 // effacer » demande d'abord, au centre (R3) ; le bouton d'abonnement est le bouton compact commun (R9), qui change tout
-// de suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; 16 pt de marge (R19).
+// de suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; 20 pt de marge (R19).
 // L'écran « Rechercher un profil » (app/(app)/people-search.tsx) est cette même recherche, ouverte d'emblée.
 
 /** L'étirement de la pastille (et le fondu de ce qui paraît ou s'en va). Build 11, troisième vague : aussi celui de la
@@ -385,7 +385,7 @@ const styles = themedStyles(() => ({
   cancelLabel: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   // Par-dessus le Fil, sous la ligne du titre, jusqu'en bas (la barre flottante passe dessus).
   panel: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
   empty: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg },
   resultRow: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12 },
@@ -407,5 +407,5 @@ const styles = themedStyles(() => ({
   // « ••• » : 44 pt au toucher, l'icône au bord de la colonne, comme la croix des récents.
   more: { flexShrink: 0, marginRight: -12 },
   // La rangée défile jusqu'aux bords de l'écran (elle a ses propres marges).
-  suggestions: { marginHorizontal: -space.md, marginTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
+  suggestions: { marginHorizontal: -space.page, marginTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
 }));

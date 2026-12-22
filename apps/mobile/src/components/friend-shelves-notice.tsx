@@ -38,9 +38,9 @@ import { buttonLabelMaxScale, buttonRowStacked, smallestCap } from "@/lib/text-f
 let announcedFor: string | null = null;
 
 /** Recette du lot 8 au simulateur (point 75 : « Désac / tiver » au très grand texte) : la largeur des deux boutons,
- * calculée (jamais mesurée) : la carte, à 16 points des bords de l'écran (640 au plus), moins ses marges (16). */
+ * calculée (jamais mesurée) : la carte, à 20 points des bords de l'écran (640 au plus), moins ses marges (16). */
 export function noticeButtonsWidth(windowWidth: number): number {
-  return Math.min(windowWidth - 2 * space.md, 640) - 2 * space.md;
+  return Math.min(windowWidth - 2 * space.page, 640) - 2 * space.md;
 }
 
 /** `style` : la marge autour de la carte, seulement quand elle est montrée

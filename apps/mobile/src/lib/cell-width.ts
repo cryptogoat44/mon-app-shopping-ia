@@ -17,7 +17,7 @@ import { size, space } from "../theme/tokens";
 
 /** Le cadre d'un écran : ses marges de côté et la largeur maximale de son contenu (le site sur grand écran). */
 export interface ScreenFrame {
-  /** Marge de chaque côté, dans le cadre (16 pt par défaut, R19). */
+  /** Marge de chaque côté, dans le cadre (celle des pages par défaut : 20 pt, version 6). */
   sideMargin?: number;
   /** Largeur maximale du cadre, marges comprises (480 pt par défaut ; 640 pour les grilles du profil et des Envies). */
   maxWidth?: number;
@@ -25,7 +25,7 @@ export interface ScreenFrame {
 
 /** La largeur entre les marges (sans arrondi). Une fenêtre inconnue compte pour 0. */
 export function frameInnerWidth(windowWidth: number, frame: ScreenFrame = {}): number {
-  const { sideMargin = space.md, maxWidth = size.contentMaxWidth } = frame;
+  const { sideMargin = space.page, maxWidth = size.contentMaxWidth } = frame;
   const window = Number.isFinite(windowWidth) && windowWidth > 0 ? windowWidth : 0;
   return Math.max(0, Math.min(window, maxWidth) - 2 * sideMargin);
 }
@@ -66,7 +66,7 @@ export function textButtonMaxWidth(label: string, { fontSize, fontScale, padding
  * fait la moitié de la rangée, l'écart porté par les cases (4 pt de chaque côté). */
 export const TWO_COLUMN_GAP = space.sm;
 
-/** Une case de « Récemment spottées » ou une carte de proposition (marges de 16 pt, contenu de 480 pt au plus). */
+/** Une case de « Récemment spottées » ou une carte de proposition (marges de 20 pt, contenu de 480 pt au plus). */
 export function twoColumnCellWidth(windowWidth: number): number {
   return gridCellWidth(windowWidth, { columns: 2, gap: TWO_COLUMN_GAP });
 }
@@ -86,7 +86,7 @@ export function historyRowTextWidth(windowWidth: number): number {
 }
 
 /** Les grilles de trois cases du profil et des Envies (Mes achats, Lifestyle, Envies : « 31% » ; le profil d'un ami et
- * les publications enregistrées : « 32% ») : marges de 16 pt, contenu de 640 pt au plus. */
+ * les publications enregistrées : « 32% ») : marges de 20 pt, contenu de 640 pt au plus. */
 export const PROFILE_GRID_MAX_WIDTH = 640;
 
 /** Une case d'une grille de trois du profil ou des Envies, `fraction` de la rangée. */

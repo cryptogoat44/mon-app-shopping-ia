@@ -51,7 +51,7 @@ export function WishlistCollectionsRow({
   const covers = useCollectionCovers(userId, collections);
   // Recette à la plus grande taille du texte (point 69 : « Tout voir › » sortait de l'écran). Le surtitre (en capitales
   // espacées, il passe à la ligne entre ses mots) et « Tout voir › » (qui ne se coupe jamais) ne grandissent que tant que le
-  // plus large mot du surtitre tient à côté du bouton, sur la largeur de la liste (16 pt de marge, 640 au plus ; le bouton
+  // plus large mot du surtitre tient à côté du bouton, sur la largeur de la liste (20 pt de marge, 640 au plus ; le bouton
   // déborde de 16 pt dans la marge, ses 16 pt de marge de chaque côté et l'écart de 8 ne grandissent pas).
   const { width: windowWidth } = useWindowDimensions();
   const titleWord = widestWord(t.collections.rowTitle.toLocaleUpperCase("fr"));
@@ -89,7 +89,7 @@ export function WishlistCollectionsRow({
       >
         <Pressable onPress={onCreate} style={withPressed(styles.card)} accessibilityRole="button" accessibilityLabel={t.collections.newCollection} testID="rangee-nouvelle-collection">
           <View style={[styles.cover, styles.newCover]}>
-            <PlusIcon size={24} tint={color.acier} strokeWidth={1.6} />
+            <PlusIcon size={24} tint={color.acier} />
           </View>
           {/* Recette du lot 9 (plus grande taille du texte : « No… ») : « Nouvelle » ne grandit que tant qu'il tient entier
               dans sa case de 92 points (lib/text-fit.ts) ; aucun effet à la taille normale. */}
@@ -183,8 +183,8 @@ const styles = themedStyles(() => ({
   title: { ...surtitre, color: color.acier, flexShrink: 1 },
   // Le texte du bouton rejoint le bord droit de la grille.
   seeAll: { marginRight: -space.md },
-  scroll: { marginHorizontal: -space.md },
-  row: { paddingHorizontal: space.md, gap: 10, paddingTop: space.xs },
+  scroll: { marginHorizontal: -space.page },
+  row: { paddingHorizontal: space.page, gap: 10, paddingTop: space.xs },
   card: { width: COLLECTION_CARD_SIZE },
   // Une vignette de la rangée : le rayon des vignettes (R27), la place unie de l'app derrière les images.
   cover: { width: COLLECTION_CARD_SIZE, height: COLLECTION_CARD_SIZE, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },

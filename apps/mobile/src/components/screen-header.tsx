@@ -52,15 +52,6 @@ export const LARGE_TITLE_MAX_SCALE = 1.76;
 export const BAR_TEXT_MAX_SCALE = 1.4;
 /** Jusqu'où un titre rétrécit pour tenir sur sa ligne (au-delà, « … ») ; sur le site, la ligne se termine par « … ». */
 export const TITLE_FIT_MIN_SCALE = 0.5;
-/** Le grand titre d'une racine d'onglet écrit à la main (Spotter, Fil : leur ligne porte aussi la loupe et le « + ») :
- * les mêmes réglages que TabRootHeader, une ligne, rétrécit pour tenir, plafonné comme le grand titre d'iOS. */
-export const ONE_LINE_LARGE_TITLE = {
-  numberOfLines: 1,
-  adjustsFontSizeToFit: true,
-  minimumFontScale: TITLE_FIT_MIN_SCALE,
-  maxFontSizeMultiplier: LARGE_TITLE_MAX_SCALE,
-} as const;
-
 /** Le filet d'une barre : 0 au repos, 1 quand la page passe dessous (une valeur animée ; un booléen reste accepté). */
 export type ScrolledUnder = Animated.Value | boolean;
 /** Ce que la liste d'un écran reçoit (`{...scrollProps}`). */
@@ -242,7 +233,7 @@ export function PushedHeader({
             <ActionMenu label={titleMenu.label} title={titleMenu.title} actions={titleMenu.actions} testID={titleMenu.testID} style={styles.titleMenu}>
               <View style={styles.titleRow}>
                 {words}
-                <ChevronIcon direction="down" size={14} tint={color.encre} strokeWidth={2.4} />
+                <ChevronIcon direction="down" size={14} tint={color.encre} />
               </View>
               {titleMenu.detail ? (
                 <Text style={styles.titleDetail} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>

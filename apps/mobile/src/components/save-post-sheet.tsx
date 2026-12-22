@@ -107,8 +107,8 @@ export function SavePostSheet({ visible, state, busy, onClose, onChoose, onRemov
 
 const styles = themedStyles(() => ({
   sheet: { paddingBottom: space.md, maxHeight: "75%" },
-  note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.md, paddingBottom: space.sm },
+  note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.page, paddingBottom: space.sm },
   loader: { paddingVertical: space.sm },
-  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", paddingHorizontal: space.md, paddingBottom: space.sm },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", paddingHorizontal: space.page, paddingBottom: space.sm },
   list: { flexGrow: 0 },
 }));

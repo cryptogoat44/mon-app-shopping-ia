@@ -52,7 +52,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // Charte d'homogénéité (16 décembre 2026) : ouverte dans l'app (un membre qui touche un lien), la barre des écrans
 // poussés avec « ‹ » (R11, R18) ; un visiteur du site arrivé par le lien n'a pas d'écran d'avant : la page seule. Les
 // boutons sont les boutons communs (R9) ; le chargement a la forme de la page (R25), l'échec « Réessayer » et la page
-// disparue l'écran vide commun (R16) ; chaque lien de boutique a 44 pt sous le doigt (R13) ; 16 pt de marge (R19).
+// disparue l'écran vide commun (R16) ; chaque lien de boutique a 44 pt sous le doigt (R13) ; 20 pt de marge (R19).
 // Site, sur un ordinateur (croquis 37 « Le site sur ordinateur », validé par le fondateur le 16 décembre 2026 ; revue
 // « site web » du même jour : « un écran de téléphone posé sur un bureau », sans rien qui dise « Spotto ») : à partir
 // d'environ 900 px (lib/site-layout.ts), la barre fine du mot-symbole, qui ramène à l'accueil, puis deux colonnes :
@@ -331,9 +331,9 @@ function LookFooter({ look, token, onDocument }: { look: PublicLook | null; toke
 // Une colonne, aucune largeur fixe : tout passe à la ligne sur 320 points et en grand texte.
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Croquis 37 : les deux colonnes, centrées, 48 px sous la barre.
-  contentWide: { maxWidth: SITE_TWO_COLUMNS_MAX_WIDTH + space.md * 2, paddingTop: space.xxl },
+  contentWide: { maxWidth: SITE_TWO_COLUMNS_MAX_WIDTH + space.page * 2, paddingTop: space.xxl },
   columns: { flexDirection: "row", alignItems: "flex-start", gap: space.xxl },
   column: { flex: 1, minWidth: 0 },
   // Le surtitre commun (comme les sections), au-dessus du nom.

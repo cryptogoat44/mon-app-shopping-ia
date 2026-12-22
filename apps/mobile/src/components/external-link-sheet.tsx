@@ -23,7 +23,7 @@ import { Sheet, useSheetContent } from "@/components/sheet";
 // affichée pendant qu'elle redescend.
 // Charte d'homogénéité (16 décembre 2026 ; croquis 27 « La feuille type », validé par le fondateur le même jour) : le
 // titre centré en 17 pt, l'adresse dans un cadre clair (texte acier lisible, R22), puis LE bouton plein commun,
-// « Ouvrir le lien », toute la largeur, et « Annuler » en texte seul dessous (R9) ; 16 pt de marge (R19).
+// « Ouvrir le lien », toute la largeur, et « Annuler » en texte seul dessous (R9) ; 20 pt de marge (R19).
 
 /** Ouvre l'adresse hors de l'app, seulement si c'est une adresse « https: ».
  * Sur le site : un nouvel onglet, sans lien vers la page d'origine
@@ -83,7 +83,7 @@ export function ExternalLinkSheet({ url, onClose }: ExternalLinkSheetProps) {
 
 const styles = themedStyles(() => ({
   sheet: {
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.page,
     maxHeight: "80%",
     width: "100%",
     maxWidth: 560,

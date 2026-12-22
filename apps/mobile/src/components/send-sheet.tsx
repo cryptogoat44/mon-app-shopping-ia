@@ -264,7 +264,7 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
           <>
             {/* Le champ de recherche commun (R5 : plein, coins de 12, la loupe, la croix), déjà en haut de la feuille. */}
             <View style={styles.searchBar}>
-              <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+              <SearchIcon size={18} tint={color.acierSurPlinthe} />
               <TextInput
                 style={styles.searchInput}
                 placeholder={t.messages.chooseSearchLabel}
@@ -361,7 +361,7 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
                 style={styles.actionSlot}
                 testID="envoyer-publier"
               >
-                <RoundAction icon={<PlusIcon size={24} tint={color.encre} strokeWidth={1.5} />} label={t.wishlistItem.republish} />
+                <RoundAction icon={<PlusIcon size={24} tint={color.encre} />} label={t.wishlistItem.republish} />
               </ActionMenu>
             ) : null}
             {copyLink ? (
@@ -372,7 +372,7 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
                 accessibilityLabel={t.sendSheet.copyLink}
                 testID="envoyer-copier-lien"
               >
-                <RoundAction icon={<LinkIcon size={24} tint={color.encre} strokeWidth={1.5} />} label={t.sendSheet.copyLink} />
+                <RoundAction icon={<LinkIcon size={24} tint={color.encre} />} label={t.sendSheet.copyLink} />
               </Pressable>
             ) : null}
             {shareTo ? (
@@ -383,7 +383,7 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
                 accessibilityLabel={t.sendSheet.shareTo}
                 testID="envoyer-partager-vers"
               >
-                <RoundAction icon={<ShareIcon size={24} tint={color.encre} strokeWidth={1.5} />} label={t.sendSheet.shareTo} />
+                <RoundAction icon={<ShareIcon size={24} tint={color.encre} />} label={t.sendSheet.shareTo} />
               </Pressable>
             ) : null}
           </View>
@@ -522,7 +522,7 @@ const styles = themedStyles(() => ({
     alignItems: "center",
     gap: space.sm,
     minHeight: size.touchTarget,
-    marginHorizontal: space.md,
+    marginHorizontal: space.page,
     backgroundColor: color.plinthe,
     borderRadius: radius.field,
     borderCurve: "continuous",
@@ -531,7 +531,7 @@ const styles = themedStyles(() => ({
   searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
   clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   // Quatre visages par rangée, à parts égales (croquis 39).
-  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md, marginTop: space.md, paddingHorizontal: space.md },
+  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md, marginTop: space.md, paddingHorizontal: space.page },
   personCell: { width: "25%", alignItems: "center", gap: 6, minHeight: size.touchTarget },
   ring: { padding: RING, borderWidth: RING, borderColor: "transparent", borderRadius: radius.full },
   ringOn: { borderColor: color.encre },
@@ -539,11 +539,11 @@ const styles = themedStyles(() => ({
   personNameOn: { fontWeight: weight.semibold },
   faceSkeleton: { width: FACE, height: FACE, borderRadius: radius.full, margin: 2 * RING },
   nameSkeleton: { width: 48, height: 10 },
-  note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginTop: space.md, paddingHorizontal: space.md },
-  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.md, paddingHorizontal: space.md },
+  note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginTop: space.md, paddingHorizontal: space.page },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.md, paddingHorizontal: space.page },
   divider: { height: 1, backgroundColor: color.filet, marginTop: space.md },
   // Les ronds, répartis comme le croquis 39 ; chaque case fait 44 pt au moins sous le doigt.
-  actions: { flexDirection: "row", justifyContent: "space-around", paddingHorizontal: space.md, paddingTop: space.md, paddingBottom: space.sm },
+  actions: { flexDirection: "row", justifyContent: "space-around", paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.sm },
   actionSlot: { width: 88, minHeight: size.touchTarget, alignItems: "center" },
   action: { alignItems: "center", gap: 6 },
   round: { width: 52, height: 52, borderRadius: radius.full, backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },

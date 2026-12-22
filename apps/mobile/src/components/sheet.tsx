@@ -416,7 +416,7 @@ export function SheetRow({
       ) : (
         <Text style={[styles.rowLabel, destructive ? styles.rowLabelDestructive : null, disabled ? styles.rowLabelDisabled : null]}>{label}</Text>
       )}
-      {checked ? <CheckIcon size={18} tint={color.encre} strokeWidth={2} /> : null}
+      {checked ? <CheckIcon size={18} tint={color.encre} /> : null}
       {trailing ? (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {trailing}

@@ -97,6 +97,7 @@ import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { usePolling } from "@/lib/use-polling";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
+import { HEADER_ICON_SIZE } from "@/components/screen-header";
 import { ChevronIcon, CloseIcon, HeartIcon, MoreIcon, PlusIcon } from "@/components/icons";
 import { SendArrowIcon } from "@/components/message-icons";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
@@ -128,7 +129,7 @@ const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
 /** Coins d'une bulle (croquis « Conversation ») : arrondis, plus petits du côté où deux bulles d'un groupe se touchent. */
 const BUBBLE_RADIUS = 20;
 // Recette à la plus grande taille du texte (point 69 : « Coucou ! » et « regardant » coupés, « Accepter » et « Refuser »
-// qui se chevauchaient). Une bulle prend au plus 78 % de la conversation (16 pt de marge, 640 au plus), son texte 14 pt de
+// qui se chevauchaient). Une bulle prend au plus 78 % de la conversation (20 pt de marge, 640 au plus), son texte 14 pt de
 // marge de chaque côté : son texte ne grandit que tant que chacun de ses mots y tient (lib/text-fit.ts ; aucun effet à la
 // taille normale). La copie soulevée au-dessus du menu est la même bulle : même plafond.
 const BUBBLE_MAX_SHARE = 0.78;
@@ -1039,8 +1040,8 @@ export default function ConversationScreen() {
       onLayout={floating ? (event) => setMeasuredHeader(event.nativeEvent.layout.height) : undefined}
     >
       <View style={styles.nav}>
-        <Pressable onPress={goBack} style={({ pressed }) => [styles.navSide, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.messages.back}>
-          <ChevronIcon direction="left" size={28} tint={color.encre} />
+        <Pressable onPress={goBack} style={({ pressed }) => [styles.navBack, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.messages.back}>
+          <ChevronIcon direction="left" size={HEADER_ICON_SIZE} tint={color.encre} />
         </Pressable>
         {other ? (
           <Pressable
@@ -1064,7 +1065,7 @@ export default function ConversationScreen() {
         )}
         {other ? (
           <ActionMenu label={t.messages.more} actions={profileActions} testID="conversation-options">
-            <MoreIcon size={20} tint={color.encre} />
+            <MoreIcon size={HEADER_ICON_SIZE} tint={color.encre} />
           </ActionMenu>
         ) : (
           <View style={styles.navSide} />
@@ -1368,7 +1369,9 @@ const styles = themedStyles(() => ({
   barSolid: { backgroundColor: color.porcelaine },
   headerFloating: { position: "absolute", top: 0, left: 0, right: 0 },
   // Au moins 52 pt (R20) : avec le texte agrandi, le nom et le @ passent sur plus de hauteur, jamais rognés.
-  nav: { minHeight: NAV_HEIGHT, flexDirection: "row", alignItems: "center", paddingHorizontal: space.xs, gap: space.xs },
+  nav: { minHeight: NAV_HEIGHT, flexDirection: "row", alignItems: "center", paddingRight: space.sm, gap: space.xs },
+  // Le « ‹ » de tous les écrans (components/screen-header.tsx) : son trait sur la marge de 20.
+  navBack: { minWidth: size.touchTarget, minHeight: size.touchTarget, paddingLeft: space.cell, alignItems: "flex-start", justifyContent: "center" },
   navSide: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   navTitle: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: size.touchTarget },
   navText: { flexShrink: 1 },
@@ -1378,7 +1381,7 @@ const styles = themedStyles(() => ({
   hairlineBottom: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   hairlineTop: { position: "absolute", left: 0, right: 0, top: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.xs },
-  thread: { paddingHorizontal: space.md, maxWidth: 640, alignSelf: "center", width: "100%" },
+  thread: { paddingHorizontal: space.page, maxWidth: 640, alignSelf: "center", width: "100%" },
   older: { alignSelf: "center" },
   empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", marginTop: space.xl },
   // Entre deux bulles d'un groupe : 2 points ; entre deux groupes : 10 (le croquis).

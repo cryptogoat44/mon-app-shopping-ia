@@ -180,7 +180,7 @@ const CompactRow = memo(function CompactRow({ entry, onOpen }: { entry: HistoryE
             </View>
           </View>
           <View style={styles.chevron}>
-            <ChevronIcon direction="right" size={HISTORY_ROW.chevron} tint={color.acier} strokeWidth={1.8} />
+            <ChevronIcon direction="right" size={HISTORY_ROW.chevron} tint={color.acier} />
           </View>
           <View style={styles.separator} />
         </Pressable>
@@ -315,7 +315,7 @@ const styles = themedStyles(() => ({
   backdrop: { backgroundColor: color.porcelaine },
   statusBarBackdrop: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },
   // Même largeur que l'accueil (site et iPad : 480 au plus, centrée).
-  list: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  list: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   section: { ...surtitre, color: color.acier, paddingBottom: space.sm },
   // Vignette, écarts et flèche : les valeurs de lib/cell-width.ts (HISTORY_ROW), d'où la largeur du texte est calculée.
   row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: HISTORY_ROW.gap, paddingVertical: space.sm },
@@ -337,7 +337,7 @@ const styles = themedStyles(() => ({
   headerEdge: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   // Le champ et « Annuler », à la largeur de l'accueil (480 au plus, centrés).
   headerRow: { position: "absolute", left: 0, right: 0, alignItems: "center" },
-  headerInner: { width: "100%", maxWidth: size.contentMaxWidth, minHeight: SEARCH_HEADER.field, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.md },
+  headerInner: { width: "100%", maxWidth: size.contentMaxWidth, minHeight: SEARCH_HEADER.field, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page },
   field: { flex: 1, minWidth: 0 },
   cancel: { minHeight: size.touchTarget, justifyContent: "center" },
   cancelLabel: { fontSize: font.body, color: color.encre },

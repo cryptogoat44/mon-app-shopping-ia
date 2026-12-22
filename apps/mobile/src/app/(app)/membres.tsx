@@ -300,7 +300,7 @@ function MemberSearchField({
   return (
     <View style={[styles.searchRow, searching ? styles.searchRowTop : null]}>
       <View style={styles.searchBar}>
-        <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+        <SearchIcon size={18} tint={color.acierSurPlinthe} />
         <TextInput
           style={styles.searchInput}
           placeholder={t.memberLists.search}
@@ -595,14 +595,14 @@ export default function MembersScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   body: { flex: 1 },
-  gone: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
+  gone: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.page },
   goneMessage: { fontSize: font.secondary, textAlign: "center" },
-  // Le champ et « Annuler », comme Messages : plein, coins de 12, la loupe, la croix ; 16 pt de marge (R19).
+  // Le champ et « Annuler », comme Messages : plein, coins de 12, la loupe, la croix ; 20 pt de marge (R19).
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.page,
     paddingTop: space.sm,
     maxWidth: size.contentMaxWidth,
     alignSelf: "center",

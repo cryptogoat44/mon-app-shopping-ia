@@ -474,7 +474,7 @@ export default function NewPostScreen() {
                       accessibilityRole="button"
                       accessibilityLabel={t.carousel.removePhoto(index + 1)}
                     >
-                      <CloseIcon size={12} tint={color.surImage} strokeWidth={2.4} />
+                      <CloseIcon size={12} tint={color.surImage} />
                     </Pressable>
                   </View>
                 ))}
@@ -607,7 +607,7 @@ export default function NewPostScreen() {
           Charte (R5) : le champ des recherches de l'app (plein, coins de 12, loupe, croix qui efface). */}
       <Sheet visible={peopleOpen} onClose={() => setPeopleOpen(false)} avoidKeyboard style={styles.modalSheet} title={t.carousel.tagPeople}>
         <View style={styles.searchBar}>
-          <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
+          <SearchIcon size={18} tint={color.acierSurPlinthe} />
           <TextInput
             style={styles.searchInput}
             placeholder={t.carousel.searchPeople}
@@ -703,12 +703,12 @@ const styles = themedStyles(() => ({
   sheet: { flex: 1, backgroundColor: color.porcelaine },
   // La poignée de la feuille commune (components/sheet.tsx) : 36 × 5, même couleur, même place.
   handle: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: size.sheetHandle.height / 2, backgroundColor: color.filet, alignSelf: "center", marginTop: space.sm },
-  nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.sm, paddingTop: space.xs },
+  nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.cell, paddingTop: space.xs },
   // Les deux côtés de la même largeur : le titre tombe au milieu.
   navSide: { flex: 1, alignItems: "flex-start" },
   cancel: { alignSelf: "flex-start" },
   navTitle: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
-  body: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  body: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.lg },
   modes: { marginBottom: 12 },
   hint: { fontSize: font.caption, color: color.acier, marginBottom: space.sm, lineHeight: lineHeight.caption },
@@ -743,7 +743,7 @@ const styles = themedStyles(() => ({
   emptyPicker: { fontSize: font.secondary, color: color.acier, textAlign: "center", padding: space.xl, lineHeight: lineHeight.secondary },
   pickerDot: { width: 40, height: 40, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe },
   pickerRowMaterial: { maxWidth: 140, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  skeletonRow: { minHeight: size.sheetRow, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.md },
+  skeletonRow: { minHeight: size.sheetRow, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page },
   skeletonLabel: { width: "45%", height: 14 },
   // Le champ des recherches de l'app (envoyer-envie.tsx, croquis 14) : plein, coins de 12, la loupe, la croix.
   searchBar: {
@@ -751,7 +751,7 @@ const styles = themedStyles(() => ({
     alignItems: "center",
     gap: space.sm,
     minHeight: size.touchTarget,
-    marginHorizontal: space.md,
+    marginHorizontal: space.page,
     marginBottom: space.sm,
     backgroundColor: color.plinthe,
     borderRadius: radius.field,
@@ -762,7 +762,7 @@ const styles = themedStyles(() => ({
   clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   peopleError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", padding: space.md },
   // La ligne d'un résultat de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
-  personRow: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.md },
+  personRow: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page },
   personText: { flex: 1, minWidth: 0, gap: 2 },
   personName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   personHandle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
@@ -771,7 +771,7 @@ const styles = themedStyles(() => ({
   handleSkeleton: { width: "30%", height: 11 },
   // Plusieurs photos, identifications (migration 0047). L'encadré de l'envoi : surface et filet (la plinthe ne porte
   // jamais de texte).
-  progress: { marginHorizontal: space.md, marginTop: space.xs, padding: space.md, borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, gap: space.sm },
+  progress: { marginHorizontal: space.page, marginTop: space.xs, padding: space.md, borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, gap: space.sm },
   progressLine: { flexDirection: "row", alignItems: "center", gap: space.sm },
   progressText: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   progressActions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },

@@ -24,7 +24,8 @@ import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
-import { profileGridCellWidth } from "@/lib/cell-width";
+import { PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
+import { PIECE_GRID_SMALL, pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
 
 function chunk<T>(items: T[], size: number): T[][] {
   const rows: T[][] = [];
@@ -52,17 +53,18 @@ export type SavedGridScrollProps = { onScroll: (event: NativeSyntheticEvent<Nati
 //   (validé par le fondateur le 16 décembre 2026) : « Retirée des enregistrées · Annuler » pendant 4 s, la case
 //   seulement cachée, et le serveur appelé à la fin du message (lib/use-undo-removal.ts) ;
 // - « plusieurs photos » est dit avec la case (R13) ; vide : l'écran vide commun (R16, croquis 26) ; « Afficher la
-//   suite » : le bouton encadré commun (R9) ; 16 pt de marge (R19).
+//   suite » : le bouton encadré commun (R9) ; 20 pt de marge (R19).
 // Croquis 40 « Un seul endroit pour ce qu'on garde » (validé par le fondateur le 16 décembre 2026) : la grille est la
 // puce « Publications » d'Enregistrements (app/(app)/enregistrements.tsx), qui pose la barre du haut ; l'ancien écran
 // « Publications enregistrées » (app/(app)/enregistrees.tsx) y mène.
 export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: string | null; scrollProps?: SavedGridScrollProps }) {
   const router = useRouter();
   const { showToast } = useToast();
-  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case (32 % de la rangée,
-  // marges de 16 pt, 640 pt au plus : lib/cell-width.ts), calculée, donnée au menu d'appui long d'iOS.
+  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case (trois colonnes,
+  // 6 pt entre elles, 640 pt au plus : lib/piece-grid.ts), calculée, donnée au menu d'appui long d'iOS.
   const { width: windowWidth } = useWindowDimensions();
-  const cellWidth = profileGridCellWidth(windowWidth, 0.32);
+  const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
+  const cellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -211,12 +213,12 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
         ListHeaderComponent={header}
         {...scrollProps}
         renderItem={({ item: row }) => (
-          <View style={styles.gridRow}>
+          <View style={[styles.gridRow, { gap: cellGap }]}>
             {row.map((post) => {
               const several = hasSeveralPhotos(post);
               const label = post.caption ?? t.postDetail.title;
               return (
-                <View key={post.id} style={styles.cellBox}>
+                <View key={post.id} style={[styles.cellBox, { width: cellWidth }]}>
                   <ActionContextMenu actions={cellActions(post)} width={cellWidth}>
                     {(menu) => (
                       <Pressable
@@ -284,14 +286,14 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
 
 const styles = themedStyles(() => ({
   body: { flex: 1 },
-  // R19 : 16 pt de marge, la largeur des grilles de profil gardée sur le site.
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
+  // R19 : 20 pt de marge, la largeur des grilles de profil gardée sur le site.
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
   header: { paddingTop: space.xs, paddingBottom: space.md, gap: space.xs },
   subtitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: weight.semibold },
   note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
-  gridRow: { flexDirection: "row", gap: space.sm, marginBottom: space.sm },
+  gridRow: { flexDirection: "row", marginBottom: PIECE_GRID_SMALL.rowGap },
   // La case : sa largeur (un tiers de la rangée) vient de cette vue ; la case touchable la remplit.
-  cellBox: { width: "32%", aspectRatio: 1, borderRadius: radius.thumb },
+  cellBox: { aspectRatio: 1, borderRadius: radius.thumb },
   cell: { width: "100%", aspectRatio: 1, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
   photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },

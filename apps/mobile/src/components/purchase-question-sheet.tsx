@@ -293,8 +293,8 @@ const styles = themedStyles(() => ({
   },
   // Rétrécit dans les 90 % de la feuille (hauteur naturelle quand tout tient), comme components/external-link-sheet.tsx.
   scroll: { flexGrow: 0, flexShrink: 1 },
-  // 16 pt de marge (croquis 27) ; l'espace au-dessus de la barre d'accueil.
-  content: { paddingHorizontal: space.md, paddingBottom: space.lg },
+  // 20 pt de marge (croquis 27) ; l'espace au-dessus de la barre d'accueil.
+  content: { paddingHorizontal: space.page, paddingBottom: space.lg },
   piece: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.md },
   thumb: { width: 56, aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
@@ -304,8 +304,8 @@ const styles = themedStyles(() => ({
   status: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginBottom: space.sm },
   done: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginBottom: space.sm },
   error: { fontSize: font.caption, marginBottom: space.sm },
-  // Les lignes de feuille vont d'un bord à l'autre (leurs 16 pt de marge sont les leurs).
-  rows: { marginHorizontal: -space.md },
+  // Les lignes de feuille vont d'un bord à l'autre (leurs 20 pt de marge sont les leurs).
+  rows: { marginHorizontal: -space.page },
   button: { marginTop: space.sm },
   textButton: { alignSelf: "center", marginTop: space.xs },
 }));

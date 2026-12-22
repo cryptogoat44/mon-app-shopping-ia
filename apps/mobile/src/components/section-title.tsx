@@ -49,7 +49,7 @@ export function SectionTitle({ title, detail, action, menu, right, first = false
           <ActionMenu label={menu.label} title={menu.title} actions={menu.actions} testID={menu.testID}>
             <View style={styles.menu}>
               <Text style={styles.word}>{menu.value}</Text>
-              <ChevronIcon direction="down" size={14} tint={color.encre} strokeWidth={2.2} />
+              <ChevronIcon direction="down" size={14} tint={color.encre} />
             </View>
           </ActionMenu>
         </View>
@@ -73,6 +73,7 @@ const styles = themedStyles(() => ({
   side: { marginLeft: "auto", marginVertical: OVERHANG },
   zone: { minHeight: size.touchTarget, justifyContent: "center" },
   icons: { flexDirection: "row", marginRight: ICON_OVERHANG },
-  menu: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  // (le « ⌄ », au milieu de son carré de 14, vient sur la marge)
+  menu: { flexDirection: "row", alignItems: "center", gap: space.xs, marginRight: -3 },
   word: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
 }));

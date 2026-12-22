@@ -24,7 +24,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // utilisable.
 // Charte d'homogénéité (16 décembre 2026) : le bouton d'abonnement est le bouton compact commun (R9 : « Suivre »
 // plein, les autres encadrés), qui change tout de suite et revient en arrière avec un message si le serveur refuse
-// (R26), sans vibrer (R17) ; 16 pt de marge (R19) ; la carte prend le rayon des cartes (R27).
+// (R26), sans vibrer (R17) ; 20 pt de marge (R19) ; la carte prend le rayon des cartes (R27).
 
 /** `width` : la largeur de la carte (148 pt ; plus aux grandes tailles du texte : lib/text-fit.ts, suggestionCardWidth). */
 function SuggestionCard({ member, width, onOpenProfile, onFollowed }: { member: MemberRow; width: number; onOpenProfile: () => void; onFollowed?: () => void }) {
@@ -146,10 +146,10 @@ export function AccountSuggestions({ hiddenIds = [], onFollowed }: { hiddenIds?:
 
 const styles = themedStyles(() => ({
   section: { paddingVertical: space.md, gap: space.xs },
-  title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, paddingHorizontal: space.md },
-  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.md },
-  empty: { fontSize: font.secondary, color: color.acier, paddingHorizontal: space.md, marginTop: space.xs },
-  row: { gap: space.sm, paddingHorizontal: space.md, paddingTop: space.sm },
+  title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, paddingHorizontal: space.page },
+  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page },
+  empty: { fontSize: font.secondary, color: color.acier, paddingHorizontal: space.page, marginTop: space.xs },
+  row: { gap: space.sm, paddingHorizontal: space.page, paddingTop: space.sm },
   card: {
     width: SUGGESTION_CARD.width,
     alignItems: "center",

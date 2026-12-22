@@ -74,7 +74,7 @@ export default function ExampleScreen() {
   }
 
   const frameHeight = Math.min(FRAME_MAX, Math.round(height * FRAME_SHARE));
-  const heroHeight = Math.round(Math.min(width - 2 * space.md, size.contentMaxWidth) * 0.62);
+  const heroHeight = Math.round(Math.min(width - 2 * space.page, size.contentMaxWidth) * 0.62);
   const locale = getActiveLocale();
   const shops = t.exampleGuide.shops;
   const offers = exampleOffers(shops.length);
@@ -170,7 +170,7 @@ export default function ExampleScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Les marges communes (R19), la colonne du site ; l'action principale en bas du contenu, au-dessus du bord.
-  content: { paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.lg, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.lg, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // « Exemple » : la petite ligne grise du croquis, au-dessus du titre.
   surtitle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Charte (R21) : la police éditoriale pour le titre de l'écran (pas de titre dans la barre).
