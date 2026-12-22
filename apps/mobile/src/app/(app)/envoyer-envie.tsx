@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -9,9 +9,7 @@ import { useBackGesture } from "@/lib/use-back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useToast } from "@/lib/toast-context";
-import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
-import { pressedStyle } from "@/theme/pressed";
-import { CloseIcon, SearchIcon } from "@/components/icons";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
@@ -22,6 +20,7 @@ import { EXPAND, FADE_ONLY } from "@/components/profile-search";
 import { themedStyles } from "@/theme/themed-styles";
 import { t } from "@/i18n";
 import { Avatar } from "@/components/avatar";
+import { SearchCancel, SearchField } from "@/components/search-field";
 
 // Envoyer une envie à une personne sur Spotto (lot 5, 5.C) : un geste
 // volontaire, vers une personne choisie. Le serveur applique son réglage
@@ -149,44 +148,18 @@ export default function SendPieceScreen() {
       )}
       {/* Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS. */}
       <View style={styles.searchRow}>
-        <View style={styles.searchBar}>
-          <SearchIcon size={18} tint={color.acierSurPlinthe} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder={t.sendPiece.searchLabel}
-            placeholderTextColor={color.acierSurPlinthe}
-            value={query}
-            onChangeText={handleSearch}
-            onFocus={startSearch}
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            // Build 11 : un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
-            textContentType="none"
-            autoComplete="off"
-            importantForAutofill="no"
-            returnKeyType="search"
-            keyboardAppearance={getActiveScheme()}
-            // Lot « simplicité » : plus de clavier d'office ; il s'ouvre quand le membre touche le champ.
-            accessibilityLabel={t.sendPiece.searchLabel}
-            testID="envoyer-envie-recherche"
-          />
-          {query.length > 0 ? (
-            <Pressable
-              onPress={() => handleSearch("")}
-              style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
-              accessibilityRole="button"
-              accessibilityLabel={t.wishlist.clearSearch}
-            >
-              <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-            </Pressable>
-          ) : null}
-        </View>
-        {searching ? (
-          <Pressable onPress={() => cancelRef.current()} style={({ pressed }) => [styles.cancel, pressed ? pressedStyle : null]} accessibilityRole="button" testID="envoyer-envie-annuler">
-            <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-          </Pressable>
-        ) : null}
+        <SearchField
+          value={query}
+          onChangeText={handleSearch}
+          onFocus={startSearch}
+          // Lot « simplicité » : plus de clavier d'office ; il s'ouvre quand le membre touche le champ.
+          placeholder={t.sendPiece.searchLabel}
+          placeholderShort={t.messages.search}
+          accessibilityLabel={t.sendPiece.searchLabel}
+          style={styles.searchField}
+          testID="envoyer-envie-recherche"
+        />
+        {searching ? <SearchCancel onPress={() => cancelRef.current()} testID="envoyer-envie-annuler" /> : null}
         <HeaderHairline scrolled={scrolled} />
       </View>
       {/* Clavier ouvert, les derniers membres trouvés restent atteignables au-dessus de lui ; glisser la liste le range. */}
@@ -258,23 +231,8 @@ const styles = themedStyles(() => ({
     alignSelf: "center",
     width: "100%",
   },
-  // Le champ de Spotter en haut de l'écran (components/recent-searches.tsx, croquis 14) : plein, coins de 12.
-  searchBar: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    minHeight: size.touchTarget,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    paddingLeft: 12,
-  },
-  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
-  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center" },
-  cancelLabel: { fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
+  // Le champ commun (components/search-field.tsx).
+  searchField: { flex: 1 },
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm, marginBottom: space.sm },
   // La ligne de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.

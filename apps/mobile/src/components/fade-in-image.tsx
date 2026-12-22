@@ -1,5 +1,7 @@
-import { StyleSheet } from "react-native";
+import { useState } from "react";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { Image, type ImageProps } from "expo-image";
+import { PhotoEdge } from "@/components/photo-edge";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { color, radius } from "@/theme/tokens";
 import { duration } from "@/theme/motion";
@@ -12,7 +14,8 @@ import { themedStyles } from "@/theme/themed-styles";
 //   « Réduire les animations » : l'image paraît d'un coup.
 // - UN rayon par rôle : `thumb` (vignettes et tuiles, `radius.thumb`), `piece` (grandes images, `radius.piece`), ou
 //   `none` (plein cadre) ; la courbe continue de l'iPhone. Version 6, à préférer partout sauf dans le lecteur : `vignette`
-//   (8), `tile` (affiche, couverture : 14), `tileSmall` (12), `photo` (18), avec le bord très fin (`lisere`).
+//   (8), `tile` (affiche, couverture : 14), `tileSmall` (12), `photo` (18) : la photo remplit sa case, le trait
+//   très fin (components/photo-edge.tsx) est posé par-dessus, et le fond neutre s'en va quand elle est là.
 // - Proportions gardées : l'image remplit son cadre sans se déformer (`contentFit`, « cover » par défaut).
 // - Une image qui dit quelque chose a un nom (`label`), lu par VoiceOver ; sans nom, elle est décorative et muette.
 
@@ -30,6 +33,29 @@ export type FadeInImageProps = Omit<ImageProps, "transition" | "accessible" | "a
 export function FadeInImage({ label, corner = "thumb", style, contentFit = "cover", ...image }: FadeInImageProps) {
   const reduceMotion = useReduceMotion();
   const named = !!label;
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  if (isPosed(corner)) {
+    const key = imageKey(image);
+    return (
+      <View style={[styles[corner], loadedKey === key ? null : styles.placeholder, style as StyleProp<ViewStyle>]}>
+        <Image
+          {...image}
+          onLoad={(event) => {
+            setLoadedKey(key);
+            image.onLoad?.(event);
+          }}
+          contentFit={contentFit}
+          transition={reduceMotion ? 0 : IMAGE_FADE_MS}
+          style={StyleSheet.absoluteFill}
+          accessible={named}
+          accessibilityLabel={label ?? undefined}
+          accessibilityElementsHidden={!named}
+          importantForAccessibility={named ? "yes" : "no-hide-descendants"}
+        />
+        <PhotoEdge corner={radius[corner]} />
+      </View>
+    );
+  }
   return (
     <Image
       {...image}
@@ -44,8 +70,17 @@ export function FadeInImage({ label, corner = "thumb", style, contentFit = "cove
   );
 }
 
-const posed = (rounded: number) =>
-  ({ borderRadius: rounded, borderCurve: "continuous", overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: color.lisere }) as const;
+type PosedCorner = "vignette" | "tile" | "tileSmall" | "photo";
+const isPosed = (corner: NonNullable<FadeInImageProps["corner"]>): corner is PosedCorner => corner === "vignette" || corner === "tile" || corner === "tileSmall" || corner === "photo";
+
+/** Ce qui distingue une image d'une autre dans une case réutilisée. */
+function imageKey({ source, recyclingKey }: Pick<ImageProps, "source" | "recyclingKey">): string {
+  if (recyclingKey) return recyclingKey;
+  if (source && typeof source === "object" && "uri" in source) return source.uri ?? "";
+  return String(source);
+}
+
+const posed = (rounded: number) => ({ borderRadius: rounded, borderCurve: "continuous", overflow: "hidden" }) as const;
 
 const styles = themedStyles(() => ({
   vignette: posed(radius.vignette),

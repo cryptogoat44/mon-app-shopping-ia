@@ -22,7 +22,8 @@ export function pieceSmallCellWidth(windowWidth: number, maxWidth?: number): num
   return gridCellWidth(windowWidth, { columns: PIECE_GRID_SMALL.columns, gap: PIECE_GRID_SMALL.gap, sideMargin: PIECE_GRID_SMALL.margin, ...(maxWidth ? { maxWidth } : null) });
 }
 
-/** L'écart vrai entre trois colonnes : 6, plus ce que l'arrondi des cases a laissé (la dernière finit au ras de la marge). */
+/** L'écart vrai entre trois colonnes : 6, plus ce que l'arrondi des cases a laissé (la dernière finit au ras de la marge).
+ * Le même entre deux rangées de photos sans légende : l'œil voit tout de suite 7 contre 6. */
 export function pieceSmallGap(windowWidth: number, maxWidth?: number): number {
   const inner = frameInnerWidth(windowWidth, { sideMargin: PIECE_GRID_SMALL.margin, ...(maxWidth ? { maxWidth } : null) });
   return Math.max(0, (inner - PIECE_GRID_SMALL.columns * pieceSmallCellWidth(windowWidth, maxWidth)) / (PIECE_GRID_SMALL.columns - 1));

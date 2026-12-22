@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { color, space, weight } from "@/theme/tokens";
+import { color, space } from "@/theme/tokens";
 import { CheckIcon } from "@/components/icons";
 import { settingsGroupValues } from "@/components/settings-group";
 import { themedStyles } from "@/theme/themed-styles";
@@ -37,7 +37,7 @@ export function SettingsChoice<V extends string>({
             onPress={() => (selected ? undefined : onChange(option.value))}
             style={[styles.row, styles.toEdge, index > 0 ? styles.divided : null]}
           >
-            <Text style={[styles.rowTitle, selected ? styles.selected : null]}>{option.label}</Text>
+            <Text style={styles.rowTitle}>{option.label}</Text>
             {selected ? (
               <View accessible={false}>
                 <CheckIcon size={18} tint={color.encre} />
@@ -58,6 +58,5 @@ const styles = themedStyles(() => {
     toEdge: { marginRight: -space.md, paddingRight: space.md },
     rowTitle: g.rowTitle,
     divided: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
-    selected: { fontWeight: weight.semibold },
   };
 });

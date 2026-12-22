@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View, useWindowDimensions, type Accessibil
 import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon, ExternalLinkIcon } from "@/components/icons";
 import type { MenuAction } from "@/lib/native-menus";
-import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
+import { asOneWord, contentWidth, lineValueStacked, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -51,8 +51,14 @@ export function ActionLines({ children, style }: { children: ReactNode; style?: 
 export function ActionLine({ label, onPress, menu, sign = "next", detail, value, leading, destructive = false, disabled = false, accessibilityLabel, accessibilityHint, accessibilityRole, testID }: ActionLineProps) {
   const tint = disabled ? color.acier : destructive ? color.danger : color.encre;
   // Très grand texte : le mot passe à la ligne entre ses mots, jamais au milieu d'un mot.
-  const { width } = useWindowDimensions();
-  const labelCap = wordSafeMaxScale(label, font.secondary, contentWidth(width) - SIGN_ROOM - (leading ? LEADING_ROOM : 0));
+  const { width, fontScale } = useWindowDimensions();
+  const room = contentWidth(width) - SIGN_ROOM - (leading ? LEADING_ROOM : 0);
+  // La valeur passe sous le mot quand les deux ne tiennent plus côte à côte ; à droite, elle compte dans la place du mot.
+  const stacked = value !== undefined && lineValueStacked(room, fontScale, label, value, space.cell);
+  const labelCap =
+    value !== undefined && !stacked
+      ? sideBySideMaxScale(room, [{ text: widestWord(label), size: font.secondary }, { text: asOneWord(value), size: font.secondary }], space.cell)
+      : wordSafeMaxScale(label, font.secondary, room);
   const spoken = accessibilityLabel ?? [label, value, detail].filter(Boolean).join(", ");
   const content = (
     <>
@@ -65,9 +71,18 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
         <Text style={[styles.label, { color: tint }]} maxFontSizeMultiplier={labelCap}>
           {label}
         </Text>
+        {stacked ? (
+          <Text style={[styles.value, styles.valueBelow]} maxFontSizeMultiplier={wordSafeMaxScale(value, font.secondary, room)}>
+            {value}
+          </Text>
+        ) : null}
         {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       </View>
-      {value ? <Text style={styles.value}>{value}</Text> : null}
+      {value && !stacked ? (
+        <Text style={styles.value} maxFontSizeMultiplier={labelCap}>
+          {value}
+        </Text>
+      ) : null}
       {menu ? (
         <View style={styles.next}>
           <ChevronIcon direction="down" size={16} tint={color.acier} />
@@ -129,6 +144,7 @@ const styles = themedStyles(() => ({
   label: { fontSize: font.secondary, lineHeight: lineHeight.secondary },
   detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   value: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "right" },
+  valueBelow: { textAlign: "left" },
   // « › » et « ⌄ » sont au milieu de leur carré de 16 : leur dessin vient sur la marge.
   next: { marginRight: -space.xs },
   menuTrigger: { alignItems: "stretch", justifyContent: "center" },

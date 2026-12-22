@@ -178,7 +178,7 @@ export const fr = {
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 1) : retirer une capture de la rangée (appui long),
     // ou la rangée entière (« ••• »). Rien n'est supprimé de la photothèque.
     screenshotsOptions: "Options de vos dernières captures",
-    screenshotsMenuNote: "Rien n'est supprimé de vos photos. Pour réafficher la rangée : Réglages › Vos données.",
+    screenshotsMenuNote: "Rien n'est supprimé de vos photos. Pour réafficher la rangée : Réglages, puis Vos données.",
     screenshotsShowHidden: "Réafficher les captures masquées",
     screenshotsHideRow: "Ne plus afficher",
     screenshotHide: "Masquer cette capture",
@@ -655,11 +655,11 @@ export const fr = {
       piecesEmpty: "Aucune pièce n'a encore été trouvée depuis cette vidéo.",
       piecesFailed: "Les pièces de cette vidéo n'ont pas pu être chargées.",
       notThereLead: "Votre pièce n'y est pas ?",
-      notThereLink: "Ouvrir dans Instagram ›",
+      notThereLink: "Ouvrir dans Instagram",
       screenshotFold: "Ou revenir avec une capture d'écran, en 3 gestes",
       heldCapture: "Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo. Vous pourrez retirer ce lien.",
       notStartingLead: "La vidéo ne démarre pas ?",
-      notStartingLink: "Ouvrir dans Instagram ›",
+      notStartingLink: "Ouvrir dans Instagram",
       mutedLine: "Le son de cette vidéo ne se lit que sur Instagram.",
       pieceTop: (date: string) => `Trouvée par la communauté ${BRAND}, prix relevés le ${date}`,
       pieceSurtitle: "La pièce trouvée depuis cette vidéo",
@@ -1358,7 +1358,7 @@ export const fr = {
       removedOne: "Retirée de « Mes vidéos et photos »",
       // Résultats, sous « Votre pièce » : rouvre la même publication, au même moment.
       another: (kind: "video" | "photo" | "photos") =>
-        kind === "video" ? "Une autre pièce de cette vidéo\u00a0›" : kind === "photo" ? "Une autre pièce de cette photo\u00a0›" : "Une autre pièce de ces photos\u00a0›",
+        kind === "video" ? "Une autre pièce de cette vidéo" : kind === "photo" ? "Une autre pièce de cette photo" : "Une autre pièce de ces photos",
       anotherLabel: (kind: "video" | "photo" | "photos") =>
         kind === "video" ? "Une autre pièce de cette vidéo" : kind === "photo" ? "Une autre pièce de cette photo" : "Une autre pièce de ces photos",
       // Build 9 (lot « traces », branché) : plus aucun fichier de la plateforme n'est gardé ; « Mes vidéos et photos » garde
@@ -1678,7 +1678,7 @@ export const fr = {
     // collections » en haut des Envies (« + Nouvelle », puis une carte par collection), et « Tout voir » vers la liste.
     rowTitle: "Mes collections",
     newShort: "Nouvelle",
-    seeAll: "Tout voir\u00a0›",
+    seeAll: "Tout voir",
     seeAllLabel: "Voir toutes vos collections",
     nameLabel: "Nom de la collection",
     nameCounter: (n: number, max: number) => `${n} / ${max} caractères`,
@@ -2909,14 +2909,14 @@ export const fr = {
     creating: "Création du lien…",
     sheetTitle: "Créer un lien vers cette pièce ?",
     sheetBody: (date: string) =>
-      `Toute personne qui a le lien verra la pièce, les boutiques et les prix vus le ${date}, sans compte. Jamais votre photo, ni votre nom, ni vos recherches. Le lien disparaît au plus tard 30 jours après sa création ; vous pouvez l'arrêter avant dans Réglages › Vos données.`,
+      `Toute personne qui a le lien verra la pièce, les boutiques et les prix vus le ${date}, sans compte. Jamais votre photo, ni votre nom, ni vos recherches. Le lien disparaît au plus tard 30 jours après sa création ; vous pouvez l'arrêter avant dans Réglages, puis Vos données.`,
     confirm: "Créer le lien",
     cancel: "Annuler",
     shareMessage: (piece: string) => `Regardez ce que j'ai trouvé avec ${BRAND} : ${piece}`,
     linkCopied: "Lien copié",
     createError: "Le lien n'a pas pu être créé. Réessayez.",
     shopsPending: "Les boutiques arrivent encore : réessayez dans un instant.",
-    limitReached: "Vous avez déjà 30 pages partagées : arrêtez-en une dans Réglages › Vos données.",
+    limitReached: "Vous avez déjà 30 pages partagées : arrêtez-en une dans Réglages, puis Vos données.",
     pageTitle: `Une pièce trouvée avec ${BRAND}`,
     priceSeen: (price: string, date: string) => `${price}, vu le ${date}`,
     dateNote: (date: string) => `Prix et stock vus dans les boutiques le ${date}. Ils ont pu changer depuis : vérifiez sur le site de la boutique.`,
@@ -2980,7 +2980,7 @@ export const fr = {
     open: "Ouvrir",
     // Notes « privé » quand le réglage est allumé (fiche d'une pièce du Vault, ajout d'une pièce, fiche d'une envie).
     vaultItemNote: "Vos amis voient vos achats, avec la date d'ajout et la mention « Achat vérifié » (Réglages) ; personne d'autre ne les voit. Pour montrer cette pièce à d'autres, publiez-la sur votre profil.",
-    vaultFormNote: "Vos amis verront cette pièce dans vos achats (Réglages › « Montrer mes achats à mes amis »).",
+    vaultFormNote: "Vos amis verront cette pièce dans vos achats (Réglages, puis « Montrer mes achats à mes amis »).",
     wishShareHint: "Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.",
     // Refonte (réglages allumés par défaut) : l'information montrée avant que rien ne soit vu, sur votre profil et dans Réglages.
     noticeTitle: "Ce que vos amis peuvent voir",

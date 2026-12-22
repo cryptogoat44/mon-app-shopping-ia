@@ -46,7 +46,8 @@ export function SectionTitle({ title, detail, action, menu, right, first = false
         </Pressable>
       ) : menu ? (
         <View style={styles.side}>
-          <ActionMenu label={menu.label} title={menu.title} actions={menu.actions} testID={menu.testID}>
+          {/* VoiceOver lit aussi la valeur en cours : le menu d'iOS cache le mot dessiné. */}
+          <ActionMenu label={`${menu.label}, ${menu.value}`} title={menu.title} actions={menu.actions} testID={menu.testID}>
             <View style={styles.menu}>
               <Text style={styles.word}>{menu.value}</Text>
               <ChevronIcon direction="down" size={14} tint={color.encre} />

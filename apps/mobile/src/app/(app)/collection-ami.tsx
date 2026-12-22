@@ -27,7 +27,7 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { LoadFailure } from "@/components/load-failure";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { useReportBlock } from "@/components/report-block-menu";
-import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { PushedHeader, barIconEdge, useScrolledUnder } from "@/components/screen-header";
 import { Skeleton } from "@/components/skeleton";
 import { SpotImage } from "@/components/spot-image";
 import { themedStyles } from "@/theme/themed-styles";
@@ -205,9 +205,11 @@ export default function FriendCollectionScreen() {
       scrolled={scrolled}
       right={
         state === "ready" && reportable ? (
-          <ActionMenu label={t.collections.options} actions={menuActions} testID="options-collection">
-            <MoreIcon size={22} tint={color.encre} />
-          </ActionMenu>
+          <View style={barIconEdge("more", 22)}>
+            <ActionMenu label={t.collections.options} actions={menuActions} testID="options-collection">
+              <MoreIcon size={22} tint={color.encre} />
+            </ActionMenu>
+          </View>
         ) : undefined
       }
     />

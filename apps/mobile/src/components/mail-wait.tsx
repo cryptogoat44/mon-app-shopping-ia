@@ -5,9 +5,12 @@ import { color, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 
-// Un e-mail est parti, on attend : l'enveloppe arrive une fois, puis un petit point respire doucement. Rien ne bouge
+// Un e-mail est parti, on attend : l'enveloppe arrive une fois, puis un petit point, à l'encre, respire doucement :
+// un halo léger part de lui et s'efface ; au repos, plus rien autour. Rien ne bouge
 // sous « Réduire les animations ». Dessin seul : caché à VoiceOver (le titre de l'écran dit déjà ce qui se passe).
 const PULSE_MS = 1600;
+/** Le vide à gauche du dessin (3, moins la moitié du trait) : son bord tombe sur celui du texte dessous. */
+const ENVELOPE_LEFT = 3 - 0.6;
 
 export function MailWait() {
   const reduceMotion = useReduceMotion();
@@ -48,7 +51,7 @@ export function MailWait() {
           <Animated.View
             style={[
               styles.halo,
-              { opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] }) }] },
+              { opacity: pulse.interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 0.1, 0] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] }) }] },
             ]}
           />
           <View style={styles.dot} />
@@ -59,8 +62,8 @@ export function MailWait() {
 }
 
 const styles = themedStyles(() => ({
-  box: { alignSelf: "flex-start", marginBottom: space.md },
+  box: { alignSelf: "flex-start", marginBottom: space.md, marginLeft: -ENVELOPE_LEFT },
   dotPlace: { position: "absolute", top: 0, right: -3, width: 14, height: 14, alignItems: "center", justifyContent: "center" },
-  halo: { position: "absolute", width: 12, height: 12, borderRadius: radius.full, backgroundColor: color.bronze },
-  dot: { width: 12, height: 12, borderRadius: radius.full, borderWidth: 2, borderColor: color.porcelaine, backgroundColor: color.bronze },
+  halo: { position: "absolute", width: 12, height: 12, borderRadius: radius.full, backgroundColor: color.encre },
+  dot: { width: 12, height: 12, borderRadius: radius.full, borderWidth: 2, borderColor: color.porcelaine, backgroundColor: color.encre },
 }));

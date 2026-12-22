@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, LayoutAnimation, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { BackHandler, LayoutAnimation, Platform, Pressable, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { pressedStyle } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { searchFieldOpen, type WishlistSort } from "@/lib/wishlist-view";
@@ -9,10 +9,11 @@ import { scrollTargetToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 // Le mouvement de la recherche de profils du Fil : l'étirement, ou le fondu seul de « Réduire les animations ».
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
-import { ChevronIcon, CloseIcon, SearchIcon } from "@/components/icons";
+import { ChevronIcon, SearchIcon } from "@/components/icons";
 import { ActionMenu } from "@/components/action-menu";
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { themedStyles } from "@/theme/themed-styles";
+import { SearchCancel, SearchField } from "@/components/search-field";
 
 // Écran Envies (2026-11-09, lib/wishlist-view.ts) : en haut de la liste, la
 // recherche (nom ou boutique), le tri (« Récentes », « Prix croissant »,
@@ -140,55 +141,28 @@ export function WishlistTools({
       <View style={styles.row}>
         {searching ? (
           <>
-            <View style={styles.searchBar}>
-              <SearchIcon size={18} tint={color.acierSurPlinthe} />
-              <TextInput
-                style={styles.searchInput}
-                value={query}
-                onChangeText={onQueryChange}
-                placeholder={t.wishlist.searchPlaceholder}
-                placeholderTextColor={color.acierSurPlinthe}
-                accessibilityLabel={t.wishlist.searchLabel}
-                autoCapitalize="none"
-                autoCorrect={false}
-                spellCheck={false}
-                // Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS.
-                textContentType="none"
-                autoComplete="off"
-                importantForAutofill="no"
-                autoFocus={searchOpened}
-                returnKeyType="search"
-                // Le clavier suit le thème de l'app (R12), pas celui du téléphone.
-                keyboardAppearance={getActiveScheme()}
-                maxLength={80}
-                testID="recherche-envies"
-              />
-              {/* La croix efface les mots ; la recherche reste ouverte. */}
-              {query.length > 0 ? (
-                <Pressable
-                  onPress={() => onQueryChange("")}
-                  style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
-                  accessibilityRole="button"
-                  accessibilityLabel={t.wishlist.clearSearch}
-                  testID="effacer-recherche-envies"
-                >
-                  <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-                </Pressable>
-              ) : null}
-            </View>
+            <SearchField
+              value={query}
+              onChangeText={onQueryChange}
+              placeholder={t.wishlist.searchPlaceholder}
+              placeholderShort={t.messages.search}
+              accessibilityLabel={t.wishlist.searchLabel}
+              // La croix efface les mots ; la recherche reste ouverte.
+              clearTestID="effacer-recherche-envies"
+              autoFocus={searchOpened}
+              maxLength={80}
+              style={styles.searchField}
+              testID="recherche-envies"
+            />
             {/* « Annuler » efface les mots et ferme la recherche : les Envies reviennent (le champ reste ouvert tant qu'un
                 texte est là, jamais un filtre invisible). */}
-            <Pressable
+            <SearchCancel
               onPress={() => {
                 onQueryChange("");
                 setSearchOpened(false);
               }}
-              style={({ pressed }) => [styles.cancel, pressed ? pressedStyle : null]}
-              accessibilityRole="button"
               testID="fermer-recherche-envies"
-            >
-              <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-            </Pressable>
+            />
           </>
         ) : (
           <>
@@ -250,26 +224,10 @@ export function WishlistSearchEmpty({ message, onClear }: { message: string; onC
 const styles = themedStyles(() => ({
   tools: { paddingBottom: space.sm },
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.xs, minHeight: size.touchTarget },
+  // (12 pt avant « Annuler » : 4 de la ligne et 8 ici)
+  searchField: { flex: 1, minWidth: 180, marginRight: space.sm },
   totalSlot: { flex: 1, minWidth: 140 },
-  // Le champ de Spotter en haut de l'écran (components/recent-searches.tsx, croquis 14) : plein, coins de 12.
-  searchBar: {
-    flex: 1,
-    minWidth: 180,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    minHeight: size.touchTarget,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    paddingLeft: 12,
-  },
-  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
-  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   iconButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  // « Annuler », à droite du champ, comme la recherche de profils du Fil (components/profile-search.tsx).
-  cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center", paddingLeft: space.sm },
-  cancelLabel: { fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
   // La zone de 44 pt du menu du tri ; la pastille de 32 pt dessinée dedans (celle du tri des résultats, croquis 17).
   sortButton: {
     minWidth: size.touchTarget,

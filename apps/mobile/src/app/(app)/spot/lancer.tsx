@@ -119,7 +119,7 @@ function LaunchScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
-      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} />
+      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} gutter={space.page} />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.content}

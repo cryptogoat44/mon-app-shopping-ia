@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { ConversationSummary, PublicProfile } from "@monapp/shared-types";
-import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
-import { pressedStyle, withPressed } from "@/theme/pressed";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { fetchConversations, searchUsers } from "@/lib/api";
 import { useBackGesture } from "@/lib/use-back-gesture";
@@ -13,7 +13,6 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ConversationRow } from "@/components/conversation-row";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
-import { CloseIcon, SearchIcon } from "@/components/icons";
 import { LoadFailure } from "@/components/load-failure";
 import { AppRefreshControl } from "@/components/refresh-control";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
@@ -22,6 +21,7 @@ import { Skeleton } from "@/components/skeleton";
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
+import { SearchCancel, SearchField } from "@/components/search-field";
 
 // « Envoyer dans une conversation » (lot messages), depuis une envie
 // (`wishId`), ou « Envoyer à un ami » depuis l'écran Résultat (`matchId`, une
@@ -136,43 +136,17 @@ export default function ChooseConversationScreen() {
   // nouveau message (croquis 43), en premier, au-dessus des conversations.
   const searchField = (
     <View style={styles.searchRow}>
-      <View style={styles.searchBar}>
-        <SearchIcon size={18} tint={color.acierSurPlinthe} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder={t.messages.chooseSearchLabel}
-          placeholderTextColor={color.acierSurPlinthe}
-          value={people.query}
-          onChangeText={people.search}
-          onFocus={startSearch}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          // Build 11 : un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
-          textContentType="none"
-          autoComplete="off"
-          importantForAutofill="no"
-          returnKeyType="search"
-          keyboardAppearance={getActiveScheme()}
-          accessibilityLabel={t.messages.chooseSearchLabel}
-          testID="choisir-conversation-recherche"
-        />
-        {people.query.length > 0 ? (
-          <Pressable
-            onPress={() => people.search("")}
-            style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
-            accessibilityRole="button"
-            accessibilityLabel={t.wishlist.clearSearch}
-          >
-            <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-          </Pressable>
-        ) : null}
-      </View>
-      {searching ? (
-        <Pressable onPress={() => cancelRef.current()} style={withPressed(styles.cancel)} accessibilityRole="button" testID="choisir-conversation-annuler">
-          <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-        </Pressable>
-      ) : null}
+      <SearchField
+        value={people.query}
+        onChangeText={people.search}
+        onFocus={startSearch}
+        placeholder={t.messages.chooseSearchLabel}
+        placeholderShort={t.messages.search}
+        accessibilityLabel={t.messages.chooseSearchLabel}
+        style={styles.searchField}
+        testID="choisir-conversation-recherche"
+      />
+      {searching ? <SearchCancel onPress={() => cancelRef.current()} testID="choisir-conversation-annuler" /> : null}
     </View>
   );
 
@@ -344,24 +318,9 @@ const styles = themedStyles(() => ({
   skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 76 },
   conversationAvatarSkeleton: { width: 52, height: 52, borderRadius: radius.full },
   conversationLineSkeleton: { width: "60%", height: 13 },
-  // Le champ et « Annuler », comme « Envoyer à… » (envoyer-envie.tsx) : plein, coins de 12, la loupe, la croix.
-  searchRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: space.sm },
-  searchBar: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    minHeight: size.touchTarget,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    paddingLeft: 12,
-  },
-  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
-  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center" },
-  cancelLabel: { fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
+  // Le champ et « Annuler », comme « Envoyer à… » (components/search-field.tsx).
+  searchRow: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingVertical: space.sm },
+  searchField: { flex: 1 },
   // La ligne de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
   person: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12 },
   personText: { flex: 1, minWidth: 0, gap: 2 },

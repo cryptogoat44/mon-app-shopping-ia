@@ -4,8 +4,8 @@
 // Logique pure, testée ; imports relatifs : fichier lu par vitest.
 import { size, space } from "../theme/tokens";
 
-/** L'en-tête de la recherche : le champ (40 de haut) 8 pt sous la barre d'état, 8 pt dessous. */
-export const SEARCH_HEADER = { top: space.sm, field: 40, bottom: space.sm } as const;
+/** L'en-tête de la recherche : le champ (44 de haut, le même que celui de l'accueil : version 6) 8 pt sous la barre d'état, 8 pt dessous. */
+export const SEARCH_HEADER = { top: space.sm, field: size.touchTarget, bottom: space.sm } as const;
 /** Hauteur du champ de l'accueil (zone tactile) : les deux champs se croisent centre sur centre. */
 const HOME_FIELD = size.touchTarget;
 

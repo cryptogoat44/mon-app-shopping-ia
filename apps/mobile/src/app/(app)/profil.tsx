@@ -12,7 +12,7 @@ import { appendGridPage, gridCellLabel, profileGrid } from "@/lib/profile-pins";
 import { ProfileLink } from "@/components/profile-link";
 import { useReportBlock } from "@/components/report-block-menu";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
-import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { PushedHeader, barIconEdge, useScrolledUnder } from "@/components/screen-header";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
@@ -32,7 +32,7 @@ import { Avatar } from "@/components/avatar";
 import { FriendShelfCell, FriendShelfSheet, useFriendShelf, type ShelfItem } from "@/components/friend-shelf-grid";
 import { currentTab, profileTabs, type ProfileTab } from "@/lib/friend-shelves";
 import { frameInnerWidth, PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
-import { PIECE_GRID_SMALL, pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
+import { pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
 import { buttonLabelMaxScale, buttonPairMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 
 /** Entre deux compteurs du profil. */
@@ -203,9 +203,11 @@ export default function UserProfileScreen() {
       scrolled={scrolled}
       right={
         profile ? (
-          <ActionMenu label={t.userProfile.more} actions={profileActions} testID="profil-options">
-            <MoreIcon size={22} tint={color.encre} />
-          </ActionMenu>
+          <View style={barIconEdge("more", 22)}>
+            <ActionMenu label={t.userProfile.more} actions={profileActions} testID="profil-options">
+              <MoreIcon size={22} tint={color.encre} />
+            </ActionMenu>
+          </View>
         ) : undefined
       }
     />
@@ -412,13 +414,13 @@ export default function UserProfileScreen() {
         {...scrollProps}
         renderItem={({ item }) =>
           item.kind === "shelf" ? (
-            <View style={[styles.gridRow, { gap: cellGap }]}>
+            <View style={[styles.gridRow, { gap: cellGap, marginBottom: cellGap }]}>
               {item.row.map((entry) => (
                 <FriendShelfCell key={`${entry.kind}-${entry.item.id}`} entry={entry} onOpen={setOpenEntry} />
               ))}
             </View>
           ) : (
-          <View style={[styles.gridRow, { gap: cellGap }]}>
+          <View style={[styles.gridRow, { gap: cellGap, marginBottom: cellGap }]}>
             {item.row.map((post) => (
               // Point 41 (17 décembre 2026) : la largeur de la case (lib/piece-grid.ts), calculée, donnée au menu d'iOS.
               <View key={post.id} style={[styles.cellBox, { width: cellWidth }]}>
@@ -515,7 +517,7 @@ const styles = themedStyles(() => ({
   sectionTitle: { alignSelf: "flex-start", fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, marginTop: space.xl },
   shell: { alignItems: "center", gap: space.sm, marginTop: space.xl, paddingHorizontal: space.lg },
   shellText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: lineHeight.secondary },
-  gridRow: { flexDirection: "row", marginBottom: PIECE_GRID_SMALL.rowGap },
+  gridRow: { flexDirection: "row" },
   // La case : sa largeur (un tiers de la rangée) vient de cette vue ; la case touchable la remplit.
   cellBox: { aspectRatio: 1 },
   cell: { width: "100%", aspectRatio: 1, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },

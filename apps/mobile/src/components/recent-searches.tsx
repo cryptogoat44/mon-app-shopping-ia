@@ -1,17 +1,15 @@
-import { memo, useContext, useState } from "react";
-import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
-import { color, font, getActiveScheme, radius, size } from "@/theme/tokens";
+import { memo, useContext } from "react";
+import { Pressable, useWindowDimensions, View } from "react-native";
+import { color, radius } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import type { Piece } from "@/api/types";
-import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
+import { ClockIcon } from "@/components/icons";
 import { PieceCaption } from "@/components/piece-caption";
 import { PieceTile } from "@/components/piece-tile";
 import { pieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
 import { pieceCellWidth } from "@/lib/piece-grid";
 import { recentDayCompact, recentDayLabel } from "@/lib/recent-searches";
 import { useDayStart } from "@/lib/use-clock";
-import { placeholderFor } from "@/lib/text-fit";
-import { PlaceholderMeasure } from "@/components/placeholder-measure";
 import { themedStyles } from "@/theme/themed-styles";
 // Charte (R23) : l'appui commun (0,6), plus une opacité à part (0,7).
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -23,6 +21,7 @@ import { markSearchOpened } from "@/lib/background-search";
 import { recentTileBadge, recentTilePrice, recentTileSpoken, type RecentTileState } from "@/lib/recent-search-state";
 import { ZoomLink } from "@/components/zoom-transition";
 import type { Href } from "expo-router";
+import { SearchField } from "@/components/search-field";
 
 /** Une recherche récente : sa meilleure proposition et son jour ; croquis 44 : `kept` / `bought` quand un serveur récent
  * dit que cette pièce est dans vos Envies / Mes achats. */
@@ -196,67 +195,23 @@ export function HistorySearchField({
   onActivate?: () => void;
   inHeader?: boolean;
 }) {
-  // Lot « finitions de l'œil » : champ étroit ou texte agrandi, le texte d'attente court (jamais coupé au milieu d'une lettre).
-  const { fontScale } = useWindowDimensions();
-  const [inputWidth, setInputWidth] = useState(0);
-  // Recette du build 12 : la largeur réelle du texte d'attente long (components/placeholder-measure.tsx).
-  const [longWidth, setLongWidth] = useState<number | null>(null);
-  if (onActivate) {
-    return (
-      <Pressable
-        style={styles.searchBar}
-        onPress={onActivate}
-        accessibilityRole="search"
-        accessibilityLabel={t.retrouverPieces.historySearchLabel}
-        accessibilityHint={t.retrouverPieces.historySearchOpenHint}
-        testID="recherche-historique-ouvrir"
-      >
-        <PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />
-        <View style={styles.searchIcon}>
-          <SearchIcon size={18} tint={color.acier} />
-        </View>
-        <Text style={[styles.searchInput, value ? null : styles.searchPlaceholder]} numberOfLines={1} onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}>
-          {value || placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth)}
-        </Text>
-      </Pressable>
-    );
-  }
   return (
-    <View style={[styles.searchBar, inHeader ? styles.searchBarHeader : null]}>
-      <PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />
-      <View style={styles.searchIcon}>
-        <SearchIcon size={18} tint={inHeader ? color.acierSurPlinthe : color.acier} />
-      </View>
-      <TextInput
-        style={[styles.searchInput, inHeader ? styles.searchInputHeader : null]}
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth)}
-        onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}
-        placeholderTextColor={inHeader ? color.acierSurPlinthe : color.acier}
-        accessibilityLabel={t.retrouverPieces.historySearchLabel}
-        autoCapitalize="none"
-        autoCorrect={false}
-        spellCheck={false}
-        // Build 11 : un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
-        textContentType="none"
-        autoComplete="off"
-        importantForAutofill="no"
-        returnKeyType="search"
-        // Charte d'homogénéité (R12, 16 décembre 2026) : le clavier aux couleurs du thème de l'app, pas du téléphone.
-        keyboardAppearance={getActiveScheme()}
-        // Ouvert par un toucher sur le champ de l'accueil : le clavier vient avec la recherche.
-        autoFocus={inHeader}
-        maxLength={60}
-        testID="recherche-historique"
-      />
-      {value.length > 0 ? (
-        <Pressable onPress={onClear} style={styles.clearButton} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.historySearchClear}>
-          {/* Charte (R31) : la croix de la famille d'icônes, jamais le signe « × » écrit en texte. */}
-          <CloseIcon size={18} filled tint={inHeader ? color.acierSurPlinthe : color.acier} cross={inHeader ? color.plinthe : color.surface} />
-        </Pressable>
-      ) : null}
-    </View>
+    <SearchField
+      value={value}
+      onChangeText={onChangeText}
+      onClear={onClear}
+      // Champ étroit ou texte agrandi : le texte d'attente court, jamais coupé au milieu d'une lettre.
+      placeholder={t.retrouverPieces.historySearchPlaceholder}
+      placeholderShort={t.retrouverPieces.historySearchPlaceholderShort}
+      accessibilityLabel={t.retrouverPieces.historySearchLabel}
+      accessibilityHint={onActivate ? t.retrouverPieces.historySearchOpenHint : undefined}
+      clearLabel={t.retrouverPieces.historySearchClear}
+      onActivate={onActivate}
+      // Ouvert par un toucher sur le champ de l'accueil : le clavier vient avec la recherche.
+      autoFocus={inHeader}
+      maxLength={60}
+      testID={onActivate ? "recherche-historique-ouvrir" : "recherche-historique"}
+    />
   );
 }
 
@@ -265,28 +220,4 @@ const styles = themedStyles(() => ({
   // arrive, rien ne dépasse de la case ; elle coupe ce qui déborderait, jamais sur la colonne voisine.
   cell: { overflow: "hidden" },
   tileEmpty: { width: "100%", aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.tile, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
-  searchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    minHeight: size.touchTarget,
-    // Bloc plein de la maquette « Écrin » (lot « fidélité aux maquettes »), filet en thème clair seulement. Charte (R8) :
-    // les coins du champ commun (12).
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    backgroundColor: color.plinthe,
-    paddingLeft: 14,
-  },
-  // Site (react-native-web) à 320 pt : sans `minWidth: 0`, le champ garde sa
-  // largeur minimale de navigateur et pousse la croix hors de l'écran ; la
-  // loupe et la croix ne rétrécissent jamais.
-  searchIcon: { flexShrink: 0 },
-  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: 10 },
-  // Le champ d'apparence de l'accueil (build 11) : son texte d'attente, du gris du vrai champ.
-  searchPlaceholder: { color: color.acier },
-  // Build 11, en haut de la recherche (croquis « Taper dans une recherche ») : bloc plein de la plinthe, 40 de haut,
-  // coins de 12 ; le gris lisible sur la plinthe pour la loupe et le texte d'attente.
-  searchBarHeader: { minHeight: 40, borderRadius: radius.field, backgroundColor: color.plinthe, borderWidth: 0, paddingLeft: 12, gap: 8 },
-  searchInputHeader: { paddingVertical: 8 },
-  clearButton: { flexShrink: 0, minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
 }));

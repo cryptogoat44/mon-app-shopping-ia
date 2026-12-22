@@ -266,16 +266,14 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   verdictPlace: { minHeight: 1 },
   contextRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.md, minHeight: 44, marginBottom: space.xs },
-  // La place de la grande image : celle de la galerie pendant son chargement (piece-gallery.tsx, `waiting`), avec le
-  // bord très fin de la tuile (piece-tile.tsx). Le carré par défaut ; sa forme vraie au rendu (heroRatio).
+  // La place de la grande image : celle de la galerie pendant son chargement (piece-gallery.tsx, `waiting`). Le carré
+  // par défaut ; sa forme vraie au rendu (heroRatio).
   hero: {
     width: "100%",
     aspectRatio: 1,
     borderRadius: radius.photo,
     borderCurve: "continuous",
     backgroundColor: color.plinthe,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.lisere,
   },
   // Comme l'écran des résultats (point 64 des retours du build 11 : la bande des points de la galerie avant le
   // surtitre) : rien ne saute quand les résultats arrivent.

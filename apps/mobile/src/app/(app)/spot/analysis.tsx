@@ -130,7 +130,7 @@ export default function AnalysisScreen() {
       <SafeAreaView style={styles.page}>
         {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter, « Fermer » seul (le
             retour est l'action du contenu). */}
-        <SpotFlowHeader onClose={handleClose} />
+        <SpotFlowHeader onClose={handleClose} gutter={space.page} />
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           <SearchRecoveryView
             state={unsettled.state}

@@ -128,18 +128,19 @@ const styles = themedStyles(() => ({
     borderColor: color.plinthe,
     flexDirection: "row",
     alignItems: "center",
-    paddingLeft: space.page,
+    // Avec le bord : le texte à 20, comme l'aide et l'erreur dessous.
+    paddingLeft: space.page - 1,
   },
   fieldFocused: { borderWidth: 1, borderColor: color.encre },
   // Après le bord touché : un champ en erreur garde son bord d'erreur, même touché.
   fieldInvalid: { borderWidth: 1, borderColor: color.erreur },
   // Plusieurs lignes : le texte part du haut et le champ grandit avec lui.
-  fieldMultiline: { alignItems: "stretch", borderRadius: radius.photo, paddingLeft: space.md },
+  fieldMultiline: { alignItems: "stretch", borderRadius: radius.photo },
   // Site : le bord du champ montre déjà où l'on écrit ; pas d'anneau du navigateur en plus, dans la boîte.
-  input: { flex: 1, minWidth: 0, alignSelf: "stretch", paddingRight: space.page, fontSize: font.button, color: color.encre, outlineStyle: "solid", outlineWidth: 0 },
+  input: { flex: 1, minWidth: 0, alignSelf: "stretch", paddingRight: space.page - 1, fontSize: font.button, color: color.encre, outlineStyle: "solid", outlineWidth: 0 },
   inputWithEye: { paddingRight: 0 },
   // (52 − 22) / 2 : la première ligne tombe où tombe le texte d'un champ d'une ligne.
-  inputMultiline: { minHeight: size.field, lineHeight: lineHeight.body, paddingRight: space.md, paddingTop: 15, paddingBottom: 15, textAlignVertical: "top" },
+  inputMultiline: { minHeight: size.field, lineHeight: lineHeight.body, paddingTop: 15, paddingBottom: 15, textAlignVertical: "top" },
   eye: { minHeight: 44, minWidth: 44, marginRight: space.sm, alignItems: "center", justifyContent: "center" },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs, paddingHorizontal: space.page },
 }));

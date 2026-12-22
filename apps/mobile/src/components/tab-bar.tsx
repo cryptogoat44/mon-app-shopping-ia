@@ -409,8 +409,8 @@ export function FloatingBarShell({
 
 /** Pastille ronde, sans chiffre (Activité, partage qui attend le Spotter) ; couleur lue à l'affichage, selon le thème
  * en cours. Une seule pour les onglets ((tabs)/_layout.tsx) et la barre des résultats (components/result-tab-bar.tsx).
- * Version 6 : 7 pt, cernée du fond de la barre comme le compteur de Messages, posée sur l'épaule de l'icône. */
-export const tabBadgeDot = () => ({ minWidth: 11, maxHeight: 11, borderWidth: 2, borderColor: color.surface, borderRadius: radius.full, backgroundColor: color.point, top: 2 });
+ * Version 6 : 7 pt, sans cerclage (il mangeait le trait de l'icône), à côté de son épaule. */
+export const tabBadgeDot = () => ({ minWidth: 7, maxHeight: 7, borderRadius: radius.full, backgroundColor: color.point, top: 1 });
 
 /** La pastille sous le doigt qui glisse et pendant le changement d'onglet : ses bords gauche (`lead`) et droit (`trail`), comptés depuis le bord
  * gauche de la rangée (lib/tab-bar-motion.ts, pillEdges), la placent et l'étirent. Build 11 : trois morceaux de la
@@ -515,13 +515,13 @@ const styles = themedStyles(() => ({
     borderColor: color.filet,
     backgroundColor: color.barre,
     ...(getActiveScheme() === "light"
-      ? { shadowColor: color.encre, shadowOpacity: 0.1, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 }
+      ? { shadowColor: color.encre, shadowOpacity: 0.04, shadowRadius: 12, shadowOffset: { width: 0, height: 3 }, elevation: 2 }
       : null),
   },
   // Build 11, le verre (iPhone sous iOS 26) : plus de fond, le verre prélève ce qui est derrière lui et un fond le
   // couvrirait ; plus l'ombre calculée sur l'image de la barre, mais une ombre douce tracée d'après sa forme, en clair
   // comme en sombre (croquis « Barre en verre »). Le filet reste.
-  barGlass: { backgroundColor: "transparent", shadowOpacity: 0, boxShadow: [{ offsetX: 0, offsetY: 10, blurRadius: 30, color: color.barreOmbre }] },
+  barGlass: { backgroundColor: "transparent", shadowOpacity: 0, boxShadow: [{ offsetX: 0, offsetY: 4, blurRadius: 16, color: color.barreOmbre }] },
   // « Réduire la transparence » (iPhone) : la pilule devient pleine.
   barSolid: { backgroundColor: color.surface },
   // Le verre remplit la pilule à l'intérieur du filet, sous la rangée (hors du flux : la rangée garde sa place).
@@ -541,16 +541,16 @@ const styles = themedStyles(() => ({
   item: { flex: 1, alignItems: "center", justifyContent: "center" },
   // Au moins 31 × 28 (la place d'une icône de 24 à 25).
   icon: { minWidth: 31, minHeight: 28, alignItems: "center", justifyContent: "center" },
-  badge: { position: "absolute", left: "50%", marginLeft: 1, width: 11, height: 11, borderRadius: radius.full },
+  badge: { position: "absolute", left: "50%", marginLeft: 8, width: 7, height: 7, borderRadius: radius.full },
   // Le compteur de Messages (croquis 53, la pastille du croquis 21) : en haut à droite de la bulle, l'accent de l'app
   // (comme le point des autres onglets), le chiffre de la couleur posée sur l'accent, cerclé du fond de la barre pour se
   // détacher du trait de l'icône, dans les deux thèmes. Il ne grandit pas avec le texte (la barre ne grandit pas) :
   // l'appui long montre le nom de l'onglet en grand, et VoiceOver lit le nombre dans le libellé.
   count: {
     position: "absolute",
-    top: -5,
+    top: -6,
     left: "50%",
-    marginLeft: 0,
+    marginLeft: 3,
     minWidth: 20,
     height: 20,
     paddingHorizontal: 3,

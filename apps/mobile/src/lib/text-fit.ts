@@ -10,6 +10,7 @@
 // Import relatif : fichier lu par vitest.
 import { font, size, space } from "../theme/tokens";
 import { surtitre } from "../theme/surtitre";
+import { textWidthEm } from "./letter-widths";
 
 /** Largeur d'un caractère, en fois la taille de la police (estimation large). */
 export const CHAR_WIDTH_EM = 0.48;
@@ -30,16 +31,18 @@ export function contentWidth(windowWidth: number, maxWidth = 480, gutter: number
   return Math.min(windowWidth, maxWidth) - 2 * gutter;
 }
 
-/** Rangée « Garder / Je l'ai achetée / Partager / Plus » (spot/result.tsx) : en deux rangées de deux dès qu'un
- * libellé ne tient plus sur une ligne dans sa case (quart de la rangée ; aucune marge intérieure sur les côtés),
- * selon la largeur ET la taille du texte. `cells` : 4 (ou 3 sans « Plus »). Libellés en 13 points. Build 11
- * (croquis 10, décision du fondateur du 14 décembre 2026) : la rangée n'a plus ni cadre ni filets, la case est la
- * part entière de la largeur (rien à retirer). Pictogrammes en 24 points (version 6 : la taille de toutes les icônes). */
+/** Rangée « Garder / Je l'ai achetée / Partager / Plus » (spot/result.tsx) : en deux rangées de deux dès qu'un MOT d'un
+ * libellé ne tient plus sur une ligne dans sa case, sa marge intérieure ôtée (version 6 ; avant, dès qu'un libellé
+ * entier ne tenait plus : quatre actions passaient sur deux rangées à la taille normale). « Je l'ai achetée » passe à la
+ * ligne entre ses mots, dans sa case. Selon la largeur ET la taille du texte. `cells` : 4 (ou 3 sans « Plus »). Libellés
+ * en 13 points, estimés lettre par lettre au plus juste (lib/letter-widths.ts). Pictogrammes en 24 points (version 6 : la
+ * taille de toutes les icônes). */
 export const ACTION_LABEL_SIZE = font.caption;
 export const ACTION_ICON_SIZE = 24;
 export function actionsInTwoRows(windowWidth: number, fontScale: number, labels: readonly string[], cells = 4): boolean {
-  const cell = contentWidth(windowWidth) / cells;
-  return labels.some((label) => !fitsOnOneLine(label, ACTION_LABEL_SIZE, fontScale, cell));
+  const cell = contentWidth(windowWidth) / cells - 2 * ACTION_CELL_PADDING;
+  const scale = SYSTEM_FONT_MARGIN * ACTION_LABEL_SIZE * Math.max(1, fontScale || 1);
+  return labels.some((label) => textWords(label).some((word) => textWidthEm(word) * scale > cell));
 }
 
 /** La marge intérieure d'une case de la rangée d'actions, de chaque côté (components/action-row.tsx). */
@@ -465,10 +468,39 @@ export function sideBySideMaxScale(available: number, parts: readonly { text: st
   return Math.max(SMALLEST_TEXT_CAP, Math.min(LARGEST_TEXT_SCALE, Math.floor((room / perScale) * 100) / 100));
 }
 
+/** Le champ de recherche commun (components/search-field.tsx) : 16 pt, la loupe de 18, 8 pt, le texte, 8 pt. */
+const SEARCH_BOX = { paddingLeft: space.md, icon: 18, gap: space.sm, paddingRight: space.sm } as const;
+export const SEARCH_FIELD = { ...SEARCH_BOX, fixed: SEARCH_BOX.paddingLeft + SEARCH_BOX.icon + SEARCH_BOX.gap + SEARCH_BOX.paddingRight } as const;
+
+/** Les signes dessinés au bout d'un lien de texte (components/text-signs.tsx) : le carré fléché de 12, le chevron de 16,
+ * 4 pt après le mot ; ils ne grandissent pas. */
+export const TEXT_SIGN = { leave: 12, next: 16, gap: space.xs } as const;
+
+/** Les deux titres du Fil (components/text-tabs.tsx, « titles » ; police éditoriale de 20) sur `room` points, `gap` entre
+ * eux : leur plafond COMMUN, pour qu'ils tiennent tous les deux en entier à côté des icônes. Exception à la règle du 1,4
+ * (R20) : ils font déjà 20 pt ; au-delà de leur place, le second sortirait de l'écran. Aux tailles d'accessibilité
+ * (TITLES_BELOW_FROM), les icônes passent sur leur propre ligne et les titres ont toute la largeur. Jamais sous 1 : sur
+ * un écran de 320, la rangée défile. */
+export const TITLES_BELOW_FROM = ACCESSIBILITY_TEXT_SCALE_FROM;
+export function titlesMaxScale(labels: readonly string[], room: number, gap: number, cap: number): number {
+  const width = labels.reduce((sum, label) => sum + textWidthEm(label, "serif"), 0) * font.title;
+  if (!(room > 0) || !(width > 0)) return cap;
+  return Math.max(1, Math.min(cap, Math.floor(((room - gap * (labels.length - 1)) / width) * 100) / 100));
+}
+
+/** Une ligne d'action (components/action-line.tsx) et sa valeur en gris, sur `room` points : la valeur passe SOUS le mot
+ * dès que les deux ne tiennent plus côte à côte (la règle des Réglages, settingsValueStacked). */
+export function lineValueStacked(room: number, fontScale: number, label: string, value: string, gap: number): boolean {
+  const side = estimatedTextWidth(label, font.secondary, fontScale) + gap + estimatedTextWidth(value, font.secondary, fontScale);
+  if (!(side <= room)) return true;
+  if (!(fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM)) return false;
+  return !(wordWidth(widestWord(label), font.secondary, fontScale) + gap + wordWidth(asOneWord(value), font.secondary, fontScale) <= room);
+}
+
 /** Le champ « Lien » de Spotter (components/link-entry.tsx), sur la largeur du contenu : 14 pt de marge à gauche, 6 à
  * droite, l'icône (18), deux écarts de 10 ; « Coller » à droite (le bouton de l'app : 14 pt de marge et 1 de filet de
  * chaque côté, l'icône de 15 et 6 d'écart ; celui d'Apple sur l'iPhone : 112 pt fixes, son texte ne dépend pas de nous). */
-export const LINK_FIELD = { padding: 14 + 6, icon: 18, gap: 10, pasteFixed: 2 * 14 + 2 + 15 + 6, applePaste: 112, pasteSize: font.secondary } as const;
+export const LINK_FIELD = { padding: space.page + 6, icon: 0, gap: space.sm, pasteFixed: 2 * 14 + 2 + 15 + 6, applePaste: 112, pasteSize: font.secondary } as const;
 
 /** Recette à la plus grande taille du texte (point 69) : même « Lien », le plus court des textes d'attente, ne tenait plus
  * dans le champ, que « Coller » (qui grandit aussi) réduisait à 96 points. Le plafond COMMUN du champ et de « Coller » :

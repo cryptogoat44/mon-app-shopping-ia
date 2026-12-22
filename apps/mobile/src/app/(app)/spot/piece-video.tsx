@@ -108,7 +108,7 @@ export default function PieceVideoScreen() {
   }, [load]);
 
   // Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter.
-  const nav = <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} />;
+  const nav = <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} gutter={space.page} />;
   const tabBar = <ResultTabBar viewport={heroReveal.viewport} scrolled={heroReveal.scrolled} scrollToTop={heroReveal.scrollToTop} />;
 
   // Charte d'homogénéité (R16 et R25 ; croquis 26, validé par le fondateur le 16 décembre 2026) : l'attente a la forme

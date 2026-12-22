@@ -78,8 +78,9 @@ export function MessagesIcon({ size = 25, tint = color.encre, strokeWidth = icon
       <Path
         d="M12 4c-4.8 0-8.5 3.25-8.5 7.4 0 2.15.95 4 2.5 5.35-.05 1-.35 1.95-.9 2.75-.2.3.05.65.4.6 1.45-.2 2.7-.7 3.75-1.4.9.2 1.8.3 2.75.3 4.8 0 8.5-3.35 8.5-7.6S16.8 4 12 4z"
         stroke={tint}
-        strokeWidth={strokeWidth}
-        strokeLinejoin="round"
+        // Pleine : la moitié du trait, sans quoi la bulle grossit et sa pointe s'arrondit.
+        strokeWidth={filled ? strokeWidth / 2 : strokeWidth}
+        strokeLinejoin={filled ? "miter" : "round"}
         fill={filled ? tint : "none"}
       />
     </Svg>

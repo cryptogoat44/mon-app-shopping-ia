@@ -15,15 +15,17 @@ import { themedStyles } from "@/theme/themed-styles";
 // - à gauche, le retour commun des écrans poussés (components/screen-header.tsx, PushedHeader : « ‹ » de 44 pt, nommé
 //   « Retour » pour VoiceOver), qui fait ce que fait le geste du bord gauche ;
 // - à droite, « Fermer » : il quitte tout le parcours du Spotter (lib/spot-navigation.ts, closeSpotter), une action de
-//   barre comme partout (HeaderButton : le mot en 16, à l'encre, sur la marge de 20) ;
+//   barre comme partout (HeaderButton : le mot en 16, à l'encre, sur la marge du contenu) ;
 // - sans retour (l'attente de l'analyse : on en sort par « Annuler » ou « Fermer »), « Fermer » seul, à la même place.
+// - `gutter` : la marge du contenu de l'écran. 16 par défaut, celle des lecteurs vidéo ; les écrans du parcours dont le
+//   contenu est à 20 (lancer, entourer, choisir l'image, attente, vidéo d'une pièce) la demandent.
 
-export function SpotFlowHeader({ onBack, onClose, backTestID }: { onBack?: () => void; onClose?: () => void; backTestID?: string }) {
+export function SpotFlowHeader({ onBack, onClose, backTestID, gutter = space.md }: { onBack?: () => void; onClose?: () => void; backTestID?: string; gutter?: number }) {
   // Recette du build 12 (point 51) : une action de barre, plafonnée comme le titre de la barre (BAR_TEXT_MAX_SCALE) ;
   // l'appui long la montre en grand (la loupe d'iOS du grand texte), comme les boutons de la barre d'iOS.
   const close = onClose ? <HeaderButton label={t.spotter.close} onPress={onClose} testID="spot-fermer" /> : undefined;
-  if (onBack) return <PushedHeader onBack={onBack} right={close} backTestID={backTestID} />;
-  return <View style={styles.bar}>{close}</View>;
+  if (onBack) return <PushedHeader onBack={onBack} right={close} backTestID={backTestID} gutter={gutter} />;
+  return <View style={[styles.bar, { paddingRight: space.sm + gutter - space.page }]}>{close}</View>;
 }
 
 /** Le parcours perdu (page rechargée sur le site : la photo ou la vidéo ne vivait que dans l'onglet) : l'état commun
@@ -44,5 +46,5 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   centered: { flex: 1, justifyContent: "center" },
   // La hauteur de PushedHeader, la place du filet comprise : rien ne bouge d'un écran à l'autre.
-  bar: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingRight: space.sm, paddingBottom: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
+  bar: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", paddingBottom: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
 }));

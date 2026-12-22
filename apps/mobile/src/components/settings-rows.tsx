@@ -40,11 +40,11 @@ export interface SettingsMore {
 }
 
 /** Un groupe de Réglages : son titre, ses lignes dans un bloc, puis sa note. */
-export function SettingsGroup({ label, note, more, children }: { label?: string; note?: string; more?: SettingsMore; children: ReactNode }) {
+export function SettingsGroup({ label, note, more, first = false, children }: { label?: string; note?: string; more?: SettingsMore; first?: boolean; children: ReactNode }) {
   // Le titre : plafonné pour qu'aucun mot ne se coupe (components/settings-group.tsx).
   const labelCap = useGroupLabelCap(label ?? "");
   return (
-    <View style={styles.group}>
+    <View style={[styles.group, first ? styles.groupFirst : null]}>
       {label ? (
         <Text style={styles.groupLabel} accessibilityRole="header" maxFontSizeMultiplier={labelCap}>
           {label}
@@ -324,6 +324,8 @@ export function SettingsDestructiveRow({ title, onPress, testID }: { title: stri
 
 const styles = themedStyles(() => ({
   group: { marginTop: space.section },
+  // Le premier, sous l'en-tête.
+  groupFirst: { marginTop: space.cell },
   // Point 35 (simulateur) : LE style de tous les titres des Réglages, défini une fois (components/settings-group.tsx).
   groupLabel: settingsGroupValues().label,
   card: { backgroundColor: color.surface, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },

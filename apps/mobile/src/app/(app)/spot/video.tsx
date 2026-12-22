@@ -157,7 +157,7 @@ export default function VideoFrameScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
-      <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} />
+      <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} gutter={space.page} />
 
       <ScrollView contentContainerStyle={styles.content} scrollEnabled={!dragging} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <Text style={styles.title} accessibilityRole="header">

@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { FollowState, PublicProfile } from "@monapp/shared-types";
 import { ApiError, followUser, unfollowUser } from "@/lib/api";
-import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { t } from "@/i18n";
 import { Avatar } from "@/components/avatar";
@@ -27,6 +27,7 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useAnnounce } from "@/lib/accessibility";
 import type { RecentProfile } from "@/lib/recent-profiles";
 import { rowWidth, textButtonMaxWidth } from "@/lib/cell-width";
+import { SearchCancel, SearchField } from "@/components/search-field";
 
 /** Les lignes de la recherche de profils (styles `resultRow`, `recentRow`, `person`, `more`, `remove`) : l'écart entre
  * leurs morceaux, et la place prise par le « ••• » ou la croix (leur zone de 44 pt, dont 12 pt débordent à droite). */
@@ -90,52 +91,30 @@ export function useProfileSearch({ openAtStart = false }: { openAtStart?: boolea
 
 export type ProfileSearch = ReturnType<typeof useProfileSearch>;
 
-/** 32 × 40 dessinés + ces marges : 44 pt sous le doigt (R13). */
-const CLEAR_HIT_SLOP = { top: 2, bottom: 2, left: 6, right: 6 };
-
-/** Le champ, dans la pastille étirée. Jamais la bulle « Remplir » d'iOS : rien à remplir ici. */
+/** Le champ commun (components/search-field.tsx), sur toute la ligne du titre. */
 export function ProfileSearchInput({ search }: { search: ProfileSearch }) {
   return (
-    <>
-      <TextInput
-        style={styles.input}
-        value={search.query}
-        onChangeText={search.onChangeText}
-        placeholder={t.feed.searchProfiles}
-        placeholderTextColor={color.acierSurPlinthe}
-        accessibilityLabel={t.peopleSearch.label}
-        // Le clavier aux couleurs du thème de l'app (R12).
-        keyboardAppearance={getActiveScheme()}
-        // Ouverte par un toucher sur la pastille : le clavier vient avec elle.
-        autoFocus
-        autoCapitalize="none"
-        autoCorrect={false}
-        spellCheck={false}
-        textContentType="none"
-        autoComplete="off"
-        importantForAutofill="no"
-        returnKeyType="search"
-        maxLength={60}
-        testID="fil-recherche-champ"
-      />
-      {search.query.length > 0 ? (
-        // Charte (R13) : 44 pt sous le doigt autour de la croix (32 × 40 dessinés dans le champ de 40).
-        <Pressable onPress={search.clear} hitSlop={CLEAR_HIT_SLOP} style={withPressed(styles.clear)} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.historySearchClear}>
-          <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-        </Pressable>
-      ) : null}
-    </>
+    <SearchField
+      value={search.query}
+      onChangeText={search.onChangeText}
+      onClear={search.clear}
+      placeholder={t.feed.searchProfiles}
+      placeholderShort={t.messages.search}
+      accessibilityLabel={t.peopleSearch.label}
+      clearLabel={t.retrouverPieces.historySearchClear}
+      // Ouverte par un toucher sur la loupe : le clavier vient avec elle.
+      autoFocus
+      maxLength={60}
+      style={styles.field}
+      testID="fil-recherche-champ"
+    />
   );
 }
 
 /** « Annuler », à droite du champ. `onCancel` : ce qu'il fait d'autre que refermer la recherche sur place (l'écran
  * « Rechercher un profil » revient en arrière). */
 export function ProfileSearchCancel({ search, onCancel }: { search: ProfileSearch; onCancel?: () => void }) {
-  return (
-    <Pressable onPress={onCancel ?? search.stop} style={withPressed(styles.cancel)} accessibilityRole="button" testID="fil-recherche-annuler">
-      <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-    </Pressable>
-  );
+  return <SearchCancel onPress={onCancel ?? search.stop} testID="fil-recherche-annuler" />;
 }
 
 /** Un résultat : le profil (photo, nom, @pseudo), le bouton d'abonnement à trois états, et « ••• » (Signaler, Bloquer),
@@ -378,11 +357,8 @@ export function ProfileSearchPanel({
 }
 
 const styles = themedStyles(() => ({
+  field: { flex: 1 },
   // Dans le champ (fond plinthe) : le texte d'attente au gris lisible sur la plinthe ; 16 pt (croquis 15).
-  input: { flex: 1, minWidth: 0, fontSize: font.button, color: color.encre, paddingVertical: space.sm },
-  clear: { flexShrink: 0, minWidth: 32, minHeight: 40, alignItems: "center", justifyContent: "center", marginRight: -space.sm },
-  cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center", paddingLeft: 12 },
-  cancelLabel: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   // Par-dessus le Fil, sous la ligne du titre, jusqu'en bas (la barre flottante passe dessus).
   panel: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: color.porcelaine },
   content: { paddingHorizontal: space.page, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },

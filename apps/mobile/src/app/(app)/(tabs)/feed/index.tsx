@@ -11,7 +11,7 @@ import { LoadFailure } from "@/components/load-failure";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { FeedIcon, NewPostIcon, SearchIcon } from "@/components/icons";
 import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfileSearch } from "@/components/profile-search";
-import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { useReportBlock } from "@/components/report-block-menu";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
@@ -349,6 +349,7 @@ export default function FeedScreen() {
             <HeaderButton
               label={t.publish.title}
               icon={<NewPostIcon size={HEADER_ICON_SIZE} tint={color.encre} />}
+              edge="newPost"
               onPress={() => router.push("/post-item/new")}
               testID="fil-nouvelle-publication"
             />
@@ -499,10 +500,7 @@ export default function FeedScreen() {
       {profileSearch.active ? (
         <View style={styles.searchBar} onLayout={(event) => setSearchTop(event.nativeEvent.layout.height)}>
           <View style={[styles.header, styles.column]}>
-            <View style={styles.searchField}>
-              <SearchIcon size={18} tint={color.acierSurPlinthe} />
-              <ProfileSearchInput search={profileSearch} />
-            </View>
+            <ProfileSearchInput search={profileSearch} />
             <ProfileSearchCancel search={profileSearch} />
           </View>
         </View>
@@ -524,21 +522,7 @@ const styles = themedStyles(() => ({
   searchBar: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },
   column: { maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // La ligne de la recherche ouverte : celle de la barre (components/screen-header.tsx, TabRootHeader), rien ne saute.
-  header: { flexDirection: "row", alignItems: "center", gap: space.xs, paddingHorizontal: space.page, minHeight: HEADER_HEIGHT },
-  // Croquis 15 : ouverte, le champ arrondi (12) de 40 pt sur la plinthe prend toute la ligne (le titre s'efface,
-  // « Annuler » à sa droite) ; texte acierSurPlinthe (seul gris lisible sur la plinthe).
-  searchField: {
-    flex: 1,
-    minHeight: 40,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    paddingLeft: 12,
-    paddingRight: space.sm,
-  },
+  header: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page, minHeight: HEADER_HEIGHT },
   // La phrase qui explique le classement, sous les deux titres.
   how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, paddingBottom: space.xs },
   segmentBody: { flex: 1 },

@@ -25,7 +25,7 @@ import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 import { PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
-import { PIECE_GRID_SMALL, pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
+import { pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
 
 function chunk<T>(items: T[], size: number): T[][] {
   const rows: T[][] = [];
@@ -213,7 +213,7 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
         ListHeaderComponent={header}
         {...scrollProps}
         renderItem={({ item: row }) => (
-          <View style={[styles.gridRow, { gap: cellGap }]}>
+          <View style={[styles.gridRow, { gap: cellGap, marginBottom: cellGap }]}>
             {row.map((post) => {
               const several = hasSeveralPhotos(post);
               const label = post.caption ?? t.postDetail.title;
@@ -291,7 +291,7 @@ const styles = themedStyles(() => ({
   header: { paddingTop: space.xs, paddingBottom: space.md, gap: space.xs },
   subtitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: weight.semibold },
   note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
-  gridRow: { flexDirection: "row", marginBottom: PIECE_GRID_SMALL.rowGap },
+  gridRow: { flexDirection: "row" },
   // La case : sa largeur (un tiers de la rangée) vient de cette vue ; la case touchable la remplit.
   cellBox: { aspectRatio: 1, borderRadius: radius.thumb },
   cell: { width: "100%", aspectRatio: 1, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },

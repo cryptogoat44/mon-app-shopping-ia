@@ -262,9 +262,9 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.danger, marginBottom: space.md },
   field: { marginBottom: space.md },
-  hint: { flex: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, paddingHorizontal: 14 },
+  hint: { flex: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, paddingHorizontal: space.page },
   underBio: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, marginBottom: space.md },
-  counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"], marginTop: space.xs, paddingRight: 14 },
+  counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"], marginTop: space.xs, paddingRight: space.page },
   counterOver: { color: color.erreur, fontWeight: weight.semibold },
   // La photo et « Changer la photo » : un seul déclencheur, celui du menu de la photo.
   photoRow: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.lg, minHeight: 72 },

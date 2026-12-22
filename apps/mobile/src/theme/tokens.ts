@@ -51,6 +51,8 @@ export interface Palette {
   // Build 11 (point 4 des retours du build 10, décision du fondateur du 14 décembre 2026) : en thème sombre, un
   // interrupteur allumé paraissait parfois tout blanc (curseur blanc d'iOS sur la piste ivoire : 1,1:1).
   interrupteur: string; // piste d'un interrupteur allumé, sous un curseur toujours blanc (theme/accent.ts) : l'accent en clair, une pierre moyenne en sombre
+  pisteEteinte: string; // version 6 : piste d'un interrupteur éteint, telle qu'on la voit (le filet était trop pâle)
+  pisteEteinteIos: string; // la même sur iPhone : iOS pose son gris translucide par-dessus, le total donne `pisteEteinte`
   // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : le message court (lib/toast-context.tsx)
   // est une petite capsule sombre dans les deux thèmes, texte clair (`surNuit`), comme sur iPhone ; plus la grande
   // pilule blanche. Pleine (pas de verre : R15), un filet clair à peine visible pour la détacher du fond sombre.
@@ -66,7 +68,7 @@ export interface Palette {
   bulle: string;
   surBulle: string;
   fondGroupes: string; // version 6 : derrière les blocs blancs des Réglages, seulement là
-  lisere: string; // version 6 : le bord très fin d'une photo posée sur le fond (garde ses coins quand elle est blanche)
+  lisere: string; // version 6 : le trait très fin posé PAR-DESSUS une photo (garde ses coins quand elle est blanche ; components/photo-edge.tsx)
 }
 
 export const lightPalette: Palette = {
@@ -101,9 +103,11 @@ export const lightPalette: Palette = {
   barre: "rgba(255, 255, 254, 0.95)", // la surface #FFFFFF à 94 %
   barreVerre: "rgba(255, 255, 255, 0.8)", // la surface #FFFFFF à 80 %
   barreReflet: "rgba(255, 255, 255, 0.95)",
-  barreOmbre: "rgba(20, 19, 18, 0.12)", // nuit à 12 %
+  barreOmbre: "rgba(20, 19, 18, 0.05)", // nuit à 5 % : la barre flotte à peine
   ombre: "#161615", // l'encre, comme avant
-  interrupteur: "#161615", // l'accent (encre) : 16,8:1 sous le curseur blanc, 13:1 sur la piste éteinte
+  interrupteur: "#161615", // l'accent (encre) : 16,8:1 sous le curseur blanc, 12,4:1 sur la piste éteinte
+  pisteEteinte: "#D6D5D0",
+  pisteEteinteIos: "#E8E7E2", // sous les 16 % de gris d'iOS : #D6D5D3
   capsule: "#232322", // surNuit dessus : 13,8:1
   capsuleFilet: "rgba(244, 242, 238, 0.1)",
   pose: "#ECEBE7", // fond d'un bouton secondaire, d'une pastille au repos
@@ -147,9 +151,11 @@ export const darkPalette: Palette = {
   barre: "rgba(26, 26, 25, 0.95)", // la surface #1E1C1A à 94 %
   barreVerre: "rgba(26, 26, 25, 0.8)", // la surface #1E1C1A à 80 %
   barreReflet: "rgba(244, 242, 238, 0.2)", // l'ivoire (encre) à 20 %
-  barreOmbre: "rgba(0, 0, 0, 0.45)",
+  barreOmbre: "rgba(0, 0, 0, 0.25)",
   ombre: "#000000", // une ombre, jamais un halo (le fond, lui, n'est jamais un noir pur)
-  interrupteur: "#918D87", // pierre : 3,3:1 sous le curseur blanc, 3,9:1 sur la piste éteinte (filet), au moins 3,2:1 sur celle d'iOS
+  interrupteur: "#918D87", // pierre : 3,3:1 sous le curseur blanc, 3,4:1 sur la piste éteinte, au moins 3,2:1 sur celle d'iOS
+  pisteEteinte: "#3B3B38",
+  pisteEteinteIos: "#1E1E1B", // sous les 32 % de gris d'iOS : #3B3B3B
   capsule: "#2A2A28", // la capsule du croquis 56, plus claire que le fond (porcelaine) ; surNuit dessus : 12,8:1
   capsuleFilet: "rgba(244, 242, 238, 0.12)",
   pose: "#262624",
@@ -162,7 +168,7 @@ export const darkPalette: Palette = {
   bulle: "#3A3A37",
   surBulle: "#F4F3EF",
   fondGroupes: "#0F0F0E",
-  lisere: "rgba(244, 243, 239, 0.08)",
+  lisere: "rgba(244, 243, 239, 0.04)",
 };
 
 export type ColorScheme = "light" | "dark";

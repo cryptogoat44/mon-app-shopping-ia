@@ -15,6 +15,29 @@ export function iconStroke(size: number, box = 24): number {
   return (points * box) / size;
 }
 
+// Une icône nue s'aligne par son DESSIN, pas par sa boîte : entre les deux, il y a de 2 à 6 pt de vide selon l'icône, et
+// une marge de 20 tombait à 25. Ici, une fois pour toutes, le bord du tracé dans la boîte du dessin (`box`), à gauche et à
+// droite, sans son trait (`stroke` : faux pour « ••• », des ronds pleins).
+const ICON_EDGE = {
+  more: { box: 24, left: 3.3, right: 3.3, stroke: false },
+  bookmark: { box: 24, left: 5.75, right: 5.75, stroke: true },
+  heart: { box: 18, left: 2.34, right: 2.34, stroke: true },
+  settings: { box: 24, left: 3.87, right: 3.87, stroke: true },
+  compose: { box: 24, left: 4, right: 5, stroke: true },
+  newPost: { box: 24, left: 3.5, right: 3.5, stroke: true },
+  search: { box: 24, left: 4, right: 3.75, stroke: true },
+  close: { box: 24, left: 6, right: 6, stroke: true },
+  plus: { box: 24, left: 5, right: 5, stroke: true },
+} as const;
+export type EdgedIcon = keyof typeof ICON_EDGE;
+
+/** Le vide, en points, entre le bord de la boîte d'une icône de `size` points et son dessin (trait compris) : à retirer
+ * de la marge pour que le dessin tombe au bord du contenu. */
+export function iconEdge(icon: EdgedIcon, size: number, side: "left" | "right" = "right"): number {
+  const edge = ICON_EDGE[icon];
+  return (edge[side] * size) / edge.box - (edge.stroke ? iconStroke(size, size) / 2 : 0);
+}
+
 // L'onglet choisi de la barre du bas (analyse VoiceOver du 16 décembre 2026, R22 : jamais la couleur seule ; comme
 // Instagram et les apps d'Apple) : `filled` dessine l'icône pleine (Fil, Activité, Profil), au même gabarit que son
 // trait, ou, pour la loupe, qui n'a pas de forme pleine dans iOS, d'un trait plus appuyé.
@@ -31,21 +54,22 @@ export function SearchIcon({ size = 24, tint = color.encre, strokeWidth = iconSt
   );
 }
 
-/** `filled` : le cadre plein, sa ligne du haut gardée en creux (l'onglet Fil choisi). */
+/** Le Fil : une publication debout, sa photo puis sa ligne de texte. `filled` : la même, pleine, un creux entre les deux
+ * (l'onglet Fil choisi). */
 export function FeedIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size), filled = false }: IconProps & { filled?: boolean }) {
   if (filled) {
     return (
       <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-        {/* Les bords pleins vont jusqu'où allait le trait (± la moitié de son épaisseur) ; un creux du trait au milieu. */}
-        <Path d="M2.75 7.25a3 3 0 0 1 3-3h12.5a3 3 0 0 1 3 3v1.5H2.75z" fill={tint} />
-        <Path d="M2.75 10.25h18.5v6.5a3 3 0 0 1-3 3H5.75a3 3 0 0 1-3-3z" fill={tint} />
+        {/* Les bords pleins vont jusqu'où allait le trait (la moitié de son épaisseur) ; un creux du trait au milieu. */}
+        <Path d="M4 6.5a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4V15H4z" fill={tint} />
+        <Path d="M4 16.5h16v1a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" fill={tint} />
       </Svg>
     );
   }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Rect x={3.5} y={5} width={17} height={14} rx={2.25} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M3.5 9.5h17" stroke={tint} strokeWidth={strokeWidth} />
+      <Rect x={4.75} y={3.25} width={14.5} height={17.5} rx={3.25} stroke={tint} strokeWidth={strokeWidth} />
+      <Path d="M4.75 15.75h14.5" stroke={tint} strokeWidth={strokeWidth} />
     </Svg>
   );
 }

@@ -12,8 +12,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // (24 pt) au-dessus de leur mot (13 pt), sans cadre ni fond, à parts égales, de deux à quatre actions (version 6 : LE
 // groupe d'actions de l'app : entrées de Spotter, Résultat, fiche d'une envie, achat) ; 58 pt de haut, la case pâlit
 // quand on la touche, et se dit désactivée à VoiceOver.
-// Mêmes mesures que la rangée du Résultat (app/(app)/spot/result.tsx, lib/text-fit.ts) : dès qu'un libellé ne tient
-// plus sur une ligne dans sa case (petit écran, texte agrandi), deux cases par rangée.
+// Mêmes mesures que la rangée du Résultat (app/(app)/spot/result.tsx, lib/text-fit.ts) : dès qu'un MOT ne tient plus
+// dans sa case (petit écran, texte agrandi), deux cases par rangée ; « Je l'ai achetée » passe à la ligne dans la sienne.
 // - ActionCell : une case qui agit d'un toucher ;
 // - ActionCellMenu : une case qui ouvre un menu (le menu déroulant d'iOS accroché à la case, la feuille commune
 //   ailleurs : components/action-menu.tsx), pour un choix parmi plusieurs (R2).
@@ -92,9 +92,12 @@ export function ActionCell({
       accessibilityState={{ disabled: disabled || busy, busy, selected }}
       aria-busy={busy}
       testID={testID}
-      style={({ pressed }) => [twoPerRow ? styles.half : styles.cell, styles.inner, pressed ? pressedStyle : null]}
+      style={({ pressed }) => [twoPerRow ? styles.half : styles.cell, pressed ? pressedStyle : null]}
     >
-      <CellContent icon={icon} label={label} disabled={disabled} busy={busy} />
+      {/* La marge intérieure est sur une vue à part : posée sur la case elle-même, elle fausserait les parts égales. */}
+      <View style={styles.inner}>
+        <CellContent icon={icon} label={label} disabled={disabled} busy={busy} />
+      </View>
     </Pressable>
   );
 }

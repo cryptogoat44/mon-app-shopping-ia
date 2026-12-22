@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { Piece } from "@/api/types";
-import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne, RETRAIT_DU_TRAIT } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { formatPrice } from "@/lib/format";
@@ -20,11 +20,12 @@ import { isAffiliateLink } from "@/lib/affiliate-link";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { ActionContextMenu } from "@/components/action-menu";
 import type { MenuAction } from "@/lib/native-menus";
+import { LeaveSign } from "@/components/text-signs";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 import { fractionCellWidth, twoColumnCellWidth } from "@/lib/cell-width";
-import { ACCESSIBILITY_TEXT_SCALE_FROM, cardNameMaxScale, centeredSlack, oneLineMaxScale, shopPriceStacked, sideBySideMaxScale, wordSafeMaxScale, widestWord } from "@/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, cardNameMaxScale, centeredSlack, oneLineMaxScale, shopPriceStacked, TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
 
 // Carte d'une proposition dans les grilles de l'écran Résultat (« Autres
 // propositions » et sections du complément de la voie C). Lot résultats
@@ -268,12 +269,9 @@ function ShopLink({ piece, placement, tight = false, width }: { piece: Piece; pl
   const shop = useShopWatch();
   const label = opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");
   const { fontScale } = useWindowDimensions();
-  // Recette à la plus grande taille du texte (point 69 : « Voir … » posé sur le « › ») : le libellé et sa flèche ne
+  // Recette à la plus grande taille du texte (point 69 : « Voir … » posé sur sa flèche) : le libellé et sa flèche ne
   // grandissent que tant que le plus large mot du libellé tient à côté de la flèche, sur la largeur de la carte.
-  const linkCap = sideBySideMaxScale(width, [
-    { text: widestWord(label), size: font.caption },
-    { text: "\u00a0›", size: font.caption },
-  ]);
+  const linkCap = wordSafeMaxScale(label, font.caption, width - TEXT_SIGN.leave - TEXT_SIGN.gap);
   const isAffiliate = isAffiliateLink(piece);
 
   async function handlePress() {
@@ -298,14 +296,12 @@ function ShopLink({ piece, placement, tight = false, width }: { piece: Piece; pl
         accessibilityLabel={[label, piece.name, isAffiliate ? t.result.affiliateDisclosure : null].filter(Boolean).join(", ")}
       >
         {/* Une seule ligne (lot « finitions de l'œil ») : le libellé souligné se raccourcit (points de suspension),
-            le « › », hors du soulignement et du texte raccourci, reste toujours visible. */}
+            le carré fléché (on quitte l'app), hors du texte raccourci, reste toujours visible. */}
         <View style={styles.shopLinkLine}>
           <Text style={styles.shopLinkLabel} numberOfLines={1} maxFontSizeMultiplier={linkCap}>
             {label}
           </Text>
-          <Text style={styles.shopLinkChevron} maxFontSizeMultiplier={linkCap}>
-            {"\u00a0›"}
-          </Text>
+          <LeaveSign maxFontSizeMultiplier={linkCap} />
         </View>
       </Pressable>
       <AffiliateMention isAffiliate={isAffiliate} />
@@ -366,9 +362,8 @@ const styles = themedStyles(() => ({
   shopLink: { minHeight: size.touchTarget, justifyContent: "center", marginTop: "auto" },
   // Carte de grille : la zone de 44 points remonte sur l'espace vide de la ligne d'au-dessus.
   shopLinkTight: { marginTop: -6 },
-  shopLinkLine: { flexDirection: "row", alignItems: "center" },
+  shopLinkLine: { flexDirection: "row", alignItems: "flex-end" },
   shopLinkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, flexShrink: 1 },
-  shopLinkChevron: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, flexShrink: 0 },
   blockedLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", marginBottom: space.xs + RETRAIT_DU_TRAIT, alignSelf: "flex-start" },
   // Pastille pleine : blanc sur vert (contraste AA vérifié, tests/contrast.test.ts).
   badge: { alignSelf: "flex-start", backgroundColor: color.disque, borderRadius: 8, borderCurve: "continuous", paddingHorizontal: space.sm, paddingVertical: 4, marginTop: 4 },

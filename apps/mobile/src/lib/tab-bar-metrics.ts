@@ -48,18 +48,18 @@ export function barFrame(windowWidth: number, insetSide: number): { left: number
 }
 
 /** Le fondu derrière la barre (version 6, components/bar-fade.tsx), en points comptés depuis le haut de la pilule :
- * il commence `rise` au-dessus et il est plein `fall` au-dessous. La dernière ligne d'une page, 16 pt au-dessus de la
- * barre (`contentGap`), n'en reçoit presque rien. */
-export const BAR_FADE = { rise: 22, fall: 4, steps: 8 } as const;
+ * il commence `rise` au-dessus et il est plein `fall` au-dessous (0 : pile au bord de la barre, rien ne se devine
+ * derrière). À 25 pt au-dessus de la barre, le voile reste sous 6 %. */
+export const BAR_FADE = { rise: 32, fall: 0, steps: 8 } as const;
 
-/** La hauteur du fondu, du bas de l'écran, et ses étapes (`offset` de 0, en haut, à 1, en bas) : une courbe douce aux
- * deux bouts, pour qu'aucun bord ne se voie, puis la couleur pleine jusqu'en bas. */
+/** La hauteur du fondu, du bas de l'écran, et ses étapes (`offset` de 0, en haut, à 1, en bas) : une courbe qui
+ * part très doucement (le carré), pour qu'aucun bord ne se voie, puis la couleur pleine jusqu'en bas. */
 export function barFade(insetBottom: number, barHeight: number = FLOATING_BAR.height): { height: number; stops: { offset: number; opacity: number }[] } {
   const height = barBottom(insetBottom) + barHeight + BAR_FADE.rise;
   const reach = (BAR_FADE.rise + BAR_FADE.fall) / height;
   const stops = Array.from({ length: BAR_FADE.steps + 1 }, (_, step) => {
     const t = step / BAR_FADE.steps;
-    return { offset: t * reach, opacity: t * t * (3 - 2 * t) };
+    return { offset: t * reach, opacity: t * t };
   });
   return { height, stops: [...stops, { offset: 1, opacity: 1 }] };
 }

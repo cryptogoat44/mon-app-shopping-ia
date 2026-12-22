@@ -14,7 +14,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
 import { ApiError, deletePost, deleteVaultItem, fetchMyLifestylePosts, fetchVault, fetchVaultItem, updatePostPin, updatePostPrivacy } from "@/lib/api";
 import type { Post, PrivacyLevel, VaultItem } from "@monapp/shared-types";
-import { BagCheckIcon, CameraIcon, ClockIcon, PhotosIcon, PinIcon, PlusIcon, SettingsIcon, TagIcon, VerifiedIcon } from "@/components/icons";
+import { BagCheckIcon, CameraIcon, ClockIcon, PhotosIcon, PinIcon, PlusIcon, SettingsIcon, TagIcon, TakePhotoIcon, VerifiedIcon } from "@/components/icons";
 import { hasSeveralPhotos } from "@/lib/post-extras";
 import { gridCellLabel, pinActionOf, pinEntryShown, pinnedFirst } from "@/lib/profile-pins";
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
@@ -29,7 +29,7 @@ import { onVaultChanged } from "@/lib/vault-changes";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { requestedProfileSegment, type ProfileSegment } from "@/lib/wishlist-link";
 import { PROFILE_GRID_MAX_WIDTH, rowWidth } from "@/lib/cell-width";
-import { PIECE_GRID_SMALL, pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
+import { pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { memberListRoute } from "@/lib/member-lists";
 import { ErrorMessage } from "@/components/error-message";
@@ -377,14 +377,14 @@ export default function ProfileScreen() {
         right={
           // Une icône seule ne grandit pas avec le texte : l'appui long montre son nom en grand, comme la barre du bas
           // (analyse VoiceOver du 16 décembre 2026).
-          <HeaderButton label={t.settings.title} icon={<SettingsIcon tint={color.encre} />} onPress={() => router.push("/settings")} />
+          <HeaderButton label={t.settings.title} icon={<SettingsIcon tint={color.encre} />} edge="settings" onPress={() => router.push("/settings")} />
         }
       />
       <View style={styles.head}>
         <Pressable style={withPressed(styles.avatar)} onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
           <Avatar uri={profile?.avatarUrl} userId={profile?.id ?? ""} displayName={profile?.displayName} username={profile?.username} size={72} />
           <View style={styles.avatarBadge}>
-            <CameraIcon size={12} tint={color.blanc} />
+            {profile?.avatarUrl ? <TakePhotoIcon size={14} tint={color.blanc} strokeWidth={BADGE_PHOTO_STROKE} /> : <PlusIcon size={12} tint={color.blanc} strokeWidth={BADGE_PLUS_STROKE} />}
           </View>
         </Pressable>
         <View style={styles.who}>
@@ -609,7 +609,7 @@ export default function ProfileScreen() {
               />
             </View>
           ) : (
-            <View style={[styles.grid, { columnGap: cellGap }]}>
+            <View style={[styles.grid, { columnGap: cellGap, rowGap: cellGap }]}>
               {lifestyleGrid.posts.map((post) => (
                 <View key={post.id} style={{ width: cellWidth }}>
                   <ActionContextMenu actions={postActions(post)} width={cellWidth}>
@@ -668,6 +668,11 @@ export default function ProfileScreen() {
   );
 }
 
+/** La pastille de la photo : « + » (12) sans photo, l'appareil (14) avec ; traits de 1,5 et 1,25 pt, dans l'unité de
+ * chaque dessin. */
+const BADGE_PLUS_STROKE = (1.5 * 24) / 12;
+const BADGE_PHOTO_STROKE = (1.25 * 18) / 14;
+
 /** Le nom d'une case de la grille Lifestyle pour VoiceOver : sa légende (et « Épinglée »), puis « plusieurs photos ». */
 function cellLabel(label: string, severalPhotos: boolean): string {
   return severalPhotos ? `${label}, ${t.carousel.morePhotos}` : label;
@@ -680,11 +685,12 @@ const styles = themedStyles(() => ({
   head: { paddingHorizontal: space.page, paddingTop: space.sm, flexDirection: "row", gap: space.md, alignItems: "flex-start" },
   avatar: { width: 72, height: 72 },
   avatarBadge: {
+    // Un disque de 22 et un anneau de 2 autour, de la couleur de la page.
     position: "absolute",
-    bottom: 0,
-    right: 0,
-    width: 22,
-    height: 22,
+    bottom: -2,
+    right: -2,
+    width: 26,
+    height: 26,
     borderRadius: radius.full,
     backgroundColor: color.vert,
     borderWidth: 2,
@@ -715,7 +721,6 @@ const styles = themedStyles(() => ({
     paddingTop: space.md,
     flexDirection: "row",
     flexWrap: "wrap",
-    rowGap: PIECE_GRID_SMALL.rowGap,
     maxWidth: 640,
     alignSelf: "center",
     width: "100%",

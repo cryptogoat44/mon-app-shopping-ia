@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
-import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { CameraIcon, ChevronIcon, TakePhotoIcon, VideoIcon } from "@/components/icons";
@@ -10,6 +10,7 @@ import { ErrorMessage } from "@/components/error-message";
 import type { LatestVideo, LatestVideoChoice } from "@/lib/latest-video-state";
 import { formatClock, videoRejection } from "@/lib/video-timeline";
 import { entryTilesStacked } from "@/lib/text-fit";
+import { NextSign } from "@/components/text-signs";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -193,7 +194,12 @@ export function LatestVideoCard({
             <Text style={styles.cardTitle} numberOfLines={2}>
               {title}
             </Text>
-            {canExpand && !open ? <Text style={styles.cardMeta}>{t.spotter.latestVideoExpand} ›</Text> : null}
+            {canExpand && !open ? (
+              <View style={styles.cardMetaLine}>
+                <Text style={styles.cardMeta}>{t.spotter.latestVideoExpand}</Text>
+                <NextSign />
+              </View>
+            ) : null}
           </View>
         </Pressable>
         <Pressable onPress={onReduce} style={({ pressed }) => [styles.reduce, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.spotter.latestVideoReduce}>
@@ -293,7 +299,8 @@ const styles = themedStyles(() => ({
   cardText: { flex: 1 },
   // Charte d'homogénéité (R21) : la police éditoriale reste aux grands titres ; ici, celle du téléphone, demi-grasse.
   cardTitle: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
-  cardMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, fontVariant: ["tabular-nums"] },
+  cardMetaLine: { flexDirection: "row", alignItems: "flex-end", marginTop: space.xs },
+  cardMeta: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"] },
   cardNote: { fontSize: font.secondary, color: color.acier, marginTop: space.md, lineHeight: lineHeight.secondary },
   notice: { marginTop: space.md },
   primary: { marginTop: space.md },

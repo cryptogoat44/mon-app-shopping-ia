@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -7,32 +7,17 @@ import { PEOPLE_TAGS_MAX, POST_PHOTOS_MAX, type PrivacyLevel, type PublicProfile
 import { useAuth } from "@/lib/auth-context";
 import { ApiError, addPostPhoto, createLifestylePost, fetchVault, searchUsers, sharePurchasePost } from "@/lib/api";
 import { usePostExtrasStatus } from "@/lib/use-post-extras-status";
-import {
-  UPLOAD_IDLE,
-  isRetryableUploadError,
-  mergePicked,
-  photoAdded,
-  photoFailed,
-  postCreated,
-  remainingSlots,
-  removePhotoAt,
-  retryPhoto,
-  skipPhoto,
-  startUpload,
-  uploadBusy,
-  uploadMessage,
-  type UploadState,
-} from "@/lib/post-upload";
+import { UPLOAD_IDLE, isRetryableUploadError, mergePicked, photoAdded, photoFailed, postCreated, remainingSlots, removePhotoAt, retryPhoto, skipPhoto, startUpload, uploadBusy, uploadMessage, type UploadState } from "@/lib/post-upload";
 import { Avatar } from "@/components/avatar";
 import { PrivateAccountNote } from "@/components/private-account-note";
 import { SpotImage } from "@/components/spot-image";
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
-import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { getRecentlySpotted } from "@/api/client";
 import type { Piece } from "@/api/types";
-import { CameraIcon, CloseIcon, PlusIcon, SearchIcon } from "@/components/icons";
+import { CameraIcon, CloseIcon, PlusIcon } from "@/components/icons";
 import { useToast } from "@/lib/toast-context";
 import { useAnnounce } from "@/lib/accessibility";
 import { confirmDestructive } from "@/lib/confirm";
@@ -47,6 +32,7 @@ import { TextField } from "@/components/text-field";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
 import { afterForeignScreen } from "@/lib/foreign-screen";
+import { SearchField } from "@/components/search-field";
 
 // iPhone : pendant l'envoi (la publication, puis les photos 2 à 5), la
 // feuille ne se ferme pas non plus en la glissant vers le bas, comme
@@ -604,34 +590,17 @@ export default function NewPostScreen() {
 
       {/* Retours du build 2 : la feuille remonte au-dessus du clavier de l'iPhone (comme wish-alert-sheet.tsx) ;
           sans cela, le champ et ce qu'on y tape restaient cachés dessous (avoidKeyboard). Sur le site, une simple vue.
-          Charte (R5) : le champ des recherches de l'app (plein, coins de 12, loupe, croix qui efface). */}
+          Charte (R5) : le champ des recherches de l'app (components/search-field.tsx). */}
       <Sheet visible={peopleOpen} onClose={() => setPeopleOpen(false)} avoidKeyboard style={styles.modalSheet} title={t.carousel.tagPeople}>
-        <View style={styles.searchBar}>
-          <SearchIcon size={18} tint={color.acierSurPlinthe} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder={t.carousel.searchPeople}
-            placeholderTextColor={color.acierSurPlinthe}
-            value={peopleQuery}
-            onChangeText={setPeopleQuery}
-            autoCapitalize="none"
-            autoCorrect={false}
-            spellCheck={false}
-            // Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS.
-            textContentType="none"
-            autoComplete="off"
-            importantForAutofill="no"
-            keyboardAppearance={getActiveScheme()}
-            autoFocus
-            accessibilityLabel={t.carousel.searchPeople}
-            returnKeyType="search"
-          />
-          {peopleQuery.length > 0 ? (
-            <Pressable onPress={() => setPeopleQuery("")} style={withPressed(styles.clear)} accessibilityRole="button" accessibilityLabel={t.wishlist.clearSearch}>
-              <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-            </Pressable>
-          ) : null}
-        </View>
+        <SearchField
+          value={peopleQuery}
+          onChangeText={setPeopleQuery}
+          placeholder={t.carousel.searchPeople}
+          placeholderShort={t.messages.search}
+          accessibilityLabel={t.carousel.searchPeople}
+          autoFocus
+          style={styles.searchField}
+        />
         <ScrollView style={styles.peopleList} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {peopleError ? (
             <ErrorMessage style={styles.peopleError}>{peopleError}</ErrorMessage>
@@ -745,21 +714,8 @@ const styles = themedStyles(() => ({
   pickerRowMaterial: { maxWidth: 140, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   skeletonRow: { minHeight: size.sheetRow, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page },
   skeletonLabel: { width: "45%", height: 14 },
-  // Le champ des recherches de l'app (envoyer-envie.tsx, croquis 14) : plein, coins de 12, la loupe, la croix.
-  searchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    minHeight: size.touchTarget,
-    marginHorizontal: space.page,
-    marginBottom: space.sm,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    paddingLeft: 12,
-  },
-  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
-  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
+  // Le champ des recherches de l'app (components/search-field.tsx).
+  searchField: { marginHorizontal: space.page, marginBottom: space.sm },
   peopleError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", padding: space.md },
   // La ligne d'un résultat de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
   personRow: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page },

@@ -1,9 +1,10 @@
-import { useRef, useState, type ReactNode } from "react";
+import { createContext, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type TextStyle } from "react-native";
 import { t } from "@/i18n";
 import { ActionMenu } from "@/components/action-menu";
-import { ChevronIcon } from "@/components/icons";
+import { ChevronIcon, iconEdge, type EdgedIcon } from "@/components/icons";
 import type { MenuAction } from "@/lib/native-menus";
+import { TITLES_BELOW_FROM } from "@/lib/text-fit";
 import { duration, easing } from "@/theme/motion";
 import { withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
@@ -99,11 +100,20 @@ export function ScreenTitle({ children, style, lines = 2 }: { children: string; 
   );
 }
 
+/** À droite d'une barre, la dernière icône nue finit sur la marge de 20 par son DESSIN, pas par sa boîte
+ * (components/icons.tsx, iconEdge). HeaderButton le fait avec `edge` ; un autre bouton (« ••• » et son menu) se pose dans
+ * une vue qui porte ce style. */
+export function barIconEdge(icon: EdgedIcon, iconSize: number = HEADER_ICON_SIZE): { marginRight: number } {
+  return { marginRight: space.page - BAR_RIGHT - (size.touchTarget - iconSize) / 2 - iconEdge(icon, iconSize) };
+}
+
 /** Une action de barre : `icon` seule (nue, 24), ou le mot en 16. 44 pt sous le doigt ; `label` est lu par VoiceOver, et
- * montré en grand à l'appui long (la loupe d'iOS du grand texte). */
+ * montré en grand à l'appui long (la loupe d'iOS du grand texte). `edge` : le nom de l'icône, quand c'est la dernière à
+ * droite (son dessin finit alors sur la marge). */
 export function HeaderButton({
   label,
   icon,
+  edge,
   onPress,
   hint,
   disabled = false,
@@ -111,6 +121,7 @@ export function HeaderButton({
 }: {
   label: string;
   icon?: ReactNode;
+  edge?: EdgedIcon;
   onPress: () => void;
   hint?: string;
   disabled?: boolean;
@@ -120,7 +131,7 @@ export function HeaderButton({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      style={withPressed(icon ? styles.side : styles.word)}
+      style={withPressed(icon ? [styles.side, edge ? barIconEdge(edge) : null] : styles.word)}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
@@ -138,18 +149,30 @@ export function HeaderButton({
   );
 }
 
+/** La place des deux titres du Fil, en points, donnée à leur rangée (components/text-tabs.tsx) : leur taille se décide
+ * avant de dessiner. */
+export const RootTitlesRoom = createContext<number | null>(null);
+
 /** La barre d'une racine d'onglet : le grand titre à gauche (`title` ; ou, pour le Fil, ses deux titres : `titles`),
  * `right` à droite (le crayon de Messages…).
  * Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue de chargement « au-dessus des écritures »,
  * exactement comme sur Spotter) : une racine d'onglet la pose EN TÊTE de sa liste (ListHeaderComponent, ou premier
  * enfant de sa ScrollView), pas au-dessus : la roue de « tirer pour rafraîchir » tourne alors au-dessus du titre, qui
  * défile avec le contenu, comme celui de Spotter. Rien de fixe au-dessus de la liste : `scrolled` n'est plus passé (pas
- * de filet), et la barre garde toute la largeur (une liste à marges l'en fait sortir). */
-export function TabRootHeader({ title, titles, right, scrolled = false }: { title: string; titles?: ReactNode; right?: ReactNode; scrolled?: ScrolledUnder }) {
+ * de filet), et la barre garde toute la largeur (une liste à marges l'en fait sortir).
+ * Avec `titles`, `rightIcons` dit combien d'icônes sont à droite (la place qu'il leur reste) ; aux tailles
+ * d'accessibilité du texte, ces icônes passent sur leur propre ligne, dessous, et les titres ont toute la largeur. */
+export function TabRootHeader({ title, titles, right, rightIcons = 2, scrolled = false }: { title: string; titles?: ReactNode; right?: ReactNode; rightIcons?: number; scrolled?: ScrolledUnder }) {
+  const { width, fontScale } = useWindowDimensions();
+  const below = titles !== undefined && right !== undefined && fontScale >= TITLES_BELOW_FROM;
+  const beside = right === undefined || below ? space.page - BAR_RIGHT : space.sm + rightIcons * size.touchTarget;
+  const room = Math.min(width, size.contentMaxWidth) - space.page - BAR_RIGHT - beside;
   return (
-    <View style={styles.rootBar}>
+    <View style={[styles.rootBar, below ? styles.rootBarBelow : null]}>
       {titles ? (
-        <View style={styles.rootTitles}>{titles}</View>
+        <RootTitlesRoom.Provider value={room}>
+          <View style={[styles.rootTitles, below ? styles.rootTitlesAlone : null]}>{titles}</View>
+        </RootTitlesRoom.Provider>
       ) : (
         <ScreenTitle style={styles.rootTitle} lines={1}>
           {title}
@@ -184,6 +207,7 @@ export function PushedHeader({
   backLabel,
   backTestID,
   maxWidth,
+  gutter = space.page,
   ground = "page",
 }: {
   onBack: () => void;
@@ -196,13 +220,18 @@ export function PushedHeader({
   backTestID?: string;
   /** Site : la largeur de la colonne du contenu de l'écran ; la barre s'y aligne, centrée. */
   maxWidth?: number;
+  /** La marge du contenu de l'écran (20 ; 16 sous les lecteurs vidéo) : « ‹ » et la droite s'y alignent. */
+  gutter?: number;
   ground?: "page" | "groups";
 }) {
   // Le titre au milieu de l'écran, quelle que soit la droite : la même place gardée des deux côtés.
   const [rightWidth, setRightWidth] = useState(0);
-  const sides = Math.max(BACK_ICON_LEFT + HEADER_ICON_SIZE, rightWidth + BAR_RIGHT) + space.sm;
+  const shift = gutter - space.page;
+  const sides = Math.max(BACK_ICON_LEFT + HEADER_ICON_SIZE, rightWidth + BAR_RIGHT) + shift + space.sm;
+  // Le menu d'iOS veut une largeur en points dès le premier rendu (point 41) : sans elle, un titre long déborderait.
+  const { fontScale, width: windowWidth } = useWindowDimensions();
+  const titleWidth = Math.max(0, Math.min(windowWidth, maxWidth ?? windowWidth) - 2 * sides);
   // Le titre et le filtre actif dessous : 39 pt, dans les 44 de la barre ; en texte agrandi, elle grandit avec eux.
-  const { fontScale } = useWindowDimensions();
   const twoLines = titleMenu?.detail ? Math.ceil((lineHeight.body + lineHeight.label) * Math.min(fontScale, BAR_TEXT_MAX_SCALE)) : 0;
   const words = title ? (
     <Text
@@ -217,10 +246,10 @@ export function PushedHeader({
     </Text>
   ) : null;
   return (
-    <View style={[styles.pushedBar, twoLines > HEADER_HEIGHT ? { minHeight: twoLines } : null, ground === "groups" ? styles.groupsGround : null, maxWidth !== undefined ? [styles.column, { maxWidth }] : null]}>
+    <View style={[styles.pushedBar, twoLines > HEADER_HEIGHT ? { minHeight: twoLines } : null, ground === "groups" ? styles.groupsGround : null, maxWidth !== undefined ? [styles.column, { maxWidth }] : null, shift ? { paddingRight: BAR_RIGHT + shift } : null]}>
       <Pressable
         onPress={onBack}
-        style={withPressed(styles.back)}
+        style={withPressed(shift ? [styles.back, { paddingLeft: BACK_ICON_LEFT + shift }] : styles.back)}
         accessibilityRole="button"
         accessibilityLabel={backLabel ?? t.common.back}
         testID={backTestID}
@@ -230,8 +259,15 @@ export function PushedHeader({
       {title ? (
         <View style={[styles.titleLayer, { left: sides, right: sides }]} pointerEvents="box-none">
           {titleMenu ? (
-            <ActionMenu label={titleMenu.label} title={titleMenu.title} actions={titleMenu.actions} testID={titleMenu.testID} style={styles.titleMenu}>
-              <View style={styles.titleRow}>
+            // VoiceOver lit le titre et l'état du menu avec son nom : le menu d'iOS cache les mots dessinés.
+            <ActionMenu
+              label={[title, titleMenu.detail, titleMenu.label].filter(Boolean).join(", ")}
+              title={titleMenu.title}
+              actions={titleMenu.actions}
+              testID={titleMenu.testID}
+              style={[styles.titleMenu, { maxWidth: titleWidth }]}
+            >
+              <View style={[styles.titleRow, { maxWidth: titleWidth }]}>
                 {words}
                 <ChevronIcon direction="down" size={14} tint={color.encre} />
               </View>
@@ -266,7 +302,9 @@ const styles = themedStyles(() => ({
   // Point 51 : en très grand texte, le titre rétrécit sur sa ligne (ScreenTitle, lines={1}) ; ce qui est à droite reste.
   rootTitle: { flexShrink: 1, marginRight: "auto" },
   rootTitles: { flexShrink: 1, minWidth: 0, marginRight: "auto" },
-  rootRight: { flexDirection: "row", alignItems: "center" },
+  rootRight: { flexDirection: "row", alignItems: "center", marginLeft: "auto" },
+  rootBarBelow: { flexWrap: "wrap", rowGap: 0 },
+  rootTitlesAlone: { width: "100%" },
   pushedBar: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", paddingRight: BAR_RIGHT, paddingBottom: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
   groupsGround: { backgroundColor: color.fondGroupes },
   back: { minWidth: BACK_ICON_LEFT + HEADER_ICON_SIZE + space.sm, minHeight: size.touchTarget, paddingLeft: BACK_ICON_LEFT, alignItems: "flex-start", justifyContent: "center" },
@@ -277,8 +315,8 @@ const styles = themedStyles(() => ({
   wordLabel: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   wordDisabled: { color: color.acier },
   titleLayer: { position: "absolute", top: 0, bottom: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
-  titleMenu: { flexDirection: "column", maxWidth: "100%" },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: space.xs, maxWidth: "100%" },
+  titleMenu: { flexDirection: "column" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
   pushedTitle: { flexShrink: 1, fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
   titleDetail: { fontSize: font.caption, lineHeight: lineHeight.label, color: color.acier, textAlign: "center" },
 }));

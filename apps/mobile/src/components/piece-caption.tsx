@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { BookmarkIcon, ExternalLinkIcon } from "@/components/icons";
+import { BookmarkIcon } from "@/components/icons";
 import { PIECE_CAPTION, type PieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
-import { wordSafeMaxScale } from "@/lib/text-fit";
+import { TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
+import { LeaveSign } from "@/components/text-signs";
 import { withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, size, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -68,7 +69,7 @@ export function PieceCaption({ text, layout, shop }: { text: PieceCaptionText; l
  * la photo. `children` : le bouton (44 × 44), à côté du Pressable de la case, dans la vue qui les entoure. La légende
  * reçoit `action: true` (sa place est gardée). `photoHeight` : la hauteur de la photo (largeur × 5 / 4 par défaut). */
 export function PieceCaptionAction({ layout, photoHeight = (layout.width * 5) / 4, children }: { layout: PieceCaptionLayout; photoHeight?: number; children: ReactNode }) {
-  const top = photoHeight + PIECE_CAPTION.top + layout.nameHeight + (layout.priceHeight - size.touchTarget) / 2;
+  const top = photoHeight + PIECE_CAPTION.top + layout.nameHeight + PIECE_CAPTION.price + (layout.priceHeight - size.touchTarget) / 2;
   return <View style={[styles.action, { top }]}>{children}</View>;
 }
 
@@ -90,27 +91,22 @@ export function PieceShopLink({
   accessibilityLabel?: string;
   testID?: string;
 }) {
-  const cap = wordSafeMaxScale(label, font.caption, width - SHOP_ICON - SHOP_GAP);
+  const cap = wordSafeMaxScale(label, font.caption, width - TEXT_SIGN.leave - TEXT_SIGN.gap);
   return (
     <Pressable onPress={onPress} style={withPressed([styles.shopLink, { maxWidth: width }])} accessibilityRole="link" accessibilityLabel={accessibilityLabel ?? label} testID={testID}>
       <Text style={styles.shopLabel} maxFontSizeMultiplier={cap}>
         {label}
       </Text>
-      <View style={styles.shopIcon}>
-        <ExternalLinkIcon size={SHOP_ICON} tint={color.encre} />
-      </View>
+      <LeaveSign maxFontSizeMultiplier={cap} />
     </Pressable>
   );
 }
-
-const SHOP_ICON = 12;
-const SHOP_GAP = 4;
 
 const styles = themedStyles(() => ({
   caption: { marginTop: PIECE_CAPTION.top },
   name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   // Le détail va à droite ; s'il ne tenait pas (estimation trop juste), il passe à la ligne, à gauche.
-  priceRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: PIECE_CAPTION.detail },
+  priceRow: { marginTop: PIECE_CAPTION.price, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: PIECE_CAPTION.detail },
   beforeAction: { paddingRight: PIECE_CAPTION.action },
   lead: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: PIECE_CAPTION.beside, flexShrink: 1 },
   price: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
@@ -120,8 +116,6 @@ const styles = themedStyles(() => ({
   // 13 à droite de la case : une icône de 18 au milieu de 44 arrive au ras du bord.
   action: { position: "absolute", right: -(size.touchTarget - 18) / 2, width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
   // 44 points sous le doigt pour une ligne de 18, sans rien décaler : l'air est pris dans l'écart entre deux rangées.
-  shopLink: { flexDirection: "row", alignItems: "flex-end", alignSelf: "flex-start", gap: SHOP_GAP, paddingTop: 6, marginTop: -6, paddingBottom: 20, marginBottom: -20 },
+  shopLink: { flexDirection: "row", alignItems: "flex-end", alignSelf: "flex-start", paddingTop: 6, marginTop: -6, paddingBottom: 20, marginBottom: -20 },
   shopLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
-  // Au niveau de la dernière ligne du nom.
-  shopIcon: { height: lineHeight.caption, justifyContent: "center" },
 }));

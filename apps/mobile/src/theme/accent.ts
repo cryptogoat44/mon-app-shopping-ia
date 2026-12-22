@@ -56,15 +56,18 @@ export const lienDansUnePhrase: TextStyle = { fontWeight: weight.semibold };
  * se voit. Allumé, la piste prend `interrupteur` : l'accent (encre) en clair ;
  * en sombre une pierre moyenne, où le curseur blanc se détache (3,3:1) et
  * nettement plus claire que la piste éteinte (au moins 3,2:1 ;
- * tests/contrast.test.ts). Éteint, la piste grise d'iOS, du thème de l'app
- * (lib/preferences-context.tsx) ; `filet` sur le site. `allume` reste demandé
+ * tests/contrast.test.ts). Éteint (version 6 : plus foncée, le filet se perdait
+ * sur la carte), la piste est `pisteEteinte` : peinte telle quelle sur le site ;
+ * sur iPhone, `ios_backgroundColor` passe sous le gris translucide d'iOS et le
+ * total donne la même teinte. `allume` reste demandé
  * (chaque interrupteur passe sa valeur : tests/couleurs-et-logo.test.ts), mais
  * les couleurs n'en dépendent plus. Sur le site, react-native-web peint le
  * curseur allumé avec `activeThumbColor` (un vert d'eau par défaut) : il
  * reçoit le même blanc. */
-export function couleursInterrupteur(_allume: boolean): Pick<SwitchProps, "trackColor" | "thumbColor"> {
+export function couleursInterrupteur(_allume: boolean): Pick<SwitchProps, "trackColor" | "thumbColor" | "ios_backgroundColor"> {
   return {
-    trackColor: { true: color.interrupteur, false: color.filet },
+    trackColor: { true: color.interrupteur, false: color.pisteEteinte },
+    ios_backgroundColor: color.pisteEteinteIos,
     thumbColor: color.surImage,
     ...(Platform.OS === "web" ? ({ activeThumbColor: color.surImage } as Pick<SwitchProps, "thumbColor">) : null),
   };

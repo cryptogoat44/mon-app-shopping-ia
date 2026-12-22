@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
-import { Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { PRIVACY_LEVELS, type Post, type PrivacyLevel } from "@monapp/shared-types";
 import * as Haptics from "expo-haptics";
-import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
-import { pressedStyle, withPressed } from "@/theme/pressed";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { ApiError, fetchConversations, fetchFollowing, fetchMessagesStatus, republishWish, searchUsers, sendMessage, sendPiece } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -13,26 +13,16 @@ import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
 import type { MenuAction } from "@/lib/native-menus";
 import { copyWishLink, shareWishOutside } from "@/lib/share-wish";
-import {
-  peopleMatching,
-  rememberedPeople,
-  rememberPeople,
-  searchedPeople,
-  sendPeople,
-  sendRequest,
-  sendRoute,
-  SEND_PEOPLE_SHOWN,
-  type SendContent,
-  type SendPerson,
-} from "@/lib/send-sheet";
+import { peopleMatching, rememberedPeople, rememberPeople, searchedPeople, sendPeople, sendRequest, sendRoute, SEND_PEOPLE_SHOWN, type SendContent, type SendPerson } from "@/lib/send-sheet";
 import { ActionMenu } from "@/components/action-menu";
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
-import { CloseIcon, LinkIcon, PlusIcon, SearchIcon, ShareIcon } from "@/components/icons";
+import { LinkIcon, PlusIcon, ShareIcon } from "@/components/icons";
 import { Sheet, useSheetContent } from "@/components/sheet";
 import { Skeleton } from "@/components/skeleton";
 import { themedStyles } from "@/theme/themed-styles";
+import { SearchField } from "@/components/search-field";
 
 // La feuille « Envoyer » d'une pièce (croquis 39 « Un seul Envoyer », validé par le fondateur le 16 décembre 2026 ;
 // analyse « expérience » n° 12 : « cinq façons d'envoyer une pièce et deux boîtes de réception »). La même partout où
@@ -262,38 +252,16 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
       >
         {peopleShown ? (
           <>
-            {/* Le champ de recherche commun (R5 : plein, coins de 12, la loupe, la croix), déjà en haut de la feuille. */}
-            <View style={styles.searchBar}>
-              <SearchIcon size={18} tint={color.acierSurPlinthe} />
-              <TextInput
-                style={styles.searchInput}
-                placeholder={t.messages.chooseSearchLabel}
-                placeholderTextColor={color.acierSurPlinthe}
-                value={search.query}
-                onChangeText={search.search}
-                autoCapitalize="none"
-                autoCorrect={false}
-                spellCheck={false}
-                // Un champ de recherche : jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
-                textContentType="none"
-                autoComplete="off"
-                importantForAutofill="no"
-                returnKeyType="search"
-                keyboardAppearance={getActiveScheme()}
-                accessibilityLabel={t.messages.chooseSearchLabel}
-                testID="envoyer-recherche"
-              />
-              {search.query.length > 0 ? (
-                <Pressable
-                  onPress={() => search.search("")}
-                  style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
-                  accessibilityRole="button"
-                  accessibilityLabel={t.wishlist.clearSearch}
-                >
-                  <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-                </Pressable>
-              ) : null}
-            </View>
+            {/* Le champ de recherche commun (components/search-field.tsx), déjà en haut de la feuille. */}
+            <SearchField
+              value={search.query}
+              onChangeText={search.search}
+              placeholder={t.messages.chooseSearchLabel}
+              placeholderShort={t.messages.search}
+              accessibilityLabel={t.messages.chooseSearchLabel}
+              style={styles.searchField}
+              testID="envoyer-recherche"
+            />
 
             {loadingPeople ? (
               // La forme des visages (R25), le temps de la lecture.
@@ -517,19 +485,7 @@ const styles = themedStyles(() => ({
   // La feuille rétrécit au-dessus du clavier ou sur un petit écran : son contenu défile alors, « Envoyer à … » reste en bas.
   sheet: { flexShrink: 1 },
   body: { flexGrow: 0, flexShrink: 1 },
-  searchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    minHeight: size.touchTarget,
-    marginHorizontal: space.page,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    paddingLeft: 12,
-  },
-  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
-  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
+  searchField: { marginHorizontal: space.page },
   // Quatre visages par rangée, à parts égales (croquis 39).
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md, marginTop: space.md, paddingHorizontal: space.page },
   personCell: { width: "25%", alignItems: "center", gap: 6, minHeight: size.touchTarget },

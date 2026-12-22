@@ -9,7 +9,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // d'un interrupteur d'iPhone (piste de 51 × 31, curseur rond de 25), au lieu
 // de la piste fine de react-native-web. Mêmes propriétés que le `Switch` de
 // React Native, et mêmes couleurs : celles que donne `couleursInterrupteur`
-// (piste allumée en accent, éteinte en filet ; curseur `blanc` du thème
+// (piste allumée en accent, éteinte en gris ; curseur `blanc` du thème
 // allumé, blanc éteint). Annoncé comme un interrupteur (rôle, aria-checked) ;
 // une zone de 44 points ; le curseur glisse en 150 ms, sans animation si
 // « Réduire les animations » est demandé. Clavier : Entrée (géré par
@@ -47,7 +47,7 @@ export function Switch({ value = false, onValueChange, disabled = false, accessi
       if (!disabled && !event.repeat) onValueChange?.(!value);
     },
   } as object;
-  const track: ColorValue = (value ? trackColor?.true : trackColor?.false) ?? (value ? color.vert : color.filet);
+  const track: ColorValue = (value ? trackColor?.true : trackColor?.false) ?? (value ? color.vert : color.pisteEteinte);
   return (
     <Pressable
       onPress={() => onValueChange?.(!value)}

@@ -345,7 +345,7 @@ export default function SettingsScreen() {
       >
         {/* Lot « fidélité aux maquettes » (maquette « Écrin » 7) puis croquis 28 : des blocs groupés à la façon d'iOS.
             Ordre : Compte, confidentialité, notifications, Langue, Apparence, Vos données, Documents, Aide. */}
-        <SettingsGroup label={t.settings.account}>
+        <SettingsGroup first label={t.settings.account}>
           {/* Le nom d'utilisateur : une ligne à lire, pas un bouton (il se change dans « Modifier le profil »). */}
           {profile?.username ? <SettingsRow title={t.settings.usernameLabel} value={`@${profile.username}`} /> : null}
           <SettingsRow title={t.settings.editProfile} onPress={() => router.push("/edit-profile")} />

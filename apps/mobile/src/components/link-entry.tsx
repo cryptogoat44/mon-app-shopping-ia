@@ -1,11 +1,11 @@
 import { useRef, useState, type RefObject } from "react";
-import { Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { PasteEventPayload } from "expo-clipboard";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { useAnnounce } from "@/lib/accessibility";
-import { ClipboardIcon, CloseIcon, LinkIcon } from "@/components/icons";
+import { ClipboardIcon, CloseIcon } from "@/components/icons";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { detectLink, type LinkDetection } from "@/lib/link-detection";
@@ -161,9 +161,6 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
       <View style={[styles.field, focused ? styles.fieldFocused : null]}>
         <PlaceholderMeasure text={label} style={styles.input} onWidth={setLabelWidth} maxFontSizeMultiplier={fieldCap} />
         <PlaceholderMeasure text={t.player.linkPlaceholderShort} style={styles.input} onWidth={setShortWidth} maxFontSizeMultiplier={fieldCap} />
-        <View accessible={false}>
-          <LinkIcon size={18} tint={color.acier} />
-        </View>
         <TextInput
           ref={inputRef}
           style={styles.input}
@@ -252,9 +249,10 @@ const styles = themedStyles(() => ({
     backgroundColor: color.plinthe,
     borderWidth: 1,
     borderColor: color.plinthe,
-    paddingLeft: 14,
+    // Le retrait du champ commun : « Coller » suffit à dire que c'est un lien, sans le dessin du maillon.
+    paddingLeft: space.page - 1,
     paddingRight: 6,
-    gap: 10,
+    gap: space.sm,
     marginTop: space.md,
   },
   fieldFocused: { borderWidth: 1, borderColor: color.encre },

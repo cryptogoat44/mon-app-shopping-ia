@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
-import { PIECE_GRID, PIECE_GRID_SMALL, pieceCellWidth, pieceRows, pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
+import { PIECE_GRID, pieceCellWidth, pieceRows, pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Version 6 : la grille des pièces, la même partout. Deux colonnes, 16 entre elles, 28 entre deux rangées ; ou trois
@@ -39,11 +39,12 @@ export function PieceGrid<T>({
   const rows = pieceRows(items, columns);
   if (columns === 3) {
     const width = pieceSmallCellWidth(windowWidth, maxWidth);
-    const columnGap = pieceSmallGap(windowWidth, maxWidth);
+    // Le même écart dans les deux sens (l'arrondi des cases en ajoute parfois un peu).
+    const gap = pieceSmallGap(windowWidth, maxWidth);
     return (
-      <View style={styles.small}>
+      <View style={{ rowGap: gap }}>
         {rows.map((row) => (
-          <View key={keyOf(row[0]!)} style={[styles.smallRow, { columnGap }]}>
+          <View key={keyOf(row[0]!)} style={[styles.smallRow, { columnGap: gap }]}>
             {row.map((item) => (
               <View key={keyOf(item)} style={{ width }}>
                 {renderCell(item, { width, neighbour: null })}
@@ -74,6 +75,5 @@ const styles = themedStyles(() => ({
   // L'écart naît des largeurs (deux cases et 16 points) : la case de droite finit au ras de la marge.
   row: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   rowGap: { marginBottom: PIECE_GRID.rowGap },
-  small: { rowGap: PIECE_GRID_SMALL.rowGap },
   smallRow: { flexDirection: "row" },
 }));

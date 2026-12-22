@@ -5,7 +5,8 @@
 // - Détail (date, stock) : à droite du prix si les deux y tiennent, sinon sur sa ligne dans les deux cases.
 // Une estimation un peu fausse ne décale jamais les prix : la hauteur du nom est la même des deux côtés quoi qu'il arrive.
 // Logique pure ; imports relatifs : fichier lu par vitest.
-import { font, lineHeight } from "../theme/tokens";
+import { font, lineHeight, space } from "../theme/tokens";
+import { textWidthEm } from "./letter-widths";
 import { oneLineMaxScale, smallestCap, wordSafeMaxScale } from "./text-fit";
 
 /** Ce que dit une légende. Tout est déjà écrit dans la langue de l'app. */
@@ -25,48 +26,15 @@ export interface PieceCaptionText {
   action?: boolean;
 }
 
-/** Les écarts de la légende (points). `beside` : entre le prix et ce qui le suit ; `action` : la place d'une cloche. */
-export const PIECE_CAPTION = { top: 8, beside: 6, detail: 8, kept: 12, action: 26 } as const;
+/** Les écarts de la légende (points). `price` : au-dessus de la ligne du prix ; `beside` : entre le prix et ce qui le suit ; `action` : la place d'une cloche. */
+export const PIECE_CAPTION = { top: 8, price: space.xs, beside: 6, detail: 8, kept: 12, action: 26 } as const;
 
-/** Les largeurs des lettres de la police de l'app (Inter 400, mesurées ; celles du téléphone sont un peu plus étroites :
- * une estimation juste ou à peine large). Plus fin que lib/text-fit.ts, qui compte large pour ne couper aucun mot : ici,
- * compter large laisserait une ligne vide sous des noms qui tiennent. */
-const LETTERS: readonly (readonly [number, string])[] = [
-  [0.24, "ijl"],
-  [0.28, "I\u2019'\u02bc .,:;!|\u00b7\u00a0\u202f"],
-  [0.33, "t"],
-  [0.37, "/()fr"],
-  [0.41, "1"],
-  [0.46, "-"],
-  [0.53, "s"],
-  [0.56, "kxzavy"],
-  [0.58, "ceJL7?"],
-  [0.6, "hnuoFE"],
-  [0.62, "bdgpq2356890"],
-  [0.64, "ZPRS&BT4"],
-  [0.68, "\u2212+KXY\u20ac$\u00a3"],
-  [0.7, "AV"],
-  [0.74, "DCHUGN"],
-  [0.77, "OQ"],
-  [0.82, "w"],
-  [0.89, "mM"],
-  [1, "%W\u0153\u00e6"],
-];
-const LETTER_EM = new Map(LETTERS.flatMap(([em, letters]) => [...letters].map((letter) => [letter, em] as const)));
-/** Une capitale inconnue, une autre lettre, un émoji. */
-const OTHER_EM = { capital: 0.75, letter: 0.6, wide: 1.3 } as const;
 /** Le demi-gras est un peu plus large. */
 const SEMIBOLD = 1.04;
 
 /** Largeur estimée (points) d'un texte sur une ligne. */
 export function captionTextWidth(text: string, fontSize: number, scale: number, semibold = false): number {
-  let em = 0;
-  // Une lettre accentuée a la largeur de sa lettre : l'accent, à part, ne compte pas.
-  for (const letter of text.normalize("NFD").replace(/[\u0300-\u036f]/g, "")) {
-    const known = LETTER_EM.get(letter);
-    em += known ?? ((letter.codePointAt(0) ?? 0) >= 0x2600 ? OTHER_EM.wide : letter !== letter.toLowerCase() ? OTHER_EM.capital : OTHER_EM.letter);
-  }
-  return em * fontSize * scale * (semibold ? SEMIBOLD : 1);
+  return textWidthEm(text) * fontSize * scale * (semibold ? SEMIBOLD : 1);
 }
 
 /** La mise en page commune à deux cases voisines. */

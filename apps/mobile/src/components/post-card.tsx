@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { Animated, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -8,9 +8,10 @@ import { ApiError, reactToPost, savePost, unsavePost } from "@/lib/api";
 import { likeCountOpensList, likesListRoute } from "@/lib/member-lists";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { ChevronIcon, BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon } from "@/components/icons";
+import { ChevronIcon, BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon, iconEdge } from "@/components/icons";
 import { copyPostLink, sharePost } from "@/lib/share-post";
 import { useMessagesStatus } from "@/lib/use-messages-status";
+import { PhotoEdge } from "@/components/photo-edge";
 import { SpotImage } from "@/components/spot-image";
 import { ProductFrame } from "@/components/product-frame";
 import { ImageUnavailable } from "@/components/image-unavailable";
@@ -59,6 +60,8 @@ const useNativeDriver = Platform.OS !== "web";
 // - aimer ne fait plus vibrer (R17 : jamais à chaque toucher) ; enregistrer, si (le « succès » d'iOS) ;
 // - « Réduire les animations » : le cœur du double toucher paraît en fondu, sans rebond (R13).
 
+/** « ••• », à côté du nom de l'auteur. */
+const MORE_ICON = 22;
 /** La taille des icônes de la rangée d'actions (R31 : 26 pt, croquis 10 et 24). */
 const ACTION_ICON = 26;
 /** Leur trait, pour une boîte de 24 (1,5) ; le cœur, dessiné dans une boîte de 18, prend le même trait rendu. */
@@ -78,7 +81,12 @@ function mediaLabel(post: Post): string {
 function PostMedia({ post }: { post: Post }) {
   if (post.mediaUrl === null) return <ImageUnavailable variant="frame" accessible={false} />;
   if (showsProductPicture(post)) return <ProductFrame hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} recyclingKey={post.id} />;
-  return <SpotImage hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} style={styles.media} fit="cover" recyclingKey={post.id} />;
+  return (
+    <View style={styles.media}>
+      <SpotImage hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} style={StyleSheet.absoluteFill} fit="cover" recyclingKey={post.id} ground />
+      <PhotoEdge corner={radius.photo} />
+    </View>
+  );
 }
 
 // Une publication (fil, détail, profil d'un utilisateur). Le nom et la
@@ -326,9 +334,11 @@ export function PostCard({
           {ago}
         </Text>
         {/* « ••• » : le menu d'iOS accroché au bouton (R2), dans sa zone de 44 pt. */}
-        <ActionMenu label={t.common.moreOptions} actions={actions} style={styles.moreButton} testID="publication-options">
-          <MoreIcon size={22} tint={color.encre} />
-        </ActionMenu>
+        <View style={styles.moreButton}>
+          <ActionMenu label={t.common.moreOptions} actions={actions} testID="publication-options">
+            <MoreIcon size={MORE_ICON} tint={color.encre} />
+          </ActionMenu>
+        </View>
       </View>
 
       <View>
@@ -590,9 +600,10 @@ const styles = themedStyles(() => ({
   // Recette du lot 3 (très grand texte) : flexShrink 0 écrit, comme sur l'iPhone (Yoga) ; sur le site, un texte
   // rétrécit par défaut et « il y a 3 h » passait sur trois lignes à côté d'un long nom. C'est le nom qui passe à la ligne.
   timestamp: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginLeft: "auto", flexShrink: 0 },
-  // « ••• » : sa zone de 44 pt déborde dans la marge, l'icône rejoint le bord du contenu (croquis 24).
-  moreButton: { marginRight: -ICON_PAD },
-  media: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
+  // « ••• » : sa zone de 44 pt déborde dans la marge, le DESSIN (pas sa boîte) finit au bord du contenu (croquis 24,
+  // version 6 ; components/icons.tsx, iconEdge). La marge est sur une vue à part : dans le menu d'iOS, elle se perdrait.
+  moreButton: { marginRight: -((44 - MORE_ICON) / 2 + iconEdge("more", MORE_ICON)) },
+  media: { width: "100%", aspectRatio: 1, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
   heartOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   // Cible de 44 points, l'icône de 28 dans le coin bas gauche de la photo.
   peopleButton: { position: "absolute", left: 0, bottom: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
@@ -613,7 +624,7 @@ const styles = themedStyles(() => ({
   actions: { flexDirection: "row", alignItems: "center", marginTop: space.xs, marginHorizontal: -ICON_PAD },
   reactRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, minWidth: 44, paddingHorizontal: ICON_PAD },
   iconButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
-  likeGroup: { flexDirection: "row", alignItems: "center" },
+  likeGroup: { flexDirection: "row", alignItems: "center", marginLeft: -iconEdge("heart", ACTION_ICON) },
   // Le cœur : une cible de 44 points au moins, par le remplissage (pas par
   // « hitSlop », que le site ignore) : 9 + 26 (l'icône) + 9 = 44.
   likeButton: { flexDirection: "row", alignItems: "center", minHeight: 44, minWidth: 44, paddingLeft: 9 },
@@ -623,7 +634,7 @@ const styles = themedStyles(() => ({
   // Le nombre qui ouvre « Aimé par » : 44 points de haut par le remplissage, sans grossir le texte.
   likeCount: { minHeight: 44, paddingRight: 9, justifyContent: "center", marginLeft: -3 },
   // Le signet, au bout de la rangée.
-  bookmarkButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", marginLeft: "auto" },
+  bookmarkButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", marginLeft: "auto", marginRight: -iconEdge("bookmark", ACTION_ICON) },
   reactCount: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   authorLink: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
 }));

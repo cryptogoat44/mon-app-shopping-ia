@@ -25,6 +25,7 @@ import { contentWidth, overlineMaxScale } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import type { HistoryEntry, useSearchHistory } from "@/lib/use-search-history";
+import { SearchCancel } from "@/components/search-field";
 
 // Build 11 (croquis « Taper dans une recherche », validé par le fondateur le
 // 14 décembre 2026) : toucher le champ « Une pièce, une marque, une boutique »
@@ -301,9 +302,7 @@ function SearchOverlay({
             <HistorySearchField inHeader value={history.text} onChangeText={onChangeText} onClear={onClear} />
           </Animated.View>
           <Animated.View style={{ opacity: cancelIn, transform: [{ translateX: cancelShift }] }}>
-            <Pressable onPress={onCancel} style={({ pressed }) => [styles.cancel, pressed ? pressedStyle : null]} accessibilityRole="button" testID="recherche-historique-annuler">
-              <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-            </Pressable>
+            <SearchCancel onPress={onCancel} testID="recherche-historique-annuler" />
           </Animated.View>
         </View>
       </Animated.View>
@@ -339,6 +338,4 @@ const styles = themedStyles(() => ({
   headerRow: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   headerInner: { width: "100%", maxWidth: size.contentMaxWidth, minHeight: SEARCH_HEADER.field, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page },
   field: { flex: 1, minWidth: 0 },
-  cancel: { minHeight: size.touchTarget, justifyContent: "center" },
-  cancelLabel: { fontSize: font.body, color: color.encre },
 }));

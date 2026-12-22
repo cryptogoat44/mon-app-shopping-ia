@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { FlatList, Platform, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { PostPhoto } from "@monapp/shared-types";
+import { PhotoEdge } from "@/components/photo-edge";
 import { SpotImage } from "@/components/spot-image";
 import { carouselFrameAccessibility, clampIndex, counterText, indexFromOffset, stepIndex } from "@/lib/carousel";
 import { t } from "@/i18n";
@@ -93,6 +94,7 @@ export function PostCarousel({
                 fallbackUri={item.thumbUrl}
                 style={styles.media}
                 fit="cover"
+                ground
                 recyclingKey={`${recyclingKey}-${position}`}
                 accessibilityLabel={t.carousel.position(position + 1, count)}
               />
@@ -101,6 +103,7 @@ export function PostCarousel({
           showsVerticalScrollIndicator={false}
         />
       ) : null}
+      <PhotoEdge corner={radius.photo} />
       <View style={styles.counter} pointerEvents="none">
         <Text style={styles.counterText}>{counterText(current, count)}</Text>
       </View>
@@ -125,7 +128,7 @@ export function PostCarousel({
 }
 
 const styles = themedStyles(() => ({
-  frame: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
+  frame: { width: "100%", aspectRatio: 1, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
   media: { width: "100%", aspectRatio: 1 },
   counter: { position: "absolute", top: space.sm, right: space.sm, backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 3 },
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.

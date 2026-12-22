@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, Pressable, ScrollView, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
-import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
-import { asOneWord, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
+import { LARGE_TITLE_MAX_SCALE, RootTitlesRoom } from "@/components/screen-header";
+import { asOneWord, smallestCap, titlesMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { REDUCED_FADE_MS, TAB_SLIDE_MS, easing } from "@/theme/motion";
 import { pressedStyle } from "@/theme/pressed";
@@ -19,7 +19,8 @@ import { themedStyles } from "@/theme/themed-styles";
 //   le nom lu de l'onglet (`accessibilityLabel`) la dit ;
 // - une seule rangée, qui défile sur le côté seulement quand elle ne tient pas (jamais un mot coupé, jamais un onglet
 //   seul sur une deuxième ligne, où il se lirait comme un titre) ; l'onglet ouvert est amené à l'écran ;
-// - `variant="titles"` : les deux titres du Fil, en police éditoriale de 20, sans trait ;
+// - `variant="titles"` : les deux titres du Fil, en police éditoriale de 20, sans trait ; le titre ouvert est lu comme le
+//   titre de l'écran, l'autre comme un onglet ;
 // - VoiceOver : une rangée d'onglets (« tablist »), chaque onglet un « tab » avec son état ; le petit toucher de la
 //   barre du bas (R17), jamais sur l'onglet déjà ouvert.
 
@@ -76,11 +77,12 @@ export function TextTabs<V extends string>({ label, options, value, onChange, va
   const [widths, setWidths] = useState<Record<string, number>>(() => (memory === null ? undefined : remembered.get(memory)?.widths) ?? {});
   const [viewport, setViewport] = useState(0);
   const scroller = useRef<ScrollView>(null);
-  // Un mot ne grandit que tant qu'il tient sur l'écran (tous à la même taille) ; les titres, comme le grand titre d'iOS.
-  const labelCap = smallestCap(
-    ...options.map((option) => wordSafeMaxScale(asOneWord(option.label), titles ? font.title : font.secondary, windowWidth - 2 * space.page, titles ? "serif" : "system")),
-    titles ? LARGE_TITLE_MAX_SCALE : Infinity
-  );
+  // Un mot ne grandit que tant qu'il tient sur l'écran (tous à la même taille). Les titres du Fil ne grandissent que tant
+  // qu'ils tiennent TOUS LES DEUX à côté de la loupe et du « + » (la place dite par la barre, TabRootHeader).
+  const room = useContext(RootTitlesRoom) ?? windowWidth - 2 * space.page;
+  const labelCap = titles
+    ? titlesMaxScale(options.map((option) => option.label), room, 2 * half, LARGE_TITLE_MAX_SCALE)
+    : smallestCap(...options.map((option) => wordSafeMaxScale(asOneWord(option.label), font.secondary, windowWidth - 2 * space.page)));
 
   const start = Math.max(0, gutter - half);
   const measured = options.every((option) => widths[option.value] !== undefined);
@@ -143,18 +145,22 @@ export function TextTabs<V extends string>({ label, options, value, onChange, va
         alwaysBounceHorizontal={false}
         // Le toucher de l'heure remonte la page, jamais cette rangée.
         scrollsToTop={false}
+        // Clavier ouvert (une recherche en cours) : le premier toucher change d'onglet, il ne ferme pas seulement le clavier.
+        keyboardShouldPersistTaps="handled"
         style={styles.scroller}
         contentContainerStyle={{ paddingHorizontal: start }}
         onLayout={(event) => setViewport(event.nativeEvent.layout.width)}
       >
         {options.map((option) => {
           const selected = option.value === value;
+          // Le titre ouvert du Fil est le titre de l'écran : VoiceOver le lit comme tel (« en-tête, sélectionné »).
+          const heading = titles && selected;
           return (
             <Pressable
               key={option.value}
-              accessibilityRole="tab"
+              accessibilityRole={heading ? "header" : "tab"}
               accessibilityState={{ selected }}
-              aria-selected={selected}
+              aria-selected={heading ? undefined : selected}
               accessibilityLabel={option.accessibilityLabel ?? (option.count === undefined ? option.label : `${option.label}, ${option.count}`)}
               onPress={() => {
                 if (selected) return;

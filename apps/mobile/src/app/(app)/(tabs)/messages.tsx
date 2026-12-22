@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ConversationSummary, ConversationsPage } from "@monapp/shared-types";
-import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { contentWidth, overlineMaxScale } from "@/lib/text-fit";
-import { pressedStyle, withPressed } from "@/theme/pressed";
 import { surtitre } from "@/theme/surtitre";
 import { t } from "@/i18n";
 import { fetchConversations, fetchMessagesStatus } from "@/lib/api";
@@ -26,12 +25,12 @@ import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
 import { HEADER_ICON_SIZE, HeaderButton, TabRootHeader, useScrolledUnder } from "@/components/screen-header";
-import { CloseIcon, SearchIcon } from "@/components/icons";
 import { ComposeIcon, MessagesIcon } from "@/components/message-icons";
 import { useReportBlock } from "@/components/report-block-menu";
 // Le mouvement de la recherche de profils du Fil : l'étirement, ou le fondu seul de « Réduire les animations ».
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
 import { themedStyles } from "@/theme/themed-styles";
+import { SearchCancel, SearchField } from "@/components/search-field";
 
 // Messages (lot messages) : les invitations reçues (des membres qui ne sont pas vos amis), puis les conversations, des
 // plus récentes aux plus anciennes. Relu toutes les 5 s environ tant que l'écran est ouvert (pas de temps réel).
@@ -258,43 +257,16 @@ export default function MessagesScreen() {
   // Le champ du croquis 53, au-dessus de la liste ; en haut de l'écran pendant la recherche, « Annuler » à sa droite.
   const searchField = (
     <View style={styles.searchRow}>
-      <View style={styles.searchBar}>
-        <SearchIcon size={18} tint={color.acierSurPlinthe} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder={t.messages.search}
-          placeholderTextColor={color.acierSurPlinthe}
-          value={query}
-          onChangeText={setQuery}
-          onFocus={startSearch}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          // Un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
-          textContentType="none"
-          autoComplete="off"
-          importantForAutofill="no"
-          returnKeyType="search"
-          keyboardAppearance={getActiveScheme()}
-          accessibilityLabel={t.messages.searchLabel}
-          testID="messages-recherche"
-        />
-        {query.length > 0 ? (
-          <Pressable
-            onPress={() => setQuery("")}
-            style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
-            accessibilityRole="button"
-            accessibilityLabel={t.wishlist.clearSearch}
-          >
-            <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-          </Pressable>
-        ) : null}
-      </View>
-      {searching ? (
-        <Pressable onPress={() => cancelRef.current()} style={withPressed(styles.cancel)} accessibilityRole="button" testID="messages-recherche-annuler">
-          <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-        </Pressable>
-      ) : null}
+      <SearchField
+        value={query}
+        onChangeText={setQuery}
+        onFocus={startSearch}
+        placeholder={t.messages.search}
+        accessibilityLabel={t.messages.searchLabel}
+        style={styles.searchField}
+        testID="messages-recherche"
+      />
+      {searching ? <SearchCancel onPress={() => cancelRef.current()} testID="messages-recherche-annuler" /> : null}
     </View>
   );
 
@@ -310,6 +282,7 @@ export default function MessagesScreen() {
             <HeaderButton
               label={t.messages.newMessage}
               icon={<ComposeIcon size={HEADER_ICON_SIZE} tint={color.encre} />}
+              edge="compose"
               onPress={() => router.push("/choisir-conversation")}
               testID="nouveau-message"
             />
@@ -413,23 +386,7 @@ const styles = themedStyles(() => ({
   // Croquis 58 : les deux onglets, sous le champ, d'un bord à l'autre de l'écran (la liste a ses marges).
   boxes: { marginHorizontal: -space.page, marginBottom: space.xs },
   loadMore: { alignSelf: "center" },
-  // Le champ et « Annuler », comme le choix de la personne (choisir-conversation.tsx) : plein, coins de 12, la loupe,
-  // la croix.
-  searchRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: space.sm },
-  searchBar: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    minHeight: size.touchTarget,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    paddingLeft: 12,
-  },
-  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
-  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center" },
-  cancelLabel: { fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
+  // Le champ et « Annuler », comme le choix de la personne (components/search-field.tsx).
+  searchRow: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingVertical: space.sm },
+  searchField: { flex: 1 },
 }));
