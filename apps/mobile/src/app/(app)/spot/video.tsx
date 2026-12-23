@@ -3,7 +3,7 @@ import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-na
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { prepareErrorMessage } from "@/lib/spot-flow";
@@ -160,12 +160,9 @@ export default function VideoFrameScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
-      <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} gutter={space.page} />
+      <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} gutter={space.page} title={t.video.title} />
 
       <ScrollView contentContainerStyle={styles.content} scrollEnabled={!dragging} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-        <Text style={styles.title} accessibilityRole="header">
-          {t.video.title}
-        </Text>
         <Text style={styles.caption}>{t.video.caption}</Text>
 
         <View style={[styles.previewBox, { height: previewHeight }]} onLayout={(event) => setBoxWidth(event.nativeEvent.layout.width)}>
@@ -250,7 +247,6 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Charte d'homogénéité (R19, 16 décembre 2026) : 20 pt de marge, comme les autres écrans du Spotter.
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
   caption: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.caption },
   previewBox: { marginTop: space.cell, alignItems: "center", justifyContent: "center" },
   fill: { width: "100%", height: "100%", borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },

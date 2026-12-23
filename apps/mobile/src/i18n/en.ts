@@ -274,6 +274,7 @@ export const en: Catalog = {
     // Build 4 feedback, lot 7A (naming the piece in words): a wide area shows the question above the field;
     // otherwise a small link opens the field. The note for when words may go to shops (server switch).
     wordsWideQuestion: "Several pieces in the area? Say which one.",
+    wordsShortQuestion: "Several pieces? Say which one.",
     photoWordsExample: "e.g. the pink pants",
     photoWordsShopNote:
       "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",

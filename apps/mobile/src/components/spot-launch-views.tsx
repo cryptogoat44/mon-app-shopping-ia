@@ -3,7 +3,7 @@ import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, Text, Tex
 import { SEARCH_QUERY_MAX_LENGTH } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
-import { t } from "@/i18n";
+import { getActiveLocale, t } from "@/i18n";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
@@ -12,7 +12,8 @@ import { zoneLooksWide, type Size } from "@/lib/crop-geometry";
 import { placeholderFor } from "@/lib/text-fit";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "@/lib/piece-trace";
 import { SPOT_WORDS_FIELD } from "@/lib/spot-flags";
-import type { LimitsNotice } from "@/lib/search-limits";
+import { noticeText, type LimitsNotice } from "@/lib/search-limits";
+import { useDayStart } from "@/lib/use-clock";
 import type { PhotoWordsMode } from "@/lib/words-outcome";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -37,7 +38,7 @@ export function ActionButtons({ primary, secondary = [] }: { primary?: Action; s
 }
 
 /** Photo (option B du fondateur, lot 4 ter), ou image d'une vidéo (Ciblage) :
- * « Entourez la pièce » d'emblée — seule la zone entourée part à l'analyse,
+ * « Entourez la pièce » d'emblée (le titre de la barre : components/spot-flow-header.tsx) — seule la zone entourée part à l'analyse,
  * sans IA et sans aucun autre envoi. Étape 2 : 0 proposition sur une capture
  * entière, 30 sur le vêtement seul — mesuré pendant une panne de SerpApi :
  * plausible, non confirmé. La pièce s'entoure au doigt (lot entourer la
@@ -87,9 +88,6 @@ export function PhotoFrame({
   };
   return (
     <>
-      <Text style={styles.frameTitle} accessibilityRole="header">
-        {t.targeting.title}
-      </Text>
       <Text style={styles.caption} onLayout={onCaptionMeasure ? (event) => onCaptionMeasure(event.nativeEvent.layout.height) : undefined}>
         {caption}
       </Text>
@@ -240,9 +238,9 @@ function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }
       {lines ? (
         <View testID="spot-words-lines">
           <Text style={styles.wordsQuestion} testID="spot-words-question">
-            {t.launch.wordsWideQuestion}
+            {ask.page ? t.launch.wordsShortQuestion : t.launch.wordsWideQuestion}
           </Text>
-          <Text style={styles.wordsRisk}>{t.launch.wordsRisk}</Text>
+          <WordsRisk ask={ask} />
         </View>
       ) : null}
       <QueryInput
@@ -295,6 +293,23 @@ function photoWordsNoteText(ask: Pick<AskProps, "linkWords">, prompt: Pick<Photo
   return prompt.shopsNote ? t.launch.photoWordsShopNote : prompt.aiNote ? t.launch.photoWordsAiNote : t.launch.photoWordsNote;
 }
 
+/** Ce qui arrive sans précision ; sur la page « Entourez la pièce », les recherches restantes à la suite (une ligne de moins). */
+function WordsRisk({ ask }: { ask: AskProps }) {
+  const now = useDayStart();
+  const remaining = remainingWithWords(ask) && ask.remaining ? noticeText(ask.remaining, now, getActiveLocale()).title : null;
+  return (
+    <Text style={styles.wordsRisk}>
+      {t.launch.wordsRisk}
+      {remaining ? ` ${remaining}` : null}
+    </Text>
+  );
+}
+
+/** Les recherches restantes se disent avec la phrase du champ, au lieu de leur ligne au-dessus du bouton. */
+function remainingWithWords(ask: AskProps): boolean {
+  return ask.page === true && ask.linkWords !== true && ask.wordsPrompt !== undefined && ask.wordsPrompt.mode !== "none";
+}
+
 /** Lot 7A : les deux lignes, la note et la demande d'accord, mesurées hors de la vue (invisibles, sans place ni lecture
  * par VoiceOver), à la largeur du champ, AVANT d'être affichées : l'écran sait d'avance la place qu'elles prendront et
  * ne règle la taille de la photo qu'une fois, d'un seul mouvement, quand la note apparaît. */
@@ -303,8 +318,8 @@ function PhotoWordsMeasure({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: Ask
     <View style={styles.measureBox} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       <View style={styles.measureLayer}>
         <View onLayout={(event) => ask.onMeasure?.("question", event.nativeEvent.layout.height)}>
-          <Text style={styles.wordsQuestion}>{t.launch.wordsWideQuestion}</Text>
-          <Text style={styles.wordsRisk}>{t.launch.wordsRisk}</Text>
+          <Text style={styles.wordsQuestion}>{ask.page ? t.launch.wordsShortQuestion : t.launch.wordsWideQuestion}</Text>
+          <WordsRisk ask={ask} />
         </View>
         <View onLayout={(event) => ask.onMeasure?.("note", event.nativeEvent.layout.height)}>
           <Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text>
@@ -319,6 +334,9 @@ function PhotoWordsMeasure({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: Ask
 }
 
 export interface AskProps {
+  /** La page « Entourez la pièce » (photo, moment d'une vidéo) : les textes courts, pour laisser la place à l'image. Le
+   * lecteur garde les siens. */
+  page?: boolean;
   /** Moment d'un lien vidéo analysé : le champ porte la description, qui
    * part aussi vers Google Shopping si rien n'a de prix (décision du
    * fondateur du 17 novembre 2026) ; la phrase sous le champ le dit. */
@@ -394,7 +412,7 @@ export function AskView(p: AskProps) {
       {/* Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : « Il vous reste N
           recherches aujourd'hui. », toujours dit avant le bouton, dans la ligne discrète commune ; sa hauteur est mesurée
           (la photo rétrécit d'autant, le bouton reste visible). */}
-      {p.remaining ? (
+      {p.remaining && !remainingWithWords(p) ? (
         <View onLayout={(event) => p.onMeasure?.("limits", event.nativeEvent.layout.height)} testID="recherches-restantes">
           <SearchLimitsNotice notice={p.remaining} />
         </View>
@@ -433,7 +451,6 @@ const BOXED_FONT_SIZE = Platform.OS === "web" ? 16 : font.secondary;
 
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: space.md },
-  frameTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
   caption: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.caption },
   cropArea: { marginTop: space.cell },
   // Centré sous l'image, elle-même centrée (le cadre a la forme de l'image).

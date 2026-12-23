@@ -19,16 +19,17 @@ import { themedStyles } from "@/theme/themed-styles";
 // - à droite, « Fermer » : il quitte tout le parcours du Spotter (lib/spot-navigation.ts, closeSpotter), une action de
 //   barre comme partout (HeaderButton : le mot en 16, à l'encre, sur la marge du contenu) ;
 // - sans retour (l'attente de l'analyse : on en sort par « Annuler » ou « Fermer »), « Fermer » seul, à la même place.
+// - `title` (« Entourez la pièce ») : au milieu de la barre, pour laisser la place à l'image ;
 // - `gutter` : la marge du contenu, 20, donnée par les écrans du parcours (lancer, entourer, choisir l'image, attente,
 //   vidéo d'une pièce). Sans elle, c'est l'écran du lecteur vidéo : il ne change pas (version 6), sa barre reste celle
 //   d'avant (« ‹ » de 28, « Fermer » en demi-gras, le contenu à 16).
 
-export function SpotFlowHeader({ onBack, onClose, backTestID, gutter }: { onBack?: () => void; onClose?: () => void; backTestID?: string; gutter?: number }) {
+export function SpotFlowHeader({ onBack, onClose, backTestID, gutter, title }: { onBack?: () => void; onClose?: () => void; backTestID?: string; gutter?: number; title?: string }) {
   if (gutter === undefined) return <PlayerBar onBack={onBack} onClose={onClose} backTestID={backTestID} />;
   // Recette du build 12 (point 51) : une action de barre, plafonnée comme le titre de la barre (BAR_TEXT_MAX_SCALE) ;
   // l'appui long la montre en grand (la loupe d'iOS du grand texte), comme les boutons de la barre d'iOS.
   const close = onClose ? <HeaderButton label={t.spotter.close} onPress={onClose} testID="spot-fermer" /> : undefined;
-  if (onBack) return <PushedHeader onBack={onBack} right={close} backTestID={backTestID} gutter={gutter} />;
+  if (onBack) return <PushedHeader onBack={onBack} title={title} right={close} backTestID={backTestID} gutter={gutter} />;
   return <View style={[styles.bar, { paddingRight: space.sm + gutter - space.page }]}>{close}</View>;
 }
 
