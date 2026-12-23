@@ -343,7 +343,7 @@ export const en: Catalog = {
         `${BRAND} shows you where to buy it, in 10 to 20 seconds.`,
       ],
     },
-    kept: "Added to your Wishlist",
+    kept: "It's in your Wishlist",
     viewWishlist: "View my Wishlist",
     foreignShop: "Shop abroad",
     signUp: {
@@ -368,7 +368,7 @@ export const en: Catalog = {
     // Journey 3 (founder's decision A1): "Save" turns on the piece's price-drop
     // alert; the drop shows in the Wishlist, even with the "Price and stock
     // alerts" switch off.
-    keptWithAlert: "Added to your Wishlist. If its price drops, you'll see it in your Wishlist.",
+    keptWithAlert: "It's in your Wishlist. If its price drops, you'll see it there.",
     turnOffAlert: "Turn off alert",
     alertTurnedOff: "Alert turned off",
   },
@@ -1114,7 +1114,7 @@ export const en: Catalog = {
     republishing: "Posting…",
     republished: "Wish posted to your profile",
     republishError: "Couldn't post it. Try again.",
-    sharedState: (privacy: string) => `On your profile · ${privacy}`,
+    sharedState: (privacy: string) => `On your profile, ${privacy}`,
     viewPost: "View post",
     shareAgainHint: "To change who can see it, edit the visibility from the post. To get a new image, delete the post, then post the wish again.",
     sendToSomeone: `Send to someone on ${BRAND}`,
@@ -1428,7 +1428,7 @@ export const en: Catalog = {
     // Journey 3: the price drop shows in the app (Wishlist grid, wish page),
     // even with the "Price and stock alerts" switch off.
     priceDrop: "Price drop",
-    priceDropAt: (price: string) => `Price drop · ${price}`,
+    priceDropAt: (price: string) => `Price drop: ${price}`,
     priceDropAtSpoken: (price: string) => `price drop: ${price}`,
     // "Visible alerts" lot: updates at the top of your Wishlist. Each line
     // gives the price seen, its day and its shop; the gap is with your
@@ -1436,9 +1436,9 @@ export const en: Catalog = {
     newsTitle: (count: number) => (count === 1 ? "1 update" : `${count} updates`),
     newsSource: `Spotted in searches made in ${BRAND}.`,
     newsPriceDrop: (title: string, price: string, gap: string, day: string, shop: string | null) =>
-      shop ? `${title}: ${price}, ${gap} below your threshold · price seen on ${day} at ${shop}` : `${title}: ${price}, ${gap} below your threshold · price seen on ${day}`,
+      shop ? `${title}: ${price}, ${gap} below your threshold, price seen on ${day} at ${shop}` : `${title}: ${price}, ${gap} below your threshold, price seen on ${day}`,
     newsRestock: (title: string, day: string, shop: string | null) =>
-      shop ? `Available again: ${title} · seen on ${day} at ${shop}` : `Available again: ${title} · seen on ${day}`,
+      shop ? `Available again: ${title}, seen on ${day} at ${shop}` : `Available again: ${title}, seen on ${day}`,
     newsPriceDropDetail: (price: string, gap: string, day: string, shop: string | null) =>
       shop ? `${price}, ${gap} below your threshold, seen on ${day} at ${shop}` : `${price}, ${gap} below your threshold, seen on ${day}`,
     newsRestockDetail: (day: string, shop: string | null) => (shop ? `Available again, seen on ${day} at ${shop}` : `Available again, seen on ${day}`),
@@ -1447,8 +1447,8 @@ export const en: Catalog = {
     newsHideLabel: "Hide updates",
     newsTabLabel: (tab: string) => `${tab}, with updates`,
     activityDropsTitle: "Price drops",
-    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${from} → ${to} (−${percent}%)` : `${from} → ${to}`),
-    dropMeta: (shop: string | null, day: string) => (shop ? `at ${shop} · ${day}` : day),
+    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${to}, ${percent}% below your ${from} threshold` : `${to}, below your ${from} threshold`),
+    dropMeta: (shop: string | null, day: string) => (shop ? `at ${shop}, ${day}` : day),
     dropLabel: (title: string, price: string, threshold: string, shop: string | null, day: string) =>
       `${title}: ${price}, below your threshold of ${threshold}${shop ? `, at ${shop}` : ""}, ${day}`,
     newsToday: "today",
@@ -1518,7 +1518,7 @@ export const en: Catalog = {
     loadMoreError: "Couldn't load more. Try again.",
     keep: "Save",
     keepLabel: (title: string) => `Save ${title} to my Wishlist`,
-    kept: "Added to your Wishlist",
+    kept: "It's in your Wishlist",
     alreadyKept: "Already in your Wishlist",
     keepError: "Couldn't save it to your Wishlist. Try again.",
     talk: "Talk about it",
@@ -1652,9 +1652,9 @@ export const en: Catalog = {
     sortPriceDesc: "Price: high to low",
     // Total of the wishes shown, in the most common currency, never converted.
     totalLine: (n: number, total: string, scope: "all" | "collection" | "search") =>
-      `${n} ${n === 1 ? "wish" : "wishes"}${scope === "search" ? " found" : scope === "collection" ? " in this collection" : ""} · total ${total}`,
+      `${n} ${n === 1 ? "wish" : "wishes"}${scope === "search" ? " found" : scope === "collection" ? " in this collection" : ""}, total ${total}`,
     noPriceLine: (n: number, scope: "all" | "collection" | "search") =>
-      `${n} ${n === 1 ? "wish" : "wishes"}${scope === "search" ? " found" : scope === "collection" ? " in this collection" : ""} · no price given`,
+      `${n} ${n === 1 ? "wish" : "wishes"}${scope === "search" ? " found" : scope === "collection" ? " in this collection" : ""}, no price given`,
     totalOtherCurrency: (n: number) => (n === 1 ? "+ 1 in another currency" : `+ ${n} in other currencies`),
     totalWithoutPrice: (n: number) => `+ ${n} without a price`,
     totalLoading: "Adding up the total…",
@@ -1710,7 +1710,7 @@ export const en: Catalog = {
     // Version 6 : le mot court de la case ; VoiceOver lit la phrase entière.
     publishCell: "Post",
     shared: "Posted to your profile",
-    sharedState: (visibility: string) => `Posted to your profile · ${visibility}`,
+    sharedState: (visibility: string) => `Posted to your profile, ${visibility}`,
     viewPost: "View the post",
     shareAgainHint: "To change who can see it, edit the visibility from the post.",
     remove: "Delete piece",

@@ -373,7 +373,7 @@ export const fr = {
         `${BRAND} vous montre où l'acheter, en 10 à 20 secondes.`,
       ],
     },
-    kept: "Ajoutée à vos Envies",
+    kept: "Elle est dans vos Envies",
     viewWishlist: "Voir mes Envies",
     foreignShop: "Boutique à l'étranger",
     signUp: {
@@ -400,7 +400,7 @@ export const fr = {
     // Parcours 3 (décision A1 du fondateur) : « Garder » allume l'alerte de
     // baisse de prix de la pièce ; la baisse se voit dans les Envies, même
     // interrupteur « Alertes prix et stock » coupé.
-    keptWithAlert: "Ajoutée à vos Envies. Si son prix baisse, vous le verrez dans vos Envies.",
+    keptWithAlert: "Elle est dans vos Envies. Si son prix baisse, vous l'y verrez.",
     turnOffAlert: "Désactiver l'alerte",
     alertTurnedOff: "Alerte désactivée",
   },
@@ -1666,7 +1666,7 @@ export const fr = {
     // Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : les baisses de prix
     // dans Activité (« 375 € → 319 € (−15 %) », la boutique et le jour) ; l'écart est celui avec VOTRE seuil.
     activityDropsTitle: "Baisses de prix",
-    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${from} → ${to} (−${percent} %)` : `${from} → ${to}`),
+    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${to}, ${percent} % sous votre seuil de ${from}` : `${to}, sous votre seuil de ${from}`),
     dropMeta: (shop: string | null, day: string) => (shop ? `chez ${shop}, ${day}` : day),
     dropLabel: (title: string, price: string, threshold: string, shop: string | null, day: string) =>
       `${title} : ${price}, sous votre seuil de ${threshold}${shop ? `, chez ${shop}` : ""}, ${day}`,
@@ -1743,7 +1743,7 @@ export const fr = {
     loadMoreError: "La suite n'a pas pu être chargée. Réessayez.",
     keep: "Garder",
     keepLabel: (title: string) => `Garder ${title} dans mes Envies`,
-    kept: "Ajoutée à vos Envies",
+    kept: "Elle est dans vos Envies",
     alreadyKept: "Déjà dans vos Envies",
     keepError: "La pièce n'a pas pu être ajoutée à vos Envies. Réessayez.",
     talk: "En parler",

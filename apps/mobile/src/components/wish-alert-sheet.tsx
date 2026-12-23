@@ -3,7 +3,7 @@ import { AccessibilityInfo, Keyboard, Platform, Pressable, Text, View } from "re
 import * as Haptics from "expo-haptics";
 import { Switch } from "@/components/switch";
 import type { WishAlertState } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { couleursInterrupteur } from "@/theme/accent";
 import { withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
@@ -273,72 +273,77 @@ export function WishAlertSheet({
       }
     >
       {step === "push" ? (
-        <PushOfferPanel kind="alerts" offer={offer} saving={saving} />
+        <View style={styles.body}>
+          <PushOfferPanel kind="alerts" offer={offer} saving={saving} />
+        </View>
       ) : (
-        <>
+        <View style={styles.body}>
           {wish ? (
             <Text style={styles.pieceTitle} numberOfLines={2}>
               {wish.title}
             </Text>
           ) : null}
-          <Text style={styles.intro}>{t.wishAlerts.sheetIntro}</Text>
           {visibleAlertKinds().map((kind) => (
-            <View key={kind} style={styles.option}>
-              <View style={styles.optionText}>
-                <Text style={styles.optionLabel}>{alertKindLabel(kind)}</Text>
-                <Text style={styles.optionHint}>{t.wishAlerts.kindHints[kind]}</Text>
+            <View key={kind}>
+              <View style={styles.option}>
+                <View style={styles.optionText}>
+                  <Text style={styles.optionLabel}>{alertKindLabel(kind)}</Text>
+                  <Text style={styles.optionHint}>{t.wishAlerts.kindHints[kind]}</Text>
+                </View>
+                <Switch
+                  value={choice[kind]}
+                  onValueChange={(on) => setChoice((current) => ({ ...current, [kind]: on }))}
+                  disabled={saving}
+                  accessibilityLabel={alertKindLabel(kind)}
+                  accessibilityHint={t.wishAlerts.kindHints[kind]}
+                  {...couleursInterrupteur(choice[kind])}
+                  testID={`alerte-${kind}`}
+                />
               </View>
-              <Switch
-                value={choice[kind]}
-                onValueChange={(on) => setChoice((current) => ({ ...current, [kind]: on }))}
-                disabled={saving}
-                accessibilityLabel={alertKindLabel(kind)}
-                accessibilityHint={t.wishAlerts.kindHints[kind]}
-                {...couleursInterrupteur(choice[kind])}
-                testID={`alerte-${kind}`}
-              />
+              {/* Le seuil, juste sous « Baisse de prix » qu'il règle. */}
+              {kind === "price_drop" && choice.price_drop && targetFieldShown ? (
+                <View style={styles.target}>
+                  <Text style={styles.targetLabel} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    {t.wishAlerts.targetLabel}
+                  </Text>
+                  <View style={styles.targetRow}>
+                    <TextField
+                      label={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}
+                      value={targetText}
+                      onChangeText={(text) => {
+                        setTargetText(text);
+                        setError(null);
+                      }}
+                      keyboardType="decimal-pad"
+                      inputMode="decimal"
+                      textContentType="none"
+                      autoComplete="off"
+                      autoCorrect={false}
+                      returnKeyType="done"
+                      inputAccessoryViewButtonLabel={t.wishAlerts.keyboardDone}
+                      onSubmitEditing={() => Keyboard.dismiss()}
+                      maxLength={12}
+                      editable={!saving}
+                      error={targetInvalid ? t.wishAlerts.targetInvalid : null}
+                      containerStyle={styles.targetField}
+                      testID="seuil-baisse-prix"
+                    />
+                    <Text style={styles.currency} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                      {currencySymbol(targetCurrency)}
+                    </Text>
+                  </View>
+                  {hint ? <Text style={styles.optionHint}>{hint}</Text> : null}
+                </View>
+              ) : kind === "price_drop" && choice.price_drop ? (
+                <Text style={styles.optionHint}>{t.wishAlerts.targetHintNoCountry}</Text>
+              ) : null}
             </View>
           ))}
-          {choice.price_drop && targetFieldShown ? (
-            <View style={styles.target}>
-              <Text style={styles.targetLabel} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                {t.wishAlerts.targetLabel}
-              </Text>
-              <View style={styles.targetRow}>
-                <TextField
-                  label={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}
-                  value={targetText}
-                  onChangeText={(text) => {
-                    setTargetText(text);
-                    setError(null);
-                  }}
-                  keyboardType="decimal-pad"
-                  inputMode="decimal"
-                  textContentType="none"
-                  autoComplete="off"
-                  autoCorrect={false}
-                  returnKeyType="done"
-                  inputAccessoryViewButtonLabel={t.wishAlerts.keyboardDone}
-                  onSubmitEditing={() => Keyboard.dismiss()}
-                  maxLength={12}
-                  editable={!saving}
-                  error={targetInvalid ? t.wishAlerts.targetInvalid : null}
-                  containerStyle={styles.targetField}
-                  testID="seuil-baisse-prix"
-                />
-                <Text style={styles.currency} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  {currencySymbol(targetCurrency)}
-                </Text>
-              </View>
-              {hint ? <Text style={styles.optionHint}>{hint}</Text> : null}
-            </View>
-          ) : choice.price_drop ? (
-            <Text style={styles.optionHint}>{t.wishAlerts.targetHintNoCountry}</Text>
-          ) : null}
+          <Text style={styles.note}>{t.wishAlerts.sheetIntro}</Text>
           {turnsOn ? <Text style={styles.note}>{t.wishAlerts.switchTurnsOn}</Text> : null}
           {note ? <Text style={styles.note}>{note}</Text> : null}
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-        </>
+        </View>
       )}
     </Sheet>
   );
@@ -347,9 +352,6 @@ export function WishAlertSheet({
 const styles = themedStyles(() => ({
   bellZone: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
   sheet: {
-    paddingHorizontal: space.page,
-    paddingBottom: space.sm,
-    gap: space.sm,
     width: "100%",
     maxWidth: size.contentMaxWidth,
     alignSelf: "center",
@@ -358,8 +360,9 @@ const styles = themedStyles(() => ({
     justifyContent: "flex-end",
     overflow: "hidden",
   },
-  pieceTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: weight.semibold },
-  intro: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  // 20 pt de marge, comme le titre et le bouton du bas de la feuille.
+  body: { paddingHorizontal: space.page, gap: space.sm, flexShrink: 1 },
+  pieceTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center" },
   option: { minHeight: size.settingsRow, flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.xs },
   optionText: { flex: 1 },
   optionLabel: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },

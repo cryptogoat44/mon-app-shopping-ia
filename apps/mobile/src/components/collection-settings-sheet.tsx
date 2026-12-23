@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { CollectionSummary, CollectionVisibility } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ApiError, deleteCollection, updateCollection } from "@/lib/api";
 import { canSaveName, cleanCollectionName, collectionState, needsShareConfirmation, shareBlockedByModeration, visibilityOptions } from "@/lib/collections";
@@ -12,9 +12,8 @@ import { useAccessibilityFocus } from "@/lib/accessibility";
 import { Button } from "@/components/button";
 import { CollectionNameField } from "@/components/collection-name-sheet";
 import { ErrorMessage } from "@/components/error-message";
-import { SegmentedChoice } from "@/components/segmented-choice";
 import { themedStyles } from "@/theme/themed-styles";
-import { Sheet, useSheetContent } from "@/components/sheet";
+import { Sheet, SheetRow, SheetRows, useSheetContent } from "@/components/sheet";
 
 // « Gérer » une collection (lot collections) : la renommer, choisir qui la
 // voit (« Privée » par défaut, ou « Mes amis » après une confirmation qui dit
@@ -25,7 +24,8 @@ import { Sheet, useSheetContent } from "@/components/sheet";
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
 // - la feuille type (croquis 27) : son nom en titre, centré ; plus de bouton « Fermer » (glisser vers le bas, ou
 //   toucher le fond) ;
-// - le champ commun (R8), « Enregistrer » le bouton encadré commun (R9), les pastilles compactes (R14) ;
+// - le champ commun (R8) et « Enregistrer » ; version 6 : « Qui la voit » en deux lignes de feuille, la coche sur la
+//   bonne ; plus de pastilles ni d'encadré ;
 // - « Supprimer la collection » demande d'abord, au centre (R3 : la question, une ligne, « Annuler » et « Supprimer »
 //   en rouge) ; seule l'alerte supprime ;
 // - le petit « succès » d'iOS quand c'est enregistré ou supprimé, comme pour « qui la voit » (R17).
@@ -136,29 +136,31 @@ export function CollectionSettingsSheet({
   return (
     <Sheet visible={collection !== null} onClose={onClose} closeLabel={t.collections.close} avoidKeyboard style={styles.sheet} title={current.name}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-        <Text style={styles.label}>{t.collections.nameLabel}</Text>
-        <CollectionNameField value={name} onChange={setName} onSubmit={handleRename} />
-        <Button
-          variant="secondary"
-          label={t.collections.save}
-          onPress={handleRename}
-          disabled={!renamable && running !== "rename"}
-          loading={running === "rename"}
-          fullWidth
-        />
+        <View style={styles.block}>
+          <CollectionNameField value={name} onChange={setName} onSubmit={handleRename} />
+          <Button
+            variant="secondary"
+            label={t.collections.save}
+            onPress={handleRename}
+            disabled={!renamable && running !== "rename"}
+            loading={running === "rename"}
+            fullWidth
+          />
+        </View>
 
         <Text style={styles.label}>{t.collections.visibilityTitle}</Text>
-        <SegmentedChoice
-          compact
-          label={t.collections.visibilityTitle}
-          options={visibilityOptions()}
-          value={confirmShare ? "friends" : current.visibility}
-          onChange={handleVisibility}
-          disabled={busy}
-        />
-        <Text style={[styles.hint, current.hidden ? styles.hidden : null]}>{collectionState(current)}</Text>
+        <View accessibilityRole="radiogroup" accessibilityLabel={t.collections.visibilityTitle}>
+          <SheetRows>
+            {visibilityOptions().map((option) => {
+              const checked = option.value === (confirmShare ? "friends" : current.visibility);
+              return <SheetRow key={option.value} label={option.label} checked={checked} onPress={() => (checked ? undefined : handleVisibility(option.value))} disabled={busy} accessibilityRole="radio" testID={`visibilite-${option.value}`} />;
+            })}
+          </SheetRows>
+        </View>
+        {/* Pendant la question, elle dit déjà ce que les amis verront. */}
+        {confirmShare ? null : <Text style={[styles.hint, current.hidden ? styles.hidden : null]}>{collectionState(current)}</Text>}
         {confirmShare ? (
-          <View style={styles.confirm} testID="confirmer-amis">
+          <View style={styles.block} testID="confirmer-amis">
             <Text ref={confirmTitleRef} style={styles.confirmTitle} accessibilityRole="alert">
               {t.collections.shareConfirmTitle}
             </Text>
@@ -172,14 +174,9 @@ export function CollectionSettingsSheet({
 
         {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
 
-        <Button
-          variant="destructive"
-          label={t.collections.delete}
-          onPress={askDelete}
-          disabled={busy && running !== "delete"}
-          loading={running === "delete"}
-          style={styles.deleteRow}
-        />
+        <View style={styles.deleteRow}>
+          <SheetRow label={t.collections.delete} destructive onPress={askDelete} disabled={busy} testID="supprimer-la-collection" />
+        </View>
       </ScrollView>
     </Sheet>
   );
@@ -187,17 +184,17 @@ export function CollectionSettingsSheet({
 
 const styles = themedStyles(() => ({
   sheet: { maxHeight: "85%", flexShrink: 1 },
-  // Croquis 27 : 20 pt de marge, comme le titre de la feuille.
-  content: { paddingHorizontal: space.page, paddingBottom: space.md, gap: space.sm },
-  label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
+  // Croquis 27 : 20 pt de marge ; les lignes de feuille ont la leur.
+  content: { paddingBottom: space.md },
+  block: { paddingHorizontal: space.page, gap: space.sm },
+  label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.page, paddingHorizontal: space.page },
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page },
   hidden: { color: color.danger, fontWeight: weight.semibold },
-  // La confirmation de « Mes amis » : un encadré (surface et filet), jamais sur la plinthe (réservée aux photos).
-  confirm: { backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: space.sm },
-  confirmTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  confirmText: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
-  confirmButtons: { flexDirection: "row", gap: space.sm, flexWrap: "wrap" },
+  // La question « Mes amis », posée sur la feuille.
+  confirmTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, marginTop: space.sm },
+  confirmText: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary },
+  confirmButtons: { flexDirection: "row", gap: space.cell, flexWrap: "wrap", marginTop: space.xs },
   confirmButton: { flexGrow: 1 },
-  deleteRow: { alignSelf: "center", marginTop: space.sm },
-  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary },
+  deleteRow: { marginTop: space.cell },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.page, marginTop: space.sm },
 }));

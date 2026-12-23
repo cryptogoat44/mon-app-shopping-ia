@@ -11,6 +11,7 @@ import type { PendingQuestion } from "@/lib/use-purchase-question";
 import { VAULT_CATEGORIES } from "@/lib/vault-labels";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
+import { PhotoEdge } from "@/components/photo-edge";
 import { SpotImage } from "@/components/spot-image";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
@@ -174,6 +175,7 @@ export function PurchaseQuestionSheet({ question, actions, onClose }: { question
           <View style={styles.piece}>
             <View style={styles.thumb}>
               <SpotImage hdUri={target.imageHdUrl} fallbackUri={target.imageUrl} style={styles.fill} fit="cover" size="small" />
+              <PhotoEdge corner={radius.vignette} />
             </View>
             <Text style={styles.pieceName} numberOfLines={2}>
               {target.title}
@@ -217,7 +219,7 @@ export function PurchaseQuestionSheet({ question, actions, onClose }: { question
           <>
             <ErrorMessage style={styles.error}>{t.result.boughtError}</ErrorMessage>
             <Button label={t.common.retry} onPress={() => addToVault(step.category)} fullWidth style={styles.button} />
-            <Button variant="secondary" label={t.common.close} onPress={onClose} fullWidth style={styles.button} />
+            <Button variant="tertiary" label={t.common.close} onPress={onClose} style={styles.textButton} />
           </>
         ) : null}
 
@@ -230,7 +232,7 @@ export function PurchaseQuestionSheet({ question, actions, onClose }: { question
               {t.result.purchaseQuestion.shareTitle}
             </Text>
             <Button label={t.result.purchaseQuestion.share} onPress={() => share(step.vaultItemId)} fullWidth style={styles.button} />
-            <Button variant="secondary" label={t.result.purchaseQuestion.later} onPress={onClose} fullWidth style={styles.button} />
+            <Button variant="tertiary" label={t.result.purchaseQuestion.later} onPress={onClose} style={styles.textButton} />
           </>
         ) : null}
 
@@ -241,7 +243,7 @@ export function PurchaseQuestionSheet({ question, actions, onClose }: { question
             </Text>
             {step.failed ? <ErrorMessage style={styles.error}>{t.result.keepError}</ErrorMessage> : null}
             <Button label={t.result.keep} onPress={() => void keep(step.withAlert)} loading={step.busy} fullWidth style={styles.button} />
-            <Button variant="secondary" label={t.result.purchaseQuestion.noThanks} onPress={onClose} disabled={step.busy} fullWidth style={styles.button} />
+            <Button variant="tertiary" label={t.result.purchaseQuestion.noThanks} onPress={onClose} disabled={step.busy} style={styles.textButton} />
           </>
         ) : null}
 
@@ -252,7 +254,7 @@ export function PurchaseQuestionSheet({ question, actions, onClose }: { question
             </Text>
             {step.failed ? <ErrorMessage style={styles.error}>{t.wishAlerts.saveError}</ErrorMessage> : null}
             <Button label={t.result.purchaseQuestion.turnOnAlert} onPress={() => void follow()} loading={step.busy} fullWidth style={styles.button} />
-            <Button variant="secondary" label={t.result.purchaseQuestion.noThanks} onPress={onClose} disabled={step.busy} fullWidth style={styles.button} />
+            <Button variant="tertiary" label={t.result.purchaseQuestion.noThanks} onPress={onClose} disabled={step.busy} style={styles.textButton} />
           </>
         ) : null}
 
@@ -260,10 +262,10 @@ export function PurchaseQuestionSheet({ question, actions, onClose }: { question
           <>
             <DoneLine text={doneText(step.message)} />
             {step.failed ? <ErrorMessage style={styles.error}>{t.wishAlerts.saveError}</ErrorMessage> : null}
-            {step.message === "keptWithAlert" || step.message === "alertOn" ? (
-              <Button variant="secondary" label={t.firstTry.turnOffAlert} onPress={() => void turnOff(step.message)} loading={step.busy} fullWidth style={styles.button} />
-            ) : null}
             <Button label={t.common.close} onPress={onClose} disabled={step.busy} fullWidth style={styles.button} />
+            {step.message === "keptWithAlert" || step.message === "alertOn" ? (
+              <Button variant="tertiary" label={t.firstTry.turnOffAlert} onPress={() => void turnOff(step.message)} loading={step.busy} style={styles.textButton} />
+            ) : null}
           </>
         ) : null}
       </ScrollView>
@@ -295,10 +297,10 @@ const styles = themedStyles(() => ({
   scroll: { flexGrow: 0, flexShrink: 1 },
   // 20 pt de marge (croquis 27) ; l'espace au-dessus de la barre d'accueil.
   content: { paddingHorizontal: space.page, paddingBottom: space.lg },
-  piece: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.md },
-  thumb: { width: 56, aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
+  piece: { flexDirection: "row", alignItems: "center", gap: space.cell, marginBottom: space.md },
+  thumb: { width: 56, aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.vignette, borderCurve: "continuous", overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
-  pieceName: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: weight.semibold },
+  pieceName: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   // La question de l'étape, au format du titre des feuilles (croquis 27).
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center", marginBottom: space.sm },
   status: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginBottom: space.sm },

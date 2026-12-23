@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { CollectionSummary } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ApiError, fetchCollections, fetchWishCollections, setWishCollections } from "@/lib/api";
 import { selectionChanged, toggleSelection } from "@/lib/collections";
@@ -118,12 +118,6 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
         />
       }
     >
-      <Text style={styles.hint}>{t.collections.sheetHint}</Text>
-      {showsWishes(profile) ? (
-        <Text style={styles.hint} testID="collection-privee-hors-etagere">
-          {t.collections.privateNotOnShelf}
-        </Text>
-      ) : null}
       <ScrollView style={styles.list} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {loadError ? (
           <EmptyState variant="error" message={loadError} onRetry={() => setAttempt((count) => count + 1)} />
@@ -152,7 +146,7 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
                     checked={checked}
                     accessibilityRole="checkbox"
                     accessibilityLabel={t.collections.chipLabel(collection.name, shared)}
-                    trailing={shared ? <Text style={styles.badge}>{t.collections.sharedBadge}</Text> : undefined}
+                    detail={shared ? t.collections.sharedBadge : undefined}
                   />
                 );
               })}
@@ -160,18 +154,20 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
                 label={t.collections.newCollection}
                 onPress={() => setCreating(true)}
                 disabled={saving}
-                leading={
-                  // Croquis 27 : la case en pointillés et son « + ».
-                  <View style={styles.plus}>
-                    <PlusIcon size={18} tint={color.acier} />
-                  </View>
-                }
+                trailing={<PlusIcon size={20} tint={color.encre} />}
                 testID="nouvelle-collection"
               />
             </SheetRows>
           </>
         )}
       </ScrollView>
+      {/* Qui verra l'envie, toujours en vue sous la liste. */}
+      <Text style={styles.hint}>{t.collections.sheetHint}</Text>
+      {showsWishes(profile) ? (
+        <Text style={styles.hint} testID="collection-privee-hors-etagere">
+          {t.collections.privateNotOnShelf}
+        </Text>
+      ) : null}
       {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
     </Sheet>
   );
@@ -179,12 +175,10 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
 
 const styles = themedStyles(() => ({
   sheet: { maxHeight: "80%" },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, textAlign: "center", marginBottom: space.sm },
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, marginTop: space.sm },
   list: { flexGrow: 0 },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.page, marginTop: space.sm, textAlign: "center" },
   empty: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, paddingHorizontal: space.page, marginBottom: space.sm },
   skeletonRow: { minHeight: size.sheetRow, paddingHorizontal: space.page, justifyContent: "center" },
   skeletonLabel: { width: "45%", height: 14 },
-  badge: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
-  plus: { width: 40, height: 40, borderRadius: radius.thumb, borderCurve: "continuous", borderWidth: 1, borderStyle: "dashed", borderColor: color.filet, alignItems: "center", justifyContent: "center" },
 }));
