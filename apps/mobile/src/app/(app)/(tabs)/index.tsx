@@ -913,6 +913,5 @@ const styles = themedStyles(() => ({
   siteField: { flex: 1, minWidth: 0 },
   historyLoading: { marginTop: space.lg, minHeight: size.touchTarget },
   historyNote: { marginTop: space.sm },
-  // Sous le champ, sur la marge : une réponse, pas une fin de liste.
   historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.lg, textAlign: "center" },
 }));

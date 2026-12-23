@@ -11,7 +11,7 @@ import { Pressable, Text, View } from "react-native";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { CloseIcon, LinkIcon } from "@/components/icons";
-import { Sheet } from "@/components/sheet";
+import { TextSheet } from "@/components/text-sheet";
 import { withPressed } from "@/theme/pressed";
 import { formatPlayerTime } from "@/lib/player-state";
 import { detachVideoFromDraft, draftVideo } from "@/lib/video-context";
@@ -61,19 +61,15 @@ export function VideoContextLabel({ preview, label: override, plain = false }: {
       </View>
       {/* Photos (lot « photos ») : « …de cette publication », jamais « vidéo ». */}
       {plain ? null : <Text style={styles.note}>{override !== undefined ? t.player.photos.sharedAnonymously : <>{t.videoLink.sharedAnonymously}</>}</Text>}
-      {explained ? (
-        <Sheet visible onClose={() => setExplained(false)} title={base} testID="video-associee-feuille">
-          <Text style={styles.explanation}>{t.videoLink.sharedAnonymously}</Text>
-        </Sheet>
-      ) : null}
+      {explained ? <TextSheet visible onClose={() => setExplained(false)} title={base} sections={[{ text: t.videoLink.sharedAnonymously }]} testID="video-associee-feuille" /> : null}
     </View>
   );
 }
 
-/** « En savoir plus » : 44 de haut au doigt. */
-const MORE_SLOP = { top: 6, bottom: 6, left: space.xs, right: space.xs };
-/** La croix de 14 sur la page : 44 × 44 au doigt. */
-const CROSS_SLOP = { top: 6, bottom: 6, left: 15, right: 15 };
+/** « En savoir plus » : 44 de haut au doigt ; rien vers la croix, qui détache la vidéo sans question. */
+const MORE_SLOP = { top: 6, bottom: 6, left: space.xs, right: 0 };
+/** La croix (14, et 4 de vide devant elle) : 44 × 44 au doigt, du mot « plus » jusqu'au bord de l'écran, sans couvrir le mot. */
+const CROSS_SLOP = { top: 6, bottom: 6, left: 7, right: 19 };
 
 const styles = themedStyles(() => ({
   // Sous la photo, avant le champ et le bouton (lot « fidélité aux maquettes ») : sans marge du bas.
@@ -82,7 +78,6 @@ const styles = themedStyles(() => ({
   rowPlain: { alignSelf: "stretch", borderWidth: 0, borderRadius: 0, paddingLeft: 0, paddingRight: 0 },
   more: { minHeight: 32, justifyContent: "center" },
   moreLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
-  explanation: { paddingHorizontal: space.page, paddingBottom: space.lg, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   row: {
     flexDirection: "row",
@@ -99,6 +94,6 @@ const styles = themedStyles(() => ({
   },
   label: { fontSize: font.caption, color: color.encre, flexShrink: 1 },
   // Sur la marge de la page ; le doigt a toute sa place autour.
-  crossPlain: { minHeight: 32, marginLeft: "auto", marginRight: -1, justifyContent: "center" },
+  crossPlain: { minHeight: 32, marginLeft: "auto", marginRight: -1, paddingLeft: space.xs, justifyContent: "center" },
   cross: { minWidth: 32, minHeight: 32, alignItems: "center", justifyContent: "center" },
 }));

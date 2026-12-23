@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
@@ -10,6 +10,8 @@ import { LinkNotice } from "@/components/link-notice";
 import type { Correction, CorrectionContext } from "@/lib/spot-corrections";
 import { getDraft } from "@/lib/spot-draft";
 import { getSpotVideo } from "@/lib/spot-video";
+import { textWidthEm } from "@/lib/letter-widths";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { returnToVideo, routeBelow, videoStepBelow } from "@/lib/spot-navigation";
 import { useVideoImport } from "@/lib/use-video-import";
 import { themedStyles } from "@/theme/themed-styles";
@@ -111,29 +113,40 @@ export function CorrectionsSheet({
   // Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026) : plus de phrases
   // d'introduction ni de boutons empilés : les lignes communes de la feuille (SheetRow), le libellé et sa précision à
   // gauche, ce que coûte la solution à droite ; VoiceOver lit les trois d'un seul tenant.
+  // Très grand texte : le coût passe sous le libellé, sur toutes les lignes, dès qu'un mot serait coupé à côté de lui.
+  const { width, fontScale } = useWindowDimensions();
+  const costBelow = options.some(({ label, cost }) => {
+    const beside = textWidthEm(cost === "free" ? t.result.notRightFree : t.result.notRightOneSearch) * font.caption * fontScale;
+    return wordSafeMaxScale(label, font.button, Math.max(1, contentWidth(width) - space.cell - beside)) < fontScale;
+  });
   return (
     <Sheet visible={visible} onClose={onClose} onDismiss={onDismiss} style={styles.sheet} title={t.result.notRight}>
-      {options.length > 0 ? (
-        <SheetRows>
-          {options.map((option) => {
-            const cost = option.cost === "free" ? t.result.notRightFree : t.result.notRightOneSearch;
-            return (
-              <SheetRow
-                key={option.key}
-                label={option.label}
-                detail={option.detail}
-                onPress={option.onPress}
-                disabled={option.busy}
-                trailing={option.busy ? <ActivityIndicator color={color.acier} /> : <Text style={styles.cost}>{cost}</Text>}
-                // VoiceOver : la solution, sa précision et ce qu'elle coûte, d'un seul tenant.
-                accessibilityLabel={[option.label, option.detail, cost].filter(Boolean).join(", ")}
-                testID={`mauvais-resultat-${option.key}`}
-              />
-            );
-          })}
-        </SheetRows>
-      ) : null}
-      {children ? <View style={styles.sheetExtra}>{children}</View> : null}
+      {/* Version 6 : au très grand texte, les lignes défilent sous le titre. Quand tout tient, glisser vers le bas ferme
+          toujours la feuille (pas de rebond). */}
+      <ScrollView style={styles.sheetScroll} contentContainerStyle={styles.sheetContent} alwaysBounceVertical={false} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+        {options.length > 0 ? (
+          <SheetRows>
+            {options.map((option) => {
+              const cost = option.cost === "free" ? t.result.notRightFree : t.result.notRightOneSearch;
+              return (
+                <SheetRow
+                  key={option.key}
+                  label={option.label}
+                  detail={option.detail}
+                  onPress={option.onPress}
+                  disabled={option.busy}
+                  trailing={option.busy ? <ActivityIndicator color={color.acier} /> : <Text style={styles.cost}>{cost}</Text>}
+                  trailingBelow={costBelow}
+                  // VoiceOver : la solution, sa précision et ce qu'elle coûte, d'un seul tenant.
+                  accessibilityLabel={[option.label, option.detail, cost].filter(Boolean).join(", ")}
+                  testID={`mauvais-resultat-${option.key}`}
+                />
+              );
+            })}
+          </SheetRows>
+        ) : null}
+        {children ? <View style={styles.sheetExtra}>{children}</View> : null}
+      </ScrollView>
     </Sheet>
   );
 }
@@ -146,8 +159,11 @@ const styles = themedStyles(() => ({
   link: { minHeight: size.touchTarget, justifyContent: "center", flexShrink: 1 },
   linkTight: { justifyContent: "center", flexShrink: 1 },
   linkLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: "600", color: color.encre },
-  // Croquis 42 : les lignes portent leurs 20 pt de marge (SheetRow) ; l'air du bas sous la dernière.
-  sheet: { paddingBottom: space.xl },
+  // Croquis 42 : les lignes portent leurs 20 pt de marge (SheetRow) ; l'air du bas sous la dernière. Comme les feuilles
+  // de texte, jamais plus de 85 % de la hauteur.
+  sheet: { maxHeight: "85%" },
+  sheetScroll: { flexGrow: 0, flexShrink: 1 },
+  sheetContent: { paddingBottom: space.xl },
   sheetExtra: { paddingHorizontal: space.page },
   // Ce que coûte la solution, à droite de la ligne (13 pt, acier, croquis 42).
   cost: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },

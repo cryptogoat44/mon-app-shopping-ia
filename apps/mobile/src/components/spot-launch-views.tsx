@@ -60,6 +60,7 @@ export function PhotoFrame({
   height,
   caption = t.targeting.caption,
   tip,
+  captionBelowTip = false,
   another,
 }: {
   uri: string;
@@ -79,6 +80,8 @@ export function PhotoFrame({
   /** Version 6, la page : ce conseil court s'écrit à la place de `caption`, que VoiceOver lit toujours, avec le conseil
    * entier (« Entourez la pièce seule… »), qui n'est plus répété sous le bouton. */
   tip?: string;
+  /** Capture d'écran reçue d'iOS : `caption` reste écrite, sous le conseil. */
+  captionBelowTip?: boolean;
   /** Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés ») : à gauche de « Utiliser toute
    * l'image », sur la même ligne (aucune hauteur de plus) : « Choisir une autre photo » (photo de la galerie) ou
    * « Choisir un autre moment » (image d'une vidéo de la galerie). */
@@ -97,7 +100,7 @@ export function PhotoFrame({
         accessibilityLabel={tip ? `${caption} ${t.launch.frameHint}` : undefined}
         onLayout={onCaptionMeasure ? (event) => onCaptionMeasure(event.nativeEvent.layout.height) : undefined}
       >
-        {tip ?? caption}
+        {tip && captionBelowTip ? `${tip}\n${caption}` : (tip ?? caption)}
       </Text>
       <View style={styles.cropArea}>
         <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={handleImageSize} height={height} />

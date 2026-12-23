@@ -367,6 +367,7 @@ export function SheetRow({
   onPress,
   leading,
   trailing,
+  trailingBelow = false,
   destructive = false,
   checked,
   disabled = false,
@@ -383,6 +384,8 @@ export function SheetRow({
   leading?: ReactNode;
   /** Après le libellé (une valeur, un « › ») ; muet pour VoiceOver. La coche de `checked` passe avant. */
   trailing?: ReactNode;
+  /** Très grand texte : `trailing` passe sous le libellé, quand un mot serait coupé à côté de lui. */
+  trailingBelow?: boolean;
   destructive?: boolean;
   /** Un choix parmi plusieurs : coché (la coche) ou non. Absent : une action ordinaire. */
   checked?: boolean;
@@ -393,6 +396,11 @@ export function SheetRow({
   testID?: string;
 }) {
   const choice = checked !== undefined;
+  const after = trailing ? (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {trailing}
+    </View>
+  ) : null;
   return (
     <Pressable
       {...listRowPress}
@@ -412,20 +420,17 @@ export function SheetRow({
           {leading}
         </View>
       ) : null}
-      {detail ? (
+      {detail || (trailingBelow && after) ? (
         <View style={styles.rowText}>
           <Text style={[styles.rowLabel, destructive ? styles.rowLabelDestructive : null, disabled ? styles.rowLabelDisabled : null]}>{label}</Text>
-          <Text style={styles.rowDetail}>{detail}</Text>
+          {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
+          {trailingBelow ? after : null}
         </View>
       ) : (
         <Text style={[styles.rowLabel, destructive ? styles.rowLabelDestructive : null, disabled ? styles.rowLabelDisabled : null]}>{label}</Text>
       )}
       {checked ? <CheckIcon size={18} tint={color.encre} /> : null}
-      {trailing ? (
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {trailing}
-        </View>
-      ) : null}
+      {trailingBelow ? null : after}
     </Pressable>
   );
 }

@@ -2844,7 +2844,7 @@ export const fr = {
     openFollowing: (n: number) => `${n.toLocaleString("fr-FR")} abonnement${n > 1 ? "s" : ""}, ouvrir la liste`,
     loadMore: "Afficher la suite",
     // Retours du build 11 (point 12) : le champ « Rechercher » des listes Abonnés et Abonnements (glossaire : « Rechercher
-    // un profil », « Aucun profil trouvé. »).
+    // un profil », « Aucun profil trouvé »).
     search: "Rechercher",
     searchLabel: "Rechercher un profil",
     searchEmpty: "Aucun profil trouvé",
@@ -2853,6 +2853,8 @@ export const fr = {
     likesEmpty: "Personne n'a encore aimé cette publication",
     openLikes: (n: number) => `${n.toLocaleString("fr-FR")} j'aime, voir qui a aimé`,
     likesPartial: "Certains comptes n'apparaissent pas dans cette liste.",
+    // La même phrase, titre de la liste vide (version 6 : pas de point dans un titre).
+    likesPartialTitle: "Certains comptes n'apparaissent pas dans cette liste",
   },
   // Commentaires : réponses, j'aime, mentions (lot « vie sociale », migration 0046).
   commentThreads: {
@@ -2900,7 +2902,7 @@ export const fr = {
     tagPeople: "Identifier des personnes",
     // Glossaire (R30, charte du 16 décembre 2026) : toujours « Rechercher un profil ».
     searchPeople: "Rechercher un profil",
-    noPeopleFound: "Aucun profil trouvé.",
+    noPeopleFound: "Aucun profil trouvé",
     addPerson: (name: string) => `Identifier ${name}`,
     removePerson: (name: string) => `Retirer ${name}`,
     peopleTitle: "Personnes identifiées",

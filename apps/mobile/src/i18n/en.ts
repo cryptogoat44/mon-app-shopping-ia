@@ -2499,7 +2499,7 @@ export const en: Catalog = {
     openFollowing: (n: number) => `${n.toLocaleString("en-US")} following, open the list`,
     loadMore: "Show more",
     // Retours du build 11 (point 12) : le champ « Rechercher » des listes Abonnés et Abonnements (glossaire : « Search
-    // for a profile », « No profiles found. »).
+    // for a profile », « No profiles found »).
     search: "Search",
     searchLabel: "Search for a profile",
     searchEmpty: "No profiles found",
@@ -2508,6 +2508,7 @@ export const en: Catalog = {
     likesEmpty: "No one has liked this post yet",
     openLikes: (n: number) => `${n.toLocaleString("en-US")} like${n === 1 ? "" : "s"}, see who liked`,
     likesPartial: "Some accounts don't appear in this list.",
+    likesPartialTitle: "Some accounts don't appear in this list",
   },
   // Comments: replies, likes, mentions (migration 0046).
   commentThreads: {
@@ -2553,7 +2554,7 @@ export const en: Catalog = {
     morePhotos: "Several photos",
     tagPeople: "Tag people",
     searchPeople: "Search for a profile",
-    noPeopleFound: "No profile found.",
+    noPeopleFound: "No profiles found",
     addPerson: (name: string) => `Tag ${name}`,
     removePerson: (name: string) => `Remove ${name}`,
     peopleTitle: "People in this post",
