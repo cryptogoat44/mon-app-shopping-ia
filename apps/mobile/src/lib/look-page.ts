@@ -106,6 +106,11 @@ export function lookPriceText(offer: Pick<LookOffer, "price" | "currency">, sear
   return texts.priceSeen(formatPrice(offer.price, offer.currency, locale), formatShortDate(searchedOn, locale));
 }
 
+/** « Vu le 23 nov. 2026 », sous le prix écrit à part (version 6) ; null sans prix. */
+export function lookSeenText(offer: Pick<LookOffer, "price">, searchedOn: string, texts: LookTexts, locale: Locale): string | null {
+  return offer.price === null ? null : texts.seenOn(formatShortDate(searchedOn, locale));
+}
+
 /** « En stock, d'après Google le 23 nov. 2026 » ; null quand c'est inconnu. */
 export function lookStockText(offer: Pick<LookOffer, "inStock">, searchedOn: string, texts: LookTexts, locale: Locale): string | null {
   if (offer.inStock === null) return null;
