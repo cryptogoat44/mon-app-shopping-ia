@@ -203,6 +203,7 @@ export default function SendPieceScreen() {
                   </Text>
                 </View>
                 <Button
+                  variant="secondary"
                   size="compact"
                   label={t.sendPiece.send}
                   accessibilityLabel={t.sendPiece.sendTo(person.displayName)}
@@ -224,7 +225,7 @@ const styles = themedStyles(() => ({
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: space.cell,
     paddingHorizontal: space.page,
     paddingVertical: space.sm,
     maxWidth: size.contentMaxWidth,
@@ -236,7 +237,7 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm, marginBottom: space.sm },
   // La ligne de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
-  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12 },
+  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: space.cell },
   rowText: { flex: 1, minWidth: 0, gap: 2 },
   displayName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },

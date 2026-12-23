@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ConversationSummary, ConversationsPage } from "@monapp/shared-types";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
-import { contentWidth, overlineMaxScale } from "@/lib/text-fit";
-import { surtitre } from "@/theme/surtitre";
 import { t } from "@/i18n";
 import { fetchConversations, fetchMessagesStatus } from "@/lib/api";
 import { conversationsMatching, isBlankConversationSearch } from "@/lib/conversation-search";
@@ -18,6 +16,7 @@ import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import type { MenuAction } from "@/lib/native-menus";
 import { ConversationRow } from "@/components/conversation-row";
+import { SectionTitle } from "@/components/section-title";
 import { TextTabs } from "@/components/text-tabs";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
@@ -35,12 +34,12 @@ import { SearchCancel, SearchField } from "@/components/search-field";
 // Messages (lot messages) : les invitations reçues (des membres qui ne sont pas vos amis), puis les conversations, des
 // plus récentes aux plus anciennes. Relu toutes les 5 s environ tant que l'écran est ouvert (pas de temps réel).
 // Build 11 (croquis « Conversations » validé par le fondateur le 14 décembre 2026) : le grand titre en Bodoni, les
-// sections « Invitations » puis « Conversations » en surtitres, des lignes séparées par un filet fin qui commence après
-// la photo (components/conversation-row.tsx).
+// sections « Invitations » puis « Conversations » en titres de parties. Version 6 : des lignes sans filet
+// (components/conversation-row.tsx).
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
 // que tu rates aucun endroit ») : tirer pour relire (R24) ; l'appui long sur une conversation ouvre ses actions (R4 :
 // « Voir le profil », « Signaler › », « Bloquer ») ; liste vide : l'écran vide commun, une phrase et UNE action (R16,
-// croquis 26) ; « Afficher les conversations plus anciennes » : le bouton encadré commun (R9).
+// croquis 26) ; « Afficher les conversations plus anciennes » : un mot au milieu, sans fond (version 6).
 // Croquis 43 « Messages plus simples » (validé par le fondateur le 16 décembre 2026 ; la note du croquis : « Le crayon
 // en haut à droite : écrire à quelqu'un sans passer par son profil ») : le crayon « Nouveau message » à droite de la
 // barre ouvre le choix de la personne (app/(app)/choisir-conversation.tsx, sans carte jointe).
@@ -68,9 +67,6 @@ type MessagesBox = "main" | "requests";
 
 export default function MessagesScreen() {
   const router = useRouter();
-  // Plus grande taille du texte (retours du build 11, point 69) : les surtitres « Demandes » et « Conversations » ne
-  // grandissent que tant que chacun de leurs mots, en capitales espacées, tient sur la largeur du contenu.
-  const { width: windowWidth } = useWindowDimensions();
   const reportBlock = useReportBlock();
   const reduceMotion = useReduceMotion();
   const { scrolled, scrollProps } = useScrolledUnder();
@@ -241,17 +237,11 @@ export default function MessagesScreen() {
         />
       </View>
     );
-  const invitationRows = invitations.map((summary, index) => (
-    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} separator={index < invitations.length - 1} actions={rowActions(summary)} />
+  const invitationRows = invitations.map((summary) => (
+    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} actions={rowActions(summary)} />
   ));
-  const conversationRows = shownConversations.map((summary, index) => (
-    <ConversationRow
-      key={summary.id}
-      summary={summary}
-      onPress={() => open(summary)}
-      separator={index < shownConversations.length - 1}
-      actions={rowActions(summary)}
-    />
+  const conversationRows = shownConversations.map((summary) => (
+    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} actions={rowActions(summary)} />
   ));
 
   // Le champ du croquis 53, au-dessus de la liste ; en haut de l'écran pendant la recherche, « Annuler » à sa droite.
@@ -329,19 +319,13 @@ export default function MessagesScreen() {
             <>
               {invitations.length > 0 ? (
                 <View style={styles.section} testID="invitations">
-                  <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={overlineMaxScale(t.messages.invitations, contentWidth(windowWidth))}>
-                    {t.messages.invitations}
-                  </Text>
+                  <SectionTitle title={t.messages.invitations} first style={styles.sectionTitle} />
                   {invitationRows}
                 </View>
               ) : null}
               {shownConversations.length > 0 ? (
                 <View style={styles.section}>
-                  {invitations.length > 0 ? (
-                    <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={overlineMaxScale(t.messages.conversations, contentWidth(windowWidth))}>
-                      {t.messages.conversations}
-                    </Text>
-                  ) : null}
+                  {invitations.length > 0 ? <SectionTitle title={t.messages.conversations} first style={styles.sectionTitle} /> : null}
                   {conversationRows}
                 </View>
               ) : null}
@@ -365,7 +349,7 @@ export default function MessagesScreen() {
             <>
               <View style={styles.section}>{conversationRows}</View>
               {moreError ? <ErrorMessage style={styles.error}>{moreError}</ErrorMessage> : null}
-              {nextCursor ? <Button variant="secondary" label={t.messages.loadMore} onPress={loadMore} loading={loadingMore} style={styles.loadMore} /> : null}
+              {nextCursor ? <Button variant="tertiary" label={t.messages.loadMore} onPress={loadMore} loading={loadingMore} style={styles.loadMore} /> : null}
             </>
           )}
         </ScrollView>
@@ -379,8 +363,8 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },
   section: { marginBottom: space.md },
-  // « INVITATIONS », « CONVERSATIONS » : les surtitres du croquis.
-  sectionTitle: { ...surtitre, color: color.acier, marginTop: space.sm, marginBottom: space.xs },
+  // « Demandes », « Conversations » : les titres de parties communs, près de leurs lignes.
+  sectionTitle: { marginTop: space.sm, marginBottom: space.xs },
   // Croquis 58 : la phrase des demandes, au-dessus de leurs lignes.
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xs, marginBottom: space.xs },
   // Croquis 58 : les deux onglets, sous le champ, d'un bord à l'autre de l'écran (la liste a ses marges).

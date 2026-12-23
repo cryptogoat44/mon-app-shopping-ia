@@ -1494,8 +1494,8 @@ export const fr = {
     wishLabel: (title: string) => `Envie : ${title}`,
     sendToConversation: "Envoyer dans une conversation",
     chooseTitle: "Envoyer dans…",
-    chooseHint: "Choisissez une conversation : l'envie y sera jointe, et vous pourrez ajouter un mot avant d'envoyer.",
-    chooseEmpty: "Aucune conversation ouverte pour l'instant. Cherchez une personne ci-dessous pour lui écrire.",
+    chooseHint: "L'envie sera jointe. Vous pourrez ajouter un mot.",
+    chooseEmpty: "Aucune conversation pour l'instant.",
     chooseLabel: (name: string) => `Envoyer à ${name}`,
     pickerTitle: "Joindre une envie",
     pickerEmptyTitle: "Aucune envie pour l'instant",
@@ -1508,7 +1508,7 @@ export const fr = {
     // vos recherches part dans une conversation, sans être gardée dans vos Envies.
     sendToFriend: "Envoyer à un ami",
     sendToFriendLabel: (title: string) => `Envoyer ${title} à un ami`,
-    chooseHintPiece: "Choisissez une conversation : la pièce y sera jointe, et vous pourrez ajouter un mot avant d'envoyer.",
+    chooseHintPiece: "La pièce sera jointe. Vous pourrez ajouter un mot.",
     chooseSomeoneElse: "Écrire à une autre personne",
     // Glossaire (R30, charte du 16 décembre 2026) : toujours « Rechercher un profil ».
     chooseSearchLabel: "Rechercher un profil",
