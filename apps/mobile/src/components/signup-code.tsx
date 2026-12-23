@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { t } from "@/i18n";
 import { MailWait } from "@/components/mail-wait";
 import { AuthScreen } from "@/components/auth-form";
@@ -9,6 +9,7 @@ import type { RobotCheck } from "@/components/robot-check";
 import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { translateAuthError } from "@/lib/auth-errors";
 import { useAccessibilityFocus, useAnnounce } from "@/lib/accessibility";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { forgetEmail } from "@/lib/remembered-email";
 import { SIGNUP_CODE_LENGTH, codeComplete, codeDigits, formatCodeWait, isCodeRejected } from "@/lib/signup-code";
 import { supabase } from "@/lib/supabase";
@@ -39,6 +40,7 @@ import { themedStyles } from "@/theme/themed-styles";
 type CodeState = { kind: "idle" } | { kind: "verifying" } | { kind: "rejected" } | { kind: "failed"; message: string };
 
 export function SignupCodeScreen({ email, sentAt, robot, onBack, onSignIn }: { email: string; sentAt: number; robot: RobotCheck; onBack: () => void; onSignIn: () => void }) {
+  const { width } = useWindowDimensions();
   const [code, setCode] = useState("");
   const [state, setState] = useState<CodeState>({ kind: "idle" });
   const [focused, setFocused] = useState(false);
@@ -99,7 +101,7 @@ export function SignupCodeScreen({ email, sentAt, robot, onBack, onSignIn }: { e
       <Text ref={titleRef} style={[styles.title, styles.centered]} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
         {t.auth.signUpCode.title}
       </Text>
-      <Text style={[styles.subtitle, styles.centered]}>
+      <Text style={[styles.subtitle, styles.centered]} maxFontSizeMultiplier={wordSafeMaxScale(`${email.trim()}.`, font.secondary, contentWidth(width))}>
         {t.auth.signUpCode.body(email.trim())}
         {Platform.OS === "ios" ? ` ${t.auth.signUpCode.autofill}` : ""}
       </Text>

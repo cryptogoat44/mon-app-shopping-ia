@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Platform, Text } from "react-native";
+import { Platform, Text, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import * as Linking from "expo-linking";
 import { supabase } from "@/lib/supabase";
@@ -14,6 +14,7 @@ import { MailWait } from "@/components/mail-wait";
 import { AuthField, AuthScreen } from "@/components/auth-form";
 import { Button } from "@/components/button";
 import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { withCaptcha } from "@/lib/robot-check";
 import { useAccessibilityFocus } from "@/lib/accessibility";
 import { themedStyles } from "@/theme/themed-styles";
@@ -33,6 +34,7 @@ function recoveryRedirectUrl(): string {
 // « Envoyer » du clavier ne part pas une seconde fois pendant l'envoi.
 export default function ForgotPasswordScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   // E-mail déjà tapé à la connexion ou à l'inscription (lot « premier essai »).
   const [email, setEmail] = useState(rememberedEmail);
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -75,7 +77,9 @@ export default function ForgotPasswordScreen() {
           <Text ref={sentTitleRef} style={[styles.title, styles.centered]} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
             {t.auth.forgot.sentTitle}
           </Text>
-          <Text style={[styles.subtitle, styles.centered]} accessibilityLiveRegion="polite">{t.auth.forgot.sentBody(sentTo)}</Text>
+          <Text style={[styles.subtitle, styles.centered]} accessibilityLiveRegion="polite" maxFontSizeMultiplier={wordSafeMaxScale(`${sentTo},`, font.secondary, contentWidth(width))}>
+            {t.auth.forgot.sentBody(sentTo)}
+          </Text>
           {/* Analyse « parcours » (16 décembre 2026) : retour à la connexion déjà ouverte dessous (plus un second
               exemplaire empilé) ; ouvert seul (lien, autre chemin), la connexion le remplace. */}
           <Button fullWidth label={t.auth.forgot.back} onPress={() => router.dismissTo("/sign-in")} />

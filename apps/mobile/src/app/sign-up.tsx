@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { authErrorKey, translateAuthError } from "@/lib/auth-errors";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { forgetEmail, rememberEmail } from "@/lib/remembered-email";
 import { forgetSignupConsents, rememberSignupConsents } from "@/lib/signup-consents";
 import { missingFieldsText, missingSignUpFields, signUpOutcome } from "@/lib/signup-help";
@@ -32,6 +33,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // côte à côte, sans déborder l'un sur l'autre (R13). L'attente de l'e-mail est le seul écran centré (version 6).
 export default function SignUpScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   // Lot « simplicité » : un seul champ de mot de passe ; l'œil pour le relire est dans le champ (AuthField secure).
@@ -161,7 +163,10 @@ export default function SignUpScreen() {
         <Text ref={confirmTitleRef} style={[styles.title, styles.centered]} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
           {t.auth.signUp.confirmTitle}
         </Text>
-        <Text style={[styles.subtitle, styles.centered]}>{t.auth.signUp.confirmBody(email.trim())}</Text>
+        {/* Texte très grand : l'adresse reste entière sur sa ligne. */}
+        <Text style={[styles.subtitle, styles.centered]} maxFontSizeMultiplier={wordSafeMaxScale(`${email.trim()}.`, font.secondary, contentWidth(width))}>
+          {t.auth.signUp.confirmBody(email.trim())}
+        </Text>
         <Text style={[styles.hint, styles.centered]}>{t.firstTry.signUp.notReceived}</Text>
         {robot.widget}
         <ResendEmailButton email={email} sentAt={confirmationSentAt} robot={robot} style={styles.resend} />

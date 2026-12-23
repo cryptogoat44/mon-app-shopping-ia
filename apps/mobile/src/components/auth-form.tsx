@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Keyboard, Platform, ScrollView, Text, View } from "react-native";
+import { Keyboard, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
 import { HEADER_HEIGHT, PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { useSiteLayout } from "@/components/site-header";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, buttonLabelMaxScale, contentWidth } from "@/lib/text-fit";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -47,8 +48,10 @@ function useKeyboardShown(): boolean {
 export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; footer?: ReactNode; children: ReactNode }) {
   const keyboardShown = useKeyboardShown();
   const { scrolled, scrollProps } = useScrolledUnder();
-  // Fenêtre d'ordinateur (lib/site-layout.ts) : le pied sous le formulaire, dans la colonne.
-  const footerUnderForm = useSiteLayout() !== "phone";
+  // Fenêtre d'ordinateur (lib/site-layout.ts) : le pied sous le formulaire, dans la colonne. Texte très grand aussi
+  // (version 6) : posé en bas, il prenait un tiers de l'écran aux champs.
+  const { fontScale } = useWindowDimensions();
+  const footerUnderForm = useSiteLayout() !== "phone" || fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   // Croquis 13 : le pied à 8 pt au-dessus de la barre d'accueil ; sans barre d'accueil (iPhone SE), à 16 pt du bord.
   const footerBottom = useSafeAreaInsets().bottom > 0 ? space.sm : space.md;
   return (
@@ -87,10 +90,11 @@ export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; 
 /** Le pied de la connexion et de l'inscription : la question à gauche, l'autre écran à droite, en texte. Texte très grand :
  * l'action passe sous la question. */
 export function AuthSwitch({ question, action, onPress }: { question: string; action: string; onPress: () => void }) {
+  const { width } = useWindowDimensions();
   return (
     <View style={styles.switch}>
       <Text style={styles.switchQuestion}>{question}</Text>
-      <Button variant="tertiary" label={action} onPress={onPress} style={styles.switchAction} />
+      <Button variant="tertiary" label={action} onPress={onPress} maxFontSizeMultiplier={buttonLabelMaxScale(action, contentWidth(width), "text")} style={styles.switchAction} />
     </View>
   );
 }
@@ -111,10 +115,10 @@ const styles = themedStyles(() => ({
   nav: { minHeight: HEADER_HEIGHT },
   content: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   footer: { paddingHorizontal: space.page, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  switch: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
+  switch: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.cell },
   switchQuestion: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // Le bouton texte a 8 de marge intérieure : rendue au bord, ses lettres tombent sur la marge.
-  switchAction: { marginRight: -space.sm },
+  switchAction: { marginHorizontal: -space.sm, maxWidth: "100%" },
   footerHidden: { display: "none" },
   // Site, sur un ordinateur : le pied sous le bouton principal.
   footerUnderForm: { marginTop: space.xl },
