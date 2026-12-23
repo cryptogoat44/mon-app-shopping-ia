@@ -20,7 +20,7 @@ import type { PickedImage } from "@/lib/avatar-photo";
 // calcul est dans lib/avatar-crop.ts.
 
 const PREVIEW_SIZE = 56;
-const MAX_VIEWPORT = 340;
+const MAX_VIEWPORT = 350;
 // Site : le doigt déplace la photo, jamais la page (ni un zoom du navigateur) ;
 // la main de la souris montre qu'on peut la saisir.
 const WEB_GESTURE_STYLE: ViewStyle | null =

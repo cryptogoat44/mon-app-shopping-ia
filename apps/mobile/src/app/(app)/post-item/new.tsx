@@ -458,7 +458,7 @@ export default function NewPostScreen() {
               </Pressable>
             ) : extras.carousel ? (
               // Plusieurs photos (migration 0047) : dans l'ordre, chacune retirable, puis la case qui en ajoute.
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photos} contentContainerStyle={styles.photosContent} keyboardShouldPersistTaps="handled">
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false} style={styles.photos} contentContainerStyle={styles.photosContent} keyboardShouldPersistTaps="handled">
                 {photos.map((uri, index) => (
                   <View key={uri} style={[styles.photo, { width: photoWidth }]}>
                     <Image source={{ uri }} style={styles.photoPreview} accessibilityLabel={t.carousel.position(index + 1, photos.length)} />
