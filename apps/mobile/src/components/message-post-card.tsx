@@ -1,25 +1,35 @@
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import type { MessagePostCard as PostCard } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
+import { TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
 import { Avatar } from "@/components/avatar";
-import { ImageUnavailable } from "@/components/image-unavailable";
-import { SpotImage } from "@/components/spot-image";
+import { MessagePhoto, messageCardWidth } from "@/components/message-photo";
+import { SignedText } from "@/components/text-signs";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Publication envoyée dans un message (lot « messages, plus de confort »).
 // Le serveur la relit pour vous à chaque affichage : si vous n'avez pas (ou
 // plus) le droit de la voir, si elle a été supprimée ou masquée, ou si vous
 // l'avez signalée, il ne transmet rien d'elle et la carte dit seulement
-// « Publication indisponible ». Sinon : son auteur, sa miniature, le début
+// « Publication indisponible ». Sinon (version 6, sans boîte) : sa photo,
+// le petit visage de son auteur et « Publication de Camille D. › », le début
 // de sa légende ; la toucher ouvre la publication.
 // Build 11 (14 décembre 2026) : plus de « ••• » à côté des messages ; l'appui
 // long sur la carte ouvre le menu des actions du message (`onLongPress`),
 // comme sur le reste de la bulle (la carte, qui capte le doigt, le transmet).
+/** Le visage de l'auteur, sur la ligne de son nom. */
+const AUTHOR_FACE = 20;
+const AUTHOR_GAP = 6;
+
 export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard; onOpen: (postId: string) => void; onLongPress?: () => void }) {
+  const { width: windowWidth } = useWindowDimensions();
+  // Très grand texte : aucun mot coupé dans la largeur de la photo (lib/text-fit.ts).
+  const width = messageCardWidth(windowWidth);
   if (!card.available) {
     return (
-      <View style={[styles.card, styles.unavailable]} testID="carte-publication-indisponible">
+      <View style={styles.unavailable} testID="carte-publication-indisponible">
         <Text style={styles.unavailableText}>{t.messageActions.postUnavailable}</Text>
       </View>
     );
@@ -28,37 +38,43 @@ export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard;
     <Pressable
       onPress={() => onOpen(card.id)}
       onLongPress={onLongPress}
-      style={styles.card}
+      style={withPressed([styles.card, { width }])}
       testID="carte-publication"
       accessibilityRole="link"
       accessibilityLabel={t.messageActions.openPost(card.author.displayName)}
     >
-      <View style={styles.author}>
-        <Avatar uri={card.author.avatarUrl} userId={card.author.id} displayName={card.author.displayName} username={card.author.username} size={24} />
-        <Text style={styles.authorName} numberOfLines={1}>
-          {card.author.displayName}
-        </Text>
+      <MessagePhoto uri={card.thumbUrl} />
+      <View style={styles.words}>
+        <View style={styles.by}>
+          <Avatar uri={card.author.avatarUrl} userId={card.author.id} displayName={card.author.displayName} username={card.author.username} size={AUTHOR_FACE} />
+          <View style={styles.byText}>
+            <SignedText
+              text={t.messageActions.attachedPostBy(card.author.displayName)}
+              sign="next"
+              line={lineHeight.caption}
+              style={styles.author}
+              maxFontSizeMultiplier={wordSafeMaxScale(t.messageActions.attachedPostBy(card.author.displayName), font.caption, width - AUTHOR_FACE - AUTHOR_GAP - TEXT_SIGN.next - TEXT_SIGN.gap)}
+            />
+          </View>
+        </View>
+        {card.caption ? (
+          <Text style={styles.caption} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(card.caption, font.secondary, width)}>
+            {card.caption}
+          </Text>
+        ) : null}
       </View>
-      <View style={styles.image}>
-        {card.thumbUrl ? <SpotImage hdUri={null} fallbackUri={card.thumbUrl} style={styles.fill} fit="cover" size="small" /> : <ImageUnavailable variant="thumb" />}
-      </View>
-      {card.caption ? (
-        <Text style={styles.caption} numberOfLines={2}>
-          {card.caption}
-        </Text>
-      ) : null}
     </Pressable>
   );
 }
 
 const styles = themedStyles(() => ({
-  // Build 11 (croquis « Conversation », 14 décembre 2026) : les coins doux des bulles, un filet fin.
-  card: { width: 220, borderRadius: 16, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
-  unavailable: { paddingHorizontal: space.sm, paddingVertical: space.md, alignItems: "center" },
-  unavailableText: { fontSize: font.secondary, color: color.acier, fontStyle: "italic" },
-  author: { flexDirection: "row", alignItems: "center", gap: space.xs, padding: space.xs },
-  authorName: { flex: 1, fontSize: font.caption, fontWeight: "600", color: color.encre },
-  image: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
-  fill: { width: "100%", height: "100%" },
-  caption: { padding: space.sm, fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  card: { gap: space.sm },
+  words: { gap: 2 },
+  by: { flexDirection: "row", alignItems: "flex-start", gap: AUTHOR_GAP },
+  byText: { flex: 1, minWidth: 0, paddingTop: 1 },
+  author: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
+  caption: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  // Rien à montrer : la bulle calme d'un message supprimé.
+  unavailable: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.bubble, borderCurve: "continuous", backgroundColor: color.plinthe },
+  unavailableText: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
 }));

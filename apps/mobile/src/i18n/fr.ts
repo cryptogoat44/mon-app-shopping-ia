@@ -1402,6 +1402,8 @@ export const fr = {
     chooseFirst: "Choisissez d'abord une personne",
     peopleEmpty: "Cherchez un profil pour lui envoyer cette pièce.",
     peopleError: "Impossible de charger vos conversations. Cherchez un profil.",
+    // « Publier sur mon profil », en un mot sous son icône (VoiceOver et le menu gardent la phrase).
+    publish: "Publier",
     copyLink: "Copier le lien",
     shareTo: "Partager vers…",
     postSent: (name: string) => `Publication envoyée à ${name}`,
@@ -1437,8 +1439,8 @@ export const fr = {
     // Charte d'homogénéité (R16, croquis 26) : l'écran vide commun, un titre court, une phrase, une action.
     // Analyse « expérience », n° 21 (16 décembre 2026) : la phrase dit ce qui arrivera ici ; l'action est « Nouveau
     // message » (croquis 43), plus besoin de passer par un profil.
-    emptyTitle: "Aucune conversation pour l'instant",
-    emptyBody: "Écrivez à un membre ou envoyez-lui une pièce : vos conversations apparaîtront ici.",
+    emptyTitle: "Aucune conversation",
+    emptyBody: "Écrivez à un membre ou envoyez-lui une pièce.",
     loadError: "Impossible de charger vos messages.",
     loadMore: "Afficher les conversations plus anciennes",
     unread: "Non lu",
@@ -1446,6 +1448,8 @@ export const fr = {
     previewMine: (text: string) => `Vous : ${text}`,
     previewWish: "Envie partagée",
     previewInvitationSent: "Invitation envoyée, en attente de réponse",
+    // Le même aperçu, écrit dans la liste : court, jamais coupé (VoiceOver lit la phrase entière).
+    previewInvitationShort: "Invitation en attente",
     hiddenMessage: "Message indisponible",
     messageButton: "Message",
     messageButtonLabel: (name: string) => `Écrire à ${name}`,
@@ -1456,6 +1460,7 @@ export const fr = {
     attachWish: "Joindre une envie",
     removeWish: "Retirer l'envie jointe",
     attachedWish: (title: string) => `Envie jointe : ${title}`,
+    attachedWishKind: "Envie jointe",
     invitationNotice: (name: string) =>
       `Ce premier message est une invitation : ${name} pourra l'accepter ou la refuser. Vous ne pourrez plus écrire avant sa réponse.`,
     waitingNotice: (name: string) => `Invitation envoyée. Vous pourrez écrire de nouveau quand ${name} l'aura acceptée.`,
@@ -1494,8 +1499,8 @@ export const fr = {
     wishLabel: (title: string) => `Envie : ${title}`,
     sendToConversation: "Envoyer dans une conversation",
     chooseTitle: "Envoyer dans…",
-    chooseHint: "Choisissez une conversation : l'envie y sera jointe, et vous pourrez ajouter un mot avant d'envoyer.",
-    chooseEmpty: "Aucune conversation ouverte pour l'instant. Cherchez une personne ci-dessous pour lui écrire.",
+    chooseHint: "Vous pourrez ajouter un mot avant d'envoyer l'envie.",
+    chooseEmpty: "Aucune conversation pour l'instant. Cherchez une personne ci-dessus pour lui écrire.",
     chooseLabel: (name: string) => `Envoyer à ${name}`,
     pickerTitle: "Joindre une envie",
     pickerEmptyTitle: "Aucune envie pour l'instant",
@@ -1508,13 +1513,14 @@ export const fr = {
     // vos recherches part dans une conversation, sans être gardée dans vos Envies.
     sendToFriend: "Envoyer à un ami",
     sendToFriendLabel: (title: string) => `Envoyer ${title} à un ami`,
-    chooseHintPiece: "Choisissez une conversation : la pièce y sera jointe, et vous pourrez ajouter un mot avant d'envoyer.",
+    chooseHintPiece: "Vous pourrez ajouter un mot avant d'envoyer la pièce.",
     chooseSomeoneElse: "Écrire à une autre personne",
     // Glossaire (R30, charte du 16 décembre 2026) : toujours « Rechercher un profil ».
     chooseSearchLabel: "Rechercher un profil",
     chooseSearchEmpty: "Aucun profil trouvé.",
     chooseSearchError: "La recherche a échoué. Réessayez.",
     attachedPiece: (title: string) => `Pièce jointe : ${title}`,
+    attachedPieceKind: "Pièce jointe",
     attachedPieceFallback: "Pièce de votre recherche",
     removePiece: "Retirer la pièce jointe",
     pieceSent: (name: string) => `Pièce envoyée à ${name}`,

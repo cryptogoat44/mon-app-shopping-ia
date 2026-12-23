@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement } from "react";
 import { Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { PRIVACY_LEVELS, type Post, type PrivacyLevel } from "@monapp/shared-types";
 import * as Haptics from "expo-haptics";
@@ -14,7 +14,7 @@ import { useToast } from "@/lib/toast-context";
 import type { MenuAction } from "@/lib/native-menus";
 import { copyWishLink, shareWishOutside } from "@/lib/share-wish";
 import { peopleMatching, rememberedPeople, rememberPeople, searchedPeople, sendPeople, sendRequest, sendRoute, SEND_PEOPLE_SHOWN, type SendContent, type SendPerson } from "@/lib/send-sheet";
-import { ActionMenu } from "@/components/action-menu";
+import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/components/action-row";
 import { Avatar } from "@/components/avatar";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
@@ -37,7 +37,7 @@ import { SearchField } from "@/components/search-field";
 //   d'invitation et de blocage, son refus s'affiche dans la feuille) ; la feuille se referme, un message court le dit.
 //   Serveur sans messagerie : une envie part dans les « Reçues » de la personne (l'ancien « Envoyer à quelqu'un sur
 //   Spotto ») ; une proposition ou une publication n'a alors que les actions du dessous ;
-// - dessous, en ronds : « Publier sur mon profil » (le menu d'iOS des visibilités, R2 : la vôtre par défaut cochée ;
+// - dessous, en une rangée (components/action-row.tsx) : « Publier sur mon profil » (le menu d'iOS des visibilités, R2 : la vôtre par défaut cochée ;
 //   compte privé, l'en-tête du menu le rappelle), « Copier le lien », « Partager vers… » (la feuille de partage
 //   d'iOS). Chaque appelant dit lesquelles s'appliquent et ce qu'elles font.
 // Sur l'iPhone, ce qui suit la feuille (feuille de partage d'iOS, « Créer le lien », message court) part une fois sa
@@ -46,7 +46,7 @@ import { SearchField } from "@/components/search-field";
 // La feuille reste montée par l'appelant (`visible`), jamais montée seulement quand elle est ouverte : la suite
 // attend la fin de sa fermeture.
 // Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026) : « Transférer » un message
-// ouvre cette même feuille, titrée « Transférer » (`title`), sans les ronds du dessous. On y choisit une OU PLUSIEURS
+// ouvre cette même feuille, titrée « Transférer » (`title`), sans les actions du dessous. On y choisit une OU PLUSIEURS
 // personnes (`multiple` : chaque toucher ajoute ou retire un visage) ; « Envoyer à 3 personnes » les fait partir l'une
 // après l'autre. Un refus garde la feuille ouverte, nomme la personne, et ne garde choisies que celles qui n'ont encore
 // rien reçu (rien ne part deux fois).
@@ -213,6 +213,7 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
     : [];
   const copyLink = actions.copyLink;
   const shareTo = actions.shareTo;
+  const actionLabels = [publish ? t.sendSheet.publish : null, copyLink ? t.sendSheet.copyLink : null, shareTo ? t.sendSheet.shareTo : null].filter((label): label is string => label !== null);
   const hasActions = publish !== undefined || copyLink !== undefined || shareTo !== undefined;
 
   const footer =
@@ -314,47 +315,29 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
               </Text>
             )}
             {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-            {hasActions ? <View style={styles.divider} /> : null}
           </>
         ) : null}
 
         {hasActions ? (
-          <View style={styles.actions}>
+          <ActionRow labels={actionLabels} style={[styles.actions, peopleShown ? null : styles.actionsAlone]}>
             {publish ? (
-              // R2 : la visibilité se choisit dans le menu d'iOS accroché au rond ; la vôtre par défaut est cochée.
-              <ActionMenu
-                label={t.wishlistItem.republish}
+              // R2 : la visibilité se choisit dans le menu d'iOS accroché à la case ; la vôtre par défaut est cochée.
+              <ActionCellMenu
+                icon={(tint) => <PlusIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />}
+                label={t.sendSheet.publish}
+                menuLabel={t.wishlistItem.republish}
                 title={profile?.isPrivate === true ? t.privateAccount.postNote : t.wishlistItem.republishVisibility}
                 actions={publishActions}
-                style={styles.actionSlot}
                 testID="envoyer-publier"
-              >
-                <RoundAction icon={<PlusIcon size={24} tint={color.encre} />} label={t.wishlistItem.republish} />
-              </ActionMenu>
+              />
             ) : null}
             {copyLink ? (
-              <Pressable
-                onPress={() => closeThen(copyLink)}
-                style={withPressed(styles.actionSlot)}
-                accessibilityRole="button"
-                accessibilityLabel={t.sendSheet.copyLink}
-                testID="envoyer-copier-lien"
-              >
-                <RoundAction icon={<LinkIcon size={24} tint={color.encre} />} label={t.sendSheet.copyLink} />
-              </Pressable>
+              <ActionCell icon={(tint) => <LinkIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />} label={t.sendSheet.copyLink} onPress={() => closeThen(copyLink)} testID="envoyer-copier-lien" />
             ) : null}
             {shareTo ? (
-              <Pressable
-                onPress={() => closeThen(shareTo)}
-                style={withPressed(styles.actionSlot)}
-                accessibilityRole="button"
-                accessibilityLabel={t.sendSheet.shareTo}
-                testID="envoyer-partager-vers"
-              >
-                <RoundAction icon={<ShareIcon size={24} tint={color.encre} />} label={t.sendSheet.shareTo} />
-              </Pressable>
+              <ActionCell icon={(tint) => <ShareIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />} label={t.sendSheet.shareTo} onPress={() => closeThen(shareTo)} testID="envoyer-partager-vers" />
             ) : null}
-          </View>
+          </ActionRow>
         ) : null}
       </ScrollView>
     </Sheet>
@@ -427,16 +410,6 @@ export function useWishSendSheet({ onPublished }: { onPublished?: (wishId: strin
   return { open: setWish, isOpen: wish !== null, sheet };
 }
 
-/** Un rond de 52 pt et son petit libellé dessous (croquis 39) ; le nom pour VoiceOver est porté par le bouton. */
-function RoundAction({ icon, label }: { icon: ReactNode; label: string }) {
-  return (
-    <View style={styles.action} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={styles.round}>{icon}</View>
-      <Text style={styles.actionLabel}>{label}</Text>
-    </View>
-  );
-}
-
 /** La recherche d'un profil par son nom, 350 ms après la dernière frappe ; seule la dernière réponse compte. */
 function usePeopleSearch() {
   const [query, setQuery] = useState("");
@@ -491,17 +464,13 @@ const styles = themedStyles(() => ({
   personCell: { width: "25%", alignItems: "center", gap: 6, minHeight: size.touchTarget },
   ring: { padding: RING, borderWidth: RING, borderColor: "transparent", borderRadius: radius.full },
   ringOn: { borderColor: color.encre },
-  personName: { fontSize: font.label, lineHeight: lineHeight.label, color: color.encre, maxWidth: "100%", paddingHorizontal: space.xs, textAlign: "center" },
+  personName: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, maxWidth: "100%", paddingHorizontal: space.xs, textAlign: "center" },
   personNameOn: { fontWeight: weight.semibold },
   faceSkeleton: { width: FACE, height: FACE, borderRadius: radius.full, margin: 2 * RING },
-  nameSkeleton: { width: 48, height: 10 },
+  nameSkeleton: { width: 48, height: 12 },
   note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginTop: space.md, paddingHorizontal: space.page },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.md, paddingHorizontal: space.page },
-  divider: { height: 1, backgroundColor: color.filet, marginTop: space.md },
-  // Les ronds, répartis comme le croquis 39 ; chaque case fait 44 pt au moins sous le doigt.
-  actions: { flexDirection: "row", justifyContent: "space-around", paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.sm },
-  actionSlot: { width: 88, minHeight: size.touchTarget, alignItems: "center" },
-  action: { alignItems: "center", gap: 6 },
-  round: { width: 52, height: 52, borderRadius: radius.full, backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
-  actionLabel: { fontSize: font.label, lineHeight: lineHeight.label, color: color.encre, textAlign: "center" },
+  // Les actions du dessous : la rangée commune (components/action-row.tsx), sans rond ni filet.
+  actions: { marginTop: space.lg, paddingHorizontal: space.page - space.sm },
+  actionsAlone: { marginTop: 0 },
 }));

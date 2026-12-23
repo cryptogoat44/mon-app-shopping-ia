@@ -44,6 +44,7 @@ export function MerchantLinkButton({
   externalIcon = false,
   explain = true,
   maxWidth,
+  tight = false,
 }: {
   url: string;
   merchantName: string | null;
@@ -64,6 +65,9 @@ export function MerchantLinkButton({
    * tant que le plus large mot du libellé tient à côté de la flèche (lib/text-fit.ts ; aucun effet à la taille normale).
    * Bouton plein ou encadré : sa largeur, quand l'écran la connaît (sinon, celle de l'écran moins une carte, plus bas). */
   maxWidth?: number;
+  /** Version 6, forme compacte sous un nom et un prix (une envie partagée dans une conversation) : le lien et sa mention
+   * au pas des lignes qui les précèdent (21, puis 18) ; la zone à toucher ne change pas. */
+  tight?: boolean;
 }) {
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
   // Parcours 3 : la fiche d'une Envie guette le retour de la boutique
@@ -93,7 +97,7 @@ export function MerchantLinkButton({
   return (
     <>
       {compact ? (
-        <Pressable onPress={handlePress} hitSlop={10} style={withPressed(styles.compact)} accessibilityRole="link" accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label}>
+        <Pressable onPress={handlePress} hitSlop={10} style={withPressed(tight ? [styles.compact, styles.tight] : styles.compact)} accessibilityRole="link" accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label}>
           {/* Point 55 (17 décembre 2026) : le carré fléché ne disparaît jamais. Version 6 : il suit le dernier mot du
               libellé (SignedText), au lieu de rester seul au bout de la case quand le nom passe à la ligne ; le nom de la
               boutique s'écrit en entier. */}
@@ -110,7 +114,11 @@ export function MerchantLinkButton({
           fullWidth
         />
       )}
-      <AffiliateMention isAffiliate={isAffiliate} explain={explain} centered={!compact} />
+      {tight ? (
+        <AffiliateMention isAffiliate={isAffiliate} explain={explain} tight />
+      ) : (
+        <AffiliateMention isAffiliate={isAffiliate} explain={explain} centered={!compact} />
+      )}
       {blockedUrl ? (
         <Pressable
           onPress={() => {
@@ -129,6 +137,7 @@ export function MerchantLinkButton({
 
 const styles = themedStyles(() => ({
   compact: { minHeight: 32, justifyContent: "center" },
+  tight: { marginVertical: -5 },
   compactLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
   blocked: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, marginTop: space.xs, alignSelf: "flex-start" },
 }));
