@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { BackHandler, Keyboard, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { VaultCategory } from "@monapp/shared-types";
 import { addVaultItemFromPhoto } from "@/lib/api";
 import { importPhotoForSpotter } from "@/lib/image-import";
+import { useFormAboveKeyboard } from "@/lib/use-form-above-keyboard";
 import { vaultChanged } from "@/lib/vault-changes";
 import {
   VAULT_TITLE_MAX_LENGTH,
@@ -64,7 +65,9 @@ export default function NewVaultItemScreen() {
   const router = useRouter();
   const { showToast } = useToast();
   const { profile } = useAuth();
-  const largeText = useWindowDimensions().fontScale > 1.15;
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale > 1.15;
+  const scrollRef = useFormAboveKeyboard(fontScale < 1.4);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<VaultCategory | null>(null);
@@ -124,6 +127,8 @@ export default function NewVaultItemScreen() {
   function chooseCategory(value: VaultCategory) {
     setCategory(value);
     setError(null);
+    // Tout est rempli : le clavier du titre laisse voir « Ajouter ».
+    Keyboard.dismiss();
   }
 
   async function handlePickPhoto() {
@@ -183,16 +188,16 @@ export default function NewVaultItemScreen() {
         {largeText ? null : <View style={styles.navSide} />}
       </View>
 
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {imageUri ? (
-          <>
+          <View style={styles.photoRow}>
             {/* Image entière, comme sur l'écran de la pièce. */}
             <View style={[styles.photo, styles.photoFilled]}>
               <SpotImage fallbackUri={imageUri} style={styles.photoPreview} accessibilityLabel={t.vaultForm.photoLabel} />
               <PhotoEdge corner={radius.photo} />
             </View>
             <Button variant="tertiary" label={t.vaultForm.changePhoto} onPress={handlePickPhoto} disabled={submitting} style={styles.changePhoto} />
-          </>
+          </View>
         ) : (
           <Pressable
             style={withPressed([styles.photo, styles.photoEmpty])}
@@ -224,7 +229,8 @@ export default function NewVaultItemScreen() {
         <ActionLines style={styles.category}>
           <ActionLine
             label={t.vaultForm.categoryLabel}
-            value={category ? t.vaultLabels.categories[category] : undefined}
+            value={category ? t.vaultLabels.categories[category] : t.vaultForm.categoryNone}
+            valueChosen={category !== null}
             menu={{ actions: vaultCategoryChoices().map((choice) => ({ key: choice.value, label: choice.label, checked: choice.value === category, onPress: () => chooseCategory(choice.value) })) }}
             disabled={submitting}
             testID="categorie-de-la-piece"
@@ -255,13 +261,11 @@ const styles = themedStyles(() => ({
   navTitleLarge: { flex: 1, marginRight: space.sm },
   body: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.md },
-  // Cadre 4:5 de l'écran de la pièce, en plus petit : le formulaire tient
-  // presque entier sur un écran d'iPhone. Coins des grandes images (R27).
+  // Cadre 4:5 de l'écran de la pièce, en petit, calé sur la marge comme en
+  // modification : le formulaire tient entier au-dessus du clavier.
   photo: {
-    width: "100%",
-    maxWidth: 240,
+    width: 160,
     aspectRatio: 4 / 5,
-    alignSelf: "center",
     borderRadius: radius.photo,
     borderCurve: "continuous",
     alignItems: "center",
@@ -273,11 +277,13 @@ const styles = themedStyles(() => ({
   photoFilled: { backgroundColor: color.plinthe },
   photoPreview: { width: "100%", height: "100%" },
   photoHint: { textAlign: "center", fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
-  changePhoto: { alignSelf: "center" },
+  // La photo, puis « Changer la photo » à côté d'elle, en bas.
+  photoRow: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
+  changePhoto: { flexShrink: 1 },
   titleField: { marginTop: space.page },
   category: { marginTop: space.sm },
-  // Sous la photo (centrée, comme elle) ; sous la ligne de la catégorie (à gauche, comme elle).
-  fieldError: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs, textAlign: "center" },
+  // Sous la photo et sous la ligne de la catégorie, à gauche comme elles.
+  fieldError: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs },
   categoryError: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.lg },
   cta: { marginTop: space.lg },

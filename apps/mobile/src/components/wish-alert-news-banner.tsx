@@ -1,16 +1,18 @@
-import { Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import type { WishAlertNews } from "@monapp/shared-types";
 import { getActiveLocale, t } from "@/i18n";
 import { newsDetail, newsLine } from "@/lib/wish-alert-news";
-import { ActionLine, ActionLines } from "@/components/action-line";
+import { ChevronIcon, iconEdge } from "@/components/icons";
 import { PieceTile } from "@/components/piece-tile";
 import { SectionTitle } from "@/components/section-title";
+import { listRowPress, withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Lot « alertes visibles » : les nouveautés en tête de vos Envies. Chaque ligne dit la pièce, le prix vu, son jour et sa
 // boutique ; la toucher ouvre l'Envie. « Masquer » les retire tout de suite. Rien sans nouveauté.
-// Version 6 : une partie comme une autre (titre, lignes), sans cadre ; la photo de l'envie devant sa ligne.
+// Version 6 : une partie comme une autre (titre, lignes), sans cadre ; la photo de l'envie, son nom, la phrase d'Activité
+// (« 245 €, 15 % sous votre seuil de 289 € »), puis le jour et la boutique en gris.
 
 /** La photo d'une envie déjà lue ; null : la ligne sans photo. */
 export interface NewsPhoto {
@@ -33,6 +35,7 @@ export function WishAlertNewsBanner({
   /** Rien au-dessus : pas de vide avant le titre. */
   first?: boolean;
 }) {
+  const { fontScale } = useWindowDimensions();
   if (items.length === 0) return null;
   const locale = getActiveLocale();
   return (
@@ -44,32 +47,49 @@ export function WishAlertNewsBanner({
         style={styles.title}
       />
       <Text style={styles.source}>{t.wishAlerts.newsSource}</Text>
-      <ActionLines>
+      <View style={styles.rows}>
         {items.map((item) => {
           const photo = photoOf?.(item) ?? null;
+          const { change, meta } = newsDetail(item, locale);
           return (
-            <ActionLine
+            <Pressable
               key={item.id}
-              label={item.title}
-              detail={newsDetail(item, locale)}
-              leading={
-                photo ? <PieceTile variant="grid" size="small" aspectRatio={4 / 5} corner="vignette" hdUri={photo.imageHdUrl ?? null} fallbackUri={photo.imageUrl} edgeColor={photo.edgeColor ?? null} recyclingKey={item.wishlistItemId} style={styles.photo} /> : undefined
-              }
+              {...listRowPress}
               onPress={() => onOpen(item)}
+              style={withPressed(styles.row)}
               accessibilityRole="link"
               accessibilityLabel={newsLine(item, locale)}
               accessibilityHint={t.wishAlerts.newsOpenHint}
               testID="ligne-nouveaute"
-            />
+            >
+              {photo ? <PieceTile variant="grid" size="small" aspectRatio={4 / 5} corner="vignette" hdUri={photo.imageHdUrl ?? null} fallbackUri={photo.imageUrl} edgeColor={photo.edgeColor ?? null} recyclingKey={item.wishlistItemId} style={styles.photo} /> : null}
+              <View style={styles.text}>
+                <Text style={styles.name} numberOfLines={fontScale > 1.3 ? undefined : 1}>
+                  {item.title}
+                </Text>
+                <Text style={styles.change}>{change}</Text>
+                <Text style={styles.meta}>{meta}</Text>
+              </View>
+              <View style={styles.next}>
+                <ChevronIcon direction="right" size={16} tint={color.acier} />
+              </View>
+            </Pressable>
           );
         })}
-      </ActionLines>
+      </View>
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
   title: { marginBottom: 0 },
-  source: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.xs },
+  source: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.cell },
+  rows: { gap: space.sm },
+  row: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: 60 },
   photo: { width: 40 },
+  text: { flex: 1, minWidth: 0 },
+  name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  change: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  next: { marginRight: -iconEdge("next", 16) },
 }));

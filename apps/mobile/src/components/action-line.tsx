@@ -24,6 +24,8 @@ export interface ActionLineProps {
   detail?: string;
   /** La valeur en cours, à droite, en gris (« Récentes »). */
   value?: string;
+  /** La valeur a été choisie par la personne : à l'encre. Sans elle : une valeur par défaut, ou « Choisir », en gris. */
+  valueChosen?: boolean;
   /** Devant le mot : une icône de 24, ou une vignette de 40. Muette pour VoiceOver. */
   leading?: ReactNode;
   destructive?: boolean;
@@ -49,7 +51,7 @@ export function ActionLines({ children, style }: { children: ReactNode; style?: 
   );
 }
 
-export function ActionLine({ label, onPress, menu, sign = "next", detail, value, leading, destructive = false, disabled = false, accessibilityLabel, accessibilityHint, accessibilityRole, testID }: ActionLineProps) {
+export function ActionLine({ label, onPress, menu, sign = "next", detail, value, valueChosen = false, leading, destructive = false, disabled = false, accessibilityLabel, accessibilityHint, accessibilityRole, testID }: ActionLineProps) {
   const tint = disabled ? color.acier : destructive ? color.danger : color.encre;
   // Très grand texte : le mot passe à la ligne entre ses mots, jamais au milieu d'un mot.
   const { width, fontScale } = useWindowDimensions();
@@ -73,14 +75,14 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
           {label}
         </Text>
         {stacked ? (
-          <Text style={[styles.value, styles.valueBelow]} maxFontSizeMultiplier={wordSafeMaxScale(value, font.secondary, room)}>
+          <Text style={[styles.value, valueChosen ? styles.valueChosen : null, styles.valueBelow]} maxFontSizeMultiplier={wordSafeMaxScale(value, font.secondary, room)}>
             {value}
           </Text>
         ) : null}
         {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       </View>
       {value && !stacked ? (
-        <Text style={styles.value} maxFontSizeMultiplier={labelCap}>
+        <Text style={[styles.value, valueChosen ? styles.valueChosen : null]} maxFontSizeMultiplier={labelCap}>
           {value}
         </Text>
       ) : null}
@@ -162,6 +164,7 @@ const styles = themedStyles(() => ({
   label: { fontSize: font.secondary, lineHeight: lineHeight.secondary },
   detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   value: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "right" },
+  valueChosen: { color: color.encre },
   valueBelow: { textAlign: "left" },
   // Les signes finissent sur la marge par leur DESSIN, pas par leur boîte (components/icons.tsx, iconEdge).
   next: { marginRight: -iconEdge("next", 16) },

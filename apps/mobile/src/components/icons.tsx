@@ -28,6 +28,7 @@ const ICON_EDGE = {
   search: { box: 24, left: 4, right: 3.75, stroke: true },
   close: { box: 24, left: 6, right: 6, stroke: true },
   plus: { box: 24, left: 5, right: 5, stroke: true },
+  bell: { box: 24, left: 4.5, right: 4.5, stroke: true },
   // Les signes au bout d'une ligne : « › », « ⌄ », le carré fléché, la coche.
   next: { box: 24, left: 9, right: 9, stroke: true },
   down: { box: 24, left: 6, right: 6, stroke: true },

@@ -13,7 +13,7 @@ import { CategorySheet } from "@/components/category-sheet";
  * plus tard ». Même choix de catégorie que dans les résultats ; la pièce entre
  * au Vault depuis la proposition d'origine de l'envie, sans photo — le serveur
  * vérifie qu'elle vient d'une recherche de la personne et reprend son image.
- * Déjà dans le Vault : « Ajoutée au Vault », et jamais de doublon.
+ * Déjà dans le Vault : plus de ligne (la fiche l'écrit sous le prix), et jamais de doublon.
  * Version 6 : la première ligne d'action sous la rangée (components/action-line.tsx), estompée pendant l'ajout ; un échec
  * le dit par un message court (la ligne ne bouge pas).
  * Retours du fondateur sur le build 11 (16 décembre 2026, point 5) : le choix de la catégorie est partout la même
@@ -51,7 +51,8 @@ export function WishBoughtButton({
     }
   }
 
-  if (done) return <ActionLine label={t.result.bought} sign="none" disabled testID="envie-achetee" />;
+  // Achetée : un fait, écrit sous le prix (app/(app)/envie.tsx), plus une action.
+  if (done) return null;
   return (
     <>
       <ActionLine label={t.result.markAsBought} onPress={() => setChoosing(true)} disabled={adding} testID="envie-je-l-ai-achetee" />

@@ -14,7 +14,7 @@ import { Button } from "@/components/button";
 import { CollectionNameSheet } from "@/components/collection-name-sheet";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
-import { PlusIcon } from "@/components/icons";
+import { PlusIcon, iconEdge } from "@/components/icons";
 import { Skeleton } from "@/components/skeleton";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
@@ -168,7 +168,11 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
                 label={t.collections.newCollection}
                 onPress={() => setCreating(true)}
                 disabled={saving}
-                trailing={<PlusIcon size={20} tint={color.encre} />}
+                leading={
+                  <View style={styles.plus}>
+                    <PlusIcon size={16} tint={color.encre} />
+                  </View>
+                }
                 testID="nouvelle-collection"
               />
             </SheetRows>
@@ -186,6 +190,8 @@ const styles = themedStyles(() => ({
   sheet: { maxHeight: "80%" },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, marginTop: space.sm },
   list: { flexGrow: 0 },
+  // Le « + » commence sur la marge par son dessin, comme les noms du dessus.
+  plus: { marginLeft: -iconEdge("plus", 16, "left") },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.page, marginTop: space.sm, textAlign: "center" },
   empty: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, paddingHorizontal: space.page, marginBottom: space.sm },
   skeletonRow: { minHeight: size.sheetRow, paddingHorizontal: space.page, justifyContent: "center" },

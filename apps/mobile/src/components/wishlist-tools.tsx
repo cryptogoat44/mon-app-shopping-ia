@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, LayoutAnimation, Platform, Text, View } from "react-native";
+import { BackHandler, LayoutAnimation, Platform, Pressable, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
+import { withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { searchFieldOpen, type WishlistSort } from "@/lib/wishlist-view";
@@ -16,8 +17,8 @@ import { SearchCancel, SearchField } from "@/components/search-field";
 
 // Les outils des Envies (lib/wishlist-view.ts) : la recherche par nom ou boutique, le tri et la ligne du total.
 // Version 6 : à gauche « 7 envies, total 1 169 € » en gris, à droite le tri choisi et « ⌄ » (« Récentes ⌄ »), qui ouvre
-// le menu d'iOS ; plus de pastille. La loupe est dans la barre du haut (Enregistrements) ou au bout du titre
-// « Enregistrements › » (Profil). La recherche ouverte (règle « Instagram » validée par le fondateur le 15 décembre 2026) :
+// le menu d'iOS ; plus de pastille. La loupe est dans la barre du haut (Enregistrements), au bout du titre
+// « Enregistrements › » (Profil), ou juste avant le tri (une collection ouverte). La recherche ouverte (règle « Instagram » validée par le fondateur le 15 décembre 2026) :
 // le champ et « Annuler » en haut de l'écran, le reste effacé (wishlist-panel.tsx). Recherche sans résultat : l'écran vide
 // commun (croquis 26).
 
@@ -97,12 +98,15 @@ export function WishlistTools({
   first = false,
   searchOpened,
   setSearchOpened,
+  searchHere,
 }: {
   query: string;
   onQueryChange: (query: string) => void;
   /** La recherche ouverte par la loupe (gardée par le panneau : il efface le reste de la page pendant ce temps). */
   searchOpened: boolean;
   setSearchOpened: (open: boolean) => void;
+  /** Une collection ouverte : la loupe est ici, avant le tri (sa barre garde toute la place du nom) ; ce que VoiceOver lit. */
+  searchHere?: string;
   sort: WishlistSort;
   onSortChange: (sort: WishlistSort) => void;
   /** Ligne du total et sa version lue par VoiceOver ; null : rien à afficher. */
@@ -154,13 +158,18 @@ export function WishlistTools({
           </>
         ) : (
           <>
-            <View style={styles.totalSlot}>
+            <View style={[styles.totalSlot, searchHere ? null : styles.totalApart]}>
               {totalLine}
               {detail ? <Text style={styles.total}>{detail}</Text> : null}
             </View>
             {/* Le tri, hors de la recherche ouverte (sa ligne : le champ et « Annuler », rien d'autre). Le tri ne change
                 que si le choix est nouveau ; VoiceOver lit le tri choisi en entier. */}
             <View style={styles.sortSide}>
+              {searchHere ? (
+                <Pressable onPress={() => setSearchOpened(true)} style={withPressed(styles.searchHere)} accessibilityRole="button" accessibilityLabel={searchHere} testID="ouvrir-recherche-envies">
+                  <SearchIcon size={20} tint={color.encre} />
+                </Pressable>
+              ) : null}
               <ActionMenu
                 label={t.wishlist.sortButtonLabel(currentSort.label)}
                 title={t.wishlist.sortLabel}
@@ -209,12 +218,15 @@ const styles = themedStyles(() => ({
   tools: { marginTop: space.section, paddingBottom: space.cell },
   // Rien au-dessus : la recherche ouverte en haut de l'écran.
   toolsFirst: { marginTop: 0 },
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm },
-  searchField: { flex: 1, minWidth: 180, marginRight: space.xs },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.cell },
+  searchField: { flex: 1, minWidth: 180 },
   totalSlot: { flex: 1, minWidth: 140 },
+  // Au moins 24 de vide avant le tri (la loupe a déjà le sien).
+  totalApart: { paddingRight: space.cell },
   // La zone de 44 pt du menu du tri, sans grandir la ligne ; le « ⌄ » finit sur la marge.
-  sortSide: { marginLeft: "auto", marginVertical: (lineHeight.secondary - size.touchTarget) / 2 },
+  sortSide: { marginLeft: "auto", flexDirection: "row", alignItems: "center", marginVertical: (lineHeight.secondary - size.touchTarget) / 2 },
   sortButton: { alignItems: "flex-end" },
+  searchHere: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
   sort: { flexDirection: "row", alignItems: "center", gap: space.xs, marginRight: -3 },
   sortLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, flexShrink: 1 },
   total: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },

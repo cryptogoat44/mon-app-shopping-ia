@@ -4,6 +4,7 @@ import type { CollectionSummary } from "@monapp/shared-types";
 import { t } from "@/i18n";
 import { getCollectionWishlist } from "@/api/client";
 import { cachedWishlist } from "@/lib/wishlist-cache";
+import { collectionCount } from "@/lib/collections";
 import { collectionCoverUrls, COLLECTION_COVER_CELLS, COLLECTION_COVERS_READ_MAX } from "@/lib/collection-covers";
 import { frameInnerWidth, PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
 import { captionTextWidth } from "@/lib/piece-caption";
@@ -33,7 +34,7 @@ const COVER_MIN_WIDTH = 2 * CELL_WIDTH + COLLECTION_COVER_GAP;
 
 /** Combien de photos tiennent, en 4:5, dans une couverture large comme son nom (quatre au plus). */
 function cellsFor(name: string, fontScale: number): number {
-  const width = Math.max(COVER_MIN_WIDTH, captionTextWidth(name, font.secondary, fontScale));
+  const width = Math.max(COVER_MIN_WIDTH, captionTextWidth(name, font.caption, fontScale));
   return Math.min(COLLECTION_COVER_CELLS, Math.max(2, Math.round((width + COLLECTION_COVER_GAP) / (CELL_WIDTH + COLLECTION_COVER_GAP))));
 }
 
@@ -114,7 +115,7 @@ export function WishlistCollectionsRow({
                 {collection.name}
               </Text>
               <Text style={styles.count} numberOfLines={1}>
-                {t.collections.itemCount(collection.itemCount)}
+                {collectionCount(collection)}
               </Text>
             </Pressable>
           );
@@ -176,6 +177,7 @@ const styles = themedStyles(() => ({
   cell: { flex: 1, height: "100%", backgroundColor: color.plinthe },
   // « Nouvelle » : une action, le gris des boutons.
   newCover: { height: COLLECTION_COVER_HEIGHT, minWidth: COLLECTION_COVER_HEIGHT, borderRadius: radius.tile, borderCurve: "continuous", backgroundColor: color.pose, alignItems: "center", justifyContent: "center" },
-  name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, marginTop: space.sm },
+  // En 13, comme le nombre : des couvertures courtes, la suivante dépasse toujours à droite.
+  name: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: space.sm },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

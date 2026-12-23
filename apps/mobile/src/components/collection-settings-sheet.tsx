@@ -22,10 +22,10 @@ import { Sheet, SheetRow, SheetRows, useSheetContent } from "@/components/sheet"
 // « Mes amis » est refusé (le serveur le refuse aussi) ; « Privée » reste
 // possible.
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
-// - la feuille type (croquis 27) : son nom en titre, centré ; plus de bouton « Fermer » (glisser vers le bas, ou
+// - la feuille type (croquis 27) : son titre centré ; plus de bouton « Fermer » (glisser vers le bas, ou
 //   toucher le fond) ;
-// - le champ commun (R8) et « Enregistrer » ; version 6 : « Qui la voit » en deux lignes de feuille, la coche sur la
-//   bonne ; plus de pastilles ni d'encadré ;
+// - le champ commun (R8), et « Enregistrer » dès que le nom a changé ; version 6 : « Qui la voit » en deux lignes de
+//   feuille, la coche sur ce que le serveur sait ; plus de pastilles ni d'encadré ;
 // - « Supprimer la collection » demande d'abord, au centre (R3 : la question, une ligne, « Annuler » et « Supprimer »
 //   en rouge) ; seule l'alerte supprime ;
 // - le petit « succès » d'iOS quand c'est enregistré ou supprimé, comme pour « qui la voit » (R17).
@@ -91,17 +91,23 @@ export function CollectionSettingsSheet({
   }
 
   function applyVisibility(visibility: CollectionVisibility) {
-    setConfirmShare(false);
     void run("visibility", async () => {
       const updated = await updateCollection(current.id, { visibility });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : le choix « Privée | Mes amis »
       // de la feuille garde son état visible ; plus de message par-dessus (le retour haptique reste).
       onChanged(updated);
+      // La question reste, son bouton tourne, jusqu'à la réponse du serveur ; un échec se lit dessous.
+      setConfirmShare(false);
     });
   }
 
   function handleVisibility(visibility: CollectionVisibility) {
+    // Toucher la ligne déjà cochée pendant la question : on y renonce.
+    if (visibility === current.visibility) {
+      setConfirmShare(false);
+      return;
+    }
     if (shareBlockedByModeration(current, visibility)) {
       setError(t.collections.hiddenCannotShare);
       return;
@@ -134,43 +140,39 @@ export function CollectionSettingsSheet({
   // feuille qui monte, glisser vers le bas pour fermer. Retours du build 2 : au-dessus du clavier de l'iPhone, comme
   // wish-alert-sheet.tsx (avoidKeyboard) ; la feuille rétrécit et son contenu défile.
   return (
-    <Sheet visible={collection !== null} onClose={onClose} closeLabel={t.collections.close} avoidKeyboard style={styles.sheet} title={current.name}>
+    <Sheet visible={collection !== null} onClose={onClose} closeLabel={t.collections.close} avoidKeyboard style={styles.sheet} title={t.collections.manageTitle}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <View style={styles.block}>
-          <CollectionNameField value={name} onChange={setName} onSubmit={handleRename} />
-          <Button
-            variant="secondary"
-            label={t.collections.save}
-            onPress={handleRename}
-            disabled={!renamable && running !== "rename"}
-            loading={running === "rename"}
-            fullWidth
-          />
+          <CollectionNameField value={name} onChange={setName} onSubmit={handleRename} labelAbove />
+          {renamable || running === "rename" ? (
+            // Un seul bouton noir : pendant la question des amis, c'est le sien.
+            <Button variant={confirmShare ? "secondary" : "primary"} label={t.collections.save} onPress={handleRename} loading={running === "rename"} fullWidth testID="renommer-la-collection" />
+          ) : null}
         </View>
 
         <Text style={styles.label}>{t.collections.visibilityTitle}</Text>
         <View accessibilityRole="radiogroup" accessibilityLabel={t.collections.visibilityTitle}>
           <SheetRows>
-            {visibilityOptions().map((option) => {
-              const checked = option.value === (confirmShare ? "friends" : current.visibility);
-              return <SheetRow key={option.value} label={option.label} checked={checked} onPress={() => (checked ? undefined : handleVisibility(option.value))} disabled={busy} accessibilityRole="radio" testID={`visibilite-${option.value}`} />;
-            })}
+            {/* La coche ne bouge qu'une fois « Montrer à mes amis » enregistré : jamais « visible » avant de l'être. */}
+            {visibilityOptions().map((option) => (
+              <SheetRow key={option.value} label={option.label} checked={option.value === current.visibility} onPress={() => handleVisibility(option.value)} disabled={busy} accessibilityRole="radio" testID={`visibilite-${option.value}`} />
+            ))}
           </SheetRows>
         </View>
-        {/* Pendant la question, elle dit déjà ce que les amis verront. */}
-        {confirmShare ? null : <Text style={[styles.hint, current.hidden ? styles.hidden : null]}>{collectionState(current)}</Text>}
         {confirmShare ? (
-          <View style={styles.block} testID="confirmer-amis">
+          <View style={[styles.block, styles.confirm]} testID="confirmer-amis">
             <Text ref={confirmTitleRef} style={styles.confirmTitle} accessibilityRole="alert">
               {t.collections.shareConfirmTitle}
             </Text>
             <Text style={styles.confirmText}>{t.collections.shareConfirm}</Text>
             <View style={styles.confirmButtons}>
-              <Button variant="secondary" label={t.collections.cancel} onPress={() => setConfirmShare(false)} disabled={busy} style={styles.confirmButton} />
+              <Button variant="tertiary" label={t.collections.cancel} onPress={() => setConfirmShare(false)} disabled={busy} style={styles.confirmCancel} />
               <Button label={t.collections.shareConfirmCta} onPress={() => applyVisibility("friends")} loading={running === "visibility"} disabled={busy} style={styles.confirmButton} />
             </View>
           </View>
-        ) : null}
+        ) : (
+          <Text style={[styles.hint, current.hidden ? styles.hidden : null]}>{collectionState(current)}</Text>
+        )}
 
         {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
 
@@ -186,15 +188,18 @@ const styles = themedStyles(() => ({
   sheet: { maxHeight: "85%", flexShrink: 1 },
   // Croquis 27 : 20 pt de marge ; les lignes de feuille ont la leur.
   content: { paddingBottom: space.md },
-  block: { paddingHorizontal: space.page, gap: space.sm },
-  label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.page, paddingHorizontal: space.page },
+  // 12 dans une partie, 28 entre le nom, « Qui la voit » et la suppression.
+  block: { paddingHorizontal: space.page, gap: space.cell },
+  label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.section, paddingHorizontal: space.page },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page },
   hidden: { color: color.danger, fontWeight: weight.semibold },
   // La question « Mes amis », posée sur la feuille.
-  confirmTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, marginTop: space.sm },
+  confirm: { marginTop: space.cell, gap: space.sm },
+  confirmTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   confirmText: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary },
-  confirmButtons: { flexDirection: "row", gap: space.cell, flexWrap: "wrap", marginTop: space.xs },
+  confirmButtons: { flexDirection: "row", alignItems: "center", columnGap: space.page, rowGap: space.xs, flexWrap: "wrap", marginTop: space.xs },
+  confirmCancel: { paddingHorizontal: 0 },
   confirmButton: { flexGrow: 1 },
-  deleteRow: { marginTop: space.cell },
+  deleteRow: { marginTop: space.section },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.page, marginTop: space.sm },
 }));

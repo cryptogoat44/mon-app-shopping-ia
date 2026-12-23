@@ -8,13 +8,15 @@ import { withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { ApiError, fetchReceivedPieces, removeReceivedPiece } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
-import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
+import { formatPrice, timeAgoSpoken } from "@/lib/format";
+import type { Locale } from "@/lib/preferences";
+import { recentDayCompact } from "@/lib/recent-searches";
 import { useNow } from "@/lib/use-clock";
 import { useToast } from "@/lib/toast-context";
 import { confirmDestructive } from "@/lib/confirm";
 import { copyWishLink, shareWishOutside } from "@/lib/share-wish";
 import type { MenuAction } from "@/lib/native-menus";
-import { MoreIcon, SendIcon } from "@/components/icons";
+import { MoreIcon, SendIcon, iconEdge } from "@/components/icons";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { SendSheet } from "@/components/send-sheet";
 import { useSheetContent } from "@/components/sheet";
@@ -32,13 +34,13 @@ import { SpotImage } from "@/components/spot-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { themedStyles } from "@/theme/themed-styles";
 import { PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
-import { pieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
+import { PIECE_CAPTION, pieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
 import { pieceCellWidth } from "@/lib/piece-grid";
-import { wordSafeMaxScale } from "@/lib/text-fit";
+import { asOneWord, wordSafeMaxScale } from "@/lib/text-fit";
 
 // Pièces reçues (lot 5, 5.C ; croquis 40) : l'onglet Reçues d'Enregistrements, ouvert aussi depuis l'Activité.
 // Version 6 : la case commune, sur deux colonnes : la copie de la photo (jamais l'adresse d'origine), le nom, le prix et
-// quand elle est arrivée, « ••• » à droite du prix, puis qui l'a envoyée (son profil) et la boutique.
+// « ••• » à sa droite, la boutique, puis « De Léo Martin, hier » (son profil).
 // Une seule liste d'actions (croquis 24), par « ••• » ou par un appui long : Envoyer, « Supprimer cette pièce » (la copie
 // de la photo est effacée), « Signaler cette pièce › motif », « Bloquer ce compte » ; Supprimer et Bloquer passent par
 // l'alerte au centre (R3).
@@ -62,11 +64,13 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
   const captionOf = (one: ReceivedPiece): PieceCaptionText => ({
     name: one.title,
     price: one.priceMin === null ? null : formatPrice(one.priceMin, one.currency, locale),
-    detail: timeAgo(one.createdAt, locale, now),
     action: true,
   });
   const text = captionOf(piece);
   const layout = pieceCaptionLayout(text, neighbour ? captionOf(neighbour) : null, width, fontScale);
+  // Sans prix, sa ligne disparaît : « ••• » se pose au bout de la suivante, qui lui laisse sa place.
+  const lineWidth = text.price ? width : width - PIECE_CAPTION.action;
+  const sent = `${t.received.from(piece.sender.displayName)}, ${sentDay(piece.createdAt, locale, new Date(now))}`;
 
   async function handleRemove() {
     if (removing.current) return;
@@ -110,29 +114,40 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
       </ActionContextMenu>
       <PieceCaptionAction layout={layout}>
         <ActionMenu label={t.received.options(piece.title)} actions={actions} testID={`options-piece-recue-${piece.id}`}>
-          <MoreIcon size={18} tint={color.acier} />
+          {/* Son dessin finit au bord de la photo, dans la même zone de 44 pt. */}
+          <View style={styles.more}>
+            <MoreIcon size={18} tint={color.acier} />
+          </View>
         </ActionMenu>
       </PieceCaptionAction>
+      {/* La mention « Lien affilié » est affichée par le lien lui-même. */}
+      {text.price ? null : <View style={styles.noPrice} />}
+      {piece.merchantUrl ? (
+        <MerchantLinkButton url={piece.merchantUrl} merchantName={piece.merchantName} matchId={piece.productMatchId} context="received" isAffiliate={piece.isAffiliate} compact cell explain={false} maxWidth={lineWidth} />
+      ) : null}
+      {/* Qui l'a envoyée, et quand, sur une ligne ; posée sur le bas de la zone du lien, dont elle garde l'écart. */}
       <Pressable
         onPress={() => router.push({ pathname: "/profil", params: { id: piece.sender.id } })}
-        hitSlop={{ top: 6, bottom: 4 }}
-        style={withPressed(styles.sender)}
+        hitSlop={{ bottom: 20 }}
+        style={withPressed([styles.sender, { maxWidth: piece.merchantUrl ? width : lineWidth }])}
         accessibilityRole="link"
         // Qui l'a envoyée, quand, le prix, en mots entiers ; ouvrir le profil en indice (analyse VoiceOver du 16 décembre
         // 2026 : le temps et le prix n'étaient pas lus).
         accessibilityLabel={[t.received.from(piece.sender.displayName), timeAgoSpoken(piece.createdAt, locale, now), text.price].filter(Boolean).join(", ")}
         accessibilityHint={t.common.viewProfile(piece.sender.displayName)}
       >
-        <Text style={styles.senderText} maxFontSizeMultiplier={wordSafeMaxScale(t.received.from(piece.sender.displayName), font.caption, width)}>
-          {t.received.from(piece.sender.displayName)}
+        <Text style={styles.senderText} maxFontSizeMultiplier={wordSafeMaxScale(sent, font.caption, width)}>
+          {sent}
         </Text>
       </Pressable>
-      {/* La mention « Lien affilié » est affichée par le lien lui-même. */}
-      {piece.merchantUrl ? (
-        <MerchantLinkButton url={piece.merchantUrl} merchantName={piece.merchantName} matchId={piece.productMatchId} context="received" isAffiliate={piece.isAffiliate} compact cell explain={false} maxWidth={width} />
-      ) : null}
     </View>
   );
+}
+
+/** Le jour, au milieu d'une ligne : « aujourd'hui », « hier », « 9 nov. ». VoiceOver lit la phrase entière. */
+function sentDay(iso: string, locale: Locale, now: Date): string {
+  const day = recentDayCompact(iso, locale, now);
+  return day === t.retrouverPieces.today ? t.wishAlerts.newsToday : day === t.retrouverPieces.yesterday ? t.wishAlerts.newsYesterday : asOneWord(day);
 }
 
 /** Les pièces reçues, lues depuis le serveur : l'écran qui les montre pose la liste (ScrollView) et son « tirer pour
@@ -302,7 +317,10 @@ const styles = themedStyles(() => ({
   empty: { flex: 1, justifyContent: "center" },
   photo: { aspectRatio: 4 / 5, borderRadius: radius.tile, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
-  sender: { alignSelf: "flex-start", maxWidth: "100%" },
+  // L'écart de la ligne du prix, gardé sans elle : « ••• » est en face de la ligne suivante.
+  noPrice: { height: PIECE_CAPTION.price },
+  sender: { alignSelf: "flex-start" },
+  more: { marginRight: -2 * iconEdge("more", 18) },
   senderText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   moreError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.md },
   loadMore: { alignSelf: "center", marginTop: space.section },

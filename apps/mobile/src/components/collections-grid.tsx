@@ -8,7 +8,7 @@ import { CollectionNameSheet } from "@/components/collection-name-sheet";
 import { CollectionSettingsSheet } from "@/components/collection-settings-sheet";
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { FadeInImage } from "@/components/fade-in-image";
-import { BookmarkIcon } from "@/components/icons";
+import { BookmarkIcon, PlusIcon } from "@/components/icons";
 import { LoadFailure } from "@/components/load-failure";
 import { PhotoEdge } from "@/components/photo-edge";
 import { PieceCaption } from "@/components/piece-caption";
@@ -20,7 +20,7 @@ import { fetchCollections } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
 import { COLLECTION_COVERS_READ_MAX } from "@/lib/collection-covers";
-import { collectionNote, collectionState } from "@/lib/collections";
+import { collectionCount, collectionNote, collectionState } from "@/lib/collections";
 import type { MenuAction } from "@/lib/native-menus";
 import { pieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
 import { pieceCellWidth, pieceRows } from "@/lib/piece-grid";
@@ -97,7 +97,7 @@ export function CollectionsGrid({ scrollProps }: { scrollProps: HeaderScrollProp
     ];
   }
 
-  const captionOf = (collection: CollectionSummary): PieceCaptionText => ({ name: collection.name, detail: t.collections.itemCount(collection.itemCount) });
+  const captionOf = (collection: CollectionSummary): PieceCaptionText => ({ name: collection.name, detail: collectionCount(collection) });
 
   function cell(collection: CollectionSummary, neighbour: CollectionSummary | undefined) {
     const text = captionOf(collection);
@@ -161,6 +161,7 @@ export function CollectionsGrid({ scrollProps }: { scrollProps: HeaderScrollProp
             <View style={styles.head}>
               <Text style={styles.count}>{t.collections.count(total)}</Text>
               <Pressable onPress={() => setCreating(true)} style={withPressed(styles.create)} accessibilityRole="button" testID="nouvelle-collection">
+                <PlusIcon size={16} tint={color.encre} />
                 <Text style={styles.createLabel}>{t.collections.newCollection}</Text>
               </Pressable>
             </View>
@@ -227,8 +228,8 @@ const styles = themedStyles(() => ({
   head: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md, marginBottom: space.cell },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // 44 points sous le doigt sans grandir la ligne.
-  create: { maxWidth: "100%", minHeight: size.touchTarget, justifyContent: "center", marginVertical: (lineHeight.secondary - size.touchTarget) / 2 },
-  createLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  create: { maxWidth: "100%", minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", gap: space.sm, marginVertical: (lineHeight.secondary - size.touchTarget) / 2 },
+  createLabel: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   cover: { aspectRatio: 1, flexDirection: "row", gap: COLLECTION_COVER_GAP, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   noPhoto: { alignItems: "center", justifyContent: "center" },
   large: { flex: 2 },

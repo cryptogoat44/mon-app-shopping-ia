@@ -37,7 +37,9 @@ export type NativeMenuSymbol =
   // Ajout compatible (retours du fondateur sur le build 11, 16 décembre 2026) : « Masquer cette capture », « Ne plus
   // afficher » et « Réafficher les captures masquées » (Spotter, « Vos dernières captures »).
   | "eye.slash"
-  | "eye";
+  | "eye"
+  // Version 6 : « Nouvelle collection », au bas du menu des collections.
+  | "plus";
 
 /** Une action d'un menu d'appui long. `destructive` : en rouge, comme partout dans iOS. */
 export interface NativeMenuAction<T extends string> {

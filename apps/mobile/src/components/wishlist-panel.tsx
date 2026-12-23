@@ -71,7 +71,8 @@ function displayPrice(item: Piece): string | null {
 // Version 6 : deux colonnes et la case commune (components/piece-caption.tsx) : le nom, le prix (l'ancien barré quand il
 // a baissé), la cloche nue à droite du prix, la boutique. La loupe et « Qui voit vos Envies » (cadenas) sont dans la barre
 // d'Enregistrements (`controls`), ou au bout du titre « Enregistrements › » sur le Profil : jamais seuls sur une ligne.
-// Une collection ouverte a sa propre barre : son nom et « ⌄ » (passer à une autre, en créer une), la loupe, « ••• ».
+// Une collection ouverte a sa propre barre : son nom et « ⌄ » (passer à une autre, en créer une) et « ••• » ; sa loupe est
+// avant le tri, pour que le nom se lise en entier.
 // Appui long sur une envie : ses actions (R4) ; VoiceOver a les mêmes. Croquis 41 : « Annuler » plutôt que confirmer.
 // - `header` : l'en-tête du profil, en tête de la liste ; `bottomSpace` : la place de la barre flottante ;
 // - `scrollRef` : la liste, pour que l'onglet Profil la remonte ; `onSearchChange` : la recherche ouverte en haut de
@@ -341,7 +342,11 @@ export function WishlistPanel({
       ? null
       : readingNext
         ? { text: t.wishlist.totalLoading, label: t.wishlist.totalLoading }
-        : wishlistTotalText(view.total, wishlistScope(query, inCollection), getActiveLocale());
+        : {
+            // À l'écran, la même ligne que dans Pièces (le nom de la collection est dans la barre) ; VoiceOver lit la phrase entière.
+            text: wishlistTotalText(view.total, wishlistScope(query, false), getActiveLocale()).text,
+            label: wishlistTotalText(view.total, wishlistScope(query, inCollection), getActiveLocale()).label,
+          };
   const partialNote = list && hasItems && !complete && !readingNext ? t.wishlist.partialNote(list.items.length) : null;
   // Parcours 3 : les Envies dont le dernier prix vu passe sous le seuil, même interrupteur « Alertes prix et stock »
   // coupé (lib/wish-alerts.ts).
@@ -385,11 +390,10 @@ export function WishlistPanel({
     chooseWishlistSort(next, { inCollection });
   }
 
-  /** Les actions de la collection ouverte (« ••• ») : chercher dedans, ses publications rangées (vous seul les voyez ;
-   * seulement quand le serveur les connaît) et « Gérer ». */
+  /** Les actions de la collection ouverte (« ••• ») : ses publications rangées (vous seul les voyez ; seulement quand le
+   * serveur les connaît) et « Gérer ». */
   function collectionActions(collection: CollectionSummary): MenuAction[] {
     return [
-      ...(hasItems ? [{ key: "search", label: t.wishlist.searchPlaceholder, systemImage: "magnifyingglass" as const, onPress: () => search.setSearchOpened(true) }] : []),
       ...(collectionsAvailable.savedPosts
         ? [{ key: "posts", label: t.collections.ownOptionsPosts, systemImage: "bookmark" as const, onPress: () => router.push(savedListRoute(collection.id)) }]
         : []),
@@ -560,7 +564,7 @@ export function WishlistPanel({
       )}
       {/* Recherche, tri et total : seulement quand il y a des envies à chercher. */}
       {hasItems ? (
-        <WishlistTools query={query} onQueryChange={setQuery} sort={sort} onSortChange={changeSort} total={totalLine} note={partialNote} first={place === "profile" || (!collectionsRow && !bannerShown)} searchOpened={search.searchOpened} setSearchOpened={search.setSearchOpened} />
+        <WishlistTools query={query} onQueryChange={setQuery} sort={sort} onSortChange={changeSort} total={totalLine} note={partialNote} first={place === "profile" || (!collectionsRow && !bannerShown)} searchOpened={search.searchOpened} setSearchOpened={search.setSearchOpened} searchHere={inOneCollection ? t.wishlist.searchInCollection : undefined} />
       ) : null}
     </>
   );
@@ -628,7 +632,7 @@ export function WishlistPanel({
                   detail: collectionNote(selected),
                   actions: [
                     ...(collections ?? []).map((collection) => ({ key: collection.id, label: collection.name, checked: collection.id === selected.id, onPress: () => choose(collection.id) })),
-                    { key: "new", label: t.collections.newCollection, onPress: () => setCreating(true) },
+                    { key: "new", label: t.collections.newCollection, systemImage: "plus" as const, onPress: () => setCreating(true) },
                   ],
                   testID: "choisir-collection",
                 }
@@ -637,7 +641,7 @@ export function WishlistPanel({
           right={
             selected ? (
               // Seul à droite : le nom de la collection garde la place d'être lu en entier. Son menu : qui la voit (en tête),
-              // la recherche, ses publications rangées, « Gérer ».
+              // ses publications rangées, « Gérer ».
               <View style={barIconEdge("more")}>
                 <ActionMenu label={t.collections.ownOptionsLabel(selected.name)} title={collectionState(selected)} actions={collectionActions(selected)} testID="options-collection">
                   <MoreIcon size={HEADER_ICON_SIZE} tint={color.encre} />

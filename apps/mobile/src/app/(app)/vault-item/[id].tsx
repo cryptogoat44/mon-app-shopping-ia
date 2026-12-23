@@ -31,6 +31,8 @@ import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/c
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { VAULT_TITLE_MAX_LENGTH, checkVaultEdit, vaultCategoryChoices, vaultFormIssueMessage, vaultSaveErrorMessage } from "@/lib/vault-form";
 import { vaultChanged } from "@/lib/vault-changes";
+import { piecePhotoRatio } from "@/lib/piece-photo";
+import { useFormAboveKeyboard } from "@/lib/use-form-above-keyboard";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { themedStyles } from "@/theme/themed-styles";
@@ -48,10 +50,10 @@ function removeConfirmLine(purchasePostCount: number): string | undefined {
 }
 
 // Une pièce de Mes achats.
-// Version 6 : le dessin de Résultat. La photo, le nom, « Achat vérifié » et la catégorie sur une ligne de 13 ; « Voir
-// chez … » en noir ; trois actions égales (« Publier » et la visibilité dans son menu, comme depuis « Envoyer » ;
-// « Modifier » ; « Changer la photo »), puis la publication et « Supprimer la pièce » ; qui voit vos achats, en pied.
-// « Modifier » : le titre et la catégorie à la place du reste, un seul bouton noir ; le geste de retour par le bord est
+// Version 6 : le dessin de Résultat. La photo, le nom, « Achat vérifié, Sacs » sur une ligne de 13 ; « Voir chez … » en
+// noir ; trois actions égales (« Publier » et la visibilité dans son menu, comme depuis « Envoyer » ; « Modifier » ;
+// « Photo »), puis la publication et qui voit vos achats ; « Supprimer la pièce » en dernier.
+// « Modifier » : la photo en petit, le titre et la catégorie, un seul bouton noir ; le geste de retour par le bord est
 // alors coupé (il perdrait le titre tapé, R6).
 // « Supprimer la pièce » demande d'abord, au centre (R3) ; le petit « succès » d'iOS à chaque enregistrement (R17).
 // Ouverte avec `edit=1` (appui long sur la case du Vault, « Modifier »), elle s'ouvre sur la modification.
@@ -60,7 +62,8 @@ export default function VaultItemDetailScreen() {
   const router = useRouter();
   const { showToast } = useToast();
   const keepToastClear = useToastKeepClear();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
+  const photoRatio = piecePhotoRatio(windowWidth, windowHeight);
   const { scrolled, scrollProps } = useScrolledUnder();
 
   // La nouvelle photo remplace l'ancienne (supprimée côté serveur si c'était
@@ -125,6 +128,8 @@ export default function VaultItemDetailScreen() {
   // Ouverte par « Modifier » (appui long sur la case du Vault) : la modification s'ouvre une fois la pièce lue.
   const editAsked = useRef(edit === "1");
 
+  const scrollRef = useFormAboveKeyboard(editing && fontScale < 1.4);
+
   // R6 : le geste de retour par le bord reste, sauf pendant une modification (il perdrait le titre tapé) ou son envoi.
   // Relecture finale du lot 6 (point 66 : n'importe où à partir d'iOS 26) : coupé aussi tant que l'image est pincée ou
   // tenue agrandie (le doigt resté posé la déplace, de côté aussi), jusqu'à son retour en place.
@@ -169,7 +174,8 @@ export default function VaultItemDetailScreen() {
 
   // Le message d'erreur disparaît dès que la personne corrige le formulaire.
   function changeDraftTitle(value: string) {
-    setDraftTitle(value);
+    // Le champ montre un long titre sur plusieurs lignes ; le titre, lui, n'en a qu'une.
+    setDraftTitle(value.replace(/\s*\n\s*/g, " "));
     setEditError(null);
   }
 
@@ -264,7 +270,6 @@ export default function VaultItemDetailScreen() {
     });
   }
 
-  const defaultPrivacy = profile?.defaultPrivacy ?? "followers";
   const category = item ? t.vaultLabels.categories[item.category] : "";
   const header = <PushedHeader onBack={safeBack} backLabel={t.vaultItem.backLabel} scrolled={scrolled} />;
 
@@ -280,7 +285,7 @@ export default function VaultItemDetailScreen() {
           // La forme de la pièce à venir (R25) : la grande tuile, le titre, la catégorie.
           // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
           <View style={styles.content} {...loadingAccessibility()}>
-            <Skeleton style={styles.image} />
+            <Skeleton style={[styles.image, { aspectRatio: photoRatio }]} />
             <Skeleton style={styles.titleSkeleton} />
             <Skeleton style={styles.subtitleSkeleton} />
           </View>
@@ -293,6 +298,7 @@ export default function VaultItemDetailScreen() {
     <SafeAreaView style={styles.screen}>
       {header}
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="interactive"
@@ -316,6 +322,8 @@ export default function VaultItemDetailScreen() {
             accessibilityLabel={item.title}
             fullResolution
             onZoomStateChange={setZoomState}
+            aspectRatio={editing ? 4 / 5 : photoRatio}
+            style={editing ? styles.photoSmall : null}
           />
         </ZoomTarget>
         {editing ? (
@@ -326,9 +334,13 @@ export default function VaultItemDetailScreen() {
             <TextField
               autoFocus
               label={t.vaultForm.titleLabel}
+              labelAbove
               value={draftTitle}
               onChangeText={changeDraftTitle}
               maxLength={VAULT_TITLE_MAX_LENGTH}
+              // Le titre entier, dès son début ; « OK » enregistre toujours.
+              multiline
+              submitBehavior="blurAndSubmit"
               autoCapitalize="sentences"
               textContentType="none"
               autoComplete="off"
@@ -340,7 +352,8 @@ export default function VaultItemDetailScreen() {
             <ActionLines style={styles.editCategory}>
               <ActionLine
                 label={t.vaultForm.categoryLabel}
-                value={draftCategory ? t.vaultLabels.categories[draftCategory] : undefined}
+                value={draftCategory ? t.vaultLabels.categories[draftCategory] : t.vaultForm.categoryNone}
+                valueChosen={draftCategory !== null}
                 menu={{ actions: vaultCategoryChoices().map((choice) => ({ key: choice.value, label: choice.label, checked: choice.value === draftCategory, onPress: () => chooseDraftCategory(choice.value) })) }}
                 disabled={saving}
                 testID="categorie-de-la-piece"
@@ -356,13 +369,11 @@ export default function VaultItemDetailScreen() {
               {item.title}
             </Text>
             <View style={styles.facts} accessible accessibilityLabel={[item.verified ? t.profile.verified : null, category].filter(Boolean).join(", ")}>
-              {item.verified ? (
-                <View style={styles.verified}>
-                  <VerifiedIcon size={13} tint={color.encre} />
-                  <Text style={styles.verifiedText}>{t.profile.verified}</Text>
-                </View>
-              ) : null}
-              <Text style={styles.category}>{category}</Text>
+              {item.verified ? <VerifiedIcon size={13} tint={color.encre} /> : null}
+              <Text style={styles.category}>
+                {item.verified ? <Text style={styles.verifiedText}>{t.profile.verified}</Text> : null}
+                {item.verified ? `, ${category}` : category}
+              </Text>
             </View>
 
             {/* R10 : les messages flottants (« Photo mise à jour », « Modifications enregistrées ») passent au-dessus. */}
@@ -391,15 +402,16 @@ export default function VaultItemDetailScreen() {
               ) : null}
             </View>
 
-            <ActionRow labels={[...(item.sharedPost ? [] : [t.vaultItem.publishCell]), t.vaultItem.edit, t.vaultItem.changePhoto]} style={styles.actions}>
-              {/* Une pièce ne se publie qu'une fois à la fois ; la visibilité se choisit dans le menu, la vôtre cochée. */}
+            <ActionRow labels={[...(item.sharedPost ? [] : [t.vaultItem.publishCell]), t.vaultItem.edit, t.vaultItem.changePhotoCell]} style={styles.actions}>
+              {/* Une pièce ne se publie qu'une fois à la fois ; la visibilité se choisit dans le menu. Aucune coche : rien
+                  n'est publié tant qu'une ligne n'est pas touchée. */}
               {item.sharedPost ? null : (
                 <ActionCellMenu
                   icon={(tint) => <NewPostIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
                   label={t.vaultItem.publishCell}
                   menuLabel={t.vaultItem.share}
                   title={t.vaultItem.shareVisibility}
-                  actions={PRIVACY_LEVELS.map((level) => ({ key: level, label: t.vaultLabels.privacy[level], checked: level === defaultPrivacy, onPress: () => void handleShare(level) }))}
+                  actions={PRIVACY_LEVELS.map((level) => ({ key: level, label: t.vaultLabels.privacy[level], onPress: () => void handleShare(level) }))}
                   busy={sharing}
                   testID="publier-la-piece"
                 />
@@ -414,7 +426,8 @@ export default function VaultItemDetailScreen() {
               />
               <ActionCell
                 icon={(tint) => <CameraIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
-                label={t.vaultItem.changePhoto}
+                label={t.vaultItem.changePhotoCell}
+                accessibilityLabel={t.vaultItem.changePhoto}
                 onPress={() => void handleChangePhoto()}
                 disabled={busy}
                 busy={changingPhoto}
@@ -431,7 +444,6 @@ export default function VaultItemDetailScreen() {
                   accessibilityRole="link"
                 />
               ) : null}
-              <ActionLine label={t.vaultItem.remove} sign="none" destructive disabled={busy} onPress={() => askDelete(item)} testID="supprimer-la-piece" />
             </ActionLines>
 
             {/* Décision 5 du Lot Q : le Vault est privé, sauf « Montrer mon Vault à mes amis » (migration 0058), choisi par
@@ -442,6 +454,10 @@ export default function VaultItemDetailScreen() {
               {/* Compte privé : « Public » ne veut alors dire que « mes abonnés ». */}
               {item.sharedPost ? null : <PrivateAccountNote />}
             </View>
+            {/* Ce qui détruit, en dernier et à l'écart. */}
+            <ActionLines style={styles.last}>
+              <ActionLine label={t.vaultItem.remove} sign="none" destructive disabled={busy} onPress={() => askDelete(item)} testID="supprimer-la-piece" />
+            </ActionLines>
           </>
         )}
       </ScrollView>
@@ -456,16 +472,17 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   banner: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },
   // Squelette de chargement : la forme de la grande tuile (components/piece-tile.tsx).
-  image: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.photo, borderCurve: "continuous" },
+  image: { width: "100%", borderRadius: radius.photo, borderCurve: "continuous" },
   titleSkeleton: { width: "60%", height: 20, marginTop: space.md, marginBottom: space.xs },
   subtitleSkeleton: { width: "35%", height: 14 },
   title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
   // Les faits, en 13 : l'état d'abord, à l'encre.
-  facts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, marginTop: space.xs },
-  verified: { flexDirection: "row", alignItems: "center", gap: space.xs },
-  verifiedText: { color: color.encre, fontSize: font.caption, lineHeight: lineHeight.caption },
+  facts: { flexDirection: "row", alignItems: "center", columnGap: space.xs, marginTop: space.xs },
+  verifiedText: { color: color.encre },
   category: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, flexShrink: 1 },
-  editBox: { marginTop: space.md },
+  // La pièce en petit, calée sur la marge : le formulaire tient au-dessus du clavier.
+  photoSmall: { width: 160 },
+  editBox: { marginTop: space.page },
   editCategory: { marginTop: space.sm },
   editError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm },
   save: { marginTop: space.page },
@@ -474,6 +491,7 @@ const styles = themedStyles(() => ({
   extraActions: { marginTop: space.sm },
   actions: { marginTop: space.sm },
   lines: { marginTop: space.sm },
+  last: { marginTop: space.section },
   foot: { marginTop: space.md, gap: space.sm },
   privateNote: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
 }));

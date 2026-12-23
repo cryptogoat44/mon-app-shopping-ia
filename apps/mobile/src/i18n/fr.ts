@@ -1579,6 +1579,8 @@ export const fr = {
     sheetTitle: "Alerte pour cette pièce",
     sheetIntro:
       `${BRAND} vous prévient tout de suite quand une recherche faite dans ${BRAND} montre cette pièce dans la même boutique, sous votre prix ou de nouveau en stock. Personne ne sait qui l'a cherchée, ni qui la suit.`,
+    // Version 6 : la phrase qui protège, seule à l'écran ; le texte entier derrière « En savoir plus ».
+    sheetPrivacy: "Personne ne sait qui l'a cherchée, ni qui la suit.",
     // Nouvelle version (0041) : « Prévenez-moi si le prix passe sous [ ] € ».
     targetLabel: "Prévenez-moi si le prix passe sous",
     targetFieldLabel: (currency: string) => `Seuil de prix, en ${currency}`,
@@ -1594,6 +1596,8 @@ export const fr = {
     keyboardDone: "OK",
     // La fiche d'une envie dit ce qui a changé (la notification reste générique).
     lastSeenPrice: (price: string) => `Dernier prix vu : ${price}`,
+    // Version 6 : sans le montant, quand il est déjà écrit en grand juste au-dessus.
+    lastSeenShort: "Dernier prix vu",
     stockAvailable: "Disponible",
     stockSoldOut: "Épuisée",
     switchTurnsOn: "Cela active aussi « Alertes prix et stock » dans Réglages.",
@@ -1655,10 +1659,9 @@ export const fr = {
       shop ? `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day} chez ${shop}` : `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day}`,
     newsRestock: (title: string, day: string, shop: string | null) =>
       shop ? `De nouveau disponible : ${title}, vu le ${day} chez ${shop}` : `De nouveau disponible : ${title}, vu le ${day}`,
-    // Version 6 : la même ligne sous le nom de la pièce (VoiceOver lit la phrase entière au-dessus).
-    newsPriceDropDetail: (price: string, gap: string, day: string, shop: string | null) =>
-      shop ? `${price}, ${gap} sous votre seuil, vu le ${day} chez ${shop}` : `${price}, ${gap} sous votre seuil, vu le ${day}`,
-    newsRestockDetail: (day: string, shop: string | null) => (shop ? `De nouveau disponible, vu le ${day} chez ${shop}` : `De nouveau disponible, vu le ${day}`),
+    // Version 6 : un retour en stock, sous le nom de la pièce (VoiceOver lit la phrase entière au-dessus).
+    newsRestockShort: "De nouveau disponible",
+    newsMeta: (day: string, shop: string | null) => (shop ? `${day}, ${shop}` : day),
     newsOpenHint: "Ouvre cette envie",
     newsHide: "Masquer",
     newsHideLabel: "Masquer les nouveautés",
@@ -1706,6 +1709,7 @@ export const fr = {
     friendsShort: "Visible par vos amis",
     friendsState: "Visible par vos amis (les membres que vous suivez et qui vous suivent).",
     manage: "Gérer",
+    manageTitle: "Gérer la collection",
     visibilityTitle: "Qui la voit",
     visibilityPrivate: "Privée",
     visibilityFriends: "Mes amis",
@@ -1734,6 +1738,8 @@ export const fr = {
     friendSection: "Collections",
     friendSectionHint: (name: string) => `Les envies que ${name} montre à ses amis.`,
     itemCount: (n: number) => `${n} envie${n > 1 ? "s" : ""}`,
+    // Version 6 : sous la couverture d'une collection sans envie.
+    itemCountNone: "Vide",
     openCollection: (name: string, n: number) => `${name}, ${n} envie${n > 1 ? "s" : ""}`,
     back: "Retour",
     by: (name: string) => `Collection de ${name}`,
@@ -1881,6 +1887,7 @@ export const fr = {
     // Recherche, tri et total (2026-11-09, lib/wishlist-view.ts). Textes à valider.
     searchPlaceholder: "Rechercher par nom ou boutique",
     searchLabel: "Rechercher dans vos Envies, par nom ou par boutique",
+    searchInCollection: "Rechercher dans la collection",
     clearSearch: "Effacer la recherche",
     searchEmptyTitle: "Aucun résultat",
     searchEmpty: (query: string, inCollection: boolean) =>
@@ -1954,11 +1961,13 @@ export const fr = {
   vaultItem: {
     backLabel: "Retour à Mes achats",
     changePhoto: "Changer la photo",
+    // Version 6 : le mot court de la case ; VoiceOver lit la phrase entière.
+    changePhotoCell: "Photo",
     photoChanged: "Photo mise à jour",
     changePhotoError: "La photo n'a pas pu être changée. Réessayez.",
     // Charte (R30) : « Publier sur mon profil », le verbe de toute l'app pour montrer une pièce sur son profil.
     privateNote: "Vos achats sont privés : personne d'autre que vous ne les voit. Pour montrer cette pièce, publiez-la sur votre profil.",
-    shareVisibility: "Publication visible par",
+    shareVisibility: "Publier sur mon profil, visible par",
     share: "Publier sur mon profil",
     // Version 6 : le mot court de la case ; VoiceOver lit la phrase entière.
     publishCell: "Publier",
@@ -1996,6 +2005,7 @@ export const fr = {
     photoLabel: "Photo de la pièce",
     titleLabel: "Titre",
     categoryLabel: "Catégorie",
+    categoryNone: "Choisir",
     submit: "Ajouter",
     submitting: "Ajout en cours…",
     added: "Pièce ajoutée à Mes achats",

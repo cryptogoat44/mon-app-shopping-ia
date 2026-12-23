@@ -1373,6 +1373,7 @@ export const en: Catalog = {
     sheetTitle: "Alert for this piece",
     sheetIntro:
       `${BRAND} tells you right away when a search made in ${BRAND} shows this piece at the same shop, below your price or back in stock. Nobody knows who searched for it, or who follows it.`,
+    sheetPrivacy: "Nobody knows who searched for it, or who follows it.",
     targetLabel: "Notify me if the price drops below",
     targetFieldLabel: (currency: string) => `Price threshold, in ${currency}`,
     targetHintLast: "Prefilled with the last price seen. You can lower it.",
@@ -1384,6 +1385,7 @@ export const en: Catalog = {
     targetInvalid: "Enter a price, for example 89.90.",
     keyboardDone: "Done",
     lastSeenPrice: (price: string) => `Last price seen: ${price}`,
+    lastSeenShort: "Last price seen",
     stockAvailable: "Available",
     stockSoldOut: "Sold out",
     switchTurnsOn: "This also turns on “Price and stock alerts” in Settings.",
@@ -1439,9 +1441,8 @@ export const en: Catalog = {
       shop ? `${title}: ${price}, ${gap} below your threshold, price seen on ${day} at ${shop}` : `${title}: ${price}, ${gap} below your threshold, price seen on ${day}`,
     newsRestock: (title: string, day: string, shop: string | null) =>
       shop ? `Available again: ${title}, seen on ${day} at ${shop}` : `Available again: ${title}, seen on ${day}`,
-    newsPriceDropDetail: (price: string, gap: string, day: string, shop: string | null) =>
-      shop ? `${price}, ${gap} below your threshold, seen on ${day} at ${shop}` : `${price}, ${gap} below your threshold, seen on ${day}`,
-    newsRestockDetail: (day: string, shop: string | null) => (shop ? `Available again, seen on ${day} at ${shop}` : `Available again, seen on ${day}`),
+    newsRestockShort: "Available again",
+    newsMeta: (day: string, shop: string | null) => (shop ? `${day}, ${shop}` : day),
     newsOpenHint: "Opens this wish",
     newsHide: "Hide",
     newsHideLabel: "Hide updates",
@@ -1483,6 +1484,7 @@ export const en: Catalog = {
     friendsShort: "Visible to your friends",
     friendsState: "Visible to your friends (members you follow who follow you back).",
     manage: "Manage",
+    manageTitle: "Manage collection",
     visibilityTitle: "Who can see it",
     visibilityPrivate: "Private",
     visibilityFriends: "My friends",
@@ -1509,6 +1511,7 @@ export const en: Catalog = {
     friendSection: "Collections",
     friendSectionHint: (name: string) => `The wishes ${name} shows to friends.`,
     itemCount: (n: number) => `${n} wish${n === 1 ? "" : "es"}`,
+    itemCountNone: "Empty",
     openCollection: (name: string, n: number) => `${name}, ${n} wish${n === 1 ? "" : "es"}`,
     back: "Back",
     by: (name: string) => `${name}'s collection`,
@@ -1643,6 +1646,7 @@ export const en: Catalog = {
     // Search, sort and total (2026-11-09, lib/wishlist-view.ts).
     searchPlaceholder: "Search by name or shop",
     searchLabel: "Search your Wishlist by name or shop",
+    searchInCollection: "Search this collection",
     clearSearch: "Clear search",
     searchEmptyTitle: "No results",
     searchEmpty: (query: string, inCollection: boolean) => (inCollection ? `No wishes in this collection match “${query}”.` : `No wishes match “${query}”.`),
@@ -1702,10 +1706,11 @@ export const en: Catalog = {
   vaultItem: {
     backLabel: "Back to My purchases",
     changePhoto: "Change the photo",
+    changePhotoCell: "Photo",
     photoChanged: "Photo updated",
     changePhotoError: "Couldn't change the photo. Try again.",
     privateNote: "Your purchases are private: no one but you can see them. To show this piece, post it to your profile.",
-    shareVisibility: "Post visible to",
+    shareVisibility: "Post to my profile, visible to",
     share: "Post to my profile",
     // Version 6 : le mot court de la case ; VoiceOver lit la phrase entière.
     publishCell: "Post",
@@ -1738,6 +1743,7 @@ export const en: Catalog = {
     photoLabel: "Photo of the piece",
     titleLabel: "Title",
     categoryLabel: "Category",
+    categoryNone: "Choose",
     submit: "Add",
     submitting: "Adding…",
     added: "Piece added to My purchases",
