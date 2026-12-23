@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { getActiveLocale, t } from "@/i18n";
 import { Button } from "@/components/button";
-import { ExampleBagPhoto, ExampleScenePhoto } from "@/components/example-photo";
+import { ExamplePiecePhoto, ExampleScenePhoto } from "@/components/example-photo";
 import { currentDevice } from "@/components/link-notice";
 import { LARGE_TITLE_MAX_SCALE, PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { SectionTitle } from "@/components/section-title";
@@ -16,16 +16,16 @@ import type { PieceZone } from "@/lib/piece-trace";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing } from "@/theme/motion";
 import { color, font, lineHeight, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
-import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Croquis 49 « Un exemple guidé au premier lancement » (validé par le fondateur le 16 décembre 2026 ; analyse
 // « expérience », n° 5), ouvert par « Essayez sur cet exemple », le bout du guide de la première recherche
 // (components/first-run-guide.tsx). Le nouveau membre voit ce que fait l'app sans la quitter ni dépenser une recherche :
-// 1. « Essayez sur cet exemple » : la photo de l'app (components/example-photo.tsx, version 6 ; aucune image d'un tiers),
+// 1. « Essayez sur cet exemple » : la photo de l'app (components/example-photo.tsx, version 6 : une écharpe),
 //    dans la couche commune où l'on entoure une pièce (components/trace-layer.tsx : le même geste, la même
-//    poudre, la même consigne que pour une vraie recherche). Un tracé qui manque le sac le dit, sans bloquer ;
-//    « Voir le résultat » reste toujours touchable (VoiceOver, clavier du site : jamais d'impasse) ; « Passer » revient.
+//    poudre, la même consigne que pour une vraie recherche). Un tracé qui manque l'écharpe le dit, sans bloquer ;
+//    « Voir le résultat », gris tant que rien n'est entouré, reste toujours touchable (VoiceOver, clavier du site : jamais d'impasse) ; « Passer » revient.
 // 2. Le résultat PRÉPARÉ, rangé dans l'app (lib/example-guide.json) : aucune demande au serveur, aucune recherche
 //    comptée, aucun lien (les lignes des boutiques ne s'ouvrent pas : ni boutique réelle, ni lien affilié). L'écran dit
 //    deux fois que c'est un exemple (en haut et sous les boutiques), avec des boutiques et des prix fictifs.
@@ -43,7 +43,8 @@ type Phase = "circle" | "result";
 export default function ExampleScreen() {
   const router = useRouter();
   const reduceMotion = useReduceMotion();
-  const { width, height } = useWindowDimensions();
+  const { width, height, fontScale } = useWindowDimensions();
+  const largeText = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   const [phase, setPhase] = useState<Phase>("circle");
   const [zone, setZone] = useState<PieceZone | null>(null);
   // Pendant le tracé, la page ne défile pas sous le doigt (iPhone ; components/trace-layer.tsx).
@@ -55,7 +56,7 @@ export default function ExampleScreen() {
   const { scrolled, scrollProps } = useScrolledUnder();
 
   const missed = zone !== null && !exampleZoneFits(zone.crop);
-  // Un tracé qui manque le sac : dit aussi par VoiceOver sur l'iPhone (le texte paraît sous le cadre).
+  // Un tracé qui manque l'écharpe : dit aussi par VoiceOver sur l'iPhone (le texte paraît sous le cadre).
   useAnnounce(missed ? t.exampleGuide.miss : null);
   // Le résultat remplace l'essai sur place : VoiceOver part de son titre (lib/accessibility.ts).
   useAccessibilityFocus(resultTitle, phase === "result");
@@ -73,6 +74,7 @@ export default function ExampleScreen() {
     Animated.timing(reveal, { toValue: 1, duration: duration.standard, easing: easing.standard, useNativeDriver }).start();
   }
 
+  const mouse = currentDevice() === "computer";
   const frameHeight = Math.round(height * FRAME_SHARE);
   const locale = getActiveLocale();
   const shops = t.exampleGuide.shops;
@@ -94,7 +96,10 @@ export default function ExampleScreen() {
       >
         {phase === "circle" ? (
           <>
-            <Text style={styles.body}>{currentDevice() === "computer" ? t.exampleGuide.bodyMouse : t.exampleGuide.body}</Text>
+            {/* Le geste est écrit sur la photo ; VoiceOver lit la consigne entière ici. */}
+            <Text style={styles.body} accessibilityLabel={mouse ? t.exampleGuide.bodyMouse : t.exampleGuide.body}>
+              {t.exampleGuide.notCounted}
+            </Text>
             <View style={styles.frame}>
               <TraceLayer
                 mediaSize={EXAMPLE_IMAGE}
@@ -102,6 +107,7 @@ export default function ExampleScreen() {
                 onChange={setZone}
                 onDragChange={setTracing}
                 height={frameHeight}
+                instruction={mouse ? t.exampleGuide.instructionMouse : t.exampleGuide.instruction}
                 accessibilityLabel={t.exampleGuide.imageLabel}
                 accessibilityHint={t.exampleGuide.imageHint}
               >
@@ -113,12 +119,12 @@ export default function ExampleScreen() {
                 {t.exampleGuide.miss}
               </Text>
             ) : null}
-            <Button label={t.exampleGuide.seeResult} onPress={showResult} accessibilityHint={t.exampleGuide.seeResultHint} fullWidth testID="exemple-voir" style={styles.mainAction} />
+            <Button label={t.exampleGuide.seeResult} onPress={showResult} accessibilityHint={t.exampleGuide.seeResultHint} fullWidth testID="exemple-voir" variant={zone ? "primary" : "secondary"} style={styles.mainAction} />
             <Button variant="tertiary" label={t.exampleGuide.skip} onPress={leave} accessibilityHint={t.exampleGuide.skipHint} fullWidth testID="exemple-passer" style={styles.skip} />
           </>
         ) : (
           <Animated.View style={{ opacity: reveal }}>
-            <ExampleBagPhoto label={t.exampleGuide.pieceName} />
+            <ExamplePiecePhoto label={t.exampleGuide.pieceName} />
             {/* Plus grande taille du texte (retours du build 11, point 69) : le nom de la pièce, mots entiers. */}
             <Text ref={resultTitle} style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
               {t.exampleGuide.pieceName}
@@ -139,8 +145,8 @@ export default function ExampleScreen() {
                 {offers.slice(1).map((offer, index) => {
                   const price = formatPrice(offer.price, offer.currency, locale);
                   return (
-                    <View key={offer.shop} style={index === 0 ? styles.offer : [styles.offer, styles.offerNext]} accessible accessibilityLabel={`${shops[offer.shop]}, ${price}`}>
-                      <Text style={styles.offerName} numberOfLines={2}>
+                    <View key={offer.shop} style={[styles.offer, largeText ? styles.offerLines : null, index === 0 ? null : styles.offerNext]} accessible accessibilityLabel={`${shops[offer.shop]}, ${price}`}>
+                      <Text style={[styles.offerName, largeText ? styles.offerNameLine : null]} numberOfLines={largeText ? undefined : 2}>
                         {shops[offer.shop]}
                       </Text>
                       <Text style={styles.offerPrice}>{price}</Text>
@@ -176,6 +182,9 @@ const styles = themedStyles(() => ({
   sectionTitle: { marginBottom: space.xs },
   // La hauteur et le filet des lignes d'action (components/action-line.tsx), sans signe : rien ne s'ouvre.
   offer: { minHeight: size.settingsRow, flexDirection: "row", alignItems: "center", gap: space.cell, paddingVertical: space.sm },
+  // Tailles d'accessibilité : le prix sous la boutique, aucun mot coupé.
+  offerLines: { flexDirection: "column", alignItems: "flex-start", gap: 0 },
+  offerNameLine: { flex: 0 },
   offerNext: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
   offerName: { flex: 1, minWidth: 0, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   offerPrice: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },

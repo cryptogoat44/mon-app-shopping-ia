@@ -369,9 +369,9 @@ export const fr = {
     howItWorks: {
       title: "Comment ça marche",
       steps: (addPhoto: string) => [
-        "Mettez la vidéo en pause quand la pièce est bien visible, et faites une capture d'écran.",
-        `Ajoutez-la avec « ${addPhoto} », puis entourez la pièce.`,
-        `${BRAND} vous montre où l'acheter, en 10 à 20 secondes.`,
+        "Mettez la vidéo en pause quand la pièce est bien visible, et faites une capture d'écran",
+        `Ajoutez-la avec « ${addPhoto} », puis entourez la pièce`,
+        `${BRAND} vous montre où l'acheter, en 10 à 20 secondes`,
       ],
     },
     kept: "Ajoutée à vos Envies",
@@ -437,9 +437,9 @@ export const fr = {
       refuseAuto: "Non merci, chercher automatiquement",
     },
     howItWorksSteps: (spot: string) => [
-      `Partagez la vidéo TikTok ou Instagram vers ${BRAND}, ou collez son lien.`,
-      `Mettez-la en pause sur la pièce, puis entourez la pièce (touchez d'abord « ${spot} » si l'app vous le propose ; si la vidéo ne peut pas être lue ici, ${BRAND} vous propose un autre moyen).`,
-      `${BRAND} vous montre où l'acheter, en 10 à 20 secondes.`,
+      `Partagez la vidéo TikTok ou Instagram vers ${BRAND}, ou collez son lien`,
+      `Mettez-la en pause sur la pièce, puis entourez la pièce (touchez d'abord « ${spot} » si l'app vous le propose ; si la vidéo ne peut pas être lue ici, ${BRAND} vous propose un autre moyen)`,
+      `${BRAND} vous montre où l'acheter, en 10 à 20 secondes`,
     ],
     linkNotice: {
       title: `Ce lien peut s'ouvrir dans ${BRAND}`,
@@ -798,25 +798,29 @@ export const fr = {
     doneHint: "Ferme le guide. Le champ du lien et les boutons Vidéo, Photo et Appareil photo sont juste au-dessus.",
   },
   // Croquis 49 « Un exemple guidé au premier lancement » (validé par le fondateur le 16 décembre 2026) : le guide finit
-  // sur « Essayez sur cet exemple » : un dessin de l'app, le sac à entourer, puis un résultat préparé, rangé dans l'app
+  // sur « Essayez sur cet exemple » : une photo, l'écharpe à entourer, puis un résultat préparé, rangé dans l'app
   // (lib/example-guide.ts) : aucune recherche comptée, aucun lien ; boutiques et prix fictifs, et l'écran le dit.
   // « À vous » ramène aux trois façons d'entrer de Spotter (décision du fondateur du 16 décembre 2026).
   exampleGuide: {
     surtitle: "Exemple",
     title: "Essayez sur cet exemple",
-    openHint: "Ouvre un exemple : entourez un sac et voyez un résultat, sans utiliser de recherche.",
-    body: "Entourez le sac avec votre doigt. Cet essai ne compte pas dans vos recherches.",
-    bodyMouse: "Entourez le sac avec la souris. Cet essai ne compte pas dans vos recherches.",
-    imageLabel: "Exemple : une robe sur un mannequin, un sac accroché à côté",
-    imageHint: "Entourez le sac du doigt, ou touchez « Voir le résultat ».",
-    miss: "Pour cet essai, entourez le sac, au plus près.",
+    openHint: "Ouvre un exemple : entourez une écharpe et voyez un résultat, sans utiliser de recherche.",
+    // Sous le titre, à l'écran : `notCounted` seul (la consigne est sur la photo) ; VoiceOver lit la phrase entière.
+    notCounted: "Cet essai ne compte pas dans vos recherches.",
+    instruction: "Entourez l'écharpe avec votre doigt",
+    instructionMouse: "Entourez l'écharpe avec la souris",
+    body: "Entourez l'écharpe avec votre doigt. Cet essai ne compte pas dans vos recherches.",
+    bodyMouse: "Entourez l'écharpe avec la souris. Cet essai ne compte pas dans vos recherches.",
+    imageLabel: "Exemple : une écharpe à carreaux nouée sur un mannequin",
+    imageHint: "Entourez l'écharpe du doigt, ou touchez « Voir le résultat ».",
+    miss: "Pour cet essai, entourez toute l'écharpe.",
     seeResult: "Voir le résultat",
-    seeResultHint: "Montre le résultat préparé pour ce sac.",
+    seeResultHint: "Montre le résultat préparé pour cette écharpe.",
     skip: "Passer",
     skipHint: "Revient à Spotter, sans l'exemple.",
     resultTop: "Résultat d'exemple",
     best: "Meilleure proposition",
-    pieceName: "Cabas en cuir",
+    pieceName: "Écharpe à carreaux",
     atShop: (shop: string) => `chez ${shop}`,
     otherShops: "Autres boutiques",
     shops: ["Boutique exemple A", "Boutique exemple B", "Boutique exemple C"],

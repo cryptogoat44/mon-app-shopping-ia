@@ -15,10 +15,10 @@ import Svg, { Ellipse } from "react-native-svg";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { ExampleLookArt } from "@/components/example-art";
+import { ART_BAG, ExampleLookArt } from "@/components/example-art";
 import { AppIcon } from "@/components/app-icon";
 import { GestureLessonCard, shownFrom, useLessonTimeline } from "@/components/gesture-lesson";
-import { EXAMPLE_IMAGE, EXAMPLE_PIECE } from "@/lib/example-guide";
+import { EXAMPLE_IMAGE } from "@/lib/example-guide";
 import { VISUAL_SEARCH_TIP_KEY, supportsVisualSearch } from "@/lib/visual-search-link";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -65,12 +65,12 @@ function CaptureCircleArt() {
   const circled = shownFrom(progress, 2);
   const chosen = shownFrom(progress, 3);
   const chosenRise = progress.interpolate({ inputRange: [2, 3], outputRange: [space.sm, 0], extrapolate: "clamp" });
-  // Le trait autour du sac, dans le repère du look (lib/example-guide.ts).
+  // Le trait autour du sac, dans le repère du look (components/example-art.tsx).
   const ring = {
-    cx: (EXAMPLE_PIECE.x + EXAMPLE_PIECE.width / 2) * EXAMPLE_IMAGE.width,
-    cy: (EXAMPLE_PIECE.y + EXAMPLE_PIECE.height / 2) * EXAMPLE_IMAGE.height,
-    rx: EXAMPLE_PIECE.width * EXAMPLE_IMAGE.width * 0.75,
-    ry: EXAMPLE_PIECE.height * EXAMPLE_IMAGE.height * 0.7,
+    cx: (ART_BAG.x + ART_BAG.width / 2) * EXAMPLE_IMAGE.width,
+    cy: (ART_BAG.y + ART_BAG.height / 2) * EXAMPLE_IMAGE.height,
+    rx: ART_BAG.width * EXAMPLE_IMAGE.width * 0.75,
+    ry: ART_BAG.height * EXAMPLE_IMAGE.height * 0.7,
   };
   return (
     <View style={styles.scene}>

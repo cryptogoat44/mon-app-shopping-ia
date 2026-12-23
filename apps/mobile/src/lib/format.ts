@@ -123,7 +123,10 @@ export function keepDatesTogether(text: string, fontScale: number): string {
 
 /** Le texte d'un document : les guillemets, un nombre et son mot (« 30 jours »), une date restent d'un bloc. À l'affichage. */
 export function keepDocumentTogether(text: string, fontScale: number): string {
-  return keepDatesTogether(keepMarksTogether(text), fontScale).replace(/(\d) (?=\p{L})/gu, "$1\u00a0");
+  return keepDatesTogether(keepMarksTogether(text), fontScale)
+    .replace(/(\d) (?=\p{L})/gu, "$1\u00a0")
+    // « e-mail » jamais coupé à son trait d'union.
+    .replace(/\be-mail/g, "e\u2011mail");
 }
 
 /** Texte écrit par un membre (bulle d'un message, citation) : la ponctuation haute et le signe d'une somme ne partent

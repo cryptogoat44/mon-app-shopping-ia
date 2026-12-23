@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { ScrollView, Text } from "react-native";
+import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { ActionLine, ActionLines } from "@/components/action-line";
@@ -7,11 +6,12 @@ import { WebTitle } from "@/components/web-title";
 import { ContactEntry } from "@/components/contact-entry";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { SectionTitle } from "@/components/section-title";
-import { TextSheet } from "@/components/text-sheet";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { CONTACT_EMAIL } from "@/lib/contact";
+import { keepDocumentTogether } from "@/lib/format";
 import { helpContactText } from "@/lib/help";
 import { splitPlaceholders } from "@/lib/legal";
+import { headingLevel } from "@/lib/site-layout";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -26,8 +26,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // lien « Nous contacter » est montré (il ouvre la messagerie, comme avant) ;
 // l'adresse n'est plus écrite dessous. Le moyen de nous joindre que demande
 // Apple (ici, l'adresse d'assistance de l'App Store) reste ce lien.
-// Version 6 : le titre dans la barre, puis trois parties et leurs lignes, sans carte : nous écrire, les questions (chacune
-// ouvre sa réponse complète dans une feuille, comme « En savoir plus » de Réglages), les documents. 48 pt par ligne (R13).
+// Version 6 : le titre dans la barre, puis trois parties et leurs lignes, sans carte : nous écrire, les questions et
+// leurs réponses, à lire d'un trait (rien à toucher : c'est aussi la page d'assistance publique), les documents.
 
 /** Sans adresse réelle : le « [À compléter : …] » mis en évidence, et rien d'autre. Une valeur saisie mais refusée
  * (adresse mal formée) n'est pas écrite non plus : jamais d'adresse à l'écran (15 décembre 2026). */
@@ -52,32 +52,29 @@ function ContactAddress({ text }: { text: string }) {
 export default function HelpScreen() {
   const router = useRouter();
   const { scrolled, scrollProps } = useScrolledUnder();
-  // La question ouverte ; `shown` garde son texte pendant que la feuille se ferme.
-  const [open, setOpen] = useState(false);
-  const [shown, setShown] = useState(0);
-  const answer = t.help.faq[shown];
+  const { fontScale } = useWindowDimensions();
   return (
     <SafeAreaView style={styles.screen}>
       <WebTitle title={`${t.help.title} — ${APP_NAME_DISPLAY}`} />
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))} title={t.help.title} scrolled={scrolled} maxWidth={size.contentMaxWidth} />
       <ScrollView contentContainerStyle={styles.content} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-        <SectionTitle first title={t.help.contactTitle} style={styles.tight} />
+        <Text style={styles.body}>{t.help.intro}</Text>
+
+        <SectionTitle title={t.help.contactTitle} style={styles.tight} />
         <Text style={styles.body}>{t.help.contactBody}</Text>
         {CONTACT_EMAIL ? <ContactEntry asLine email={CONTACT_EMAIL} textStyle={styles.body} style={styles.contact} /> : <ContactAddress text={helpContactText(getActiveLocale())} />}
 
-        <SectionTitle title={t.help.faqTitle} style={styles.tight} />
-        <ActionLines>
-          {t.help.faq.map((item, index) => (
-            <ActionLine
-              key={item.q}
-              label={item.q}
-              onPress={() => {
-                setShown(index);
-                setOpen(true);
-              }}
-            />
+        <SectionTitle title={t.help.faqTitle} />
+        <View style={styles.faq}>
+          {t.help.faq.map((item) => (
+            <View key={item.q}>
+              <Text style={styles.question} accessibilityRole="header" {...headingLevel(3)}>
+                {item.q}
+              </Text>
+              <Text style={styles.body}>{keepDocumentTogether(item.a, fontScale)}</Text>
+            </View>
           ))}
-        </ActionLines>
+        </View>
 
         <SectionTitle title={t.help.documentsTitle} style={styles.tight} />
         {/* De vrais liens (<a href> sur le site : nouvel onglet, adresse au survol ; revue « site web » du 16 décembre 2026). */}
@@ -86,7 +83,6 @@ export default function HelpScreen() {
           <ActionLine label={t.settings.privacyPolicy} href="/confidentialite" />
         </ActionLines>
       </ScrollView>
-      {answer ? <TextSheet visible={open} onClose={() => setOpen(false)} title={answer.q} sections={[{ text: answer.a }]} testID="aide-reponse" /> : null}
     </SafeAreaView>
   );
 }
@@ -99,6 +95,8 @@ const styles = themedStyles(() => ({
   // Une ligne de 48 centre déjà son mot : 4 pt suffisent sous le titre.
   tight: { marginBottom: space.xs },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary },
+  faq: { gap: space.page },
+  question: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, marginBottom: space.xs },
   contact: { marginTop: space.xs },
   // Un blanc à remplir de la page d'aide (« [À compléter : …] ») : en demi-gras, sans trait (recette du build 12 ; décision du
   // fondateur du 16 décembre 2026 : plus aucun texte souligné, nulle part).

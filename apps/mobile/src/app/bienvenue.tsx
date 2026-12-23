@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View, type LayoutChangeEvent } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { t } from "@/i18n";
@@ -8,6 +8,7 @@ import { Wordmark } from "@/components/wordmark";
 import { usePreferences } from "@/lib/preferences-context";
 import { sessionEndedNoticePending } from "@/lib/session-expiry";
 import { LOCALES } from "@/lib/preferences";
+import { ACCESSIBILITY_TEXT_SCALE_FROM } from "@/lib/text-fit";
 import { Button } from "@/components/button";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
@@ -40,6 +41,8 @@ export default function BienvenueScreen() {
     lastMeasures = { viewport, contentHeight, textTop };
   }, [viewport, contentHeight, textTop]);
   const measureText = (event: LayoutChangeEvent) => setTextTop(event.nativeEvent.layout.y);
+  // Tailles d'accessibilité : un mot du pied par ligne, à la marge.
+  const largeText = useWindowDimensions().fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   const scrolls = viewport > 0 && contentHeight > viewport + 1;
   // Build 11 (erreurs, lib/session-expiry.ts) : la session vient de finir sans que le membre l'ait choisi : la
   // connexion s'ouvre aussitôt, avec la raison et son e-mail ; « ‹ » ramène ici.
@@ -77,8 +80,8 @@ export default function BienvenueScreen() {
             <Button variant="tertiary" fullWidth label={t.welcome.login} onPress={() => router.push("/sign-in")} />
           </View>
 
-          <View style={[styles.foot, insets.bottom > 0 ? null : styles.footNoInset]}>
-            <View style={styles.footSide}>
+          <View style={[styles.foot, largeText ? styles.footLines : null, insets.bottom > 0 ? null : styles.footNoInset]}>
+            <View style={[styles.footSide, largeText ? styles.footSideLines : null]}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`${t.preferences.language}, ${t.preferences.languageNames[otherLocale]}`}
@@ -93,7 +96,7 @@ export default function BienvenueScreen() {
                 <Text style={styles.footLabel}>{t.welcome.help}</Text>
               </Pressable>
             </View>
-            <View style={styles.footSide}>
+            <View style={[styles.footSide, largeText ? styles.footSideLines : null]}>
               <Pressable accessibilityRole="link" accessibilityLabel={t.settings.terms} onPress={() => router.push("/conditions")} style={withPressed(styles.footPress)}>
                 <Text style={styles.footLabel}>{t.welcome.terms}</Text>
               </Pressable>
@@ -125,7 +128,9 @@ const styles = themedStyles(() => ({
   foot: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", paddingHorizontal: space.page - FOOT_PADDING, paddingTop: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Sans barre d'accueil (iPhone SE).
   footNoInset: { paddingBottom: space.sm },
-  footSide: { flexDirection: "row", flexWrap: "wrap" },
+  footSide: { flexDirection: "row", flexWrap: "wrap", flexShrink: 1, maxWidth: "100%" },
+  footLines: { flexDirection: "column", flexWrap: "nowrap", alignItems: "flex-start" },
+  footSideLines: { flexDirection: "column", flexWrap: "nowrap", alignItems: "flex-start" },
   footPress: { minHeight: size.touchTarget, minWidth: size.touchTarget, paddingHorizontal: FOOT_PADDING, justifyContent: "center" },
   footLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

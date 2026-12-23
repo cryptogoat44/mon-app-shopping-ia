@@ -27,21 +27,34 @@ export function LoopIcon({ size = 24, tint }: { size?: number; tint: string }) {
 export const PAUSE_STEPS: readonly StepIcon[] = [VideoIcon, LoopIcon, TagIcon];
 export const SHARE_STEPS: readonly StepIcon[] = [ShareIcon, LoopIcon, TagIcon];
 const STEP_ICON = 24;
+const SHORT_SCREEN = 700;
+/** Le vide à gauche de chaque dessin dans sa boîte de 24, trait compris : les traits partent tous de la marge. */
+const STEP_EDGE = new Map<StepIcon, number>([
+  [VideoIcon, 3.25],
+  [ShareIcon, 4.5],
+  [LoopIcon, 3.9],
+  [TagIcon, 2.5],
+]);
+/** Entre l'icône et la phrase : 16 depuis le bord droit du plus large des dessins. */
+const ICON_COLUMN = 20;
 
-/** Trois gestes l'un sous l'autre. VoiceOver lit « 1. … », « 2. … ». */
-export function GestureSteps({ steps, icons }: { steps: readonly string[]; icons: readonly StepIcon[] }) {
+/** Trois gestes l'un sous l'autre. VoiceOver lit « 1. … », « 2. … » ; `numbered` : écrits aussi (un titre qui les compte). */
+export function GestureSteps({ steps, icons, numbered = false }: { steps: readonly string[]; icons: readonly StepIcon[]; numbered?: boolean }) {
   // Plus grande taille du texte (retours du build 11, point 69) : chaque mot reste entier à côté de son icône.
-  const { width } = useWindowDimensions();
-  const room = contentWidth(width) - STEP_ICON - space.md;
+  const { width, height } = useWindowDimensions();
+  const room = contentWidth(width) - ICON_COLUMN - space.md;
   return (
-    <View style={styles.steps}>
+    <View style={[styles.steps, height < SHORT_SCREEN ? styles.stepsShort : null]}>
       {steps.map((text, index) => {
         const Icon = icons[index] ?? TagIcon;
+        const edge = (STEP_EDGE.get(Icon) ?? 0) - iconStroke(STEP_ICON) / 2;
         return (
           <View key={index} style={styles.step} accessible accessibilityLabel={`${index + 1}. ${text}`}>
-            <Icon size={STEP_ICON} tint={color.encre} />
+            <View style={{ marginLeft: -edge, marginRight: edge + ICON_COLUMN - STEP_ICON }}>
+              <Icon size={STEP_ICON} tint={color.encre} />
+            </View>
             <Text style={styles.text} maxFontSizeMultiplier={wordSafeMaxScale(text, font.secondary, room)}>
-              {text}
+              {numbered ? `${index + 1}. ${text}` : text}
             </Text>
           </View>
         );
@@ -65,6 +78,8 @@ export function HowItWorksCard() {
 
 const styles = themedStyles(() => ({
   steps: { gap: space.md },
+  // Petit iPhone : le bouton du guide reste entier au-dessus de la barre.
+  stepsShort: { gap: space.cell },
   // L'icône en face de la première ligne de sa phrase.
   step: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
   text: { flex: 1, marginTop: (STEP_ICON - lineHeight.secondary) / 2, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },

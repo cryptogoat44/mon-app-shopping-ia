@@ -85,14 +85,14 @@ export interface VeilStop {
 }
 export type WallVeil = VeilStop[];
 
-/** Le voile, version 6 : `light` sous l'heure et la batterie (la photo la plus noire laisse l'heure à plus de 9:1, dans les
- * deux thèmes), rien sur les photos, plein au-dessus du nom. Texte très grand (la page défile, le texte passe sur le mur) :
+/** Le voile, version 6 : `light` sous l'heure et la batterie (au moins 4,5:1 pour l'heure sur les photos du mur : en
+ * clair sur la plus noire 6,3:1, en sombre sur la plus claire 4,56:1), rien sur les photos, plein au-dessus du nom. Texte très grand (la page défile, le texte passe sur le mur) :
  * 96 % partout, le texte reste lisible où qu'il soit (R22). */
-export const VEIL = { light: 0.72, dense: 0.96 } as const;
+export const VEIL = { light: 0.6, dense: 0.96 } as const;
 /** Sous l'heure, le voile s'efface sur cette hauteur. */
-export const WALL_FADE = 56;
+export const WALL_FADE = 32;
 /** Au-dessus du nom, le mur se fond dans la page sur cette hauteur, en douceur (deux courbes, aucune ligne visible). */
-const SOLID_FADE = 150;
+const SOLID_FADE = 90;
 const SOLID_STOPS = [
   [0, 0],
   [0.2, 0.08],

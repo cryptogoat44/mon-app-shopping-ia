@@ -24,7 +24,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // - « Compris » : la carte s'efface (fondu court commun), sans fondu avec « Réduire les animations ».
 // Croquis 49 « Un exemple guidé au premier lancement » (validé par le fondateur le 16 décembre 2026) : le guide finit sur
 // « Essayez sur cet exemple » (le bouton gris commun, jamais noir : R16), qui ouvre l'exemple (app/(app)/exemple.tsx :
-// une photo de l'app où entourer un sac, puis un résultat préparé, sans recherche comptée ni lien). Le guide s'efface derrière
+// une photo où entourer une écharpe, puis un résultat préparé, sans recherche comptée ni lien). Le guide s'efface derrière
 // lui comme avec « Compris » : au retour (« À vous »), Spotter montre ses trois façons d'entrer, sans le guide.
 // Version 6 : posé sur la page, sans cadre ; les trois gestes ont le dessin de « Comment ça marche » (une icône nue et une
 // phrase chacun, components/how-it-works.tsx) à la place du dessin de 72 pt ; « Compris » à la suite de l'exemple.
@@ -60,7 +60,7 @@ export function FirstRunGuide({ onClose }: { onClose: () => void }) {
   return (
     <Animated.View style={{ opacity }} testID="guide-premiere-recherche">
       <SectionTitle title={t.firstRunGuide.title} />
-      <GestureSteps steps={steps} icons={SHARE_STEPS} />
+      <GestureSteps steps={steps} icons={SHARE_STEPS} numbered />
       <Button variant="secondary" label={t.exampleGuide.title} onPress={tryExample} accessibilityHint={t.exampleGuide.openHint} testID="guide-exemple" fullWidth style={styles.tryExample} />
       <Button variant="tertiary" label={t.firstRunGuide.done} onPress={close} accessibilityHint={t.firstRunGuide.doneHint} fullWidth style={styles.done} />
     </Animated.View>

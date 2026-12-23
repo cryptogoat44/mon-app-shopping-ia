@@ -11,7 +11,10 @@ import { color } from "@/theme/tokens";
 // du dessin (il venait de l'image du premier écran, remplacée par le mur de tuiles du croquis 55).
 // Version 6 : l'exemple guidé montre une vraie photo (components/example-photo.tsx) ; ce dessin reste celui de l'astuce
 // « capture, entourer » (components/visual-search-tip.tsx), au même repère.
-// Repère : 300 × 380 points ; le sac occupe x 190 → 269, y 118 → 264 (example-guide.json, « piece », avec sa marge).
+// Repère : 300 × 380 points ; le sac occupe x 190 → 269, y 118 → 264.
+
+/** Où est le sac dans ce dessin, en proportions (l'astuce trace un trait autour). */
+export const ART_BAG = { x: 0.63, y: 0.3, width: 0.27, height: 0.4 };
 
 const LOOK_BOX = `0 0 ${EXAMPLE_IMAGE.width} ${EXAMPLE_IMAGE.height}`;
 
