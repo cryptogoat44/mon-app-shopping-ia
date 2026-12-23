@@ -1,19 +1,59 @@
 {
-  "fill": {
-    "solid": "srgb:0.00000,0.25882,0.14510,1.00000"
-  },
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "srgb:0.93725,0.89412,0.79608,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.05882,0.05882,0.05490,1.00000"
+      }
+    },
+    {
+      "appearance": "tinted",
+      "value": {
+        "solid": "srgb:0.05882,0.05882,0.05490,1.00000"
+      }
+    }
+  ],
   "groups": [
     {
       "layers": [
         {
           "glass": false,
-          "image-name": "S.svg",
+          "image-name-specializations": [
+            {
+              "value": "S-jour.svg"
+            },
+            {
+              "appearance": "dark",
+              "value": "S-nuit.svg"
+            },
+            {
+              "appearance": "tinted",
+              "value": "S-nuit.svg"
+            }
+          ],
           "name": "S"
         },
         {
           "glass": false,
-          "image-name": "Email.svg",
-          "name": "Email"
+          "image-name-specializations": [
+            {
+              "value": "Fond-jour.png"
+            },
+            {
+              "appearance": "dark",
+              "value": "Fond-nuit.png"
+            },
+            {
+              "appearance": "tinted",
+              "value": "Fond-nuit.png"
+            }
+          ],
+          "name": "Fond"
         }
       ],
       "shadow": {
