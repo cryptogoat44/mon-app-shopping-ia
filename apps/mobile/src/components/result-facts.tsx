@@ -20,7 +20,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // Version 6 : les faits de la pièce, entre son prix et « Voir chez … » : trois lignes de 13 au plus, sans pastille. La
 // première, à l'encre, est ce qui compte avant d'acheter ; les autres, en gris. Le même ordre que la page partagée.
 // 1. l'offre : « ✓ Boutique connue, en stock, le moins cher » (la coche : une boutique connue ou officielle) ;
-// 2. « Identifiée d'après les titres de 3 boutiques » (première, avec la coche, quand l'offre ne dit rien) ;
+// 2. « Identifiée d'après les titres de 3 boutiques » (première, avec la coche, quand l'offre ne dit rien d'utile avant
+//    d'acheter : « En stock » ou « Le moins cher » seuls viennent alors en dernier, en gris) ;
 // 3. « De 99 € à 149 € au moment de la recherche » (rouverte un autre jour : « … , prix vus le 12 décembre »).
 // Une mise en garde (« Pas de pièce exacte trouvée… », « Pièce probable… ») passe toujours avant l'offre, à l'encre.
 // Sans verdict : l'offre, puis les prix trouvés, ou « D'autres boutiques arrivent… ».
@@ -54,6 +55,8 @@ interface Fact {
   silent?: boolean;
   /** La coche, quand la ligne est la première : une boutique que Spotto connaît. */
   check?: boolean;
+  /** L'offre dit ce qui compte avant d'acheter : une boutique connue ou officielle, ou une mise en garde. */
+  lead?: boolean;
 }
 
 const lower = (text: string) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
@@ -67,9 +70,11 @@ function offerFact({ piece, cheapest, rank, best, outside }: FactInput, today: D
   const readAt = piece.shopOffer ? formatReadAt(piece.shopOffer.readAt, getActiveLocale(), today) : null;
   const parts: { text: string; source?: string | null }[] = [];
   if (isForeignPrice(piece.priceFrom, piece.currency, searchCountryFrom(acceptLanguage()))) parts.push({ text: t.firstTry.foreignShop });
+  const foreign = parts.length > 0;
   const known = piece.offerMark === "known_shop" || piece.offerMark === "official_shop";
+  const lead = Boolean(piece.offerMark) || foreign || outside !== null || stock?.inStock === false;
   // Jamais la coche devant ce qui manque à la pièce, ni devant « Boutique à l'étranger ».
-  const check = known && parts.length === 0 && outside === null;
+  const check = known && !foreign && outside === null;
   if (piece.offerMark) parts.push({ text: t.result.offerMark[piece.offerMark] });
   if (stock) parts.push({ text: stock.inStock ? t.result.stock.inStock : t.result.stock.soldOut, source: stock.read ? [t.result.shopPrice.stockSource, readAt].filter(Boolean).join(", ") : t.result.stock.source });
   if (price?.read && piece.shopOffer) parts.push({ text: t.result.shopPrice.label, source: readAt });
@@ -80,7 +85,7 @@ function offerFact({ piece, cheapest, rank, best, outside }: FactInput, today: D
   const placed = rank === null ? texts : [rank, ...texts];
   const shown = best && (parts.length === 0 || oneLineWidth(sentence(placed), font.caption, fontScale) > room - (check ? FACT_CHECK : 0)) ? texts : placed;
   if (shown.length === 0) return null;
-  return { key: "offer", check, text: sentence(shown), spoken: parts.length > 0 ? parts.map((part) => [part.text, part.source].filter(Boolean).join(", ")).join(". ") : undefined };
+  return { key: "offer", check, lead, text: sentence(shown), spoken: parts.length > 0 ? parts.map((part) => [part.text, part.source].filter(Boolean).join(", ")).join(". ") : undefined };
 }
 
 /** Les lignes, dans l'ordre. */
@@ -91,7 +96,7 @@ export function resultFacts(input: FactInput, today: Date, room: number, fontSca
   const content = infoLineContent({ awaited: shopsAwaited, verdict: verdictLineShown(verdict), summary });
   const facts: Fact[] = [];
   let dated = seenOn === null;
-  const offerFirst = content !== "verdict" || verdict?.level === "identified";
+  const offerFirst = content !== "verdict" || (verdict?.level === "identified" && offer?.lead === true);
   if (offer && offerFirst) facts.push(offer);
   if (content === "verdict" && verdict) {
     facts.push({ key: "verdict", text: "" });

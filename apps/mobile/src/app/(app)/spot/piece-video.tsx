@@ -142,13 +142,16 @@ export default function PieceVideoScreen() {
     return (
       <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
-        <View style={[styles.center, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>
-          {state.kind === "failed" ? (
+        {/* L'échec, en haut de la page, comme au Résultat ; il défile seulement au très grand texte. */}
+        {state.kind === "failed" ? (
+          <ScrollView alwaysBounceVertical={false} contentContainerStyle={{ paddingBottom: resultBottomSpace(insets.bottom, barHeight) }} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
             <LoadFailure message={state.offline ? t.common.offline : t.common.genericError} onRetry={load} />
-          ) : (
+          </ScrollView>
+        ) : (
+          <View style={[styles.center, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>
             <EmptyState title={t.videoLink.elsewhere.pieceGone} action={{ label: t.common.back, onPress: () => router.back(), variant: "tertiary" }} />
-          )}
-        </View>
+          </View>
+        )}
         {tabBar}
       </SafeAreaView>
     );

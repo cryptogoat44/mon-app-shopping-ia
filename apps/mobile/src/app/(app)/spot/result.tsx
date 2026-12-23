@@ -138,6 +138,8 @@ function displayPrice(piece: Piece): string {
   return formatPrice(piece.priceFrom, piece.currency, getActiveLocale());
 }
 
+const withLowerStart = (text: string) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
+
 /** Libellé de la grande carte (lib/price-first.ts, bigCardLabel). */
 function bigCardLabelText(label: BigCardLabel): string {
   if (label === "words") return t.result.matchesYourWords;
@@ -358,6 +360,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const noPriceSection = useRef<View>(null);
   const noPriceTop = useRef(0);
   const revealWords = useRef(false);
+  // Site : au texte agrandi, « Pertinence » passe sous « Autres propositions ». Un titre collé plus court laissait dépasser
+  // le bas de celui-ci : les suivants prennent sa hauteur (l'iPhone, lui, pousse le titre d'avant).
+  const [firstTitleHeight, setFirstTitleHeight] = useState(0);
+  const nextTitle = firstTitleHeight > 0 ? { minHeight: firstTitleHeight } : null;
   // À faire une fois « Ce n'est pas la bonne pièce ? » refermée.
   const afterCorrectionsSheet = useRef<(() => void) | null>(null);
   // Version 6 : l'image vue, sa zone, son moment et ses mots sont lus par le NUMÉRO de cette recherche, jamais dans le
@@ -539,6 +545,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     barLine.scrollProps.onScroll(event);
     for (const line of [rowLine, shopsLine, wordsRowLine, withoutPriceLine]) line.scrollProps.onScroll(event);
     if (offerWatch) offerWatcher.current?.check();
+  }
+
+  function onFirstTitleLayout(event: LayoutChangeEvent) {
+    heroReveal.onStickyLayout(event);
+    if (Platform.OS === "web") setFirstTitleHeight(event.nativeEvent.layout.height);
   }
 
   // La grande carte a changé (une autre touchée, ou « vos mots » sans geste) :
@@ -1555,7 +1566,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       rank: bigLabel === t.result.otherProposal ? null : bigLabel,
       best: bigCard === "best" || bigCard === "bestWithPrice",
       outside: bigOutside ? t.result.bigCardOutside[bigOutside] : null,
-      seenOn: seenDay ? formatDayMonth(seenDay, getActiveLocale()) : null,
+      // Jamais « Prix vus le … » quand aucune proposition n'a de prix.
+      seenOn: seenDay && !noPriceNotice ? formatDayMonth(seenDay, getActiveLocale()) : null,
     },
     new Date(dayStart),
     pageWidth,
@@ -1674,8 +1686,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 </Text>
               ) : null}
               </>
+            ) : noPriceNotice ? (
+              // Aucun prix nulle part : l'avis, dessous, le dit ; ici, la boutique seule.
+              piece.merchantName ? <Text style={styles.noPrice}>{piece.merchantName}</Text> : null
             ) : (
-              <Text style={styles.noPrice}>{[piece.merchantName, displayPrice(piece)].filter(Boolean).join(", ")}</Text>
+              <Text style={styles.noPrice}>{piece.merchantName ? `${piece.merchantName}, ${withLowerStart(displayPrice(piece))}` : displayPrice(piece)}</Text>
             )}
             {noPriceNotice ? <NoPriceNotice /> : null}
             <ResultFacts facts={facts} verdict={result.verdict} shopsAwaited={shopsAwaited} reserved={awaitedHere} />
@@ -1790,7 +1805,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
         {/* Les titres qui restent collés en haut quand on descend (une boîte vide quand rien ne les suit). Le compte dit tout
             ce que la partie peut montrer, « Voir plus » compris. */}
-        <View collapsable={false} testID="result-sort-bar" onLayout={heroReveal.onStickyLayout} style={othersRow ? styles.othersRow : null}>
+        <View collapsable={false} testID="result-sort-bar" onLayout={onFirstTitleLayout} style={othersRow ? styles.othersRow : null}>
           {othersRow ? <PartTitle title={t.result.otherProposals} count={othersCount} menu={{ ...partMenu, testID: "tri-autres" }} scrolled={rowLine.scrolled} /> : null}
         </View>
         <Fragment>
@@ -1829,7 +1844,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         {/* Voie C (lot c) : le complément, sous « Autres propositions », jamais à leur place. Prix d'abord : la grande carte
             n'en vient que si aucune proposition de la recherche visuelle n'a de prix, et jamais quand les boutiques arrivent
             après l'affichage. */}
-        <View collapsable={false} testID="titre-boutiques" style={shopsRow ? styles.othersRow : null}>
+        <View collapsable={false} testID="titre-boutiques" style={shopsRow ? [styles.othersRow, nextTitle] : null}>
           {shopsRow ? <PartTitle title={t.result.complementTitleAiShort} count={sections.shopping.length} menu={othersRow ? undefined : partMenu} scrolled={shopsLine.scrolled} /> : null}
         </View>
         <Fragment>
@@ -1840,7 +1855,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         </Fragment>
 
         {/* Précision par écrit (lot 7A) : boutiques trouvées avec les mots, déjà montrées en haut (WordsOutcome) : pas deux fois. */}
-        <View collapsable={false} testID="titre-mots" onLayout={onWordsLayout} style={wordsRow ? styles.othersRow : null}>
+        <View collapsable={false} testID="titre-mots" onLayout={onWordsLayout} style={wordsRow ? [styles.othersRow, nextTitle] : null}>
           {wordsRow ? <PartTitle title={t.result.complementTitleWords} count={sections.words.length} menu={othersRow || shopsRow ? undefined : partMenu} scrolled={wordsRowLine.scrolled} /> : null}
         </View>
         <Fragment>
@@ -1858,7 +1873,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         </Fragment>
 
         {/* Prix d'abord : les propositions sans prix en dernier, repliées ; « Que cherchez-vous ? » reste tout en bas (clavier). */}
-        <View collapsable={false} testID="titre-sans-prix" style={withoutPriceRow ? styles.othersRow : null}>
+        <View collapsable={false} testID="titre-sans-prix" style={withoutPriceRow ? [styles.othersRow, nextTitle] : null}>
           {withoutPriceRow ? <PartTitle title={withoutPriceTitle} count={withoutPriceCount} scrolled={withoutPriceLine.scrolled} /> : null}
         </View>
         <View
@@ -1922,7 +1937,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         }}
       />
 
-      {aboutOpen ? <AboutResultsSheet facts={about} onClose={() => setAboutOpen(false)} /> : null}
+      {aboutOpen ? <AboutResultsSheet facts={about} noPrice={noPriceNotice} onClose={() => setAboutOpen(false)} /> : null}
 
       {alerts.available ? <StockReportSheet target={stockReport} onClose={() => setStockReport(null)} /> : null}
 

@@ -155,12 +155,16 @@ export function ProposalCard({
   );
 }
 
+/** Au-delà de cette taille du texte, la note d'une case n'est plus coupée. */
+const NOTE_WHOLE_FROM = 1.3;
+
 /** Sous le lien, une seule note grise, sans pictogramme : d'abord ce dont il faut se méfier (un prix inhabituellement bas, une
  * boutique à l'étranger), puis la boutique quand le lien mène à la page de l'offre, le stock qui ne tenait pas à côté du prix,
- * la mention de la boutique, un prix lu sur le site. Deux lignes ; un prix inhabituellement bas, ou trois mentions :
- * tout est écrit. Leur explication est dans « À propos » ; VoiceOver entend aussi quand le prix a été lu. */
+ * la mention de la boutique, un prix lu sur le site. Deux lignes ; un prix inhabituellement bas, trois mentions ou un texte
+ * agrandi : tout est écrit. Leur explication est dans « À propos » ; VoiceOver entend aussi quand le prix a été lu. */
 function CardNote({ piece, stock, width }: { piece: Piece; stock: string | null; width: number }) {
   const dayStart = useDayStart();
+  const { fontScale } = useWindowDimensions();
   const readAt = shownPrice(piece)?.read && piece.shopOffer ? formatReadAt(piece.shopOffer.readAt, getActiveLocale(), new Date(dayStart)) : null;
   const shop = opensOfferPage(piece) ? piece.merchantName : null;
   const mark = piece.offerMark ? t.result.offerMark[piece.offerMark] : null;
@@ -179,7 +183,7 @@ function CardNote({ piece, stock, width }: { piece: Piece; stock: string | null;
   return (
     // Le toucher passe au lien, dont la zone de 44 points s'étend ici.
     <View pointerEvents="none" accessible accessibilityLabel={[note, readAt].filter(Boolean).join(", ")} testID="mention-offre">
-      <Text style={styles.note} numberOfLines={wary || parts.length > 2 ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(note, font.caption, width)}>
+      <Text style={styles.note} numberOfLines={wary || parts.length > 2 || fontScale > NOTE_WHOLE_FROM ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(note, font.caption, width)}>
         {note}
       </Text>
     </View>

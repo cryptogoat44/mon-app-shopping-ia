@@ -10,7 +10,7 @@ import type { ZoomState } from "@/components/image-viewer";
 import { PhotoEdge } from "@/components/photo-edge";
 import { PieceGallery } from "@/components/piece-gallery";
 import { YourPieceThumb, useSeenGestures, type YourPieceAction } from "@/components/your-piece";
-import { PAIR_JOINT, heroFrame, momentClock, seenPair, type SeenPair } from "@/lib/seen-pair";
+import { DOTS_ABOVE_HEIGHT, PAIR_JOINT, heroFrame, lineNotes, momentClock, pairNotes, seenPair, type LineNotes, type PairNotes, type SeenPair } from "@/lib/seen-pair";
 import { contentWidth } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ARRIVAL_LATE_MS, ARRIVAL_SCALE, ARRIVAL_WORDS_MS } from "@/lib/waiting-timeline";
@@ -23,7 +23,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // Version 6 : le haut du Résultat. Juste après une recherche, la paire : à gauche l'image que la personne a vue, centrée
 // sur sa pièce, à droite la photo de la boutique, d'un seul bloc (mesures : lib/seen-pair.ts). Sinon (résultat rouvert,
 // image trop petite, très grand texte) : la grande photo 4:5, la suivante qui dépasse ; « Votre pièce », petite, dessous.
-// Rien n'est écrit sur les photos : sous la paire, une seule ligne, la légende, les points et « Pas la bonne pièce ? ».
+// Rien n'est écrit sur les photos : sous la paire, une seule ligne, la légende, les points et « Pas la bonne pièce ? ». Sa
+// hauteur est décidée avant de dessiner (lib/seen-pair.ts, pairNotes et lineNotes), la même pendant l'attente.
 
 const useNativeDriver = Platform.OS !== "web";
 
@@ -62,6 +63,16 @@ export function SeenPicture({ uri, pair, alone = false, onFailed }: { uri: strin
 export function useSeenPair(image: YourPieceImage | null): SeenPair | null {
   const { width, height, fontScale } = useWindowDimensions();
   return seenPair(image, contentWidth(width), height, fontScale);
+}
+
+/** Ce qui tient sous la paire, et sa hauteur (le Résultat et l'attente). */
+export function pairNotesFor(source: SeenSource | null, pair: SeenPair, fontScale: number): PairNotes {
+  return pairNotes(t.result.notRightShort, seenCaption(source ?? { kind: "yourImage" }), pair.frame, fontScale);
+}
+
+/** Ce qui tient sous la grande photo, sans paire. `thumb` : avec la petite vignette « Votre pièce ». */
+export function lineNotesFor(thumb: boolean, room: number, fontScale: number): LineNotes {
+  return lineNotes({ full: t.result.notRight, short: t.result.notRightShort }, thumb ? t.result.yourPiece : null, room, fontScale);
 }
 
 /** L'arrivée de la pièce, une fois par recherche : les mots de l'attente partis, la page paraît en fondu
@@ -145,7 +156,6 @@ export function ResultPhoto({
   const arrival = useArrival(arriving && pair !== null, piece.id);
   const [zoomed, setZoomed] = useState(false);
   const room = contentWidth(windowWidth);
-  const notRight = onNotRight ? <CorrectionsLink onPress={onNotRight} /> : null;
   const gallery = {
     matchId: piece.matchId,
     hdUri: piece.hdUri,
@@ -163,13 +173,14 @@ export function ResultPhoto({
   if (pair && image) {
     const caption = gestures.diagnostic ?? seenCaption(source ?? { kind: "yourImage" });
     const shop = { width: pair.frame.shop, height: pair.frame.height };
+    const notes = pairNotesFor(source, pair, fontScale);
     return (
       <View style={styles.pair}>
         <View style={{ width: pair.frame.seen }}>
           <Pressable {...gestures.press} style={({ pressed }) => (pressed ? pressedStyle : null)} testID="votre-piece">
             <SeenPicture uri={image.uri} pair={pair} onFailed={() => setFailed(true)} />
           </Pressable>
-          <Text style={styles.caption}>{caption}</Text>
+          <Text style={[styles.caption, { marginTop: notes.top }]}>{caption}</Text>
         </View>
         <View style={[{ width: pair.frame.shop }, zoomed ? styles.lifted : null]}>
           {/* La place de la photo, tant qu'elle n'est pas arrivée. */}
@@ -180,11 +191,15 @@ export function ResultPhoto({
             onShown={arrival.play}
             arrival={arrival.shown}
             settle={arrival.scale}
+            dotGap={notes.dotGap}
             footer={(dots) => (
-              // Une seule ligne : les points, puis la question à droite.
-              <View style={styles.under}>
-                {dots ?? <View />}
-                {onNotRight ? <CorrectionsLink onPress={onNotRight} tight /> : null}
+              // Une seule ligne : les points, puis la question à droite. Elle n'y tient pas : les points au-dessus.
+              <View style={{ minHeight: notes.height }}>
+                <View style={{ height: notes.top }}>{notes.dotsAbove ? <View style={styles.dotsAbove}>{dots}</View> : null}</View>
+                <View style={[styles.under, { marginLeft: -notes.reach }]}>
+                  <View style={[styles.dots, { height: notes.line }]}>{notes.dotsAbove ? null : dots}</View>
+                  {onNotRight ? <CorrectionsLink onPress={onNotRight} tight /> : null}
+                </View>
               </View>
             )}
           />
@@ -193,6 +208,8 @@ export function ResultPhoto({
     );
   }
 
+  const notes = lineNotesFor(image !== null, room, fontScale);
+  const notRight = onNotRight ? <CorrectionsLink onPress={onNotRight} short={notes.short} /> : null;
   return (
     <PieceGallery
       {...gallery}
@@ -202,26 +219,21 @@ export function ResultPhoto({
       footer={(dots) => (
         <>
           {/* Avec « Votre pièce » : les points au-dessus de sa ligne, leur place toujours gardée. */}
-          {image ? <View style={styles.dotsAbove}>{dots}</View> : null}
-          <View style={styles.line}>
+          {image ? <View style={[styles.dotsAbove, styles.dotsOverThumb]}>{dots}</View> : null}
+          {/* Ni image vue ni lien : la seule place des points. */}
+          <View style={[styles.line, image || notRight ? styles.touchLine : null]}>
             {image ? <YourPieceThumb image={image} gestures={gestures.press} word={gestures.diagnostic ?? t.result.yourPiece} onFailed={() => setFailed(true)} /> : <View>{dots}</View>}
-            {notRight}
+            {notes.below ? null : notRight}
           </View>
+          {notes.below ? notRight : null}
         </>
       )}
     />
   );
 }
 
-/** Un point de la galerie (components/piece-gallery.tsx). */
-const DOT = 6;
 /** Entre le haut de la page et ses photos. */
 export const RESULT_TOP = space.sm;
-/** Sous la paire, jusqu'au nom : une ligne, la légende, les points et « Pas la bonne pièce ? » (la même place pendant
- * l'attente, components/results-skeleton.tsx). */
-export const PHOTO_NOTES_HEIGHT = space.sm + lineHeight.caption + space.cell;
-/** Sous la grande photo : la place des points, au-dessus de la ligne « Votre pièce ». */
-export const DOTS_ABOVE_HEIGHT = space.sm + DOT;
 
 const styles = themedStyles(() => ({
   pair: { flexDirection: "row", alignItems: "flex-start", columnGap: PAIR_JOINT },
@@ -232,8 +244,12 @@ const styles = themedStyles(() => ({
   absolute: { position: "absolute" },
   fill: { width: "100%", height: "100%" },
   place: { position: "absolute", top: 0, left: 0 },
-  caption: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"] },
-  under: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", columnGap: space.sm, minHeight: PHOTO_NOTES_HEIGHT, paddingTop: space.sm, paddingBottom: space.cell },
-  line: { minHeight: size.touchTarget, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
+  caption: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"] },
+  under: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", columnGap: space.xs },
+  dots: { justifyContent: "center" },
+  line: { minHeight: space.sm + lineHeight.caption, flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.cell },
+  touchLine: { minHeight: size.touchTarget },
   dotsAbove: { height: DOTS_ABOVE_HEIGHT, justifyContent: "flex-end" },
+  // À égale distance de la photo et de la vignette.
+  dotsOverThumb: { paddingBottom: 2 },
 }));

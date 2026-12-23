@@ -1018,6 +1018,8 @@ export const fr = {
     noPriceTitle: "Aucune de ces propositions n'affiche de prix.",
     noPriceText:
       "Ce sont des pièces qui ressemblent à la vôtre, trouvées par notre recherche visuelle. Elles ne sont pas forcément en vente : ouvrez-les pour vérifier, ou entourez la pièce autrement.",
+    // Le même conseil, sous la grande pièce ; le texte entier est dit par VoiceOver et écrit dans « À propos ».
+    noPriceShort: "Ouvrez-les pour vérifier, ou entourez la pièce autrement.",
     // Prix d'abord (décision du fondateur du 2026-11-03) : les propositions
     // sans prix rangées en dernier, derrière un bouton. Textes à valider.
     // Titre de la section, au-dessus du bouton (relecture E5, à valider).

@@ -67,11 +67,12 @@ export function CorrectionButtons({ list, actions, onAddVideo, importing }: { li
 
 /** Un seul lien discret, qui ouvre les corrections : sous la photo du Résultat (version 6), en texte seul, 44 points sous
  * le doigt ; il passe à la ligne au grand texte. `tight` (sous la moitié droite de la paire, à la suite des points) : en
- * plus court, sans hauteur ajoutée, les 44 points débordent autour ; VoiceOver lit la question entière. */
-export function CorrectionsLink({ onPress, tight = false }: { onPress: () => void; tight?: boolean }) {
+ * plus court, sans hauteur ajoutée, les 44 points débordent autour. `short` : en plus court seulement (texte agrandi,
+ * lib/seen-pair.ts, lineNotes). VoiceOver lit toujours la question entière. */
+export function CorrectionsLink({ onPress, tight = false, short = tight }: { onPress: () => void; tight?: boolean; short?: boolean }) {
   return (
     <Pressable onPress={onPress} hitSlop={tight ? TIGHT_SLOP : undefined} style={withPressed(tight ? styles.linkTight : styles.link)} accessibilityRole="button" accessibilityLabel={t.result.notRight} testID="corrections-link">
-      <Text style={[styles.linkLabel, tight ? styles.linkLabelTight : null]}>{tight ? t.result.notRightShort : t.result.notRight}</Text>
+      <Text style={[styles.linkLabel, tight ? styles.linkLabelTight : null]}>{short ? t.result.notRightShort : t.result.notRight}</Text>
     </Pressable>
   );
 }

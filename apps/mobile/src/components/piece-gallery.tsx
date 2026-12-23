@@ -25,7 +25,7 @@ import {
   type PhotoFacts,
   type PhotoVerdict,
 } from "@/lib/piece-gallery";
-import { heroSingle, type HeroPlace } from "@/lib/seen-pair";
+import { DOT, heroSingle, type HeroPlace } from "@/lib/seen-pair";
 import { edgeBackground, twoStepSources } from "@/lib/piece-image";
 import type { Size } from "@/lib/crop-geometry";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
@@ -94,6 +94,7 @@ export function PieceGallery({
   arrival,
   settle,
   dimmed = false,
+  dotGap = DOT.gap,
   footer,
 }: {
   /** L'identifiant du résultat sur le serveur ; null (proposition non enregistrée) : jamais de demande. */
@@ -122,6 +123,8 @@ export function PieceGallery({
   /** Build 11 (point 7a) : grande carte gardée à sa place alors que le filtre choisi ne la retient pas : estompée
    * (jamais pendant un zoom : la photo pincée reste nette). */
   dimmed?: boolean;
+  /** L'écart entre deux points (lib/seen-pair.ts, pairNotes). */
+  dotGap?: number;
   /** La ligne sous la photo : reçoit les points (null : une seule photo). */
   footer: (dots: ReactNode) => ReactNode;
 }) {
@@ -316,7 +319,7 @@ export function PieceGallery({
 
   const dots =
     shown ? (
-      <View style={[styles.dots, zoom === "idle" ? null : styles.gone]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[styles.dots, { columnGap: dotGap }, zoom === "idle" ? null : styles.gone]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {data.map((page, index) => (
           <View key={pageId(page)} style={[styles.dot, index === current ? styles.dotActive : null]} />
         ))}
@@ -423,8 +426,8 @@ const styles = themedStyles(() => ({
   dimmed: { opacity: 0.5 },
   gone: { opacity: 0 },
   // Les points, sans voile, sur le fond de la page : encre pour la photo en cours, gris pour les autres.
-  dots: { minHeight: 18, flexDirection: "row", alignItems: "center", gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.acier, opacity: 0.45 },
+  dots: { flexDirection: "row", alignItems: "center" },
+  dot: { width: DOT.size, height: DOT.size, borderRadius: radius.full, backgroundColor: color.acier, opacity: 0.45 },
   dotActive: { backgroundColor: color.encre, opacity: 1 },
   // Charte (R31, R23) : le chevron de la famille d'icônes (plus les signes « ‹ » « › » écrits en texte) ; touché, il pâlit.
   arrow: {

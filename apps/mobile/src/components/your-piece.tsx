@@ -4,12 +4,13 @@ import { Image } from "expo-image";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { PhotoEdge } from "@/components/photo-edge";
+import { SEEN_THUMB } from "@/lib/seen-pair";
 import { yourPieceChipView, type YourPieceImage } from "@/lib/your-piece";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Côté de la petite vignette (version 6 : carrée, aux coins doux). */
-const THUMB = 36;
+const THUMB = SEEN_THUMB;
 
 /** Ce que fait le toucher de « Votre pièce » (build 7) : « Entourer à nouveau » ; depuis une vidéo gardée, « Une autre
  * pièce de cette vidéo › » (lot « branchement »). Une seule action, jamais deux. */

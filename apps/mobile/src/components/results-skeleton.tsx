@@ -8,9 +8,9 @@ import { BREATH_DELAY_MS, BREATH_HALF_MS, BREATH_LOW, breathingAllowed, fadeMs, 
 import type { UploadStep } from "@/lib/upload-steps";
 import type { SeenSource, YourPieceImage } from "@/lib/your-piece";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
-import { PAIR_JOINT, heroFrame } from "@/lib/seen-pair";
+import { DOTS_ABOVE_HEIGHT, PAIR_JOINT, heroFrame } from "@/lib/seen-pair";
 import { HeroHollow } from "@/components/hero-photo";
-import { DOTS_ABOVE_HEIGHT, PHOTO_NOTES_HEIGHT, RESULT_TOP, SeenPicture, seenCaption, useSeenPair } from "@/components/result-photo";
+import { RESULT_TOP, SeenPicture, lineNotesFor, pairNotesFor, seenCaption, useSeenPair } from "@/components/result-photo";
 import { YourPieceThumb, useSeenGestures } from "@/components/your-piece";
 import { FadeSwap } from "@/components/fade-swap";
 import { Button } from "@/components/button";
@@ -197,9 +197,11 @@ export function ResultsSkeleton({
   const place = <HeroHollow frame={frame} place="peek" style={{ opacity: breath }} testID="skeleton-hero" />;
   if (shapesOnly) return place;
 
+  // La place de ce qui viendra sous la photo : le nom de la pièce arrive là où était « On la cherche… ».
+  const notes = pair ? pairNotesFor(source, pair, fontScale) : null;
   const top =
-    !pair || !image || failed ? (
-      <View style={{ minHeight: frame.height + size.touchTarget + (image && !failed ? DOTS_ABOVE_HEIGHT : 0) }}>
+    !pair || !notes || !image || failed ? (
+      <View style={{ minHeight: frame.height + lineNotesFor(image !== null && !failed, contentWidth(windowWidth), fontScale).height + (image && !failed ? DOTS_ABOVE_HEIGHT : 0) }}>
         {place}
         {image && !failed ? (
           <View style={styles.thumbLine}>
@@ -210,12 +212,12 @@ export function ResultsSkeleton({
         ) : null}
       </View>
     ) : (
-    <View style={[styles.pair, { minHeight: pair.frame.height + PHOTO_NOTES_HEIGHT }]}>
+    <View style={[styles.pair, { minHeight: pair.frame.height + notes.height }]}>
       <View style={{ width: pair.frame.seen }} accessible accessibilityRole="image" accessibilityLabel={t.result.yourPiece}>
         <FadeInOnce fade={startedPending.current}>
           <SeenPicture uri={image.uri} pair={pair} onFailed={() => setFailed(true)} />
         </FadeInOnce>
-        <Text style={styles.word}>{seenCaption(source ?? { kind: "yourImage" })}</Text>
+        <Text style={[styles.word, { marginTop: notes.top }]}>{seenCaption(source ?? { kind: "yourImage" })}</Text>
       </View>
       <HeroHollow frame={{ width: pair.frame.shop, height: pair.frame.height }} place="half" style={{ opacity: breath }} testID="skeleton-hero" />
     </View>
@@ -273,7 +275,7 @@ const styles = themedStyles(() => ({
   content: { paddingTop: RESULT_TOP, paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   pair: { flexDirection: "row", alignItems: "flex-start", columnGap: PAIR_JOINT },
   thumbLine: { marginTop: DOTS_ABOVE_HEIGHT },
-  word: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  word: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, color: color.encre, lineHeight: serifLineHeight.part },
   query: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },
   note: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },

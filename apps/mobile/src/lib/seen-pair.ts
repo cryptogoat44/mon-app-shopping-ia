@@ -1,9 +1,10 @@
 // La paire du Résultat (version 6) : à gauche l'image que la personne a vue, à droite la photo de la boutique, d'un seul
 // bloc. Géométrie pure. Au moindre doute (image trop petite, pièce coupée, très grand texte) : pas de paire, null.
-import type { CropRect } from "@monapp/shared-types";
+import { PRODUCT_MATCH_PHOTOS_MAX, type CropRect } from "@monapp/shared-types";
 import type { Box, Size } from "./crop-geometry";
-import { lineHeight, serifLineHeight } from "../theme/tokens";
-import { ACCESSIBILITY_TEXT_SCALE_FROM } from "./text-fit";
+import { font, lineHeight, serifLineHeight, size, space } from "../theme/tokens";
+import { textWidthEm } from "./letter-widths";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, textWords } from "./text-fit";
 
 /** La photo d'une pièce : 4:5. */
 export const PIECE_RATIO = 4 / 5;
@@ -153,6 +154,84 @@ export function heroPhotoPlace(photo: Size | null, frame: Size, place: HeroPlace
   if (sameShape(photo, frame)) return whole;
   if (place !== "half" && edgeKnown) return { box: centred, ground: "edge", small: false };
   return place === "single" ? whole : { box: { ...centred, left: 0 }, ground: null, small: false };
+}
+
+// ——— Sous la photo, jusqu'au nom ———
+// Les points n'arrivent qu'après la réponse de la boutique, et l'attente n'en a pas : tout est décidé AVANT de dessiner,
+// d'après la largeur, la taille du texte et le plus grand nombre de points possible. Le nom, le prix et « Voir chez … »
+// ne descendent donc jamais sous le doigt, ni quand les photos arrivent, ni de l'attente au Résultat.
+
+/** Un point de la galerie, et l'écart entre deux (`tight` : quand la place manque). */
+export const DOT = { size: 6, gap: 6, tight: 3 } as const;
+const dotsWidth = (gap: number) => PRODUCT_MATCH_PHOTOS_MAX * DOT.size + (PRODUCT_MATCH_PHOTOS_MAX - 1) * gap;
+/** Les points sur leur propre rangée, juste sous la photo. */
+export const DOTS_ABOVE_HEIGHT = space.sm + DOT.size;
+/** La petite vignette « Votre pièce » (components/your-piece.tsx). */
+export const SEEN_THUMB = 36;
+
+/** Le demi-gras est un peu plus large. */
+const SEMIBOLD = 1.04;
+/** Un texte de 13 sur une ligne (sans la marge de lib/text-fit.ts : à cette taille, l'iPhone resserre les lettres). */
+const noteWidth = (text: string, fontScale: number, bold = false) => textWidthEm(text) * font.caption * largeText(fontScale) * (bold ? SEMIBOLD : 1);
+/** Les lignes que prend un texte de 13, coupé entre ses mots. */
+function noteLines(text: string, room: number, fontScale: number, bold = false): number {
+  let lines = 1;
+  let line = "";
+  for (const word of textWords(text)) {
+    const longer = line ? `${line} ${word}` : word;
+    if (line && noteWidth(longer, fontScale, bold) > room) lines += 1;
+    line = line && noteWidth(longer, fontScale, bold) > room ? word : longer;
+  }
+  return lines;
+}
+
+export interface PairNotes {
+  dotGap: number;
+  /** Texte agrandi, écran étroit : les points sur leur rangée, la question entière dessous. */
+  dotsAbove: boolean;
+  /** Entre la photo et les mots. */
+  top: number;
+  /** Ce que la question prend à gauche du joint, à la suite de la légende, plutôt que de se couper (petit iPhone, texte
+   * agrandi). */
+  reach: number;
+  /** Une ligne de mots, à la taille du texte. */
+  line: number;
+  /** De la photo au nom de la pièce. */
+  height: number;
+}
+
+/** Sous la paire : la légende à gauche ; à droite, les points puis « Pas la bonne pièce ? », sur une seule ligne si elle y
+ * tient avec tous les points possibles. */
+export function pairNotes(question: string, caption: string, frame: PairFrame, fontScale: number): PairNotes {
+  const beside = (gap: number) => dotsWidth(gap) + space.xs + noteWidth(question, fontScale, true) <= frame.shop;
+  const dotsAbove = !beside(DOT.tight);
+  const top = dotsAbove ? DOTS_ABOVE_HEIGHT + space.xs : space.sm;
+  const line = lineHeight.caption * largeText(fontScale);
+  const free = frame.seen + PAIR_JOINT - noteWidth(caption, fontScale) - space.cell;
+  const reach = noteWidth(question, fontScale, true) > frame.shop ? Math.max(0, Math.floor(free)) : 0;
+  const lines = Math.max(noteLines(question, frame.shop + reach, fontScale, true), noteLines(caption, frame.seen, fontScale));
+  return { dotGap: dotsAbove || beside(DOT.gap) ? DOT.gap : DOT.tight, dotsAbove, top, reach, line, height: Math.ceil(top + lines * line + space.cell) };
+}
+
+export interface LineNotes {
+  /** « Pas la bonne pièce ? » plutôt que « Ce n'est pas la bonne pièce ? ». */
+  short: boolean;
+  /** Très grand texte : la question sur la rangée suivante. */
+  below: boolean;
+  height: number;
+}
+
+/** Sous la grande photo, sans paire : « Votre pièce » (ou les points, `word` null) et la question à droite ; en plus court
+ * quand la question entière ne tient pas à côté ; dessous seulement si la courte n'y tient pas non plus. */
+export function lineNotes(question: { full: string; short: string }, word: string | null, room: number, fontScale: number): LineNotes {
+  const left = word === null ? dotsWidth(DOT.gap) : SEEN_THUMB + space.sm + noteWidth(word, fontScale);
+  const beside = (text: string) => left + space.cell + noteWidth(text, fontScale, true) <= room;
+  const row = (lines: number) => Math.max(size.touchTarget, Math.ceil(lines * lineHeight.caption * largeText(fontScale)));
+  if (beside(question.full)) return { short: false, below: false, height: row(1) };
+  if (beside(question.short)) return { short: true, below: false, height: row(1) };
+  const full = noteLines(question.full, room, fontScale, true);
+  const least = noteLines(question.short, room, fontScale, true);
+  return { short: least < full, below: true, height: row(1) + row(Math.min(full, least)) };
 }
 
 /** Le moment d'une vidéo comme un lecteur l'écrit : « 0:08 ». */

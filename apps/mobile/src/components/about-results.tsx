@@ -26,7 +26,7 @@ import { themedStyles } from "@/theme/themed-styles";
 export const AboutResultsContext = createContext(false);
 
 /** Montée seulement ouverte ; elle se ferme par sa référence pour garder son mouvement. */
-export function AboutResultsSheet({ facts, onClose }: { facts: AboutFacts; onClose: () => void }) {
+export function AboutResultsSheet({ facts, noPrice = false, onClose }: { facts: AboutFacts; /** Aucune proposition n'affiche de prix : l'avis de l'écran, en entier. */ noPrice?: boolean; onClose: () => void }) {
   const sheet = useRef<SheetHandle>(null);
   const router = useRouter();
   const texts = t.result.about;
@@ -43,7 +43,7 @@ export function AboutResultsSheet({ facts, onClose }: { facts: AboutFacts; onClo
             <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(sectionTitle(section), font.secondary, room)}>
               {sectionTitle(section)}
             </Text>
-            {sectionParagraphs(section, facts, today).map((paragraph) => (
+            {sectionParagraphs(section, facts, today, noPrice).map((paragraph) => (
               <Text key={paragraph} style={styles.body} maxFontSizeMultiplier={wordSafeMaxScale(paragraph, font.secondary, room)}>
                 {paragraph}
               </Text>
@@ -86,7 +86,7 @@ function sectionTitle(section: AboutSection): string {
 }
 
 /** Les phrases d'une section : la règle générale, puis ce qui ne vaut que si le résultat le montre. */
-function sectionParagraphs(section: AboutSection, facts: AboutFacts, today: Date): string[] {
+function sectionParagraphs(section: AboutSection, facts: AboutFacts, today: Date, noPrice: boolean): string[] {
   const texts = t.result.about;
   switch (section) {
     case "likeness":
@@ -96,6 +96,7 @@ function sectionParagraphs(section: AboutSection, facts: AboutFacts, today: Date
     case "prices": {
       const when = facts.readSince ? formatReadAt(facts.readSince, getActiveLocale(), today) : null;
       return [
+        ...(noPrice ? [`${t.result.noPriceTitle} ${t.result.noPriceText}`] : []),
         texts.prices,
         ...(facts.stock ? [texts.stock] : []),
         ...(when ? [texts.readPrice(when)] : []),

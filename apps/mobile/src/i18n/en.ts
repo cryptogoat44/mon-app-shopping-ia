@@ -914,6 +914,8 @@ export const en: Catalog = {
     // Ends on circling, no longer on a frame. To be validated (à valider).
     noPriceText:
       "These are pieces that look like yours, found by our visual search. They aren't necessarily for sale: open them to check, or circle the piece differently.",
+    // The same advice, under the main piece; VoiceOver says the whole text and "About" writes it.
+    noPriceShort: "Open them to check, or circle the piece differently.",
     // "Price first" (founder's decision of 2026-11-03): suggestions without a price
     // are tucked away last, behind a button. To be validated (à valider).
     // Section title, above the button (review E5, to be validated).
