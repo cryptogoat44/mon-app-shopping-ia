@@ -153,7 +153,8 @@ export function blockWidth(windowWidth: number): number {
 }
 /** Un champ posé dans un bloc : son libellé passe au-dessus dès qu'il ne tient plus dedans. */
 export function blockFieldLabelAbove(windowWidth: number, fontScale: number, label: string): boolean {
-  return !fitsOnOneLine(label, TEXT_FIELD.size, fontScale, blockWidth(windowWidth) - TEXT_FIELD.paddingLeft - TEXT_FIELD.paddingRight);
+  const room = blockWidth(windowWidth) - TEXT_FIELD.paddingLeft - TEXT_FIELD.paddingRight - PLACEHOLDER_AIR;
+  return wordWidthEm(label) * SYSTEM_FONT_MARGIN * TEXT_FIELD.size * Math.max(1, fontScale || 1) > room;
 }
 
 /** Une note ou une phrase d'aide des Réglages (13 pt, sous un bloc ou sous une ligne) : même règle que les titres. */

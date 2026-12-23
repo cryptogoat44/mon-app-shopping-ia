@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimens
 import Svg, { Circle, Path } from "react-native-svg";
 import { t } from "@/i18n";
 import { ErrorMessage } from "@/components/error-message";
-import { contentWidth, textFieldMaxScale } from "@/lib/text-fit";
+import { contentWidth, textFieldMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -73,7 +73,9 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
       {labelAbove ? (
         // Déjà le nom du champ pour VoiceOver : ici, seulement à l'œil.
         <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
-          <Text style={styles.labelAbove}>{label}</Text>
+          <Text style={styles.labelAbove} maxFontSizeMultiplier={wordSafeMaxScale(label, font.caption, (fieldWidth > 0 ? fieldWidth : contentWidth(windowWidth)) - 2 * space.page)}>
+            {label}
+          </Text>
         </View>
       ) : null}
       <View

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, useWindowDimensions, View, type TextProps } from "react-native";
 import { MODERATION_NOTE_MAX_LENGTH, REPORT_REASONS, type ReportReason } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
@@ -8,6 +8,7 @@ import { TextField } from "@/components/text-field";
 import { Button } from "@/components/button";
 import { confirmDestructive } from "@/lib/confirm";
 import { reportReasonLabel } from "@/lib/moderation-labels";
+import { blockWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Charte d'homogénéité (16 décembre 2026) : le motif, une ligne et son menu coché (version 6 ; le plus signalé est
@@ -17,6 +18,19 @@ import { themedStyles } from "@/theme/themed-styles";
 // l'alerte au centre (R3) : la question courte (« Suspendre le compte ? »), une ligne, « Annuler » et le verbe en rouge.
 
 export type DecisionKind = "hide" | "suspend";
+
+/** Un texte du bloc : il grandit avec le réglage d'iOS tant que son mot le plus long tient sur une ligne. `beside` : la
+ * place prise à côté de lui (une image et son écart). */
+export function BlockText({ beside = 0, children, style, ...rest }: TextProps & { beside?: number }) {
+  const { width } = useWindowDimensions();
+  const words = (Array.isArray(children) ? children : [children]).filter((part) => typeof part === "string").join("");
+  const fontSize = StyleSheet.flatten(style)?.fontSize ?? font.secondary;
+  return (
+    <Text {...rest} style={style} maxFontSizeMultiplier={wordSafeMaxScale(words, fontSize, blockWidth(width) - beside)}>
+      {children}
+    </Text>
+  );
+}
 
 /** La question au centre d'une décision définitive : `action` est son libellé (« Retirer la bio »), `line` la ligne
  * sous la question, `cta` le verbe du bouton rouge. */
@@ -82,8 +96,8 @@ export function DecisionPanel({
           textContentType="none"
           accessibilityHint={t.moderationQueue.noteHint}
         />
-        <Text style={styles.hint}>{t.moderationQueue.noteHint}</Text>
-        {warning ? <Text style={styles.warning}>{warning}</Text> : null}
+        <BlockText style={styles.hint}>{t.moderationQueue.noteHint}</BlockText>
+        {warning ? <BlockText style={styles.warning}>{warning}</BlockText> : null}
         <Button variant={danger ? "destructive" : "primary"} fullWidth label={confirmLabel} onPress={confirm} loading={busy} />
         <Button variant="tertiary" fullWidth label={t.common.cancel} onPress={onCancel} disabled={busy} />
       </View>
@@ -111,8 +125,8 @@ export function RemoveImagePanel({
   const [note, setNote] = useState("");
   return (
     <View style={[styles.panel, styles.panelAlone]}>
-      {subject ? <Text style={styles.subject}>{subject}</Text> : null}
-      <Text style={styles.warning}>{warning ?? t.moderationQueue.removeImageWarning}</Text>
+      {subject ? <BlockText style={styles.subject}>{subject}</BlockText> : null}
+      <BlockText style={styles.warning}>{warning ?? t.moderationQueue.removeImageWarning}</BlockText>
       <TextField
         onBlock
         label={t.moderationQueue.noteLabel}
@@ -124,7 +138,7 @@ export function RemoveImagePanel({
         textContentType="none"
         accessibilityHint={t.moderationQueue.noteHint}
       />
-      <Text style={styles.hint}>{t.moderationQueue.noteHint}</Text>
+      <BlockText style={styles.hint}>{t.moderationQueue.noteHint}</BlockText>
       <Button
         variant="destructive"
         fullWidth

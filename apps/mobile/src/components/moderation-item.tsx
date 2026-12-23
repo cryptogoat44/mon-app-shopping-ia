@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Text, useWindowDimensions, View } from "react-native";
+import { Text, View } from "react-native";
 import type {
   ModerationAuthor,
   ModerationCollectionItem,
@@ -30,9 +30,8 @@ import { ErrorMessage } from "@/components/error-message";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { FadeInImage } from "@/components/fade-in-image";
 import { Button } from "@/components/button";
-import { DecisionPanel, RemoveImagePanel, type DecisionKind } from "@/components/moderation-decision";
+import { BlockText, DecisionPanel, RemoveImagePanel, type DecisionKind } from "@/components/moderation-decision";
 import { SettingsRow } from "@/components/settings-rows";
-import { blockWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 
@@ -53,6 +52,10 @@ import { Avatar } from "@/components/avatar";
 // l'horloge commune (lib/use-clock.ts), qui prévient l'écran quand elle change.
 const ago = (iso: string, now: number) => timeAgo(iso, getActiveLocale(), now);
 
+/** Côté des vignettes : une publication ou une pièce, l'envie d'une collection. */
+const POST_IMAGE = 72;
+const ITEM_IMAGE = 56;
+
 /** Une décision : une ligne du bloc, en rouge pour ce qui retire ou suspend. */
 function ActionButton({ label, onPress, disabled, danger }: { label: string; onPress: () => void; disabled: boolean; danger?: boolean }) {
   return <SettingsRow title={label} onPress={onPress} sign="none" destructive={danger} busy={disabled} />;
@@ -62,8 +65,8 @@ function AuthorLine({ author }: { author: ModerationAuthor }) {
   return (
     <View style={styles.authorRow}>
       <Avatar uri={author.avatarUrl} userId={author.id} displayName={author.displayName} username={author.username} size={28} />
-      <Text style={styles.authorName}>{author.displayName}</Text>
-      <Text style={styles.meta}>@{author.username}</Text>
+      <BlockText style={styles.authorName}>{author.displayName}</BlockText>
+      <BlockText style={styles.meta}>@{author.username}</BlockText>
     </View>
   );
 }
@@ -77,9 +80,9 @@ function Badges({ hidden, autoHidden, suspended, imageRemoved }: { hidden: boole
   return labels.length > 0 ? (
     <View>
       {labels.map((label) => (
-        <Text key={label} style={styles.badge}>
+        <BlockText key={label} style={styles.badge}>
           {label}
-        </Text>
+        </BlockText>
       ))}
     </View>
   ) : null;
@@ -110,9 +113,9 @@ function CollectionExtract({
   const view = collectionPreviewView(preview);
   return (
     <View style={styles.extract} testID="apercu-collection">
-      <Text style={styles.collectionName}>{view.name}</Text>
-      <Text style={styles.meta}>{view.visibility}</Text>
-      <Text style={styles.sectionLabel}>{view.itemsTitle}</Text>
+      <BlockText style={styles.collectionName}>{view.name}</BlockText>
+      <BlockText style={styles.meta}>{view.visibility}</BlockText>
+      <BlockText style={styles.sectionLabel}>{view.itemsTitle}</BlockText>
       {view.items.map((entry, index) => (
         <View key={entry.id} style={styles.collectionItem}>
           {entry.imageUrl ? (
@@ -123,10 +126,10 @@ function CollectionExtract({
             </View>
           )}
           <View style={styles.postText}>
-            <Text style={styles.body} numberOfLines={2}>
+            <BlockText style={styles.body} numberOfLines={2} beside={ITEM_IMAGE + space.cell}>
               {entry.title}
-            </Text>
-            {entry.removedLabel ? <Text style={styles.badge}>{entry.removedLabel}</Text> : null}
+            </BlockText>
+            {entry.removedLabel ? <BlockText style={styles.badge} beside={ITEM_IMAGE + space.cell}>{entry.removedLabel}</BlockText> : null}
             {entry.removeLabel ? (
               <Button
                 variant="destructive"
@@ -156,7 +159,9 @@ function ItemPreview({
   busy: boolean;
   onRemoveItemImage: (item: ModerationCollectionItem) => void;
 }) {
-  if (preview.kind === "missing") return <Text style={styles.missing}>{t.moderationQueue.missing}</Text>;
+  if (preview.kind === "missing") return <BlockText style={styles.missing}>{t.moderationQueue.missing}</BlockText>;
+  // La seule photo d'une publication est à côté de son texte ; à plusieurs, elles sont dessous.
+  const beside = preview.kind === "post" && !(preview.images && preview.images.length > 1) ? POST_IMAGE + space.cell : 0;
   return (
     <View style={styles.preview}>
       <AuthorLine author={preview.author} />
@@ -168,8 +173,8 @@ function ItemPreview({
               <PreviewImage uri={preview.imageUrl} removed={preview.imageRemoved} label={t.post.photoBy(preview.author.displayName)} />
             )}
             <View style={styles.postText}>
-              {preview.caption ? <Text style={styles.body}>{preview.caption}</Text> : null}
-              <Text style={styles.meta}>{t.vaultLabels.privacy[preview.privacy]}</Text>
+              {preview.caption ? <BlockText style={styles.body} beside={beside}>{preview.caption}</BlockText> : null}
+              <BlockText style={styles.meta} beside={beside}>{t.vaultLabels.privacy[preview.privacy]}</BlockText>
             </View>
           </View>
           {/* Plusieurs photos (migration 0047) : toutes, la photo en cause peut être la troisième. */}
@@ -185,27 +190,27 @@ function ItemPreview({
         <View style={styles.postRow}>
           <PreviewImage uri={preview.imageUrl} removed={preview.imageRemoved} label={preview.title} />
           <View style={styles.postText}>
-            <Text style={styles.body}>{preview.title}</Text>
-            <Text style={styles.meta}>{t.moderationQueue.target.piece}</Text>
+            <BlockText style={styles.body} beside={POST_IMAGE + space.cell}>{preview.title}</BlockText>
+            <BlockText style={styles.meta}>{t.moderationQueue.target.piece}</BlockText>
           </View>
         </View>
       ) : preview.kind === "comment" ? (
-        <Text style={styles.body}>{t.common.quoted(preview.body)}</Text>
+        <BlockText style={styles.body}>{t.common.quoted(preview.body)}</BlockText>
       ) : preview.kind === "message" ? (
         <MessageExtract preview={preview} />
       ) : preview.kind === "collection" ? (
         <CollectionExtract preview={preview} busy={busy} onRemoveImage={onRemoveItemImage} />
       ) : preview.bio || preview.linkUrl ? (
         <>
-          {preview.bio ? <Text style={styles.body}>{preview.bio}</Text> : null}
+          {preview.bio ? <BlockText style={styles.body}>{preview.bio}</BlockText> : null}
           {/* Lien en bio (migration 0049) : en texte, jamais un lien qui s'ouvre. « Retirer la bio » le
               retire aussi ; sans bio, le bouton s'appelle « Retirer le lien » (profileRemovalActions). */}
           {preview.linkUrl ? (
             <View style={styles.profileLink} testID="lien-du-profil-signale">
-              <Text style={styles.meta}>{t.profilePins.moderationLink}</Text>
-              <Text style={styles.body} selectable>
+              <BlockText style={styles.meta}>{t.profilePins.moderationLink}</BlockText>
+              <BlockText style={styles.body} selectable>
                 {preview.linkUrl}
-              </Text>
+              </BlockText>
             </View>
           ) : null}
         </>
@@ -225,27 +230,27 @@ function MessageExtract({ preview }: { preview: Extract<ModerationPreview, { kin
   const now = useNow();
   return (
     <View style={styles.extract}>
-      <Text style={styles.sectionLabel}>{t.moderationQueue.messageContext}</Text>
+      <BlockText style={styles.sectionLabel}>{t.moderationQueue.messageContext}</BlockText>
       {preview.context.map((entry, index) => (
         <View key={`${entry.createdAt}-${index}`} style={[styles.extractEntry, entry.reported ? styles.extractReported : null]}>
-          <Text style={styles.meta}>
+          <BlockText style={styles.meta}>
             <Text style={styles.extractAuthor}>@{entry.authorUsername}</Text>, {ago(entry.createdAt, now)}
-          </Text>
+          </BlockText>
           {entry.reported || entry.hidden ? (
-            <Text style={styles.badge}>
+            <BlockText style={styles.badge}>
               {[entry.reported ? t.moderationQueue.messageReported : null, entry.hidden ? t.moderationQueue.hidden : null].filter((part): part is string => part !== null).join(", ")}
-            </Text>
+            </BlockText>
           ) : null}
-          {entry.text ? <Text style={styles.body}>{t.common.quoted(entry.text)}</Text> : null}
-          {entry.wishTitle ? <Text style={styles.meta}>{t.moderationQueue.messageWish(entry.wishTitle)}</Text> : null}
+          {entry.text ? <BlockText style={styles.body} beside={entry.reported ? 2 * space.cell : 0}>{t.common.quoted(entry.text)}</BlockText> : null}
+          {entry.wishTitle ? <BlockText style={styles.meta}>{t.moderationQueue.messageWish(entry.wishTitle)}</BlockText> : null}
           {/* Lot « messages, plus de confort » : une publication envoyée n'est jamais décrite ici ;
               un message supprimé par son auteur le dit. Le message signalé garde son contenu s'il
               avait été signalé avant d'être supprimé ; les messages autour ne le montrent jamais. */}
-          {entry.sharedPost ? <Text style={styles.meta}>{t.messageActions.previewPost}</Text> : null}
+          {entry.sharedPost ? <BlockText style={styles.meta}>{t.messageActions.previewPost}</BlockText> : null}
           {entry.deleted ? (
-            <Text style={styles.meta}>
+            <BlockText style={styles.meta}>
               {entry.reported && preview.deletedAt ? t.messageActions.deletedByAuthorOn(formatLongDate(preview.deletedAt, getActiveLocale())) : t.messageActions.deleted}
-            </Text>
+            </BlockText>
           ) : null}
         </View>
       ))}
@@ -256,16 +261,16 @@ function MessageExtract({ preview }: { preview: Extract<ModerationPreview, { kin
 function ReportDetails({ item }: { item: ModerationItem }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionLabel}>{t.moderationQueue.reasons}</Text>
+      <BlockText style={styles.sectionLabel}>{t.moderationQueue.reasons}</BlockText>
       {/* Version 6 : des virgules, jamais de point médian. */}
-      <Text style={styles.body}>{reasonsSummary(item.reasons).replaceAll(" · ", ", ")}</Text>
+      <BlockText style={styles.body}>{reasonsSummary(item.reasons).replaceAll(" · ", ", ")}</BlockText>
       {item.notes.length > 0 ? (
         <>
-          <Text style={[styles.sectionLabel, styles.spaced]}>{t.moderationQueue.notes}</Text>
+          <BlockText style={[styles.sectionLabel, styles.spaced]}>{t.moderationQueue.notes}</BlockText>
           {item.notes.map((note, index) => (
-            <Text key={index} style={styles.note}>
+            <BlockText key={index} style={styles.note}>
               {t.common.quoted(note)}
-            </Text>
+            </BlockText>
           ))}
         </>
       ) : null}
@@ -291,12 +296,12 @@ function ItemHistory({ history }: { history: ModerationLogEntry[] }) {
   if (history.length === 0) return null;
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionLabel}>{t.moderationQueue.history}</Text>
+      <BlockText style={styles.sectionLabel}>{t.moderationQueue.history}</BlockText>
       {history.map((entry, index) => (
         <View key={entry.id} style={index > 0 ? styles.historyNext : null}>
-          <Text style={styles.body}>{moderationActionLabel(entry.action)}</Text>
-          <Text style={styles.meta}>{historyLine(entry, now)}</Text>
-          {entry.note ? <Text style={styles.note}>{t.common.quoted(entry.note)}</Text> : null}
+          <BlockText style={styles.body}>{moderationActionLabel(entry.action)}</BlockText>
+          <BlockText style={styles.meta}>{historyLine(entry, now)}</BlockText>
+          {entry.note ? <BlockText style={styles.note}>{t.common.quoted(entry.note)}</BlockText> : null}
         </View>
       ))}
     </View>
@@ -430,7 +435,7 @@ function ItemDecisions({
   }
   return (
     <View>
-      {pendingAutoHide ? <Text style={[styles.meta, styles.hint]}>{t.accountSafety.autoHiddenHint}</Text> : null}
+      {pendingAutoHide ? <BlockText style={[styles.meta, styles.hint]}>{t.accountSafety.autoHiddenHint}</BlockText> : null}
       {status === "open" ? (
         <ActionButton label={pendingAutoHide ? t.accountSafety.dismissAndRestore : t.moderationQueue.dismiss} onPress={() => void decide("dismiss")} disabled={busy} />
       ) : null}
@@ -462,21 +467,14 @@ export function ModerationItemCard({ item, status, onChanged }: { item: Moderati
   const decisions = useDecisions(item, onChanged);
   const [itemToClear, setItemToClear] = useState<ModerationCollectionItem | null>(null);
   const now = useNow();
-  const { width } = useWindowDimensions();
-  const kind = t.moderationQueue.target[item.targetType];
-  const count = t.moderationQueue.reportCount(item.reportCount);
   return (
     <View style={styles.card} testID={`moderation-${item.targetType}-${item.targetId}`}>
       <View style={styles.content}>
         <View style={styles.heading}>
-          <Text style={styles.title} maxFontSizeMultiplier={wordSafeMaxScale(kind, font.button, blockWidth(width))}>
-            {kind}
-          </Text>
-          <Text style={styles.count} maxFontSizeMultiplier={wordSafeMaxScale(count, font.secondary, blockWidth(width))}>
-            {count}
-          </Text>
+          <BlockText style={styles.title}>{t.moderationQueue.target[item.targetType]}</BlockText>
+          <BlockText style={styles.count}>{t.moderationQueue.reportCount(item.reportCount)}</BlockText>
         </View>
-        <Text style={styles.meta}>{t.moderationQueue.lastReport(ago(item.lastReportedAt, now))}</Text>
+        <BlockText style={styles.meta}>{t.moderationQueue.lastReport(ago(item.lastReportedAt, now))}</BlockText>
         <ItemPreview preview={item.preview} autoHidden={item.activeHideAutomatic} busy={decisions.busy} onRemoveItemImage={setItemToClear} />
         <ReportDetails item={item} />
         <ItemHistory history={item.history} />
@@ -498,7 +496,7 @@ const styles = themedStyles(() => ({
   authorName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   postRow: { flexDirection: "row", gap: space.cell },
   morePhotos: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
-  postImage: { width: 72, height: 72, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  postImage: { width: POST_IMAGE, height: POST_IMAGE, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   postText: { flex: 1, gap: space.xs },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   profileLink: { marginTop: space.xs },
@@ -516,7 +514,7 @@ const styles = themedStyles(() => ({
   extractReported: { padding: space.cell, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.pose },
   collectionName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   collectionItem: { flexDirection: "row", gap: space.cell },
-  itemImage: { width: 56, height: 56, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  itemImage: { width: ITEM_IMAGE, height: ITEM_IMAGE, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   itemAction: { alignSelf: "flex-start", paddingHorizontal: 0 },
   hint: { paddingHorizontal: space.md, paddingBottom: space.cell },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.md, paddingVertical: space.cell },
