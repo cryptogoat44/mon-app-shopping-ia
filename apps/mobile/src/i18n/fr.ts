@@ -447,6 +447,10 @@ export const fr = {
       title: `Vidéos lues dans ${BRAND}`,
       on: "Vous avez accepté que votre téléphone charge les vidéos TikTok ou Instagram chez la plateforme, pour les lire ici.",
       withdraw: "Retirer mon accord",
+      // Version 6 : l'état de l'accord, à droite de la ligne.
+      given: "Accepté",
+      gone: "Retiré",
+      notYet: "Pas encore",
       withdrawn: "Accord retiré : la question vous sera reposée à la prochaine vidéo.",
       // Retours du build 3 : le bouton Lecture vaut accord (spot-flags.ts PLAYER_CONSENT_BY_PLAY_BUTTON).
       withdrawnPlay: "Accord retiré : votre téléphone ne chargera la prochaine vidéo chez TikTok ou Instagram que si vous touchez Lecture.",
@@ -2077,6 +2081,20 @@ export const fr = {
     acceptedEarlier: (date: string) => `Acceptée le ${date} ; la dernière mise à jour ne demande pas de nouvelle acceptation.`,
     notAccepted: "Version en vigueur pas encore acceptée : ouvrez le document pour la lire et l'accepter.",
     dataSection: "Vos données",
+    // Version 6 : une note courte par groupe ; les textes complets s'ouvrent par « En savoir plus ».
+    privacyNote: "Vos amis sont les membres que vous suivez et qui vous suivent.",
+    whoCanTitle: "Qui peut…",
+    whoCanMention: "Me mentionner",
+    whoCanSend: "M'envoyer des pièces",
+    whoCanWrite: "M'écrire",
+    whoCanNote: "Un compte bloqué ne peut ni vous écrire, ni vous envoyer de pièce.",
+    notificationsTitle: "Notifications",
+    notificationsNote: "Messages et activité : le nom de la personne, jamais le contenu.",
+    dataNote: "Les statistiques ne contiennent jamais vos contenus, votre nom ni votre e-mail.",
+    galleryTitle: "Votre galerie",
+    galleryNote: `Les deux désactivés, ${BRAND} ne lit pas votre galerie.`,
+    exportNote: "Votre copie est personnelle : gardez-la en lieu sûr.",
+    bothAcceptedOn: (date: string) => `Versions en vigueur acceptées le ${date}.`,
     // Lot 5 : « Qui peut m'envoyer des pièces ».
     pieceSendsTitle: "Qui peut m'envoyer des pièces",
     pieceSendsFollowing: "Comptes que je suis",

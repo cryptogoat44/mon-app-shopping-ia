@@ -1,23 +1,18 @@
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
 import { DEFAULT_MENTIONS_FROM, type MentionsFrom } from "@monapp/shared-types";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { updateMentionsFrom } from "@/lib/api";
-import { SettingsChoice } from "@/components/settings-choice";
-import { ErrorMessage } from "@/components/error-message";
-import { settingsGroup, settingsGroupValues, useGroupLabelCap } from "@/components/settings-group";
-import { space } from "@/theme/tokens";
-import { themedStyles } from "@/theme/themed-styles";
+import { choiceActions, SettingsError, SettingsRow } from "@/components/settings-rows";
 
-// Réglages, bloc « Confidentialité du compte » (lot « vie sociale »,
+// Réglages, bloc « Qui peut… », première ligne (lot « vie sociale »,
 // migration 0046) : « Qui peut me mentionner » — tout le monde, les comptes
 // que je suis (valeur de départ), ou personne. Caché tant que le serveur n'a
 // pas les mentions (le profil ne dit alors rien du réglage). Le choix bouge
 // tout de suite ; si l'enregistrement échoue, il revient et un message le dit.
+// Version 6 : une ligne, le choix en cours à droite, le menu d'iOS coché ; du
+// plus ouvert au plus fermé, mêmes mots dans les trois lignes du bloc.
 export function MentionsFromSetting() {
-  // Le surtitre du groupe : plafonné pour qu'aucun mot ne se coupe (components/settings-group.tsx, useGroupLabelCap).
-  const labelCap = useGroupLabelCap(t.commentThreads.settingTitle);
   const { profile, refreshProfile } = useAuth();
   const stored = profile?.mentionsFrom;
   const [value, setValue] = useState<MentionsFrom>(stored ?? DEFAULT_MENTIONS_FROM);
@@ -41,31 +36,21 @@ export function MentionsFromSetting() {
   }
 
   if (stored === undefined) return null;
+  const options: { value: MentionsFrom; label: string }[] = [
+    { value: "everyone", label: t.commentThreads.everyone },
+    { value: "following", label: t.commentThreads.following },
+    { value: "nobody", label: t.commentThreads.nobody },
+  ];
   return (
-    <View style={styles.section}>
-      <Text style={styles.label} maxFontSizeMultiplier={labelCap}>{t.commentThreads.settingTitle}</Text>
-      <View style={settingsGroup.card}>
-        {/* Lot « finitions de l'œil » : une liste simple à cocher, du plus ouvert au plus fermé (même ordre et mêmes mots
-            dans chaque bloc « Qui peut… »), l'explication en pied de carte. */}
-        <SettingsChoice
-          label={t.commentThreads.settingTitle}
-          options={[
-            { value: "everyone", label: t.commentThreads.everyone },
-            { value: "following", label: t.commentThreads.following },
-            { value: "nobody", label: t.commentThreads.nobody },
-          ]}
-          value={value}
-          onChange={(next) => void choose(next)}
-        />
-        <Text style={styles.hint}>{t.commentThreads.settingHelp}</Text>
-        {error ? <ErrorMessage style={styles.error}>{t.commentThreads.settingError}</ErrorMessage> : null}
-      </View>
-    </View>
+    <>
+      <SettingsRow
+        title={t.settings.whoCanMention}
+        detail={t.commentThreads.settingHelp}
+        value={options.find((option) => option.value === value)?.label}
+        menu={{ label: t.commentThreads.settingTitle, title: t.commentThreads.settingTitle, actions: choiceActions(options, value, (next) => void choose(next)) }}
+        testID="qui-peut-mentionner"
+      />
+      {error ? <SettingsError>{t.commentThreads.settingError}</SettingsError> : null}
+    </>
   );
 }
-
-// Bloc groupé de Réglages (components/settings-group.tsx) : surtitre, puis une carte.
-const styles = themedStyles(() => {
-  const g = settingsGroupValues();
-  return { section: g.section, label: g.label, hint: { ...g.hint, paddingTop: space.xs }, error: g.hint };
-});
