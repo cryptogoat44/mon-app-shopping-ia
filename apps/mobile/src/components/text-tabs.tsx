@@ -11,8 +11,8 @@ import { themedStyles } from "@/theme/themed-styles";
 
 // LES onglets de l'app (version 6) : le Profil, celui d'un ami, Enregistrements, Messages, la modération, et les deux
 // titres du Fil. Un seul composant :
-// - des mots de 15 serrés à gauche, 24 entre eux, 44 de haut ; l'onglet ouvert à l'encre, en demi-gras, les autres en
-//   gris. La largeur du demi-gras est réservée (une copie invisible du mot) : changer d'onglet ne déplace rien ;
+// - des mots de 15 serrés à gauche, 24 entre eux (20 ou 16 sur un iPhone étroit), 44 de haut ; l'onglet ouvert à
+//   l'encre, en demi-gras, les autres en gris. La largeur du demi-gras est réservée (une copie invisible du mot) : changer d'onglet ne déplace rien ;
 // - un trait de 1,5 sous le mot ouvert (et son nombre), qui glisse jusqu'au nouveau mot (pilote natif) ; « Réduire les
 //   animations » : il paraît sous le nouveau mot en fondu ;
 // - un nombre facultatif après le mot (`count`), en 13 gris ; une marque facultative (`badge`), cachée à VoiceOver :
@@ -27,6 +27,8 @@ import { themedStyles } from "@/theme/themed-styles";
 const useNativeDriver = Platform.OS !== "web";
 /** La moitié du vide entre deux mots : chaque onglet la prend de chaque côté, sa zone de toucher aussi. */
 const HALF_GAP = { tabs: space.cell, titles: 10 } as const;
+/** Un iPhone étroit : 20, puis 16 entre deux mots, tant que la rangée tient ainsi entre les marges. */
+const TIGHTER_HALF_GAPS = [10, space.sm] as const;
 /** Les deux titres du Fil sur un iPhone étroit : 16 entre eux, ils tiennent à côté de la loupe et du « + ». */
 const TITLES_NARROW_BELOW = 375;
 /** Le trait mesure 100 points ; `scaleX` le met à la largeur du mot (le pilote natif n'anime pas une largeur). */
@@ -75,26 +77,29 @@ export function TextTabs<V extends string>({ label, options, value, onChange, va
   const reduceMotion = useReduceMotion();
   const { width: windowWidth } = useWindowDimensions();
   const titles = variant === "titles";
-  const half = titles && windowWidth < TITLES_NARROW_BELOW ? space.sm : HALF_GAP[variant];
-  // Les largeurs mesurées : la place d'un onglet est la somme de celles d'avant (sur le site, un onglet poussé par un
-  // autre, qui arrive ou dont le nombre change, n'est pas mesuré de nouveau).
+  // Les largeurs mesurées, sans le vide autour du mot : la place d'un onglet est la somme de celles d'avant (sur le site,
+  // un onglet poussé par un autre, qui arrive ou dont le nombre change, n'est pas mesuré de nouveau).
   const [widths, setWidths] = useState<Record<string, number>>(() => (memory === null ? undefined : remembered.get(memory)?.widths) ?? {});
   const [viewport, setViewport] = useState(0);
   const scroller = useRef<ScrollView>(null);
   // Un mot ne grandit que tant qu'il tient sur l'écran (tous à la même taille). Les titres du Fil ne grandissent que tant
   // qu'ils tiennent TOUS LES DEUX à côté de la loupe et du « + » (la place dite par la barre, TabRootHeader).
   const room = useContext(RootTitlesRoom) ?? windowWidth - 2 * space.page;
+  const measured = options.every((option) => widths[option.value] !== undefined);
+  // Le plus grand vide avec lequel la rangée tient entre les marges ; aucun (grand texte) : le vide habituel, et elle défile.
+  const words = options.reduce((total, option) => total + (widths[option.value] ?? 0), 0);
+  const tighter = [HALF_GAP.tabs, ...TIGHTER_HALF_GAPS].find((one) => words + 2 * one * (options.length - 1) <= room);
+  const half = titles ? (windowWidth < TITLES_NARROW_BELOW ? space.sm : HALF_GAP.titles) : ((measured ? tighter : undefined) ?? HALF_GAP.tabs);
   const labelCap = titles
     ? titlesMaxScale(options.map((option) => option.label), room, 2 * half, LARGE_TITLE_MAX_SCALE)
     : smallestCap(...options.map((option) => wordSafeMaxScale(asOneWord(option.label), font.secondary, windowWidth - 2 * space.page)));
 
   const start = Math.max(0, gutter - half);
-  const measured = options.every((option) => widths[option.value] !== undefined);
   const index = options.findIndex((option) => option.value === value);
   const placed = measured && index >= 0;
-  const sum = (tabs: readonly TextTabOption<V>[]) => tabs.reduce((total, option) => total + (widths[option.value] ?? 0), start);
+  const sum = (tabs: readonly TextTabOption<V>[]) => tabs.reduce((total, option) => total + Math.max(size.touchTarget, (widths[option.value] ?? 0) + 2 * half), start);
   const lineX = placed ? sum(options.slice(0, index)) + half : 0;
-  const lineWidth = placed ? Math.max(0, (widths[value] ?? 0) - 2 * half) : 0;
+  const lineWidth = placed ? Math.max(0, widths[value] ?? 0) : 0;
   const [x] = useState(() => new Animated.Value(0));
   const [scale] = useState(() => new Animated.Value(0));
   const [opacity] = useState(() => new Animated.Value(1));
@@ -175,40 +180,44 @@ export function TextTabs<V extends string>({ label, options, value, onChange, va
                 if (Platform.OS === "ios") Haptics.selectionAsync().catch(() => {});
                 onChange(option.value);
               }}
-              onLayout={(event) => {
-                const { width } = event.nativeEvent.layout;
-                setWidths((known) => (known[option.value] === width ? known : { ...known, [option.value]: width }));
-              }}
               style={({ pressed }) => [styles.tab, titles ? styles.tabTitles : null, { paddingHorizontal: half }, pressed && !selected ? pressedStyle : null]}
             >
-              {titles ? (
-                <Text style={[styles.title, selected ? styles.active : null]} numberOfLines={1} maxFontSizeMultiplier={labelCap}>
-                  {option.label}
-                </Text>
-              ) : (
-                // Le mot et son nombre, plus petit, sur la même ligne d'écriture.
-                <View style={styles.words}>
-                  <View>
-                    <Text style={[styles.label, styles.over, selected ? [styles.labelBold, styles.active] : null]} numberOfLines={1} maxFontSizeMultiplier={labelCap}>
-                      {option.label}
-                    </Text>
-                    {/* La place du demi-gras, toujours prise : rien ne bouge quand l'onglet s'ouvre. */}
-                    <Text style={[styles.label, styles.labelBold, styles.reserve]} numberOfLines={1} maxFontSizeMultiplier={labelCap} aria-hidden importantForAccessibility="no">
-                      {option.label}
-                    </Text>
+              <View
+                style={styles.inside}
+                onLayout={(event) => {
+                  const { width } = event.nativeEvent.layout;
+                  setWidths((known) => (known[option.value] === width ? known : { ...known, [option.value]: width }));
+                }}
+              >
+                {titles ? (
+                  <Text style={[styles.title, selected ? styles.active : null]} numberOfLines={1} maxFontSizeMultiplier={labelCap}>
+                    {option.label}
+                  </Text>
+                ) : (
+                  // Le mot et son nombre, plus petit, sur la même ligne d'écriture.
+                  <View style={styles.words}>
+                    <View>
+                      <Text style={[styles.label, styles.over, selected ? [styles.labelBold, styles.active] : null]} numberOfLines={1} maxFontSizeMultiplier={labelCap}>
+                        {option.label}
+                      </Text>
+                      {/* La place du demi-gras, toujours prise : rien ne bouge quand l'onglet s'ouvre. */}
+                      <Text style={[styles.label, styles.labelBold, styles.reserve]} numberOfLines={1} maxFontSizeMultiplier={labelCap} aria-hidden importantForAccessibility="no">
+                        {option.label}
+                      </Text>
+                    </View>
+                    {option.count === undefined ? null : (
+                      <Text style={styles.count} numberOfLines={1} maxFontSizeMultiplier={labelCap}>
+                        {option.count}
+                      </Text>
+                    )}
                   </View>
-                  {option.count === undefined ? null : (
-                    <Text style={styles.count} numberOfLines={1} maxFontSizeMultiplier={labelCap}>
-                      {option.count}
-                    </Text>
-                  )}
-                </View>
-              )}
-              {option.badge ? (
-                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  {option.badge}
-                </View>
-              ) : null}
+                )}
+                {option.badge ? (
+                  <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    {option.badge}
+                  </View>
+                ) : null}
+              </View>
             </Pressable>
           );
         })}
@@ -223,7 +232,9 @@ const styles = themedStyles(() => ({
   // Les titres du Fil partagent leur ligne avec la loupe et le « + » : ils cèdent la place et défilent.
   rowTitles: { flexShrink: 1, minWidth: 0 },
   scroller: { flexGrow: 0 },
-  tab: { minHeight: size.touchTarget, minWidth: size.touchTarget, flexDirection: "row", alignItems: "center", gap: space.xs, paddingVertical: 10 },
+  tab: { minHeight: size.touchTarget, minWidth: size.touchTarget, flexDirection: "row", alignItems: "center", paddingVertical: 10 },
+  // Le mot, son nombre et sa marque : ce que la rangée mesure.
+  inside: { flexDirection: "row", alignItems: "center", gap: space.xs },
   // Une ligne de 30 dans la barre de 44 : à la même hauteur que le titre des autres onglets.
   tabTitles: { paddingVertical: (size.touchTarget - serifLineHeight.part) / 2 },
   label: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
