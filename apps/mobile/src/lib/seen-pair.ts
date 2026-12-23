@@ -67,11 +67,12 @@ const tooSmall = (photo: Size, frame: Size, honest: boolean) => honest && Math.m
 
 /** Seule : la place prend la forme de la photo, calée à gauche, sans cadre autour. À peu près 4:5, ou encore inconnue : la
  * place habituelle ; presque aussi large que la page : toute la largeur ; en largeur : toute la largeur, moins haute. Une
- * vraie petite photo garde la place habituelle (son fond doux). */
-export function heroSingle(photo: Size | null, frame: Size, room: number, honest: boolean): Size {
+ * vraie petite photo garde la place habituelle (son fond doux). Plus étroite que 4:5, la couleur de ses côtés connue
+ * (`edgeKnown`) : toute la largeur, posée sur cette couleur. */
+export function heroSingle(photo: Size | null, frame: Size, room: number, honest: boolean, edgeKnown = false): Size {
   if (!photo || !usable(photo.width) || !usable(photo.height) || tooSmall(photo, frame, honest) || sameShape(photo, frame)) return frame;
   const across = { width: room, height: frame.height };
-  if (sameShape(photo, across)) return across;
+  if (sameShape(photo, across) || (edgeKnown && photo.width / photo.height < PIECE_RATIO)) return across;
   const width = Math.min(room, Math.round((frame.height * photo.width) / photo.height));
   return { width, height: Math.round((width * photo.height) / photo.width) };
 }
@@ -149,9 +150,9 @@ export function heroPhotoPlace(photo: Size | null, frame: Size, place: HeroPlace
   const height = photo.height * scale;
   const centred = { left: Math.round((frame.width - width) / 2), top: Math.round((frame.height - height) / 2), width, height };
   if (small) return { box: centred, ground: edgeKnown ? "edge" : "soft", small: true };
-  if (place === "single" || sameShape(photo, frame)) return whole;
-  if (place === "peek" && edgeKnown) return { box: centred, ground: "edge", small: false };
-  return { box: { ...centred, left: 0 }, ground: null, small: false };
+  if (sameShape(photo, frame)) return whole;
+  if (place !== "half" && edgeKnown) return { box: centred, ground: "edge", small: false };
+  return place === "single" ? whole : { box: { ...centred, left: 0 }, ground: null, small: false };
 }
 
 /** Le moment d'une vidéo comme un lecteur l'écrit : « 0:08 ». */

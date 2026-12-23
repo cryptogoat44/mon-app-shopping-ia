@@ -26,7 +26,7 @@ import {
   type PhotoVerdict,
 } from "@/lib/piece-gallery";
 import { heroSingle, type HeroPlace } from "@/lib/seen-pair";
-import { twoStepSources } from "@/lib/piece-image";
+import { edgeBackground, twoStepSources } from "@/lib/piece-image";
 import type { Size } from "@/lib/crop-geometry";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { t } from "@/i18n";
@@ -176,7 +176,7 @@ export function PieceGallery({
   const alone = !shown && (requestKey === null || answered === requestKey) && !(pages[1]?.kind === "photo" && !verdicts.has(pages[1].url));
   const place: HeroPlace = room === null ? "half" : alone ? "single" : "peek";
   const [natural, setNatural] = useState<{ uri: string; size: Size } | null>(null);
-  const photo = place === "single" && room !== null ? heroSingle(natural?.uri === fallbackUri ? natural.size : null, frame, room, twoStepSources("large", shownHd, fallbackUri) === null) : frame;
+  const photo = place === "single" && room !== null ? heroSingle(natural?.uri === fallbackUri ? natural.size : null, frame, room, twoStepSources("large", shownHd, fallbackUri) === null, edgeBackground(edgeColor) !== null) : frame;
   // Un pas de la liste : une photo, et le vide avant la suivante.
   const gap = place === "peek" ? PEEK_GAP : 0;
   const width = photo.width + gap;
