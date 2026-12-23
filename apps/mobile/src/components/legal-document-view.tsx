@@ -1,6 +1,6 @@
 import { WebTitle } from "@/components/web-title";
 import { useCallback, useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, View, type StyleProp, type TextStyle } from "react-native";
+import { ScrollView, Text, View, type StyleProp, type TextStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, isProfileComplete, type ConsentStatus, type VersionedConsentType } from "@monapp/shared-types";
@@ -9,7 +9,6 @@ import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
 import { formatLongDate } from "@/lib/format";
 import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } from "@/lib/legal";
-import { headingLevel } from "@/lib/site-layout";
 import type { LegalDocument } from "@/legal/types";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { getActiveLocale, t } from "@/i18n";
@@ -18,8 +17,9 @@ import { ErrorMessage } from "@/components/error-message";
 import { CheckboxRow } from "@/components/checkbox-row";
 import { Button } from "@/components/button";
 import { LoadFailure } from "@/components/load-failure";
+import { SectionTitle } from "@/components/section-title";
 import { Skeleton } from "@/components/skeleton";
-import { PushedHeader, ScreenTitle, useScrolledUnder } from "@/components/screen-header";
+import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Affiche un document juridique (Lot Q, bloc 5). Lisible par tous, connecté
@@ -27,9 +27,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // personne connectée au profil complet : état de son acceptation et bouton
 // « J'accepte cette version » si la version en vigueur n'est pas acceptée.
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
-// que tu rates aucun endroit ») : la barre commune des écrans poussés (« ‹ » de 44 pt, « Retour » pour VoiceOver, un
-// filet quand la page passe dessous ; R11, R32), le grand titre dans la page (comme Messages et l'Aide), 16 pt de
-// marge (R19), les titres de rubrique dans la police du système (R21). L'état de l'acceptation : une ligne grisée
+// que tu rates aucun endroit ») : la barre commune des écrans poussés, le titre du document dedans (version 6), un filet
+// quand la page passe dessous (R11, R32), 20 pt de marge (R19), le titre de partie commun (SectionTitle). L'état de l'acceptation : une ligne grisée
 // pendant la lecture (R25), l'état d'erreur commun et « Réessayer » (R16), puis LE bouton plein commun (R9), occupé
 // pendant l'envoi, grisé tant que la case de l'âge n'est pas cochée (la case, juste au-dessus, dit pourquoi).
 
@@ -141,21 +140,14 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
   return (
     <SafeAreaView style={styles.screen}>
       <WebTitle title={`${document.title} — ${APP_NAME_DISPLAY}`} />
-      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))} scrolled={scrolled} maxWidth={size.contentMaxWidth} />
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/"))} title={document.title} scrolled={scrolled} maxWidth={size.contentMaxWidth} />
       <ScrollView contentContainerStyle={styles.content} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-        <ScreenTitle>{document.title}</ScreenTitle>
         <Text style={styles.meta}>{t.legal.version(versionLabel)}</Text>
-        {version.isDraft ? (
-          <View style={styles.banner}>
-            <Text style={styles.bannerText}>{t.legal.draftBanner}</Text>
-          </View>
-        ) : null}
+        {version.isDraft ? <Text style={styles.draft}>{t.legal.draftBanner}</Text> : null}
 
         {document.sections.map((section) => (
-          <View key={section.title} style={styles.section}>
-            <Text style={styles.sectionTitle} accessibilityRole="header" {...headingLevel(2)}>
-              {section.title}
-            </Text>
+          <View key={section.title}>
+            <SectionTitle title={section.title} style={styles.sectionTitle} />
             {section.blocks.map((block, index) =>
               typeof block === "string" ? (
                 <Paragraph key={index} text={block} style={styles.body} />
@@ -188,12 +180,12 @@ const styles = themedStyles(() => ({
   // R19 : 20 pt de marge. Site (revue « site web » du 16 décembre 2026) : la colonne de toutes les pages publiques
   // (connexion, inscription, documents, aide), sous sa barre alignée sur elle : le cadre ne saute plus d'une page à
   // l'autre (avant, 640 px ici, 480 ailleurs). Environ 60 signes par ligne : une bonne largeur de lecture.
-  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
-  banner: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.encre, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginTop: space.md },
-  bannerText: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  section: { marginTop: space.lg },
-  sectionTitle: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, marginBottom: space.sm },
+  content: { paddingHorizontal: space.page, paddingTop: space.cell, paddingBottom: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // Le projet se dit en demi-gras, à l'encre, sans encadré.
+  draft: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, marginTop: space.xs },
+  // Le dernier paragraphe garde 8 dessous : 28 en tout entre deux parties.
+  sectionTitle: { marginTop: space.page, marginBottom: space.sm },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginBottom: space.sm },
   // Un blanc à remplir d'un document (« [À compléter : …] ») : en demi-gras, sans trait (recette du build 12 ; décision du
   // fondateur du 16 décembre 2026 : plus aucun texte souligné, nulle part).
@@ -201,8 +193,8 @@ const styles = themedStyles(() => ({
   list: { marginBottom: space.sm },
   listItem: { flexDirection: "row", gap: space.sm },
   listText: { flex: 1 },
-  acceptance: { marginTop: space.xl },
+  acceptance: { marginTop: space.section },
   // La ligne grisée de « J'accepte… » / « Acceptée le… » pendant la lecture (R25).
   skeletonLine: { width: "70%", height: 15, borderRadius: radius.sm },
-  ageRow: { marginBottom: space.md },
+  ageRow: { marginBottom: space.cell },
 }));
