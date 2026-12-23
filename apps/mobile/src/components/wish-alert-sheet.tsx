@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Switch } from "@/components/switch";
 import type { WishAlertState } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { couleursInterrupteur } from "@/theme/accent";
-import { pressedStyle } from "@/theme/pressed";
+import { withPressed } from "@/theme/pressed";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, asOneWord } from "@/lib/text-fit";
 import { getActiveLocale, t } from "@/i18n";
 import { updateWishAlert } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -34,11 +35,12 @@ import {
   watchRequest,
   type AlertChoice,
 } from "@/lib/wish-alerts";
-import { BellIcon } from "@/components/icons";
+import { BellIcon, iconEdge } from "@/components/icons";
 import { ACTION_ROW_ICON_SIZE, ActionCell } from "@/components/action-row";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { TextField } from "@/components/text-field";
+import { TextSheet } from "@/components/text-sheet";
 import { PushOfferPanel, usePushOfferAnswer } from "@/components/push-offer-sheet";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet } from "@/components/sheet";
@@ -66,24 +68,23 @@ import { Sheet } from "@/components/sheet";
 //   ne cache jamais le champ ni « Enregistrer » (la feuille remonte au-dessus
 //   du clavier).
 
-/** La cloche d'une envie dans une liste : un bouton rond, posé sur le coin
- * de la vignette. Pleine quand une alerte est allumée.
- * Charte d'homogénéité (16 décembre 2026, règle R13) : le disque reste de 30 pt, dessiné au centre d'une zone de
- * 44 pt (`style` place cette zone) : 44 pt sous le doigt aussi sur le site, qui ignore la zone élargie (hitSlop). */
-export function WishAlertBell({ title, state, onPress, style }: { title: string; state: WishAlertState | null; onPress: () => void; style?: StyleProp<ViewStyle> }) {
+/** La note de deux lignes : 44 pt sous le doigt. */
+const EXPLAIN_HIT_SLOP = { top: 6, bottom: 6 };
+
+/** La cloche d'une envie dans une grille (version 6) : une icône nue de 18, à droite du prix (PieceCaptionAction donne la
+ * zone de 44 pt) ; pleine et encre quand une alerte est allumée, en trait gris sinon. */
+export function WishAlertBell({ title, state, onPress }: { title: string; state: WishAlertState | null; onPress: () => void }) {
   const on = bellOn(state);
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.bellZone, style, pressed ? pressedStyle : null]}
+      style={withPressed(styles.bellZone)}
       accessibilityRole="button"
       accessibilityLabel={bellLabel(title, state)}
       accessibilityState={{ selected: on }}
       testID="cloche-envie"
     >
-      <View style={[styles.bell, on ? styles.bellOn : null]}>
-        <BellIcon size={16} tint={on ? color.blanc : color.encre} filled={on} />
-      </View>
+      <BellIcon size={18} tint={on ? color.encre : color.acier} filled={on} />
     </Pressable>
   );
 }
@@ -140,6 +141,8 @@ export function WishAlertSheet({
   const [step, setStep] = useState<"choose" | "push">("choose");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [explained, setExplained] = useState(false);
+  const largeText = useWindowDimensions().fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   // Un seul envoi à la fois, vu tout de suite (l'état React n'arrive qu'au rendu suivant).
   const sending = useRef(false);
   // Seconde étape : « Activer » ou « Plus tard », puis l'alerte est enregistrée.
@@ -247,7 +250,7 @@ export function WishAlertSheet({
   // quand l'écran la ferme (closeViaVisible) ; pendant l'enregistrement, rien ne la ferme (dismissible).
   // Revue des champs (build 11, 14 décembre 2026) : seuil en cours de saisie, la feuille et le pavé numérique ne tiennent
   // pas toujours ensemble (petits iPhone) ; la feuille montait alors sous l'heure. La feuille partagée s'arrête sous la
-  // barre d'état, et c'est son haut qui se range, le champ et « Enregistrer » restant au-dessus du clavier.
+  // barre d'état ; son contenu défile, le champ (près du haut) et « Enregistrer » restant au-dessus du clavier.
   // Charte d'homogénéité (16 décembre 2026 ; croquis 27 « La feuille type », validé par le fondateur le même jour) : le
   // titre centré sous la poignée, UN bouton principal en bas (« Enregistrer », toute la largeur, la roue pendant
   // l'envoi), plus de « Annuler » (on tire vers le bas ou on touche le fond, comme avant) ; le seuil dans le champ
@@ -275,97 +278,99 @@ export function WishAlertSheet({
           />
         ) : undefined
       }
+      nested={<TextSheet visible={explained} onClose={() => setExplained(false)} title={t.wishAlerts.sheetTitle} sections={[{ text: t.wishAlerts.sheetIntro }]} />}
     >
       {step === "push" ? (
-        <PushOfferPanel kind="alerts" offer={offer} saving={saving} />
+        <View style={styles.push}>
+          <PushOfferPanel kind="alerts" offer={offer} saving={saving} />
+        </View>
       ) : (
-        <>
+        // Petit iPhone au-dessus du pavé numérique, ou très grand texte : le contenu défile, le seuil reste en haut.
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {wish ? (
-            <Text style={styles.pieceTitle} numberOfLines={2}>
+            <Text style={styles.pieceTitle} numberOfLines={largeText ? undefined : 1}>
               {wish.title}
             </Text>
           ) : null}
-          <Text style={styles.intro}>{t.wishAlerts.sheetIntro}</Text>
           {visibleAlertKinds().map((kind) => (
-            <View key={kind} style={styles.option}>
-              <View style={styles.optionText}>
-                <Text style={styles.optionLabel}>{alertKindLabel(kind)}</Text>
-                <Text style={styles.optionHint}>{t.wishAlerts.kindHints[kind]}</Text>
+            <View key={kind} style={kind === "price_drop" ? null : styles.nextAlert}>
+              <View style={styles.option}>
+                <View style={styles.optionText}>
+                  <Text style={styles.optionLabel}>{alertKindLabel(kind)}</Text>
+                  {/* Le champ du seuil, dessous, dit déjà la même chose (VoiceOver la lit sur l'interrupteur). */}
+                  {kind === "price_drop" && choice.price_drop && targetFieldShown ? null : <Text style={styles.optionHint}>{t.wishAlerts.kindHints[kind]}</Text>}
+                </View>
+                <Switch
+                  value={choice[kind]}
+                  onValueChange={(on) => setChoice((current) => ({ ...current, [kind]: on }))}
+                  disabled={saving}
+                  accessibilityLabel={alertKindLabel(kind)}
+                  accessibilityHint={t.wishAlerts.kindHints[kind]}
+                  {...couleursInterrupteur(choice[kind])}
+                  testID={`alerte-${kind}`}
+                />
               </View>
-              <Switch
-                value={choice[kind]}
-                onValueChange={(on) => setChoice((current) => ({ ...current, [kind]: on }))}
-                disabled={saving}
-                accessibilityLabel={alertKindLabel(kind)}
-                accessibilityHint={t.wishAlerts.kindHints[kind]}
-                {...couleursInterrupteur(choice[kind])}
-                testID={`alerte-${kind}`}
-              />
+              {/* Le seuil, juste sous « Baisse de prix » qu'il règle. */}
+              {kind === "price_drop" && choice.price_drop && targetFieldShown ? (
+                <View style={styles.target}>
+                  <Text style={styles.targetLabel} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    {t.wishAlerts.targetLabel}
+                  </Text>
+                  <View>
+                    <TextField
+                      label={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}
+                      value={targetText}
+                      onChangeText={(text) => {
+                        setTargetText(text);
+                        setError(null);
+                      }}
+                      keyboardType="decimal-pad"
+                      inputMode="decimal"
+                      textContentType="none"
+                      autoComplete="off"
+                      autoCorrect={false}
+                      returnKeyType="done"
+                      inputAccessoryViewButtonLabel={t.wishAlerts.keyboardDone}
+                      onSubmitEditing={() => Keyboard.dismiss()}
+                      maxLength={12}
+                      editable={!saving}
+                      error={targetInvalid ? t.wishAlerts.targetInvalid : null}
+                      testID="seuil-baisse-prix"
+                    />
+                    {/* La devise dans la capsule, au bout. */}
+                    <View style={styles.currency} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                      <Text style={styles.currencyText} maxFontSizeMultiplier={2}>
+                        {currencySymbol(targetCurrency)}
+                      </Text>
+                    </View>
+                  </View>
+                  {hint ? <Text style={styles.optionHint}>{hint}</Text> : null}
+                </View>
+              ) : kind === "price_drop" && choice.price_drop ? (
+                <Text style={styles.optionHint}>{t.wishAlerts.targetHintNoCountry}</Text>
+              ) : null}
             </View>
           ))}
-          {choice.price_drop && targetFieldShown ? (
-            <View style={styles.target}>
-              <Text style={styles.targetLabel} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                {t.wishAlerts.targetLabel}
-              </Text>
-              <View style={styles.targetRow}>
-                <TextField
-                  label={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}
-                  value={targetText}
-                  onChangeText={(text) => {
-                    setTargetText(text);
-                    setError(null);
-                  }}
-                  keyboardType="decimal-pad"
-                  inputMode="decimal"
-                  textContentType="none"
-                  autoComplete="off"
-                  autoCorrect={false}
-                  returnKeyType="done"
-                  inputAccessoryViewButtonLabel={t.wishAlerts.keyboardDone}
-                  onSubmitEditing={() => Keyboard.dismiss()}
-                  maxLength={12}
-                  editable={!saving}
-                  error={targetInvalid ? t.wishAlerts.targetInvalid : null}
-                  containerStyle={styles.targetField}
-                  testID="seuil-baisse-prix"
-                />
-                <Text style={styles.currency} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  {currencySymbol(targetCurrency)}
-                </Text>
-              </View>
-              {hint ? <Text style={styles.optionHint}>{hint}</Text> : null}
-            </View>
-          ) : choice.price_drop ? (
-            <Text style={styles.optionHint}>{t.wishAlerts.targetHintNoCountry}</Text>
-          ) : null}
+          {/* La phrase qui protège, toujours visible ; toute l'explication derrière « En savoir plus » (la phrase entière se
+              touche). */}
+          <Pressable onPress={() => setExplained(true)} style={withPressed(styles.explain)} hitSlop={EXPLAIN_HIT_SLOP} accessibilityRole="button" accessibilityLabel={`${t.wishAlerts.sheetPrivacy} ${t.common.learnMore}`} testID="alerte-en-savoir-plus">
+            <Text style={styles.note}>
+              {t.wishAlerts.sheetPrivacy} <Text style={styles.more}>{largeText ? t.common.learnMore : asOneWord(t.common.learnMore)}</Text>
+            </Text>
+          </Pressable>
           {turnsOn ? <Text style={styles.note}>{t.wishAlerts.switchTurnsOn}</Text> : null}
           {note ? <Text style={styles.note}>{note}</Text> : null}
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-        </>
+        </ScrollView>
       )}
     </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  // 44 pt sous le doigt, le disque de 30 pt au centre.
-  bellZone: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  bell: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.full,
-    backgroundColor: color.porcelaine,
-    borderWidth: 1,
-    borderColor: color.filet,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  bellOn: { backgroundColor: color.vert, borderColor: color.vert },
+  // La cloche finit au bord de la photo par son DESSIN ; la zone de 44 pt ne bouge pas.
+  bellZone: { width: size.touchTarget, height: size.touchTarget, paddingLeft: 2 * iconEdge("bell", 18), alignItems: "center", justifyContent: "center" },
   sheet: {
-    paddingHorizontal: space.page,
-    paddingBottom: space.sm,
-    gap: space.sm,
     width: "100%",
     maxWidth: size.contentMaxWidth,
     alignSelf: "center",
@@ -374,18 +379,25 @@ const styles = themedStyles(() => ({
     justifyContent: "flex-end",
     overflow: "hidden",
   },
-  pieceTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: weight.semibold },
-  intro: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
-  option: { minHeight: size.settingsRow, flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.xs },
+  // 20 pt de marge, comme le titre et le bouton du bas de la feuille.
+  push: { paddingHorizontal: space.page, paddingBottom: space.sm, gap: space.sm, flexShrink: 1 },
+  // Le nom de la pièce est juste sous le titre de la feuille, qui garde 12 dessous.
+  scroll: { flexGrow: 0, flexShrink: 1, marginTop: -space.sm },
+  body: { paddingHorizontal: space.page, gap: space.sm },
+  pieceTitle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginBottom: space.xs },
+  // Entre deux alertes : 20 (le vide de 8 des lignes compris).
+  nextAlert: { marginTop: space.cell },
+  option: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", gap: space.cell },
   optionText: { flex: 1 },
   optionLabel: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   optionHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  target: { gap: space.xs, paddingBottom: space.xs },
-  targetLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
-  targetRow: { flexDirection: "row", alignItems: "flex-start", gap: space.sm },
-  targetField: { flex: 1 },
-  // Le symbole de la devise, à la hauteur du texte du champ (52 pt).
-  currency: { fontSize: font.body, lineHeight: size.field, color: color.encre },
+  target: { gap: space.xs, marginTop: space.xs },
+  targetLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // Le symbole de la devise, dans le champ (52 pt), à 20 de son bord.
+  currency: { position: "absolute", top: 0, right: space.page, height: size.field, justifyContent: "center" },
+  currencyText: { fontSize: font.button, lineHeight: lineHeight.button, color: color.acier },
+  explain: { marginTop: space.cell },
+  more: { color: color.encre },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption },
 }));

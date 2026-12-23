@@ -10,16 +10,21 @@ import { TextField } from "@/components/text-field";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet } from "@/components/sheet";
 
-/** Champ du nom d'une collection, avec son compteur (création, renommage).
+/** Le compteur paraît quand la limite (40) approche. */
+const COUNTER_FROM = 30;
+
+/** Champ du nom d'une collection, avec son compteur (création, renommage). Son libellé est au-dessus
+ * d'un nom déjà écrit ; dans le champ vide d'une nouvelle collection (`labelAbove` à faux).
  * Charte d'homogénéité (R8, R28 ; décision du fondateur du 16 décembre 2026 : « une application homogène, élégante… ») :
  * le champ commun (components/text-field.tsx), plein et arrondi, son libellé dans le champ vide et pour VoiceOver ;
  * jamais la bulle « Remplir » d'iOS (un nom de collection ne se remplit pas) ; l'erreur sous le champ. */
-export function CollectionNameField({ value, onChange, onSubmit, error }: { value: string; onChange: (value: string) => void; onSubmit?: () => void; error?: string | null }) {
+export function CollectionNameField({ value, onChange, onSubmit, error, labelAbove = true }: { value: string; onChange: (value: string) => void; onSubmit?: () => void; error?: string | null; labelAbove?: boolean }) {
   const length = collectionNameLength(value);
   return (
     <View style={styles.field}>
       <TextField
         label={t.collections.nameLabel}
+        labelAbove={labelAbove}
         value={value}
         onChangeText={onChange}
         // Un peu plus que la limite : les espaces en trop sont retirés à l'enregistrement.
@@ -32,9 +37,11 @@ export function CollectionNameField({ value, onChange, onSubmit, error }: { valu
         onSubmitEditing={onSubmit}
         error={error}
       />
-      <Text style={[styles.counter, length > COLLECTION_NAME_MAX_LENGTH ? styles.counterOver : null]} accessibilityLiveRegion="polite">
-        {t.collections.nameCounter(length, COLLECTION_NAME_MAX_LENGTH)}
-      </Text>
+      {length >= COUNTER_FROM ? (
+        <Text style={[styles.counter, length > COLLECTION_NAME_MAX_LENGTH ? styles.counterOver : null]} accessibilityLiveRegion="polite">
+          {t.collections.nameCounter(length, COLLECTION_NAME_MAX_LENGTH)}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -89,7 +96,7 @@ export function CollectionNameSheet({ visible, onClose, onCreated }: { visible: 
       footer={<Button label={t.collections.create} onPress={handleCreate} loading={saving} disabled={!canSaveName(name)} fullWidth testID="creer-collection" />}
     >
       <View style={styles.body}>
-        <CollectionNameField value={name} onChange={changeName} onSubmit={() => void handleCreate()} error={error} />
+        <CollectionNameField value={name} onChange={changeName} onSubmit={() => void handleCreate()} error={error} labelAbove={false} />
       </View>
     </Sheet>
   );
@@ -99,6 +106,6 @@ const styles = themedStyles(() => ({
   // Croquis 27 : 20 pt de marge, comme le titre et le bouton du bas de la feuille.
   body: { paddingHorizontal: space.page },
   field: { gap: space.xs },
-  counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end" },
+  counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end", paddingHorizontal: space.page },
   counterOver: { color: color.erreur },
 }));

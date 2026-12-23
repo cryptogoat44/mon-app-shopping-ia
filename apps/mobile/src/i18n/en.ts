@@ -343,7 +343,7 @@ export const en: Catalog = {
         `${BRAND} shows you where to buy it, in 10 to 20 seconds.`,
       ],
     },
-    kept: "Added to your Wishlist",
+    kept: "It's in your Wishlist",
     viewWishlist: "View my Wishlist",
     foreignShop: "Shop abroad",
     signUp: {
@@ -368,7 +368,7 @@ export const en: Catalog = {
     // Journey 3 (founder's decision A1): "Save" turns on the piece's price-drop
     // alert; the drop shows in the Wishlist, even with the "Price and stock
     // alerts" switch off.
-    keptWithAlert: "Added to your Wishlist. If its price drops, you'll see it in your Wishlist.",
+    keptWithAlert: "It's in your Wishlist. If its price drops, you'll see it there.",
     turnOffAlert: "Turn off alert",
     alertTurnedOff: "Alert turned off",
   },
@@ -1096,6 +1096,9 @@ export const en: Catalog = {
     captureWordsNone: "Words from iOS: none",
   },
   wishlistItem: {
+    // Version 6 : à la suite du prix ; le prix du jour où elle a été gardée (barré), lu par VoiceOver.
+    atShop: (shop: string) => `at ${shop}`,
+    keptPrice: (price: string) => `kept at ${price}`,
     backLabel: "Back to your Wishlist",
     remove: "Remove from my Wishlist",
     removeConfirm: "Remove this piece from your Wishlist?",
@@ -1111,7 +1114,7 @@ export const en: Catalog = {
     republishing: "Posting…",
     republished: "Wish posted to your profile",
     republishError: "Couldn't post it. Try again.",
-    sharedState: (privacy: string) => `On your profile · ${privacy}`,
+    sharedState: (privacy: string) => `On your profile, ${privacy}`,
     viewPost: "View post",
     shareAgainHint: "To change who can see it, edit the visibility from the post. To get a new image, delete the post, then post the wish again.",
     sendToSomeone: `Send to someone on ${BRAND}`,
@@ -1374,6 +1377,7 @@ export const en: Catalog = {
     sheetTitle: "Alert for this piece",
     sheetIntro:
       `${BRAND} tells you right away when a search made in ${BRAND} shows this piece at the same shop, below your price or back in stock. Nobody knows who searched for it, or who follows it.`,
+    sheetPrivacy: "Nobody knows who searched for it, or who follows it.",
     targetLabel: "Notify me if the price drops below",
     targetFieldLabel: (currency: string) => `Price threshold, in ${currency}`,
     targetHintLast: "Prefilled with the last price seen. You can lower it.",
@@ -1385,8 +1389,10 @@ export const en: Catalog = {
     targetInvalid: "Enter a price, for example 89.90.",
     keyboardDone: "Done",
     lastSeenPrice: (price: string) => `Last price seen: ${price}`,
+    lastSeenShort: "Last price seen",
     stockAvailable: "Available",
     stockSoldOut: "Sold out",
+    stockNone: "Unavailable",
     switchTurnsOn: "This also turns on “Price and stock alerts” in Settings.",
     iphoneOnly: `Alert notifications arrive in the ${BRAND} iPhone app.`,
     save: "Save",
@@ -1429,7 +1435,7 @@ export const en: Catalog = {
     // Journey 3: the price drop shows in the app (Wishlist grid, wish page),
     // even with the "Price and stock alerts" switch off.
     priceDrop: "Price drop",
-    priceDropAt: (price: string) => `Price drop · ${price}`,
+    priceDropAt: (price: string) => `Price drop: ${price}`,
     priceDropAtSpoken: (price: string) => `price drop: ${price}`,
     // "Visible alerts" lot: updates at the top of your Wishlist. Each line
     // gives the price seen, its day and its shop; the gap is with your
@@ -1437,9 +1443,10 @@ export const en: Catalog = {
     newsTitle: (count: number) => (count === 1 ? "1 update" : `${count} updates`),
     newsSource: `Spotted in searches made in ${BRAND}.`,
     newsPriceDrop: (title: string, price: string, gap: string, day: string, shop: string | null) =>
-      shop ? `${title}: ${price}, ${gap} below your threshold · price seen on ${day} at ${shop}` : `${title}: ${price}, ${gap} below your threshold · price seen on ${day}`,
+      shop ? `${title}: ${price}, ${gap} below your threshold, price seen on ${day} at ${shop}` : `${title}: ${price}, ${gap} below your threshold, price seen on ${day}`,
     newsRestock: (title: string, day: string, shop: string | null) =>
-      shop ? `Available again: ${title} · seen on ${day} at ${shop}` : `Available again: ${title} · seen on ${day}`,
+      shop ? `Available again: ${title}, seen on ${day} at ${shop}` : `Available again: ${title}, seen on ${day}`,
+    newsRestockShort: "Available again",
     newsOpenHint: "Opens this wish",
     newsHide: "Hide",
     newsHideLabel: "Hide updates",
@@ -1461,6 +1468,7 @@ export const en: Catalog = {
     newCollection: "New collection",
     rowTitle: "My collections",
     newShort: "New",
+    count: (n: number) => `${n} collection${n === 1 ? "" : "s"}`,
     seeAll: "See all",
     seeAllLabel: "See all your collections",
     nameLabel: "Collection name",
@@ -1477,8 +1485,10 @@ export const en: Catalog = {
     emptyTitle: "No wishes here yet",
     empty: "Open a wish and tap “Add to a collection”.",
     privateState: "Private: only you can see it.",
+    friendsShort: "Visible to your friends",
     friendsState: "Visible to your friends (members you follow who follow you back).",
     manage: "Manage",
+    manageTitle: "Manage collection",
     visibilityTitle: "Who can see it",
     visibilityPrivate: "Private",
     visibilityFriends: "My friends",
@@ -1505,6 +1515,7 @@ export const en: Catalog = {
     friendSection: "Collections",
     friendSectionHint: (name: string) => `The wishes ${name} shows to friends.`,
     itemCount: (n: number) => `${n} wish${n === 1 ? "" : "es"}`,
+    itemCountNone: "Empty",
     openCollection: (name: string, n: number) => `${name}, ${n} wish${n === 1 ? "" : "es"}`,
     back: "Back",
     by: (name: string) => `${name}'s collection`,
@@ -1514,7 +1525,7 @@ export const en: Catalog = {
     loadMoreError: "Couldn't load more. Try again.",
     keep: "Save",
     keepLabel: (title: string) => `Save ${title} to my Wishlist`,
-    kept: "Added to your Wishlist",
+    kept: "It's in your Wishlist",
     alreadyKept: "Already in your Wishlist",
     keepError: "Couldn't save it to your Wishlist. Try again.",
     talk: "Talk about it",
@@ -1639,6 +1650,7 @@ export const en: Catalog = {
     // Search, sort and total (2026-11-09, lib/wishlist-view.ts).
     searchPlaceholder: "Search by name or shop",
     searchLabel: "Search your Wishlist by name or shop",
+    searchInCollection: "Search this collection",
     clearSearch: "Clear search",
     searchEmptyTitle: "No results",
     searchEmpty: (query: string, inCollection: boolean) => (inCollection ? `No wishes in this collection match “${query}”.` : `No wishes match “${query}”.`),
@@ -1648,9 +1660,9 @@ export const en: Catalog = {
     sortPriceDesc: "Price: high to low",
     // Total of the wishes shown, in the most common currency, never converted.
     totalLine: (n: number, total: string, scope: "all" | "collection" | "search") =>
-      `${n} ${n === 1 ? "wish" : "wishes"}${scope === "search" ? " found" : scope === "collection" ? " in this collection" : ""} · total ${total}`,
+      `${n} ${n === 1 ? "wish" : "wishes"}${scope === "search" ? " found" : scope === "collection" ? " in this collection" : ""}, total ${total}`,
     noPriceLine: (n: number, scope: "all" | "collection" | "search") =>
-      `${n} ${n === 1 ? "wish" : "wishes"}${scope === "search" ? " found" : scope === "collection" ? " in this collection" : ""} · no price given`,
+      `${n} ${n === 1 ? "wish" : "wishes"}${scope === "search" ? " found" : scope === "collection" ? " in this collection" : ""}, no price given`,
     totalOtherCurrency: (n: number) => (n === 1 ? "+ 1 in another currency" : `+ ${n} in other currencies`),
     totalWithoutPrice: (n: number) => `+ ${n} without a price`,
     totalLoading: "Adding up the total…",
@@ -1661,7 +1673,7 @@ export const en: Catalog = {
     privacyTitle: "Who can see your Wishlist",
     privacyOk: "OK",
     searchClose: "Close search",
-    sortShort: { recent: "Recent", price_asc: "Price ↑", price_desc: "Price ↓" },
+    sortShort: { recent: "Recent", price_asc: "Price low to high", price_desc: "Price high to low" },
     sortButtonLabel: (current: string) => `Sort, currently: ${current}`,
     privateNoteFriends: "Your friends see your Wishlist, except wishes only in “Private” collections. You can turn this off in Settings.",
     privateNoteOff: "You turned off “Show my Wishlist to my friends”: your wishes are private, except those you put in a “My friends” collection.",
@@ -1699,13 +1711,16 @@ export const en: Catalog = {
   vaultItem: {
     backLabel: "Back to My purchases",
     changePhoto: "Change the photo",
+    changePhotoCell: "Photo",
     photoChanged: "Photo updated",
     changePhotoError: "Couldn't change the photo. Try again.",
     privateNote: "Your purchases are private: no one but you can see them. To show this piece, post it to your profile.",
-    shareVisibility: "Post visible to",
+    shareVisibility: "Post to my profile, visible to",
     share: "Post to my profile",
+    // Version 6 : le mot court de la case ; VoiceOver lit la phrase entière.
+    publishCell: "Post",
     shared: "Posted to your profile",
-    sharedState: (visibility: string) => `Posted to your profile · ${visibility}`,
+    sharedState: (visibility: string) => `Posted to your profile, ${visibility}`,
     viewPost: "View the post",
     shareAgainHint: "To change who can see it, edit the visibility from the post.",
     remove: "Delete piece",
@@ -1733,6 +1748,7 @@ export const en: Catalog = {
     photoLabel: "Photo of the piece",
     titleLabel: "Title",
     categoryLabel: "Category",
+    categoryNone: "Choose",
     submit: "Add",
     submitting: "Adding…",
     added: "Piece added to My purchases",
@@ -2515,7 +2531,7 @@ export const en: Catalog = {
     listLoadError: "Your saved posts couldn't be loaded.",
     loadMore: "Show more",
     collectionTab: "Posts",
-    collectionTabLabel: (name: string) => `Saved posts added to “${name}”`,
+    collectionTabLabel: (name: string) => `Added to “${name}”.`,
     collectionEmpty: "No posts in this collection.",
     privateNote: "Only you can see your saved posts.",
     savedLabel: "Post saved",

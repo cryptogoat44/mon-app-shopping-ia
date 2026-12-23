@@ -25,6 +25,7 @@ export function ProductFrame({
   onZoomStateChange,
   fullResolution = false,
   edgeColor,
+  aspectRatio,
 }: {
   hdUri?: string | null;
   fallbackUri: string;
@@ -38,6 +39,8 @@ export function ProductFrame({
   fullResolution?: boolean;
   /** Couleur des bords mesurée par le serveur (lot « couleur des bords ») : voir PieceTile. */
   edgeColor?: string | null;
+  /** La forme du cadre (largeur sur hauteur) ; sans elle, 4:5. La fiche d'une envie : lib/piece-photo.ts. */
+  aspectRatio?: number;
 }) {
   return (
     <PieceTile
@@ -50,6 +53,7 @@ export function ProductFrame({
       onZoomStateChange={onZoomStateChange}
       fullResolution={fullResolution}
       edgeColor={edgeColor}
+      aspectRatio={aspectRatio}
       style={styles.frame}
     />
   );

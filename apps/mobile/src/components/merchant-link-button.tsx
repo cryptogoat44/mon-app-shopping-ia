@@ -11,6 +11,7 @@ import { useShopWatch } from "@/lib/use-purchase-question";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { Button } from "@/components/button";
 import { ExternalLinkIcon } from "@/components/icons";
+import { PieceShopLink } from "@/components/piece-caption";
 import { SignedText } from "@/components/text-signs";
 import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
@@ -45,6 +46,7 @@ export function MerchantLinkButton({
   explain = true,
   maxWidth,
   tight = false,
+  cell = false,
 }: {
   url: string;
   merchantName: string | null;
@@ -68,6 +70,9 @@ export function MerchantLinkButton({
   /** Version 6, forme compacte sous un nom et un prix (une envie partagée dans une conversation) : le lien et sa mention
    * au pas des lignes qui les précèdent (21, puis 18) ; la zone à toucher ne change pas. */
   tight?: boolean;
+  /** Version 6 : sous une case à deux colonnes, le nom de la boutique seul et son carré fléché (PieceShopLink) ;
+   * VoiceOver lit toujours « Voir chez … ». Demande `maxWidth`, la largeur de la case. */
+  cell?: boolean;
 }) {
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
   // Parcours 3 : la fiche d'une Envie guette le retour de la boutique
@@ -96,7 +101,9 @@ export function MerchantLinkButton({
 
   return (
     <>
-      {compact ? (
+      {cell && maxWidth !== undefined ? (
+        <PieceShopLink label={merchantName ?? label} accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label} onPress={() => void handlePress()} width={maxWidth} />
+      ) : compact ? (
         <Pressable onPress={handlePress} hitSlop={10} style={withPressed(tight ? [styles.compact, styles.tight] : styles.compact)} accessibilityRole="link" accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label}>
           {/* Point 55 (17 décembre 2026) : le carré fléché ne disparaît jamais. Version 6 : il suit le dernier mot du
               libellé (SignedText), au lieu de rester seul au bout de la case quand le nom passe à la ligne ; le nom de la
@@ -117,7 +124,7 @@ export function MerchantLinkButton({
       {tight ? (
         <AffiliateMention isAffiliate={isAffiliate} explain={explain} tight />
       ) : (
-        <AffiliateMention isAffiliate={isAffiliate} explain={explain} centered={!compact} />
+        <AffiliateMention isAffiliate={isAffiliate} explain={explain} centered={!compact && !cell} />
       )}
       {blockedUrl ? (
         <Pressable
