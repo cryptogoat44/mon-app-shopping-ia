@@ -17,7 +17,7 @@ import { track } from "@/lib/analytics";
 import { formatPrice } from "@/lib/format";
 import { contentWidth, oneLineMaxScale, shopPriceStacked } from "@/lib/text-fit";
 import type { IgCardReason } from "@/lib/instagram-playability";
-import { ActionLine } from "@/components/action-line";
+import { ActionLine, ActionLines } from "@/components/action-line";
 import { ChevronIcon } from "@/components/icons";
 import { LoadFailure } from "@/components/load-failure";
 import { Skeleton } from "@/components/skeleton";
@@ -166,13 +166,13 @@ export function InstagramElsewhereCard({ url, reason, pieces, onRetry }: { url: 
         <Text style={styles.reason}>{reasonText}</Text>
         {pieces.kind !== "off" ? <FoundPiecesSection state={pieces} onRetry={onRetry} onOpen={openPiece} /> : null}
         {/* Deux lignes d'action : ouvrir la publication, ou les trois gestes de la capture, dépliés sur place. */}
-        <View style={styles.lines}>
+        <ActionLines style={styles.lines}>
           <ActionLine label={texts.notThereLink} detail={texts.notThereLead} sign="leave" onPress={openInstagram} accessibilityRole="link" accessibilityLabel={`${texts.notThereLead} ${texts.notThereLink}`} />
           <Pressable onPress={toggleSteps} style={withPressed(styles.fold)} accessibilityRole="button" accessibilityState={{ expanded: stepsOpen }}>
             <Text style={styles.foldText}>{texts.screenshotFold}</Text>
             <ChevronIcon size={16} tint={color.acier} direction={stepsOpen ? "up" : "down"} />
           </Pressable>
-        </View>
+        </ActionLines>
         {stepsOpen ? (
           <View style={styles.steps}>
             {t.videoLink.steps.map((text, index) => (

@@ -623,6 +623,8 @@ export const fr = {
     firstToSpotPost: "Aucune pièce n'a encore été repérée dans cette publication : à vous de commencer.",
     attached: (handle: string) => `Associée à la vidéo de @${handle}`,
     attachedPlatform: (platform: string) => `Associée à la vidéo ${platform}`,
+    // Version 6 : « Associée à la vidéo TikTok, à 0:08 ».
+    attachedAt: (attached: string, time: string) => `${attached}, à ${time}`,
     detach: "Ne plus associer cette recherche à la vidéo",
     sharedAnonymously: "Les pièces trouvées seront ajoutées, sans votre nom, aux pièces repérées de cette vidéo.",
     webInstruction: "Faites une capture de la vidéo au bon moment, puis glissez-déposez ou collez l'image ici.",
@@ -651,7 +653,7 @@ export const fr = {
       reasonAppOnly: "Instagram ne la laisse lire que dans son app.",
       reasonRefused: "Instagram ne permet pas de l'afficher ici (compte privé, publication retirée ou partage désactivé).",
       piecesTitle: "Pièces déjà trouvées depuis cette vidéo",
-      foundBy: (n: number) => (n === 1 ? "Trouvée par 1 personne depuis cette vidéo" : `Trouvée par ${n} personnes depuis cette vidéo`),
+      foundBy: (n: number) => (n === 1 ? "Trouvée par 1 personne" : `Trouvée par ${n} personnes`),
       piecesEmpty: "Aucune pièce n'a encore été trouvée depuis cette vidéo.",
       piecesFailed: "Les pièces de cette vidéo n'ont pas pu être chargées.",
       notThereLead: "Votre pièce n'y est pas ?",

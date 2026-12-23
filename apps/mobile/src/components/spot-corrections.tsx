@@ -66,10 +66,10 @@ export function CorrectionButtons({ list, actions, onAddVideo, importing }: { li
 }
 
 /** Un seul lien discret, qui ouvre les corrections : sous la photo du Résultat (version 6), en texte seul, 44 points sous
- * le doigt ; il passe à la ligne au grand texte. */
-export function CorrectionsLink({ onPress }: { onPress: () => void }) {
+ * le doigt ; il passe à la ligne au grand texte. `tight` (sous la moitié droite de la paire) : sans hauteur ajoutée, les 44 points débordent autour. */
+export function CorrectionsLink({ onPress, tight = false }: { onPress: () => void; tight?: boolean }) {
   return (
-    <Pressable onPress={onPress} style={withPressed(styles.link)} accessibilityRole="button" testID="corrections-link">
+    <Pressable onPress={onPress} hitSlop={tight ? TIGHT_SLOP : undefined} style={withPressed(tight ? styles.linkTight : styles.link)} accessibilityRole="button" testID="corrections-link">
       <Text style={styles.linkLabel}>{t.result.notRight}</Text>
     </Pressable>
   );
@@ -138,9 +138,13 @@ export function CorrectionsSheet({
   );
 }
 
+/** Une ligne de 13 : 44 points sous le doigt, qui débordent sur les points de la galerie (ils ne se touchent pas) et dessous. */
+const TIGHT_SLOP = { top: (size.touchTarget - lineHeight.caption) / 2, bottom: (size.touchTarget - lineHeight.caption) / 2 };
+
 const styles = themedStyles(() => ({
   notice: { marginTop: space.lg },
   link: { minHeight: size.touchTarget, justifyContent: "center", flexShrink: 1 },
+  linkTight: { justifyContent: "center", flexShrink: 1 },
   linkLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: "600", color: color.encre },
   // Croquis 42 : les lignes portent leurs 20 pt de marge (SheetRow) ; l'air du bas sous la dernière.
   sheet: { paddingBottom: space.xl },

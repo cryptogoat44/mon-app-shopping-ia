@@ -68,6 +68,8 @@ export default function VideoFrameScreen() {
   const [busy, setBusy] = useState<"frame" | "video" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
+  // La forme de l'image : elle est montrée à sa taille, coins arrondis, sans bandes grises autour.
+  const [ratio, setRatio] = useState<number | null>(null);
   // La largeur du cadre de l'image : l'attente commune (MediaPreparing) se dessine à sa taille exacte.
   const [boxWidth, setBoxWidth] = useState(0);
   const frame = useFramePreview(video, () => setMessage(t.video.frameError));
@@ -153,6 +155,7 @@ export default function VideoFrameScreen() {
   const previewHeight = Math.min(Math.max(windowHeight * 0.42, 260), 440);
   const ready = status === "ready";
   const shown = frame.preview !== null && status !== "error";
+  const imageWidth = ratio !== null && boxWidth > 0 ? Math.min(boxWidth, previewHeight * ratio) : null;
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -171,8 +174,9 @@ export default function VideoFrameScreen() {
               « contain » après elle). Masquée tant qu'il n'y a pas d'image à montrer. */}
           <Image
             source={frame.preview}
-            style={[styles.fill, shown ? null : styles.hidden]}
+            style={[styles.fill, imageWidth !== null && ratio !== null ? { width: imageWidth, height: imageWidth / ratio } : null, shown ? null : styles.hidden]}
             contentFit="contain"
+            onLoad={(event) => (event.source.width > 0 && event.source.height > 0 ? setRatio(event.source.width / event.source.height) : undefined)}
             accessible={shown}
             accessibilityLabel={shown ? t.video.frameLabel(formatClockTenths(timeMs, t.video.decimalSeparator)) : undefined}
           />
@@ -248,8 +252,8 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
   caption: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.caption },
-  previewBox: { marginTop: space.md, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
-  fill: { width: "100%", height: "100%" },
+  previewBox: { marginTop: space.cell, alignItems: "center", justifyContent: "center" },
+  fill: { width: "100%", height: "100%", borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
   hidden: { opacity: 0 },
   overlay: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   clock: { fontSize: font.caption, color: color.acier, textAlign: "center", marginVertical: space.sm, fontVariant: ["tabular-nums"] },

@@ -172,7 +172,7 @@ export function ResultPhoto({
                 // Les points, et dessous « Ce n'est pas la bonne pièce ? » : leur place ne dépend jamais de l'autre.
                 <View style={styles.under}>
                   <View style={styles.dotsPlace}>{dots}</View>
-                  {notRight ? <View style={styles.notRight}>{notRight}</View> : null}
+                  {onNotRight ? <CorrectionsLink onPress={onNotRight} tight /> : null}
                 </View>
               )}
             />
@@ -208,8 +208,6 @@ export function ResultPhoto({
   );
 }
 
-/** « Ce n'est pas la bonne pièce ? » : 44 points sous le doigt, qui passent sous les points sans rien écarter. */
-const LINK_OVERHANG = (size.touchTarget - lineHeight.caption) / 2;
 /** Entre le haut de la page et ses photos. */
 export const RESULT_TOP = space.sm;
 /** Sous la paire, jusqu'au nom : la légende et les points, puis « Ce n'est pas la bonne pièce ? » (la même place gardée
@@ -226,9 +224,8 @@ const styles = themedStyles(() => ({
   fill: { width: "100%", height: "100%" },
   place: { position: "absolute", top: 0, left: 0, backgroundColor: color.plinthe },
   caption: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"] },
-  under: { paddingTop: space.sm },
+  under: { paddingTop: space.sm, paddingBottom: space.cell, rowGap: space.xs },
   dotsPlace: { minHeight: lineHeight.caption, justifyContent: "center" },
-  notRight: { marginTop: space.xs - LINK_OVERHANG, marginBottom: -LINK_OVERHANG + space.cell },
   line: { minHeight: size.touchTarget, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
   lineStart: { flexDirection: "row", alignItems: "center", columnGap: space.cell },
   word: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },

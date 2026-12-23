@@ -1446,6 +1446,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Plus grande taille du texte (retours du build 11, point 69) : le prix en grand et la boutique à sa suite (plus petite)
   // ne grandissent que tant que chacun de leurs mots tient sur la largeur de la page.
   const heroPriceCap = smallestCap(wordSafeMaxScale(heroPrice ?? "", font.title, pageWidth), wordSafeMaxScale(piece.merchantName ?? "", font.secondary, pageWidth));
+  const shopBelow = fontScale > BAR_TEXT_MAX_SCALE;
   const buyLabel = opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");
   // Analyse « expérience » du 16 décembre 2026 (n° 14) : rouverte un autre jour, la recherche dit quand ses prix ont été vus.
   const seenDay = pricesSeenDay(dayOf(result.createdAt), today, !fromLaunch.current);
@@ -1479,6 +1480,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               trailingIcon={(tint) => <ExternalLinkIcon size={14} tint={tint} />}
               numberOfLines={1}
               maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}
+              style={styles.barBuy}
               testID="pastille-acheter"
             />
           ),
@@ -1588,10 +1590,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* Le prix en grand, la boutique à sa suite, dans un seul texte (il passe à la ligne de lui-même, jamais coupé) ;
                 un prix lu sur le site s'écrit à la même place ; sans prix, toute la ligne en gris. */}
             {heroPrice !== null ? (
+              <>
               <Text style={styles.price} accessibilityLabel={[piece.merchantName, heroPrice].filter(Boolean).join(", ")} maxFontSizeMultiplier={heroPriceCap}>
                 {heroPrice}
-                {piece.merchantName ? <Text style={styles.priceShop}>{`\u2002${t.result.atShop(piece.merchantName)}`}</Text> : null}
+                {piece.merchantName && !shopBelow ? <Text style={styles.priceShop}>{`\u2002${t.result.atShop(piece.merchantName)}`}</Text> : null}
               </Text>
+              {/* Très grand texte : la boutique sur sa ligne, avec ses propres interlignes (VoiceOver l'a déjà dite). */}
+              {piece.merchantName && shopBelow ? (
+                <Text style={styles.shopLine} maxFontSizeMultiplier={heroPriceCap} accessibilityElementsHidden importantForAccessibility="no">
+                  {t.result.atShop(piece.merchantName)}
+                </Text>
+              ) : null}
+              </>
             ) : (
               <Text style={styles.noPrice}>{[piece.merchantName, displayPrice(piece)].filter(Boolean).join(", ")}</Text>
             )}
@@ -2050,8 +2060,11 @@ const styles = themedStyles(() => ({
   // Croquis 11 (décision du fondateur du 14 décembre 2026) : hors du filtre, le nom en gris (contraste AA gardé).
   nameOutside: { color: color.acier },
   // Retours du build 5 : le prix en grand, à l'encre, la boutique à sa suite en gris.
+  // Jamais plus large que sa place : le nom de la boutique se coupe, le prix et le signe restent.
+  barBuy: { maxWidth: "100%" },
   price: { fontSize: font.title, lineHeight: 28, fontWeight: PRICE_WEIGHT, color: color.encre },
   priceShop: { fontSize: font.secondary, fontWeight: "400", color: color.acier },
+  shopLine: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // Sans prix : toute la ligne en gris, jamais ce long texte en grand.
   noPrice: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   primary: { marginTop: space.cell },

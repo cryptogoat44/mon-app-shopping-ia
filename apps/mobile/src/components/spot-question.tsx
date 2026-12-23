@@ -52,7 +52,7 @@ export function SpotQuestion({ question, photoShown }: SpotQuestionProps) {
       flow={flow}
       ask={{
         ...(blocked ? { ...ask, canLaunch: false } : ask),
-        context: photoShown ? <VideoContextLabel /> : undefined,
+        context: photoShown ? <VideoContextLabel plain /> : undefined,
         onMeasure: measureAsk,
         buttonRef: launchButton,
         // Croquis 48 : les recherches restantes, juste au-dessus de « Spotter cette pièce ».
