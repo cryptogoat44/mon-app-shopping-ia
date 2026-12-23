@@ -1667,6 +1667,7 @@ export const en: Catalog = {
     purchases: "Purchases",
     lifestyle: "Lifestyle",
     tabsLabel: "Profile sections",
+    edit: "Edit",
     posts: "Posts",
     purchasesCount: (n: number) => `${n} purchase${n === 1 ? "" : "s"}`,
     postsCount: (n: number) => `${n} post${n === 1 ? "" : "s"}`,

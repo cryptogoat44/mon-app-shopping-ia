@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { COMMENT_COUNTER_FROM, COMMENT_MAX_LENGTH, type PostComment, type PublicProfile } from "@monapp/shared-types";
 import { ApiError, createComment, deleteComment, fetchComments, fetchReplies, likeComment, removeMyMention, searchUsers } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -37,6 +37,7 @@ import { LoadFailure } from "@/components/load-failure";
 import { MentionText } from "@/components/mention-text";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/button";
+import { SectionTitle } from "@/components/section-title";
 import { Skeleton } from "@/components/skeleton";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { useReportBlock } from "@/components/report-block-menu";
@@ -443,7 +444,7 @@ export function CommentsSection({
 
   return (
     <View style={styles.section}>
-      <Text style={styles.title} accessibilityRole="header">{t.comments.title}</Text>
+      <SectionTitle title={t.comments.title} style={styles.title} />
 
       {/* R25 : pendant le chargement, des silhouettes de commentaires, jamais une roue seule. */}
       {comments === null && !loadError ? <CommentsSkeleton /> : null}
@@ -479,7 +480,7 @@ export function CommentsSection({
                 <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={24} />
                 <Text style={styles.suggestionName} numberOfLines={1}>
                   <Text style={styles.suggestionHandle}>@{person.username}</Text>
-                  {person.displayName ? ` · ${person.displayName}` : ""}
+                  {person.displayName ? `  ${person.displayName}` : ""}
                 </Text>
               </Pressable>
             ))}
@@ -537,8 +538,9 @@ function CommentsSkeleton() {
 
 const styles = themedStyles(() => ({
   // R19 : 20 pt de marge, comme la publication au-dessus.
-  section: { paddingHorizontal: space.page, paddingTop: space.sm },
-  title: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, marginBottom: space.sm },
+  section: { paddingHorizontal: space.page },
+  // Version 6 : le titre d'une partie, en Bodoni (components/section-title.tsx) ; la publication finit déjà par de l'air.
+  title: { marginTop: space.sm, marginBottom: space.sm },
   message: { fontSize: font.caption, marginVertical: space.xs },
   empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginBottom: space.sm },
   comment: { flexDirection: "row", gap: 10, paddingVertical: 8 },
@@ -560,14 +562,14 @@ const styles = themedStyles(() => ({
   like: { minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center", gap: 4, marginVertical: -12 },
   metaButton: { minHeight: 44, justifyContent: "center", marginVertical: -12 },
   // « ••• » : sa zone de 44 pt, en haut à droite du commentaire, l'icône au bord de la colonne.
-  more: { marginTop: -10, marginRight: -12 },
+  more: { alignSelf: "flex-start", marginTop: -10, marginRight: -12 },
   loadMore: { alignSelf: "flex-start", marginLeft: -space.sm },
-  composerBlock: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet, marginTop: space.sm, paddingTop: space.sm },
+  composerBlock: { marginTop: space.md },
   replyingTo: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   replyingToText: { flex: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   cancelReply: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
-  suggestions: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", marginBottom: space.sm },
-  suggestion: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md },
+  suggestions: { marginBottom: space.sm },
+  suggestion: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: space.sm },
   suggestionName: { flex: 1, fontSize: font.secondary, color: color.acier },
   suggestionHandle: { color: color.encre, fontWeight: weight.semibold },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: space.xs },

@@ -10,8 +10,8 @@ import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Le lien en bio d'un profil (lot « vie sociale », migration 0049) : sous la
-// bio, une icône et le nom du site en clair (« exemple.com », suivi de « /… »
-// quand le lien mène plus loin). Le toucher n'ouvre rien : il montre d'abord
+// bio, une icône et l'adresse en clair (version 6 : entière quand elle tient sur
+// la ligne, « … » à la fin sinon ; le nom du site est toujours devant). Le toucher n'ouvre rien : il montre d'abord
 // « Vous allez quitter Spotto » avec l'adresse complète. Pas de lien (ou un
 // lien que la règle refuserait) : rien n'est affiché.
 
@@ -36,7 +36,7 @@ export function ProfileLink({ url, align = "center" }: ProfileLinkProps) {
       >
         <LinkIcon size={14} tint={color.vert} />
         <Text style={styles.label} numberOfLines={1}>
-          {shown.label}
+          {shown.href.replace(/^https:\/\//, "").replace(/\/$/, "")}
         </Text>
       </Pressable>
       <ExternalLinkSheet url={open ? shown.href : null} onClose={() => setOpen(false)} />

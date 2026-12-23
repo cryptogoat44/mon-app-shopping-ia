@@ -1911,6 +1911,8 @@ export const fr = {
     lifestyle: "Lifestyle",
     // Charte (R14) : le nom du choix Mes achats · Lifestyle · Envies pour VoiceOver.
     tabsLabel: "Sections du profil",
+    // Version 6 : le mot de la barre du haut (VoiceOver lit « Modifier le profil »).
+    edit: "Modifier",
     posts: "Publications",
     // Les deux compteurs du profil, chacun lu d'un seul arrêt par VoiceOver (« 12 achats ») : le nombre et son nom se
     // lisaient séparément (analyse VoiceOver du 16 décembre 2026).

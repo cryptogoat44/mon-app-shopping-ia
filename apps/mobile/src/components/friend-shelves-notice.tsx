@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Platform, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
-import { color, font, getActiveScheme, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { AccessibilityInfo, Platform, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { Button } from "@/components/button";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
@@ -38,9 +38,9 @@ import { buttonLabelMaxScale, buttonRowStacked, smallestCap } from "@/lib/text-f
 let announcedFor: string | null = null;
 
 /** Recette du lot 8 au simulateur (point 75 : « Désac / tiver » au très grand texte) : la largeur des deux boutons,
- * calculée (jamais mesurée) : la carte, à 20 points des bords de l'écran (640 au plus), moins ses marges (16). */
+ * calculée (jamais mesurée) : à 20 points des bords de l'écran, 640 au plus. */
 export function noticeButtonsWidth(windowWidth: number): number {
-  return Math.min(windowWidth - 2 * space.page, 640) - 2 * space.md;
+  return Math.min(windowWidth - 2 * space.page, 640);
 }
 
 /** `style` : la marge autour de la carte, seulement quand elle est montrée
@@ -145,31 +145,18 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
   );
 }
 
-// La marge autour de la carte vient de `style` (profil, Réglages) : la carte elle-même n'en a pas.
+// La marge autour vient de `style` : l'information elle-même n'en a pas.
 const styles = themedStyles(() => ({
-  // Le groupe des Réglages (croquis 28, components/settings-rows.tsx) : la surface, coins de 12 (radius.card), filet
-  // très fin en thème clair seulement.
-  card: {
-    backgroundColor: color.surface,
-    borderRadius: radius.card,
-    borderCurve: "continuous",
-    borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,
-    borderColor: color.filet,
-    paddingHorizontal: space.md,
-    paddingVertical: space.md,
-    gap: space.sm,
-    width: "100%",
-    maxWidth: 640,
-    alignSelf: "center",
-  },
+  // Version 6 : plus de carte ni de filet, l'information est posée sur la page.
+  card: { gap: space.xs, width: "100%", maxWidth: 640, alignSelf: "center" },
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   text: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // « En savoir plus » : le lien d'action commun (R9), son texte aligné sur celui de la carte ; sa zone de 44 pt
   // déborde sur l'air autour au lieu d'en ajouter.
-  more: { alignSelf: "flex-start", marginLeft: -space.sm, marginVertical: -space.xs },
-  buttons: { flexDirection: "row", gap: space.sm, marginTop: space.xs },
+  more: { alignSelf: "flex-start", marginLeft: -space.sm, marginVertical: -space.sm },
+  buttons: { flexDirection: "row", gap: space.sm, marginTop: space.sm },
   // Point 75 : l'un sous l'autre, chacun sur toute la largeur de la carte, dans le même ordre.
-  buttonsStacked: { gap: space.sm, marginTop: space.xs },
+  buttonsStacked: { gap: space.sm, marginTop: space.sm },
   // Deux moitiés égales ; un libellé agrandi passe à la ligne dans son bouton (R20).
   button: { flex: 1 },
 }));
