@@ -79,11 +79,12 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
     );
   }
 
-  /** La largeur d'une carte : celle de son nom, écrit en entier ; estimée d'avance, elle sert aussi au menu d'iOS (point 41). */
+  /** La largeur d'une carte : la couverture, ou le plus long mot de son nom (jamais coupé) ; connue d'avance, elle sert
+   * aussi au menu d'iOS (point 41). */
+  const textScale = Math.max(1, fontScale);
   const cardWidth = (name: string) => {
-    const scale = Math.max(1, fontScale);
-    const widest = Math.min(CARD_MAX_WIDTH * scale, frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }));
-    return Math.min(widest, Math.max(CARD_MIN_WIDTH, Math.ceil(captionTextWidth(name, font.caption, scale))));
+    const longestWord = Math.max(...name.split(/\s+/).map((word) => captionTextWidth(word, font.caption, textScale)));
+    return Math.min(frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }), Math.ceil(Math.max(COVER_WIDTH * textScale, longestWord)));
   };
 
   return (
@@ -116,7 +117,7 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
                       )}
                       <PhotoEdge corner={radius.tile} />
                     </View>
-                    <Text style={[styles.name, { maxWidth: width }]} numberOfLines={1}>
+                    <Text style={styles.name} numberOfLines={2}>
                       {collection.name}
                     </Text>
                     {/* Recette à la plus grande taille du texte (point 69 : « 5 en / vies ») : la carte garde sa largeur ; le
@@ -130,7 +131,7 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
               {/* Un bouton à part, jamais dans celui qui ouvre la collection : 44 pt sous le doigt. Version 6 : plus de disque
                   sur la photo, les points au bout de la ligne du nombre d'envies. */}
               {actions.length > 0 ? (
-                <View style={styles.moreSpot}>
+                <View style={[styles.moreSpot, { bottom: (lineHeight.caption * textScale - size.touchTarget) / 2 }]}>
                   <ActionMenu label={t.collections.optionsLabel(collection.name)} actions={actions} testID={`options-collection-${collection.id}`}>
                     <MoreIcon size={18} tint={color.acier} />
                   </ActionMenu>
@@ -144,10 +145,10 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
   );
 }
 
-/** Version 6 : une couverture basse, large comme le nom (le dessin de « Mes collections »). */
+/** Version 6 : une couverture basse. Une seule photo : jamais plus large, elle reste nette et se reconnaît ; un nom long
+ * passe sur deux lignes. */
 const COVER_HEIGHT = 64;
-const CARD_MIN_WIDTH = 112;
-const CARD_MAX_WIDTH = 200;
+const COVER_WIDTH = 112;
 
 const styles = themedStyles(() => ({
   section: { alignSelf: "stretch" },
@@ -155,10 +156,10 @@ const styles = themedStyles(() => ({
   hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.cell },
   // D'un bord à l'autre de l'écran : une carte coupée à droite dit qu'il y en a d'autres.
   scroll: { marginHorizontal: -space.page },
-  row: { paddingHorizontal: space.page, gap: space.cell },
+  row: { alignItems: "flex-start", paddingHorizontal: space.page, gap: space.cell },
   // La zone de 44 pt au bout de la ligne du nombre, son dessin sur le bord de la couverture.
-  moreSpot: { position: "absolute", top: COVER_HEIGHT + space.sm + (lineHeight.caption * 3) / 2 - size.touchTarget / 2, right: -space.cell, width: size.touchTarget, height: size.touchTarget },
-  cover: { width: "100%", height: COVER_HEIGHT, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  moreSpot: { position: "absolute", right: -space.cell, width: size.touchTarget, height: size.touchTarget },
+  cover: { width: COVER_WIDTH, height: COVER_HEIGHT, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
   name: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: space.sm },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },

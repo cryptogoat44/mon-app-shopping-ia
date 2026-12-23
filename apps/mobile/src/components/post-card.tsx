@@ -499,8 +499,8 @@ export function PostCard({
             <Text style={styles.wishMeta}>{[t.post.wishLabel, post.wish.merchantUrl ? null : post.wish.merchantName].filter(Boolean).join(", ")}</Text>
           </View>
           {post.wish.merchantUrl ? (
-            // « Lien affilié » à côté du lien, sur la même ligne ; dessous quand la place manque.
-            <View style={styles.wishShop}>
+            // « Lien affilié » à côté du lien, sur la même ligne ; dessous au grand texte, ou quand la place manque.
+            <View style={fontScale > 1.3 ? null : styles.wishShop}>
               <MerchantLinkButton
                 url={post.wish.merchantUrl}
                 merchantName={post.wish.merchantName}
@@ -539,7 +539,7 @@ export function PostCard({
                   <Text style={styles.tagName} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.secondary, pieceWidth)}>
                     {piece.productName}
                   </Text>
-                  <View style={styles.tagFacts}>
+                  <View style={[styles.tagFacts, fontScale > 1.3 ? styles.tagFactsLarge : null]}>
                     {piece.merchantName ? (
                       <>
                         <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
@@ -640,6 +640,7 @@ const styles = themedStyles(() => ({
   tagText: { flex: 1, minWidth: 0 },
   tagName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   tagFacts: { flexDirection: "row", alignItems: "center", columnGap: space.xs },
+  tagFactsLarge: { flexDirection: "column", alignItems: "flex-start" },
   tagShop: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   wishBox: { marginTop: space.sm },
   wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },

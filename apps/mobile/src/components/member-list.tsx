@@ -87,9 +87,11 @@ export function MemberList({
   // d'iOS, calculée dès le premier rendu (lib/cell-width.ts) : toute la ligne sans boutons ; avec des boutons (leur
   // largeur suit leur texte, et ils passent à la ligne au grand texte), la largeur minimale de la case, jamais plus
   // large qu'elle (SwiftUI l'élargit ensuite à sa vraie place). Le texte : au plus la ligne moins la photo.
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const line = rowWidth(windowWidth);
-  const personWidth = renderActions ? MEMBER_NAME_MIN_WIDTH : line;
+  // Le grand texte demande plus de place au nom : les boutons passent dessous avant qu'il ne soit coupé.
+  const nameMinWidth = Math.min(line, Math.round(MEMBER_NAME_MIN_WIDTH * Math.max(1, fontScale)));
+  const personWidth = renderActions ? nameMinWidth : line;
   if (members === null && error) {
     return (
       <View style={styles.content}>
@@ -106,7 +108,7 @@ export function MemberList({
       contentContainerStyle={styles.content}
       renderItem={({ item: member }) => (
         <View style={styles.row}>
-          <View style={styles.person}>
+          <View style={[styles.person, renderActions ? { minWidth: nameMinWidth } : null]}>
             <ActionContextMenu actions={rowActions?.(member) ?? []} width={personWidth}>
               {(menu) => (
                 <Pressable

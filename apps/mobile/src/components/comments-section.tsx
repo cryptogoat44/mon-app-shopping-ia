@@ -92,7 +92,8 @@ export function CommentsSection({
   // menu d'appui long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : la ligne de la publication, 480 pt au
   // plus, ses marges de 20 pt, moins la photo, les écarts et le « ••• », compté entier : jamais plus large que la case,
   // que SwiftUI élargit ensuite à sa place). Sans elle, un long commentaire pouvait sortir de l'écran.
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const wideComposer = fontScale > 1.6;
   const commentWidth = (isReply: boolean) => rowWidth(windowWidth, { beside: (isReply ? REPLIES_INDENT + 24 : 32) + 2 * COMMENT_GAP + size.touchTarget });
   const { profile } = useAuth();
   // Relecture finale du lot 7, puis point 74 des retours du build 12 : l'heure de l'horloge commune (lib/use-clock.ts,
@@ -490,7 +491,7 @@ export function CommentsSection({
           {/* R8 : le champ commun, sur plusieurs lignes (il grandit depuis 52 pt). */}
           <TextField
             label={t.comments.placeholder}
-            containerStyle={styles.inputBox}
+            containerStyle={wideComposer ? styles.inputBoxLarge : styles.inputBox}
             value={draft}
             onChangeText={(text) => {
               setDraft(text);
@@ -577,10 +578,12 @@ const styles = themedStyles(() => ({
   suggestion: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: space.sm },
   suggestionName: { flex: 1, fontSize: font.secondary, color: color.acier },
   suggestionHandle: { color: color.encre, fontWeight: weight.semibold },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.xs },
+  composer: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: space.xs },
   inputBox: { flex: 1, maxHeight: 160 },
+  // Très grand texte : le champ prend toute la largeur et sa vraie hauteur, « Publier » passe dessous.
+  inputBoxLarge: { width: "100%" },
   // « Publier » à côté du champ, à la hauteur de sa dernière ligne ; le mot finit sur la marge.
-  send: { minHeight: size.field, marginRight: -space.sm },
+  send: { minHeight: size.field, marginLeft: "auto", marginRight: -space.sm },
   hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 4 },
   counter: { fontSize: font.caption, color: color.acier, textAlign: "right", marginTop: 4 },
 }));
