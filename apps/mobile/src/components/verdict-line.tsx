@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { AccessibilityInfo, Platform, Text, View } from "react-native";
+import { AccessibilityInfo, Platform, Text } from "react-native";
 import type { SearchVerdict } from "@monapp/shared-types";
 import { color, font, lineHeight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
@@ -32,18 +32,22 @@ export function VerdictLine({ verdict }: { verdict: SearchVerdict | undefined })
   if (!verdict || !sentence) return null;
   // La zone annoncée (site et Android) est celle, toujours là, de la ligne d'information (components/result-sort-bar.tsx).
   return (
-    <View style={styles.box} testID="verdict">
-      <Text style={styles.sentence}>{sentence}</Text>
-    </View>
+    <Text style={[styles.sentence, verdict.level === "lookalikes" ? styles.lead : null]} accessibilityLabel={sentence} testID="verdict">
+      {shortSentence(verdict)}
+    </Text>
   );
+}
+
+/** Version 6 : la phrase sur une ligne ; VoiceOver lit l'entière (« d'après les titres des boutiques »). */
+function shortSentence(verdict: SearchVerdict): string {
+  const texts = t.result.verdict;
+  return verdict.level === "lookalikes" ? texts.lookalikes : verdictSentence(verdict, { ...texts, ...texts.short }, getActiveLocale());
 }
 
 // Mêmes mesures et mêmes couleurs que l'avis « aucun prix » (contrastes déjà vérifiés).
 // Aucune hauteur ni nombre de lignes imposés : la phrase passe à la ligne sur 320 points et en grand texte.
 const styles = themedStyles(() => ({
-  // Lot « fidélité aux maquettes » : la même phrase, mot pour mot, sans encadré, en 13 pt acier.
-  // Lot « finitions de l'œil » : sous les pastilles (barre de tri), à la place du résumé ; aucune marge propre.
-  // Croquis 47 : la même place qu'avant (deux lignes, 36 points au moins) : rien ne bouge sous la phrase.
-  box: { minHeight: 36, justifyContent: "center" },
   sentence: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, flexShrink: 1 },
+  // « Pas de pièce exacte trouvée » : la première chose à savoir, à l'encre.
+  lead: { color: color.encre },
 }));

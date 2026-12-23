@@ -343,7 +343,7 @@ export const en: Catalog = {
         `${BRAND} shows you where to buy it, in 10 to 20 seconds.`,
       ],
     },
-    kept: "Added to your Wishlist",
+    kept: "It's in your Wishlist",
     viewWishlist: "View my Wishlist",
     foreignShop: "Shop abroad",
     signUp: {
@@ -368,7 +368,7 @@ export const en: Catalog = {
     // Journey 3 (founder's decision A1): "Save" turns on the piece's price-drop
     // alert; the drop shows in the Wishlist, even with the "Price and stock
     // alerts" switch off.
-    keptWithAlert: "Added to your Wishlist. If its price drops, you'll see it in your Wishlist.",
+    keptWithAlert: "It's in your Wishlist. If its price drops, you'll see it there.",
     turnOffAlert: "Turn off alert",
     alertTurnedOff: "Alert turned off",
   },
@@ -787,16 +787,16 @@ export const en: Catalog = {
     anotherMoment: "Choose another moment",
   },
   analysis: {
-    title: `${BRAND} is checking the shops…`,
+    title: "Looking for it…",
     usual: "This usually takes 10 to 20 seconds.",
-    slow: "This is taking longer than usual: the service may be restarting. Thank you for your patience.",
+    slow: "This is taking longer than usual. Still looking.",
     cancel: "Cancel",
     uploadSending: "Sending the photo…",
     uploadSent: "Photo sent",
     uploadComparing: "Comparing with online stores…",
     // Sketch 45 (validated by the founder on 16 December 2026): once the photo is sent, leave the wait without
     // abandoning the search.
-    leave: "Keep browsing",
+    leave: "Continue without waiting",
     leaveHint: "The search keeps going: a banner tells you when it's ready.",
   },
   searchRecovery: {
@@ -816,9 +816,9 @@ export const en: Catalog = {
   // Sketch 45 (validated by the founder on 16 December 2026): the banner (and, with the app in the background, the local
   // notification) when a search left running finishes, wherever you are in the app.
   searchReady: {
-    found: "We found your piece",
+    found: "Here's what we found",
     from: (price: string) => `from ${price}`,
-    empty: "Your search is done",
+    empty: "We couldn't find your piece",
     failed: "Your search didn't go through",
     runningDetail: "Its result will appear in “Recently spotted”.",
     view: "View",
@@ -843,6 +843,13 @@ export const en: Catalog = {
     otherProposals: "Other suggestions",
     showMore: (n: number) => `Show more (${n})`,
     yourPiece: "Your piece",
+    seen: {
+      moment: (time: string) => `Video, at ${time}`,
+      video: (platform: string) => `${platform} video`,
+      photo: (platform: string) => `${platform} photo`,
+      yourVideo: "Your video",
+      yourImage: "Your image",
+    },
     yourPieceDetailsShow: "Show capture details",
     yourPieceDetailsHide: "Hide capture details",
     pricesSeenOn: (day: string) => `Prices seen on ${day}`,
@@ -850,6 +857,7 @@ export const en: Catalog = {
     shownAbove: (name: string) => `Suggestion shown full size at the top of the screen: ${name}`,
     priceOnSite: "Check the price on the shop's site",
     viewAt: (merchant: string) => (merchant ? `View at ${merchant}` : "View the piece"),
+    atShop: (shop: string) => `at ${shop}`,
     affiliateDisclosure: "Affiliate link",
     affiliateExplanation:
       `If you buy through this link, ${BRAND} may in the future receive a commission from the shop, at no extra cost to you. No affiliate program is active at this time.`,
@@ -884,9 +892,9 @@ export const en: Catalog = {
     notRightCircleAgainDetail: "Your circle is kept, adjust it",
     notRightFree: "Free",
     notRightOneSearch: "1 search",
-    noMatchTitle: "Our visual search didn't find anything in this image.",
+    noMatchTitle: "We couldn't find it.",
     noMatchTip:
-      "Searching the same image again would give the same result. Instead, try circling the piece alone, picking another moment in the video where it's clearly visible or, for a video, describing it more precisely.",
+      "Searching the same image again would give the same result. Circle the piece alone, or choose an image where it's easier to see.",
     noPriceTitle: "None of these suggestions show a price.",
     // Ends on circling, no longer on a frame. To be validated (à valider).
     noPriceText:
@@ -1008,6 +1016,12 @@ export const en: Catalog = {
       identifiedOnePrice: (shops: number, price: string) => `Piece identified, based on the shops' listing titles: ${shops} shops, all at ${price} at the time of the search.`,
       close: "Piece probably found, based on the shops' listing titles: check the model before you buy.",
       lookalikes: "No exact piece found: here are the closest ones.",
+      short: {
+        identified: (shops: number) => `Seen in ${shops} shops`,
+        identifiedWithPrices: (shops: number, low: string, high: string) => `${shops} shops, from ${low} to ${high} at the time of the search`,
+        identifiedOnePrice: (shops: number, price: string) => `${shops} shops, all at ${price} at the time of the search`,
+        close: "Likely match: check the model before you buy.",
+      },
     },
     // Pre-owned luxury (components/luxury-resale.tsx). If a link in this list ever becomes an affiliate link,
     // `leave` becomes false: change it, add the "Affiliate link" mention and the terms sentence.

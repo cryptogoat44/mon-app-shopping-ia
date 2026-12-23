@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Platform, StyleSheet, Text, View } from "react-native";
 import type { Piece } from "@/api/types";
-import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { duration, easing } from "@/theme/motion";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
 import { t } from "@/i18n";
-import { firstShown, rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
+import { firstShown, type IndexedPiece } from "@/lib/result-sections";
+import { PIECE_GRID } from "@/lib/piece-grid";
 import type { ClickPlacement } from "@/lib/price-first";
 import { WORDS_SHOP_SHOWN_FIRST, type WordsOutcome as Outcome } from "@/lib/words-outcome";
 import { Button } from "@/components/button";
-import { ProposalCard } from "@/components/proposal-card";
+import { SectionNote, ShowMore } from "@/components/price-sorted-list";
+import { ProposalGrid } from "@/components/proposal-card";
+import { SectionTitle } from "@/components/section-title";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Retours du build 4, lot 7A (29 novembre 2026) : ce que les mots écrits sous
@@ -55,6 +58,7 @@ const GHOST_PIECE: Piece = {
   real: true,
   feedbackReason: null,
 };
+const GHOSTS: IndexedPiece[] = [0, 1, 2, 3].map((index) => ({ piece: { ...GHOST_PIECE, id: `${GHOST_PIECE.id}-${index}` }, index }));
 
 export function WordsOutcome({
   outcome,
@@ -157,27 +161,23 @@ export function WordsOutcome({
           {/* La place de l'issue « trouvé », à l'identique : le titre (invisible, la phrase d'attente posée dessus), deux
               rangées de vraies cartes invisibles avec des tuiles vides par-dessus, et la place de « Voir plus ». */}
           <View>
-            <Text style={[styles.title, styles.invisible]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              {t.result.wordsFoundTitle(quoted)}
-            </Text>
-            <Text style={[styles.caption, styles.pendingCaption]}>{t.result.wordsShopsPending(quoted)}</Text>
+            <View style={styles.invisible} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <SectionTitle title={t.result.wordsFoundTitle(quoted)} />
+            </View>
+            <View style={styles.pendingCaption}>
+              <SectionNote>{t.result.wordsShopsPending(quoted)}</SectionNote>
+            </View>
           </View>
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
             <View>
-              <View style={[styles.grid, styles.invisible]}>
-                {[0, 1, 2, 3].map((position) => (
-                  <ProposalCard key={position} piece={GHOST_PIECE} onSelect={() => undefined} column={position % 2 === 0 ? "left" : "right"} rowHasMarks={false} />
-                ))}
+              <View style={styles.invisible}>
+                <ProposalGrid items={GHOSTS} onSelect={() => undefined} />
               </View>
-              <View style={[StyleSheet.absoluteFill, styles.grid, styles.ghostRows]}>
+              <View style={[StyleSheet.absoluteFill, styles.ghostRows]}>
                 {[0, 1].map((row) => (
                   <View key={row} style={styles.ghostRow}>
-                    <View style={[styles.ghostCell, styles.ghostLeft]}>
-                      <View style={styles.ghost} />
-                    </View>
-                    <View style={[styles.ghostCell, styles.ghostRight]}>
-                      <View style={styles.ghost} />
-                    </View>
+                    <View style={styles.ghost} />
+                    <View style={styles.ghost} />
                   </View>
                 ))}
               </View>
@@ -188,26 +188,9 @@ export function WordsOutcome({
       ) : null}
       {outcome === "unmatched-found" && visible.length > 0 ? (
         <>
-          <Text style={styles.title} accessibilityRole="header">
-            {t.result.wordsFoundTitle(quoted)}
-          </Text>
-          <View style={styles.grid}>
-            {visible.map(({ piece, index }, i, list) => (
-              <ProposalCard
-                key={piece.id}
-                piece={piece}
-                onSelect={() => onSelect(index)}
-                placement={placements?.get(index)}
-                cheapest={index === cheapestIndex}
-                column={i % 2 === 0 ? "left" : "right"}
-                rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)}
-                neighbour={list[i ^ 1]?.piece}
-              />
-            ))}
-          </View>
-          {hiddenCount > 0 ? (
-            <Button variant="secondary" label={t.result.showMore(hiddenCount)} onPress={() => setShowAll(true)} fullWidth style={styles.more} />
-          ) : null}
+          <SectionTitle title={t.result.wordsFoundTitle(quoted)} />
+          <ProposalGrid items={visible} onSelect={onSelect} placements={placements} cheapestIndex={cheapestIndex} />
+          {hiddenCount > 0 ? <ShowMore count={hiddenCount} onPress={() => setShowAll(true)} /> : null}
         </>
       ) : null}
       {outcome === "unmatched-empty" ? <Text style={styles.caption}>{t.result.wordsShopsEmpty(quoted)}</Text> : null}
@@ -218,30 +201,20 @@ export function WordsOutcome({
   );
 }
 
-// Mêmes mesures que les sections du complément (components/result-complement.tsx).
 const styles = themedStyles(() => ({
   block: { marginBottom: space.md },
   unmatched: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   foundByAi: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginBottom: space.xs },
   caption: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xs },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.lg, marginBottom: space.md },
-  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.lg, marginTop: space.sm },
   invisible: { opacity: 0 },
   // La phrase d'attente, posée sur la place du titre (même hauteur que « Trouvé avec vos mots : … »).
-  pendingCaption: { position: "absolute", left: 0, right: 0, top: space.lg },
-  // Les tuiles vides, sur les deux rangées de cartes invisibles (même écart entre les rangées).
-  ghostRows: { flexDirection: "column", flexWrap: "nowrap" },
-  ghostRow: { flex: 1, flexDirection: "row" },
-  // Deux colonnes à 8 pt, comme les cartes ; la tuile au format 4:5 de toutes les tuiles.
-  ghostCell: { width: "50%" },
-  ghostLeft: { paddingRight: 4 },
-  ghostRight: { paddingLeft: 4 },
-  // Une place vide (pas un cadre de photo) : la surface des cartes, jamais la plinthe.
-  ghost: { aspectRatio: 4 / 5, borderRadius: radius.sm, backgroundColor: color.surface },
-  // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton secondaire commun, et le lien d'action commun (texte seul).
-  more: { marginTop: space.sm },
+  pendingCaption: { position: "absolute", left: 0, right: 0, top: space.section + space.sm },
+  // Les photos à venir, sur les deux rangées de cartes invisibles (la même grille).
+  ghostRows: { rowGap: PIECE_GRID.rowGap },
+  ghostRow: { flex: 1, flexDirection: "row", columnGap: space.md, alignItems: "flex-start" },
+  ghost: { flex: 1, aspectRatio: 4 / 5, borderRadius: radius.tile, borderCurve: "continuous", backgroundColor: color.plinthe },
   // La place de « Voir plus » pendant l'attente : la hauteur du bouton commun.
-  moreGhost: { minHeight: size.button, marginTop: space.sm },
+  moreGhost: { minHeight: size.touchTarget, marginTop: space.md },
   // Le texte seul s'aligne sur le texte voisin (sa marge de 8 pt rentrée dans la colonne).
   reframe: { alignSelf: "flex-start", marginLeft: -space.sm },
 }));

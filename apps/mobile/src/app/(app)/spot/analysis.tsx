@@ -8,6 +8,8 @@ import { closeSpotter } from "@/lib/spot-navigation";
 import { draftImageUri, getDraft } from "@/lib/spot-draft";
 import { checkSearch, identifyDraft, type IdentifyOutcome } from "@/lib/spot-identify";
 import { notifyAppForeground, recheckOnReturn, type UnsettledState } from "@/lib/spot-recovery";
+import { getSpotVideo } from "@/lib/spot-video";
+import { rememberLaunch } from "@/lib/your-piece";
 import { useForegroundReturn } from "@/lib/use-foreground-return";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { track } from "@/lib/analytics";
@@ -72,6 +74,8 @@ export default function AnalysisScreen() {
       }
       if (abort.signal.aborted || controller.current !== abort) return;
       controller.current = null;
+      // Version 6 : l'image vue, sa zone, son moment et ses mots prennent le numéro de cette recherche (lib/your-piece.ts).
+      rememberLaunch(outcome.searchId, getDraft(), imageUri, getSpotVideo() !== null);
       const params: Record<string, string> = { entree: WAITING_ENTRY };
       if (outcome.searchId) params.searchId = outcome.searchId;
       router.replace({ pathname: "/spot/result", params });

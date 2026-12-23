@@ -5,12 +5,15 @@ import { useIsFocused } from "expo-router";
 import type { CropRect } from "@monapp/shared-types";
 import { color } from "@/theme/tokens";
 import { t } from "@/i18n";
-import type { ImageSize } from "@/lib/spot-draft";
+import { getDraft, type ImageSize } from "@/lib/spot-draft";
+import { getSpotVideo } from "@/lib/spot-video";
+import { seenSource } from "@/lib/your-piece";
 import type { FramePreview } from "@/lib/video-timeline";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { easing } from "@/theme/motion";
-import { entryOverlayShown, fadeMs, FADE_IN_MS, OVERLAY_FADE_MS, OVERLAY_GUARD_MS, OVERLAY_START_MS, rememberWaitingLook, takeWaitingLook, waitingThumbnail, type WaitingLook } from "@/lib/waiting-timeline";
+import { entryOverlayShown, fadeMs, FADE_IN_MS, OVERLAY_FADE_MS, OVERLAY_GUARD_MS, OVERLAY_START_MS, WORDS_FADE_MS, rememberWaitingLook, takeWaitingLook, waitingThumbnail, type WaitingLook } from "@/lib/waiting-timeline";
 import { currentUploadRun, onUploadStepChange, uploadStepSince } from "@/lib/upload-steps";
+import { useSeenPair } from "@/components/result-photo";
 import { ResultsSkeleton } from "@/components/results-skeleton";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -94,6 +97,8 @@ export function SpotWaitingScreen({
   const opacity = useRef(new Animated.Value(0)).current;
   const sentence = useRef<Text | null>(null);
   const thumbnail = waitingThumbnail(image);
+  // D'où vient l'image vue (« Vidéo, à 0:08 ») : lu une fois, au lancement.
+  const [source] = useState(() => seenSource(getDraft()?.video, getSpotVideo() !== null));
   const note = slow ? t.analysis.slow : usual;
   // Build 8 (1 bis) : l'envoi de la photo (lib/upload-steps.ts). Seule l'étape d'un lancement commencé après le premier
   // rendu de cette attente compte (`since`, lu à ce rendu) : dès sa première image, jamais « Photo envoyée » d'une
@@ -126,13 +131,13 @@ export function SpotWaitingScreen({
 
   // Ce que montre l'attente, pour le calque d'entrée des résultats (le bouton compris : il s'efface avec lui, sans sauter).
   useEffect(() => {
-    rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload, leave }, focused);
+    rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, source, upload, leave }, focused);
   });
 
   return (
     <Animated.View style={[styles.screen, { opacity }]}>
       <SafeAreaView style={styles.fill}>
-        <ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} upload={upload} onLeave={leave ? onLeave : undefined} />
+        <ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} source={source} onCancel={onCancel} sentenceRef={sentence} breathing={focused} upload={upload} onLeave={leave ? onLeave : undefined} />
       </SafeAreaView>
     </Animated.View>
   );
@@ -147,11 +152,13 @@ export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; on
   const opacity = useRef(new Animated.Value(1)).current;
   const [fadeEnded, setFadeEnded] = useState(false);
   const [guardPassed, setGuardPassed] = useState(false);
+  // Avec la paire, l'image vue est la même dessous : elle ne bouge pas, seuls les mots s'en vont, plus vite.
+  const paired = useSeenPair(look.thumbnail === "pending" ? null : look.thumbnail) !== null;
   useEffect(() => {
     let alive = true;
     const start = setTimeout(() => {
       // « Réduire les animations » : le réglage commun, lu au moment du fondu (suivi en direct, lib/use-reduce-motion.ts).
-      Animated.timing(opacity, { toValue: 0, duration: fadeMs(OVERLAY_FADE_MS, reduceMotionNow()), easing: easing.standard, useNativeDriver }).start(() => {
+      Animated.timing(opacity, { toValue: 0, duration: paired ? WORDS_FADE_MS : fadeMs(OVERLAY_FADE_MS, reduceMotionNow()), easing: easing.standard, useNativeDriver }).start(() => {
         if (alive) setFadeEnded(true);
       });
     }, OVERLAY_START_MS);
@@ -178,7 +185,7 @@ export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; on
     >
       <SafeAreaView style={styles.fill}>
         <View style={styles.fill} pointerEvents="none">
-          <ResultsSkeleton sentence={look.sentence} query={look.query} note={look.note} thumbnail={look.thumbnail} onCancel={noop} breathing={false} upload={look.upload} onLeave={look.leave ? noop : undefined} />
+          <ResultsSkeleton sentence={look.sentence} query={look.query} note={look.note} thumbnail={look.thumbnail} source={look.source} onCancel={noop} breathing={false} upload={look.upload} onLeave={look.leave ? noop : undefined} />
         </View>
       </SafeAreaView>
     </Animated.View>

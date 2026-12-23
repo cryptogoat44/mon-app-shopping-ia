@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { color, font, lineHeight, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
+import type { IndexedPiece } from "@/lib/result-sections";
 import { withoutPriceShown, type ClickPlacement } from "@/lib/price-first";
 import { Button } from "@/components/button";
-import { ProposalCard } from "@/components/proposal-card";
+import { ShowMore } from "@/components/price-sorted-list";
+import { ProposalGrid } from "@/components/proposal-card";
+import { SectionTitle } from "@/components/section-title";
 import { shownPrice } from "@/lib/shop-offer";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -48,36 +50,30 @@ export function NoPriceSection({
 
   return (
     <>
-      <Text style={styles.title} accessibilityRole="header">
-        {someShowPrice ? t.result.morePiecesTitle : t.result.withoutPriceTitle}
-      </Text>
+      <SectionTitle title={someShowPrice ? t.result.morePiecesTitle : t.result.withoutPriceTitle} style={styles.title} />
       {/* État « déplié » : accessibilityState pour l'iPhone ; aria-expanded aussi, que le site
-          (react-native-web ignore accessibilityState) donne au lecteur d'écran (le bouton commun les pose, `expanded`). */}
-      <Button variant="secondary" label={open ? t.result.hideWithoutPrice(count) : t.result.showWithoutPrice(count)} onPress={onToggle} expanded={open} fullWidth testID="sans-prix" />
+          (react-native-web ignore accessibilityState) donne au lecteur d'écran (le bouton commun les pose, `expanded`).
+          Version 6 : le texte seul, aligné sur le titre. */}
+      <View style={styles.toggle}>
+        <Button variant="tertiary" label={open ? t.result.hideWithoutPrice(count) : t.result.showWithoutPrice(count)} onPress={onToggle} expanded={open} testID="sans-prix" />
+      </View>
       {open ? (
         <>
           {caption ? <Text style={styles.caption}>{t.result.noPriceText}</Text> : null}
           <View style={styles.grid}>
-            {visible.map(({ piece, index }, i, list) => (
-              <ProposalCard key={piece.id} piece={piece} onSelect={() => onSelect(index)} placement={placements.get(index)} column={i % 2 === 0 ? "left" : "right"} rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)} neighbour={list[i ^ 1]?.piece} />
-            ))}
+            <ProposalGrid items={visible} onSelect={onSelect} placements={placements} />
           </View>
-          {hiddenCount > 0 ? (
-            <Button variant="secondary" label={t.result.showMore(hiddenCount)} onPress={() => setShowAll(true)} fullWidth style={styles.more} />
-          ) : null}
+          {hiddenCount > 0 ? <ShowMore count={hiddenCount} onPress={() => setShowAll(true)} /> : null}
         </>
       ) : null}
     </>
   );
 }
 
-// Même titre que les autres sections ; mêmes boutons que « Voir plus » (le bouton secondaire commun, R9, charte
-// d'homogénéité du 16 décembre 2026) ; même grille que « Autres propositions ».
 const styles = themedStyles(() => ({
-  // Titre de section en Bodoni 23/34, comme « Autres propositions » (lot « fidélité aux maquettes »).
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.xl, marginBottom: space.md },
-  more: { marginTop: space.sm },
-  caption: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.md },
-  // Deux colonnes à 8 pt, portés par chaque carte (lot « fidélité aux maquettes »).
-  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.lg, marginTop: space.md },
+  title: { marginBottom: 0 },
+  // Le texte du bouton sur la marge (sa zone de toucher dépasse).
+  toggle: { alignSelf: "flex-start", marginLeft: -space.sm },
+  caption: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
+  grid: { marginTop: space.cell },
 }));

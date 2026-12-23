@@ -373,7 +373,7 @@ export const fr = {
         `${BRAND} vous montre où l'acheter, en 10 à 20 secondes.`,
       ],
     },
-    kept: "Ajoutée à vos Envies",
+    kept: "Elle est dans vos Envies",
     viewWishlist: "Voir mes Envies",
     foreignShop: "Boutique à l'étranger",
     signUp: {
@@ -400,7 +400,7 @@ export const fr = {
     // Parcours 3 (décision A1 du fondateur) : « Garder » allume l'alerte de
     // baisse de prix de la pièce ; la baisse se voit dans les Envies, même
     // interrupteur « Alertes prix et stock » coupé.
-    keptWithAlert: "Ajoutée à vos Envies. Si son prix baisse, vous le verrez dans vos Envies.",
+    keptWithAlert: "Elle est dans vos Envies. Si son prix baisse, vous l'y verrez.",
     turnOffAlert: "Désactiver l'alerte",
     alertTurnedOff: "Alerte désactivée",
   },
@@ -864,9 +864,9 @@ export const fr = {
     anotherMoment: "Choisir un autre moment",
   },
   analysis: {
-    title: `${BRAND} parcourt les boutiques…`,
+    title: "On la cherche…",
     usual: "Cela prend en général 10 à 20 secondes.",
-    slow: "C'est plus long que d'habitude : le service redémarre peut-être. Merci de patienter.",
+    slow: "C'est plus long que d'habitude. On cherche encore.",
     cancel: "Annuler",
     // Build 8 (l'attente, 1 bis) : les étapes vraies de l'envoi de la photo, sous la ligne de durée (lib/upload-steps.ts).
     uploadSending: "Envoi de la photo…",
@@ -874,7 +874,7 @@ export const fr = {
     uploadComparing: "Comparaison avec les sites en ligne…",
     // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : sous l'attente, une
     // fois la photo envoyée, le bouton secondaire qui rend l'app sans abandonner la recherche.
-    leave: "Continuer à naviguer",
+    leave: "Continuer sans attendre",
     leaveHint: "La recherche continue : une bannière vous prévient quand elle est prête.",
   },
   // Recherche coupée (réseau perdu, retour sur une autre app, « Annuler ») :
@@ -896,9 +896,9 @@ export const fr = {
   // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : la bannière (et, app en
   // arrière-plan, la notification locale) quand une recherche laissée en cours aboutit, où que vous soyez dans l'app.
   searchReady: {
-    found: "Votre pièce est trouvée",
+    found: "Voici ce qu'on a trouvé",
     from: (price: string) => `dès ${price}`,
-    empty: "Votre recherche est terminée",
+    empty: "On n'a pas trouvé votre pièce",
     failed: "Votre recherche n'a pas abouti",
     runningDetail: "Son résultat apparaîtra dans « Récemment spottées ».",
     view: "Voir",
@@ -924,6 +924,14 @@ export const fr = {
     showMore: (n: number) => `Voir plus (${n})`,
     // Lot résultats lisibles : textes à valider par le fondateur.
     yourPiece: "Votre pièce",
+    // Version 6, la paire : d'où vient l'image vue, sous elle (components/result-photo.tsx). Jamais le nom d'un créateur.
+    seen: {
+      moment: (time: string) => `Vidéo, à ${time}`,
+      video: (platform: string) => `Vidéo ${platform}`,
+      photo: (platform: string) => `Photo ${platform}`,
+      yourVideo: "Votre vidéo",
+      yourImage: "Votre image",
+    },
     // Charte d'homogénéité (R13, 16 décembre 2026) : l'appui long sur « Votre pièce » (la ligne d'une capture d'iOS),
     // aussi une action de VoiceOver.
     yourPieceDetailsShow: "Afficher les détails de la capture",
@@ -935,6 +943,8 @@ export const fr = {
     // Texte du fondateur (2026-10-25) : ne promet pas un prix que le site n'affiche peut-être pas.
     priceOnSite: "Prix à vérifier sur le site de la boutique",
     viewAt: (merchant: string) => (merchant ? `Voir chez ${merchant}` : "Voir la pièce"),
+    // Après le prix : « 119 € chez Maison Rivière ».
+    atShop: (shop: string) => `chez ${shop}`,
     affiliateDisclosure: "Lien affilié",
     // Aligné sur les conditions d'utilisation (projet, bloc 5 du Lot Q) —
     // à revoir le jour où un programme d'affiliation sera actif.
@@ -980,9 +990,9 @@ export const fr = {
     // Sans nom de fournisseur (décision du fondateur, 2026-10-21). Lot « premier
     // essai » : ne pousse plus à relancer la même image (même résultat, une
     // recherche de plus).
-    noMatchTitle: "Notre recherche visuelle n'a rien trouvé sur cette image.",
+    noMatchTitle: "On ne l'a pas trouvée.",
     noMatchTip:
-      "Relancer la même image donnerait le même résultat. Essayez plutôt d'entourer la pièce seule, de choisir un autre moment de la vidéo où elle se voit bien ou, pour une vidéo, de préciser vos mots.",
+      "Relancer la même image donnerait le même résultat. Entourez la pièce seule, ou choisissez une image où on la voit mieux.",
     // Aucune proposition gardée n'a de prix (textes validés le 2026-10-21 ; la
     // fin de noPriceText parle d'entourer, plus de cadre : à valider).
     noPriceTitle: "Aucune de ces propositions n'affiche de prix.",
@@ -1149,6 +1159,13 @@ export const fr = {
       identifiedOnePrice: (shops: number, price: string) => `Pièce identifiée, d'après les titres des boutiques : ${shops} boutiques, toutes à ${price} au moment de la recherche.`,
       close: "Pièce probablement trouvée, d'après les titres des boutiques : vérifiez le modèle avant d'acheter.",
       lookalikes: "Pas de pièce exacte trouvée : voici les plus proches.",
+      // Version 6 : la même chose sur une ligne, à l'écran ; VoiceOver lit la phrase entière, « À propos » l'explique.
+      short: {
+        identified: (shops: number) => `Vue dans ${shops} boutiques`,
+        identifiedWithPrices: (shops: number, low: string, high: string) => `${shops} boutiques, de ${low} à ${high} au moment de la recherche`,
+        identifiedOnePrice: (shops: number, price: string) => `${shops} boutiques, toutes à ${price} au moment de la recherche`,
+        close: "Pièce probable : vérifiez le modèle avant d'acheter.",
+      },
     },
     // Seconde main de luxe (lot « seconde main de luxe », components/luxury-resale.tsx).
     // Si un jour un lien de cette liste devient affilié, la phrase `leave` devient fausse : la changer,
