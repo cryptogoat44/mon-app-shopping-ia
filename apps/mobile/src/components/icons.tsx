@@ -16,7 +16,7 @@ export function iconStroke(size: number, box = 24): number {
 }
 
 // Une icône nue s'aligne par son DESSIN, pas par sa boîte : entre les deux, il y a de 2 à 6 pt de vide selon l'icône, et
-// une marge de 20 tombait à 25. Ici, une fois pour toutes, le bord du tracé dans la boîte du dessin (`box`), à gauche et à
+// une marge de 16 tombait à 21. Ici, une fois pour toutes, le bord du tracé dans la boîte du dessin (`box`), à gauche et à
 // droite, sans son trait (`stroke` : faux pour « ••• », des ronds pleins).
 const ICON_EDGE = {
   more: { box: 24, left: 3.3, right: 3.3, stroke: false },

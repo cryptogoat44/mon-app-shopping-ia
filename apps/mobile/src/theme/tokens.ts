@@ -219,7 +219,7 @@ export const color: Readonly<Palette> = new Proxy({} as Palette, {
 export const font = {
   display: 26, // titre d'un écran principal, nom d'utilisateur (version 6)
   part: 20, // titre d'une partie, nom d'une grande pièce, les deux titres du Fil (version 6)
-  title: 23, // l'écran du lecteur seulement (titre de la carte du moment) : sa taille ne bouge pas
+  title: 23, // le parcours de Spotter (titres, nom de la pièce) et l'écran du lecteur, comme avant
   body: 17, // texte courant (police système)
   button: 16, // boutons (R9), lignes des feuilles et des Réglages, titre de la barre d'un écran poussé (croquis 25 à 28)
   secondary: 15, // texte secondaire (police système, Acier)
@@ -314,7 +314,7 @@ export const serifFont = "BodoniModa_500Medium";
 export const serifLineHeight = {
   display: 38,
   part: 30,
-  title: 34, // l'écran du lecteur seulement
+  title: 34, // le parcours de Spotter et l'écran du lecteur
   body: 25,
 } as const;
 

@@ -179,7 +179,7 @@ export const fr = {
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 1) : retirer une capture de la rangée (appui long),
     // ou la rangée entière (« ••• »). Rien n'est supprimé de la photothèque.
     screenshotsOptions: "Options de vos dernières captures",
-    screenshotsMenuNote: "Rien n'est supprimé de vos photos. Pour réafficher la rangée : Réglages › Vos données.",
+    screenshotsMenuNote: "Rien n'est supprimé de vos photos. Pour réafficher la rangée : Réglages, puis Votre galerie.",
     screenshotsShowHidden: "Réafficher les captures masquées",
     screenshotsHideRow: "Ne plus afficher",
     screenshotHide: "Masquer cette capture",

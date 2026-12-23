@@ -37,7 +37,7 @@ export function SectionTitle({ title, detail, action, menu, right, open, first =
   const { width } = useWindowDimensions();
   const beside = action?.label ?? menu?.value ?? detail;
   const heading = (
-    <Text style={styles.title} accessibilityRole={open ? undefined : "header"} {...(open ? null : headingLevel(2))} maxFontSizeMultiplier={sectionTitleMaxScale(width, title, beside ? { text: beside, size: font.secondary, gap: space.md } : undefined)}>
+    <Text style={styles.title} accessibilityRole={open ? undefined : "header"} {...(open ? null : headingLevel(2))} maxFontSizeMultiplier={sectionTitleMaxScale(width, title, beside ? { text: beside, size: font.secondary, gap: space.md } : undefined, 0, font.part)}>
       {title}
     </Text>
   );

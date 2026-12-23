@@ -1560,10 +1560,10 @@ const styles = themedStyles(() => ({
   barSolid: { backgroundColor: color.porcelaine },
   headerFloating: { position: "absolute", top: 0, left: 0, right: 0 },
   // La hauteur de toutes les barres, 44 (la photo de 32, le nom et le @ y tiennent) ; R20 : avec le texte agrandi, le nom et le @ passent sur plus de hauteur, jamais rognés.
-  // (à droite : le dernier point de « ••• » sur la marge de 20, dans sa zone de 44)
+  // (à droite : le dernier point de « ••• » sur la marge de 16, dans sa zone de 44)
   nav: { minHeight: NAV_HEIGHT, flexDirection: "row", alignItems: "center", paddingRight: space.page - (size.touchTarget - HEADER_ICON_SIZE) / 2 - iconEdge("more", HEADER_ICON_SIZE), gap: space.xs },
-  // Le « ‹ » de tous les écrans (components/screen-header.tsx) : son trait sur la marge de 20.
-  navBack: { minWidth: size.touchTarget, minHeight: size.touchTarget, paddingLeft: space.cell, alignItems: "flex-start", justifyContent: "center" },
+  // Le « ‹ » de tous les écrans (components/screen-header.tsx) : son trait sur la marge de 16.
+  navBack: { minWidth: size.touchTarget, minHeight: size.touchTarget, paddingLeft: space.page - 8, alignItems: "flex-start", justifyContent: "center" },
   navSide: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   navTitle: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: size.touchTarget },
   navText: { flexShrink: 1 },

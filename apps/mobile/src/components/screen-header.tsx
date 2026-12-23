@@ -32,11 +32,11 @@ const useNativeDriver = Platform.OS !== "web";
 export const HEADER_ICON_SIZE = 24;
 /** La hauteur d'une barre du haut, sans son filet ; le texte agrandi la fait grandir. */
 export const HEADER_HEIGHT = size.touchTarget;
-/** Le trait de « ‹ » commence à 8 pt du bord de son dessin de 24 : posé à 12, il tombe sur la marge de 20. */
+/** Le trait de « ‹ » commence à 8 pt du bord de son dessin de 24 : posé à 8, il tombe sur la marge de 16. */
 const BACK_ICON_LEFT = space.page - 8;
 /** Ce qui remplace le titre commence après « ‹ ». */
 const OVER_LEFT = BACK_ICON_LEFT + HEADER_ICON_SIZE + space.sm;
-/** Les icônes de droite, au milieu de leur zone de 44, tombent sur la marge de 20 quand la barre s'arrête à 8. */
+/** Les icônes de droite, au milieu de leur zone de 44, tombent sur la marge de 16 quand la barre s'arrête à 8. */
 const BAR_RIGHT = space.sm;
 
 // Très grand texte (recette du build 12 dans le simulateur, point 51, 17 décembre 2026 : aux tailles d'accessibilité
@@ -119,7 +119,7 @@ export function ScreenTitle({ children, style, lines = 2 }: { children: string; 
   );
 }
 
-/** À droite d'une barre, la dernière icône nue finit sur la marge de 20 par son DESSIN, pas par sa boîte
+/** À droite d'une barre, la dernière icône nue finit sur la marge de 16 par son DESSIN, pas par sa boîte
  * (components/icons.tsx, iconEdge). HeaderButton le fait avec `edge` ; un autre bouton (« ••• » et son menu) se pose dans
  * une vue qui porte ce style. */
 export function barIconEdge(icon: EdgedIcon, iconSize: number = HEADER_ICON_SIZE): { marginRight: number } {
@@ -362,10 +362,10 @@ const styles = themedStyles(() => ({
   rootTitlesAlone: { width: "100%" },
   pushedBar: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", paddingRight: BAR_RIGHT, paddingBottom: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
   groupsGround: { backgroundColor: color.fondGroupes },
-  back: { minWidth: BACK_ICON_LEFT + HEADER_ICON_SIZE + space.sm, minHeight: size.touchTarget, paddingLeft: BACK_ICON_LEFT, alignItems: "flex-start", justifyContent: "center" },
+  back: { minWidth: size.touchTarget, minHeight: size.touchTarget, paddingLeft: BACK_ICON_LEFT, alignItems: "flex-start", justifyContent: "center" },
   side: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   right: { marginLeft: "auto", minHeight: size.touchTarget, flexDirection: "row", alignItems: "center" },
-  // Un mot (« Modifier », « Fermer ») : 8 et 12 pt, il finit sur la marge de 20.
+  // Un mot (« Modifier », « Fermer ») : 8 pt de chaque côté, il finit sur la marge de 16.
   word: { minWidth: size.touchTarget, minHeight: size.touchTarget, paddingLeft: space.sm, paddingRight: space.page - BAR_RIGHT, alignItems: "flex-end", justifyContent: "center" },
   wordLabel: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   wordDisabled: { color: color.acier },

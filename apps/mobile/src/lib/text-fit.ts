@@ -25,8 +25,8 @@ export function fitsOnOneLine(text: string, fontSize: number, fontScale: number,
   return available > 0 && estimatedTextWidth(text, fontSize, fontScale) <= available;
 }
 
-/** Largeur du contenu des écrans (Résultat, fiche d'une envie, Réglages) : la marge commune de 20 points de chaque côté
- * (version 6), 480 au plus. */
+/** Largeur du contenu des écrans (Résultat, fiche d'une envie, Réglages) : la marge commune de 16 points de chaque côté,
+ * 480 au plus. */
 export function contentWidth(windowWidth: number, maxWidth = 480, gutter: number = space.page): number {
   return Math.min(windowWidth, maxWidth) - 2 * gutter;
 }
@@ -50,7 +50,7 @@ export const ACTION_CELL_PADDING = space.xs;
 /** Recette du lot 9 (plus grande taille du texte : sur la fiche d'une envie, « Collections » débordait de sa case, sur
  * « Je l'ai achetée » et hors de l'écran) : le plafond COMMUN des libellés de la rangée d'actions (tous à la même
  * taille), pour que chaque mot de chacun tienne sur une ligne de sa case : la moitié de la rangée en deux cases par
- * rangée, sinon sa part, moins la marge intérieure de la case. Largeur de la rangée : celle des écrans de pièce (20 pt
+ * rangée, sinon sa part, moins la marge intérieure de la case. Largeur de la rangée : celle des écrans de pièce (16 pt
  * de marge, 480 au plus), la même que pour décider de deux cases par rangée. Défini plus bas (wordSafeMaxScale) ;
  * jamais sous 1,4 : rien ne change à la taille normale (R20). */
 export function actionLabelsMaxScale(windowWidth: number, labels: readonly string[], cells: number, twoPerRow: boolean): number {
@@ -391,13 +391,13 @@ export function overlineMaxScale(text: string, available: number): number {
   return wordSafeMaxScale(text, OVERLINE.size, available, "system", LARGEST_TEXT_SCALE, OVERLINE.shape);
 }
 
-/** Le titre d'une section en police éditoriale (20 pt : « Autres propositions », « Récemment spottées », « Confidentialité
- * du compte ») sur la largeur du contenu (16 pt de marge, 480 au plus), moins ce qui est posé à côté de lui sur sa ligne
+/** Le titre d'une section en police éditoriale (23 pt : « Autres propositions », « Récemment spottées » ; 20 pt ailleurs,
+ * `titleSize`, components/section-title.tsx) sur la largeur du contenu (16 pt de marge, 480 au plus), moins ce qui est posé à côté de lui sur sa ligne
  * et grandit sans plafond (`beside` : le nombre de propositions ; ses mots estimés à la plus grande taille, plus l'écart). */
-export const SECTION_TITLE = { size: font.part, gap: space.sm } as const;
-export function sectionTitleMaxScale(windowWidth: number, title: string, beside?: { text: string; size: number; gap?: number }, inset = 0): number {
+export const SECTION_TITLE = { size: font.title, gap: space.sm } as const;
+export function sectionTitleMaxScale(windowWidth: number, title: string, beside?: { text: string; size: number; gap?: number }, inset = 0, titleSize: number = SECTION_TITLE.size): number {
   const reserved = beside ? wordWidth(beside.text, beside.size, LARGEST_TEXT_SCALE) + (beside.gap ?? SECTION_TITLE.gap) : 0;
-  return wordSafeMaxScale(title, SECTION_TITLE.size, contentWidth(windowWidth) - inset - reserved, "serif");
+  return wordSafeMaxScale(title, titleSize, contentWidth(windowWidth) - inset - reserved, "serif");
 }
 
 /** Le titre d'un groupe des Réglages (components/settings-group.tsx et settings-rows.tsx, croquis 28) : 15 pt demi-gras,
@@ -512,10 +512,10 @@ export function lineValueStacked(room: number, fontScale: number, label: string,
   return !(wordWidth(widestWord(label), font.secondary, fontScale) + gap + wordWidth(asOneWord(value), font.secondary, fontScale) <= room);
 }
 
-/** Le champ « Lien » de Spotter (components/link-entry.tsx), sur la largeur du contenu : 16 pt de marge à gauche, 4 à
- * droite (bord compris), 8 d'écart ; « Coller » à droite (le bouton de l'app : 16 pt de marge de chaque côté, le mot
- * seul ; celui d'Apple sur l'iPhone : 112 pt fixes, son texte ne dépend pas de nous). */
-export const LINK_FIELD = { padding: space.page + space.xs, icon: 0, gap: space.sm, pasteFixed: 2 * space.page, applePaste: 112, pasteSize: font.button } as const;
+/** Le champ « Lien » de Spotter (components/link-entry.tsx), sur la largeur du contenu : 14 pt de marge à gauche, 6 à
+ * droite, l'icône (18), deux écarts de 10 ; « Coller » à droite (le bouton de l'app : 14 pt de marge et 1 de filet de
+ * chaque côté, l'icône de 15 et 6 d'écart ; celui d'Apple sur l'iPhone : 112 pt fixes, son texte ne dépend pas de nous). */
+export const LINK_FIELD = { padding: 14 + 6, icon: 18, gap: 10, pasteFixed: 2 * 14 + 2 + 15 + 6, applePaste: 112, pasteSize: font.secondary } as const;
 
 /** Recette à la plus grande taille du texte (point 69) : même « Lien », le plus court des textes d'attente, ne tenait plus
  * dans le champ, que « Coller » (qui grandit aussi) réduisait à 96 points. Le plafond COMMUN du champ et de « Coller » :
