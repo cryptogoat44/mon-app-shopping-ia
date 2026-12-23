@@ -437,7 +437,7 @@ const styles = themedStyles(() => ({
   skeletonButton: { width: "100%", height: size.button, borderRadius: radius.button, marginTop: space.md },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm },
   title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
-  price: { fontSize: font.title, lineHeight: 26, fontWeight: weight.semibold, color: color.encre, marginTop: space.xs },
+  price: { fontSize: font.title, lineHeight: serifLineHeight.title, fontWeight: weight.semibold, color: color.encre, marginTop: space.xs },
   // À la suite du prix : l'ancien barré, la boutique, en gris.
   beside: { fontSize: font.secondary, fontWeight: weight.regular, color: color.acier },
   oldPrice: { fontSize: font.secondary, fontWeight: weight.regular, color: color.acier, textDecorationLine: "line-through" },

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { BackHandler, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { VaultCategory } from "@monapp/shared-types";
@@ -20,6 +20,7 @@ import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { CameraIcon } from "@/components/icons";
 import { Button } from "@/components/button";
+import { BAR_TEXT_MAX_SCALE } from "@/components/screen-header";
 import { SpotImage } from "@/components/spot-image";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { PhotoEdge } from "@/components/photo-edge";
@@ -63,6 +64,7 @@ export default function NewVaultItemScreen() {
   const router = useRouter();
   const { showToast } = useToast();
   const { profile } = useAuth();
+  const largeText = useWindowDimensions().fontScale > 1.15;
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState<VaultCategory | null>(null);
@@ -172,13 +174,13 @@ export default function NewVaultItemScreen() {
       <View style={styles.handle} />
       <View style={styles.nav}>
         {/* Pas d'annulation pendant l'envoi : l'ajout ne peut plus être retenu. */}
-        <View style={styles.navSide}>
-          <Button variant="tertiary" label={t.vaultForm.cancel} onPress={askDiscard} disabled={submitting} style={styles.cancel} />
+        <View style={largeText ? null : styles.navSide}>
+          <Button variant="tertiary" label={t.vaultForm.cancel} onPress={askDiscard} disabled={submitting} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} style={styles.cancel} />
         </View>
-        <Text style={styles.navTitle} accessibilityRole="header" numberOfLines={1}>
+        <Text style={[styles.navTitle, largeText ? styles.navTitleLarge : null]} accessibilityRole="header" numberOfLines={largeText ? 2 : 1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
           {t.vaultForm.title}
         </Text>
-        <View style={styles.navSide} />
+        {largeText ? null : <View style={styles.navSide} />}
       </View>
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
@@ -249,6 +251,8 @@ const styles = themedStyles(() => ({
   navSide: { flex: 1, alignItems: "flex-start" },
   cancel: { alignSelf: "flex-start" },
   navTitle: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
+  // Grand texte : le titre prend ce que « Annuler » lui laisse.
+  navTitleLarge: { flex: 1, marginRight: space.sm },
   body: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.md },
   // Cadre 4:5 de l'écran de la pièce, en plus petit : le formulaire tient
@@ -268,7 +272,7 @@ const styles = themedStyles(() => ({
   photoEmpty: { backgroundColor: color.plinthe, gap: space.sm },
   photoFilled: { backgroundColor: color.plinthe },
   photoPreview: { width: "100%", height: "100%" },
-  photoHint: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  photoHint: { textAlign: "center", fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   changePhoto: { alignSelf: "center" },
   titleField: { marginTop: space.page },
   category: { marginTop: space.sm },

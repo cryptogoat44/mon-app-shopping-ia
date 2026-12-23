@@ -1,5 +1,5 @@
 import { formatPrice } from "@/lib/format";
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { FlatList, Pressable, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -176,7 +176,7 @@ export function WishlistPanel({
   const removeWithUndo = useUndoableRemoval();
   const removalHidden = useRemovalHidden();
   const [collectionsFailed, setCollectionsFailed] = useState(false);
-  const selected = selectedCollection(collections, selectedId) ?? (inOneCollection ? (collections?.[0] ?? null) : null);
+  const selected = useMemo(() => selectedCollection(collections, selectedId) ?? (inOneCollection ? (collections?.[0] ?? null) : null), [collections, selectedId, inOneCollection]);
   // Identifiant seul (jamais l'objet, recréé à chaque relecture des collections) : pas de rechargement en boucle.
   const selectedKey = selected?.id ?? null;
   // Croquis 41 : la collection affichée au moment où un retrait de collection part (5 s plus tard).

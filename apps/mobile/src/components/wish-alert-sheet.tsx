@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Switch } from "@/components/switch";
 import type { WishAlertState } from "@monapp/shared-types";
@@ -243,7 +243,7 @@ export function WishAlertSheet({
   // quand l'écran la ferme (closeViaVisible) ; pendant l'enregistrement, rien ne la ferme (dismissible).
   // Revue des champs (build 11, 14 décembre 2026) : seuil en cours de saisie, la feuille et le pavé numérique ne tiennent
   // pas toujours ensemble (petits iPhone) ; la feuille montait alors sous l'heure. La feuille partagée s'arrête sous la
-  // barre d'état, et c'est son haut qui se range, le champ et « Enregistrer » restant au-dessus du clavier.
+  // barre d'état ; son contenu défile, le champ (près du haut) et « Enregistrer » restant au-dessus du clavier.
   // Charte d'homogénéité (16 décembre 2026 ; croquis 27 « La feuille type », validé par le fondateur le même jour) : le
   // titre centré sous la poignée, UN bouton principal en bas (« Enregistrer », toute la largeur, la roue pendant
   // l'envoi), plus de « Annuler » (on tire vers le bas ou on touche le fond, comme avant) ; le seuil dans le champ
@@ -273,11 +273,12 @@ export function WishAlertSheet({
       }
     >
       {step === "push" ? (
-        <View style={styles.body}>
+        <View style={styles.push}>
           <PushOfferPanel kind="alerts" offer={offer} saving={saving} />
         </View>
       ) : (
-        <View style={styles.body}>
+        // Petit iPhone au-dessus du pavé numérique, ou très grand texte : le contenu défile, le seuil reste en haut.
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {wish ? (
             <Text style={styles.pieceTitle} numberOfLines={2}>
               {wish.title}
@@ -343,7 +344,7 @@ export function WishAlertSheet({
           {turnsOn ? <Text style={styles.note}>{t.wishAlerts.switchTurnsOn}</Text> : null}
           {note ? <Text style={styles.note}>{note}</Text> : null}
           {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-        </View>
+        </ScrollView>
       )}
     </Sheet>
   );
@@ -361,7 +362,9 @@ const styles = themedStyles(() => ({
     overflow: "hidden",
   },
   // 20 pt de marge, comme le titre et le bouton du bas de la feuille.
-  body: { paddingHorizontal: space.page, gap: space.sm, flexShrink: 1 },
+  push: { paddingHorizontal: space.page, paddingBottom: space.sm, gap: space.sm, flexShrink: 1 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  body: { paddingHorizontal: space.page, gap: space.sm },
   pieceTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center" },
   option: { minHeight: size.settingsRow, flexDirection: "row", alignItems: "center", gap: space.sm, paddingVertical: space.xs },
   optionText: { flex: 1 },

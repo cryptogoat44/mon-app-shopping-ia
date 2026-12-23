@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { CollectionSummary } from "@monapp/shared-types";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
@@ -88,6 +88,20 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
     }
   }
 
+  // Qui verra l'envie : toujours en vue sous la liste ; en très grand texte, elles défilent avec elle.
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale > 1.4;
+  const hints = (
+    <>
+      <Text style={styles.hint}>{t.collections.sheetHint}</Text>
+      {showsWishes(profile) ? (
+        <Text style={styles.hint} testID="collection-privee-hors-etagere">
+          {t.collections.privateNotOnShelf}
+        </Text>
+      ) : null}
+    </>
+  );
+
   // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
   // feuille qui monte, glisser vers le bas pour fermer.
   return (
@@ -160,14 +174,9 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
             </SheetRows>
           </>
         )}
+        {largeText ? hints : null}
       </ScrollView>
-      {/* Qui verra l'envie, toujours en vue sous la liste. */}
-      <Text style={styles.hint}>{t.collections.sheetHint}</Text>
-      {showsWishes(profile) ? (
-        <Text style={styles.hint} testID="collection-privee-hors-etagere">
-          {t.collections.privateNotOnShelf}
-        </Text>
-      ) : null}
+      {largeText ? null : hints}
       {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
     </Sheet>
   );

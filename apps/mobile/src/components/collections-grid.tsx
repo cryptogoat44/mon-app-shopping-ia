@@ -227,7 +227,7 @@ const styles = themedStyles(() => ({
   head: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md, marginBottom: space.cell },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // 44 points sous le doigt sans grandir la ligne.
-  create: { minHeight: size.touchTarget, justifyContent: "center", marginVertical: (lineHeight.secondary - size.touchTarget) / 2 },
+  create: { maxWidth: "100%", minHeight: size.touchTarget, justifyContent: "center", marginVertical: (lineHeight.secondary - size.touchTarget) / 2 },
   createLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   cover: { aspectRatio: 1, flexDirection: "row", gap: COLLECTION_COVER_GAP, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   noPhoto: { alignItems: "center", justifyContent: "center" },
