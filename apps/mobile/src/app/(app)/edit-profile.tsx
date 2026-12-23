@@ -273,6 +273,6 @@ const styles = themedStyles(() => ({
   counterOver: { color: color.erreur, fontWeight: weight.semibold },
   // La photo et « Changer la photo » : un seul déclencheur, celui du menu de la photo.
   photoRow: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.lg, minHeight: 72 },
-  photoLinkLabel: { ...lienSouligne, fontSize: font.body, color: color.vert, fontWeight: weight.semibold, alignSelf: "center" },
+  photoLinkLabel: { ...lienSouligne, fontSize: font.button, lineHeight: lineHeight.button, color: color.vert, fontWeight: weight.semibold, alignSelf: "center" },
   cta: { marginTop: space.sm },
 }));
