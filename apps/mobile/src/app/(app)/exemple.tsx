@@ -34,9 +34,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // Le retour « ‹ » et le geste du bord gauche (R6) reviennent aussi à Spotter. Couleurs du thème, clair et sombre.
 
 const useNativeDriver = Platform.OS !== "web";
-/** La hauteur du cadre où l'on entoure (version 6 : toute la largeur sur un iPhone courant) : une part de l'écran, le
+/** La hauteur du cadre où l'on entoure (version 6 : toute la largeur, sur tous les iPhone) : une part de l'écran, le
  * bouton reste visible ; la photo garde sa forme (components/trace-layer.tsx). */
-const FRAME_SHARE = 0.54;
+const FRAME_SHARE = 0.64;
 
 type Phase = "circle" | "result";
 
