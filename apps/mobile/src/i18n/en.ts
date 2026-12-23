@@ -1142,11 +1142,11 @@ export const en: Catalog = {
     // Build 11 (“Typing in a search” sketch, approved on 14 December 2026): tapping the home field opens the search at
     // the top of the screen, with “Cancel”, the filtered list above the keyboard.
     historySearchOpenHint: "Opens the search in your spotted pieces",
-    historySearchCount: (n: number) => `Recently spotted · ${n}`,
+    historySearchCount: (n: number) => (n === 1 ? "1 piece" : `${n} pieces`),
     historySearchCountLabel: (n: number) => `Recently spotted, ${n} result${n === 1 ? "" : "s"}`,
     // Erasing your search history.
-    eraseAllLink: "Clear",
-    eraseAllLinkLabel: "Clear all search history",
+    historyOptions: "Options for your history",
+    eraseAllAction: "Clear history",
     eraseTileAction: "Delete from history",
     eraseOneTitle: "Delete this search?",
     eraseOneBody:

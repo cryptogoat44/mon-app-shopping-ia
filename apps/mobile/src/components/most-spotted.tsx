@@ -18,9 +18,11 @@ import { fetchMostSpotted } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
 import { mostSpottedPieceRoute } from "@/lib/most-spotted";
 import { FadeInImage } from "@/components/fade-in-image";
+import { PieceCaption } from "@/components/piece-caption";
+import { SectionTitle } from "@/components/section-title";
+import { pieceCaptionLayout, type PieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
 import { listRowPress, withPressed } from "@/theme/pressed";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { contentWidth, groupLabelMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
+import { color, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Le dernier classement lu (le même pour tous les membres : rien de personnel), le temps de la session. */
@@ -45,87 +47,65 @@ export function useMostSpotted() {
   return { pieces, refresh };
 }
 
-/** Une pièce : la photo et sa pastille « 128 fois », le nom, le prix. */
-function MostSpottedTile({ piece, onOpen }: { piece: MostSpottedPiece; onOpen: () => void }) {
-  const price = piece.priceMin !== null ? formatPrice(piece.priceMin, piece.currency, getActiveLocale()) : null;
+/** Une pièce : la photo, puis la légende commune (le nom, le prix, « 128 fois »). */
+function MostSpottedTile({ piece, layout, onOpen }: { piece: MostSpottedPiece; layout: PieceCaptionLayout; onOpen: () => void }) {
+  const text = caption(piece);
   return (
     <Pressable
       {...listRowPress}
       onPress={onOpen}
       accessibilityRole="button"
-      // Un seul arrêt de VoiceOver par pièce : « Mini sac noir, 375 €, spottée 128 fois cette semaine ».
-      accessibilityLabel={t.spotter.mostSpottedLabel(piece.productName, price, piece.members)}
+      accessibilityLabel={t.spotter.mostSpottedLabel(piece.productName, text.price ?? null, piece.members)}
       accessibilityHint={t.spotter.mostSpottedHint}
       style={withPressed(styles.tile)}
     >
-      <View style={styles.photo}>
-        <FadeInImage source={{ uri: piece.imageUrl }} style={styles.photoImage} corner="thumb" />
-        <View style={styles.badge}>
-          {/* Plus grande taille du texte (retours du build 11, point 69) : la pastille posée sur la photo (qui ne grandit
-              pas) et le prix ne grandissent que tant que chacun de leurs mots tient dans la case (lib/text-fit.ts). */}
-          <Text style={styles.badgeLabel} maxFontSizeMultiplier={wordSafeMaxScale(t.spotter.mostSpottedTimes(piece.members), font.label, TILE_WIDTH - 4 * space.sm)}>
-            {t.spotter.mostSpottedTimes(piece.members)}
-          </Text>
-        </View>
-      </View>
-      <Text style={styles.name} numberOfLines={1}>
-        {piece.productName}
-      </Text>
-      {price ? (
-        <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(price, font.secondary, TILE_WIDTH)}>
-          {price}
-        </Text>
-      ) : null}
+      <FadeInImage source={{ uri: piece.imageUrl }} style={styles.photo} corner="tile" />
+      <PieceCaption text={text} layout={layout} />
     </Pressable>
   );
 }
+
+function caption(piece: MostSpottedPiece): PieceCaptionText {
+  return {
+    name: piece.productName,
+    price: piece.priceMin !== null ? formatPrice(piece.priceMin, piece.currency, getActiveLocale()) : null,
+    detail: t.spotter.mostSpottedTimes(piece.members),
+  };
+}
+
+/** Le plus long d'une liste de textes (aucun : null). */
+const longest = (texts: readonly (string | null | undefined)[]) => texts.reduce<string | null>((kept, text) => (text && text.length > (kept?.length ?? 0) ? text : kept), null);
 
 /** La section, ou rien (aucune pièce, ou le serveur ne la donne pas). */
 export function MostSpottedSection({ pieces }: { pieces: readonly MostSpottedPiece[] | null }) {
   const router = useRouter();
   // Plus grande taille du texte (point 69) : le surtitre des groupes ne grandit que tant que chacun de ses mots, en
   // capitales espacées, tient sur la largeur du contenu.
-  const { width } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
   if (!pieces || pieces.length === 0) return null;
+  // Une seule mise en page pour toute la rangée, d'après les textes les plus longs : les prix à la même hauteur.
+  const captions = pieces.map(caption);
+  const widest = { name: longest(captions.map((text) => text.name)) ?? "", price: longest(captions.map((text) => text.price)), detail: longest(captions.map((text) => text.detail)) };
+  const layout = pieceCaptionLayout(widest, null, TILE_WIDTH, fontScale);
   return (
-    <View style={styles.section} testID="plus-spottees">
-      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={groupLabelMaxScale(t.spotter.mostSpottedTitle, contentWidth(width))}>
-        {t.spotter.mostSpottedTitle}
-      </Text>
+    <View testID="plus-spottees">
+      <SectionTitle title={t.spotter.mostSpottedTitle} />
       {/* La rangée va jusqu'au bord droit de l'écran (croquis 52) : elle reprend la marge de la page et la rend dedans. */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroll} contentContainerStyle={styles.row} showsVerticalScrollIndicator={false}>
         {pieces.map((piece) => (
-          <MostSpottedTile key={piece.productKey} piece={piece} onOpen={() => router.push(mostSpottedPieceRoute(piece))} />
+          <MostSpottedTile key={piece.productKey} piece={piece} layout={layout} onOpen={() => router.push(mostSpottedPieceRoute(piece))} />
         ))}
       </ScrollView>
     </View>
   );
 }
 
-/** Une pièce : 140 × 190 (croquis 52). */
+/** Une pièce : une photo 4:5, comme les cases. */
 const TILE_WIDTH = 140;
-const PHOTO_HEIGHT = 190;
 
 const styles = themedStyles(() => ({
-  section: { marginTop: space.lg },
-  // Le surtitre des groupes, comme « Vos dernières captures » (components/latest-screenshots.tsx) : petites capitales acier.
-  title: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: space.sm },
   scroll: { marginHorizontal: -space.page },
-  row: { paddingHorizontal: space.page, gap: 10 },
+  row: { paddingHorizontal: space.page, gap: space.cell },
   tile: { width: TILE_WIDTH },
-  photo: { width: TILE_WIDTH, height: PHOTO_HEIGHT, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
-  photoImage: { width: TILE_WIDTH, height: PHOTO_HEIGHT },
-  // « 128 fois » : la pastille posée sur une photo (voile et texte toujours clair), comme « À l'instant » des captures.
-  badge: {
-    position: "absolute",
-    left: space.sm,
-    bottom: space.sm,
-    borderRadius: radius.full,
-    backgroundColor: color.voileImage,
-    paddingHorizontal: space.sm,
-    paddingVertical: 2,
-  },
-  badgeLabel: { fontSize: font.label, lineHeight: lineHeight.label, color: color.surImage },
-  name: { marginTop: 6, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
-  price: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  photo: { width: TILE_WIDTH, aspectRatio: 4 / 5, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
 }));

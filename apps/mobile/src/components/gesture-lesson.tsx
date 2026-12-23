@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Platform, StyleSheet, Text, View } from "react-native";
+import { Animated, Platform, Text, View } from "react-native";
 import { Button } from "@/components/button";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { breath, duration, easing } from "@/theme/motion";
@@ -109,19 +109,11 @@ export function GestureLessonCard({
 }
 
 const styles = themedStyles(() => ({
-  // La carte du guide (croquis 36) : un filet fin, le rayon des cartes (R27), sans fond ; à la même place sous les outils.
-  card: {
-    marginTop: space.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.filet,
-    borderRadius: radius.card,
-    borderCurve: "continuous",
-    padding: space.md,
-    gap: space.sm + space.xs,
-  },
+  // Posée sur la page, sans cadre, sous les outils ; le dessin seul garde un fond doux.
+  card: { marginTop: space.section, gap: space.cell },
   // Charte (R21) : la police éditoriale pour le titre d'une carte qui apprend (comme le guide).
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   body: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // Le dessin : posé sur la plinthe, au rayon des cartes ; sa hauteur vient de son contenu (texte agrandi compris).
-  art: { borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.plinthe, padding: space.sm + space.xs, overflow: "hidden" },
+  art: { borderRadius: radius.photo, borderCurve: "continuous", backgroundColor: color.plinthe, padding: space.md, overflow: "hidden" },
 }));

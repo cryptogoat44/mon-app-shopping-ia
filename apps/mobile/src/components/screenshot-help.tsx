@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { Button } from "@/components/button";
 import { CameraIcon, VideoIcon } from "@/components/icons";
@@ -15,7 +15,7 @@ export function ScreenshotHelp({ onAddScreenshot, onAddVideo, busy }: { onAddScr
   // Pause et capture, puis la dernière étape, qui nomme le bouton ci-dessous.
   const steps = [...t.preview.captureSteps(t.preview.theApp, shortcut), t.firstTry.linkHelp.lastStep(t.firstTry.linkHelp.addScreenshot)];
   return (
-    <View style={styles.box} accessibilityLiveRegion="polite">
+    <View accessibilityLiveRegion="polite">
       <Text style={styles.title} accessibilityRole="header">
         {t.firstTry.linkHelp.title}
       </Text>
@@ -23,14 +23,14 @@ export function ScreenshotHelp({ onAddScreenshot, onAddVideo, busy }: { onAddScr
       <View style={styles.steps}>
         {steps.map((text, index) => (
           <View key={index} style={styles.stepRow}>
-            <Text style={styles.stepNumber}>{index + 1}</Text>
+            <Text style={styles.stepNumber}>{`${index + 1}.`}</Text>
             <Text style={styles.stepText}>{text}</Text>
           </View>
         ))}
       </View>
-      <Button label={t.firstTry.linkHelp.addScreenshot} onPress={onAddScreenshot} disabled={busy} icon={(tint) => <CameraIcon size={18} tint={tint} />} fullWidth style={styles.primary} />
+      <Button variant="secondary" label={t.firstTry.linkHelp.addScreenshot} onPress={onAddScreenshot} disabled={busy} icon={(tint) => <CameraIcon size={18} tint={tint} />} fullWidth style={styles.primary} />
       <Text style={[styles.body, styles.spaced]}>{t.firstTry.linkHelp.recording(t.linkNotice.how[device])}</Text>
-      <Button variant="secondary" label={t.linkNotice.addVideo} onPress={onAddVideo} loading={busy} icon={(tint) => <VideoIcon size={18} tint={tint} />} fullWidth style={styles.secondary} />
+      <Button variant="tertiary" label={t.linkNotice.addVideo} onPress={onAddVideo} loading={busy} icon={(tint) => <VideoIcon size={18} tint={tint} />} fullWidth style={styles.secondary} />
     </View>
   );
 }
@@ -38,24 +38,12 @@ export function ScreenshotHelp({ onAddScreenshot, onAddVideo, busy }: { onAddScr
 // Charte d'homogénéité (R9, R21, R27 ; décision du fondateur du 16 décembre 2026) : l'encadré au rayon des encadrés,
 // son titre dans la police du téléphone (la police éditoriale reste aux grands titres), les deux boutons communs.
 const styles = themedStyles(() => ({
-  box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md },
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.xs },
   spaced: { marginTop: space.lg },
   steps: { marginTop: space.sm, gap: space.sm },
-  stepRow: { flexDirection: "row", gap: 10, alignItems: "flex-start" },
-  stepNumber: {
-    width: 22,
-    height: 22,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: color.filet,
-    textAlign: "center",
-    lineHeight: lineHeight.caption,
-    fontSize: font.caption,
-    color: color.encre,
-    fontWeight: weight.semibold,
-  },
+  stepRow: { flexDirection: "row", gap: space.xs, alignItems: "flex-start" },
+  stepNumber: { minWidth: space.md, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   stepText: { flex: 1, fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   primary: { marginTop: space.md },
   secondary: { marginTop: space.sm },

@@ -1299,14 +1299,14 @@ export const fr = {
     // Build 11 (croquis « Taper dans une recherche », validé le 14 décembre 2026) : toucher le champ de l'accueil
     // ouvre la recherche en haut de l'écran, avec « Annuler », la liste filtrée au-dessus du clavier.
     historySearchOpenHint: "Ouvre la recherche dans vos pièces spottées",
-    historySearchCount: (n: number) => `Récemment spottées · ${n}`,
+    historySearchCount: (n: number) => (n === 1 ? "1 pièce" : `${n} pièces`),
     historySearchCountLabel: (n: number) => `Récemment spottées, ${n} résultat${n > 1 ? "s" : ""}`,
     // Effacer l'historique de ses recherches (lot « effacer l'historique ») :
-    // une recherche (appui long sur sa case), tout l'historique (lien « Effacer »
-    // sur l'accueil, ligne dans Réglages), avec la même feuille de confirmation.
-    eraseAllLink: "Effacer",
-    // Lu par VoiceOver sur le lien « Effacer », à côté du titre de l'historique.
-    eraseAllLinkLabel: "Effacer tout l'historique des recherches",
+    // une recherche (appui long sur sa case), tout l'historique (les trois points
+    // de l'accueil, ligne dans Réglages), avec la même feuille de confirmation.
+    // Version 6 : les trois points à droite de « Récemment spottées ».
+    historyOptions: "Options de votre historique",
+    eraseAllAction: "Effacer l'historique",
     // Action VoiceOver de chaque case (la même chose que l'appui long).
     eraseTileAction: "Supprimer de l'historique",
     eraseOneTitle: "Supprimer cette recherche ?",

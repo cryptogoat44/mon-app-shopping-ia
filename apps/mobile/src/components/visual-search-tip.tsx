@@ -117,8 +117,8 @@ export function VisualSearchTip() {
 
 const styles = themedStyles(() => ({
   scene: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.xl },
-  // Le téléphone dessiné : un cadre à l'encre, aux coins des cartes, l'écran au repère du look.
-  phone: { width: PHONE_WIDTH, borderRadius: radius.card, borderCurve: "continuous", borderWidth: 2, borderColor: color.encre, overflow: "hidden" },
+  // Le téléphone dessiné : un cadre à l'encre, aux coins des cases, l'écran au repère du look.
+  phone: { width: PHONE_WIDTH, borderRadius: radius.tile, borderCurve: "continuous", borderWidth: 2, borderColor: color.encre, overflow: "hidden" },
   // L'éclair de la capture : la surface du thème, un instant.
   flash: { backgroundColor: color.surface },
   choice: { alignItems: "center", gap: space.xs + 2 },

@@ -147,14 +147,14 @@ export function ShareGestureCard() {
 const styles = themedStyles(() => ({
   sheetLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Les deux rangées l'une sur l'autre (avant, après) : la seconde se pose exactement sur la première.
-  rows: { marginTop: space.sm + space.xs },
+  rows: { marginTop: space.cell },
   row: { flexDirection: "row", justifyContent: "space-between" },
   rowOver: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   app: { flex: 1, alignItems: "center", gap: space.xs + 2 },
   neutralTile: {
     width: TILE,
     height: TILE,
-    borderRadius: radius.thumb,
+    borderRadius: radius.tileSmall,
     borderCurve: "continuous",
     backgroundColor: color.surface,
     borderWidth: StyleSheet.hairlineWidth,
@@ -163,7 +163,7 @@ const styles = themedStyles(() => ({
     justifyContent: "center",
   },
   // Le cercle autour de « Plus » : à l'encre, à 4 points de la tuile.
-  ring: { position: "absolute", top: -space.xs, left: -space.xs, right: -space.xs, bottom: -space.xs, borderRadius: radius.thumb + space.xs, borderWidth: 2, borderColor: color.encre },
+  ring: { position: "absolute", top: -space.xs, left: -space.xs, right: -space.xs, bottom: -space.xs, borderRadius: radius.tileSmall + space.xs, borderWidth: 2, borderColor: color.encre },
   // Le nom d'une app quelconque : un trait, pas un mot (aucune app réelle n'est nommée).
   nameBar: { width: TILE * 0.66, height: 6, marginVertical: (lineHeight.label - 6) / 2, borderRadius: radius.sm, backgroundColor: color.filet },
   appName: { fontSize: font.label, lineHeight: lineHeight.label, color: color.encre, maxWidth: TILE + space.md },
@@ -174,8 +174,8 @@ const styles = themedStyles(() => ({
     alignItems: "center",
     justifyContent: "space-between",
     gap: space.sm,
-    paddingHorizontal: space.sm + space.xs,
-    borderRadius: radius.thumb,
+    paddingHorizontal: space.cell,
+    borderRadius: radius.tileSmall,
     borderCurve: "continuous",
     backgroundColor: color.surface,
   },
