@@ -154,8 +154,8 @@ export function RemoveImagePanel({
 const styles = themedStyles(() => ({
   // Dans le bloc du signalement, sous la ligne du motif : la marge des lignes.
   panel: { paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.sm, gap: space.sm },
-  // Sans motif à choisir : un filet au-dessus, comme la première des décisions.
-  panelAlone: { paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
+  // Sans motif à choisir : un filet au-dessus, en retrait comme ceux des lignes.
+  panelAlone: { marginLeft: space.md, paddingLeft: 0, paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   warning: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   subject: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },

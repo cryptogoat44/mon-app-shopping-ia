@@ -91,7 +91,8 @@ export interface SheetProps {
 
 type Phase = "closed" | "opening" | "open" | "closing";
 
-export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested, title, footer, raised = false }: SheetProps) {
+export function Sheet({ visible, onClose, onDismiss, children, style: given, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested, title, footer, raised = false }: SheetProps) {
+  const style = raised ? [styles.panelRaised, given] : given;
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const keyboardUp = useKeyboardUp(avoidKeyboard);
@@ -274,7 +275,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
   const bottomSpace = keyboardUp ? 0 : insets.bottom;
   const panel = (
     <Animated.View
-      style={[styles.panel, raised ? styles.panelRaised : null, style, { opacity: fade, transform: [{ translateY: offset }] }]}
+      style={[styles.panel, style, { opacity: fade, transform: [{ translateY: offset }] }]}
       onLayout={onPanelLayout}
       accessibilityViewIsModal
       testID={testID}
