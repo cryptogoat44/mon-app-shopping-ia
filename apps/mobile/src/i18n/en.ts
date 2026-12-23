@@ -1388,6 +1388,7 @@ export const en: Catalog = {
     lastSeenShort: "Last price seen",
     stockAvailable: "Available",
     stockSoldOut: "Sold out",
+    stockNone: "Unavailable",
     switchTurnsOn: "This also turns on “Price and stock alerts” in Settings.",
     iphoneOnly: `Alert notifications arrive in the ${BRAND} iPhone app.`,
     save: "Save",

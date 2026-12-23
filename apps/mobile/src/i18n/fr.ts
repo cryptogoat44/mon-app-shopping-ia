@@ -1600,6 +1600,8 @@ export const fr = {
     lastSeenShort: "Dernier prix vu",
     stockAvailable: "Disponible",
     stockSoldOut: "Épuisée",
+    // Version 6 : à la suite de « Dernier prix vu », sous le prix (VoiceOver lit « Épuisée »).
+    stockNone: "Indisponible",
     switchTurnsOn: "Cela active aussi « Alertes prix et stock » dans Réglages.",
     iphoneOnly: `Les notifications des alertes arrivent sur l'app ${BRAND} pour iPhone.`,
     save: "Enregistrer",

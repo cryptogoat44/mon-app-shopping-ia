@@ -6,6 +6,7 @@ import type { VaultCategory } from "@monapp/shared-types";
 import { addVaultItemFromPhoto } from "@/lib/api";
 import { importPhotoForSpotter } from "@/lib/image-import";
 import { useFormAboveKeyboard } from "@/lib/use-form-above-keyboard";
+import { ACCESSIBILITY_TEXT_SCALE_FROM } from "@/lib/text-fit";
 import { vaultChanged } from "@/lib/vault-changes";
 import {
   VAULT_TITLE_MAX_LENGTH,
@@ -67,6 +68,8 @@ export default function NewVaultItemScreen() {
   const { profile } = useAuth();
   const { fontScale } = useWindowDimensions();
   const largeText = fontScale > 1.15;
+  // Très grand texte : « Ajouter une photo » prend la largeur, « Changer la photo » passe sous la photo.
+  const hugeText = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   const scrollRef = useFormAboveKeyboard(fontScale < 1.4);
   const [imageUri, setImageUri] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -190,9 +193,9 @@ export default function NewVaultItemScreen() {
 
       <ScrollView ref={scrollRef} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {imageUri ? (
-          <View style={styles.photoRow}>
+          <View style={[styles.photoRow, hugeText ? styles.photoRowHuge : null]}>
             {/* Image entière, comme sur l'écran de la pièce. */}
-            <View style={[styles.photo, styles.photoFilled]}>
+            <View style={[styles.photo, styles.photoFilled, styles.photoShape]}>
               <SpotImage fallbackUri={imageUri} style={styles.photoPreview} accessibilityLabel={t.vaultForm.photoLabel} />
               <PhotoEdge corner={radius.photo} />
             </View>
@@ -200,7 +203,7 @@ export default function NewVaultItemScreen() {
           </View>
         ) : (
           <Pressable
-            style={withPressed([styles.photo, styles.photoEmpty])}
+            style={withPressed([styles.photo, styles.photoEmpty, hugeText ? styles.photoEmptyHuge : styles.photoShape])}
             onPress={handlePickPhoto}
             disabled={submitting}
             accessibilityRole="button"
@@ -265,7 +268,6 @@ const styles = themedStyles(() => ({
   // modification : le formulaire tient entier au-dessus du clavier.
   photo: {
     width: 160,
-    aspectRatio: 4 / 5,
     borderRadius: radius.photo,
     borderCurve: "continuous",
     alignItems: "center",
@@ -274,11 +276,14 @@ const styles = themedStyles(() => ({
   },
   // Sans photo : la même place, vide.
   photoEmpty: { backgroundColor: color.plinthe, gap: space.sm },
+  photoEmptyHuge: { width: "100%", minHeight: 200, padding: space.page },
+  photoShape: { aspectRatio: 4 / 5 },
   photoFilled: { backgroundColor: color.plinthe },
   photoPreview: { width: "100%", height: "100%" },
   photoHint: { textAlign: "center", fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   // La photo, puis « Changer la photo » à côté d'elle, en bas.
   photoRow: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
+  photoRowHuge: { flexDirection: "column", alignItems: "flex-start" },
   changePhoto: { flexShrink: 1 },
   titleField: { marginTop: space.page },
   category: { marginTop: space.sm },

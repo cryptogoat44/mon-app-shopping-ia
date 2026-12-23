@@ -294,7 +294,7 @@ export default function WishlistItemScreen() {
             const facts = [
               { text: drop && !dropped ? t.wishAlerts.priceDrop : null, testID: "baisse-de-prix" },
               { text: seen, testID: "dernier-prix-vu" },
-              { text: details.stock, testID: "etat-du-stock" },
+              { text: alertState?.stock === "sold_out" ? t.wishAlerts.stockNone : details.stock, testID: "etat-du-stock" },
             ].filter((fact): fact is { text: string; testID: string } => fact.text !== null);
             return (
               <>
