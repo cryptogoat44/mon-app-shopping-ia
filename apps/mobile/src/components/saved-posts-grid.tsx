@@ -16,52 +16,31 @@ import { SpotImage } from "@/components/spot-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
+import { PhotoEdge } from "@/components/photo-edge";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { ActionContextMenu } from "@/components/action-menu";
 import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 import { PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
-import { pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const rows: T[][] = [];
-  for (let i = 0; i < items.length; i += size) rows.push(items.slice(i, i + size));
-  return rows;
-}
+import { PIECE_GRID_SMALL, pieceRows, pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
 
 /** Ce que l'écran qui la pose lit du défilement de la grille (le filet sous sa barre, R32 : components/screen-header.tsx). */
 export type SavedGridScrollProps = { onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; scrollEventThrottle: number };
 
-// Publications enregistrées (lot « vie sociale », migration 0048) : vos
-// publications enregistrées que vous pouvez encore voir, en grille de trois
-// (la même case que le profil d'un membre), les plus récemment enregistrées
-// d'abord ; `collection` : seulement celles rangées dans une de vos
-// collections. Vous seul les voyez. Le serveur relit le droit de voir chaque
-// publication : une page peut arriver plus courte, ou vide, alors qu'il en
-// reste — la suite se charge alors d'elle-même, trois pages vides de rang au
-// plus (la règle des listes de membres), puis « Afficher la suite ». Relue à
-// chaque retour sur l'écran (une publication a pu être retirée ou rangée
-// ailleurs depuis son détail).
-// Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
-// - l'appui long sur une case (R4) : le menu d'iOS de la publication (« Retirer des enregistrées », « Partager »), les
-//   mêmes gestes que son « ••• » ; VoiceOver les a dans les actions de la case ; « Retirer » enlève la case tout de
-//   suite et la remet, avec un message, si le serveur refuse (R26) ; croquis 41 « Annuler plutôt que confirmer »
-//   (validé par le fondateur le 16 décembre 2026) : « Retirée des enregistrées · Annuler » pendant 4 s, la case
-//   seulement cachée, et le serveur appelé à la fin du message (lib/use-undo-removal.ts) ;
-// - « plusieurs photos » est dit avec la case (R13) ; vide : l'écran vide commun (R16, croquis 26) ; « Afficher la
-//   suite » : le bouton encadré commun (R9) ; 20 pt de marge (R19).
-// Croquis 40 « Un seul endroit pour ce qu'on garde » (validé par le fondateur le 16 décembre 2026) : la grille est la
-// puce « Publications » d'Enregistrements (app/(app)/enregistrements.tsx), qui pose la barre du haut ; l'ancien écran
-// « Publications enregistrées » (app/(app)/enregistrees.tsx) y mène.
+// Publications enregistrées (lot « vie sociale », migration 0048) : vos publications enregistrées que vous pouvez encore
+// voir, les plus récentes d'abord ; `collectionId` : seulement celles rangées dans une de vos collections. Vous seul les
+// voyez. Le serveur relit le droit de voir chaque publication : une page peut arriver plus courte, ou vide, alors qu'il en
+// reste : la suite se charge d'elle-même, trois pages vides de rang au plus, puis « Afficher la suite ».
+// Version 6 : trois colonnes de photos en 4:5, coins de 12, sans légende, comme la grille du profil. L'appui long (R4) :
+// « Retirer des enregistrées » (croquis 41 : tout de suite, avec « Annuler ») et « Partager » ; VoiceOver a les mêmes.
 export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: string | null; scrollProps?: SavedGridScrollProps }) {
   const router = useRouter();
   const { showToast } = useToast();
-  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case (trois colonnes,
-  // 6 pt entre elles, 640 pt au plus : lib/piece-grid.ts), calculée, donnée au menu d'appui long d'iOS.
+  // La largeur d'une case, calculée, donnée au menu d'appui long d'iOS (point 41).
   const { width: windowWidth } = useWindowDimensions();
   const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const cellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);
@@ -186,15 +165,14 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
 
   const header = (
     <View style={styles.header}>
-      {collectionId && collectionName ? <Text style={styles.subtitle}>{t.savedPosts.collectionTabLabel(collectionName)}</Text> : null}
+      {collectionId && collectionName ? <Text style={styles.note}>{t.savedPosts.collectionTabLabel(collectionName)}</Text> : null}
       <Text style={styles.note}>{t.savedPosts.privateNote}</Text>
     </View>
   );
+  const shownPosts = (posts ?? []).filter((post) => !removalHidden("savedPost", post.id));
 
-  // Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui de
-  // Spotter) : la grille est posée dès le début ; pendant le premier chargement, sa roue de « tirer pour rafraîchir »
-  // tourne en haut (components/refresh-control.tsx), plus des cases grisées ; quand les publications arrivent, iOS
-  // referme la roue et rien ne saute.
+  // Un seul indicateur de chargement, celui de Spotter (point 9, décision du fondateur du 16 décembre 2026) : la roue de
+  // « tirer pour rafraîchir », en haut de la grille.
   const loading = posts === null;
   let body;
   if (posts === null && error) {
@@ -207,18 +185,18 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
   } else {
     body = (
       <FlatList
-        data={chunk((posts ?? []).filter((post) => !removalHidden("savedPost", post.id)), 3)}
+        data={pieceRows(shownPosts, PIECE_GRID_SMALL.columns)}
         keyExtractor={(row) => row.map((post) => post.id).join("-")}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, shownPosts.length === 0 ? styles.emptyContent : null]}
         ListHeaderComponent={header}
         {...scrollProps}
         renderItem={({ item: row }) => (
-          <View style={[styles.gridRow, { gap: cellGap, marginBottom: cellGap }]}>
+          <View style={[styles.gridRow, { columnGap: cellGap, marginBottom: cellGap }]}>
             {row.map((post) => {
               const several = hasSeveralPhotos(post);
               const label = post.caption ?? t.postDetail.title;
               return (
-                <View key={post.id} style={[styles.cellBox, { width: cellWidth }]}>
+                <View key={post.id} style={{ width: cellWidth }}>
                   <ActionContextMenu actions={cellActions(post)} width={cellWidth}>
                     {(menu) => (
                       <Pressable
@@ -239,6 +217,7 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
                             <PhotosIcon size={14} />
                           </View>
                         ) : null}
+                        <PhotoEdge corner={radius.tileSmall} />
                       </Pressable>
                     )}
                   </ActionContextMenu>
@@ -256,6 +235,7 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
               icon={<BookmarkIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
               title={savedListEmptyText(collectionId !== null)}
               message={collectionId === null ? t.savedPosts.listEmptyHint : undefined}
+              style={styles.empty}
             />
           )
         }
@@ -286,16 +266,15 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
 
 const styles = themedStyles(() => ({
   body: { flex: 1 },
-  // R19 : 20 pt de marge, la largeur des grilles de profil gardée sur le site.
-  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
-  header: { paddingTop: space.xs, paddingBottom: space.md, gap: space.xs },
-  subtitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: weight.semibold },
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: PROFILE_GRID_MAX_WIDTH, alignSelf: "center", width: "100%" },
+  emptyContent: { flexGrow: 1 },
+  empty: { flex: 1, justifyContent: "center" },
+  header: { paddingTop: space.cell, paddingBottom: space.cell },
   note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   gridRow: { flexDirection: "row" },
-  // La case : sa largeur (un tiers de la rangée) vient de cette vue ; la case touchable la remplit.
-  cellBox: { aspectRatio: 1, borderRadius: radius.thumb },
-  cell: { width: "100%", aspectRatio: 1, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  cell: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.tileSmall, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
+  // La marque « plusieurs photos », la même que sur la grille d'un profil.
   photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
   moreError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.md, textAlign: "center" },
   loader: { marginTop: space.md },

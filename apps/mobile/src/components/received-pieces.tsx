@@ -3,7 +3,7 @@ import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { ReceivedPiece } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { ApiError, fetchReceivedPieces, removeReceivedPiece } from "@/lib/api";
@@ -24,31 +24,49 @@ import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
+import { PhotoEdge } from "@/components/photo-edge";
+import { PieceCaption, PieceCaptionAction } from "@/components/piece-caption";
+import { PieceGrid } from "@/components/piece-grid";
 import { useReportBlock } from "@/components/report-block-menu";
 import { SpotImage } from "@/components/spot-image";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { themedStyles } from "@/theme/themed-styles";
-import { rowWidth } from "@/lib/cell-width";
+import { PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
+import { pieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
+import { pieceCellWidth } from "@/lib/piece-grid";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 
-// Charte d'homogénéité (16 décembre 2026, règles R2, R3, R4, R9, R16, R24 ; croquis 24 « Publication », validé par le
-// fondateur le même jour : « « ••• » ou appui long sur la publication → ce menu d'iOS (le même partout : profils,
-// commentaires, pièces reçues). Bloquer → alerte au centre. »). Une pièce reçue a UNE liste d'actions : « Supprimer
-// cette pièce » (en rouge ; la copie de l'image est effacée, d'où « Supprimer », glossaire R30), « Signaler cette
-// pièce › motif » et « Bloquer ce compte » (en rouge). Elle s'ouvre par « ••• » (menu déroulant d'iOS, 44 pt) ou par un
-// appui long sur la pièce (menu contextuel d'iOS) ; ailleurs que sur l'iPhone, la feuille commune. Supprimer et
-// Bloquer passent par l'alerte au centre (lib/confirm.ts) : plus de boîte de confirmation dans la ligne.
-function PieceRow({ piece, onRemoved, actionsFor }: { piece: ReceivedPiece; onRemoved: (id: string) => void; actionsFor: (piece: ReceivedPiece, remove: () => void) => MenuAction[] }) {
+// Pièces reçues (lot 5, 5.C ; croquis 40) : l'onglet Reçues d'Enregistrements, ouvert aussi depuis l'Activité.
+// Version 6 : la case commune, sur deux colonnes : la copie de la photo (jamais l'adresse d'origine), le nom, le prix et
+// quand elle est arrivée, « ••• » à droite du prix, puis qui l'a envoyée (son profil) et la boutique.
+// Une seule liste d'actions (croquis 24), par « ••• » ou par un appui long : Envoyer, « Supprimer cette pièce » (la copie
+// de la photo est effacée), « Signaler cette pièce › motif », « Bloquer ce compte » ; Supprimer et Bloquer passent par
+// l'alerte au centre (R3).
+type CellProps = {
+  piece: ReceivedPiece;
+  neighbour: ReceivedPiece | null;
+  width: number;
+  onRemoved: (id: string) => void;
+  actionsFor: (piece: ReceivedPiece, remove: () => void) => MenuAction[];
+};
+
+function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellProps) {
   const router = useRouter();
   const { showToast } = useToast();
   // Une seule suppression à la fois, vue tout de suite (l'alerte peut être confirmée deux fois très vite).
   const removing = useRef(false);
-  const price = piece.priceMin === null ? null : formatPrice(piece.priceMin, piece.currency, getActiveLocale());
-  // Points 70 et 74 : l'heure de l'horloge commune (lib/use-clock.ts, useNow), comme le Fil : « il y a 5 min » suit le temps.
+  // Points 70 et 74 : l'heure de l'horloge commune (lib/use-clock.ts, useNow) : « il y a 5 min » suit le temps.
   const now = useNow();
-  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
-  // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : la liste, 480 pt au plus, ses marges de 20 pt, moins
-  // l'écart et la zone de 44 pt du « ••• », comptée entière : jamais plus large que la case).
-  const { width: windowWidth } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
+  const locale = getActiveLocale();
+  const captionOf = (one: ReceivedPiece): PieceCaptionText => ({
+    name: one.title,
+    price: one.priceMin === null ? null : formatPrice(one.priceMin, one.currency, locale),
+    detail: timeAgo(one.createdAt, locale, now),
+    action: true,
+  });
+  const text = captionOf(piece);
+  const layout = pieceCaptionLayout(text, neighbour ? captionOf(neighbour) : null, width, fontScale);
 
   async function handleRemove() {
     if (removing.current) return;
@@ -71,61 +89,48 @@ function PieceRow({ piece, onRemoved, actionsFor }: { piece: ReceivedPiece; onRe
   const actions = actionsFor(piece, askRemove);
 
   return (
-    <View style={styles.row} testID={`piece-recue-${piece.id}`}>
-      <View style={styles.rowMain}>
-        <ActionContextMenu actions={actions} width={rowWidth(windowWidth, { beside: space.xs + size.touchTarget })}>
-          {(menu) => (
-            // L'appui long seulement : les liens de la ligne (profil, boutique) restent chacun lus par VoiceOver, qui a
-            // les mêmes actions sur « ••• ».
-            <Pressable onLongPress={menu.onLongPress} accessible={false} style={styles.rowPress}>
-              <View style={styles.thumb}>
-                {/* Image retirée par la modération (lot 5, partie B) : « Image indisponible ». */}
-                {piece.imageThumbUrl === null ? (
-                  <ImageUnavailable variant="thumb" />
-                ) : (
-                  <SpotImage hdUri={null} fallbackUri={piece.imageThumbUrl} style={styles.fill} fit="cover" accessibilityLabel={piece.title} />
-                )}
-              </View>
-              <View style={styles.rowText}>
-                <Text style={styles.title} numberOfLines={2}>
-                  {piece.title}
-                </Text>
-                <Pressable
-                  onPress={() => router.push({ pathname: "/profil", params: { id: piece.sender.id } })}
-                  hitSlop={6}
-                  style={withPressed()}
-                  accessibilityRole="link"
-                  // Ce qui est écrit (qui l'a envoyée, quand, le prix), en mots entiers ; ouvrir le profil en indice
-                  // (analyse VoiceOver du 16 décembre 2026 : le temps et le prix n'étaient pas lus).
-                  accessibilityLabel={[t.received.from(piece.sender.displayName), timeAgoSpoken(piece.createdAt, getActiveLocale(), now), price].filter(Boolean).join(", ")}
-                  accessibilityHint={t.common.viewProfile(piece.sender.displayName)}
-                >
-                  <Text style={styles.meta}>
-                    {[t.received.from(piece.sender.displayName), timeAgo(piece.createdAt, getActiveLocale(), now), price].filter(Boolean).join(", ")}
-                  </Text>
-                </Pressable>
-                {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}
-                {piece.merchantUrl ? (
-                  <MerchantLinkButton
-                    url={piece.merchantUrl}
-                    merchantName={piece.merchantName}
-                    matchId={piece.productMatchId}
-                    context="received"
-                    isAffiliate={piece.isAffiliate}
-                    compact
-                  />
-                ) : null}
-              </View>
-            </Pressable>
-          )}
-        </ActionContextMenu>
-      </View>
-      {/* La vue autour place la zone de 44 pt (sur l'iPhone, le menu d'iOS l'enveloppe). */}
-      <View style={styles.more}>
+    <View testID={`piece-recue-${piece.id}`}>
+      <ActionContextMenu actions={actions} width={width}>
+        {(menu) => (
+          // L'appui long seulement : les liens de la case (profil, boutique) restent chacun lus par VoiceOver, qui a les
+          // mêmes actions sur « ••• ».
+          <Pressable onLongPress={menu.onLongPress} accessible={false}>
+            <View style={styles.photo}>
+              {/* Image retirée par la modération (lot 5, partie B) : « Image indisponible ». */}
+              {piece.imageThumbUrl === null ? (
+                <ImageUnavailable variant="tile" />
+              ) : (
+                <SpotImage hdUri={null} fallbackUri={piece.imageThumbUrl} style={styles.fill} fit="cover" accessibilityLabel={piece.title} />
+              )}
+              <PhotoEdge corner={radius.tile} />
+            </View>
+            <PieceCaption text={text} layout={layout} />
+          </Pressable>
+        )}
+      </ActionContextMenu>
+      <PieceCaptionAction layout={layout}>
         <ActionMenu label={t.received.options(piece.title)} actions={actions} testID={`options-piece-recue-${piece.id}`}>
-          <MoreIcon size={22} tint={color.acier} />
+          <MoreIcon size={18} tint={color.acier} />
         </ActionMenu>
-      </View>
+      </PieceCaptionAction>
+      <Pressable
+        onPress={() => router.push({ pathname: "/profil", params: { id: piece.sender.id } })}
+        hitSlop={{ top: 6, bottom: 4 }}
+        style={withPressed(styles.sender)}
+        accessibilityRole="link"
+        // Qui l'a envoyée, quand, le prix, en mots entiers ; ouvrir le profil en indice (analyse VoiceOver du 16 décembre
+        // 2026 : le temps et le prix n'étaient pas lus).
+        accessibilityLabel={[t.received.from(piece.sender.displayName), timeAgoSpoken(piece.createdAt, locale, now), text.price].filter(Boolean).join(", ")}
+        accessibilityHint={t.common.viewProfile(piece.sender.displayName)}
+      >
+        <Text style={styles.senderText} maxFontSizeMultiplier={wordSafeMaxScale(t.received.from(piece.sender.displayName), font.caption, width)}>
+          {t.received.from(piece.sender.displayName)}
+        </Text>
+      </Pressable>
+      {/* La mention « Lien affilié » est affichée par le lien lui-même. */}
+      {piece.merchantUrl ? (
+        <MerchantLinkButton url={piece.merchantUrl} merchantName={piece.merchantName} matchId={piece.productMatchId} context="received" isAffiliate={piece.isAffiliate} compact cell explain={false} maxWidth={width} />
+      ) : null}
     </View>
   );
 }
@@ -186,10 +191,6 @@ export function useReceivedPieces() {
 
 export type ReceivedPiecesList = ReturnType<typeof useReceivedPieces>;
 
-// Pièces reçues (lot 5, 5.C) : la puce « Reçues » d'Enregistrements (croquis 40, 16 décembre 2026 ; ouverte aussi
-// depuis l'Activité). Chaque pièce : sa copie d'image (jamais l'adresse
-// d'origine), qui l'a envoyée, le lien marchand (mention « lien affilié »),
-// et son menu : « Supprimer cette pièce », « Signaler cette pièce » / « Bloquer ».
 export function ReceivedPieces({ list }: { list: ReceivedPiecesList }) {
   const { pieces, setPieces, nextCursor, error, loadingMore, moreError, load, loadMore } = list;
   // Signaler et Bloquer : les actions communes (components/report-block-menu.tsx), Bloquer confirmé au centre.
@@ -202,6 +203,8 @@ export function ReceivedPieces({ list }: { list: ReceivedPiecesList }) {
   const [sendTarget, setSendTarget] = useState<ReceivedPiece | null>(null);
   const sendShown = useSheetContent(sendTarget);
   const sendLink = sendShown ? receivedShareLink(sendShown) : null;
+  const { width: windowWidth } = useWindowDimensions();
+  const cellWidth = pieceCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
 
   /** La liste d'actions d'une pièce (la même pour « ••• », l'appui long et VoiceOver). */
   function actionsFor(piece: ReceivedPiece, remove: () => void): MenuAction[] {
@@ -224,15 +227,9 @@ export function ReceivedPieces({ list }: { list: ReceivedPiecesList }) {
   if (pieces === null) {
     return (
       // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-      <View style={styles.list} {...loadingAccessibility()}>
+      <View style={[styles.list, styles.loading]} {...loadingAccessibility()}>
         {[0, 1].map((i) => (
-          <View key={i} style={[styles.row, styles.rowPress]}>
-            <Skeleton style={styles.thumb} />
-            <View style={styles.rowText}>
-              <Skeleton style={{ width: "70%", height: 13, marginBottom: 6 }} />
-              <Skeleton style={{ width: "40%", height: 11 }} />
-            </View>
-          </View>
+          <Skeleton key={i} style={[styles.photo, { width: cellWidth }]} />
         ))}
       </View>
     );
@@ -245,6 +242,7 @@ export function ReceivedPieces({ list }: { list: ReceivedPiecesList }) {
         icon={<SendIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />}
         title={t.received.emptyTitle}
         message={t.received.empty}
+        style={styles.empty}
         testID="pieces-recues-vide"
       />
     );
@@ -252,9 +250,14 @@ export function ReceivedPieces({ list }: { list: ReceivedPiecesList }) {
 
   return (
     <View style={styles.list}>
-      {pieces.map((piece) => (
-        <PieceRow key={piece.id} piece={piece} actionsFor={actionsFor} onRemoved={(id) => setPieces((current) => (current ?? []).filter((p) => p.id !== id))} />
-      ))}
+      <PieceGrid
+        items={pieces}
+        keyOf={(piece) => piece.id}
+        maxWidth={PROFILE_GRID_MAX_WIDTH}
+        renderCell={(piece, { width, neighbour }) => (
+          <ReceivedCell piece={piece} neighbour={neighbour} width={width} actionsFor={actionsFor} onRemoved={(id) => setPieces((current) => (current ?? []).filter((p) => p.id !== id))} />
+        )}
+      />
       {moreError ? <ErrorMessage style={styles.moreError}>{moreError}</ErrorMessage> : null}
       {nextCursor ? <Button variant="secondary" label={t.received.loadMore} onPress={loadMore} loading={loadingMore} style={styles.loadMore} /> : null}
       <SendSheet
@@ -294,18 +297,13 @@ function receivedShareLink(piece: ReceivedPiece) {
 }
 
 const styles = themedStyles(() => ({
-  list: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  row: { flexDirection: "row", alignItems: "flex-start", gap: space.xs, paddingVertical: space.md, borderBottomWidth: 1, borderBottomColor: color.filet },
-  rowMain: { flex: 1, minWidth: 0 },
-  rowPress: { flexDirection: "row", gap: space.md },
-  // Charte R27 : UN rayon pour toutes les vignettes (radius.thumb).
-  thumb: { width: 76, height: 76, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  list: { paddingHorizontal: space.page, paddingTop: space.page, paddingBottom: space.xxl, maxWidth: PROFILE_GRID_MAX_WIDTH, alignSelf: "center", width: "100%" },
+  loading: { flexDirection: "row", justifyContent: "space-between" },
+  empty: { flex: 1, justifyContent: "center" },
+  photo: { aspectRatio: 4 / 5, borderRadius: radius.tile, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
-  rowText: { flex: 1, minWidth: 0, gap: 2 },
-  title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  // « ••• » : sa zone de 44 pt (ActionMenu) déborde dans la marge de droite, l'icône s'aligne sur le bord du contenu.
-  more: { marginRight: -space.sm, marginTop: -space.sm },
+  sender: { alignSelf: "flex-start", maxWidth: "100%" },
+  senderText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   moreError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.md },
-  loadMore: { alignSelf: "center", marginTop: space.md },
+  loadMore: { alignSelf: "center", marginTop: space.section },
 }));
