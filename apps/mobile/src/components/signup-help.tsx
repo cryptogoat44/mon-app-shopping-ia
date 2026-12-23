@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { AccessibilityInfo, Platform, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Platform, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { Link } from "expo-router";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
@@ -8,6 +8,7 @@ import { CHECKBOX_SIZE } from "@/components/checkbox-row";
 import { LinkPressable } from "@/components/link-pressable";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { useResendConfirmation } from "@/lib/use-resend-confirmation";
 import type { RobotCheck } from "@/components/robot-check";
 import { themedStyles } from "@/theme/themed-styles";
@@ -17,19 +18,26 @@ import { themedStyles } from "@/theme/themed-styles";
 // Charte d'homogénéité (R9, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») : les
 // boutons communs (components/button.tsx) ; occupé, la roue dans le bouton. Version 6 : plus aucun encadré.
 
+/** Texte très grand : la case d'acceptation et ses deux documents gardent entier leur mot le plus long. */
+export function consentMaxScale(windowWidth: number): number {
+  return wordSafeMaxScale(`${t.auth.signUp.consent} ${t.settings.terms} ${t.welcome.privacy}`, font.caption, contentWidth(windowWidth) - CHECKBOX_SIZE - space.cell);
+}
+
 /** Les deux documents, sous la case qui les accepte (inscription, « Dernière étape ») : alignés sur son texte, côte à côte,
  * chacun 44 pt sous le doigt (R13) ; l'un sous l'autre si le texte agrandi ne tient plus. */
 export function LegalLinks() {
+  const { width } = useWindowDimensions();
+  const maxScale = consentMaxScale(width);
   return (
     <View style={styles.legal}>
       <Link href="/conditions" asChild>
         <LinkPressable accessibilityRole="link" accessibilityLabel={t.legal.readTerms} style={styles.legalPress}>
-          <Text style={styles.legalLabel}>{t.settings.terms}</Text>
+          <Text style={styles.legalLabel} maxFontSizeMultiplier={maxScale}>{t.settings.terms}</Text>
         </LinkPressable>
       </Link>
       <Link href="/confidentialite" asChild>
         <LinkPressable accessibilityRole="link" accessibilityLabel={t.legal.readPrivacy} style={styles.legalPress}>
-          <Text style={styles.legalLabel}>{t.welcome.privacy}</Text>
+          <Text style={styles.legalLabel} maxFontSizeMultiplier={maxScale}>{t.welcome.privacy}</Text>
         </LinkPressable>
       </Link>
     </View>
@@ -91,7 +99,7 @@ export function ExistingAccountNotice({ onSignIn, onForgot, style }: { onSignIn:
 
 const styles = themedStyles(() => ({
   legal: { marginLeft: CHECKBOX_SIZE + space.cell, marginTop: -space.sm, flexDirection: "row", flexWrap: "wrap", columnGap: space.page },
-  legalPress: { minHeight: size.touchTarget, justifyContent: "center" },
+  legalPress: { maxWidth: "100%", minHeight: size.touchTarget, justifyContent: "center" },
   legalLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary },
   // Les deux textes partent de la marge (leur marge intérieure de 8 est rendue au bord).

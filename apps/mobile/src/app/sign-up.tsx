@@ -12,7 +12,7 @@ import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLin
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { CheckboxRow } from "@/components/checkbox-row";
-import { ExistingAccountNotice, LegalLinks, ResendEmailButton } from "@/components/signup-help";
+import { ExistingAccountNotice, LegalLinks, ResendEmailButton, consentMaxScale } from "@/components/signup-help";
 import { useRobotCheck } from "@/components/robot-check";
 import { AuthField, AuthScreen, AuthSwitch } from "@/components/auth-form";
 import { MailWait } from "@/components/mail-wait";
@@ -227,7 +227,7 @@ export default function SignUpScreen() {
       {passwordError ? null : <Text style={styles.fieldHint}>{t.firstTry.signUp.passwordHint}</Text>}
       <View style={styles.consents}>
         <CheckboxRow label={t.auth.signUp.ageDeclaration} checked={ageChecked} onToggle={() => setAgeChecked((c) => !c)} />
-        <CheckboxRow label={t.auth.signUp.consent} checked={consentChecked} onToggle={() => setConsentChecked((c) => !c)} />
+        <CheckboxRow label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={consentChecked} onToggle={() => setConsentChecked((c) => !c)} />
         {/* Version 6 : les documents juste sous la case qui les accepte. */}
         <LegalLinks />
         <CheckboxRow label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />

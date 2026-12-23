@@ -19,11 +19,14 @@ export function CheckboxRow({
   checked,
   onToggle,
   style,
+  maxFontSizeMultiplier,
 }: {
   label: string;
   checked: boolean;
   onToggle: () => void;
   style?: StyleProp<ViewStyle>;
+  /** Texte très grand : le plafond qui garde entier le mot le plus long du libellé. */
+  maxFontSizeMultiplier?: number;
 }) {
   return (
     <Pressable
@@ -35,7 +38,9 @@ export function CheckboxRow({
       accessibilityLabel={label}
     >
       <View style={[styles.box, checked ? styles.boxChecked : null]}>{checked ? <CheckIcon size={15} tint={color.blanc} /> : null}</View>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={styles.label} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -54,5 +59,5 @@ const styles = themedStyles(() => ({
     justifyContent: "center",
   },
   boxChecked: { backgroundColor: color.vert, borderColor: color.vert },
-  label: { flex: 1, fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: (CHECKBOX_SIZE - lineHeight.caption) / 2 },
+  label: { flex: 1, minWidth: 0, fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: (CHECKBOX_SIZE - lineHeight.caption) / 2 },
 }));

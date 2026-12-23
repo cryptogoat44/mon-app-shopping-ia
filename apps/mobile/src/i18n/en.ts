@@ -742,7 +742,7 @@ export const en: Catalog = {
     seeResultHint: "Shows the prepared result for this bag.",
     skip: "Skip",
     skipHint: "Returns to Spotter without the example.",
-    resultTop: "Example, prepared result",
+    resultTop: "Example result",
     best: "Best suggestion",
     pieceName: "Leather tote bag",
     atShop: (shop: string) => `at ${shop}`,

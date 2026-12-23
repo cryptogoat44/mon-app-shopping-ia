@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
@@ -10,7 +10,7 @@ import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { ErrorMessage } from "@/components/error-message";
 import { CheckboxRow } from "@/components/checkbox-row";
-import { LegalLinks } from "@/components/signup-help";
+import { LegalLinks, consentMaxScale } from "@/components/signup-help";
 import { AuthScreen } from "@/components/auth-form";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/button";
@@ -18,6 +18,7 @@ import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
 import { takeSignupFromLook } from "@/lib/look-page";
 import { displayNameAfterUsername, missingFieldsText, missingProfileFields } from "@/lib/signup-help";
+import { buttonLabelMaxScale, contentWidth } from "@/lib/text-fit";
 import { suggestUsername } from "@/lib/username-suggestion";
 import { usePendingSharedItem } from "@/lib/use-shared-item";
 
@@ -41,6 +42,7 @@ const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
 export default function CompleteProfileScreen() {
   const router = useRouter();
   const { session, profile, refreshProfile, signOut } = useAuth();
+  const { width } = useWindowDimensions();
   // Un partage reçu avant le compte attend Spotter : on le rappelle ici, il s'ouvrira juste après (analyse « premier
   // lancement » du 16 décembre 2026 ; un partage refusé, lui, n'attend rien).
   const pendingShared = usePendingSharedItem();
@@ -147,7 +149,7 @@ export default function CompleteProfileScreen() {
         <View style={styles.footerRow}>
           {/* Sans compte complet aussi : « Aide et contact » (le nom lu dit aussi « contact »). */}
           <Button variant="tertiary" label={t.welcome.help} accessibilityLabel={t.help.entry} onPress={() => router.push("/aide")} />
-          <Button variant="destructive" label={t.settings.signOut} onPress={askSignOut} loading={signingOut} />
+          <Button variant="destructive" label={t.settings.signOut} onPress={askSignOut} loading={signingOut} maxFontSizeMultiplier={buttonLabelMaxScale(t.settings.signOut, contentWidth(width), "text")} style={styles.footerAction} />
         </View>
       }
     >
@@ -213,7 +215,7 @@ export default function CompleteProfileScreen() {
       {needsConsents ? (
         <View style={styles.consents}>
           <CheckboxRow label={t.auth.signUp.ageDeclaration} checked={ageChecked} onToggle={() => setAgeChecked((c) => !c)} />
-          <CheckboxRow label={t.auth.signUp.consent} checked={documentsChecked} onToggle={() => setDocumentsChecked((c) => !c)} />
+          <CheckboxRow label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={documentsChecked} onToggle={() => setDocumentsChecked((c) => !c)} />
           {/* Les documents juste sous la case qui les accepte. */}
           <LegalLinks />
           <CheckboxRow label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
@@ -254,5 +256,6 @@ const styles = themedStyles(() => ({
   cta: { marginTop: space.cell },
   missing: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.cell },
   // « Aide » à gauche, « Se déconnecter » à droite, sur les marges ; l'un sous l'autre si le texte agrandi ne tient plus (R20).
+  footerAction: { maxWidth: "100%" },
   footerRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.md, marginHorizontal: -space.sm },
 }));

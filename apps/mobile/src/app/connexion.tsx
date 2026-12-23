@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import { connectivity } from "@/lib/connectivity";
 import { useForegroundReturn } from "@/lib/use-foreground-return";
+import { useWindowDimensions } from "react-native";
+import { buttonLabelMaxScale, contentWidth } from "@/lib/text-fit";
 import { t } from "@/i18n";
 import { confirmDestructive } from "@/lib/confirm";
 import { ConnectingNotice, ConnectingScreen } from "@/components/connecting";
@@ -21,6 +23,7 @@ import { Button } from "@/components/button";
 // « Réessayer » tout de suite (plus une minute de « Spotto se réveille… ») ; l'écran réessaie seul quand le réseau
 // revient (lib/connectivity.ts) et au retour dans l'app.
 export default function ConnexionScreen() {
+  const { width } = useWindowDimensions();
   const { profileStatus, profileOffline, retryProfile, signOut } = useAuth();
   const failed = profileStatus === "failed";
   const offline = profileOffline;
@@ -47,7 +50,7 @@ export default function ConnexionScreen() {
       actions={
         <>
           {failed || offline ? <Button fullWidth label={t.connection.retry} onPress={retryProfile} /> : null}
-          <Button fullWidth variant="destructive" label={t.connection.signOut} onPress={askSignOut} loading={signingOut} />
+          <Button fullWidth variant="destructive" label={t.connection.signOut} onPress={askSignOut} loading={signingOut} maxFontSizeMultiplier={buttonLabelMaxScale(t.connection.signOut, contentWidth(width), "text")} />
         </>
       }
     >

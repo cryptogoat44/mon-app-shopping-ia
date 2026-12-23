@@ -6,7 +6,7 @@ import { getActiveLocale, t } from "@/i18n";
 import { Button } from "@/components/button";
 import { ExampleBagPhoto, ExampleScenePhoto } from "@/components/example-photo";
 import { currentDevice } from "@/components/link-notice";
-import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { LARGE_TITLE_MAX_SCALE, PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { SectionTitle } from "@/components/section-title";
 import { TraceLayer } from "@/components/trace-layer";
 import { useAccessibilityFocus, useAnnounce } from "@/lib/accessibility";
@@ -120,14 +120,14 @@ export default function ExampleScreen() {
           <Animated.View style={{ opacity: reveal }}>
             <ExampleBagPhoto label={t.exampleGuide.pieceName} />
             {/* Plus grande taille du texte (retours du build 11, point 69) : le nom de la pièce, mots entiers. */}
-            <Text ref={resultTitle} style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(t.exampleGuide.pieceName, font.title, contentWidth(width), "serif")}>
+            <Text ref={resultTitle} style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
               {t.exampleGuide.pieceName}
             </Text>
             {best ? (
-              <Text style={styles.price}>
-                {formatPrice(best.price, best.currency, locale)}
-                <Text style={styles.priceShop}>{`  ${t.exampleGuide.atShop(shops[best.shop] ?? "")}`}</Text>
-              </Text>
+              <View style={styles.priceRow} accessible>
+                <Text style={styles.price}>{formatPrice(best.price, best.currency, locale)}</Text>
+                <Text style={styles.priceShop}>{t.exampleGuide.atShop(shops[best.shop] ?? "")}</Text>
+              </View>
             ) : null}
             <Text style={styles.best} maxFontSizeMultiplier={wordSafeMaxScale(t.exampleGuide.best, font.caption, contentWidth(width))}>
               {t.exampleGuide.best}
@@ -169,8 +169,9 @@ const styles = themedStyles(() => ({
   skip: { marginTop: space.xs },
   // Le résultat : la forme du vrai Résultat (version 6) : la photo, le nom, le prix et sa boutique, un fait en petit.
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, marginTop: space.md, color: color.encre },
-  price: { marginTop: space.xs, fontSize: font.title, lineHeight: serifLineHeight.title, fontWeight: weight.semibold, color: color.encre },
-  priceShop: { fontSize: font.secondary, fontWeight: weight.regular, color: color.acier },
+  priceRow: { marginTop: space.xs, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
+  price: { fontSize: font.title, lineHeight: serifLineHeight.title, fontWeight: weight.semibold, color: color.encre },
+  priceShop: { flexShrink: 1, maxWidth: "100%", fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.regular, color: color.acier },
   best: { marginTop: space.xs, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   sectionTitle: { marginBottom: space.xs },
   // La hauteur et le filet des lignes d'action (components/action-line.tsx), sans signe : rien ne s'ouvre.

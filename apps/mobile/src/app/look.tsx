@@ -292,10 +292,11 @@ function SharedPrice({ offer, searchedOn }: { offer: LookOffer; searchedOn: stri
   return (
     <View style={styles.facts}>
       {offer.price !== null ? (
-        <Text style={styles.price}>
-          {formatPrice(offer.price, offer.currency, locale)}
-          <Text style={styles.priceShop}>{`  ${t.look.atShop(offer.shop)}`}</Text>
-        </Text>
+        // La boutique passe sous le prix, d'un bloc, quand la ligne ne suffit plus.
+        <View style={styles.priceRow} accessible>
+          <Text style={styles.price}>{formatPrice(offer.price, offer.currency, locale)}</Text>
+          <Text style={styles.priceShop}>{t.look.atShop(offer.shop)}</Text>
+        </View>
       ) : (
         <Text style={styles.priceShop}>{t.result.priceOnSite}</Text>
       )}
@@ -392,8 +393,9 @@ const styles = themedStyles(() => ({
   brand: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // Le prix comme au Résultat : 20 demi-gras, « chez … » en gris à sa suite ; puis les faits en 13.
   facts: { marginTop: space.sm, gap: space.xs },
+  priceRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
   price: { fontSize: font.title, lineHeight: serifLineHeight.title, fontWeight: weight.semibold, color: color.encre },
-  priceShop: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.regular, color: color.acier },
+  priceShop: { flexShrink: 1, maxWidth: "100%", fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.regular, color: color.acier },
   verdict: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: space.sm },
   affirmed: { fontWeight: weight.semibold },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary },
@@ -411,8 +413,8 @@ const styles = themedStyles(() => ({
   // Le pied : en bas de l'écran quand la page est courte.
   footer: { marginTop: "auto", paddingTop: space.section },
   footerRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.page },
-  footerDocuments: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.page, marginLeft: "auto" },
+  footerDocuments: { maxWidth: "100%", flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.page, marginLeft: "auto" },
   // R13 : chaque lien du bas a 44 points de haut, sans grossir le texte.
-  footerPress: { minHeight: size.touchTarget, justifyContent: "center" },
+  footerPress: { maxWidth: "100%", minHeight: size.touchTarget, justifyContent: "center" },
   footerLink: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

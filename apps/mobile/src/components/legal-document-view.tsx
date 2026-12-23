@@ -1,6 +1,6 @@
 import { WebTitle } from "@/components/web-title";
 import { useCallback, useEffect, useState } from "react";
-import { ScrollView, Text, View, type StyleProp, type TextStyle } from "react-native";
+import { ScrollView, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, isProfileComplete, type ConsentStatus, type VersionedConsentType } from "@monapp/shared-types";
@@ -9,6 +9,7 @@ import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
 import { formatLongDate } from "@/lib/format";
 import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } from "@/lib/legal";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import type { LegalDocument } from "@/legal/types";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
 import { getActiveLocale, t } from "@/i18n";
@@ -32,9 +33,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // pendant la lecture (R25), l'état d'erreur commun et « Réessayer » (R16), puis LE bouton plein commun (R9), occupé
 // pendant l'envoi, grisé tant que la case de l'âge n'est pas cochée (la case, juste au-dessus, dit pourquoi).
 
-function Paragraph({ text, style }: { text: string; style: StyleProp<TextStyle> }) {
+function Paragraph({ text, style, maxScale }: { text: string; style: StyleProp<TextStyle>; maxScale: number }) {
   return (
-    <Text style={style}>
+    <Text style={style} maxFontSizeMultiplier={maxScale}>
       {splitPlaceholders(text).map((part, index) =>
         part.placeholder ? (
           <Text key={index} style={styles.placeholder}>
@@ -130,6 +131,11 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
   const router = useRouter();
   const { profile } = useAuth();
   const { scrolled, scrollProps } = useScrolledUnder();
+  const { width } = useWindowDimensions();
+  // Texte très grand : une seule taille pour tout le document, celle qui garde entier son mot le plus long, même dans une
+  // liste (16 : la puce et son écart).
+  const words = document.sections.flatMap((section) => section.blocks.flat()).join(" ");
+  const maxScale = wordSafeMaxScale(words, font.secondary, contentWidth(width) - space.md);
   const version = parseLegalVersion(LEGAL_DOCUMENT_VERSIONS[document.type]);
   const versionLabel = version.day
     ? version.isDraft
@@ -150,7 +156,7 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
             <SectionTitle title={section.title} style={styles.sectionTitle} />
             {section.blocks.map((block, index) =>
               typeof block === "string" ? (
-                <Paragraph key={index} text={block} style={styles.body} />
+                <Paragraph key={index} text={block} style={styles.body} maxScale={maxScale} />
               ) : (
                 <View key={index} style={styles.list}>
                   {block.map((item) => (
@@ -160,7 +166,7 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
                       <Text style={styles.body} aria-hidden>
                         •
                       </Text>
-                      <Paragraph text={item} style={[styles.body, styles.listText]} />
+                      <Paragraph text={item} style={[styles.body, styles.listText]} maxScale={maxScale} />
                     </View>
                   ))}
                 </View>
@@ -192,7 +198,7 @@ const styles = themedStyles(() => ({
   placeholder: { fontWeight: weight.semibold },
   list: { marginBottom: space.sm },
   listItem: { flexDirection: "row", gap: space.sm },
-  listText: { flex: 1 },
+  listText: { flex: 1, minWidth: 0 },
   acceptance: { marginTop: space.section },
   // La ligne grisée de « J'accepte… » / « Acceptée le… » pendant la lecture (R25).
   skeletonLine: { width: "70%", height: 15, borderRadius: radius.sm },

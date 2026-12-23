@@ -812,7 +812,7 @@ export const fr = {
     seeResultHint: "Montre le résultat préparé pour ce sac.",
     skip: "Passer",
     skipHint: "Revient à Spotter, sans l'exemple.",
-    resultTop: "Exemple, résultat préparé",
+    resultTop: "Résultat d'exemple",
     best: "Meilleure proposition",
     pieceName: "Cabas en cuir",
     atShop: (shop: string) => `chez ${shop}`,
