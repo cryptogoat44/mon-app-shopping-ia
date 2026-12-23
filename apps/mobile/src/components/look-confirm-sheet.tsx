@@ -35,7 +35,7 @@ export function LookConfirmSheet({ date, onConfirm, onClose }: { date: string; o
 }
 
 const styles = themedStyles(() => ({
-  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 20 pt de marge (croquis 27).
+  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
   sheet: { width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
   scroll: { maxHeight: 320 },
   scrollContent: { paddingHorizontal: space.page },

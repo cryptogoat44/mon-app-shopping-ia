@@ -88,7 +88,7 @@ const styles = themedStyles(() => ({
   // hors de l'écran) : jamais plus large que sa carte ; trop longue, la mention passe à la ligne (R20).
   note: { flexDirection: "row", alignItems: "flex-start", gap: space.xs, alignSelf: "flex-start", flexShrink: 1, maxWidth: "100%" },
   text: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
-  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 20 pt de marge (croquis 27).
+  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
   sheet: { width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
   body: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, paddingHorizontal: space.page, textAlign: "center" },
 }));

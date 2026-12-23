@@ -284,7 +284,7 @@ function usePeopleSearch() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // R19 : 20 pt de marge, la largeur du contenu gardée sur le site.
+  // R19 : 16 pt de marge, la largeur du contenu gardée sur le site.
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingTop: space.xs, marginBottom: space.sm },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm, marginBottom: space.sm },

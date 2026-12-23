@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "react";
 import { Animated, Easing, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import { NoticeFill } from "@/components/notice-fill";
 import { color, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 
-// Un e-mail est parti, on attend : l'enveloppe arrive une fois, puis un petit point, à l'encre, respire doucement :
+// Un e-mail est parti, on attend : l'enveloppe arrive une fois, puis un petit point, ivoire qui tourne au bronze, respire doucement :
 // un halo léger part de lui et s'efface ; au repos, plus rien autour. Rien ne bouge
 // sous « Réduire les animations ». Centrée : l'attente d'un e-mail est le seul écran centré (version 6). Dessin seul : caché à VoiceOver (le titre de l'écran dit déjà ce qui se passe).
 const PULSE_MS = 1600;
@@ -52,7 +53,9 @@ export function MailWait() {
               { opacity: pulse.interpolate({ inputRange: [0, 0.05, 1], outputRange: [0, 0.1, 0] }), transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 2.6] }) }] },
             ]}
           />
-          <View style={styles.dot} />
+          <View style={styles.dot}>
+            <NoticeFill />
+          </View>
         </View>
       </Animated.View>
     </View>
@@ -62,6 +65,6 @@ export function MailWait() {
 const styles = themedStyles(() => ({
   box: { alignSelf: "center", marginTop: space.section, marginBottom: space.md },
   dotPlace: { position: "absolute", top: 0, right: -3, width: 14, height: 14, alignItems: "center", justifyContent: "center" },
-  halo: { position: "absolute", width: 12, height: 12, borderRadius: radius.full, backgroundColor: color.encre },
-  dot: { width: 12, height: 12, borderRadius: radius.full, borderWidth: 2, borderColor: color.porcelaine, backgroundColor: color.encre },
+  halo: { position: "absolute", width: 12, height: 12, borderRadius: radius.full, backgroundColor: color.avisBronze },
+  dot: { width: 12, height: 12, borderRadius: radius.full, borderWidth: 2, borderColor: color.porcelaine },
 }));

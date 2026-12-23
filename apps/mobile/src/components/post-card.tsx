@@ -117,7 +117,7 @@ export function PostCard({
   const router = useRouter();
   const reduceMotion = useReduceMotion();
   // Point 41 (retours du build 12 dans le simulateur, 17 décembre 2026) : la largeur de la photo dans le menu d'appui
-  // long d'iOS, calculée (la fenêtre, 480 pt au plus, les marges de 20 pt de la carte : lib/cell-width.ts).
+  // long d'iOS, calculée (la fenêtre, 480 pt au plus, les marges de 16 pt de la carte : lib/cell-width.ts).
   const { width: windowWidth, fontScale } = useWindowDimensions();
   // Lot « messages, plus de confort » : « Envoyer dans un message », seulement
   // si le serveur sait envoyer une publication (migration 0044).
@@ -620,7 +620,7 @@ const ICON_PAD = (44 - ACTION_ICON) / 2;
 const COUNT_ROOM = 44 - 2 * ICON_PAD;
 
 const styles = themedStyles(() => ({
-  // R19 : 20 pt de marge, comme le reste de l'app.
+  // R19 : 16 pt de marge, comme le reste de l'app.
   // Version 6 : 28 pt de vide entre deux publications (20 ici, le reste dans la ligne de l'auteur), sans filet.
   post: { paddingHorizontal: space.page, paddingBottom: space.page },
   author: { flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.xs },

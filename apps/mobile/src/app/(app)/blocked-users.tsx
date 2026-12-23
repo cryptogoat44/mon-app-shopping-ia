@@ -27,7 +27,7 @@ import { MEMBER_NAME_MIN_WIDTH, MEMBER_ROW_GAP } from "@/lib/member-lists";
 // Charte d'homogénéité (16 décembre 2026) : la barre des écrans poussés (R11) ; « Débloquer » est le bouton compact
 // commun (R9, 44 pt sous le doigt), nommé avec le compte pour VoiceOver (R13 : « Débloquer Alice ») ; l'appui long
 // sur une ligne propose aussi « Débloquer » (R4) ; un échec de chargement a « Réessayer », la liste vide est l'écran
-// vide commun (R16) ; tirer pour rafraîchir (R24) ; 20 pt de marge (R19).
+// vide commun (R16) ; tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
 // Version 6 : une page des Réglages (fond à peine gris), les comptes dans un bloc blanc : photo, nom, @nom, bouton gris ;
 // texte agrandi : le bouton passe sous le nom plutôt que de l'écraser.
 

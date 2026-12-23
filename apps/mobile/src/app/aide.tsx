@@ -89,7 +89,7 @@ export default function HelpScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // R19 : 20 pt de marge. Site (revue « site web » du 16 décembre 2026) : la colonne de toutes les pages publiques
+  // R19 : 16 pt de marge. Site (revue « site web » du 16 décembre 2026) : la colonne de toutes les pages publiques
   // (connexion, inscription, documents, aide), sous sa barre alignée sur elle.
   content: { paddingHorizontal: space.page, paddingTop: space.cell, paddingBottom: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Une ligne de 48 centre déjà son mot : 4 pt suffisent sous le titre.

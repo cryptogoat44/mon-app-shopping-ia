@@ -57,8 +57,8 @@ const styles = themedStyles(() => ({
   // la carte voisine, sur son « · » et sur « Voir chez … ») : comme la mention de boutique (components/offer-mark.tsx),
   // jamais plus large que sa carte ; trop longue, la mention passe à la ligne entre ses mots (R20). Sans effet à la
   // taille normale : la mention y tient toujours sur sa ligne.
-  note: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", flexShrink: 1, maxWidth: "100%", minHeight: 18 },
+  note: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", flexShrink: 1, maxWidth: "100%", minHeight: 32 },
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
   label: { fontSize: font.label, color: color.acier, flexShrink: 1 },
-  inStock: { color: color.acier },
+  inStock: { color: color.vert },
 }));

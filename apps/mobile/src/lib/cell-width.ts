@@ -66,7 +66,7 @@ export function textButtonMaxWidth(label: string, { fontSize, fontScale, padding
  * fait la moitié de la rangée, l'écart porté par les cases (4 pt de chaque côté). */
 export const TWO_COLUMN_GAP = space.sm;
 
-/** Une case de « Récemment spottées » ou une carte de proposition (marges de 20 pt, contenu de 480 pt au plus). */
+/** Une case de « Récemment spottées » ou une carte de proposition (marges de 16 pt, contenu de 480 pt au plus). */
 export function twoColumnCellWidth(windowWidth: number): number {
   return gridCellWidth(windowWidth, { columns: 2, gap: TWO_COLUMN_GAP });
 }
@@ -86,7 +86,7 @@ export function historyRowTextWidth(windowWidth: number): number {
 }
 
 /** Les grilles de trois cases du profil et des Envies (Mes achats, Lifestyle, Envies : « 31% » ; le profil d'un ami et
- * les publications enregistrées : « 32% ») : marges de 20 pt, contenu de 640 pt au plus. */
+ * les publications enregistrées : « 32% ») : marges de 16 pt, contenu de 640 pt au plus. */
 export const PROFILE_GRID_MAX_WIDTH = 640;
 
 /** Une case d'une grille de trois du profil ou des Envies, `fraction` de la rangée. */

@@ -21,7 +21,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // y figure (lib/memberRows.ts) : une page peut être plus courte que prévu, ou
 // vide, alors qu'il en reste — seul `hasMore` dit s'il y a une suite. Jamais
 // de date dans une ligne. La liste occupe l'écran et défile elle-même.
-// Charte d'homogénéité (16 décembre 2026) : 20 pt de marge (R19) ; l'appui long sur une ligne ouvre le menu d'iOS
+// Charte d'homogénéité (16 décembre 2026) : 16 pt de marge (R19) ; l'appui long sur une ligne ouvre le menu d'iOS
 // avec ses actions (R4, `rowActions`), que VoiceOver garde ; la liste vide est l'écran vide commun (R16, croquis 26 :
 // une icône fine, une phrase, au plus une action) ; « Afficher la suite » est le bouton encadré commun (R9) ; tirer
 // pour rafraîchir a la roue aux couleurs du thème (R24).

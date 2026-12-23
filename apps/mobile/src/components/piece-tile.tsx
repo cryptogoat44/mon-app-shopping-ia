@@ -62,6 +62,7 @@ export function PieceTile({
   onLayout,
   aspectRatio,
   corner = "tile",
+  framed = false,
 }: {
   hdUri?: string | null;
   fallbackUri: string;
@@ -90,6 +91,9 @@ export function PieceTile({
   /** Grilles seulement : l'arrondi de la case. « tile » : deux colonnes (14) ; « tileSmall » : trois colonnes (12) ;
    * « vignette » : une petite vignette de ligne (8). */
   corner?: "tile" | "tileSmall" | "vignette";
+  /** Grande image du Résultat : le cadre du fond neutre reste autour de la photo entière, comme sa place pendant
+   * l'attente ; « Votre pièce » et les flèches y sont posées. */
+  framed?: boolean;
 }) {
   const reduceMotion = useReduceMotion();
   const [frame, setFrame] = useState({ width: 0, height: 0 });
@@ -155,8 +159,8 @@ export function PieceTile({
   else if (shown && shown.kind !== "contain" && sight?.natural) {
     // Photo entière : sa boîte a sa forme (au pixel près) ; « cover » y rogne au plus un pixel, sans jamais laisser de liseré.
     const box = heroPhotoBox(sight.natural, frame, shown, PixelRatio.get(), sight.sharperComing);
-    foreground = { style: [styles.whole, box, shown.kind === "whole-on-tile" ? styles.wholeOnTile : null], fit: "cover" };
-    if (shown.kind === "whole-on-tile") edge = { ...edge, box };
+    foreground = { style: [styles.whole, box, shown.kind === "whole-on-tile" ? (framed ? styles.wholeInFrame : styles.wholeOnTile) : null], fit: "cover" };
+    if (shown.kind === "whole-on-tile" && !framed) edge = { ...edge, box };
   }
 
   const image = (
@@ -185,7 +189,7 @@ export function PieceTile({
         variant === "hero" ? styles.hero : styles[corner],
         enlargeable ? null : style,
         aspectRatio !== undefined ? { aspectRatio } : null,
-        variant === "hero" && (sight?.shown.kind ?? "contain") !== "contain" ? styles.settled : null,
+        variant === "hero" && !framed && (sight?.shown.kind ?? "contain") !== "contain" ? styles.settled : null,
       ]}
       onLayout={enlargeable ? handleTileLayout : handleLayout}
     >
@@ -249,6 +253,8 @@ const styles = themedStyles(() => ({
   whole: { position: "absolute" },
   // Entière, posée sur la page : c'est elle qui porte les coins et le trait très fin de la tuile.
   wholeOnTile: { borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
+  // Résultat : entière dans son cadre du fond neutre (l'app d'avant), un arrondi plus petit que lui.
+  wholeInFrame: { borderRadius: radius.tileSmall, borderCurve: "continuous", overflow: "hidden" },
   // Grande image dont le cadrage n'est pas encore décidé : rien n'est montré (le fond de la tuile reste).
   hidden: { opacity: 0 },
 }));

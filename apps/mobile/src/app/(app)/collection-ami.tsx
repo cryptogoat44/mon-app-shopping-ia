@@ -52,7 +52,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
   // La boutique est dans son lien ; sans lien, elle s'écrit sous le prix.
   const shop = item.merchantUrl ? null : item.merchantName;
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
-  // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 20 pt, 640 pt au plus).
+  // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 16 pt, 640 pt au plus).
   const { width: windowWidth, fontScale } = useWindowDimensions();
   // Grand texte : la photo au-dessus, le texte sur toute la largeur.
   const stacked = fontScale > 1.6;
@@ -164,7 +164,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
 // - « ••• » ouvre le menu d'iOS accroché au bouton (R2, croquis 24) : « Signaler cette collection › » et ses motifs,
 //   « Bloquer » en rouge, qui demande d'abord au centre (R3) ; le site garde la feuille commune des menus ;
 // - chargement : la forme des lignes à venir (R25) ; échec : la phrase et « Réessayer » (R16) ; « Afficher la suite » :
-//   le bouton encadré commun (R9) ; 20 pt de marge (R19).
+//   le bouton encadré commun (R9) ; 16 pt de marge (R19).
 export default function FriendCollectionScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
@@ -305,7 +305,7 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   centered: { flex: 1, justifyContent: "center" },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.xs },
-  // R19 : 20 pt de marge, la largeur des grilles de profil gardée sur le site.
+  // R19 : 16 pt de marge, la largeur des grilles de profil gardée sur le site.
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
   ownerLine: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.sm, minHeight: size.touchTarget, marginBottom: -space.cell },
   owner: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },

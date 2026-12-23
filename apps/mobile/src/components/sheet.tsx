@@ -303,7 +303,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
       ) : null}
       <InSheet.Provider value>
         {children}
-        {/* Le bouton principal (croquis 27) : 20 pt de marge, 8 au-dessus de la barre d'accueil (16 sans elle). */}
+        {/* Le bouton principal (croquis 27) : 16 pt de marge, 8 au-dessus de la barre d'accueil (16 sans elle). */}
         {footer ? <View style={[styles.footer, bottomSpace > 0 ? styles.footerAboveHome : null]}>{footer}</View> : null}
       </InSheet.Provider>
       {/* La barre d'accueil de l'iPhone (rien au-dessus du clavier, qui la couvre). */}
@@ -359,7 +359,7 @@ export function SheetRows({ children }: { children: ReactNode }) {
   );
 }
 
-/** Une ligne de feuille (croquis 27) : 56 pt au moins, 20 pt de marge, une vignette ou une icône facultative devant,
+/** Une ligne de feuille (croquis 27) : 56 pt au moins, 16 pt de marge, une vignette ou une icône facultative devant,
  * le libellé en 16 pt (rouge si l'action détruit), la coche à droite pour le choix en cours (`checked`). */
 export function SheetRow({
   label,

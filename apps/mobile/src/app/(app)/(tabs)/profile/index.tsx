@@ -8,6 +8,7 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { PhotoEdge } from "@/components/photo-edge";
 import { WishlistPanel } from "@/components/wishlist-panel";
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { NoticeDot } from "@/components/notice-fill";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { listRowPress, withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
@@ -62,7 +63,7 @@ import { oneAtATime } from "@/lib/attempt";
 // - l'appui long sur une case (R4) : le menu d'iOS de la pièce (Modifier, Supprimer en rouge) ou de la publication
 //   (Épingler, Visibilité ›, Supprimer en rouge, comme son « ••• ») ; une suppression demande d'abord, au centre (R3) ;
 // - vide : l'écran vide commun, une icône fine, un titre, une phrase, UNE action (R16, croquis 26) ; échec : la phrase
-//   et « Réessayer » ; tirer pour rafraîchir aux couleurs du thème (R24) ; 20 pt de marge (R19).
+//   et « Réessayer » ; tirer pour rafraîchir aux couleurs du thème (R24) ; 16 pt de marge (R19).
 export default function ProfileScreen() {
   const router = useRouter();
   const { showToast } = useToast();
@@ -475,7 +476,7 @@ export default function ProfileScreen() {
               label: t.wishlist.title,
               count: wishCount?.toLocaleString(getActiveLocale()),
               accessibilityLabel: `${news.hasUnseen ? t.wishAlerts.newsTabLabel(t.wishlist.title) : t.wishlist.title}${wishCount === undefined ? "" : `, ${wishCount}`}`,
-              badge: news.hasUnseen ? <View style={styles.segDot} testID="pastille-envies" /> : null,
+              badge: news.hasUnseen ? <NoticeDot size={8} testID="pastille-envies" /> : null,
             },
           ]}
         />
@@ -683,7 +684,7 @@ function cellLabel(label: string, severalPhotos: boolean): string {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // R19 : 20 pt de marge, comme toutes les racines d'onglet.
+  // R19 : 16 pt de marge, comme toutes les racines d'onglet.
   head: { paddingHorizontal: space.page, paddingTop: space.sm, flexDirection: "row", gap: space.md, alignItems: "center" },
   avatar: { width: 72, height: 72 },
   avatarBadge: {
@@ -714,7 +715,6 @@ const styles = themedStyles(() => ({
   // Avec le vide des onglets : 28 entre ce qui précède et leurs mots.
   seg: { paddingTop: space.md },
   // La pastille des nouveautés des Envies : l'accent, à côté du libellé (ouvert ou non).
-  segDot: { width: 7, height: 7, borderRadius: radius.full, backgroundColor: color.point },
   grid: {
     paddingHorizontal: space.page,
     paddingTop: space.md,

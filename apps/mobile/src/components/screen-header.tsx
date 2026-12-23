@@ -11,7 +11,7 @@ import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLin
 import { themedStyles } from "@/theme/themed-styles";
 
 // Les barres du haut de toute l'app (charte d'homogénéité, règles R11, R18, R19 et R32 ; version 6). 44 pt sous l'heure,
-// des icônes nues de 24 (jamais de rond ni de capsule derrière), 20 pt de marge :
+// des icônes nues de 24 (jamais de rond ni de capsule derrière), 16 pt de marge :
 // - TabRootHeader : la racine d'un onglet (Spotter, Fil, Messages, Activité, Profil) : le grand titre en police
 //   éditoriale à gauche (ou les deux titres du Fil), et à droite ce que l'écran y pose (le crayon de Messages) ;
 // - PushedHeader : un écran ouvert : « ‹ » (44 pt sous le doigt, nommé « Retour » pour VoiceOver), le titre en 17

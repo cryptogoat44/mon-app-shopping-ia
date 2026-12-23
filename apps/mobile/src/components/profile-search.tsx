@@ -47,7 +47,7 @@ const TRAILING_ZONE = size.touchTarget - ROW_GAP;
 // Charte d'homogénéité (16 décembre 2026) : le « ••• » d'un résultat est le menu d'iOS (R2 : Signaler ›, Bloquer en
 // rouge) ; l'appui long sur un résultat ouvre ce même menu, sur un récent « Retirer des récents » (R4) ; « Tout
 // effacer » demande d'abord, au centre (R3) ; le bouton d'abonnement est le bouton compact commun (R9), qui change tout
-// de suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; 20 pt de marge (R19).
+// de suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; 16 pt de marge (R19).
 // L'écran « Rechercher un profil » (app/(app)/people-search.tsx) est cette même recherche, ouverte d'emblée.
 
 /** L'étirement de la pastille (et le fondu de ce qui paraît ou s'en va). Build 11, troisième vague : aussi celui de la

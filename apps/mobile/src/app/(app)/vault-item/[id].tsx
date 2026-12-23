@@ -469,7 +469,7 @@ const EDIT_PHOTO: PiecePhotoPlace = { frame: { width: 160, height: 200 }, room: 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   centered: { flex: 1, justifyContent: "center" },
-  // R19 : 20 pt de marge, la largeur du contenu gardée sur le site.
+  // R19 : 16 pt de marge, la largeur du contenu gardée sur le site.
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   banner: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },
   // Squelette de chargement : la place de la photo (lib/piece-photo.ts).

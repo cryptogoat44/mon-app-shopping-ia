@@ -186,7 +186,7 @@ export function CollectionSettingsSheet({
 
 const styles = themedStyles(() => ({
   sheet: { maxHeight: "85%", flexShrink: 1 },
-  // Croquis 27 : 20 pt de marge ; les lignes de feuille ont la leur.
+  // Croquis 27 : 16 pt de marge ; les lignes de feuille ont la leur.
   content: { paddingBottom: space.md },
   // 12 dans une partie, 28 entre le nom, « Qui la voit » et la suppression.
   block: { paddingHorizontal: space.page, gap: space.cell },

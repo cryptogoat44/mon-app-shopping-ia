@@ -3,6 +3,7 @@ import { FlatList, Pressable, Text, View, useWindowDimensions } from "react-nati
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { AppNotification, PostAuthor, WishAlertNews } from "@monapp/shared-types";
+import { NoticeDot } from "@/components/notice-fill";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { unreadChanged } from "@/lib/unread-notifications";
@@ -43,7 +44,7 @@ import { FadeInImage } from "@/components/fade-in-image";
 
 const actionText = (notification: AppNotification): string => notificationActionText(notification.type);
 
-// Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre, 20 pt de marge, un
+// Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre, 16 pt de marge, un
 // filet seulement quand la liste passe dessous, R32) ; une activité non lue se dit aussi autrement que par la couleur
 // (R22 : un point, et « Non lu » pour VoiceOver), son texte secondaire reste lisible sur la plinthe ; la liste vide
 // est l'écran vide commun (R16, croquis 26 : « Rien de nouveau », une phrase, « Rechercher des profils ») ;
@@ -52,11 +53,11 @@ const actionText = (notification: AppNotification): string => notificationAction
 
 /** « Non lu » : le point à droite de la ligne (jamais la couleur du fond seule, R22). */
 function UnreadDot() {
-  return <View style={styles.unreadDot} />;
+  return <NoticeDot style={styles.unreadDot} />;
 }
 
 // Recette à la plus grande taille du texte (point 69 : « publication. » coupé, « Demandes d'abonnement (2) » hors de
-// l'écran). La place du texte d'une ligne, d'après la largeur de l'écran (lib/cell-width.ts) : la liste (20 pt de marge,
+// l'écran). La place du texte d'une ligne, d'après la largeur de l'écran (lib/cell-width.ts) : la liste (16 pt de marge,
 // 480 au plus) moins ce qui est posé à côté (l'avatar ou la vignette, le point « non lu » ou le « › », leurs écarts). Ses
 // textes ne grandissent que tant que chacun de leurs mots y tient (lib/text-fit.ts ; aucun effet à la taille normale).
 const ROW_GAP = space.sm + space.xs;
@@ -471,7 +472,7 @@ const styles = themedStyles(() => ({
   rowDetail: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: 2 },
   rowName: { fontWeight: weight.semibold },
   rowTime: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2 },
-  unreadDot: { alignSelf: "center", width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.point },
+  unreadDot: { alignSelf: "center" },
   entryWrap: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Croquis 30 : la section « Baisses de prix », en tête de la liste.
   drops: { marginBottom: space.section },

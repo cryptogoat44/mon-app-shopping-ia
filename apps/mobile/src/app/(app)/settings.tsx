@@ -90,7 +90,7 @@ async function saveExportFile(file: ExportFile) {
 // le même jour : « Comme les Réglages d'iOS : groupes arrondis, lignes de 48 pt avec ›, choix affiché à droite (menu
 // d'iOS). Se déconnecter → alerte au centre. ») :
 // - la barre des écrans poussés, « ‹ » et le titre juste après lui (R11, croquis 28) ; un filet seulement quand la
-//   page passe dessous (R32) ; 20 pt de marge (R19) ;
+//   page passe dessous (R32) ; 16 pt de marge (R19) ;
 // - Langue, Apparence, « Qui peut… », l'export : une ligne, le choix à droite, le menu d'iOS coché (R2) ; sur le site,
 //   la même ligne ouvre la feuille commune des menus ;
 // - « Se déconnecter » : seul dans sa carte, en rouge, après l'alerte au centre (R3), un seul départ.

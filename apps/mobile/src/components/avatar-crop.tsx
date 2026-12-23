@@ -169,7 +169,7 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Le texte seul du bouton a 8 pt de marge à lui : son mot part du bord du contenu (20).
   nav: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", paddingHorizontal: space.cell },
-  // R19 : 20 pt de marge ; la largeur du contenu gardée sur le site.
+  // R19 : 16 pt de marge ; la largeur du contenu gardée sur le site.
   content: { flex: 1, alignItems: "center", paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, alignSelf: "flex-start" },
   hint: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.xs, marginBottom: space.md, alignSelf: "flex-start" },

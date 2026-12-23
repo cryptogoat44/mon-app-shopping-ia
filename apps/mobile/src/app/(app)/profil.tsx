@@ -75,7 +75,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 // rangée, qui ne défile sur le côté que si elle ne tient pas ; l'appui long sur une case de la grille
 // ouvre le menu de la publication (R4) ; chargement par la roue commune (retours du build 11, point 9), échec avec
 // « Réessayer », vides communs (R16) ;
-// tirer pour rafraîchir (R24) ; 20 pt de marge (R19).
+// tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -241,7 +241,7 @@ export default function UserProfileScreen() {
   const follow = followButton(followState, t.peopleSearch.following);
   const followHint = followState === "following" ? t.userProfile.unfollowHint : follow.hint;
   // Recette à la plus grande taille du texte (point 69 : « 402 abonnements » et « Message » sortaient de l'écran). Sur la
-  // largeur du profil (20 pt de marge, 640 au plus), chaque texte de l'en-tête ne grandit que tant que chacun de ses mots
+  // largeur du profil (16 pt de marge, 640 au plus), chaque texte de l'en-tête ne grandit que tant que chacun de ses mots
   // y tient ; les deux boutons côte à côte, que tant que chacun tient dans sa moitié (lib/text-fit.ts ; aucun effet à la
   // taille normale).
   const headerWidth = frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH });
@@ -527,7 +527,7 @@ const styles = themedStyles(() => ({
   cell: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.tileSmall, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.disque, alignItems: "center", justifyContent: "center" },
   pinMark: { position: "absolute", top: 6, left: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.disque, alignItems: "center", justifyContent: "center" },
-  // Croquis 34 : les onglets d'un bord à l'autre de l'écran (la liste a ses marges de 20 pt, la rangée les annule),
+  // Croquis 34 : les onglets d'un bord à l'autre de l'écran (la liste a ses marges de 16 pt, la rangée les annule),
   // comme sur son propre profil ; une seule rangée (components/text-tabs.tsx la fait défiler si elle ne tient pas).
   tabsRow: { alignSelf: "stretch", marginHorizontal: -space.page, marginTop: space.md },
   shelfHint: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },

@@ -103,7 +103,7 @@ export function CollectionNameSheet({ visible, onClose, onCreated }: { visible: 
 }
 
 const styles = themedStyles(() => ({
-  // Croquis 27 : 20 pt de marge, comme le titre et le bouton du bas de la feuille.
+  // Croquis 27 : 16 pt de marge, comme le titre et le bouton du bas de la feuille.
   body: { paddingHorizontal: space.page },
   field: { gap: space.xs },
   counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end", paddingHorizontal: space.page },

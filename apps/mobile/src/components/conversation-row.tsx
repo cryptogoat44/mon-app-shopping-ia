@@ -1,5 +1,6 @@
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import type { ConversationSummary } from "@monapp/shared-types";
+import { NoticeDot } from "@/components/notice-fill";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
@@ -45,7 +46,7 @@ export function ConversationRow({
   actions?: readonly MenuAction[];
 }) {
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : dans le menu d'appui long d'iOS, la largeur de
-  // la ligne est calculée (la fenêtre, 480 pt au plus, les marges de 20 pt de la liste : lib/cell-width.ts), jamais
+  // la ligne est calculée (la fenêtre, 480 pt au plus, les marges de 16 pt de la liste : lib/cell-width.ts), jamais
   // mesurée, et donnée dès le premier rendu ; le texte reçoit sa largeur maximale (la ligne moins la photo et son
   // écart) : un nom ou un message longs se coupent, l'heure et la pastille restent.
   const { width: windowWidth } = useWindowDimensions();
@@ -108,7 +109,7 @@ function RowContent({
           <Text style={[styles.preview, unread ? styles.previewUnread : null]} numberOfLines={1}>
             {shownPreview}
           </Text>
-          {unread ? <View style={styles.dot} accessibilityElementsHidden importantForAccessibility="no" /> : null}
+          {unread ? <NoticeDot /> : null}
         </View>
       </View>
     </Pressable>
@@ -127,5 +128,4 @@ const styles = themedStyles(() => ({
   time: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   preview: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   previewUnread: { fontWeight: weight.semibold, color: color.encre },
-  dot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.point },
 }));

@@ -58,7 +58,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // Charte d'homogénéité (16 décembre 2026) : ouverte dans l'app (un membre qui touche un lien), la barre des écrans
 // poussés avec « ‹ » (R11, R18) ; un visiteur du site arrivé par le lien n'a pas d'écran d'avant : la page seule. Les
 // boutons sont les boutons communs (R9) ; le chargement a la forme de la page (R25), l'échec « Réessayer » et la page
-// disparue l'écran vide commun (R16) ; chaque lien de boutique a 44 pt sous le doigt (R13) ; 20 pt de marge (R19).
+// disparue l'écran vide commun (R16) ; chaque lien de boutique a 44 pt sous le doigt (R13) ; 16 pt de marge (R19).
 // Site, sur un ordinateur (croquis 37 « Le site sur ordinateur », validé par le fondateur le 16 décembre 2026 ; revue
 // « site web » du même jour : « un écran de téléphone posé sur un bureau », sans rien qui dise « Spotto ») : à partir
 // d'environ 900 px (lib/site-layout.ts), la barre fine du mot-symbole, qui ramène à l'accueil, puis deux colonnes :

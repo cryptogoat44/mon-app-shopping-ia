@@ -325,7 +325,7 @@ export function withBreakHints(value: string): string {
 }
 
 /** L'écran vide commun (components/empty-state.tsx, croquis 26) : 40 pt de marge de chaque côté de la boîte, posée dans
- * un écran de 20 pt de marge (R19) ; le titre en police éditoriale de 20 pt, la phrase en 15, l'action en 16 (bouton
+ * un écran de 16 pt de marge (R19) ; le titre en police éditoriale de 20 pt, la phrase en 15, l'action en 16 (bouton
  * plein : 24 pt de marge de chaque côté ; le texte seul : 8). */
 export const EMPTY_STATE_BOX = {
   padding: space.xl + space.sm,
@@ -392,7 +392,7 @@ export function overlineMaxScale(text: string, available: number): number {
 }
 
 /** Le titre d'une section en police éditoriale (20 pt : « Autres propositions », « Récemment spottées », « Confidentialité
- * du compte ») sur la largeur du contenu (20 pt de marge, 480 au plus), moins ce qui est posé à côté de lui sur sa ligne
+ * du compte ») sur la largeur du contenu (16 pt de marge, 480 au plus), moins ce qui est posé à côté de lui sur sa ligne
  * et grandit sans plafond (`beside` : le nombre de propositions ; ses mots estimés à la plus grande taille, plus l'écart). */
 export const SECTION_TITLE = { size: font.part, gap: space.sm } as const;
 export function sectionTitleMaxScale(windowWidth: number, title: string, beside?: { text: string; size: number; gap?: number }, inset = 0): number {
@@ -462,7 +462,7 @@ export function oneLineMaxScale(text: string, fontSize: number, available: numbe
   return Math.max(Math.min(SMALLEST_TEXT_CAP, cap), Math.min(cap, Math.floor((available / em) * 100) / 100));
 }
 
-/** Le champ commun (components/text-field.tsx, R8) : 20 pt de marge à gauche du texte (une capsule) ; à droite, 20, ou l'œil
+/** Le champ commun (components/text-field.tsx, R8) : 16 pt de marge à gauche du texte (une capsule) ; à droite, 20, ou l'œil
  * d'un mot de passe (44 pt et 8 de marge). */
 export const TEXT_FIELD = { paddingLeft: space.page, paddingRight: space.page, eye: 44 + space.sm, size: font.button } as const;
 
@@ -512,8 +512,8 @@ export function lineValueStacked(room: number, fontScale: number, label: string,
   return !(wordWidth(widestWord(label), font.secondary, fontScale) + gap + wordWidth(asOneWord(value), font.secondary, fontScale) <= room);
 }
 
-/** Le champ « Lien » de Spotter (components/link-entry.tsx), sur la largeur du contenu : 20 pt de marge à gauche, 4 à
- * droite (bord compris), 8 d'écart ; « Coller » à droite (le bouton de l'app : 20 pt de marge de chaque côté, le mot
+/** Le champ « Lien » de Spotter (components/link-entry.tsx), sur la largeur du contenu : 16 pt de marge à gauche, 4 à
+ * droite (bord compris), 8 d'écart ; « Coller » à droite (le bouton de l'app : 16 pt de marge de chaque côté, le mot
  * seul ; celui d'Apple sur l'iPhone : 112 pt fixes, son texte ne dépend pas de nous). */
 export const LINK_FIELD = { padding: space.page + space.xs, icon: 0, gap: space.sm, pasteFixed: 2 * space.page, applePaste: 112, pasteSize: font.button } as const;
 

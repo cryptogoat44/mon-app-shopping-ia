@@ -379,7 +379,7 @@ const styles = themedStyles(() => ({
     justifyContent: "flex-end",
     overflow: "hidden",
   },
-  // 20 pt de marge, comme le titre et le bouton du bas de la feuille.
+  // 16 pt de marge, comme le titre et le bouton du bas de la feuille.
   push: { paddingHorizontal: space.page, paddingBottom: space.sm, gap: space.sm, flexShrink: 1 },
   // Le nom de la pièce est juste sous le titre de la feuille, qui garde 12 dessous.
   scroll: { flexGrow: 0, flexShrink: 1, marginTop: -space.sm },

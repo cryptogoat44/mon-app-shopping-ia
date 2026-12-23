@@ -119,7 +119,7 @@ export function MerchantLinkButton({
           variant={primary ? "primary" : "secondary"}
           label={label}
           onPress={handlePress}
-          trailingIcon={primary && externalIcon ? (tint) => <ExternalLinkIcon size={EXTERNAL_ICON_SIZE} tint={tint} /> : undefined}
+          icon={primary && externalIcon ? (tint) => <ExternalLinkIcon size={EXTERNAL_ICON_SIZE} tint={tint} /> : undefined}
           maxFontSizeMultiplier={fullCap}
           accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label}
           fullWidth

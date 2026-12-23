@@ -551,7 +551,7 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   body: { flex: 1 },
   gone: { flex: 1, justifyContent: "center" },
-  // Le champ et « Annuler », comme Messages (components/search-field.tsx) ; 20 pt de marge (R19).
+  // Le champ et « Annuler », comme Messages (components/search-field.tsx) ; 16 pt de marge (R19).
   searchRow: {
     flexDirection: "row",
     alignItems: "center",

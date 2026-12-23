@@ -322,9 +322,9 @@ export function PieceGallery({
               renderItem={({ item, index }) => {
                 const page =
                   item.kind === "shown" ? (
-                    <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />
+                    <PieceTile variant="hero" framed aspectRatio={aspectRatio} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />
                   ) : pageDrawn(data, index, current, verdicts) ? (
-                    <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={null} fallbackUri={item.url} fullResolution />
+                    <PieceTile variant="hero" framed aspectRatio={aspectRatio} hdUri={null} fallbackUri={item.url} fullResolution />
                   ) : (
                     <View style={[styles.waiting, { aspectRatio }]} />
                   );

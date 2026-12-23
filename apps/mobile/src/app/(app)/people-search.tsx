@@ -47,6 +47,6 @@ export default function PeopleSearchScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // Croquis 15 : la ligne du champ, 20 pt de marge, « Annuler » à droite.
+  // Croquis 15 : la ligne du champ, 16 pt de marge, « Annuler » à droite.
   header: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page, paddingTop: space.sm },
 }));

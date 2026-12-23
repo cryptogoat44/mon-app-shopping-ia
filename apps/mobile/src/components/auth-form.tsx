@@ -21,7 +21,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // Charte d'homogénéité (R11, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
 // le retour est celui de tous les écrans poussés (components/screen-header.tsx : « ‹ » de 24 pt dans 44 pt, « Retour »
 // pour VoiceOver, l'appui commun) ; sans retour, la même hauteur reste, pour que les titres tombent au même endroit.
-// Charte (R19, R24) : 20 pt de marge, comme tous les écrans (le contenu s'aligne sur la flèche de retour) ; glisser la
+// Charte (R19, R24) : 16 pt de marge, comme tous les écrans (le contenu s'aligne sur la flèche de retour) ; glisser la
 // page range le clavier.
 // Site, sur un ordinateur (revue « site web » du 16 décembre 2026 ; un seul cadre pour les pages publiques, avec les
 // documents et l'aide) : la barre s'aligne sur la colonne du contenu (« ‹ » au-dessus des champs, plus au bord de la

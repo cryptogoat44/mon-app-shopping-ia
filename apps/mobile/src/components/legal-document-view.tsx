@@ -29,7 +29,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // « J'accepte cette version » si la version en vigueur n'est pas acceptée.
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
 // que tu rates aucun endroit ») : la barre commune des écrans poussés, le titre du document dedans (version 6), un filet
-// quand la page passe dessous (R11, R32), 20 pt de marge (R19), le titre de partie commun (SectionTitle). L'état de l'acceptation : une ligne grisée
+// quand la page passe dessous (R11, R32), 16 pt de marge (R19), le titre de partie commun (SectionTitle). L'état de l'acceptation : une ligne grisée
 // pendant la lecture (R25), l'état d'erreur commun et « Réessayer » (R16), puis LE bouton plein commun (R9), occupé
 // pendant l'envoi, grisé tant que la case de l'âge n'est pas cochée (la case, juste au-dessus, dit pourquoi).
 
@@ -184,7 +184,7 @@ export function LegalDocumentView({ document }: { document: LegalDocument }) {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // R19 : 20 pt de marge. Site (revue « site web » du 16 décembre 2026) : la colonne de toutes les pages publiques
+  // R19 : 16 pt de marge. Site (revue « site web » du 16 décembre 2026) : la colonne de toutes les pages publiques
   // (connexion, inscription, documents, aide), sous sa barre alignée sur elle : le cadre ne saute plus d'une page à
   // l'autre (avant, 640 px ici, 480 ailleurs). Environ 60 signes par ligne : une bonne largeur de lecture.
   content: { paddingHorizontal: space.page, paddingTop: space.cell, paddingBottom: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },

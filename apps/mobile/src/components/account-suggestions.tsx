@@ -25,7 +25,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // (404), ou lecture impossible : la rangée ne s'affiche pas, l'écran reste
 // utilisable.
 // Charte d'homogénéité (16 décembre 2026) : le bouton d'abonnement est le bouton compact commun (R9), qui change tout de
-// suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; 20 pt de marge (R19).
+// suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; 16 pt de marge (R19).
 // Version 6 : plus de carte grise, chaque personne posée sur la page ; « Suivre » en gris plein, l'état (« Suivi »,
 // « Demandé ») en texte, sans fond : ce qui reste à faire se voit d'un coup d'œil, rien ne change de largeur.
 

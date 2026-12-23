@@ -71,7 +71,7 @@ function displayPrice(item: WishlistItemDetail): string | null {
 // vu dans votre pays, et l'état du stock quand il est connu).
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
 // que tu rates aucun endroit ») :
-// - R11 : la barre commune des écrans poussés (« ‹ » de 44 pt, nommé « Retour aux Envies »), 20 pt de marge ;
+// - R11 : la barre commune des écrans poussés (« ‹ » de 44 pt, nommé « Retour aux Envies »), 16 pt de marge ;
 // - R16, R25 : pendant la lecture, la forme de la fiche en squelette ; en échec, la phrase et « Réessayer » ;
 // - R7 : sous « Voir chez … », UNE rangée d'actions comme sous un résultat (croquis 10) : « Je l'ai achetée » (menu des
 //   catégories), « Alerte », « Collections », « Envoyer » ;

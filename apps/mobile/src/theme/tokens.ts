@@ -60,9 +60,13 @@ export interface Palette {
   capsuleFilet: string; // le bord fin de la capsule
   pose: string;
   poseBloc: string; // version 6 : ce qui se pose SUR un bloc (bouton gris, champ, case sans image) : `pose` le jour ; la nuit, un cran plus clair, sinon il se perd dans le bloc
-  repere: string;
-  surRepere: string;
-  point: string;
+  // Version 7 (demande du fondateur, 23 décembre 2026) : tout ce qui signale du nouveau (nombre de messages, points « non
+  // lu », baisse de prix) est ivoire et tourne au bronze, en dégradé (components/notice-fill.tsx), avec un bord bronze fin
+  // qui le tient sur un fond clair ; le nombre s'écrit à l'encre dans les deux thèmes.
+  avisIvoire: string;
+  avisBronze: string;
+  avisBord: string;
+  surAvis: string;
   bronze: string;
   disque: string;
   surDisque: string;
@@ -113,9 +117,10 @@ export const lightPalette: Palette = {
   capsuleFilet: "rgba(244, 242, 238, 0.1)",
   pose: "#ECEBE7", // fond d'un bouton secondaire, d'une pastille au repos
   poseBloc: "#ECEBE7",
-  repere: "#004225", // nombre sur une pastille, point « non lu » : la touche verte
-  surRepere: "#FFFFFE",
-  point: "#004225",
+  avisIvoire: "#EFE6D6",
+  avisBronze: "#A08360",
+  avisBord: "rgba(134, 105, 74, 0.6)",
+  surAvis: "#161615", // 5,1:1 au plus foncé du dégradé
   bronze: "#86694A", // le marque-page d'une pièce gardée : la touche bronze
   disque: "rgba(255, 255, 254, 0.94)", // petit disque clair posé sur une photo
   surDisque: "#161615",
@@ -162,9 +167,10 @@ export const darkPalette: Palette = {
   capsuleFilet: "rgba(244, 242, 238, 0.12)",
   pose: "#262624",
   poseBloc: "#31312E", // 1,33:1 sur surface ; encre dessus 11,7:1, acier 5,3:1
-  repere: "#0B4A2F",
-  surRepere: "#F4F3EF",
-  point: "#F4F3EF",
+  avisIvoire: "#F2EADB",
+  avisBronze: "#A88A66",
+  avisBord: "rgba(168, 138, 102, 0.8)",
+  surAvis: "#161615",
   bronze: "#B89C7A",
   disque: "rgba(20, 20, 19, 0.82)",
   surDisque: "#F4F3EF",
@@ -244,7 +250,7 @@ export const space = {
   sm: 8,
   cell: 12, // version 6 : entre deux éléments d'une bande
   md: 16,
-  page: 20, // version 6 : marge à gauche et à droite de tous les écrans (sauf l'écran du lecteur)
+  page: 16, // marge à gauche et à droite de tous les écrans : celle de l'app d'avant (version 7 ; 20 coupait « En stock »)
   lg: 24,
   section: 28, // version 6 : au-dessus d'une partie, entre deux rangées d'une grille, entre deux groupes
   xl: 32,

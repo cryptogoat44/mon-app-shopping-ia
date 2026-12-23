@@ -1708,6 +1708,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               ) : (
                 <PieceTile
                   variant="hero"
+                  framed
                   enlargeable
                   aspectRatio={heroRatio}
                   hdUri={piece.imageHdUrl}

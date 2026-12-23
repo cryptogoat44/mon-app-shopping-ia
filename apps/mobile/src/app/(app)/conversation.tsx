@@ -135,7 +135,7 @@ const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
 /** Coins d'une bulle : arrondis, plus petits seulement là où deux bulles d'un groupe se touchent. */
 const BUBBLE_RADIUS = radius.bubble;
 // Recette à la plus grande taille du texte (point 69 : « Coucou ! » et « regardant » coupés, « Accepter » et « Refuser »
-// qui se chevauchaient). Une bulle prend au plus 78 % de la conversation (20 pt de marge, 640 au plus), son texte 14 pt de
+// qui se chevauchaient). Une bulle prend au plus 78 % de la conversation (16 pt de marge, 640 au plus), son texte 14 pt de
 // marge de chaque côté : son texte ne grandit que tant que chacun de ses mots y tient (lib/text-fit.ts ; aucun effet à la
 // taille normale). La copie soulevée au-dessus du menu est la même bulle : même plafond.
 const BUBBLE_MAX_SHARE = MESSAGE_MAX_SHARE;
@@ -692,7 +692,7 @@ export default function ConversationScreen() {
   // Lot 7 (fluidité) : le jour de cet affichage (« Aujourd'hui », « Hier » des lignes de date, lib/message-thread.ts) ;
   // point 74 : celui de l'horloge commune (lib/use-clock.ts), qui prévient l'écran à minuit et au retour.
   const dayStart = useDayStart();
-  // Recette AX5 : « Accepter · Refuser » d'une invitation, dans la barre du bas (20 pt de marge, 640 au plus).
+  // Recette AX5 : « Accepter · Refuser » d'une invitation, dans la barre du bas (16 pt de marge, 640 au plus).
   const { width: screenWidth } = useWindowDimensions();
   const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { maxWidth: 640 + 2 * space.page }), "regular");
   // Date de la dernière réponse du serveur : il renvoie ce qui a changé depuis.

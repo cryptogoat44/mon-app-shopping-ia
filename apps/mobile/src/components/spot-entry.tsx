@@ -247,7 +247,7 @@ const styles = themedStyles(() => ({
   tile: {
     flex: 1,
     minHeight: 76,
-    borderRadius: radius.md,
+    borderRadius: radius.tile,
     borderCurve: "continuous",
     backgroundColor: color.surface,
     borderWidth: getActiveScheme() === "light" ? 1 : 0,
@@ -265,7 +265,7 @@ const styles = themedStyles(() => ({
   tileStacked: { flex: 0, flexDirection: "row", justifyContent: "flex-start", minHeight: size.sheetRow, paddingHorizontal: space.md },
   tileLabelStacked: { flexShrink: 1, textAlign: "left" },
   // Charte d'homogénéité (R27, 16 décembre 2026) : le rayon des encadrés.
-  card: { marginTop: space.lg, borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md },
+  card: { marginTop: space.lg, borderWidth: 1, borderColor: color.filet, borderRadius: radius.tile, borderCurve: "continuous", padding: space.md },
   cardHead: { flexDirection: "row", alignItems: "center", gap: space.sm },
   cardRow: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.md, minHeight: 64 },
   thumb: { width: 48, height: 64, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
@@ -279,7 +279,7 @@ const styles = themedStyles(() => ({
     gap: 10,
     borderWidth: 1,
     borderColor: color.filet,
-    borderRadius: radius.md,
+    borderRadius: radius.tile,
     borderCurve: "continuous",
     paddingLeft: space.xs + 2,
     paddingRight: 12,

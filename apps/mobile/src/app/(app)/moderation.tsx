@@ -226,7 +226,7 @@ export default function ModerationScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.fondGroupes },
-  // Les écrans de réglages : la largeur du contenu de l'app (R19), 20 pt de marge.
+  // Les écrans de réglages : la largeur du contenu de l'app (R19), 16 pt de marge.
   content: { paddingHorizontal: space.page, paddingTop: space.xs, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   tabs: { marginTop: space.cell, marginBottom: space.md },
   skeletonCard: { backgroundColor: color.surface, borderRadius: radius.photo, borderCurve: "continuous", padding: space.md, marginBottom: space.md },
