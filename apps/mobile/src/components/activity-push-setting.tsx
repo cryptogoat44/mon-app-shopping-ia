@@ -86,7 +86,7 @@ export function ActivityPushSetting() {
         />
       ))}
       {denied ? (
-        <SettingsHelp id="notifications" text={t.push.deniedHint} label={t.push.openSettings} onPress={() => void Linking.openSettings().catch(() => showToast(t.push.openSettingsFailed))} />
+        <SettingsHelp id="notifications" text={t.activityPush.denied} label={t.push.openSettings} onPress={() => void Linking.openSettings().catch(() => showToast(t.push.openSettingsFailed))} />
       ) : null}
     </>
   );

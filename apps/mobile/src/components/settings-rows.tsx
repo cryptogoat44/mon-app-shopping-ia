@@ -280,7 +280,7 @@ type SettingsRowProps = {
       accessibilityHint?: string;
       /** `none` : l'action se fait tout de suite (« Effacer l'historique des recherches »), sans « › ». */
       sign?: "next" | "none";
-      /** En rouge : ce qui efface. */
+      /** En rouge : ce qui efface (avec `sign: "none"`). */
       destructive?: boolean;
       /** Une action en cours : la ligne attend (elle le dit à VoiceOver). */
       busy?: boolean;
@@ -384,7 +384,7 @@ export function SettingsRow(props: SettingsRowProps) {
         testID={props.testID}
         style={({ pressed }) => [styles.row, pressed || props.busy ? pressedStyle : null]}
       >
-        <TitleAndValue title={props.title} value={props.value} chevron={next} destructive={props.destructive} />
+        {next ? <TitleAndValue title={props.title} value={props.value} chevron /> : <TitleAndValue title={props.title} chevron={false} destructive={props.destructive} />}
         {next ? <RowSign direction="right" /> : null}
       </Pressable>
       {footnote}
