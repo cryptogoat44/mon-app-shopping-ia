@@ -6,8 +6,6 @@ import { t } from "@/i18n";
 import { confirmDestructive } from "@/lib/confirm";
 import { ConnectingNotice, ConnectingScreen } from "@/components/connecting";
 import { Button } from "@/components/button";
-import { space } from "@/theme/tokens";
-import { themedStyles } from "@/theme/themed-styles";
 
 // Affiché quand la personne est connectée mais que son profil n'a pas pu
 // être chargé (serveur qui se réveille, réseau coupé...). Remplace l'ancien
@@ -17,7 +15,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // probablement ; une fois épuisées, on propose de réessayer ou de se
 // déconnecter.
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
-// « Réessayer » est le bouton plein commun, « Se déconnecter » le texte seul (R9) ; se déconnecter pose d'abord
+// « Réessayer » est le bouton plein commun, « Se déconnecter » le texte seul, en rouge (R9 ; version 6) ; se déconnecter pose d'abord
 // l'alerte au centre, la même que dans Réglages (R3).
 // Build 11 (erreurs, point 12 ; croquis 35) : en mode avion au lancement, « Pas de connexion internet » et
 // « Réessayer » tout de suite (plus une minute de « Spotto se réveille… ») ; l'écran réessaie seul quand le réseau
@@ -45,17 +43,15 @@ export default function ConnexionScreen() {
   }
 
   return (
-    <ConnectingScreen>
+    <ConnectingScreen
+      actions={
+        <>
+          {failed || offline ? <Button fullWidth label={t.connection.retry} onPress={retryProfile} /> : null}
+          <Button fullWidth variant="destructive" label={t.connection.signOut} onPress={askSignOut} loading={signingOut} />
+        </>
+      }
+    >
       <ConnectingNotice state={offline ? "offline" : failed ? "failed" : "waking"} />
-
-      {failed || offline ? <Button fullWidth label={t.connection.retry} onPress={retryProfile} style={styles.retry} /> : null}
-
-      <Button variant="tertiary" label={t.connection.signOut} onPress={askSignOut} loading={signingOut} style={styles.signOut} />
     </ConnectingScreen>
   );
 }
-
-const styles = themedStyles(() => ({
-  retry: { marginTop: space.xl },
-  signOut: { alignSelf: "center", marginTop: space.md },
-}));

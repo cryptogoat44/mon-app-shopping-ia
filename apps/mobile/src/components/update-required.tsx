@@ -3,7 +3,8 @@ import { Linking, Text } from "react-native";
 import { t } from "@/i18n";
 import { ConnectingScreen } from "@/components/connecting";
 import { Button } from "@/components/button";
-import { color, font, lineHeight, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
+import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Lot « app iPhone prête » (chantier 4, point 11) : ce build est sous le
@@ -15,12 +16,13 @@ import { themedStyles } from "@/theme/themed-styles";
 export function UpdateRequiredScreen({ storeUrl }: { storeUrl: string | null }) {
   const [openFailed, setOpenFailed] = useState(false);
   return (
-    <ConnectingScreen>
-      <Text style={styles.title} accessibilityRole="header">
+    <ConnectingScreen
+      actions={storeUrl ? <Button fullWidth label={t.appUpdate.openStore} onPress={() => Linking.openURL(storeUrl).catch(() => setOpenFailed(true))} /> : undefined}
+    >
+      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
         {t.appUpdate.title}
       </Text>
       <Text style={styles.body}>{t.appUpdate.body}</Text>
-      {storeUrl ? <Button fullWidth label={t.appUpdate.openStore} onPress={() => Linking.openURL(storeUrl).catch(() => setOpenFailed(true))} style={styles.cta} /> : null}
       {!storeUrl || openFailed ? (
         <Text style={styles.body} accessibilityLiveRegion="polite">
           {t.appUpdate.searchStore}
@@ -31,7 +33,6 @@ export function UpdateRequiredScreen({ storeUrl }: { storeUrl: string | null }) 
 }
 
 const styles = themedStyles(() => ({
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   body: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, lineHeight: lineHeight.secondary },
-  cta: { marginTop: space.xl },
 }));
