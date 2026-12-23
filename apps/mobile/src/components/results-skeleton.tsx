@@ -9,7 +9,7 @@ import type { UploadStep } from "@/lib/upload-steps";
 import type { SeenSource, YourPieceImage } from "@/lib/your-piece";
 import { contentWidth } from "@/lib/text-fit";
 import { PAIR_JOINT, heroFrame } from "@/lib/seen-pair";
-import { heroCorners } from "@/components/hero-photo";
+import { HeroHollow } from "@/components/hero-photo";
 import { DOTS_ABOVE_HEIGHT, PHOTO_NOTES_HEIGHT, RESULT_TOP, SeenPicture, seenCaption, useSeenPair } from "@/components/result-photo";
 import { YourPieceThumb, useSeenGestures } from "@/components/your-piece";
 import { FadeSwap } from "@/components/fade-swap";
@@ -22,7 +22,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // de résultats elle-même, avant ses résultats, aux mêmes mesures : rien ne saute au passage.
 // Version 6 : l'image que la personne a vue est déjà là, à gauche ; à côté, la place vide de la pièce respire ; dessous,
 // « On la cherche… », là où viendra son nom. Sans la paire (lib/seen-pair.ts) : la place de la grande photo, et, dessous, la
-// petite vignette « Votre pièce ». Aucun faux texte : seules les places des images sont dessinées (plinthe) ; elles respirent
+// petite vignette « Votre pièce ». Aucun faux texte : seules les places des images sont dessinées (HeroHollow) ; elles respirent
 // très lentement, à partir de 600 ms, jamais sous « Réduire les animations ».
 
 /** Fondus et respiration sur le fil de l'affichage (le site n'en a pas). */
@@ -84,7 +84,7 @@ function FadingText({ text, style, children }: { text: string; style: object; ch
 }
 
 /** Build 8 (1 bis, lib/upload-steps.ts) : les étapes vraies de l'envoi, sous la ligne de durée — « Envoi de la photo… »,
- * puis « Photo envoyée ✓ · Comparaison avec les sites en ligne… » (la coche à l'encre), en fondu ; rien tant qu'aucune
+ * puis « Photo envoyée. On la compare aux sites en ligne… », sur une seule ligne grise, en fondu ; rien tant qu'aucune
  * progression n'est arrivée. Ni pourcentage, ni barre. Elle est la dernière ligne de la page : elle ne déplace rien ;
  * rendue dans le fondu de la ligne de durée (FadingText), elle ne bouge que quand elle est invisible. */
 function UploadLine({ step }: { step: UploadStep }) {
@@ -96,10 +96,8 @@ function UploadLine({ step }: { step: UploadStep }) {
           {t.analysis.uploadSending}
         </Text>
       ) : step === "sent" ? (
-        // « Photo envoyée » à l'encre, ce qui se passe ensuite dessous, en gris.
-        <Text style={styles.upload} accessibilityLabel={`${t.analysis.uploadSent}. ${t.analysis.uploadComparing}`} testID="attente-envoyee">
-          <Text style={styles.uploadDone}>{`${t.analysis.uploadSent}.`}</Text>
-          {`\n${t.analysis.uploadComparing}`}
+        <Text style={styles.upload} testID="attente-envoyee">
+          {`${t.analysis.uploadSent}. ${t.analysis.uploadComparing}`}
         </Text>
       ) : null}
     </FadeSwap>
@@ -195,7 +193,7 @@ export function ResultsSkeleton({
 
   // La place de la grande photo : 4:5, calée à gauche, comme sur la page.
   const frame = heroFrame(contentWidth(windowWidth), windowHeight, fontScale);
-  const place = <Animated.View style={[styles.place, heroCorners("peek"), frame, { opacity: breath }]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+  const place = <HeroHollow frame={frame} place="peek" style={{ opacity: breath }} testID="skeleton-hero" />;
   if (shapesOnly) return place;
 
   const top =
@@ -218,12 +216,7 @@ export function ResultsSkeleton({
         </FadeInOnce>
         <Text style={styles.word}>{seenCaption(source ?? { kind: "yourImage" })}</Text>
       </View>
-      <Animated.View
-        style={[styles.place, heroCorners("half"), { width: pair.frame.shop, height: pair.frame.height, opacity: breath }]}
-        testID="skeleton-hero"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      />
+      <HeroHollow frame={{ width: pair.frame.shop, height: pair.frame.height }} place="half" style={{ opacity: breath }} testID="skeleton-hero" />
     </View>
     );
 
@@ -278,8 +271,6 @@ const styles = themedStyles(() => ({
   close: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   content: { paddingTop: RESULT_TOP, paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   pair: { flexDirection: "row", alignItems: "flex-start", columnGap: PAIR_JOINT },
-  // La place d'une photo pendant son chargement.
-  place: { backgroundColor: color.plinthe },
   thumbLine: { marginTop: DOTS_ABOVE_HEIGHT },
   word: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, color: color.encre, lineHeight: serifLineHeight.part },
@@ -287,7 +278,6 @@ const styles = themedStyles(() => ({
   note: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },
   // La ligne discrète des étapes de l'envoi : 13, comme les faits de la pièce.
   upload: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.cell },
-  uploadDone: { color: color.encre },
   // Croquis 45 : sous la ligne de durée ; son texte sur la marge.
   leave: { marginTop: space.md, marginLeft: -space.sm, alignSelf: "flex-start" },
 }));

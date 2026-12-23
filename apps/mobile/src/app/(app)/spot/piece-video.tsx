@@ -12,7 +12,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { VideoFoundPieceDetail, VideoPieceOffer } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { heroFrame, heroGive, heroSingle, nameLines } from "@/lib/seen-pair";
+import { heroFrame, heroSingle } from "@/lib/seen-pair";
 import type { Size } from "@/lib/crop-geometry";
 import { contentWidth, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 import { getActiveLocale, t } from "@/i18n";
@@ -93,7 +93,7 @@ export default function PieceVideoScreen() {
   // La photo de la pièce, seule : sa place prend sa forme, comme sur le Résultat (lib/seen-pair.ts).
   const [photo, setPhoto] = useState<Size | null>(null);
   const page = contentWidth(width);
-  const place = heroFrame(page, height, fontScale, heroGive(height, state.kind === "ready" ? nameLines(state.detail.piece.productName, page, fontScale) : 1, 0, fontScale));
+  const place = heroFrame(page, height, fontScale);
   const hero = heroSingle(photo, place, page, true);
   const barHeight = Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height;
 

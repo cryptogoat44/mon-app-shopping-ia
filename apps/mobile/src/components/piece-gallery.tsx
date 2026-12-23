@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { Animated, FlatList, LayoutAnimation, Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Image } from "expo-image";
 import { PRODUCT_MATCH_PHOTOS_MAX } from "@monapp/shared-types";
-import { HeroPhoto, heroCorners } from "@/components/hero-photo";
+import { HeroHollow, HeroPhoto } from "@/components/hero-photo";
 import { EnlargeableImage, ImageViewer, type ZoomState } from "@/components/image-viewer";
 import { fetchProductMatchPhotoFacts } from "@/lib/api";
 import type { ShopOffer } from "@monapp/shared-types";
@@ -91,6 +91,7 @@ export function PieceGallery({
   onZoomStateChange,
   onOffer,
   onShown,
+  arrival,
   settle,
   dimmed = false,
   footer,
@@ -112,8 +113,10 @@ export function PieceGallery({
   onZoomStateChange: (state: ZoomState) => void;
   /** Retours du build 5 : le prix lu sur la page de la boutique (proposition sans prix), remis à l'écran. */
   onOffer?: (matchId: string, offer: ShopOffer) => void;
-  /** La grande image est à l'écran (l'arrivée, components/seen-pair.tsx). */
-  onShown?: () => void;
+  /** La grande image est à l'écran, ou ne viendra pas (l'arrivée, components/result-photo.tsx). */
+  onShown?: (loaded: boolean) => void;
+  /** L'arrivée : l'opacité de la photo seule ; ce qui est dessous (`footer`) est là tout de suite. */
+  arrival?: Animated.Value;
   /** L'arrivée : la photo se pose DANS son cadre (1,06 à 1) ; le cadre et les points ne bougent pas. */
   settle?: Animated.Value;
   /** Build 11 (point 7a) : grande carte gardée à sa place alors que le filtre choisi ne la retient pas : estompée
@@ -355,11 +358,11 @@ export function PieceGallery({
               renderItem={({ item, index }) => {
                 const page =
                   item.kind === "shown" ? (
-                    <HeroPhoto hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={photo} place={place} onShown={onShown} onSize={(size) => setNatural({ uri: fallbackUri, size })} settle={settle} />
+                    <HeroPhoto hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={photo} place={place} onShown={onShown} onSize={(size) => setNatural({ uri: fallbackUri, size })} shown={arrival} settle={settle} />
                   ) : pageDrawn(data, index, current, verdicts) ? (
                     <HeroPhoto hdUri={null} fallbackUri={item.url} frame={photo} place={place} />
                   ) : (
-                    <View style={[styles.waiting, heroCorners(place), photo]} />
+                    <HeroHollow frame={photo} place={place} />
                   );
                 // Pendant un zoom, seule la photo pincée reste à l'écran.
                 const cell = [{ width: photo.width, marginRight: gap }, zoom !== "idle" && index !== current ? styles.gone : null];
@@ -419,8 +422,6 @@ const styles = themedStyles(() => ({
   lifted: { zIndex: 10, overflow: "visible" },
   dimmed: { opacity: 0.5 },
   gone: { opacity: 0 },
-  // Page pas encore dessinée : la forme et le fond de la photo.
-  waiting: { backgroundColor: color.plinthe },
   // Les points, sans voile, sur le fond de la page : encre pour la photo en cours, gris pour les autres.
   dots: { minHeight: 18, flexDirection: "row", alignItems: "center", gap: 6 },
   dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.acier, opacity: 0.45 },

@@ -2,8 +2,7 @@
 // bloc. Géométrie pure. Au moindre doute (image trop petite, pièce coupée, très grand texte) : pas de paire, null.
 import type { CropRect } from "@monapp/shared-types";
 import type { Box, Size } from "./crop-geometry";
-import { font, lineHeight, serifLineHeight } from "../theme/tokens";
-import { textWidthEm } from "./letter-widths";
+import { lineHeight, serifLineHeight } from "../theme/tokens";
 import { ACCESSIBILITY_TEXT_SCALE_FROM } from "./text-fit";
 
 /** La photo d'une pièce : 4:5. */
@@ -18,55 +17,47 @@ export const PAIR_SEEN_SHARE = 0.36;
 export const PAIR_ZONE_VISIBLE = 0.75;
 /** Une pièce petite est agrandie au double au plus. */
 export const PAIR_ZOOM_MAX = 2;
-/** Au très grand texte, la photo cède de la hauteur, jamais sous cette part de sa largeur (deux fois plus large que haute). */
+/** Site, fenêtre basse : la photo n'est jamais moins haute que cette part de la largeur. */
 const HERO_LEAST = 0.5;
+/** Au texte agrandi et sur un écran court, la photo cède de la hauteur, jamais sous cette part de la largeur de la page. */
+const HERO_LEAST_WIDTH = 0.55;
 
 /** Écart de forme en dessous duquel la photo remplit sa place (12 %, comme lib/piece-image.ts). */
 const FILLS_WITHIN = 0.12;
 
 const usable = (value: number) => Number.isFinite(value) && value > 0;
 
-/** Écran court (iPhone SE) : la photo laisse la place aux textes, pour que « Voir chez … » reste au-dessus de la barre. */
-const SHORT_SCREEN = 700;
-const SHORT_HERO_LEAST = 190;
 /** Un nom de pièce tient sur deux lignes au plus, à l'écran. */
 export const NAME_LINES_MAX = 2;
+/** Les faits, sous le prix : trois lignes au plus, dont la place est gardée quand des boutiques sont attendues. */
+export const FACT_LINES_MAX = 3;
 
-/** Les lignes que prendra le nom, mot à mot (largeurs de la police : lib/letter-widths.ts). */
-export function nameLines(name: string, contentWidth: number, fontScale: number): number {
-  const em = font.part * Math.max(1, fontScale || 1);
-  const space = textWidthEm(" ", "serif") * em;
-  let lines = 1;
-  let at = 0;
-  for (const word of name.split(/\s+/).filter(Boolean)) {
-    const width = textWidthEm(word, "serif") * em;
-    if (at > 0 && at + space + width > contentWidth) {
-      lines += 1;
-      at = width;
-    } else at += (at > 0 ? space : 0) + width;
-  }
-  return Math.min(lines, NAME_LINES_MAX);
+/** Écran court (iPhone SE) : la photo prend ce que laissent l'en-tête, la ligne sous la photo, un nom de deux lignes, le
+ * prix, trois faits, « Voir chez … » et la barre du bas. Toujours comptés en entier, quels que soient les textes : l'image
+ * vue garde la même taille de l'attente au Résultat. */
+const TEXTS_HEIGHT = 430;
+/** Leurs lignes, qui grandissent avec le texte. */
+const TEXTS_LINES = serifLineHeight.part * NAME_LINES_MAX + lineHeight.caption * FACT_LINES_MAX + 46;
+const SHORT_HERO_LEAST = 190;
+
+const largeText = (fontScale: number) => Math.max(1, fontScale || 1);
+/** La hauteur la plus grande d'une photo du haut du Résultat. */
+const heroShare = (windowHeight: number) => (usable(windowHeight) ? Math.round(windowHeight * HERO_HEIGHT_SHARE) : Number.POSITIVE_INFINITY);
+
+/** La même, une fois les textes comptés. `yields` : sans paire, elle cède aussi au texte agrandi. */
+function heroMaxHeight(windowHeight: number, fontScale: number, yields: boolean): number {
+  const scale = largeText(fontScale);
+  const most = Math.round(heroShare(windowHeight) / (yields ? scale : 1));
+  if (!usable(windowHeight)) return most;
+  return Math.min(most, Math.max(SHORT_HERO_LEAST, Math.round(windowHeight - TEXTS_HEIGHT - TEXTS_LINES * (scale - 1))));
 }
 
-/** Ce que la photo cède sur un écran court : une ligne par ligne de nom après la première, une pour la 3e ligne de faits. */
-export function heroGive(windowHeight: number, lines: number, facts: number, fontScale = 1): number {
-  if (!usable(windowHeight) || windowHeight >= SHORT_SCREEN) return 0;
-  return Math.round(Math.max(1, fontScale || 1) * (serifLineHeight.part * Math.max(0, lines - 1) + lineHeight.caption * Math.max(0, facts - 2)));
-}
-
-/** La hauteur la plus grande d'une photo du haut du Résultat ; elle cède au texte agrandi et, sur un écran court, à `give`. */
-export function heroMaxHeight(windowHeight: number, fontScale = 1, give = 0): number {
-  const scale = Number.isFinite(fontScale) && fontScale > 1 ? fontScale : 1;
-  if (!usable(windowHeight)) return Number.POSITIVE_INFINITY;
-  const most = Math.round((windowHeight * HERO_HEIGHT_SHARE) / scale);
-  return give > 0 ? Math.max(Math.min(most, SHORT_HERO_LEAST), most - give) : most;
-}
-
-/** Sans paire : la photo 4:5 calée à gauche (la suivante dépasse à droite). */
-export function heroFrame(contentWidth: number, windowHeight: number, fontScale: number, give = 0): Size {
-  const most = heroMaxHeight(windowHeight, fontScale, give);
-  const width = Math.min(contentWidth, Math.round(most * PIECE_RATIO));
-  const height = Math.max(Math.round(width / PIECE_RATIO), Math.round(contentWidth * HERO_LEAST * (fontScale > 1 ? 1 / fontScale : 1)));
+/** Sans paire : la photo 4:5 calée à gauche (la suivante dépasse à droite). La même pendant l'attente. */
+export function heroFrame(contentWidth: number, windowHeight: number, fontScale: number): Size {
+  const tall = (most: number) => Math.round(Math.min(contentWidth / PIECE_RATIO, most));
+  const usual = Math.max(tall(heroShare(windowHeight)), Math.round(contentWidth * HERO_LEAST));
+  const least = Math.min(usual, Math.round((contentWidth * HERO_LEAST_WIDTH) / PIECE_RATIO));
+  const height = Math.max(tall(heroMaxHeight(windowHeight, fontScale, true)), least);
   return { width: Math.min(contentWidth, Math.round(height * PIECE_RATIO)), height };
 }
 
@@ -94,11 +85,11 @@ export interface PairFrame {
 }
 
 /** Les deux largeurs et la hauteur : 36 % et 64 % de la place ; trop haut, l'excédent va à l'image vue. */
-export function pairFrame(contentWidth: number, windowHeight: number, give = 0): PairFrame {
+export function pairFrame(contentWidth: number, windowHeight: number, fontScale = 1): PairFrame {
   const room = contentWidth - PAIR_JOINT;
   let shop = room - Math.round(room * PAIR_SEEN_SHARE);
   let height = Math.round(shop / PIECE_RATIO);
-  const most = heroMaxHeight(windowHeight, 1, give);
+  const most = heroMaxHeight(windowHeight, fontScale, false);
   if (height > most) {
     height = most;
     shop = Math.round(height * PIECE_RATIO);
@@ -135,9 +126,9 @@ export interface SeenPair {
 }
 
 /** La paire, ou null (le Résultat garde alors sa grande photo et la petite vignette carrée). */
-export function seenPair(image: { size: Size | null; crop: CropRect | null } | null, contentWidth: number, windowHeight: number, fontScale: number, give = 0): SeenPair | null {
+export function seenPair(image: { size: Size | null; crop: CropRect | null } | null, contentWidth: number, windowHeight: number, fontScale: number): SeenPair | null {
   if (!image || !usable(contentWidth) || !usable(windowHeight) || fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM) return null;
-  const frame = pairFrame(contentWidth, windowHeight, give);
+  const frame = pairFrame(contentWidth, windowHeight, fontScale);
   const seen = seenImageBox(image.size, image.crop, { width: frame.seen, height: frame.height });
   return seen ? { frame, seen } : null;
 }

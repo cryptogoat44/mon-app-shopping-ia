@@ -806,7 +806,7 @@ export const en: Catalog = {
     cancel: "Cancel",
     uploadSending: "Sending the photo…",
     uploadSent: "Photo sent",
-    uploadComparing: "Comparing with online stores…",
+    uploadComparing: "We're comparing it with websites…",
     // Sketch 45 (validated by the founder on 16 December 2026): once the photo is sent, leave the wait without
     // abandoning the search.
     leave: "Continue without waiting",
@@ -898,6 +898,8 @@ export const en: Catalog = {
     retry: "Try again",
     backToSpotter: "Back to Spotter",
     notRight: "Not the right piece?",
+    // Under the pair, on the line of the dots; VoiceOver and the sheet say the whole question.
+    notRightShort: "Not the right piece?",
     notRightWithoutPrice: "See pieces without a price",
     notRightWithoutPriceDetail: (n: number) => (n > 1 ? `${n} more suggestions` : "1 more suggestion"),
     notRightDescribe: "Describe it in words",

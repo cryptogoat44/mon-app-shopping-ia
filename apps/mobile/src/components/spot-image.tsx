@@ -32,6 +32,7 @@ export function SpotImage({
   ground = false,
   onImageSize,
   onImageLoadedWithoutSize,
+  onImageFailed,
 }: {
   hdUri?: string | null;
   /** Vignette légère (Google, ou image déjà réduite) : en premier dans une
@@ -62,14 +63,16 @@ export function SpotImage({
   /** Une image s'est chargée sans donner sa taille (onLoad sans largeur ni hauteur), avec son adresse : la tuile de
    * pièce ne peut plus attendre sa taille pour la montrer (filet de secours, piece-tile.tsx). */
   onImageLoadedWithoutSize?: (uri: string) => void;
+  /** Aucune des adresses ne s'est chargée : rien à montrer (la grande photo du Résultat, hero-photo.tsx). */
+  onImageFailed?: () => void;
 }) {
   const reduceMotion = useReduceMotion();
   const firstFade = fadeIn && !reduceMotion ? HD_FADE_MS : 0;
   const twoStep = twoStepSources(size, hdUri, fallbackUri);
   // Lot 7 (fluidité, audit du 18 décembre 2026) : dans les grilles et les listes (« card »), l'originale du marchand,
   // souvent très grande, passe après les vignettes à l'écran ; la grande image d'une fiche (« large ») garde sa place.
-  if (twoStep) return <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} firstFade={firstFade} ground={ground} hdPriority={size === "card" ? "low" : "normal"} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} />;
-  return <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} firstFade={firstFade} ground={ground} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} />;
+  if (twoStep) return <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} firstFade={firstFade} ground={ground} hdPriority={size === "card" ? "low" : "normal"} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />;
+  return <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} firstFade={firstFade} ground={ground} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />;
 }
 
 export type ImageNaturalSize = { width: number; height: number };
@@ -94,6 +97,17 @@ function useReportSize(displayed: ImageNaturalSize | null, uri: string | null, o
   }, [width, height, uri]);
 }
 
+/** Appelle `onImageFailed` quand la dernière adresse possible a échoué (une fois par image). */
+function useReportFailure(failed: boolean, key: string, onImageFailed: (() => void) | undefined) {
+  const report = useRef(onImageFailed);
+  useLayoutEffect(() => {
+    report.current = onImageFailed;
+  });
+  useEffect(() => {
+    if (failed) report.current?.();
+  }, [failed, key]);
+}
+
 /** Deux temps : la vignette tout de suite, l'originale par-dessus, en fondu,
  * dès qu'elle est arrivée (la vignette est retirée à la fin du fondu) ; originale bloquée
  * par le marchand, ou plus étroite que la vignette (retours du build 2) : la
@@ -114,6 +128,7 @@ function TwoStepImage({
   hdPriority,
   onImageSize,
   onImageLoadedWithoutSize,
+  onImageFailed,
 }: {
   thumb: string;
   hd: string;
@@ -130,6 +145,7 @@ function TwoStepImage({
   hdPriority: "low" | "normal";
   onImageSize?: (size: ImageNaturalSize, uri: string) => void;
   onImageLoadedWithoutSize?: (uri: string) => void;
+  onImageFailed?: () => void;
 }) {
   const key = `${thumb}\n${hd}`;
   type Local = TwoStepState & { key: string; hdSize: ImageNaturalSize | null; thumbSize: ImageNaturalSize | null };
@@ -153,6 +169,7 @@ function TwoStepImage({
   // L'image du dessus : l'originale arrivée et gardée, sinon la vignette.
   const hdOnTop = showHd && current.hd === "loaded";
   useReportSize(hdOnTop ? current.hdSize : showThumb ? current.thumbSize : null, hdOnTop ? hd : showThumb ? thumb : null, onImageSize);
+  useReportFailure(current.thumbFailed && current.hd === "failed", key, onImageFailed);
   return (
     <View style={[style as StyleProp<ViewStyle>, ground && !current.thumbLoaded && !hdOnTop ? { backgroundColor: color.plinthe } : null]} accessible={Boolean(accessibilityLabel)} accessibilityRole={accessibilityLabel ? "image" : undefined} accessibilityLabel={accessibilityLabel}>
       {showThumb ? (
@@ -206,6 +223,7 @@ function OneImage({
   ground,
   onImageSize,
   onImageLoadedWithoutSize,
+  onImageFailed,
 }: {
   hdUri?: string | null;
   fallbackUri: string;
@@ -219,6 +237,7 @@ function OneImage({
   ground: boolean;
   onImageSize?: (size: ImageNaturalSize, uri: string) => void;
   onImageLoadedWithoutSize?: (uri: string) => void;
+  onImageFailed?: () => void;
 }) {
   const sources = imageSources(size, hdUri, fallbackUri);
   const key = sources.join("\n");
@@ -228,6 +247,7 @@ function OneImage({
   const uri = imageAfterErrors(sources, errors.key === key ? errors.count : 0);
   const [loaded, setLoaded] = useState<{ uri: string | null; size: ImageNaturalSize | null }>({ uri: null, size: null });
   useReportSize(loaded.uri === uri ? loaded.size : null, uri, onImageSize);
+  useReportFailure(uri === null, key, onImageFailed);
 
   return (
     <Image

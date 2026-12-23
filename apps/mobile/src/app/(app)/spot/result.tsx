@@ -12,7 +12,7 @@ import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
 import { boldWidth, buyPillShown, buyPillText, fittingPillText, pricesSeenDay, type BlockPlace } from "@/lib/result-hero";
-import { NAME_LINES_MAX, heroGive, nameLines } from "@/lib/seen-pair";
+import { NAME_LINES_MAX } from "@/lib/seen-pair";
 import { BAR_TEXT_MAX_SCALE, HeaderButton, HeaderHairline, PushedHeader, headerOverRoom, useScrolledUnder } from "@/components/screen-header";
 import { contentWidth, smallestCap, wordSafeMaxScale, sortRowAboutScrolls } from "@/lib/text-fit";
 import { lienSouligne } from "@/theme/accent";
@@ -66,7 +66,7 @@ import { loadingAccessibility } from "@/components/skeleton";
 import { currentWaitingLook, WaitingEntryOverlay } from "@/components/spot-waiting";
 import { restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { RESULT_TOP, ResultPhoto, SeenPicture, seenCaption, useSeenPair } from "@/components/result-photo";
-import { FACT_LINES_MAX, ResultFacts, resultFacts } from "@/components/result-facts";
+import { ResultFacts, resultFacts } from "@/components/result-facts";
 import { SectionTitle, type SectionTitleProps } from "@/components/section-title";
 import { BookmarkIcon, ExternalLinkIcon, MoreIcon, SendIcon } from "@/components/icons";
 import type { ZoomState } from "@/components/image-viewer";
@@ -1542,7 +1542,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // prix affiché » au-dessus d'un prix affiché.
   const withoutPriceTitle = sections.withoutPrice.some((entry) => shownPrice(entry.piece) !== null) ? t.result.morePiecesTitle : t.result.withoutPriceTitle;
   const partMenu = { label: t.result.sortLabel, value: sortName(view), title: t.result.sortLabel, actions: viewMenu };
-  // Les faits de la pièce, puis la place que la photo leur laisse sur un écran court (« Voir chez … » au-dessus de la barre).
+  // Les faits de la pièce.
   const facts = resultFacts(
     {
       piece,
@@ -1559,7 +1559,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     pageWidth,
     fontScale
   );
-  const give = heroGive(windowHeight, nameLines(piece.name, pageWidth, fontScale), awaitedHere ? FACT_LINES_MAX : facts.length, fontScale);
   const lines = Boolean(videoLink) || canReportResult(alerts, piece) || Boolean(result.luxuryResale);
   const screen = (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
@@ -1649,7 +1648,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 onZoomStateChange={setZoomState}
                 onOffer={receiveOffer}
                 dimmed={bigOutside !== null}
-                give={give}
               />
             </View>
             </ZoomTarget>

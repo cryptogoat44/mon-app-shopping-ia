@@ -889,7 +889,7 @@ export const fr = {
     // Build 8 (l'attente, 1 bis) : les étapes vraies de l'envoi de la photo, sous la ligne de durée (lib/upload-steps.ts).
     uploadSending: "Envoi de la photo…",
     uploadSent: "Photo envoyée",
-    uploadComparing: "Comparaison avec les sites en ligne…",
+    uploadComparing: "On la compare aux sites en ligne…",
     // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : sous l'attente, une
     // fois la photo envoyée, le bouton secondaire qui rend l'app sans abandonner la recherche.
     leave: "Continuer sans attendre",
@@ -995,6 +995,8 @@ export const fr = {
     retry: "Réessayer",
     backToSpotter: "Retour à Spotter",
     notRight: "Ce n'est pas la bonne pièce ?",
+    // Sous la paire, sur la ligne des points ; VoiceOver et la feuille disent la question entière.
+    notRightShort: "Pas la bonne pièce ?",
     // Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026) : les solutions de
     // la feuille, de la moins chère à la plus chère, chacune avec ce qu'elle coûte. Prix d'abord (relecture ORD-5) :
     // voir gratuitement les propositions repliées sans prix avant toute nouvelle recherche.

@@ -8,6 +8,7 @@ import { VerdictLine, verdictLineShown } from "@/components/verdict-line";
 import { formatPrice, formatReadAt } from "@/lib/format";
 import { shownPrice, shownStock } from "@/lib/shop-offer";
 import { INFO_FADE_MS, infoLineContent, infoLineFadeKey, keepTallest, reservedInfoHeight, tallestAtScale, type TallestSeen } from "@/lib/shops-wave";
+import { FACT_LINES_MAX } from "@/lib/seen-pair";
 import { contentWidth, oneLineWidth } from "@/lib/text-fit";
 import { useDayStart } from "@/lib/use-clock";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
@@ -23,9 +24,6 @@ import { themedStyles } from "@/theme/themed-styles";
 // Sans verdict : l'offre à l'encre, puis les prix trouvés, ou « D'autres boutiques arrivent… ».
 // Boutiques attendues : la place de trois lignes est gardée dès le départ, puis toute la visite ; rien ne descend sous le
 // doigt quand elles arrivent (lib/shops-wave.ts). Les mentions sont expliquées dans « À propos de ces résultats ».
-
-/** La place gardée quand des boutiques sont attendues. */
-export const FACT_LINES_MAX = 3;
 
 interface FactInput {
   piece: Piece;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, StyleSheet, View, type ViewStyle } from "react-native";
+import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { PhotoEdge } from "@/components/photo-edge";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { edgeBackground, twoStepSources } from "@/lib/piece-image";
@@ -10,7 +10,8 @@ import { themedStyles } from "@/theme/themed-styles";
 
 // Version 6 : une grande photo du Résultat, posée dans sa place exacte (lib/seen-pair.ts, heroPhotoPlace) : elle la
 // remplit quand elle a sa forme, sinon elle est entière, sans marge ni cadre gris. Elle reste cachée tant que sa taille
-// n'est pas connue, puis paraît d'un coup à sa vraie place : jamais recadrée sous les yeux.
+// n'est pas connue, puis paraît d'un coup à sa vraie place : jamais recadrée sous les yeux. Pas encore là, ou introuvable :
+// sa place reste dessinée, douce, avec le même liseré que les photos (HeroHollow).
 
 /** Une image qui ne dit jamais sa taille paraît quand même au bout de ce temps (comme components/piece-tile.tsx). */
 const REVEAL_FALLBACK_MS = 15000;
@@ -22,6 +23,16 @@ export function heroCorners(place: HeroPlace): ViewStyle {
     : { borderRadius: radius.photo, borderCurve: "continuous" };
 }
 
+/** La place d'une photo à venir, la même pendant l'attente et au Résultat : rien ne change de teinte au passage. */
+export function HeroHollow({ frame, place, style, testID }: { frame: Size; place: HeroPlace; style?: Animated.WithAnimatedValue<StyleProp<ViewStyle>>; testID?: string }) {
+  const corners = heroCorners(place);
+  return (
+    <Animated.View style={[styles.hollow, corners, frame, style]} pointerEvents="none" testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <PhotoEdge corner={radius.photo} style={corners} />
+    </Animated.View>
+  );
+}
+
 export function HeroPhoto({
   hdUri,
   fallbackUri,
@@ -30,6 +41,7 @@ export function HeroPhoto({
   place,
   onShown,
   onSize,
+  shown,
   settle,
 }: {
   hdUri?: string | null;
@@ -37,26 +49,30 @@ export function HeroPhoto({
   edgeColor?: string | null;
   frame: Size;
   place: HeroPlace;
-  /** La photo est à l'écran, à sa place. */
-  onShown?: () => void;
+  /** La photo est à l'écran, à sa place (`loaded`) ; ou elle ne viendra pas, et sa place reste. */
+  onShown?: (loaded: boolean) => void;
   /** Sa taille, dès qu'elle est connue : seule, sa place prend sa forme (lib/seen-pair.ts, heroSingle). */
   onSize?: (size: Size) => void;
+  /** L'arrivée : l'opacité de la photo (et d'elle seule : les points et le lien dessous sont là tout de suite). */
+  shown?: Animated.Value;
   /** L'arrivée : l'échelle de la photo dans son cadre, qui ne bouge pas. */
   settle?: Animated.Value;
 }) {
   const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize } | null>(null);
-  const [revealed, setRevealed] = useState<string | null>(null);
+  // Montrée sans sa taille : chargée sans la dire, ou plus rien à attendre (échec, délai).
+  const [revealed, setRevealed] = useState<{ uri: string; loaded: boolean } | null>(null);
   const size = natural?.uri === fallbackUri ? natural.size : null;
-  const visible = size !== null || revealed === fallbackUri;
+  const visible = size !== null || revealed?.uri === fallbackUri;
+  const loaded = size !== null || (revealed?.uri === fallbackUri && revealed.loaded);
   useEffect(() => {
     if (visible) return;
-    const timer = setTimeout(() => setRevealed(fallbackUri), REVEAL_FALLBACK_MS);
+    const timer = setTimeout(() => setRevealed({ uri: fallbackUri, loaded: false }), REVEAL_FALLBACK_MS);
     return () => clearTimeout(timer);
   }, [visible, fallbackUri]);
-  const shown = useRef(onShown);
-  shown.current = onShown;
+  const report = useRef(onShown);
+  report.current = onShown;
   useEffect(() => {
-    if (visible) shown.current?.();
+    if (visible) report.current?.(loaded);
   }, [visible, fallbackUri]);
 
   const edge = edgeBackground(edgeColor);
@@ -65,8 +81,8 @@ export function HeroPhoto({
   const corners = heroCorners(place);
   const tile: ViewStyle = ground === null ? box : { left: 0, top: 0, width: frame.width, height: frame.height };
   return (
-    <View style={frame}>
-      <View style={[styles.tile, corners, tile, { backgroundColor: !visible ? color.plinthe : ground === "edge" ? (edge ?? "transparent") : ground === "soft" ? color.plinthe : "transparent" }]}>
+    <Animated.View style={[frame, shown ? { opacity: shown } : null]}>
+      <View style={[styles.tile, corners, tile, { backgroundColor: !loaded ? color.pose : ground === "edge" ? (edge ?? "transparent") : ground === "soft" ? color.plinthe : "transparent" }]}>
         <Animated.View style={[StyleSheet.absoluteFill, settle ? { transform: [{ scale: settle }] } : null]}>
         <SpotImage
           hdUri={hdUri}
@@ -79,16 +95,18 @@ export function HeroPhoto({
             setNatural({ uri: fallbackUri, size: measured });
             onSize?.(measured);
           }}
-          onImageLoadedWithoutSize={() => setRevealed(fallbackUri)}
+          onImageLoadedWithoutSize={() => setRevealed({ uri: fallbackUri, loaded: true })}
+          onImageFailed={() => setRevealed({ uri: fallbackUri, loaded: false })}
         />
         </Animated.View>
-        {visible ? <PhotoEdge corner={radius.photo} style={corners} /> : null}
+        <PhotoEdge corner={radius.photo} style={corners} />
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = themedStyles(() => ({
+  hollow: { backgroundColor: color.pose },
   tile: { position: "absolute", overflow: "hidden" },
   absolute: { position: "absolute" },
   small: { borderRadius: radius.vignette, borderCurve: "continuous", overflow: "hidden" },

@@ -5,14 +5,12 @@ import * as Haptics from "expo-haptics";
 import { videoPlatformName, type ShopOffer } from "@monapp/shared-types";
 import { t } from "@/i18n";
 import { CorrectionsLink } from "@/components/spot-corrections";
-import { heroCorners } from "@/components/hero-photo";
+import { HeroHollow } from "@/components/hero-photo";
 import type { ZoomState } from "@/components/image-viewer";
 import { PhotoEdge } from "@/components/photo-edge";
 import { PieceGallery } from "@/components/piece-gallery";
 import { YourPieceThumb, useSeenGestures, type YourPieceAction } from "@/components/your-piece";
 import { PAIR_JOINT, heroFrame, momentClock, seenPair, type SeenPair } from "@/lib/seen-pair";
-import { textWidthEm } from "@/lib/letter-widths";
-import { boldWidth } from "@/lib/result-hero";
 import { contentWidth } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ARRIVAL_LATE_MS, ARRIVAL_SCALE, ARRIVAL_WORDS_MS } from "@/lib/waiting-timeline";
@@ -25,7 +23,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // Version 6 : le haut du Résultat. Juste après une recherche, la paire : à gauche l'image que la personne a vue, centrée
 // sur sa pièce, à droite la photo de la boutique, d'un seul bloc (mesures : lib/seen-pair.ts). Sinon (résultat rouvert,
 // image trop petite, très grand texte) : la grande photo 4:5, la suivante qui dépasse ; « Votre pièce », petite, dessous.
-// Rien n'est écrit sur les photos : la légende, les points et « Ce n'est pas la bonne pièce ? » sont dessous.
+// Rien n'est écrit sur les photos : sous la paire, une seule ligne, la légende, les points et « Pas la bonne pièce ? ».
 
 const useNativeDriver = Platform.OS !== "web";
 
@@ -61,14 +59,15 @@ export function SeenPicture({ uri, pair, alone = false, onFailed }: { uri: strin
 }
 
 /** La paire de cette image sur cet écran, ou null (lib/seen-pair.ts). */
-export function useSeenPair(image: YourPieceImage | null, give = 0): SeenPair | null {
+export function useSeenPair(image: YourPieceImage | null): SeenPair | null {
   const { width, height, fontScale } = useWindowDimensions();
-  return seenPair(image, contentWidth(width), height, fontScale, give);
+  return seenPair(image, contentWidth(width), height, fontScale);
 }
 
 /** L'arrivée de la pièce, une fois par recherche : les mots de l'attente partis, la page paraît en fondu
  * (components/spot-waiting.tsx) et la photo de la boutique se pose dans son cadre. Pas encore chargée : la page ne l'attend
- * pas, elle paraît après, dans son propre fondu ; très en retard, sans mouvement. « Réduire les animations » : aucun. */
+ * pas, elle paraît après, dans son propre fondu ; très en retard, sans mouvement ; introuvable, ni pose ni vibration.
+ * « Réduire les animations » : aucun. */
 function useArrival(arriving: boolean, pieceId: string) {
   const reduceMotion = useReduceMotion();
   const [first] = useState(pieceId);
@@ -88,9 +87,14 @@ function useArrival(arriving: boolean, pieceId: string) {
     shown.setValue(1);
     scale.setValue(1);
   }, [pieceId]);
-  const play = () => {
+  const play = (loaded: boolean) => {
     if (played.current) return;
     played.current = true;
+    if (!loaded) {
+      shown.setValue(1);
+      scale.setValue(1);
+      return;
+    }
     const waited = Date.now() - start;
     const settle = () => {
       if (reduceMotion || waited > ARRIVAL_LATE_MS) return scale.setValue(1);
@@ -119,7 +123,6 @@ export function ResultPhoto({
   onZoomStateChange,
   onOffer,
   dimmed = false,
-  give = 0,
 }: {
   piece: { id: string; matchId: string | null; hdUri?: string | null; fallbackUri: string; edgeColor?: string | null };
   /** L'image vue de cette recherche (lib/your-piece.ts, seenImage) ; null : inconnue ou déjà effacée. */
@@ -133,13 +136,11 @@ export function ResultPhoto({
   onZoomStateChange: (state: ZoomState) => void;
   onOffer: (matchId: string, offer: ShopOffer) => void;
   dimmed?: boolean;
-  /** Écran court : la hauteur que la photo laisse au nom et aux faits (lib/seen-pair.ts, heroGive). */
-  give?: number;
 }) {
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const [failed, setFailed] = useState(false);
   const image = failed ? null : seen;
-  const pair = useSeenPair(image, give);
+  const pair = useSeenPair(image);
   const gestures = useSeenGestures(image, action);
   const arrival = useArrival(arriving && pair !== null, piece.id);
   const [zoomed, setZoomed] = useState(false);
@@ -161,8 +162,7 @@ export function ResultPhoto({
 
   if (pair && image) {
     const caption = gestures.diagnostic ?? seenCaption(source ?? { kind: "yourImage" });
-    // Une photo de boutique étroite (écran court) : la question prend toute la ligne sous la légende, sans se couper.
-    const wideLink = boldWidth(t.result.notRight, font.caption, fontScale) > pair.frame.shop && textWidthEm(caption) * font.caption * fontScale <= pair.frame.seen;
+    const shop = { width: pair.frame.shop, height: pair.frame.height };
     return (
       <View style={styles.pair}>
         <View style={{ width: pair.frame.seen }}>
@@ -173,29 +173,21 @@ export function ResultPhoto({
         </View>
         <View style={[{ width: pair.frame.shop }, zoomed ? styles.lifted : null]}>
           {/* La place de la photo, tant qu'elle n'est pas arrivée. */}
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.place, heroCorners("half"), { width: pair.frame.shop, height: pair.frame.height, opacity: arrival.shown.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}
+          <HeroHollow frame={shop} place="half" style={[styles.place, { opacity: arrival.shown.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]} />
+          <PieceGallery
+            {...gallery}
+            frame={shop}
+            onShown={arrival.play}
+            arrival={arrival.shown}
+            settle={arrival.scale}
+            footer={(dots) => (
+              // Une seule ligne : les points, puis la question à droite.
+              <View style={styles.under}>
+                {dots ?? <View />}
+                {onNotRight ? <CorrectionsLink onPress={onNotRight} tight /> : null}
+              </View>
+            )}
           />
-          <Animated.View style={{ opacity: arrival.shown }}>
-            <PieceGallery
-              {...gallery}
-              frame={{ width: pair.frame.shop, height: pair.frame.height }}
-              onShown={arrival.play}
-              settle={arrival.scale}
-              footer={(dots) => (
-                // Les points, et dessous « Ce n'est pas la bonne pièce ? » : leur place ne dépend jamais de l'autre.
-                <View style={styles.under}>
-                  <View style={styles.dotsPlace}>{dots}</View>
-                  {onNotRight ? (
-                    <View style={wideLink ? { width: room, marginLeft: pair.frame.shop - room, alignItems: "flex-end" } : null}>
-                      <CorrectionsLink onPress={onNotRight} tight />
-                    </View>
-                  ) : null}
-                </View>
-              )}
-            />
-          </Animated.View>
         </View>
       </View>
     );
@@ -204,7 +196,7 @@ export function ResultPhoto({
   return (
     <PieceGallery
       {...gallery}
-      frame={heroFrame(room, windowHeight, fontScale, give)}
+      frame={heroFrame(room, windowHeight, fontScale)}
       room={room}
       bleed={Math.max(0, (windowWidth - room) / 2)}
       footer={(dots) => (
@@ -225,9 +217,9 @@ export function ResultPhoto({
 const DOT = 6;
 /** Entre le haut de la page et ses photos. */
 export const RESULT_TOP = space.sm;
-/** Sous la paire, jusqu'au nom : la légende et les points, puis « Ce n'est pas la bonne pièce ? » (la même place gardée
- * pendant l'attente, components/results-skeleton.tsx). */
-export const PHOTO_NOTES_HEIGHT = space.sm + lineHeight.caption + space.xs + lineHeight.caption + space.cell;
+/** Sous la paire, jusqu'au nom : une ligne, la légende, les points et « Pas la bonne pièce ? » (la même place pendant
+ * l'attente, components/results-skeleton.tsx). */
+export const PHOTO_NOTES_HEIGHT = space.sm + lineHeight.caption + space.cell;
 /** Sous la grande photo : la place des points, au-dessus de la ligne « Votre pièce ». */
 export const DOTS_ABOVE_HEIGHT = space.sm + DOT;
 
@@ -239,10 +231,9 @@ const styles = themedStyles(() => ({
   aloneCorners: { borderRadius: radius.photo, borderCurve: "continuous" },
   absolute: { position: "absolute" },
   fill: { width: "100%", height: "100%" },
-  place: { position: "absolute", top: 0, left: 0, backgroundColor: color.plinthe },
+  place: { position: "absolute", top: 0, left: 0 },
   caption: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"] },
-  under: { paddingTop: space.sm, paddingBottom: space.cell, rowGap: space.xs },
-  dotsPlace: { minHeight: lineHeight.caption, justifyContent: "center" },
+  under: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", columnGap: space.sm, minHeight: PHOTO_NOTES_HEIGHT, paddingTop: space.sm, paddingBottom: space.cell },
   line: { minHeight: size.touchTarget, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
   dotsAbove: { height: DOTS_ABOVE_HEIGHT, justifyContent: "flex-end" },
 }));
