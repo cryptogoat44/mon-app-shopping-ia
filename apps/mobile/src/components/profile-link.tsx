@@ -46,8 +46,8 @@ export function ProfileLink({ url, align = "start" }: ProfileLinkProps) {
 
 const styles = themedStyles(() => ({
   // Charte d'homogénéité (R13) : 44 pt sous le doigt par la hauteur de la ligne elle-même (le site ignore `hitSlop`) ;
-  // les marges négatives gardent le lien à sa place sous la bio.
-  row: { flexDirection: "row", alignItems: "center", alignSelf: "center", gap: space.xs, minHeight: size.touchTarget, marginVertical: -space.xs, maxWidth: "100%" },
+  // les marges négatives gardent le lien à 8 sous la bio, et ce qui suit à sa vraie distance du texte.
+  row: { flexDirection: "row", alignItems: "center", alignSelf: "center", gap: space.xs, minHeight: size.touchTarget, marginTop: -space.xs, marginBottom: -space.cell, maxWidth: "100%" },
   start: { alignSelf: "flex-start" },
   label: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: weight.semibold, flexShrink: 1 },
 }));

@@ -111,7 +111,7 @@ export default function FeedScreen() {
   const hiddenBehindSearch = profileSearch.active ? ({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : {};
   // Le bas de la ligne de la recherche ouverte (sa hauteur mesurée) ; d'emblée, la hauteur de la ligne du titre (le
   // panneau ne passe jamais, même une image, par-dessus le champ).
-  const [searchTop, setSearchTop] = useState<number>(HEADER_HEIGHT);
+  const [searchTop, setSearchTop] = useState<number>(HEADER_HEIGHT + space.sm);
   useTabScrollToTop(() => (withForYou && segment === "forYou" ? forYouList.current : followingList.current));
 
   function handleBlocked(userId: string) {
@@ -507,10 +507,11 @@ const styles = themedStyles(() => ({
   // l'écran ; la colonne du contenu sur le site.
   searchBar: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },
   column: { maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // La ligne de la recherche ouverte : celle de la barre (components/screen-header.tsx, TabRootHeader), rien ne saute.
-  header: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page, minHeight: HEADER_HEIGHT },
+  // La ligne de la recherche ouverte : sur celle de la barre (components/screen-header.tsx, TabRootHeader), 8 pt sous l'heure
+  // comme l'écran de la recherche de profils.
+  header: { paddingTop: space.sm, flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page, minHeight: HEADER_HEIGHT + space.sm },
   // La phrase qui explique le classement, sous les deux titres.
-  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, paddingBottom: space.xs },
+  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page },
   segmentBody: { flex: 1 },
   hiddenSegment: { display: "none" },
   forYouNote: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginTop: space.sm, paddingHorizontal: space.page },

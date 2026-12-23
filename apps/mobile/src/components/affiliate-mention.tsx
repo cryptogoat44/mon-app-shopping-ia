@@ -17,8 +17,8 @@ import { themedStyles } from "@/theme/themed-styles";
 //   proposition, vignette d'une envie) ;
 // - `explain` : touchée, elle déplie « Comment Spotto se rémunère » et ce
 //   que signifie « lien affilié » ;
-// - `inline` : à la suite d'un libellé, dans son <Text> (pastille d'une
-//   pièce taguée).
+// - `inline` : à la suite du nom de la boutique (« Maison Rivière, lien
+//   affilié »), dans la ligne d'une pièce taguée.
 export function AffiliateMention({
   isAffiliate,
   explain = false,
@@ -36,7 +36,7 @@ export function AffiliateMention({
   const form = affiliateMentionForm(isAffiliate, { explain, inline });
   if (form === "none") return null;
 
-  if (form === "inline") return <Text style={styles.mention}> · {t.result.affiliateDisclosure}</Text>;
+  if (form === "inline") return <Text style={styles.inline}>{t.result.affiliateDisclosure.toLowerCase()}</Text>;
 
   if (form === "plain") {
     return (
@@ -75,6 +75,8 @@ export function AffiliateMention({
 const styles = themedStyles(() => ({
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
   mention: { fontSize: font.label, color: color.acier },
+  // À la suite de la boutique, dans la même taille ; jamais raccourcie.
+  inline: { flexShrink: 0, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   more: { fontSize: font.label },
   toggle: { minHeight: 32, justifyContent: "center", alignSelf: "flex-start" },
   centered: { alignSelf: "center" },

@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import type { SharedCollectionSummary } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { fetchUserCollections } from "@/lib/api";
@@ -17,6 +17,8 @@ import { useReportBlock } from "@/components/report-block-menu";
 import { PhotoEdge } from "@/components/photo-edge";
 import { SectionTitle } from "@/components/section-title";
 import { SpotImage } from "@/components/spot-image";
+import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth } from "@/lib/cell-width";
+import { captionTextWidth } from "@/lib/piece-caption";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -34,6 +36,7 @@ import { themedStyles } from "@/theme/themed-styles";
 export function FriendCollections({ userId, displayName, refreshKey }: { userId: string; displayName: string; refreshKey: string }) {
   const router = useRouter();
   const status = useCollectionsStatus();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const { session } = useAuth();
   const [collections, setCollections] = useState<SharedCollectionSummary[] | null>(null);
   const reportable = canReportCollection(status, userId, session?.user.id);
@@ -76,19 +79,27 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
     );
   }
 
+  /** La largeur d'une carte : celle de son nom, écrit en entier ; estimée d'avance, elle sert aussi au menu d'iOS (point 41). */
+  const cardWidth = (name: string) => {
+    const scale = Math.max(1, fontScale);
+    const widest = Math.min(CARD_MAX_WIDTH * scale, frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }));
+    return Math.min(widest, Math.max(CARD_MIN_WIDTH, Math.ceil(captionTextWidth(name, font.caption, scale))));
+  };
+
   return (
     <View style={styles.section} testID="collections-ami">
       <SectionTitle title={t.collections.friendSection} style={styles.title} />
       <Text style={styles.hint}>{t.collections.friendSectionHint(displayName)}</Text>
       {/* Retours du build 4 : le toucher de l'heure remonte le profil, jamais cette rangée. */}
-      <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} showsVerticalScrollIndicator={false}>
+      <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={styles.scroll} contentContainerStyle={styles.row} showsVerticalScrollIndicator={false}>
         {collections.map((collection) => {
           const actions = actionsFor(collection);
+          const width = cardWidth(collection.name);
           return (
-            // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur fixe de la carte, donnée au
-            // menu d'appui long d'iOS dès le premier rendu (un nom long se coupe dans la carte).
-            <View key={collection.id} style={styles.card}>
-              <ActionContextMenu actions={actions} width={CARD_WIDTH}>
+            // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la carte, donnée au menu
+            // d'appui long d'iOS dès le premier rendu.
+            <View key={collection.id} style={{ width }}>
+              <ActionContextMenu actions={actions} width={width}>
                 {(menu) => (
                   <Pressable
                     onPress={() => router.push({ pathname: "/collection-ami", params: { id: collection.id } })}
@@ -105,12 +116,12 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
                       )}
                       <PhotoEdge corner={radius.tile} />
                     </View>
-                    <Text style={[styles.name, { maxWidth: CARD_WIDTH }]} numberOfLines={1}>
+                    <Text style={[styles.name, { maxWidth: width }]} numberOfLines={1}>
                       {collection.name}
                     </Text>
                     {/* Recette à la plus grande taille du texte (point 69 : « 5 en / vies ») : la carte garde sa largeur ; le
                         nombre (qui ne se coupe jamais) ne grandit que tant qu'il y tient (lib/text-fit.ts). */}
-                    <Text style={styles.count} maxFontSizeMultiplier={wordSafeMaxScale(t.collections.itemCount(collection.itemCount), font.caption, CARD_WIDTH)}>
+                    <Text style={styles.count} maxFontSizeMultiplier={wordSafeMaxScale(t.collections.itemCount(collection.itemCount), font.caption, width)}>
                       {t.collections.itemCount(collection.itemCount)}
                     </Text>
                   </Pressable>
@@ -133,19 +144,22 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
   );
 }
 
-/** La carte d'une collection (sa couverture carrée), en points : sa largeur est aussi celle du menu d'iOS (point 41). */
-const CARD_WIDTH = 120;
+/** Version 6 : une couverture basse, large comme le nom (le dessin de « Mes collections »). */
+const COVER_HEIGHT = 64;
+const CARD_MIN_WIDTH = 112;
+const CARD_MAX_WIDTH = 200;
 
 const styles = themedStyles(() => ({
   section: { alignSelf: "stretch" },
   title: { marginBottom: 0 },
   hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.cell },
-  row: { gap: space.cell },
-  card: { width: CARD_WIDTH },
+  // D'un bord à l'autre de l'écran : une carte coupée à droite dit qu'il y en a d'autres.
+  scroll: { marginHorizontal: -space.page },
+  row: { paddingHorizontal: space.page, gap: space.cell },
   // La zone de 44 pt au bout de la ligne du nombre, son dessin sur le bord de la couverture.
-  moreSpot: { position: "absolute", top: CARD_WIDTH + space.sm + (lineHeight.caption * 3) / 2 - size.touchTarget / 2, right: -space.cell, width: size.touchTarget, height: size.touchTarget },
-  cover: { width: CARD_WIDTH, height: CARD_WIDTH, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  moreSpot: { position: "absolute", top: COVER_HEIGHT + space.sm + (lineHeight.caption * 3) / 2 - size.touchTarget / 2, right: -space.cell, width: size.touchTarget, height: size.touchTarget },
+  cover: { width: "100%", height: COVER_HEIGHT, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
-  name: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, marginTop: space.sm },
+  name: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: space.sm },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

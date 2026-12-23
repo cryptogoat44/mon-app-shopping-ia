@@ -162,9 +162,9 @@ function RequestActions({ member, onDone }: { member: MemberRow; onDone: (id: st
 
   return (
     <>
-      {/* Version 6 : « Accepter » en gris plein (un bouton noir par écran au plus), « Refuser » en texte. */}
+      {/* Version 6 : « Accepter » en gris plein (un bouton noir par écran au plus), « Refuser » en texte gris. */}
       <Button variant="secondary" size="compact" label={t.privateAccount.accept} accessibilityLabel={t.privateAccount.acceptLabel(member.displayName)} onPress={() => answer(true)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
-      <Button variant="tertiary" size="compact" label={t.privateAccount.decline} accessibilityLabel={t.privateAccount.declineLabel(member.displayName)} onPress={() => answer(false)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
+      <Button variant="tertiary" size="compact" quiet label={t.privateAccount.decline} accessibilityLabel={t.privateAccount.declineLabel(member.displayName)} onPress={() => answer(false)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
     </>
   );
 }
@@ -253,9 +253,10 @@ function RowFollowButton({ member, onState, onChanged }: { member: MemberRow; on
   const buttonCap = useRowButtonsCap(button.label);
   return (
     <Button
-      // Version 6 : « Suivre » en gris plein ; l'état (« Suivi », « Demandé ») en texte, sans fond.
+      // Version 6 : « Suivre » en gris plein ; l'état (« Suivi », « Demandé ») en texte gris, sans fond.
       variant={button.primary ? "secondary" : "tertiary"}
       size="compact"
+      quiet={!button.primary}
       maxFontSizeMultiplier={buttonCap}
       label={button.label}
       accessibilityLabel={button.accessibilityLabel}
@@ -282,7 +283,7 @@ function MemberSearchField({
   onCancel: () => void;
 }) {
   return (
-    <View style={[styles.searchRow, searching ? styles.searchRowTop : null]}>
+    <View style={styles.searchRow}>
       <SearchField
         value={query}
         onChangeText={onChangeQuery}
@@ -434,7 +435,7 @@ function FollowList({
             <>
               <RowFollowButton member={member} onState={pages.setFollowState} onChanged={countsChanged} />
               {showsRemoveFollower(kind, own, member) ? (
-                <Button variant="secondary" size="compact" label={t.memberLists.remove} accessibilityLabel={t.memberLists.removeLabel(member.displayName)} onPress={() => askRemove(member)} maxFontSizeMultiplier={removeCap} />
+                <Button variant="tertiary" size="compact" quiet label={t.memberLists.remove} accessibilityLabel={t.memberLists.removeLabel(member.displayName)} onPress={() => askRemove(member)} maxFontSizeMultiplier={removeCap} />
               ) : null}
             </>
           )
@@ -566,6 +567,4 @@ const styles = themedStyles(() => ({
     width: "100%",
   },
   searchField: { flex: 1 },
-  // En haut de l'écran (la barre effacée) : un peu d'air sous l'heure.
-  searchRowTop: { paddingTop: space.sm + space.xs },
 }));

@@ -5,10 +5,11 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, Post, UserProfile } from "@monapp/shared-types";
 import { ApiError, fetchUserPosts, fetchUserProfile, followUser, unfollowUser } from "@/lib/api";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
-import { t } from "@/i18n";
+import { getActiveLocale, t } from "@/i18n";
 import { FeedIcon, LockIcon, MoreIcon, PhotosIcon, PinIcon } from "@/components/icons";
 import { hasSeveralPhotos } from "@/lib/post-extras";
 import { appendGridPage, gridCellLabel, profileGrid } from "@/lib/profile-pins";
+import { ProfileCount } from "@/components/profile-count";
 import { ProfileLink } from "@/components/profile-link";
 import { useReportBlock } from "@/components/report-block-menu";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
@@ -35,7 +36,7 @@ import { FriendShelfCell, FriendShelfSheet, useFriendShelf, type ShelfItem } fro
 import { currentTab, profileTabs, type ProfileTab } from "@/lib/friend-shelves";
 import { frameInnerWidth, PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
 import { pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
-import { buttonLabelMaxScale, buttonPairMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
+import { buttonLabelMaxScale, buttonPairMaxScale, centeredSlack, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 
 /** Une rangée de la grille : trois publications, ou trois cases d'une étagère. */
 type GridRow = { kind: "posts"; row: Post[] } | { kind: "shelf"; row: ShelfItem[] };
@@ -81,7 +82,7 @@ export default function UserProfileScreen() {
   const { showToast } = useToast();
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case de la grille (trois
   // colonnes, 6 pt entre elles, 640 pt au plus : lib/piece-grid.ts), calculée, donnée au menu d'appui long d'iOS.
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const cellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -249,6 +250,9 @@ export default function UserProfileScreen() {
   const countsCap = smallestCap(
     ...[t.userProfile.followers(profile.followersCount), t.userProfile.following(profile.followingCount)].map((count) => wordSafeMaxScale(count, font.caption, whoWidth))
   );
+  // Le vide de leurs zones de 44 pt : le nom et les nombres restent au milieu de la photo.
+  const air = centeredSlack(lineHeight.caption, fontScale);
+  const countsAir = { marginTop: space.xs - air, marginBottom: -air };
   const buttonsCap = messages.enabled ? buttonPairMaxScale([follow.label, t.messages.messageButton], headerWidth, "compact") : buttonLabelMaxScale(follow.label, headerWidth, "compact");
 
   const header = (
@@ -263,12 +267,10 @@ export default function UserProfileScreen() {
           {/* Compte privé vu par un inconnu : jamais le nombre de publications, et
               les deux compteurs restent du texte (ses listes ne s'ouvrent qu'à ses
               abonnés acceptés). Sinon, chacun ouvre sa liste. */}
-          <View style={styles.counts}>
+          <View style={[styles.counts, countsAir]}>
             {isShell ? (
               <View style={styles.countLink}>
-                <Text style={styles.count} maxFontSizeMultiplier={countsCap}>
-                  {t.userProfile.followers(profile.followersCount)}
-                </Text>
+                <ProfileCount text={t.userProfile.followers(profile.followersCount)} maxFontSizeMultiplier={countsCap} />
               </View>
             ) : (
               <Pressable
@@ -278,16 +280,12 @@ export default function UserProfileScreen() {
                 accessibilityLabel={t.memberLists.openFollowers(profile.followersCount)}
                 testID="ouvrir-abonnes"
               >
-                <Text style={styles.count} maxFontSizeMultiplier={countsCap}>
-                  {t.userProfile.followers(profile.followersCount)}
-                </Text>
+                <ProfileCount text={t.userProfile.followers(profile.followersCount)} maxFontSizeMultiplier={countsCap} />
               </Pressable>
             )}
             {isShell ? (
               <View style={styles.countLink}>
-                <Text style={styles.count} maxFontSizeMultiplier={countsCap}>
-                  {t.userProfile.following(profile.followingCount)}
-                </Text>
+                <ProfileCount text={t.userProfile.following(profile.followingCount)} maxFontSizeMultiplier={countsCap} />
               </View>
             ) : (
               <Pressable
@@ -297,9 +295,7 @@ export default function UserProfileScreen() {
                 accessibilityLabel={t.memberLists.openFollowing(profile.followingCount)}
                 testID="ouvrir-abonnements"
               >
-                <Text style={styles.count} maxFontSizeMultiplier={countsCap}>
-                  {t.userProfile.following(profile.followingCount)}
-                </Text>
+                <ProfileCount text={t.userProfile.following(profile.followingCount)} maxFontSizeMultiplier={countsCap} />
               </Pressable>
             )}
           </View>
@@ -363,7 +359,7 @@ export default function UserProfileScreen() {
                   options={tabs.map((name) =>
                     // Le nombre de publications seulement : jamais celui de ses envies ni de ses achats.
                     name === "posts"
-                      ? { value: name, label: tabLabel(name), count: profile.postsCount || undefined, accessibilityLabel: t.userProfile.posts_count(profile.postsCount) }
+                      ? { value: name, label: tabLabel(name), count: profile.postsCount > 0 ? profile.postsCount.toLocaleString(getActiveLocale()) : undefined, accessibilityLabel: t.userProfile.posts_count(profile.postsCount) }
                       : { value: name, label: tabLabel(name) }
                   )}
                   value={activeTab}
@@ -374,7 +370,7 @@ export default function UserProfileScreen() {
               {activeTab === "posts" ? null : <Text style={styles.shelfHint}>{t.friendShelves.shownBecauseFriends}</Text>}
             </>
           ) : (
-            <SectionTitle title={t.userProfile.posts} detail={profile.postsCount > 0 ? String(profile.postsCount) : undefined} style={styles.sectionTitle} />
+            <SectionTitle title={t.userProfile.posts} detail={profile.postsCount > 0 ? profile.postsCount.toLocaleString(getActiveLocale()) : undefined} style={styles.sectionTitle} />
           )}
         </>
       )}
@@ -455,7 +451,7 @@ export default function UserProfileScreen() {
                       {/* Plusieurs photos (migration 0047) : une petite marque dans le coin. */}
                       {hasSeveralPhotos(post) ? (
                         <View style={styles.photosMark} accessible accessibilityLabel={t.carousel.morePhotos}>
-                          <PhotosIcon size={14} />
+                          <PhotosIcon size={14} tint={color.surDisque} />
                         </View>
                       ) : null}
                       {/* Épinglée (migration 0049) : une punaise dans l'autre coin ;
@@ -514,8 +510,7 @@ const styles = themedStyles(() => ({
   who: { flex: 1 },
   name: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   bio: { fontSize: font.secondary, color: color.encre, marginTop: space.sm, lineHeight: lineHeight.secondary },
-  counts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.md, marginTop: -space.sm },
-  count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  counts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.md },
   countLink: { minHeight: size.touchTarget, justifyContent: "center" },
   // Croquis 25 : les deux boutons compacts côte à côte, sur toute la largeur, 8 pt entre eux.
   actions: { flexDirection: "row", gap: space.sm, marginTop: space.md },
@@ -531,7 +526,7 @@ const styles = themedStyles(() => ({
   pinMark: { position: "absolute", top: 6, left: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.disque, alignItems: "center", justifyContent: "center" },
   // Croquis 34 : les onglets d'un bord à l'autre de l'écran (la liste a ses marges de 20 pt, la rangée les annule),
   // comme sur son propre profil ; une seule rangée (components/text-tabs.tsx la fait défiler si elle ne tient pas).
-  tabsRow: { alignSelf: "stretch", marginHorizontal: -space.page, marginTop: space.page },
+  tabsRow: { alignSelf: "stretch", marginHorizontal: -space.page, marginTop: space.md },
   shelfHint: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
   footer: { paddingVertical: space.lg },
 }));

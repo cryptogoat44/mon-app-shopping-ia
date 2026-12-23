@@ -489,21 +489,27 @@ export function PostCard({
           est affichée par le bouton lui-même. */}
       {post.wish ? (
         <View style={styles.wishBox} testID="publication-envie">
-          <Text style={styles.wishTitle}>{post.wish.title}</Text>
+          {/* Dans le Fil, une ligne ; sur l'écran de la publication, le nom entier. */}
+          <Text style={styles.wishTitle} numberOfLines={onOpenComments ? nameLines : undefined}>
+            {post.wish.title}
+          </Text>
           {/* Le prix, puis « Envie » (jamais un achat). La boutique est écrite par le lien ; sans lien, à la suite. */}
           <View style={styles.wishFacts}>
             {post.wish.priceMin !== null ? <Text style={styles.wishPrice}>{formatPrice(post.wish.priceMin, post.wish.currency, getActiveLocale())}</Text> : null}
             <Text style={styles.wishMeta}>{[t.post.wishLabel, post.wish.merchantUrl ? null : post.wish.merchantName].filter(Boolean).join(", ")}</Text>
           </View>
           {post.wish.merchantUrl ? (
-            <MerchantLinkButton
-              url={post.wish.merchantUrl}
-              merchantName={post.wish.merchantName}
-              matchId={post.wish.productMatchId}
-              context="post"
-              isAffiliate={post.wish.isAffiliate}
-              compact
-            />
+            // « Lien affilié » à côté du lien, sur la même ligne ; dessous quand la place manque.
+            <View style={styles.wishShop}>
+              <MerchantLinkButton
+                url={post.wish.merchantUrl}
+                merchantName={post.wish.merchantName}
+                matchId={post.wish.productMatchId}
+                context="post"
+                isAffiliate={post.wish.isAffiliate}
+                compact
+              />
+            </View>
           ) : null}
         </View>
       ) : null}
@@ -535,11 +541,15 @@ export function PostCard({
                   </Text>
                   <View style={styles.tagFacts}>
                     {piece.merchantName ? (
-                      <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
-                        {piece.merchantName}
-                      </Text>
-                    ) : null}
-                    <AffiliateMention isAffiliate={piece.isAffiliate} inline />
+                      <>
+                        <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
+                          {piece.isAffiliate ? `${piece.merchantName},` : piece.merchantName}
+                        </Text>
+                        <AffiliateMention isAffiliate={piece.isAffiliate} inline />
+                      </>
+                    ) : (
+                      <AffiliateMention isAffiliate={piece.isAffiliate} />
+                    )}
                   </View>
                 </View>
                 <LeaveSign />
@@ -629,12 +639,13 @@ const styles = themedStyles(() => ({
   tagThumb: { width: 40, height: 40 },
   tagText: { flex: 1, minWidth: 0 },
   tagName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
-  tagFacts: { flexDirection: "row", alignItems: "center" },
+  tagFacts: { flexDirection: "row", alignItems: "center", columnGap: space.xs },
   tagShop: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   wishBox: { marginTop: space.sm },
   wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   wishFacts: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
   wishPrice: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  wishShop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.cell },
   wishMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // La rangée du croquis 24 : chaque icône dans sa cible de 44 pt ; la rangée déborde de 9 pt dans les marges pour
   // que la première icône et le signet rejoignent le bord du contenu. Le signet va tout à droite.

@@ -175,7 +175,7 @@ function ResultRow({ person, onOpenProfile, menuActions }: { person: PublicProfi
         </ActionContextMenu>
       </View>
       {/* Version 6 : « Suivre » en gris plein, l'état (« Suivi », « Demandé ») en texte. */}
-      <Button variant={button.primary ? "secondary" : "tertiary"} size="compact" label={button.label} accessibilityLabel={button.accessibilityLabel} accessibilityHint={button.hint} onPress={() => void handleToggle()} />
+      <Button variant={button.primary ? "secondary" : "tertiary"} size="compact" quiet={!button.primary} label={button.label} accessibilityLabel={button.accessibilityLabel} accessibilityHint={button.hint} onPress={() => void handleToggle()} />
       {/* Relecture du build 11 : signaler ou bloquer un compte directement depuis les résultats, comme sur l'écran
           « Rechercher un profil » (règle 1.2 d'Apple). Le menu d'iOS, accroché au « ••• » (R2). Le clavier se range
           d'abord : sur le site et Android, la feuille du menu passerait dessous. */}

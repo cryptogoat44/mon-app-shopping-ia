@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { COMMENT_COUNTER_FROM, COMMENT_MAX_LENGTH, type PostComment, type PublicProfile } from "@monapp/shared-types";
 import { ApiError, createComment, deleteComment, fetchComments, fetchReplies, likeComment, removeMyMention, searchUsers } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -499,6 +499,8 @@ export function CommentsSection({
             }}
             onSelectionChange={(event) => setCursor(event.nativeEvent.selection.end)}
             multiline
+            // Le site part de deux lignes : une seule, comme sur l'iPhone.
+            {...(Platform.OS === "web" ? { rows: 1 } : null)}
             maxLength={COMMENT_MAX_LENGTH}
             autoCapitalize="sentences"
             textContentType="none"
@@ -543,10 +545,12 @@ const styles = themedStyles(() => ({
   title: { marginTop: space.sm, marginBottom: space.sm },
   message: { fontSize: font.caption, marginVertical: space.xs },
   empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginBottom: space.sm },
-  comment: { flexDirection: "row", gap: 10, paddingVertical: 8 },
+  // 20 entre deux commentaires.
+  comment: { flexDirection: "row", gap: 10, paddingVertical: 10 },
   reply: { paddingVertical: 6 },
   // Un seul cran de retrait : la largeur de l'avatar d'un commentaire et de son écart.
-  replies: { marginLeft: 42 },
+  // 8 entre le commentaire et « Voir la réponse », qui reste au sien ; 20 avant le suivant.
+  replies: { marginLeft: 42, marginTop: -2, paddingBottom: 10 },
   repliesLoader: { alignSelf: "flex-start", marginVertical: space.sm },
   commentBody: { flex: 1 },
   commentPress: { alignSelf: "stretch" },
@@ -559,7 +563,8 @@ const styles = themedStyles(() => ({
   metaTime: { flexShrink: 1 },
   metaAction: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: weight.semibold },
   // Cibles d'au moins 44 points par le remplissage (le site ignore « hitSlop »).
-  like: { minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center", gap: 4, marginVertical: -12 },
+  // Le cœur : sa zone déborde de 15 de chaque côté, dans les 16 qui le séparent de l'heure et de « Répondre ».
+  like: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4, marginVertical: -12, paddingHorizontal: 15, marginHorizontal: -15 },
   metaButton: { minHeight: 44, justifyContent: "center", marginVertical: -12 },
   // « ••• » : sa zone de 44 pt, en haut à droite du commentaire, l'icône au bord de la colonne.
   more: { alignSelf: "flex-start", marginTop: -10, marginRight: -12 },
@@ -574,8 +579,8 @@ const styles = themedStyles(() => ({
   suggestionHandle: { color: color.encre, fontWeight: weight.semibold },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: space.xs },
   inputBox: { flex: 1, maxHeight: 160 },
-  // « Publier » à côté du champ, aligné sur sa première ligne (52 pt).
-  send: { minHeight: size.field },
+  // « Publier » à côté du champ, à la hauteur de sa dernière ligne ; le mot finit sur la marge.
+  send: { minHeight: size.field, marginRight: -space.sm },
   hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 4 },
   counter: { fontSize: font.caption, color: color.acier, textAlign: "right", marginTop: 4 },
 }));

@@ -40,16 +40,17 @@ const PHOTO_WIDTH = 112;
  * Charte d'homogénéité (16 décembre 2026) : « Garder » et « En parler » sont la rangée d'actions commune (R7 : icônes
  * avec un petit libellé, sans cadre, 44 pt sous le doigt) ; « Garder » change tout de suite et revient en arrière avec
  * un message si le serveur refuse (R26) ; l'appui long sur la ligne ouvre le menu d'iOS avec ces mêmes gestes (R4).
- * Version 6 : la photo en 4:5, tout le reste à sa droite, du vide entre deux envies ; « Garder » et « En parler » en gris
- * plein ; la boutique n'est écrite qu'une fois, dans son lien. */
+ * Version 6 : la photo en 4:5, tout le reste à sa droite, du vide entre deux envies ; une seule pastille,
+ * « Garder », puis « En parler » en texte, au bas de la photo ; la boutique n'est écrite qu'une fois, dans son lien. */
 function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: PostAuthor; canTalk: boolean }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [keeping, setKeeping] = useState(false);
   const [kept, setKept] = useState(false);
   const image = sharedItemImage(item);
-  // La boutique est dans le lien « Voir chez … » ; sans lien, elle s'écrit avec le prix.
-  const meta = [item.merchantUrl ? null : item.merchantName, sharedItemPrice(item, getActiveLocale())].filter(Boolean).join(", ");
+  const price = sharedItemPrice(item, getActiveLocale());
+  // La boutique est dans le lien « Voir chez … » ; sans lien, elle s'écrit sous le prix.
+  const shop = item.merchantUrl ? null : item.merchantName;
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
   // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 20 pt, 640 pt au plus).
   const { width: windowWidth, fontScale } = useWindowDimensions();
@@ -58,7 +59,8 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
   // Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le texte à côté de la photo (et de l'écart
   // de 16) ne grandit que tant que chacun de ses mots y tient (lib/text-fit.ts ; aucun effet à la taille normale).
   const textWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: stacked ? 0 : PHOTO_WIDTH + space.md });
-  const keepLabel = kept ? t.collections.alreadyKept : t.collections.keep;
+  // Gardée : un mot de même longueur, rien ne passe à la ligne (VoiceOver : « Déjà dans vos Envies »).
+  const keepLabel = kept ? t.result.kept : t.collections.keep;
 
   async function handleKeep() {
     if (keeping || kept) return;
@@ -102,9 +104,14 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
               <Text style={styles.itemTitle} numberOfLines={stacked ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}>
                 {item.title}
               </Text>
-              {meta ? (
-                <Text style={styles.meta} maxFontSizeMultiplier={wordSafeMaxScale(meta, font.secondary, textWidth)}>
-                  {meta}
+              {price ? (
+                <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(price, font.secondary, textWidth)}>
+                  {price}
+                </Text>
+              ) : null}
+              {shop ? (
+                <Text style={styles.shop} maxFontSizeMultiplier={wordSafeMaxScale(shop, font.caption, textWidth)}>
+                  {shop}
                 </Text>
               ) : null}
               {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}
@@ -115,16 +122,17 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
                 <Button
                   variant={kept ? "tertiary" : "secondary"}
                   size="compact"
+                  quiet={kept}
                   label={keepLabel}
-                  accessibilityLabel={kept ? keepLabel : t.collections.keepLabel(item.title)}
+                  accessibilityLabel={kept ? t.collections.alreadyKept : t.collections.keepLabel(item.title)}
                   onPress={() => void handleKeep()}
                   disabled={kept}
                   maxFontSizeMultiplier={wordSafeMaxScale(keepLabel, font.secondary, textWidth - 2 * space.md)}
-                  style={kept ? styles.keptLabel : styles.action}
+                  style={styles.action}
                 />
                 {canTalk ? (
                   <Button
-                    variant="secondary"
+                    variant="tertiary"
                     size="compact"
                     label={t.collections.talk}
                     accessibilityLabel={t.collections.talkLabel(item.title, owner.displayName)}
@@ -310,13 +318,14 @@ const styles = themedStyles(() => ({
   photo: { width: PHOTO_WIDTH, aspectRatio: 4 / 5, alignSelf: "flex-start", borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
   rowStacked: { flexDirection: "column", gap: space.sm },
-  rowText: { flex: 1, gap: space.xs },
-  textStacked: { gap: space.xs },
-  itemTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  meta: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
-  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginTop: space.xs },
-  // « Déjà dans vos Envies », sans fond : son texte part du même bord que le nom.
-  keptLabel: { paddingHorizontal: 0, maxWidth: "100%" },
+  rowText: { flex: 1 },
+  textStacked: {},
+  // La case commune : le nom en 400, le prix en gras, la boutique en gris.
+  itemTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  price: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, marginTop: space.xs },
+  shop: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // Au bas de la photo ; « En parler » a déjà ses 16 pt de chaque côté.
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", marginTop: "auto" },
   // Très grand texte : un bouton ne dépasse jamais sa colonne, son libellé passe à la ligne.
   action: { maxWidth: "100%" },
   more: { alignSelf: "center", marginTop: space.section },

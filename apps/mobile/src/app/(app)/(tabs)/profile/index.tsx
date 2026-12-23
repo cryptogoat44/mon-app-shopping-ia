@@ -10,7 +10,7 @@ import { WishlistPanel } from "@/components/wishlist-panel";
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { listRowPress, withPressed } from "@/theme/pressed";
-import { t } from "@/i18n";
+import { getActiveLocale, t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
 import { ApiError, deletePost, deleteVaultItem, fetchMyLifestylePosts, fetchVault, fetchVaultItem, updatePostPin, updatePostPrivacy } from "@/lib/api";
@@ -23,6 +23,7 @@ import { confirmDestructive } from "@/lib/confirm";
 import { loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import type { MenuAction } from "@/lib/native-menus";
+import { ProfileCount } from "@/components/profile-count";
 import { ProfileLink } from "@/components/profile-link";
 import { Avatar } from "@/components/avatar";
 import { AvatarPhotoFlow } from "@/components/avatar-photo-flow";
@@ -31,7 +32,7 @@ import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { requestedProfileSegment, type ProfileSegment } from "@/lib/wishlist-link";
 import { PROFILE_GRID_MAX_WIDTH, rowWidth } from "@/lib/cell-width";
 import { pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
-import { wordSafeMaxScale } from "@/lib/text-fit";
+import { centeredSlack, wordSafeMaxScale } from "@/lib/text-fit";
 import { memberListRoute } from "@/lib/member-lists";
 import { knownWishCount, onWishlistKept } from "@/lib/wishlist-cache";
 import { ErrorMessage } from "@/components/error-message";
@@ -79,7 +80,7 @@ export default function ProfileScreen() {
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case de Mes achats et de
   // Lifestyle (trois colonnes, 6 pt entre elles, 640 pt au plus : lib/piece-grid.ts), calculée, jamais mesurée ;
   // donnée au menu d'appui long d'iOS dès le premier rendu, et au nom d'une pièce comme largeur maximale.
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const cellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);
   // Recette du lot 8 (AX5, 375 et 390 points) : « trouvail / les » coupé en deux dans la bio. Le nom et les compteurs, à
@@ -87,6 +88,9 @@ export default function ProfileScreen() {
   // sur leur largeur (comme le profil d'un autre membre, profil.tsx).
   const whoWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: 72 + space.md });
   const bioWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH });
+  // Le vide des zones de 44 pt des deux compteurs : le nom et les nombres restent au milieu de la photo.
+  const air = centeredSlack(lineHeight.caption, fontScale);
+  const countsAir = { marginTop: space.xs - air, marginBottom: -air };
   const navigation = useNavigation();
   const { profile, refreshProfile } = useAuth();
   // Version 6 : le nombre d'envies de l'onglet, lu dans la liste déjà gardée en mémoire (aucun appel de plus).
@@ -405,7 +409,7 @@ export default function ProfileScreen() {
           </Text>
           {/* Lot « vie sociale » : les deux compteurs ouvrent la liste des abonnés et celle des abonnements. Version 6 : à
               côté de la photo ; les publications et les achats se comptent dans leurs onglets. */}
-          <View style={styles.counts}>
+          <View style={[styles.counts, countsAir]}>
             <Pressable
               style={withPressed(styles.countLink)}
               onPress={() => (profile ? router.push(memberListRoute("followers", profile.id)) : undefined)}
@@ -414,9 +418,7 @@ export default function ProfileScreen() {
               accessibilityLabel={t.memberLists.openFollowers(profile?.followersCount ?? 0)}
               testID="ouvrir-abonnes"
             >
-              <Text style={styles.count} maxFontSizeMultiplier={wordSafeMaxScale(t.userProfile.followers(profile?.followersCount ?? 0), font.caption, whoWidth)}>
-                {t.userProfile.followers(profile?.followersCount ?? 0)}
-              </Text>
+              <ProfileCount text={t.userProfile.followers(profile?.followersCount ?? 0)} maxFontSizeMultiplier={wordSafeMaxScale(t.userProfile.followers(profile?.followersCount ?? 0), font.caption, whoWidth)} />
             </Pressable>
             <Pressable
               style={withPressed(styles.countLink)}
@@ -426,9 +428,7 @@ export default function ProfileScreen() {
               accessibilityLabel={t.memberLists.openFollowing(profile?.followingCount ?? 0)}
               testID="ouvrir-abonnements"
             >
-              <Text style={styles.count} maxFontSizeMultiplier={wordSafeMaxScale(t.userProfile.following(profile?.followingCount ?? 0), font.caption, whoWidth)}>
-                {t.userProfile.following(profile?.followingCount ?? 0)}
-              </Text>
+              <ProfileCount text={t.userProfile.following(profile?.followingCount ?? 0)} maxFontSizeMultiplier={wordSafeMaxScale(t.userProfile.following(profile?.followingCount ?? 0), font.caption, whoWidth)} />
             </Pressable>
           </View>
         </View>
@@ -466,14 +466,14 @@ export default function ProfileScreen() {
           onChange={chooseSegment}
           testID="onglets-profil"
           options={[
-            // Version 6 : le nombre après le mot, sauf zéro (décision 5 du Lot Q : le nombre d'achats seulement ici, sur son propre
+            // Version 6 : le nombre après le mot, zéro compris, dès qu'il est connu (décision 5 du Lot Q : le nombre d'achats seulement ici, sur son propre
             // profil). VoiceOver : « Mes achats, 5 achats », d'un seul arrêt.
-            { value: "lifestyle", label: t.profile.lifestyle, count: profile?.postsCount || undefined, accessibilityLabel: `${t.profile.lifestyle}, ${t.profile.postsCount(profile?.postsCount ?? 0)}` },
-            { value: "vault", label: t.profile.vault, count: vaultTotal || undefined, accessibilityLabel: `${t.profile.vault}, ${t.profile.purchasesCount(vaultTotal)}` },
+            { value: "lifestyle", label: t.profile.lifestyle, count: profile?.postsCount.toLocaleString(getActiveLocale()), accessibilityLabel: `${t.profile.lifestyle}, ${t.profile.postsCount(profile?.postsCount ?? 0)}` },
+            { value: "vault", label: t.profile.vault, count: vaultTotal > 0 || (!loading && !vaultError) ? vaultTotal.toLocaleString(getActiveLocale()) : undefined, accessibilityLabel: `${t.profile.vault}, ${t.profile.purchasesCount(vaultTotal)}` },
             {
               value: "wishlist",
               label: t.wishlist.title,
-              count: wishCount || undefined,
+              count: wishCount?.toLocaleString(getActiveLocale()),
               accessibilityLabel: `${news.hasUnseen ? t.wishAlerts.newsTabLabel(t.wishlist.title) : t.wishlist.title}${wishCount === undefined ? "" : `, ${wishCount}`}`,
               badge: news.hasUnseen ? <View style={styles.segDot} testID="pastille-envies" /> : null,
             },
@@ -650,7 +650,7 @@ export default function ProfileScreen() {
                         {/* Plusieurs photos (migration 0047) : une petite marque dans le coin. */}
                         {hasSeveralPhotos(post) ? (
                           <View style={styles.photosMark} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                            <PhotosIcon size={14} />
+                            <PhotosIcon size={14} tint={color.surDisque} />
                           </View>
                         ) : null}
                         {/* Épinglée (migration 0049) : une punaise dans le coin opposé ;
@@ -707,14 +707,14 @@ const styles = themedStyles(() => ({
   name: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   // Côte à côte ; trop serrés (petit écran, très grand texte), ils passent à la ligne sans se couper. 44 pt sous le doigt,
   // sans éloigner le nom.
-  counts: { flexDirection: "row", flexWrap: "wrap", columnGap: space.md, marginTop: -space.sm },
+  counts: { flexDirection: "row", flexWrap: "wrap", columnGap: space.md },
   countLink: { minHeight: size.touchTarget, justifyContent: "center" },
-  count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   about: { paddingHorizontal: space.page, paddingTop: space.sm },
   bio: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   noticeWrap: { paddingHorizontal: space.page, paddingTop: space.page },
   // Croquis 34 : la ligne « Compléter votre profil » dans les marges de l'écran ; les onglets d'un bord à l'autre.
   completion: { marginHorizontal: space.page, marginTop: space.sm },
+  // Avec le vide des onglets : 28 entre ce qui précède et leurs mots.
   seg: { paddingTop: space.md },
   // La pastille des nouveautés des Envies : l'accent, à côté du libellé (ouvert ou non).
   segDot: { width: 7, height: 7, borderRadius: radius.full, backgroundColor: color.point },
@@ -746,8 +746,8 @@ const styles = themedStyles(() => ({
   // … dans une liste qui a ses marges (Vault) : il les annule, et garde l'écart d'avant sous les onglets.
   headerInset: { marginHorizontal: -space.page, marginTop: -space.md, marginBottom: space.md },
   inlineError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.sm },
-  // Le texte seul du bouton commun, aligné sur le bord de la grille.
-  addPiece: { alignSelf: "flex-start", marginLeft: -space.sm, marginBottom: space.xs },
+  // Le texte seul du bouton commun, aligné sur le bord de la grille ; ses 44 pt reprennent le vide au-dessus et au-dessous.
+  addPiece: { alignSelf: "flex-start", marginLeft: -space.sm, marginTop: -space.cell, marginBottom: -2 },
   pieceButton: { width: "100%" },
   // Grille « Lifestyle » (photos des membres) : 4:5 comme dans le Fil (version 6), les coins des petites cases.
   thumb: {

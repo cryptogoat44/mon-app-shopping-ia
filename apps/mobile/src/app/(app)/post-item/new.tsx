@@ -497,11 +497,13 @@ export default function NewPostScreen() {
           value={caption}
           onChangeText={setCaption}
           multiline
+          // Version 6 : le texte posé sur la page ; la photo est le seul bloc. Le site part de deux lignes : une seule.
+          bare
+          {...(Platform.OS === "web" ? { rows: 1 } : null)}
           maxLength={280}
           autoCapitalize="sentences"
           textContentType="none"
           autoComplete="off"
-          containerStyle={styles.caption}
         />
 
         <ActionLines style={styles.lines}>
@@ -724,7 +726,6 @@ const styles = themedStyles(() => ({
   changePhoto: { alignSelf: "flex-start", marginLeft: -space.sm },
   photoPreview: { width: "100%", height: "100%" },
   photoLabel: { textAlign: "center", fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
-  caption: { marginTop: space.md },
   lines: { marginTop: space.sm },
   chosenList: { paddingBottom: space.sm },
   chosen: { minHeight: size.settingsRow, flexDirection: "row", alignItems: "center", gap: space.cell },

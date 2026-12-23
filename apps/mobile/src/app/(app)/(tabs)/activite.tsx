@@ -14,11 +14,11 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { systemNotificationLines } from "@/lib/moderation-labels";
 import { showsActivity } from "@/lib/push-state";
-import { timeAgo, timeAgoSpoken } from "@/lib/format";
+import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
 import { useClockText, useNow } from "@/lib/use-clock";
 import { rowWidth } from "@/lib/cell-width";
 import { wordSafeMaxScale } from "@/lib/text-fit";
-import { BellIcon, HeartIcon } from "@/components/icons";
+import { BellIcon, HeartIcon, iconEdge } from "@/components/icons";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { EmptyState, EMPTY_ICON_SIZE } from "@/components/empty-state";
@@ -96,7 +96,7 @@ function NotificationRow({ notification, actor, onPress }: { notification: AppNo
   );
 }
 
-/** Compte privé (lot « vie sociale ») : l'entrée « Demandes d'abonnement (n) »,
+/** Compte privé (lot « vie sociale ») : l'entrée « Demandes d'abonnement » et leur nombre,
  * seulement quand il y en a. (L'entrée « Messages » qui la précédait est
  * devenue l'onglet Messages, au milieu de la barre du bas : croquis 53,
  * 16 décembre 2026.) */
@@ -105,10 +105,15 @@ function RequestsEntry({ count, onPress }: { count: number; onPress: () => void 
   const labelWidth = useRowTextWidth("entry");
   return (
     <Pressable onPress={onPress} style={withPressed(styles.entryRow)} accessibilityRole="button" accessibilityLabel={label} testID="entree-demandes">
-      <Text style={styles.entryLabel} maxFontSizeMultiplier={wordSafeMaxScale(label, font.button, labelWidth)}>
-        {label}
-      </Text>
-      <NextSign />
+      <View style={styles.entryWords}>
+        <Text style={styles.entryLabel} maxFontSizeMultiplier={wordSafeMaxScale(label, font.button, labelWidth)}>
+          {t.privateAccount.requestsTitle}
+        </Text>
+        <Text style={styles.entryCount}>{count.toLocaleString(getActiveLocale())}</Text>
+      </View>
+      <View style={styles.entrySign}>
+        <NextSign />
+      </View>
     </Pressable>
   );
 }
@@ -155,11 +160,16 @@ function SystemNotificationRow({ notification, lines }: { notification: AppNotif
 function PriceDropRow({ item, fresh, image, today, onPress }: { item: WishAlertNews; fresh: boolean; image: string | null; today: string; onPress: () => void }) {
   const row = dropRow(item, today, getActiveLocale());
   const textWidth = useRowTextWidth("thumb");
+  // Le nouveau prix en gras, en tête de la phrase.
+  const price = formatPrice(item.price ?? 0, item.currency ?? "", getActiveLocale());
+  const priceFirst = row.change.startsWith(price);
+  // Une ligne pour le nom ; texte agrandi, il passe à la ligne.
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       {...listRowPress}
       onPress={onPress}
-      style={withPressed(styles.row)}
+      style={withPressed([styles.row, styles.rowTop])}
       accessibilityRole="link"
       accessibilityLabel={[row.label, fresh ? t.notifications.unread : null].filter(Boolean).join(", ")}
       accessibilityHint={t.wishAlerts.newsOpenHint}
@@ -173,11 +183,12 @@ function PriceDropRow({ item, fresh, image, today, onPress }: { item: WishAlertN
         </View>
       )}
       <View style={styles.rowText}>
-        <Text style={[styles.rowLine, styles.rowName]} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}>
+        <Text style={styles.rowLine} numberOfLines={fontScale > 1.3 ? undefined : 1} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}>
           {item.title}
         </Text>
         <Text style={styles.rowLine} maxFontSizeMultiplier={wordSafeMaxScale(row.change, font.secondary, textWidth)}>
-          {row.change}
+          {priceFirst ? <Text style={styles.rowName}>{price}</Text> : null}
+          {priceFirst ? row.change.slice(price.length) : row.change}
         </Text>
         <Text style={styles.rowTime} maxFontSizeMultiplier={wordSafeMaxScale(row.meta, font.caption, textWidth)}>
           {row.meta}
@@ -460,7 +471,7 @@ const styles = themedStyles(() => ({
   rowDetail: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: 2 },
   rowName: { fontWeight: weight.semibold },
   rowTime: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2 },
-  unreadDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.point },
+  unreadDot: { alignSelf: "center", width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.point },
   entryWrap: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Croquis 30 : la section « Baisses de prix », en tête de la liste.
   drops: { marginBottom: space.section },
@@ -475,5 +486,10 @@ const styles = themedStyles(() => ({
     minHeight: 56,
     paddingVertical: space.sm,
   },
-  entryLabel: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
+  // Le nombre après le mot, comme dans les onglets.
+  entryWords: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
+  entryCount: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // Le dessin du « › » finit sur la marge, comme les points « non lu ».
+  entrySign: { marginRight: -iconEdge("next", 16) },
+  entryLabel: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
 }));
