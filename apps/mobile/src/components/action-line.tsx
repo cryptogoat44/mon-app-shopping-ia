@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type StyleProp, type ViewStyle } from "react-native";
+import { Link, type Href } from "expo-router";
 import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon, ExternalLinkIcon, iconEdge } from "@/components/icons";
+import { LinkPressable } from "@/components/link-pressable";
 import type { MenuAction } from "@/lib/native-menus";
 import { asOneWord, contentWidth, lineValueStacked, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -31,6 +33,8 @@ export interface ActionLineProps {
   accessibilityLabel?: string;
   accessibilityHint?: string;
   accessibilityRole?: AccessibilityRole;
+  /** Un écran de l'app ouvert par un VRAI lien (sur le site : nouvel onglet, adresse au survol), à la place d'`onPress`. */
+  href?: Href;
   testID?: string;
 }
 
@@ -49,7 +53,7 @@ export function ActionLines({ children, style }: { children: ReactNode; style?: 
   );
 }
 
-export function ActionLine({ label, onPress, menu, sign = "next", detail, value, leading, destructive = false, disabled = false, accessibilityLabel, accessibilityHint, accessibilityRole, testID }: ActionLineProps) {
+export function ActionLine({ label, onPress, menu, sign = "next", detail, value, leading, destructive = false, disabled = false, accessibilityLabel, accessibilityHint, accessibilityRole, href, testID }: ActionLineProps) {
   const tint = disabled ? color.acier : destructive ? color.danger : color.encre;
   // Très grand texte : le mot passe à la ligne entre ses mots, jamais au milieu d'un mot.
   const { width, fontScale } = useWindowDimensions();
@@ -112,6 +116,12 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
         >
           {content}
         </LineMenu>
+      ) : href !== undefined && !disabled ? (
+        <Link href={href} asChild>
+          <LinkPressable accessibilityRole="link" accessibilityLabel={spoken} accessibilityHint={accessibilityHint} testID={testID}>
+            <View style={styles.row}>{content}</View>
+          </LinkPressable>
+        </Link>
       ) : (
         <Pressable
           {...listRowPress}
