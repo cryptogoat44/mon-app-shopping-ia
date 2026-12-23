@@ -9,7 +9,7 @@ import { t } from "@/i18n";
 import { ApiError, changeVaultItemPhoto, deleteVaultItem, fetchVaultItem, sharePurchasePost, updateVaultItem } from "@/lib/api";
 import { importPhotoForSpotter } from "@/lib/image-import";
 import { PrivateAccountNote } from "@/components/private-account-note";
-import { PieceTile } from "@/components/piece-tile";
+import { ProductFrame } from "@/components/product-frame";
 import type { ZoomState } from "@/components/image-viewer";
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
 import { CameraIcon, EditIcon, NewPostIcon, VerifiedIcon } from "@/components/icons";
@@ -31,7 +31,7 @@ import { ACTION_ROW_ICON_SIZE, ActionCell, ActionCellMenu, ActionRow } from "@/c
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { VAULT_TITLE_MAX_LENGTH, checkVaultEdit, vaultCategoryChoices, vaultFormIssueMessage, vaultSaveErrorMessage } from "@/lib/vault-form";
 import { vaultChanged } from "@/lib/vault-changes";
-import { piecePhotoRatio } from "@/lib/piece-photo";
+import { piecePhotoPlace, type PiecePhotoPlace } from "@/lib/piece-photo";
 import { useFormAboveKeyboard } from "@/lib/use-form-above-keyboard";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { isAffiliateLink } from "@/lib/affiliate-link";
@@ -63,7 +63,7 @@ export default function VaultItemDetailScreen() {
   const { showToast } = useToast();
   const keepToastClear = useToastKeepClear();
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
-  const photoRatio = piecePhotoRatio(windowWidth, windowHeight);
+  const photoPlace = piecePhotoPlace(windowWidth, windowHeight);
   const { scrolled, scrollProps } = useScrolledUnder();
 
   // La nouvelle photo remplace l'ancienne (supprimée côté serveur si c'était
@@ -285,7 +285,7 @@ export default function VaultItemDetailScreen() {
           // La forme de la pièce à venir (R25) : la grande tuile, le titre, la catégorie.
           // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
           <View style={styles.content} {...loadingAccessibility()}>
-            <Skeleton style={[styles.image, { aspectRatio: photoRatio }]} />
+            <Skeleton style={[styles.image, photoPlace.frame]} />
             <Skeleton style={styles.titleSkeleton} />
             <Skeleton style={styles.subtitleSkeleton} />
           </View>
@@ -310,11 +310,10 @@ export default function VaultItemDetailScreen() {
       >
         {error ? <ErrorMessage style={styles.banner}>{error}</ErrorMessage> : null}
 
-        {/* Image entière, en haute définition quand elle existe, dans la grande tuile « Écrin » (components/piece-tile.tsx). */}
+        {/* Image entière, en haute définition quand elle existe, comme sur la fiche d'une envie (components/product-frame.tsx). */}
         {/* Croquis 33 « Transitions comme Instagram » : la case touchée dans Mes achats grandit jusqu'ici (iPhone). */}
         <ZoomTarget>
-          <PieceTile
-            variant="hero"
+          <ProductFrame
             enlargeable
             hdUri={item.imageHdUrl}
             fallbackUri={item.imageUrl}
@@ -322,8 +321,7 @@ export default function VaultItemDetailScreen() {
             accessibilityLabel={item.title}
             fullResolution
             onZoomStateChange={setZoomState}
-            aspectRatio={editing ? 4 / 5 : photoRatio}
-            style={editing ? styles.photoSmall : null}
+            place={editing ? EDIT_PHOTO : photoPlace}
           />
         </ZoomTarget>
         {editing ? (
@@ -465,14 +463,17 @@ export default function VaultItemDetailScreen() {
   );
 }
 
+/** Pendant « Modifier », la pièce en petit : le formulaire tient au-dessus du clavier. */
+const EDIT_PHOTO: PiecePhotoPlace = { frame: { width: 160, height: 200 }, room: 160 };
+
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   centered: { flex: 1, justifyContent: "center" },
   // R19 : 20 pt de marge, la largeur du contenu gardée sur le site.
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   banner: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },
-  // Squelette de chargement : la forme de la grande tuile (components/piece-tile.tsx).
-  image: { width: "100%", borderRadius: radius.photo, borderCurve: "continuous" },
+  // Squelette de chargement : la place de la photo (lib/piece-photo.ts).
+  image: { borderRadius: radius.photo, borderCurve: "continuous" },
   titleSkeleton: { width: "60%", height: 20, marginTop: space.md, marginBottom: space.xs },
   subtitleSkeleton: { width: "35%", height: 14 },
   title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, marginTop: space.md },
@@ -480,8 +481,6 @@ const styles = themedStyles(() => ({
   facts: { flexDirection: "row", alignItems: "center", columnGap: space.xs, marginTop: space.xs },
   verifiedText: { color: color.encre },
   category: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, flexShrink: 1 },
-  // La pièce en petit, calée sur la marge : le formulaire tient au-dessus du clavier.
-  photoSmall: { width: 160 },
   editBox: { marginTop: space.page },
   editCategory: { marginTop: space.sm },
   editError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm },

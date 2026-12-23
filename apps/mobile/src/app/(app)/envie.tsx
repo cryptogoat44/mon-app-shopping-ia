@@ -21,7 +21,7 @@ import { vaultChanged } from "@/lib/vault-changes";
 import { FROM_ALERT } from "@/lib/push-state";
 import { confirmDestructive } from "@/lib/confirm";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
-import { piecePhotoRatio } from "@/lib/piece-photo";
+import { piecePhotoPlace } from "@/lib/piece-photo";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
 import { CheckIcon, PlusIcon, SendIcon } from "@/components/icons";
@@ -89,8 +89,9 @@ function displayPrice(item: WishlistItemDetail): string | null {
 //   n° 11) : sans publication, l'envie se retire tout de suite, sans question ; l'écran revient aux Envies avec
 //   « Retirée de vos Envies · Annuler » pendant 5 s (lib/use-undo-removal.ts : l'envie est cachée, et le serveur ne
 //   l'efface qu'à la fin du message — « Annuler » la rend telle quelle, alerte et collections comprises).
-// Version 6 : le dessin de Résultat. La photo, le nom, le prix et sa boutique sur une ligne ; une baisse passe devant,
-// l'ancien prix barré ; les faits en 13 dessous (« Ajoutée à Mes achats » en tête). Trois actions égales, puis des
+// Version 6 : le dessin de Résultat. La photo, le nom, le prix et sa boutique sur une ligne ; une baisse passe devant
+// (« Baisse de prix, gardée à 129 € » dessous, jamais un prix barré : lib/wish-alert-news.ts) ; les faits en 13 (« Ajoutée à
+// Mes achats » en tête). Trois actions égales, puis des
 // lignes : « Je l'ai achetée », « Plus disponible ? », la publication quand il y en a une ; qui voit vos Envies ;
 // « Retirer de mes Envies » en dernier.
 export default function WishlistItemScreen() {
@@ -100,7 +101,7 @@ export default function WishlistItemScreen() {
   // Build 11 (point 15) : « Alerte enregistrée » couvrait « Voir chez … » ; le message passe au-dessus du bouton principal.
   const keepToastClear = useToastKeepClear();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
-  const photoRatio = piecePhotoRatio(windowWidth, windowHeight);
+  const photoPlace = piecePhotoPlace(windowWidth, windowHeight);
   const { profile, session } = useAuth();
   const [item, setItem] = useState<WishlistItemDetail | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
@@ -254,7 +255,7 @@ export default function WishlistItemScreen() {
         state === "loading" ? (
           // La forme de la fiche (R25) : l'image, le titre, la ligne du prix, le bouton principal.
           <View style={styles.content} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Skeleton style={[styles.skeletonImage, { aspectRatio: photoRatio }]} />
+            <Skeleton style={[styles.skeletonImage, photoPlace.frame]} />
             <Skeleton style={styles.skeletonTitle} />
             <Skeleton style={styles.skeletonMeta} />
             <Skeleton style={styles.skeletonButton} />
@@ -270,7 +271,7 @@ export default function WishlistItemScreen() {
         <ScrollView {...scrollProps} contentContainerStyle={styles.content} scrollEnabled={zoomState !== "zooming"} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {/* Croquis 33 « Transitions comme Instagram » : la case touchée dans les Envies grandit jusqu'ici (iPhone). */}
           <ZoomTarget>
-            <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} aspectRatio={photoRatio} enlargeable />
+            <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} place={photoPlace} enlargeable />
           </ZoomTarget>
           {/* Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le nom ne grandit que tant que chacun de
               ses mots tient sur la largeur du contenu (lib/text-fit.ts) ; il passe à la ligne entre eux. */}
@@ -282,7 +283,7 @@ export default function WishlistItemScreen() {
             // Parcours 3 : la baisse, même interrupteur coupé (lib/wish-alerts.ts).
             const drop = priceDropNow(alerts, alertState, { priceFrom: item.priceMin, currency: item.currency }, { country, inVault: item.inVault === true });
             const kept = displayPrice(item);
-            // Même devise : le prix vu passe devant, le prix gardé barré après lui ; sinon, il est écrit dessous.
+            // Même devise : le prix vu passe devant, le prix gardé est écrit dessous ; sinon, l'inverse.
             const dropped = drop && alertState && alertState.lastPrice !== null && kept !== null && alertCurrency(item.currency, country) === alertState.lastCurrency ? formatPrice(alertState.lastPrice, alertState.lastCurrency, getActiveLocale()) : null;
             const price = dropped ?? kept;
             const shop = item.merchantName ? t.wishlistItem.atShop(item.merchantName) : null;
@@ -290,9 +291,11 @@ export default function WishlistItemScreen() {
             // Le dernier prix vu : écrit seulement s'il n'est pas déjà le prix du dessus.
             const seen = details.lastPrice ? (dropped || details.lastPrice === t.wishAlerts.lastSeenPrice(kept ?? "") ? t.wishAlerts.lastSeenShort : details.lastPrice) : null;
             const bought = item.inVault === true;
-            // La baisse se lit au prix barré ; dans une autre devise, elle est écrite.
-            const dropWord = drop && !dropped ? t.wishAlerts.priceDrop : null;
+            // La baisse, en tête des faits ; même devise : avec le prix du jour où l'envie a été gardée, sur sa ligne.
+            const dropWord = drop ? t.wishAlerts.priceDrop : null;
             const stock = alertState?.stock === "sold_out" ? t.wishAlerts.stockNone : details.stock;
+            // Ce que la ligne du prix n'a pas déjà dit à VoiceOver.
+            const spoken = [bought ? t.result.bought : null, dropped ? null : details.lastPrice, details.stock].filter(Boolean).join(", ");
             // Une seule ligne : chaque fait suit le précédent après une virgule.
             const after = (previous: boolean, text: string) => (previous ? `, ${lowerFirst(text)}` : text);
             return (
@@ -305,11 +308,6 @@ export default function WishlistItemScreen() {
                         {price}
                       </Text>
                     ) : null}
-                    {dropped && kept ? (
-                      <Text style={[styles.beside, styles.oldPrice]} maxFontSizeMultiplier={beside(kept)} testID="baisse-de-prix">
-                        {kept}
-                      </Text>
-                    ) : null}
                     {shop ? (
                       <Text style={styles.beside} maxFontSizeMultiplier={beside(shop)}>
                         {shop}
@@ -318,17 +316,22 @@ export default function WishlistItemScreen() {
                   </View>
                 ) : null}
                 {bought || dropWord || seen || stock ? (
-                  <View style={styles.facts} accessible accessibilityLabel={[bought ? t.result.bought : null, dropped ? null : details.lastPrice, details.stock].filter(Boolean).join(", ")}>
+                  <View style={styles.facts} accessible={spoken !== ""} accessibilityElementsHidden={spoken === ""} importantForAccessibility={spoken === "" ? "no-hide-descendants" : "auto"} accessibilityLabel={spoken}>
                     {bought ? <CheckIcon size={16} tint={color.encre} /> : null}
                     <Text style={styles.fact}>
                       {bought ? (
-                        <Text style={styles.bought} testID="envie-achetee">
+                        <Text style={styles.first} testID="envie-achetee">
                           {t.result.bought}
                         </Text>
                       ) : null}
-                      {dropWord ? <Text testID="baisse-de-prix">{after(bought, dropWord)}</Text> : null}
-                      {seen ? <Text testID="dernier-prix-vu">{after(bought || dropWord !== null, seen)}</Text> : null}
-                      {stock ? <Text testID="etat-du-stock">{after(bought || dropWord !== null || seen !== null, stock)}</Text> : null}
+                      {dropWord ? (
+                        <Text testID="baisse-de-prix">
+                          <Text style={styles.first}>{after(bought, dropWord)}</Text>
+                          {dropped && kept ? `, ${t.wishlistItem.keptPrice(kept)}${seen || stock ? "\n" : ""}` : null}
+                        </Text>
+                      ) : null}
+                      {seen ? <Text testID="dernier-prix-vu">{after(bought || (dropWord !== null && !dropped), seen)}</Text> : null}
+                      {stock ? <Text testID="etat-du-stock">{after(bought || (dropWord !== null && !dropped) || seen !== null, stock)}</Text> : null}
                     </Text>
                   </View>
                 ) : null}
@@ -444,7 +447,7 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   state: { flex: 1, justifyContent: "center" },
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  skeletonImage: { width: "100%", borderRadius: radius.photo },
+  skeletonImage: { borderRadius: radius.photo },
   skeletonTitle: { width: "70%", height: 22, marginTop: space.md },
   skeletonMeta: { width: "45%", height: 13, marginTop: space.sm },
   skeletonButton: { width: "100%", height: size.button, borderRadius: radius.button, marginTop: space.md },
@@ -452,12 +455,12 @@ const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, marginTop: space.md },
   priceRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm, marginTop: space.xs },
   price: { fontSize: font.part, lineHeight: serifLineHeight.part, fontWeight: weight.semibold, color: color.encre },
-  // À la suite du prix : l'ancien barré, la boutique, en gris.
+  // À la suite du prix : la boutique, en gris.
   beside: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
-  oldPrice: { textDecorationLine: "line-through" },
   facts: { flexDirection: "row", alignItems: "center", columnGap: space.xs, marginTop: space.xs },
   fact: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  bought: { color: color.encre },
+  // Le premier fait, à l'encre.
+  first: { color: color.encre },
   merchant: { marginTop: space.md, marginBottom: 0 },
   extraActions: { marginTop: space.sm },
   actions: { marginTop: space.sm },

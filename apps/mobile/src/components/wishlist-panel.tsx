@@ -6,7 +6,7 @@ import * as Haptics from "expo-haptics";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { listRowPress, withPressed } from "@/theme/pressed";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
-import { alertCurrency, type CollectionSummary, type WishAlertState } from "@monapp/shared-types";
+import { type CollectionSummary, type WishAlertState } from "@monapp/shared-types";
 import { getCollectionWishlist, getWishlist } from "@/api/client";
 import type { Piece, WishlistItem } from "@/api/types";
 import { ApiError, deleteWishlistItem, fetchCollections, fetchWishAlertStates, fetchWishAlertsStatus, fetchWishCollections, fetchWishlistItem, setWishCollections } from "@/lib/api";
@@ -68,8 +68,8 @@ function displayPrice(item: Piece): string | null {
 // Les Envies (Lot F) : privées, elles n'apparaissent que sur son propre profil. Le même panneau sert l'onglet Envies du
 // Profil, Pièces d'Enregistrements (croquis 40 et 57, validés par le fondateur le 16 décembre 2026) et une collection
 // ouverte (`place`). Recherche, tri et total portent sur toutes les envies lues (lib/wishlist-view.ts).
-// Version 6 : deux colonnes et la case commune (components/piece-caption.tsx) : le nom, le prix (l'ancien barré quand il
-// a baissé), la cloche nue à droite du prix, la boutique. La loupe et « Qui voit vos Envies » (cadenas) sont dans la barre
+// Version 6 : deux colonnes et la case commune (components/piece-caption.tsx) : le nom, le prix (« Baisse de prix »
+// après lui, jamais d'ancien prix barré : lib/wish-alert-news.ts), la cloche nue à droite du prix, la boutique. La loupe et « Qui voit vos Envies » (cadenas) sont dans la barre
 // d'Enregistrements (`controls`), ou au bout du titre « Enregistrements › » sur le Profil : jamais seuls sur une ligne.
 // Une collection ouverte a sa propre barre : son nom et « ⌄ » (passer à une autre, en créer une) et « ••• » ; sa loupe est
 // avant le tri, pour que le nom se lise en entier.
@@ -352,16 +352,13 @@ export function WishlistPanel({
   // coupé (lib/wish-alerts.ts).
   const country = searchCountryFrom(acceptLanguage());
   const drops = priceDropPrices(view.visible, alertStates, alerts, country, getActiveLocale());
-  /** La légende d'une case : le dernier prix vu et l'ancien barré quand il a baissé (dans la même devise ; sinon le mot
-   * « Baisse de prix »), et la place de la cloche. */
+  /** La légende d'une case : le dernier prix vu et « Baisse de prix » quand il a baissé, et la place de la cloche. */
   const captionOf = (item: WishlistItem): PieceCaptionText => {
-    const kept = displayPrice(item);
     const drop = drops.get(item.id);
-    const sameCurrency = kept !== null && alertCurrency(item.currency, country) === alertStates.get(item.id)?.lastCurrency;
     return {
       name: item.name,
-      price: drop ?? kept,
-      ...(drop ? (sameCurrency ? { oldPrice: kept } : { state: t.wishAlerts.priceDrop }) : null),
+      price: drop ?? displayPrice(item),
+      ...(drop ? { state: t.wishAlerts.priceDrop } : null),
       action: bellVisible(alerts, alertStates.get(item.id)),
     };
   };
