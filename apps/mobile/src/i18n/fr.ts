@@ -2481,7 +2481,7 @@ export const fr = {
     // le serveur gratuit se met en veille ; réveils mesurés de 37 à 60 s.
     wakingTitle: `${BRAND} se réveille…`,
     wakingBody: "Après un moment sans visite, le serveur se met en veille. Il lui faut jusqu'à une minute pour redémarrer.",
-    failedTitle: `${BRAND} est momentanément injoignable.`,
+    failedTitle: `${BRAND} est momentanément injoignable`,
     failedBody: "Vérifiez votre connexion internet, puis réessayez. Vos données sont intactes.",
     // Build 11 (erreurs, point 12) : en mode avion au lancement, plus « le serveur se réveille » pendant une minute ;
     // tout de suite ce qui se passe, et l'app réessaie seule quand le réseau revient.
@@ -2924,6 +2924,15 @@ export const fr = {
     // Version 6 : le prix seul en grand, sa boutique à sa suite, sa date dessous.
     atShop: (shop: string) => `chez ${shop}`,
     seenOn: (date: string) => `Prix vu le ${date}`,
+    priceAndStockSeenOn: (date: string) => `Prix et stock vus le ${date}`,
+    stockSeenOn: (date: string) => `Stock vu le ${date}`,
+    // La date est écrite une seule fois (ci-dessus, et sous le titre des autres boutiques) ; VoiceOver la lit à chaque ligne.
+    inStockShort: "En stock d'après Google",
+    soldOutShort: "Épuisée d'après Google",
+    allInStock: "Toutes en stock d'après Google.",
+    identifiedWithPrices: (shops: number, low: string, high: string) => `Identifiée d'après les titres de ${shops} boutiques, de ${low} à ${high}`,
+    identifiedOnePrice: (shops: number, price: string) => `Identifiée d'après les titres de ${shops} boutiques, toutes à ${price}`,
+    identified: (shops: number) => `Identifiée d'après les titres de ${shops} boutiques`,
     dateNote: (date: string) => `Prix et stock vus dans les boutiques le ${date}. Ils ont pu changer depuis : vérifiez sur le site de la boutique.`,
     inStock: (date: string) => `En stock, d'après Google le ${date}`,
     soldOut: (date: string) => `Épuisée, d'après Google le ${date}`,
@@ -2945,7 +2954,8 @@ export const fr = {
     goneBody: "Le lien a expiré ou son auteur a arrêté le partage.",
     discover: `Découvrir ${BRAND}`,
     loading: "Chargement de la page…",
-    loadError: "La page n'a pas pu être chargée.",
+    loadErrorTitle: "La page n'a pas pu être chargée",
+    loadErrorBody: "Vérifiez votre connexion internet, ou réessayez dans un instant.",
     settingsEntry: "Pages look partagées",
     createdExpires: (created: string, expires: string) => `Créée le ${created}, disparaît le ${expires}`,
     copyLink: "Copier le lien",

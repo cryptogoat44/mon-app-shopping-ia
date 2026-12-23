@@ -8,29 +8,32 @@ import type { LookOffer, PublicLook } from "@monapp/shared-types";
 import { getActiveLocale, t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { CONTACT_EMAIL } from "@/lib/contact";
-import { formatLongDate, formatPrice } from "@/lib/format";
+import { formatLongDate, formatPrice, keepDatesTogether } from "@/lib/format";
 import {
   lookDateNote,
+  lookPhotoFills,
+  lookPhotoFrame,
   lookReportMailto,
-  lookSeenText,
+  lookSeenBothText,
   lookShopLinkLabel,
   lookStockText,
   lookTokenFrom,
   lookVerdictSentence,
+  lookVerdictShort,
   markSignupFromLook,
 } from "@/lib/look-page";
 import { fetchPublicLook, wakeServer } from "@/lib/look-public";
 import { WAKING_NOTICE_AFTER_MS } from "@/lib/root-route";
+import { ACCESSIBILITY_TEXT_SCALE_FROM } from "@/lib/text-fit";
 import { PieceTile } from "@/components/piece-tile";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { OfferMarkNote } from "@/components/offer-mark";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
-import { ConnectingNotice } from "@/components/connecting";
+import { ConnectingNotice, ConnectingScreen, PageMessage } from "@/components/connecting";
 import { Button } from "@/components/button";
-import { EmptyState } from "@/components/empty-state";
+import { FadeInImage } from "@/components/fade-in-image";
 import { ExternalLinkIcon } from "@/components/icons";
-import { LoadFailure } from "@/components/load-failure";
 import { Skeleton } from "@/components/skeleton";
 import { LARGE_TITLE_MAX_SCALE, PushedHeader } from "@/components/screen-header";
 import { useScrolledUnder } from "@/components/screen-header";
@@ -61,11 +64,10 @@ import { themedStyles } from "@/theme/themed-styles";
 // l'image à gauche ; à droite le surtitre, le nom en grand titre, la boutique et son prix daté, « Voir chez … »,
 // les autres boutiques, puis « Trouver la mienne » en simple lien (deux boutons noirs identiques, avant). Toujours rien du
 // membre.
-// Version 6 : la fiche d'une pièce, comme le Résultat, sans carte : la photo, le nom, le prix et sa boutique, la date et
-// le stock en petit, UN bouton noir ; chaque autre boutique, une ligne qui quitte l'app ; « Trouver la mienne » en gris.
-
-/** La part de l'écran d'un téléphone prise au plus par la photo. */
-const PHOTO_SHARE = 0.46;
+// Version 6 : la fiche d'une pièce, comme le Résultat, sans carte : la photo, le nom, le prix et sa boutique, trois lignes
+// de faits en petit, UN bouton noir ; chaque autre boutique, une ligne qui quitte l'app ; « Trouver la mienne » en gris.
+// Le petit mot-symbole en haut partout (sans « ‹ ») ; attente longue, page disparue, page en échec : la forme commune
+// d'un message pleine page (components/connecting.tsx).
 
 type ScreenState = { kind: "loading" } | { kind: "found"; look: PublicLook } | { kind: "gone" } | { kind: "error" };
 
@@ -127,7 +129,7 @@ export default function LookScreen() {
   useEffect(() => {
     if (state.kind === "found") announce(state.look.piece.name);
     else if (state.kind === "gone") announce(t.look.goneTitle);
-    else if (state.kind === "error") announce(t.look.loadError);
+    else if (state.kind === "error") announce(`${t.look.loadErrorTitle}. ${t.look.loadErrorBody}`);
   }, [state]);
 
   // « Trouver la mienne » : un seul appel à /health, au toucher, pour réveiller le serveur pendant l'inscription.
@@ -148,45 +150,58 @@ export default function LookScreen() {
   // Croquis 37 : deux colonnes sur un ordinateur assez large (jamais sur l'iPhone).
   const twoColumns = useSiteLayout() === "two-columns";
   const { scrolled, scrollProps } = useScrolledUnder();
+  const { width, height } = useWindowDimensions();
+  const photoFrame = lookPhotoFrame(Math.min(width, size.contentMaxWidth) - 2 * space.page, height);
+  const footer = <LookFooter look={state.kind === "found" ? state.look : null} token={token} onDocument={(path) => router.push(path)} />;
+  const top = (
+    <>
+      <LookHead />
+      {canGoBack ? <PushedHeader onBack={() => router.back()} title={t.look.pageTitle} scrolled={scrolled} /> : <SiteHeader scrolled={scrolled} />}
+    </>
+  );
+
+  if (state.kind === "gone" || state.kind === "error" || (state.kind === "loading" && waking)) {
+    return (
+      <ConnectingScreen
+        header={top}
+        actions={
+          state.kind === "gone" ? (
+            <Button fullWidth label={t.look.discover} onPress={discover} />
+          ) : state.kind === "error" ? (
+            <Button fullWidth label={t.connection.retry} onPress={() => setAttempt((value) => value + 1)} />
+          ) : null
+        }
+        footer={footer}
+      >
+        {state.kind === "gone" ? (
+          <PageMessage title={t.look.goneTitle} body={t.look.goneBody} />
+        ) : state.kind === "error" ? (
+          <PageMessage title={t.look.loadErrorTitle} body={t.look.loadErrorBody} />
+        ) : (
+          <ConnectingNotice state="waking" />
+        )}
+      </ConnectingScreen>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.screen}>
-      <LookHead />
-      {canGoBack ? <PushedHeader onBack={() => router.back()} title={t.look.pageTitle} scrolled={scrolled} /> : twoColumns ? <SiteHeader /> : null}
+      {top}
       <ScrollView contentContainerStyle={[styles.content, twoColumns ? styles.contentWide : null]} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-        {canGoBack || twoColumns ? null : <Text style={styles.kicker}>{t.look.pageTitle}</Text>}
         {state.kind === "loading" ? (
-          <View accessibilityLiveRegion="polite">
-            {waking ? (
-              <View style={styles.block}>
-                <ConnectingNotice state="waking" />
-              </View>
-            ) : (
-              // R25 : la forme de la page (l'image, le nom, une ligne), et « Chargement de la page… » pour VoiceOver.
-              // Sur deux colonnes : l'image à gauche, les lignes à droite.
-              <View accessible accessibilityLabel={t.look.loading} style={twoColumns ? styles.columns : null}>
-                <Skeleton style={twoColumns ? [styles.column, styles.skeletonHeroWide] : styles.skeletonHero} />
-                <View style={twoColumns ? [styles.column, styles.skeletonLines] : styles.skeletonLines}>
-                  <Skeleton style={{ width: "70%", height: 20 }} />
-                  <Skeleton style={{ width: "50%", height: 20 }} />
-                  <Skeleton style={{ width: "40%", height: 13 }} />
-                </View>
-              </View>
-            )}
+          // R25 : la forme de la page (l'image, le nom, une ligne), et « Chargement de la page… » pour VoiceOver.
+          // Sur deux colonnes : l'image à gauche, les lignes à droite.
+          <View accessible accessibilityLabel={t.look.loading} accessibilityLiveRegion="polite" style={twoColumns ? styles.columns : null}>
+            <Skeleton style={twoColumns ? [styles.column, styles.skeletonHeroWide] : [styles.skeletonHero, photoFrame]} />
+            <View style={twoColumns ? [styles.column, styles.skeletonLines] : styles.skeletonLines}>
+              <Skeleton style={{ width: "70%", height: 20 }} />
+              <Skeleton style={{ width: "50%", height: 20 }} />
+              <Skeleton style={{ width: "40%", height: 13 }} />
+            </View>
           </View>
         ) : null}
-        {state.kind === "gone" ? (
-          <View accessibilityLiveRegion="polite">
-            <EmptyState title={t.look.goneTitle} message={t.look.goneBody} action={{ label: t.look.discover, onPress: discover }} />
-          </View>
-        ) : null}
-        {state.kind === "error" ? (
-          <View accessibilityLiveRegion="polite">
-            <LoadFailure message={t.look.loadError} onRetry={() => setAttempt((value) => value + 1)} />
-          </View>
-        ) : null}
-        {state.kind === "found" ? <LookContentView look={state.look} onFindMine={findMine} twoColumns={twoColumns} kicker={!canGoBack} /> : null}
-        <LookFooter look={state.kind === "found" ? state.look : null} token={token} onDocument={(path) => router.push(path)} />
+        {state.kind === "found" ? <LookContentView look={state.look} onFindMine={findMine} twoColumns={twoColumns} kicker={!canGoBack} photoFrame={photoFrame} /> : null}
+        {footer}
       </ScrollView>
     </SafeAreaView>
   );
@@ -194,26 +209,26 @@ export default function LookScreen() {
 
 /** La page trouvée. `twoColumns` : le dessin de l'ordinateur (croquis 37) ; `kicker` : le surtitre de la colonne de
  * droite (sans barre « ‹ » qui le porte déjà). Les morceaux sont les mêmes dans les deux dessins, seule leur place change. */
-function LookContentView({ look, onFindMine, twoColumns, kicker }: { look: PublicLook; onFindMine: () => void; twoColumns: boolean; kicker: boolean }) {
+function LookContentView({ look, onFindMine, twoColumns, kicker, photoFrame }: { look: PublicLook; onFindMine: () => void; twoColumns: boolean; kicker: boolean; photoFrame: PhotoFrame }) {
   const locale = getActiveLocale();
-  const { width, height } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
   const [shared, ...others] = look.offers;
   if (!shared) return null;
-  const verdict = look.verdict ? lookVerdictSentence(look.verdict, look.searchedOn, t, locale) : null;
-  // Téléphone : la photo laisse le prix et « Voir chez … » à l'écran sans défiler (au plus 4:5) ; ordinateur : 4:5.
-  const photoWidth = Math.min(width, size.contentMaxWidth) - 2 * space.page;
-  const photoRatio = photoWidth / Math.min((photoWidth * 5) / 4, Math.round(height * PHOTO_SHARE));
-  const hero = look.piece.image ? (
-    <PieceTile variant="hero" fallbackUri={look.piece.image} accessibilityLabel={look.piece.name} aspectRatio={twoColumns ? undefined : photoRatio} />
-  ) : null;
+  // Téléphone : la photo laisse le prix et « Voir chez … » à l'écran sans défiler (lib/look-page.ts) ; ordinateur : 4:5.
+  const hero = !look.piece.image ? null : twoColumns ? (
+    <PieceTile variant="hero" fallbackUri={look.piece.image} accessibilityLabel={look.piece.name} />
+  ) : (
+    <LookPhoto uri={look.piece.image} label={look.piece.name} frame={photoFrame} />
+  );
+  // La marque, sauf quand c'est déjà le nom de la boutique, écrit juste dessous.
+  const brand = look.piece.brand && look.piece.brand.trim().toLocaleLowerCase() !== shared.shop.trim().toLocaleLowerCase() ? look.piece.brand : null;
   const identity = (
     <>
       <Text style={twoColumns ? styles.titleWide : styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
         {look.piece.name}
       </Text>
-      {look.piece.brand ? <Text style={styles.brand}>{look.piece.brand}</Text> : null}
-      <SharedPrice offer={shared} searchedOn={look.searchedOn} />
-      {verdict ? <Text style={[styles.verdict, look.verdict?.level === "identified" ? styles.affirmed : null]}>{verdict}</Text> : null}
+      {brand ? <Text style={styles.brand}>{brand}</Text> : null}
+      <SharedPrice offer={shared} look={look} />
     </>
   );
   const sharedOffer = (
@@ -229,18 +244,23 @@ function LookContentView({ look, onFindMine, twoColumns, kicker }: { look: Publi
       <AffiliateMention isAffiliate={shared.affiliate} explain centered />
     </>
   );
+  // Une seule note datée pour toutes les boutiques ; sous chaque nom, seulement ce qui change d'une boutique à l'autre.
+  const allInStock = others.length > 1 && others.every((offer) => offer.inStock === true);
+  const note = keepDatesTogether([lookDateNote(look.searchedOn, t.look, locale), allInStock ? t.look.allInStock : null].filter(Boolean).join(" "), fontScale);
   const otherShops =
     others.length > 0 ? (
       <>
         <SectionTitle title={t.result.complementTitleAi} style={styles.sectionTitle} />
-        <ActionLines>
+        <Text style={styles.small}>{note}</Text>
+        <ActionLines style={styles.shops}>
           {others.map((offer, index) => (
-            <OtherShop key={`${offer.url}-${index}`} offer={offer} searchedOn={look.searchedOn} />
+            <OtherShop key={`${offer.url}-${index}`} offer={offer} searchedOn={look.searchedOn} stockSaid={allInStock} />
           ))}
         </ActionLines>
       </>
-    ) : null;
-  const note = <Text style={styles.note}>{lookDateNote(look.searchedOn, t.look, locale)}</Text>;
+    ) : (
+      <Text style={[styles.small, styles.noteAlone]}>{note}</Text>
+    );
   // Croquis 37 : sur l'ordinateur, « Trouver la mienne » est un simple lien, sous les boutiques. Version 6 : sur le
   // téléphone, le bouton gris ; « Voir chez … » reste partout le seul bouton plein.
   const findMine = (
@@ -266,7 +286,6 @@ function LookContentView({ look, onFindMine, twoColumns, kicker }: { look: Publi
           {identity}
           {sharedOffer}
           {otherShops}
-          {note}
           {findMine}
         </View>
       </View>
@@ -278,17 +297,43 @@ function LookContentView({ look, onFindMine, twoColumns, kicker }: { look: Publi
       <View style={hero ? styles.identity : null}>{identity}</View>
       {sharedOffer}
       {otherShops}
-      {note}
       {findMine}
     </View>
   );
 }
 
-/** Le prix et sa boutique, puis la date et le stock en petit : jamais un prix sans sa date. */
-function SharedPrice({ offer, searchedOn }: { offer: LookOffer; searchedOn: string }) {
+type PhotoFrame = { width: number; height: number };
+
+/** La photo sur un téléphone : sa place ne bouge pas quand elle arrive. Elle la remplit ; d'un autre format ou trop petite
+ * pour rester nette, elle y est montrée entière, sur un fond doux. */
+function LookPhoto({ uri, label, frame }: { uri: string; label: string; frame: PhotoFrame }) {
+  const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
+  const fills = natural === null || lookPhotoFills(natural, frame);
+  return (
+    <FadeInImage
+      source={{ uri }}
+      label={label}
+      corner="photo"
+      contentFit={fills ? "cover" : "scale-down"}
+      onLoad={({ source }) => setNatural({ width: source.width, height: source.height })}
+      style={frame}
+    />
+  );
+}
+
+const lowerFirst = (text: string) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
+
+/** Le prix et sa boutique, puis trois lignes de faits en 13, comme au Résultat : la boutique et le stock à l'encre ; la
+ * date (jamais un prix sans sa date) ; d'où vient l'identification. VoiceOver lit les phrases entières, datées. */
+function SharedPrice({ offer, look }: { offer: LookOffer; look: PublicLook }) {
   const locale = getActiveLocale();
-  const stock = lookStockText(offer, searchedOn, t.look, locale);
-  const seen = lookSeenText(offer, searchedOn, t.look, locale);
+  const stock = offer.inStock === null ? null : offer.inStock ? t.look.inStockShort : t.look.soldOutShort;
+  const stockSpoken = lookStockText(offer, look.searchedOn, t.look, locale);
+  const seen = lookSeenBothText(offer, look.searchedOn, t.look, locale);
+  // « de 89 € à 149 € » passe à la ligne d'un bloc (au très grand texte, il ne tiendrait plus sur une ligne).
+  const { fontScale } = useWindowDimensions();
+  const verdict = look.verdict ? lookVerdictShort(look.verdict, t, locale) : null;
+  const range = verdict !== null && look.verdict?.priceRange && fontScale < ACCESSIBILITY_TEXT_SCALE_FROM ? verdict.lastIndexOf(", ") + 2 : null;
   return (
     <View style={styles.facts}>
       {offer.price !== null ? (
@@ -301,33 +346,48 @@ function SharedPrice({ offer, searchedOn }: { offer: LookOffer; searchedOn: stri
         <Text style={styles.priceShop}>{t.result.priceOnSite}</Text>
       )}
       {/* La mention, touchable comme sur le résultat (même feuille d'explication). */}
-      {offer.mark ? <OfferMarkNote piece={{ offerMark: offer.mark }} /> : null}
-      {seen ? <Text style={styles.small}>{seen}</Text> : null}
-      {stock ? <Text style={styles.small}>{stock}</Text> : null}
+      {offer.mark ? (
+        <OfferMarkNote
+          piece={{ offerMark: offer.mark }}
+          detail={stock ? lowerFirst(stock) : ""}
+          spoken={[t.result.offerMark[offer.mark], stockSpoken].filter(Boolean).join(". ")}
+        />
+      ) : stock ? (
+        <Text style={styles.fact} accessibilityLabel={stockSpoken ?? undefined}>
+          {stock}
+        </Text>
+      ) : null}
+      {seen ? <Text style={styles.small}>{keepDatesTogether(seen, fontScale)}</Text> : null}
+      {look.verdict ? (
+        <Text style={styles.small} accessibilityLabel={lookVerdictSentence(look.verdict, look.searchedOn, t, locale)}>
+          {verdict !== null && range !== null ? verdict.slice(0, range) + verdict.slice(range).replace(/ /g, "\u00a0") : verdict}
+        </Text>
+      ) : null}
     </View>
   );
 }
 
-/** Une autre boutique : la ligne commune (son prix à droite, la date et le stock dessous), qui quitte l'app ; puis ses
- * mentions, hors du lien. */
-function OtherShop({ offer, searchedOn }: { offer: LookOffer; searchedOn: string }) {
+/** Une autre boutique : la ligne commune (son prix à droite), qui quitte l'app ; puis ses mentions, hors du lien. La date
+ * est dans la note, au-dessus ; VoiceOver la lit à chaque ligne. `stockSaid` : la note dit déjà que toutes sont en stock. */
+function OtherShop({ offer, searchedOn, stockSaid }: { offer: LookOffer; searchedOn: string; stockSaid: boolean }) {
   const locale = getActiveLocale();
-  const stock = lookStockText(offer, searchedOn, t.look, locale);
-  const seen = lookSeenText(offer, searchedOn, t.look, locale);
+  const stockSpoken = lookStockText(offer, searchedOn, t.look, locale);
+  const stock = stockSaid || offer.inStock === null ? null : offer.inStock ? t.look.inStockShort : t.look.soldOutShort;
   const link = lookShopLinkLabel(offer, searchedOn, t.look, locale);
   return (
     <View>
       <ActionLine
         label={offer.shop}
         value={offer.price !== null ? formatPrice(offer.price, offer.currency, locale) : undefined}
-        detail={offer.price !== null ? [seen, stock].filter(Boolean).join("\n") : t.result.priceOnSite}
+        valueIsPrice
+        detail={[offer.price === null ? t.result.priceOnSite : null, stock].filter(Boolean).join("\n") || undefined}
         sign="leave"
-        accessibilityLabel={stock ? `${link}. ${stock}` : link}
+        accessibilityLabel={stockSpoken ? `${link}. ${stockSpoken}` : link}
         onPress={() => openShop(offer.url)}
       />
       {offer.mark || offer.affiliate ? (
         <View style={styles.mentions}>
-          {offer.mark ? <OfferMarkNote piece={{ offerMark: offer.mark }} /> : null}
+          {offer.mark ? <OfferMarkNote piece={{ offerMark: offer.mark }} detail="" /> : null}
           <AffiliateMention isAffiliate={offer.affiliate} />
         </View>
       ) : null}
@@ -342,9 +402,10 @@ function LookFooter({ look, token, onDocument }: { look: PublicLook | null; toke
     if (mailto) Linking.openURL(mailto).catch(() => onDocument("/aide"));
     else onDocument("/aide");
   }, [onDocument, token]);
+  const { fontScale } = useWindowDimensions();
   return (
     <View style={styles.footer}>
-      {look ? <Text style={styles.small}>{t.look.footer(formatLongDate(look.expiresOn, getActiveLocale()))}</Text> : null}
+      {look ? <Text style={styles.small}>{keepDatesTogether(t.look.footer(formatLongDate(look.expiresOn, getActiveLocale())), fontScale)}</Text> : null}
       {/* De vrais liens (<a href> sur le site : nouvel onglet, adresse au survol ; revue « site web » du 16 décembre
           2026). Version 6 : signaler à gauche, les documents à droite, comme le pied de l'accueil. */}
       <View style={styles.footerRow}>
@@ -353,7 +414,7 @@ function LookFooter({ look, token, onDocument }: { look: PublicLook | null; toke
             <Text style={styles.footerLink}>{t.look.report}</Text>
           </Pressable>
         ) : null}
-        <View style={look ? styles.footerDocuments : styles.footerRow}>
+        <View style={styles.footerDocuments}>
           <Link href="/conditions" asChild>
             <LinkPressable accessibilityRole="link" accessibilityLabel={t.settings.terms} style={styles.footerPress}>
               <Text style={styles.footerLink}>{t.welcome.terms}</Text>
@@ -373,17 +434,16 @@ function LookFooter({ look, token, onDocument }: { look: PublicLook | null; toke
 // Une colonne, aucune largeur fixe : tout passe à la ligne sur 320 points et en grand texte.
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { flexGrow: 1, paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { flexGrow: 1, paddingHorizontal: space.page, paddingTop: space.cell, paddingBottom: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Croquis 37 : les deux colonnes, centrées, 48 px sous la barre.
   contentWide: { maxWidth: SITE_TWO_COLUMNS_MAX_WIDTH + space.page * 2, paddingTop: space.xxl },
   columns: { flexDirection: "row", alignItems: "flex-start", gap: space.xxl },
   column: { flex: 1, minWidth: 0 },
-  // La petite ligne grise au-dessus du nom (colonne de droite) ou de la photo (téléphone).
+  // La petite ligne grise au-dessus du nom (colonne de droite).
   eyebrow: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.sm },
-  kicker: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.cell },
   block: { marginTop: space.section },
-  // La forme de la page : la grande photo 4:5 (celle de PieceTile), le nom, le prix.
-  skeletonHero: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.photo },
+  // La forme de la page : la photo à sa place, le nom, le prix.
+  skeletonHero: { borderRadius: radius.photo },
   skeletonHeroWide: { aspectRatio: 4 / 5, borderRadius: radius.photo },
   skeletonLines: { gap: space.cell, marginTop: space.md },
   identity: { marginTop: space.md },
@@ -396,14 +456,14 @@ const styles = themedStyles(() => ({
   priceRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
   price: { fontSize: font.title, lineHeight: serifLineHeight.title, fontWeight: weight.semibold, color: color.encre },
   priceShop: { flexShrink: 1, maxWidth: "100%", fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.regular, color: color.acier },
-  verdict: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: space.sm },
-  affirmed: { fontWeight: weight.semibold },
-  body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary },
+  fact: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   small: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   sectionTitle: { marginBottom: space.xs },
-  // Les mentions d'une boutique, sous sa ligne, avant le filet de la suivante.
-  mentions: { gap: space.xs, paddingBottom: space.cell },
-  note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.md },
+  shops: { marginTop: space.sm },
+  noteAlone: { marginTop: space.md },
+  // Les mentions d'une boutique, tout près de son nom, avant le filet de la suivante.
+  mentions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.cell, rowGap: space.xs, marginTop: -space.sm, paddingBottom: space.cell },
   // Le bouton principal commun (components/button.tsx) ; ici, seulement sa place.
   primary: { marginTop: space.md },
   findMine: { marginTop: space.cell },

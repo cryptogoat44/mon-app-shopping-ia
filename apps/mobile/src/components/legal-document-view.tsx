@@ -7,7 +7,7 @@ import { LEGAL_DOCUMENT_VERSIONS, isProfileComplete, type ConsentStatus, type Ve
 import { acceptConsents, fetchConsentStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { useToast } from "@/lib/toast-context";
-import { formatLongDate } from "@/lib/format";
+import { formatLongDate, keepDocumentTogether } from "@/lib/format";
 import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } from "@/lib/legal";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import type { LegalDocument } from "@/legal/types";
@@ -34,6 +34,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // pendant l'envoi, grisé tant que la case de l'âge n'est pas cochée (la case, juste au-dessus, dit pourquoi).
 
 function Paragraph({ text, style, maxScale }: { text: string; style: StyleProp<TextStyle>; maxScale: number }) {
+  const { fontScale } = useWindowDimensions();
   return (
     <Text style={style} maxFontSizeMultiplier={maxScale}>
       {splitPlaceholders(text).map((part, index) =>
@@ -42,7 +43,7 @@ function Paragraph({ text, style, maxScale }: { text: string; style: StyleProp<T
             {part.text}
           </Text>
         ) : (
-          part.text
+          keepDocumentTogether(part.text, fontScale)
         )
       )}
     </Text>

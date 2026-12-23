@@ -1,12 +1,12 @@
 import { useContext, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import type { Piece } from "@/api/types";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { t } from "@/i18n";
 import { Button } from "@/components/button";
 import { AboutResultsContext } from "@/components/about-results";
-import { VerifiedIcon } from "@/components/icons";
+import { CheckIcon, VerifiedIcon } from "@/components/icons";
 import { Sheet, type SheetHandle } from "@/components/sheet";
 import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
@@ -26,8 +26,11 @@ import { themedStyles } from "@/theme/themed-styles";
 /** `maxWidth` : la largeur où la mention est posée (une carte de la grille), quand l'écran la connaît. Recette à la plus
  * grande taille du texte (point 69 : « Boutique officielle de la marque » débordait sur la carte voisine) : la mention ne
  * grandit que tant que chacun de ses mots y tient, à côté de la coche (lib/text-fit.ts ; aucun effet à la taille normale). */
-export function OfferMarkNote({ piece, maxWidth }: { piece: Pick<Piece, "offerMark">; maxWidth?: number }) {
+/** `detail` : la suite de la phrase (« Boutique connue, en stock, d'après Google ») ; la mention passe alors en 13, à
+ * l'encre, comme les faits du Résultat. `spoken` : ce que lit VoiceOver à la place. */
+export function OfferMarkNote({ piece, maxWidth, detail, spoken }: { piece: Pick<Piece, "offerMark">; maxWidth?: number; detail?: string; spoken?: string }) {
   const [open, setOpen] = useState(false);
+  const { fontScale } = useWindowDimensions();
   const plain = useContext(AboutResultsContext);
   const mark = piece.offerMark;
   if (!mark) return null;
@@ -42,6 +45,21 @@ export function OfferMarkNote({ piece, maxWidth }: { piece: Pick<Piece, "offerMa
           {label}
         </Text>
       </View>
+    );
+  }
+  if (detail !== undefined) {
+    return (
+      <>
+        <Pressable onPress={() => setOpen(true)} hitSlop={{ top: 8, bottom: 18, left: 8, right: 8 }} style={withPressed(styles.fact)} accessibilityRole="button" accessibilityLabel={spoken ?? label} accessibilityHint={t.result.offerMark.hint} testID="mention-offre">
+          {known ? (
+            <View style={{ height: lineHeight.caption * fontScale, justifyContent: "center" }}>
+              <CheckIcon size={13} tint={color.encre} />
+            </View>
+          ) : null}
+          <Text style={styles.factText}>{`${[label, detail].filter(Boolean).join(", ")}\u00a0ⓘ`}</Text>
+        </Pressable>
+        {open ? <OfferMarkSheet title={label} body={t.result.offerMark.explanation} onClose={() => setOpen(false)} /> : null}
+      </>
     );
   }
   return (
@@ -87,6 +105,8 @@ const styles = themedStyles(() => ({
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
   label: { fontSize: font.label, lineHeight: 16, color: color.acier, flexShrink: 1 },
   known: { color: color.encre },
+  fact: { flexDirection: "row", alignItems: "flex-start", gap: space.xs, alignSelf: "flex-start", maxWidth: "100%" },
+  factText: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   more: { fontSize: font.label },
   // Sur un grand écran (site), la feuille garde la largeur du contenu ; 20 pt de marge (croquis 27).
   sheet: { width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },

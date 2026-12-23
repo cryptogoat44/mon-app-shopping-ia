@@ -13,15 +13,36 @@ import { themedStyles } from "@/theme/themed-styles";
 // règle 1). Au-delà de quelques secondes, un message honnête : le serveur
 // gratuit se met en veille sans visite (demande du fondateur, 2026-10-16).
 
-/** Version 6 : le message à gauche, au milieu ; `actions` : les boutons en bas, sous le pouce, comme à l'accueil. */
-export function ConnectingScreen({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
+/** LE message pleine page (version 6) : attente, hors ligne, mise à jour, page introuvable, page partagée disparue. Le
+ * message à gauche, au milieu ; `actions` : les boutons en bas, sous le pouce, comme à l'accueil ; `header` : la barre de
+ * l'écran ; `footer` : les liens posés sous les boutons. */
+export function ConnectingScreen({ header, actions, footer, children }: { header?: ReactNode; actions?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   return (
     <SafeAreaView style={styles.screen}>
+      {header}
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {children}
       </ScrollView>
-      {actions ? <View style={styles.actions}>{actions}</View> : null}
+      {actions || footer ? (
+        <View style={styles.actions}>
+          {actions}
+          {footer}
+        </View>
+      ) : null}
     </SafeAreaView>
+  );
+}
+
+/** Le titre et la phrase d'un message pleine page. */
+export function PageMessage({ title, body, children }: { title: string; body?: string | null; children?: ReactNode }) {
+  return (
+    <View accessibilityLiveRegion="polite">
+      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
+        {title}
+      </Text>
+      {body ? <Text style={styles.body}>{body}</Text> : null}
+      {children}
+    </View>
   );
 }
 
@@ -37,12 +58,9 @@ export function ConnectingNotice({ state }: { state: "connecting" | "waking" | "
   // par une annonce (analyse VoiceOver du 16 décembre 2026).
   useAnnounce(body ? `${title}. ${body}` : null);
   return (
-    <View accessibilityLiveRegion="polite">
+    <View>
       {state === "failed" || state === "offline" ? null : <ActivityIndicator color={color.encre} style={styles.spinner} />}
-      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
-        {title}
-      </Text>
-      {body ? <Text style={styles.body}>{body}</Text> : null}
+      <PageMessage title={title} body={body} />
     </View>
   );
 }
