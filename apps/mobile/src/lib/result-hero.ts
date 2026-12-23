@@ -9,6 +9,10 @@
 // vus (« Prix vus le 3 décembre »).
 // Logique pure, testée (tests/resultats-haut.test.ts). Imports relatifs : fichier lu par vitest.
 
+import { font, space } from "../theme/tokens";
+import { textWidthEm } from "./letter-widths";
+import { SYSTEM_FONT_MARGIN } from "./text-fit";
+
 /** Part de la hauteur de l'écran que la grande image peut prendre (croquis 29 : 270 points sur 844). */
 export const HERO_SCREEN_SHARE = 0.32;
 
@@ -45,6 +49,22 @@ export function buyPillShown(scrollY: number, button: BlockPlace | null, covered
 /** Le texte de la pastille : le prix affiché puis le libellé du bouton ; sans prix, le libellé seul. */
 export function buyPillText(price: string | null, buttonLabel: string): string {
   return price ? `${price}\u2002${buttonLabel}` : buttonLabel;
+}
+
+/** Le demi-gras est un peu plus large. */
+const SEMIBOLD = 1.04;
+/** Largeur estimée (points) d'un texte d'une ligne en demi-gras. */
+export function boldWidth(text: string, fontSize: number, scale: number): number {
+  return textWidthEm(text) * SYSTEM_FONT_MARGIN * SEMIBOLD * fontSize * Math.max(1, scale || 1);
+}
+/** Autour des mots de la pastille : ses marges, le carré fléché et son écart. */
+const PILL_FIXED = 2 * space.md + 14 + space.sm;
+
+/** Version 6 : la pastille dans `room` points. Trop longue, elle perd d'abord « Voir chez » (« 39 €  Boutique Céleste »,
+ * le carré fléché le dit encore) ; le nom ne se coupe qu'ensuite. VoiceOver lit toujours la phrase entière. */
+export function fittingPillText(price: string | null, buttonLabel: string, shop: string | null, room: number, scale: number): string {
+  const whole = buyPillText(price, buttonLabel);
+  return !shop || boldWidth(whole, font.secondary, scale) + PILL_FIXED <= room ? whole : buyPillText(price, shop);
 }
 
 /** « Prix vus le … » : le jour de la recherche (« AAAA-MM-JJ »), seulement quand elle est rouverte (jamais juste après

@@ -55,6 +55,10 @@ export function sectionArrivedAbove(viewport: Viewport, sectionTop: number, cove
  * site (React.Children.map, qui les compte) désignent donc la même ligne. */
 export const RESULT_ROWS = { top: 0, wordsLine: 1, sortChips: 2, infoLine: 3 } as const;
 
+/** Version 6 : les titres qui restent collés en haut, chacun poussant le précédent : « Autres propositions », puis (après
+ * le contenu de chaque partie, un seul enfant, vide ou non) les autres boutiques, vos mots, sans prix. */
+export const RESULT_STICKY_ROWS: number[] = [RESULT_ROWS.sortChips, 4, 6, 8];
+
 /** Trié par prix, sur iPhone, la ligne regardée reste à sa place quand une
  * boutique arrive au-dessus (maintainVisibleContentPosition). Le repère est
  * cherché dès le haut de la liste (0), comme au build 3 : en haut de page,

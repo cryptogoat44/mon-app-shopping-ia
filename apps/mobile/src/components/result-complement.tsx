@@ -1,14 +1,13 @@
 import { useState } from "react";
-import { ActivityIndicator, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Text, View } from "react-native";
 import type { TextSearchStatus } from "@monapp/shared-types";
-import { color, font, lineHeight, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { useAnnounce } from "@/lib/accessibility";
-import { sectionTitleMaxScale } from "@/lib/text-fit";
-import { COMPLEMENT_SHOWN_FIRST, firstShown, rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
+import { COMPLEMENT_SHOWN_FIRST, firstShown, type IndexedPiece } from "@/lib/result-sections";
 import type { ClickPlacement } from "@/lib/price-first";
-import { Button } from "@/components/button";
-import { ProposalCard } from "@/components/proposal-card";
+import { SectionNote, ShowMore } from "@/components/price-sorted-list";
+import { ProposalGrid } from "@/components/proposal-card";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Voie C (lot c) : une section du complément, sous les propositions de la
@@ -19,6 +18,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // d'emblée puis son propre « Voir plus ». Pas de nom de fournisseur (décision
 // du fondateur du 2026-10-21) ; la requête de la section « ai » dit qu'elle est
 // écrite par une IA (point 4.3 du document pour l'avocat, 2026-11-05).
+// Version 6 : le titre de la partie est posé par l'écran (il reste collé en haut) ; ici, ce qui le suit.
 
 /** Issue de la recherche par les mots quand elle n'a rien montré : une phrase,
  * sous les résultats ou après « rien trouvé » ; null sinon. */
@@ -65,44 +65,21 @@ export function ResultComplement({
   cheapestIndex?: number | null;
 }) {
   const [showAll, setShowAll] = useState(false);
-  // Recette du lot 8 (AX5, 375 et 390 points) : « boutique / s » coupé en deux dans « Cette pièce dans d'autres
-  // boutiques ». Le titre grandit tant que chacun de ses mots tient sur la largeur du contenu (lib/text-fit.ts).
-  const { width: windowWidth } = useWindowDimensions();
-  const title = source === "ai" ? t.result.complementTitleAi : t.result.complementTitleWords;
   const note = source === "words" && others.length === 0 ? textSearchStatusNote(textStatus) : null;
   if (others.length === 0 && !note) return null;
   const { visible, hiddenCount } = firstShown(others, showAll, COMPLEMENT_SHOWN_FIRST);
 
   return (
     <>
-      <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={sectionTitleMaxScale(windowWidth, title)}>
-        {title}
-      </Text>
-      {query ? <Text style={styles.caption}>{t.result.complementQuery(query)}</Text> : null}
-      {note ? <Text style={styles.caption}>{note}</Text> : null}
-      {visible.length > 0 ? (
-        <View style={styles.grid}>
-          {visible.map(({ piece, index }, i, list) => (
-            <ProposalCard key={piece.id} piece={piece} onSelect={() => onSelect(index)} placement={placements?.get(index)} cheapest={index === cheapestIndex} column={i % 2 === 0 ? "left" : "right"} rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)} neighbour={list[i ^ 1]?.piece} />
-          ))}
-        </View>
-      ) : null}
-      {hiddenCount > 0 ? (
-        // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton secondaire commun.
-        <Button variant="secondary" label={t.result.showMore(hiddenCount)} onPress={() => setShowAll(true)} fullWidth style={styles.more} />
-      ) : null}
+      {query ? <SectionNote>{t.result.complementQuery(query)}</SectionNote> : null}
+      {note ? <SectionNote>{note}</SectionNote> : null}
+      {visible.length > 0 ? <ProposalGrid items={visible} onSelect={onSelect} placements={placements} cheapestIndex={cheapestIndex} /> : null}
+      {hiddenCount > 0 ? <ShowMore count={hiddenCount} onPress={() => setShowAll(true)} /> : null}
     </>
   );
 }
 
-// Mêmes mesures que la grille « Autres propositions » de l'écran Résultat.
 const styles = themedStyles(() => ({
-  // Titre de section en Bodoni 23/34, comme « Autres propositions » (lot « fidélité aux maquettes »).
-  sectionTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.xl, marginBottom: space.md },
-  caption: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: -space.sm, marginBottom: space.md },
-  // Deux colonnes à 8 pt, portés par chaque carte (lot « fidélité aux maquettes »).
-  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.lg },
-  more: { marginTop: space.sm },
-  pending: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.xl, minHeight: 24 },
+  pending: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.section, minHeight: 24 },
   pendingText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

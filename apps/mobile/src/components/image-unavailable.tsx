@@ -34,7 +34,7 @@ export function ImageUnavailable({ variant, accessible = true, ground = "page" }
 const styles = themedStyles(() => ({
   base: { backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center", gap: space.sm, overflow: "hidden" },
   // Mêmes dimensions que le cadre d'une pièce (components/product-frame.tsx).
-  frame: { width: "100%", maxWidth: size.contentMaxWidth, aspectRatio: 4 / 5, alignSelf: "center", borderRadius: radius.piece, borderCurve: "continuous" },
+  frame: { width: "100%", maxWidth: size.contentMaxWidth, aspectRatio: 4 / 5, alignSelf: "center", borderRadius: radius.photo, borderCurve: "continuous" },
   tile: { width: "100%", height: "100%", padding: space.xs, gap: space.xs },
   thumb: { width: "100%", height: "100%" },
   // Sur un bloc des Réglages (Modération) : la case se voit aussi la nuit.

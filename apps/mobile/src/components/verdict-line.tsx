@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import { AccessibilityInfo, Platform, Text, View } from "react-native";
 import type { SearchVerdict } from "@monapp/shared-types";
-import { color, font, lineHeight } from "@/theme/tokens";
+import { color, font, lineHeight, space } from "@/theme/tokens";
+import { CheckIcon } from "@/components/icons";
 import { getActiveLocale, t } from "@/i18n";
 import { verdictSentence } from "@/lib/verdict";
 import { themedStyles } from "@/theme/themed-styles";
@@ -30,20 +31,29 @@ export function VerdictLine({ verdict }: { verdict: SearchVerdict | undefined })
     if (sentence && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(sentence, { queue: true });
   }, [sentence]);
   if (!verdict || !sentence) return null;
-  // La zone annoncée (site et Android) est celle, toujours là, de la ligne d'information (components/result-sort-bar.tsx).
+  // La zone annoncée (site et Android) est celle, toujours là, des faits de la pièce (components/result-facts.tsx).
   return (
-    <View style={styles.box} testID="verdict">
-      <Text style={styles.sentence}>{sentence}</Text>
+    <View style={styles.line} accessible accessibilityLabel={sentence} testID="verdict">
+      {verdict.level === "identified" ? (
+        <View style={styles.check}>
+          <CheckIcon size={13} tint={color.encre} />
+        </View>
+      ) : null}
+      <Text style={styles.sentence}>{shortSentence(verdict)}</Text>
     </View>
   );
 }
 
-// Mêmes mesures et mêmes couleurs que l'avis « aucun prix » (contrastes déjà vérifiés).
+/** Version 6 : ce que Spotto sait de la pièce, sur une ligne à l'encre ; ses prix sont dessous. VoiceOver lit la phrase entière. */
+function shortSentence(verdict: SearchVerdict): string {
+  const texts = t.result.verdict;
+  if (verdict.level === "lookalikes") return texts.lookalikes;
+  return verdict.level === "close" ? texts.short.close : texts.short.identified(verdict.shopCount ?? 2);
+}
+
 // Aucune hauteur ni nombre de lignes imposés : la phrase passe à la ligne sur 320 points et en grand texte.
 const styles = themedStyles(() => ({
-  // Lot « fidélité aux maquettes » : la même phrase, mot pour mot, sans encadré, en 13 pt acier.
-  // Lot « finitions de l'œil » : sous les pastilles (barre de tri), à la place du résumé ; aucune marge propre.
-  // Croquis 47 : la même place qu'avant (deux lignes, 36 points au moins) : rien ne bouge sous la phrase.
-  box: { minHeight: 36, justifyContent: "center" },
-  sentence: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, flexShrink: 1 },
+  line: { flexDirection: "row", alignItems: "flex-start", columnGap: space.xs },
+  check: { height: lineHeight.caption, justifyContent: "center" },
+  sentence: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, flexShrink: 1 },
 }));

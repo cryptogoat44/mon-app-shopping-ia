@@ -151,6 +151,8 @@ export const fr = {
     addPhoto: "Ajouter une photo",
     otherVideo: "Choisir une autre vidéo",
     latestVideo: "Votre dernière vidéo",
+    latestVideoOptions: "Options de votre dernière vidéo",
+    latestVideoMenuNote: "Rien n'est supprimé de vos photos. Pour la réafficher : Réglages, puis Vos données.",
     latestVideoLabel: (duration: string) => `Aperçu de votre dernière vidéo, ${duration}`,
     latestVideoAsk: "Proposer automatiquement ma dernière vidéo ?",
     latestVideoAskBody:
@@ -198,7 +200,7 @@ export const fr = {
       pinterest: "Épingle Pinterest reconnue",
     },
     platformName: { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest" },
-    notALink: "Ce texte n'est pas un lien. Dans TikTok, Instagram ou Pinterest, touchez « Partager » puis « Copier le lien », et collez-le ici.",
+    notALink: "Ce n'est pas un lien. Touchez « Partager », puis « Copier le lien ».",
     notAVideo: {
       tiktok: "Ce lien mène à un profil ou à une page TikTok, pas à une vidéo. Ouvrez la vidéo, touchez « Partager » puis « Copier le lien ».",
       instagram: "Ce lien mène à un profil ou à une page Instagram, pas à une publication. Ouvrez la publication ou le reel, touchez « Partager » puis « Copier le lien ».",
@@ -295,6 +297,8 @@ export const fr = {
     // Retours du build 4, lot 7A (préciser la pièce par écrit) : zone large, la question au-dessus du champ ;
     // sinon un petit lien qui ouvre le champ. La note quand les mots peuvent partir vers les boutiques (interrupteur du serveur).
     wordsWideQuestion: "Plusieurs pièces dans la zone ? Précisez laquelle.",
+    // Version 6 : la même, sur une ligne, sur la page « Entourez la pièce » (à faire valider).
+    wordsShortQuestion: "Plusieurs pièces ? Précisez laquelle.",
     photoWordsExample: "ex. le pantalon rose",
     photoWordsShopNote:
       "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
@@ -630,6 +634,8 @@ export const fr = {
     firstToSpotPost: "Aucune pièce n'a encore été repérée dans cette publication : à vous de commencer.",
     attached: (handle: string) => `Associée à la vidéo de @${handle}`,
     attachedPlatform: (platform: string) => `Associée à la vidéo ${platform}`,
+    // Version 6 : « Associée à la vidéo TikTok, à 0:08 ».
+    attachedAt: (attached: string, time: string) => `${attached}, à ${time}`,
     detach: "Ne plus associer cette recherche à la vidéo",
     sharedAnonymously: "Les pièces trouvées seront ajoutées, sans votre nom, aux pièces repérées de cette vidéo.",
     webInstruction: "Faites une capture de la vidéo au bon moment, puis glissez-déposez ou collez l'image ici.",
@@ -658,17 +664,17 @@ export const fr = {
       reasonAppOnly: "Instagram ne la laisse lire que dans son app.",
       reasonRefused: "Instagram ne permet pas de l'afficher ici (compte privé, publication retirée ou partage désactivé).",
       piecesTitle: "Pièces déjà trouvées depuis cette vidéo",
-      foundBy: (n: number) => (n === 1 ? "Trouvée par 1 personne depuis cette vidéo" : `Trouvée par ${n} personnes depuis cette vidéo`),
+      foundBy: (n: number) => (n === 1 ? "Trouvée par 1 personne" : `Trouvée par ${n} personnes`),
       piecesEmpty: "Aucune pièce n'a encore été trouvée depuis cette vidéo.",
       piecesFailed: "Les pièces de cette vidéo n'ont pas pu être chargées.",
       notThereLead: "Votre pièce n'y est pas ?",
-      notThereLink: "Ouvrir dans Instagram ›",
+      notThereLink: "Ouvrir dans Instagram",
       screenshotFold: "Ou revenir avec une capture d'écran, en 3 gestes",
       heldCapture: "Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo. Vous pourrez retirer ce lien.",
       notStartingLead: "La vidéo ne démarre pas ?",
       notStartingLink: "Ouvrir dans Instagram ›",
       mutedLine: "Le son de cette vidéo ne se lit que sur Instagram.",
-      pieceTop: (date: string) => `Trouvée par la communauté ${BRAND}, prix relevés le ${date}`,
+      pieceTop: (date: string) => `Trouvée depuis cette vidéo par la communauté ${BRAND}, prix relevés le ${date}`,
       pieceSurtitle: "La pièce trouvée depuis cette vidéo",
       pieceGone: "Cette pièce n'est plus disponible.",
       attestQuestion: "La pièce entourée vient bien de cette vidéo ?",
@@ -876,9 +882,9 @@ export const fr = {
     anotherMoment: "Choisir un autre moment",
   },
   analysis: {
-    title: `${BRAND} parcourt les boutiques…`,
+    title: "On la cherche…",
     usual: "Cela prend en général 10 à 20 secondes.",
-    slow: "C'est plus long que d'habitude : le service redémarre peut-être. Merci de patienter.",
+    slow: "C'est plus long que d'habitude. On cherche encore.",
     cancel: "Annuler",
     // Build 8 (l'attente, 1 bis) : les étapes vraies de l'envoi de la photo, sous la ligne de durée (lib/upload-steps.ts).
     uploadSending: "Envoi de la photo…",
@@ -886,7 +892,7 @@ export const fr = {
     uploadComparing: "Comparaison avec les sites en ligne…",
     // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : sous l'attente, une
     // fois la photo envoyée, le bouton secondaire qui rend l'app sans abandonner la recherche.
-    leave: "Continuer à naviguer",
+    leave: "Continuer sans attendre",
     leaveHint: "La recherche continue : une bannière vous prévient quand elle est prête.",
   },
   // Recherche coupée (réseau perdu, retour sur une autre app, « Annuler ») :
@@ -908,9 +914,9 @@ export const fr = {
   // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : la bannière (et, app en
   // arrière-plan, la notification locale) quand une recherche laissée en cours aboutit, où que vous soyez dans l'app.
   searchReady: {
-    found: "Votre pièce est trouvée",
+    found: "Voici ce qu'on a trouvé",
     from: (price: string) => `dès ${price}`,
-    empty: "Votre recherche est terminée",
+    empty: "On n'a pas trouvé votre pièce",
     failed: "Votre recherche n'a pas abouti",
     runningDetail: "Son résultat apparaîtra dans « Récemment spottées ».",
     view: "Voir",
@@ -936,6 +942,14 @@ export const fr = {
     showMore: (n: number) => `Voir plus (${n})`,
     // Lot résultats lisibles : textes à valider par le fondateur.
     yourPiece: "Votre pièce",
+    // Version 6, la paire : d'où vient l'image vue, sous elle (components/result-photo.tsx). Jamais le nom d'un créateur.
+    seen: {
+      moment: (time: string) => `Vidéo, à ${time}`,
+      video: (platform: string) => `Vidéo ${platform}`,
+      photo: (platform: string) => `Photo ${platform}`,
+      yourVideo: "Votre vidéo",
+      yourImage: "Votre image",
+    },
     // Charte d'homogénéité (R13, 16 décembre 2026) : l'appui long sur « Votre pièce » (la ligne d'une capture d'iOS),
     // aussi une action de VoiceOver.
     yourPieceDetailsShow: "Afficher les détails de la capture",
@@ -947,6 +961,8 @@ export const fr = {
     // Texte du fondateur (2026-10-25) : ne promet pas un prix que le site n'affiche peut-être pas.
     priceOnSite: "Prix à vérifier sur le site de la boutique",
     viewAt: (merchant: string) => (merchant ? `Voir chez ${merchant}` : "Voir la pièce"),
+    // Après le prix : « 119 € chez Maison Rivière ».
+    atShop: (shop: string) => `chez ${shop}`,
     affiliateDisclosure: "Lien affilié",
     // Aligné sur les conditions d'utilisation (projet, bloc 5 du Lot Q) —
     // à revoir le jour où un programme d'affiliation sera actif.
@@ -992,9 +1008,9 @@ export const fr = {
     // Sans nom de fournisseur (décision du fondateur, 2026-10-21). Lot « premier
     // essai » : ne pousse plus à relancer la même image (même résultat, une
     // recherche de plus).
-    noMatchTitle: "Notre recherche visuelle n'a rien trouvé sur cette image.",
+    noMatchTitle: "On ne l'a pas trouvée.",
     noMatchTip:
-      "Relancer la même image donnerait le même résultat. Essayez plutôt d'entourer la pièce seule, de choisir un autre moment de la vidéo où elle se voit bien ou, pour une vidéo, de préciser vos mots.",
+      "Relancer la même image donnerait le même résultat. Entourez la pièce seule, ou choisissez une image où on la voit mieux.",
     // Aucune proposition gardée n'a de prix (textes validés le 2026-10-21 ; la
     // fin de noPriceText parle d'entourer, plus de cadre : à valider).
     noPriceTitle: "Aucune de ces propositions n'affiche de prix.",
@@ -1060,6 +1076,8 @@ export const fr = {
     // des boutiques dit qu'elle est écrite par une IA (document pour l'avocat
     // du 2026-11-05, point 4.3).
     complementTitleAi: "Cette pièce dans d'autres boutiques",
+    // Le même titre sur l'écran Résultat, où il partage sa ligne avec son compte et le tri, comme « Autres propositions ».
+    complementTitleAiShort: "Autres boutiques",
     complementTitleWords: "Résultats pour vos mots",
     complementQuery: (query: string) => `Recherche écrite par une IA : « ${query} »`,
     // Boutiques ensuite (2026-11-08) : les résultats s'affichent tout de suite ;
@@ -1068,7 +1086,7 @@ export const fr = {
     // « on ne sait pas pourquoi on attend ») : la ligne dit que la suite arrive, les premières propositions étant déjà là.
     shopsPending: "D'autres boutiques arrivent…",
     // Tri des résultats (2026-11-08, lib/result-sort.ts). Textes à valider.
-    sortLabel: "Trier les résultats",
+    sortLabel: "Trier et filtrer",
     sortRelevance: "Pertinence",
     sortPriceAsc: "Prix croissant",
     sortPriceDesc: "Prix décroissant",
@@ -1161,6 +1179,16 @@ export const fr = {
       identifiedOnePrice: (shops: number, price: string) => `Pièce identifiée, d'après les titres des boutiques : ${shops} boutiques, toutes à ${price} au moment de la recherche.`,
       close: "Pièce probablement trouvée, d'après les titres des boutiques : vérifiez le modèle avant d'acheter.",
       lookalikes: "Pas de pièce exacte trouvée : voici les plus proches.",
+      // Version 6 : la même chose à l'écran, en deux lignes ; VoiceOver lit la phrase entière, « À propos » l'explique, et
+      // une recherche rouverte un autre jour dit quand ses prix ont été vus.
+      short: {
+        identified: (shops: number) => `Pièce identifiée d'après les titres de ${shops} boutiques`,
+        range: (low: string, high: string) => `De ${low} à ${high}`,
+        onePrice: (price: string) => `Partout à ${price}`,
+        atSearch: (prices: string) => `${prices} au moment de la recherche`,
+        seenOn: (prices: string, day: string) => `${prices}, prix vus le ${day}`,
+        close: "Pièce probable : vérifiez le modèle avant d'acheter.",
+      },
     },
     // Seconde main de luxe (lot « seconde main de luxe », components/luxury-resale.tsx).
     // Si un jour un lien de cette liste devient affilié, la phrase `leave` devient fausse : la changer,
@@ -1197,7 +1225,7 @@ export const fr = {
       likeness: `Dans « Pertinence », les propositions vont de la plus proche à la moins proche de votre image, celles avec un prix d'abord ; les autres tris rangent par prix.`,
       verdict: `« Pièce identifiée » : au moins deux boutiques connues ou sites officiels de marques, différents (ni places de marché, ni sites de revente), nomment dans leurs titres la même marque et le même modèle ; « probablement trouvée » : un seul. Cette phrase ne change pas l'ordre, et ${BRAND} ne vérifie ni qu'une pièce est d'origine, ni son état.`,
       marksTitle: "Mentions des boutiques",
-      marks: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », les boutiques officielles et connues remontent un peu ; les prix inhabituellement bas passent en dernier.`,
+      marks: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Autres boutiques », les boutiques officielles et connues remontent un peu ; les prix inhabituellement bas passent en dernier.`,
       // Sans boutique de la marque de la pièce dans le résultat : la règle d'avant, toujours exacte.
       marksOfficial: `La boutique officielle de la marque de la pièce n'y passe en premier que si ${BRAND} a pu vérifier qu'elle est bien la sienne : ce n'est pas toujours le cas, même quand elle porte la mention.`,
       // Une pièce chez sa marque dans le résultat (lib/price-first.ts) : la règle nouvelle.
@@ -1209,6 +1237,8 @@ export const fr = {
       // `when` : la plus ancienne lecture d'un prix sur le site parmi les propositions (« aujourd'hui à 14 h 32 »).
       readPrice: (when: string) =>
         `« Prix lu sur le site » : le prix que ${BRAND} a lu sur la page de la boutique, au plus tôt ${when}. Il peut dépendre de la taille, de la couleur ou du pays de livraison.`,
+      // Ce que fait chaque filtre du menu, sous « Prix et stock ».
+      filter: (name: string, effect: string) => `${name} : ${effect.charAt(0).toLocaleLowerCase()}${effect.slice(1)}`,
       affiliateTitle: "Liens affiliés",
       // Aligné sur affiliateExplanation et les conditions d'utilisation (à revoir le jour où un programme sera actif).
       affiliate: `Si vous achetez par un lien marqué « Lien affilié », ${BRAND} pourra à l'avenir percevoir une commission de la boutique, sans surcoût pour vous. Aucun programme d'affiliation n'est actif à ce jour.`,
@@ -1314,14 +1344,14 @@ export const fr = {
     // Build 11 (croquis « Taper dans une recherche », validé le 14 décembre 2026) : toucher le champ de l'accueil
     // ouvre la recherche en haut de l'écran, avec « Annuler », la liste filtrée au-dessus du clavier.
     historySearchOpenHint: "Ouvre la recherche dans vos pièces spottées",
-    historySearchCount: (n: number) => `Récemment spottées · ${n}`,
+    historySearchCount: (n: number) => (n === 1 ? "1 pièce" : `${n} pièces`),
     historySearchCountLabel: (n: number) => `Récemment spottées, ${n} résultat${n > 1 ? "s" : ""}`,
     // Effacer l'historique de ses recherches (lot « effacer l'historique ») :
-    // une recherche (appui long sur sa case), tout l'historique (lien « Effacer »
-    // sur l'accueil, ligne dans Réglages), avec la même feuille de confirmation.
-    eraseAllLink: "Effacer",
-    // Lu par VoiceOver sur le lien « Effacer », à côté du titre de l'historique.
-    eraseAllLinkLabel: "Effacer tout l'historique des recherches",
+    // une recherche (appui long sur sa case), tout l'historique (les trois points
+    // de l'accueil, ligne dans Réglages), avec la même feuille de confirmation.
+    // Version 6 : les trois points à droite de « Récemment spottées ».
+    historyOptions: "Options de votre historique",
+    eraseAllAction: "Effacer l'historique",
     // Action VoiceOver de chaque case (la même chose que l'appui long).
     eraseTileAction: "Supprimer de l'historique",
     eraseOneTitle: "Supprimer cette recherche ?",

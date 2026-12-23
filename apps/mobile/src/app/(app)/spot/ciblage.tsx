@@ -57,7 +57,7 @@ export default function TargetingScreen() {
   }, [again]);
   // Le bloc partagé : la question, les limites, « Spotter cette pièce », le lancement et l'attente (spot/lancer.tsx).
   // Aucun paramètre de lancement automatique ici : rien ne part sans un geste.
-  const question = useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize });
+  const question = useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize, page: true });
   const { photoHeight, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
   // Comme spot/lancer.tsx (lib/back-gesture.ts) : glisser depuis le bord gauche revient en arrière, comme « ‹ » ; coupé
   // pendant la recherche et son attente (« Annuler » ou « Fermer »).
@@ -72,7 +72,7 @@ export default function TargetingScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
-      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} gutter={space.page} />
+      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} gutter={space.page} title={t.targeting.title} />
 
       <ScrollView
         ref={scrollRef}
@@ -127,7 +127,7 @@ export default function TargetingScreen() {
             ) : null}
           </View>
         ) : null}
-        <SpotQuestion question={question} photoShown />
+        <SpotQuestion question={question} photoShown page />
       </ScrollView>
     </SafeAreaView>
   );

@@ -40,7 +40,7 @@ export function OfferMarkNote({ piece, maxWidth, detail, spoken }: { piece: Pick
   if (plain) {
     return (
       <View style={styles.note} accessible accessibilityLabel={label} testID="mention-offre">
-        {known ? <VerifiedIcon size={12} tint={color.vert} /> : null}
+        {known ? <VerifiedIcon size={12} tint={color.encre} /> : null}
         <Text style={known ? [styles.label, styles.known] : styles.label} maxFontSizeMultiplier={cap}>
           {label}
         </Text>
@@ -74,7 +74,7 @@ export function OfferMarkNote({ piece, maxWidth, detail, spoken }: { piece: Pick
         accessibilityHint={t.result.offerMark.hint}
         testID="mention-offre"
       >
-        {known ? <VerifiedIcon size={12} tint={color.vert} /> : null}
+        {known ? <VerifiedIcon size={12} tint={color.encre} /> : null}
         <Text style={known ? [styles.label, styles.known] : styles.label} maxFontSizeMultiplier={cap}>
           {label} <Text style={styles.more}>ⓘ</Text>
         </Text>

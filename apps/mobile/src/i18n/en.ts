@@ -134,6 +134,8 @@ export const en: Catalog = {
     addPhoto: "Add a photo",
     otherVideo: "Choose another video",
     latestVideo: "Your latest video",
+    latestVideoOptions: "Options for your latest video",
+    latestVideoMenuNote: "Nothing is deleted from your photos. To show it again: Settings, then Your data.",
     latestVideoLabel: (duration: string) => `Preview of your latest video, ${duration}`,
     latestVideoAsk: "Suggest my latest video automatically?",
     latestVideoAskBody:
@@ -180,8 +182,7 @@ export const en: Catalog = {
       pinterest: "Pinterest Pin recognized",
     },
     platformName: { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest" },
-    notALink:
-      "This text isn't a link. In TikTok, Instagram or Pinterest, tap “Share”, then “Copy link”, and paste it here.",
+    notALink: "That's not a link. Tap “Share”, then “Copy link”.",
     notAVideo: {
       tiktok: "This link leads to a TikTok profile or page, not a video. Open the video, tap “Share”, then “Copy link”.",
       instagram:
@@ -274,6 +275,7 @@ export const en: Catalog = {
     // Build 4 feedback, lot 7A (naming the piece in words): a wide area shows the question above the field;
     // otherwise a small link opens the field. The note for when words may go to shops (server switch).
     wordsWideQuestion: "Several pieces in the area? Say which one.",
+    wordsShortQuestion: "Several pieces? Say which one.",
     photoWordsExample: "e.g. the pink pants",
     photoWordsShopNote:
       "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
@@ -587,6 +589,7 @@ export const en: Catalog = {
     firstToSpotPost: "No pieces have been spotted in this post yet: you can be the first.",
     attached: (handle: string) => `Linked to the video by @${handle}`,
     attachedPlatform: (platform: string) => `Linked to the ${platform} video`,
+    attachedAt: (attached: string, time: string) => `${attached}, at ${time}`,
     detach: "Stop linking this search to the video",
     sharedAnonymously: "The pieces found will be added, without your name, to the pieces spotted in this video.",
     webInstruction: "Take a screenshot of the video at the right moment, then drag and drop or paste the image here.",
@@ -612,17 +615,17 @@ export const en: Catalog = {
       reasonAppOnly: "Instagram only lets it play in its own app.",
       reasonRefused: "Instagram doesn't allow it to be shown here (private account, removed post or sharing turned off).",
       piecesTitle: "Pieces already found from this video",
-      foundBy: (n: number) => (n === 1 ? "Found by 1 person from this video" : `Found by ${n} people from this video`),
+      foundBy: (n: number) => (n === 1 ? "Found by 1 person" : `Found by ${n} people`),
       piecesEmpty: "No pieces have been found from this video yet.",
       piecesFailed: "The pieces from this video couldn't be loaded.",
       notThereLead: "Your piece isn't there?",
-      notThereLink: "Open in Instagram ›",
+      notThereLink: "Open in Instagram",
       screenshotFold: "Or come back with a screenshot, in 3 steps",
       heldCapture: "Your next screenshot (within the next 10 minutes) will be linked to this video. You can remove this link.",
       notStartingLead: "Video not starting?",
       notStartingLink: "Open in Instagram ›",
       mutedLine: "This video's sound only plays on Instagram.",
-      pieceTop: (date: string) => `Found by the ${BRAND} community · prices checked on ${date}`,
+      pieceTop: (date: string) => `Found from this video by the ${BRAND} community, prices checked on ${date}`,
       pieceSurtitle: "The piece found from this video",
       pieceGone: "This piece is no longer available.",
       attestQuestion: "Is the circled piece really from this video?",
@@ -797,16 +800,16 @@ export const en: Catalog = {
     anotherMoment: "Choose another moment",
   },
   analysis: {
-    title: `${BRAND} is checking the shops…`,
+    title: "Looking for it…",
     usual: "This usually takes 10 to 20 seconds.",
-    slow: "This is taking longer than usual: the service may be restarting. Thank you for your patience.",
+    slow: "This is taking longer than usual. Still looking.",
     cancel: "Cancel",
     uploadSending: "Sending the photo…",
     uploadSent: "Photo sent",
     uploadComparing: "Comparing with online stores…",
     // Sketch 45 (validated by the founder on 16 December 2026): once the photo is sent, leave the wait without
     // abandoning the search.
-    leave: "Keep browsing",
+    leave: "Continue without waiting",
     leaveHint: "The search keeps going: a banner tells you when it's ready.",
   },
   searchRecovery: {
@@ -826,9 +829,9 @@ export const en: Catalog = {
   // Sketch 45 (validated by the founder on 16 December 2026): the banner (and, with the app in the background, the local
   // notification) when a search left running finishes, wherever you are in the app.
   searchReady: {
-    found: "We found your piece",
+    found: "Here's what we found",
     from: (price: string) => `from ${price}`,
-    empty: "Your search is done",
+    empty: "We couldn't find your piece",
     failed: "Your search didn't go through",
     runningDetail: "Its result will appear in “Recently spotted”.",
     view: "View",
@@ -853,6 +856,13 @@ export const en: Catalog = {
     otherProposals: "Other suggestions",
     showMore: (n: number) => `Show more (${n})`,
     yourPiece: "Your piece",
+    seen: {
+      moment: (time: string) => `Video, at ${time}`,
+      video: (platform: string) => `${platform} video`,
+      photo: (platform: string) => `${platform} photo`,
+      yourVideo: "Your video",
+      yourImage: "Your image",
+    },
     yourPieceDetailsShow: "Show capture details",
     yourPieceDetailsHide: "Hide capture details",
     pricesSeenOn: (day: string) => `Prices seen on ${day}`,
@@ -860,6 +870,7 @@ export const en: Catalog = {
     shownAbove: (name: string) => `Suggestion shown full size at the top of the screen: ${name}`,
     priceOnSite: "Check the price on the shop's site",
     viewAt: (merchant: string) => (merchant ? `View at ${merchant}` : "View the piece"),
+    atShop: (shop: string) => `at ${shop}`,
     affiliateDisclosure: "Affiliate link",
     affiliateExplanation:
       `If you buy through this link, ${BRAND} may in the future receive a commission from the shop, at no extra cost to you. No affiliate program is active at this time.`,
@@ -894,9 +905,9 @@ export const en: Catalog = {
     notRightCircleAgainDetail: "Your circle is kept, adjust it",
     notRightFree: "Free",
     notRightOneSearch: "1 search",
-    noMatchTitle: "Our visual search didn't find anything in this image.",
+    noMatchTitle: "We couldn't find it.",
     noMatchTip:
-      "Searching the same image again would give the same result. Instead, try circling the piece alone, picking another moment in the video where it's clearly visible or, for a video, describing it more precisely.",
+      "Searching the same image again would give the same result. Circle the piece alone, or choose an image where it's easier to see.",
     noPriceTitle: "None of these suggestions show a price.",
     // Ends on circling, no longer on a frame. To be validated (à valider).
     noPriceText:
@@ -949,11 +960,12 @@ export const en: Catalog = {
     reportError: "The report couldn't be sent. Check your connection, then try again.",
     reportWithdrawError: "The report couldn't be withdrawn. Check your connection, then try again.",
     complementTitleAi: "This piece at other shops",
+    complementTitleAiShort: "Other shops",
     complementTitleWords: "Results for your words",
     complementQuery: (query: string) => `Search written by an AI: “${query}”`,
     // Founder's feedback on build 11 (16 December 2026, item 23): the line says more is on the way.
     shopsPending: "More shops on the way…",
-    sortLabel: "Sort results",
+    sortLabel: "Sort and filter",
     sortRelevance: "Relevance",
     sortPriceAsc: "Price: low to high",
     sortPriceDesc: "Price: high to low",
@@ -1018,6 +1030,14 @@ export const en: Catalog = {
       identifiedOnePrice: (shops: number, price: string) => `Piece identified, based on the shops' listing titles: ${shops} shops, all at ${price} at the time of the search.`,
       close: "Piece probably found, based on the shops' listing titles: check the model before you buy.",
       lookalikes: "No exact piece found: here are the closest ones.",
+      short: {
+        identified: (shops: number) => `Piece identified from the titles of ${shops} shops`,
+        range: (low: string, high: string) => `From ${low} to ${high}`,
+        onePrice: (price: string) => `${price} everywhere`,
+        atSearch: (prices: string) => `${prices} at the time of the search`,
+        seenOn: (prices: string, day: string) => `${prices}, prices seen on ${day}`,
+        close: "Likely match: check the model before you buy.",
+      },
     },
     // Pre-owned luxury (components/luxury-resale.tsx). If a link in this list ever becomes an affiliate link,
     // `leave` becomes false: change it, add the "Affiliate link" mention and the terms sentence.
@@ -1051,7 +1071,7 @@ export const en: Catalog = {
       likeness: "In “Relevance”, suggestions go from the closest to the least close to your image, those with a price first; the other sorts order by price.",
       verdict: `“Piece identified”: at least two different well-known shops or official brand stores (no marketplaces or resale sites) name the same brand and the same model in their titles; “probably found”: only one. This sentence doesn't change the order, and ${BRAND} checks neither whether a piece is an original nor its condition.`,
       marksTitle: "Shop labels",
-      marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, official and well-known shops move up a little; unusually low prices come last.`,
+      marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “Other shops”, official and well-known shops move up a little; unusually low prices come last.`,
       marksOfficial: `The official store of the piece's brand only comes first there if ${BRAND} could confirm that it really is that brand's store: this isn't always the case, even when it carries the label.`,
       marksBrandFirst: `When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it comes first in “Relevance”: the same rule for every brand, and none pays for it. This isn't always possible, even when a shop carries the label.`,
       marksCheck: "Always check the shop before you pay.",
@@ -1060,6 +1080,7 @@ export const en: Catalog = {
       stock: `“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by ${BRAND}. Not every size is necessarily available.`,
       readPrice: (when: string) =>
         `“Price read on the site”: the price ${BRAND} read on the shop's page, ${when} at the earliest. It may depend on the size, color or delivery country.`,
+      filter: (name: string, effect: string) => `${name}: ${effect.charAt(0).toLocaleLowerCase()}${effect.slice(1)}`,
       affiliateTitle: "Affiliate links",
       affiliate: `If you buy through a link marked “Affiliate link”, ${BRAND} may in the future receive a commission from the shop, at no extra cost to you. No affiliate program is active at this time.`,
       resaleTitle: "Pre-owned",
@@ -1155,11 +1176,11 @@ export const en: Catalog = {
     // Build 11 (“Typing in a search” sketch, approved on 14 December 2026): tapping the home field opens the search at
     // the top of the screen, with “Cancel”, the filtered list above the keyboard.
     historySearchOpenHint: "Opens the search in your spotted pieces",
-    historySearchCount: (n: number) => `Recently spotted · ${n}`,
+    historySearchCount: (n: number) => (n === 1 ? "1 piece" : `${n} pieces`),
     historySearchCountLabel: (n: number) => `Recently spotted, ${n} result${n === 1 ? "" : "s"}`,
     // Erasing your search history.
-    eraseAllLink: "Clear",
-    eraseAllLinkLabel: "Clear all search history",
+    historyOptions: "Options for your history",
+    eraseAllAction: "Clear history",
     eraseTileAction: "Delete from history",
     eraseOneTitle: "Delete this search?",
     eraseOneBody:

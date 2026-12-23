@@ -3,11 +3,12 @@ import { Pressable, ScrollView, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { useFocusEffect, useRouter } from "expo-router";
 import { videoPlatformName } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { PhotosIcon } from "@/components/icons";
 import { ActionContextMenu } from "@/components/action-menu";
 import { PieceTile } from "@/components/piece-tile";
+import { SectionTitle } from "@/components/section-title";
 import { track } from "@/lib/analytics";
 import { remove, sweep } from "@/lib/media-library";
 import type { KeptMedia } from "@/lib/media-library-rules";
@@ -76,10 +77,8 @@ export function MyVideosRow() {
 
   if (items.length === 0) return null;
   return (
-    <View style={styles.section} testID="mes-videos">
-      <Text style={styles.title} accessibilityRole="header">
-        {t.retrouverPieces.library.title}
-      </Text>
+    <View testID="mes-videos">
+      <SectionTitle title={t.retrouverPieces.library.title} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.scroller} contentContainerStyle={styles.row} showsVerticalScrollIndicator={false}>
         {items.map((item) => (
           <KeptPoster key={item.id} item={item} onOpen={() => open(item)} onRemove={() => askRemove(item)} />
@@ -122,15 +121,14 @@ function KeptPoster({ item, onOpen, onRemove }: { item: KeptMedia; onOpen: () =>
                   </Text>
                 </View>
               )}
-              {item.kind === "photos" ? (
-                <View style={styles.photosMark}>
-                  <PhotosIcon size={14} />
-                </View>
-              ) : null}
             </View>
-            <Text style={styles.platform} numberOfLines={1}>
-              {platform}
-            </Text>
+            {/* Rien sur la photo : « plusieurs photos » se dit à côté du nom. */}
+            <View style={styles.platformRow}>
+              <Text style={styles.platform} numberOfLines={1}>
+                {platform}
+              </Text>
+              {item.kind === "photos" ? <PhotosIcon size={14} tint={color.acier} /> : null}
+            </View>
             {item.pieces > 0 ? (
               <Text style={styles.pieces} numberOfLines={1}>
                 {t.retrouverPieces.library.pieces(item.pieces)}
@@ -143,16 +141,12 @@ function KeptPoster({ item, onOpen, onRemove }: { item: KeptMedia; onOpen: () =>
   );
 }
 
-/** Largeur d'une affiche (3:4), en points : quatre et un bout tiennent à 390 pt (croquis). */
-const POSTER_WIDTH = 76;
+/** Largeur d'une affiche (3:4), en points : trois et un bout tiennent à 390 pt. */
+const POSTER_WIDTH = 92;
 
 const styles = themedStyles(() => ({
-  section: { marginTop: space.lg },
-  // Même titre que « Récemment spottées » (app/(app)/(tabs)/index.tsx).
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  // La rangée va jusqu'aux bords de l'écran (on voit qu'elle continue), alignée sur le texte au repos.
-  scroller: { marginHorizontal: -space.page, marginTop: space.sm },
-  row: { paddingHorizontal: space.page, gap: 10 },
+  scroller: { marginHorizontal: -space.page },
+  row: { paddingHorizontal: space.page, gap: space.cell },
   cell: { width: POSTER_WIDTH },
   poster: { width: POSTER_WIDTH, aspectRatio: 3 / 4, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   posterImage: { width: "100%", height: "100%" },
@@ -161,7 +155,7 @@ const styles = themedStyles(() => ({
   // Charte (R22) : le nom écrit sur la plinthe prend l'acier de la plinthe (4,5:1 au moins dans les deux thèmes).
   mark: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acierSurPlinthe, textAlign: "center" },
   // La marque des carrousels de l'app (enregistrees.tsx, profil.tsx) : lisible sur une photo claire comme sombre.
-  photosMark: { position: "absolute", top: 6, right: 6, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
-  platform: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: space.xs },
+  platformRow: { flexDirection: "row", alignItems: "center", gap: space.xs, marginTop: space.sm },
+  platform: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   pieces: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

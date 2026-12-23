@@ -1,5 +1,5 @@
 import { Platform, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { Button } from "@/components/button";
 import { VideoIcon } from "@/components/icons";
@@ -46,7 +46,8 @@ export function LinkNotice({ onAddVideo, busy = false, style, link }: { onAddVid
 // Charte d'homogénéité (R9, R21, R27 ; décision du fondateur du 16 décembre 2026) : l'encadré au rayon des encadrés,
 // son titre dans la police du téléphone (la police éditoriale reste aux grands titres), le bouton secondaire commun.
 const styles = themedStyles(() => ({
-  box: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md },
+  // Posé sur la page, sans cadre.
+  box: { marginTop: space.md },
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.xs },
   button: { marginTop: space.md },

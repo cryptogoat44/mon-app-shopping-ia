@@ -1,36 +1,30 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { surtitre } from "@/theme/surtitre";
+import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { easing } from "@/theme/motion";
 import { t } from "@/i18n";
-import { usePreferences } from "@/lib/preferences-context";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { BREATH_DELAY_MS, BREATH_HALF_MS, BREATH_LOW, breathingAllowed, fadeMs, NOTE_FADE_MS, THUMB_FADE_MS, UPLOAD_FADE_MS } from "@/lib/waiting-timeline";
 import type { UploadStep } from "@/lib/upload-steps";
-import type { YourPieceImage } from "@/lib/your-piece";
-import { heroAspectRatio } from "@/lib/result-hero";
-import { PIECE_GALLERY } from "@/lib/piece-gallery";
-import { GALLERY_DOTS_BAND } from "@/components/piece-gallery";
-import { ResultSortBar } from "@/components/result-sort-bar";
-import { YourPieceChip } from "@/components/your-piece";
+import type { SeenSource, YourPieceImage } from "@/lib/your-piece";
+import { contentWidth } from "@/lib/text-fit";
+import { PAIR_JOINT, heroFrame } from "@/lib/seen-pair";
+import { heroCorners } from "@/components/hero-photo";
+import { DOTS_ABOVE_HEIGHT, PHOTO_NOTES_HEIGHT, RESULT_TOP, SeenPicture, seenCaption, useSeenPair } from "@/components/result-photo";
+import { YourPieceThumb, useSeenGestures } from "@/components/your-piece";
 import { FadeSwap } from "@/components/fade-swap";
 import { Button } from "@/components/button";
+import { BAR_TEXT_MAX_SCALE, HEADER_HEIGHT } from "@/components/screen-header";
+import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
-// L'attente d'une recherche (build 7, croquis 3 validé par le fondateur, étude transition-et-capture.md A.2) : la
-// page de résultats elle-même, avant ses résultats. Les blocs du haut sont ceux de l'écran Résultat, aux mêmes
-// mesures (styles recopiés de spot/result.tsx et vérifiés identiques par tests/attente-resultats.test.ts) :
-// « Annuler » à la place de « Fermer », les pastilles du membre (inertes), la place de la rangée des liens, la place
-// de la grande image avec « Votre pièce » nette posée dessus, et la phrase d'attente en Bodoni à la place exacte du nom.
-// Croquis 29 « Résultats : le prix tout de suite » (validé par le fondateur le 16 décembre 2026) : la grande image est
-// plafonnée en hauteur (lib/result-hero.ts, la même forme que sur la page), « Votre pièce » est une pastille posée sur
-// elle, et la ligne grise est passée sous le prix : plus de ligne réservée sous les pastilles.
-// Aucun faux texte : seules les places des images sont dessinées (plinthe, la couleur réservée aux photos des
-// pièces). Seules ces places respirent, très lentement, à partir de 600 ms, jamais sous « Réduire les animations ».
+// L'attente d'une recherche (build 7, croquis 3 validé par le fondateur, étude transition-et-capture.md A.2) : la page
+// de résultats elle-même, avant ses résultats, aux mêmes mesures : rien ne saute au passage.
+// Version 6 : l'image que la personne a vue est déjà là, à gauche ; à côté, la place vide de la pièce respire ; dessous,
+// « On la cherche… », là où viendra son nom. Sans la paire (lib/seen-pair.ts) : la place de la grande photo, et, dessous, la
+// petite vignette « Votre pièce ». Aucun faux texte : seules les places des images sont dessinées (plinthe) ; elles respirent
+// très lentement, à partir de 600 ms, jamais sous « Réduire les animations ».
 
-const NBSP = "\u00a0";
-const noop = () => {};
 /** Fondus et respiration sur le fil de l'affichage (le site n'en a pas). */
 const useNativeDriver = Platform.OS !== "web";
 
@@ -102,22 +96,19 @@ function UploadLine({ step }: { step: UploadStep }) {
           {t.analysis.uploadSending}
         </Text>
       ) : step === "sent" ? (
-        // Espaces insécables : la coche reste avec « envoyée », et la ligne ne se coupe qu'avant le « · ».
+        // « Photo envoyée » à l'encre, ce qui se passe ensuite dessous, en gris.
         <Text style={styles.upload} accessibilityLabel={`${t.analysis.uploadSent}. ${t.analysis.uploadComparing}`} testID="attente-envoyee">
-          {t.analysis.uploadSent}
-          {NBSP}
-          <Text style={styles.uploadCheck}>✓</Text>
-          {` ·${NBSP}${t.analysis.uploadComparing}`}
+          <Text style={styles.uploadDone}>{`${t.analysis.uploadSent}.`}</Text>
+          {`\n${t.analysis.uploadComparing}`}
         </Text>
       ) : null}
     </FadeSwap>
   );
 }
 
-/** La vignette nette, qui paraît en fondu par-dessus sa place (vidéo : la zone vient d'être trouvée). Croquis 29 : la
- * pastille « Votre pièce » posée sur la place de la grande image (le calque couvre l'image, seule la pastille touche). */
-function ThumbnailFadeIn({ image, fade }: { image: YourPieceImage; fade: boolean }) {
-  const opacity = useRef(new Animated.Value(fade ? 0 : 1)).current;
+/** Ce qui arrive pendant l'attente (la zone d'une vidéo vient d'être trouvée) paraît en fondu. */
+function FadeInOnce({ fade, children }: { fade: boolean; children: ReactNode }) {
+  const [opacity] = useState(() => new Animated.Value(fade ? 0 : 1));
   const reduceMotion = useReduceMotion();
   useEffect(() => {
     if (!fade) return;
@@ -126,15 +117,15 @@ function ThumbnailFadeIn({ image, fade }: { image: YourPieceImage; fade: boolean
     return () => animation.stop();
   }, []);
   return (
-    <Animated.View style={[StyleSheet.absoluteFill, { opacity }]} pointerEvents="box-none">
-      <YourPieceChip image={image} />
+    <Animated.View style={{ opacity }} pointerEvents="none">
+      {children}
     </Animated.View>
   );
 }
 
 /** Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : « Continuer à
- * naviguer », le bouton secondaire commun (R9), sous la ligne de durée. Il paraît en fondu quand la photo est envoyée
- * (rien au-dessus ne bouge : il est la dernière chose de la page) ; déjà là au premier rendu (le calque d'entrée des
+ * naviguer » (version 6 : « Continuer sans attendre », en texte seul), sous la ligne de durée. Il paraît en fondu quand
+ * la photo est envoyée (rien au-dessus ne bouge : il est la dernière chose de la page) ; déjà là au premier rendu (le calque d'entrée des
  * résultats), il ne refait pas son fondu. */
 function LeaveButton({ onLeave }: { onLeave: () => void }) {
   const reduceMotion = useReduceMotion();
@@ -146,7 +137,7 @@ function LeaveButton({ onLeave }: { onLeave: () => void }) {
   }, []);
   return (
     <Animated.View style={[styles.leave, { opacity: appeared }]}>
-      <Button variant="secondary" label={t.analysis.leave} accessibilityHint={t.analysis.leaveHint} onPress={onLeave} fullWidth testID="attente-continuer" />
+      <Button variant="tertiary" label={t.analysis.leave} accessibilityHint={t.analysis.leaveHint} onPress={onLeave} testID="attente-continuer" />
     </Animated.View>
   );
 }
@@ -156,9 +147,11 @@ export function ResultsSkeleton({
   query = "",
   note = null,
   thumbnail = null,
+  source = null,
   onCancel,
   breathing = true,
   shapesOnly = false,
+  words,
   sentenceRef,
   upload = "none",
   onLeave,
@@ -171,12 +164,16 @@ export function ResultsSkeleton({
   note?: string | null;
   /** « Votre pièce » : la vignette nette, sa place (« pending », elle respire), ou rien. */
   thumbnail?: YourPieceImage | "pending" | null;
+  /** D'où vient l'image vue (« Vidéo, à 0:08 »), sous elle. */
+  source?: SeenSource | null;
   /** « Annuler », en haut à gauche, à la place de « Fermer ». Absent : pas de barre (l'écran a la sienne). */
   onCancel?: () => void;
   /** La respiration (sinon tout est fixe, comme sur le calque d'entrée des résultats). */
   breathing?: boolean;
   /** Résultat rouvert en chargement : les formes seules (la place de la grande image), sans pastilles ni phrase. */
   shapesOnly?: boolean;
+  /** L'opacité des mots (« Annuler » compris) : au passage, ils partent avant l'image (components/spot-waiting.tsx). */
+  words?: Animated.Value;
   /** La phrase, pour y porter le focus de VoiceOver à l'apparition. */
   sentenceRef?: RefObject<Text | null>;
   /** Build 8 (1 bis) : l'étape de l'envoi de la photo, sous la ligne de durée (« none » : rien). */
@@ -187,46 +184,63 @@ export function ResultsSkeleton({
   const breath = useBreath(breathing);
   // Le bouton absent au premier rendu (l'attente) paraît en fondu ; présent d'emblée (le calque d'entrée), il est fixe.
   const leaveFades = useRef(onLeave === undefined);
-  const { resultView: view } = usePreferences();
   // La vignette n'a pas été connue d'emblée : quand elle arrive, elle paraît en fondu.
   const startedPending = useRef(thumbnail === "pending");
-  // Croquis 29 : la forme de la grande image de la page (lib/result-hero.ts), à la même largeur.
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
-  // Point 51 (très grand texte) : la même forme que l'écran, taille du texte comprise (lib/result-hero.ts).
-  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale);
-  const hero = <Animated.View style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+  const image = thumbnail === "pending" ? null : thumbnail;
+  const pair = useSeenPair(image);
+  const [failed, setFailed] = useState(false);
+  // La vignette de l'attente ne se touche pas.
+  const { press: still } = useSeenGestures(null, undefined);
 
-  if (shapesOnly) return hero;
+  // La place de la grande photo : 4:5, calée à gauche, comme sur la page.
+  const frame = heroFrame(contentWidth(windowWidth), windowHeight, fontScale);
+  const place = <Animated.View style={[styles.place, heroCorners("peek"), frame, { opacity: breath }]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+  if (shapesOnly) return place;
+
+  const top =
+    !pair || !image || failed ? (
+      <View style={{ minHeight: frame.height + size.touchTarget + (image && !failed ? DOTS_ABOVE_HEIGHT : 0) }}>
+        {place}
+        {image && !failed ? (
+          <View style={styles.thumbLine}>
+            <FadeInOnce fade={startedPending.current}>
+              <YourPieceThumb image={image} gestures={still} word={t.result.yourPiece} onFailed={() => setFailed(true)} />
+            </FadeInOnce>
+          </View>
+        ) : null}
+      </View>
+    ) : (
+    <View style={[styles.pair, { minHeight: pair.frame.height + PHOTO_NOTES_HEIGHT }]}>
+      <View style={{ width: pair.frame.seen }} accessible accessibilityRole="image" accessibilityLabel={t.result.yourPiece}>
+        <FadeInOnce fade={startedPending.current}>
+          <SeenPicture uri={image.uri} pair={pair} onFailed={() => setFailed(true)} />
+        </FadeInOnce>
+        <Text style={styles.word}>{seenCaption(source ?? { kind: "yourImage" })}</Text>
+      </View>
+      <Animated.View
+        style={[styles.place, heroCorners("half"), { width: pair.frame.shop, height: pair.frame.height, opacity: breath }]}
+        testID="skeleton-hero"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      />
+    </View>
+    );
 
   return (
     <>
       {onCancel ? (
-        <View style={styles.nav}>
-          <Pressable onPress={onCancel} style={styles.navSide} accessibilityRole="button" testID="attente-annuler">
-            <Text style={styles.close}>{t.analysis.cancel}</Text>
+        <Animated.View style={[styles.nav, words ? { opacity: words } : null]}>
+          <Pressable onPress={onCancel} style={withPressed(styles.navSide)} accessibilityRole="button" testID="attente-annuler">
+            <Text style={styles.close} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
+              {t.analysis.cancel}
+            </Text>
           </Pressable>
-          <View style={styles.navSide} />
-        </View>
+        </Animated.View>
       ) : null}
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} scrollsToTop={false} showsHorizontalScrollIndicator={false}>
-        <View collapsable={false} style={styles.verdictPlace} />
-        {/* Les pastilles du membre, telles qu'elles seront : inertes et cachées à VoiceOver (rien à trier encore). */}
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {/* « En stock » montré comme sur le croquis validé : il s'affiche avec la plupart des résultats. */}
-          <ResultSortBar view={view} onChange={noop} summary={null} stockShown />
-        </View>
-        {/* La place de la rangée des liens (« Ce n'est pas la bonne pièce ? », que toute nouvelle recherche propose). */}
-        <View style={styles.contextRow} />
-        {/* La place de la grande image, et « Votre pièce » posée dessus (vidéo : son rond vide tant que la zone n'est pas
-            trouvée ; la vignette nette paraît ensuite en fondu par-dessus). */}
-        <View>
-          {hero}
-          {thumbnail === "pending" || (thumbnail && startedPending.current) ? <YourPieceChip image={null} /> : null}
-          {thumbnail && thumbnail !== "pending" ? <ThumbnailFadeIn image={thumbnail} fade={startedPending.current} /> : null}
-        </View>
-        <Text style={styles.rankLabel} accessibilityElementsHidden importantForAccessibility="no">
-          {NBSP}
-        </Text>
+        {top}
+        <Animated.View style={words ? { opacity: words } : null}>
         {sentence ? (
           <Text ref={sentenceRef} style={styles.name} accessibilityRole="header">
             {sentence}
@@ -246,44 +260,34 @@ export function ResultsSkeleton({
             <LeaveButton onLeave={onLeave} />
           ) : (
             <View style={styles.leave}>
-              <Button variant="secondary" label={t.analysis.leave} onPress={onLeave} fullWidth />
+              <Button variant="tertiary" label={t.analysis.leave} onPress={onLeave} />
             </View>
           )
         ) : null}
+        </Animated.View>
       </ScrollView>
     </>
   );
 }
 
-// Mesures de spot/result.tsx (nav, close, content, verdictPlace, contextRow, heroSkeleton, rankLabel, name) : les mêmes
-// au point près, pour que le passage aux résultats ne fasse rien sauter. « Annuler » commence sur la marge de 20.
+// Les mesures de la page des résultats, au point près, pour que le passage ne fasse rien sauter.
 const styles = themedStyles(() => ({
-  // Au moins 44 pt, jamais une hauteur fixe : aux plus grandes tailles de texte, « Fermer » et le titre poussent la
-  // barre au lieu de déborder sur le contenu (analyse VoiceOver du 16 décembre 2026, R20).
-  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: space.cell },
-  navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: space.sm, justifyContent: "center" },
-  close: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: "400", color: color.encre },
-  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  verdictPlace: { minHeight: 1 },
-  contextRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.md, minHeight: 44, marginBottom: space.xs },
-  // La place de la grande image : celle de la galerie pendant son chargement (piece-gallery.tsx, `waiting`). Le carré
-  // par défaut ; sa forme vraie au rendu (heroRatio).
-  hero: {
-    width: "100%",
-    aspectRatio: 1,
-    borderRadius: radius.photo,
-    borderCurve: "continuous",
-    backgroundColor: color.plinthe,
-  },
-  // Comme l'écran des résultats (point 64 des retours du build 11 : la bande des points de la galerie avant le
-  // surtitre) : rien ne saute quand les résultats arrivent.
-  rankLabel: { ...surtitre, color: color.acier, marginTop: PIECE_GALLERY ? GALLERY_DOTS_BAND : space.sm },
-  name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },
+  // Au moins 44 pt, jamais une hauteur fixe : le texte agrandi pousse la barre (analyse VoiceOver du 16 décembre 2026, R20).
+  nav: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", paddingHorizontal: space.cell },
+  navSide: { minHeight: size.touchTarget, minWidth: size.touchTarget, paddingHorizontal: space.sm, justifyContent: "center" },
+  close: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
+  content: { paddingTop: RESULT_TOP, paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  pair: { flexDirection: "row", alignItems: "flex-start", columnGap: PAIR_JOINT },
+  // La place d'une photo pendant son chargement.
+  place: { backgroundColor: color.plinthe },
+  thumbLine: { marginTop: DOTS_ABOVE_HEIGHT },
+  word: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
   query: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },
   note: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },
-  // La ligne discrète des étapes de l'envoi : 13/18, acier, comme la ligne grise des résultats ; la coche à l'encre.
-  upload: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
-  uploadCheck: { color: color.encre },
-  // Croquis 45 : 24 pt sous la ligne de durée, toute la largeur du contenu.
-  leave: { marginTop: space.lg },
+  // La ligne discrète des étapes de l'envoi : 13, comme les faits de la pièce.
+  upload: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.cell },
+  uploadDone: { color: color.encre },
+  // Croquis 45 : sous la ligne de durée ; son texte sur la marge.
+  leave: { marginTop: space.md, marginLeft: -space.sm, alignSelf: "flex-start" },
 }));

@@ -2,30 +2,29 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import type { Piece } from "@/api/types";
-import { color, font, lineHeight, size, space } from "@/theme/tokens";
-import { lienSouligne, RETRAIT_DU_TRAIT } from "@/theme/accent";
-import { getActiveLocale, t } from "@/i18n";
-import { formatPrice } from "@/lib/format";
+import { color, font, lineHeight, space } from "@/theme/tokens";
+import { lienSouligne } from "@/theme/accent";
+import { acceptLanguage, getActiveLocale, t } from "@/i18n";
+import { isForeignPrice, searchCountryFrom } from "@/lib/foreign-shop";
+import { formatPrice, formatReadAt } from "@/lib/format";
+import { useDayStart } from "@/lib/use-clock";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { useShopWatch } from "@/lib/use-purchase-question";
-import { hasMarks, merchantContextFor, merchantMarkFor, opensOfferPage } from "@/lib/result-sections";
+import { merchantContextFor, merchantMarkFor, opensOfferPage, type IndexedPiece } from "@/lib/result-sections";
 import type { ClickPlacement } from "@/lib/price-first";
+import { PIECE_CAPTION, pieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
+import { PieceCaption, PieceShopLink } from "@/components/piece-caption";
+import { PieceGrid } from "@/components/piece-grid";
 import { PieceTile } from "@/components/piece-tile";
-import { ForeignShopNote } from "@/components/foreign-shop-note";
-import { OfferMarkNote } from "@/components/offer-mark";
-import { StockNote } from "@/components/stock-note";
-import { ShopPriceNote } from "@/components/shop-price-note";
-import { offerWanted, shownPrice } from "@/lib/shop-offer";
+import { offerWanted, shownPrice, shownStock } from "@/lib/shop-offer";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { ActionContextMenu } from "@/components/action-menu";
 import type { MenuAction } from "@/lib/native-menus";
-import { LeaveSign } from "@/components/text-signs";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { afterForeignScreen } from "@/lib/foreign-screen";
-import { fractionCellWidth, twoColumnCellWidth } from "@/lib/cell-width";
-import { ACCESSIBILITY_TEXT_SCALE_FROM, cardNameMaxScale, centeredSlack, oneLineMaxScale, shopPriceStacked, TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
 
 // Carte d'une proposition dans les grilles de l'écran Résultat (« Autres
 // propositions » et sections du complément de la voie C). Lot résultats
@@ -62,21 +61,41 @@ export function cardPriceText(piece: Pick<Piece, "priceFrom" | "currency" | "sho
   return price.from ? t.result.shopPrice.from(text) : text;
 }
 
-/** Le prix tel qu'écrit à côté de la boutique, sur la même ligne (« · 129 € »). */
-function besideShop(price: string): string {
-  return `${price}\u2002`;
+/** Le stock dit par Google au moment de la recherche (celui lu sur le site reste sur la grande pièce). */
+function cardStock(piece: Piece): string | null {
+  const stock = shownStock(piece);
+  if (!stock || stock.read) return null;
+  return stock.inStock ? t.result.stock.inStock : t.result.stock.soldOut;
 }
 
-/** « <boutique> · <prix> » d'une carte de `width` points passe-t-il sur deux lignes (la boutique, puis le prix) ?
- * Toujours pour un prix « à partir de » (relecture du lot « résultats-données ») ; recette du lot 8 au simulateur
- * (point 76, limite AX5 : « M. · 129 € ») : aussi quand, aux tailles d'accessibilité, la boutique et le prix entiers ne
- * tiennent plus ensemble sur la ligne (lib/text-fit.ts, shopPriceStacked). À la taille normale, rien ne change. */
-export function cardShopPriceStacked(piece: Pick<Piece, "merchantName" | "priceFrom" | "currency" | "shopOffer" | "priceReadOnSite">, width: number, fontScale: number): boolean {
-  if (shownPrice(piece)?.from === true) return true;
-  const price = cardPriceText(piece);
-  if (!price || !piece.merchantName) return false;
-  const priceText = besideShop(price);
-  return shopPriceStacked(piece.merchantName, priceText, width, fontScale, oneLineMaxScale(priceText, font.caption, width));
+/** Ce que dit la légende commune (version 6, components/piece-caption.tsx) : le nom, puis le prix, « Le moins cher » ou le
+ * stock. Le stock qui ne tient pas à côté du prix rejoint la note, sous le lien : les liens voisins restent alignés. */
+function cardCaption(piece: Piece, cheapest: boolean, width: number, fontScale: number): PieceCaptionText {
+  const text = { name: piece.name, price: cardPriceText(piece), state: cheapest ? t.result.cheapestBadge : null };
+  const detail = cheapest ? null : cardStock(piece);
+  return detail && !pieceCaptionLayout({ ...text, detail }, null, width, fontScale).detailBelow ? { ...text, detail } : { ...text, detail: null };
+}
+const priceLine = (text: PieceCaptionText) => Boolean(text.price || text.state || text.detail);
+
+/** Version 6 : une grille de propositions (deux colonnes, la grille commune) ; les cases voisines s'alignent. */
+export function ProposalGrid({ items, onSelect, placements, cheapestIndex = null }: { items: readonly IndexedPiece[]; onSelect: (index: number) => void; placements?: ReadonlyMap<number, ClickPlacement>; cheapestIndex?: number | null }) {
+  return (
+    <PieceGrid
+      items={items}
+      keyOf={(item) => item.piece.id}
+      renderCell={({ piece, index }, { width, neighbour }) => (
+        <ProposalCard
+          piece={piece}
+          onSelect={() => onSelect(index)}
+          placement={placements?.get(index)}
+          cheapest={index === cheapestIndex}
+          width={width}
+          neighbour={neighbour?.piece}
+          neighbourCheapest={neighbour?.index === cheapestIndex}
+        />
+      )}
+    />
+  );
 }
 
 export function ProposalCard({
@@ -84,43 +103,31 @@ export function ProposalCard({
   onSelect,
   placement,
   cheapest = false,
-  column,
-  rowHasMarks,
+  width,
   neighbour,
+  neighbourCheapest = false,
 }: {
   piece: Piece;
   onSelect: () => void;
   placement?: ClickPlacement;
   cheapest?: boolean;
-  /** Grille de deux colonnes à 8 pt (lot « fidélité aux maquettes ») : la moitié de la largeur, l'écart porté par la carte. Absent : 48 %, comme avant. */
-  column?: "left" | "right";
-  /** Grille : la carte voisine de la même rangée a une mention (rowHasMarks) ; la rangée des mentions est alors
-   * réservée, même vide, pour que « Voir chez … » soit à la même hauteur dans les deux cartes. Absent : cette carte seule. */
-  rowHasMarks?: boolean;
-  /** Grille : la carte voisine de la même rangée (point 76). Quand sa boutique et son prix passent sur deux lignes aux
-   * tailles d'accessibilité, ceux de cette carte aussi : « Voir chez … » reste à la même hauteur dans les deux cartes. */
+  /** La largeur de la case, calculée par la grille (jamais mesurée : le menu d'iOS la reçoit dès le premier rendu). */
+  width: number;
+  /** La case voisine de la même rangée : noms, prix et liens à la même hauteur dans les deux. */
   neighbour?: Piece;
+  neighbourCheapest?: boolean;
 }) {
-  const price = cardPriceText(piece);
-  const label = [piece.name, piece.merchantName, price, cheapest ? t.result.cheapestBadge : null].filter(Boolean).join(", ");
-  const marksRow = hasMarks(piece) || rowHasMarks === true;
+  const { fontScale } = useWindowDimensions();
+  const text = cardCaption(piece, cheapest, width, fontScale);
+  const beside = neighbour ? cardCaption(neighbour, neighbourCheapest, width, fontScale) : null;
+  const layout = pieceCaptionLayout(text, beside, width, fontScale);
+  const stock = cardStock(piece);
+  const label = [piece.name, piece.merchantName, text.price, text.state, stock ? `${stock}, ${t.result.stock.source}` : null].filter(Boolean).join(", ");
   // Retours du build 5 : sans prix, la carte se signale à l'écran qui guette ; il demande son prix une fois à l'écran.
   const watch = useContext(OfferWatchContext);
   const menuFor = useContext(ProposalMenuContext);
   const actions = menuFor ? menuFor(piece) : [];
   const wanted = watch !== null && offerWanted(piece, true);
-  // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la carte, calculée (la fenêtre,
-  // les marges de l'écran Résultat, l'écart des deux colonnes ; sans colonne, 48 % : lib/cell-width.ts), jamais mesurée.
-  // Donnée au menu d'iOS dès le premier rendu, et aux textes comme largeur maximale : un nom ou une boutique longs se
-  // coupent dans la carte, le prix reste entier.
-  const { width: windowWidth, fontScale } = useWindowDimensions();
-  const cardWidth = column === undefined ? fractionCellWidth(windowWidth, { fraction: 0.48 }) : twoColumnCellWidth(windowWidth);
-  // Relecture du lot : « à partir de 49 € » est long ; il passe sous le nom de la boutique pour n'être jamais coupé.
-  // Point 76 : de même, aux tailles d'accessibilité, quand la boutique et le prix entiers ne tiennent plus ensemble sur
-  // la ligne (ici ou chez la voisine de la rangée) ; la boutique a sa ligne (raccourcie là si besoin), le prix la sienne.
-  const stacked =
-    cardShopPriceStacked(piece, cardWidth, fontScale) ||
-    (fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM && neighbour !== undefined && cardShopPriceStacked(neighbour, cardWidth, fontScale));
   const root = useRef<View>(null);
   useEffect(() => {
     if (!wanted || !watch) return;
@@ -129,149 +136,65 @@ export function ProposalCard({
   }, [wanted, watch, piece.id]);
 
   return (
-    <View style={column === undefined ? styles.card : [styles.cardColumn, column === "left" ? styles.cardLeft : styles.cardRight]} ref={root} collapsable={false}>
-      {/* La carte soulevée (iPhone) a la largeur calculée `cardWidth` (la colonne de la carte, moins l'écart). */}
-      <ActionContextMenu actions={actions} width={cardWidth}>
+    <View ref={root} collapsable={false}>
+      {/* La carte soulevée (iPhone) a la largeur calculée de la case. */}
+      <ActionContextMenu actions={actions} width={width}>
         {(menu) => (
           <Pressable onPress={onSelect} {...menu} style={({ pressed }) => (pressed ? pressedStyle : null)} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t.result.showLargeHint}>
-            {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) ; le libellé est celui du bouton. */}
-            <View>
-              <PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} />
-              {/* Lot « finitions de l'œil » : « Le moins cher » posé sur le coin de la photo, pour que les lignes de la
-                  carte restent alignées sur celles de sa voisine (lu avec la carte : son libellé le contient). */}
-              {cheapest ? <CheapestBadge onTile /> : null}
-            </View>
-            {/* Plus grande taille du texte (recette du build 12, point 69 : « Escar / pins ») : le nom ne grandit que tant que
-                chacun de ses mots tient sur la largeur de la carte (lib/text-fit.ts) ; il passe à la ligne entre eux. Point
-                80 d : à la même taille que celui de la carte voisine (lib/text-fit.ts, cardNameMaxScale). */}
-            <Text style={[styles.cardName, { maxWidth: cardWidth }]} numberOfLines={2} maxFontSizeMultiplier={cardNameMaxScale(piece.name, cardWidth, fontScale, neighbour?.name)}>
-              {piece.name}
-            </Text>
-            {/* Le prix n'est jamais coupé : c'est le nom de la boutique qui se raccourcit (lot « finitions de l'œil »). */}
-            <ShopAndPrice shop={piece.merchantName} price={price} stacked={stacked} maxWidth={cardWidth} />
-            {/* Lot premier essai : prix dans la devise d'un autre pays que celui de la recherche. */}
-            <ForeignShopNote piece={piece} compact />
+            {/* Rien n'est posé sur la photo : « Le moins cher » suit le prix. */}
+            <PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} />
+            <PieceCaption text={text} layout={layout} />
+            {/* Sans prix à côté d'une case qui en a un : sa ligne est gardée, les liens restent alignés. */}
+            {!priceLine(text) && beside && priceLine(beside) ? <View style={{ height: PIECE_CAPTION.price + layout.priceHeight }} /> : null}
           </Pressable>
         )}
       </ActionContextMenu>
-      {/* Côte à côte quand elles tiennent (« Boutique connue · En stock »), sinon l'une sous l'autre (retours du build 3).
-          Rien à dire dans la rangée (ni ici ni chez la voisine) : pas de rangée (ses marges négatives, rythme de la
-          maquette 5, ne tirent rien sur le prix). La voisine en a une : rangée vide de même hauteur (cartes alignées). */}
-      {marksRow ? (
-        <View style={styles.marks}>
-          {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas ». Croquis 47 (validé par le fondateur
-              le 16 décembre 2026) : les mentions restent écrites, sans « ⓘ » ; leur explication est dans « À propos ». */}
-          <OfferMarkNote piece={piece} maxWidth={cardWidth} />
-          {/* Stock affiché : « En stock » ou « Épuisée » d'après Google (components/stock-note.tsx). */}
-          <StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />
-          {/* Retours du build 5 : « Prix lu sur le site » (components/shop-price-note.tsx). */}
-          <ShopPriceNote piece={piece} maxWidth={cardWidth} />
-        </View>
-      ) : null}
-      {/* Sous une rangée de mentions, le lien ne remonte pas : sa zone de 44 points s'arrête sous leur texte
-          (correctif du lot « finitions de l'œil » : toucher « En stock » n'ouvre jamais la boutique). */}
-      {piece.merchantUrl ? <ShopLink piece={piece} placement={placement} tight={!marksRow} width={cardWidth} /> : null}
+      {piece.merchantUrl ? <ShopLink piece={piece} placement={placement} width={width} /> : null}
+      <CardNote piece={piece} stock={text.detail ? null : stock} width={width} />
     </View>
   );
 }
 
-/** « <boutique> · <prix> » sur une ligne : le nom de la boutique se raccourcit
- * (points de suspension), le prix reste entier, à toutes les largeurs et en
- * grand texte (lot « finitions de l'œil »). Lu avec la carte (son libellé).
- * `stacked` (relecture du lot « résultats-données ») : un prix « à partir de »
- * est trop long pour partager la ligne à 320 points ou en grand texte ; il
- * passe sur sa propre ligne sous la boutique et peut aller à la ligne, jamais
- * coupé. Recette du lot 8 (point 76) : aussi aux tailles d'accessibilité quand la
- * boutique et le prix entiers ne tiennent plus ensemble (cardShopPriceStacked) ;
- * jusqu'à la plus grande taille ordinaire, les autres cartes ne changent pas. */
-export function ShopAndPrice({ shop, price, stacked = false, maxWidth }: { shop: string | null | undefined; price: string | null; stacked?: boolean; maxWidth?: number }) {
-  if (!shop && !price) return null;
-  // Point 41 (17 décembre 2026) : la largeur calculée de la carte, quand elle est donnée (jamais plus large qu'elle).
-  const bound = maxWidth === undefined ? null : { maxWidth };
-  // Plus grande taille du texte (retours du build 11, point 69) : le prix, jamais coupé ni raccourci, ne grandit que tant
-  // qu'il tient sur la largeur de la carte (lib/text-fit.ts) : en entier sur sa ligne d'une ligne (la boutique se
-  // raccourcit à côté) ; mot à mot quand il a sa propre ligne et peut passer à la ligne (« à partir de »).
-  const priceText = price === null ? "" : shop && !stacked ? besideShop(price) : price;
-  const priceCap = maxWidth === undefined ? undefined : stacked ? wordSafeMaxScale(priceText, font.caption, maxWidth) : oneLineMaxScale(priceText, font.caption, maxWidth);
-  if (stacked) {
-    return (
-      <View style={[styles.cardMetaStack, bound]}>
-        {shop ? (
-          <Text style={styles.cardMeta} numberOfLines={1}>
-            {shop}
-          </Text>
-        ) : null}
-        {price ? <Text style={styles.cardMeta} maxFontSizeMultiplier={priceCap}>{price}</Text> : null}
-      </View>
-    );
-  }
+/** Sous le lien, une seule note grise, sans pictogramme : la boutique quand le lien mène à la page de l'offre, le stock qui
+ * ne tenait pas à côté du prix, un prix dans une autre devise que celle du pays, la mention de la boutique, un prix lu sur
+ * le site. Leur explication est dans « À propos » ; VoiceOver entend aussi quand le prix a été lu. */
+function CardNote({ piece, stock, width }: { piece: Piece; stock: string | null; width: number }) {
+  const dayStart = useDayStart();
+  const readAt = shownPrice(piece)?.read && piece.shopOffer ? formatReadAt(piece.shopOffer.readAt, getActiveLocale(), new Date(dayStart)) : null;
+  const parts = [
+    opensOfferPage(piece) ? piece.merchantName : null,
+    stock,
+    isForeignPrice(piece.priceFrom, piece.currency, searchCountryFrom(acceptLanguage())) ? t.firstTry.foreignShop : null,
+    piece.offerMark ? t.result.offerMark[piece.offerMark] : null,
+    shownPrice(piece)?.read ? t.result.shopPrice.label : null,
+  ].filter((part): part is string => Boolean(part));
+  if (parts.length === 0) return null;
+  const note = parts.map((part, index) => (index === 0 ? part : part.charAt(0).toLocaleLowerCase() + part.slice(1))).join(", ");
   return (
-    <View style={[styles.cardMetaRow, bound]}>
-      {price ? (
-        <Text style={[styles.cardMeta, styles.cardPrice]} numberOfLines={1} maxFontSizeMultiplier={priceCap}>
-          {priceText}
-        </Text>
-      ) : null}
-      {shop ? (
-        <Text style={[styles.cardMeta, styles.cardShop]} numberOfLines={1}>
-          {shop}
-        </Text>
-      ) : null}
+    // Le toucher passe au lien, dont la zone de 44 points s'étend ici.
+    <View pointerEvents="none" accessible accessibilityLabel={[note, readAt].filter(Boolean).join(", ")} testID="mention-offre">
+      <Text style={styles.note} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(note, font.caption, width)}>
+        {note}
+      </Text>
     </View>
   );
 }
 
-/** Retours du build 11 (point 68, capture au texte ×1,8 : « Le moins c… ») : la pastille posée sur la photo d'une carte
- * ne se coupe plus. Son texte grandit jusqu'à 1,4 fois (R20 : la tuile, elle, ne grandit pas avec lui) ; s'il ne tient
- * toujours pas, il passe à la ligne, dans la tuile. Ailleurs (la grande carte), il suit le réglage sans borne. */
-const TILE_BADGE_MAX_SCALE = 1.4;
-
-/** Pastille « Le moins cher » (lib/result-sort.ts, cheapestIndex) : sur une
- * carte, une ligne de la liste triée ou la grande carte. Lue avec la carte
- * par VoiceOver (son libellé la contient). `onTile` : posée sur le coin de la
- * photo d'une carte de grille (elle ne décale plus les lignes de la carte).
- * Point 68 : jamais coupée (« Le moins c… ») ; un texte trop long passe à la ligne. */
-export function CheapestBadge({ onTile = false, inline = false }: { onTile?: boolean; inline?: boolean } = {}) {
-  const badge = (
-    <View style={onTile ? [styles.badge, styles.badgeOnTile] : inline ? [styles.badge, styles.badgeInline] : styles.badge} testID="cheapest-badge">
-      {onTile ? (
-        <Text style={styles.badgeLabel} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>
-          {t.result.cheapestBadge}
-        </Text>
-      ) : (
-        <Text style={styles.badgeLabel}>{t.result.cheapestBadge}</Text>
-      )}
-    </View>
-  );
-  // Sur la photo : une zone posée à 8 points des bords gauche ET droit de la tuile ; la pastille y garde sa largeur
-  // de contenu, bornée par la zone (au grand texte, son texte passe à la ligne dans la tuile, jamais au-delà).
-  return onTile ? (
-    <View style={styles.badgeOnTileZone} pointerEvents="none">
-      {badge}
-    </View>
-  ) : (
-    badge
-  );
-}
-
-/** Même lien et même libellé que le bouton de la grande carte, par le point
+/** Même lien que le bouton de la grande carte, par le point
  * de passage unique (openMerchantLink : adresses web seulement, clic suivi).
  * Le lien de secours, si le navigateur bloque l'ouverture, est celui
  * qu'openMerchantLink renvoie, donc déjà vérifié. La mention « Lien
- * affilié » est écrite sous le lien (et lue avec lui par VoiceOver) ; ce
- * qu'elle signifie se lit sur la grande carte, en touchant la pièce.
+ * affilié » est écrite sous le lien (et lue avec lui par VoiceOver).
+ * Version 6 : le nom de la boutique et le carré fléché (on quitte l'app) ; VoiceOver lit « Voir chez … ».
  * Parcours 3 : l'écran Résultat guette le retour de la boutique pour CETTE
  * pièce (« Vous l'avez achetée ? », lib/use-purchase-question.ts) ; l'appel
  * openMerchantLink lui est confié tel quel. Sans écran qui guette, rien ne
  * change. */
-function ShopLink({ piece, placement, tight = false, width }: { piece: Piece; placement?: ClickPlacement; tight?: boolean; width: number }) {
+function ShopLink({ piece, placement, width }: { piece: Piece; placement?: ClickPlacement; width: number }) {
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
   const shop = useShopWatch();
-  const label = opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");
-  const { fontScale } = useWindowDimensions();
-  // Recette à la plus grande taille du texte (point 69 : « Voir … » posé sur sa flèche) : le libellé et sa flèche ne
-  // grandissent que tant que le plus large mot du libellé tient à côté de la flèche, sur la largeur de la carte.
-  const linkCap = wordSafeMaxScale(label, font.caption, width - TEXT_SIGN.leave - TEXT_SIGN.gap);
+  const offerPage = opensOfferPage(piece);
+  const spoken = offerPage ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");
   const isAffiliate = isAffiliateLink(piece);
 
   async function handlePress() {
@@ -287,23 +210,14 @@ function ShopLink({ piece, placement, tight = false, width }: { piece: Piece; pl
   }
 
   return (
-    <>
-      <Pressable
+    <View style={styles.shop}>
+      <PieceShopLink
+        label={offerPage || !piece.merchantName ? spoken : piece.merchantName}
         onPress={handlePress}
-        style={({ pressed }) => [styles.shopLink, tight ? [styles.shopLinkTight, linkPull(fontScale)] : null, pressed ? pressedStyle : null]}
-        accessibilityRole="link"
+        width={width}
         // Le nom de la pièce : parmi les liens de la page (rotor de VoiceOver), « Voir chez … » seul serait ambigu.
-        accessibilityLabel={[label, piece.name, isAffiliate ? t.result.affiliateDisclosure : null].filter(Boolean).join(", ")}
-      >
-        {/* Une seule ligne (lot « finitions de l'œil ») : le libellé souligné se raccourcit (points de suspension),
-            le carré fléché (on quitte l'app), hors du texte raccourci, reste toujours visible. */}
-        <View style={styles.shopLinkLine}>
-          <Text style={styles.shopLinkLabel} numberOfLines={1} maxFontSizeMultiplier={linkCap}>
-            {label}
-          </Text>
-          <LeaveSign maxFontSizeMultiplier={linkCap} />
-        </View>
-      </Pressable>
+        accessibilityLabel={[spoken, piece.name, isAffiliate ? t.result.affiliateDisclosure : null].filter(Boolean).join(", ")}
+      />
       <AffiliateMention isAffiliate={isAffiliate} />
       {blockedUrl ? (
         <Pressable
@@ -316,60 +230,12 @@ function ShopLink({ piece, placement, tight = false, width }: { piece: Piece; pl
           <Text style={styles.blockedLink}>{t.result.merchantLinkBlocked}</Text>
         </Pressable>
       ) : null}
-    </>
+    </View>
   );
 }
 
-/** Les marges négatives de la maquette 5 (styles `marks` et `shopLinkTight` ci-dessous) : la rangée des mentions remonte
- * de 5 points vers le prix et le lien de 8 vers elle ; sans mentions, le lien remonte de 6 vers le prix. */
-export const CARD_PULL = { marksTop: 5, marksBottom: 8, linkTop: 6, marksBox: 32 } as const;
-
-/** Plus grande taille du texte (recette du build 12, point 69 : « Voir chez … » posé sur « En stock » et sur le « · »).
- * Ces marges reprennent le vide des zones de 32 et 44 points autour des lignes de 12 sur 16 ; quand le texte agrandi
- * remplit ces zones, elles se réduisent d'autant (lib/text-fit.ts, centeredSlack) et aucun texte n'en recouvre un autre.
- * À la taille normale (8 et 14 points de vide, plus que les 5, 8 et 6 repris), rien ne change : pas de style en plus. */
-function marksPull(fontScale: number) {
-  const top = Math.min(CARD_PULL.marksTop, centeredSlack(lineHeight.caption, fontScale, CARD_PULL.marksBox));
-  const bottom = Math.min(CARD_PULL.marksBottom, centeredSlack(lineHeight.caption, fontScale));
-  return top < CARD_PULL.marksTop || bottom < CARD_PULL.marksBottom ? { marginTop: -top, marginBottom: -bottom } : null;
-}
-function linkPull(fontScale: number) {
-  const top = Math.min(CARD_PULL.linkTop, centeredSlack(lineHeight.caption, fontScale));
-  return top < CARD_PULL.linkTop ? { marginTop: -top } : null;
-}
-
-// Mêmes mesures que l'ancienne carte de la grille ; le lien a la zone
-// tactile minimale (44 points).
 const styles = themedStyles(() => ({
-  card: { width: "48%" },
-  cardColumn: { width: "50%" },
-  cardLeft: { paddingRight: 4 },
-  cardRight: { paddingLeft: 4 },
-  // Rythme de la maquette 5 (lot « finitions de l'œil ») : environ 21 points d'axe à axe entre le prix et la
-  // mention, 24 entre la mention et « Voir chez … » ; les zones touchables (32 et 44 points) débordent sur
-  // l'espace vide de leurs voisines, sans les recouvrir.
-  // Sous les mentions (32 points, texte de 12 centré : 8 points vides en bas), le lien commence où finit leur texte :
-  // marginBottom -8 seul, jamais de marge négative du lien en plus (shopLinkTight). minHeight : rangée vide réservée.
-  marks: { gap: 2, marginTop: 5, marginBottom: 2 },
-  markDot: { fontSize: font.label, color: color.acier },
-  // Deux lignes réservées : les rangées restent alignées (minHeight, jamais height).
-  cardName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, marginTop: 8, minHeight: 2 * lineHeight.secondary },
-  cardMetaRow: { flexDirection: "row", alignItems: "baseline", marginTop: 2 },
-  cardMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  cardShop: { flexShrink: 1 },
-  cardPrice: { flexShrink: 0, fontSize: font.secondary, fontWeight: "600", color: color.encre },
-  cardMetaStack: { marginTop: 2 },
-  shopLink: { minHeight: size.touchTarget, justifyContent: "center", marginTop: "auto" },
-  // Carte de grille : la zone de 44 points remonte sur l'espace vide de la ligne d'au-dessus.
-  shopLinkTight: { marginTop: -6 },
-  shopLinkLine: { flexDirection: "row", alignItems: "flex-end" },
-  shopLinkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, flexShrink: 1 },
-  blockedLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", marginBottom: space.xs + RETRAIT_DU_TRAIT, alignSelf: "flex-start" },
-  // Pastille pleine : blanc sur vert (contraste AA vérifié, tests/contrast.test.ts).
-  badge: { alignSelf: "flex-start", backgroundColor: color.disque, borderRadius: 8, borderCurve: "continuous", paddingHorizontal: space.sm, paddingVertical: 4, marginTop: 4 },
-  badgeLabel: { fontSize: font.label, color: color.surDisque, fontWeight: "600" },
-  badgeOnTileZone: { position: "absolute", top: space.sm, left: space.sm, right: space.sm, alignItems: "flex-start" },
-  badgeOnTile: { marginTop: 0, maxWidth: "100%" },
-  // Sur la rangée des mentions de la grande carte : centrée sur la ligne, sans marge.
-  badgeInline: { marginTop: 0, alignSelf: "center", backgroundColor: color.pose },
+  note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  shop: { marginTop: space.xs },
+  blockedLink: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, fontWeight: "600", marginTop: space.sm, alignSelf: "flex-start" },
 }));

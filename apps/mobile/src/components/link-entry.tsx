@@ -5,7 +5,7 @@ import type { PasteEventPayload } from "expo-clipboard";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { useAnnounce } from "@/lib/accessibility";
-import { CloseIcon } from "@/components/icons";
+import { CheckIcon, CloseIcon } from "@/components/icons";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { detectLink, type LinkDetection } from "@/lib/link-detection";
@@ -37,9 +37,7 @@ function DetectionCard({ detection }: { detection: LinkDetection }) {
   if (detection.kind === "supported") {
     return (
       <View style={styles.detected} accessibilityLiveRegion="polite">
-        <View style={styles.platformChip}>
-          <Text style={styles.platformChipLabel}>{t.spotter.platformName[detection.platform]}</Text>
-        </View>
+        <CheckIcon size={14} tint={color.encre} />
         <Text style={styles.detectedLabel}>{t.spotter.detected[detection.platform]}</Text>
       </View>
     );
@@ -76,6 +74,7 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
   // Posé dès le toucher (avant la lecture du presse-papiers) : un double toucher n'ouvre la vidéo qu'une fois.
   const opening = useRef(false);
   const detection = detectLink(link);
+  const filled = link.length > 0;
 
   async function handlePaste() {
     if (opening.current || busy) return;
@@ -187,7 +186,7 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
           onSubmitEditing={handleContinue}
           accessibilityLabel={label}
         />
-        {link.length > 0 ? (
+        {filled ? (
           <Pressable onPress={handleClear} hitSlop={10} style={({ pressed }) => [styles.clearButton, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.spotter.clearLink}>
             {/* Charte (R31) : la croix ronde des champs (comme les recherches), plus le signe « × » écrit en texte. */}
             <CloseIcon size={18} filled tint={color.acier} cross={color.surface} />
@@ -199,31 +198,32 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
           <Clipboard.ClipboardPasteButton
             onPress={(data) => void handleApplePaste(data)}
             acceptedContentTypes={APPLE_PASTE_TYPES}
-            backgroundColor={color.encre}
-            foregroundColor={color.blanc}
+            backgroundColor={filled ? color.porcelaine : color.encre}
+            foregroundColor={filled ? color.encre : color.blanc}
             cornerStyle="capsule"
             displayMode="iconAndLabel"
             style={styles.applePasteButton}
             testID="coller-apple"
           />
         ) : (
-          <Pressable onPress={handlePaste} style={({ pressed }) => [styles.pasteButton, pressed ? pressedStyle : null]} accessibilityRole="button">
-            <Text style={styles.pasteLabel} maxFontSizeMultiplier={fieldCap}>
+          <Pressable onPress={handlePaste} style={({ pressed }) => [styles.pasteButton, filled ? styles.pasteQuiet : null, pressed ? pressedStyle : null]} accessibilityRole="button">
+            <Text style={[styles.pasteLabel, filled ? styles.pasteLabelQuiet : null]} maxFontSizeMultiplier={fieldCap}>
               {t.spotter.paste}
             </Text>
           </Pressable>
         )}
       </View>
-      {Platform.OS === "web" ? <Text style={styles.hint}>{t.player.linkHintWeb}</Text> : null}
-      {link.length > 0 ? <DetectionCard detection={detection} /> : null}
+      {/* Au repos, rien sous le champ. Un lien reconnu : la vidéo, ce que le site en montrera, et le bouton ; sinon, ce qui
+          ne va pas, sans bouton éteint. */}
+      {filled ? <DetectionCard detection={detection} /> : null}
+      {Platform.OS === "web" && linkStep(link).kind === "video" ? <Text style={styles.hint}>{t.player.linkHintWeb}</Text> : null}
       {message ? <ErrorMessage style={styles.feedback}>{message}</ErrorMessage> : null}
-      {link.length > 0 ? (
+      {detection.kind === "supported" ? (
         // Charte d'homogénéité (R9, R25, 16 décembre 2026) : le bouton principal commun ; occupé, la roue à la place du
         // libellé (même largeur), « Préparation… » dit à VoiceOver.
         <Button
           label={t.player.open}
           onPress={handleContinue}
-          disabled={detection.kind !== "supported"}
           loading={busy}
           accessibilityLabel={busy ? t.spotter.preparing : t.player.open}
           fullWidth
@@ -238,7 +238,7 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
 const INPUT_FONT_SIZE = font.button;
 
 const styles = themedStyles(() => ({
-  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
+  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   field: {
     flexDirection: "row",
     alignItems: "center",
@@ -256,7 +256,7 @@ const styles = themedStyles(() => ({
     marginTop: space.md,
   },
   fieldFocused: { borderWidth: 1, borderColor: color.encre },
-  input: { flex: 1, minWidth: 0, fontSize: INPUT_FONT_SIZE, color: color.encre, paddingVertical: 12 },
+  input: { flex: 1, minWidth: 0, fontSize: INPUT_FONT_SIZE, color: color.encre, paddingVertical: 12, outlineStyle: "solid", outlineWidth: 0 },
   clearButton: { minWidth: 32, minHeight: 44, alignItems: "center", justifyContent: "center" },
   // Une capsule noire de 44, dans le champ de 52.
   pasteButton: {
@@ -268,13 +268,14 @@ const styles = themedStyles(() => ({
     borderCurve: "continuous",
     backgroundColor: color.encre,
   },
+  // Un lien est là : le seul bouton noir devient « Ouvrir la vidéo » ; « Coller » reste, clair.
+  pasteQuiet: { backgroundColor: color.porcelaine },
+  pasteLabelQuiet: { color: color.encre },
   // Le bouton d'Apple : taille fixe obligatoire ; 44 de haut (la cible), assez large pour l'icône et « Coller ».
   applePasteButton: { width: 112, height: 44 },
   pasteLabel: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.blanc },
-  detected: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.md },
-  platformChip: { backgroundColor: color.encre, borderRadius: 8, paddingHorizontal: 11, height: 26, justifyContent: "center" },
-  platformChipLabel: { color: color.blanc, fontSize: font.caption, fontWeight: "600" },
-  detectedLabel: { fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  detected: { flexDirection: "row", alignItems: "center", gap: space.xs, marginTop: space.sm },
+  detectedLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: lineHeight.caption },
-  primary: { marginTop: space.lg },
+  primary: { marginTop: space.cell },
 }));

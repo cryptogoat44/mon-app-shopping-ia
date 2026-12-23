@@ -34,6 +34,8 @@ export const HEADER_ICON_SIZE = 24;
 export const HEADER_HEIGHT = size.touchTarget;
 /** Le trait de « ‹ » commence à 8 pt du bord de son dessin de 24 : posé à 12, il tombe sur la marge de 20. */
 const BACK_ICON_LEFT = space.page - 8;
+/** Ce qui remplace le titre commence après « ‹ ». */
+const OVER_LEFT = BACK_ICON_LEFT + HEADER_ICON_SIZE + space.sm;
 /** Les icônes de droite, au milieu de leur zone de 44, tombent sur la marge de 20 quand la barre s'arrête à 8. */
 const BAR_RIGHT = space.sm;
 
@@ -53,8 +55,9 @@ export const LARGE_TITLE_MAX_SCALE = 1.76;
 export const BAR_TEXT_MAX_SCALE = 1.4;
 /** Jusqu'où un titre rétrécit pour tenir sur sa ligne (au-delà, « … ») ; sur le site, la ligne se termine par « … ». */
 export const TITLE_FIT_MIN_SCALE = 0.5;
-/** Le filet d'une barre : 0 au repos, 1 quand la page passe dessous (une valeur animée ; un booléen reste accepté). */
-export type ScrolledUnder = Animated.Value | boolean;
+/** Le filet d'une barre : 0 au repos, 1 quand la page passe dessous (une valeur animée, ou un calcul sur elle ; un booléen
+ * reste accepté). */
+export type ScrolledUnder = Animated.Value | Animated.AnimatedInterpolation<number> | boolean;
 /** Ce que la liste d'un écran reçoit (`{...scrollProps}`). */
 export type HeaderScrollProps = { onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; scrollEventThrottle: number };
 
@@ -206,6 +209,19 @@ export interface HeaderTitleMenu {
   testID?: string;
 }
 
+/** Ce qui remplace le titre et la droite d'une barre une fois la page descendue (Résultat : la capsule noire du prix).
+ * `progress` : 0 le titre, 1 ceci ; `shown` : ce que VoiceOver et le doigt trouvent. */
+export interface HeaderOver {
+  shown: boolean;
+  progress: Animated.Value;
+  node: ReactNode;
+}
+
+/** La place de ce qui remplace le titre, entre « ‹ » et la marge. */
+export function headerOverRoom(windowWidth: number): number {
+  return windowWidth - OVER_LEFT - space.page;
+}
+
 /** La barre d'un écran poussé : « ‹ » qui revient, le titre (facultatif) au milieu de l'écran, une action à droite
  * (facultative). `ground` : le fond de la page dessous (« groups » : les Réglages, à peine plus gris). */
 export function PushedHeader({
@@ -213,6 +229,7 @@ export function PushedHeader({
   title,
   titleMenu,
   right,
+  over,
   scrolled = false,
   backLabel,
   backTestID,
@@ -224,6 +241,8 @@ export function PushedHeader({
   title?: string;
   titleMenu?: HeaderTitleMenu;
   right?: ReactNode;
+  /** La page descendue : ce qui prend la place du titre et de la droite. */
+  over?: HeaderOver;
   scrolled?: ScrolledUnder;
   /** Le nom du retour pour VoiceOver (« Retour » par défaut). */
   backLabel?: string;
@@ -243,6 +262,10 @@ export function PushedHeader({
   const titleWidth = Math.max(0, Math.min(windowWidth, maxWidth ?? windowWidth) - 2 * sides);
   // Le titre et le filtre actif dessous : 39 pt, dans les 44 de la barre ; en texte agrandi, elle grandit avec eux.
   const twoLines = titleMenu?.detail ? Math.ceil((lineHeight.body + lineHeight.label) * Math.min(fontScale, BAR_TEXT_MAX_SCALE)) : 0;
+  // La barre redite une fois la page descendue : le titre et la droite s'effacent, muets et sans toucher.
+  const away = over
+    ? ({ style: { opacity: over.progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }, pointerEvents: over.shown ? "none" : "box-none", accessibilityElementsHidden: over.shown, importantForAccessibility: over.shown ? "no-hide-descendants" : "auto" } as const)
+    : null;
   const words = title ? (
     <Text
       style={styles.pushedTitle}
@@ -267,7 +290,7 @@ export function PushedHeader({
         <ChevronIcon direction="left" size={HEADER_ICON_SIZE} tint={color.encre} />
       </Pressable>
       {title ? (
-        <View style={[styles.titleLayer, { left: sides, right: sides }]} pointerEvents="box-none">
+        <Animated.View pointerEvents="box-none" {...away} style={[styles.titleLayer, { left: sides, right: sides }, away?.style]}>
           {titleMenu ? (
             // VoiceOver lit le titre et l'état du menu avec son nom : le menu d'iOS cache les mots dessinés.
             <ActionMenu
@@ -277,7 +300,7 @@ export function PushedHeader({
               testID={titleMenu.testID}
               style={[styles.titleMenu, { maxWidth: titleWidth }]}
             >
-              <View style={[styles.titleRow, { maxWidth: titleWidth }]}>
+              <View style={[styles.titleRow, titleMenu.detail ? null : styles.titleRowAlone, { maxWidth: titleWidth }]}>
                 {words}
                 <ChevronIcon direction="down" size={14} tint={color.encre} />
               </View>
@@ -290,12 +313,25 @@ export function PushedHeader({
           ) : (
             words
           )}
-        </View>
+        </Animated.View>
       ) : null}
       {right ? (
-        <View style={styles.right} onLayout={title ? (event) => setRightWidth(Math.ceil(event.nativeEvent.layout.width)) : undefined}>
+        <Animated.View {...away} style={[styles.right, away?.style]} onLayout={title ? (event) => setRightWidth(Math.ceil(event.nativeEvent.layout.width)) : undefined}>
           {right}
-        </View>
+        </Animated.View>
+      ) : null}
+      {over ? (
+        <Animated.View
+          pointerEvents={over.shown ? "box-none" : "none"}
+          accessibilityElementsHidden={!over.shown}
+          importantForAccessibility={over.shown ? "auto" : "no-hide-descendants"}
+          style={[styles.over, { opacity: over.progress }]}
+        >
+          {/* Effacée, elle ne prend aucun toucher (le site rendrait le sien à la capsule avec « box-none »). */}
+          <View style={styles.overNode} pointerEvents={over.shown ? "box-none" : "none"}>
+            {over.node}
+          </View>
+        </Animated.View>
       ) : null}
       <HeaderHairline scrolled={scrolled} />
     </View>
@@ -326,7 +362,12 @@ const styles = themedStyles(() => ({
   wordDisabled: { color: color.acier },
   titleLayer: { position: "absolute", top: 0, bottom: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   titleMenu: { flexDirection: "column" },
+  // À droite de « ‹ », jusqu'à la marge : ce que l'écran pose, calé à droite.
+  over: { position: "absolute", top: 0, bottom: StyleSheet.hairlineWidth, left: OVER_LEFT, right: space.page, flexDirection: "row", alignItems: "center" },
+  overNode: { flex: 1, minWidth: 0, alignItems: "flex-end" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  // Un point plus bas : la même ligne d'écriture que « Fermer », à côté.
+  titleRowAlone: { top: 1 },
   pushedTitle: { flexShrink: 1, fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
   titleDetail: { fontSize: font.caption, lineHeight: lineHeight.label, color: color.acier, textAlign: "center" },
 }));

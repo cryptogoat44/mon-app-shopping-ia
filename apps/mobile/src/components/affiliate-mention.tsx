@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { color, font, lineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
+import { ChevronIcon } from "@/components/icons";
 import { affiliateMentionForm } from "@/lib/affiliate-link";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -40,7 +41,7 @@ export function AffiliateMention({
   const form = affiliateMentionForm(isAffiliate, { explain, inline });
   if (form === "none") return null;
 
-  if (form === "inline") return <Text style={styles.inline}>{t.result.affiliateDisclosure.toLowerCase()}</Text>;
+  if (form === "inline") return <Text style={styles.inline}>{t.result.affiliateDisclosure.toLocaleLowerCase()}</Text>;
 
   if (form === "plain") {
     return (
@@ -62,9 +63,8 @@ export function AffiliateMention({
         accessibilityHint={t.result.affiliateHint}
         testID="mention-lien-affilie"
       >
-        <Text style={styles.mention}>
-          {t.result.affiliateDisclosure} <Text style={styles.more}>{open ? "–" : "ⓘ"}</Text>
-        </Text>
+        <Text style={styles.mention}>{t.result.affiliateDisclosure}</Text>
+        <ChevronIcon size={12} direction={open ? "up" : "down"} tint={color.acier} />
       </Pressable>
       {open ? (
         <View style={centered ? [styles.explanation, styles.explanationCentered] : styles.explanation}>
@@ -81,10 +81,9 @@ const styles = themedStyles(() => ({
   mention: { fontSize: font.label, color: color.acier },
   // À la suite de la boutique, dans la même taille ; jamais raccourcie.
   inline: { flexShrink: 0, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  more: { fontSize: font.label },
-  toggle: { minHeight: 32, justifyContent: "center", alignSelf: "flex-start" },
+  toggle: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start" },
   centered: { alignSelf: "center" },
-  tight: { justifyContent: "flex-start", marginBottom: -14 },
+  tight: { alignItems: "flex-start", marginBottom: -14 },
   centeredText: { textAlign: "center" },
   explanation: { gap: 2, marginBottom: space.xs },
   explanationCentered: { paddingHorizontal: space.md },

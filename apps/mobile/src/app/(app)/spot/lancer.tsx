@@ -74,7 +74,7 @@ function LaunchScreen() {
   // Lot « socle » du build 7 : tout ce qui est sous l'image (la question, les limites, « Chercher cette pièce », le
   // lancement et l'attente) vient du bloc partagé lib/use-spot-question.ts + components/spot-question.tsx. La taille de
   // la photo en vient aussi : s'il manque de la place, c'est la photo qui rétrécit, jamais le bouton qui sort.
-  const question = useSpotQuestion({ media, params, zone, imageSize });
+  const question = useSpotQuestion({ media, params, zone, imageSize, page: true });
   const { photoHeight, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
   // Build 11, troisième vague (lib/back-gesture.ts) : la question posée, glisser depuis le bord gauche revient en arrière,
   // comme « Retour » (le cadre à entourer, plus à l'intérieur, garde son tracé) ; coupé pendant la recherche et son
@@ -119,7 +119,7 @@ function LaunchScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
-      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} gutter={space.page} />
+      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} gutter={space.page} title={t.targeting.title} />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.content}
@@ -173,7 +173,7 @@ function LaunchScreen() {
             ) : null}
           </View>
         ) : null}
-        <SpotQuestion question={question} photoShown={Boolean(photoUri)} />
+        <SpotQuestion question={question} photoShown={Boolean(photoUri)} page />
       </ScrollView>
     </SafeAreaView>
   );

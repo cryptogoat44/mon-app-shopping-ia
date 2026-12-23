@@ -40,10 +40,13 @@ export interface SpotQuestionProps {
   question: SpotQuestionState;
   /** Une image est affichée au-dessus (photo, image d'une vidéo) : la pastille du lien vidéo associé s'y rattache. */
   photoShown: boolean;
+  /** Version 6, la page « Entourez la pièce » (spot/lancer.tsx, spot/ciblage.tsx) : la vidéo associée sur une ligne sans
+   * cadre, les textes courts. Le lecteur, lui, ne change pas. */
+  page?: boolean;
 }
 
 /** Sous l'image : la question et « Spotter cette pièce », ou l'état du lancement. */
-export function SpotQuestion({ question, photoShown }: SpotQuestionProps) {
+export function SpotQuestion({ question, photoShown, page = false }: SpotQuestionProps) {
   const { flow, ask, blocked, measureAsk, launchButton, remaining } = question;
   return (
     // Mission « liens vidéo » : recherche associée à une vidéo (lecteur, ou lien en attente), avec sa croix — sous la photo, avant le bouton.
@@ -53,6 +56,7 @@ export function SpotQuestion({ question, photoShown }: SpotQuestionProps) {
       ask={{
         ...(blocked ? { ...ask, canLaunch: false } : ask),
         context: photoShown ? <VideoContextLabel /> : undefined,
+        ...(page ? { page, context: photoShown ? <VideoContextLabel plain /> : undefined } : null),
         onMeasure: measureAsk,
         buttonRef: launchButton,
         // Croquis 48 : les recherches restantes, juste au-dessus de « Spotter cette pièce ».

@@ -1,6 +1,6 @@
-import { Linking, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Linking, Platform, ScrollView, Text, View } from "react-native";
 import { httpsParts } from "@/lib/bio-link";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 import { Button } from "@/components/button";
@@ -95,19 +95,11 @@ const styles = themedStyles(() => ({
   // Le titre des feuilles (croquis 27) : centré, 17 pt demi-gras.
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.sm },
-  // Le cadre de l'adresse : la surface et un filet (sur la plinthe, l'acier tombait sous 4,5:1 en thème clair, R22).
-  address: {
-    marginTop: space.md,
-    padding: space.md,
-    borderRadius: radius.card,
-    borderCurve: "continuous",
-    backgroundColor: color.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.filet,
-  },
+  // L'adresse, posée sur la feuille, sans cadre.
+  address: { marginTop: space.md },
   addressLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.xs },
   host: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
-  rest: { fontSize: font.secondary, color: color.encre, marginTop: 2, lineHeight: lineHeight.secondary },
-  open: { marginTop: space.lg },
+  rest: { fontSize: font.secondary, color: color.encre, marginTop: space.xs, lineHeight: lineHeight.secondary },
+  open: { marginTop: space.page },
   cancel: { marginTop: space.xs },
 }));

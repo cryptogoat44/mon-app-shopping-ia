@@ -8,7 +8,7 @@ import type { SpotResult } from "../api/types";
 import { allPieces } from "./result-sections";
 import { NO_CHOICE, startIndexOf } from "./price-first";
 import type { ImageSize } from "./spot-draft";
-import type { YourPieceImage } from "./your-piece";
+import type { SeenSource, YourPieceImage } from "./your-piece";
 import type { UploadStep } from "./upload-steps";
 // Les durées viennent de la grammaire commune du mouvement (theme/motion.ts, 16 décembre 2026) : mêmes valeurs qu'avant,
 // sauf le fondu de « Réduire les animations », le même partout (180 ms au lieu de 150).
@@ -41,6 +41,15 @@ export const REDUCED_FADE_MS = COMMON_REDUCED_FADE_MS;
 /** Délai de garde : passé ce temps, le calque d'entrée est retiré quoi qu'il arrive (fondu jamais terminé, animation
  * coupée, écran mis en arrière-plan). Toujours plus long que le fondu prévu. */
 export const OVERLAY_GUARD_MS = 1200;
+
+/** Version 6, l'arrivée avec la paire : l'image vue ne bouge pas, les mots de l'attente s'effacent en ce temps… */
+export const WORDS_FADE_MS = 90;
+/** … et la pièce paraît une fois les mots partis (depuis l'ouverture des résultats). */
+export const ARRIVAL_WORDS_MS = OVERLAY_START_MS + WORDS_FADE_MS;
+/** Elle se pose : de 1,06 à 1. */
+export const ARRIVAL_SCALE = 1.06;
+/** Sa photo a plus d'une seconde de retard : un simple fondu, sans mouvement ni vibration. */
+export const ARRIVAL_LATE_MS = 1000;
 
 /** Paramètre de l'adresse des résultats quand ils s'ouvrent depuis l'attente (entrée sans animation, calque). */
 export const WAITING_ENTRY = "attente";
@@ -108,6 +117,8 @@ export interface WaitingLook {
   query: string;
   note: string;
   thumbnail: YourPieceImage | "pending";
+  /** Version 6 : d'où vient l'image vue (« Vidéo, à 0:08 »). */
+  source?: SeenSource;
   /** Build 8 (1 bis) : l'étape de l'envoi de la photo montrée sous la ligne de durée (absente : aucune). */
   upload?: UploadStep;
   /** Croquis 45 : « Continuer à naviguer » était à l'écran (le calque le garde, inerte, le temps de son fondu). */

@@ -4,7 +4,6 @@ import * as WebBrowser from "expo-web-browser";
 import type { MerchantLinkContext } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { buttonLabelMaxScale, contentWidth, TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
-import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { useShopWatch } from "@/lib/use-purchase-question";
@@ -47,6 +46,7 @@ export function MerchantLinkButton({
   maxWidth,
   tight = false,
   cell = false,
+  shopOnly = false,
 }: {
   url: string;
   merchantName: string | null;
@@ -73,6 +73,9 @@ export function MerchantLinkButton({
   /** Version 6 : sous une case à deux colonnes, le nom de la boutique seul et son carré fléché (PieceShopLink) ;
    * VoiceOver lit toujours « Voir chez … ». Demande `maxWidth`, la largeur de la case. */
   cell?: boolean;
+  /** Forme compacte : la boutique seule est écrite (« Maison Rivière », le carré fléché), comme dans les cases du Résultat ;
+   * VoiceOver lit la phrase entière. */
+  shopOnly?: boolean;
 }) {
   const [blockedUrl, setBlockedUrl] = useState<string | null>(null);
   // Parcours 3 : la fiche d'une Envie guette le retour de la boutique
@@ -81,9 +84,10 @@ export function MerchantLinkButton({
   // ne change.
   const shop = useShopWatch();
   const label = t.merchant.viewAt(merchantName);
+  const written = shopOnly && merchantName ? merchantName : label;
   const compactCap =
     compact && maxWidth !== undefined
-      ? wordSafeMaxScale(label, font.caption, maxWidth - TEXT_SIGN.leave - TEXT_SIGN.gap)
+      ? wordSafeMaxScale(written, font.caption, maxWidth - TEXT_SIGN.leave - TEXT_SIGN.gap)
       : undefined;
 
   // Recette du lot 9 (plus grande taille du texte, fiche d'une envie : « Voir chez Maroquine / rie ») : le libellé du bouton
@@ -108,7 +112,7 @@ export function MerchantLinkButton({
           {/* Point 55 (17 décembre 2026) : le carré fléché ne disparaît jamais. Version 6 : il suit le dernier mot du
               libellé (SignedText), au lieu de rester seul au bout de la case quand le nom passe à la ligne ; le nom de la
               boutique s'écrit en entier. */}
-          <SignedText text={label} sign="leave" style={styles.compactLabel} maxFontSizeMultiplier={compactCap} />
+          <SignedText text={written} sign="leave" style={styles.compactLabel} maxFontSizeMultiplier={compactCap} />
         </Pressable>
       ) : (
         <Button
@@ -145,6 +149,6 @@ export function MerchantLinkButton({
 const styles = themedStyles(() => ({
   compact: { minHeight: 32, justifyContent: "center" },
   tight: { marginVertical: -5 },
-  compactLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
-  blocked: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, marginTop: space.xs, alignSelf: "flex-start" },
+  compactLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, fontWeight: weight.semibold },
+  blocked: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, marginTop: space.xs, alignSelf: "flex-start" },
 }));
