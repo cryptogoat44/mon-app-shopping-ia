@@ -1,5 +1,5 @@
 import { useState, type Ref } from "react";
-import { Platform, Pressable, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { Pressable, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import { t } from "@/i18n";
 import { CloseIcon, SearchIcon } from "@/components/icons";
 import { BAR_TEXT_MAX_SCALE } from "@/components/screen-header";
@@ -63,7 +63,6 @@ export function SearchField({
   const cap = wordSafeMaxScale(placeholderShort ?? placeholder, font.button, (fieldWidth > 0 ? fieldWidth : contentWidth(windowWidth)) - SEARCH_FIELD.fixed - PLACEHOLDER_AIR);
   const fontScale = Math.min(deviceScale, cap);
   const measureField = (event: LayoutChangeEvent) => setFieldWidth(Math.floor(event.nativeEvent.layout.width));
-  const [focused, setFocused] = useState(false);
   const inSheet = useInSheet();
   const [inputWidth, setInputWidth] = useState(0);
   const [longWidth, setLongWidth] = useState<number | null>(null);
@@ -86,7 +85,7 @@ export function SearchField({
     );
   }
   return (
-    <View style={[styles.field, inSheet ? styles.fieldInSheet : null, focused && Platform.OS === "web" ? styles.ring : null, style]} onLayout={measureField}>
+    <View style={[styles.field, inSheet ? styles.fieldInSheet : null, style]} onLayout={measureField}>
       {measure}
       {loupe}
       <TextInput
@@ -100,14 +99,8 @@ export function SearchField({
         keyboardAppearance={getActiveScheme()}
         {...input}
         ref={inputRef}
-        onFocus={(event) => {
-          setFocused(true);
-          onFocus?.(event);
-        }}
-        onBlur={(event) => {
-          setFocused(false);
-          onBlur?.(event);
-        }}
+        onFocus={onFocus}
+        onBlur={onBlur}
         style={styles.input}
         maxFontSizeMultiplier={cap}
         value={value}
@@ -165,9 +158,8 @@ const styles = themedStyles(() => ({
   },
   // La nuit seulement (lib/in-sheet.ts) ; le jour, le gris de la page.
   fieldInSheet: getActiveScheme() === "dark" ? { backgroundColor: color.poseBloc } : {},
-  // Site seulement : l'anneau du clavier suit la capsule, jamais le rectangle du navigateur dans la boîte. Dessiné à
-  // l'intérieur : la liste posée juste dessous ne le coupe pas.
-  ring: { outlineStyle: "solid", outlineWidth: 1, outlineOffset: -1, outlineColor: color.encre },
+  // Touché, le champ ne prend aucun cadre, sur l'iPhone comme sur le site : le curseur, le clavier et « Annuler » disent
+  // qu'on cherche (version 8, retour du fondateur ; l'anneau du navigateur est retiré dans app/+html.tsx).
   // Site à 320 pt : sans `minWidth: 0`, le champ garde sa largeur de navigateur et pousse la croix hors de l'écran ; la
   // loupe et la croix ne rétrécissent jamais.
   loupe: { flexShrink: 0 },

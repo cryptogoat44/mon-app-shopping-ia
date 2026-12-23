@@ -5,7 +5,7 @@ import { t } from "@/i18n";
 import { BellIcon, FeedIcon, PersonIcon, SearchIcon } from "@/components/icons";
 import { fetchCollectionsStatus, fetchMessagesStatus, fetchUnreadNotificationCount } from "@/lib/api";
 import { collectionsStatus } from "@/lib/collections";
-import { activityUnread, messagesEntry } from "@/lib/conversations";
+import { activityUnread, messagesEntry, unreadBadge } from "@/lib/conversations";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { spotterTab } from "@/lib/shared-item";
 import { onUnreadChanged } from "@/lib/unread-notifications";
@@ -17,7 +17,7 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 
-// Pastille ronde, sans chiffre (Activité, partage qui attend le Spotter) : components/tab-bar.tsx, tabBadgeDot.
+// Pastille ronde, sans chiffre (un partage qui attend le Spotter) : components/tab-bar.tsx, tabBadgeDot.
 const dot = tabBadgeDot;
 
 /** L'onglet Messages caché (la messagerie n'est pas disponible sur le serveur) : la barre n'a plus que quatre places. */
@@ -60,7 +60,10 @@ export default function TabsLayout() {
   useEffect(() => {
     refreshNews();
   }, [refreshNews]);
-  const activityDot = unread > 0 || news.hasUnseenDrops;
+  // Version 8 (retour du fondateur : « la cloche pour les notifications et les messages n'est pas pareille, je veux que ce
+  // soit le cas ») : la même pastille chiffrée sur Messages, Activité et Profil (components/tab-bar.tsx). Celle de la
+  // cloche compte ce qui attend dans l'écran : les notifications non lues et les baisses de prix pas encore vues.
+  const activityCount = unread + news.unseenDropsCount;
 
   // Relu à chaque changement d'écran : l'écran Activité marque tout comme
   // lu, la pastille disparaît au changement suivant.
@@ -155,10 +158,9 @@ export default function TabsLayout() {
         options={{
           title: t.notifications.title,
           tabBarIcon: ({ color: tint, focused }) => <BellIcon tint={String(tint)} filled={focused} />,
-          tabBarBadge: activityDot ? "" : undefined,
-          tabBarBadgeStyle: dot(),
+          tabBarBadge: unreadBadge(activityCount) ?? undefined,
           tabBarAccessibilityLabel:
-            unread > 0 ? t.tabs.unread(t.notifications.title, unread) : news.hasUnseenDrops ? t.wishAlerts.newsTabLabel(t.notifications.title) : t.notifications.title,
+            activityCount > 0 ? t.tabs.unread(t.notifications.title, activityCount) : t.notifications.title,
         }}
       />
       <Tabs.Screen
@@ -166,8 +168,7 @@ export default function TabsLayout() {
         options={{
           title: t.tabs.profile,
           // Croquis 30 : une nouveauté des Envies pas encore vue, la pastille (dite aussi à VoiceOver).
-          tabBarBadge: news.hasUnseen ? "" : undefined,
-          tabBarBadgeStyle: dot(),
+          tabBarBadge: unreadBadge(news.unseenCount) ?? undefined,
           tabBarAccessibilityLabel: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.tabs.profile) : t.tabs.profile,
           tabBarIcon: ({ color: tint, focused }) => <PersonIcon tint={String(tint)} filled={focused} />,
         }}

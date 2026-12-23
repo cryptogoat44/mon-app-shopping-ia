@@ -145,9 +145,9 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
 }
 
 /** Le jour, au milieu d'une ligne : « aujourd'hui », « hier », « 9 nov. ». VoiceOver lit la phrase entière. */
-function sentDay(iso: string, locale: Locale, now: Date): string {
+export function sentDay(iso: string, locale: Locale, now: Date, onDate: (date: string) => string = (date) => date): string {
   const day = recentDayCompact(iso, locale, now);
-  return day === t.retrouverPieces.today ? t.wishAlerts.newsToday : day === t.retrouverPieces.yesterday ? t.wishAlerts.newsYesterday : asOneWord(day);
+  return day === t.retrouverPieces.today ? t.wishAlerts.newsToday : day === t.retrouverPieces.yesterday ? t.wishAlerts.newsYesterday : asOneWord(onDate(asOneWord(day)));
 }
 
 /** Les pièces reçues, lues depuis le serveur : l'écran qui les montre pose la liste (ScrollView) et son « tirer pour

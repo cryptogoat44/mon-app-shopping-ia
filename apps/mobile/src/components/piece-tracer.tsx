@@ -16,19 +16,21 @@ interface Props {
   /** Vrai pendant le tracé (iPhone) — le parent coupe alors son défilement. */
   onDragChange?: (dragging: boolean) => void;
   height: number;
+  /** Un simple toucher (version 8 : agrandir l'image déjà entourée). Sans lui, un toucher est un tracé refusé. */
+  onTap?: () => void;
 }
 
 // « Entourez la pièce » : l'image, et par-dessus la couche où l'on entoure la
 // pièce (components/trace-layer.tsx, sortie d'ici au lot « socle » du build 7 ;
 // le dessin, les gestes et la zone remontée n'ont pas changé). Sans `onTap`, un
 // simple toucher reste un tracé refusé, comme avant.
-export function PieceTracer({ uri, zone, onChange, onImageSize, onDragChange, height }: Props) {
+export function PieceTracer({ uri, zone, onChange, onImageSize, onDragChange, height, onTap }: Props) {
   const [imageSize, setImageSize] = useState<Size | null>(null);
   // Même source d'un rendu à l'autre : l'image ne se recharge pas.
   const source = useMemo(() => ({ uri }), [uri]);
 
   return (
-    <TraceLayer mediaSize={imageSize} zone={zone} onChange={onChange} onDragChange={onDragChange} height={height}>
+    <TraceLayer mediaSize={imageSize} zone={zone} onChange={onChange} onDragChange={onDragChange} height={height} onTap={onTap}>
       <Image
         source={source}
         style={StyleSheet.absoluteFill}

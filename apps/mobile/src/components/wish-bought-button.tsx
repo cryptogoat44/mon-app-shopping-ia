@@ -5,7 +5,8 @@ import { t } from "@/i18n";
 import { addVaultItemFromMatch } from "@/lib/api";
 import { useToast } from "@/lib/toast-context";
 import { vaultChanged } from "@/lib/vault-changes";
-import { ActionLine } from "@/components/action-line";
+import { ACTION_ROW_ICON_SIZE, ActionCell } from "@/components/action-row";
+import { BagCheckIcon } from "@/components/icons";
 import { CategorySheet } from "@/components/category-sheet";
 
 /** « Je l'ai achetée » sur la fiche d'une envie (lot « Retrouver ses
@@ -13,9 +14,9 @@ import { CategorySheet } from "@/components/category-sheet";
  * plus tard ». Même choix de catégorie que dans les résultats ; la pièce entre
  * au Vault depuis la proposition d'origine de l'envie, sans photo — le serveur
  * vérifie qu'elle vient d'une recherche de la personne et reprend son image.
- * Déjà dans le Vault : plus de ligne (la fiche l'écrit sous le prix), et jamais de doublon.
- * Version 6 : la première ligne d'action sous la rangée (components/action-line.tsx), estompée pendant l'ajout ; un échec
- * le dit par un message court (la ligne ne bouge pas).
+ * Déjà dans le Vault : plus de case (la fiche l'écrit sous le prix), et jamais de doublon.
+ * La première case de la rangée d'actions sous la pièce, comme dans l'app d'aujourd'hui (version 8) ; la roue pendant
+ * l'ajout ; un échec le dit par un message court (la case ne bouge pas).
  * Retours du fondateur sur le build 11 (16 décembre 2026, point 5) : le choix de la catégorie est partout la même
  * feuille commune « Dans quelle catégorie ? » (components/category-sheet.tsx), comme depuis « Plus » d'un résultat :
  * plus de menu déroulant ici et une feuille là. */
@@ -55,7 +56,13 @@ export function WishBoughtButton({
   if (done) return null;
   return (
     <>
-      <ActionLine label={t.result.markAsBought} onPress={() => setChoosing(true)} disabled={adding} testID="envie-je-l-ai-achetee" />
+      <ActionCell
+        icon={(tint) => <BagCheckIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
+        label={t.result.markAsBought}
+        onPress={() => setChoosing(true)}
+        busy={adding}
+        testID="envie-je-l-ai-achetee"
+      />
       <CategorySheet visible={choosing} onClose={() => setChoosing(false)} onChoose={(category) => void handleChoose(category)} />
     </>
   );

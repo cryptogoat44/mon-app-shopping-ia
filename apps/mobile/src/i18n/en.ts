@@ -775,6 +775,7 @@ export const en: Catalog = {
   targeting: {
     title: "Circle the piece",
     caption: "The search covers the area you circle.",
+    circledCaption: "Tap the image to circle again.",
     instruction: {
       finger: "Circle the piece with your finger",
       mouse: "Circle the piece with your mouse or finger",
@@ -1416,6 +1417,7 @@ export const en: Catalog = {
     settingTitle: "Price and stock alerts",
     settingSwitchLabel: "Receive price and stock alerts for your wishes",
     settingOn: `On: ${BRAND} tells you about the wishes whose alert you turned on.`,
+    settingOnShort: `${BRAND} lets you know about wishes whose bell is on. To set one, tap its bell in your Wishlist.`,
     settingOff: "Off: no alert is sent to you. To follow a wish, tap its bell.",
     settingFailed: "Your choice couldn't be saved. Try again.",
     helpOthersTitle: "Help other members",
@@ -1564,6 +1566,22 @@ export const en: Catalog = {
     removeConfirmCta: "Delete",
     removed: "Piece deleted",
     removeError: "Couldn't delete this piece. Try again.",
+  },
+  exchanged: {
+    title: "Shared pieces",
+    openHint: "Every piece sent in this conversation.",
+    tabsLabel: "Pieces to show",
+    all: "All",
+    received: "Received",
+    sent: "Sent",
+    emptyTitle: "No shared pieces yet",
+    empty: (name: string) => `The pieces you and ${name} send each other will gather here.`,
+    emptyReceived: (name: string) => `${name} hasn't sent you a piece yet.`,
+    emptySent: (name: string) => `You haven't sent ${name} a piece yet.`,
+    loadError: "Couldn't load the shared pieces.",
+    receivedDay: (day: string) => `Received ${day}`,
+    sentDay: (day: string) => `Sent ${day}`,
+    onDate: (date: string) => `on ${date}`,
   },
   // Croquis 40 « Un seul endroit pour ce qu'on garde » (validé par le fondateur le 16 décembre 2026) : Enregistrements,
   // ouvert depuis Profil › Envies, comme les « Enregistrements » d'Instagram ; une puce par sorte de chose gardée.

@@ -74,8 +74,8 @@ function LaunchScreen() {
   // Lot « socle » du build 7 : tout ce qui est sous l'image (la question, les limites, « Chercher cette pièce », le
   // lancement et l'attente) vient du bloc partagé lib/use-spot-question.ts + components/spot-question.tsx. La taille de
   // la photo en vient aussi : s'il manque de la place, c'est la photo qui rétrécit, jamais le bouton qui sort.
-  const question = useSpotQuestion({ media, params, zone, imageSize });
-  const { photoHeight, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
+  const question = useSpotQuestion({ media, params, zone, imageSize, largePhoto: true });
+  const { photoHeight, circling, toggleEnlarged, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
   // Build 11, troisième vague (lib/back-gesture.ts) : la question posée, glisser depuis le bord gauche revient en arrière,
   // comme « Retour » (le cadre à entourer, plus à l'intérieur, garde son tracé) ; coupé pendant la recherche et son
   // attente : « Annuler » ou « Fermer ».
@@ -119,7 +119,7 @@ function LaunchScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
-      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} />
+      <SpotFlowHeader title={t.targeting.title} onBack={() => router.back()} onClose={question.flow.close} />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.content}
@@ -147,13 +147,17 @@ function LaunchScreen() {
               onDragChange={setDragging}
               // Lot « fidélité aux maquettes » : la photo la plus grande possible, champ et bouton visibles sans défiler.
               height={photoHeight}
+              titleInBar
+              // Version 8 : en grand pour entourer ; entourée, un toucher l'agrandit de nouveau.
+              onTap={zone ? toggleEnlarged : undefined}
+              circled={!circling}
               onHintMeasure={measureHint}
               onCaptionMeasure={measureCaption}
               onImageSize={setImageSize}
               // Lot 7A : avec la précision par écrit, la question « Plusieurs pièces… » (au-dessus du champ) remplace ce conseil.
               wideHint={!wordsWhenWide}
               // Build 9 (lot 7a) : capture d'iOS de tout l'écran — la phrase franche « iOS a envoyé tout l'écran… ».
-              caption={zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : t.targeting.caption}
+              caption={zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : undefined}
               another={media.draft?.fromLibrary === true ? { label: t.targeting.anotherPhoto, onPress: () => void chooseAnotherPhoto(), busy: picking } : undefined}
             />
             {pickMessage ? <ErrorMessage style={styles.pickMessage}>{pickMessage}</ErrorMessage> : null}

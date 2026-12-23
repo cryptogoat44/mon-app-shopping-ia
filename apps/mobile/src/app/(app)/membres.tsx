@@ -163,9 +163,9 @@ function RequestActions({ member, onDone }: { member: MemberRow; onDone: (id: st
 
   return (
     <>
-      {/* Version 6 : « Accepter » en gris plein (un bouton noir par écran au plus), « Refuser » en texte gris. */}
-      <Button variant="secondary" size="compact" label={t.privateAccount.accept} accessibilityLabel={t.privateAccount.acceptLabel(member.displayName)} onPress={() => answer(true)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
-      <Button variant="tertiary" size="compact" quiet label={t.privateAccount.decline} accessibilityLabel={t.privateAccount.declineLabel(member.displayName)} onPress={() => answer(false)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
+      {/* Version 8 : deux vrais boutons, comme dans l'app d'aujourd'hui ; « Accepter » en noir, « Refuser » en gris. */}
+      <Button size="compact" label={t.privateAccount.accept} accessibilityLabel={t.privateAccount.acceptLabel(member.displayName)} onPress={() => answer(true)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
+      <Button variant="secondary" size="compact" label={t.privateAccount.decline} accessibilityLabel={t.privateAccount.declineLabel(member.displayName)} onPress={() => answer(false)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
     </>
   );
 }
@@ -254,10 +254,9 @@ function RowFollowButton({ member, onState, onChanged }: { member: MemberRow; on
   const buttonCap = useRowButtonsCap(button.label);
   return (
     <Button
-      // Version 6 : « Suivre » en gris plein ; l'état (« Suivi », « Demandé ») en texte gris, sans fond.
-      variant={button.primary ? "secondary" : "tertiary"}
+      // Version 8 : toujours un vrai bouton ; « Suivre » en noir, l'état (« Suivi », « Demandé ») en gris.
+      variant={button.primary ? "primary" : "secondary"}
       size="compact"
-      quiet={!button.primary}
       maxFontSizeMultiplier={buttonCap}
       label={button.label}
       accessibilityLabel={button.accessibilityLabel}
@@ -436,7 +435,7 @@ function FollowList({
             <>
               <RowFollowButton member={member} onState={pages.setFollowState} onChanged={countsChanged} />
               {showsRemoveFollower(kind, own, member) ? (
-                <Button variant="tertiary" size="compact" quiet label={t.memberLists.remove} accessibilityLabel={t.memberLists.removeLabel(member.displayName)} onPress={() => askRemove(member)} maxFontSizeMultiplier={removeCap} />
+                <Button variant="secondary" size="compact" label={t.memberLists.remove} accessibilityLabel={t.memberLists.removeLabel(member.displayName)} onPress={() => askRemove(member)} maxFontSizeMultiplier={removeCap} />
               ) : null}
             </>
           )

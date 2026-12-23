@@ -4,12 +4,12 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, Post, UserProfile } from "@monapp/shared-types";
 import { ApiError, fetchUserPosts, fetchUserProfile, followUser, unfollowUser } from "@/lib/api";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { FeedIcon, LockIcon, MoreIcon, PhotosIcon, PinIcon } from "@/components/icons";
 import { hasSeveralPhotos } from "@/lib/post-extras";
 import { appendGridPage, gridCellLabel, profileGrid } from "@/lib/profile-pins";
-import { ProfileCount } from "@/components/profile-count";
+import { ProfileStats } from "@/components/profile-count";
 import { ProfileLink } from "@/components/profile-link";
 import { useReportBlock } from "@/components/report-block-menu";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
@@ -36,7 +36,7 @@ import { FriendShelfCell, FriendShelfSheet, useFriendShelf, type ShelfItem } fro
 import { currentTab, profileTabs, type ProfileTab } from "@/lib/friend-shelves";
 import { frameInnerWidth, PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
 import { pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
-import { buttonLabelMaxScale, buttonPairMaxScale, centeredSlack, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
+import { buttonLabelMaxScale, buttonPairMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 
 /** Une rangée de la grille : trois publications, ou trois cases d'une étagère. */
 type GridRow = { kind: "posts"; row: Post[] } | { kind: "shelf"; row: ShelfItem[] };
@@ -82,7 +82,7 @@ export default function UserProfileScreen() {
   const { showToast } = useToast();
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur d'une case de la grille (trois
   // colonnes, 6 pt entre elles, 640 pt au plus : lib/piece-grid.ts), calculée, donnée au menu d'appui long d'iOS.
-  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
   const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const cellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const [profile, setProfile] = useState<UserProfile | null>(null);
@@ -245,14 +245,8 @@ export default function UserProfileScreen() {
   // y tient ; les deux boutons côte à côte, que tant que chacun tient dans sa moitié (lib/text-fit.ts ; aucun effet à la
   // taille normale).
   const headerWidth = frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH });
-  // Version 6 : le nom et les deux compteurs à côté de la photo (72 pt et son écart), comme sur son propre profil.
+  // Le nom, la bio et le lien à côté de la photo (72 pt et son écart), comme sur son propre profil.
   const whoWidth = headerWidth - 72 - space.md;
-  const countsCap = smallestCap(
-    ...[t.userProfile.followers(profile.followersCount), t.userProfile.following(profile.followingCount)].map((count) => wordSafeMaxScale(count, font.caption, whoWidth))
-  );
-  // Le vide de leurs zones de 44 pt : le nom et les nombres restent au milieu de la photo.
-  const air = centeredSlack(lineHeight.caption, fontScale);
-  const countsAir = { marginTop: space.xs - air, marginBottom: -air };
   const buttonsCap = messages.enabled ? buttonPairMaxScale([follow.label, t.messages.messageButton], headerWidth, "compact") : buttonLabelMaxScale(follow.label, headerWidth, "compact");
 
   const header = (
@@ -264,49 +258,37 @@ export default function UserProfileScreen() {
           <Text style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(profile.displayName, font.body, whoWidth)}>
             {profile.displayName}
           </Text>
-          {/* Compte privé vu par un inconnu : jamais le nombre de publications, et
-              les deux compteurs restent du texte (ses listes ne s'ouvrent qu'à ses
-              abonnés acceptés). Sinon, chacun ouvre sa liste. */}
-          <View style={[styles.counts, countsAir]}>
-            {isShell ? (
-              <View style={styles.countLink}>
-                <ProfileCount text={t.userProfile.followers(profile.followersCount)} maxFontSizeMultiplier={countsCap} />
-              </View>
-            ) : (
-              <Pressable
-                style={withPressed(styles.countLink)}
-                onPress={() => router.push(memberListRoute("followers", profile.id))}
-                accessibilityRole="link"
-                accessibilityLabel={t.memberLists.openFollowers(profile.followersCount)}
-                testID="ouvrir-abonnes"
-              >
-                <ProfileCount text={t.userProfile.followers(profile.followersCount)} maxFontSizeMultiplier={countsCap} />
-              </Pressable>
-            )}
-            {isShell ? (
-              <View style={styles.countLink}>
-                <ProfileCount text={t.userProfile.following(profile.followingCount)} maxFontSizeMultiplier={countsCap} />
-              </View>
-            ) : (
-              <Pressable
-                style={withPressed(styles.countLink)}
-                onPress={() => router.push(memberListRoute("following", profile.id))}
-                accessibilityRole="link"
-                accessibilityLabel={t.memberLists.openFollowing(profile.followingCount)}
-                testID="ouvrir-abonnements"
-              >
-                <ProfileCount text={t.userProfile.following(profile.followingCount)} maxFontSizeMultiplier={countsCap} />
-              </Pressable>
-            )}
-          </View>
+          {profile.bio ? (
+            <Text style={styles.bio} maxFontSizeMultiplier={wordSafeMaxScale(profile.bio, font.secondary, whoWidth)}>
+              {profile.bio}
+            </Text>
+          ) : null}
+          <ProfileLink url={profile.linkUrl} align="start" />
         </View>
       </View>
-      {profile.bio ? (
-        <Text style={styles.bio} maxFontSizeMultiplier={wordSafeMaxScale(profile.bio, font.secondary, headerWidth)}>
-          {profile.bio}
-        </Text>
-      ) : null}
-      <ProfileLink url={profile.linkUrl} />
+      {/* Compte privé vu par un inconnu : jamais le nombre de publications, et les deux compteurs restent du texte (ses listes
+          ne s'ouvrent qu'à ses abonnés acceptés). Sinon, chacun ouvre sa liste. */}
+      <View style={styles.stats}>
+        <ProfileStats
+          items={[
+            ...(isShell ? [] : [{ value: profile.postsCount, label: t.profile.posts, accessibilityLabel: t.profile.postsCount(profile.postsCount) }]),
+            {
+              value: profile.followersCount,
+              label: t.profile.followers,
+              accessibilityLabel: isShell ? t.userProfile.followers(profile.followersCount) : t.memberLists.openFollowers(profile.followersCount),
+              onPress: isShell ? undefined : () => router.push(memberListRoute("followers", profile.id)),
+              testID: "ouvrir-abonnes",
+            },
+            {
+              value: profile.followingCount,
+              label: t.profile.followingCount,
+              accessibilityLabel: isShell ? t.userProfile.following(profile.followingCount) : t.memberLists.openFollowing(profile.followingCount),
+              onPress: isShell ? undefined : () => router.push(memberListRoute("following", profile.id)),
+              testID: "ouvrir-abonnements",
+            },
+          ]}
+        />
+      </View>
       {/* Croquis 25 : « Suivre » et « Message », côte à côte, le bouton compact commun. « Suivre » est l'action forte de la
           page : en noir. Suivi ou demandé : la même pilule en gris, le mot en gris aussi, sans gras, comme dans les listes. */}
       <View style={styles.actions}>
@@ -357,12 +339,7 @@ export default function UserProfileScreen() {
               <View style={styles.tabsRow}>
                 <ProfileTabs
                   label={t.friendShelves.tabsLabel}
-                  options={tabs.map((name) =>
-                    // Le nombre de publications seulement : jamais celui de ses envies ni de ses achats.
-                    name === "posts"
-                      ? { value: name, label: tabLabel(name), count: profile.postsCount > 0 ? profile.postsCount.toLocaleString(getActiveLocale()) : undefined, accessibilityLabel: t.userProfile.posts_count(profile.postsCount) }
-                      : { value: name, label: tabLabel(name) }
-                  )}
+                  options={tabs.map((name) => ({ value: name, label: tabLabel(name) }))}
                   value={activeTab}
                   onChange={setTab}
                   testID="onglets-ami"
@@ -510,9 +487,8 @@ const styles = themedStyles(() => ({
   head: { flexDirection: "row", alignItems: "center", gap: space.md },
   who: { flex: 1 },
   name: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
-  bio: { fontSize: font.secondary, color: color.encre, marginTop: space.sm, lineHeight: lineHeight.secondary },
-  counts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.md },
-  countLink: { minHeight: size.touchTarget, justifyContent: "center" },
+  bio: { fontSize: font.secondary, color: color.encre, marginTop: 2, lineHeight: lineHeight.secondary },
+  stats: { paddingTop: space.md },
   // Croquis 25 : les deux boutons compacts côte à côte, sur toute la largeur, 8 pt entre eux.
   actions: { flexDirection: "row", gap: space.sm, marginTop: space.md },
   actionButton: { flex: 1 },

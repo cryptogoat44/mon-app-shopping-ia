@@ -366,12 +366,14 @@ export default function WishlistItemScreen() {
               partirait). */}
           <ActionRow
             labels={[
+              ...(item.productMatchId && item.inVault !== true ? [t.result.markAsBought] : []),
               ...(bellVisible(alerts, alertState, item.inVault) ? [bellOn(alertState) ? t.wishAlerts.cellOn : t.wishAlerts.cellOff] : []),
               ...(collections.enabled ? [t.wishlistItem.collectionsCell] : []),
               t.sendSheet.title,
             ]}
             style={styles.actions}
           >
+            {item.productMatchId && item.inVault !== true ? <WishBoughtButton item={item} onAdded={() => setItem((current) => (current ? { ...current, inVault: true } : current))} /> : null}
             {bellVisible(alerts, alertState, item.inVault) ? <WishAlertButton title={item.title} state={alertState} onPress={() => setAlertSheet(true)} /> : null}
             {collections.enabled ? (
               <ActionCell
@@ -392,7 +394,6 @@ export default function WishlistItemScreen() {
           </ActionRow>
           {/* Les lignes : la publication de cette envie (croquis 39 : son état réel, jamais un choix reproposé). */}
           <ActionLines style={styles.lines}>
-            {item.productMatchId ? <WishBoughtButton item={item} onAdded={() => setItem((current) => (current ? { ...current, inVault: true } : current))} /> : null}
             {canReportWish(alerts, alertState) ? (
               <StockReportLink pieceName={item.title} onPress={() => setStockReport({ kind: "wish", id: item.id, title: item.title })} />
             ) : null}

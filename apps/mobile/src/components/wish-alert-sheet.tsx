@@ -3,7 +3,7 @@ import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, Vie
 import * as Haptics from "expo-haptics";
 import { Switch } from "@/components/switch";
 import type { WishAlertState } from "@monapp/shared-types";
-import { color, font, lineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { couleursInterrupteur } from "@/theme/accent";
 import { withPressed } from "@/theme/pressed";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, asOneWord } from "@/lib/text-fit";
@@ -16,7 +16,6 @@ import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import {
   activeKinds,
   alertKindLabel,
-  bellButtonText,
   bellLabel,
   bellOn,
   choiceChanged,
@@ -35,7 +34,7 @@ import {
   watchRequest,
   type AlertChoice,
 } from "@/lib/wish-alerts";
-import { BellIcon, iconEdge } from "@/components/icons";
+import { BellIcon } from "@/components/icons";
 import { ACTION_ROW_ICON_SIZE, ActionCell } from "@/components/action-row";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
@@ -71,8 +70,9 @@ import { Sheet } from "@/components/sheet";
 /** La note de deux lignes : 44 pt sous le doigt. */
 const EXPLAIN_HIT_SLOP = { top: 6, bottom: 6 };
 
-/** La cloche d'une envie dans une grille (version 6) : une icône nue de 18, à droite du prix (PieceCaptionAction donne la
- * zone de 44 pt) ; pleine et encre quand une alerte est allumée, en trait gris sinon. */
+/** La cloche d'une envie dans une grille : un rond au coin de la photo, comme dans l'app d'aujourd'hui (version 8, retour du
+ * fondateur sur la version 7 : « j'ai l'impression qu'on ne peut plus gérer les alertes ») ; noir et la cloche pleine quand
+ * une alerte est allumée, clair et en trait sinon. 44 pt sous le doigt. */
 export function WishAlertBell({ title, state, onPress }: { title: string; state: WishAlertState | null; onPress: () => void }) {
   const on = bellOn(state);
   return (
@@ -84,7 +84,9 @@ export function WishAlertBell({ title, state, onPress }: { title: string; state:
       accessibilityState={{ selected: on }}
       testID="cloche-envie"
     >
-      <BellIcon size={18} tint={on ? color.encre : color.acier} filled={on} />
+      <View style={[styles.bell, on ? styles.bellOn : null]}>
+        <BellIcon size={17} tint={on ? color.porcelaine : color.encre} strokeWidth={1.5} filled={on} />
+      </View>
     </Pressable>
   );
 }
@@ -368,8 +370,10 @@ export function WishAlertSheet({
 }
 
 const styles = themedStyles(() => ({
-  // La cloche finit au bord de la photo par son DESSIN ; la zone de 44 pt ne bouge pas.
-  bellZone: { width: size.touchTarget, height: size.touchTarget, paddingLeft: 2 * iconEdge("bell", 18), alignItems: "center", justifyContent: "center" },
+  // Le rond de 32 à 8 du coin de la photo, au milieu de ses 44 pt.
+  bellZone: { position: "absolute", top: 2, right: 2, width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
+  bell: { width: 32, height: 32, borderRadius: radius.full, backgroundColor: color.surface, boxShadow: `0 0 0 0.5px ${color.filet}`, alignItems: "center", justifyContent: "center" },
+  bellOn: { backgroundColor: color.encre, boxShadow: "none" },
   sheet: {
     width: "100%",
     maxWidth: size.contentMaxWidth,

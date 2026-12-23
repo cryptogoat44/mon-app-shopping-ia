@@ -449,11 +449,11 @@ export function TabBarButton({
     >
       <View style={styles.icon}>
         {icon}
-        {/* Pastille ronde, sans chiffre (Spotter qui attend un partage, Activité, Profil). Analyse « expérience » (n° 23) :
+        {/* Pastille ronde, sans chiffre (Spotter qui attend un partage). Analyse « expérience » (n° 23) :
             elle paraît avec un petit ressort (components/pop.tsx ; rien sous « Réduire les animations »).
             Croquis 53 (16 décembre 2026) : Messages montre le nombre de conversations non lues, dans la pastille de
             l'ancienne icône du haut (croquis 21) ; le nombre est aussi dans le libellé (« Messages, 3 non lus »), le
-            dessin est caché à VoiceOver. */}
+            dessin est caché à VoiceOver. Version 8 : Activité et Profil ont exactement la même. */}
         {badge && count ? (
           <Pop active atMount from={0.4} style={styles.count}>
             <NoticeFill />

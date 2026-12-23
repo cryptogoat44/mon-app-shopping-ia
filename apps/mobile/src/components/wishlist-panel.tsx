@@ -36,7 +36,7 @@ import { LoadFailure } from "@/components/load-failure";
 import { AppRefreshControl, LoadingIndicator } from "@/components/refresh-control";
 import { ErrorMessage } from "@/components/error-message";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
-import { PieceCaption, PieceCaptionAction } from "@/components/piece-caption";
+import { PieceCaption } from "@/components/piece-caption";
 import { PieceRow } from "@/components/piece-grid";
 import { PieceTile } from "@/components/piece-tile";
 import { HEADER_ICON_SIZE, HeaderButton, PushedHeader, barIconEdge, type ScrolledUnder } from "@/components/screen-header";
@@ -69,7 +69,7 @@ function displayPrice(item: Piece): string | null {
 // Profil, Pièces d'Enregistrements (croquis 40 et 57, validés par le fondateur le 16 décembre 2026) et une collection
 // ouverte (`place`). Recherche, tri et total portent sur toutes les envies lues (lib/wishlist-view.ts).
 // Version 6 : deux colonnes et la case commune (components/piece-caption.tsx) : le nom, le prix (« Baisse de prix »
-// après lui, jamais d'ancien prix barré : lib/wish-alert-news.ts), la cloche nue à droite du prix, la boutique. La loupe et « Qui voit vos Envies » (cadenas) sont dans la barre
+// après lui, jamais d'ancien prix barré : lib/wish-alert-news.ts), la cloche au coin de la photo, la boutique. La loupe et « Qui voit vos Envies » (cadenas) sont dans la barre
 // d'Enregistrements (`controls`), ou au bout du titre « Enregistrements › » sur le Profil : jamais seuls sur une ligne.
 // Une collection ouverte a sa propre barre : son nom et « ⌄ » (passer à une autre, en créer une) et « ••• » ; sa loupe est
 // avant le tri, pour que le nom se lise en entier.
@@ -352,14 +352,14 @@ export function WishlistPanel({
   // coupé (lib/wish-alerts.ts).
   const country = searchCountryFrom(acceptLanguage());
   const drops = priceDropPrices(view.visible, alertStates, alerts, country, getActiveLocale());
-  /** La légende d'une case : le dernier prix vu et « Baisse de prix » quand il a baissé, et la place de la cloche. */
+  /** La légende d'une case : le dernier prix vu et « Baisse de prix » quand il a baissé. */
   const captionOf = (item: WishlistItem): PieceCaptionText => {
     const drop = drops.get(item.id);
     return {
       name: item.name,
       price: drop ?? displayPrice(item),
       ...(drop ? { state: t.wishAlerts.priceDrop } : null),
-      action: bellVisible(alerts, alertStates.get(item.id)),
+      action: false,
     };
   };
   /** Ce que VoiceOver lit pour une envie : son nom, son prix (avec la devise), puis la baisse de prix en mots
@@ -592,11 +592,9 @@ export function WishlistPanel({
             </ZoomLink>
           )}
         </ActionContextMenu>
-        {/* Lot 2 : la cloche, à droite du prix : à côté du bouton de la case, jamais dedans. */}
-        {text.action ? (
-          <PieceCaptionAction layout={layout}>
-            <WishAlertBell title={item.name} state={alertStates.get(item.id) ?? null} onPress={() => setAlertTarget(item)} />
-          </PieceCaptionAction>
+        {/* Lot 2 : la cloche, au coin de la photo (version 8) : à côté du bouton de la case, jamais dedans. */}
+        {bellVisible(alerts, alertStates.get(item.id)) ? (
+          <WishAlertBell title={item.name} state={alertStates.get(item.id) ?? null} onPress={() => setAlertTarget(item)} />
         ) : null}
         {item.merchantUrl ? (
           <MerchantLinkButton

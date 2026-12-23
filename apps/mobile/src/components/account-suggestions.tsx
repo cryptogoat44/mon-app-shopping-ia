@@ -95,9 +95,8 @@ function SuggestionCard({ member, width, onOpenProfile, onFollowed }: { member: 
           entier dans le bouton, sur la largeur de la carte moins ses marges (lib/text-fit.ts ; rien ne change à la taille
           normale). */}
       <Button
-        variant={button.primary ? "secondary" : "tertiary"}
+        variant={button.primary ? "primary" : "secondary"}
         size="compact"
-        quiet={!button.primary}
         label={button.label}
         accessibilityLabel={button.accessibilityLabel}
         accessibilityHint={button.hint}

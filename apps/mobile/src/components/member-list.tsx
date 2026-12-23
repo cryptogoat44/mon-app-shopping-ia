@@ -167,7 +167,7 @@ const styles = themedStyles(() => ({
   // Recette à la plus grande taille du texte (point 69) : plus large que la ligne, la rangée des boutons passe à la ligne
   // (un bouton sous l'autre) au lieu de sortir de l'écran ; à la taille normale, elle tient à côté du nom, comme avant.
   // 16 entre la pastille et le mot gris, qui finit sur la marge.
-  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md, marginLeft: "auto", flexShrink: 1, maxWidth: "100%" },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginLeft: "auto", flexShrink: 1, maxWidth: "100%" },
   moreError: { fontSize: font.secondary, marginTop: space.md },
   more: { alignSelf: "center", marginTop: space.md },
   footerNote: { fontSize: font.caption, color: color.acier, textAlign: "center", marginTop: space.section, lineHeight: lineHeight.caption },

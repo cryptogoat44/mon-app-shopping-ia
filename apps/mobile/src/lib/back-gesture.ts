@@ -126,6 +126,8 @@ export const ROUTE_BACK_GESTURES = {
   "edit-profile": "full",
   "blocked-users": "full",
   "looks-partages": "full",
+  // Les pièces échangées avec une personne (version 8) : de la lecture ; ses onglets défilent sur le côté.
+  "pieces-echangees": "full",
   moderation: "full",
   // Le profil d'un ami : sa rangée d'onglets et ses collections défilent sur le côté (le geste natif leur laisse la
   // main), le reste de la page revient en arrière.

@@ -103,7 +103,7 @@ import { usePolling } from "@/lib/use-polling";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
 import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderHairline, useScrolledUnder } from "@/components/screen-header";
-import { ChevronIcon, CloseIcon, HeartIcon, iconEdge, MoreIcon, PlusIcon } from "@/components/icons";
+import { ChevronIcon, CloseIcon, HeartIcon, iconEdge, MoreIcon, PlusIcon, TagIcon } from "@/components/icons";
 import { SendArrowIcon } from "@/components/message-icons";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { ErrorMessage } from "@/components/error-message";
@@ -1188,7 +1188,18 @@ export default function ConversationScreen() {
   // Charte d'homogénéité (R2, croquis 24, 16 décembre 2026) : le « ••• » de l'en-tête ouvre le menu d'iOS accroché à
   // lui (« Signaler › » et ses motifs, « Bloquer {nom} » en rouge, qui demande l'alerte au centre) ; sur le site, la
   // feuille commune des menus, mêmes actions (components/action-menu.tsx). Toujours visible (règle 1.2 d'Apple).
-  const profileActions = other ? reportBlock.actionsFor({ userId: other.id }, { name: other.displayName, onBlocked: () => goBack() }) : [];
+  // Version 8 (demande du fondateur, 23 décembre 2026) : « Voir le profil » et « Pièces échangées » en tête du même menu ;
+  // les pièces ont aussi leur icône dans la barre, et le nom porte son chevron.
+  const openProfile = () => {
+    if (other) router.push({ pathname: "/profil", params: { id: other.id } });
+  };
+  const conversationId = thread?.id ?? null;
+  const openPieces = conversationId ? () => router.push({ pathname: "/pieces-echangees", params: { id: conversationId } }) : null;
+  const profileActions = other ? [
+    { key: "profile", label: t.messages.viewProfile, systemImage: "person.crop.circle" as const, onPress: openProfile },
+    ...(openPieces ? [{ key: "pieces", label: t.exchanged.title, systemImage: "bag" as const, onPress: openPieces }] : []),
+    ...reportBlock.actionsFor({ userId: other.id }, { name: other.displayName, onBlocked: () => goBack() }),
+  ] : [];
   // L'en-tête : retour (chevron, « Retour » pour VoiceOver), l'autre membre, « Signaler ou bloquer ».
   // En verre et posé sur la conversation (`floating`) ; dans le flux tant qu'elle n'est pas là.
   const header = (floating: boolean) => (
@@ -1204,16 +1215,19 @@ export default function ConversationScreen() {
         </Pressable>
         {other ? (
           <Pressable
-            onPress={() => router.push({ pathname: "/profil", params: { id: other.id } })}
+            onPress={openProfile}
             style={({ pressed }) => [styles.navTitle, pressed ? pressedStyle : null]}
             accessibilityRole="link"
             accessibilityLabel={t.common.viewProfile(other.displayName)}
           >
             <Avatar uri={other.avatarUrl} userId={other.id} displayName={other.displayName} username={other.username} size={32} />
             <View style={styles.navText}>
-              <Text style={styles.navName} numberOfLines={1} accessibilityRole="header">
-                {other.displayName}
-              </Text>
+              <View style={styles.navNameLine}>
+                <Text style={styles.navName} numberOfLines={1} accessibilityRole="header">
+                  {other.displayName}
+                </Text>
+                <ChevronIcon direction="right" size={14} tint={color.acier} />
+              </View>
               <Text style={styles.navHandle} numberOfLines={1}>
                 @{other.username}
               </Text>
@@ -1222,6 +1236,20 @@ export default function ConversationScreen() {
         ) : (
           <View style={styles.navTitle} />
         )}
+        {other && openPieces ? (
+          <Pressable
+            onPress={openPieces}
+            style={({ pressed }) => [styles.navPieces, pressed ? pressedStyle : null]}
+            accessibilityRole="button"
+            accessibilityLabel={t.exchanged.title}
+            accessibilityHint={t.exchanged.openHint}
+            accessibilityLargeContentTitle={t.exchanged.title}
+            accessibilityShowsLargeContentViewer
+            testID="ouvrir-pieces-echangees"
+          >
+            <TagIcon size={HEADER_ICON_SIZE} tint={color.encre} />
+          </Pressable>
+        ) : null}
         {other ? (
           <ActionMenu label={t.messages.more} actions={profileActions} testID="conversation-options">
             <MoreIcon size={HEADER_ICON_SIZE} tint={color.encre} />
@@ -1567,7 +1595,9 @@ const styles = themedStyles(() => ({
   navSide: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
   navTitle: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: size.touchTarget },
   navText: { flexShrink: 1 },
-  navName: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  navNameLine: { flexDirection: "row", alignItems: "center", gap: 2 },
+  navPieces: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center", marginRight: -space.xs },
+  navName: { flexShrink: 1, fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   navHandle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Le filet du verre : une vue à part, posée au-dessus de lui (une bordure passerait dessous).
   hairlineTop: { position: "absolute", left: 0, right: 0, top: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },

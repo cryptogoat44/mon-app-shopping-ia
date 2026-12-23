@@ -95,7 +95,8 @@ export function WishAlertsSetting() {
         switchValue={status.enabled}
         onSwitchChange={(on) => void toggle(on)}
         switchDisabled={saving}
-        footnote={deviceOff ? t.wishAlerts.devicePushOff : undefined}
+        // Version 8 : ce que fait l'interrupteur, et où se règle une alerte, se lisent sans rien ouvrir.
+        footnote={deviceOff ? t.wishAlerts.devicePushOff : status.enabled ? t.wishAlerts.settingOnShort : t.wishAlerts.settingOff}
         action={deviceOff ? { label: t.wishAlerts.devicePushTurnOn, onPress: () => setExplaining("device") } : undefined}
         testID="interrupteur-alertes-prix"
       />

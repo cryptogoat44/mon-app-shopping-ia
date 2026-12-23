@@ -23,7 +23,10 @@ const ANNEAU_DE_FOCUS = ":focus-visible{outline:2px solid CanvasText;outline-off
 // se posait sur la zone de texte, à l'intérieur du champ, et cachait trois côtés du bord à l'encre que le champ prend
 // quand on y écrit (R8) : il n'en restait que deux crochets. Le champ montre déjà où l'on écrit ; la bande, de la
 // couleur du fond, n'y ajoutait rien. Les boutons et les liens gardent l'anneau entier.
-const CHAMP_SANS_BANDE = "input:focus-visible,textarea:focus-visible{box-shadow:none}";
+// Version 8 (retour du fondateur sur la version 7 : « la barre de recherche est horrible avec ce deuxième cadre quand on
+// clique dessus ») : dans un champ de saisie, l'anneau du navigateur ne se dessine plus du tout. Chaque champ montre
+// lui-même qu'on y écrit (son bord à l'encre, ou le curseur dans un champ de recherche) : jamais deux cadres.
+const CHAMP_SANS_BANDE = "input:focus-visible,textarea:focus-visible{outline:none!important;box-shadow:none}";
 
 // Avant que l'app ne s'affiche (le code du site se charge), la page était blanche, même en thème sombre, puis la page
 // sombre apparaissait d'un coup. Le fond de l'app, celui du thème de l'appareil, est posé dès la première image ; les

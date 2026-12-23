@@ -850,6 +850,8 @@ export const fr = {
   targeting: {
     title: "Entourez la pièce",
     caption: "La recherche porte sur la zone que vous entourez.",
+    // Version 8 : la pièce entourée, l'image s'est réduite ; un toucher la remet en grand.
+    circledCaption: "Touchez l'image pour l'entourer à nouveau.",
     // Consigne avant le premier tracé.
     instruction: {
       finger: "Entourez la pièce avec votre doigt",
@@ -1634,6 +1636,7 @@ export const fr = {
     settingTitle: "Alertes prix et stock",
     settingSwitchLabel: "Recevoir les alertes prix et stock de vos envies",
     settingOn: `Activées : ${BRAND} vous prévient pour les envies dont vous avez activé l'alerte.`,
+    settingOnShort: `${BRAND} vous prévient pour les envies dont la cloche est allumée. Pour en régler une, touchez sa cloche dans vos Envies.`,
     settingOff: "Désactivées : aucune alerte ne vous est envoyée. Pour suivre une envie, touchez sa cloche.",
     settingFailed: "Votre choix n'a pas pu être enregistré. Réessayez.",
     // Nouvelle version (0041) : un réglage à part, allumé par défaut.
@@ -1800,6 +1803,25 @@ export const fr = {
     removeConfirmCta: "Supprimer",
     removed: "Pièce supprimée",
     removeError: "La pièce n'a pas pu être supprimée. Réessayez.",
+  },
+  // Version 8 (demande du fondateur, 23 décembre 2026) : toutes les pièces envoyées dans une conversation, dans les deux
+  // sens, ouvertes depuis la barre de la conversation (app/(app)/pieces-echangees.tsx).
+  exchanged: {
+    title: "Pièces échangées",
+    openHint: "Toutes les pièces envoyées dans cette conversation.",
+    tabsLabel: "Pièces à afficher",
+    all: "Toutes",
+    received: "Reçues",
+    sent: "Envoyées",
+    emptyTitle: "Aucune pièce échangée",
+    empty: (name: string) => `Les pièces que vous vous envoyez, vous et ${name}, se retrouveront ici.`,
+    emptyReceived: (name: string) => `${name} ne vous a pas encore envoyé de pièce.`,
+    emptySent: (name: string) => `Vous n'avez pas encore envoyé de pièce à ${name}.`,
+    loadError: "Impossible de charger les pièces échangées.",
+    receivedDay: (day: string) => `Reçue ${day}`,
+    sentDay: (day: string) => `Envoyée ${day}`,
+    // Une date dans la phrase : « Reçue le 9 nov. ».
+    onDate: (date: string) => `le ${date}`,
   },
   // Croquis 40 « Un seul endroit pour ce qu'on garde » (validé par le fondateur le 16 décembre 2026) : Enregistrements,
   // ouvert depuis Profil › Envies, comme les « Enregistrements » d'Instagram ; une puce par sorte de chose gardée.

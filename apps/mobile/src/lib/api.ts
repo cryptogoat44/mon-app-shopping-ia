@@ -51,6 +51,7 @@ import type {
   RegisterPushTokenRequest,
   DeletePushTokenRequest,
   ConversationsPage,
+  ExchangedPiecesPage,
   ConversationThread,
   ChatMessage,
   SendMessageRequest,
@@ -962,6 +963,15 @@ export async function fetchConversation(
   const page = options.after ? `&after=${encodeURIComponent(options.after)}` : options.before ? `&before=${encodeURIComponent(options.before)}` : "";
   const changed = options.changedSince ? `&changedSince=${encodeURIComponent(options.changedSince)}` : "";
   const response = await authorizedFetch(`/api/conversations/${encodeURIComponent(id)}?${SPEAKS}${page}${changed}`);
+  return response.json();
+}
+
+/** Lot « pièces échangées » : les pièces envoyées dans une conversation, de la plus récente à la plus ancienne ; `from` :
+ * seulement les siennes, ou celles de l'autre membre ; `before` : la suite. */
+export async function fetchExchangedPieces(conversationId: string, options: { from?: "me" | "them"; before?: string | null } = {}): Promise<ExchangedPiecesPage> {
+  const from = options.from ? `&from=${options.from}` : "";
+  const before = options.before ? `&before=${encodeURIComponent(options.before)}` : "";
+  const response = await authorizedFetch(`/api/conversations/${encodeURIComponent(conversationId)}/pieces?${SPEAKS}${from}${before}`);
   return response.json();
 }
 
