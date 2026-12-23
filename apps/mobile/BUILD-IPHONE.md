@@ -341,13 +341,14 @@ pas). Revoir alors les notes pour Apple et les réponses « App Privacy »
 
 ## 10. L'icône de l'iPhone : à regarder sur le Mac avant un build
 
-Depuis le 23 décembre 2026, l'icône est le logo validé « L'ombre qui file »,
-en deux versions : **ivoire avec un « S » noir** quand l'iPhone est en mode
-clair, **noire avec un « S » ivoire** quand il est en mode sombre. L'iPhone la
-lit dans `apps/mobile/assets/marque/Spotto.icon`, un dossier au format d'Apple
+Depuis le 23 décembre 2026, l'icône est le logo validé « Le sillage » : le
+« S » file sur une soie, et la soie se plisse derrière lui. Il existe en deux
+versions : **ivoire avec un « S » noir** quand l'iPhone est en mode clair,
+**noire avec un « S » ivoire** quand il est en mode sombre. L'iPhone la lit
+dans `apps/mobile/assets/marque/Spotto.icon`, un dossier au format d'Apple
 (« Icon Composer ») : `icon.json` et quatre dessins dans `Assets`, le « S » et
-le fond avec son ombre, de jour et de nuit. Ce format ne peut pas être essayé
-sans Xcode : regardez-le une fois sur le Mac avant le prochain build.
+la soie, de jour et de nuit. Ce format ne peut pas être essayé sans Xcode :
+regardez-le une fois sur le Mac avant le prochain build.
 
 1. Dans le Finder, double-cliquez sur `Spotto.icon` : l'app Icon Composer
    s'ouvre (elle vient avec Xcode 26).
@@ -362,7 +363,7 @@ sans Xcode : regardez-le une fois sur le Mac avant le prochain build.
 6. Fermez sans enregistrer.
 
 ⚠️ Si l'icône reste ivoire en apparence sombre, ou s'il manque le « S » ou
-l'ombre : ne lancez pas le build, dites-le à Claude. Le dessin est bon, seule
+les plis de la soie : ne lancez pas le build, dites-le à Claude. Le dessin est bon, seule
 l'écriture de `icon.json` serait à corriger.
 
 Après le build, sur l'iPhone : touchez longuement l'écran d'accueil, puis
@@ -371,4 +372,6 @@ le mode clair ou sombre de l'iPhone. Sans ce réglage, elle garde l'apparence
 choisie là ; elle ne suit jamais la couleur du fond d'écran.
 
 Pour refaire toutes les images du logo (après un changement du dessin
-seulement) : `pnpm --filter backend images-marque`.
+seulement) : `pnpm --filter backend images-marque`. Pour changer la soie
+elle-même, il faut d'abord la refaire : `apps/backend/scripts/soie-marque.py`
+explique comment.

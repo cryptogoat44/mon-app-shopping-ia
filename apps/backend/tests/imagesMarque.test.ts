@@ -4,15 +4,15 @@ import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { contourLettre } from "../scripts/lib/contour-police.js";
-import { ANDROID, BLANC, DEMARRAGE, LOGO, OMBRE, POLICE_DU_LOGO, S, descriptionApple, image, logo, ombre, sSeul } from "../scripts/images-marque.js";
+import { ANDROID, BLANC, DEMARRAGE, FONDU, LOGO, POLICE_DU_LOGO, S, SOIE, descriptionApple, image, sSeul, soie } from "../scripts/images-marque.js";
 
 // Lot « identité de marque » (décision du fondateur, 2026-11-17) : l'icône et
 // les écrans de démarrage montrent le « S » de Bodoni Moda Medium, lu dans le
 // fichier de police du dépôt par scripts/images-marque.ts. Ce fichier vérifie
 // la police, la lecture du contour, et que les images enregistrées dans
 // apps/mobile/assets sont bien celles que le script produit. Depuis le
-// 2026-12-23 : le dessin « L'ombre qui file », en deux versions, « S » noir sur
-// ivoire le jour et « S » ivoire sur noir la nuit.
+// 2026-12-23 : le dessin « Le sillage », en deux versions, « S » noir sur une
+// soie ivoire le jour et « S » ivoire sur une soie noire la nuit.
 // Pas besoin de la base : il tourne aussi dans « Tests serveur hors base ».
 // Aucun module du serveur n'est importé ici : le serveur interdit à sharp de
 // lire les SVG (lib/imageSafety.ts), le script en a besoin.
@@ -136,38 +136,76 @@ describe("contour d'une lettre lu dans le fichier de police", () => {
   });
 });
 
-describe("le dessin validé : « L'ombre qui file », de jour et de nuit (2026-12-23)", () => {
+describe("le dessin validé : « Le sillage », de jour et de nuit (2026-12-23)", () => {
   /** Clarté d'une couleur, de 0 (noir) à 255 (blanc). */
-  const clarte = (hex: string) => rgb(hex).reduce((somme, canal) => somme + canal, 0) / 3;
+  const clarte = (pixel: ArrayLike<number>, debut = 0) => (pixel[debut]! + pixel[debut + 1]! + pixel[debut + 2]!) / 3;
 
-  it("le jour : « S » noir sur ivoire ; la nuit : « S » ivoire sur noir ; jamais de vert ni d'or", () => {
-    expect(LOGO).toEqual({
-      jour: { fond: "#EFE4CB", s: "#0F0F0E", ombre: "#7A6B4C", force: 0.72 },
-      nuit: { fond: "#0F0F0E", s: "#EFE2C6", ombre: "#A89A7C", force: 0.8 },
-    });
+  /** La soie d'une version, et la distance au « S » : `dansLeS`, et `auBord` (de 3 à 8 pixels dehors). */
+  async function etoffe(nom: (typeof VERSIONS)[number]) {
+    const image = await pixels(SOIE[nom]);
+    const plein = await sharp(Buffer.from(sSeul(LOGO[nom]))).extractChannel(3).png().toBuffer();
+    const zone = async (rayon: number) => (rayon === 0 ? sharp(plein) : sharp(plein).blur(rayon)).toColourspace("b-w").raw().toBuffer();
+    const [net, large] = [await zone(0), await zone(4)];
+    return { image, dansLeS: (i: number) => net[i]! > 0, auBord: (i: number) => net[i]! === 0 && large[i]! > 12 };
+  }
+
+  it("le jour : « S » noir sur soie ivoire ; la nuit : « S » ivoire sur soie noire", () => {
+    expect(LOGO).toEqual({ jour: { fond: "#EFE4CB", s: "#0F0F0E" }, nuit: { fond: "#0F0F0E", s: "#EFE2C6" } });
     expect(LOGO.jour.s).toBe(LOGO.nuit.fond);
     expect(S).toEqual({ cx: 462, cy: 506, hauteur: 640 });
-    expect(OMBRE).toEqual({ copies: 44, versDroite: 128, versBas: 34, flouProche: 2, flouLointain: 22 });
-  });
-
-  it("le « S » reste net et bien visible : même au plus fort, l'ombre s'en détache nettement", () => {
     for (const nom of VERSIONS) {
-      const { fond, s, ombre: teinte, force } = LOGO[nom];
-      const auBord = clarte(fond) + (clarte(teinte) - clarte(fond)) * force;
-      expect(Math.abs(auBord - clarte(s)), nom).toBeGreaterThan(90);
-      expect(Math.abs(clarte(fond) - clarte(s)), nom).toBeGreaterThan(200);
-      // Le « S » seul : aucun flou, une seule forme.
+      // Le « S » seul : aucun flou, une seule forme, celle de la police.
       expect(sSeul(LOGO[nom]), nom).not.toMatch(/<(filter|text|image|feGaussianBlur)\b/);
       expect(sSeul(LOGO[nom]).match(/<path/g), nom).toHaveLength(1);
       expect(sSeul(LOGO[nom]), nom).toContain(contourLettre(police, "S").trace);
     }
   });
 
-  it("l'ombre ne salit jamais le fond : chaque copie ne peut qu'assombrir l'ivoire, ou éclaircir le noir", () => {
-    expect(logo(LOGO.jour).match(/mix-blend-mode:darken/g)).toHaveLength(OMBRE.copies);
-    expect(logo(LOGO.nuit).match(/mix-blend-mode:lighten/g)).toHaveLength(OMBRE.copies);
-    expect(logo(LOGO.jour)).not.toContain("lighten");
-    expect(logo(LOGO.nuit)).not.toContain("darken");
+  it("les deux soies sont dans le dépôt, 1024 × 1024, pleines ; à gauche du « S », l'étoffe est calme et de la couleur exacte du fond", async () => {
+    for (const nom of VERSIONS) {
+      expect(await sharp(SOIE[nom]).metadata(), nom).toMatchObject({ format: "png", width: 1024, height: 1024, hasAlpha: false });
+      const { data } = await pixels(SOIE[nom]);
+      const fond = rgb(LOGO[nom].fond);
+      let [total, compte] = [0, 0];
+      for (let y = 300; y < 700; y++) for (let x = 0; x < 120; x++) for (let c = 0; c < 3; c++, compte++) total += Math.abs(data[(y * 1024 + x) * 3 + c]! - fond[c]!);
+      expect(total / compte, nom).toBeLessThan(6);
+    }
+  });
+
+  it("la soie se plisse derrière le « S », vers la droite : bien plus de relief à droite qu'à gauche", async () => {
+    for (const nom of VERSIONS) {
+      const { data } = await pixels(SOIE[nom]);
+      const relief = (x0: number, x1: number) => {
+        let total = 0;
+        for (let y = 250; y < 700; y++) for (let x = x0; x < x1; x++) total += Math.abs(clarte(data, (y * 1024 + x + 1) * 3) - clarte(data, (y * 1024 + x) * 3));
+        return total / (450 * (x1 - x0));
+      };
+      expect(relief(740, 960), nom).toBeGreaterThan(relief(20, 220) * 4);
+    }
+  });
+
+  it("le « S » reste net et bien visible : tout autour de lui, la soie s'en détache", async () => {
+    for (const nom of VERSIONS) {
+      const { image: { data }, auBord } = await etoffe(nom);
+      const lettre = clarte(rgb(LOGO[nom].s));
+      let [bord, confondus] = [0, 0];
+      for (let i = 0; i < 1024 * 1024; i++) {
+        if (!auBord(i)) continue;
+        bord++;
+        if (Math.abs(clarte(data, i * 3) - lettre) < 60) confondus++;
+      }
+      expect(bord, nom).toBeGreaterThan(5000);
+      expect(confondus / bord, nom).toBeLessThan(0.02);
+    }
+  });
+
+  it("jamais de vert : dans la soie, le rouge l'emporte toujours sur le vert, et le vert sur le bleu", async () => {
+    for (const nom of VERSIONS) {
+      const { image: { data }, dansLeS } = await etoffe(nom);
+      let fautes = 0;
+      for (let i = 0; i < 1024 * 1024; i++) if (!dansLeS(i) && (data[i * 3 + 1]! > data[i * 3]! + 2 || data[i * 3 + 2]! > data[i * 3 + 1]! + 2)) fautes++;
+      expect(fautes, nom).toBe(0);
+    }
   });
 });
 
@@ -214,17 +252,49 @@ describe("icône de l'iPhone (Icon Composer) : ivoire en mode clair, noire en mo
       expect(readFileSync(join(APPLE, "Assets", `S-${nom}.svg`), "utf8")).toBe(`${sSeul(LOGO[nom])}\n`);
       const fond = join(APPLE, "Assets", `Fond-${nom}.png`);
       expect(await sharp(fond).metadata(), nom).toMatchObject({ format: "png", width: 1024, height: 1024, hasAlpha: false });
-      expect(ecartMoyen(await pixels(fond), await pixels(await ombre(LOGO[nom], { opaque: true }))), nom).toBeLessThan(1);
+      expect(ecartMoyen(await pixels(fond), await pixels(SOIE[nom])), nom).toBe(0);
     }
   });
 
   it("les deux calques superposés redonnent le dessin de référence, de jour comme de nuit", async () => {
     for (const nom of VERSIONS) {
       const superposes = await sharp(join(APPLE, "Assets", `Fond-${nom}.png`)).composite([{ input: join(APPLE, "Assets", `S-${nom}.svg`) }]).removeAlpha().png().toBuffer();
-      // Comparés à 256 pixels de côté : les 44 flous de la référence sont longs à dessiner en grand.
-      const reduits = await sharp(superposes).resize(256).png().toBuffer();
-      const reference = await sharp(Buffer.from(logo(LOGO[nom], 256))).removeAlpha().png().toBuffer();
-      expect(ecartMoyen(await pixels(reduits), await pixels(reference)), nom).toBeLessThan(1);
+      expect(ecartMoyen(await pixels(superposes), await pixels(await image(nom, { opaque: true }))), nom).toBeLessThan(0.1);
+    }
+  });
+});
+
+describe("les plis posés sur le fond de l'app (écran de démarrage)", () => {
+  const surFond = async (nom: string, fond: string) => pixels(await sharp(join(ASSETS, "marque/demarrage", `${nom}@3x.png`)).flatten({ background: fond }).png().toBuffer());
+
+  it("le jour, sur le fond presque blanc : une soie blanche, jamais beige, rose ni jaune (moins de 20 d'écart entre les couleurs)", async () => {
+    const { data } = await surFond("image", "#FBFBFA");
+    let ecart = 0;
+    for (let i = 0; i < data.length; i += 3) ecart = Math.max(ecart, Math.max(data[i]!, data[i + 1]!, data[i + 2]!) - Math.min(data[i]!, data[i + 1]!, data[i + 2]!));
+    expect(ecart).toBeLessThan(20);
+  });
+
+  it("la nuit : tous les plis sont bronze ou ivoire, même ceux qui s'éteignent (jamais gris ni verts)", async () => {
+    const { data, width } = await surFond("dark_image", "#141312");
+    let gris = 0;
+    for (let i = 0; i < data.length; i += 3) {
+      // À droite du « S » seulement : le bord adouci du « S » passe, lui, par des gris.
+      if (((i / 3) % width) / width < 0.68) continue;
+      const [rouge, vert, bleu] = [data[i]!, data[i + 1]!, data[i + 2]!];
+      // Un pli à moitié éteint, ni noir ni ivoire clair.
+      if (rouge > 90 && rouge < 190 && (rouge - bleu < 25 || vert > rouge)) gris++;
+    }
+    expect(gris).toBe(0);
+  });
+
+  it("aucun carré autour du logo : loin des plis, l'image est tout à fait transparente", async () => {
+    for (const nom of ["image", "dark_image"]) {
+      const { data, width } = await pixels(join(ASSETS, "marque/demarrage", `${nom}@3x.png`));
+      for (const [x0, x1, y0, y1] of [[0, 0.08, 0, 1], [0, 1, 0, 0.08], [0, 1, 0.96, 1], [0.97, 1, 0, 1]] as const) {
+        let visibles = 0;
+        for (let y = Math.floor(y0 * width); y < y1 * width; y++) for (let x = Math.floor(x0 * width); x < x1 * width; x++) if (data[(y * width + x) * 4 + 3]! > 6) visibles++;
+        expect(visibles, `${nom} ${x0} ${y0}`).toBe(0);
+      }
     }
   });
 });
@@ -232,11 +302,7 @@ describe("icône de l'iPhone (Icon Composer) : ivoire en mode clair, noire en mo
 describe("images de la marque enregistrées (apps/mobile) : celles que le script produit", () => {
   const presDe = (pixel: Buffer, couleur: readonly number[]) => couleur.every((canal, i) => Math.abs(pixel[i]! - canal) <= 24);
 
-  it("les dessins vectoriels de référence sont exactement ceux du script", () => {
-    for (const nom of VERSIONS) expect(readFileSync(join(ASSETS, `marque/icone-${nom}.svg`), "utf8"), nom).toBe(`${logo(LOGO[nom])}\n`);
-  });
-
-  it("icône de l'app : 1024 × 1024, opaque, le « S » noir sur ivoire, à sa place, l'ombre vers la droite", async () => {
+  it("icône de l'app : 1024 × 1024, opaque, le « S » noir sur soie ivoire, à sa place", async () => {
     const fichier = join(ASSETS, "images/icon.png");
     expect(await sharp(fichier).metadata()).toMatchObject({ format: "png", width: 1024, height: 1024, hasAlpha: false });
     const icone = await pixels(fichier);
@@ -244,23 +310,19 @@ describe("images de la marque enregistrées (apps/mobile) : celles que le script
     expect(Math.abs(s.hauteur - S.hauteur)).toBeLessThanOrEqual(3);
     expect(Math.abs(s.centreX - S.cx)).toBeLessThanOrEqual(2);
     expect(Math.abs(s.centreY - S.cy)).toBeLessThanOrEqual(2);
-    // Le « S » et son ombre tiennent dans l'icône, avec une marge d'au moins 15 % partout ; les quatre coins sont l'ivoire exact.
-    const dessin = bornes(icone, (pixel) => !presDe(pixel, rgb(LOGO.jour.fond)));
-    expect(Math.min(dessin.x0, dessin.y0, 1024 - dessin.x1, 1024 - dessin.y1)).toBeGreaterThanOrEqual(1024 * 0.15);
-    expect(dessin.x1 - s.x1).toBeGreaterThan(30);
-    expect(s.x0 - dessin.x0).toBeLessThanOrEqual(3);
-    for (const debut of [0, 1023, 1023 * 1024, 1024 * 1024 - 1]) expect([...icone.data.subarray(debut * 3, debut * 3 + 3)]).toEqual(rgb(LOGO.jour.fond));
-    expect(ecartMoyen(icone, await pixels(await image(LOGO.jour, { opaque: true })))).toBeLessThan(1);
+    // Le « S » garde une marge d'au moins 15 % de chaque côté ; la soie, elle, va jusqu'aux bords.
+    expect(Math.min(s.x0, s.y0, 1024 - s.x1, 1024 - s.y1)).toBeGreaterThanOrEqual(1024 * 0.15);
+    expect(ecartMoyen(icone, await pixels(await image("jour", { opaque: true })))).toBeLessThan(1);
   });
 
   it("site : icône d'onglet (48), icône de l'écran d'accueil (180) et aperçu d'un lien (600), opaques, le même dessin de jour", async () => {
     for (const [fichier, cote] of [[join(ASSETS, "images/favicon.png"), 48], [join(PUBLIC, "apple-touch-icon.png"), 180], [join(PUBLIC, "apercu.png"), 600]] as const) {
       expect(await sharp(fichier).metadata(), fichier).toMatchObject({ format: "png", width: cote, height: cote, hasAlpha: false });
-      expect(ecartMoyen(await pixels(fichier), await pixels(await image(LOGO.jour, { cote, opaque: true }))), fichier).toBeLessThan(2);
+      expect(ecartMoyen(await pixels(fichier), await pixels(await image("jour", { cote, opaque: true }))), fichier).toBeLessThan(2);
     }
   });
 
-  it("icônes Android : fond transparent, dans la zone sûre ; le « S » noir et son ombre, ou le « S » blanc centré", async () => {
+  it("icônes Android : fond transparent, dans la zone sûre ; le « S » noir et ses plis, ou le « S » blanc centré", async () => {
     expect(ANDROID).toBeCloseTo(72 / 108, 6);
     for (const [nom, couleur, cx, cy] of [
       ["android-icon-foreground.png", LOGO.jour.s, 512 + (S.cx - 512) * ANDROID, 512 + (S.cy - 512) * ANDROID],
@@ -281,23 +343,21 @@ describe("images de la marque enregistrées (apps/mobile) : celles que le script
 
   it("écrans de démarrage : carrés de 176 points en ×1, ×2 et ×3, « S » de 110 points, noir le jour et ivoire la nuit, bords transparents", async () => {
     expect(DEMARRAGE.cotePoints).toBe(176);
-    // Sur le fond presque blanc de l'app, l'ombre de jour est grise : jamais beige ni jaune (moins de 12 d'écart entre ses couleurs).
-    const grise = rgb(DEMARRAGE.jour.ombre);
-    expect(Math.max(...grise) - Math.min(...grise)).toBeLessThan(12);
-    expect(DEMARRAGE.nuit).toEqual(LOGO.nuit);
-    for (const [nom, version] of [["image", DEMARRAGE.jour], ["dark_image", DEMARRAGE.nuit]] as const) {
+    expect(DEMARRAGE.cotePoints).toBe(176);
+    expect(FONDU).toBeGreaterThan(0.2);
+    for (const [nom, version] of [["image", "jour"], ["dark_image", "nuit"]] as const) {
       for (const [echelle, suffixe] of [[1, ""], [2, "@2x"], [3, "@3x"]] as const) {
         const fichier = join(ASSETS, "marque/demarrage", `${nom}${suffixe}.png`);
         const cote = DEMARRAGE.cotePoints * echelle;
         expect(await sharp(fichier).metadata(), fichier).toMatchObject({ format: "png", width: cote, height: cote, hasAlpha: true });
         const dessin = await pixels(fichier);
-        const s = bornes(dessin, (pixel) => pixel[3]! > 240 && presDe(pixel, rgb(version.s)));
+        const s = bornes(dessin, (pixel) => pixel[3]! > 240 && presDe(pixel, rgb(LOGO[version].s)));
         expect(Math.abs(s.hauteur - 110 * echelle), fichier).toBeLessThanOrEqual(3);
-        // L'ombre s'éteint avant le bord de l'image : aucune coupure visible.
+        // Les plis s'effacent avant le bord de l'image : aucune coupure visible.
         for (let i = 0; i < cote; i++) {
           for (const [x, y] of [[i, 0], [i, cote - 1], [0, i], [cote - 1, i]] as const) expect(dessin.data[(y * cote + x) * 4 + 3], fichier).toBe(0);
         }
-        expect(ecartMoyen(dessin, await pixels(await image(version, { cote, opaque: false }))), fichier).toBeLessThan(2);
+        expect(ecartMoyen(dessin, await pixels(await image(version, { cote, opaque: false, sobre: DEMARRAGE.sobre[version] }))), fichier).toBeLessThan(2);
       }
     }
   });

@@ -1,14 +1,17 @@
 // Images de la marque : icône de l'app (jour et nuit), écrans de démarrage,
-// icônes Android et icônes du site. Toutes sont calculées à partir d'un TRACÉ
-// vectoriel — le « S » de Bodoni Moda Medium (la police du logo, choisie par
-// le fondateur le 2026-11-17), lu dans le fichier de police du dépôt et
-// converti en contours — et rendues DIRECTEMENT à leur taille finale : aucune
-// image n'est jamais agrandie.
+// icônes Android et icônes du site. Le « S » est un TRACÉ vectoriel — celui de
+// Bodoni Moda Medium (la police du logo, choisie par le fondateur le
+// 2026-11-17), lu dans le fichier de police du dépôt et converti en contours —
+// posé, net, sur une image de soie de 1024 pixels (assets/marque), jamais
+// agrandie.
 //
-// Dessin : « L'ombre qui file », validé par le fondateur le 2026-12-23, en
-// deux versions. Le JOUR : un « S » noir sur ivoire. La NUIT : un « S » ivoire
-// sur noir. Dans les deux, une ombre naît au bord du « S », file vers la droite
-// et se dissout. Il remplace « Émail de chevalière » (or sur vert, 2026-11-25).
+// Dessin : « Le sillage », choisi par le fondateur le 2026-12-23, en deux
+// versions. Le JOUR : un « S » noir sur une soie ivoire. La NUIT : un « S »
+// ivoire sur une soie noire. Dans les deux, le « S » file, et la soie se plisse
+// derrière lui, vers la droite. Il remplace « L'ombre qui file » (même « S »,
+// même place, simple ombre ; 2026-12-23) et, avant elle, « Émail de
+// chevalière » (or sur vert, 2026-11-25). Pour changer la soie elle-même :
+// scripts/soie-marque.py.
 //
 //   pnpm --filter backend images-marque
 //
@@ -31,39 +34,47 @@ const DEMARRAGE_DIR = join(MARQUE_DIR, "demarrage");
 /** Fichier de la police du logo : Bodoni Moda Medium, droite. */
 export const POLICE_DU_LOGO = join(import.meta.dirname, "../assets/fonts/BodoniModa_500Medium.ttf");
 
-/** Une version du logo : fond, « S », couleur de l'ombre et force de l'ombre au bord du « S ». */
+/** Une version du logo : la couleur de la soie au repos, et celle du « S ». */
 export interface Version {
   fond: string;
   s: string;
-  ombre: string;
-  force: number;
 }
 
-/** Les deux versions validées : chacune est le miroir de l'autre. */
+/** Les deux versions choisies : le noir de l'une est le « S » de l'autre. */
 export const LOGO = {
-  jour: { fond: "#EFE4CB", s: "#0F0F0E", ombre: "#7A6B4C", force: 0.72 },
-  nuit: { fond: "#0F0F0E", s: "#EFE2C6", ombre: "#A89A7C", force: 0.8 },
+  jour: { fond: "#EFE4CB", s: "#0F0F0E" },
+  nuit: { fond: "#0F0F0E", s: "#EFE2C6" },
 } as const satisfies Record<"jour" | "nuit", Version>;
+
+export type NomVersion = keyof typeof LOGO;
+
+/** La soie de chaque version, sans le « S », 1024 × 1024 : faite par scripts/soie-marque.py. */
+export const SOIE = {
+  jour: join(import.meta.dirname, "../assets/marque/soie-jour.png"),
+  nuit: join(import.meta.dirname, "../assets/marque/soie-nuit.png"),
+} as const;
 
 /** Icône Android monochrome : le système la teinte lui-même. */
 export const BLANC = "#FFFFFF";
 
 /** La place du « S » sur le dessin de 1024 unités : un peu à gauche du centre,
- * pour que le « S » et son ombre, ensemble, soient équilibrés. */
+ * pour que le « S » et les plis de la soie, ensemble, soient équilibrés. */
 export const S = { cx: 462, cy: 506, hauteur: 640 } as const;
 
-/** L'ombre qui file : des copies du « S », de la plus lointaine à la plus
- * proche, de plus en plus fondues et de plus en plus effacées en s'éloignant.
- * Assez nombreuses pour qu'aucune marche ne se voie. */
-export const OMBRE = { copies: 44, versDroite: 128, versBas: 34, flouProche: 2, flouLointain: 22 } as const;
+/** Part du dessin où les plis s'effacent, avant le bord, quand la soie est posée
+ * sur un autre fond que le sien (démarrage, Android) : aucune coupure visible. */
+export const FONDU = 0.34;
+
+/** Écart avec le fond (de 0 à 1) sous lequel la soie est tenue pour lisse. */
+const CALME = 0.045;
 
 /** Écran de démarrage : le dessin de l'icône, sans son fond, dans une image
  * CARRÉE (Expo n'accepte que des images carrées : une autre forme serait
  * réduite, donc adoucie). 176 points de côté : le « S » y mesure 110 points de
- * haut, comme avant ; le reste est la place de l'ombre. Sur le fond presque
- * blanc de l'app, l'ombre de jour est grise : celle de l'icône y paraissait
- * beige. */
-export const DEMARRAGE = { cotePoints: 176, jour: { ...LOGO.jour, ombre: "#7A7670" }, nuit: LOGO.nuit } as const;
+ * haut, comme avant ; le reste est la place des plis. `sobre` : sur le fond
+ * presque blanc de l'app, les plis du jour perdent l'essentiel de leur couleur
+ * (une soie blanche) : jamais beiges, roses ni jaunes. */
+export const DEMARRAGE = { cotePoints: 176, sobre: { jour: 0.85, nuit: 0 } } as const;
 
 /** Android : part du dessin gardée dans l'icône adaptative (zone sûre : 72 sur 108). */
 export const ANDROID = 72 / 108;
@@ -81,7 +92,6 @@ export function lettre(couleur: string, cx: number, cy: number, hauteur: number)
 }
 
 const rvb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
-const hex = (couleur: readonly number[]) => `#${couleur.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
 
 /** Document SVG carré : dessin de 1024 unités, rendu à `cote` pixels ;
  * `echelle` réduit le dessin autour de son centre (icône Android). */
@@ -90,68 +100,65 @@ export function document(contenu: string, cote = 1024, echelle = 1): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${cote}" height="${cote}" viewBox="0 0 1024 1024">${cadre}</svg>`;
 }
 
-/** Les copies de l'ombre. Chacune ne peut qu'éclaircir un fond sombre, ou
- * assombrir un fond clair : sans cela, une copie lointaine salirait le fond
- * autour de la suivante (un halo). */
-function copiesOmbre({ fond, ombre, force }: Version): string {
-  const [de, vers] = [rvb(fond), rvb(ombre)];
-  const melange = vers[0] > de[0] ? "lighten" : "darken";
-  let filtres = "";
-  let copies = "";
-  for (let i = OMBRE.copies; i > 0; i--) {
-    const loin = i / OMBRE.copies;
-    const part = (1 - loin) ** 1.5 * force;
-    const couleur = hex(de.map((c, canal) => c + (vers[canal]! - c) * part));
-    const flou = OMBRE.flouProche + (OMBRE.flouLointain - OMBRE.flouProche) * loin;
-    filtres += `<filter id="f${i}" x="-25%" y="-15%" width="150%" height="130%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${flou.toFixed(3)}"/></filter>`;
-    copies += `<g style="mix-blend-mode:${melange}" filter="url(#f${i})">${lettre(couleur, S.cx + OMBRE.versDroite * loin, S.cy + OMBRE.versBas * loin, S.hauteur)}</g>`;
-  }
-  return `<defs>${filtres}</defs>${copies}`;
-}
-
-/** Le logo entier, vectoriel (1024 unités) : fond, ombre, « S ». C'est le dessin validé, la référence. */
-export function logo(version: Version, cote = 1024): string {
-  return document(`<rect width="1024" height="1024" fill="${version.fond}"/>${copiesOmbre(version)}${lettre(version.s, S.cx, S.cy, S.hauteur)}`, cote);
-}
-
 /** Le « S » seul, sur fond transparent (1024 unités). */
 export function sSeul(version: Version, cote = 1024, echelle = 1): string {
   return document(lettre(version.s, S.cx, S.cy, S.hauteur), cote, echelle);
 }
 
-/** Force de l'ombre en chaque point (0 à 255), une fois pour les deux
- * versions : le même dessin, en blanc sur noir. Permet une ombre vraiment
- * transparente (démarrage, Android), donc juste sur n'importe quel fond.
- * Longue à calculer (44 flous) : gardée pour la taille suivante identique. */
-const cartes = new Map<string, Promise<Buffer>>();
-function carteOmbre(cote: number, echelle: number): Promise<Buffer> {
-  const cle = `${cote} ${echelle}`;
-  const deja = cartes.get(cle);
-  if (deja) return deja;
-  const dessin = `<rect x="-1024" y="-1024" width="3072" height="3072" fill="#000000"/>${copiesOmbre({ fond: "#000000", s: "", ombre: "#ffffff", force: 1 })}`;
-  const carte = sharp(Buffer.from(document(dessin, cote, echelle))).removeAlpha().extractChannel(0).raw().toBuffer();
-  cartes.set(cle, carte);
-  return carte;
+/** Les plis seuls, sur fond transparent : ce qui, dans la soie, est plus sombre
+ * ou plus clair que la soie au repos (les nuances du calme, sous `CALME`, ne
+ * comptent pas). Reposés sur la couleur de la version, ils redonnent la soie ;
+ * sur un autre fond, seuls les plis se voient. Ils s'effacent en rond avant le
+ * bord ; la nuit, un pli qui s'éteint devient bronze, jamais gris. `sobre` :
+ * la part de couleur retirée (0 : la soie telle quelle ; 1 : des gris). */
+async function plis(nom: NomVersion, sobre: number): Promise<Buffer> {
+  const { data, info } = await sharp(SOIE[nom]).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const cote = info.width;
+  const fond = rvb(LOGO[nom].fond);
+  const doux = (part: number) => {
+    const borne = Math.max(0, Math.min(1, part));
+    return borne * borne * (3 - 2 * borne);
+  };
+  const auCentre = (position: number) => Math.abs((position + 0.5) / cote - 0.5) * 2;
+  const image = Buffer.alloc(cote * cote * 4);
+  for (let i = 0; i < cote * cote; i++) {
+    const loin = (auCentre(i % cote) ** 4 + auCentre(Math.floor(i / cote)) ** 4) ** 0.25;
+    const reste = doux((1 - loin) / FONDU);
+    // L'écart avec la soie au repos ; la nuit, le bleu puis le vert s'éteignent avant le rouge.
+    const ecarts = fond.map((f, c) => (data[i * 3 + c]! - f) * (nom === "nuit" ? reste ** [1, 1.3, 1.6][c]! : reste));
+    // La plus petite opacité qui, posée sur le fond, redonne la couleur de la soie.
+    const opacite = Math.max(...ecarts.map((ecart, c) => (ecart > 0 ? ecart / (255 - fond[c]!) : -ecart / fond[c]!)));
+    if (opacite === 0) continue;
+    const couleur = ecarts.map((ecart, c) => Math.max(0, Math.min(255, fond[c]! + ecart / opacite)));
+    const gris = couleur[0]! * 0.299 + couleur[1]! * 0.587 + couleur[2]! * 0.114;
+    couleur.forEach((canal, c) => (image[i * 4 + c] = Math.round(canal + (gris - canal) * sobre)));
+    image[i * 4 + 3] = Math.round(opacite * doux((opacite - CALME) / CALME) * 255);
+  }
+  return sharp(image, { raw: { width: cote, height: cote, channels: 4 } }).png().toBuffer();
 }
 
-/** L'ombre seule : sur le fond de la version (`opaque`), ou sur fond transparent. */
-export async function ombre(version: Version, { cote = 1024, echelle = 1, opaque }: { cote?: number; echelle?: number; opaque: boolean }): Promise<Buffer> {
-  const carte = await carteOmbre(cote, echelle);
-  const [fond, teinte] = [rvb(version.fond), rvb(version.ombre)];
-  const canaux = opaque ? 3 : 4;
-  const image = Buffer.alloc(carte.length * canaux);
-  for (let i = 0; i < carte.length; i++) {
-    const part = (carte[i]! / 255) * version.force;
-    for (let c = 0; c < 3; c++) image[i * canaux + c] = opaque ? Math.round(fond[c]! + (teinte[c]! - fond[c]!) * part) : teinte[c]!;
-    if (!opaque) image[i * canaux + 3] = Math.round(part * 255);
-  }
-  return sharp(image, { raw: { width: cote, height: cote, channels: canaux } }).png({ compressionLevel: 9 }).toBuffer();
+/** Ce qui peut changer d'une image à l'autre (voir `soie` et `plis`). */
+export interface Rendu {
+  cote?: number;
+  echelle?: number;
+  opaque: boolean;
+  sobre?: number;
+}
+
+/** La soie sans le « S », à sa taille exacte : pleine (`opaque`), ou ses plis
+ * seuls sur fond transparent ; `echelle` réduit le dessin autour du centre. */
+export async function soie(nom: NomVersion, { cote = 1024, echelle = 1, opaque, sobre = 0 }: Rendu): Promise<Buffer> {
+  const dessin = Math.round((cote * echelle) / 2) * 2;
+  const marge = (cote - dessin) / 2;
+  const image = sharp(opaque ? SOIE[nom] : await plis(nom, sobre)).resize(dessin, dessin, { kernel: "lanczos3" });
+  if (marge > 0) image.extend({ top: marge, bottom: marge, left: marge, right: marge, background: opaque ? LOGO[nom].fond : { r: 0, g: 0, b: 0, alpha: 0 } });
+  return (opaque ? image.removeAlpha() : image).png({ compressionLevel: 9 }).toBuffer();
 }
 
 /** Le logo en PNG, à sa taille exacte ; `opaque` : avec son fond et sans couche de transparence (exigé par Apple). */
-export async function image(version: Version, options: { cote?: number; echelle?: number; opaque: boolean }): Promise<Buffer> {
-  const avecS = await sharp(await ombre(version, options))
-    .composite([{ input: Buffer.from(sSeul(version, options.cote, options.echelle)) }])
+export async function image(nom: NomVersion, options: Rendu): Promise<Buffer> {
+  const avecS = await sharp(await soie(nom, options))
+    .composite([{ input: Buffer.from(sSeul(LOGO[nom], options.cote, options.echelle)) }])
     .png()
     .toBuffer();
   const finale = sharp(avecS);
@@ -173,8 +180,7 @@ function selonApparence<T>(jour: T, nuit: T) {
 }
 
 /** `icon.json` de l'icône iPhone (Icon Composer, iOS 26). Deux calques plein
- * cadre : le « S », vectoriel, et dessous le fond avec son ombre, une image (le
- * format d'Apple ne lit pas les flous d'un SVG). Le verre (« Liquid Glass »),
+ * cadre : le « S », vectoriel, et dessous la soie, une image. Le verre (« Liquid Glass »),
  * le reflet, l'ombre d'Apple et la transparence sont désactivés : avec une
  * simple image, iOS 26 les ajoute d'office. Ne peut pas être essayé ici (il
  * faut Xcode) : voir BUILD-IPHONE.md, section 10. */
@@ -202,7 +208,7 @@ async function iconeApple(dossier: string): Promise<void> {
   mkdirSync(join(dossier, "Assets"), { recursive: true });
   for (const nom of ["jour", "nuit"] as const) {
     writeFileSync(join(dossier, "Assets", `S-${nom}.svg`), `${sSeul(LOGO[nom])}\n`);
-    writeFileSync(join(dossier, "Assets", `Fond-${nom}.png`), await ombre(LOGO[nom], { opaque: true }));
+    writeFileSync(join(dossier, "Assets", `Fond-${nom}.png`), await soie(nom, { opaque: true }));
   }
   writeFileSync(join(dossier, "icon.json"), `${JSON.stringify(descriptionApple(), null, 2)}\n`);
 }
@@ -223,26 +229,24 @@ function verifierAppJson(): void {
 async function main(): Promise<void> {
   verifierAppJson();
   mkdirSync(DEMARRAGE_DIR, { recursive: true });
-  // Le dessin de référence, vectoriel, de jour et de nuit.
-  for (const nom of ["jour", "nuit"] as const) writeFileSync(join(MARQUE_DIR, `icone-${nom}.svg`), `${logo(LOGO[nom])}\n`);
   // iPhone : format d'Apple, une icône qui change avec le mode clair ou sombre.
   await iconeApple(join(MARQUE_DIR, "Spotto.icon"));
   // Partout où une seule image est possible : la version de jour.
-  writeFileSync(join(IMAGES, "icon.png"), await image(LOGO.jour, { opaque: true }));
-  writeFileSync(join(IMAGES, "favicon.png"), await image(LOGO.jour, { cote: 48, opaque: true }));
-  writeFileSync(join(SITE, "apple-touch-icon.png"), await image(LOGO.jour, { cote: 180, opaque: true }));
-  writeFileSync(join(SITE, "apercu.png"), await image(LOGO.jour, { cote: 600, opaque: true }));
+  writeFileSync(join(IMAGES, "icon.png"), await image("jour", { opaque: true }));
+  writeFileSync(join(IMAGES, "favicon.png"), await image("jour", { cote: 48, opaque: true }));
+  writeFileSync(join(SITE, "apple-touch-icon.png"), await image("jour", { cote: 180, opaque: true }));
+  writeFileSync(join(SITE, "apercu.png"), await image("jour", { cote: 600, opaque: true }));
   // Écrans de démarrage (fond transparent : la couleur de fond vient d'app.json),
   // rendus directement à chaque échelle d'écran (×1, ×2, ×3).
-  for (const [fichier, version] of [["image", DEMARRAGE.jour], ["dark_image", DEMARRAGE.nuit]] as const) {
+  for (const [fichier, nom] of [["image", "jour"], ["dark_image", "nuit"]] as const) {
     for (const [fois, suffixe] of [[1, ""], [2, "@2x"], [3, "@3x"]] as const) {
-      writeFileSync(join(DEMARRAGE_DIR, `${fichier}${suffixe}.png`), await image(version, { cote: DEMARRAGE.cotePoints * fois, opaque: false }));
+      writeFileSync(join(DEMARRAGE_DIR, `${fichier}${suffixe}.png`), await image(nom, { cote: DEMARRAGE.cotePoints * fois, opaque: false, sobre: DEMARRAGE.sobre[nom] }));
     }
   }
   // Android (icône adaptative) : le dessin dans la zone sûre, fond uni = couleur d'app.json ; et le « S » blanc, centré.
-  writeFileSync(join(IMAGES, "android-icon-foreground.png"), await image(LOGO.jour, { echelle: ANDROID, opaque: false }));
+  writeFileSync(join(IMAGES, "android-icon-foreground.png"), await image("jour", { echelle: ANDROID, opaque: false }));
   await sharp(Buffer.from(document(lettre(BLANC, 512, 512, S.hauteur * ANDROID)))).png({ compressionLevel: 9 }).toFile(join(IMAGES, "android-icon-monochrome.png"));
-  process.stdout.write("Images de la marque générées : marque/Spotto.icon, marque/icone-*.svg, marque/demarrage/*.png, icon.png, favicon.png, android-icon-*.png, public/apple-touch-icon.png, public/apercu.png\n");
+  process.stdout.write("Images de la marque générées : marque/Spotto.icon, marque/demarrage/*.png, icon.png, favicon.png, android-icon-*.png, public/apple-touch-icon.png, public/apercu.png\n");
 }
 
 if (process.argv[1]?.endsWith("images-marque.ts")) {
