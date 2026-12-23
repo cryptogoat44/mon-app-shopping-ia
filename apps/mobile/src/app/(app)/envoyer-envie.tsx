@@ -10,17 +10,16 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useToast } from "@/lib/toast-context";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { HeaderHairline, PushedHeader, useScrolledUnder } from "@/components/screen-header";
-import { Skeleton } from "@/components/skeleton";
 // Le mouvement de la recherche de profils du Fil : l'étirement, ou le fondu seul de « Réduire les animations ».
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
 import { themedStyles } from "@/theme/themed-styles";
 import { t } from "@/i18n";
-import { Avatar } from "@/components/avatar";
+import { PERSON_ROW, PersonLine, PersonLineSkeleton } from "@/components/person-line";
 import { SearchCancel, SearchField } from "@/components/search-field";
 
 // Envoyer une envie à une personne sur Spotto (lot 5, 5.C) : un geste
@@ -181,11 +180,7 @@ export default function SendPieceScreen() {
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {[0, 1, 2].map((i) => (
               <View key={i} style={styles.row}>
-                <Skeleton style={styles.avatarSkeleton} />
-                <View style={styles.rowText}>
-                  <Skeleton style={styles.nameSkeleton} />
-                  <Skeleton style={styles.handleSkeleton} />
-                </View>
+                <PersonLineSkeleton />
               </View>
             ))}
           </View>
@@ -196,15 +191,7 @@ export default function SendPieceScreen() {
           ? null
           : results?.map((person) => (
               <View key={person.id} style={styles.row}>
-                <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={48} />
-                <View style={styles.rowText}>
-                  <Text style={styles.displayName} numberOfLines={1}>
-                    {person.displayName}
-                  </Text>
-                  <Text style={styles.username} numberOfLines={1}>
-                    @{person.username}
-                  </Text>
-                </View>
+                <PersonLine person={person} />
                 <Button
                   variant="secondary"
                   size="compact"
@@ -239,12 +226,6 @@ const styles = themedStyles(() => ({
   searchField: { flex: 1 },
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm, marginBottom: space.sm },
-  // La ligne de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
-  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: space.cell },
-  rowText: { flex: 1, minWidth: 0, gap: 2 },
-  displayName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  avatarSkeleton: { width: 48, height: 48, borderRadius: radius.full },
-  nameSkeleton: { width: "55%", height: 13, marginBottom: space.xs },
-  handleSkeleton: { width: "35%", height: 11 },
+  // La ligne commune (components/person-line.tsx).
+  row: PERSON_ROW,
 }));

@@ -3,7 +3,7 @@ import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { ConversationSummary, PublicProfile } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { fetchConversations, searchUsers } from "@/lib/api";
@@ -21,7 +21,7 @@ import { Skeleton } from "@/components/skeleton";
 // Le mouvement de la recherche de profils du Fil : l'étirement, ou le fondu seul de « Réduire les animations ».
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
 import { themedStyles } from "@/theme/themed-styles";
-import { Avatar } from "@/components/avatar";
+import { PERSON_ROW, PersonLine, PersonLineSkeleton } from "@/components/person-line";
 import { SearchCancel, SearchField } from "@/components/search-field";
 
 // « Envoyer dans une conversation » (lot messages), depuis une envie
@@ -213,11 +213,7 @@ export default function ChooseConversationScreen() {
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {[0, 1].map((index) => (
               <View key={index} style={styles.person}>
-                <Skeleton style={styles.avatarSkeleton} />
-                <View style={styles.personText}>
-                  <Skeleton style={styles.nameSkeleton} />
-                  <Skeleton style={styles.handleSkeleton} />
-                </View>
+                <PersonLineSkeleton />
               </View>
             ))}
           </View>
@@ -233,15 +229,7 @@ export default function ChooseConversationScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={rowLabel(person.displayName)}
               >
-                <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={48} />
-                <View style={styles.personText}>
-                  <Text style={styles.displayName} numberOfLines={1}>
-                    {person.displayName}
-                  </Text>
-                  <Text style={styles.username} numberOfLines={1}>
-                    @{person.username}
-                  </Text>
-                </View>
+                <PersonLine person={person} />
               </Pressable>
             ))}
       </ScrollView>
@@ -310,12 +298,6 @@ const styles = themedStyles(() => ({
   // Le champ et « Annuler », comme « Envoyer à… » (components/search-field.tsx).
   searchRow: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingVertical: space.sm },
   searchField: { flex: 1 },
-  // La ligne de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
-  person: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: space.cell },
-  personText: { flex: 1, minWidth: 0, gap: 2 },
-  displayName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  avatarSkeleton: { width: 48, height: 48, borderRadius: radius.full },
-  nameSkeleton: { width: "55%", height: 13, marginBottom: space.xs },
-  handleSkeleton: { width: "35%", height: 11 },
+  // La ligne commune (components/person-line.tsx).
+  person: PERSON_ROW,
 }));

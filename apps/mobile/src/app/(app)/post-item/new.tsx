@@ -9,6 +9,7 @@ import { ApiError, addPostPhoto, createLifestylePost, fetchVault, searchUsers, s
 import { usePostExtrasStatus } from "@/lib/use-post-extras-status";
 import { UPLOAD_IDLE, isRetryableUploadError, mergePicked, photoAdded, photoFailed, postCreated, remainingSlots, removePhotoAt, retryPhoto, skipPhoto, startUpload, uploadBusy, uploadMessage, type UploadState } from "@/lib/post-upload";
 import { Avatar } from "@/components/avatar";
+import { PERSON_ROW, PersonLine, PersonLineSkeleton } from "@/components/person-line";
 import { PrivateAccountNote } from "@/components/private-account-note";
 import { SpotImage } from "@/components/spot-image";
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
@@ -624,15 +625,7 @@ export default function NewPostScreen() {
                 onPress={() => addPerson(person)}
                 accessibilityLabel={t.carousel.addPerson(person.displayName)}
               >
-                <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={48} />
-                <View style={styles.personText}>
-                  <Text style={styles.personName} numberOfLines={1}>
-                    {person.displayName}
-                  </Text>
-                  <Text style={styles.personHandle} numberOfLines={1}>
-                    @{person.username}
-                  </Text>
-                </View>
+                <PersonLine person={person} />
               </Pressable>
             ))
           )}
@@ -680,11 +673,7 @@ function PeopleSkeleton() {
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {[0, 1].map((index) => (
         <View key={index} style={styles.personRow}>
-          <Skeleton style={styles.avatarSkeleton} />
-          <View style={styles.personText}>
-            <Skeleton style={styles.nameSkeleton} />
-            <Skeleton style={styles.handleSkeleton} />
-          </View>
+          <PersonLineSkeleton />
         </View>
       ))}
     </View>
@@ -744,14 +733,8 @@ const styles = themedStyles(() => ({
   // Le champ des recherches de l'app (components/search-field.tsx).
   searchField: { marginHorizontal: space.page, marginBottom: space.sm },
   peopleError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", padding: space.md },
-  // La ligne d'un résultat de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
-  personRow: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page },
-  personText: { flex: 1, minWidth: 0, gap: 2 },
-  personName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  personHandle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  avatarSkeleton: { width: 48, height: 48, borderRadius: radius.full },
-  nameSkeleton: { width: "50%", height: 13, marginBottom: 6 },
-  handleSkeleton: { width: "30%", height: 11 },
+  // La ligne commune (components/person-line.tsx).
+  personRow: { ...PERSON_ROW, paddingHorizontal: space.page },
   // L'envoi des photos 2 à 5 : une ligne, sans cadre.
   progress: { paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   progressLine: { flexDirection: "row", alignItems: "center", gap: space.sm },
