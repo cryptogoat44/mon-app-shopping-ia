@@ -1550,7 +1550,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       verdict: result.verdict,
       summary: heroSummaryText,
       shopsAwaited,
-      rank: bigLabel,
+      // « Autre proposition » ne dit rien de plus que « Meilleure proposition » absente : VoiceOver seul le lit, avec le nom.
+      rank: bigLabel === t.result.otherProposal ? null : bigLabel,
       best: bigCard === "best" || bigCard === "bestWithPrice",
       outside: bigOutside ? t.result.bigCardOutside[bigOutside] : null,
       seenOn: seenDay ? formatDayMonth(seenDay, getActiveLocale()) : null,
@@ -1675,6 +1676,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             ) : (
               <Text style={styles.noPrice}>{[piece.merchantName, displayPrice(piece)].filter(Boolean).join(", ")}</Text>
             )}
+            {noPriceNotice ? <NoPriceNotice /> : null}
             <ResultFacts facts={facts} verdict={result.verdict} shopsAwaited={shopsAwaited} reserved={awaitedHere} />
 
             {piece.merchantUrl ? (
@@ -1799,7 +1801,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
           {layout.emptyWithStockFilter ? (
             <FiltersEmpty others={bigOutside !== null} onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} />
           ) : null}
-          {noPriceNotice ? <NoPriceNotice /> : null}
+          {noPriceNotice && !showBigCard ? <NoPriceNotice alone /> : null}
           {/* Retours du build 5, en tri par prix : les mêmes cartes, dans l'ordre du tri ; boutiques en attente : la ligne
               d'attente, au-dessus. */}
           {priceSort && result.complement?.pending ? <ShopsPending /> : null}
@@ -2148,11 +2150,11 @@ const styles = themedStyles(() => ({
   // Retours du build 5 : le prix en grand, à l'encre, la boutique à sa suite en gris.
   // Jamais plus large que sa place : le nom de la boutique se coupe, le prix et le signe restent.
   barBuy: { maxWidth: "100%" },
-  price: { fontSize: font.part, lineHeight: 28, fontWeight: PRICE_WEIGHT, color: color.encre },
+  price: { marginTop: space.xs, fontSize: font.part, lineHeight: 28, fontWeight: PRICE_WEIGHT, color: color.encre },
   priceShop: { fontSize: font.secondary, fontWeight: "400", color: color.acier },
   shopLine: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // Sans prix : toute la ligne en gris, jamais ce long texte en grand.
-  noPrice: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  noPrice: { marginTop: space.xs, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   primary: { marginTop: space.cell },
   blockedLink: { ...lienSouligne, textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, fontWeight: "600", marginTop: space.cell, alignSelf: "center" },
   actions: { marginTop: space.sm },

@@ -1,9 +1,10 @@
 import { useEffect } from "react";
-import { AccessibilityInfo, Platform, Text, View } from "react-native";
+import { AccessibilityInfo, Platform, Text, View, useWindowDimensions } from "react-native";
 import type { SearchVerdict } from "@monapp/shared-types";
 import { color, font, lineHeight, space } from "@/theme/tokens";
 import { CheckIcon } from "@/components/icons";
 import { getActiveLocale, t } from "@/i18n";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { verdictSentence } from "@/lib/verdict";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -25,35 +26,49 @@ export function verdictLineShown(verdict: SearchVerdict | undefined): boolean {
   return Boolean(verdict && verdictSentence(verdict, t.result.verdict, getActiveLocale()));
 }
 
-export function VerdictLine({ verdict }: { verdict: SearchVerdict | undefined }) {
+/** `after` : sous l'offre de la pièce (« Boutique connue, en stock »), en gris, sans la coche. */
+export function VerdictLine({ verdict, after = false }: { verdict: SearchVerdict | undefined; after?: boolean }) {
   const sentence = verdict ? verdictSentence(verdict, t.result.verdict, getActiveLocale()) : null;
   useEffect(() => {
     if (sentence && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(sentence, { queue: true });
   }, [sentence]);
   if (!verdict || !sentence) return null;
   // La zone annoncée (site et Android) est celle, toujours là, des faits de la pièce (components/result-facts.tsx).
+  return <FactLine text={shortSentence(verdict, after)} spoken={sentence} ink={!after} check={!after && verdict.level === "identified"} testID="verdict" />;
+}
+
+/** La coche d'une ligne, et ce qui la sépare du texte. */
+export const FACT_CHECK = 13 + space.xs;
+
+/** Une ligne des faits de la pièce : 13, à l'encre ou grise, la coche devant ce qui est vérifié. */
+export function FactLine({ text, spoken, ink = false, check = false, silent = false, testID }: { text: string; spoken?: string; ink?: boolean; check?: boolean; /** Déjà dit par la ligne d'avant. */ silent?: boolean; testID?: string }) {
+  const { width, fontScale } = useWindowDimensions();
+  const cap = wordSafeMaxScale(text, font.caption, contentWidth(width) - (check ? FACT_CHECK : 0));
   return (
-    <View style={styles.line} accessible accessibilityLabel={sentence} testID="verdict">
-      {verdict.level === "identified" ? (
-        <View style={styles.check}>
+    <View style={styles.line} accessible={!silent} accessibilityLabel={spoken ?? text} accessibilityElementsHidden={silent} importantForAccessibility={silent ? "no-hide-descendants" : "auto"} testID={testID}>
+      {check ? (
+        <View style={{ height: lineHeight.caption * Math.min(cap, Math.max(1, fontScale)), justifyContent: "center" }}>
           <CheckIcon size={13} tint={color.encre} />
         </View>
       ) : null}
-      <Text style={styles.sentence}>{shortSentence(verdict)}</Text>
+      <Text style={[styles.sentence, ink ? styles.ink : null]} maxFontSizeMultiplier={cap}>
+        {text}
+      </Text>
     </View>
   );
 }
 
-/** Version 6 : ce que Spotto sait de la pièce, sur une ligne à l'encre ; ses prix sont dessous. VoiceOver lit la phrase entière. */
-function shortSentence(verdict: SearchVerdict): string {
+/** Version 6 : ce que Spotto sait de la pièce, sur une ligne ; ses prix sont dessous. VoiceOver lit la phrase entière. */
+function shortSentence(verdict: SearchVerdict, after: boolean): string {
   const texts = t.result.verdict;
   if (verdict.level === "lookalikes") return texts.lookalikes;
-  return verdict.level === "close" ? texts.short.close : texts.short.identified(verdict.shopCount ?? 2);
+  if (verdict.level === "close") return texts.short.close;
+  return (after ? t.look.identified : texts.short.identified)(verdict.shopCount ?? 2);
 }
 
 // Aucune hauteur ni nombre de lignes imposés : la phrase passe à la ligne sur 320 points et en grand texte.
 const styles = themedStyles(() => ({
   line: { flexDirection: "row", alignItems: "flex-start", columnGap: space.xs },
-  check: { height: lineHeight.caption, justifyContent: "center" },
-  sentence: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, flexShrink: 1 },
+  sentence: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, flexShrink: 1 },
+  ink: { color: color.encre },
 }));

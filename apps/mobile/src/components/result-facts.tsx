@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Text, View, useWindowDimensions } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import type { SearchVerdict } from "@monapp/shared-types";
 import type { Piece } from "@/api/types";
-import { getActiveLocale, t } from "@/i18n";
+import { acceptLanguage, getActiveLocale, t } from "@/i18n";
 import { FadeSwap } from "@/components/fade-swap";
-import { VerdictLine, verdictLineShown } from "@/components/verdict-line";
+import { FACT_CHECK, FactLine, VerdictLine, verdictLineShown } from "@/components/verdict-line";
+import { isForeignPrice, searchCountryFrom } from "@/lib/foreign-shop";
 import { formatPrice, formatReadAt } from "@/lib/format";
 import { shownPrice, shownStock } from "@/lib/shop-offer";
 import { INFO_FADE_MS, infoLineContent, infoLineFadeKey, keepTallest, reservedInfoHeight, tallestAtScale, type TallestSeen } from "@/lib/shops-wave";
@@ -13,15 +14,16 @@ import { contentWidth, oneLineWidth } from "@/lib/text-fit";
 import { useDayStart } from "@/lib/use-clock";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { fadeMs } from "@/lib/waiting-timeline";
-import { color, font, lineHeight, space } from "@/theme/tokens";
+import { font, lineHeight, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Version 6 : les faits de la pièce, entre son prix et « Voir chez … » : trois lignes de 13 au plus, sans pastille. La
-// première, à l'encre, dit ce que Spotto sait de la pièce ; les autres, en gris.
-// 1. « ✓ Pièce identifiée d'après les titres de 3 boutiques », ou « Pas de pièce exacte trouvée… » ;
-// 2. « De 99 € à 149 € au moment de la recherche » (rouverte un autre jour : « … , prix vus le 12 décembre ») ;
-// 3. la place de la pièce et son offre : « Autre proposition, boutique connue, en stock, le moins cher ».
-// Sans verdict : l'offre à l'encre, puis les prix trouvés, ou « D'autres boutiques arrivent… ».
+// première, à l'encre, est ce qui compte avant d'acheter ; les autres, en gris. Le même ordre que la page partagée.
+// 1. l'offre : « ✓ Boutique connue, en stock, le moins cher » (la coche : une boutique connue ou officielle) ;
+// 2. « Identifiée d'après les titres de 3 boutiques » (première, avec la coche, quand l'offre ne dit rien) ;
+// 3. « De 99 € à 149 € au moment de la recherche » (rouverte un autre jour : « … , prix vus le 12 décembre »).
+// Une mise en garde (« Pas de pièce exacte trouvée… », « Pièce probable… ») passe toujours avant l'offre, à l'encre.
+// Sans verdict : l'offre, puis les prix trouvés, ou « D'autres boutiques arrivent… ».
 // Boutiques attendues : la place de trois lignes est gardée dès le départ, puis toute la visite ; rien ne descend sous le
 // doigt quand elles arrivent (lib/shops-wave.ts). Les mentions sont expliquées dans « À propos de ces résultats ».
 
@@ -33,8 +35,8 @@ interface FactInput {
   /** « 4 offres, à partir de … », sans verdict. */
   summary: string | null;
   shopsAwaited: boolean;
-  /** La place de la pièce : « Meilleure proposition », « Correspond à vos mots », « Autre proposition »… */
-  rank: string;
+  /** La place de la pièce : « Meilleure proposition », « Correspond à vos mots »… ; null : rien à en dire. */
+  rank: string | null;
   /** La proposition montrée d'office : sa place n'est écrite que si toute la ligne tient. */
   best: boolean;
   /** Ce qui manque à la pièce pour le filtre choisi (elle reste là, estompée). */
@@ -50,17 +52,24 @@ interface Fact {
   spoken?: string;
   /** Déjà dit par la phrase du verdict. */
   silent?: boolean;
+  /** La coche, quand la ligne est la première : une boutique que Spotto connaît. */
+  check?: boolean;
 }
 
 const lower = (text: string) => text.charAt(0).toLocaleLowerCase() + text.slice(1);
 const sentence = (parts: readonly string[]) => parts.map((part, index) => (index === 0 ? part : lower(part))).join(", ");
 
-/** L'offre de cette pièce, dans l'ordre : ce que le filtre lui reproche, sa place, la boutique, le stock, le prix. */
+/** L'offre de cette pièce, dans l'ordre : ce que le filtre lui reproche, sa place, un prix dans la devise d'un autre pays, la
+ * boutique, le stock, le prix. */
 function offerFact({ piece, cheapest, rank, best, outside }: FactInput, today: Date, room: number, fontScale: number): Fact | null {
   const stock = shownStock(piece);
   const price = shownPrice(piece);
   const readAt = piece.shopOffer ? formatReadAt(piece.shopOffer.readAt, getActiveLocale(), today) : null;
   const parts: { text: string; source?: string | null }[] = [];
+  if (isForeignPrice(piece.priceFrom, piece.currency, searchCountryFrom(acceptLanguage()))) parts.push({ text: t.firstTry.foreignShop });
+  const known = piece.offerMark === "known_shop" || piece.offerMark === "official_shop";
+  // Jamais la coche devant ce qui manque à la pièce, ni devant « Boutique à l'étranger ».
+  const check = known && parts.length === 0 && outside === null;
   if (piece.offerMark) parts.push({ text: t.result.offerMark[piece.offerMark] });
   if (stock) parts.push({ text: stock.inStock ? t.result.stock.inStock : t.result.stock.soldOut, source: stock.read ? [t.result.shopPrice.stockSource, readAt].filter(Boolean).join(", ") : t.result.stock.source });
   if (price?.read && piece.shopOffer) parts.push({ text: t.result.shopPrice.label, source: readAt });
@@ -68,9 +77,10 @@ function offerFact({ piece, cheapest, rank, best, outside }: FactInput, today: D
   if (outside && !parts.some((part) => part.text === outside)) parts.unshift({ text: outside });
   const texts = parts.map((part) => part.text);
   // La meilleure proposition : VoiceOver le dit avec le nom ; à l'écran, seulement si la ligne tient.
-  const shown = best && (parts.length === 0 || oneLineWidth(sentence([rank, ...texts]), font.caption, fontScale) > room) ? texts : [rank, ...texts];
+  const placed = rank === null ? texts : [rank, ...texts];
+  const shown = best && (parts.length === 0 || oneLineWidth(sentence(placed), font.caption, fontScale) > room - (check ? FACT_CHECK : 0)) ? texts : placed;
   if (shown.length === 0) return null;
-  return { key: "offer", text: sentence(shown), spoken: parts.length > 0 ? parts.map((part) => [part.text, part.source].filter(Boolean).join(", ")).join(". ") : undefined };
+  return { key: "offer", check, text: sentence(shown), spoken: parts.length > 0 ? parts.map((part) => [part.text, part.source].filter(Boolean).join(", ")).join(". ") : undefined };
 }
 
 /** Les lignes, dans l'ordre. */
@@ -81,6 +91,8 @@ export function resultFacts(input: FactInput, today: Date, room: number, fontSca
   const content = infoLineContent({ awaited: shopsAwaited, verdict: verdictLineShown(verdict), summary });
   const facts: Fact[] = [];
   let dated = seenOn === null;
+  const offerFirst = content !== "verdict" || verdict?.level === "identified";
+  if (offer && offerFirst) facts.push(offer);
   if (content === "verdict" && verdict) {
     facts.push({ key: "verdict", text: "" });
     const range = verdict.priceRange;
@@ -91,7 +103,7 @@ export function resultFacts(input: FactInput, today: Date, room: number, fontSca
       dated = true;
     }
   }
-  if (offer) facts.push(offer);
+  if (offer && !offerFirst) facts.push(offer);
   if (content === "awaited") facts.push({ key: "awaited", text: t.result.shopsPending });
   if (content === "summary" && summary) facts.push({ key: "summary", text: summary });
   if (!dated && seenOn) facts.push({ key: "seen", text: t.result.pricesSeenOn(seenOn) });
@@ -123,18 +135,17 @@ export function ResultFacts({ facts, verdict, shopsAwaited, reserved }: { facts:
         <FadeSwap swapKey={infoLineFadeKey(shopsAwaited)} durationMs={fadeMs(INFO_FADE_MS, reduceMotion)}>
           {facts.map((fact, index) =>
             fact.key === "verdict" ? (
-              <VerdictLine key={fact.key} verdict={verdict} />
+              <VerdictLine key={fact.key} verdict={verdict} after={index > 0} />
             ) : (
-              <Text
+              <FactLine
                 key={fact.key}
-                style={[styles.line, index === 0 && fact.key === "offer" ? styles.ink : null]}
-                accessibilityLabel={fact.spoken ?? fact.text}
-                accessibilityElementsHidden={fact.silent}
-                importantForAccessibility={fact.silent ? "no" : "auto"}
+                text={fact.text}
+                spoken={fact.spoken}
+                ink={index === 0 && fact.key === "offer"}
+                check={index === 0 && fact.check === true}
+                silent={fact.silent}
                 testID={TEST_IDS[fact.key]}
-              >
-                {fact.text}
-              </Text>
+              />
             )
           )}
         </FadeSwap>
@@ -147,6 +158,4 @@ const TEST_IDS: Record<Exclude<Fact["key"], "verdict">, string> = { prices: "ver
 
 const styles = themedStyles(() => ({
   facts: { marginTop: space.xs },
-  line: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  ink: { color: color.encre },
 }));
