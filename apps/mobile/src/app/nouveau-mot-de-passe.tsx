@@ -184,7 +184,7 @@ export default function NewPasswordScreen() {
           <Text style={styles.subtitle}>
             {phase === "expired" ? t.auth.reset.expiredBody : phase === "other_device" ? t.accountSafety.resetOtherDeviceBody : t.auth.reset.invalidBody}
           </Text>
-          <Button fullWidth label={t.auth.reset.newLink} onPress={() => router.replace("/mot-de-passe-oublie")} style={styles.cta} />
+          <Button fullWidth label={t.auth.reset.newLink} onPress={() => router.replace("/mot-de-passe-oublie")} />
         </>
       )}
     </AuthScreen>
@@ -195,8 +195,8 @@ const styles = themedStyles(() => ({
   centered: { alignItems: "center", paddingTop: space.xxl, gap: space.sm },
   checking: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.section, lineHeight: lineHeight.secondary },
   error: { fontSize: font.caption, marginBottom: space.md },
-  gap: { height: space.sm + space.xs },
-  cta: { marginTop: space.lg },
+  gap: { height: space.cell },
+  cta: { marginTop: space.page },
 }));

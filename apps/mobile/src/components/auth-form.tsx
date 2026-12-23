@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Keyboard, Platform, ScrollView, View } from "react-native";
+import { Keyboard, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { Button } from "@/components/button";
 import { HEADER_HEIGHT, PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { useSiteLayout } from "@/components/site-header";
-import { color, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Écrans de connexion, d'inscription et de mot de passe (build 11, croquis 9 et 13 « Connexion », validés par le
@@ -13,7 +14,9 @@ import { themedStyles } from "@/theme/themed-styles";
 //   seulement sa marge basse, `automaticallyAdjustKeyboardInsets`, et ne défile que si le champ touché serait caché) ;
 // - les champs sont pleins et arrondis, le libellé sert d'indication dans le champ et reste lu par VoiceOver ;
 // - le pied (« Pas encore de compte ? » + « Créer un compte ») est posé en bas, au-dessus de la barre d'accueil ;
-//   le clavier passe dessus quand il s'ouvre.
+//   le clavier passe dessus quand il s'ouvre. Version 6 : une seule ligne, calée sur les deux marges comme le pied de
+//   l'accueil (`AuthSwitch`) ; un seul bouton noir par écran, tout le reste en texte ; rien n'est centré, sauf l'attente
+//   d'un e-mail.
 // Charte d'homogénéité (R11, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») :
 // le retour est celui de tous les écrans poussés (components/screen-header.tsx : « ‹ » de 24 pt dans 44 pt, « Retour »
 // pour VoiceOver, l'appui commun) ; sans retour, la même hauteur reste, pour que les titres tombent au même endroit.
@@ -81,6 +84,17 @@ export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; 
   );
 }
 
+/** Le pied de la connexion et de l'inscription : la question à gauche, l'autre écran à droite, en texte. Texte très grand :
+ * l'action passe sous la question. */
+export function AuthSwitch({ question, action, onPress }: { question: string; action: string; onPress: () => void }) {
+  return (
+    <View style={styles.switch}>
+      <Text style={styles.switchQuestion}>{question}</Text>
+      <Button variant="tertiary" label={action} onPress={onPress} style={styles.switchAction} />
+    </View>
+  );
+}
+
 // Le champ de ces écrans est devenu LE champ de l'app (charte d'homogénéité, R8, 16 décembre 2026) :
 // components/text-field.tsx. `AuthField` reste son nom ici, pour les écrans de connexion.
 export { TextField as AuthField } from "@/components/text-field";
@@ -95,8 +109,12 @@ const styles = themedStyles(() => ({
   scroll: { flexGrow: 1 },
   // La place de la barre quand l'écran n'a pas de retour.
   nav: { minHeight: HEADER_HEIGHT },
-  content: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.lg, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   footer: { paddingHorizontal: space.page, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  switch: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
+  switchQuestion: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  // Le bouton texte a 8 de marge intérieure : rendue au bord, ses lettres tombent sur la marge.
+  switchAction: { marginRight: -space.sm },
   footerHidden: { display: "none" },
   // Site, sur un ordinateur : le pied sous le bouton principal.
   footerUnderForm: { marginTop: space.xl },

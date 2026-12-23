@@ -2191,7 +2191,7 @@ export const fr = {
     noscript: `Pour afficher ${BRAND}, activez JavaScript dans votre navigateur.`,
   },
   legal: {
-    draftBanner: "Projet — à faire valider par un professionnel.",
+    draftBanner: "Projet, à faire valider par un professionnel.",
     version: (label: string) => `Version : ${label}`,
     draftVersion: (date: string) => `projet du ${date}`,
     accept: "J'accepte cette version",
@@ -2535,12 +2535,12 @@ export const fr = {
     },
     forgot: {
       title: "Mot de passe oublié",
-      subtitle: "Indiquez l'adresse e-mail de votre compte : nous vous enverrons un lien pour choisir un nouveau mot de passe.",
+      subtitle: "Nous vous enverrons un lien pour le changer.",
       cta: "Envoyer le lien",
       ctaLoading: "Envoi…",
       sentTitle: "Vérifiez votre boîte mail",
       sentBody: (email: string) =>
-        `Si un compte existe pour ${email}, un e-mail vient de partir. Ouvrez le lien qu'il contient, sur cet appareil de préférence (pensez à vérifier les courriers indésirables). Le lien est valable une heure.`,
+        `Si un compte existe pour ${email}, un e‑mail vient de partir. Ouvrez le lien qu'il contient, sur cet appareil de préférence (pensez à vérifier les courriers indésirables). Le lien est valable une heure.`,
       back: "Retour à la connexion",
     },
     reset: {
@@ -2563,7 +2563,7 @@ export const fr = {
     signUp: {
       title: "Créer un compte",
       // La promesse plutôt qu'un « vault » encore inconnu (lot « premier essai »).
-      subtitle: "Retrouvez où acheter les pièces que vous repérez.",
+      subtitle: "Retrouvez où acheter ce que vous repérez.",
       confirmPassword: "Confirmation du mot de passe",
       consent: "J'accepte les conditions d'utilisation et la politique de confidentialité.",
       ageDeclaration: `Je certifie avoir au moins ${MINIMUM_AGE} ans.`,

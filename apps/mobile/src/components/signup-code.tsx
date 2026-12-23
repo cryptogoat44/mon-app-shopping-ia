@@ -96,10 +96,10 @@ export function SignupCodeScreen({ email, sentAt, robot, onBack, onSignIn }: { e
   return (
     <AuthScreen onBack={onBack}>
       <MailWait />
-      <Text ref={titleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
+      <Text ref={titleRef} style={[styles.title, styles.centered]} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
         {t.auth.signUpCode.title}
       </Text>
-      <Text style={styles.subtitle}>
+      <Text style={[styles.subtitle, styles.centered]}>
         {t.auth.signUpCode.body(email.trim())}
         {Platform.OS === "ios" ? ` ${t.auth.signUpCode.autofill}` : ""}
       </Text>
@@ -175,15 +175,16 @@ const DIGIT_MAX_SCALE = 1.6;
 
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.section, lineHeight: lineHeight.secondary },
   // Les six cases, et le champ caché posé exactement dessus (un toucher n'importe où ouvre le clavier).
   code: { position: "relative" },
   boxes: { flexDirection: "row", gap: space.sm },
-  // Une case : le champ commun (R8) en petit — plein, filet fin, coins des champs ; à remplir : bord à l'encre.
+  // Une case : le champ commun (R8) en petit, plein ; presque carrée, elle prend l'arrondi des cases (jamais un rond) ; à
+  // remplir : bord à l'encre.
   box: {
     flex: 1,
     minHeight: size.field,
-    borderRadius: radius.field,
+    borderRadius: radius.tile,
     borderCurve: "continuous",
     backgroundColor: color.plinthe,
     borderWidth: 1,
@@ -197,9 +198,10 @@ const styles = themedStyles(() => ({
   // Invisible (texte et curseur transparents) mais touchable, et lu par VoiceOver ; sur le site, sans cadre de focus.
   input: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, color: "transparent", backgroundColor: "transparent", fontSize: font.body, outlineStyle: "solid", outlineWidth: 0 },
   verifying: { marginTop: space.md, minHeight: size.touchTarget },
-  problem: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.md },
-  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
-  // Les boutons texte, alignés sur le bord du contenu (leur propre marge intérieure ramenée).
-  inline: { alignSelf: "flex-start", marginLeft: -space.sm },
-  resend: { alignSelf: "flex-start", marginLeft: -space.sm, marginTop: space.md },
+  problem: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.md, textAlign: "center" },
+  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm, textAlign: "center" },
+  // Les boutons texte, centrés comme le reste de l'attente.
+  inline: { alignSelf: "center" },
+  resend: { alignSelf: "center", marginTop: space.md },
+  centered: { textAlign: "center" },
 }));

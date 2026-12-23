@@ -1,21 +1,19 @@
 import { useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { Link, useRouter } from "expo-router";
-import { LinkPressable } from "@/components/link-pressable";
+import { useRouter } from "expo-router";
 import { authErrorKey, translateAuthError } from "@/lib/auth-errors";
 import { forgetEmail, rememberEmail } from "@/lib/remembered-email";
 import { forgetSignupConsents, rememberSignupConsents } from "@/lib/signup-consents";
 import { missingFieldsText, missingSignUpFields, signUpOutcome } from "@/lib/signup-help";
 import { supabase } from "@/lib/supabase";
 import { getActiveLocale, t } from "@/i18n";
-import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
-import { CHECKBOX_SIZE, CheckboxRow } from "@/components/checkbox-row";
-import { ExistingAccountNotice, ResendEmailButton } from "@/components/signup-help";
+import { CheckboxRow } from "@/components/checkbox-row";
+import { ExistingAccountNotice, LegalLinks, ResendEmailButton } from "@/components/signup-help";
 import { useRobotCheck } from "@/components/robot-check";
-import { AuthField, AuthScreen } from "@/components/auth-form";
+import { AuthField, AuthScreen, AuthSwitch } from "@/components/auth-form";
 import { MailWait } from "@/components/mail-wait";
 import { SignupCodeScreen } from "@/components/signup-code";
 import { AppleSignInButton } from "@/components/apple-sign-in-button";
@@ -29,9 +27,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // connexion (components/auth-form.tsx) — contenu en haut qui ne bouge pas quand le clavier s'ouvre, champs pleins,
 // l'œil sur le mot de passe, et en bas « Déjà un compte ? » avec « Se connecter ».
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… ») : les
-// boutons communs (R9 : « Créer mon compte » plein, « Se connecter » encadré, « Retour à la connexion » le texte seul) ;
+// boutons communs (R9 : « Créer mon compte » plein, « Se connecter » et « Retour à la connexion » le texte seul) ;
 // un mot de passe trop court se dit sous son champ (R28) ; les deux liens des documents, chacun 44 pt sous le doigt,
-// côte à côte, sans déborder l'un sur l'autre (R13).
+// côte à côte, sans déborder l'un sur l'autre (R13). L'attente de l'e-mail est le seul écran centré (version 6).
 export default function SignUpScreen() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -62,6 +60,9 @@ export default function SignUpScreen() {
   // Ce qui manque encore, dit sous le bouton tant qu'il est grisé (lot « premier essai »).
   const missingText = missingFieldsText(missingSignUpFields({ email, password, ageChecked, consentChecked }));
   const ctaDisabled = submitting || missingText !== null || !robot.ready;
+  // Écrit dès que la personne a commencé ; devant un formulaire vide, rien à dire de plus (VoiceOver l'a toujours, sur le
+  // bouton).
+  const started = email !== "" || password !== "" || ageChecked || consentChecked || analyticsChecked;
 
   function handleEmail(value: string) {
     setEmail(value);
@@ -157,11 +158,11 @@ export default function SignUpScreen() {
       // l'adresse (rien n'est perdu ; un nouvel envoi part de là).
       <AuthScreen onBack={() => setConfirmationSentAt(null)}>
         <MailWait />
-        <Text ref={confirmTitleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
+        <Text ref={confirmTitleRef} style={[styles.title, styles.centered]} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
           {t.auth.signUp.confirmTitle}
         </Text>
-        <Text style={styles.subtitle}>{t.auth.signUp.confirmBody(email.trim())}</Text>
-        <Text style={styles.hint}>{t.firstTry.signUp.notReceived}</Text>
+        <Text style={[styles.subtitle, styles.centered]}>{t.auth.signUp.confirmBody(email.trim())}</Text>
+        <Text style={[styles.hint, styles.centered]}>{t.firstTry.signUp.notReceived}</Text>
         {robot.widget}
         <ResendEmailButton email={email} sentAt={confirmationSentAt} robot={robot} style={styles.resend} />
         <Button variant="tertiary" label={t.auth.signUp.backToSignIn} onPress={() => router.replace("/sign-in")} style={styles.link} />
@@ -173,11 +174,9 @@ export default function SignUpScreen() {
     <AuthScreen
       onBack={() => (router.canGoBack() ? router.back() : router.replace("/bienvenue"))}
       footer={
-        <>
-          <Text style={styles.footerQuestion}>{t.auth.signUp.hasAccount}</Text>
-          {/* Analyse « parcours » (16 décembre 2026) : remplace l'écran, la pile reste « Bienvenue → un écran ». */}
-          <Button variant="secondary" fullWidth label={t.auth.signIn.cta} onPress={() => router.replace("/sign-in")} />
-        </>
+        // Analyse « parcours » (16 décembre 2026) : remplace l'écran, la pile reste « Bienvenue → un écran ». Un compte
+        // déjà trouvé propose « Se connecter » sous le bouton : jamais deux fois le même mot à l'écran.
+        existingAccount ? undefined : <AuthSwitch question={t.auth.signUp.hasAccount} action={t.auth.signIn.cta} onPress={() => router.replace("/sign-in")} />
       }
     >
       <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.signUp.title}</Text>
@@ -219,37 +218,14 @@ export default function SignUpScreen() {
         error={passwordError}
         accessibilityHint={t.firstTry.signUp.passwordHint}
       />
-      {/* La règle dès le départ, plutôt qu'après un échec (lot « premier essai »). */}
-      <Text style={styles.fieldHint}>{t.firstTry.signUp.passwordHint}</Text>
-      <CheckboxRow
-        style={styles.consentRow}
-        label={t.auth.signUp.ageDeclaration}
-        checked={ageChecked}
-        onToggle={() => setAgeChecked((c) => !c)}
-      />
-      <CheckboxRow
-        style={styles.consentRow}
-        label={t.auth.signUp.consent}
-        checked={consentChecked}
-        onToggle={() => setConsentChecked((c) => !c)}
-      />
-      <CheckboxRow
-        style={styles.consentRow}
-        label={t.auth.signUp.analyticsConsent}
-        checked={analyticsChecked}
-        onToggle={() => setAnalyticsChecked((c) => !c)}
-      />
-      <View style={styles.legalLinks}>
-        <Link href="/conditions" asChild>
-          <LinkPressable accessibilityRole="link" style={styles.legalLinkPress}>
-            <Text style={styles.legalLink}>{t.legal.readTerms}</Text>
-          </LinkPressable>
-        </Link>
-        <Link href="/confidentialite" asChild>
-          <LinkPressable accessibilityRole="link" style={styles.legalLinkPress}>
-            <Text style={styles.legalLink}>{t.legal.readPrivacy}</Text>
-          </LinkPressable>
-        </Link>
+      {/* La règle dès le départ, plutôt qu'après un échec (lot « premier essai ») ; l'erreur, qui la répète, prend sa place. */}
+      {passwordError ? null : <Text style={styles.fieldHint}>{t.firstTry.signUp.passwordHint}</Text>}
+      <View style={styles.consents}>
+        <CheckboxRow label={t.auth.signUp.ageDeclaration} checked={ageChecked} onToggle={() => setAgeChecked((c) => !c)} />
+        <CheckboxRow label={t.auth.signUp.consent} checked={consentChecked} onToggle={() => setConsentChecked((c) => !c)} />
+        {/* Version 6 : les documents juste sous la case qui les accepte. */}
+        <LegalLinks />
+        <CheckboxRow label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
       </View>
 
       {robot.widget}
@@ -265,7 +241,7 @@ export default function SignUpScreen() {
         onPress={handleSignUp}
         style={styles.cta}
       />
-      {missingText && !submitting ? (
+      {missingText && started && !submitting ? (
         <Text style={styles.missing} accessibilityLiveRegion="polite">
           {missingText}
         </Text>
@@ -282,21 +258,17 @@ export default function SignUpScreen() {
 
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.section, lineHeight: lineHeight.secondary },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   resend: { marginTop: space.md },
   error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
-  gap: { height: space.sm + space.xs },
-  fieldHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm, marginBottom: space.xs },
-  consentRow: { marginTop: space.xs },
-  // Les deux liens côte à côte, chacun dans sa zone de 44 pt (plus de zones agrandies qui se chevauchaient).
-  legalLinks: { marginLeft: CHECKBOX_SIZE + space.cell, flexDirection: "row", flexWrap: "wrap", columnGap: space.md },
-  legalLinkPress: { minHeight: size.touchTarget, justifyContent: "center" },
-  legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
-  cta: { marginTop: space.lg },
-  apple: { marginTop: space.md },
-  missing: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm, textAlign: "center" },
+  gap: { height: space.cell },
+  fieldHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, paddingHorizontal: space.page },
+  consents: { marginTop: space.cell },
+  cta: { marginTop: space.cell },
+  apple: { marginTop: space.sm },
+  missing: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.cell },
   existing: { marginTop: space.md },
-  link: { alignSelf: "center", marginTop: space.lg },
-  footerQuestion: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginBottom: space.sm },
+  link: { alignSelf: "center", marginTop: space.sm },
+  centered: { textAlign: "center" },
 }));

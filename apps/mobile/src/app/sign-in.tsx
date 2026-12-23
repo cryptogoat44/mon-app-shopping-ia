@@ -12,7 +12,7 @@ import { lienSouligne } from "@/theme/accent";
 import { ErrorMessage } from "@/components/error-message";
 import { ResendEmailButton } from "@/components/signup-help";
 import { useRobotCheck } from "@/components/robot-check";
-import { AuthField, AuthScreen } from "@/components/auth-form";
+import { AuthField, AuthScreen, AuthSwitch } from "@/components/auth-form";
 import { Button } from "@/components/button";
 import { AppleSignInButton } from "@/components/apple-sign-in-button";
 import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
@@ -24,7 +24,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // oublié ? » à droite, « Se connecter » sur toute la largeur ; en bas, « Pas encore de compte ? » et « Créer un
 // compte », que le clavier recouvre quand il est ouvert (components/auth-form.tsx).
 // Charte d'homogénéité (R9, 16 décembre 2026) : ses deux boutons sont LE bouton commun (components/button.tsx), la
-// référence de toute l'app : « Se connecter » plein, « Créer un compte » encadré ; occupé, la roue dans le bouton.
+// référence de toute l'app : « Se connecter » plein ; occupé, la roue dans le bouton. Version 6 : « Créer un compte »
+// est un texte, sur la ligne du pied (AuthSwitch).
 export default function SignInScreen() {
   const router = useRouter();
   // E-mail tapé à l'inscription, repris ici (lot « premier essai »).
@@ -72,12 +73,9 @@ export default function SignInScreen() {
     <AuthScreen
       onBack={() => (router.canGoBack() ? router.back() : router.replace("/bienvenue"))}
       footer={
-        <>
-          <Text style={styles.footerQuestion}>{t.auth.signIn.noAccount}</Text>
-          {/* Analyse « parcours » (16 décembre 2026) : l'un REMPLACE l'autre ; la pile reste « Bienvenue → un écran »
-              (avant, chaque passage s'empilait : bienvenue → inscription → connexion → inscription…). */}
-          <Button variant="secondary" fullWidth label={t.auth.signIn.createAccount} onPress={() => router.replace("/sign-up")} />
-        </>
+        // Analyse « parcours » (16 décembre 2026) : l'un REMPLACE l'autre ; la pile reste « Bienvenue → un écran » (avant,
+        // chaque passage s'empilait : bienvenue → inscription → connexion → inscription…).
+        <AuthSwitch question={t.auth.signIn.noAccount} action={t.auth.signIn.createAccount} onPress={() => router.replace("/sign-up")} />
       }
     >
       <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.signIn.title}</Text>
@@ -148,16 +146,15 @@ export default function SignInScreen() {
 
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.section, lineHeight: lineHeight.secondary },
   error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
   // La fin de session : une information, pas une erreur (même place, même taille, texte de la marque).
   notice: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginBottom: space.md },
-  resend: { marginBottom: space.lg },
-  gap: { height: space.sm + space.xs },
-  // Le trait (iPhone) se pose sous le texte, de la couleur du lien ; 44 pt sous le doigt (R13), sans zone agrandie.
+  resend: { marginBottom: space.page },
+  gap: { height: space.cell },
+  // 44 pt sous le doigt (R13), sans zone agrandie ; ses lettres finissent sur la marge.
   forgot: { alignSelf: "flex-end", minHeight: size.touchTarget, justifyContent: "center", marginTop: space.xs },
-  forgotLabel: { ...lienSouligne, fontSize: font.caption, color: color.acier, borderBottomColor: color.acier },
-  cta: { marginTop: space.md },
+  forgotLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  cta: { marginTop: space.cell },
   apple: { marginTop: space.sm },
-  footerQuestion: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginBottom: space.sm },
 }));

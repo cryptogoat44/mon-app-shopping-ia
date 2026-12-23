@@ -1914,7 +1914,7 @@ export const en: Catalog = {
     noscript: `To display ${BRAND}, turn on JavaScript in your browser.`,
   },
   legal: {
-    draftBanner: "Draft — to be reviewed by a legal professional.",
+    draftBanner: "Draft, to be reviewed by a legal professional.",
     version: (label: string) => `Version: ${label}`,
     draftVersion: (date: string) => `draft of ${date}`,
     accept: "I accept this version",
@@ -2227,7 +2227,7 @@ export const en: Catalog = {
     },
     forgot: {
       title: "Forgot password",
-      subtitle: "Enter the email address of your account: we'll send you a link to choose a new password.",
+      subtitle: "We'll send you a link to change it.",
       cta: "Send the link",
       ctaLoading: "Sending…",
       sentTitle: "Check your inbox",

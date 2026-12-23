@@ -72,13 +72,13 @@ export default function ForgotPasswordScreen() {
       {sentTo ? (
         <>
           <MailWait />
-          <Text ref={sentTitleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
+          <Text ref={sentTitleRef} style={[styles.title, styles.centered]} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
             {t.auth.forgot.sentTitle}
           </Text>
-          <Text style={styles.subtitle} accessibilityLiveRegion="polite">{t.auth.forgot.sentBody(sentTo)}</Text>
+          <Text style={[styles.subtitle, styles.centered]} accessibilityLiveRegion="polite">{t.auth.forgot.sentBody(sentTo)}</Text>
           {/* Analyse « parcours » (16 décembre 2026) : retour à la connexion déjà ouverte dessous (plus un second
               exemplaire empilé) ; ouvert seul (lien, autre chemin), la connexion le remplace. */}
-          <Button fullWidth label={t.auth.forgot.back} onPress={() => router.dismissTo("/sign-in")} style={styles.cta} />
+          <Button fullWidth label={t.auth.forgot.back} onPress={() => router.dismissTo("/sign-in")} />
         </>
       ) : (
         <>
@@ -118,7 +118,8 @@ export default function ForgotPasswordScreen() {
 
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.section, lineHeight: lineHeight.secondary },
   error: { fontSize: font.caption, marginBottom: space.md },
-  cta: { marginTop: space.lg },
+  cta: { marginTop: space.page },
+  centered: { textAlign: "center" },
 }));
