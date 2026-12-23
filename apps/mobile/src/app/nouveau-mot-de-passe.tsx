@@ -9,7 +9,7 @@ import { isTestBackend, newPasswordProblem, parseRecoveryUrl, recoveryExchangePr
 import { useToast } from "@/lib/toast-context";
 import { t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { ErrorMessage } from "@/components/error-message";
+import { FormError } from "@/components/signup-help";
 import { AuthField, AuthScreen } from "@/components/auth-form";
 import { Button } from "@/components/button";
 import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
@@ -136,7 +136,6 @@ export default function NewPasswordScreen() {
         <>
           <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.reset.title}</Text>
           <Text style={styles.subtitle}>{t.auth.reset.subtitle}</Text>
-          {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
           <AuthField
             label={t.auth.reset.password}
             secure
@@ -175,6 +174,7 @@ export default function NewPasswordScreen() {
             onPress={handleSave}
             style={styles.cta}
           />
+          {error ? <FormError>{error}</FormError> : null}
         </>
       ) : (
         <>
@@ -184,7 +184,7 @@ export default function NewPasswordScreen() {
           <Text style={styles.subtitle}>
             {phase === "expired" ? t.auth.reset.expiredBody : phase === "other_device" ? t.accountSafety.resetOtherDeviceBody : t.auth.reset.invalidBody}
           </Text>
-          <Button fullWidth label={t.auth.reset.newLink} onPress={() => router.replace("/mot-de-passe-oublie")} style={styles.cta} />
+          <Button fullWidth label={t.auth.reset.newLink} onPress={() => router.replace("/mot-de-passe-oublie")} />
         </>
       )}
     </AuthScreen>
@@ -195,8 +195,7 @@ const styles = themedStyles(() => ({
   centered: { alignItems: "center", paddingTop: space.xxl, gap: space.sm },
   checking: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
-  error: { fontSize: font.caption, marginBottom: space.md },
-  gap: { height: space.sm + space.xs },
-  cta: { marginTop: space.lg },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.section, lineHeight: lineHeight.secondary },
+  gap: { height: space.cell },
+  cta: { marginTop: space.page },
 }));

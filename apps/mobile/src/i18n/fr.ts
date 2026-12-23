@@ -67,11 +67,12 @@ export const fr = {
   welcome: {
     explain: `Ajoutez une vidéo ou une photo. ${BRAND} retrouve la pièce et vous dit où l'acheter.`,
     // Build 11 (croquis 16 « Premier écran », validé par le fondateur le 14 décembre 2026) : les deux entrées en
-    // toutes lettres, et « Aide » en haut à droite (l'adresse de contact n'est plus écrite sur cet écran).
+    // toutes lettres, et « Aide » (l'adresse de contact n'est plus écrite sur cet écran).
     cta: "Créer un compte",
     login: "J'ai déjà un compte",
     help: "Aide",
-    terms: "Conditions d'utilisation",
+    // Version 6 : un mot au pied de l'écran ; VoiceOver lit « Conditions d'utilisation ».
+    terms: "Conditions",
     privacy: "Confidentialité",
   },
   vaultLabels: {
@@ -368,9 +369,9 @@ export const fr = {
     howItWorks: {
       title: "Comment ça marche",
       steps: (addPhoto: string) => [
-        "Mettez la vidéo en pause quand la pièce est bien visible, et faites une capture d'écran.",
-        `Ajoutez-la avec « ${addPhoto} », puis entourez la pièce.`,
-        `${BRAND} vous montre où l'acheter, en 10 à 20 secondes.`,
+        "Mettez la vidéo en pause quand la pièce est bien visible, et faites une capture d'écran",
+        `Ajoutez-la avec « ${addPhoto} », puis entourez la pièce`,
+        `${BRAND} vous montre où l'acheter, en 10 à 20 secondes`,
       ],
     },
     kept: "Elle est dans vos Envies",
@@ -391,6 +392,8 @@ export const fr = {
       },
       // Fin d'une liste : « a, b et c ».
       lastItem: (items: string, last: string) => `${items} et ${last}`,
+      readTerms: "Lire les conditions",
+      readPrivacy: "Lire la politique",
       notReceived: "Rien reçu après quelques minutes ? Vérifiez les courriers indésirables, puis renvoyez l'e-mail.",
       resend: "Renvoyer l'e-mail",
       resending: "Envoi…",
@@ -434,9 +437,9 @@ export const fr = {
       refuseAuto: "Non merci, chercher automatiquement",
     },
     howItWorksSteps: (spot: string) => [
-      `Partagez la vidéo TikTok ou Instagram vers ${BRAND}, ou collez son lien.`,
-      `Mettez-la en pause sur la pièce, puis entourez la pièce (touchez d'abord « ${spot} » si l'app vous le propose ; si la vidéo ne peut pas être lue ici, ${BRAND} vous propose un autre moyen).`,
-      `${BRAND} vous montre où l'acheter, en 10 à 20 secondes.`,
+      `Partagez la vidéo TikTok ou Instagram vers ${BRAND}, ou collez son lien`,
+      `Mettez-la en pause sur la pièce, puis entourez la pièce (touchez d'abord « ${spot} » si l'app vous le propose ; si la vidéo ne peut pas être lue ici, ${BRAND} vous propose un autre moyen)`,
+      `${BRAND} vous montre où l'acheter, en 10 à 20 secondes`,
     ],
     linkNotice: {
       title: `Ce lien peut s'ouvrir dans ${BRAND}`,
@@ -799,25 +802,30 @@ export const fr = {
     doneHint: "Ferme le guide. Le champ du lien et les boutons Vidéo, Photo et Appareil photo sont juste au-dessus.",
   },
   // Croquis 49 « Un exemple guidé au premier lancement » (validé par le fondateur le 16 décembre 2026) : le guide finit
-  // sur « Essayez sur cet exemple » : un dessin de l'app, le sac à entourer, puis un résultat préparé, rangé dans l'app
+  // sur « Essayez sur cet exemple » : une photo, l'écharpe à entourer, puis un résultat préparé, rangé dans l'app
   // (lib/example-guide.ts) : aucune recherche comptée, aucun lien ; boutiques et prix fictifs, et l'écran le dit.
   // « À vous » ramène aux trois façons d'entrer de Spotter (décision du fondateur du 16 décembre 2026).
   exampleGuide: {
     surtitle: "Exemple",
     title: "Essayez sur cet exemple",
-    openHint: "Ouvre un exemple : entourez un sac et voyez un résultat, sans utiliser de recherche.",
-    body: "Entourez le sac avec votre doigt. Cet essai ne compte pas dans vos recherches.",
-    bodyMouse: "Entourez le sac avec la souris. Cet essai ne compte pas dans vos recherches.",
-    imageLabel: "Exemple : une silhouette en manteau, un sac à la main",
-    imageHint: "Entourez le sac du doigt, ou touchez « Voir le résultat ».",
-    miss: "Pour cet essai, entourez le sac, au plus près.",
+    openHint: "Ouvre un exemple : entourez une écharpe et voyez un résultat, sans utiliser de recherche.",
+    // Sous le titre, à l'écran : `notCounted` seul (la consigne est sur la photo) ; VoiceOver lit la phrase entière.
+    notCounted: "Cet essai ne compte pas dans vos recherches.",
+    instruction: "Entourez l'écharpe avec votre doigt",
+    instructionMouse: "Entourez l'écharpe avec la souris",
+    body: "Entourez l'écharpe avec votre doigt. Cet essai ne compte pas dans vos recherches.",
+    bodyMouse: "Entourez l'écharpe avec la souris. Cet essai ne compte pas dans vos recherches.",
+    imageLabel: "Exemple : une écharpe à carreaux nouée sur un mannequin",
+    imageHint: "Entourez l'écharpe du doigt, ou touchez « Voir le résultat ».",
+    miss: "Pour cet essai, entourez toute l'écharpe.",
     seeResult: "Voir le résultat",
-    seeResultHint: "Montre le résultat préparé pour ce sac.",
+    seeResultHint: "Montre le résultat préparé pour cette écharpe.",
     skip: "Passer",
     skipHint: "Revient à Spotter, sans l'exemple.",
-    resultTop: "Exemple, résultat préparé",
+    resultTop: "Résultat d'exemple",
     best: "Meilleure proposition",
-    pieceName: "Sac seau en cuir",
+    pieceName: "Écharpe à carreaux",
+    atShop: (shop: string) => `chez ${shop}`,
     otherShops: "Autres boutiques",
     shops: ["Boutique exemple A", "Boutique exemple B", "Boutique exemple C"],
     resultNote: `Exemple préparé par ${BRAND} : boutiques et prix fictifs, sans lien. Il ne compte pas dans vos recherches.`,
@@ -2243,7 +2251,7 @@ export const fr = {
     noscript: `Pour afficher ${BRAND}, activez JavaScript dans votre navigateur.`,
   },
   legal: {
-    draftBanner: "Projet — à faire valider par un professionnel.",
+    draftBanner: "Projet, à faire valider par un professionnel.",
     version: (label: string) => `Version : ${label}`,
     draftVersion: (date: string) => `projet du ${date}`,
     accept: "J'accepte cette version",
@@ -2533,7 +2541,7 @@ export const fr = {
     // le serveur gratuit se met en veille ; réveils mesurés de 37 à 60 s.
     wakingTitle: `${BRAND} se réveille…`,
     wakingBody: "Après un moment sans visite, le serveur se met en veille. Il lui faut jusqu'à une minute pour redémarrer.",
-    failedTitle: `${BRAND} est momentanément injoignable.`,
+    failedTitle: `${BRAND} est momentanément injoignable`,
     failedBody: "Vérifiez votre connexion internet, puis réessayez. Vos données sont intactes.",
     // Build 11 (erreurs, point 12) : en mode avion au lancement, plus « le serveur se réveille » pendant une minute ;
     // tout de suite ce qui se passe, et l'app réessaie seule quand le réseau revient.
@@ -2585,6 +2593,9 @@ export const fr = {
       noAccount: "Pas encore de compte ?",
       createAccount: "Créer un compte",
       forgot: "Mot de passe oublié ?",
+      // Adresse pas encore confirmée : le refus, puis où chercher l'e-mail (« Renvoyer l'e-mail » dessous).
+      unconfirmed: "Confirmez votre e-mail avant de vous connecter.",
+      unconfirmedHint: "Cherchez-le dans votre boîte de réception, y compris les courriers indésirables.",
     },
     forgot: {
       title: "Mot de passe oublié",
@@ -2593,7 +2604,8 @@ export const fr = {
       ctaLoading: "Envoi…",
       sentTitle: "Vérifiez votre boîte mail",
       sentBody: (email: string) =>
-        `Si un compte existe pour ${email}, un e-mail vient de partir. Ouvrez le lien qu'il contient, sur cet appareil de préférence (pensez à vérifier les courriers indésirables). Le lien est valable une heure.`,
+        `Si un compte existe pour ${email}, un e‑mail vient de partir.`,
+      sentHint: "Ouvrez le lien sur cet appareil de préférence ; il est valable une heure. Pensez aux courriers indésirables.",
       back: "Retour à la connexion",
     },
     reset: {
@@ -2616,7 +2628,7 @@ export const fr = {
     signUp: {
       title: "Créer un compte",
       // La promesse plutôt qu'un « vault » encore inconnu (lot « premier essai »).
-      subtitle: "Retrouvez où acheter les pièces que vous repérez.",
+      subtitle: "Retrouvez où acheter ce que vous repérez.",
       confirmPassword: "Confirmation du mot de passe",
       consent: "J'accepte les conditions d'utilisation et la politique de confidentialité.",
       ageDeclaration: `Je certifie avoir au moins ${MINIMUM_AGE} ans.`,
@@ -2973,6 +2985,18 @@ export const fr = {
     limitReached: "Vous avez déjà 30 pages partagées : arrêtez-en une dans Réglages, puis Vos données.",
     pageTitle: `Une pièce trouvée avec ${BRAND}`,
     priceSeen: (price: string, date: string) => `${price}, vu le ${date}`,
+    // Version 6 : le prix seul en grand, sa boutique à sa suite, sa date dessous.
+    atShop: (shop: string) => `chez ${shop}`,
+    seenOn: (date: string) => `Prix vu le ${date}`,
+    priceAndStockSeenOn: (date: string) => `Prix et stock vus le ${date}`,
+    stockSeenOn: (date: string) => `Stock vu le ${date}`,
+    // La date est écrite une seule fois (ci-dessus, et sous le titre des autres boutiques) ; VoiceOver la lit à chaque ligne.
+    inStockShort: "En stock d'après Google",
+    soldOutShort: "Épuisée d'après Google",
+    allInStock: "Toutes en stock d'après Google.",
+    identifiedWithPrices: (shops: number, low: string, high: string) => `Identifiée d'après les titres de ${shops} boutiques, de ${low} à ${high}`,
+    identifiedOnePrice: (shops: number, price: string) => `Identifiée d'après les titres de ${shops} boutiques, toutes à ${price}`,
+    identified: (shops: number) => `Identifiée d'après les titres de ${shops} boutiques`,
     dateNote: (date: string) => `Prix et stock vus dans les boutiques le ${date}. Ils ont pu changer depuis : vérifiez sur le site de la boutique.`,
     inStock: (date: string) => `En stock, d'après Google le ${date}`,
     soldOut: (date: string) => `Épuisée, d'après Google le ${date}`,
@@ -2994,7 +3018,8 @@ export const fr = {
     goneBody: "Le lien a expiré ou son auteur a arrêté le partage.",
     discover: `Découvrir ${BRAND}`,
     loading: "Chargement de la page…",
-    loadError: "La page n'a pas pu être chargée.",
+    loadErrorTitle: "La page n'a pas pu être chargée",
+    loadErrorBody: "Vérifiez votre connexion internet, ou réessayez dans un instant.",
     settingsEntry: "Pages look partagées",
     createdExpires: (created: string, expires: string) => `Créée le ${created}, disparaît le ${expires}`,
     copyLink: "Copier le lien",

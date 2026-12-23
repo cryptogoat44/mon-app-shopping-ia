@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type StyleProp, type ViewStyle } from "react-native";
+import { Link, type Href } from "expo-router";
 import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon, ExternalLinkIcon, iconEdge } from "@/components/icons";
+import { LinkPressable } from "@/components/link-pressable";
 import type { MenuAction } from "@/lib/native-menus";
 import { asOneWord, contentWidth, lineValueStacked, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
-import { color, font, lineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // LA ligne d'action (version 6) : « Plus disponible ? », « Une autre pièce de cette vidéo », « Publication de Camille »…
@@ -26,6 +28,8 @@ export interface ActionLineProps {
   value?: string;
   /** La valeur a été choisie par la personne : à l'encre. Sans elle : une valeur par défaut, ou « Choisir », en gris. */
   valueChosen?: boolean;
+  /** La valeur est un prix : à l'encre, demi-gras, chiffres de même largeur. */
+  valueIsPrice?: boolean;
   /** Devant le mot : une icône de 24, ou une vignette de 40. Muette pour VoiceOver. */
   leading?: ReactNode;
   destructive?: boolean;
@@ -33,6 +37,8 @@ export interface ActionLineProps {
   accessibilityLabel?: string;
   accessibilityHint?: string;
   accessibilityRole?: AccessibilityRole;
+  /** Un écran de l'app ouvert par un VRAI lien (sur le site : nouvel onglet, adresse au survol), à la place d'`onPress`. */
+  href?: Href;
   testID?: string;
 }
 
@@ -51,7 +57,7 @@ export function ActionLines({ children, style }: { children: ReactNode; style?: 
   );
 }
 
-export function ActionLine({ label, onPress, menu, sign = "next", detail, value, valueChosen = false, leading, destructive = false, disabled = false, accessibilityLabel, accessibilityHint, accessibilityRole, testID }: ActionLineProps) {
+export function ActionLine({ label, onPress, menu, sign = "next", detail, value, valueChosen = false, valueIsPrice = false, leading, destructive = false, disabled = false, accessibilityLabel, accessibilityHint, accessibilityRole, href, testID }: ActionLineProps) {
   const tint = disabled ? color.acier : destructive ? color.danger : color.encre;
   // Très grand texte : le mot passe à la ligne entre ses mots, jamais au milieu d'un mot.
   const { width, fontScale } = useWindowDimensions();
@@ -75,14 +81,14 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
           {label}
         </Text>
         {stacked ? (
-          <Text style={[styles.value, valueChosen ? styles.valueChosen : null, styles.valueBelow]} maxFontSizeMultiplier={wordSafeMaxScale(value, font.secondary, room)}>
+          <Text style={[styles.value, valueChosen ? styles.valueChosen : null, valueIsPrice ? styles.price : null, styles.valueBelow]} maxFontSizeMultiplier={wordSafeMaxScale(value, font.secondary, room)}>
             {value}
           </Text>
         ) : null}
         {detail ? <Text style={styles.detail}>{detail}</Text> : null}
       </View>
       {value && !stacked ? (
-        <Text style={[styles.value, valueChosen ? styles.valueChosen : null]} maxFontSizeMultiplier={labelCap}>
+        <Text style={[styles.value, valueChosen ? styles.valueChosen : null, valueIsPrice ? styles.price : null]} maxFontSizeMultiplier={labelCap}>
           {value}
         </Text>
       ) : null}
@@ -114,6 +120,12 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
         >
           {content}
         </LineMenu>
+      ) : href !== undefined && !disabled ? (
+        <Link href={href} asChild>
+          <LinkPressable accessibilityRole="link" accessibilityLabel={spoken} accessibilityHint={accessibilityHint} testID={testID}>
+            <View style={styles.row}>{content}</View>
+          </LinkPressable>
+        </Link>
       ) : (
         <Pressable
           {...listRowPress}
@@ -165,6 +177,7 @@ const styles = themedStyles(() => ({
   detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   value: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "right" },
   valueChosen: { color: color.encre },
+  price: { fontWeight: weight.semibold, color: color.encre, fontVariant: ["tabular-nums"] },
   valueBelow: { textAlign: "left" },
   // Les signes finissent sur la marge par leur DESSIN, pas par leur boîte (components/icons.tsx, iconEdge).
   next: { marginRight: -iconEdge("next", 16) },

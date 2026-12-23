@@ -2,7 +2,7 @@
   "version": 1,
   "example": true,
   "image": { "width": 300, "height": 380 },
-  "piece": { "x": 0.6, "y": 0.38, "width": 0.2, "height": 0.24 },
+  "piece": { "x": 0.14, "y": 0.02, "width": 0.7, "height": 0.97 },
   "currency": "EUR",
   "offers": [
     { "shop": 0, "price": 89 },

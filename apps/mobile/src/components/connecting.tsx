@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { WAKING_NOTICE_AFTER_MS } from "@/lib/root-route";
 import { useAnnounce } from "@/lib/accessibility";
-import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Attente d'une réponse du serveur : démarrage du site, relances du
@@ -12,11 +13,36 @@ import { themedStyles } from "@/theme/themed-styles";
 // règle 1). Au-delà de quelques secondes, un message honnête : le serveur
 // gratuit se met en veille sans visite (demande du fondateur, 2026-10-16).
 
-export function ConnectingScreen({ children }: { children: ReactNode }) {
+/** LE message pleine page (version 6) : attente, hors ligne, mise à jour, page introuvable, page partagée disparue. Le
+ * message à gauche, au milieu ; `actions` : les boutons en bas, sous le pouce, comme à l'accueil ; `header` : la barre de
+ * l'écran ; `footer` : les liens posés sous les boutons. */
+export function ConnectingScreen({ header, actions, footer, children }: { header?: ReactNode; actions?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   return (
     <SafeAreaView style={styles.screen}>
-      <View style={styles.content}>{children}</View>
+      {header}
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+        {children}
+      </ScrollView>
+      {actions || footer ? (
+        <View style={styles.actions}>
+          {actions}
+          {footer}
+        </View>
+      ) : null}
     </SafeAreaView>
+  );
+}
+
+/** Le titre et la phrase d'un message pleine page. */
+export function PageMessage({ title, body, children }: { title: string; body?: string | null; children?: ReactNode }) {
+  return (
+    <View accessibilityLiveRegion="polite">
+      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
+        {title}
+      </Text>
+      {body ? <Text style={styles.body}>{body}</Text> : null}
+      {children}
+    </View>
   );
 }
 
@@ -32,12 +58,9 @@ export function ConnectingNotice({ state }: { state: "connecting" | "waking" | "
   // par une annonce (analyse VoiceOver du 16 décembre 2026).
   useAnnounce(body ? `${title}. ${body}` : null);
   return (
-    <View accessibilityLiveRegion="polite">
+    <View>
       {state === "failed" || state === "offline" ? null : <ActivityIndicator color={color.encre} style={styles.spinner} />}
-      <Text style={styles.title} accessibilityRole="header">
-        {title}
-      </Text>
-      {body ? <Text style={styles.body}>{body}</Text> : null}
+      <PageMessage title={title} body={body} />
     </View>
   );
 }
@@ -58,8 +81,9 @@ export function StartupWaiting() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { flex: 1, justifyContent: "center", paddingHorizontal: space.xl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  spinner: { alignSelf: "flex-start", marginBottom: space.lg },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
+  content: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space.page, paddingVertical: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  actions: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.sm, gap: space.xs, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  spinner: { alignSelf: "flex-start", marginBottom: space.page },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   body: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, lineHeight: lineHeight.secondary },
 }));

@@ -79,6 +79,6 @@ function RobotCheckBox({ status, onRetry, children }: { status: RobotCheckStatus
 }
 
 const styles = themedStyles(() => ({
-  box: { alignItems: "center", marginTop: space.lg, gap: space.xs },
+  box: { alignItems: "center", marginTop: space.md, gap: space.xs },
   status: { fontSize: font.caption, color: color.acier, textAlign: "center", lineHeight: lineHeight.caption },
 }));

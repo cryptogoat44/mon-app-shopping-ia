@@ -106,6 +106,11 @@ export function lookPriceText(offer: Pick<LookOffer, "price" | "currency">, sear
   return texts.priceSeen(formatPrice(offer.price, offer.currency, locale), formatShortDate(searchedOn, locale));
 }
 
+/** « Vu le 23 nov. 2026 », sous le prix écrit à part (version 6) ; null sans prix. */
+export function lookSeenText(offer: Pick<LookOffer, "price">, searchedOn: string, texts: LookTexts, locale: Locale): string | null {
+  return offer.price === null ? null : texts.seenOn(formatShortDate(searchedOn, locale));
+}
+
 /** « En stock, d'après Google le 23 nov. 2026 » ; null quand c'est inconnu. */
 export function lookStockText(offer: Pick<LookOffer, "inStock">, searchedOn: string, texts: LookTexts, locale: Locale): string | null {
   if (offer.inStock === null) return null;
@@ -121,6 +126,42 @@ export function lookVerdictSentence(verdict: SearchVerdict, searchedOn: string, 
   const date = formatShortDate(searchedOn, locale);
   if (range.min === range.max) return catalog.look.verdictIdentifiedOnePrice(shops, formatPrice(range.min, range.currency, locale), date);
   return catalog.look.verdictIdentifiedWithPrices(shops, formatPrice(range.min, range.currency, locale), formatPrice(range.max, range.currency, locale), date);
+}
+
+/** Version 6, la même phrase à l'écran, sur une ligne : « Identifiée d'après les titres de 4 boutiques, de 89 € à 149 € »
+ * (la date est écrite juste au-dessus ; VoiceOver lit la phrase entière, lookVerdictSentence). */
+export function lookVerdictShort(verdict: SearchVerdict, catalog: Pick<Catalog, "look" | "result">, locale: Locale): string {
+  if (verdict.level !== "identified") return verdictSentence(verdict, catalog.result.verdict, locale);
+  const shops = verdict.shopCount ?? 2;
+  const range = verdict.priceRange;
+  if (!range) return catalog.look.identified(shops);
+  if (range.min === range.max) return catalog.look.identifiedOnePrice(shops, formatPrice(range.min, range.currency, locale));
+  return catalog.look.identifiedWithPrices(shops, formatPrice(range.min, range.currency, locale), formatPrice(range.max, range.currency, locale));
+}
+
+/** Ce qui est daté sur la page : « Prix et stock vus le 14 déc. 2026 » ; null quand il n'y a ni prix ni stock. */
+export function lookSeenBothText(offer: Pick<LookOffer, "price" | "inStock">, searchedOn: string, texts: LookTexts, locale: Locale): string | null {
+  const date = formatShortDate(searchedOn, locale);
+  if (offer.price !== null && offer.inStock !== null) return texts.priceAndStockSeenOn(date);
+  if (offer.price !== null) return texts.seenOn(date);
+  return offer.inStock !== null ? texts.stockSeenOn(date) : null;
+}
+
+/** La place de la photo sur un téléphone (points) : son bord gauche est toujours sur la marge. Toute la largeur, en 4:5,
+ * rognée de 16 % au plus pour laisser le prix et « Voir chez … » à l'écran ; sur un écran plus court, une photo 4:5 plus
+ * petite, posée à gauche. */
+export function lookPhotoFrame(contentWidth: number, screenHeight: number): { width: number; height: number } {
+  const whole = (contentWidth * 5) / 4;
+  const room = Math.round(screenHeight * 0.46);
+  if (room >= whole * 0.84) return { width: contentWidth, height: Math.min(whole, room) };
+  const height = Math.min(whole, Math.round(screenHeight * 0.4));
+  return { width: (height * 4) / 5, height };
+}
+
+/** La photo remplit-elle sa place ? Une photo d'un autre format, ou trop petite pour rester nette, y est montrée entière. */
+export function lookPhotoFills(natural: { width: number; height: number }, frame: { width: number; height: number }): boolean {
+  const gap = natural.width / natural.height / (frame.width / frame.height);
+  return gap >= 0.82 && gap <= 1.2 && Math.max(frame.width / natural.width, frame.height / natural.height) <= 1;
 }
 
 /** Libellé lu par VoiceOver sur un lien de boutique : « Voir chez Zara, 49,95 €, vu le 23 nov. 2026 ». */
