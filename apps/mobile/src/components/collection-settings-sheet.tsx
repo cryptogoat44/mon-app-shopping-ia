@@ -143,7 +143,7 @@ export function CollectionSettingsSheet({
     <Sheet visible={collection !== null} onClose={onClose} closeLabel={t.collections.close} avoidKeyboard style={styles.sheet} title={t.collections.manageTitle}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         <View style={styles.block}>
-          <CollectionNameField value={name} onChange={setName} onSubmit={handleRename} labelAbove />
+          <CollectionNameField value={name} onChange={setName} onSubmit={handleRename} />
           {renamable || running === "rename" ? (
             // Un seul bouton noir : pendant la question des amis, c'est le sien.
             <Button variant={confirmShare ? "secondary" : "primary"} label={t.collections.save} onPress={handleRename} loading={running === "rename"} fullWidth testID="renommer-la-collection" />

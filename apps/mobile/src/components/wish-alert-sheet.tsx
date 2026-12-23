@@ -266,7 +266,6 @@ export function WishAlertSheet({
       avoidKeyboard
       style={styles.sheet}
       title={choosing ? t.wishAlerts.sheetTitle : undefined}
-      nested={<TextSheet visible={explained} onClose={() => setExplained(false)} title={t.wishAlerts.sheetTitle} sections={[{ text: t.wishAlerts.sheetIntro }]} />}
       footer={
         choosing ? (
           <Button
@@ -279,6 +278,7 @@ export function WishAlertSheet({
           />
         ) : undefined
       }
+      nested={<TextSheet visible={explained} onClose={() => setExplained(false)} title={t.wishAlerts.sheetTitle} sections={[{ text: t.wishAlerts.sheetIntro }]} />}
     >
       {step === "push" ? (
         <View style={styles.push}>
@@ -292,8 +292,8 @@ export function WishAlertSheet({
               {wish.title}
             </Text>
           ) : null}
-          {visibleAlertKinds().map((kind, index) => (
-            <View key={kind} style={index > 0 ? styles.nextAlert : null}>
+          {visibleAlertKinds().map((kind) => (
+            <View key={kind} style={kind === "price_drop" ? null : styles.nextAlert}>
               <View style={styles.option}>
                 <View style={styles.optionText}>
                   <Text style={styles.optionLabel}>{alertKindLabel(kind)}</Text>

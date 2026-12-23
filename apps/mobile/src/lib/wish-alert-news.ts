@@ -86,7 +86,8 @@ export function newsLine(item: WishAlertNews, locale: Locale): string {
  * 289 € »), puis le jour et la boutique (« 14 déc., Les Ateliers du Marais »). */
 export function newsDetail(item: WishAlertNews, locale: Locale, now: Date = new Date()): { change: string; meta: string } {
   // À midi : le même jour dans tous les fuseaux.
-  const meta = t.wishAlerts.newsMeta(recentDayCompact(`${item.seenOn}T12:00:00`, locale, now), item.merchantName);
+  const day = recentDayCompact(`${item.seenOn}T12:00:00`, locale, now);
+  const meta = item.merchantName ? `${day}, ${item.merchantName}` : day;
   if (item.kind === "restock") return { change: t.wishAlerts.newsRestockShort, meta };
   const currency = item.currency ?? "";
   return { change: t.wishAlerts.dropChange(formatPrice(item.threshold ?? 0, currency, locale), formatPrice(item.price ?? 0, currency, locale), dropPercent(item)), meta };

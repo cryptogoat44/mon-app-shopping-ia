@@ -270,7 +270,7 @@ export default function WishlistItemScreen() {
         <ScrollView {...scrollProps} contentContainerStyle={styles.content} scrollEnabled={zoomState !== "zooming"} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {/* Croquis 33 « Transitions comme Instagram » : la case touchée dans les Envies grandit jusqu'ici (iPhone). */}
           <ZoomTarget>
-            <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} enlargeable aspectRatio={photoRatio} />
+            <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} aspectRatio={photoRatio} enlargeable />
           </ZoomTarget>
           {/* Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le nom ne grandit que tant que chacun de
               ses mots tient sur la largeur du contenu (lib/text-fit.ts) ; il passe à la ligne entre eux. */}
@@ -291,11 +291,10 @@ export default function WishlistItemScreen() {
             const seen = details.lastPrice ? (dropped || details.lastPrice === t.wishAlerts.lastSeenPrice(kept ?? "") ? t.wishAlerts.lastSeenShort : details.lastPrice) : null;
             const bought = item.inVault === true;
             // La baisse se lit au prix barré ; dans une autre devise, elle est écrite.
-            const facts = [
-              { text: drop && !dropped ? t.wishAlerts.priceDrop : null, testID: "baisse-de-prix" },
-              { text: seen, testID: "dernier-prix-vu" },
-              { text: alertState?.stock === "sold_out" ? t.wishAlerts.stockNone : details.stock, testID: "etat-du-stock" },
-            ].filter((fact): fact is { text: string; testID: string } => fact.text !== null);
+            const dropWord = drop && !dropped ? t.wishAlerts.priceDrop : null;
+            const stock = alertState?.stock === "sold_out" ? t.wishAlerts.stockNone : details.stock;
+            // Une seule ligne : chaque fait suit le précédent après une virgule.
+            const after = (previous: boolean, text: string) => (previous ? `, ${lowerFirst(text)}` : text);
             return (
               <>
                 {price || shop ? (
@@ -318,7 +317,7 @@ export default function WishlistItemScreen() {
                     ) : null}
                   </View>
                 ) : null}
-                {bought || facts.length > 0 ? (
+                {bought || dropWord || seen || stock ? (
                   <View style={styles.facts} accessible accessibilityLabel={[bought ? t.result.bought : null, dropped ? null : details.lastPrice, details.stock].filter(Boolean).join(", ")}>
                     {bought ? <CheckIcon size={16} tint={color.encre} /> : null}
                     <Text style={styles.fact}>
@@ -327,11 +326,9 @@ export default function WishlistItemScreen() {
                           {t.result.bought}
                         </Text>
                       ) : null}
-                      {facts.map((fact, index) => (
-                        <Text key={fact.testID} testID={fact.testID}>
-                          {index > 0 || bought ? `, ${lowerFirst(fact.text)}` : fact.text}
-                        </Text>
-                      ))}
+                      {dropWord ? <Text testID="baisse-de-prix">{after(bought, dropWord)}</Text> : null}
+                      {seen ? <Text testID="dernier-prix-vu">{after(bought || dropWord !== null, seen)}</Text> : null}
+                      {stock ? <Text testID="etat-du-stock">{after(bought || dropWord !== null || seen !== null, stock)}</Text> : null}
                     </Text>
                   </View>
                 ) : null}

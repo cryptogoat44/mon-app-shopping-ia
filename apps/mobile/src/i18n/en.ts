@@ -1443,7 +1443,6 @@ export const en: Catalog = {
     newsRestock: (title: string, day: string, shop: string | null) =>
       shop ? `Available again: ${title}, seen on ${day} at ${shop}` : `Available again: ${title}, seen on ${day}`,
     newsRestockShort: "Available again",
-    newsMeta: (day: string, shop: string | null) => (shop ? `${day}, ${shop}` : day),
     newsOpenHint: "Opens this wish",
     newsHide: "Hide",
     newsHideLabel: "Hide updates",

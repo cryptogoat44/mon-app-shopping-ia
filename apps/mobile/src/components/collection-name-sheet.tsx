@@ -13,11 +13,12 @@ import { Sheet } from "@/components/sheet";
 /** Le compteur paraît quand la limite (40) approche. */
 const COUNTER_FROM = 30;
 
-/** Champ du nom d'une collection, avec son compteur (création, renommage ; `labelAbove` : un nom déjà écrit).
+/** Champ du nom d'une collection, avec son compteur (création, renommage). Son libellé est au-dessus
+ * d'un nom déjà écrit ; dans le champ vide d'une nouvelle collection (`labelAbove` à faux).
  * Charte d'homogénéité (R8, R28 ; décision du fondateur du 16 décembre 2026 : « une application homogène, élégante… ») :
  * le champ commun (components/text-field.tsx), plein et arrondi, son libellé dans le champ vide et pour VoiceOver ;
  * jamais la bulle « Remplir » d'iOS (un nom de collection ne se remplit pas) ; l'erreur sous le champ. */
-export function CollectionNameField({ value, onChange, onSubmit, error, labelAbove = false }: { value: string; onChange: (value: string) => void; onSubmit?: () => void; error?: string | null; labelAbove?: boolean }) {
+export function CollectionNameField({ value, onChange, onSubmit, error, labelAbove = true }: { value: string; onChange: (value: string) => void; onSubmit?: () => void; error?: string | null; labelAbove?: boolean }) {
   const length = collectionNameLength(value);
   return (
     <View style={styles.field}>
@@ -95,7 +96,7 @@ export function CollectionNameSheet({ visible, onClose, onCreated }: { visible: 
       footer={<Button label={t.collections.create} onPress={handleCreate} loading={saving} disabled={!canSaveName(name)} fullWidth testID="creer-collection" />}
     >
       <View style={styles.body}>
-        <CollectionNameField value={name} onChange={changeName} onSubmit={() => void handleCreate()} error={error} />
+        <CollectionNameField value={name} onChange={changeName} onSubmit={() => void handleCreate()} error={error} labelAbove={false} />
       </View>
     </Sheet>
   );

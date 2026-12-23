@@ -1663,7 +1663,6 @@ export const fr = {
       shop ? `De nouveau disponible : ${title}, vu le ${day} chez ${shop}` : `De nouveau disponible : ${title}, vu le ${day}`,
     // Version 6 : un retour en stock, sous le nom de la pièce (VoiceOver lit la phrase entière au-dessus).
     newsRestockShort: "De nouveau disponible",
-    newsMeta: (day: string, shop: string | null) => (shop ? `${day}, ${shop}` : day),
     newsOpenHint: "Ouvre cette envie",
     newsHide: "Masquer",
     newsHideLabel: "Masquer les nouveautés",
