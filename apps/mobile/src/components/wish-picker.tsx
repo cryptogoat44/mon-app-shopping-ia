@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import type { WishlistItem } from "@monapp/shared-types";
-import { color, radius, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
+import { listRowPress, withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { fetchWishlist } from "@/lib/api";
 import type { AttachedKind } from "@/lib/conversations";
+import { frameInnerWidth } from "@/lib/cell-width";
 import { loadErrorMessage } from "@/lib/load-error";
 import { BookmarkIcon } from "@/components/icons";
 import { Button } from "@/components/button";
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
+import { PieceTile } from "@/components/piece-tile";
 import { Skeleton, loadingAccessibility } from "@/components/skeleton";
-import { SpotImage } from "@/components/spot-image";
 import { themedStyles } from "@/theme/themed-styles";
-import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
+import { Sheet } from "@/components/sheet";
 
 /** Une envie choisie pour être jointe à un message : une de vos Envies, ou
  * (lot collections, « En parler ») une envie d'une collection de la personne
@@ -34,7 +36,14 @@ export interface PickedWish {
 // fondateur le même jour) : le titre centré sous la poignée, une ligne de 56 pt par envie (vignette de 40 pt, filet
 // entre les lignes), plus de bouton « Fermer » (on tire vers le bas ou on touche le fond). Pendant la lecture, des
 // lignes-squelettes ; en échec, la phrase et « Réessayer » ; sans envie, l'écran vide commun.
+/** Trois photos par rangée, 6 points entre elles (comme la grille du profil). */
+const COLUMNS = 3;
+const GRID_GAP = 6;
+
 export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (wish: PickedWish) => void }) {
+  const { width: windowWidth } = useWindowDimensions();
+  // Sans arrondi (au vingtième près) : la dernière photo tombe sur la marge de droite.
+  const cell = { width: (frameInnerWidth(windowWidth) - GRID_GAP * (COLUMNS - 1)) / COLUMNS - 0.05 };
   const [items, setItems] = useState<WishlistItem[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,14 +98,11 @@ export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onC
         {items === null && error ? (
           <LoadFailure message={error} onRetry={() => setRun((n) => n + 1)} />
         ) : items === null ? (
-          // Des lignes de la forme des vraies (R25), le temps de la lecture ; pour VoiceOver, un seul élément
+          // Des cases de la forme des vraies (R25), le temps de la lecture ; pour VoiceOver, un seul élément
           // « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-          <View {...loadingAccessibility()}>
-            {[0, 1, 2].map((i) => (
-              <View key={i} style={styles.skeletonRow}>
-                <Skeleton style={styles.thumb} />
-                <Skeleton style={styles.skeletonText} />
-              </View>
+          <View {...loadingAccessibility()} style={styles.grid}>
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <Skeleton key={i} style={[styles.tileSkeleton, cell]} />
             ))}
           </View>
         ) : items.length === 0 ? (
@@ -106,21 +112,24 @@ export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onC
             message={t.messages.pickerEmpty}
           />
         ) : (
-          <SheetRows>
+          // Version 6 : on choisit une envie à sa photo, en grand ; son nom dessous, en entier pour VoiceOver.
+          <View style={styles.grid}>
             {items.map((item) => (
-              <SheetRow
+              <Pressable
                 key={item.id}
-                label={item.title}
+                {...listRowPress}
                 onPress={() => onPick({ id: item.id, title: item.title, imageUrl: item.imageUrl })}
+                style={withPressed([styles.cell, cell])}
+                accessibilityRole="button"
                 accessibilityLabel={t.messages.pickWish(item.title)}
-                leading={
-                  <View style={styles.thumb}>
-                    <SpotImage hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} style={styles.fill} fit="cover" size="small" />
-                  </View>
-                }
-              />
+              >
+                <PieceTile variant="grid" corner="tileSmall" size="card" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} />
+                <Text style={styles.name} numberOfLines={1}>
+                  {item.title}
+                </Text>
+              </Pressable>
             ))}
-          </SheetRows>
+          </View>
         )}
         {moreError ? <ErrorMessage style={styles.moreError}>{moreError}</ErrorMessage> : null}
         {items !== null && nextCursor ? (
@@ -134,11 +143,10 @@ export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onC
 const styles = themedStyles(() => ({
   sheet: { maxHeight: "75%", width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
   list: { paddingBottom: space.lg },
-  // Croquis 27 : la vignette de 40 pt d'une ligne de feuille, au rayon des vignettes (R27).
-  thumb: { width: 40, height: 40, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
-  fill: { width: "100%", height: "100%" },
-  skeletonRow: { minHeight: size.sheetRow, flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, paddingHorizontal: space.page },
-  skeletonText: { width: "55%", height: 13 },
+  grid: { flexDirection: "row", flexWrap: "wrap", columnGap: GRID_GAP, rowGap: space.md, paddingHorizontal: space.page, paddingTop: space.sm },
+  cell: { gap: 6 },
+  name: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  tileSkeleton: { aspectRatio: 4 / 5, borderRadius: radius.tileSmall },
   moreError: { marginTop: space.sm, paddingHorizontal: space.page },
   more: { alignSelf: "center", marginTop: space.xs },
 }));
