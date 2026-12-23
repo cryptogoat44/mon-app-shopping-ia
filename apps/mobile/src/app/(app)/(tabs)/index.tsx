@@ -15,6 +15,7 @@ import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { MyVideosRow } from "@/components/my-videos-row";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
+import { FirstWave } from "@/components/rise";
 import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
 import { homeFieldTop } from "@/lib/history-search-travel";
 import { sectionTitleMaxScale } from "@/lib/text-fit";
@@ -760,6 +761,8 @@ export default function SpotterScreen() {
         accessibilityElementsHidden={searchMode.isOpen || hiddenForShare}
         importantForAccessibility={searchMode.isOpen || hiddenForShare ? "no-hide-descendants" : "auto"}
       >
+      {/* Version 9 : les photos du premier écran montent dans leur cadre (components/rise.tsx). */}
+      <FirstWave>
       <FlatList
         ref={list}
         style={[holdingField ? WEB_NO_SCROLL_ANCHOR : null, hiddenForShare ? HIDDEN_FOR_SHARE : null]}
@@ -811,6 +814,7 @@ export default function SpotterScreen() {
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       />
+      </FirstWave>
       </Animated.View>
       {/* Build 11 : la recherche ouverte, par-dessus tout l'écran (rien tant qu'elle est fermée). */}
       <HistorySearchMode

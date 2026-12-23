@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import { SpotImage } from "@/components/spot-image";
 import { PieceTile } from "@/components/piece-tile";
+import { FirstWave } from "@/components/rise";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { PhotoEdge } from "@/components/photo-edge";
 import { WishlistPanel } from "@/components/wishlist-panel";
@@ -472,6 +473,7 @@ export default function ProfileScreen() {
       {segment === "wishlist" ? (
         <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />
       ) : segment === "vault" ? (
+        <FirstWave>
         <FlatList
           ref={vaultList}
           data={vaultRows}
@@ -565,6 +567,7 @@ export default function ProfileScreen() {
           showsVerticalScrollIndicator={false}
           showsHorizontalScrollIndicator={false}
         />
+        </FirstWave>
       ) : (
         <ScrollView
           ref={lifestyleList}

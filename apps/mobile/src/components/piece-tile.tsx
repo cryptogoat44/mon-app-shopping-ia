@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LayoutAnimation, PixelRatio, Platform, StyleSheet, View, type ImageStyle, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { PhotoEdge } from "@/components/photo-edge";
+import { useEmerge } from "@/components/rise";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { gridFraming, heroFirstSight, heroPhotoBox, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
@@ -96,6 +97,8 @@ export function PieceTile({
   framed?: boolean;
 }) {
   const reduceMotion = useReduceMotion();
+  // Version 9 : dans une grille qui s'ouvre, la photo monte dans son cadre à son arrivée (components/rise.tsx).
+  const emerge = useEmerge();
   const [frame, setFrame] = useState({ width: 0, height: 0 });
   // Taille naturelle de l'image réellement affichée (grande image seulement : la grille ne dépend que de sa forme).
   const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize } | null>(null);
@@ -177,9 +180,9 @@ export function PieceTile({
       // Agrandissable : le libellé est porté par le bouton qui l'entoure (lu une seule fois).
       accessibilityLabel={enlargeable ? undefined : accessibilityLabel}
       recyclingKey={recyclingKey}
-      onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}
+      onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : emerge?.arrived}
       // Chargée sans taille : rien de plus à attendre pour cette image (une ancienne image d'une ligne réutilisée ne compte pas).
-      onImageLoadedWithoutSize={variant === "hero" ? (uri) => { if (uri === fallbackUri || uri === hdUri) setRevealedKey(imageKey); } : undefined}
+      onImageLoadedWithoutSize={variant === "hero" ? (uri) => { if (uri === fallbackUri || uri === hdUri) setRevealedKey(imageKey); } : emerge?.arrived}
     />
   );
 
@@ -196,7 +199,7 @@ export function PieceTile({
       {background ? (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: background }]} accessible={false} importantForAccessibility="no-hide-descendants" />
       ) : null}
-      {image}
+      {emerge && variant === "grid" ? emerge.layer(image) : image}
       {variant === "hero" && shown === null ? null : edge.box ? <PhotoEdge corner={edge.corner} style={edge.box} /> : <PhotoEdge corner={edge.corner} />}
     </View>
   );

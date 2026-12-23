@@ -39,6 +39,7 @@ import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PieceCaption } from "@/components/piece-caption";
 import { PieceRow } from "@/components/piece-grid";
 import { PieceTile } from "@/components/piece-tile";
+import { FirstWave } from "@/components/rise";
 import { HEADER_ICON_SIZE, HeaderButton, PushedHeader, barIconEdge, type ScrolledUnder } from "@/components/screen-header";
 import { SectionTitle } from "@/components/section-title";
 import { isAffiliateLink } from "@/lib/affiliate-link";
@@ -700,6 +701,7 @@ export function WishlistPanel({
         />
       ) : null}
       {/* Une seule liste, chargement compris : le haut (la recherche) n'est jamais recréé. */}
+      <FirstWave>
       <FlatList
           ref={attachScroll}
           data={loading ? [] : pieceRows(view.visible)}
@@ -774,6 +776,7 @@ export function WishlistPanel({
           showsVerticalScrollIndicator={false}
           showsHorizontalScrollIndicator={false}
       />
+      </FirstWave>
     </>
   );
 }

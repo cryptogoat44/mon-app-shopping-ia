@@ -88,7 +88,7 @@ export default function BienvenueScreen() {
 
           <View style={styles.textBlock} onLayout={measureText}>
             {/* Logo « Maison » (2026-11-17) : le nom en capitales espacées, seul. */}
-            <Wordmark size="large" heading />
+            <Wordmark size="large" heading rising />
             <Text style={styles.explain}>{t.welcome.explain}</Text>
           </View>
 

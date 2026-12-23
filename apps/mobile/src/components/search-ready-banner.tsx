@@ -28,6 +28,7 @@ import { useForegroundReturn } from "@/lib/use-foreground-return";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useScreenReader } from "@/lib/use-screen-reader";
 import { FadeInImage } from "@/components/fade-in-image";
+import { Rise } from "@/components/rise";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, oneLineWidth, wordSafeMaxScale } from "@/lib/text-fit";
 
 // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026 : « Pendant la recherche
@@ -49,6 +50,8 @@ const useNativeDriver = Platform.OS !== "web";
 const SWIPE_AWAY = 24;
 /** La bannière part d'un peu plus haut que sa place (points), comme une bannière d'iOS. */
 const ENTRY_RISE = 16;
+/** Le côté de la vignette (points). */
+const THUMB = 40;
 
 export function SearchReadyBanner() {
   const background = useSyncExternalStore(subscribeBackground, backgroundSnapshot, backgroundSnapshot);
@@ -210,7 +213,14 @@ function Banner({ ready, onOpen }: { ready: ReadySearch; onOpen: () => void }) {
           onAccessibilityAction={(event) => event.nativeEvent.actionName === "escape" && leaveRef.current()}
           testID="recherche-prete"
         >
-          {ready.imageUrl ? <FadeInImage source={{ uri: ready.imageUrl }} style={styles.thumb} /> : null}
+          {/* Version 9 : la pièce sort de l'eau, elle monte dans son cadre une fois la bannière posée. */}
+          {ready.imageUrl ? (
+            <View style={styles.thumb}>
+              <Rise delay={duration.standard} shift={THUMB}>
+                <FadeInImage source={{ uri: ready.imageUrl }} corner="none" style={styles.photo} />
+              </Rise>
+            </View>
+          ) : null}
           <View style={styles.texts}>
             <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(texts.title, font.secondary, textWidth)}>
               {texts.title}
@@ -251,7 +261,8 @@ const styles = themedStyles(() => ({
     shadowOffset: { width: 0, height: 8 },
     elevation: 6,
   },
-  thumb: { width: 40, height: 40 },
+  thumb: { width: THUMB, height: THUMB, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  photo: { width: THUMB, height: THUMB },
   texts: { flex: 1, minWidth: 0 },
   title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },

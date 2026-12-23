@@ -105,6 +105,7 @@ import { confirmDestructive } from "@/lib/confirm";
 import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderHairline, useScrolledUnder } from "@/components/screen-header";
 import { ChevronIcon, CloseIcon, HeartIcon, iconEdge, MoreIcon, PlusIcon, TagIcon } from "@/components/icons";
 import { SendArrowIcon } from "@/components/message-icons";
+import { Rise } from "@/components/rise";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { ErrorMessage } from "@/components/error-message";
 import { ImageUnavailable } from "@/components/image-unavailable";
@@ -130,6 +131,8 @@ import { Avatar } from "@/components/avatar";
 
 /** Juste après le chargement, la fin de la conversation s'affiche d'un coup (les bulles et leurs images se mesurent). */
 const OPENING_SETTLE_MS = 600;
+/** Le message envoyé part du champ : la hauteur d'une bulle, à peu près (points). */
+const SENT_SHIFT = 44;
 /** Deux appuis en moins de ce délai : « j'aime » (comme sur une publication ; la fenêtre commune, theme/motion.ts). */
 const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
 /** Coins d'une bulle : arrondis, plus petits seulement là où deux bulles d'un groupe se touchent. */
@@ -652,6 +655,8 @@ export default function ConversationScreen() {
   const owner = useAuth().session?.user.id;
   const [thread, setThread] = useState<ConversationThread | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Version 9 : le message qui vient de partir monte du champ à sa place, une fois (components/rise.tsx).
+  const [risingId, setRisingId] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
   // Le brouillon gardé de cette conversation (R6), repris à l'ouverture.
   const draftFor = draftKey(owner, id ?? userId);
@@ -880,6 +885,7 @@ export default function ConversationScreen() {
         }
       }
       stickToEnd.current = true;
+      setRisingId(sent.message.id);
       setMessages((current) => mergeMessages(current, [sent.message]));
       setThread((current) => (current ? threadAfterSend(current, sent) : current));
       setDraft("");
@@ -1323,7 +1329,7 @@ export default function ConversationScreen() {
             ) : null}
             {messages.length === 0 ? <Text style={styles.empty}>{t.messages.emptyThread}</Text> : null}
             {messages.map((message, index) => (
-              <View key={message.id}>
+              <Rise key={message.id} active={message.id === risingId} shift={SENT_SHIFT}>
                 <Bubble
                   message={message}
                   otherName={other.displayName}
@@ -1349,7 +1355,7 @@ export default function ConversationScreen() {
                     {receipt.text}
                   </Text>
                 ) : null}
-              </View>
+              </Rise>
             ))}
           </ScrollView>
 

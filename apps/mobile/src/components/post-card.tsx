@@ -4,6 +4,7 @@ import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import type { CollectionSummary, Post } from "@monapp/shared-types";
 import { ApiError, reactToPost, savePost, unsavePost } from "@/lib/api";
+import { RollingNumber } from "@/components/rolling-number";
 import { likeCountOpensList, likesListRoute } from "@/lib/member-lists";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
@@ -408,7 +409,7 @@ export function PostCard({
             <Pop key={post.id} active={reacted}>
               <HeartIcon size={HEART_ICON} tint={color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
             </Pop>
-            {likeCountOpensList(reactionCount) ? null : <Text style={styles.reactCount}>{reactionCount.toLocaleString(getActiveLocale())}</Text>}
+            {likeCountOpensList(reactionCount) ? null : <RollingNumber value={reactionCount} text={reactionCount.toLocaleString(getActiveLocale())} style={styles.reactCount} />}
           </Pressable>
           {likeCountOpensList(reactionCount) ? (
             <Pressable
@@ -418,7 +419,7 @@ export function PostCard({
               accessibilityLabel={t.memberLists.openLikes(reactionCount)}
               testID="nombre-jaime"
             >
-              <Text style={styles.reactCount}>{reactionCount.toLocaleString(getActiveLocale())}</Text>
+              <RollingNumber value={reactionCount} text={reactionCount.toLocaleString(getActiveLocale())} style={styles.reactCount} />
             </Pressable>
           ) : null}
         </View>

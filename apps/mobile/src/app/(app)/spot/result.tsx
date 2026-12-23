@@ -62,9 +62,10 @@ import type { SendToFriendFrom } from "@/lib/send-to-friend";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
 import { ResultsSkeleton } from "@/components/results-skeleton";
+import { Rise } from "@/components/rise";
 import { loadingAccessibility } from "@/components/skeleton";
 import { currentWaitingLook, WaitingEntryOverlay } from "@/components/spot-waiting";
-import { restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
+import { OVERLAY_FADE_MS, OVERLAY_START_MS, restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PieceTile } from "@/components/piece-tile";
 import { GALLERY_DOTS_BAND, PieceGallery } from "@/components/piece-gallery";
 import { PIECE_GALLERY } from "@/lib/piece-gallery";
@@ -205,6 +206,10 @@ export default function ResultScreen() {
   );
 }
 
+/** Les lignes montent quand la phrase de l'attente s'est presque effacée (lib/waiting-timeline.ts) : les deux textes ne
+ * se lisent jamais l'un sur l'autre. */
+const ARRIVAL_RISE_MS = OVERLAY_START_MS + Math.round(OVERLAY_FADE_MS * 0.7);
+
 function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -224,6 +229,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // appelé depuis le rendu où « Chercher » a été touché.
   const [choice, setChoice] = useState<BigCardChoice>(NO_CHOICE);
   const choiceRef = useRef<BigCardChoice>(NO_CHOICE);
+  // Version 9 : la réponse d'une recherche arrive (rien choisi encore) : les lignes sous la photo montent à leur place.
+  const arriving = fromWaiting && choice === NO_CHOICE;
   const [kept, setKept] = useState<Set<string>>(new Set());
   // Ajout aux Envies confirmé par le serveur : « Ajoutée à vos Envies · Voir mes Envies » (lot « premier essai »).
   const [keptSaved, setKeptSaved] = useState<Set<string>>(new Set());
@@ -1726,6 +1733,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
             {/* Plus grande taille du texte (recette du build 12, point 69 : « Escar / pins ») : le surtitre et le nom de la pièce
                 ne grandissent que tant que chacun de leurs mots tient sur la largeur de la page (lib/text-fit.ts). */}
+            {/* Version 9 : à l'arrivée d'une recherche, ce qui suit la photo monte à sa place, un bloc après l'autre
+                (components/rise.tsx) ; résultat rouvert, autre pièce choisie : tout est là d'emblée. */}
+            <Rise active={arriving} order={0} delay={ARRIVAL_RISE_MS}>
             <Text style={styles.rankLabel} maxFontSizeMultiplier={overlineMaxScale(bigOutside ? `${bigLabel} ·\u00a0${t.result.bigCardOutside[bigOutside]}` : bigLabel, pageWidth)}>
               {bigLabel}
               {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
@@ -1734,11 +1744,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
               {piece.name}
             </Text>
+            </Rise>
             {/* Retours du build 5 (capture 11, « ça fait cheap ») : le prix en grand, à l'encre, la boutique à sa suite, dans
                 un seul texte (même ligne d'écriture, passe à la ligne de lui-même, jamais coupé) ; sans prix, toute la ligne en
                 gris. Plus aucun lien sur cette ligne : « Ce n'est pas la bonne pièce ? » est en haut, à droite de « Votre pièce ». */}
             {/* Retours du build 5 : un prix lu sur le site s'écrit à la même place, en grand ; « à partir de » s'il y en a plusieurs. */}
             {/* Espace insécable après le « · » : la ligne ne se coupe qu'avant lui, jamais un point seul en fin de ligne (320 pt, grand texte). */}
+            <Rise active={arriving} order={1} delay={ARRIVAL_RISE_MS}>
             {heroPrice !== null ? (
               <Text style={styles.price} accessibilityLabel={[piece.merchantName, heroPrice].filter(Boolean).join(", ")} maxFontSizeMultiplier={heroPriceCap}>
                 {heroPrice}
@@ -1770,11 +1782,12 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               <ResultInfoLine summary={heroSummaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />
               {seenDay ? <Text style={styles.pricesSeen}>{t.result.pricesSeenOn(formatDayMonth(seenDay, getActiveLocale()))}</Text> : null}
             </View>
+            </Rise>
 
             {piece.merchantUrl ? (
               // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun ; la flèche « hors de l'app » devant.
               // Croquis 29 : sa place dans la page, pour la pastille « prix · Voir chez … » de la barre du haut.
-              <View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>
+              <Rise active={arriving} order={2} delay={ARRIVAL_RISE_MS} style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>
                 {/* Recette du build 12 dans le simulateur (point 60, 18 décembre 2026) : à la plus grande taille du texte,
                     « Voir chez … » devenait plus haut que la place libre entre la rangée collée et la barre du bas, jamais
                     vu en entier. Charte R20 : son libellé est plafonné (VIEW_AT_MAX_SCALE, au moins 1,4) et tient sur
@@ -1789,7 +1802,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   maxFontSizeMultiplier={VIEW_AT_MAX_SCALE}
                   fullWidth
                 />
-              </View>
+              </Rise>
             ) : null}
             {blockedMerchantUrl ? (
               <Pressable
@@ -1819,6 +1832,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 « Je l'ai achetée › » (les catégories de Mes achats), « Partager » (la page look quand elle est possible),
                 puis le signalement. États inchangés : signet plein une fois gardée, case désactivée (lue « estompé » par
                 VoiceOver), « Plus » occupé pendant la création du lien. */}
+            <Rise active={arriving} order={3} delay={ARRIVAL_RISE_MS}>
             <ActionRow labels={actionLabels} style={styles.actions}>
               <ActionCell
                 // Analyse « expérience » (n° 10) : le signet se remplit avec un petit ressort quand la pièce est gardée (rien
@@ -1852,6 +1866,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 testID="plus-piece"
               />
             </ActionRow>
+            </Rise>
             {/* Actions propres au site, rien sur iPhone (components/piece-extra-actions). */}
             <PieceExtraActions
               matchId={piece.real ? piece.id : null}

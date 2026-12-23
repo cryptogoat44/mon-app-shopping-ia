@@ -32,6 +32,7 @@ import { followActionFor, followButton, followStateOf, showsPrivateShell } from 
 import { memberListRoute } from "@/lib/member-lists";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
+import { FirstWave } from "@/components/rise";
 import { FriendShelfCell, FriendShelfSheet, useFriendShelf, type ShelfItem } from "@/components/friend-shelf-grid";
 import { currentTab, profileTabs, type ProfileTab } from "@/lib/friend-shelves";
 import { frameInnerWidth, PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
@@ -376,6 +377,7 @@ export default function UserProfileScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {nav}
+      <FirstWave>
       <FlatList<GridRow>
         data={
           isShell
@@ -472,6 +474,7 @@ export default function UserProfileScreen() {
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       />
+      </FirstWave>
       <FriendShelfSheet entry={openEntry} onClose={() => setOpenEntry(null)} />
     </SafeAreaView>
   );
