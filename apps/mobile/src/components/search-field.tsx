@@ -165,8 +165,9 @@ const styles = themedStyles(() => ({
   },
   // La nuit seulement (lib/in-sheet.ts) ; le jour, le gris de la page.
   fieldInSheet: getActiveScheme() === "dark" ? { backgroundColor: color.poseBloc } : {},
-  // Site seulement : l'anneau du clavier suit la capsule, jamais le rectangle du navigateur dans la boîte.
-  ring: { outlineStyle: "solid", outlineWidth: 1, outlineColor: color.encre },
+  // Site seulement : l'anneau du clavier suit la capsule, jamais le rectangle du navigateur dans la boîte. Dessiné à
+  // l'intérieur : la liste posée juste dessous ne le coupe pas.
+  ring: { outlineStyle: "solid", outlineWidth: 1, outlineOffset: -1, outlineColor: color.encre },
   // Site à 320 pt : sans `minWidth: 0`, le champ garde sa largeur de navigateur et pousse la croix hors de l'écran ; la
   // loupe et la croix ne rétrécissent jamais.
   loupe: { flexShrink: 0 },
