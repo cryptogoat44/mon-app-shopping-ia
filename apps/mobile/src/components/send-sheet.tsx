@@ -213,7 +213,7 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
     : [];
   const copyLink = actions.copyLink;
   const shareTo = actions.shareTo;
-  const actionLabels = [publish ? t.wishlistItem.republish : null, copyLink ? t.sendSheet.copyLink : null, shareTo ? t.sendSheet.shareTo : null].filter((label): label is string => label !== null);
+  const actionLabels = [publish ? t.sendSheet.publish : null, copyLink ? t.sendSheet.copyLink : null, shareTo ? t.sendSheet.shareTo : null].filter((label): label is string => label !== null);
   const hasActions = publish !== undefined || copyLink !== undefined || shareTo !== undefined;
 
   const footer =
@@ -324,7 +324,7 @@ export function SendSheet({ visible, onClose, card, actions, onSent, title, mult
               // R2 : la visibilité se choisit dans le menu d'iOS accroché à la case ; la vôtre par défaut est cochée.
               <ActionCellMenu
                 icon={(tint) => <PlusIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />}
-                label={t.wishlistItem.republish}
+                label={t.sendSheet.publish}
                 menuLabel={t.wishlistItem.republish}
                 title={profile?.isPrivate === true ? t.privateAccount.postNote : t.wishlistItem.republishVisibility}
                 actions={publishActions}

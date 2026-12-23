@@ -133,8 +133,8 @@ export default function ChooseConversationScreen() {
     }, [searching])
   );
 
-  // Toujours le même champ (il garde le clavier) : sous les conversations, puis en haut pendant la recherche ; pour un
-  // nouveau message (croquis 43), en premier, au-dessus des conversations.
+  // Toujours le même champ (il garde le clavier), en premier, au-dessus des conversations (croquis 43 ; version 6 : avec
+  // une carte jointe aussi, il reste en vue quel que soit le nombre de conversations), puis en haut pendant la recherche.
   const searchField = (
     <View style={styles.searchRow}>
       <SearchField
@@ -144,6 +144,7 @@ export default function ChooseConversationScreen() {
         placeholder={t.messages.chooseSearchLabel}
         placeholderShort={t.messages.search}
         accessibilityLabel={t.messages.chooseSearchLabel}
+        accessibilityHint={compose ? undefined : t.messages.chooseSomeoneElse}
         style={styles.searchField}
         testID="choisir-conversation-recherche"
       />
@@ -167,18 +168,15 @@ export default function ChooseConversationScreen() {
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       >
-        {compose ? searchField : null}
+        {searchField}
         {searching ? null : (
           <>
             {/* Nouveau message (croquis 43) : rien à joindre, donc rien à expliquer ; les conversations ouvertes viennent
                 sous le champ, en raccourci, avec leur titre. */}
-            {compose ? (
-              conversations && conversations.length > 0 ? (
-                <SectionTitle title={t.messages.conversations} first style={styles.composeTitle} />
-              ) : null
-            ) : (
+            {compose ? null : (
               <Text style={styles.hint}>{postId ? t.messageActions.chooseHintPost : matchId ? t.messages.chooseHintPiece : t.messages.chooseHint}</Text>
             )}
+            {conversations && conversations.length > 0 ? <SectionTitle title={t.messages.conversations} first style={styles.conversationsTitle} /> : null}
             {error ? (
               <LoadFailure message={error} onRetry={() => void loadConversations()} />
             ) : conversations === null ? (
@@ -200,17 +198,15 @@ export default function ChooseConversationScreen() {
                   key={summary.id}
                   summary={summary}
                   label={rowLabel(summary.other.displayName)}
+                  choice
                   onPress={() => router.replace({ pathname: "/conversation", params: { id: summary.id, ...attached } })}
                 />
               ))
             )}
-
-            {/* Une nouvelle conversation : la personne est cherchée par son nom ; l'écran de la
-                conversation dit si le premier message sera une invitation, ou s'il n'est pas possible. */}
-            {compose ? null : <SectionTitle title={t.messages.chooseSomeoneElse} style={styles.otherTitle} />}
           </>
         )}
-        {compose ? null : searchField}
+        {/* Une nouvelle conversation : la personne est cherchée par son nom ; l'écran de la conversation dit si le premier
+            message sera une invitation, ou s'il n'est pas possible. */}
         {people.error ? <ErrorMessage style={styles.error}>{people.error}</ErrorMessage> : null}
         {people.loading ? (
           // Des lignes de la forme des résultats (R25), le temps de la recherche.
@@ -306,8 +302,7 @@ const styles = themedStyles(() => ({
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm, marginBottom: space.sm },
   empty: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.md },
   // Les titres de parties communs, près de ce qui les suit.
-  composeTitle: { marginTop: space.md, marginBottom: space.xs },
-  otherTitle: { marginBottom: space.xs },
+  conversationsTitle: { marginTop: space.md, marginBottom: space.xs },
   // La ligne d'une conversation à venir (components/conversation-row.tsx).
   skeletonRow: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: CONVERSATION_AVATAR + 2 * CONVERSATION_ROW_PADDING },
   conversationAvatarSkeleton: { width: CONVERSATION_AVATAR, height: CONVERSATION_AVATAR, borderRadius: radius.full },

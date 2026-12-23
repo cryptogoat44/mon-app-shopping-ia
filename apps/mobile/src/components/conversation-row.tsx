@@ -33,10 +33,14 @@ export function ConversationRow({
   onPress,
   label,
   actions,
+  choice = false,
 }: {
   summary: ConversationSummary;
   onPress: () => void;
   label?: string;
+  /** Version 6 : la ligne d'un choix (« Envoyer dans… », « Nouveau message ») : on choisit une personne, son nom en
+   * demi-gras et l'aperçu en gris ; ni gras, ni point pour un message non lu. */
+  choice?: boolean;
   /** Les actions de l'appui long (facultatives : sans elles, la ligne se touche seulement). */
   actions?: readonly MenuAction[];
 }) {
@@ -45,7 +49,7 @@ export function ConversationRow({
   // mesurée, et donnée dès le premier rendu ; le texte reçoit sa largeur maximale (la ligne moins la photo et son
   // écart) : un nom ou un message longs se coupent, l'heure et la pastille restent.
   const { width: windowWidth } = useWindowDimensions();
-  if (!actions || actions.length === 0) return <RowContent summary={summary} onPress={onPress} label={label} />;
+  if (!actions || actions.length === 0) return <RowContent summary={summary} onPress={onPress} label={label} choice={choice} />;
   const width = rowWidth(windowWidth);
   return (
     <View>
@@ -62,6 +66,7 @@ function RowContent({
   label,
   menu,
   textMaxWidth,
+  choice = false,
 }: {
   summary: ConversationSummary;
   onPress: () => void;
@@ -69,8 +74,12 @@ function RowContent({
   menu?: ContextMenuTriggerProps;
   /** Dans le menu d'appui long d'iOS : la largeur maximale calculée du texte (point 41). */
   textMaxWidth?: number;
+  choice?: boolean;
 }) {
   const preview = conversationPreview(summary);
+  // L'aperçu que l'app écrit elle-même tient toujours sur sa ligne ; VoiceOver lit la phrase entière.
+  const shownPreview = preview === t.messages.previewInvitationSent ? t.messages.previewInvitationShort : preview;
+  const unread = summary.unread && !choice;
   // Point 74 des retours du build 12 (au vrai passage de minuit, la liste gardait « 23 h 55 » au lieu de « Hier ») :
   // l'heure du dernier message dépend aussi du jour en cours. Sans lui, la ligne, gardée par le compilateur React tant
   // que la conversation ne change pas, ne le relisait jamais. Le jour de l'horloge commune (lib/use-clock.ts) prévient la
@@ -90,16 +99,16 @@ function RowContent({
       <Avatar uri={summary.other.avatarUrl} userId={summary.other.id} displayName={summary.other.displayName} username={summary.other.username} size={CONVERSATION_AVATAR} />
       <View style={[styles.text, textMaxWidth === undefined ? null : { maxWidth: textMaxWidth }]}>
         <View style={styles.topLine}>
-          <Text style={[styles.name, summary.unread ? styles.nameUnread : null]} numberOfLines={1}>
+          <Text style={[styles.name, unread || choice ? styles.nameUnread : null]} numberOfLines={1}>
             {summary.other.displayName}
           </Text>
           <Text style={styles.time} maxFontSizeMultiplier={TIME_MAX_SCALE}>{conversationTime(summary.lastMessageAt, getActiveLocale(), today)}</Text>
         </View>
         <View style={styles.bottomLine}>
-          <Text style={[styles.preview, summary.unread ? styles.previewUnread : null]} numberOfLines={1}>
-            {preview}
+          <Text style={[styles.preview, unread ? styles.previewUnread : null]} numberOfLines={1}>
+            {shownPreview}
           </Text>
-          {summary.unread ? <View style={styles.dot} accessibilityElementsHidden importantForAccessibility="no" /> : null}
+          {unread ? <View style={styles.dot} accessibilityElementsHidden importantForAccessibility="no" /> : null}
         </View>
       </View>
     </Pressable>
