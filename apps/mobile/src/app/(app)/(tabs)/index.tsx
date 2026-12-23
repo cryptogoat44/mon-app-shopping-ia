@@ -661,7 +661,7 @@ export default function SpotterScreen() {
   const header = (
     <View
       onLayout={(event) => {
-        const top = space.md + event.nativeEvent.layout.height;
+        const top = event.nativeEvent.layout.height;
         fieldY.current = top;
         setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));
       }}
@@ -832,10 +832,11 @@ export default function SpotterScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.page, paddingTop: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // La ligne du titre (croquis 53 : l'icône des messages en est partie) : en très grand texte, le titre rétrécit sur sa
   // ligne (point 51, ONE_LINE_LARGE_TITLE).
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+  // La hauteur de la barre des autres onglets (components/screen-header.tsx) : le titre ne saute pas d'un onglet à l'autre.
+  titleRow: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   lead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: lineHeight.caption },
