@@ -547,7 +547,11 @@ export default function SpotterScreen() {
   const [fieldTop, setFieldTop] = useState<number | null>(null);
   const [listHeight, setListHeight] = useState(0);
   const [pinnedAtEdit, setPinnedAtEdit] = useState(false);
-  const holdingField = historyHoldsField(pinnedAtEdit, history);
+  // Le site n'a pas de recherche par-dessus l'écran : la loupe met le champ à la place du titre, dans la ligne collée.
+  // Elle monte en haut de l'écran, le clavier sous elle ; « Annuler » rend la page où elle était.
+  const [siteSearch, setSiteSearch] = useState(false);
+  const [siteReturn, setSiteReturn] = useState<number | null>(null);
+  const holdingField = siteSearch || historyHoldsField(pinnedAtEdit, history);
   const holdingRef = useRef(holdingField);
   // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : recopiée après chaque rendu, et non pendant (le compilateur
   // React laissait tout Spotter de côté) ; lue seulement par la frappe et l'effet plus bas, comme avant.
@@ -586,10 +590,6 @@ export default function SpotterScreen() {
     if (history.text !== "" || history.query !== null) onFieldClear();
     searchMode.close(fieldOnScreen());
   }
-  // Le site n'a pas de recherche par-dessus l'écran : la loupe met le champ à la place du titre, dans la ligne collée.
-  // Elle monte en haut de l'écran, le clavier sous elle ; « Annuler » rend la page où elle était.
-  const [siteSearch, setSiteSearch] = useState(false);
-  const [siteReturn, setSiteReturn] = useState<number | null>(null);
   function openSiteSearch() {
     setSiteReturn(scrollY.current);
     setSiteSearch(true);
@@ -601,8 +601,7 @@ export default function SpotterScreen() {
   }
   useEffect(() => {
     if (!siteSearch || fieldY.current === null) return;
-    // Le champ à 8 du haut (sa ligne en donne 4).
-    const offset = Math.max(0, fieldY.current - space.xs);
+    const offset = fieldY.current;
     const frame = requestAnimationFrame(() => list.current?.scrollToOffset({ offset, animated: false }));
     return () => cancelAnimationFrame(frame);
   }, [siteSearch]);
@@ -626,7 +625,7 @@ export default function SpotterScreen() {
   // Hauteur minimale du contenu tant que le champ est gardé en haut : la mise en
   // page ne comble que ce qui manque sous les résultats, sans aucune mesure du
   // contenu qui pourrait être périmée (roue, texte du pied, lignes, largeur).
-  const contentMinHeight = historyContentMinHeight(holdingField || siteSearch, fieldTop, listHeight) || (siteReturning ? siteReturn + listHeight : 0);
+  const contentMinHeight = historyContentMinHeight(holdingField, fieldTop, listHeight);
   // La liste vient de se vider pour les nouveaux mots (ou la croix) : on la ramène
   // sur le champ, la phrase et la roue juste dessous ; les résultats s'y ajoutent ensuite.
   useEffect(() => {
@@ -828,6 +827,8 @@ export default function SpotterScreen() {
         stickyHeaderIndices={historyStickyIndices(rows, true)}
         ListHeaderComponent={header}
         ListFooterComponent={<HistoryFooter history={history} />}
+        // Le site : le temps de rendre la page où elle était, l'historique pas encore tout revenu.
+        ListFooterComponentStyle={siteReturning ? { minHeight: siteReturn + listHeight } : null}
         onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
         onScroll={(event) => {
           scrollY.current = event.nativeEvent.contentOffset.y;
@@ -891,7 +892,8 @@ const styles = themedStyles(() => ({
   historyRow: { backgroundColor: color.porcelaine, minHeight: space.xs + size.touchTarget, justifyContent: "center", paddingTop: space.xs, paddingBottom: space.cell - TITLE_AIR, marginHorizontal: -space.page, paddingHorizontal: space.page },
   historyTitle: { minHeight: size.touchTarget, marginBottom: 0 },
   historyLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: TITLE_AIR, marginBottom: space.cell },
-  siteSearch: { flexDirection: "row", alignItems: "center", gap: space.cell },
+  // 4 de plus que la ligne : le champ à 8 du haut.
+  siteSearch: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingTop: space.xs },
   siteField: { flex: 1, minWidth: 0 },
   historyLoading: { marginTop: space.lg, minHeight: size.touchTarget },
   historyNote: { marginTop: space.sm },

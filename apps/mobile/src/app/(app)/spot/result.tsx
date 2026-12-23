@@ -1214,7 +1214,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     if (!revealWords.current || height === 0) return;
     revealWords.current = false;
     // Son titre prend lui-même la place de la rangée collée : il vient tout en haut, jamais dessous.
-    measurePart(beforeWords, wordsTop, (y) => heroReveal.revealArrivedSection(y + height));
+    measurePart(beforeWords, wordsTop, (top) => {
+      const y = top + height;
+      heroReveal.revealArrivedSection(y);
+    });
   }
 
   /** La section « Sans prix » en haut de l'écran. Sa place est mesurée au

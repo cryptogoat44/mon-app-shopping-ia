@@ -295,7 +295,7 @@ export const fr = {
     wideZoneHint: "Zone large : entourez seulement la pièce, le résultat sera plus juste.",
     // Retours du build 4, lot 7A (préciser la pièce par écrit) : zone large, la question au-dessus du champ ;
     // sinon un petit lien qui ouvre le champ. La note quand les mots peuvent partir vers les boutiques (interrupteur du serveur).
-    wordsWideQuestion: "Plusieurs pièces dans la zone ? Précisez laquelle.",
+    wordsWideQuestion: "Plusieurs pièces dans la zone ? Précisez laquelle.",
     // Version 6 : la même, sur une ligne, sur la page « Entourez la pièce » (à faire valider).
     wordsShortQuestion: "Plusieurs pièces ? Précisez laquelle.",
     photoWordsExample: "ex. le pantalon rose",
