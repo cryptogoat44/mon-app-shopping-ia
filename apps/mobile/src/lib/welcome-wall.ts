@@ -1,7 +1,6 @@
-// Le mur du premier écran (components/welcome-wall.tsx ; croquis 55 « Écran d'accueil », piste C, validée par le
-// fondateur le 16 décembre 2026 en version simple : des tuiles unies, gris, noir et blanc, toujours en mouvement).
-// Ici, le calcul sans écran, lu par vitest : la taille des tuiles et des colonnes, leurs teintes, leur vitesse, et le
-// voile posé dessus. Aucun import de React Native ni de l'app.
+// Le mur du premier écran (components/welcome-wall.tsx) : trois colonnes de photos noir et blanc, toujours en mouvement.
+// Ici, le calcul sans écran, lu par vitest : la taille des photos et des colonnes, leur ordre, leur vitesse, et le voile
+// posé dessus. Aucun import de React Native ni de l'app.
 
 /** Les tuiles du croquis : 114 × 162 points sur un écran de 390 (trois colonnes, 8 pt entre elles ; version 6 : 20 pt des bords). */
 export const WALL_TILE_RATIO = 162 / 114;
@@ -12,37 +11,42 @@ const GAP = 8;
 export const WALL_SPEED = 16;
 /** Chaque colonne a sa vitesse (une part de WALL_SPEED) : le mur ne bouge jamais d'un bloc. */
 const COLUMN_PACE = [1, 0.8, 1.15] as const;
-/** Les colonnes extérieures montent, celle du milieu descend (le croquis la décale aussi d'un quart de tuile). */
+/** Les colonnes extérieures montent, celle du milieu descend. */
 const COLUMN_UP = [true, false, true] as const;
 
-/** Les teintes de chaque colonne, dans l'ordre (des numéros dans la liste des teintes du composant), choisies pour que
- * deux tuiles voisines, dans une colonne comme d'une colonne à l'autre, n'aient jamais la même. */
+/** Les photos de chaque colonne, dans l'ordre (des numéros dans la liste du composant) : six par colonne, dix-huit en tout,
+ * jamais deux fois la même à l'écran ; une photo sombre suit une claire, et les sacs, chaussures et vêtements alternent. */
 const PATTERNS = [
-  [0, 3, 1, 5, 2, 4],
-  [2, 5, 0, 4, 3, 1],
-  [4, 1, 3, 0, 5, 2],
+  [10, 0, 3, 1, 8, 17],
+  [13, 2, 5, 12, 11, 14],
+  [6, 4, 7, 9, 16, 15],
 ] as const;
+/** La place de départ de chaque colonne, en part de tuile vers le haut : le bord de l'écran coupe les trois photos du haut à
+ * des hauteurs différentes, comme un mur qui continue. */
+const COLUMN_OFFSET = [0.62, 0.25, 0.42] as const;
 
 export interface WallColumn {
   index: number;
-  /** Les teintes (numéros) d'un tour de colonne ; le composant l'écrit deux fois. */
+  /** Les photos (numéros) d'un tour de colonne ; le composant l'écrit deux fois. */
   tiles: number[];
   /** La hauteur d'un tour (les tuiles et leurs écarts) : la colonne glisse de cette hauteur, puis recommence. */
   cycle: number;
   /** La durée d'un tour, en millisecondes. */
   durationMs: number;
   up: boolean;
-  /** Le décalage de la colonne vers le haut (la colonne du milieu, comme le croquis). */
+  /** Le décalage de la colonne vers le haut. */
   offset: number;
 }
 
-/** Les colonnes d'un mur de `width` × `height` points. Un tour est toujours plus haut que le mur (plus une tuile, pour
- * le décalage du milieu) : jamais de vide en bas, quelle que soit la hauteur de l'écran. */
+/** Les colonnes d'un mur de `width` × `height` points. Un tour est toujours plus haut que le mur et le décalage de la colonne :
+ * jamais de vide en bas, quelle que soit la hauteur de l'écran. Un tour compte des séries entières de six photos : à la
+ * jointure de deux tours, jamais deux fois la même (tous les iPhone : une seule série). */
 export function wallColumns(width: number, height: number, tintCount: number): { tileWidth: number; tileHeight: number; list: WallColumn[] } {
   const tileWidth = Math.max(1, (width - 2 * SIDE - 2 * GAP) / 3);
   const tileHeight = Math.round(tileWidth * WALL_TILE_RATIO);
   const step = tileHeight + GAP;
-  const count = Math.max(PATTERNS[0].length, Math.ceil(Math.max(0, height) / step) + 1);
+  const series = PATTERNS[0].length;
+  const count = series * Math.max(1, Math.ceil((Math.max(0, height) + step * Math.max(...COLUMN_OFFSET)) / (step * series)));
   const list = PATTERNS.map((pattern, index) => {
     const cycle = count * step;
     return {
@@ -51,7 +55,7 @@ export function wallColumns(width: number, height: number, tintCount: number): {
       cycle,
       durationMs: Math.round((cycle / (WALL_SPEED * COLUMN_PACE[index]!)) * 1000),
       up: COLUMN_UP[index]!,
-      offset: index === 1 ? -Math.round(step / 4) : 0,
+      offset: -Math.round(step * COLUMN_OFFSET[index]!),
     };
   });
   return { tileWidth, tileHeight, list };
@@ -81,22 +85,31 @@ export interface VeilStop {
 }
 export type WallVeil = VeilStop[];
 
-/** Le voile du croquis : 45 % sur le haut du mur, 88 % un peu plus bas, plein au-dessus du nom. Texte très grand (la
- * page défile, le texte passe sur le mur) : 96 % partout, le texte reste lisible où qu'il soit (R22). */
-export const VEIL = { light: 0.45, mid: 0.88, dense: 0.96 } as const;
-/** Sous la barre du haut, le voile passe du plein au léger sur cette hauteur (les tuiles sortent de sous la langue). */
+/** Le voile, version 6 : `light` sous l'heure et la batterie (la photo la plus noire laisse l'heure à plus de 9:1, dans les
+ * deux thèmes), rien sur les photos, plein au-dessus du nom. Texte très grand (la page défile, le texte passe sur le mur) :
+ * 96 % partout, le texte reste lisible où qu'il soit (R22). */
+export const VEIL = { light: 0.72, dense: 0.96 } as const;
+/** Sous l'heure, le voile s'efface sur cette hauteur. */
 export const WALL_FADE = 56;
-/** Au-dessus du nom, il redevient plein sur cette hauteur (le croquis : de 88 % à plein en 150 points environ). */
+/** Au-dessus du nom, le mur se fond dans la page sur cette hauteur, en douceur (deux courbes, aucune ligne visible). */
 const SOLID_FADE = 150;
+const SOLID_STOPS = [
+  [0, 0],
+  [0.2, 0.08],
+  [0.4, 0.3],
+  [0.6, 0.62],
+  [0.8, 0.9],
+  [1, 1],
+] as const;
 
-/** Le voile d'un écran de `height` points. `clearFrom` : le bas de la barre du haut (langue, « Aide ») ; `solidFrom` :
- * un peu au-dessus du nom (le texte ne se pose que sur le fond plein) ; tous deux depuis le haut de l'écran.
+/** Le voile d'un écran de `height` points. `clearFrom` : le bas de l'heure (0 : pas d'heure, comme sur le site) ;
+ * `solidFrom` : un peu au-dessus du nom (le texte ne se pose que sur le fond plein) ; tous deux depuis le haut de l'écran.
  * `dense` : la page défile. Rien encore de mesuré, ou pas de place entre les deux : le voile presque plein. */
 export function wallVeil({ height, clearFrom, solidFrom, dense }: { height: number; clearFrom: number; solidFrom: number; dense: boolean }): WallVeil {
   if (!(height > 0)) return [{ offset: 0, opacity: 1 }, { offset: 1, opacity: 1 }];
   const at = (y: number) => Math.min(1, Math.max(0, y / height));
   const top = Math.max(0, clearFrom);
-  const light = top + WALL_FADE;
+  const light = top > 0 ? top + WALL_FADE : 0;
   if (dense || !(solidFrom - light >= WALL_FADE)) {
     return [
       { offset: 0, opacity: 1 },
@@ -105,13 +118,17 @@ export function wallVeil({ height, clearFrom, solidFrom, dense }: { height: numb
       { offset: 1, opacity: VEIL.dense },
     ];
   }
-  // Essai de décembre : le mur net presque partout, un seul fondu au-dessus du nom.
-  const mid = Math.max(light, solidFrom - 150);
+  const mid = Math.max(light, solidFrom - SOLID_FADE);
   return [
-    { offset: 0, opacity: 0 },
-    { offset: at(mid), opacity: 0 },
-    { offset: at(mid + (solidFrom - mid) * 0.5), opacity: 0.55 },
-    { offset: at(solidFrom), opacity: 1 },
+    ...(top > 0
+      ? [
+          { offset: 0, opacity: VEIL.light },
+          { offset: at(top), opacity: VEIL.light * 0.85 },
+          { offset: at(top + WALL_FADE / 2), opacity: VEIL.light * 0.3 },
+          { offset: at(light), opacity: 0 },
+        ]
+      : [{ offset: 0, opacity: 0 }]),
+    ...SOLID_STOPS.map(([part, opacity]) => ({ offset: at(mid + (solidFrom - mid) * part), opacity })),
     { offset: 1, opacity: 1 },
   ];
 }

@@ -55,11 +55,11 @@ export const en: Catalog = {
   welcome: {
     explain: `Add a video or a photo. ${BRAND} finds the piece and tells you where to buy it.`,
     // Build 11 (sketch 16 “First screen”, approved by the founder on 14 December 2026): both ways in, spelled out,
-    // and “Help” at the top right (the contact address is no longer written on this screen).
+    // and “Help” (the contact address is no longer written on this screen).
     cta: "Create an account",
     login: "I already have an account",
     help: "Help",
-    terms: "Terms of use",
+    terms: "Terms",
     privacy: "Privacy",
   },
   vaultLabels: {

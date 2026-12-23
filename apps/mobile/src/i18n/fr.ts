@@ -67,11 +67,12 @@ export const fr = {
   welcome: {
     explain: `Ajoutez une vidéo ou une photo. ${BRAND} retrouve la pièce et vous dit où l'acheter.`,
     // Build 11 (croquis 16 « Premier écran », validé par le fondateur le 14 décembre 2026) : les deux entrées en
-    // toutes lettres, et « Aide » en haut à droite (l'adresse de contact n'est plus écrite sur cet écran).
+    // toutes lettres, et « Aide » (l'adresse de contact n'est plus écrite sur cet écran).
     cta: "Créer un compte",
     login: "J'ai déjà un compte",
     help: "Aide",
-    terms: "Conditions d'utilisation",
+    // Version 6 : un mot au pied de l'écran ; VoiceOver lit « Conditions d'utilisation ».
+    terms: "Conditions",
     privacy: "Confidentialité",
   },
   vaultLabels: {
