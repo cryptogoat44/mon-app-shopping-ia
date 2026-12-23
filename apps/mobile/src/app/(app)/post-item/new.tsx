@@ -29,7 +29,8 @@ import { ErrorMessage } from "@/components/error-message";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { FadeInImage } from "@/components/fade-in-image";
 import { PhotoEdge } from "@/components/photo-edge";
-import { BAR_TEXT_MAX_SCALE } from "@/components/screen-header";
+import { BAR_TEXT_MAX_SCALE, HeaderButton } from "@/components/screen-header";
+import { pressOnce } from "@/lib/press-lock";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { TextTabs } from "@/components/text-tabs";
 import { Skeleton } from "@/components/skeleton";
@@ -334,6 +335,9 @@ export default function NewPostScreen() {
     confirmDestructive({ title: t.publish.discardTitle, message: t.publish.discardLine, confirmLabel: t.publish.discard, onConfirm: safeBack });
   }
 
+  // Deux touchers rapides sur « Annuler » ne ferment qu'une fois.
+  const cancelLock = useRef(false);
+
   // Android : le bouton retour pose la même question tant qu'une saisie est là (l'envoi en cours, lui, va au bout).
   const askDiscardRef = useRef(askDiscard);
   askDiscardRef.current = askDiscard;
@@ -354,7 +358,7 @@ export default function NewPostScreen() {
       <View style={styles.handle} />
       <View style={styles.nav}>
         <View style={largeText ? null : styles.navSide}>
-          <Button variant="tertiary" label={t.publish.cancel} onPress={askDiscard} disabled={busy} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} style={styles.cancel} />
+          <HeaderButton label={t.publish.cancel} onPress={() => void pressOnce(cancelLock, askDiscard, () => {})} disabled={busy} />
         </View>
         <Text style={[styles.navTitle, largeText ? styles.navTitleLarge : null]} accessibilityRole="header" numberOfLines={largeText ? 2 : 1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
           {t.publish.title}
@@ -687,7 +691,6 @@ const styles = themedStyles(() => ({
   nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.cell, paddingTop: space.xs },
   // Les deux côtés de la même largeur : le titre tombe au milieu.
   navSide: { flex: 1, alignItems: "flex-start" },
-  cancel: { alignSelf: "flex-start" },
   navTitle: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
   navTitleLarge: { flex: 1, marginRight: space.sm },
   body: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
