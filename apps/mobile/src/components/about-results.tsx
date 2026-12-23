@@ -1,11 +1,12 @@
 import { createContext, useRef } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { formatReadAt } from "@/lib/format";
 import { useDayStart } from "@/lib/use-clock";
 import { aboutSections, type AboutFacts, type AboutSection } from "@/lib/about-results";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { Button } from "@/components/button";
 import { Sheet, type SheetHandle } from "@/components/sheet";
 import { themedStyles } from "@/theme/themed-styles";
@@ -31,17 +32,19 @@ export function AboutResultsSheet({ facts, onClose }: { facts: AboutFacts; onClo
   const texts = t.result.about;
   // Point 74 des retours du build 12 : « aujourd'hui à 14 h 32 » suit le jour, feuille ouverte (lib/use-clock.ts).
   const today = new Date(useDayStart());
+  // À la plus grande taille du texte, chaque mot reste entier (lib/text-fit.ts).
+  const room = contentWidth(useWindowDimensions().width);
   return (
     <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={texts.title} testID="a-propos-feuille">
       {/* Grand texte sur un petit écran : tout défile. */}
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {aboutSections(facts).map((section) => (
           <View key={section} style={styles.section} testID={`a-propos-${section}`}>
-            <Text style={styles.sectionTitle} accessibilityRole="header">
+            <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(sectionTitle(section), font.secondary, room)}>
               {sectionTitle(section)}
             </Text>
             {sectionParagraphs(section, facts, today).map((paragraph) => (
-              <Text key={paragraph} style={styles.body}>
+              <Text key={paragraph} style={styles.body} maxFontSizeMultiplier={wordSafeMaxScale(paragraph, font.secondary, room)}>
                 {paragraph}
               </Text>
             ))}

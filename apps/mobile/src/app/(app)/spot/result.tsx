@@ -1260,22 +1260,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   }
 
   if (state.kind === "error" || state.kind === "missing") {
-    const isError = state.kind === "error";
     return (
       <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         {/* Charte d'homogénéité (R16 ; croquis 26 « Un écran vide », validé par le fondateur le 16 décembre 2026) :
-            l'état commun, un titre court, une phrase, UNE action (« Réessayer », ou « Retour à Spotter »). */}
-        <View style={[styles.failContent, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>
-          <EmptyState
-            title={isError ? t.result.loadErrorTitle : t.result.missingTitle}
-            message={isError ? t.result.loadErrorTip : t.result.missingTip}
-            action={{
-              label: isError ? t.result.retry : t.result.backToSpotter,
-              onPress: () => (state.kind === "error" ? setState({ kind: "loading", searchId: state.searchId }) : closeSpotter(router)),
-            }}
-          />
-        </View>
+            l'état commun, un titre court, une phrase, UNE action. L'échec, en haut de la page, comme dans Messages. */}
+        {state.kind === "error" ? (
+          <EmptyState variant="error" title={t.result.loadErrorTitle} message={t.result.loadErrorTip} onRetry={() => setState({ kind: "loading", searchId: state.searchId })} />
+        ) : (
+          <View style={[styles.failContent, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>
+            <EmptyState title={t.result.missingTitle} message={t.result.missingTip} action={{ label: t.result.backToSpotter, onPress: () => closeSpotter(router) }} />
+          </View>
+        )}
         {/* Sheet 2b : la barre reste sur l'écran des résultats, dans chaque état (rien n'y défile : la loupe ferme). */}
         {tabBar}
       </SafeAreaView>
@@ -1492,13 +1488,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // « Garder », « Envoyer », « Plus » ; « Je l'ai achetée » et « Partager » sont dans « Plus ». Les libellés de départ,
   // jamais ceux d'après un toucher : la rangée ne change pas de forme sous le doigt.
   const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];
-  // Le même menu au titre de la page et à droite du titre de chaque partie ; « À propos » en est la dernière ligne.
+  // Le même menu au titre de la page et à droite du titre de la première partie ; « À propos » en est la dernière ligne.
   const viewMenu = [...viewActions(view, changeView, stockFilterShown(result, view)), { key: "about", label: t.result.about.title, onPress: () => afterMenuCloses(() => setAboutOpen(true)) }];
-  // Très grand texte : « 9 ⌄ » quand « 9 propositions ⌄ » ne tient plus au milieu de la barre (VoiceOver dit la forme entière).
+  // Très grand texte : « 9 propositions ⌄ » rétrécit d'abord sur sa ligne (components/screen-header.tsx) ; « 9 ⌄ » seulement
+  // quand il ne tient plus même à la taille ordinaire (VoiceOver dit la forme entière).
   const count = total > 0 ? t.result.count(total, null) : null;
   const barScale = Math.min(fontScale, BAR_TEXT_MAX_SCALE);
   const titleRoom = windowWidth - 2 * (boldWidth(t.spotter.close, font.button, barScale) + TITLE_SIDES);
-  const shortCount = count !== null && boldWidth(count, font.body, barScale) > titleRoom;
+  const shortCount = count !== null && boldWidth(count, font.body, 1) > titleRoom;
   // VoiceOver : les mots cherchés, et le résumé des prix quand le verdict a pris sa place à l'écran.
   const titleMenu = {
     label: [shortCount ? count : null, result.query ? t.common.quoted(result.query) : null, verdictShown || !showBigCard ? summaryText : null, t.result.sortLabel].filter(Boolean).join(", "),
@@ -1533,7 +1530,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const othersCount = priceSort ? priceListHeadCount(priceList) : others.length;
   const filtersEmpty = layout.emptyWithFilter || layout.emptyWithStockFilter;
   const othersRow = othersCount > 0 || (priceSort !== null && priceList.length > 0) || filtersEmpty;
-  // Les parties qui suivent : chacune a son titre collé, son compte et le même tri.
+  // Les parties qui suivent : chacune a son titre collé et son compte. Le tri n'est écrit qu'une fois, à la première partie ;
+  // jamais à « Sans prix affiché ».
   const shopsRow = priceSort === null && sections.shopping.length > 0;
   const wordsBottom = priceSort === null && !bottomWordsSectionHidden(result);
   const wordsRow = wordsBottom && (sections.words.length > 0 || textSearchStatusNote(result.complement?.textStatus) !== null);
@@ -1829,7 +1827,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             n'en vient que si aucune proposition de la recherche visuelle n'a de prix, et jamais quand les boutiques arrivent
             après l'affichage. */}
         <View collapsable={false} testID="titre-boutiques" style={shopsRow ? styles.othersRow : null}>
-          {shopsRow ? <PartTitle title={t.result.complementTitleAiShort} count={sections.shopping.length} menu={partMenu} scrolled={shopsLine.scrolled} /> : null}
+          {shopsRow ? <PartTitle title={t.result.complementTitleAiShort} count={sections.shopping.length} menu={othersRow ? undefined : partMenu} scrolled={shopsLine.scrolled} /> : null}
         </View>
         <Fragment>
           {shopsRow ? (
@@ -1840,7 +1838,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
         {/* Précision par écrit (lot 7A) : boutiques trouvées avec les mots, déjà montrées en haut (WordsOutcome) : pas deux fois. */}
         <View collapsable={false} testID="titre-mots" onLayout={onWordsLayout} style={wordsRow ? styles.othersRow : null}>
-          {wordsRow ? <PartTitle title={t.result.complementTitleWords} count={sections.words.length} menu={partMenu} scrolled={wordsRowLine.scrolled} /> : null}
+          {wordsRow ? <PartTitle title={t.result.complementTitleWords} count={sections.words.length} menu={othersRow || shopsRow ? undefined : partMenu} scrolled={wordsRowLine.scrolled} /> : null}
         </View>
         <Fragment>
           {wordsRow ? (
@@ -1858,7 +1856,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
         {/* Prix d'abord : les propositions sans prix en dernier, repliées ; « Que cherchez-vous ? » reste tout en bas (clavier). */}
         <View collapsable={false} testID="titre-sans-prix" style={withoutPriceRow ? styles.othersRow : null}>
-          {withoutPriceRow ? <PartTitle title={withoutPriceTitle} count={withoutPriceCount} menu={partMenu} scrolled={withoutPriceLine.scrolled} /> : null}
+          {withoutPriceRow ? <PartTitle title={withoutPriceTitle} count={withoutPriceCount} scrolled={withoutPriceLine.scrolled} /> : null}
         </View>
         <View
           ref={noPriceSection}
@@ -2118,8 +2116,8 @@ function FailureView({
   );
 }
 
-/** Le titre d'une partie, collé en haut quand on la parcourt (il pousse le précédent) : son compte et le tri avec lui. */
-function PartTitle({ title, count, menu, scrolled }: { title: string; count: number; menu: SectionTitleProps["menu"]; scrolled: Animated.Value }) {
+/** Le titre d'une partie, collé en haut quand on la parcourt (il pousse le précédent) : son compte et, à la première, le tri. */
+function PartTitle({ title, count, menu, scrolled }: { title: string; count: number; menu?: SectionTitleProps["menu"]; scrolled: Animated.Value }) {
   return (
     <>
       <SectionTitle first title={title} detail={count > 0 ? String(count) : undefined} menu={menu} style={styles.othersTitle} />

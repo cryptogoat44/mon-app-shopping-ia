@@ -7,7 +7,7 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { BREATH_DELAY_MS, BREATH_HALF_MS, BREATH_LOW, breathingAllowed, fadeMs, NOTE_FADE_MS, THUMB_FADE_MS, UPLOAD_FADE_MS } from "@/lib/waiting-timeline";
 import type { UploadStep } from "@/lib/upload-steps";
 import type { SeenSource, YourPieceImage } from "@/lib/your-piece";
-import { contentWidth } from "@/lib/text-fit";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { PAIR_JOINT, heroFrame } from "@/lib/seen-pair";
 import { HeroHollow } from "@/components/hero-photo";
 import { DOTS_ABOVE_HEIGHT, PHOTO_NOTES_HEIGHT, RESULT_TOP, SeenPicture, seenCaption, useSeenPair } from "@/components/result-photo";
@@ -63,6 +63,7 @@ function FadingText({ text, style, children }: { text: string; style: object; ch
   const [shown, setShown] = useState(text);
   const opacity = useRef(new Animated.Value(1)).current;
   const reduceMotion = useReduceMotion();
+  const { width } = useWindowDimensions();
   useEffect(() => {
     if (text === shown) return;
     const half = fadeMs(NOTE_FADE_MS, reduceMotion) / 2;
@@ -75,7 +76,7 @@ function FadingText({ text, style, children }: { text: string; style: object; ch
   }, [text]);
   return (
     <Animated.View style={{ opacity }}>
-      <Text style={style} accessibilityLiveRegion="polite">
+      <Text style={style} accessibilityLiveRegion="polite" maxFontSizeMultiplier={wordSafeMaxScale(shown, font.secondary, contentWidth(width))}>
         {shown}
       </Text>
       {children}

@@ -88,7 +88,7 @@ function LuxuryResaleSheet({ resale, onClose }: { resale: LuxuryResale; onClose:
                   label={texts.site(site.name)}
                   detail={`${texts.siteKind}, ${host}`}
                   onPress={() => openSite(site.url, index + 1)}
-                  trailing={<ExternalLinkIcon size={16} tint={color.acier} />}
+                  trailing={<ExternalLinkIcon size={18} tint={color.acier} />}
                   accessibilityLabel={texts.siteLabel(site.name, host)}
                   testID="seconde-main-luxe-site"
                 />

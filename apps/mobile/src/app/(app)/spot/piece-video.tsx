@@ -67,7 +67,7 @@ function OfferRow({ offer, first }: { offer: VideoPieceOffer; first: boolean }) 
         </View>
         {price ? <Text style={styles.offerPrice}>{price}</Text> : null}
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          <ExternalLinkIcon size={16} tint={color.acier} />
+          <ExternalLinkIcon size={18} tint={color.acier} />
         </View>
       </Pressable>
       {offer.mark ? (
@@ -217,9 +217,9 @@ const styles = themedStyles(() => ({
   skeletonPrice: { width: "40%", height: space.page, marginTop: space.cell },
   skeletonButton: { height: size.button, borderRadius: radius.button, marginTop: space.section },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, marginTop: space.md, color: color.encre },
-  price: { fontSize: font.part, lineHeight: 28, fontWeight: "600", color: color.encre },
+  price: { marginTop: space.xs, fontSize: font.part, lineHeight: 28, fontWeight: "600", color: color.encre },
   priceShop: { fontSize: font.secondary, fontWeight: "400", color: color.acier },
-  shopAlone: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  shopAlone: { marginTop: space.xs, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   fact: { marginTop: space.xs, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   button: { marginTop: space.cell },
   offer: { minHeight: size.settingsRow, flexDirection: "row", alignItems: "center", gap: space.cell, paddingVertical: space.sm },

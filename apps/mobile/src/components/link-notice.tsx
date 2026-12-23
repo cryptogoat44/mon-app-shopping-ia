@@ -1,10 +1,11 @@
-import { Platform, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Platform, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { Button } from "@/components/button";
 import { VideoIcon } from "@/components/icons";
 import { linkStep } from "@/lib/link-step";
 import { recordingDevice } from "@/lib/screen-recording";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { useLinkEntry } from "@/lib/use-link-entry";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -18,6 +19,13 @@ export function currentDevice() {
  * ajouter la vidéo (enregistrement de l'écran), et le bouton pour le faire. */
 export function LinkNotice({ onAddVideo, busy = false, style, link }: { onAddVideo: () => void; busy?: boolean; style?: StyleProp<ViewStyle>; link?: string }) {
   const openLink = useLinkEntry();
+  // À la plus grande taille du texte, chaque mot reste entier (« enregistrement »).
+  const room = contentWidth(useWindowDimensions().width);
+  const words = (text: string) => (
+    <Text style={styles.body} maxFontSizeMultiplier={wordSafeMaxScale(text, font.secondary, room)}>
+      {text}
+    </Text>
+  );
   // Une vidéo TikTok ou Instagram collée dans les mots du Spotter ouvre
   // l'écran « vidéo partagée ». Seul l'accueil du Spotter passe `link` :
   // depuis « Entourez la pièce », le brouillon serait écrasé (contre-expertise n° 22).
@@ -27,7 +35,7 @@ export function LinkNotice({ onAddVideo, busy = false, style, link }: { onAddVid
         <Text style={styles.title} accessibilityRole="header">
           {t.player.linkNotice.title}
         </Text>
-        <Text style={styles.body}>{Platform.OS === "web" ? t.player.linkNotice.bodyWeb : t.player.linkNotice.body}</Text>
+        {words(Platform.OS === "web" ? t.player.linkNotice.bodyWeb : t.player.linkNotice.body)}
         <Button variant="secondary" label={t.player.open} onPress={() => openLink(link, "paste")} icon={(tint) => <VideoIcon size={18} tint={tint} />} fullWidth style={styles.button} />
       </View>
     );
@@ -37,7 +45,7 @@ export function LinkNotice({ onAddVideo, busy = false, style, link }: { onAddVid
       <Text style={styles.title} accessibilityRole="header">
         {t.linkNotice.title}
       </Text>
-      <Text style={styles.body}>{t.linkNotice.body(t.linkNotice.how[currentDevice()])}</Text>
+      {words(t.linkNotice.body(t.linkNotice.how[currentDevice()]))}
       <Button variant="secondary" label={t.linkNotice.addVideo} onPress={onAddVideo} loading={busy} icon={(tint) => <VideoIcon size={18} tint={tint} />} fullWidth style={styles.button} />
     </View>
   );
