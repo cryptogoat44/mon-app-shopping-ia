@@ -2088,7 +2088,7 @@ export const fr = {
     whoCanSend: "M'envoyer des pièces",
     whoCanWrite: "M'écrire",
     whoCanNote: "Un compte bloqué ne peut ni vous écrire, ni vous envoyer de pièce.",
-    notificationsTitle: "Notifications",
+    notificationsTitle: "Vos notifications",
     notificationsNote: "Messages et activité : le nom de la personne, jamais le contenu.",
     dataNote: "Les statistiques ne contiennent jamais vos contenus, votre nom ni votre e-mail.",
     galleryTitle: "Votre galerie",

@@ -1827,7 +1827,7 @@ export const en: Catalog = {
     whoCanSend: "Send me pieces",
     whoCanWrite: "Write to me",
     whoCanNote: "A blocked account can neither write to you nor send you pieces.",
-    notificationsTitle: "Notifications",
+    notificationsTitle: "Your notifications",
     notificationsNote: "Messages and activity: the person's name, never the content.",
     dataNote: "Statistics never include your content, your name or your email.",
     galleryTitle: "Your gallery",
