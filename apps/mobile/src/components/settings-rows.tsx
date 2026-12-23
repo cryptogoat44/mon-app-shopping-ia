@@ -8,7 +8,7 @@ import { Switch } from "@/components/switch";
 import { settingsGroupValues, useGroupLabelCap } from "@/components/settings-group";
 import { TextSheet, type TextSheetSection } from "@/components/text-sheet";
 import type { MenuAction } from "@/lib/native-menus";
-import { ACCESSIBILITY_TEXT_SCALE_FROM, SETTINGS_SWITCH_WIDTH, SETTINGS_VALUE_ROW, asOneWord, contentWidth, settingsRowTitleMaxScale, stackedValueMaxScale, settingsValueStacked, withBreakHints } from "@/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, SETTINGS_SWITCH_WIDTH, SETTINGS_VALUE_ROW, asOneWord, contentWidth, settingsNoteMaxScale, settingsRowTitleMaxScale, stackedValueMaxScale, settingsValueStacked, withBreakHints } from "@/lib/text-fit";
 import { couleursInterrupteur } from "@/theme/accent";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -147,7 +147,11 @@ function HelpLine({ help }: { help: GroupHelp }) {
   const { width } = useWindowDimensions();
   return (
     <SettingsLine>
-      {help.text ? <Text style={styles.helpText}>{help.text}</Text> : null}
+      {help.text ? (
+        <Text style={styles.helpText} maxFontSizeMultiplier={settingsNoteMaxScale(width, help.text)}>
+          {help.text}
+        </Text>
+      ) : null}
       <Pressable onPress={help.press} accessibilityRole={help.role} style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}>
         <Text style={styles.title} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, help.label)}>
           {help.label}
@@ -165,10 +169,15 @@ export function SettingsError({ children }: { children: string }) {
 /** La note d'un groupe. Avec « En savoir plus » : tout le texte se touche (jamais un mot de 13 pt à viser). */
 function GroupNote({ note, title, sections }: { note?: string; title?: string; sections: readonly TextSheetSection[] }) {
   const [open, setOpen] = useState(false);
-  const { fontScale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const cap = settingsNoteMaxScale(width, `${note ?? ""} ${t.common.learnMore}`);
   // D'un seul tenant (jamais « En » seul au bout d'une ligne), sauf en très grand texte, où il ne tiendrait plus.
   const moreLabel = fontScale < ACCESSIBILITY_TEXT_SCALE_FROM ? asOneWord(t.common.learnMore) : t.common.learnMore;
-  if (sections.length === 0) return <Text style={[styles.note, styles.noteAlone]}>{note}</Text>;
+  if (sections.length === 0) return (
+      <Text style={[styles.note, styles.noteAlone]} maxFontSizeMultiplier={cap}>
+        {note}
+      </Text>
+    );
   return (
     <>
       <Pressable
@@ -180,7 +189,7 @@ function GroupNote({ note, title, sections }: { note?: string; title?: string; s
         hitSlop={NOTE_HIT_SLOP}
         style={({ pressed }) => [styles.noteZone, pressed ? pressedStyle : null]}
       >
-        <Text style={styles.note}>
+        <Text style={styles.note} maxFontSizeMultiplier={cap}>
           {note ? `${note} ` : null}
           <Text style={styles.noteMore}>{moreLabel}</Text>
         </Text>
@@ -328,7 +337,11 @@ export function choiceActions<V extends string>(options: readonly { value: V; la
 export function SettingsRow(props: SettingsRowProps) {
   const { width } = useWindowDimensions();
   useGroupText(props.title, props.detail);
-  const footnote = props.footnote ? <Text style={styles.footnote}>{props.footnote}</Text> : null;
+  const footnote = props.footnote ? (
+    <Text style={styles.footnote} maxFontSizeMultiplier={settingsNoteMaxScale(width, props.footnote)}>
+      {props.footnote}
+    </Text>
+  ) : null;
   if (props.switchValue !== undefined) {
     const on = props.switchValue;
     return (

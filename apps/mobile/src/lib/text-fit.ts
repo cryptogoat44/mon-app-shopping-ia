@@ -147,6 +147,20 @@ export function settingsRowTitleMaxScale(windowWidth: number, title: string, bes
   return wordSafeMaxScale(title, SETTINGS_VALUE_ROW.titleSize, contentWidth(windowWidth) - 2 * SETTINGS_VALUE_ROW.padding - beside);
 }
 
+/** La largeur utile d'un bloc blanc des Réglages (l'écran, ses marges, puis celles du bloc). */
+export function blockWidth(windowWidth: number): number {
+  return contentWidth(windowWidth) - 2 * SETTINGS_VALUE_ROW.padding;
+}
+/** Un champ posé dans un bloc : son libellé passe au-dessus dès qu'il ne tient plus dedans. */
+export function blockFieldLabelAbove(windowWidth: number, fontScale: number, label: string): boolean {
+  return !fitsOnOneLine(label, TEXT_FIELD.size, fontScale, blockWidth(windowWidth) - TEXT_FIELD.paddingLeft - TEXT_FIELD.paddingRight);
+}
+
+/** Une note ou une phrase d'aide des Réglages (13 pt, sous un bloc ou sous une ligne) : même règle que les titres. */
+export function settingsNoteMaxScale(windowWidth: number, note: string): number {
+  return wordSafeMaxScale(note, font.caption, contentWidth(windowWidth) - 2 * SETTINGS_VALUE_ROW.padding);
+}
+
 /** Point 63 : la valeur empilée sous son titre (toute la ligne, moins ses marges et le « › ») ne grandit que tant que
  * son plus long morceau (entre deux espaces ou deux indices de coupure) tient sur une ligne. */
 export function stackedValueMaxScale(windowWidth: number, value: string, chevron: boolean): number {

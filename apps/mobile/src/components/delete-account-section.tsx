@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { ACCOUNT_DELETION_WORDS, isAccountDeletionWord } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
@@ -7,6 +7,7 @@ import { ApiError, deleteMyAccount } from "@/lib/api";
 import { Button } from "@/components/button";
 import { SettingsDestructiveRow, SettingsGroup } from "@/components/settings-rows";
 import { TextField } from "@/components/text-field";
+import { blockFieldLabelAbove, blockWidth, buttonLabelMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** « Supprimer mon compte » (Réglages) : l'avertissement, puis le mot de
@@ -25,6 +26,7 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
   const [typed, setTyped] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { width, fontScale } = useWindowDimensions();
   const locale = getActiveLocale();
   const word = ACCOUNT_DELETION_WORDS[locale];
   const ready = isAccountDeletionWord(typed, locale) && !deleting;
@@ -61,6 +63,8 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
         <TextField
           onBlock
           label={t.settings.deleteWordLabel(word)}
+          // Écran étroit ou texte agrandi : le libellé passe au-dessus du champ plutôt que d'y être coupé.
+          labelAbove={blockFieldLabelAbove(width, fontScale, t.settings.deleteWordLabel(word))}
           value={typed}
           onChangeText={(value) => {
             setTyped(value);
@@ -85,6 +89,7 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
           accessibilityLabel={deleting ? t.settings.deleting : undefined}
           loading={deleting}
           disabled={!ready}
+          maxFontSizeMultiplier={buttonLabelMaxScale(t.settings.confirmDelete, blockWidth(width), "text")}
           onPress={handleDelete}
         />
         <Button variant="tertiary" fullWidth label={t.common.cancel} onPress={cancel} disabled={deleting} />

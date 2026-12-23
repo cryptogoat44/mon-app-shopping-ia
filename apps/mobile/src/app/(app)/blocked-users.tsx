@@ -16,6 +16,7 @@ import { LoadFailure } from "@/components/load-failure";
 import { ActionContextMenu } from "@/components/action-menu";
 import { AppRefreshControl } from "@/components/refresh-control";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { withBreakHints } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 import { SettingsGroup, SettingsLine } from "@/components/settings-rows";
@@ -64,7 +65,7 @@ function BlockedUserRow({ user, onUnblocked }: { user: BlockedUser; onUnblocked:
                 <Avatar uri={user.avatarUrl} userId={user.id} displayName={user.displayName} username={user.username} size={44} />
                 <View style={styles.rowText}>
                   <Text style={styles.displayName}>{user.displayName}</Text>
-                  <Text style={styles.username}>@{user.username}</Text>
+                  <Text style={styles.username}>{withBreakHints(`@${user.username}`)}</Text>
                 </View>
               </Pressable>
             )}

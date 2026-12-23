@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ModerationPage, ModerationStatus } from "@monapp/shared-types";
@@ -20,6 +20,7 @@ import { AppRefreshControl } from "@/components/refresh-control";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { ModerationItemCard } from "@/components/moderation-item";
 import { SettingsGroup } from "@/components/settings-rows";
+import { blockFieldLabelAbove } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 import { ApiError } from "@/lib/api-error";
 import { stopLookAsAdmin, useLookPagesStatus } from "@/lib/look-pages";
@@ -96,6 +97,7 @@ function QueueSkeleton() {
 /** Lot « page look » : arrêter une page signalée, à partir du lien collé (le serveur revérifie le rôle). */
 function StopLookField() {
   const status = useLookPagesStatus();
+  const { width, fontScale } = useWindowDimensions();
   const { showToast } = useToast();
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
@@ -128,6 +130,7 @@ function StopLookField() {
         <TextField
           onBlock
           label={t.look.moderationField}
+          labelAbove={blockFieldLabelAbove(width, fontScale, t.look.moderationField)}
           value={link}
           onChangeText={(text) => {
             setLink(text);

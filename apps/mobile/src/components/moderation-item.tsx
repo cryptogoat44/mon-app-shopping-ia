@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import type {
   ModerationAuthor,
   ModerationCollectionItem,
@@ -32,6 +32,7 @@ import { FadeInImage } from "@/components/fade-in-image";
 import { Button } from "@/components/button";
 import { DecisionPanel, RemoveImagePanel, type DecisionKind } from "@/components/moderation-decision";
 import { SettingsRow } from "@/components/settings-rows";
+import { blockWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 
@@ -461,12 +462,19 @@ export function ModerationItemCard({ item, status, onChanged }: { item: Moderati
   const decisions = useDecisions(item, onChanged);
   const [itemToClear, setItemToClear] = useState<ModerationCollectionItem | null>(null);
   const now = useNow();
+  const { width } = useWindowDimensions();
+  const kind = t.moderationQueue.target[item.targetType];
+  const count = t.moderationQueue.reportCount(item.reportCount);
   return (
     <View style={styles.card} testID={`moderation-${item.targetType}-${item.targetId}`}>
       <View style={styles.content}>
         <View style={styles.heading}>
-          <Text style={styles.title}>{t.moderationQueue.target[item.targetType]}</Text>
-          <Text style={styles.count}>{t.moderationQueue.reportCount(item.reportCount)}</Text>
+          <Text style={styles.title} maxFontSizeMultiplier={wordSafeMaxScale(kind, font.button, blockWidth(width))}>
+            {kind}
+          </Text>
+          <Text style={styles.count} maxFontSizeMultiplier={wordSafeMaxScale(count, font.secondary, blockWidth(width))}>
+            {count}
+          </Text>
         </View>
         <Text style={styles.meta}>{t.moderationQueue.lastReport(ago(item.lastReportedAt, now))}</Text>
         <ItemPreview preview={item.preview} autoHidden={item.activeHideAutomatic} busy={decisions.busy} onRemoveItemImage={setItemToClear} />
