@@ -176,19 +176,11 @@ export const darkPalette: Palette = {
 
 export type ColorScheme = "light" | "dark";
 
-// Photo de profil par défaut (lot « profil et icône des réglages ») : les
-// initiales sur une couleur stable, tirée de l'identifiant du compte
-// (lib/avatar-look.ts). Huit teintes sourdes de la famille de la palette —
-// vert british racing en clair et lavande sourde en sombre (lot « couleurs
-// et logo » : plus de vert clair à l'écran), brique (proche de `danger`),
-// acier, olive, ardoise, prune, camel, et pétrole foncé en clair mais bois de
-// rose en sombre (le pétrole clair, un bleu-vert pâle, se lisait comme le
-// vert clair écarté par le fondateur) —, déclinées pour chaque thème au même
-// rang. Initiales écrites en `blanc` du thème (blanc en clair, brun très
-// profond en sombre) : au moins 6:1 partout (tests/avatar-look.test.ts).
+// Photo de profil par défaut : les initiales à l'encre sur un gris neutre, le jour comme la nuit. Quatre gris par thème,
+// du même rang ; celui d'un compte ne change jamais (lib/avatar-look.ts, tiré de son identifiant).
 export const avatarBackgrounds: Readonly<Record<ColorScheme, readonly string[]>> = {
-  light: ["#E8E7E2", "#DFDDD7", "#E3E1DA", "#DAD9D3", "#E8E7E2", "#DFDDD7", "#E3E1DA", "#DAD9D3"],
-  dark: ["#2D2D2B", "#363633", "#31312E", "#3B3B38", "#2D2D2B", "#363633", "#31312E", "#3B3B38"],
+  light: ["#E8E7E2", "#DFDDD7", "#E3E1DA", "#DAD9D3"],
+  dark: ["#2D2D2B", "#363633", "#31312E", "#3B3B38"],
 };
 
 let activePalette: Palette = lightPalette;

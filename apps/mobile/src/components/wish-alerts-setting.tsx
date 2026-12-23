@@ -121,7 +121,7 @@ export function WishAlertsSetting() {
 
 // Réglages, bloc « Vos données » (nouvelle version, 0041) : « Aider les autres membres », un réglage à part, allumé par
 // défaut — coupé, vos recherches et vos signalements « Plus disponible » ne servent qu'à vos propres envies (vos alertes
-// marchent toujours). Caché avec les alertes. Version 6 : une ligne ; ses deux textes sont dans « En savoir plus ».
+// marchent toujours). Caché avec les alertes. Version 6 : une ligne, et sa phrase dessous ; ses deux textes sont dans « En savoir plus ».
 export function HelpOthersSetting() {
   const status = useWishAlertsStatus();
   const [savingHelp, setSavingHelp] = useState(false);
@@ -146,6 +146,8 @@ export function HelpOthersSetting() {
       <SettingsRow
         title={t.wishAlerts.helpOthersTitle}
         detail={[t.wishAlerts.helpOthersOn, t.wishAlerts.helpOthersOff]}
+        // Allumé par défaut : ce qu'il fait se lit sans rien ouvrir (comme named-piece-setting.tsx).
+        footnote={status.helpOthers ? t.wishAlerts.helpOthersOn : t.wishAlerts.helpOthersOff}
         switchLabel={t.wishAlerts.helpOthersSwitchLabel}
         switchValue={status.helpOthers}
         onSwitchChange={(on) => void toggleHelp(on)}
