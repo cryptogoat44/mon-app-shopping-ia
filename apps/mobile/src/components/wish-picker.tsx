@@ -38,12 +38,15 @@ export interface PickedWish {
 // lignes-squelettes ; en échec, la phrase et « Réessayer » ; sans envie, l'écran vide commun.
 /** Trois photos par rangée, 6 points entre elles (comme la grille du profil). */
 const COLUMNS = 3;
+/** À partir de cette taille du texte, deux par rangée : les noms gardent quelques mots. */
+const LARGE_TEXT = 1.6;
 const GRID_GAP = 6;
 
 export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (wish: PickedWish) => void }) {
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const columns = fontScale >= LARGE_TEXT ? COLUMNS - 1 : COLUMNS;
   // Sans arrondi (au vingtième près) : la dernière photo tombe sur la marge de droite.
-  const cell = { width: (frameInnerWidth(windowWidth) - GRID_GAP * (COLUMNS - 1)) / COLUMNS - 0.05 };
+  const cell = { width: (frameInnerWidth(windowWidth) - GRID_GAP * (columns - 1)) / columns - 0.05 };
   const [items, setItems] = useState<WishlistItem[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

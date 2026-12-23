@@ -406,9 +406,10 @@ function Bubble({
         onOptions(null);
         return;
       }
-      // Point 77 : la hauteur du texte dans la bulle, mesurée elle aussi (sans texte : la bulle seule, comme avant).
+      // Point 77 : la hauteur du texte dans la bulle, mesurée elle aussi (sans texte : la bulle seule, comme avant ; un
+      // partage et ses mots : réduits ensemble quand la place manque, comme une photo).
       const text = textRef.current;
-      if (!text) {
+      if (!text || card) {
         onOptions({ x, y, width, height });
         return;
       }
@@ -1541,7 +1542,7 @@ const styles = themedStyles(() => ({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 1,
+    gap: 3,
     backgroundColor: color.plinthe,
     borderWidth: 2,
     borderColor: color.porcelaine,

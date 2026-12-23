@@ -3,6 +3,7 @@ import type { MessagePostCard as PostCard } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
+import { TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
 import { MessagePhoto, messageCardWidth } from "@/components/message-photo";
 import { SignedText } from "@/components/text-signs";
 import { themedStyles } from "@/theme/themed-styles";
@@ -26,20 +27,23 @@ export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard;
       </View>
     );
   }
+  // Très grand texte : aucun mot coupé dans la largeur de la photo (lib/text-fit.ts).
+  const width = messageCardWidth(windowWidth);
+  const author = t.messageActions.attachedPostBy(card.author.displayName);
   return (
     <Pressable
       onPress={() => onOpen(card.id)}
       onLongPress={onLongPress}
-      style={withPressed([styles.card, { width: messageCardWidth(windowWidth) }])}
+      style={withPressed([styles.card, { width }])}
       testID="carte-publication"
       accessibilityRole="link"
       accessibilityLabel={t.messageActions.openPost(card.author.displayName)}
     >
       <MessagePhoto uri={card.thumbUrl} />
       <View style={styles.words}>
-        <SignedText text={t.messageActions.attachedPostBy(card.author.displayName)} sign="next" line={lineHeight.caption} style={styles.author} />
+        <SignedText text={author} sign="next" line={lineHeight.caption} style={styles.author} maxFontSizeMultiplier={wordSafeMaxScale(author, font.caption, width - TEXT_SIGN.next - TEXT_SIGN.gap)} />
         {card.caption ? (
-          <Text style={styles.caption} numberOfLines={2}>
+          <Text style={styles.caption} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(card.caption, font.secondary, width)}>
             {card.caption}
           </Text>
         ) : null}

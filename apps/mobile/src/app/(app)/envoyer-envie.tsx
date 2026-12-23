@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, ScrollView, Text, View } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -7,6 +7,7 @@ import type { PublicProfile } from "@monapp/shared-types";
 import { ApiError, searchUsers, sendPiece } from "@/lib/api";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useToast } from "@/lib/toast-context";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -41,6 +42,7 @@ export default function SendPieceScreen() {
   const router = useRouter();
   const { showToast } = useToast();
   const reduceMotion = useReduceMotion();
+  const { width: windowWidth } = useWindowDimensions();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<PublicProfile[] | null>(null);
   const [loading, setLoading] = useState(false);
@@ -140,12 +142,7 @@ export default function SendPieceScreen() {
 
   return (
     <SafeAreaView style={styles.screen}>
-      {searching ? null : (
-        <>
-          <PushedHeader onBack={goBack} title={t.sendPiece.title} backLabel={t.sendPiece.back} />
-          <Text style={styles.hint}>{t.sendPiece.hint}</Text>
-        </>
-      )}
+      {searching ? null : <PushedHeader onBack={goBack} title={t.sendPiece.title} backLabel={t.sendPiece.back} />}
       {/* Build 11 (revue des champs, 14 décembre 2026) : un champ de recherche, jamais la bulle « Remplir » d'iOS. */}
       <View style={styles.searchRow}>
         <SearchField
@@ -172,6 +169,12 @@ export default function SendPieceScreen() {
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       >
+        {/* Version 6 : le champ d'abord, comme « Nouveau message » ; où la pièce arrive, dessous, avec la liste. */}
+        {searching ? null : (
+          <Text style={styles.hint} maxFontSizeMultiplier={wordSafeMaxScale(t.sendPiece.hint, font.caption, contentWidth(windowWidth))}>
+            {t.sendPiece.hint}
+          </Text>
+        )}
         {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
         {loading ? (
           // Des lignes de la forme des résultats (R25), le temps de la recherche.
@@ -220,7 +223,7 @@ export default function SendPieceScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, paddingTop: space.xs, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingTop: space.xs },
   // Le champ, à la largeur du contenu (480 au plus) ; le filet dessous seulement quand la liste passe dessous (R32).
   searchRow: {
     flexDirection: "row",

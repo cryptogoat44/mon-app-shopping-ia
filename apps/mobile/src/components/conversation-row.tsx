@@ -15,6 +15,8 @@ import { rowWidth } from "@/lib/cell-width";
 /** La photo, et l'écart qui la suit (version 6 : 56 points, plus de filet entre deux lignes : le vide les sépare). */
 export const CONVERSATION_AVATAR = 56;
 export const CONVERSATION_ROW_PADDING = space.sm;
+/** Très grand texte : l'heure grandit moins que le nom, qui garde la place. */
+const TIME_MAX_SCALE = 1.6;
 
 // Une conversation dans la liste des messages (lot messages) : l'autre
 // membre, le dernier message, sa date et une pastille quand il n'est pas lu.
@@ -91,7 +93,7 @@ function RowContent({
           <Text style={[styles.name, summary.unread ? styles.nameUnread : null]} numberOfLines={1}>
             {summary.other.displayName}
           </Text>
-          <Text style={styles.time}>{conversationTime(summary.lastMessageAt, getActiveLocale(), today)}</Text>
+          <Text style={styles.time} maxFontSizeMultiplier={TIME_MAX_SCALE}>{conversationTime(summary.lastMessageAt, getActiveLocale(), today)}</Text>
         </View>
         <View style={styles.bottomLine}>
           <Text style={[styles.preview, summary.unread ? styles.previewUnread : null]} numberOfLines={1}>

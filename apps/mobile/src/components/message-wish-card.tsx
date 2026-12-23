@@ -3,6 +3,7 @@ import type { MessageWishCard as WishCard } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { wishCardPrice } from "@/lib/conversations";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { MessagePhoto, messageCardWidth } from "@/components/message-photo";
 import { themedStyles } from "@/theme/themed-styles";
@@ -20,7 +21,8 @@ export function MessageWishCard({ card, mine }: { card: WishCard; mine: boolean 
     <View style={[styles.card, { width }]} testID="carte-envie">
       <MessagePhoto hdUri={card.imageUrl} uri={card.imageThumbUrl} label={t.messages.wishLabel(card.title)} />
       <View style={styles.words}>
-        <Text style={styles.title} numberOfLines={2}>
+        {/* Très grand texte : aucun mot coupé dans la largeur de la photo (lib/text-fit.ts). */}
+        <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(card.title, font.secondary, width)}>
           {card.title}
         </Text>
         {price ? <Text style={styles.price}>{price}</Text> : null}
