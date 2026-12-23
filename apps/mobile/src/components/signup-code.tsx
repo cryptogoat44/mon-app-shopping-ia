@@ -196,7 +196,7 @@ const styles = themedStyles(() => ({
   },
   boxActive: { borderWidth: 1, borderColor: color.encre },
   boxInvalid: { borderWidth: 1, borderColor: color.erreur },
-  digit: { fontSize: font.title, fontWeight: weight.semibold, color: color.encre, fontVariant: ["tabular-nums"] },
+  digit: { fontSize: font.part, fontWeight: weight.semibold, color: color.encre, fontVariant: ["tabular-nums"] },
   // Invisible (texte et curseur transparents) mais touchable, et lu par VoiceOver ; sur le site, sans cadre de focus.
   input: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, color: "transparent", backgroundColor: "transparent", fontSize: font.body, outlineStyle: "solid", outlineWidth: 0 },
   verifying: { marginTop: space.md, minHeight: size.touchTarget },

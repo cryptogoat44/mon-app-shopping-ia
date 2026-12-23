@@ -1483,7 +1483,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const heroPrice = cardPriceText(piece);
   // Plus grande taille du texte (retours du build 11, point 69) : le prix en grand et la boutique à sa suite (plus petite)
   // ne grandissent que tant que chacun de leurs mots tient sur la largeur de la page.
-  const heroPriceCap = smallestCap(wordSafeMaxScale(heroPrice ?? "", font.title, pageWidth), wordSafeMaxScale(piece.merchantName ?? "", font.secondary, pageWidth));
+  const heroPriceCap = smallestCap(wordSafeMaxScale(heroPrice ?? "", font.part, pageWidth), wordSafeMaxScale(piece.merchantName ?? "", font.secondary, pageWidth));
   const shopBelow = fontScale > BAR_TEXT_MAX_SCALE;
   const buyLabel = opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");
   // Analyse « expérience » du 16 décembre 2026 (n° 14) : rouverte un autre jour, la recherche dit quand ses prix ont été vus.
@@ -1656,7 +1656,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
             {/* Croquis 11 (build 11) : hors du filtre, le nom passe au gris lui aussi (l'image est estompée). Deux lignes au
                 plus (entier en très grand texte) : VoiceOver le lit en entier, avec la place de la pièce ; il est aussi le titre du menu « Plus ». */}
-            <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} numberOfLines={sortRowAboutScrolls(fontScale) ? undefined : NAME_LINES_MAX} accessibilityRole="header" accessibilityLabel={`${piece.name}, ${bigLabel}`} maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
+            <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} numberOfLines={sortRowAboutScrolls(fontScale) ? undefined : NAME_LINES_MAX} accessibilityRole="header" accessibilityLabel={`${piece.name}, ${bigLabel}`} maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.part, pageWidth, "serif")}>
               {piece.name}
             </Text>
             {/* Le prix en grand, la boutique à sa suite, dans un seul texte (il passe à la ligne de lui-même, jamais coupé) ;
@@ -2132,7 +2132,7 @@ function PartTitle({ title, count, menu, scrolled }: { title: string; count: num
 const ZOOM_DISMISS_EDGE = { maxX: 32 } as const;
 
 /** La ligne d'« Autres propositions » : 44 sous le doigt pour un titre de 30 ; ce qui dépasse compte dans ses marges. */
-const TITLE_AIR = (size.touchTarget - serifLineHeight.title) / 2;
+const TITLE_AIR = (size.touchTarget - serifLineHeight.part) / 2;
 /** De chaque côté du titre de la barre, en plus de « Fermer » : ses marges, l'écart, et la moitié du « ⌄ » (components/screen-header.tsx). */
 const TITLE_SIDES = space.sm + space.cell + space.sm + space.sm + 9;
 
@@ -2144,13 +2144,13 @@ const styles = themedStyles(() => ({
   verdictPlace: { height: 1 },
   // Pendant un zoom, la grande photo passe devant ce qui la suit.
   heroLifted: { zIndex: 10 },
-  name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
+  name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, color: color.encre, lineHeight: serifLineHeight.part },
   // Croquis 11 (décision du fondateur du 14 décembre 2026) : hors du filtre, le nom en gris (contraste AA gardé).
   nameOutside: { color: color.acier },
   // Retours du build 5 : le prix en grand, à l'encre, la boutique à sa suite en gris.
   // Jamais plus large que sa place : le nom de la boutique se coupe, le prix et le signe restent.
   barBuy: { maxWidth: "100%" },
-  price: { fontSize: font.title, lineHeight: 28, fontWeight: PRICE_WEIGHT, color: color.encre },
+  price: { fontSize: font.part, lineHeight: 28, fontWeight: PRICE_WEIGHT, color: color.encre },
   priceShop: { fontSize: font.secondary, fontWeight: "400", color: color.acier },
   shopLine: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // Sans prix : toute la ligne en gris, jamais ce long texte en grand.
@@ -2173,7 +2173,7 @@ const styles = themedStyles(() => ({
   failFromTop: { justifyContent: "flex-start", paddingTop: RESULT_TOP },
   notFound: { flexDirection: "row", alignItems: "flex-end", columnGap: space.md },
   notFoundWords: { flex: 1, minWidth: 0 },
-  notFoundTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
+  notFoundTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre },
   notFoundTip: { marginTop: space.xs, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   notFoundCaption: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // L'état commun, sans ses marges propres : l'écran a déjà les siennes (20 pt).

@@ -112,7 +112,7 @@ const styles = themedStyles(() => ({
   // Posée sur la page, sans cadre, sous les outils ; le dessin seul garde un fond doux.
   card: { marginTop: space.section, gap: space.cell },
   // Charte (R21) : la police éditoriale pour le titre d'une carte qui apprend (comme le guide).
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre },
   body: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // Le dessin : posé sur la plinthe, au rayon des cartes ; sa hauteur vient de son contenu (texte agrandi compris).
   art: { borderRadius: radius.photo, borderCurve: "continuous", backgroundColor: color.plinthe, padding: space.md, overflow: "hidden" },

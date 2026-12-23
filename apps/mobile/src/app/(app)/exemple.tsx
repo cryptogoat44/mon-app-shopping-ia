@@ -174,9 +174,9 @@ const styles = themedStyles(() => ({
   mainAction: { marginTop: space.md },
   skip: { marginTop: space.xs },
   // Le résultat : la forme du vrai Résultat (version 6) : la photo, le nom, le prix et sa boutique, un fait en petit.
-  name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, marginTop: space.md, color: color.encre },
+  name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, marginTop: space.md, color: color.encre },
   priceRow: { marginTop: space.xs, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
-  price: { fontSize: font.title, lineHeight: serifLineHeight.title, fontWeight: weight.semibold, color: color.encre },
+  price: { fontSize: font.part, lineHeight: serifLineHeight.part, fontWeight: weight.semibold, color: color.encre },
   priceShop: { flexShrink: 1, maxWidth: "100%", fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.regular, color: color.acier },
   best: { marginTop: space.xs, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   sectionTitle: { marginBottom: space.xs },

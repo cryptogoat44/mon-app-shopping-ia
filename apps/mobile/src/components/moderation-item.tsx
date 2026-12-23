@@ -492,7 +492,7 @@ const styles = themedStyles(() => ({
   authorName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   postRow: { flexDirection: "row", gap: space.cell },
   morePhotos: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
-  postImage: { width: POST_IMAGE, height: POST_IMAGE, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.poseBloc, overflow: "hidden" },
+  postImage: { width: POST_IMAGE, height: POST_IMAGE, borderRadius: radius.tileSmall, borderCurve: "continuous", backgroundColor: color.poseBloc, overflow: "hidden" },
   postText: { flex: 1, gap: space.xs },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   profileLink: { marginTop: space.xs },

@@ -190,7 +190,7 @@ export function InstagramElsewhereCard({ url, reason, pieces, onRetry }: { url: 
 }
 
 const styles = themedStyles(() => ({
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre },
   reason: { marginTop: space.xs, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   section: { marginTop: space.page },
   sectionTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "600", color: color.encre },

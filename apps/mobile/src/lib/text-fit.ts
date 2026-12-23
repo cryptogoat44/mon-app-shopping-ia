@@ -329,7 +329,7 @@ export function withBreakHints(value: string): string {
  * plein : 24 pt de marge de chaque côté ; le texte seul : 8). */
 export const EMPTY_STATE_BOX = {
   padding: space.xl + space.sm,
-  titleSize: font.title,
+  titleSize: font.part,
   messageSize: font.secondary,
   actionSize: font.button,
   actionPadding: space.lg,
@@ -394,7 +394,7 @@ export function overlineMaxScale(text: string, available: number): number {
 /** Le titre d'une section en police éditoriale (20 pt : « Autres propositions », « Récemment spottées », « Confidentialité
  * du compte ») sur la largeur du contenu (20 pt de marge, 480 au plus), moins ce qui est posé à côté de lui sur sa ligne
  * et grandit sans plafond (`beside` : le nombre de propositions ; ses mots estimés à la plus grande taille, plus l'écart). */
-export const SECTION_TITLE = { size: font.title, gap: space.sm } as const;
+export const SECTION_TITLE = { size: font.part, gap: space.sm } as const;
 export function sectionTitleMaxScale(windowWidth: number, title: string, beside?: { text: string; size: number; gap?: number }, inset = 0): number {
   const reserved = beside ? wordWidth(beside.text, beside.size, LARGEST_TEXT_SCALE) + (beside.gap ?? SECTION_TITLE.gap) : 0;
   return wordSafeMaxScale(title, SECTION_TITLE.size, contentWidth(windowWidth) - inset - reserved, "serif");
@@ -498,7 +498,7 @@ export const TEXT_SIGN = { leave: 12, next: 16, gap: space.xs } as const;
  * un écran de 320, la rangée défile. */
 export const TITLES_BELOW_FROM = ACCESSIBILITY_TEXT_SCALE_FROM;
 export function titlesMaxScale(labels: readonly string[], room: number, gap: number, cap: number): number {
-  const width = labels.reduce((sum, label) => sum + textWidthEm(label, "serif"), 0) * font.title;
+  const width = labels.reduce((sum, label) => sum + textWidthEm(label, "serif"), 0) * font.part;
   if (!(room > 0) || !(width > 0)) return cap;
   return Math.max(1, Math.min(cap, Math.floor(((room - gap * (labels.length - 1)) / width) * 100) / 100));
 }

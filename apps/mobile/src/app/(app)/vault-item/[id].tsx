@@ -365,7 +365,7 @@ export default function VaultItemDetailScreen() {
           </View>
         ) : (
           <>
-            <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.title, contentWidth(windowWidth), "serif")}>
+            <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.part, contentWidth(windowWidth), "serif")}>
               {item.title}
             </Text>
             <View style={styles.facts} accessible accessibilityLabel={[item.verified ? t.profile.verified : null, category].filter(Boolean).join(", ")}>
@@ -475,7 +475,7 @@ const styles = themedStyles(() => ({
   image: { width: "100%", borderRadius: radius.photo, borderCurve: "continuous" },
   titleSkeleton: { width: "60%", height: 20, marginTop: space.md, marginBottom: space.xs },
   subtitleSkeleton: { width: "35%", height: 14 },
-  title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
+  title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, marginTop: space.md },
   // Les faits, en 13 : l'état d'abord, à l'encre.
   facts: { flexDirection: "row", alignItems: "center", columnGap: space.xs, marginTop: space.xs },
   verifiedText: { color: color.encre },

@@ -274,7 +274,7 @@ export default function WishlistItemScreen() {
           </ZoomTarget>
           {/* Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le nom ne grandit que tant que chacun de
               ses mots tient sur la largeur du contenu (lib/text-fit.ts) ; il passe à la ligne entre eux. */}
-          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.title, contentWidth(windowWidth), "serif")}>
+          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.part, contentWidth(windowWidth), "serif")}>
             {item.title}
           </Text>
           {(() => {
@@ -301,7 +301,7 @@ export default function WishlistItemScreen() {
                   // Trois blocs : au très grand texte, « chez … » passe entier à la ligne.
                   <View style={styles.priceRow} accessible accessibilityLabel={[dropped ? t.wishAlerts.lastSeenPrice(dropped) : kept, dropped ? t.wishlistItem.keptPrice(kept!) : null, drop ? t.wishAlerts.priceDrop : null, shop].filter(Boolean).join(", ")}>
                     {price ? (
-                      <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(price, font.title, contentWidth(windowWidth))}>
+                      <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(price, font.part, contentWidth(windowWidth))}>
                         {price}
                       </Text>
                     ) : null}
@@ -449,9 +449,9 @@ const styles = themedStyles(() => ({
   skeletonMeta: { width: "45%", height: 13, marginTop: space.sm },
   skeletonButton: { width: "100%", height: size.button, borderRadius: radius.button, marginTop: space.md },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm },
-  title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
+  title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, marginTop: space.md },
   priceRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm, marginTop: space.xs },
-  price: { fontSize: font.title, lineHeight: serifLineHeight.title, fontWeight: weight.semibold, color: color.encre },
+  price: { fontSize: font.part, lineHeight: serifLineHeight.part, fontWeight: weight.semibold, color: color.encre },
   // À la suite du prix : l'ancien barré, la boutique, en gris.
   beside: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   oldPrice: { textDecorationLine: "line-through" },

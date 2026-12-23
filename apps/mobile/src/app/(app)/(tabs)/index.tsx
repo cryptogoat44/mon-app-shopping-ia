@@ -873,7 +873,7 @@ export default function SpotterScreen() {
 /** Ce qui tient sur un écran du site : au-delà, défiler demande la suite. */
 const SITE_SEARCH_SCREEN = 8;
 /** Le titre (30) au milieu de sa ligne de 44. */
-const TITLE_AIR = (size.touchTarget - serifLineHeight.title) / 2;
+const TITLE_AIR = (size.touchTarget - serifLineHeight.part) / 2;
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },

@@ -171,7 +171,7 @@ const styles = themedStyles(() => ({
   nav: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", paddingHorizontal: space.cell },
   // R19 : 20 pt de marge ; la largeur du contenu gardée sur le site.
   content: { flex: 1, alignItems: "center", paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, alignSelf: "flex-start" },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, alignSelf: "flex-start" },
   hint: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.xs, marginBottom: space.md, alignSelf: "flex-start" },
   viewport: { overflow: "hidden", backgroundColor: color.nuit, borderRadius: radius.photo, borderCurve: "continuous" },
   absolute: { position: "absolute", left: 0, top: 0 },

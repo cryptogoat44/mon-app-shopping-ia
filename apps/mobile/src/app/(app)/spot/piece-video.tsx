@@ -176,12 +176,12 @@ export default function PieceVideoScreen() {
         </View>
         {/* Plus grande taille du texte (retours du build 11, point 69 : « Escar / pins ») : le nom de la pièce ne grandit que
             tant que chacun de ses mots tient sur la largeur du contenu (lib/text-fit.ts). */}
-        <Text style={styles.name} accessibilityRole="header" accessibilityLabel={`${piece.productName}, ${t.videoLink.elsewhere.pieceSurtitle}`} maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.title, contentWidth(width), "serif")}>
+        <Text style={styles.name} accessibilityRole="header" accessibilityLabel={`${piece.productName}, ${t.videoLink.elsewhere.pieceSurtitle}`} maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.part, contentWidth(width), "serif")}>
           {piece.productName}
         </Text>
         {price ? (
           // Le prix en grand et la boutique (plus petite, à sa suite) : mots entiers, chacun à sa taille.
-          <Text style={styles.price} maxFontSizeMultiplier={smallestCap(wordSafeMaxScale(price, font.title, contentWidth(width)), wordSafeMaxScale(shopName ?? "", font.secondary, contentWidth(width)))}>
+          <Text style={styles.price} maxFontSizeMultiplier={smallestCap(wordSafeMaxScale(price, font.part, contentWidth(width)), wordSafeMaxScale(shopName ?? "", font.secondary, contentWidth(width)))}>
             {price}
             {shopName ? <Text style={styles.priceShop}>{`\u2002${t.result.atShop(shopName)}`}</Text> : null}
           </Text>
@@ -216,8 +216,8 @@ const styles = themedStyles(() => ({
   skeletonName: { width: "70%", height: space.page, marginTop: space.page },
   skeletonPrice: { width: "40%", height: space.page, marginTop: space.cell },
   skeletonButton: { height: size.button, borderRadius: radius.button, marginTop: space.section },
-  name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, marginTop: space.md, color: color.encre },
-  price: { fontSize: font.title, lineHeight: 28, fontWeight: "600", color: color.encre },
+  name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, marginTop: space.md, color: color.encre },
+  price: { fontSize: font.part, lineHeight: 28, fontWeight: "600", color: color.encre },
   priceShop: { fontSize: font.secondary, fontWeight: "400", color: color.acier },
   shopAlone: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   fact: { marginTop: space.xs, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },

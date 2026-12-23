@@ -282,7 +282,7 @@ const styles = themedStyles(() => ({
   place: { backgroundColor: color.plinthe },
   thumbLine: { marginTop: DOTS_ABOVE_HEIGHT },
   word: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
+  name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, color: color.encre, lineHeight: serifLineHeight.part },
   query: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },
   note: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },
   // La ligne discrète des étapes de l'envoi : 13, comme les faits de la pièce.

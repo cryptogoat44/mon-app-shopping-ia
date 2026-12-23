@@ -447,14 +447,14 @@ const styles = themedStyles(() => ({
   skeletonHeroWide: { aspectRatio: 4 / 5, borderRadius: radius.photo },
   skeletonLines: { gap: space.cell, marginTop: space.md },
   identity: { marginTop: space.md },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre },
   // Croquis 37 : le nom de la pièce en grand titre (la taille des grands titres de l'app).
   titleWide: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   brand: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // Le prix comme au Résultat : 20 demi-gras, « chez … » en gris à sa suite ; puis les faits en 13.
   facts: { marginTop: space.sm, gap: space.xs },
   priceRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
-  price: { fontSize: font.title, lineHeight: serifLineHeight.title, fontWeight: weight.semibold, color: color.encre },
+  price: { fontSize: font.part, lineHeight: serifLineHeight.part, fontWeight: weight.semibold, color: color.encre },
   priceShop: { flexShrink: 1, maxWidth: "100%", fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.regular, color: color.acier },
   fact: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },

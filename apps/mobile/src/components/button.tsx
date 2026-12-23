@@ -23,7 +23,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // - Désactivé : il en a l'air (fond `inactif`, ou libellé acier) et le dit à VoiceOver (disabled, R23).
 // - Touché : la capsule s'enfonce à peine (0,98) en 120 ms, sans rien redessiner (pilote natif) ; le texte seul pâlit
 //   (l'appui commun, theme/pressed.ts), comme la capsule sous « Réduire les animations ».
-// - L'écran du lecteur vidéo ne change pas : il garde les coins de 12 et l'appui qui pâlit (lib/use-player-screen.ts).
+// - L'écran du lecteur vidéo ne change pas : il garde les coins de 10, le filet du bouton secondaire et l'appui qui pâlit (lib/use-player-screen.ts).
 // - Site, à la souris (revue « site web » du 16 décembre 2026) : survolé, il pâlit un peu, moins que touché (le survol
 //   commun, theme/pressed.ts) ; rien sur l'iPhone.
 
@@ -148,7 +148,7 @@ export function Button({
         inPlayer ? styles.basePlayer : null,
         compact ? styles.compact : textOnly ? styles.textRegular : styles.regular,
         variant === "primary" ? (disabled && !busy ? styles.primaryDisabled : styles.primary) : null,
-        variant === "secondary" ? (ground === "block" ? styles.secondaryOnBlock : styles.secondary) : null,
+        variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : ground === "block" ? styles.secondaryOnBlock : styles.secondary) : null,
         fullWidth ? styles.fullWidth : null,
         quiet ? styles.quiet : null,
         style,
@@ -190,6 +190,7 @@ const styles = themedStyles(() => ({
   primaryDisabled: { backgroundColor: color.inactif },
   secondary: { backgroundColor: color.pose },
   secondaryOnBlock: { backgroundColor: color.poseBloc },
+  secondaryPlayer: { borderWidth: 1, borderColor: color.filet },
   fullWidth: { alignSelf: "stretch" },
   content: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, flexShrink: 1 },
   contentCompact: { gap: 6 },

@@ -260,7 +260,7 @@ export default function FriendCollectionScreen() {
     <SafeAreaView style={styles.screen}>
       {nav}
       <ScrollView contentContainerStyle={styles.content} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(collection.name, font.title, frameInnerWidth(screenWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }), "serif")}>
+        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(collection.name, font.part, frameInnerWidth(screenWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }), "serif")}>
           {collection.name}
         </Text>
         <Pressable
@@ -310,7 +310,7 @@ const styles = themedStyles(() => ({
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.xs },
   // R19 : 20 pt de marge, la largeur des grilles de profil gardée sur le site.
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre },
   ownerLine: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.sm, minHeight: size.touchTarget, marginBottom: -space.cell },
   owner: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   row: { marginTop: space.section },

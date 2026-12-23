@@ -34,7 +34,7 @@ export const NAME_LINES_MAX = 2;
 
 /** Les lignes que prendra le nom, mot à mot (largeurs de la police : lib/letter-widths.ts). */
 export function nameLines(name: string, contentWidth: number, fontScale: number): number {
-  const em = font.title * Math.max(1, fontScale || 1);
+  const em = font.part * Math.max(1, fontScale || 1);
   const space = textWidthEm(" ", "serif") * em;
   let lines = 1;
   let at = 0;
@@ -51,7 +51,7 @@ export function nameLines(name: string, contentWidth: number, fontScale: number)
 /** Ce que la photo cède sur un écran court : une ligne par ligne de nom après la première, une pour la 3e ligne de faits. */
 export function heroGive(windowHeight: number, lines: number, facts: number, fontScale = 1): number {
   if (!usable(windowHeight) || windowHeight >= SHORT_SCREEN) return 0;
-  return Math.round(Math.max(1, fontScale || 1) * (serifLineHeight.title * Math.max(0, lines - 1) + lineHeight.caption * Math.max(0, facts - 2)));
+  return Math.round(Math.max(1, fontScale || 1) * (serifLineHeight.part * Math.max(0, lines - 1) + lineHeight.caption * Math.max(0, facts - 2)));
 }
 
 /** La hauteur la plus grande d'une photo du haut du Résultat ; elle cède au texte agrandi et, sur un écran court, à `give`. */

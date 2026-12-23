@@ -110,7 +110,7 @@ const styles = themedStyles(() => ({
   // entre le titre et la phrase, 20 avant l'action.
   box: { alignItems: "center", paddingHorizontal: space.xl + space.sm, paddingVertical: space.xl, gap: space.sm },
   icon: { marginBottom: space.sm },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, textAlign: "center" },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, textAlign: "center" },
   titleSystem: { fontWeight: weight.semibold, fontSize: font.body, lineHeight: lineHeight.body, color: color.encre, textAlign: "center" },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center" },
   messageQuiet: { color: color.acier },

@@ -77,14 +77,14 @@ export function SectionTitle({ title, detail, action, menu, right, open, first =
 }
 
 /** Une zone de 44 pt posée sur une ligne de 30 : elle dépasse de 7 au-dessus et au-dessous. */
-const OVERHANG = -(size.touchTarget - serifLineHeight.title) / 2;
+const OVERHANG = -(size.touchTarget - serifLineHeight.part) / 2;
 /** Une icône de 24 au milieu de sa zone de 44 : son dessin tombe sur la marge. */
 const ICON_OVERHANG = -space.cell;
 
 const styles = themedStyles(() => ({
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm, marginTop: space.section, marginBottom: space.cell },
   first: { marginTop: 0 },
-  title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
+  title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre },
   words: { flexShrink: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
   open: { flexWrap: "nowrap", alignItems: "center", columnGap: space.xs, minHeight: size.touchTarget, marginVertical: OVERHANG },
   detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },

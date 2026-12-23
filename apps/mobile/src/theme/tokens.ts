@@ -220,7 +220,8 @@ export const color: Readonly<Palette> = new Proxy({} as Palette, {
 // `font.caption - 1`.
 export const font = {
   display: 26, // titre d'un écran principal, nom d'utilisateur (version 6)
-  title: 20, // titre d'une partie, nom d'une grande pièce, les deux titres du Fil (version 6)
+  part: 20, // titre d'une partie, nom d'une grande pièce, les deux titres du Fil (version 6)
+  title: 23, // l'écran du lecteur seulement (titre de la carte du moment) : sa taille ne bouge pas
   body: 17, // texte courant (police système)
   button: 16, // boutons (R9), lignes des feuilles et des Réglages, titre de la barre d'un écran poussé (croquis 25 à 28)
   secondary: 15, // texte secondaire (police système, Acier)
@@ -260,20 +261,19 @@ export const space = {
 
 export const radius = {
   sm: 4, // bulles, verdict, squelettes — plus les pièces (voir piece, thumb)
-  md: 12, // petite ligne encadrée ; le lecteur le lit, il ne bouge pas
+  md: 10, // les boutons de l'écran du lecteur, seulement : il ne bouge pas
   button: 26, // boutons : une capsule (version 6)
   lg: 20, // feuilles (sheets) — coins hauts uniquement
   full: 999, // pastilles, avatar
   // Pièces, direction « Écrin » (retours du build 3, 26 novembre 2026) :
   // coins doux, en courbe continue sur iPhone (borderCurve: "continuous").
   piece: 14, // vidéo, grandes images des pièces (grande carte, fiches, look)
-  // Charte d'homogénéité (R8, R27 ; croquis 14, 15 et 28 validés par le fondateur le 16 décembre 2026) : UN rayon
-  // par rôle. `pieceGrid` (10, tuiles des grilles) et `pieceThumb` (6, vignettes de moins de 100 pt) sont partis avec
-  // la dernière vignette qui les lisait : toutes prennent `thumb`.
-  thumb: 12, // toute vignette (image de 100 pt ou moins, tuile de grille) : la vignette de 52 pt du croquis 14
-  card: 14, // carte, encadré, groupe de Réglages (croquis 28)
+  // L'écran du lecteur lit ces deux-là : ils gardent leur valeur d'avant la version 6 (vignette de la carte du moment,
+  // encadré de la vidéo). Ailleurs : `tile`, `tileSmall`, `vignette`, `photo`.
+  thumb: 10,
+  card: 12,
   field: 26, // champ de saisie et de recherche : une capsule (version 6)
-  // Version 6 : un rayon par rôle. `piece` et `thumb` ne bougent pas, le lecteur les lit.
+  // Version 6 : un rayon par rôle.
   vignette: 8, // petite image dans une ligne (40 à 56 pt)
   tile: 14, // photo d'une grille à deux colonnes, affiche, couverture de collection
   tileSmall: 12, // photo d'une grille à trois colonnes
@@ -315,7 +315,8 @@ export const serifFont = "BodoniModa_500Medium";
 // Noms de membres, de collections et de pièces s'écrivent avec cette police.
 export const serifLineHeight = {
   display: 38,
-  title: 30,
+  part: 30,
+  title: 34, // l'écran du lecteur seulement
   body: 25,
 } as const;
 

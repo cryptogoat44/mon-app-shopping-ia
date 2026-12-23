@@ -28,7 +28,7 @@ const SIZES: Record<WordmarkSize, { fontSize: number; maxWidth: number; minFontS
   large: { fontSize: 34, maxWidth: 256, minFontSize: 20 },
   // Croquis 37 et 38 : des capitales de 20 à 22 points en haut des pages du site ; la taille des titres (23) est la
   // plus proche des jetons. Avant, 15 points (font.secondary), une taille prévue pour un en-tête jamais dessiné.
-  small: { fontSize: font.title, maxWidth: 160, minFontSize: 11 },
+  small: { fontSize: font.part, maxWidth: 160, minFontSize: 11 },
 };
 
 export interface WordmarkMetrics {

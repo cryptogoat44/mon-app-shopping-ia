@@ -450,7 +450,7 @@ export function FallbackView({ title, text, failure, actions }: { title: string;
 const BOXED_FONT_SIZE = Platform.OS === "web" ? 16 : font.secondary;
 
 const styles = themedStyles(() => ({
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: space.md },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, color: color.encre, lineHeight: serifLineHeight.part, marginTop: space.md },
   caption: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.caption },
   cropArea: { marginTop: space.cell },
   // Centré sous l'image, elle-même centrée (le cadre a la forme de l'image).
