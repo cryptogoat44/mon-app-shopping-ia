@@ -61,7 +61,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#004225",
+        "backgroundColor": "#EFE4CB",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
@@ -79,7 +79,7 @@
         {
           "backgroundColor": "#FBFBFA",
           "image": "./assets/marque/demarrage/image@3x.png",
-          "imageWidth": 111,
+          "imageWidth": 176,
           "dark": {
             "backgroundColor": "#141312",
             "image": "./assets/marque/demarrage/dark_image@3x.png"

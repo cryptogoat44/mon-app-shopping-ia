@@ -341,27 +341,34 @@ pas). Revoir alors les notes pour Apple et les réponses « App Privacy »
 
 ## 10. L'icône de l'iPhone : à regarder sur le Mac avant un build
 
-Depuis le lot « couleurs et logo » (25 novembre 2026), l'icône est le logo
-validé « Émail de chevalière » : un « S » en or poli sur un fond vert
-anglais en dégradé, avec une lueur douce en haut. L'iPhone la lit dans
-`apps/mobile/assets/marque/Spotto.icon`, un dossier au format d'Apple
-(« Icon Composer ») : `icon.json` et deux dessins, `Assets/S.svg` (le « S »)
-et `Assets/Email.svg` (le fond, plein cadre). Ce format ne peut pas être
-essayé sans Xcode : regardez-le une fois sur le Mac avant le prochain build.
+Depuis le 23 décembre 2026, l'icône est le logo validé « L'ombre qui file »,
+en deux versions : **ivoire avec un « S » noir** quand l'iPhone est en mode
+clair, **noire avec un « S » ivoire** quand il est en mode sombre. L'iPhone la
+lit dans `apps/mobile/assets/marque/Spotto.icon`, un dossier au format d'Apple
+(« Icon Composer ») : `icon.json` et quatre dessins dans `Assets`, le « S » et
+le fond avec son ombre, de jour et de nuit. Ce format ne peut pas être essayé
+sans Xcode : regardez-le une fois sur le Mac avant le prochain build.
 
 1. Dans le Finder, double-cliquez sur `Spotto.icon` : l'app Icon Composer
    s'ouvre (elle vient avec Xcode 26).
-2. À gauche, deux calques : « S » au-dessus, « Email » en dessous.
-3. L'aperçu doit ressembler à `apps/mobile/assets/images/icon.png` : le
-   « S » doré, plus clair en haut à gauche, sur un vert qui fonce vers le bas,
-   sans reflet ni effet de verre (désactivés exprès).
-4. Fermez sans enregistrer.
+2. À gauche, deux calques : « S » au-dessus, « Fond » en dessous.
+3. En bas, choisissez l'apparence claire (« Default ») : l'aperçu doit
+   ressembler à `apps/mobile/assets/images/icon.png`, sans reflet ni effet de
+   verre (désactivés exprès).
+4. Choisissez l'apparence sombre (« Dark ») : le fond doit devenir noir et le
+   « S » ivoire. C'est le point le plus important à regarder.
+5. Choisissez l'apparence teintée (« Mono » ou « Tinted ») : le « S » doit rester
+   bien lisible.
+6. Fermez sans enregistrer.
 
-Si l'aperçu montre seulement le fond vert (le « S » caché dessous), ou un
-« S » d'une seule couleur, ou un fond sans dégradé : Icon Composer n'a pas lu
-les dessins comme prévu. Dites-le à Claude, qui fera fabriquer par le script
-les mêmes deux calques en images PNG (1024 × 1024, rendues par sharp) au
-lieu des SVG, ou corrigera l'ordre des calques ; rien d'autre ne change.
+⚠️ Si l'icône reste ivoire en apparence sombre, ou s'il manque le « S » ou
+l'ombre : ne lancez pas le build, dites-le à Claude. Le dessin est bon, seule
+l'écriture de `icon.json` serait à corriger.
 
-Après le build, regardez aussi l'icône sur l'écran d'accueil de l'iPhone,
-en apparence claire puis sombre.
+Après le build, sur l'iPhone : touchez longuement l'écran d'accueil, puis
+Modifier → Personnaliser → « Auto » (ou « Automatique »). L'icône suit alors
+le mode clair ou sombre de l'iPhone. Sans ce réglage, elle garde l'apparence
+choisie là ; elle ne suit jamais la couleur du fond d'écran.
+
+Pour refaire toutes les images du logo (après un changement du dessin
+seulement) : `pnpm --filter backend images-marque`.
