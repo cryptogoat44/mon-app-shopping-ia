@@ -1636,7 +1636,7 @@ export const fr = {
     settingTitle: "Alertes prix et stock",
     settingSwitchLabel: "Recevoir les alertes prix et stock de vos envies",
     settingOn: `Activées : ${BRAND} vous prévient pour les envies dont vous avez activé l'alerte.`,
-    settingOnShort: `${BRAND} vous prévient pour les envies dont la cloche est allumée. Pour en régler une, touchez sa cloche dans vos Envies.`,
+    settingOnShort: `${BRAND} vous prévient pour les envies dont l'alerte est activée. Pour en régler une, touchez sa cloche dans vos Envies.`,
     settingOff: "Désactivées : aucune alerte ne vous est envoyée. Pour suivre une envie, touchez sa cloche.",
     settingFailed: "Votre choix n'a pas pu être enregistré. Réessayez.",
     // Nouvelle version (0041) : un réglage à part, allumé par défaut.

@@ -71,6 +71,11 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
     read();
     return onUnreadChanged(read);
   }, []);
+  // Un résultat ouvert sans passer par les onglets (une notification, un lien) : ils n'ont encore rien lu des Envies.
+  const refreshNews = news.refresh;
+  useEffect(() => {
+    refreshNews();
+  }, [refreshNews]);
 
   const press = (tab: ResultBarTab) => {
     const action = resultBarAction(tab, viewport());

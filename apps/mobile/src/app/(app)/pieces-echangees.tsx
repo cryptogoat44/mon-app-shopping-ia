@@ -142,6 +142,7 @@ function ExchangedPieces({ conversationId }: { conversationId: string }) {
           contentContainerStyle={styles.content}
           refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
           showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
           onEndReached={() => void loadMore()}
           onEndReachedThreshold={0.6}
           ListHeaderComponent={

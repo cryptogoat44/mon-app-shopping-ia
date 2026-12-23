@@ -698,8 +698,6 @@ export default function ConversationScreen() {
   // Date de la dernière réponse du serveur : il renvoie ce qui a changé depuis.
   const syncedAt = useRef<string | null>(null);
   const [answering, setAnswering] = useState(false);
-  // Site seulement : le tour du champ en cours d'écriture (l'iPhone a son curseur et son clavier).
-  const [ringed, setRinged] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   // Hauteur de la zone d'écriture posée sur la conversation : la fin de la conversation s'arrête au-dessus d'elle.
   const [footerHeight, setFooterHeight] = useState(0);
@@ -1444,13 +1442,11 @@ export default function ConversationScreen() {
                     >
                       <PlusIcon size={PLUS_SIZE} tint={color.encre} />
                     </Pressable>
-                    <View style={[styles.capsule, ringed ? styles.ring : null]}>
+                    <View style={styles.capsule}>
                       <TextInput
                         ref={inputRef}
                         {...WEB_INPUT}
                         style={[styles.input, WEB_INPUT_STYLE]}
-                        onFocus={Platform.OS === "web" ? () => setRinged(true) : undefined}
-                        onBlur={Platform.OS === "web" ? () => setRinged(false) : undefined}
                         value={draft}
                         onChangeText={setDraft}
                         placeholder={t.messages.placeholder}
@@ -1717,8 +1713,6 @@ const styles = themedStyles(() => ({
     borderCurve: "continuous",
     backgroundColor: color.plinthe,
   },
-  // Site : le champ en cours d'écriture, cerné comme les champs de recherche (components/search-field.tsx).
-  ring: { outlineStyle: "solid", outlineWidth: 1, outlineColor: color.encre },
   input: { flex: 1, minHeight: size.touchTarget, maxHeight: 132, paddingTop: 12, paddingBottom: 11, paddingHorizontal: 0, fontSize: font.body, color: color.encre },
   sendPlace: { marginBottom: SEND_SLOP },
   send: { width: SEND_SIZE, height: SEND_SIZE, borderRadius: radius.full, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },

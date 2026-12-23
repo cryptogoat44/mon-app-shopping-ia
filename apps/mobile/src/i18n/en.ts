@@ -1417,7 +1417,7 @@ export const en: Catalog = {
     settingTitle: "Price and stock alerts",
     settingSwitchLabel: "Receive price and stock alerts for your wishes",
     settingOn: `On: ${BRAND} tells you about the wishes whose alert you turned on.`,
-    settingOnShort: `${BRAND} lets you know about wishes whose bell is on. To set one, tap its bell in your Wishlist.`,
+    settingOnShort: `${BRAND} lets you know about wishes with their alert on. To set one, tap its bell in your Wishlist.`,
     settingOff: "Off: no alert is sent to you. To follow a wish, tap its bell.",
     settingFailed: "Your choice couldn't be saved. Try again.",
     helpOthersTitle: "Help other members",
