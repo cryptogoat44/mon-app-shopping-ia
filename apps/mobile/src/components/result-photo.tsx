@@ -163,11 +163,12 @@ export function ResultPhoto({
             pointerEvents="none"
             style={[styles.place, heroCorners("half"), { width: pair.frame.shop, height: pair.frame.height, opacity: arrival.shown.interpolate({ inputRange: [0, 1], outputRange: [1, 0] }) }]}
           />
-          <Animated.View style={{ opacity: arrival.shown, transform: [{ scale: arrival.scale }] }}>
+          <Animated.View style={{ opacity: arrival.shown }}>
             <PieceGallery
               {...gallery}
               frame={{ width: pair.frame.shop, height: pair.frame.height }}
               onShown={arrival.play}
+              settle={arrival.scale}
               footer={(dots) => (
                 // Les points, et dessous « Ce n'est pas la bonne pièce ? » : leur place ne dépend jamais de l'autre.
                 <View style={styles.under}>

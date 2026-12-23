@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { FlatList, LayoutAnimation, Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Animated, FlatList, LayoutAnimation, Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Image } from "expo-image";
 import { PRODUCT_MATCH_PHOTOS_MAX } from "@monapp/shared-types";
 import { HeroPhoto, heroCorners } from "@/components/hero-photo";
@@ -90,6 +90,7 @@ export function PieceGallery({
   onZoomStateChange,
   onOffer,
   onShown,
+  settle,
   dimmed = false,
   overlay = null,
   footer,
@@ -113,6 +114,8 @@ export function PieceGallery({
   onOffer?: (matchId: string, offer: ShopOffer) => void;
   /** La grande image est à l'écran (l'arrivée, components/seen-pair.tsx). */
   onShown?: () => void;
+  /** L'arrivée : la photo se pose DANS son cadre (1,06 à 1) ; le cadre et les points ne bougent pas. */
+  settle?: Animated.Value;
   /** Build 11 (point 7a) : grande carte gardée à sa place alors que le filtre choisi ne la retient pas : estompée
    * (jamais pendant un zoom : la photo pincée reste nette). */
   dimmed?: boolean;
@@ -353,7 +356,7 @@ export function PieceGallery({
               renderItem={({ item, index }) => {
                 const page =
                   item.kind === "shown" ? (
-                    <HeroPhoto hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={photo} place={place} onShown={onShown} />
+                    <HeroPhoto hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={photo} place={place} onShown={onShown} settle={settle} />
                   ) : pageDrawn(data, index, current, verdicts) ? (
                     <HeroPhoto hdUri={null} fallbackUri={item.url} frame={photo} place={place} />
                   ) : (

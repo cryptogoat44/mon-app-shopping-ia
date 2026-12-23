@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View, type ViewStyle } from "react-native";
+import { Animated, StyleSheet, View, type ViewStyle } from "react-native";
 import { PhotoEdge } from "@/components/photo-edge";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { edgeBackground, twoStepSources } from "@/lib/piece-image";
@@ -29,6 +29,7 @@ export function HeroPhoto({
   frame,
   place,
   onShown,
+  settle,
 }: {
   hdUri?: string | null;
   fallbackUri: string;
@@ -37,6 +38,8 @@ export function HeroPhoto({
   place: HeroPlace;
   /** La photo est à l'écran, à sa place. */
   onShown?: () => void;
+  /** L'arrivée : l'échelle de la photo dans son cadre, qui ne bouge pas. */
+  settle?: Animated.Value;
 }) {
   const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize } | null>(null);
   const [revealed, setRevealed] = useState<string | null>(null);
@@ -61,6 +64,7 @@ export function HeroPhoto({
   return (
     <View style={frame}>
       <View style={[styles.tile, corners, tile, { backgroundColor: !visible ? color.plinthe : ground === "edge" ? (edge ?? "transparent") : ground === "soft" ? color.plinthe : "transparent" }]}>
+        <Animated.View style={[StyleSheet.absoluteFill, settle ? { transform: [{ scale: settle }] } : null]}>
         <SpotImage
           hdUri={hdUri}
           fallbackUri={fallbackUri}
@@ -71,6 +75,7 @@ export function HeroPhoto({
           onImageSize={(measured) => setNatural({ uri: fallbackUri, size: measured })}
           onImageLoadedWithoutSize={() => setRevealed(fallbackUri)}
         />
+        </Animated.View>
         {visible ? <PhotoEdge corner={radius.photo} style={corners} /> : null}
       </View>
     </View>
