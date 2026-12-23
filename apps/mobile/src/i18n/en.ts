@@ -2550,7 +2550,7 @@ export const en: Catalog = {
     tabFollowing: "Following",
     tabForYou: "For you",
     tabsLabel: "Feed to show",
-    how: "Recent public posts from accounts you don't follow, ranked by date and by number of likes and comments. The ranking is the same for all members.",
+    how: "Recent public posts from accounts you don't follow, ranked by date, number of likes and comments. Same ranking for all members.",
     emptyTitle: "Nothing new for now",
     empty: "Check back a little later.",
     end: "You are all caught up.",

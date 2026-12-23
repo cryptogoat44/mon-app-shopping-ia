@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { FollowState, PublicProfile } from "@monapp/shared-types";
 import { ApiError, followUser, unfollowUser } from "@/lib/api";
@@ -11,6 +11,7 @@ import { AccountSuggestions } from "@/components/account-suggestions";
 import { CloseIcon, MoreIcon } from "@/components/icons";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
+import { SectionTitle } from "@/components/section-title";
 import { Skeleton } from "@/components/skeleton";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { useReportBlock } from "@/components/report-block-menu";
@@ -173,7 +174,8 @@ function ResultRow({ person, onOpenProfile, menuActions }: { person: PublicProfi
           )}
         </ActionContextMenu>
       </View>
-      <Button variant={button.primary ? "primary" : "secondary"} size="compact" label={button.label} accessibilityLabel={button.accessibilityLabel} accessibilityHint={button.hint} onPress={() => void handleToggle()} />
+      {/* Version 6 : « Suivre » en gris plein, l'état (« Suivi », « Demandé ») en texte. */}
+      <Button variant={button.primary ? "secondary" : "tertiary"} size="compact" label={button.label} accessibilityLabel={button.accessibilityLabel} accessibilityHint={button.hint} onPress={() => void handleToggle()} />
       {/* Relecture du build 11 : signaler ou bloquer un compte directement depuis les résultats, comme sur l'écran
           « Rechercher un profil » (règle 1.2 d'Apple). Le menu d'iOS, accroché au « ••• » (R2). Le clavier se range
           d'abord : sur le site et Android, la feuille du menu passerait dessous. */}
@@ -331,14 +333,7 @@ export function ProfileSearchPanel({
 
         {recentShown.length > 0 ? (
           <View style={styles.recents}>
-            <View style={styles.recentHead}>
-              <Text style={styles.recentTitle} accessibilityRole="header">
-                {t.peopleSearch.recentTitle}
-              </Text>
-              <Pressable onPress={askClearAll} style={withPressed(styles.clearAll)} accessibilityRole="button" accessibilityLabel={t.peopleSearch.recentClearAllLabel}>
-                <Text style={styles.clearAllLabel}>{t.peopleSearch.recentClearAll}</Text>
-              </Pressable>
-            </View>
+            <SectionTitle first title={t.peopleSearch.recentTitle} action={{ label: t.peopleSearch.recentClearAll, onPress: askClearAll, accessibilityLabel: t.peopleSearch.recentClearAllLabel }} style={styles.recentHead} />
             {recentShown.map((person) => (
               <RecentRow key={person.id} person={person} onOpenProfile={() => open(person)} onRemove={() => recents.forget(person.id)} />
             ))}
@@ -362,26 +357,23 @@ const styles = themedStyles(() => ({
   // Par-dessus le Fil, sous la ligne du titre, jusqu'en bas (la barre flottante passe dessus).
   panel: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: color.porcelaine },
   content: { paddingHorizontal: space.page, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
-  empty: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg },
-  resultRow: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12 },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginVertical: space.md },
+  empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", marginTop: space.section },
+  resultRow: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12 },
   recentRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12 },
   // La case du menu d'appui long : sa largeur, le reste de la ligne.
   personCell: { flex: 1, minWidth: 0 },
   person: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: size.touchTarget },
   avatarSkeleton: { width: 48, height: 48, borderRadius: radius.full },
-  personText: { flex: 1, minWidth: 0, gap: 2 },
+  personText: { flex: 1, minWidth: 0 },
   resultName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   recentName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   handle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  recents: { marginTop: space.sm },
-  recentHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: space.sm },
-  recentTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  clearAll: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "flex-end" },
-  clearAllLabel: { fontSize: font.secondary, color: color.acier },
+  recents: { marginTop: space.md },
+  recentHead: { marginBottom: space.sm },
   remove: { flexShrink: 0, width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center", marginRight: -12 },
   // « ••• » : 44 pt au toucher, l'icône au bord de la colonne, comme la croix des récents.
   more: { flexShrink: 0, marginRight: -12 },
   // La rangée défile jusqu'aux bords de l'écran (elle a ses propres marges).
-  suggestions: { marginHorizontal: -space.page, marginTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
+  suggestions: { marginHorizontal: -space.page },
 }));

@@ -2874,7 +2874,7 @@ export const fr = {
     tabFollowing: "Abonnements",
     tabForYou: "Pour vous",
     tabsLabel: "Fil à afficher",
-    how: "Des publications publiques récentes de comptes que vous ne suivez pas, classées selon leur date et leur nombre de j'aime et de commentaires. Le classement est le même pour tous les membres.",
+    how: "Publications publiques récentes de comptes que vous ne suivez pas, classées par date, nombre de j'aime et de commentaires. Même classement pour tous les membres.",
     emptyTitle: "Rien de nouveau pour l'instant",
     empty: "Revenez un peu plus tard.",
     end: "Vous avez tout vu.",
