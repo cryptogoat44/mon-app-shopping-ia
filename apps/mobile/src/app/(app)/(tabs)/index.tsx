@@ -170,6 +170,8 @@ function useLatestVideo() {
     state,
     refresh,
     choose: (choice: LatestVideoChoice) => void choose(choice),
+    /** « Ne plus afficher » : la réponse « Non merci », que Réglages peut rendre. */
+    hide: () => void choose("no"),
     saving: answer === "saving",
     failed: answer === "failed",
     note,
@@ -465,7 +467,7 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
     );
   }
   if (status === "unavailable") return <Text style={styles.historyEnd} accessibilityLiveRegion="polite">{t.retrouverPieces.historyUnavailable}</Text>;
-  if (query !== null && entries.length === 0) return <Text style={styles.historyEnd} accessibilityLiveRegion="polite">{t.retrouverPieces.historyNoMatch(query)}</Text>;
+  if (query !== null && entries.length === 0) return <Text style={styles.historyNoMatch} accessibilityLiveRegion="polite">{t.retrouverPieces.historyNoMatch(query)}</Text>;
   if (history.endConfirmed && entries.length > 0) return <Text style={styles.historyEnd}>{t.retrouverPieces.historyEnd}</Text>;
   return null;
 }
@@ -585,15 +587,46 @@ export default function SpotterScreen() {
     searchMode.close(fieldOnScreen());
   }
   // Le site n'a pas de recherche par-dessus l'écran : la loupe met le champ à la place du titre, dans la ligne collée.
+  // Elle monte en haut de l'écran, le clavier sous elle ; « Annuler » rend la page où elle était.
   const [siteSearch, setSiteSearch] = useState(false);
+  const [siteReturn, setSiteReturn] = useState<number | null>(null);
+  function openSiteSearch() {
+    setSiteReturn(scrollY.current);
+    setSiteSearch(true);
+  }
   function cancelSiteSearch() {
-    if (history.text !== "" || history.query !== null) onFieldClear();
+    setPinnedAtEdit(false);
+    if (history.text !== "" || history.query !== null) history.clear();
     setSiteSearch(false);
   }
+  useEffect(() => {
+    if (!siteSearch || fieldY.current === null) return;
+    // Le champ à 8 du haut (sa ligne en donne 4).
+    const offset = Math.max(0, fieldY.current - space.xs);
+    const frame = requestAnimationFrame(() => list.current?.scrollToOffset({ offset, animated: false }));
+    return () => cancelAnimationFrame(frame);
+  }, [siteSearch]);
+  // La page garde sa hauteur pendant la recherche : la liste ne redemande pas la suite d'elle-même, on la demande une fois
+  // (sans elle, le nombre de pièces trouvées ne serait pas connu).
+  const { loadMore: loadMoreHistory } = history;
+  const siteFound = siteSearch && history.query !== null && history.status === "idle" && !history.ended ? history.entries.length : 0;
+  useEffect(() => {
+    if (siteFound > 0 && siteFound < SITE_SEARCH_SCREEN) loadMoreHistory();
+  }, [siteFound, loadMoreHistory]);
+  // La recherche refermée et tout l'historique revenu : la page à sa place.
+  const siteReturning = !siteSearch && siteReturn !== null;
+  useEffect(() => {
+    if (!siteReturning || siteReturn === null) return;
+    const frame = requestAnimationFrame(() => {
+      list.current?.scrollToOffset({ offset: siteReturn, animated: false });
+      if (history.query === null && history.status !== "loading") setSiteReturn(null);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [siteReturning, siteReturn, history.query, history.status]);
   // Hauteur minimale du contenu tant que le champ est gardé en haut : la mise en
   // page ne comble que ce qui manque sous les résultats, sans aucune mesure du
   // contenu qui pourrait être périmée (roue, texte du pied, lignes, largeur).
-  const contentMinHeight = historyContentMinHeight(holdingField, fieldTop, listHeight);
+  const contentMinHeight = historyContentMinHeight(holdingField || siteSearch, fieldTop, listHeight) || (siteReturning ? siteReturn + listHeight : 0);
   // La liste vient de se vider pour les nouveaux mots (ou la croix) : on la ramène
   // sur le champ, la phrase et la roue juste dessous ; les résultats s'y ajoutent ensuite.
   useEffect(() => {
@@ -660,7 +693,6 @@ export default function SpotterScreen() {
 
   const header = (
     <View
-      style={historyFieldShown(history) ? styles.beforeHistory : null}
       onLayout={(event) => {
         const top = event.nativeEvent.layout.height;
         fieldY.current = top;
@@ -713,10 +745,12 @@ export default function SpotterScreen() {
         <LatestVideoCard
           video={latest}
           onLaunch={() => entries.launchLatest(latest)}
+          onHide={latestVideo.hide}
           busy={entries.busy === "latest"}
           disabled={entries.busy !== null}
         />
       ) : null}
+      {latest && latestVideo.failed ? <LatestVideoNote message={t.spotter.latestVideoChoiceFailed} /> : null}
       {/* Une aide par visite : la question sur les captures (croquis 32) d'abord, celle sur la dernière vidéo à une
           visite suivante ; répondre à l'une ne fait pas paraître l'autre dans la même visite. */}
       {helps.includes("latestVideoQuestion") && screenshots.state.kind === "ask" ? (
@@ -740,6 +774,8 @@ export default function SpotterScreen() {
       {/* Build 7, lot « garder » : « Mes vidéos », seulement quand une publication est gardée sur ce téléphone (et le ménage, une fois par visite). */}
       <MyVideosRow />
       <HistoryHeader history={history} />
+      {/* Une vue, pas une marge : le site ne redit pas la hauteur de l'en-tête quand seule sa marge change. */}
+      {historyFieldShown(history) ? <View style={styles.beforeHistory} /> : null}
     </View>
   );
 
@@ -764,7 +800,7 @@ export default function SpotterScreen() {
         renderItem={({ item: row }) =>
           row.kind === "field" ? (
             <HistoryTitleRow
-              onSearch={searchMode.available ? openSearch : () => setSiteSearch(true)}
+              onSearch={searchMode.available ? openSearch : openSiteSearch}
               scrolled={underTitle}
               field={
                 siteSearch ? (
@@ -833,6 +869,8 @@ export default function SpotterScreen() {
   );
 }
 
+/** Ce qui tient sur un écran du site : au-delà, défiler demande la suite. */
+const SITE_SEARCH_SCREEN = 8;
 /** Le titre (30) au milieu de sa ligne de 44. */
 const TITLE_AIR = (size.touchTarget - serifLineHeight.title) / 2;
 
@@ -846,10 +884,10 @@ const styles = themedStyles(() => ({
   // Le texte seul du bouton commun, aligné sur le bord du message au-dessus.
   openSettings: { alignSelf: "flex-start", marginLeft: -space.sm },
   sharedHelp: { marginTop: space.lg },
-  dropHint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm, textAlign: "center" },
+  dropHint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm },
   // La ligne collée : le fond de l'écran d'un bord à l'autre ; 4 au-dessus (lib/history-search-travel.ts le sait), 44
   // pour le titre, la loupe et les trois points, et 12 entre le titre et les photos. 28 au-dessus du titre.
-  beforeHistory: { paddingBottom: space.section - space.xs - TITLE_AIR },
+  beforeHistory: { height: space.section - space.xs - TITLE_AIR },
   historyRow: { backgroundColor: color.porcelaine, minHeight: space.xs + size.touchTarget, justifyContent: "center", paddingTop: space.xs, paddingBottom: space.cell - TITLE_AIR, marginHorizontal: -space.page, paddingHorizontal: space.page },
   historyTitle: { minHeight: size.touchTarget, marginBottom: 0 },
   historyLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: TITLE_AIR, marginBottom: space.cell },
@@ -857,5 +895,7 @@ const styles = themedStyles(() => ({
   siteField: { flex: 1, minWidth: 0 },
   historyLoading: { marginTop: space.lg, minHeight: size.touchTarget },
   historyNote: { marginTop: space.sm },
+  // Sous le champ, sur la marge : une réponse, pas une fin de liste.
+  historyNoMatch: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: TITLE_AIR },
   historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.lg, textAlign: "center" },
 }));

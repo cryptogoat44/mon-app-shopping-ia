@@ -134,6 +134,8 @@ export const en: Catalog = {
     addPhoto: "Add a photo",
     otherVideo: "Choose another video",
     latestVideo: "Your latest video",
+    latestVideoOptions: "Options for your latest video",
+    latestVideoMenuNote: "Nothing is deleted from your photos. To show it again: Settings, then Your data.",
     latestVideoLabel: (duration: string) => `Preview of your latest video, ${duration}`,
     latestVideoAsk: "Suggest my latest video automatically?",
     latestVideoAskBody:
@@ -180,8 +182,7 @@ export const en: Catalog = {
       pinterest: "Pinterest Pin recognized",
     },
     platformName: { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest" },
-    notALink:
-      "This text isn't a link. In TikTok, Instagram or Pinterest, tap “Share”, then “Copy link”, and paste it here.",
+    notALink: "That's not a link. Tap “Share”, then “Copy link”.",
     notAVideo: {
       tiktok: "This link leads to a TikTok profile or page, not a video. Open the video, tap “Share”, then “Copy link”.",
       instagram:

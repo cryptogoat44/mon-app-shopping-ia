@@ -13,7 +13,7 @@
 // est gardé le reste à l'écran, feuille fermée puis rouverte. Les mêmes écrans qu'avant le montrent (le lecteur de
 // l'iPhone, components/official-gate.tsx ; celui du site et d'Android, app/(app)/spot/lecteur.tsx).
 import { useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { VideoProduct } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
@@ -27,6 +27,7 @@ import { BookmarkIcon, ChevronIcon } from "@/components/icons";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { Sheet } from "@/components/sheet";
 import { SpotImage } from "@/components/spot-image";
+import { contentWidth } from "@/lib/text-fit";
 import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -52,8 +53,10 @@ function ProductCard({
   onConfirm: () => void;
 }) {
   const price = product.priceMin !== null ? formatPrice(product.priceMin, product.currency, getActiveLocale()) : null;
-  const details = [product.brand, price, product.merchantName].filter(Boolean).join(", ");
-
+  // La marque, seulement si le nom et la boutique ne la disent pas déjà.
+  const said = `${product.productName} ${product.merchantName ?? ""}`.toLocaleLowerCase();
+  const brand = product.brand && !said.includes(product.brand.toLocaleLowerCase()) ? product.brand : null;
+  const textWidth = contentWidth(useWindowDimensions().width) - THUMB_WIDTH - space.cell;
   const done = state === "done";
   const kept = keep?.kind === "kept";
   return (
@@ -66,10 +69,16 @@ function ProductCard({
           <Text style={styles.name} numberOfLines={2}>
             {product.productName}
           </Text>
-          {details ? <Text style={styles.details}>{details}</Text> : null}
+          {price || brand ? (
+            <Text style={styles.details}>
+              {price ? <Text style={styles.price}>{price}</Text> : null}
+              {price && brand ? "\u2002" : null}
+              {brand}
+            </Text>
+          ) : null}
+          <MerchantLinkButton url={product.merchantUrl} merchantName={product.merchantName} matchId={null} context="result" isAffiliate={product.isAffiliate} compact shopOnly maxWidth={textWidth} />
         </View>
       </View>
-      <MerchantLinkButton url={product.merchantUrl} merchantName={product.merchantName} matchId={null} context="result" isAffiliate={product.isAffiliate} />
       {/* « Garder » à gauche (le signet, comme sous un résultat), « C'est bien cette pièce » à droite. */}
       <View style={styles.actions}>
         <Button
@@ -188,6 +197,8 @@ export function VideoProducts({ products, videoUrl, showEmpty, post = false }: {
   );
 }
 
+const THUMB_WIDTH = 56;
+
 const styles = themedStyles(() => ({
   // Juste sous le lecteur (croquis 46 : 8 pt sous le cadre).
   section: { alignSelf: "stretch", marginTop: space.sm },
@@ -216,15 +227,17 @@ const styles = themedStyles(() => ({
   sheet: { maxHeight: "85%" },
   sheetLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.page, marginBottom: space.sm },
   list: { flexGrow: 0 },
-  // Version 6 : les pièces posées sur la feuille, sans cadre, 28 entre elles.
-  listContent: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.md, gap: space.section },
-  card: { gap: space.sm },
-  row: { flexDirection: "row", gap: space.cell, alignItems: "center", marginBottom: space.xs },
-  thumb: { width: 72, height: 90, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  // Version 6 : les pièces posées sur la feuille, sans cadre ; la même ligne que « À voir dans Instagram »
+  // (components/instagram-elsewhere-card.tsx), puis ses deux actions en texte.
+  listContent: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.md, gap: space.md },
+  card: {},
+  row: { flexDirection: "row", gap: space.cell, alignItems: "center" },
+  thumb: { width: THUMB_WIDTH, height: 70, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
-  text: { flex: 1, gap: 4 },
+  text: { flex: 1, minWidth: 0 },
   name: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   details: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
+  price: { color: color.encre, fontWeight: weight.semibold },
   actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: space.sm },
   // Le bouton texte commun, aligné sur la marge.
   keep: { marginLeft: -space.sm },

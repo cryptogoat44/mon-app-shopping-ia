@@ -80,7 +80,7 @@ const styles = themedStyles(() => ({
   rowPlain: { alignSelf: "stretch", borderWidth: 0, borderRadius: 0, paddingLeft: 0, paddingRight: 0 },
   more: { minHeight: 32, justifyContent: "center" },
   moreLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
-  explanation: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  explanation: { paddingHorizontal: space.page, paddingBottom: space.lg, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   row: {
     flexDirection: "row",

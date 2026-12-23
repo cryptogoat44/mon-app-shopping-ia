@@ -1,11 +1,12 @@
 import { useEffect } from "react";
 import { AccessibilityInfo, ActivityIndicator, Platform, Text, View } from "react-native";
 import { Image } from "expo-image";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ActionLine, ActionLines } from "@/components/action-line";
+import { ActionMenu } from "@/components/action-menu";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionRow } from "@/components/action-row";
-import { CameraIcon, TakePhotoIcon, VideoIcon } from "@/components/icons";
+import { CameraIcon, MoreIcon, TakePhotoIcon, VideoIcon } from "@/components/icons";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import type { LatestVideo, LatestVideoChoice } from "@/lib/latest-video-state";
@@ -70,36 +71,43 @@ export function EntryTiles({
 
 /** Dernière vidéo de la galerie (app iPhone) : une seule ligne (sa vignette, sa durée, « › ») qui ouvre le choix du
  * moment ; rien ne part encore. Trop longue : la ligne le dit et ne s'ouvre pas. Occupée (la vidéo se télécharge
- * d'iCloud) : la roue sur la vignette. Version 6 : plus de carte à déplier, à réduire puis à rouvrir ; éteindre la
- * proposition se fait dans Réglages. */
-export function LatestVideoCard({ video, onLaunch, busy, disabled }: { video: LatestVideo; onLaunch: () => void; busy: boolean; disabled: boolean }) {
+ * d'iCloud) : la roue sur la vignette. Version 6 : plus de carte à déplier, à réduire puis à rouvrir : toujours une ligne ;
+ * ses trois points portent « Ne plus afficher », comme ceux des captures (Réglages rend la proposition). */
+export function LatestVideoCard({ video, onLaunch, onHide, busy, disabled }: { video: LatestVideo; onLaunch: () => void; onHide: () => void; busy: boolean; disabled: boolean }) {
   const duration = video.durationMs === null ? null : formatClock(video.durationMs);
   const tooLong = video.durationMs !== null && videoRejection({ durationMs: video.durationMs, sizeBytes: null }) === "too_long";
   return (
-    <ActionLines style={styles.latest}>
-      <ActionLine
-        label={t.spotter.latestVideo}
-        detail={tooLong ? t.video.tooLong(duration ?? "") : (duration ?? undefined)}
-        sign={tooLong ? "none" : "next"}
-        leading={
-          <View style={styles.thumb}>
-            <Image source={{ uri: video.id }} style={styles.thumbImage} contentFit="cover" accessible={false} />
-            {busy ? (
-              <View style={styles.thumbBusy}>
-                <ActivityIndicator color={color.surImage} />
-              </View>
-            ) : null}
-          </View>
-        }
-        onPress={onLaunch}
-        disabled={tooLong || disabled}
-        accessibilityHint={tooLong ? undefined : t.spotter.latestVideoExpand}
-      />
-    </ActionLines>
+    <View style={styles.latest}>
+      <ActionLines style={styles.latestLine}>
+        <ActionLine
+          label={t.spotter.latestVideo}
+          detail={tooLong ? t.video.tooLong(duration ?? "") : (duration ?? undefined)}
+          sign={tooLong ? "none" : "next"}
+          leading={
+            <View style={styles.thumb}>
+              <Image source={{ uri: video.id }} style={styles.thumbImage} contentFit="cover" accessible={false} />
+              {busy ? (
+                <View style={styles.thumbBusy}>
+                  <ActivityIndicator color={color.surImage} />
+                </View>
+              ) : null}
+            </View>
+          }
+          onPress={onLaunch}
+          disabled={tooLong || disabled}
+          accessibilityHint={tooLong ? undefined : t.spotter.latestVideoExpand}
+        />
+      </ActionLines>
+      <View style={styles.latestMore}>
+        <ActionMenu label={t.spotter.latestVideoOptions} title={t.spotter.latestVideoMenuNote} actions={[{ key: "hide", label: t.spotter.screenshotsHideRow, systemImage: "eye.slash", onPress: onHide }]} testID="derniere-video-options">
+          <MoreIcon size={24} tint={color.encre} />
+        </ActionMenu>
+      </View>
+    </View>
   );
 }
 
-/** Question posée une fois (app iPhone). Deux réponses de même poids :
+/** Question posée une fois (app iPhone), comme celle des captures : le oui en bouton, « Non merci » en texte, à côté.
  * « Non merci » ne change rien d'autre, le sélecteur reste le parcours par défaut. */
 export function LatestVideoQuestion({ onAnswer, saving, failed }: { onAnswer: (choice: LatestVideoChoice) => void; saving: boolean; failed: boolean }) {
   return (
@@ -110,9 +118,8 @@ export function LatestVideoQuestion({ onAnswer, saving, failed }: { onAnswer: (c
       <Text style={styles.askBody}>{t.spotter.latestVideoAskBody}</Text>
       {failed ? <ErrorMessage style={styles.notice}>{t.spotter.latestVideoChoiceFailed}</ErrorMessage> : null}
       <View style={styles.answers}>
-        {/* Deux réponses de même poids : deux boutons secondaires communs (R9). */}
         <Button variant="secondary" label={t.spotter.latestVideoYes} onPress={() => onAnswer("yes")} loading={saving} style={styles.answer} />
-        <Button variant="secondary" label={t.spotter.latestVideoNo} onPress={() => onAnswer("no")} disabled={saving} style={styles.answer} />
+        <Button variant="tertiary" label={t.spotter.latestVideoNo} onPress={() => onAnswer("no")} disabled={saving} style={styles.answer} />
       </View>
       <Text style={styles.askNote}>{t.spotter.latestVideoAskNote}</Text>
     </View>
@@ -133,7 +140,10 @@ export function LatestVideoNote({ message }: { message: string }) {
 
 const styles = themedStyles(() => ({
   tiles: { marginTop: space.cell },
-  latest: { marginTop: space.sm },
+  latest: { marginTop: space.sm, flexDirection: "row", alignItems: "center", columnGap: space.sm },
+  latestLine: { flex: 1, minWidth: 0 },
+  // Les trois points sur la marge, comme ceux des titres.
+  latestMore: { marginRight: -(size.touchTarget - 24) / 2 },
   thumb: { width: 40, height: 40, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   thumbImage: { width: 40, height: 40 },
   thumbBusy: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center", backgroundColor: color.voileImage },
@@ -143,7 +153,8 @@ const styles = themedStyles(() => ({
   note: { fontSize: font.secondary, color: color.acier, marginTop: space.md, lineHeight: lineHeight.secondary },
   notice: { marginTop: space.md },
   askBody: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.secondary },
-  answers: { flexDirection: "row", gap: space.sm, marginTop: space.md },
-  answer: { flex: 1 },
+  // Côte à côte, chacune à la largeur de ses mots ; l'une sous l'autre en très grand texte.
+  answers: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.md },
+  answer: { flexGrow: 1 },
   askNote: { fontSize: font.caption, color: color.acier, marginTop: space.sm, lineHeight: lineHeight.caption },
 }));

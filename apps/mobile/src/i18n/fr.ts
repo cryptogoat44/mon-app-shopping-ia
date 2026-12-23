@@ -150,6 +150,8 @@ export const fr = {
     addPhoto: "Ajouter une photo",
     otherVideo: "Choisir une autre vidéo",
     latestVideo: "Votre dernière vidéo",
+    latestVideoOptions: "Options de votre dernière vidéo",
+    latestVideoMenuNote: "Rien n'est supprimé de vos photos. Pour la réafficher : Réglages, puis Vos données.",
     latestVideoLabel: (duration: string) => `Aperçu de votre dernière vidéo, ${duration}`,
     latestVideoAsk: "Proposer automatiquement ma dernière vidéo ?",
     latestVideoAskBody:
@@ -197,7 +199,7 @@ export const fr = {
       pinterest: "Épingle Pinterest reconnue",
     },
     platformName: { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest" },
-    notALink: "Ce texte n'est pas un lien. Dans TikTok, Instagram ou Pinterest, touchez « Partager » puis « Copier le lien », et collez-le ici.",
+    notALink: "Ce n'est pas un lien. Touchez « Partager », puis « Copier le lien ».",
     notAVideo: {
       tiktok: "Ce lien mène à un profil ou à une page TikTok, pas à une vidéo. Ouvrez la vidéo, touchez « Partager » puis « Copier le lien ».",
       instagram: "Ce lien mène à un profil ou à une page Instagram, pas à une publication. Ouvrez la publication ou le reel, touchez « Partager » puis « Copier le lien ».",

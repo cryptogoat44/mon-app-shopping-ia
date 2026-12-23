@@ -213,16 +213,17 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
           </Pressable>
         )}
       </View>
-      {Platform.OS === "web" ? <Text style={styles.hint}>{t.player.linkHintWeb}</Text> : null}
+      {/* Au repos, rien sous le champ. Un lien reconnu : la vidéo, ce que le site en montrera, et le bouton ; sinon, ce qui
+          ne va pas, sans bouton éteint. */}
       {filled ? <DetectionCard detection={detection} /> : null}
+      {Platform.OS === "web" && linkStep(link).kind === "video" ? <Text style={styles.hint}>{t.player.linkHintWeb}</Text> : null}
       {message ? <ErrorMessage style={styles.feedback}>{message}</ErrorMessage> : null}
-      {filled ? (
+      {detection.kind === "supported" ? (
         // Charte d'homogénéité (R9, R25, 16 décembre 2026) : le bouton principal commun ; occupé, la roue à la place du
         // libellé (même largeur), « Préparation… » dit à VoiceOver.
         <Button
           label={t.player.open}
           onPress={handleContinue}
-          disabled={detection.kind !== "supported"}
           loading={busy}
           accessibilityLabel={busy ? t.spotter.preparing : t.player.open}
           fullWidth
@@ -237,7 +238,7 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
 const INPUT_FONT_SIZE = font.button;
 
 const styles = themedStyles(() => ({
-  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.sm },
+  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   field: {
     flexDirection: "row",
     alignItems: "center",
@@ -273,7 +274,7 @@ const styles = themedStyles(() => ({
   // Le bouton d'Apple : taille fixe obligatoire ; 44 de haut (la cible), assez large pour l'icône et « Coller ».
   applePasteButton: { width: 112, height: 44 },
   pasteLabel: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.blanc },
-  detected: { flexDirection: "row", alignItems: "center", gap: space.xs, marginTop: space.sm, paddingLeft: space.page },
+  detected: { flexDirection: "row", alignItems: "center", gap: space.xs, marginTop: space.sm },
   detectedLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: lineHeight.caption },
   primary: { marginTop: space.cell },
