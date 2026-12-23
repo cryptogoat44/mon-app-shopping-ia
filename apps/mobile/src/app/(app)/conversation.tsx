@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
+  Animated,
   Keyboard,
   KeyboardAvoidingView,
   LayoutAnimation,
@@ -14,6 +15,9 @@ import {
   useWindowDimensions,
   type AccessibilityActionEvent,
   type KeyboardEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type TextStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -30,8 +34,8 @@ import {
 } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { pressedStyle } from "@/theme/pressed";
-import { DOUBLE_TAP_MS } from "@/theme/motion";
-import { reduceMotionNow } from "@/lib/use-reduce-motion";
+import { DOUBLE_TAP_MS, duration, easing } from "@/theme/motion";
+import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { getActiveLocale, t } from "@/i18n";
 import {
   ApiError,
@@ -97,13 +101,14 @@ import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { usePolling } from "@/lib/use-polling";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
-import { HEADER_HEIGHT, HEADER_ICON_SIZE } from "@/components/screen-header";
+import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderHairline, useScrolledUnder } from "@/components/screen-header";
 import { ChevronIcon, CloseIcon, HeartIcon, iconEdge, MoreIcon, PlusIcon } from "@/components/icons";
 import { SendArrowIcon } from "@/components/message-icons";
 import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { ErrorMessage } from "@/components/error-message";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/components/message-actions-sheet";
+import { MESSAGE_MAX_SHARE, messageCardWidth, messagePhotoHeight } from "@/components/message-photo";
 import { MessagePostCard } from "@/components/message-post-card";
 import { MessageWishCard } from "@/components/message-wish-card";
 import { SwipeToReply } from "@/components/swipe-to-reply";
@@ -115,7 +120,7 @@ import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
-import { SpotImage } from "@/components/spot-image";
+import { FadeInImage } from "@/components/fade-in-image";
 import { WishPicker, type PickedWish } from "@/components/wish-picker";
 import { usePushOffer } from "@/components/push-offer-sheet";
 import { setOpenConversation } from "@/lib/push-state";
@@ -126,22 +131,35 @@ import { Avatar } from "@/components/avatar";
 const OPENING_SETTLE_MS = 600;
 /** Deux appuis en moins de ce délai : « j'aime » (comme sur une publication ; la fenêtre commune, theme/motion.ts). */
 const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
-/** Coins d'une bulle (croquis « Conversation ») : arrondis, plus petits du côté où deux bulles d'un groupe se touchent. */
-const BUBBLE_RADIUS = 20;
+/** Coins d'une bulle : arrondis, plus petits seulement là où deux bulles d'un groupe se touchent. */
+const BUBBLE_RADIUS = radius.bubble;
 // Recette à la plus grande taille du texte (point 69 : « Coucou ! » et « regardant » coupés, « Accepter » et « Refuser »
 // qui se chevauchaient). Une bulle prend au plus 78 % de la conversation (20 pt de marge, 640 au plus), son texte 14 pt de
 // marge de chaque côté : son texte ne grandit que tant que chacun de ses mots y tient (lib/text-fit.ts ; aucun effet à la
 // taille normale). La copie soulevée au-dessus du menu est la même bulle : même plafond.
-const BUBBLE_MAX_SHARE = 0.78;
+const BUBBLE_MAX_SHARE = MESSAGE_MAX_SHARE;
 const BUBBLE_PADDING = 14;
 function bubbleTextWidth(windowWidth: number): number {
   return Math.floor(frameInnerWidth(windowWidth, { maxWidth: 640 }) * BUBBLE_MAX_SHARE) - 2 * BUBBLE_PADDING;
 }
-const JOINED_RADIUS = 6;
+const JOINED_RADIUS = 8;
 /** Hauteur de l'en-tête, sous la zone de l'heure (au moins : avec le texte agrandi, il grandit et se mesure). */
 const NAV_HEIGHT = HEADER_HEIGHT;
-/** Le « + » rond (40 pt dessinés) : 2 pt de plus de chaque côté pour 44 pt sous le doigt (R13). */
-const ATTACH_HIT_SLOP = 2;
+/** Le « + » nu : 24 points dans une zone de 44, son dessin sur la marge ; le champ commence 12 points après lui. */
+const PLUS_SIZE = 24;
+const PLUS_SIDE = (size.touchTarget - PLUS_SIZE) / 2 + iconEdge("plus", PLUS_SIZE);
+/** Une croix de 20 points dans sa zone de 44 : son dessin sur la marge. */
+const CLOSE_SIZE = 20;
+/** Le rond d'envoi : il paraît au premier caractère, en 150 ms (direction de la version 6). */
+const SEND_SIZE = 32;
+const SEND_SLOP = (size.touchTarget - SEND_SIZE) / 2;
+const SEND_RISE_MS = 150;
+/** Un partage soulevé par le menu : un plateau du fond de la page le dépasse de 6 points (ses mots restent lisibles sur
+ * le voile). */
+const PLATTER = 6;
+/** Sur le site, un champ de plusieurs lignes n'en montre qu'une tant qu'il est vide, puis grandit avec le texte. */
+const WEB_INPUT = Platform.OS === "web" ? { rows: 1 } : null;
+const WEB_INPUT_STYLE = Platform.OS === "web" ? ({ fieldSizing: "content", outlineWidth: 0 } as unknown as TextStyle) : null;
 
 // Charte d'homogénéité (R6, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne
 // veux que tu rates aucun endroit ») : le geste de retour depuis le bord gauche reste ouvert ici, comme « ‹ ». Pour
@@ -187,6 +205,48 @@ function useKeyboardShown(): boolean {
     };
   }, []);
   return shown;
+}
+
+/** Un partage qui montre sa photo (une envie, une publication que vous pouvez voir). */
+function sharesPhoto(message: ChatMessage): boolean {
+  return !message.deleted && Boolean(message.wish || message.post?.available);
+}
+
+/** Le filet au-dessus de la zone d'écriture : seulement quand la suite de la conversation passe dessous (le pendant de
+ * celui de l'en-tête, components/screen-header.tsx). Une valeur animée : aucun rendu pendant le défilement. */
+function useMoreBelow(): { below: Animated.Value; follow: (event: NativeSyntheticEvent<NativeScrollEvent>) => void } {
+  const [below] = useState(() => new Animated.Value(0));
+  const shown = useRef(false);
+  return {
+    below,
+    follow: ({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
+      const more = contentSize.height - layoutMeasurement.height - contentOffset.y > space.md;
+      if (more === shown.current) return;
+      shown.current = more;
+      Animated.timing(below, { toValue: more ? 1 : 0, duration: duration.quick, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start();
+    },
+  };
+}
+
+/** Le rond d'envoi paraît quand il y a quelque chose à envoyer, et s'en va avec le dernier caractère ; « Réduire les
+ * animations » : un fondu, sans grandir. */
+function SendRise({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const reduceMotion = useReduceMotion();
+  const [rise] = useState(() => new Animated.Value(shown ? 1 : 0));
+  useEffect(() => {
+    Animated.timing(rise, { toValue: shown ? 1 : 0, duration: SEND_RISE_MS, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start();
+  }, [rise, shown]);
+  const scale = useMemo(() => rise.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }), [rise]);
+  return (
+    <Animated.View
+      style={[styles.sendPlace, { opacity: rise, transform: reduceMotion ? [] : [{ scale }] }]}
+      pointerEvents={shown ? "auto" : "none"}
+      accessibilityElementsHidden={!shown}
+      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
+    >
+      {children}
+    </Animated.View>
+  );
 }
 
 /** Ce que le menu en verre montre, figé à son ouverture (il ne change pas pendant qu'il s'efface). */
@@ -307,8 +367,14 @@ function Bubble({
   const mineReaction = reactionsOf(message).mine;
   const quote = message.replyTo ?? null;
   const corners = bubbleCorners(position);
-  // Une carte seule (publication, envie) n'a pas de bulle autour d'elle : elle a déjà son cadre.
-  const bare = !message.deleted && !quote && !message.text && Boolean(message.post || message.wish);
+  // Version 6 : un partage (publication, envie) n'a jamais de bulle autour de lui ; les mots écrits avec lui ont la
+  // leur, dessous (un message cité sans texte : au-dessus).
+  const card = !message.deleted && Boolean(message.post || message.wish);
+  const words = Boolean(quote || message.text);
+  const quoteFirst = card && Boolean(quote) && !message.text;
+  // La pastille des réactions : au coin de la photo d'un partage, sinon au coin de la bulle.
+  const onPhoto = sharesPhoto(message) && !quoteFirst;
+  const joinedBelow = corners.smallBottom && position !== "alone";
 
   function handlePress() {
     const now = Date.now();
@@ -364,7 +430,8 @@ function Bubble({
   }
 
   return (
-    <View style={lifted ? null : [joinedAbove(position) ? styles.blockJoined : styles.blockGroup, liked ? styles.blockLiked : null]}>
+    // Un partage garde l'écart d'un groupe à l'autre, au-dessus et au-dessous : seules deux bulles se touchent.
+    <View style={lifted ? null : [joinedAbove(position) && !card ? styles.blockJoined : styles.blockGroup, card && joinedBelow ? styles.blockCard : null, liked && !onPhoto ? styles.blockLiked : null]}>
       {separator && !lifted ? (
         <Text style={styles.separator} accessibilityRole="header">
           {separator}
@@ -376,13 +443,7 @@ function Bubble({
           <Pressable
             onPress={handlePress}
             onLongPress={longPress}
-            style={[
-              styles.bubble,
-              bare ? styles.bubbleBare : message.mine ? styles.bubbleMine : styles.bubbleTheirs,
-              corners.smallTop ? (message.mine ? styles.joinTopMine : styles.joinTopTheirs) : null,
-              corners.smallBottom ? (message.mine ? styles.joinBottomMine : styles.joinBottomTheirs) : null,
-              lifted ? styles.bubbleLifted : null,
-            ]}
+            style={[styles.message, message.mine ? styles.messageMine : null, quoteFirst ? styles.quoteFirst : null, quoteFirst && liked ? styles.quoteFirstLiked : null, lifted && card ? styles.platter : null]}
             accessible
             // Qui l'a écrit, le contenu et l'heure, en une phrase (analyse VoiceOver du 16 décembre 2026) : à l'écran,
             // seuls le côté, la couleur et la ligne de date le disent (lib/conversations.ts, messageSpokenLabel).
@@ -391,47 +452,68 @@ function Bubble({
             onAccessibilityAction={handleAccessibilityAction}
           >
             {message.deleted ? (
-              <Text style={[styles.bubbleDeleted, message.mine ? styles.bubbleTextMine : null]}>{t.messageActions.deleted}</Text>
+              <Text style={[styles.bubble, styles.bubbleTheirs, styles.bubbleDeleted]}>{t.messageActions.deleted}</Text>
             ) : (
               <>
-                {quote ? (
-                  <View style={[styles.quote, message.mine ? styles.quoteMine : null]} testID="message-cite">
-                    {quote.kind === "unavailable" ? null : (
-                      <Text style={[styles.quoteWho, message.mine ? styles.bubbleTextMine : null]} numberOfLines={1}>
-                        {quote.mine ? t.messageActions.quoteFromYou : otherName}
-                      </Text>
-                    )}
-                    <Text style={[styles.quoteText, message.mine ? styles.bubbleTextMine : null]} numberOfLines={2}>
-                      {keepMarksTogether(quoteText(quote))}
-                    </Text>
-                  </View>
-                ) : null}
                 {message.post ? <MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} /> : null}
                 {message.wish ? <MessageWishCard card={message.wish} mine={message.mine} /> : null}
-                {message.text ? (
-                  <Text ref={textRef} style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]} maxFontSizeMultiplier={textCap} numberOfLines={lifted && previewLines ? previewLines : undefined}>
-                    {shownText}
-                  </Text>
+                {words ? (
+                  <View
+                    style={[
+                      styles.bubble,
+                      message.mine ? styles.bubbleMine : styles.bubbleTheirs,
+                      corners.smallTop && !card ? (message.mine ? styles.joinTopMine : styles.joinTopTheirs) : null,
+                      joinedBelow && !quoteFirst ? (message.mine ? styles.joinBottomMine : styles.joinBottomTheirs) : null,
+                      lifted && !card ? styles.bubbleLifted : null,
+                    ]}
+                  >
+                    {quote ? (
+                      <View style={[styles.quote, message.mine ? styles.quoteMine : null]} testID="message-cite">
+                        {quote.kind === "unavailable" ? null : (
+                          <Text style={[styles.quoteWho, message.mine ? styles.bubbleTextMine : null]} numberOfLines={1}>
+                            {quote.mine ? t.messageActions.quoteFromYou : otherName}
+                          </Text>
+                        )}
+                        <Text style={[styles.quoteText, message.mine ? styles.bubbleTextMine : null]} numberOfLines={2}>
+                          {keepMarksTogether(quoteText(quote))}
+                        </Text>
+                      </View>
+                    ) : null}
+                    {message.text ? (
+                      <Text ref={textRef} style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]} maxFontSizeMultiplier={textCap} numberOfLines={lifted && previewLines ? previewLines : undefined}>
+                        {shownText}
+                      </Text>
+                    ) : null}
+                  </View>
                 ) : null}
               </>
             )}
           </Pressable>
-          {/* Aimé par vous, par l'autre membre, ou par les deux : une pastille au coin de la bulle, lue par VoiceOver.
-              Lot réactions : l'émoji de la réaction de chacun (dessins comme des icônes : leur taille ne suit pas le texte). */}
+          {/* Aimé par vous, par l'autre membre, ou par les deux : une pastille au coin de la bulle, lue par VoiceOver
+              (un partage : au coin de sa photo). Lot réactions : l'émoji de la réaction de chacun (dessins comme des icônes : leur taille ne suit pas le texte). */}
           {liked ? (
-            <View style={[styles.liked, message.mine ? styles.likedMine : styles.likedTheirs]} accessible accessibilityLabel={liked} testID={`message-aime-${message.id}`}>
-              {reactionKinds ? (
-                reactionGlyphs(message).map((glyph, index) => (
-                  <Text key={`${index}-${glyph}`} style={styles.likedGlyph} allowFontScaling={false}>
-                    {glyph}
-                  </Text>
-                ))
-              ) : (
-                <>
-                  <HeartIcon size={13} tint={color.encre} filled />
-                  {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.encre} filled /> : null}
-                </>
-              )}
+            <View
+              pointerEvents="box-none"
+              style={
+                onPhoto
+                  ? [styles.likedPhoto, message.mine ? styles.likedPhotoMine : null, { width: messageCardWidth(windowWidth), height: messagePhotoHeight(windowWidth) }]
+                  : styles.likedBubble
+              }
+            >
+              <View style={[styles.liked, message.mine ? styles.likedMine : styles.likedTheirs]} accessible accessibilityLabel={liked} testID={`message-aime-${message.id}`}>
+                {reactionKinds ? (
+                  reactionGlyphs(message).map((glyph, index) => (
+                    <Text key={`${index}-${glyph}`} style={styles.likedGlyph} allowFontScaling={false}>
+                      {glyph}
+                    </Text>
+                  ))
+                ) : (
+                  <>
+                    <HeartIcon size={13} tint={color.encre} filled />
+                    {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.encre} filled /> : null}
+                  </>
+                )}
+              </View>
             </View>
           ) : null}
         </SwipeToReply>
@@ -542,12 +624,14 @@ export default function ConversationScreen() {
   // Lot 7 (fluidité) : le jour de cet affichage (« Aujourd'hui », « Hier » des lignes de date, lib/message-thread.ts) ;
   // point 74 : celui de l'horloge commune (lib/use-clock.ts), qui prévient l'écran à minuit et au retour.
   const dayStart = useDayStart();
-  // Recette AX5 : « Accepter · Refuser » d'une invitation, dans la barre du bas (12 pt de marge, 640 au plus).
+  // Recette AX5 : « Accepter · Refuser » d'une invitation, dans la barre du bas (20 pt de marge, 640 au plus).
   const { width: screenWidth } = useWindowDimensions();
-  const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { sideMargin: 12, maxWidth: 640 + 2 * 12 }), "regular");
+  const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { maxWidth: 640 + 2 * space.page }), "regular");
   // Date de la dernière réponse du serveur : il renvoie ce qui a changé depuis.
   const syncedAt = useRef<string | null>(null);
   const [answering, setAnswering] = useState(false);
+  // Site seulement : le tour du champ en cours d'écriture (l'iPhone a son curseur et son clavier).
+  const [ringed, setRinged] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   // Hauteur de la zone d'écriture posée sur la conversation : la fin de la conversation s'arrête au-dessus d'elle.
   const [footerHeight, setFooterHeight] = useState(0);
@@ -561,7 +645,14 @@ export default function ConversationScreen() {
   // Build 11 (erreurs, point 6) : le dernier envoi resté sans réponse (réseau coupé juste après « Envoyer »).
   const uncertainSend = useRef<UncertainSend | null>(null);
   const scrollRef = useRef<ScrollView>(null);
+  // Version 6 : un filet sous l'en-tête et au-dessus de la zone d'écriture, seulement quand la conversation y passe.
+  const { scrolled, scrollProps } = useScrolledUnder();
+  const { below, follow } = useMoreBelow();
   const stickToEnd = useRef(true);
+  // Site : la zone d'écriture qui change de hauteur n'y prévient pas la conversation ; sa fin reste en vue quand même.
+  useEffect(() => {
+    if (Platform.OS === "web" && stickToEnd.current) scrollRef.current?.scrollToEnd({ animated: false });
+  }, [footerHeight]);
   // Analyse « mouvement » du 16 décembre 2026 : l'heure où la conversation s'est (re)chargée. Juste après, la fin
   // s'affiche d'un coup (l'ouverture, les bulles qui se mesurent) ; ensuite, le clavier qui s'ouvre ou se ferme et un
   // message qui arrive font GLISSER la conversation jusqu'à la fin, au lieu de la faire sauter.
@@ -1050,7 +1141,7 @@ export default function ConversationScreen() {
             accessibilityRole="link"
             accessibilityLabel={t.common.viewProfile(other.displayName)}
           >
-            <Avatar uri={other.avatarUrl} userId={other.id} displayName={other.displayName} username={other.username} size={34} />
+            <Avatar uri={other.avatarUrl} userId={other.id} displayName={other.displayName} username={other.username} size={32} />
             <View style={styles.navText}>
               <Text style={styles.navName} numberOfLines={1} accessibilityRole="header">
                 {other.displayName}
@@ -1071,7 +1162,7 @@ export default function ConversationScreen() {
           <View style={styles.navSide} />
         )}
       </View>
-      <View style={styles.hairlineBottom} />
+      <HeaderHairline scrolled={floating ? scrolled : false} />
     </GlassSurface>
   );
 
@@ -1119,6 +1210,11 @@ export default function ConversationScreen() {
             keyboardDismissMode="on-drag"
             // Croquis 43 : pendant qu'une bulle glisse pour répondre, la conversation ne défile pas.
             scrollEnabled={!swiping}
+            onScroll={(event) => {
+              scrollProps.onScroll(event);
+              follow(event);
+            }}
+            scrollEventThrottle={scrollProps.scrollEventThrottle}
             // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue, en glissant avec lui.
             onLayout={scrollToEndIfStuck}
             onContentSizeChange={scrollToEndIfStuck}
@@ -1164,7 +1260,7 @@ export default function ConversationScreen() {
             style={[styles.footer, { paddingBottom: keyboardShown ? space.sm : Math.max(insets.bottom, space.sm) }]}
             onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
           >
-            <View style={styles.hairlineTop} />
+            <Animated.View pointerEvents="none" style={[styles.hairlineTop, { opacity: below }]} />
             <View style={styles.footerInner} ref={keepToastClear}>
               {notice ? <Text style={styles.notice}>{notice}</Text> : null}
               {thread.sendMode === "answer" ? (
@@ -1187,6 +1283,7 @@ export default function ConversationScreen() {
                   {/* Réponse à un message précis : rappelé au-dessus du champ, avec un bouton pour l'annuler. */}
                   {replyTo ? (
                     <View style={styles.attached} testID="reponse-a">
+                      <View style={styles.replyBar} />
                       <View style={styles.replyText}>
                         <Text style={styles.replyTitle} numberOfLines={1}>
                           {replyTo.title}
@@ -1203,15 +1300,19 @@ export default function ConversationScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={t.messageActions.cancelReply}
                       >
-                        <CloseIcon size={14} tint={color.acier} />
+                        <CloseIcon size={CLOSE_SIZE} tint={color.encre} />
                       </Pressable>
                     </View>
                   ) : null}
                   {wish ? (
                     <View style={styles.attached}>
-                      <View style={styles.attachedThumb}>
-                        {wish.imageUrl ? <SpotImage hdUri={null} fallbackUri={wish.imageUrl} style={styles.fill} fit="cover" size="small" /> : <ImageUnavailable variant="thumb" />}
-                      </View>
+                      {wish.imageUrl ? (
+                        <FadeInImage source={wish.imageUrl} corner="vignette" style={styles.attachedThumb} />
+                      ) : (
+                        <View style={[styles.attachedThumb, styles.attachedNoPhoto]}>
+                          <ImageUnavailable variant="thumb" />
+                        </View>
+                      )}
                       <Text style={styles.attachedTitle} numberOfLines={1}>
                         {attachedLabels(wish).title}
                       </Text>
@@ -1221,25 +1322,27 @@ export default function ConversationScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={attachedLabels(wish).remove}
                       >
-                        <CloseIcon size={14} tint={color.acier} />
+                        <CloseIcon size={CLOSE_SIZE} tint={color.encre} />
                       </Pressable>
                     </View>
                   ) : null}
                   <View style={styles.composer}>
                     <Pressable
                       onPress={() => setPickerOpen(true)}
-                      hitSlop={ATTACH_HIT_SLOP}
                       style={({ pressed }) => [styles.attach, pressed ? pressedStyle : null]}
                       accessibilityRole="button"
                       accessibilityLabel={t.messages.attachWish}
                       testID="joindre-envie"
                     >
-                      <PlusIcon size={20} tint={color.vert} />
+                      <PlusIcon size={PLUS_SIZE} tint={color.encre} />
                     </Pressable>
-                    <View style={styles.capsule}>
+                    <View style={[styles.capsule, ringed ? styles.ring : null]}>
                       <TextInput
                         ref={inputRef}
-                        style={styles.input}
+                        {...WEB_INPUT}
+                        style={[styles.input, WEB_INPUT_STYLE]}
+                        onFocus={Platform.OS === "web" ? () => setRinged(true) : undefined}
+                        onBlur={Platform.OS === "web" ? () => setRinged(false) : undefined}
                         value={draft}
                         onChangeText={setDraft}
                         placeholder={t.messages.placeholder}
@@ -1249,18 +1352,20 @@ export default function ConversationScreen() {
                         keyboardAppearance={getActiveScheme()}
                         accessibilityLabel={t.messages.placeholder}
                       />
-                      <Pressable
-                        onPress={() => void handleSend()}
-                        disabled={!sendable}
-                        hitSlop={7}
-                        style={[styles.send, ready ? null : styles.sendDisabled]}
-                        accessibilityRole="button"
-                        accessibilityLabel={t.messages.send}
-                        accessibilityState={{ disabled: !sendable, busy: sending }}
-                        testID="envoyer-message"
-                      >
-                        {sending ? <ActivityIndicator size="small" color={color.blanc} /> : <SendArrowIcon tint={ready ? color.blanc : color.surInactif} />}
-                      </Pressable>
+                      <SendRise shown={ready || sending}>
+                        <Pressable
+                          onPress={() => void handleSend()}
+                          disabled={!sendable}
+                          hitSlop={SEND_SLOP}
+                          style={({ pressed }) => [styles.send, pressed ? pressedStyle : null]}
+                          accessibilityRole="button"
+                          accessibilityLabel={t.messages.send}
+                          accessibilityState={{ disabled: !sendable, busy: sending }}
+                          testID="envoyer-message"
+                        >
+                          {sending ? <ActivityIndicator size="small" color={color.blanc} /> : <SendArrowIcon size={18} tint={color.blanc} />}
+                        </Pressable>
+                      </SendRise>
                     </View>
                   </View>
                   {draft.length >= MESSAGE_COUNTER_FROM ? (
@@ -1270,7 +1375,7 @@ export default function ConversationScreen() {
                   ) : null}
                 </>
               ) : null}
-              {sendError ? <ErrorMessage style={styles.message}>{sendError}</ErrorMessage> : null}
+              {sendError ? <ErrorMessage style={styles.sendError}>{sendError}</ErrorMessage> : null}
             </View>
           </GlassSurface>
         </View>
@@ -1312,7 +1417,7 @@ export default function ConversationScreen() {
         composerHeight={footerHeight}
         // Croquis 59 : la date en tête du menu ; la pastille des réactions qui pend sous le message soulevé reste libre.
         date={menuView?.message.createdAt ?? null}
-        previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) ? REACTION_BADGE_OVERHANG : 0}
+        previewOverhang={!menuView?.anchor ? 0 : menuView.message.wish || menuView.message.post ? PLATTER : hasReactionBadge(menuView.message) ? REACTION_BADGE_OVERHANG : 0}
         preview={
           menuView?.anchor
             ? (lines: number | null) => (
@@ -1368,7 +1473,7 @@ const styles = themedStyles(() => ({
   // En-tête et zone d'écriture : pleins (porcelaine) quand le verre n'est pas là.
   barSolid: { backgroundColor: color.porcelaine },
   headerFloating: { position: "absolute", top: 0, left: 0, right: 0 },
-  // La hauteur de toutes les barres, 44 (la photo de 34, le nom et le @ y tiennent) ; R20 : avec le texte agrandi, le nom et le @ passent sur plus de hauteur, jamais rognés.
+  // La hauteur de toutes les barres, 44 (la photo de 32, le nom et le @ y tiennent) ; R20 : avec le texte agrandi, le nom et le @ passent sur plus de hauteur, jamais rognés.
   // (à droite : le dernier point de « ••• » sur la marge de 20, dans sa zone de 44)
   nav: { minHeight: NAV_HEIGHT, flexDirection: "row", alignItems: "center", paddingRight: space.page - (size.touchTarget - HEADER_ICON_SIZE) / 2 - iconEdge("more", HEADER_ICON_SIZE), gap: space.xs },
   // Le « ‹ » de tous les écrans (components/screen-header.tsx) : son trait sur la marge de 20.
@@ -1379,27 +1484,35 @@ const styles = themedStyles(() => ({
   navName: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   navHandle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Le filet du verre : une vue à part, posée au-dessus de lui (une bordure passerait dessous).
-  hairlineBottom: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   hairlineTop: { position: "absolute", left: 0, right: 0, top: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
-  message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.xs },
+  sendError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.xs },
   thread: { paddingHorizontal: space.page, maxWidth: 640, alignSelf: "center", width: "100%" },
   older: { alignSelf: "center" },
-  empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", marginTop: space.xl },
-  // Entre deux bulles d'un groupe : 2 points ; entre deux groupes : 10 (le croquis).
+  empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", marginTop: space.section },
+  // Entre deux bulles d'un groupe : 2 points ; entre deux groupes : 12.
   blockJoined: { marginTop: 2 },
-  blockGroup: { marginTop: 10 },
+  blockGroup: { marginTop: space.cell },
+  // Sous un partage suivi d'une bulle de son groupe (2 points déjà).
+  blockCard: { marginBottom: space.cell - 2 },
   // La pastille du cœur dépasse sous la bulle : la suivante s'écarte d'autant.
   // La place de la pastille des réactions, qui dépasse de 16 sous la bulle (recette du build 12, ci-dessous).
-  blockLiked: { marginBottom: REACTION_BADGE_OVERHANG },
-  separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.sm, paddingBottom: space.xs },
+  blockLiked: { marginBottom: REACTION_BADGE_OVERHANG + space.xs },
+  separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.md, paddingBottom: space.sm },
   bubbleRow: { flexDirection: "row" },
   rowMine: { justifyContent: "flex-end" },
   rowTheirs: { justifyContent: "flex-start" },
   bubbleWrap: { maxWidth: `${BUBBLE_MAX_SHARE * 100}%` },
-  bubble: { borderRadius: BUBBLE_RADIUS, borderCurve: "continuous", paddingHorizontal: BUBBLE_PADDING, paddingVertical: space.sm, gap: 6 },
-  bubbleMine: { backgroundColor: color.bulle },
-  bubbleTheirs: { backgroundColor: color.pose },
-  bubbleBare: { paddingHorizontal: 0, paddingVertical: 0 },
+  // Un partage, puis les mots écrits avec lui, du côté de son auteur.
+  message: { alignItems: "flex-start", gap: space.sm },
+  messageMine: { alignItems: "flex-end" },
+  quoteFirst: { flexDirection: "column-reverse" },
+  quoteFirstLiked: { paddingBottom: space.sm },
+  platter: { margin: -PLATTER, padding: PLATTER, borderRadius: BUBBLE_RADIUS + PLATTER, borderCurve: "continuous", backgroundColor: color.porcelaine },
+  // Une ligne : 40 de haut, deux fois l'arrondi.
+  bubble: { maxWidth: "100%", borderRadius: BUBBLE_RADIUS, borderCurve: "continuous", paddingHorizontal: BUBBLE_PADDING, paddingVertical: 9, gap: 6 },
+  // La vôtre, à l'accent : noire le jour, ivoire la nuit.
+  bubbleMine: { backgroundColor: color.vert },
+  bubbleTheirs: { backgroundColor: color.plinthe },
   joinTopMine: { borderTopRightRadius: JOINED_RADIUS },
   joinBottomMine: { borderBottomRightRadius: JOINED_RADIUS },
   joinTopTheirs: { borderTopLeftRadius: JOINED_RADIUS },
@@ -1408,80 +1521,73 @@ const styles = themedStyles(() => ({
   // (`ombre` ; l'encre faisait un halo ivoire en sombre).
   bubbleLifted: { shadowColor: color.ombre, shadowOpacity: 0.14, shadowRadius: 16, shadowOffset: { width: 0, height: 8 } },
   bubbleText: { fontSize: font.body, color: color.encre, lineHeight: lineHeight.body },
-  bubbleTextMine: { color: color.surBulle },
-  bubbleDeleted: { fontSize: font.secondary, fontStyle: "italic", color: color.acier, lineHeight: lineHeight.secondary },
+  bubbleTextMine: { color: color.blanc },
+  bubbleDeleted: { overflow: "hidden", fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, paddingVertical: 10 },
   quote: { borderLeftWidth: 2, borderLeftColor: color.acier, paddingLeft: space.sm, gap: 1 },
-  quoteMine: { borderLeftColor: color.surBulle },
+  quoteMine: { borderLeftColor: color.blanc },
   quoteWho: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
   quoteText: { fontSize: font.caption, color: color.encre, lineHeight: lineHeight.caption, opacity: 0.85 },
-  // La pastille du cœur, au coin de la bulle tourné vers le milieu de l'écran (le croquis). Recette du build 12 (grand
-  // texte : la pastille mordait sur la dernière ligne de la bulle, « 😍 » sous « 😂 ») : elle ne recouvre plus que la
-  // marge du bas de la bulle (8 points, space.sm), jamais son texte, quelle que soit sa taille.
+  // La pastille des réactions, cernée de la couleur du fond, au coin tourné vers le milieu de l'écran. Sous une bulle,
+  // elle ne recouvre que sa marge du bas (9 points), jamais son texte, quelle que soit sa taille ; sur un partage, elle
+  // est posée dans le coin de la photo.
+  likedBubble: { position: "absolute", left: 6, right: 6, bottom: -(REACTION_BADGE_OVERHANG + 1) },
+  likedPhoto: { position: "absolute", top: 0, left: 0, justifyContent: "flex-end", padding: space.sm },
+  likedPhotoMine: { left: undefined, right: 0 },
   liked: {
-    position: "absolute",
-    bottom: -REACTION_BADGE_OVERHANG,
-    minWidth: 24,
-    height: 24,
+    minWidth: 28,
+    height: 26,
     paddingHorizontal: 5,
     borderRadius: radius.full,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 1,
-    backgroundColor: color.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.filet,
+    backgroundColor: color.plinthe,
+    borderWidth: 2,
+    borderColor: color.porcelaine,
   },
-  likedMine: { left: -10 },
-  likedTheirs: { right: -10 },
+  likedMine: { alignSelf: "flex-start" },
+  likedTheirs: { alignSelf: "flex-end" },
   // Lot réactions : l'émoji d'une réaction dans la pastille (le croquis : 14 points).
   likedGlyph: { fontSize: 14, lineHeight: 18 },
   // Le « ••• » du site, centré sur la bulle, à côté d'elle (24 points au moins à viser, règle du site).
   webOptions: { minWidth: 28, minHeight: 28, marginHorizontal: 2, alignSelf: "center", alignItems: "center", justifyContent: "center", borderRadius: radius.full },
+  replyBar: { width: 2, alignSelf: "stretch", marginVertical: 4, borderRadius: 1, backgroundColor: color.encre },
   replyText: { flex: 1, minWidth: 0 },
   replyTitle: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
   replyExcerpt: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  receipt: { alignSelf: "flex-end", marginTop: 2, lineHeight: lineHeight.caption, fontSize: font.caption, color: color.acier },
-  footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 12, paddingTop: space.sm },
+  receipt: { alignSelf: "flex-end", marginTop: space.xs, lineHeight: lineHeight.caption, fontSize: font.caption, color: color.acier },
+  footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.page, paddingTop: space.sm },
   footerInner: { gap: space.sm, maxWidth: 640, alignSelf: "center", width: "100%" },
   notice: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
-  attach: { width: 40, height: 40, borderRadius: radius.full, backgroundColor: color.pose, alignItems: "center", justifyContent: "center" },
-  // La capsule du croquis : le champ, et le rond d'envoi dedans, en bas à droite (le champ grandit vers le haut).
+  composer: { flexDirection: "row", alignItems: "flex-end" },
+  attach: { width: size.touchTarget, height: size.touchTarget, marginLeft: -PLUS_SIDE, marginRight: space.cell - PLUS_SIDE, alignItems: "center", justifyContent: "center" },
+  // Le champ, et le rond d'envoi dedans, en bas à droite (le champ grandit vers le haut).
   capsule: {
     flex: 1,
-    minHeight: 40,
+    minHeight: size.touchTarget,
     flexDirection: "row",
     alignItems: "flex-end",
     gap: space.xs,
-    paddingLeft: 14,
-    paddingRight: 5,
-    borderRadius: 20,
+    paddingLeft: space.md,
+    paddingRight: SEND_SLOP,
+    borderRadius: size.touchTarget / 2,
     borderCurve: "continuous",
     backgroundColor: color.plinthe,
   },
-  input: { flex: 1, minHeight: 38, maxHeight: 120, paddingTop: 9, paddingBottom: 9, paddingHorizontal: 0, fontSize: font.body, color: color.encre },
-  send: { width: 30, height: 30, marginBottom: 4, borderRadius: radius.full, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
-  sendDisabled: { backgroundColor: color.inactif },
+  // Site : le champ en cours d'écriture, cerné comme les champs de recherche (components/search-field.tsx).
+  ring: { outlineStyle: "solid", outlineWidth: 1, outlineColor: color.encre },
+  input: { flex: 1, minHeight: size.touchTarget, maxHeight: 132, paddingTop: 12, paddingBottom: 11, paddingHorizontal: 0, fontSize: font.body, color: color.encre },
+  sendPlace: { marginBottom: SEND_SLOP },
+  send: { width: SEND_SIZE, height: SEND_SIZE, borderRadius: radius.full, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
   counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end" },
-  attached: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    padding: space.xs,
-    paddingLeft: space.sm,
-    borderRadius: 14,
-    borderCurve: "continuous",
-    backgroundColor: color.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.filet,
-  },
-  // La vignette jointe : le rayon des vignettes de toute l'app (R27).
-  attachedThumb: { width: 36, height: 36, borderRadius: radius.thumb, overflow: "hidden", backgroundColor: color.filet },
-  fill: { width: "100%", height: "100%" },
+  // Ce qui part avec le message (une réponse, une envie), posé au-dessus du champ, sans cadre.
+  attached: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: size.touchTarget },
+  attachedThumb: { width: 40, height: 40 },
+  attachedNoPhoto: { borderRadius: radius.vignette, overflow: "hidden", backgroundColor: color.plinthe },
   attachedTitle: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   // « × » : l'icône fine des croix, dans 44 pt sous le doigt (R13, R31).
-  remove: { minWidth: size.touchTarget, minHeight: size.touchTarget, marginVertical: -space.xs, alignItems: "center", justifyContent: "center" },
+  remove: { width: size.touchTarget, height: size.touchTarget, marginRight: -((size.touchTarget - CLOSE_SIZE) / 2 + iconEdge("close", CLOSE_SIZE)), alignItems: "center", justifyContent: "center" },
   // Accepter / Refuser côte à côte (le même bouton que partout, R9), « Bloquer » en texte rouge au bout.
   answerRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
   answerButton: { flexGrow: 1, flexBasis: 120 },
