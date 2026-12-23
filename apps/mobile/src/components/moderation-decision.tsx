@@ -1,16 +1,17 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { MODERATION_NOTE_MAX_LENGTH, REPORT_REASONS, type ReportReason } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { SegmentedChoice } from "@/components/segmented-choice";
+import { choiceActions, SettingsRow } from "@/components/settings-rows";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/button";
 import { confirmDestructive } from "@/lib/confirm";
 import { reportReasonLabel } from "@/lib/moderation-labels";
 import { themedStyles } from "@/theme/themed-styles";
 
-// Charte d'homogénéité (16 décembre 2026) : le motif en pastilles compactes (R14) ; la précision est le champ commun,
+// Charte d'homogénéité (16 décembre 2026) : le motif, une ligne et son menu coché (version 6 ; le plus signalé est
+// choisi d'avance) ; la précision est le champ commun,
 // sur plusieurs lignes, son libellé dans le champ (R8) ; « Annuler » et le bouton de la décision sont les boutons
 // communs (R9) ; une décision qui ne s'annule pas (suspendre, retirer une bio, une photo, une image) passe d'abord par
 // l'alerte au centre (R3) : la question courte (« Suspendre le compte ? »), une ligne, « Annuler » et le verbe en rouge.
@@ -61,32 +62,29 @@ export function DecisionPanel({
     else confirmDecision(t.moderationQueue.suspend, t.moderationQueue.suspendLine, t.moderationQueue.suspendCta, send);
   }
 
+  const reasons = REPORT_REASONS.map((value) => ({ value, label: reportReasonLabel(value) }));
   return (
-    <View style={styles.panel}>
-      <Text style={styles.label}>{t.moderationQueue.reason}</Text>
-      <SegmentedChoice
-        compact
-        label={t.moderationQueue.reason}
-        options={REPORT_REASONS.map((value) => ({ value, label: reportReasonLabel(value) }))}
-        value={reason}
-        onChange={setReason}
+    <View>
+      <SettingsRow
+        title={t.moderationQueue.reasonRow}
+        value={reportReasonLabel(reason)}
+        menu={{ label: t.moderationQueue.reason, title: t.moderationQueue.reason, actions: choiceActions(reasons, reason, setReason) }}
       />
-      <TextField
-        label={t.moderationQueue.noteLabel}
-        containerStyle={styles.spaced}
-        value={note}
-        onChangeText={setNote}
-        maxLength={MODERATION_NOTE_MAX_LENGTH}
-        multiline
-        autoCapitalize="sentences"
-        textContentType="none"
-        accessibilityHint={t.moderationQueue.noteHint}
-      />
-      <Text style={styles.hint}>{t.moderationQueue.noteHint}</Text>
-      {warning ? <Text style={styles.warning}>{warning}</Text> : null}
-      <View style={styles.row}>
-        <Button variant="tertiary" label={t.common.cancel} onPress={onCancel} disabled={busy} />
-        <Button variant={danger ? "destructive" : "primary"} label={confirmLabel} onPress={confirm} loading={busy} />
+      <View style={styles.panel}>
+        <TextField
+          label={t.moderationQueue.noteLabel}
+          value={note}
+          onChangeText={setNote}
+          maxLength={MODERATION_NOTE_MAX_LENGTH}
+          multiline
+          autoCapitalize="sentences"
+          textContentType="none"
+          accessibilityHint={t.moderationQueue.noteHint}
+        />
+        <Text style={styles.hint}>{t.moderationQueue.noteHint}</Text>
+        {warning ? <Text style={styles.warning}>{warning}</Text> : null}
+        <Button variant={danger ? "destructive" : "primary"} fullWidth label={confirmLabel} onPress={confirm} loading={busy} />
+        <Button variant="tertiary" fullWidth label={t.common.cancel} onPress={onCancel} disabled={busy} />
       </View>
     </View>
   );
@@ -111,12 +109,11 @@ export function RemoveImagePanel({
 }) {
   const [note, setNote] = useState("");
   return (
-    <View style={styles.panel}>
+    <View style={[styles.panel, styles.panelAlone]}>
       {subject ? <Text style={styles.subject}>{subject}</Text> : null}
-      <Text style={styles.warningFirst}>{warning ?? t.moderationQueue.removeImageWarning}</Text>
+      <Text style={styles.warning}>{warning ?? t.moderationQueue.removeImageWarning}</Text>
       <TextField
         label={t.moderationQueue.noteLabel}
-        containerStyle={styles.spaced}
         value={note}
         onChangeText={setNote}
         maxLength={MODERATION_NOTE_MAX_LENGTH}
@@ -126,26 +123,24 @@ export function RemoveImagePanel({
         accessibilityHint={t.moderationQueue.noteHint}
       />
       <Text style={styles.hint}>{t.moderationQueue.noteHint}</Text>
-      <View style={styles.row}>
-        <Button variant="tertiary" label={t.common.cancel} onPress={onCancel} disabled={busy} />
-        <Button
-          variant="destructive"
-          label={t.moderationQueue.confirmRemoveImage}
-          onPress={() => confirmDecision(t.moderationQueue.removeImage, t.moderationQueue.removeLine, t.moderationQueue.removeCta, () => onConfirm(note.trim()))}
-          loading={busy}
-        />
-      </View>
+      <Button
+        variant="destructive"
+        fullWidth
+        label={t.moderationQueue.confirmRemoveImage}
+        onPress={() => confirmDecision(t.moderationQueue.removeImage, t.moderationQueue.removeLine, t.moderationQueue.removeCta, () => onConfirm(note.trim()))}
+        loading={busy}
+      />
+      <Button variant="tertiary" fullWidth label={t.common.cancel} onPress={onCancel} disabled={busy} />
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  panel: { marginTop: space.sm, paddingTop: space.md, borderTopWidth: 1, borderTopColor: color.filet },
-  label: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.acier, marginBottom: space.sm },
-  spaced: { marginTop: space.md },
-  hint: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.caption },
-  warning: { fontSize: font.secondary, color: color.encre, marginTop: space.md, lineHeight: lineHeight.secondary },
-  warningFirst: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
-  subject: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, marginBottom: space.xs },
-  row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: space.sm, marginTop: space.md },
+  // Dans le bloc du signalement, sous la ligne du motif : la marge des lignes.
+  panel: { paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.sm, gap: space.sm },
+  // Sans motif à choisir : un filet au-dessus, comme la première des décisions.
+  panelAlone: { paddingTop: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
+  warning: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  subject: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
 }));

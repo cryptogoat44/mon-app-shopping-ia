@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { BlockedUser } from "@monapp/shared-types";
@@ -18,13 +18,17 @@ import { AppRefreshControl } from "@/components/refresh-control";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
+import { SettingsGroup, SettingsLine } from "@/components/settings-rows";
 import { rowWidth, textButtonMaxWidth } from "@/lib/cell-width";
+import { MEMBER_NAME_MIN_WIDTH, MEMBER_ROW_GAP } from "@/lib/member-lists";
 
 // Comptes bloqués (Réglages › Compte).
 // Charte d'homogénéité (16 décembre 2026) : la barre des écrans poussés (R11) ; « Débloquer » est le bouton compact
 // commun (R9, 44 pt sous le doigt), nommé avec le compte pour VoiceOver (R13 : « Débloquer Alice ») ; l'appui long
 // sur une ligne propose aussi « Débloquer » (R4) ; un échec de chargement a « Réessayer », la liste vide est l'écran
 // vide commun (R16) ; tirer pour rafraîchir (R24) ; 20 pt de marge (R19).
+// Version 6 : une page des Réglages (fond à peine gris), les comptes dans un bloc blanc : photo, nom, @nom, bouton gris ;
+// texte agrandi : le bouton passe sous le nom plutôt que de l'écraser.
 
 function BlockedUserRow({ user, onUnblocked }: { user: BlockedUser; onUnblocked: (id: string) => void }) {
   const { showToast } = useToast();
@@ -48,32 +52,35 @@ function BlockedUserRow({ user, onUnblocked }: { user: BlockedUser; onUnblocked:
   // d'iOS, calculée dès le premier rendu (lib/cell-width.ts) : la ligne, moins l'écart et une borne haute du bouton
   // « Débloquer » (sa largeur suit son texte) ; jamais plus large que la case, que SwiftUI élargit ensuite à sa place.
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const personWidth = rowWidth(windowWidth, { beside: space.sm + space.xs + textButtonMaxWidth(t.blockedUsers.unblock, { fontSize: font.secondary, fontScale, padding: space.md }) });
+  const personWidth = rowWidth(windowWidth, { beside: 2 * space.md + MEMBER_ROW_GAP + textButtonMaxWidth(t.blockedUsers.unblock, { fontSize: font.secondary, fontScale, padding: space.md }) });
   return (
-    <View style={styles.row}>
-      <View style={styles.person}>
-        <ActionContextMenu actions={actions} width={personWidth}>
-          {(menu) => (
-            // Rien à ouvrir : la ligne ne porte que l'appui long (et ses actions pour VoiceOver).
-            <Pressable {...menu} style={styles.personLine} accessibilityLabel={`${user.displayName}, @${user.username}`}>
-              <Avatar uri={user.avatarUrl} userId={user.id} displayName={user.displayName} username={user.username} size={44} />
-              <View style={styles.rowText}>
-                <Text style={styles.displayName}>{user.displayName}</Text>
-                <Text style={styles.username}>@{user.username}</Text>
-              </View>
-            </Pressable>
-          )}
-        </ActionContextMenu>
+    <SettingsLine>
+      <View style={styles.row}>
+        <View style={styles.person}>
+          <ActionContextMenu actions={actions} width={personWidth}>
+            {(menu) => (
+              // Rien à ouvrir : la ligne ne porte que l'appui long (et ses actions pour VoiceOver).
+              <Pressable {...menu} style={styles.personLine} accessibilityLabel={`${user.displayName}, @${user.username}`}>
+                <Avatar uri={user.avatarUrl} userId={user.id} displayName={user.displayName} username={user.username} size={44} />
+                <View style={styles.rowText}>
+                  <Text style={styles.displayName}>{user.displayName}</Text>
+                  <Text style={styles.username}>@{user.username}</Text>
+                </View>
+              </Pressable>
+            )}
+          </ActionContextMenu>
+        </View>
+        <Button
+          variant="secondary"
+          size="compact"
+          label={t.blockedUsers.unblock}
+          accessibilityLabel={t.blockedUsers.unblockLabel(user.displayName)}
+          onPress={handleUnblock}
+          loading={busy}
+          style={styles.unblock}
+        />
       </View>
-      <Button
-        variant="secondary"
-        size="compact"
-        label={t.blockedUsers.unblock}
-        accessibilityLabel={t.blockedUsers.unblockLabel(user.displayName)}
-        onPress={handleUnblock}
-        loading={busy}
-      />
-    </View>
+    </SettingsLine>
   );
 }
 
@@ -115,17 +122,18 @@ export default function BlockedUsersScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
-      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.blockedUsers.title} scrolled={scrolled} />
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.blockedUsers.title} scrolled={scrolled} ground="groups" />
 
       <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {users === null && !error ? (
           // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-          <View {...loadingAccessibility()}>
-            {[0, 1].map((i) => (
+          <View {...loadingAccessibility()} style={styles.loading}>
+            {[0, 1, 2].map((i) => (
               <View key={i} style={styles.row}>
                 <Skeleton style={styles.avatar} />
-                <View style={styles.rowText}>
+                <View style={[styles.rowText, styles.skeletonText]}>
                   <Skeleton style={{ width: "50%", height: 13 }} />
+                  <Skeleton style={{ width: "30%", height: 11 }} />
                 </View>
               </View>
             ))}
@@ -135,7 +143,11 @@ export default function BlockedUsersScreen() {
         ) : isEmpty ? (
           <EmptyState title={t.blockedUsers.empty} message={t.blockedUsers.emptyBody} />
         ) : (
-          users?.map((user) => <BlockedUserRow key={user.id} user={user} onUnblocked={handleUnblocked} />)
+          <SettingsGroup first>
+            {users?.map((user) => (
+              <BlockedUserRow key={user.id} user={user} onUnblocked={handleUnblocked} />
+            ))}
+          </SettingsGroup>
         )}
       </ScrollView>
     </SafeAreaView>
@@ -143,27 +155,15 @@ export default function BlockedUsersScreen() {
 }
 
 const styles = themedStyles(() => ({
-  screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm + space.xs,
-    paddingVertical: space.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.filet,
-  },
-  person: { flex: 1 },
+  screen: { flex: 1, backgroundColor: color.fondGroupes },
+  content: { paddingHorizontal: space.page, paddingTop: space.xs, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: MEMBER_ROW_GAP, paddingHorizontal: space.md, paddingVertical: space.sm },
+  person: { flex: 1, minWidth: MEMBER_NAME_MIN_WIDTH },
   personLine: { flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, minHeight: size.touchTarget },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.full,
-    backgroundColor: color.plinthe,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
+  unblock: { marginLeft: "auto" },
+  avatar: { width: 44, height: 44, borderRadius: radius.full },
+  skeletonText: { gap: space.xs },
+  loading: { marginTop: space.cell, backgroundColor: color.surface, borderRadius: radius.photo, borderCurve: "continuous" },
   rowText: { flex: 1 },
   displayName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },

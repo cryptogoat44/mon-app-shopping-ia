@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ModerationPage, ModerationStatus } from "@monapp/shared-types";
@@ -19,6 +19,7 @@ import { TextField } from "@/components/text-field";
 import { AppRefreshControl } from "@/components/refresh-control";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { ModerationItemCard } from "@/components/moderation-item";
+import { SettingsGroup } from "@/components/settings-rows";
 import { themedStyles } from "@/theme/themed-styles";
 import { ApiError } from "@/lib/api-error";
 import { stopLookAsAdmin, useLookPagesStatus } from "@/lib/look-pages";
@@ -31,6 +32,7 @@ import { stopLookAsAdmin, useLookPagesStatus } from "@/lib/look-pages";
 // en pastilles compactes (R14) ; le champ du lien est le champ commun, clavier d'adresse (R8) ; « Arrêter » demande
 // d'abord, au centre (R3), et son résultat est un message flottant (R10), son échec une erreur sous le champ ; les
 // boutons sont les boutons communs (R9) ; la file vide est l'écran vide commun (R16) ; tirer pour rafraîchir (R24).
+// Version 6 : la page des Réglages (fond à peine gris, blocs blancs) ; chaque signalement est un bloc.
 
 const STATUSES: readonly ModerationStatus[] = ["open", "handled"];
 
@@ -121,30 +123,33 @@ function StopLookField() {
   }
 
   return (
-    <View style={styles.lookField}>
-      <TextField
-        label={t.look.moderationField}
-        value={link}
-        onChangeText={(text) => {
-          setLink(text);
-          setError(null);
-        }}
-        error={error}
-        keyboardType="url"
-        inputMode="url"
-        textContentType="URL"
-        autoComplete="off"
-        autoCapitalize="none"
-        autoCorrect={false}
-        spellCheck={false}
-        returnKeyType="done"
-        submitBehavior="blurAndSubmit"
-        onSubmitEditing={() => {
-          if (link.trim() !== "" && !busy) askStop();
-        }}
-      />
-      <Button variant="secondary" label={t.look.stop} onPress={askStop} loading={busy} disabled={link.trim() === ""} style={styles.lookButton} />
-    </View>
+    <SettingsGroup first>
+      <View style={styles.lookField}>
+        <TextField
+          label={t.look.moderationField}
+          value={link}
+          onChangeText={(text) => {
+            setLink(text);
+            setError(null);
+          }}
+          error={error}
+          keyboardType="url"
+          inputMode="url"
+          textContentType="URL"
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          returnKeyType="done"
+          submitBehavior="blurAndSubmit"
+          onSubmitEditing={() => {
+            if (link.trim() !== "" && !busy) askStop();
+          }}
+        />
+        {/* Le bouton arrive avec un lien : rien à toucher tant qu'il n'y a rien à arrêter. */}
+        {link.trim() !== "" || busy ? <Button variant="secondary" fullWidth label={t.look.stop} onPress={askStop} loading={busy} /> : null}
+      </View>
+    </SettingsGroup>
   );
 }
 
@@ -171,7 +176,7 @@ export default function ModerationScreen() {
   const items = queue?.items ?? [];
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
-      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.moderationQueue.title} scrolled={scrolled} />
+      <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.moderationQueue.title} scrolled={scrolled} ground="groups" />
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
@@ -217,13 +222,12 @@ export default function ModerationScreen() {
 }
 
 const styles = themedStyles(() => ({
-  screen: { flex: 1, backgroundColor: color.porcelaine },
+  screen: { flex: 1, backgroundColor: color.fondGroupes },
   // Les écrans de réglages : la largeur du contenu de l'app (R19), 20 pt de marge.
-  content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  tabs: { marginBottom: space.lg },
-  skeletonCard: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginBottom: space.md },
+  content: { paddingHorizontal: space.page, paddingTop: space.xs, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  tabs: { marginTop: space.sm, marginBottom: space.md },
+  skeletonCard: { backgroundColor: color.surface, borderRadius: radius.photo, borderCurve: "continuous", padding: space.md, marginBottom: space.md },
   inlineError: { fontSize: font.secondary, marginBottom: space.md },
   loadMore: { alignSelf: "center" },
-  lookField: { marginBottom: space.lg, gap: space.sm },
-  lookButton: { alignSelf: "flex-start" },
+  lookField: { padding: space.md, gap: space.cell },
 }));

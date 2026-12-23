@@ -450,7 +450,7 @@ export const fr = {
       // Version 6 : l'état de l'accord, à droite de la ligne.
       given: "Accepté",
       gone: "Retiré",
-      notYet: "Pas encore",
+      notYet: "Non accepté",
       withdrawn: "Accord retiré : la question vous sera reposée à la prochaine vidéo.",
       // Retours du build 3 : le bouton Lecture vaut accord (spot-flags.ts PLAYER_CONSENT_BY_PLAY_BUTTON).
       withdrawnPlay: "Accord retiré : votre téléphone ne chargera la prochaine vidéo chez TikTok ou Instagram que si vous touchez Lecture.",
@@ -2092,7 +2092,7 @@ export const fr = {
     notificationsNote: "Messages et activité : le nom de la personne, jamais le contenu.",
     dataNote: "Les statistiques ne contiennent jamais vos contenus, votre nom ni votre e-mail.",
     galleryTitle: "Votre galerie",
-    galleryNote: `Les deux désactivés, ${BRAND} ne lit pas votre galerie.`,
+    galleryNote: `Sans ces deux réglages, ${BRAND} ne lit pas votre galerie.`,
     exportNote: "Votre copie est personnelle : gardez-la en lieu sûr.",
     bothAcceptedOn: (date: string) => `Versions en vigueur acceptées le ${date}.`,
     // Lot 5 : « Qui peut m'envoyer des pièces ».
@@ -2130,7 +2130,7 @@ export const fr = {
     // Glossaire (R30) : le bouton rouge dit le verbe, jamais « Confirmer ».
     confirmDelete: "Supprimer définitivement",
     deleteError: "La suppression a échoué. Vérifiez votre connexion, puis réessayez.",
-    deleteTypeWord: (word: string) => `Pour confirmer, tapez ${word} ci-dessous.`,
+    deleteTypeWord: (word: string) => `Pour confirmer, tapez ${word} ci‑dessous.`,
     deleteWordLabel: (word: string) => `Mot de confirmation : ${word}`,
     // Lot « fidélité aux maquettes » : la ligne du nom d'utilisateur, en tête de la carte « Compte ».
     usernameLabel: "Nom d'utilisateur",
@@ -2423,6 +2423,7 @@ export const fr = {
     messageWish: (title: string) => `Envie jointe : ${title}`,
     unsuspend: "Lever la suspension",
     reason: "Motif de la décision",
+    reasonRow: "Motif",
     noteLabel: "Précision pour la personne concernée (facultatif)",
     noteHint: "Elle lui sera montrée avec le motif. Ne mentionnez jamais l'auteur d'un signalement.",
     confirmHide: "Confirmer le masquage",
@@ -2967,7 +2968,7 @@ export const fr = {
     stopConfirmLine: "Le lien ne fonctionnera plus.",
     stopConfirmCta: "Arrêter",
     empty: "Aucune page look partagée.",
-    moderationField: "Arrêter une page look (collez le lien)",
+    moderationField: "Lien de la page look à arrêter",
     moderationStopped: "Page arrêtée.",
     // Site : le navigateur a refusé le partage après l'attente de la création du lien.
     tapToShare: "Le lien est créé : touchez « Partager le look » pour l'envoyer.",

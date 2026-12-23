@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type {
   ModerationAuthor,
   ModerationCollectionItem,
@@ -31,6 +31,7 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { FadeInImage } from "@/components/fade-in-image";
 import { Button } from "@/components/button";
 import { DecisionPanel, RemoveImagePanel, type DecisionKind } from "@/components/moderation-decision";
+import { SettingsRow } from "@/components/settings-rows";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 
@@ -42,30 +43,18 @@ import { Avatar } from "@/components/avatar";
 // Lot « conformité Apple » (migration 0037) : un profil signalé propose
 // « Retirer la bio » et « Retirer la photo de profil », si le serveur les
 // annonce (lib/moderation-labels.ts, profileRemovalActions).
-// Charte d'homogénéité (16 décembre 2026) : chaque décision est le bouton compact commun (R9), encadré, ou le texte
-// rouge pour celles qui retirent ou suspendent ; les images, l'image commune (fond neutre, fondu, rayon des vignettes,
-// R27) ; la carte prend le rayon des cartes.
+// Version 6 : un bloc blanc par signalement (sans filet autour) : ce qui est signalé et combien de fois, le contenu, les
+// motifs, les décisions déjà prises, puis les décisions possibles, une ligne chacune comme dans les Réglages (en rouge
+// celles qui retirent ou suspendent) ; les images, l'image commune (fond neutre, fondu, R27).
 
 // Point 70 (le temps écoulé figé tant que l'écran reste affiché) : l'heure de l'affichage est passée (useNow, comme le
 // Fil), jamais relue ici, où le compilateur React gardait le texte du premier affichage. Point 74 : c'est l'heure de
 // l'horloge commune (lib/use-clock.ts), qui prévient l'écran quand elle change.
 const ago = (iso: string, now: number) => timeAgo(iso, getActiveLocale(), now);
 
-/** Une décision : le bouton compact commun (R9), encadré, ou le texte rouge (« destructive ») pour ce qui retire. */
-function ActionButton({
-  label,
-  accessibilityLabel,
-  onPress,
-  disabled,
-  danger,
-}: {
-  label: string;
-  accessibilityLabel?: string;
-  onPress: () => void;
-  disabled: boolean;
-  danger?: boolean;
-}) {
-  return <Button variant={danger ? "destructive" : "secondary"} size="compact" label={label} accessibilityLabel={accessibilityLabel} onPress={onPress} disabled={disabled} />;
+/** Une décision : une ligne du bloc, en rouge pour ce qui retire ou suspend. */
+function ActionButton({ label, onPress, disabled, danger }: { label: string; onPress: () => void; disabled: boolean; danger?: boolean }) {
+  return <SettingsRow title={label} onPress={onPress} sign="none" destructive={danger} busy={disabled} />;
 }
 
 function AuthorLine({ author }: { author: ModerationAuthor }) {
@@ -84,7 +73,15 @@ function Badges({ hidden, autoHidden, suspended, imageRemoved }: { hidden: boole
     imageRemoved ? t.moderationQueue.imageRemoved : null,
     suspended ? t.moderationQueue.suspended : null,
   ].filter((label): label is string => label !== null);
-  return labels.length > 0 ? <Text style={styles.badge}>{labels.join(" · ")}</Text> : null;
+  return labels.length > 0 ? (
+    <View>
+      {labels.map((label) => (
+        <Text key={label} style={styles.badge}>
+          {label}
+        </Text>
+      ))}
+    </View>
+  ) : null;
 }
 
 /** Vignette du contenu ; « Image indisponible » si la modération l'a retirée (lot 5, partie B). */
@@ -118,7 +115,7 @@ function CollectionExtract({
       {view.items.map((entry, index) => (
         <View key={entry.id} style={styles.collectionItem}>
           {entry.imageUrl ? (
-            <FadeInImage source={{ uri: entry.imageUrl }} style={styles.itemImage} label={entry.title} />
+            <FadeInImage source={{ uri: entry.imageUrl }} corner="vignette" style={styles.itemImage} label={entry.title} />
           ) : (
             <View style={styles.itemImage}>
               <ImageUnavailable variant="thumb" />
@@ -130,7 +127,15 @@ function CollectionExtract({
             </Text>
             {entry.removedLabel ? <Text style={styles.badge}>{entry.removedLabel}</Text> : null}
             {entry.removeLabel ? (
-              <ActionButton label={t.moderationQueue.removeImage} accessibilityLabel={entry.removeLabel} onPress={() => onRemoveImage(preview.items[index]!)} disabled={busy} danger />
+              <Button
+                variant="destructive"
+                size="compact"
+                label={t.moderationQueue.removeImage}
+                accessibilityLabel={entry.removeLabel}
+                onPress={() => onRemoveImage(preview.items[index]!)}
+                disabled={busy}
+                style={styles.itemAction}
+              />
             ) : null}
           </View>
         </View>
@@ -157,7 +162,10 @@ function ItemPreview({
       {preview.kind === "post" ? (
         <>
           <View style={styles.postRow}>
-            <PreviewImage uri={preview.imageUrl} removed={preview.imageRemoved} label={t.post.photoBy(preview.author.displayName)} />
+            {/* Plusieurs photos : toutes dans la rangée dessous, la première comprise. */}
+            {preview.images && preview.images.length > 1 ? null : (
+              <PreviewImage uri={preview.imageUrl} removed={preview.imageRemoved} label={t.post.photoBy(preview.author.displayName)} />
+            )}
             <View style={styles.postText}>
               {preview.caption ? <Text style={styles.body}>{preview.caption}</Text> : null}
               <Text style={styles.meta}>{t.vaultLabels.privacy[preview.privacy]}</Text>
@@ -220,10 +228,13 @@ function MessageExtract({ preview }: { preview: Extract<ModerationPreview, { kin
       {preview.context.map((entry, index) => (
         <View key={`${entry.createdAt}-${index}`} style={[styles.extractEntry, entry.reported ? styles.extractReported : null]}>
           <Text style={styles.meta}>
-            {[`@${entry.authorUsername}`, ago(entry.createdAt, now), entry.reported ? t.moderationQueue.messageReported : null, entry.hidden ? t.moderationQueue.hidden : null]
-              .filter((part): part is string => part !== null)
-              .join(" · ")}
+            <Text style={styles.extractAuthor}>@{entry.authorUsername}</Text>, {ago(entry.createdAt, now)}
           </Text>
+          {entry.reported || entry.hidden ? (
+            <Text style={styles.badge}>
+              {[entry.reported ? t.moderationQueue.messageReported : null, entry.hidden ? t.moderationQueue.hidden : null].filter((part): part is string => part !== null).join(", ")}
+            </Text>
+          ) : null}
           {entry.text ? <Text style={styles.body}>{t.common.quoted(entry.text)}</Text> : null}
           {entry.wishTitle ? <Text style={styles.meta}>{t.moderationQueue.messageWish(entry.wishTitle)}</Text> : null}
           {/* Lot « messages, plus de confort » : une publication envoyée n'est jamais décrite ici ;
@@ -245,7 +256,8 @@ function ReportDetails({ item }: { item: ModerationItem }) {
   return (
     <View style={styles.section}>
       <Text style={styles.sectionLabel}>{t.moderationQueue.reasons}</Text>
-      <Text style={styles.body}>{reasonsSummary(item.reasons)}</Text>
+      {/* Version 6 : des virgules, jamais de point médian. */}
+      <Text style={styles.body}>{reasonsSummary(item.reasons).replaceAll(" · ", ", ")}</Text>
       {item.notes.length > 0 ? (
         <>
           <Text style={[styles.sectionLabel, styles.spaced]}>{t.moderationQueue.notes}</Text>
@@ -260,9 +272,9 @@ function ReportDetails({ item }: { item: ModerationItem }) {
   );
 }
 
+/** Sous la décision : comment, pourquoi, par qui, quand. */
 function historyLine(entry: ModerationLogEntry, now: number): string {
   return [
-    moderationActionLabel(entry.action),
     // Chantier 3 : masquage automatique, après plusieurs signalements.
     entry.automatic ? t.accountSafety.automatic : null,
     entry.reason ? moderationReasonLabel(entry.reason) : null,
@@ -270,7 +282,7 @@ function historyLine(entry: ModerationLogEntry, now: number): string {
     ago(entry.createdAt, now),
   ]
     .filter((part): part is string => part !== null)
-    .join(" · ");
+    .join(", ");
 }
 
 function ItemHistory({ history }: { history: ModerationLogEntry[] }) {
@@ -279,8 +291,9 @@ function ItemHistory({ history }: { history: ModerationLogEntry[] }) {
   return (
     <View style={styles.section}>
       <Text style={styles.sectionLabel}>{t.moderationQueue.history}</Text>
-      {history.map((entry) => (
-        <View key={entry.id} style={styles.historyEntry}>
+      {history.map((entry, index) => (
+        <View key={entry.id} style={index > 0 ? styles.historyNext : null}>
+          <Text style={styles.body}>{moderationActionLabel(entry.action)}</Text>
           <Text style={styles.meta}>{historyLine(entry, now)}</Text>
           {entry.note ? <Text style={styles.note}>{t.common.quoted(entry.note)}</Text> : null}
         </View>
@@ -415,8 +428,8 @@ function ItemDecisions({
     );
   }
   return (
-    <View style={styles.actions}>
-      {pendingAutoHide ? <Text style={[styles.meta, styles.fullWidth]}>{t.accountSafety.autoHiddenHint}</Text> : null}
+    <View>
+      {pendingAutoHide ? <Text style={[styles.meta, styles.hint]}>{t.accountSafety.autoHiddenHint}</Text> : null}
       {status === "open" ? (
         <ActionButton label={pendingAutoHide ? t.accountSafety.dismissAndRestore : t.moderationQueue.dismiss} onPress={() => void decide("dismiss")} disabled={busy} />
       ) : null}
@@ -450,51 +463,53 @@ export function ModerationItemCard({ item, status, onChanged }: { item: Moderati
   const now = useNow();
   return (
     <View style={styles.card} testID={`moderation-${item.targetType}-${item.targetId}`}>
-      <Text style={styles.title}>{[t.moderationQueue.target[item.targetType], t.moderationQueue.reportCount(item.reportCount)].join(" · ")}</Text>
-      <Text style={styles.meta}>{t.moderationQueue.lastReport(ago(item.lastReportedAt, now))}</Text>
-      <ItemPreview preview={item.preview} autoHidden={item.activeHideAutomatic} busy={decisions.busy} onRemoveItemImage={setItemToClear} />
-      <ReportDetails item={item} />
+      <View style={styles.content}>
+        <View style={styles.heading}>
+          <Text style={styles.title}>{t.moderationQueue.target[item.targetType]}</Text>
+          <Text style={styles.count}>{t.moderationQueue.reportCount(item.reportCount)}</Text>
+        </View>
+        <Text style={styles.meta}>{t.moderationQueue.lastReport(ago(item.lastReportedAt, now))}</Text>
+        <ItemPreview preview={item.preview} autoHidden={item.activeHideAutomatic} busy={decisions.busy} onRemoveItemImage={setItemToClear} />
+        <ReportDetails item={item} />
+        <ItemHistory history={item.history} />
+      </View>
       <ItemDecisions item={item} status={status} decisions={decisions} itemToClear={itemToClear} onItemPanelClose={() => setItemToClear(null)} />
-      <ItemHistory history={item.history} />
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  card: {
-    backgroundColor: color.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: color.filet,
-    borderRadius: radius.card,
-    borderCurve: "continuous",
-    padding: space.md,
-    marginBottom: space.md,
-  },
-  title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  card: { backgroundColor: color.surface, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden", marginBottom: space.md },
+  content: { padding: space.md },
+  heading: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: space.cell },
+  title: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
+  count: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   meta: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   preview: { marginTop: space.md, gap: space.sm },
   authorRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
-  authorName: { fontSize: font.secondary, fontWeight: weight.semibold, color: color.encre },
-  postRow: { flexDirection: "row", gap: space.sm },
+  authorName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  postRow: { flexDirection: "row", gap: space.cell },
   morePhotos: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
   postImage: { width: 72, height: 72, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   postText: { flex: 1, gap: space.xs },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
-  profileLink: { marginTop: 6 },
-  badge: { fontSize: font.caption, fontWeight: weight.semibold, color: color.danger },
-  missing: { fontSize: font.secondary, color: color.acier, marginTop: space.md },
+  profileLink: { marginTop: space.xs },
+  badge: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.danger },
+  missing: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.md },
   section: { marginTop: space.md },
-  sectionLabel: { fontSize: font.caption, fontWeight: weight.semibold, color: color.acier, marginBottom: space.xs },
-  spaced: { marginTop: space.sm },
-  note: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: space.xs },
-  historyEntry: { marginTop: space.xs },
-  extract: { gap: space.xs },
-  extractEntry: { paddingVertical: space.xs, paddingHorizontal: space.sm, borderRadius: radius.sm, borderWidth: 1, borderColor: color.filet },
-  extractReported: { borderColor: color.danger },
-  collectionName: { fontSize: font.secondary, fontWeight: weight.semibold, color: color.encre },
-  collectionItem: { flexDirection: "row", gap: space.sm, paddingVertical: space.xs, borderTopWidth: 1, borderTopColor: color.filet },
-  itemImage: { width: 56, height: 56, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
-  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginTop: space.md },
-  fullWidth: { width: "100%" },
-  error: { fontSize: font.secondary, marginTop: space.sm, width: "100%" },
+  sectionLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.xs },
+  spaced: { marginTop: space.cell },
+  note: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  historyNext: { marginTop: space.sm },
+  extract: { gap: space.cell },
+  extractEntry: { gap: 2 },
+  extractAuthor: { fontWeight: weight.semibold, color: color.encre },
+  // Le message signalé, posé sur le gris neutre et marqué en rouge ; les autres restent sur le bloc.
+  extractReported: { padding: space.cell, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe },
+  collectionName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  collectionItem: { flexDirection: "row", gap: space.cell },
+  itemImage: { width: 56, height: 56, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  itemAction: { alignSelf: "flex-start", paddingHorizontal: 0 },
+  hint: { paddingHorizontal: space.md, paddingBottom: space.cell },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.md, paddingVertical: space.cell },
 }));
