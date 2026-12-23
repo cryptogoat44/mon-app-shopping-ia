@@ -1,13 +1,13 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Dimensions, FlatList, Linking, PixelRatio, Platform, Text, View, useWindowDimensions, type TextInput, type ViewStyle } from "react-native";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Dimensions, FlatList, Linking, PixelRatio, Platform, Pressable, Text, View, useWindowDimensions, type TextInput, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { color, font, lineHeight, serifLineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
+import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { clearLastSpotResult } from "@/api/spotSession";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
-import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { AppRefreshControl, LoadingIndicator } from "@/components/refresh-control";
 import { FirstRunGuide } from "@/components/first-run-guide";
@@ -15,27 +15,22 @@ import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { MyVideosRow } from "@/components/my-videos-row";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
-import { PieceRow } from "@/components/piece-grid";
-import { pieceCellWidth } from "@/lib/piece-grid";
-import { CompactRow, HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
+import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
 import { homeFieldTop } from "@/lib/history-search-travel";
+import { sectionTitleMaxScale } from "@/lib/text-fit";
 import { HistoryEraseContext, useHistoryErase } from "@/components/history-erase-sheet";
 import { RecentSearchActionsContext, useRecentSearchActions } from "@/components/recent-search-actions";
 import { MostSpottedSection, useMostSpotted } from "@/components/most-spotted";
 import { ScreenshotHelp } from "@/components/screenshot-help";
 import { EntryTiles, LatestVideoCard, LatestVideoNote, LatestVideoQuestion } from "@/components/spot-entry";
-import { HEADER_ICON_SIZE, HeaderButton, HeaderHairline, TabRootHeader, useScrolledUnder, type ScrolledUnder } from "@/components/screen-header";
-import { SectionTitle } from "@/components/section-title";
-import { ActionMenu } from "@/components/action-menu";
-import { MoreIcon, SearchIcon } from "@/components/icons";
-import { SearchCancel } from "@/components/search-field";
+import { ONE_LINE_LARGE_TITLE } from "@/components/screen-header";
 import { LatestScreenshotsNote, LatestScreenshotsQuestion, LatestScreenshotsStrip, useLatestScreenshots } from "@/components/latest-screenshots";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
 import { VisualSearchTip, useVisualSearchTipDue } from "@/components/visual-search-tip";
 import { ShareGestureCard, useShareGestureDue } from "@/components/share-gesture-card";
 import { useAuth } from "@/lib/auth-context";
 import { importPhotoForSpotter, prepareSharedPhoto, takePhotoForSpotter, type ImportResult } from "@/lib/image-import";
-import { latestVideoUri, loadLatestVideo, saveLatestVideoChoice } from "@/lib/latest-video";
+import { latestVideoUri, loadLatestVideo, loadLatestVideoReduced, saveLatestVideoChoice, saveLatestVideoReduced } from "@/lib/latest-video";
 import type { LatestVideo, LatestVideoChoice, LatestVideoState } from "@/lib/latest-video-state";
 import { screenshotFileUri, type LatestScreenshot } from "@/lib/latest-screenshots";
 import { reopenParams } from "@/lib/recent-searches";
@@ -72,6 +67,7 @@ import {
 import { trackVisualCaptureOpened } from "@/lib/visual-capture-stats";
 import { useFirstRunGuide } from "@/lib/use-first-run-guide";
 import { firstRunHelps } from "@/lib/first-run-guide";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
@@ -125,6 +121,14 @@ const WEB_NO_SCROLL_ANCHOR: ViewStyle | null = Platform.OS === "web" ? ({ overfl
 /** Le Spotter, le temps qu'un lien partagé ouvre le lecteur : invisible (son fond reste). */
 const HIDDEN_FOR_SHARE: ViewStyle = { opacity: 0 };
 
+/** La dernière vidéo et la forme de sa carte, lues ensemble : la carte ne s'affiche jamais grande puis petite. Forme
+ * illisible : repliée, le défaut (jamais la carte cachée pour si peu). Build 12, lot 7 (fluidité, audit du 18 décembre
+ * 2026) : écrite ici, hors du `try` du crochet, parce que le compilateur React ne sait pas lire une condition dans un
+ * `try` (il laissait tout le crochet de côté). */
+function readLatestVideo(userId: string | null) {
+  return Promise.all([loadLatestVideo(userId), userId ? loadLatestVideoReduced(userId).catch(() => true) : Promise.resolve(true)]);
+}
+
 /** Lot 7 (fluidité, cause 8) : la même dernière vidéo relue au retour sur Spotter garde son objet (la carte ne se
  * redessine pas pour rien). */
 function sameLatestVideo(current: LatestVideoState, next: LatestVideoState): LatestVideoState {
@@ -138,9 +142,20 @@ function useLatestVideo() {
   const userId = session?.user.id ?? null;
   const [state, setState] = useState<LatestVideoState>({ kind: "off" });
   const [answer, setAnswer] = useState<"idle" | "saving" | "failed" | "answered">("idle");
+  // Retours du build 3, point 3 : la carte se replie en une ligne fine au lieu
+  // de disparaître ; la forme est retenue sur l'appareil, par compte.
+  // Lot « fidélité aux maquettes » (décision 17) : repliée par défaut, la ligne fine de la maquette.
+  const [reduced, setReduced] = useState(true);
+  // Un geste pendant une relecture l'emporte sur la valeur relue (lue avant lui).
+  const reducedTouches = useRef(0);
+  // Carte repliée sur une ligne par défaut, et de nouveau à chaque retour sur Spotter.
+  const [expanded, setExpanded] = useState(false);
   const load = useCallback(async () => {
+    const touches = reducedTouches.current;
     try {
-      const next = await loadLatestVideo(userId);
+      // Lues ensemble (readLatestVideo, plus haut).
+      const [next, isReduced] = await readLatestVideo(userId);
+      if (touches === reducedTouches.current) setReduced(isReduced);
       setState((current) => sameLatestVideo(current, next));
     } catch {
       // Galerie ou réponse illisible : le sélecteur reste proposé.
@@ -150,6 +165,7 @@ function useLatestVideo() {
   // Retour sur Spotter : la note d'après la réponse a été lue.
   const refresh = useCallback(() => {
     setAnswer((current) => (current === "saving" ? current : "idle"));
+    setExpanded(false);
     return load();
   }, [load]);
 
@@ -165,17 +181,30 @@ function useLatestVideo() {
     setAnswer("answered");
   }
 
+  /** Réduire / rouvrir : la forme change tout de suite ; si l'enregistrement
+   * échoue, elle vaut pour cette visite seulement (simple préférence
+   * d'affichage : ni message, ni accord touché — Réglages seul éteint la proposition). */
+  function setCardReduced(next: boolean) {
+    reducedTouches.current += 1;
+    setReduced(next);
+    setExpanded(false);
+    if (userId) void saveLatestVideoReduced(userId, next).catch(() => {});
+  }
+
   // Juste après un « oui » qui ne peut rien montrer : on dit pourquoi.
   const note = answer !== "answered" ? null : state.kind === "no_access" ? t.spotter.latestVideoNoAccess : state.kind === "none" ? t.spotter.latestVideoEmpty : null;
   return {
     state,
     refresh,
     choose: (choice: LatestVideoChoice) => void choose(choice),
-    /** « Ne plus afficher » : la réponse « Non merci », que Réglages peut rendre. */
-    hide: () => void choose("no"),
     saving: answer === "saving",
     failed: answer === "failed",
     note,
+    expanded,
+    toggle: () => setExpanded((value) => !value),
+    reduced,
+    reduce: () => setCardReduced(true),
+    reveal: () => setCardReduced(false),
   };
 }
 
@@ -397,55 +426,32 @@ function useSpotterEntries(reveal: () => void) {
   };
 }
 
-/** « Récemment spottées » quand la première lecture a échoué : le titre, au-dessus de « Réessayer ». Rien tant que
- * l'historique est vide ou pas encore lu ; sinon, le titre est la ligne collante de la liste (HistoryTitleRow). */
+/** « Récemment spottées » (lot « historique ») : le titre de la section —
+ * rien tant que l'historique est vide (ou pas encore lu), sauf l'échec de la
+ * première lecture, dit avec « Réessayer ». Retours du build 4 (point 3) : le
+ * champ de recherche et la phrase du quota sont désormais les deux premières
+ * lignes de la liste (le champ y reste accroché en haut en descendant). */
 function HistoryHeader({ history }: { history: ReturnType<typeof useSearchHistory> }) {
-  if (history.status !== "failed" || history.loaded) return null;
-  return <SectionTitle title={t.spotter.recentlySpotted} />;
-}
-
-/** La ligne qui reste collée en haut : « Récemment spottées », la loupe et les trois points. La loupe ouvre la recherche
- * dans l'historique (iPhone : en haut de l'écran ; site : le champ, à la place du titre). Les trois points disent la
- * règle du quota et proposent « Effacer l'historique », quand le serveur le permet. */
-function HistoryTitleRow({ onSearch, scrolled, field }: { onSearch: () => void; scrolled: ScrolledUnder; field: ReactNode }) {
+  // Lot « effacer l'historique » : lien « Effacer », seulement quand le serveur le propose (contexte posé autour de la liste).
   const onEraseAll = useContext(HistoryEraseContext).askAll;
+  // Recette à la plus grande taille du texte (point 69) : « Récemment » sortait de l'écran. Le titre ne grandit que tant
+  // que chacun de ses mots tient sur la largeur du contenu (« Effacer » passe alors dessous : la rangée va à la ligne).
+  const { width: windowWidth } = useWindowDimensions();
+  const failedFirst = history.status === "failed" && !history.loaded;
+  if (!failedFirst && (!history.loaded || history.empty)) return null;
   return (
-    // Fond plein : les photos ne se voient pas à travers quand la ligne est collée.
-    <View style={styles.historyRow}>
-      {field ?? (
-        <SectionTitle
-          first
-          title={t.spotter.recentlySpotted}
-          style={styles.historyTitle}
-          right={
-            <>
-              <HeaderButton label={t.retrouverPieces.historySearchLabel} hint={t.retrouverPieces.historySearchOpenHint} icon={<SearchIcon size={HEADER_ICON_SIZE} tint={color.encre} />} onPress={onSearch} testID="recherche-historique-ouvrir" />
-              {onEraseAll ? (
-                <ActionMenu
-                  label={t.retrouverPieces.historyOptions}
-                  title={t.retrouverPieces.recentLead}
-                  actions={[{ key: "erase-all", label: t.retrouverPieces.eraseAllAction, systemImage: "trash", destructive: true, onPress: onEraseAll }]}
-                  testID="historique-options"
-                >
-                  <MoreIcon size={HEADER_ICON_SIZE} tint={color.encre} />
-                </ActionMenu>
-              ) : null}
-            </>
-          }
-        />
-      )}
-      <HeaderHairline scrolled={scrolled} />
+    <View style={[styles.recentSection, styles.recentTitleRow]}>
+      <Text style={styles.recentTitle} accessibilityRole="header" maxFontSizeMultiplier={sectionTitleMaxScale(windowWidth, t.spotter.recentlySpotted)}>
+        {t.spotter.recentlySpotted}
+      </Text>
+      {/* Lot « effacer l'historique » : à droite du titre, seulement quand le serveur le propose et qu'il y a un historique. */}
+      {onEraseAll && history.loaded && !history.empty ? (
+        <Pressable onPress={onEraseAll} style={({ pressed }) => [styles.eraseAll, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.eraseAllLinkLabel} testID="effacer-historique">
+          <Text style={styles.eraseAllLabel}>{t.retrouverPieces.eraseAllLink}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
-}
-
-/** Sous le titre : le nombre de pièces trouvées pendant une recherche (site) ; et la règle du quota quand il n'y a pas
- * de menu pour la dire (serveur sans « Effacer l'historique »). */
-function HistoryLead({ history }: { history: ReturnType<typeof useSearchHistory> }) {
-  const inMenu = useContext(HistoryEraseContext).askAll !== undefined;
-  const count = history.query !== null && history.status === "idle" && history.ended ? history.entries.length : 0;
-  const text = count > 0 ? t.retrouverPieces.historySearchCount(count) : inMenu || history.query !== null ? null : t.retrouverPieces.recentLead;
-  return text ? <Text style={styles.historyLead}>{text}</Text> : null;
 }
 
 /** Sous la liste : chargement, aucune correspondance, échec avec « Réessayer », ou fin de l'historique. */
@@ -468,14 +474,7 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
     );
   }
   if (status === "unavailable") return <Text style={styles.historyEnd} accessibilityLiveRegion="polite">{t.retrouverPieces.historyUnavailable}</Text>;
-  // Version 6 : l'écran vide commun, comme dans Messages ; VoiceOver lit la phrase entière, avec les mots tapés.
-  if (query !== null && entries.length === 0) {
-    return (
-      <View style={styles.historyNoMatch} accessible accessibilityLabel={t.retrouverPieces.historyNoMatch(query)} accessibilityLiveRegion="polite">
-        <EmptyState title={t.retrouverPieces.historyNoMatchTitle} />
-      </View>
-    );
-  }
+  if (query !== null && entries.length === 0) return <Text style={styles.historyEnd} accessibilityLiveRegion="polite">{t.retrouverPieces.historyNoMatch(query)}</Text>;
   if (history.endConfirmed && entries.length > 0) return <Text style={styles.historyEnd}>{t.retrouverPieces.historyEnd}</Text>;
   return null;
 }
@@ -488,8 +487,9 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
 // comme un élément (jamais un composant recréé à chaque rendu : les champs
 // perdraient le clavier et le texte) ; puis « Récemment spottées », tout
 // l'historique, chargé par pages de 20 en descendant.
-// Retours du build 3, point 7 : l'historique en grille de deux colonnes ; une
-// case seule en fin de liste garde sa largeur (components/piece-grid.tsx).
+// Retours du build 3, point 7 : l'historique en grille de deux colonnes (l'écart
+// entre les colonnes est porté par chaque case, pour qu'une case seule en fin
+// de liste garde sa demi-largeur, à côté d'une case vide).
 // Retours du build 4, points 2 et 3 : toucher la loupe de la barre, déjà sur
 // Spotter, remonte tout en haut ; le champ de recherche de l'historique reste
 // accroché en haut en descendant (lignes typées, lib/history-rows.ts : le
@@ -498,8 +498,6 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
 export default function SpotterScreen() {
   const router = useRouter();
   const history = useSearchHistory();
-  // La largeur d'une case de « Récemment spottées », calculée (lib/piece-grid.ts).
-  const cellWidth = pieceCellWidth(useWindowDimensions().width);
   // Lot « effacer l'historique » : appui long sur une case, lien « Effacer », feuille de confirmation (rien sans 0059).
   const historyErase = useHistoryErase(history);
   // Croquis 44 et 45 (validés par le fondateur le 16 décembre 2026) : la mention de chaque case, « Garder » et « Envoyer »
@@ -549,17 +547,11 @@ export default function SpotterScreen() {
   // liste + hauteur de l'en-tête ; mesures prises à l'affichage, défilement suivi.
   const scrollY = useRef(0);
   const fieldY = useRef<number | null>(null);
-  // Version 6 : le filet de la ligne collée, seulement quand la page passe dessous.
-  const { scrolled: underTitle, scrollProps: titleScroll } = useScrolledUnder(fieldY);
   // La même position, pour le rendu : l'écran n'est redessiné que si l'en-tête change de hauteur.
   const [fieldTop, setFieldTop] = useState<number | null>(null);
   const [listHeight, setListHeight] = useState(0);
   const [pinnedAtEdit, setPinnedAtEdit] = useState(false);
-  // Le site n'a pas de recherche par-dessus l'écran : la loupe met le champ à la place du titre, dans la ligne collée.
-  // Elle monte en haut de l'écran, le clavier sous elle ; « Annuler » rend la page où elle était.
-  const [siteSearch, setSiteSearch] = useState(false);
-  const [siteReturn, setSiteReturn] = useState<number | null>(null);
-  const holdingField = siteSearch || historyHoldsField(pinnedAtEdit, history);
+  const holdingField = historyHoldsField(pinnedAtEdit, history);
   const holdingRef = useRef(holdingField);
   // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : recopiée après chaque rendu, et non pendant (le compilateur
   // React laissait tout Spotter de côté) ; lue seulement par la frappe et l'effet plus bas, comme avant.
@@ -598,38 +590,6 @@ export default function SpotterScreen() {
     if (history.text !== "" || history.query !== null) onFieldClear();
     searchMode.close(fieldOnScreen());
   }
-  function openSiteSearch() {
-    setSiteReturn(scrollY.current);
-    setSiteSearch(true);
-  }
-  function cancelSiteSearch() {
-    setPinnedAtEdit(false);
-    if (history.text !== "" || history.query !== null) history.clear();
-    setSiteSearch(false);
-  }
-  useEffect(() => {
-    if (!siteSearch || fieldY.current === null) return;
-    const offset = fieldY.current;
-    const frame = requestAnimationFrame(() => list.current?.scrollToOffset({ offset, animated: false }));
-    return () => cancelAnimationFrame(frame);
-  }, [siteSearch]);
-  // La page garde sa hauteur pendant la recherche : la liste ne redemande pas la suite d'elle-même, on la demande une fois
-  // (sans elle, le nombre de pièces trouvées ne serait pas connu).
-  const { loadMore: loadMoreHistory } = history;
-  const siteFound = siteSearch && history.query !== null && history.status === "idle" && !history.ended ? history.entries.length : 0;
-  useEffect(() => {
-    if (siteFound > 0 && siteFound < SITE_SEARCH_SCREEN) loadMoreHistory();
-  }, [siteFound, loadMoreHistory]);
-  // La recherche refermée et tout l'historique revenu : la page à sa place.
-  const siteReturning = !siteSearch && siteReturn !== null;
-  useEffect(() => {
-    if (!siteReturning || siteReturn === null) return;
-    const frame = requestAnimationFrame(() => {
-      list.current?.scrollToOffset({ offset: siteReturn, animated: false });
-      if (history.query === null && history.status !== "loading") setSiteReturn(null);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [siteReturning, siteReturn, history.query, history.status]);
   // Hauteur minimale du contenu tant que le champ est gardé en haut : la mise en
   // page ne comble que ce qui manque sous les résultats, sans aucune mesure du
   // contenu qui pourrait être périmée (roue, texte du pied, lignes, largeur).
@@ -701,16 +661,19 @@ export default function SpotterScreen() {
   const header = (
     <View
       onLayout={(event) => {
-        const top = event.nativeEvent.layout.height;
+        const top = space.md + event.nativeEvent.layout.height;
         fieldY.current = top;
         setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));
       }}
     >
       {/* Croquis 53 (validé par le fondateur le 16 décembre 2026) : plus d'icône des messages en haut à droite (elle
           ferait doublon avec l'onglet Messages, au milieu de la barre du bas) ; le titre seul, la ligne garde sa hauteur. */}
-      <View style={styles.bar}>
-        {/* Version 6 : la barre de tous les onglets, à la même hauteur (point 51 : au très grand texte, elle rétrécit). */}
-        <TabRootHeader title={t.spotter.title} />
+      <View style={styles.titleRow}>
+        {/* Recette du build 12 (point 51) : au très grand texte, une ligne qui rétrécit, plafonnée comme le grand titre
+            d'iOS (components/screen-header.tsx) ; avant, le titre grandissait sans fin et était tranché en haut. */}
+        <Text style={styles.title} accessibilityRole="header" {...ONE_LINE_LARGE_TITLE}>
+          {t.spotter.title}
+        </Text>
       </View>
       <Text style={styles.lead}>{t.spotter.lead}</Text>
       <SearchLimitsNotice notice={limits.notice} />
@@ -752,12 +715,14 @@ export default function SpotterScreen() {
         <LatestVideoCard
           video={latest}
           onLaunch={() => entries.launchLatest(latest)}
-          onHide={latestVideo.hide}
           busy={entries.busy === "latest"}
-          disabled={entries.busy !== null}
+          expanded={latestVideo.expanded}
+          onToggle={latestVideo.toggle}
+          reduced={latestVideo.reduced}
+          onReduce={latestVideo.reduce}
+          onReveal={latestVideo.reveal}
         />
       ) : null}
-      {latest && latestVideo.failed ? <LatestVideoNote message={t.spotter.latestVideoChoiceFailed} /> : null}
       {/* Une aide par visite : la question sur les captures (croquis 32) d'abord, celle sur la dernière vidéo à une
           visite suivante ; répondre à l'une ne fait pas paraître l'autre dans la même visite. */}
       {helps.includes("latestVideoQuestion") && screenshots.state.kind === "ask" ? (
@@ -781,8 +746,6 @@ export default function SpotterScreen() {
       {/* Build 7, lot « garder » : « Mes vidéos », seulement quand une publication est gardée sur ce téléphone (et le ménage, une fois par visite). */}
       <MyVideosRow />
       <HistoryHeader history={history} />
-      {/* Une vue, pas une marge : le site ne redit pas la hauteur de l'en-tête quand seule sa marge change. */}
-      {historyFieldShown(history) ? <View style={styles.beforeHistory} /> : null}
     </View>
   );
 
@@ -806,49 +769,32 @@ export default function SpotterScreen() {
         scrollIndicatorInsets={{ bottom: tabBarSpace }}
         renderItem={({ item: row }) =>
           row.kind === "field" ? (
-            <HistoryTitleRow
-              onSearch={searchMode.available ? openSearch : openSiteSearch}
-              scrolled={underTitle}
-              field={
-                siteSearch ? (
-                  <View style={styles.siteSearch}>
-                    <View style={styles.siteField}>
-                      <HistorySearchField inHeader value={history.text} onChangeText={onFieldText} onClear={onFieldClear} />
-                    </View>
-                    <SearchCancel onPress={cancelSiteSearch} testID="recherche-historique-annuler" />
-                  </View>
-                ) : null
-              }
-            />
-          ) : row.kind === "lead" ? (
-            <HistoryLead history={history} />
-          ) : siteSearch ? (
-            // La recherche du site : la même liste compacte que sur l'iPhone (components/history-search-mode.tsx).
-            <View>
-              <CompactRow entry={row.left} onOpen={openEntry} />
-              {row.right ? <CompactRow entry={row.right} onOpen={openEntry} /> : null}
+            // Fond plein : les photos ne se voient pas à travers quand le champ est accroché.
+            <View style={styles.fieldRow}>
+              <HistorySearchField
+                value={history.text}
+                onChangeText={onFieldText}
+                onClear={onFieldClear}
+                onActivate={searchMode.available ? openSearch : undefined}
+              />
             </View>
+          ) : row.kind === "lead" ? (
+            // Règle du quota : gardée, juste au-dessus des cases qu'elle concerne (lot « fidélité aux maquettes »).
+            <Text style={styles.recentLead}>{t.retrouverPieces.recentLead}</Text>
           ) : (
-            // La rangée commune des grilles (components/piece-grid.tsx). Lot 7 (fluidité) : des fonctions stables, qui
-            // reçoivent la case (components/recent-searches.tsx, mémorisée) ; `neighbour` : l'autre case de la rangée.
-            <PieceRow
-              width={cellWidth}
-              left={<RecentSearchTile entry={row.left} neighbour={row.right} onOpen={openEntry} zoomOf={reopenZoom} />}
-              right={row.right ? <RecentSearchTile entry={row.right} neighbour={row.left} onOpen={openEntry} zoomOf={reopenZoom} /> : null}
-            />
+            <View style={styles.pairRow}>
+              {/* Lot 7 (fluidité) : des fonctions stables, qui reçoivent la case (components/recent-searches.tsx, mémorisée). */}
+              <RecentSearchTile entry={row.left} column="left" onOpen={openEntry} zoomOf={reopenZoom} />
+              {row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={openEntry} zoomOf={reopenZoom} /> : <View style={styles.pairEmpty} />}
+            </View>
           )
         }
         stickyHeaderIndices={historyStickyIndices(rows, true)}
         ListHeaderComponent={header}
         ListFooterComponent={<HistoryFooter history={history} />}
-        // Le site : le temps de rendre la page où elle était, l'historique pas encore tout revenu.
-        ListFooterComponentStyle={siteReturning ? { minHeight: siteReturn + listHeight } : null}
         onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
-        onScroll={(event) => {
-          scrollY.current = event.nativeEvent.contentOffset.y;
-          titleScroll.onScroll(event);
-        }}
-        scrollEventThrottle={titleScroll.scrollEventThrottle}
+        onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}
+        scrollEventThrottle={16}
         onEndReached={history.loadMore}
         onEndReachedThreshold={0.5}
         // Build 12, lot 7 (fluidité, cause 9) : moins de cases montées d'avance (5 hauteurs d'écran, comme le Fil, au lieu
@@ -884,34 +830,33 @@ export default function SpotterScreen() {
   );
 }
 
-/** Ce qui tient sur un écran du site : au-delà, défiler demande la suite. */
-const SITE_SEARCH_SCREEN = 8;
-/** Le titre (30) au milieu de sa ligne de 44. */
-const TITLE_AIR = (size.touchTarget - serifLineHeight.part) / 2;
-
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // La barre va d'un bord à l'autre et porte ses propres marges.
-  bar: { marginHorizontal: -space.page },
-  lead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  content: { paddingHorizontal: space.page, paddingTop: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // La ligne du titre (croquis 53 : l'icône des messages en est partie) : en très grand texte, le titre rétrécit sur sa
+  // ligne (point 51, ONE_LINE_LARGE_TITLE).
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+  title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
+  lead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: lineHeight.caption },
   // Le texte seul du bouton commun, aligné sur le bord du message au-dessus.
   openSettings: { alignSelf: "flex-start", marginLeft: -space.sm },
   sharedHelp: { marginTop: space.lg },
-  dropHint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm },
-  // La ligne collée : le fond de l'écran d'un bord à l'autre ; 4 au-dessus (lib/history-search-travel.ts le sait), 44
-  // pour le titre, la loupe et les trois points, et 12 entre le titre et les photos. 28 au-dessus du titre.
-  beforeHistory: { height: space.section - space.xs - TITLE_AIR },
-  historyRow: { backgroundColor: color.porcelaine, minHeight: space.xs + size.touchTarget, justifyContent: "center", paddingTop: space.xs, paddingBottom: space.cell - TITLE_AIR, marginHorizontal: -space.page, paddingHorizontal: space.page },
-  historyTitle: { minHeight: size.touchTarget, marginBottom: 0 },
-  // Le site : 8 pt sous le champ, comme dans Messages ; sur l'iPhone, l'en-tête de la recherche les a déjà.
-  historyNoMatch: { marginTop: Platform.OS === "web" ? space.sm - (space.cell - TITLE_AIR) : 0 },
-  historyLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: TITLE_AIR, marginBottom: space.cell },
-  // 4 de plus que la ligne : le champ à 8 du haut.
-  siteSearch: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingTop: space.xs },
-  siteField: { flex: 1, minWidth: 0 },
+  dropHint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm, textAlign: "center" },
+  recentSection: { marginTop: space.lg },
+  recentTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
+  // Le champ, ligne collante : mêmes écarts qu'avant (4 pt sous le titre, 8 au-dessus de la phrase), fond de l'écran.
+  fieldRow: { backgroundColor: color.porcelaine, paddingTop: space.xs, paddingBottom: space.xs },
+  // Le champ ne colle pas à la première rangée de photos : 12 pt, la maquette (lot « fidélité aux maquettes »).
+  recentLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, marginBottom: 12 },
+  // Deux cases côte à côte ; une case seule en fin de liste garde sa demi-largeur à côté d'une case vide.
+  pairRow: { flexDirection: "row" },
+  pairEmpty: { width: "50%" },
   historyLoading: { marginTop: space.lg, minHeight: size.touchTarget },
   historyNote: { marginTop: space.sm },
   historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.lg, textAlign: "center" },
+  // Lot « effacer l'historique » : le titre et « Effacer » sur une ligne ; à 320 pt en grand texte, « Effacer » passe dessous.
+  recentTitleRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.sm },
+  eraseAll: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "flex-end" },
+  eraseAllLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert },
 }));

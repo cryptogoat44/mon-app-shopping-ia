@@ -1,6 +1,6 @@
 // Croquis 49 « Un exemple guidé au premier lancement » (validé par le fondateur le 16 décembre 2026 ; analyse
-// « expérience », n° 5) : le guide de la première recherche finit sur « Essayez sur cet exemple ». Le membre entoure
-// l'écharpe sur une vraie photo (version 6 : components/example-photo.tsx, à la place du dessin),
+// « expérience », n° 5) : le guide de la première recherche finit sur « Essayez sur cet exemple ». Un dessin qui
+// appartient à Spotto (components/example-art.tsx : aucune photo, aucune image d'un tiers), le membre entoure le sac,
 // et « Voir le résultat » montre un résultat PRÉPARÉ, rangé dans l'app (example-guide.json) : aucune demande au
 // serveur, aucune recherche comptée, aucun lien (ni boutique réelle, ni lien affilié). Les boutiques et les prix sont
 // fictifs et dits comme tels à l'écran ; leurs noms viennent des catalogues de langue (exampleGuide.shops). Puis
@@ -12,16 +12,16 @@ import data from "./example-guide.json";
 /** L'écran de l'exemple (app/(app)/exemple.tsx). */
 export const EXAMPLE_ROUTE = "/exemple" as const;
 
-/** Le repère de l'exemple (points), donc la forme du cadre où l'on entoure. */
+/** Le repère du dessin de l'exemple (points), donc la forme du cadre où l'on entoure. */
 export const EXAMPLE_IMAGE: { width: number; height: number } = { width: data.image.width, height: data.image.height };
 
-/** Où est l'écharpe dans la photo, en proportions de l'image (0 à 1), comme la zone entourée. */
+/** Où est le sac dans le dessin, en proportions de l'image (0 à 1), comme la zone entourée. */
 export const EXAMPLE_PIECE: CropRect = { x: data.piece.x, y: data.piece.y, width: data.piece.width, height: data.piece.height };
 
-/** Le tracé doit couvrir au moins cette part de l'écharpe… */
+/** Le tracé doit couvrir au moins cette part du sac… */
 export const EXAMPLE_MIN_COVER = 0.6;
-/** … sans prendre toute l'image : l'écharpe en occupe déjà les deux tiers. */
-export const EXAMPLE_MAX_AREA = 0.9;
+/** … sans prendre plus de ce quart de l'image (toute la silhouette n'est pas « le sac »). */
+export const EXAMPLE_MAX_AREA = 0.25;
 
 /** Une boutique du résultat préparé : son rang dans `exampleGuide.shops` (catalogues), son prix. */
 export interface ExampleOffer {
@@ -36,8 +36,8 @@ function overlap(a: CropRect, b: CropRect): number {
   return width > 0 && height > 0 ? width * height : 0;
 }
 
-/** La zone entourée convient-elle pour l'essai ? Elle couvre l'essentiel de l'écharpe, sans prendre toute l'image.
- * Sinon l'écran le dit (« entourez toute l'écharpe ») et « Voir le résultat » attend. */
+/** La zone entourée convient-elle pour l'essai ? Elle couvre l'essentiel du sac, sans englober toute la silhouette.
+ * Sinon l'écran le dit (« entourez le sac, au plus près ») et « Voir le résultat » attend. */
 export function exampleZoneFits(crop: CropRect): boolean {
   const piece = EXAMPLE_PIECE.width * EXAMPLE_PIECE.height;
   if (!(piece > 0)) return false;

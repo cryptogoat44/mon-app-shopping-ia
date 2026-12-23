@@ -1,5 +1,5 @@
 import { StyleSheet } from "react-native";
-import Svg, { Circle, Ellipse, G, Path, Rect } from "react-native-svg";
+import Svg, { Circle, Ellipse, Path, Rect } from "react-native-svg";
 import { EXAMPLE_IMAGE } from "@/lib/example-guide";
 import { color } from "@/theme/tokens";
 
@@ -9,16 +9,13 @@ import { color } from "@/theme/tokens";
 // (clair et sombre), en « noir et ivoire » comme toute l'app (lot « couleurs et logo » : le vert et l'or de la marque ne
 // sont plus dessinés nulle part, tests/couleurs-et-logo.test.ts). Le sac, à l'encre, est la pièce la plus contrastée
 // du dessin (il venait de l'image du premier écran, remplacée par le mur de tuiles du croquis 55).
-// Version 6 : l'exemple guidé montre une vraie photo (components/example-photo.tsx) ; ce dessin reste celui de l'astuce
-// « capture, entourer » (components/visual-search-tip.tsx), au même repère.
-// Repère : 300 × 380 points ; le sac occupe x 190 → 269, y 118 → 264.
-
-/** Où est le sac dans ce dessin, en proportions (l'astuce trace un trait autour). */
-export const ART_BAG = { x: 0.63, y: 0.3, width: 0.27, height: 0.4 };
+// Une vraie photo de l'app pourra remplacer ExampleLookArt plus tard, au même repère (lib/example-guide.json : la
+// taille de l'image et la place du sac).
+// Repère : 300 × 380 points ; le sac occupe x 184 → 236, y 149 → 232 (example-guide.json, « piece », avec sa marge).
 
 const LOOK_BOX = `0 0 ${EXAMPLE_IMAGE.width} ${EXAMPLE_IMAGE.height}`;
 
-/** Le sac : anse, corps, liseré et fermoir découpés dans la couleur du fond. */
+/** Le sac seau : anse, corps, liseré et fermoir découpés dans la couleur du fond. Dessiné dans le repère du look. */
 function Bag() {
   return (
     <>
@@ -46,7 +43,7 @@ export function ExampleLookArt() {
       <Ellipse cx={154} cy={331} rx={12} ry={5} fill={color.encre} />
       {/* Bras gauche, le long du manteau ; bras droit, qui tient l'anse du sac. */}
       <Path d="M110 108 Q98 150 102 200" stroke={color.acier} strokeWidth={14} strokeLinecap="round" fill="none" />
-      <Path d="M168 104 Q198 122 226 122" stroke={color.acier} strokeWidth={14} strokeLinecap="round" fill="none" />
+      <Path d="M170 106 Q188 128 199 150" stroke={color.acier} strokeWidth={14} strokeLinecap="round" fill="none" />
       {/* Le manteau : épaules arrondies ; le col en V, la ceinture et le bas de la fente découpés dans le fond. */}
       <Path d="M108 106 Q110 94 122 92 L158 92 Q170 94 172 106 L180 248 Q140 256 100 248 Z" fill={color.acier} />
       <Path d="M126 93 L140 120 L154 93" stroke={color.plinthe} strokeWidth={1.5} strokeLinejoin="round" fill="none" />
@@ -55,9 +52,17 @@ export function ExampleLookArt() {
       {/* Cou et tête. */}
       <Rect x={133} y={80} width={14} height={14} rx={4} fill={color.acierSurPlinthe} />
       <Circle cx={140} cy={62} r={20} fill={color.acierSurPlinthe} />
-      <G transform="translate(-85.5 -143) scale(1.5 1.75)">
-        <Bag />
-      </G>
+      <Bag />
+    </Svg>
+  );
+}
+
+/** Le sac seul, en grand : l'image de la « meilleure proposition » du résultat préparé. Décoratif (le nom de la pièce
+ * suit, écrit). */
+export function ExampleBagArt() {
+  return (
+    <Svg width="100%" height="100%" viewBox="174 120 72 120" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Bag />
     </Svg>
   );
 }

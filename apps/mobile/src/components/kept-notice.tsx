@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, Pressable, Text, View } from "react-native";
-import { color, font, lineHeight, size, space } from "@/theme/tokens";
-import { withPressed } from "@/theme/pressed";
+import { color, font, space } from "@/theme/tokens";
+import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import type { KeptAlert } from "@/lib/keep-alert";
 import { keptNoticeAnnounces, TURN_OFF_IDLE, turnOffFinished, turnOffStarted, turnOffStateFor, type AnnouncedNotice } from "@/lib/kept-notice-state";
@@ -42,11 +42,11 @@ export function KeptNotice({ pieceId, onOpen, alert = "none", onTurnOff }: { pie
       <View style={styles.row}>
         <Text style={styles.text}>{text}</Text>
         {alert === "on" && onTurnOff ? (
-          <Pressable onPress={() => void turnOff()} disabled={busy} hitSlop={8} style={withPressed(styles.link)} accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}>
+          <Pressable onPress={() => void turnOff()} disabled={busy} hitSlop={8} style={styles.link} accessibilityRole="button" accessibilityState={{ disabled: busy, busy }}>
             <Text style={styles.linkLabel}>{t.firstTry.turnOffAlert}</Text>
           </Pressable>
         ) : null}
-        <Pressable onPress={onOpen} hitSlop={8} style={withPressed(styles.link)} accessibilityRole="link">
+        <Pressable onPress={onOpen} hitSlop={8} style={styles.link} accessibilityRole="link">
           <Text style={styles.linkLabel}>{t.firstTry.viewWishlist}</Text>
         </Pressable>
       </View>
@@ -57,8 +57,8 @@ export function KeptNotice({ pieceId, onOpen, alert = "none", onTurnOff }: { pie
 
 const styles = themedStyles(() => ({
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.md, marginTop: space.xs },
-  text: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  link: { minHeight: size.touchTarget, justifyContent: "center" },
-  linkLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, fontWeight: "600" },
+  text: { fontSize: font.caption, color: color.acier },
+  link: { minHeight: 44, justifyContent: "center" },
+  linkLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600" },
   error: { fontSize: font.caption },
 }));

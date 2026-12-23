@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { prepareErrorMessage } from "@/lib/spot-flow";
@@ -68,8 +68,6 @@ export default function VideoFrameScreen() {
   const [busy, setBusy] = useState<"frame" | "video" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
-  // La forme de l'image : elle est montrée à sa taille, coins arrondis, sans bandes grises autour.
-  const [ratio, setRatio] = useState<number | null>(null);
   // La largeur du cadre de l'image : l'attente commune (MediaPreparing) se dessine à sa taille exacte.
   const [boxWidth, setBoxWidth] = useState(0);
   const frame = useFramePreview(video, () => setMessage(t.video.frameError));
@@ -155,14 +153,16 @@ export default function VideoFrameScreen() {
   const previewHeight = Math.min(Math.max(windowHeight * 0.42, 260), 440);
   const ready = status === "ready";
   const shown = frame.preview !== null && status !== "error";
-  const imageWidth = ratio !== null && boxWidth > 0 ? Math.min(boxWidth, previewHeight * ratio) : null;
 
   return (
     <SafeAreaView style={styles.screen}>
       {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
-      <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} gutter={space.page} title={t.video.title} />
+      <SpotFlowHeader onBack={() => router.back()} onClose={() => closeSpotter(router)} />
 
       <ScrollView contentContainerStyle={styles.content} scrollEnabled={!dragging} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+        <Text style={styles.title} accessibilityRole="header">
+          {t.video.title}
+        </Text>
         <Text style={styles.caption}>{t.video.caption}</Text>
 
         <View style={[styles.previewBox, { height: previewHeight }]} onLayout={(event) => setBoxWidth(event.nativeEvent.layout.width)}>
@@ -171,9 +171,8 @@ export default function VideoFrameScreen() {
               « contain » après elle). Masquée tant qu'il n'y a pas d'image à montrer. */}
           <Image
             source={frame.preview}
-            style={[styles.fill, imageWidth !== null && ratio !== null ? { width: imageWidth, height: imageWidth / ratio } : null, shown ? null : styles.hidden]}
+            style={[styles.fill, shown ? null : styles.hidden]}
             contentFit="contain"
-            onLoad={(event) => (event.source.width > 0 && event.source.height > 0 ? setRatio(event.source.width / event.source.height) : undefined)}
             accessible={shown}
             accessibilityLabel={shown ? t.video.frameLabel(formatClockTenths(timeMs, t.video.decimalSeparator)) : undefined}
           />
@@ -202,8 +201,9 @@ export default function VideoFrameScreen() {
               onChange={(time) => moveTo(time)}
               onDragChange={setDragging}
             />
-            {/* Croquis 23 (validé le 15 décembre 2026) : les deux pas, dans le petit bouton commun (36 pt dessinés, 44 pt sous
-                le doigt ; le lecteur officiel, lui, a « ‹ » « › » de 0,05 s : components/player-controls.tsx). */}
+            {/* Croquis 23 (validé le 15 décembre 2026) et charte d'homogénéité : les pas en capsules, une capsule de 36 pt
+                au centre d'une zone de 44 pt (le lecteur officiel, lui, a « ‹ » « › » de 0,05 s depuis les retours du
+                build 11, point 16 : components/player-controls.tsx). */}
             <View style={styles.fineRow}>
               {([-1, 1] as const).map((direction) => (
                 <Pressable
@@ -236,7 +236,7 @@ export default function VideoFrameScreen() {
           fullWidth
           style={styles.primary}
         />
-        <Button variant="tertiary" label={t.video.another} onPress={handleAnother} disabled={busy === "frame"} loading={busy === "video"} style={styles.secondary} />
+        <Button variant="secondary" label={t.video.another} onPress={handleAnother} disabled={busy === "frame"} loading={busy === "video"} fullWidth style={styles.secondary} />
         <Text style={styles.privacy}>{t.video.privacy}</Text>
       </ScrollView>
     </SafeAreaView>
@@ -245,22 +245,23 @@ export default function VideoFrameScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // Charte d'homogénéité (R19, 16 décembre 2026) : 20 pt de marge, comme les autres écrans du Spotter.
+  // Charte d'homogénéité (R19, 16 décembre 2026) : 16 pt de marge, comme les autres écrans du Spotter.
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  caption: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.caption },
-  previewBox: { marginTop: space.cell, alignItems: "center", justifyContent: "center" },
-  fill: { width: "100%", height: "100%", borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
+  caption: { fontSize: font.caption, color: color.acier, marginTop: 6, lineHeight: lineHeight.caption },
+  previewBox: { marginTop: space.md, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  fill: { width: "100%", height: "100%" },
   hidden: { opacity: 0 },
   overlay: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   clock: { fontSize: font.caption, color: color.acier, textAlign: "center", marginVertical: space.sm, fontVariant: ["tabular-nums"] },
   fineRow: { flexDirection: "row", justifyContent: "center", gap: space.md, marginTop: space.sm },
-  // Le petit bouton gris commun (components/button.tsx) : 36 pt dessinés, 44 pt sous le doigt, sans filet.
+  // La capsule du lecteur (croquis 23) : 36 pt dessinés, 44 pt sous le doigt, fond de carte et filet fin.
   fineTouch: { minHeight: size.touchTarget, minWidth: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  fine: { minHeight: size.buttonCompact, minWidth: 88, paddingHorizontal: space.md, borderRadius: radius.full, backgroundColor: color.pose, alignItems: "center", justifyContent: "center" },
-  fineLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, fontVariant: ["tabular-nums"] },
+  fine: { minHeight: size.buttonCompact, minWidth: 88, paddingHorizontal: space.md, borderRadius: radius.full, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, backgroundColor: color.surface, alignItems: "center", justifyContent: "center" },
+  fineLabel: { fontSize: font.secondary, fontWeight: weight.semibold, color: color.encre, fontVariant: ["tabular-nums"] },
   fineLabelOff: { color: color.acier },
   message: { fontSize: font.caption, marginTop: space.md },
-  primary: { marginTop: space.page },
-  secondary: { marginTop: space.xs, alignSelf: "center" },
-  privacy: { fontSize: font.caption, color: color.acier, marginTop: space.cell, lineHeight: lineHeight.caption },
+  primary: { marginTop: space.lg },
+  secondary: { marginTop: space.sm },
+  privacy: { fontSize: font.caption, color: color.acier, marginTop: space.md, lineHeight: lineHeight.caption, textAlign: "center" },
 }));

@@ -74,7 +74,7 @@ function LaunchScreen() {
   // Lot « socle » du build 7 : tout ce qui est sous l'image (la question, les limites, « Chercher cette pièce », le
   // lancement et l'attente) vient du bloc partagé lib/use-spot-question.ts + components/spot-question.tsx. La taille de
   // la photo en vient aussi : s'il manque de la place, c'est la photo qui rétrécit, jamais le bouton qui sort.
-  const question = useSpotQuestion({ media, params, zone, imageSize, page: true });
+  const question = useSpotQuestion({ media, params, zone, imageSize });
   const { photoHeight, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
   // Build 11, troisième vague (lib/back-gesture.ts) : la question posée, glisser depuis le bord gauche revient en arrière,
   // comme « Retour » (le cadre à entourer, plus à l'intérieur, garde son tracé) ; coupé pendant la recherche et son
@@ -119,7 +119,7 @@ function LaunchScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
-      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} gutter={space.page} title={t.targeting.title} />
+      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.content}
@@ -154,9 +154,6 @@ function LaunchScreen() {
               wideHint={!wordsWhenWide}
               // Build 9 (lot 7a) : capture d'iOS de tout l'écran — la phrase franche « iOS a envoyé tout l'écran… ».
               caption={zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : t.targeting.caption}
-              // Version 6 : à l'écran, le seul conseil utile, sur une ligne ; une capture d'iOS garde sa phrase dessous.
-              tip={t.targeting.aloneTip}
-              captionBelowTip={zoneFromCapture}
               another={media.draft?.fromLibrary === true ? { label: t.targeting.anotherPhoto, onPress: () => void chooseAnotherPhoto(), busy: picking } : undefined}
             />
             {pickMessage ? <ErrorMessage style={styles.pickMessage}>{pickMessage}</ErrorMessage> : null}
@@ -176,7 +173,7 @@ function LaunchScreen() {
             ) : null}
           </View>
         ) : null}
-        <SpotQuestion question={question} photoShown={Boolean(photoUri)} page />
+        <SpotQuestion question={question} photoShown={Boolean(photoUri)} />
       </ScrollView>
     </SafeAreaView>
   );

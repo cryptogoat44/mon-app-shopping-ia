@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, ActivityIndicator, Platform, Text, View } from "react-native";
 import type { ProductSearch } from "@monapp/shared-types";
-import { color, font, lineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { fetchSearch, runTextSearch } from "@/lib/api";
 import { capacityMessages } from "@/lib/use-search-limits";
@@ -9,7 +9,6 @@ import { recoverTextSearch, settledTextSearch, textSearchFailure, type TextSearc
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { textSearchStatusNote } from "@/components/result-complement";
-import { SectionTitle } from "@/components/section-title";
 import { QueryInput } from "@/components/spot-launch-views";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -168,7 +167,18 @@ export function TextSearchPrompt({
 
   return (
     <View style={styles.box}>
-      <SectionTitle first title={withIntro ? t.result.textSearchIntro : t.launch.title} />
+      {withIntro ? (
+        <>
+          <Text style={styles.intro} accessibilityRole="header">
+            {t.result.textSearchIntro}
+          </Text>
+          <Text style={styles.label}>{t.launch.title}</Text>
+        </>
+      ) : (
+        <Text style={styles.intro} accessibilityRole="header">
+          {t.launch.title}
+        </Text>
+      )}
       <QueryInput value={words} onChangeText={setWords} onSubmit={search} autoFocus={autoFocus} testID="text-search-words" label={t.launch.title} placeholder={t.launch.placeholder} />
       <Text style={styles.note}>{t.result.textSearchNote}</Text>
       {limit ? (
@@ -188,8 +198,8 @@ export function TextSearchPrompt({
           <Button variant="tertiary" label={t.common.cancel} onPress={cancel} />
         </View>
       ) : (
-        // Le bouton secondaire commun, dès qu'il y a des mots (la touche « Rechercher » du clavier fait la même chose).
-        words.trim() ? <Button variant="secondary" label={t.result.textSearchButton} onPress={search} disabled={!canSearch} fullWidth style={styles.button} /> : null
+        // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton secondaire commun ; désactivé, il le dit à VoiceOver.
+        <Button variant="secondary" label={t.result.textSearchButton} onPress={search} disabled={!canSearch} fullWidth style={styles.button} />
       )}
     </View>
   );
@@ -202,11 +212,13 @@ export function TextSearchAlreadyUsed() {
   return <Text style={styles.closed}>{t.result.textSearchAlreadyUsed}</Text>;
 }
 
-// Version 6 : une partie de la page comme les autres (titre, champ, note), sans encadré.
+// Charte d'homogénéité (R9, R27, 16 décembre 2026) : l'encadré au rayon des encadrés, les boutons communs.
 const styles = themedStyles(() => ({
-  box: { marginTop: space.section },
+  box: { backgroundColor: color.surface, borderColor: color.filet, borderWidth: 1, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginTop: space.xl },
+  intro: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
+  label: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: weight.semibold, marginTop: space.md },
   note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm },
-  closed: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.section },
+  closed: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xl },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.md },
   tip: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xs },
   button: { marginTop: space.md },

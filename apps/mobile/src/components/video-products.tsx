@@ -13,10 +13,11 @@
 // est gardé le reste à l'écran, feuille fermée puis rouverte. Les mêmes écrans qu'avant le montrent (le lecteur de
 // l'iPhone, components/official-gate.tsx ; celui du site et d'Android, app/(app)/spot/lecteur.tsx).
 import { useState } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { VideoProduct } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { confirmVideoProduct, keepVideoProduct } from "@/lib/api";
 import { ApiError } from "@/lib/api-error";
@@ -27,7 +28,6 @@ import { BookmarkIcon, ChevronIcon } from "@/components/icons";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { Sheet } from "@/components/sheet";
 import { SpotImage } from "@/components/spot-image";
-import { contentWidth } from "@/lib/text-fit";
 import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -53,10 +53,8 @@ function ProductCard({
   onConfirm: () => void;
 }) {
   const price = product.priceMin !== null ? formatPrice(product.priceMin, product.currency, getActiveLocale()) : null;
-  // La marque, seulement si le nom et la boutique ne la disent pas déjà.
-  const said = `${product.productName} ${product.merchantName ?? ""}`.toLocaleLowerCase();
-  const brand = product.brand && !said.includes(product.brand.toLocaleLowerCase()) ? product.brand : null;
-  const textWidth = contentWidth(useWindowDimensions().width) - THUMB_WIDTH - space.cell;
+  const details = [product.brand, price, product.merchantName].filter(Boolean).join(" · ");
+
   const done = state === "done";
   const kept = keep?.kind === "kept";
   return (
@@ -69,16 +67,10 @@ function ProductCard({
           <Text style={styles.name} numberOfLines={2}>
             {product.productName}
           </Text>
-          {price || brand ? (
-            <Text style={styles.details}>
-              {price ? <Text style={styles.price}>{price}</Text> : null}
-              {price && brand ? "\u2002" : null}
-              {brand}
-            </Text>
-          ) : null}
-          <MerchantLinkButton url={product.merchantUrl} merchantName={product.merchantName} matchId={null} context="result" isAffiliate={product.isAffiliate} compact shopOnly maxWidth={textWidth} />
+          {details ? <Text style={styles.details}>{details}</Text> : null}
         </View>
       </View>
+      <MerchantLinkButton url={product.merchantUrl} merchantName={product.merchantName} matchId={null} context="result" isAffiliate={product.isAffiliate} />
       {/* « Garder » à gauche (le signet, comme sous un résultat), « C'est bien cette pièce » à droite. */}
       <View style={styles.actions}>
         <Button
@@ -92,7 +84,7 @@ function ProductCard({
           style={styles.keep}
         />
         <Pressable
-          style={withPressed([styles.confirm, done ? styles.confirmDone : null])}
+          style={[styles.confirm, done ? styles.confirmDone : null]}
           onPress={onConfirm}
           disabled={done || state === "sending"}
           accessibilityRole="button"
@@ -197,8 +189,6 @@ export function VideoProducts({ products, videoUrl, showEmpty, post = false }: {
   );
 }
 
-const THUMB_WIDTH = 56;
-
 const styles = themedStyles(() => ({
   // Juste sous le lecteur (croquis 46 : 8 pt sous le cadre).
   section: { alignSelf: "stretch", marginTop: space.sm },
@@ -225,26 +215,24 @@ const styles = themedStyles(() => ({
   peekLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // La feuille (croquis 27) : la phrase de l'aperçu en légende sous le titre, puis les cartes, qui défilent.
   sheet: { maxHeight: "85%" },
-  sheetLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.page, marginBottom: space.sm },
+  sheetLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.md, marginBottom: space.sm },
   list: { flexGrow: 0 },
-  // Version 6 : les pièces posées sur la feuille, sans cadre ; la même ligne que « À voir dans Instagram »
-  // (components/instagram-elsewhere-card.tsx), puis ses deux actions en texte.
-  listContent: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.md, gap: space.md },
-  card: {},
-  row: { flexDirection: "row", gap: space.cell, alignItems: "center" },
-  thumb: { width: THUMB_WIDTH, height: 70, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  listContent: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.md },
+  // Charte (R27) : UN rayon pour les cartes et encadrés (radius.card, 12 ; croquis 28).
+  card: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: space.sm },
+  row: { flexDirection: "row", gap: space.md, alignItems: "center" },
+  thumb: { width: 72, height: 72, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
-  text: { flex: 1, minWidth: 0 },
-  name: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
+  text: { flex: 1, gap: 4 },
+  name: { fontSize: font.secondary, color: color.encre, fontWeight: "600", lineHeight: lineHeight.secondary },
   details: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
-  price: { color: color.encre, fontWeight: weight.semibold },
   actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: space.sm },
-  // Le bouton texte commun, aligné sur la marge.
+  // Le bouton texte commun, aligné sur le bord de la carte.
   keep: { marginLeft: -space.sm },
   confirm: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   confirmDone: { opacity: 0.7 },
-  confirmLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "600" },
-  confirmDoneLabel: { color: color.acier },
+  confirmLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  confirmDoneLabel: { color: color.acier, textDecorationLine: "none", borderBottomWidth: 0 },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption },
   empty: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, textAlign: "center", marginTop: space.lg, alignSelf: "stretch" },
 }));

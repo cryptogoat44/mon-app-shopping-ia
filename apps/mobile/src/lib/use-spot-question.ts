@@ -27,7 +27,7 @@ import { zoneReady, type PieceZone } from "./piece-trace";
 import type { SpotDraft } from "./spot-draft";
 import { blocksLaunch } from "./search-limits";
 import { SPOT_WORDS_FIELD, SPOT_WORDS_WHEN_WIDE } from "./spot-flags";
-import { PAGE_FIXED_HEIGHT, photoFrameHeight, photoLevel, photoWordsMode, photoWordsNoteShown, SMALL_SCREEN_EXTRA, SMALL_SCREEN_HEIGHT, type PhotoWordsMode } from "./words-outcome";
+import { photoFrameHeight, photoLevel, photoWordsMode, photoWordsNoteShown, SMALL_SCREEN_EXTRA, SMALL_SCREEN_HEIGHT, type PhotoWordsMode } from "./words-outcome";
 import { useSearchLimits } from "./use-search-limits";
 import { useNamedPieceAi } from "./use-named-piece-ai";
 import { namedPieceAiAsked, namedPieceConsentShown } from "./named-piece-ai";
@@ -48,8 +48,6 @@ export interface SpotQuestionInput {
   zone: PieceZone | null;
   /** Taille réelle de l'image (règle « silhouette » de la zone large). */
   imageSize: Size | null;
-  /** Version 6 : la page « Entourez la pièce » (son titre dans la barre) ; l'écran du lecteur ne la dit pas. */
-  page?: boolean;
 }
 
 /** Mots de départ : ceux de l'adresse (mots tapés sur l'accueil), sinon
@@ -135,7 +133,7 @@ function useAsk(
 }
 
 /** Le bloc « question » : son état, et ce que l'écran doit brancher (voir l'en-tête du fichier). */
-export function useSpotQuestion({ media, params, zone, imageSize, page = false }: SpotQuestionInput) {
+export function useSpotQuestion({ media, params, zone, imageSize }: SpotQuestionInput) {
   const router = useRouter();
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -257,7 +255,6 @@ export function useSpotQuestion({ media, params, zone, imageSize, page = false }
     lines: wordsWhenWide && media.draft?.textSearchIfNoPrice !== true ? contextHeights.question : 0,
     note: level === "noted" ? contextHeights.note : 0,
     consent: level === "noted" && consentPossible ? contextHeights.consent : 0,
-    ...(page ? { fixed: PAGE_FIXED_HEIGHT } : null),
   });
   const photoHeight = useSmoothHeight(photoTarget, level);
   const ask = useAsk(media, query, setQuery, flow, zone, wordsPrompt);

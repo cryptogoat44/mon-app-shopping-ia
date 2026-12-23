@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, type StyleProp, type ViewStyle } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
-import { color, font, lineHeight, size } from "@/theme/tokens";
+import { color, font, lineHeight } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
@@ -11,7 +11,6 @@ import { samePlayerBelow, type LibraryKind, type PlayerBelowParams } from "@/lib
 import { returnToVideo, videoStepBelow } from "@/lib/spot-navigation";
 import type { VideoStep } from "@/lib/spot-return";
 import type { VideoPlatform } from "@monapp/shared-types";
-import { NextSign } from "@/components/text-signs";
 import { themedStyles } from "@/theme/themed-styles";
 
 // « Une autre pièce de cette vidéo › » (build 7, lot « garder », croquis du
@@ -117,7 +116,6 @@ export function AnotherPieceButton({ kind, onPress, style }: { kind: LibraryKind
       <Text style={twoLines ? styles.labelWrapped : styles.label} onTextLayout={(event) => setTwoLines(event.nativeEvent.lines.length > 1)}>
         {t.retrouverPieces.library.another(kind)}
       </Text>
-      <NextSign />
     </Pressable>
   );
 }
@@ -138,7 +136,7 @@ export function AnotherPieceLink({ searchId, style, onOpen }: { searchId: string
 
 const styles = themedStyles(() => ({
   // Mêmes mesures que « Ce n'est pas la bonne pièce ? » (components/spot-corrections.tsx), qu'il remplace pour ces recherches.
-  link: { minHeight: 44, flexDirection: "row", alignItems: "flex-end", paddingVertical: (size.touchTarget - lineHeight.caption) / 2, flexShrink: 1 },
-  label: { ...lienSouligne, flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
-  labelWrapped: { ...lienDansUnePhrase, flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
+  link: { minHeight: 44, alignItems: "flex-start", justifyContent: "center", flexShrink: 1 },
+  label: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
+  labelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
 }));

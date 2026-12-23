@@ -5,15 +5,12 @@ import { useIsFocused } from "expo-router";
 import type { CropRect } from "@monapp/shared-types";
 import { color } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { getDraft, type ImageSize } from "@/lib/spot-draft";
-import { getSpotVideo } from "@/lib/spot-video";
-import { seenSource } from "@/lib/your-piece";
+import type { ImageSize } from "@/lib/spot-draft";
 import type { FramePreview } from "@/lib/video-timeline";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { easing } from "@/theme/motion";
-import { entryOverlayShown, fadeMs, FADE_IN_MS, OVERLAY_FADE_MS, OVERLAY_GUARD_MS, OVERLAY_START_MS, WORDS_FADE_MS, rememberWaitingLook, takeWaitingLook, waitingThumbnail, type WaitingLook } from "@/lib/waiting-timeline";
+import { entryOverlayShown, fadeMs, FADE_IN_MS, OVERLAY_FADE_MS, OVERLAY_GUARD_MS, OVERLAY_START_MS, rememberWaitingLook, takeWaitingLook, waitingThumbnail, type WaitingLook } from "@/lib/waiting-timeline";
 import { currentUploadRun, onUploadStepChange, uploadStepSince } from "@/lib/upload-steps";
-import { useSeenPair } from "@/components/result-photo";
 import { ResultsSkeleton } from "@/components/results-skeleton";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -97,8 +94,6 @@ export function SpotWaitingScreen({
   const opacity = useRef(new Animated.Value(0)).current;
   const sentence = useRef<Text | null>(null);
   const thumbnail = waitingThumbnail(image);
-  // D'où vient l'image vue (« Vidéo, à 0:08 ») : lu une fois, au lancement.
-  const [source] = useState(() => seenSource(getDraft()?.video, getSpotVideo() !== null));
   const note = slow ? t.analysis.slow : usual;
   // Build 8 (1 bis) : l'envoi de la photo (lib/upload-steps.ts). Seule l'étape d'un lancement commencé après le premier
   // rendu de cette attente compte (`since`, lu à ce rendu) : dès sa première image, jamais « Photo envoyée » d'une
@@ -131,39 +126,32 @@ export function SpotWaitingScreen({
 
   // Ce que montre l'attente, pour le calque d'entrée des résultats (le bouton compris : il s'efface avec lui, sans sauter).
   useEffect(() => {
-    rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, source, upload, leave }, focused);
+    rememberWaitingLook({ sentence: title, query: query.trim(), note, thumbnail, upload, leave }, focused);
   });
 
   return (
     <Animated.View style={[styles.screen, { opacity }]}>
       <SafeAreaView style={styles.fill}>
-        <ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} source={source} onCancel={onCancel} sentenceRef={sentence} breathing={focused} upload={upload} onLeave={leave ? onLeave : undefined} />
+        <ResultsSkeleton sentence={title} query={query} note={note} thumbnail={thumbnail} onCancel={onCancel} sentenceRef={sentence} breathing={focused} upload={upload} onLeave={leave ? onLeave : undefined} />
       </SafeAreaView>
     </Animated.View>
   );
 }
 
 /** Le calque d'entrée de l'écran Résultat quand il s'ouvre depuis l'attente : le même squelette, posé par-dessus
- * toute la page (barre du bas comprise), fixe, qui s'efface en 240 ms. Avec la paire : ses mots partent d'abord (90 ms),
- * puis tout le Résultat paraît d'un coup dessous, sans bouger : en-tête, nom, prix, bouton, lignes, barre ; l'image vue,
- * au même endroit dans les deux, ne change pas, et la photo de la pièce se pose. Il absorbe les touchers
+ * toute la page (barre du bas comprise), fixe, qui s'efface une image plus tard (240 ms). Il absorbe les touchers
  * (un « Annuler » touché à cet instant ne devient pas un « Fermer ») et reste caché à VoiceOver. Il se retire
  * TOUJOURS : à la fin du fondu, ou au délai de garde, quoi que montre la page dessous ; `onRetired` le dit alors à
  * l'écran Résultat (qui reprend l'animation normale pour en sortir). */
 export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; onRetired?: () => void }) {
   const opacity = useRef(new Animated.Value(1)).current;
-  const words = useRef(new Animated.Value(1)).current;
   const [fadeEnded, setFadeEnded] = useState(false);
   const [guardPassed, setGuardPassed] = useState(false);
-  const paired = useSeenPair(look.thumbnail === "pending" ? null : look.thumbnail) !== null;
   useEffect(() => {
     let alive = true;
     const start = setTimeout(() => {
       // « Réduire les animations » : le réglage commun, lu au moment du fondu (suivi en direct, lib/use-reduce-motion.ts).
-      const reduced = reduceMotionNow();
-      const page = Animated.timing(opacity, { toValue: 0, duration: fadeMs(OVERLAY_FADE_MS, reduced), easing: easing.standard, useNativeDriver });
-      const steps = paired && !reduced ? Animated.sequence([Animated.timing(words, { toValue: 0, duration: WORDS_FADE_MS, easing: easing.standard, useNativeDriver }), page]) : page;
-      steps.start(() => {
+      Animated.timing(opacity, { toValue: 0, duration: fadeMs(OVERLAY_FADE_MS, reduceMotionNow()), easing: easing.standard, useNativeDriver }).start(() => {
         if (alive) setFadeEnded(true);
       });
     }, OVERLAY_START_MS);
@@ -173,7 +161,6 @@ export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; on
       clearTimeout(start);
       clearTimeout(guard);
       opacity.stopAnimation();
-      words.stopAnimation();
     };
   }, []);
   const shown = entryOverlayShown({ fromWaiting: true, fadeEnded, guardPassed });
@@ -191,7 +178,7 @@ export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; on
     >
       <SafeAreaView style={styles.fill}>
         <View style={styles.fill} pointerEvents="none">
-          <ResultsSkeleton sentence={look.sentence} query={look.query} note={look.note} thumbnail={look.thumbnail} source={look.source} onCancel={noop} words={words} breathing={false} upload={look.upload} onLeave={look.leave ? noop : undefined} />
+          <ResultsSkeleton sentence={look.sentence} query={look.query} note={look.note} thumbnail={look.thumbnail} onCancel={noop} breathing={false} upload={look.upload} onLeave={look.leave ? noop : undefined} />
         </View>
       </SafeAreaView>
     </Animated.View>

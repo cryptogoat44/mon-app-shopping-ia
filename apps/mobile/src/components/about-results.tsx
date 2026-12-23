@@ -1,20 +1,21 @@
-import { createContext, useRef } from "react";
-import { ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { createContext, useRef, useState } from "react";
+import { Pressable, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { formatReadAt } from "@/lib/format";
 import { useDayStart } from "@/lib/use-clock";
 import { aboutSections, type AboutFacts, type AboutSection } from "@/lib/about-results";
-import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { Button } from "@/components/button";
+import { STICKY_ROW_MAX_SCALE } from "@/components/result-sort-bar";
 import { Sheet, type SheetHandle } from "@/components/sheet";
+import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026, analyse « expérience » n° 15) :
 // « Aujourd'hui, environ sept ⓘ éparpillés ouvrent chacun un paragraphe. Demain : un seul « À propos », court ;
-// « Lien affilié » reste écrit à côté de chaque lien concerné. » Version 6 : la dernière ligne du menu du titre
-// (« 9 propositions ⌄ », toujours en haut) ouvre la feuille commune (components/sheet.tsx) titrée « À propos de
+// « Lien affilié » reste écrit à côté de chaque lien concerné. » Le lien « À propos ⓘ », au bout de la rangée des
+// pastilles (collée en haut : toujours à portée), ouvre la feuille commune (components/sheet.tsx) titrée « À propos de
 // ces résultats », aux sections courtes, seulement celles qui s'appliquent à ce résultat (lib/about-results.ts) :
 // Ressemblance, Mentions des boutiques, Prix et stock, Liens affiliés, Seconde main. Rien n'est perdu : chaque
 // explication d'une ancienne feuille ⓘ y est, raccourcie (liste pour l'avocat dans le rapport du croquis 47), et le
@@ -25,26 +26,50 @@ import { themedStyles } from "@/theme/themed-styles";
  * leur explication est dans « À propos » (components/offer-mark.tsx). Ailleurs (page look, pièce d'une vidéo) : faux. */
 export const AboutResultsContext = createContext(false);
 
+/** « À propos ⓘ », et sa feuille. */
+export function AboutResultsLink({ facts }: { facts: AboutFacts }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        style={withPressed(styles.link)}
+        accessibilityRole="button"
+        accessibilityLabel={t.result.about.linkLabel}
+        accessibilityHint={t.result.about.hint}
+        accessibilityState={{ expanded: open }}
+        testID="a-propos-resultats"
+      >
+        {/* Espace insécable : « ⓘ » ne se retrouve jamais seul sur une ligne (grand texte). Point 59 (recette du build 12) :
+            dans la rangée collée qui défile, plafonné comme ses pastilles (components/result-sort-bar.tsx). */}
+        <Text style={styles.linkLabel} maxFontSizeMultiplier={STICKY_ROW_MAX_SCALE}>
+          {t.result.about.link}
+          {"\u00A0"}ⓘ
+        </Text>
+      </Pressable>
+      {open ? <AboutResultsSheet facts={facts} onClose={() => setOpen(false)} /> : null}
+    </>
+  );
+}
+
 /** Montée seulement ouverte ; elle se ferme par sa référence pour garder son mouvement. */
-export function AboutResultsSheet({ facts, noPrice = false, onClose }: { facts: AboutFacts; /** Aucune proposition n'affiche de prix : l'avis de l'écran, en entier. */ noPrice?: boolean; onClose: () => void }) {
+function AboutResultsSheet({ facts, onClose }: { facts: AboutFacts; onClose: () => void }) {
   const sheet = useRef<SheetHandle>(null);
   const router = useRouter();
   const texts = t.result.about;
   // Point 74 des retours du build 12 : « aujourd'hui à 14 h 32 » suit le jour, feuille ouverte (lib/use-clock.ts).
   const today = new Date(useDayStart());
-  // À la plus grande taille du texte, chaque mot reste entier (lib/text-fit.ts).
-  const room = contentWidth(useWindowDimensions().width);
   return (
     <Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={texts.title} testID="a-propos-feuille">
       {/* Grand texte sur un petit écran : tout défile. */}
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {aboutSections(facts).map((section) => (
           <View key={section} style={styles.section} testID={`a-propos-${section}`}>
-            <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(sectionTitle(section), font.secondary, room)}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">
               {sectionTitle(section)}
             </Text>
-            {sectionParagraphs(section, facts, today, noPrice).map((paragraph) => (
-              <Text key={paragraph} style={styles.body} maxFontSizeMultiplier={wordSafeMaxScale(paragraph, font.secondary, room)}>
+            {sectionParagraphs(section, facts, today).map((paragraph) => (
+              <Text key={paragraph} style={styles.body}>
                 {paragraph}
               </Text>
             ))}
@@ -86,7 +111,7 @@ function sectionTitle(section: AboutSection): string {
 }
 
 /** Les phrases d'une section : la règle générale, puis ce qui ne vaut que si le résultat le montre. */
-function sectionParagraphs(section: AboutSection, facts: AboutFacts, today: Date, noPrice: boolean): string[] {
+function sectionParagraphs(section: AboutSection, facts: AboutFacts, today: Date): string[] {
   const texts = t.result.about;
   switch (section) {
     case "likeness":
@@ -95,14 +120,7 @@ function sectionParagraphs(section: AboutSection, facts: AboutFacts, today: Date
       return [texts.marks, facts.brandFirst ? texts.marksBrandFirst : texts.marksOfficial, texts.marksCheck];
     case "prices": {
       const when = facts.readSince ? formatReadAt(facts.readSince, getActiveLocale(), today) : null;
-      return [
-        ...(noPrice ? [`${t.result.noPriceTitle} ${t.result.noPriceText}`] : []),
-        texts.prices,
-        ...(facts.stock ? [texts.stock] : []),
-        ...(when ? [texts.readPrice(when)] : []),
-        texts.filter(t.result.withPriceOnly, t.result.withPriceOnlyHint),
-        ...(facts.stock ? [texts.filter(t.result.inStockOnly, t.result.inStockOnlyHint)] : []),
-      ];
+      return [texts.prices, ...(facts.stock ? [texts.stock] : []), ...(when ? [texts.readPrice(when)] : [])];
     }
     case "affiliate":
       return [texts.affiliate];
@@ -113,7 +131,9 @@ function sectionParagraphs(section: AboutSection, facts: AboutFacts, today: Date
 
 const styles = themedStyles(() => ({
   // Croquis 47 : à droite de la rangée des pastilles, petit et gris ; la zone touchable garde ses 44 points.
-  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 20 pt de marge (croquis 27).
+  link: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "flex-end" },
+  linkLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
   sheet: { width: "100%", maxWidth: size.contentMaxWidth, maxHeight: "85%", alignSelf: "center" },
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { paddingHorizontal: space.page, paddingBottom: space.md, gap: space.md },

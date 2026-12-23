@@ -52,9 +52,6 @@ export function photoWordsNoteShown(state: { focused: boolean; query: string }):
  * vidéo associée, le conseil « Zone large » sous la photo, les deux lignes au-dessus du champ, et, quand la note est
  * là, la note et la place de la demande d'accord de l'IA. */
 export const PHOTO_FIXED_HEIGHT = 283;
-/** Version 6, la page (spot/lancer.tsx, spot/ciblage.tsx) : son titre est dans la barre. Barre 45 + écart 4 et consigne 18 +
- * écart 12 (la photo) + écart 4 et « Utiliser toute l'image » 44 + écart 8 et champ 52 + écart 12 et bouton 50 + 9 de réserve. */
-export const PAGE_FIXED_HEIGHT = 258;
 /** Sans le champ des mots : l'écart 8 et le champ 44 ne sont pas là. */
 export const WORDS_FIELD_HEIGHT = 52;
 export const PHOTO_MIN_HEIGHT = 220;
@@ -97,15 +94,12 @@ export interface PhotoFrameInput {
   note: number;
   /** La place de la demande d'accord de l'IA, quand elle peut apparaître (niveau « noted » seulement). */
   consent: number;
-  /** Ce qui entoure la photo, quand ce n'est pas PHOTO_FIXED_HEIGHT (la page : PAGE_FIXED_HEIGHT). */
-  fixed?: number;
 }
 
 /** Ce qui est sous la photo jusqu'au bas du bouton (plus la barre du haut et la réserve du bas, voir PHOTO_FIXED_HEIGHT). */
 function belowPhoto(input: PhotoFrameInput): number {
-  const fixed = input.fixed ?? PHOTO_FIXED_HEIGHT;
-  if (input.level === "none") return fixed - WORDS_FIELD_HEIGHT;
-  return fixed + input.lines + (input.level === "noted" ? input.note + input.consent : 0);
+  if (input.level === "none") return PHOTO_FIXED_HEIGHT - WORDS_FIELD_HEIGHT;
+  return PHOTO_FIXED_HEIGHT + input.lines + (input.level === "noted" ? input.note + input.consent : 0);
 }
 
 /** La hauteur de la photo : la plus grande possible (480 au plus) qui laisse « Chercher cette pièce » visible sans

@@ -74,7 +74,7 @@ export default function AnalysisScreen() {
       }
       if (abort.signal.aborted || controller.current !== abort) return;
       controller.current = null;
-      // Version 6 : l'image vue, sa zone, son moment et ses mots prennent le numéro de cette recherche (lib/your-piece.ts).
+      // L'image vue, sa zone, son moment et ses mots prennent le numéro de cette recherche (lib/your-piece.ts).
       rememberLaunch(outcome.searchId, getDraft(), imageUri, getSpotVideo() !== null);
       const params: Record<string, string> = { entree: WAITING_ENTRY };
       if (outcome.searchId) params.searchId = outcome.searchId;
@@ -134,7 +134,7 @@ export default function AnalysisScreen() {
       <SafeAreaView style={styles.page}>
         {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter, « Fermer » seul (le
             retour est l'action du contenu). */}
-        <SpotFlowHeader onClose={handleClose} gutter={space.page} />
+        <SpotFlowHeader onClose={handleClose} />
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           <SearchRecoveryView
             state={unsettled.state}
@@ -163,6 +163,6 @@ export default function AnalysisScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   page: { flex: 1, backgroundColor: color.porcelaine },
-  // Charte d'homogénéité (R19, 16 décembre 2026) : 20 pt de marge, comme les autres écrans du Spotter.
+  // Charte d'homogénéité (R19, 16 décembre 2026) : 16 pt de marge, comme les autres écrans du Spotter.
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
 }));

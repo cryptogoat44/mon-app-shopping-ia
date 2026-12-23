@@ -57,7 +57,7 @@ export default function TargetingScreen() {
   }, [again]);
   // Le bloc partagé : la question, les limites, « Spotter cette pièce », le lancement et l'attente (spot/lancer.tsx).
   // Aucun paramètre de lancement automatique ici : rien ne part sans un geste.
-  const question = useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize, page: true });
+  const question = useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize });
   const { photoHeight, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
   // Comme spot/lancer.tsx (lib/back-gesture.ts) : glisser depuis le bord gauche revient en arrière, comme « ‹ » ; coupé
   // pendant la recherche et son attente (« Annuler » ou « Fermer »).
@@ -72,7 +72,7 @@ export default function TargetingScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
-      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} gutter={space.page} title={t.targeting.title} />
+      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} />
 
       <ScrollView
         ref={scrollRef}
@@ -107,8 +107,6 @@ export default function TargetingScreen() {
               height={photoHeight}
               onHintMeasure={measureHint}
               onCaptionMeasure={measureCaption}
-              // Comme spot/lancer.tsx : à l'écran, le seul conseil utile.
-              tip={t.targeting.aloneTip}
               // Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés ») : l'image d'une vidéo de la
               // galerie : « Choisir un autre moment » revient au choix du moment (la vidéo et le curseur y sont restés).
               // Pas après « Recadrer » (l'écran du moment n'est alors pas dessous).
@@ -129,7 +127,7 @@ export default function TargetingScreen() {
             ) : null}
           </View>
         ) : null}
-        <SpotQuestion question={question} photoShown page />
+        <SpotQuestion question={question} photoShown />
       </ScrollView>
     </SafeAreaView>
   );
@@ -140,7 +138,7 @@ const NO_PARAMS = {};
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // Charte d'homogénéité (R19, 16 décembre 2026) : 20 pt de marge, comme les autres écrans du Spotter.
+  // Charte d'homogénéité (R19, 16 décembre 2026) : 16 pt de marge, comme les autres écrans du Spotter.
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   limits: { marginTop: 0, marginBottom: space.md },
 }));

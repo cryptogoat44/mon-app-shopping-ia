@@ -134,8 +134,6 @@ export const en: Catalog = {
     addPhoto: "Add a photo",
     otherVideo: "Choose another video",
     latestVideo: "Your latest video",
-    latestVideoOptions: "Options for your latest video",
-    latestVideoMenuNote: "Nothing is deleted from your photos. To show it again: Settings, then Your gallery.",
     latestVideoLabel: (duration: string) => `Preview of your latest video, ${duration}`,
     latestVideoAsk: "Suggest my latest video automatically?",
     latestVideoAskBody:
@@ -182,7 +180,8 @@ export const en: Catalog = {
       pinterest: "Pinterest Pin recognized",
     },
     platformName: { tiktok: "TikTok", instagram: "Instagram", pinterest: "Pinterest" },
-    notALink: "That's not a link. Tap “Share”, then “Copy link”.",
+    notALink:
+      "This text isn't a link. In TikTok, Instagram or Pinterest, tap “Share”, then “Copy link”, and paste it here.",
     notAVideo: {
       tiktok: "This link leads to a TikTok profile or page, not a video. Open the video, tap “Share”, then “Copy link”.",
       instagram:
@@ -275,9 +274,7 @@ export const en: Catalog = {
     // Build 4 feedback, lot 7A (naming the piece in words): a wide area shows the question above the field;
     // otherwise a small link opens the field. The note for when words may go to shops (server switch).
     wordsWideQuestion: "Several pieces in the area? Say which one.",
-    wordsShortQuestion: "Several pieces? Say which one.",
     photoWordsExample: "e.g. the pink pants",
-    photoWordsShortest: "Optional",
     photoWordsShopNote:
       "Your words sort the suggestions: they aren't sent with the image to the search. If no suggestion names the piece, they may be sent to Google Shopping through our provider SerpApi to look for the piece, without your name or email address.",
     // Build 4 feedback, lot 7B (naming the piece with the AI, two server switches): the note under the field, and the
@@ -346,7 +343,7 @@ export const en: Catalog = {
         `${BRAND} shows you where to buy it, in 10 to 20 seconds`,
       ],
     },
-    kept: "It's in your Wishlist",
+    kept: "Added to your Wishlist",
     viewWishlist: "View my Wishlist",
     foreignShop: "Shop abroad",
     signUp: {
@@ -373,7 +370,7 @@ export const en: Catalog = {
     // Journey 3 (founder's decision A1): "Save" turns on the piece's price-drop
     // alert; the drop shows in the Wishlist, even with the "Price and stock
     // alerts" switch off.
-    keptWithAlert: "It's in your Wishlist. If its price drops, you'll see it there.",
+    keptWithAlert: "Added to your Wishlist. If its price drops, you'll see it in your Wishlist.",
     turnOffAlert: "Turn off alert",
     alertTurnedOff: "Alert turned off",
   },
@@ -405,9 +402,9 @@ export const en: Catalog = {
       refuseAuto: "No thanks, search automatically",
     },
     howItWorksSteps: (spot: string) => [
-      `Share the TikTok or Instagram video to ${BRAND}, or paste its link`,
-      `Pause it on the piece, then circle the piece (tap “${spot}” first if the app offers it; if the video can't be played here, ${BRAND} offers another way)`,
-      `${BRAND} shows you where to buy it, in 10 to 20 seconds`,
+      `Share the TikTok or Instagram video to ${BRAND}, or paste its link.`,
+      `Pause it on the piece, then circle the piece (tap “${spot}” first if the app offers it; if the video can't be played here, ${BRAND} offers another way).`,
+      `${BRAND} shows you where to buy it, in 10 to 20 seconds.`,
     ],
     linkNotice: {
       title: `This link can open in ${BRAND}`,
@@ -418,15 +415,14 @@ export const en: Catalog = {
       title: `Videos played in ${BRAND}`,
       on: "You agreed to let your phone load TikTok and Instagram videos from those platforms to play them here.",
       withdraw: "Withdraw my consent",
-      // Version 6 : the state of the consent, at the end of the row.
-      given: "Accepted",
-      gone: "Withdrawn",
-      notYet: "Not accepted",
       withdrawn: "Consent withdrawn: you'll be asked again with the next video.",
       // Build 3 feedback: the Play button is the consent (spot-flags.ts PLAYER_CONSENT_BY_PLAY_BUTTON).
       withdrawnPlay: "Consent withdrawn: your phone will only load the next video from TikTok or Instagram if you tap Play.",
       // No consent yet (first video, or after withdrawing): nothing to withdraw, just the rule.
       none: "Your phone loads no video from TikTok or Instagram until you tap Play.",
+      given: "Accepted",
+      gone: "Withdrawn",
+      notYet: "Not accepted",
     },
     // Build 3 feedback: our playback bar under the video (TikTok), the Play button as consent,
     // and the line shown when the image of the moment comes from our server.
@@ -590,7 +586,6 @@ export const en: Catalog = {
     firstToSpotPost: "No pieces have been spotted in this post yet: you can be the first.",
     attached: (handle: string) => `Linked to the video by @${handle}`,
     attachedPlatform: (platform: string) => `Linked to the ${platform} video`,
-    attachedAt: (attached: string, time: string) => `${attached}, at ${time}`,
     detach: "Stop linking this search to the video",
     sharedAnonymously: "The pieces found will be added, without your name, to the pieces spotted in this video.",
     webInstruction: "Take a screenshot of the video at the right moment, then drag and drop or paste the image here.",
@@ -616,19 +611,19 @@ export const en: Catalog = {
       reasonAppOnly: "Instagram only lets it play in its own app.",
       reasonRefused: "Instagram doesn't allow it to be shown here (private account, removed post or sharing turned off).",
       piecesTitle: "Pieces already found from this video",
-      foundBy: (n: number) => (n === 1 ? "Found by 1 person" : `Found by ${n} people`),
+      foundBy: (n: number) => (n === 1 ? "Found by 1 person from this video" : `Found by ${n} people from this video`),
       piecesEmpty: "No pieces have been found from this video yet.",
       piecesFailed: "The pieces from this video couldn't be loaded.",
       notThereLead: "Your piece isn't there?",
-      notThereLink: "Open in Instagram",
+      notThereLink: "Open in Instagram ›",
       screenshotFold: "Or come back with a screenshot, in 3 steps",
       heldCapture: "Your next screenshot (within the next 10 minutes) will be linked to this video. You can remove this link.",
       notStartingLead: "Video not starting?",
       notStartingLink: "Open in Instagram ›",
       mutedLine: "This video's sound only plays on Instagram.",
-      pieceTop: (date: string) => `Found from this video by the ${BRAND} community, prices checked on ${date}`,
+      pieceTop: (date: string) => `Found by the ${BRAND} community · prices checked on ${date}`,
       pieceSurtitle: "The piece found from this video",
-      pieceGone: "This piece is no longer available",
+      pieceGone: "This piece is no longer available.",
       attestQuestion: "Is the circled piece really from this video?",
       attestThanks: "Thank you: it may be shown, without your name, to people who open this video.",
     },
@@ -742,23 +737,19 @@ export const en: Catalog = {
   exampleGuide: {
     surtitle: "Example",
     title: "Try it on this example",
-    openHint: "Opens an example: circle a scarf and see a result, without using a search.",
-    notCounted: "This try doesn't count toward your searches.",
-    instruction: "Circle the scarf with your finger",
-    instructionMouse: "Circle the scarf with your mouse",
-    body: "Circle the scarf with your finger. This try doesn't count toward your searches.",
-    bodyMouse: "Circle the scarf with your mouse. This try doesn't count toward your searches.",
-    imageLabel: "Example: a plaid scarf tied on a mannequin",
-    imageHint: "Circle the scarf with your finger, or tap “See the result”.",
-    miss: "For this try, circle the whole scarf.",
+    openHint: "Opens an example: circle a bag and see a result, without using a search.",
+    body: "Circle the bag with your finger. This try doesn't count toward your searches.",
+    bodyMouse: "Circle the bag with your mouse. This try doesn't count toward your searches.",
+    imageLabel: "Example: a figure in a coat, holding a bag",
+    imageHint: "Circle the bag with your finger, or tap “See the result”.",
+    miss: "For this try, circle just the bag.",
     seeResult: "See the result",
-    seeResultHint: "Shows the prepared result for this scarf.",
+    seeResultHint: "Shows the prepared result for this bag.",
     skip: "Skip",
     skipHint: "Returns to Spotter without the example.",
-    resultTop: "Example result",
+    resultTop: "Example · prepared result",
     best: "Best suggestion",
-    pieceName: "Plaid scarf",
-    atShop: (shop: string) => `at ${shop}`,
+    pieceName: "Leather bucket bag",
     otherShops: "Other shops",
     shops: ["Example shop A", "Example shop B", "Example shop C"],
     resultNote: `An example prepared by ${BRAND}: made-up shops and prices, no links. It doesn't count toward your searches.`,
@@ -777,14 +768,13 @@ export const en: Catalog = {
       web: "Cmd + Shift + 4 on Mac, Windows + Shift + S on PC",
     },
     theApp: "the app",
-    missing: "This search is no longer open",
+    missing: "This step is no longer available",
     missingTip: "Start again from Spotter.",
     back: "Back to Spotter",
   },
   targeting: {
     title: "Circle the piece",
     caption: "The search covers the area you circle.",
-    aloneTip: "Circle it alone, without faces or text around it.",
     instruction: {
       finger: "Circle the piece with your finger",
       mouse: "Circle the piece with your mouse or finger",
@@ -802,16 +792,16 @@ export const en: Catalog = {
     anotherMoment: "Choose another moment",
   },
   analysis: {
-    title: "Looking for it…",
+    title: `${BRAND} is checking the shops…`,
     usual: "This usually takes 10 to 20 seconds.",
-    slow: "This is taking longer than usual. Still looking.",
+    slow: "This is taking longer than usual: the service may be restarting. Thank you for your patience.",
     cancel: "Cancel",
     uploadSending: "Sending the photo…",
     uploadSent: "Photo sent",
-    uploadComparing: "We're comparing it with websites…",
+    uploadComparing: "Comparing with online stores…",
     // Sketch 45 (validated by the founder on 16 December 2026): once the photo is sent, leave the wait without
     // abandoning the search.
-    leave: "Continue without waiting",
+    leave: "Keep browsing",
     leaveHint: "The search keeps going: a banner tells you when it's ready.",
   },
   searchRecovery: {
@@ -831,9 +821,9 @@ export const en: Catalog = {
   // Sketch 45 (validated by the founder on 16 December 2026): the banner (and, with the app in the background, the local
   // notification) when a search left running finishes, wherever you are in the app.
   searchReady: {
-    found: "Here's what we found",
+    found: "We found your piece",
     from: (price: string) => `from ${price}`,
-    empty: "We couldn't find your piece",
+    empty: "Your search is done",
     failed: "Your search didn't go through",
     runningDetail: "Its result will appear in “Recently spotted”.",
     view: "View",
@@ -858,13 +848,6 @@ export const en: Catalog = {
     otherProposals: "Other suggestions",
     showMore: (n: number) => `Show more (${n})`,
     yourPiece: "Your piece",
-    seen: {
-      moment: (time: string) => `Video, at ${time}`,
-      video: (platform: string) => `${platform} video`,
-      photo: (platform: string) => `${platform} photo`,
-      yourVideo: "Your video",
-      yourImage: "Your image",
-    },
     yourPieceDetailsShow: "Show capture details",
     yourPieceDetailsHide: "Hide capture details",
     pricesSeenOn: (day: string) => `Prices seen on ${day}`,
@@ -872,7 +855,6 @@ export const en: Catalog = {
     shownAbove: (name: string) => `Suggestion shown full size at the top of the screen: ${name}`,
     priceOnSite: "Check the price on the shop's site",
     viewAt: (merchant: string) => (merchant ? `View at ${merchant}` : "View the piece"),
-    atShop: (shop: string) => `at ${shop}`,
     affiliateDisclosure: "Affiliate link",
     affiliateExplanation:
       `If you buy through this link, ${BRAND} may in the future receive a commission from the shop, at no extra cost to you. No affiliate program is active at this time.`,
@@ -893,15 +875,13 @@ export const en: Catalog = {
     merchantLinkBlocked: "Your browser blocked the page from opening. Tap here to continue to the shop.",
     loading: "Loading the result",
     heroPhotoLabel: "Photo of the piece",
-    loadErrorTitle: "This result can't be displayed",
+    loadErrorTitle: "This result can't be displayed.",
     loadErrorTip: "Check your connection, then try again. No new search will be started.",
-    missingTitle: "This result is no longer available",
+    missingTitle: "This result is no longer available.",
     missingTip: "Start a new search from Spotter.",
     retry: "Try again",
     backToSpotter: "Back to Spotter",
     notRight: "Not the right piece?",
-    // Under the pair, on the line of the dots; VoiceOver and the sheet say the whole question.
-    notRightShort: "Not the right piece?",
     notRightWithoutPrice: "See pieces without a price",
     notRightWithoutPriceDetail: (n: number) => (n > 1 ? `${n} more suggestions` : "1 more suggestion"),
     notRightDescribe: "Describe it in words",
@@ -909,15 +889,13 @@ export const en: Catalog = {
     notRightCircleAgainDetail: "Your circle is kept, adjust it",
     notRightFree: "Free",
     notRightOneSearch: "1 search",
-    noMatchTitle: "We couldn't find it.",
+    noMatchTitle: "Our visual search didn't find anything in this image.",
     noMatchTip:
-      "Searching the same image again would give the same result. Circle the piece alone, or choose an image where it's easier to see.",
+      "Searching the same image again would give the same result. Instead, try circling the piece alone, picking another moment in the video where it's clearly visible or, for a video, describing it more precisely.",
     noPriceTitle: "None of these suggestions show a price.",
     // Ends on circling, no longer on a frame. To be validated (à valider).
     noPriceText:
       "These are pieces that look like yours, found by our visual search. They aren't necessarily for sale: open them to check, or circle the piece differently.",
-    // The same advice, under the main piece; VoiceOver says the whole text and "About" writes it.
-    noPriceShort: "Open them to check, or circle the piece differently.",
     // "Price first" (founder's decision of 2026-11-03): suggestions without a price
     // are tucked away last, behind a button. To be validated (à valider).
     // Section title, above the button (review E5, to be validated).
@@ -966,12 +944,11 @@ export const en: Catalog = {
     reportError: "The report couldn't be sent. Check your connection, then try again.",
     reportWithdrawError: "The report couldn't be withdrawn. Check your connection, then try again.",
     complementTitleAi: "This piece at other shops",
-    complementTitleAiShort: "Other shops",
     complementTitleWords: "Results for your words",
     complementQuery: (query: string) => `Search written by an AI: “${query}”`,
     // Founder's feedback on build 11 (16 December 2026, item 23): the line says more is on the way.
     shopsPending: "More shops on the way…",
-    sortLabel: "Sort and filter",
+    sortLabel: "Sort results",
     sortRelevance: "Relevance",
     sortPriceAsc: "Price: low to high",
     sortPriceDesc: "Price: high to low",
@@ -1036,14 +1013,6 @@ export const en: Catalog = {
       identifiedOnePrice: (shops: number, price: string) => `Piece identified, based on the shops' listing titles: ${shops} shops, all at ${price} at the time of the search.`,
       close: "Piece probably found, based on the shops' listing titles: check the model before you buy.",
       lookalikes: "No exact piece found: here are the closest ones.",
-      short: {
-        identified: (shops: number) => `Piece identified from the titles of ${shops} shops`,
-        range: (low: string, high: string) => `From ${low} to ${high}`,
-        onePrice: (price: string) => `${price} everywhere`,
-        atSearch: (prices: string) => `${prices} at the time of the search`,
-        seenOn: (prices: string, day: string) => `${prices}, prices seen on ${day}`,
-        close: "Likely match: check the model before you buy.",
-      },
     },
     // Pre-owned luxury (components/luxury-resale.tsx). If a link in this list ever becomes an affiliate link,
     // `leave` becomes false: change it, add the "Affiliate link" mention and the terms sentence.
@@ -1077,7 +1046,7 @@ export const en: Catalog = {
       likeness: "In “Relevance”, suggestions go from the closest to the least close to your image, those with a price first; the other sorts order by price.",
       verdict: `“Piece identified”: at least two different well-known shops or official brand stores (no marketplaces or resale sites) name the same brand and the same model in their titles; “probably found”: only one. This sentence doesn't change the order, and ${BRAND} checks neither whether a piece is an original nor its condition.`,
       marksTitle: "Shop labels",
-      marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “Other shops”, official and well-known shops move up a little; unusually low prices come last.`,
+      marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, official and well-known shops move up a little; unusually low prices come last.`,
       marksOfficial: `The official store of the piece's brand only comes first there if ${BRAND} could confirm that it really is that brand's store: this isn't always the case, even when it carries the label.`,
       marksBrandFirst: `When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it comes first in “Relevance”: the same rule for every brand, and none pays for it. This isn't always possible, even when a shop carries the label.`,
       marksCheck: "Always check the shop before you pay.",
@@ -1086,7 +1055,6 @@ export const en: Catalog = {
       stock: `“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by ${BRAND}. Not every size is necessarily available.`,
       readPrice: (when: string) =>
         `“Price read on the site”: the price ${BRAND} read on the shop's page, ${when} at the earliest. It may depend on the size, color or delivery country.`,
-      filter: (name: string, effect: string) => `${name}: ${effect.charAt(0).toLocaleLowerCase()}${effect.slice(1)}`,
       affiliateTitle: "Affiliate links",
       affiliate: `If you buy through a link marked “Affiliate link”, ${BRAND} may in the future receive a commission from the shop, at no extra cost to you. No affiliate program is active at this time.`,
       resaleTitle: "Pre-owned",
@@ -1171,7 +1139,6 @@ export const en: Catalog = {
     historySearchPlaceholder: "A piece, a brand, a shop",
     historySearchLabel: "Search your past searches",
     historySearchClear: "Clear search",
-    historyNoMatchTitle: "No searches found",
     historyNoMatch: (q: string) => `No search matches “${q}”.`,
     historyEnd: "End of your history.",
     historyMoreFailed: "The rest of your history couldn't be loaded.",
@@ -1183,11 +1150,11 @@ export const en: Catalog = {
     // Build 11 (“Typing in a search” sketch, approved on 14 December 2026): tapping the home field opens the search at
     // the top of the screen, with “Cancel”, the filtered list above the keyboard.
     historySearchOpenHint: "Opens the search in your spotted pieces",
-    historySearchCount: (n: number) => (n === 1 ? "1 piece" : `${n} pieces`),
+    historySearchCount: (n: number) => `Recently spotted · ${n}`,
     historySearchCountLabel: (n: number) => `Recently spotted, ${n} result${n === 1 ? "" : "s"}`,
     // Erasing your search history.
-    historyOptions: "Options for your history",
-    eraseAllAction: "Clear history",
+    eraseAllLink: "Clear",
+    eraseAllLinkLabel: "Clear all search history",
     eraseTileAction: "Delete from history",
     eraseOneTitle: "Delete this search?",
     eraseOneBody:
@@ -1224,7 +1191,7 @@ export const en: Catalog = {
       removeTitle: (kind: "video" | "photo" | "photos") => (kind === "video" ? "Remove this video?" : kind === "photo" ? "Remove this photo?" : "Remove these photos?"),
       removedOne: "Removed from “My videos and photos”",
       another: (kind: "video" | "photo" | "photos") =>
-        kind === "video" ? "Another piece from this video" : kind === "photo" ? "Another piece from this photo" : "Another piece from these photos",
+        kind === "video" ? "Another piece from this video\u00a0›" : kind === "photo" ? "Another piece from this photo\u00a0›" : "Another piece from these photos\u00a0›",
       anotherLabel: (kind: "video" | "photo" | "photos") =>
         kind === "video" ? "Another piece from this video" : kind === "photo" ? "Another piece from this photo" : "Another piece from these photos",
       traces: {
@@ -1563,7 +1530,7 @@ export const en: Catalog = {
     loadMoreError: "Couldn't load more. Try again.",
     keep: "Save",
     keepLabel: (title: string) => `Save ${title} to my Wishlist`,
-    kept: "It's in your Wishlist",
+    kept: "Added to your Wishlist",
     alreadyKept: "Already in your Wishlist",
     keepError: "Couldn't save it to your Wishlist. Try again.",
     talk: "Talk about it",
@@ -2558,7 +2525,7 @@ export const en: Catalog = {
     morePhotos: "Several photos",
     tagPeople: "Tag people",
     searchPeople: "Search for a profile",
-    noPeopleFound: "No profiles found",
+    noPeopleFound: "No profile found.",
     addPerson: (name: string) => `Tag ${name}`,
     removePerson: (name: string) => `Remove ${name}`,
     peopleTitle: "People in this post",

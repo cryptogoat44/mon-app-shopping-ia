@@ -29,7 +29,7 @@ import { ACCESSIBILITY_TEXT_SCALE_FROM } from "@/lib/text-fit";
 import { PieceTile } from "@/components/piece-tile";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { AffiliateMention } from "@/components/affiliate-mention";
-import { OfferMarkNote } from "@/components/offer-mark";
+import { OfferLine } from "@/components/offer-line";
 import { PUBLIC_WEB_URL } from "@/constants/brand";
 import { ConnectingNotice, ConnectingScreen, PageMessage } from "@/components/connecting";
 import { Button } from "@/components/button";
@@ -349,7 +349,7 @@ function SharedPrice({ offer, look }: { offer: LookOffer; look: PublicLook }) {
       )}
       {/* La mention, touchable comme sur le résultat (même feuille d'explication). */}
       {offer.mark ? (
-        <OfferMarkNote
+        <OfferLine
           piece={{ offerMark: offer.mark }}
           detail={stock ? lowerFirst(stock) : ""}
           spoken={[t.result.offerMark[offer.mark], stockSpoken].filter(Boolean).join(". ")}
@@ -389,7 +389,7 @@ function OtherShop({ offer, searchedOn, stockSaid }: { offer: LookOffer; searche
       />
       {offer.mark || offer.affiliate ? (
         <View style={styles.mentions}>
-          {offer.mark ? <OfferMarkNote piece={{ offerMark: offer.mark }} detail="" /> : null}
+          {offer.mark ? <OfferLine piece={{ offerMark: offer.mark }} detail="" /> : null}
           <AffiliateMention isAffiliate={offer.affiliate} />
         </View>
       ) : null}

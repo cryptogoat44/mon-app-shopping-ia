@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, FlatList, LayoutAnimation, Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FlatList, Platform, Pressable, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Image } from "expo-image";
 import { PRODUCT_MATCH_PHOTOS_MAX } from "@monapp/shared-types";
-import { HeroHollow, HeroPhoto } from "@/components/hero-photo";
+import { PieceTile } from "@/components/piece-tile";
 import { EnlargeableImage, ImageViewer, type ZoomState } from "@/components/image-viewer";
 import { fetchProductMatchPhotoFacts } from "@/lib/api";
 import type { ShopOffer } from "@monapp/shared-types";
@@ -25,13 +25,9 @@ import {
   type PhotoFacts,
   type PhotoVerdict,
 } from "@/lib/piece-gallery";
-import { DOT, heroSingle, type HeroPlace } from "@/lib/seen-pair";
-import { edgeBackground, twoStepSources } from "@/lib/piece-image";
-import type { Size } from "@/lib/crop-geometry";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { t } from "@/i18n";
-import { duration } from "@/theme/motion";
-import { color, radius, space } from "@/theme/tokens";
+import { color, font, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { pressedStyle } from "@/theme/pressed";
 import { ChevronIcon } from "@/components/icons";
@@ -51,11 +47,12 @@ import { ChevronIcon } from "@/components/icons";
 // - Le toucher qui ouvre en grand (iPhone) est posé sur CHAQUE page, sous la
 //   liste, jamais autour d'elle (point 71 des retours du build 12) : un
 //   glissé montre la photo suivante, un toucher simple ouvre la photo en cours.
-// - Version 6 : trois places (lib/seen-pair.ts, HeroPlace). Dans la moitié
-//   droite de la paire, page par page ; calée à gauche, la suivante dépasse à
-//   droite (elle dit qu'on peut glisser) ; seule, sa place prend sa forme,
-//   sans cadre autour. Les points vont dans la ligne sous la photo, que
-//   l'écran compose (`footer`).
+// - La première page EST la tuile d'avant (PieceTile « hero », carrée), à la
+//   même place dans l'arbre dès le premier rendu : quand la réponse arrive,
+//   elle n'est ni rechargée ni recadrée ; seuls les points apparaissent, SOUS
+//   l'image, dans leur bande à eux avant « Meilleure proposition »
+//   (GALLERY_DOTS_BAND, gardée par l'écran : la hauteur de la carte ne change
+//   pas ; rien de la pièce n'est caché).
 // - Moins de deux photos, ou la suivante qui ne se charge pas : la grande
 //   image d'avant, sans point, sans message. Une photo trop petite, en
 //   bannière ou qui ne se charge pas est retirée avec son point.
@@ -72,8 +69,11 @@ import { ChevronIcon } from "@/components/icons";
 /** Site : temps sans défilement après lequel le glissement d'une flèche est fini (le navigateur ne le dit pas). */
 const WEB_SLIDE_SETTLE_MS = 120;
 
-/** Le vide entre deux photos quand la suivante dépasse. */
-const PEEK_GAP = space.sm;
+/** Retours du build 11 (point 64, capture : les points posés SUR « MEILLEURE PROPOSITION AVEC PRIX ») : la bande des
+ * points sous l'image, à eux seuls (16, le jeton space.md, au lieu des 8 d'avant). Le point de 6 y est centré (5 points
+ * libres dessus et dessous) ; l'écran pose le texte qui suit sous cette bande (son écart du haut), à toute taille de
+ * texte : il ne grandit que vers le bas. */
+export const GALLERY_DOTS_BAND = space.md;
 
 // Réponses gardées en mémoire de l'app (jamais sur l'appareil) : une seule demande par pièce, même rechoisie.
 // Retours du build 5 : la réponse entière (photos, prix lu, image principale vérifiée par notre serveur).
@@ -85,17 +85,12 @@ export function PieceGallery({
   fallbackUri,
   edgeColor,
   label,
-  frame,
-  room = null,
-  bleed = 0,
+  estimatedWidth,
+  onLayout,
   onZoomStateChange,
   onOffer,
-  onShown,
-  arrival,
-  settle,
   dimmed = false,
-  dotGap = DOT.gap,
-  footer,
+  aspectRatio = 1,
 }: {
   /** L'identifiant du résultat sur le serveur ; null (proposition non enregistrée) : jamais de demande. */
   matchId: string | null;
@@ -104,41 +99,28 @@ export function PieceGallery({
   edgeColor?: string | null;
   /** Nom de la pièce (VoiceOver, plein écran). */
   label: string;
-  /** La place exacte d'une photo, connue avant de dessiner. */
-  frame: Size;
-  /** La largeur du contenu : la photo y est calée à gauche. null : la moitié droite de la paire. */
-  room?: number | null;
-  /** La marge de l'écran à droite, où la photo suivante continue. */
-  bleed?: number;
+  /** Largeur attendue de l'image avant sa mesure (la première page est dessinée dès le premier rendu). */
+  estimatedWidth: number;
+  onLayout?: (event: LayoutChangeEvent) => void;
   /** L'écran bloque son défilement pendant « zooming ». */
   onZoomStateChange: (state: ZoomState) => void;
   /** Retours du build 5 : le prix lu sur la page de la boutique (proposition sans prix), remis à l'écran. */
   onOffer?: (matchId: string, offer: ShopOffer) => void;
-  /** La grande image est à l'écran, ou ne viendra pas (l'arrivée, components/result-photo.tsx). */
-  onShown?: (loaded: boolean) => void;
-  /** L'arrivée : l'opacité de la photo seule ; ce qui est dessous (`footer`) est là tout de suite. */
-  arrival?: Animated.Value;
-  /** L'arrivée : la photo se pose DANS son cadre (1,06 à 1) ; le cadre et les points ne bougent pas. */
-  settle?: Animated.Value;
   /** Build 11 (point 7a) : grande carte gardée à sa place alors que le filtre choisi ne la retient pas : estompée
    * (jamais pendant un zoom : la photo pincée reste nette). */
   dimmed?: boolean;
-  /** L'écart entre deux points (lib/seen-pair.ts, pairNotes). */
-  dotGap?: number;
-  /** La ligne sous la photo : reçoit les points (null : une seule photo). */
-  footer: (dots: ReactNode) => ReactNode;
+  /** Forme du cadre (largeur / hauteur) : le carré d'avant par défaut. Croquis 29 (validé par le fondateur le 16 décembre
+   * 2026) : la grande carte des résultats est plafonnée en hauteur (lib/result-hero.ts) ; chaque photo s'y pose entière. */
+  aspectRatio?: number;
 }) {
   const reduceMotion = useReduceMotion();
   const web = Platform.OS === "web";
-  // Site : des flèches seulement pour une souris (au doigt, la photo se glisse, comme sur l'iPhone).
-  const mouse = web && typeof window !== "undefined" && window.matchMedia?.("(hover: hover)").matches === true;
   const listRef = useRef<FlatList<GalleryPage>>(null);
+  const [width, setWidth] = useState(() => Math.max(1, estimatedWidth));
   const [zoom, setZoom] = useState<ZoomState>("idle");
   const [viewerOpen, setViewerOpen] = useState(false);
   // Photos reçues pour cette pièce (la dernière réponse ; une seconde demande, grande image arrivée, la remplace).
   const [received, setReceived] = useState<{ matchId: string; photos: readonly string[]; sharp: string | null } | null>(null);
-  // La demande à laquelle la boutique a répondu (même par rien) : seulement alors on sait que la photo est seule.
-  const [answered, setAnswered] = useState<string | null>(null);
   // Ce que le chargement a dit de chaque photo (par adresse, valable pour toute la visite de l'écran).
   const [verdicts, setVerdicts] = useState<ReadonlyMap<string, PhotoVerdict>>(() => new Map());
 
@@ -150,11 +132,7 @@ export function PieceGallery({
     if (!requestKey || !matchId) return;
     let active = true;
     void askPhotos(requestKey, matchId).then((facts) => {
-      if (!active) return;
-      // Seule : sa place prend sa forme, en douceur.
-      if (room !== null && !reduceMotion && !web && (facts?.photos.length ?? 0) < 2) LayoutAnimation.configureNext(LayoutAnimation.create(duration.standard, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
-      setAnswered(requestKey);
-      if (!facts) return;
+      if (!active || !facts) return;
       setReceived({ matchId, photos: facts.photos, sharp: sharpHeroCandidate(facts.image, { hdUri, fallbackUri }) });
       if (facts.offer) onOfferRef.current?.(matchId, facts.offer);
     });
@@ -175,15 +153,6 @@ export function PieceGallery({
   const shown = galleryShown(pages, verdicts);
   const data = shown ? pages : pages.slice(0, 1);
   const count = data.length;
-  // Seule pour de bon (réponse reçue, aucune autre photo à attendre) : une place à sa forme.
-  const alone = !shown && (requestKey === null || answered === requestKey) && !(pages[1]?.kind === "photo" && !verdicts.has(pages[1].url));
-  const place: HeroPlace = room === null ? "half" : alone ? "single" : "peek";
-  const [natural, setNatural] = useState<{ uri: string; size: Size } | null>(null);
-  const photo = place === "single" && room !== null ? heroSingle(natural?.uri === fallbackUri ? natural.size : null, frame, room, twoStepSources("large", shownHd, fallbackUri) === null, edgeBackground(edgeColor) !== null) : frame;
-  // Un pas de la liste : une photo, et le vide avant la suivante.
-  const gap = place === "peek" ? PEEK_GAP : 0;
-  const width = photo.width + gap;
-  const strip = place === "peek" && room !== null ? room + bleed : photo.width;
 
   // La photo en cours : une autre pièce repart de la première.
   const [position, setPosition] = useState<GalleryPosition>(() => firstPosition(pieceKey));
@@ -294,6 +263,12 @@ export function PieceGallery({
     align(current, false);
   };
 
+  function handleFrameLayout(event: LayoutChangeEvent) {
+    // La largeur exacte (jamais arrondie) : la liste avance d'une largeur de cadre par page.
+    const measured = event.nativeEvent.layout.width;
+    if (measured > 0 && Math.abs(measured - width) > 0.01) setWidth(measured);
+  }
+
   const toCheck = [...(sharp !== null && !verdicts.has(sharp) ? [sharp] : []), ...photosToCheck(pages, current, verdicts).filter((url) => url !== sharp)];
   const judge = (url: string, verdict: PhotoVerdict) =>
     setVerdicts((previous) => (previous.get(url) === verdict ? previous : new Map(previous).set(url, verdict)));
@@ -317,30 +292,16 @@ export function PieceGallery({
       }
     : {};
 
-  const dots =
-    shown ? (
-      <View style={[styles.dots, { columnGap: dotGap }, zoom === "idle" ? null : styles.gone]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {data.map((page, index) => (
-          <View key={pageId(page)} style={[styles.dot, index === current ? styles.dotActive : null]} />
-        ))}
-      </View>
-    ) : null;
-
   return (
-    <View style={[styles.wrap, zoom !== "idle" ? styles.lifted : null]} testID="galerie-piece">
-      <View style={[photo, dimmed && zoom === "idle" ? styles.dimmed : null]} {...a11y}>
-      <EnlargeableImage hdUri={viewed.hdUri} fallbackUri={viewed.fallbackUri} label={label} style={photo} onZoomStateChange={handleZoom}>
+    <View style={[styles.wrap, zoom !== "idle" ? styles.lifted : dimmed ? styles.dimmed : null]} onLayout={onLayout} {...a11y} testID="galerie-piece">
+      <EnlargeableImage hdUri={viewed.hdUri} fallbackUri={viewed.fallbackUri} label={label} style={styles.zoomFrame} onZoomStateChange={handleZoom}>
         {(press) => (
-          <View style={{ width: strip, height: photo.height }}>
+          <View style={[styles.frame, { aspectRatio }]} onLayout={handleFrameLayout}>
             <FlatList
               ref={listRef}
               data={data}
               horizontal
-              // Page par page dans la paire ; sinon d'une photo à l'autre, la suivante dépassant à droite.
-              pagingEnabled={place !== "peek"}
-              snapToInterval={place === "peek" ? width : undefined}
-              decelerationRate={place === "peek" ? "fast" : undefined}
-              contentContainerStyle={place === "peek" ? { paddingRight: Math.max(0, strip - width) } : null}
+              pagingEnabled
               // Une seule photo : rien ne bouge (la grande image d'avant). Zoom pas au repos : la liste est bloquée.
               scrollEnabled={shown && zoom === "idle"}
               bounces={shown}
@@ -350,7 +311,7 @@ export function PieceGallery({
               keyExtractor={pageId}
               getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
               initialNumToRender={PRODUCT_MATCH_PHOTOS_MAX}
-              extraData={`${current}\n${width}\n${place}\n${zoom}\n${verdicts.size}\n${shownHd ?? ""}\n${edgeColor ?? ""}`}
+              extraData={`${current}\n${width}\n${verdicts.size}\n${shownHd ?? ""}\n${edgeColor ?? ""}`}
               onScroll={onScroll}
               onScrollBeginDrag={() => {
                 dragging.current = true;
@@ -361,23 +322,21 @@ export function PieceGallery({
               renderItem={({ item, index }) => {
                 const page =
                   item.kind === "shown" ? (
-                    <HeroPhoto hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={photo} place={place} onShown={onShown} onSize={(size) => setNatural({ uri: fallbackUri, size })} shown={arrival} settle={settle} />
+                    <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} fullResolution />
                   ) : pageDrawn(data, index, current, verdicts) ? (
-                    <HeroPhoto hdUri={null} fallbackUri={item.url} frame={photo} place={place} />
+                    <PieceTile variant="hero" aspectRatio={aspectRatio} hdUri={null} fallbackUri={item.url} fullResolution />
                   ) : (
-                    <HeroHollow frame={photo} place={place} />
+                    <View style={[styles.waiting, { aspectRatio }]} />
                   );
-                // Pendant un zoom, seule la photo pincée reste à l'écran.
-                const cell = [{ width: photo.width, marginRight: gap }, zoom !== "idle" && index !== current ? styles.gone : null];
                 // Point 71 : iPhone, le toucher qui ouvre en grand est posé sur la page, SOUS la liste (comme le carrousel des
                 // publications) : un glissé le reprend et montre la photo suivante ; un toucher simple ouvre la photo en cours.
-                // Celle qui dépasse à droite vient d'abord à sa place. Site : le clic reste sur l'enveloppe (`press` vaut null).
+                // Site : le clic reste sur l'enveloppe (`press` vaut null).
                 return press ? (
-                  <Pressable {...press} {...(index === current ? null : { onPress: () => goTo(index) })} style={cell}>
+                  <Pressable {...press} style={{ width }}>
                     {page}
                   </Pressable>
                 ) : (
-                  <View style={cell}>{page}</View>
+                  <View style={{ width }}>{page}</View>
                 );
               }}
               showsVerticalScrollIndicator={false}
@@ -385,19 +344,24 @@ export function PieceGallery({
           </View>
         )}
       </EnlargeableImage>
-      {/* Site, à la souris : des boutons (elle ne fait pas glisser une liste), atteints au clavier. */}
-      {mouse && shown && current > 0 ? (
+      {shown && zoom === "idle" ? (
+        <View style={styles.dots} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {data.map((page, index) => (
+            <View key={pageId(page)} style={[styles.dot, index === current ? styles.dotActive : null]} />
+          ))}
+        </View>
+      ) : null}
+      {/* Site : des boutons (la souris ne fait pas glisser une liste), atteints au clavier. */}
+      {web && shown && current > 0 ? (
         <Pressable onPress={() => goTo(current - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
-          <ChevronIcon size={18} direction="left" tint={color.surDisque} />
+          <ChevronIcon size={22} direction="left" tint={color.surImage} strokeWidth={2} />
         </Pressable>
       ) : null}
-      {mouse && shown && current < count - 1 ? (
+      {web && shown && current < count - 1 ? (
         <Pressable onPress={() => goTo(current + 1)} style={({ pressed }) => [styles.arrow, styles.arrowRight, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
-          <ChevronIcon size={18} direction="right" tint={color.surDisque} />
+          <ChevronIcon size={22} direction="right" tint={color.surImage} strokeWidth={2} />
         </Pressable>
       ) : null}
-      </View>
-      {footer(dots)}
       {/* Vérification : la photo en cours et la suivante, chargées dans une image d'un point, invisible. */}
       {toCheck.length > 0 ? (
         <View style={styles.check} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -424,11 +388,19 @@ const styles = themedStyles(() => ({
   // Pendant le zoom, la galerie passe devant le titre et les boutons qui la suivent (comme la tuile seule).
   lifted: { zIndex: 10, overflow: "visible" },
   dimmed: { opacity: 0.5 },
-  gone: { opacity: 0 },
-  // Les points, sans voile, sur le fond de la page : encre pour la photo en cours, gris pour les autres.
-  dots: { flexDirection: "row", alignItems: "center" },
-  dot: { width: DOT.size, height: DOT.size, borderRadius: radius.full, backgroundColor: color.acier, opacity: 0.45 },
-  dotActive: { backgroundColor: color.encre, opacity: 1 },
+  zoomFrame: { width: "100%" },
+  // Le cadre de la liste : carré, comme la tuile (aucun fond ni coin à lui : ceux de chaque tuile).
+  frame: { width: "100%", aspectRatio: 1, overflow: "hidden" },
+  // Page pas encore dessinée : la forme et le fond de la tuile.
+  waiting: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous" },
+  // Points SOUS l'image (fiche du lot 9b, décisions 2 et 5 ; relecture galerie-app tour 1) : dans leur bande, entre la
+  // tuile et « Meilleure proposition » (point 64 des retours du build 11 : la bande de 8 points les collait au texte ;
+  // l'écran pose maintenant le texte sous GALLERY_DOTS_BAND), sans voile, sur le fond de la page ; posés hors du flux :
+  // la hauteur de la carte et « Voir chez … » ne bougent pas quand ils paraissent. Acier (texte secondaire, 4,9:1 clair,
+  // 7,6:1 sombre) et encre pour la photo en cours.
+  dots: { position: "absolute", left: 0, right: 0, top: "100%", height: GALLERY_DOTS_BAND, flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 5 },
+  dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.acier },
+  dotActive: { backgroundColor: color.encre },
   // Charte (R31, R23) : le chevron de la famille d'icônes (plus les signes « ‹ » « › » écrits en texte) ; touché, il pâlit.
   arrow: {
     position: "absolute",
@@ -437,10 +409,7 @@ const styles = themedStyles(() => ({
     width: 44,
     height: 44,
     borderRadius: radius.full,
-    borderWidth: 5,
-    borderColor: "transparent",
-    backgroundClip: "padding-box",
-    backgroundColor: color.disque,
+    backgroundColor: color.voileImage,
     alignItems: "center",
     justifyContent: "center",
   },

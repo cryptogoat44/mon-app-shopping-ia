@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { AccessibilityInfo, Platform, Text, View } from "react-native";
-import { color, font, lineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { FallbackView, type Action } from "@/components/spot-launch-views";
 import { unsettledAction, type UnsettledState } from "@/lib/spot-recovery";
@@ -46,12 +46,14 @@ export function SearchRecoveryView({ state, onRelaunch, onCheck, back }: { state
 export function CancelledNote() {
   useAnnounce(t.searchRecovery.cancelled);
   return (
-    <View accessibilityLiveRegion="polite">
+    <View style={styles.box} accessibilityLiveRegion="polite">
       <Text style={styles.text}>{t.searchRecovery.cancelled}</Text>
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  text: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.cell },
+  // Charte (R27) : UN rayon pour les cartes et encadrés (radius.card, 12 ; croquis 28).
+  box: { backgroundColor: color.surface, borderColor: color.filet, borderWidth: 1, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, marginTop: space.md },
+  text: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
 }));

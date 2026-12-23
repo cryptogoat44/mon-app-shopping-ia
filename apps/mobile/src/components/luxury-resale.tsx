@@ -1,14 +1,14 @@
 import { useRef, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import type { LuxuryResale } from "@monapp/shared-types";
-import { color, font, lineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
 import { openResaleSite, resaleHost } from "@/lib/luxury-resale";
 import { openExternalLink } from "@/components/external-link-sheet";
-import { ActionLine } from "@/components/action-line";
-import { ExternalLinkIcon } from "@/components/icons";
-import { Sheet, SheetRow, SheetRows, type SheetHandle } from "@/components/sheet";
+import { Button } from "@/components/button";
+import { Sheet, type SheetHandle } from "@/components/sheet";
+import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Seconde main de luxe (lot « seconde main de luxe », lib/luxury-resale.ts) :
@@ -27,29 +27,31 @@ import { themedStyles } from "@/theme/themed-styles";
 // fausse : la changer, ajouter la mention « Lien affilié »
 // (components/affiliate-mention.tsx) et la phrase des conditions.
 // Charte d'homogénéité (croquis 27 « La feuille type » et R9 ; décision du fondateur du 16 décembre 2026) : le titre
-// centré de la feuille commune ; une ligne commune par site (version 6), ce qu'il est et son hôte écrits dessous ; plus de bouton « Fermer »
+// centré de la feuille commune ; un bouton commun par site, son hôte écrit juste dessous ; plus de bouton « Fermer »
 // (la feuille se ferme en la tirant vers le bas ou en touchant le fond ; « Fermer » reste le nom de sa poignée).
 // Décision du fondateur du 16 décembre 2026 (au soir) : la seconde main de luxe reste, mais chaque site dit clairement
 // ce qu'il est : « Site de revente en seconde main », sur la petite ligne sous son bouton (avant son adresse), et dans
 // ce que VoiceOver lit du bouton. Mêmes jetons, même rôle typographique que l'adresse (légende, acier).
 
-/** La ligne d'action commune (version 6), à poser dans <ActionLines>. */
-export function LuxuryResaleEntry({ resale }: { resale: LuxuryResale | undefined }) {
+export function LuxuryResaleEntry({ resale, style }: { resale: LuxuryResale | undefined; style?: StyleProp<ViewStyle> }) {
   const [open, setOpen] = useState(false);
   if (!resale) return null;
   const sitesCount = resale.sites.length;
   return (
     <>
-      <ActionLine
-        label={t.result.luxuryResale.entry}
+      <Pressable
         onPress={() => {
           track("luxury_resale_opened", { sites_count: sitesCount });
           setOpen(true);
         }}
+        style={({ pressed }) => [styles.link, style, pressed ? pressedStyle : null]}
+        accessibilityRole="button"
         accessibilityLabel={t.result.luxuryResale.entryLabel(resale.house)}
         accessibilityHint={t.result.luxuryResale.entryHint}
         testID="seconde-main-luxe"
-      />
+      >
+        <Text style={styles.linkLabel}>{t.result.luxuryResale.entry}</Text>
+      </Pressable>
       {open ? <LuxuryResaleSheet resale={resale} onClose={() => setOpen(false)} /> : null}
     </>
   );
@@ -75,27 +77,18 @@ function LuxuryResaleSheet({ resale, onClose }: { resale: LuxuryResale; onClose:
         <Text style={styles.words} selectable testID="seconde-main-luxe-mots">
           {texts.words(resale.words)}
         </Text>
-        <View style={styles.sites}>
-          <SheetRows>
-            {resale.sites.map((site, index) => {
-              const host = resaleHost(site.url);
-              if (host === null) return null;
-              // Une ligne par site : ce qu'il est et son adresse dessous, le carré fléché « hors de l'app » à droite ; VoiceOver
-              // entend le site, que c'est un site de revente, son hôte et qu'il s'ouvre hors de l'app.
-              return (
-                <SheetRow
-                  key={site.url}
-                  label={texts.site(site.name)}
-                  detail={`${texts.siteKind}, ${host}`}
-                  onPress={() => openSite(site.url, index + 1)}
-                  trailing={<ExternalLinkIcon size={18} tint={color.acier} />}
-                  accessibilityLabel={texts.siteLabel(site.name, host)}
-                  testID="seconde-main-luxe-site"
-                />
-              );
-            })}
-          </SheetRows>
-        </View>
+        {resale.sites.map((site, index) => {
+          const host = resaleHost(site.url);
+          if (host === null) return null;
+          // Le bouton commun ; VoiceOver entend le site, que c'est un site de revente, son hôte et qu'il s'ouvre hors de l'app ;
+          // l'œil lit dessous « Site de revente en seconde main · » puis l'hôte.
+          return (
+            <View key={site.url} style={styles.site}>
+              <Button label={texts.site(site.name)} onPress={() => openSite(site.url, index + 1)} accessibilityLabel={texts.siteLabel(site.name, host)} fullWidth testID="seconde-main-luxe-site" />
+              <Text style={styles.siteHost} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="seconde-main-luxe-revente">{texts.siteKind} · {host}</Text>
+            </View>
+          );
+        })}
         <Text style={styles.body}>{texts.limits}</Text>
         <Text style={styles.body}>{texts.leave}</Text>
       </ScrollView>
@@ -106,12 +99,15 @@ function LuxuryResaleSheet({ resale, onClose }: { resale: LuxuryResale; onClose:
 // Mêmes mesures et mêmes couleurs que « Envoyer à un ami », la feuille du verdict et external-link-sheet.tsx
 // (contrastes déjà vérifiés). Aucune hauteur imposée ni nombre de lignes : tout passe à la ligne (320 points, grand texte).
 const styles = themedStyles(() => ({
-  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 20 pt de marge (croquis 27).
+  link: { minHeight: size.touchTarget, justifyContent: "center", alignSelf: "center", marginTop: space.xs },
+  linkLabel: { fontSize: font.caption, color: color.acier, fontWeight: weight.semibold, lineHeight: lineHeight.caption, textAlign: "center" },
+  // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
   sheet: { maxHeight: "80%", width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { paddingHorizontal: space.page, paddingBottom: space.xl },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.sm },
-  words: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: space.cell },
-  // Les lignes portent leurs 20 points de marge (SheetRow).
-  sites: { marginHorizontal: -space.page, marginTop: space.sm },
+  // L'encadré des mots (R27 : le rayon des encadrés), sur la plinthe : l'encre y garde son contraste.
+  words: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: space.md, padding: space.md, borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.plinthe },
+  site: { marginTop: space.md },
+  siteHost: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, textAlign: "center" },
 }));

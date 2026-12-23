@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { color, font, lineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
-import type { IndexedPiece } from "@/lib/result-sections";
+import { rowHasMarksAt, type IndexedPiece } from "@/lib/result-sections";
 import { withoutPriceShown, type ClickPlacement } from "@/lib/price-first";
-import { ActionLine, ActionLines } from "@/components/action-line";
-import { ShowMore } from "@/components/price-sorted-list";
-import { ProposalGrid } from "@/components/proposal-card";
+import { Button } from "@/components/button";
+import { ProposalCard } from "@/components/proposal-card";
+import { shownPrice } from "@/lib/shop-offer";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Prix d'abord (décision du fondateur du 2026-11-03) : les propositions de la
@@ -19,7 +19,6 @@ import { themedStyles } from "@/theme/themed-styles";
 // « déplié » sur le bouton. L'écran garde l'état ouvert (result.tsx : « Ce
 // n'est pas la bonne pièce ? » peut aussi l'ouvrir), dit ce qui change et la
 // rend toujours : elle reste ouverte même si la grande carte la vide un moment.
-// Version 6 : le titre est posé par l'écran (il reste collé en haut) ; ici, la ligne qui déplie et la grille.
 
 export function NoPriceSection({
   pieces,
@@ -43,26 +42,42 @@ export function NoPriceSection({
   if (pieces.length === 0) return null;
   const count = pieces.length;
   const { visible, hiddenCount } = withoutPriceShown(pieces, showAll);
+  // Relecture du lot : un prix lu arrivé pendant la visite s'écrit sur sa carte, qui reste ici ; le titre ne dit plus
+  // « Sans prix affiché » au-dessus d'un prix affiché (même place, rien ne saute).
+  const someShowPrice = pieces.some((entry) => shownPrice(entry.piece) !== null);
 
   return (
     <>
-      <ActionLines>
-        <ActionLine label={open ? t.result.hideWithoutPrice(count) : t.result.showWithoutPrice(count)} onPress={onToggle} expanded={open} testID="sans-prix" />
-      </ActionLines>
+      <Text style={styles.title} accessibilityRole="header">
+        {someShowPrice ? t.result.morePiecesTitle : t.result.withoutPriceTitle}
+      </Text>
+      {/* État « déplié » : accessibilityState pour l'iPhone ; aria-expanded aussi, que le site
+          (react-native-web ignore accessibilityState) donne au lecteur d'écran (le bouton commun les pose, `expanded`). */}
+      <Button variant="secondary" label={open ? t.result.hideWithoutPrice(count) : t.result.showWithoutPrice(count)} onPress={onToggle} expanded={open} fullWidth testID="sans-prix" />
       {open ? (
         <>
           {caption ? <Text style={styles.caption}>{t.result.noPriceText}</Text> : null}
           <View style={styles.grid}>
-            <ProposalGrid items={visible} onSelect={onSelect} placements={placements} />
+            {visible.map(({ piece, index }, i, list) => (
+              <ProposalCard key={piece.id} piece={piece} onSelect={() => onSelect(index)} placement={placements.get(index)} column={i % 2 === 0 ? "left" : "right"} rowHasMarks={rowHasMarksAt(list.map((entry) => entry.piece), i)} neighbour={list[i ^ 1]?.piece} />
+            ))}
           </View>
-          {hiddenCount > 0 ? <ShowMore count={hiddenCount} onPress={() => setShowAll(true)} /> : null}
+          {hiddenCount > 0 ? (
+            <Button variant="secondary" label={t.result.showMore(hiddenCount)} onPress={() => setShowAll(true)} fullWidth style={styles.more} />
+          ) : null}
         </>
       ) : null}
     </>
   );
 }
 
+// Même titre que les autres sections ; mêmes boutons que « Voir plus » (le bouton secondaire commun, R9, charte
+// d'homogénéité du 16 décembre 2026) ; même grille que « Autres propositions ».
 const styles = themedStyles(() => ({
-  caption: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
-  grid: { marginTop: space.cell },
+  // Titre de section en Bodoni 23/34, comme « Autres propositions » (lot « fidélité aux maquettes »).
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.xl, marginBottom: space.md },
+  more: { marginTop: space.sm },
+  caption: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.md },
+  // Deux colonnes à 8 pt, portés par chaque carte (lot « fidélité aux maquettes »).
+  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.lg, marginTop: space.md },
 }));

@@ -5,7 +5,7 @@
 // (components/result-tab-bar.tsx). Ce que fait chaque icône, en logique pure,
 // testée ; l'écran ne fait qu'exécuter.
 import type { Viewport } from "./result-scroll";
-import { FLOATING_BAR, barBottom, listBottomSpace } from "./tab-bar-metrics";
+import { FLOATING_BAR, barBottom } from "./tab-bar-metrics";
 
 /** Les cinq places de la barre, dans l'ordre des onglets ((tabs)/_layout.tsx). Croquis 53 (validé par le fondateur le
  * 16 décembre 2026) : Messages au milieu, à la place du « + » ; caché comme sur les onglets quand la messagerie n'est
@@ -80,9 +80,9 @@ export function resultBarCover(insetBottom: number, height: number = FLOATING_BA
 }
 
 /** Espace à laisser sous le contenu de la page des résultats : la dernière ligne remonte entièrement au-dessus de la
- * pilule et de son fondu (le même espace que sous les listes des onglets, listBottomSpace) ; jamais moins
+ * pilule, avec les 16 d'air des onglets (le même espace que sous les listes des onglets, tabBarSpace) ; jamais moins
  * que les 48 d'avant la barre au-dessus du trait d'accueil. */
 export function resultBottomSpace(insetBottom: number, height: number = FLOATING_BAR.height, atLeast = 48): number {
   const inset = Number.isFinite(insetBottom) && insetBottom > 0 ? insetBottom : 0;
-  return Math.max(inset + atLeast, listBottomSpace(inset, height));
+  return Math.max(inset + atLeast, resultBarCover(inset, height) + FLOATING_BAR.contentGap);
 }

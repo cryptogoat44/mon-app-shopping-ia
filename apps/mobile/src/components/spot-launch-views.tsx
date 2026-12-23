@@ -2,18 +2,17 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type ReturnKeyTypeOptions, type StyleProp, type TextStyle } from "react-native";
 import { SEARCH_QUERY_MAX_LENGTH } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { withPressed } from "@/theme/pressed";
-import { getActiveLocale, t } from "@/i18n";
+import { lienSouligne } from "@/theme/accent";
+import { t } from "@/i18n";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
 import { PieceTracer } from "@/components/piece-tracer";
 import { zoneLooksWide, type Size } from "@/lib/crop-geometry";
-import { placeholderFor, shortestPlaceholderFor } from "@/lib/text-fit";
+import { placeholderFor } from "@/lib/text-fit";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "@/lib/piece-trace";
 import { SPOT_WORDS_FIELD } from "@/lib/spot-flags";
-import { noticeText, type LimitsNotice } from "@/lib/search-limits";
-import { useDayStart } from "@/lib/use-clock";
+import type { LimitsNotice } from "@/lib/search-limits";
 import type { PhotoWordsMode } from "@/lib/words-outcome";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -21,24 +20,24 @@ import { themedStyles } from "@/theme/themed-styles";
 // Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse automatique d'une vidéo par l'IA est retirée — plus
 // d'aperçu de la vidéo, de « Que cherchez-vous ? » pour l'IA, d'écran d'accord ni de « Activer l'analyse automatique ».
 
-export type Action = { label: string; onPress: () => void; busy?: boolean; accessibilityLabel?: string };
+export type Action = { label: string; onPress: () => void; busy?: boolean };
 
-/** Bouton principal, puis les autres actions en texte seul (version 6 : un seul bouton plein par écran). Charte d'homogénéité (R9 ; décision du fondateur du 16 décembre 2026) :
+/** Bouton principal puis boutons secondaires. Charte d'homogénéité (R9 ; décision du fondateur du 16 décembre 2026) :
  * les boutons communs (components/button.tsx) : une hauteur, un rayon, une typographie ; occupés, la roue à la place
  * du libellé, même largeur, jamais deux départs. */
 export function ActionButtons({ primary, secondary = [] }: { primary?: Action; secondary?: Action[] }) {
   return (
     <>
-      {primary ? <Button label={primary.label} accessibilityLabel={primary.accessibilityLabel} onPress={primary.onPress} loading={primary.busy} fullWidth style={styles.primary} /> : null}
+      {primary ? <Button label={primary.label} onPress={primary.onPress} loading={primary.busy} fullWidth style={styles.primary} /> : null}
       {secondary.map((action) => (
-        <Button key={action.label} variant="tertiary" label={action.label} onPress={action.onPress} loading={action.busy} style={styles.secondary} />
+        <Button key={action.label} variant="secondary" label={action.label} onPress={action.onPress} loading={action.busy} fullWidth style={styles.secondary} />
       ))}
     </>
   );
 }
 
 /** Photo (option B du fondateur, lot 4 ter), ou image d'une vidéo (Ciblage) :
- * « Entourez la pièce » d'emblée (le titre de la barre : components/spot-flow-header.tsx) — seule la zone entourée part à l'analyse,
+ * « Entourez la pièce » d'emblée — seule la zone entourée part à l'analyse,
  * sans IA et sans aucun autre envoi. Étape 2 : 0 proposition sur une capture
  * entière, 30 sur le vêtement seul — mesuré pendant une panne de SerpApi :
  * plausible, non confirmé. La pièce s'entoure au doigt (lot entourer la
@@ -59,8 +58,6 @@ export function PhotoFrame({
   wideHint = false,
   height,
   caption = t.targeting.caption,
-  tip,
-  captionBelowTip = false,
   another,
 }: {
   uri: string;
@@ -77,11 +74,6 @@ export function PhotoFrame({
   height: number;
   /** Texte sous le titre (par défaut : la consigne habituelle). */
   caption?: string;
-  /** Version 6, la page : ce conseil court s'écrit à la place de `caption`, que VoiceOver lit toujours, avec le conseil
-   * entier (« Entourez la pièce seule… »), qui n'est plus répété sous le bouton. */
-  tip?: string;
-  /** Capture d'écran reçue d'iOS : `caption` reste écrite, sous le conseil. */
-  captionBelowTip?: boolean;
   /** Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés ») : à gauche de « Utiliser toute
    * l'image », sur la même ligne (aucune hauteur de plus) : « Choisir une autre photo » (photo de la galerie) ou
    * « Choisir un autre moment » (image d'une vidéo de la galerie). */
@@ -95,12 +87,11 @@ export function PhotoFrame({
   };
   return (
     <>
-      <Text
-        style={styles.caption}
-        accessibilityLabel={tip ? `${caption} ${t.launch.frameHint}` : undefined}
-        onLayout={onCaptionMeasure ? (event) => onCaptionMeasure(event.nativeEvent.layout.height) : undefined}
-      >
-        {tip && captionBelowTip ? `${tip}\n${caption}` : (tip ?? caption)}
+      <Text style={styles.frameTitle} accessibilityRole="header">
+        {t.targeting.title}
+      </Text>
+      <Text style={styles.caption} onLayout={onCaptionMeasure ? (event) => onCaptionMeasure(event.nativeEvent.layout.height) : undefined}>
+        {caption}
       </Text>
       <View style={styles.cropArea}>
         <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={handleImageSize} height={height} />
@@ -111,7 +102,7 @@ export function PhotoFrame({
           <Pressable
             onPress={another.onPress}
             disabled={another.busy === true}
-            style={withPressed(styles.anotherAction)}
+            style={styles.anotherAction}
             accessibilityRole="button"
             accessibilityState={{ disabled: another.busy === true, busy: another.busy === true }}
           >
@@ -119,7 +110,7 @@ export function PhotoFrame({
           </Pressable>
         ) : null}
         {/* Un nouvel objet à chaque toucher : retoucher le bouton efface aussi le message d'un tracé refusé. */}
-        <Pressable onPress={() => onChange({ ...WHOLE_IMAGE_ZONE })} style={withPressed(styles.wholeImage)} accessibilityRole="button">
+        <Pressable onPress={() => onChange({ ...WHOLE_IMAGE_ZONE })} style={styles.wholeImage} accessibilityRole="button">
           <Text style={styles.wholeImageLabel}>{t.targeting.wholeImage}</Text>
         </Pressable>
       </View>
@@ -164,7 +155,6 @@ export function QueryInput({
   style,
   placeholder = t.launch.placeholder,
   shortPlaceholder,
-  shortestPlaceholder,
   label = t.launch.title,
   boxed = false,
   returnKeyType = "search",
@@ -179,8 +169,6 @@ export function QueryInput({
   placeholder?: string;
   /** Lot « finitions de l'œil » : le texte d'attente court, quand le long ne tient pas dans la largeur du champ. */
   shortPlaceholder?: string;
-  /** Très grand texte : le plus court, quand même le court serait coupé. */
-  shortestPlaceholder?: string;
   label?: string;
   /** Un bloc plein (photo, maquette « Écrin » 3) au lieu du champ souligné (question des vidéos). */
   boxed?: boolean;
@@ -192,11 +180,9 @@ export function QueryInput({
   const [focused, setFocused] = useState(false);
   const { fontScale } = useWindowDimensions();
   const [inputWidth, setInputWidth] = useState(0);
-  // Bloc plein : 20 points de chaque côté du texte, bord compris.
-  const textRoom = inputWidth - (boxed ? 2 * space.page : 0);
-  const textSize = boxed ? BOXED_FONT_SIZE : font.body;
-  const fitted = placeholder && shortPlaceholder ? placeholderFor(placeholder, shortPlaceholder, textRoom, textSize, fontScale) : placeholder;
-  const shownPlaceholder = shortestPlaceholder && fitted === shortPlaceholder ? shortestPlaceholderFor(fitted, shortestPlaceholder, textRoom, textSize, fontScale) : fitted;
+  // Bloc plein : 14 points de marge intérieure de chaque côté.
+  const shownPlaceholder =
+    placeholder && shortPlaceholder ? placeholderFor(placeholder, shortPlaceholder, inputWidth - (boxed ? 28 : 0), boxed ? BOXED_FONT_SIZE : font.body, fontScale) : placeholder;
   return (
     <TextInput
       style={[styles.input, boxed ? styles.inputBoxed : null, focused ? styles.inputFocused : null, style]}
@@ -254,9 +240,9 @@ function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }
       {lines ? (
         <View testID="spot-words-lines">
           <Text style={styles.wordsQuestion} testID="spot-words-question">
-            {ask.page ? t.launch.wordsShortQuestion : t.launch.wordsWideQuestion}
+            {t.launch.wordsWideQuestion}
           </Text>
-          <WordsRisk ask={ask} />
+          <Text style={styles.wordsRisk}>{t.launch.wordsRisk}</Text>
         </View>
       ) : null}
       <QueryInput
@@ -269,8 +255,6 @@ function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }
         testID="spot-photo-words"
         placeholder={t.launch.photoWordsOptional}
         shortPlaceholder={t.launch.photoWordsExample}
-        // Le lecteur garde les siens.
-        shortestPlaceholder={ask.page ? t.launch.photoWordsShortest : undefined}
         label={t.launch.photoLabel}
         boxed
       />
@@ -291,10 +275,10 @@ function NamedPieceConsent({ consent }: { consent: NonNullable<PhotoWordsPrompt[
     <View style={styles.consentBox} accessibilityLiveRegion="polite" testID="spot-named-piece-consent">
       <Text style={styles.consentText}>{t.launch.namedPieceConsent}</Text>
       <View style={styles.consentActions}>
-        <Pressable onPress={consent.onAccept} disabled={consent.saving} style={withPressed(styles.consentButton)} accessibilityRole="button" accessibilityState={{ disabled: consent.saving, busy: consent.saving }} testID="spot-named-piece-accept">
+        <Pressable onPress={consent.onAccept} disabled={consent.saving} style={styles.consentButton} accessibilityRole="button" accessibilityState={{ disabled: consent.saving, busy: consent.saving }} testID="spot-named-piece-accept">
           <Text style={styles.consentAccept}>{t.launch.namedPieceAccept}</Text>
         </Pressable>
-        <Pressable onPress={consent.onDecline} disabled={consent.saving} style={withPressed(styles.consentButton)} accessibilityRole="button" accessibilityState={{ disabled: consent.saving }} testID="spot-named-piece-decline">
+        <Pressable onPress={consent.onDecline} disabled={consent.saving} style={styles.consentButton} accessibilityRole="button" accessibilityState={{ disabled: consent.saving }} testID="spot-named-piece-decline">
           <Text style={styles.consentDecline}>{t.launch.namedPieceDecline}</Text>
         </Pressable>
       </View>
@@ -311,23 +295,6 @@ function photoWordsNoteText(ask: Pick<AskProps, "linkWords">, prompt: Pick<Photo
   return prompt.shopsNote ? t.launch.photoWordsShopNote : prompt.aiNote ? t.launch.photoWordsAiNote : t.launch.photoWordsNote;
 }
 
-/** Ce qui arrive sans précision ; sur la page « Entourez la pièce », les recherches restantes à la suite (une ligne de moins). */
-function WordsRisk({ ask }: { ask: AskProps }) {
-  const now = useDayStart();
-  const remaining = remainingWithWords(ask) && ask.remaining ? noticeText(ask.remaining, now, getActiveLocale()).title : null;
-  return (
-    <Text style={styles.wordsRisk}>
-      {t.launch.wordsRisk}
-      {remaining ? ` ${remaining}` : null}
-    </Text>
-  );
-}
-
-/** Les recherches restantes se disent avec la phrase du champ, au lieu de leur ligne au-dessus du bouton. */
-function remainingWithWords(ask: AskProps): boolean {
-  return ask.page === true && ask.linkWords !== true && ask.wordsPrompt !== undefined && ask.wordsPrompt.mode !== "none";
-}
-
 /** Lot 7A : les deux lignes, la note et la demande d'accord, mesurées hors de la vue (invisibles, sans place ni lecture
  * par VoiceOver), à la largeur du champ, AVANT d'être affichées : l'écran sait d'avance la place qu'elles prendront et
  * ne règle la taille de la photo qu'une fois, d'un seul mouvement, quand la note apparaît. */
@@ -336,8 +303,8 @@ function PhotoWordsMeasure({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: Ask
     <View style={styles.measureBox} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
       <View style={styles.measureLayer}>
         <View onLayout={(event) => ask.onMeasure?.("question", event.nativeEvent.layout.height)}>
-          <Text style={styles.wordsQuestion}>{ask.page ? t.launch.wordsShortQuestion : t.launch.wordsWideQuestion}</Text>
-          <WordsRisk ask={ask} />
+          <Text style={styles.wordsQuestion}>{t.launch.wordsWideQuestion}</Text>
+          <Text style={styles.wordsRisk}>{t.launch.wordsRisk}</Text>
         </View>
         <View onLayout={(event) => ask.onMeasure?.("note", event.nativeEvent.layout.height)}>
           <Text style={styles.photoNote}>{photoWordsNoteText(ask, prompt)}</Text>
@@ -352,9 +319,6 @@ function PhotoWordsMeasure({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: Ask
 }
 
 export interface AskProps {
-  /** La page « Entourez la pièce » (photo, moment d'une vidéo) : les textes courts, pour laisser la place à l'image. Le
-   * lecteur garde les siens. */
-  page?: boolean;
   /** Moment d'un lien vidéo analysé : le champ porte la description, qui
    * part aussi vers Google Shopping si rien n'a de prix (décision du
    * fondateur du 17 novembre 2026) ; la phrase sous le champ le dit. */
@@ -430,7 +394,7 @@ export function AskView(p: AskProps) {
       {/* Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : « Il vous reste N
           recherches aujourd'hui. », toujours dit avant le bouton, dans la ligne discrète commune ; sa hauteur est mesurée
           (la photo rétrécit d'autant, le bouton reste visible). */}
-      {p.remaining && !remainingWithWords(p) ? (
+      {p.remaining ? (
         <View onLayout={(event) => p.onMeasure?.("limits", event.nativeEvent.layout.height)} testID="recherches-restantes">
           <SearchLimitsNotice notice={p.remaining} />
         </View>
@@ -439,9 +403,8 @@ export function AskView(p: AskProps) {
       <View ref={p.buttonRef} style={[styles.primary, styles.primaryPhoto]}>
         <Button label={p.launchLabel} onPress={p.onLaunch} disabled={!p.canLaunch} fullWidth />
       </View>
-      {/* Le conseil de cadrage, sous le bouton (le bouton reste grisé tant que rien n'est entouré). Version 6 : sur la page,
-          il est sous le titre (PhotoFrame, `tip`), pas deux fois. */}
-      {p.frameHint && !p.page ? (
+      {/* Le conseil de cadrage, sous le bouton (le bouton reste grisé tant que rien n'est entouré). */}
+      {p.frameHint ? (
         <Text style={styles.frameHint} accessibilityLiveRegion="polite">
           {t.launch.frameHint}
         </Text>
@@ -469,55 +432,57 @@ export function FallbackView({ title, text, failure, actions }: { title: string;
 const BOXED_FONT_SIZE = Platform.OS === "web" ? 16 : font.secondary;
 
 const styles = themedStyles(() => ({
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, color: color.encre, lineHeight: serifLineHeight.part, marginTop: space.md },
-  caption: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.caption },
-  cropArea: { marginTop: space.cell },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: space.lg },
+  fieldLabel: { fontSize: font.secondary, color: color.encre, fontWeight: "600", marginTop: space.lg },
+  frameTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
+  caption: { fontSize: font.caption, color: color.acier, marginTop: 2, lineHeight: lineHeight.caption },
+  cropArea: { marginTop: 12 },
   // Centré sous l'image, elle-même centrée (le cadre a la forme de l'image).
-  wholeImage: { alignSelf: "center", minHeight: size.touchTarget, justifyContent: "center", marginTop: space.xs },
-  wholeImageLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: "600", color: color.encre },
+  wholeImage: { alignSelf: "center", minHeight: size.touchTarget, justifyContent: "center", marginTop: 4 },
+  wholeImageLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   // Build 11 : « Choisir une autre photo » (ou « … un autre moment ») à gauche, « Utiliser toute l'image » à droite.
   frameActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
-  anotherAction: { minHeight: size.touchTarget, justifyContent: "center", marginTop: space.xs, flexShrink: 1 },
-  body: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.secondary },
-  // Le champ commun (R8, components/text-field.tsx) : une capsule pleine, le texte à 20, 52 pt au moins (le texte agrandi
-  // la fait grandir) ; touché, le bord à l'encre : il est toujours là, couleur du fond au repos (rien ne bouge). Contour « plein » de largeur nulle : remplace l'anneau du navigateur.
+  anotherAction: { minHeight: size.touchTarget, justifyContent: "center", marginTop: 4, flexShrink: 1 },
+  body: { fontSize: font.secondary, color: color.encre, marginTop: space.md, lineHeight: lineHeight.secondary },
+  // Le champ commun (R8, components/text-field.tsx) : plein, filet fin, coins de 12, 52 pt au moins (le texte agrandi le
+  // fait grandir) ; touché, le bord à l'encre. Contour « plein » de largeur nulle : remplace l'anneau du navigateur.
   input: {
     minHeight: size.field,
     borderRadius: radius.field,
     borderCurve: "continuous",
-    backgroundColor: color.plinthe,
-    paddingHorizontal: space.page - 1,
-    borderWidth: 1,
-    borderColor: color.plinthe,
+    backgroundColor: color.surface,
+    paddingHorizontal: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.filet,
     marginTop: space.sm,
     fontSize: font.body,
     color: color.encre,
     outlineStyle: "solid",
     outlineWidth: 0,
   },
-  inputFocused: { borderColor: color.encre },
+  inputFocused: { borderWidth: 1, borderColor: color.encre },
   // Photo : 16 sur le site (Safari sur iPhone zoome toute la page sous 16 px), 15 sur l'iPhone, comme avant.
   inputBoxed: { fontSize: BOXED_FONT_SIZE },
   photoNote: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   // Lot 7B : la demande d'accord sous le champ (texte, puis deux boutons texte de 44 pt).
   consentBox: { marginTop: space.sm },
   consentText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
-  consentActions: { flexDirection: "row", flexWrap: "wrap", columnGap: space.section },
+  consentActions: { flexDirection: "row", flexWrap: "wrap", columnGap: space.lg },
   consentButton: { minHeight: size.touchTarget, justifyContent: "center" },
-  consentAccept: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "600" },
-  consentDecline: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
-  frameHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.cell },
+  consentAccept: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
+  consentDecline: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier },
+  frameHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 12 },
   // Sous l'image, au-dessus de « Utiliser toute l'image » : discret, comme le conseil de cadrage.
   wideHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, textAlign: "center" },
-  primaryPhoto: { marginTop: space.cell },
+  primaryPhoto: { marginTop: 12 },
   // Retours du build 5 (« pas assez visible ») : la question en texte courant, à l'encre ; dessous, ce qui arrive sans précision.
-  wordsQuestion: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "600", marginTop: space.xs },
-  wordsRisk: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
+  wordsQuestion: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "500", marginTop: space.xs },
+  wordsRisk: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2 },
   // Lot 7A : mesure invisible de la question et de la note (aucune place dans la page, à la largeur du contenu).
   measureBox: { height: 0, overflow: "hidden", opacity: 0 },
   measureLayer: { position: "absolute", left: 0, right: 0, top: 0 },
   message: { fontSize: font.secondary, marginTop: space.md, lineHeight: lineHeight.secondary },
   // Charte d'homogénéité (R9, 16 décembre 2026) : la place des boutons communs (components/button.tsx).
-  primary: { marginTop: space.section },
-  secondary: { alignSelf: "center", marginTop: space.xs },
+  primary: { marginTop: space.lg },
+  secondary: { marginTop: space.sm },
 }));

@@ -61,6 +61,15 @@ export type ScrolledUnder = Animated.Value | Animated.AnimatedInterpolation<numb
 /** Ce que la liste d'un écran reçoit (`{...scrollProps}`). */
 export type HeaderScrollProps = { onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void; scrollEventThrottle: number };
 
+/** Le grand titre d'une racine d'onglet écrit à la main (Spotter, Fil : leur ligne porte aussi la loupe et le « + ») :
+ * les mêmes réglages que TabRootHeader, une ligne, rétrécit pour tenir, plafonné comme le grand titre d'iOS. */
+export const ONE_LINE_LARGE_TITLE = {
+  numberOfLines: 1,
+  adjustsFontSizeToFit: true,
+  minimumFontScale: TITLE_FIT_MIN_SCALE,
+  maxFontSizeMultiplier: LARGE_TITLE_MAX_SCALE,
+} as const;
+
 /** Le contenu est-il passé sous la barre ? `scrollProps` se pose sur la ScrollView ou la FlatList, `scrolled` sur la
  * barre. Aucun rendu en défilant : au passage du haut, l'opacité du filet part en fondu, et c'est tout. `reset` : une
  * autre liste vient de prendre la place, tout en haut. `stickyAt` : pour une ligne de la liste qui reste collée en haut
