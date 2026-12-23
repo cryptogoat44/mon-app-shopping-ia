@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Keyboard, Platform, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import { Switch } from "@/components/switch";
 import type { WishAlertState } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { couleursInterrupteur } from "@/theme/accent";
-import { pressedStyle } from "@/theme/pressed";
+import { withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { updateWishAlert } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -66,24 +66,20 @@ import { Sheet } from "@/components/sheet";
 //   ne cache jamais le champ ni « Enregistrer » (la feuille remonte au-dessus
 //   du clavier).
 
-/** La cloche d'une envie dans une liste : un bouton rond, posé sur le coin
- * de la vignette. Pleine quand une alerte est allumée.
- * Charte d'homogénéité (16 décembre 2026, règle R13) : le disque reste de 30 pt, dessiné au centre d'une zone de
- * 44 pt (`style` place cette zone) : 44 pt sous le doigt aussi sur le site, qui ignore la zone élargie (hitSlop). */
-export function WishAlertBell({ title, state, onPress, style }: { title: string; state: WishAlertState | null; onPress: () => void; style?: StyleProp<ViewStyle> }) {
+/** La cloche d'une envie dans une grille (version 6) : une icône nue de 18, à droite du prix (PieceCaptionAction donne la
+ * zone de 44 pt) ; pleine et encre quand une alerte est allumée, en trait gris sinon. */
+export function WishAlertBell({ title, state, onPress }: { title: string; state: WishAlertState | null; onPress: () => void }) {
   const on = bellOn(state);
   return (
     <Pressable
       onPress={onPress}
-      style={({ pressed }) => [styles.bellZone, style, pressed ? pressedStyle : null]}
+      style={withPressed(styles.bellZone)}
       accessibilityRole="button"
       accessibilityLabel={bellLabel(title, state)}
       accessibilityState={{ selected: on }}
       testID="cloche-envie"
     >
-      <View style={[styles.bell, on ? styles.bellOn : null]}>
-        <BellIcon size={16} tint={on ? color.blanc : color.encre} filled={on} />
-      </View>
+      <BellIcon size={18} tint={on ? color.encre : color.acier} filled={on} />
     </Pressable>
   );
 }
@@ -349,19 +345,7 @@ export function WishAlertSheet({
 }
 
 const styles = themedStyles(() => ({
-  // 44 pt sous le doigt, le disque de 30 pt au centre.
   bellZone: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  bell: {
-    width: 30,
-    height: 30,
-    borderRadius: radius.full,
-    backgroundColor: color.porcelaine,
-    borderWidth: 1,
-    borderColor: color.filet,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  bellOn: { backgroundColor: color.vert, borderColor: color.vert },
   sheet: {
     paddingHorizontal: space.page,
     paddingBottom: space.sm,

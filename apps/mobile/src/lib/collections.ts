@@ -90,6 +90,12 @@ export function collectionState(collection: Pick<CollectionSummary, "visibility"
   return collection.hidden === true ? t.collections.hiddenState : visibilityState(collection.visibility);
 }
 
+/** Qui voit la collection, en deux mots (sous son nom) ; la phrase entière est en tête de son menu (collectionState). */
+export function collectionNote(collection: Pick<CollectionSummary, "visibility" | "hidden">): string {
+  if (collection.hidden === true) return t.collections.hiddenBadge;
+  return collection.visibility === "friends" ? t.collections.friendsShort : t.collections.visibilityPrivate;
+}
+
 /** « Mes amis » refusé tant que la modération masque la collection (le
  * serveur le refuse aussi) ; « Privée » reste toujours possible. */
 export function shareBlockedByModeration(collection: Pick<CollectionSummary, "hidden">, next: CollectionVisibility): boolean {

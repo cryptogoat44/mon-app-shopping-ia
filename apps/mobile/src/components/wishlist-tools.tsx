@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, LayoutAnimation, Platform, Pressable, Text, View } from "react-native";
+import { BackHandler, LayoutAnimation, Platform, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
-import { pressedStyle } from "@/theme/pressed";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { searchFieldOpen, type WishlistSort } from "@/lib/wishlist-view";
 import { scrollTargetToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
@@ -15,29 +14,12 @@ import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/emp
 import { themedStyles } from "@/theme/themed-styles";
 import { SearchCancel, SearchField } from "@/components/search-field";
 
-// Écran Envies (2026-11-09, lib/wishlist-view.ts) : en haut de la liste, la
-// recherche (nom ou boutique), le tri (« Récentes », « Prix croissant »,
-// « Prix décroissant ») et la ligne du total. Le tri est annoncé comme un
-// groupe de boutons radio ; sur le site, l'état passe par aria-checked
-// (react-native-web ignore accessibilityState). Zones tactiles de 44 points
-// au moins.
-// Retours du build 2 (« ça prend beaucoup trop de place ») : une seule ligne.
-// À gauche le total ; à droite une loupe, qui ouvre le champ de recherche à
-// la place de la ligne, et un bouton qui montre le tri choisi en court
-// (« Prix ↑ ») et ouvre les trois choix dans une petite feuille. La ligne
-// passe sur deux lignes en grand texte (flexWrap, minHeight).
-// Build 11, troisième vague (règle « Instagram » validée par le fondateur le
-// 15 décembre 2026 : taper dans une recherche la monte en haut de l'écran, le
-// reste de la page s'efface, les résultats dessous, « Annuler » pour en
-// sortir) : la loupe ouvre la recherche des Envies en haut de l'écran
-// (wishlist-panel.tsx efface le reste, comme la recherche de profils du Fil) ;
-// sur sa ligne, le champ (une croix efface les mots) et « Annuler », qui
-// efface les mots et rend les Envies. L'état ouvert vient du panneau.
-// Charte d'homogénéité (16 décembre 2026, règles R2, R5, R16, R22) : le tri s'ouvre dans le menu déroulant d'iOS
-// accroché à sa pastille (croquis 17 « Trier, menu d'iOS »), la coche sur le tri en cours (ailleurs, la feuille commune
-// avec les mêmes lignes cochables) ; la pastille est celle du tri des résultats. Le champ de recherche a la forme de
-// celui de Spotter en haut de l'écran (coins de 12, croquis 14), son texte d'attente dans le gris lisible sur son fond.
-// Recherche sans résultat : l'écran vide commun (croquis 26), « Effacer la recherche » en seule action.
+// Les outils des Envies (lib/wishlist-view.ts) : la recherche par nom ou boutique, le tri et la ligne du total.
+// Version 6 : à gauche « 7 envies, total 1 169 € » en gris, à droite le tri choisi et « ⌄ » (« Récentes ⌄ »), qui ouvre
+// le menu d'iOS ; plus de pastille. La loupe est dans la barre du haut (Enregistrements) ou au bout du titre
+// « Enregistrements › » (Profil). La recherche ouverte (règle « Instagram » validée par le fondateur le 15 décembre 2026) :
+// le champ et « Annuler » en haut de l'écran, le reste effacé (wishlist-panel.tsx). Recherche sans résultat : l'écran vide
+// commun (croquis 26).
 
 /** La recherche des Envies ouverte en haut de l'écran (build 11, troisième vague) : un seul mouvement, celui de la
  * recherche de profils du Fil (LayoutAnimation : ce qui est au-dessus du champ s'efface, la ligne du champ monte, et la
@@ -111,6 +93,8 @@ export function WishlistTools({
   onSortChange,
   total,
   note,
+  detail,
+  first = false,
   searchOpened,
   setSearchOpened,
 }: {
@@ -125,6 +109,10 @@ export function WishlistTools({
   total: { text: string; label: string } | null;
   /** Total calculé sur une partie des envies seulement : le dire. */
   note: string | null;
+  /** Une ligne grise sous le total : qui voit la collection ouverte. */
+  detail?: string | null;
+  /** Rien au-dessus : pas de vide avant la ligne. */
+  first?: boolean;
 }) {
   const searching = searchFieldOpen(searchOpened, query);
   const currentSort = sortOptions().find((option) => option.value === sort) ?? sortOptions()[0]!;
@@ -137,7 +125,7 @@ export function WishlistTools({
   ) : null;
 
   return (
-    <View style={styles.tools} testID="outils-envies">
+    <View style={[styles.tools, first || searching ? styles.toolsFirst : null]} testID="outils-envies">
       <View style={styles.row}>
         {searching ? (
           <>
@@ -166,39 +154,35 @@ export function WishlistTools({
           </>
         ) : (
           <>
-            <View style={styles.totalSlot}>{totalLine}</View>
-            <Pressable
-              onPress={() => setSearchOpened(true)}
-              style={({ pressed }) => [styles.iconButton, pressed ? pressedStyle : null]}
-              accessibilityRole="button"
-              accessibilityLabel={t.wishlist.searchLabel}
-              testID="ouvrir-recherche-envies"
-            >
-              <SearchIcon size={22} tint={color.encre} />
-            </Pressable>
+            <View style={styles.totalSlot}>
+              {totalLine}
+              {detail ? <Text style={styles.total}>{detail}</Text> : null}
+            </View>
             {/* Le tri, hors de la recherche ouverte (sa ligne : le champ et « Annuler », rien d'autre). Le tri ne change
                 que si le choix est nouveau ; VoiceOver lit le tri choisi en entier. */}
-            <ActionMenu
-              label={t.wishlist.sortButtonLabel(currentSort.label)}
-              title={t.wishlist.sortLabel}
-              actions={sortOptions().map((option) => ({
-                key: option.value,
-                label: option.label,
-                checked: option.value === sort,
-                onPress: () => {
-                  if (option.value !== sort) onSortChange(option.value);
-                },
-              }))}
-              style={styles.sortButton}
-              testID="bouton-tri-envies"
-            >
-              <View style={styles.sortChip}>
-                <Text style={styles.sortChipLabel} numberOfLines={1}>
-                  {t.wishlist.sortShort[sort]}
-                </Text>
-                <ChevronIcon direction="down" size={14} tint={color.encre} />
-              </View>
-            </ActionMenu>
+            <View style={styles.sortSide}>
+              <ActionMenu
+                label={t.wishlist.sortButtonLabel(currentSort.label)}
+                title={t.wishlist.sortLabel}
+                actions={sortOptions().map((option) => ({
+                  key: option.value,
+                  label: option.label,
+                  checked: option.value === sort,
+                  onPress: () => {
+                    if (option.value !== sort) onSortChange(option.value);
+                  },
+                }))}
+                style={styles.sortButton}
+                testID="bouton-tri-envies"
+              >
+                <View style={styles.sort}>
+                  <Text style={styles.sortLabel}>
+                    {t.wishlist.sortShort[sort]}
+                  </Text>
+                  <ChevronIcon direction="down" size={14} tint={color.encre} />
+                </View>
+              </ActionMenu>
+            </View>
           </>
         )}
       </View>
@@ -222,30 +206,18 @@ export function WishlistSearchEmpty({ message, onClear }: { message: string; onC
 }
 
 const styles = themedStyles(() => ({
-  tools: { paddingBottom: space.sm },
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.xs, minHeight: size.touchTarget },
-  // (12 pt avant « Annuler » : 4 de la ligne et 8 ici)
-  searchField: { flex: 1, minWidth: 180, marginRight: space.sm },
+  tools: { marginTop: space.section, paddingBottom: space.cell },
+  // Rien au-dessus : la recherche ouverte en haut de l'écran.
+  toolsFirst: { marginTop: 0 },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.sm },
+  searchField: { flex: 1, minWidth: 180, marginRight: space.xs },
   totalSlot: { flex: 1, minWidth: 140 },
-  iconButton: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  // La zone de 44 pt du menu du tri ; la pastille de 32 pt dessinée dedans (celle du tri des résultats, croquis 17).
-  sortButton: {
-    minWidth: size.touchTarget,
-    minHeight: size.touchTarget,
-  },
-  sortChip: {
-    minHeight: 32,
-    paddingVertical: space.xs,
-    paddingHorizontal: 12,
-    borderRadius: 10,
-    borderCurve: "continuous",
-    backgroundColor: color.plinthe,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.xs,
-  },
-  sortChipLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, flexShrink: 1 },
-  total: { fontSize: font.caption, color: color.encre, fontWeight: weight.semibold, lineHeight: lineHeight.caption },
-  totalUnder: { marginTop: space.xs },
-  note: { fontSize: font.caption, color: color.acier, marginTop: 2, lineHeight: lineHeight.caption },
+  // La zone de 44 pt du menu du tri, sans grandir la ligne ; le « ⌄ » finit sur la marge.
+  sortSide: { marginLeft: "auto", marginVertical: (lineHeight.secondary - size.touchTarget) / 2 },
+  sortButton: { alignItems: "flex-end" },
+  sort: { flexDirection: "row", alignItems: "center", gap: space.xs, marginRight: -3 },
+  sortLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, flexShrink: 1 },
+  total: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  totalUnder: { marginTop: space.sm },
+  note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
 }));

@@ -24,6 +24,8 @@ export interface SectionTitleProps {
   action?: { label: string; onPress: () => void; accessibilityLabel?: string; testID?: string };
   menu?: { label: string; value: string; title?: string; actions: readonly MenuAction[]; testID?: string };
   right?: ReactNode;
+  /** Le titre ouvre un écran : il est touchable et suivi de « › » (« Enregistrements › »). */
+  open?: { onPress: () => void; accessibilityHint?: string; testID?: string };
   /** La première partie d'un écran, ou une ligne qui reste collée en haut : pas de vide au-dessus. */
   first?: boolean;
   testID?: string;
@@ -31,18 +33,28 @@ export interface SectionTitleProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export function SectionTitle({ title, detail, action, menu, right, first = false, testID, style }: SectionTitleProps) {
+export function SectionTitle({ title, detail, action, menu, right, open, first = false, testID, style }: SectionTitleProps) {
   const { width } = useWindowDimensions();
   const beside = action?.label ?? menu?.value ?? detail;
+  const heading = (
+    <Text style={styles.title} accessibilityRole={open ? undefined : "header"} {...(open ? null : headingLevel(2))} maxFontSizeMultiplier={sectionTitleMaxScale(width, title, beside ? { text: beside, size: font.secondary, gap: space.md } : undefined)}>
+      {title}
+    </Text>
+  );
   return (
     <View style={[styles.row, first ? styles.first : null, style]} testID={testID}>
       {/* Le titre et son détail, plus petit, sur la même ligne d'écriture. */}
-      <View style={styles.words}>
-        <Text style={styles.title} accessibilityRole="header" {...headingLevel(2)} maxFontSizeMultiplier={sectionTitleMaxScale(width, title, beside ? { text: beside, size: font.secondary, gap: space.md } : undefined)}>
-          {title}
-        </Text>
-        {detail ? <Text style={styles.detail}>{detail}</Text> : null}
-      </View>
+      {open ? (
+        <Pressable onPress={open.onPress} style={withPressed([styles.words, styles.open])} accessibilityRole="button" accessibilityLabel={title} accessibilityHint={open.accessibilityHint} testID={open.testID}>
+          {heading}
+          <ChevronIcon direction="right" size={16} tint={color.acier} />
+        </Pressable>
+      ) : (
+        <View style={styles.words}>
+          {heading}
+          {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+        </View>
+      )}
       {action ? (
         <Pressable onPress={action.onPress} style={withPressed([styles.side, styles.zone])} accessibilityRole="button" accessibilityLabel={action.accessibilityLabel ?? action.label} testID={action.testID}>
           <Text style={styles.word}>{action.label}</Text>
@@ -74,6 +86,7 @@ const styles = themedStyles(() => ({
   first: { marginTop: 0 },
   title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   words: { flexShrink: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
+  open: { flexWrap: "nowrap", alignItems: "center", columnGap: space.xs, minHeight: size.touchTarget, marginVertical: OVERHANG },
   detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   side: { marginLeft: "auto", marginVertical: OVERHANG },
   zone: { minHeight: size.touchTarget, justifyContent: "center" },

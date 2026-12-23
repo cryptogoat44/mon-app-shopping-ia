@@ -1652,6 +1652,10 @@ export const fr = {
       shop ? `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day} chez ${shop}` : `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day}`,
     newsRestock: (title: string, day: string, shop: string | null) =>
       shop ? `De nouveau disponible : ${title}, vu le ${day} chez ${shop}` : `De nouveau disponible : ${title}, vu le ${day}`,
+    // Version 6 : la même ligne sous le nom de la pièce (VoiceOver lit la phrase entière au-dessus).
+    newsPriceDropDetail: (price: string, gap: string, day: string, shop: string | null) =>
+      shop ? `${price}, ${gap} sous votre seuil, vu le ${day} chez ${shop}` : `${price}, ${gap} sous votre seuil, vu le ${day}`,
+    newsRestockDetail: (day: string, shop: string | null) => (shop ? `De nouveau disponible, vu le ${day} chez ${shop}` : `De nouveau disponible, vu le ${day}`),
     newsOpenHint: "Ouvre cette envie",
     newsHide: "Masquer",
     newsHideLabel: "Masquer les nouveautés",
@@ -1678,6 +1682,7 @@ export const fr = {
     // collections » en haut des Envies (« + Nouvelle », puis une carte par collection), et « Tout voir » vers la liste.
     rowTitle: "Mes collections",
     newShort: "Nouvelle",
+    count: (n: number) => `${n} collection${n > 1 ? "s" : ""}`,
     seeAll: "Tout voir",
     seeAllLabel: "Voir toutes vos collections",
     nameLabel: "Nom de la collection",
@@ -1694,6 +1699,8 @@ export const fr = {
     emptyTitle: "Aucune envie ici pour l'instant",
     empty: "Ouvrez une envie et touchez « Ajouter à une collection ».",
     privateState: "Privée : vous seul la voyez.",
+    // Version 6 : la même chose en deux mots, sous le nom d'une collection.
+    friendsShort: "Visible par vos amis",
     friendsState: "Visible par vos amis (les membres que vous suivez et qui vous suivent).",
     manage: "Gérer",
     visibilityTitle: "Qui la voit",
@@ -1895,7 +1902,7 @@ export const fr = {
     // Glossaire (R30, charte du 16 décembre 2026) : « OK » accuse réception.
     privacyOk: "OK",
     searchClose: "Fermer la recherche",
-    sortShort: { recent: "Récentes", price_asc: "Prix ↑", price_desc: "Prix ↓" },
+    sortShort: { recent: "Récentes", price_asc: "Prix croissant", price_desc: "Prix décroissant" },
     sortButtonLabel: (current: string) => `Trier, actuellement : ${current}`,
     // Lot « étagères des amis » : la phrase quand « Montrer mes Envies à mes amis » est allumé.
     privateNoteFriends: "Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.",
@@ -2832,7 +2839,7 @@ export const fr = {
     listLoadError: "Vos publications enregistrées n'ont pas pu être chargées.",
     loadMore: "Afficher la suite",
     collectionTab: "Publications",
-    collectionTabLabel: (name: string) => `Publications enregistrées rangées dans « ${name} »`,
+    collectionTabLabel: (name: string) => `Rangées dans « ${name} ».`,
     collectionEmpty: "Aucune publication rangée dans cette collection.",
     privateNote: "Vous seul voyez vos publications enregistrées.",
     savedLabel: "Publication enregistrée",

@@ -5,35 +5,37 @@ import { t } from "@/i18n";
 import { getCollectionWishlist } from "@/api/client";
 import { cachedWishlist } from "@/lib/wishlist-cache";
 import { collectionCoverUrls, COLLECTION_COVER_CELLS, COLLECTION_COVERS_READ_MAX } from "@/lib/collection-covers";
-import { Button } from "@/components/button";
 import { frameInnerWidth, PROFILE_GRID_MAX_WIDTH } from "@/lib/cell-width";
-import { asOneWord, OVERLINE, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
+import { captionTextWidth } from "@/lib/piece-caption";
 import { FadeInImage } from "@/components/fade-in-image";
 import { PlusIcon } from "@/components/icons";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { PhotoEdge } from "@/components/photo-edge";
+import { SectionTitle } from "@/components/section-title";
+import { color, font, lineHeight, radius, space } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
-import { surtitre } from "@/theme/surtitre";
 import { themedStyles } from "@/theme/themed-styles";
 
-// Croquis 57 « Les Collections dans Envies » (validé par le fondateur le 16 décembre 2026 ; retour du build 11 n° 13 :
-// « les Collections ne sont plus faciles d'accès : un accès visible mais discret ») : en haut des Envies (Profil, et la
-// puce Pièces d'Enregistrements, le même panneau), une rangée « Mes collections » qui défile de côté, comme les
-// « À la une » d'Instagram :
-// - « + Nouvelle » d'abord (la feuille « Nouvelle collection » d'aujourd'hui), puis chaque collection : une carte de
-//   92 points, ses quatre premières envies en 2 × 2, son nom et son nombre d'envies ; toucher une carte ouvre cette
-//   collection dans Enregistrements (la puce Collections, les écrans d'aujourd'hui) ;
-// - « Tout voir › » à droite du titre ouvre la liste des collections (la même puce) ;
-// - rien de nouveau côté serveur : les vignettes sont les images des envies de chaque collection, lues par l'appel
-//   d'aujourd'hui (GET /api/collections/:id/wishlist, sa première page), gardées pour la session (lib/collection-covers.ts),
-//   ou prises dans les listes déjà lues (lib/wishlist-cache.ts) ;
-// - VoiceOver : une carte est un bouton « nom, N envies » ; les vignettes, décoratives, ne sont pas lues.
-// Texte très grand : les cartes gardent leur largeur, le nom se coupe (« … ») ; la rangée défile toujours de côté.
+// Croquis 57 « Les Collections dans Envies » (validé par le fondateur le 16 décembre 2026) : en haut des Envies (Profil,
+// et Pièces d'Enregistrements), la rangée « Mes collections » qui défile de côté : « Nouvelle » d'abord, puis chaque
+// collection ; « Tout voir » ouvre la liste.
+// Version 6 : des couvertures basses (64 de haut), aussi larges que le nom, toujours lu en entier : les premières envies
+// en 4:5, côte à côte ; dessous, le nom puis « 3 envies ». Les images sont celles des envies de chaque collection, lues
+// une fois par session (useCollectionCovers). VoiceOver : un bouton « nom, N envies » ; les photos ne sont pas lues.
 
-/** Le côté d'une carte (le croquis : 92 points). */
-export const COLLECTION_CARD_SIZE = 92;
-/** L'écart entre deux vignettes de la carte. */
-const CELL_GAP = 2;
-const CELL_SIZE = (COLLECTION_CARD_SIZE - CELL_GAP) / 2;
+/** La hauteur d'une couverture de la rangée. */
+export const COLLECTION_COVER_HEIGHT = 64;
+/** L'écart entre deux photos d'une couverture. */
+export const COLLECTION_COVER_GAP = 2;
+/** Une photo de la couverture, en 4:5. */
+const CELL_WIDTH = Math.round((COLLECTION_COVER_HEIGHT * 4) / 5);
+/** La plus étroite des couvertures : deux photos. */
+const COVER_MIN_WIDTH = 2 * CELL_WIDTH + COLLECTION_COVER_GAP;
+
+/** Combien de photos tiennent, en 4:5, dans une couverture large comme son nom (quatre au plus). */
+function cellsFor(name: string, fontScale: number): number {
+  const width = Math.max(COVER_MIN_WIDTH, captionTextWidth(name, font.secondary, fontScale));
+  return Math.min(COLLECTION_COVER_CELLS, Math.max(2, Math.round((width + COLLECTION_COVER_GAP) / (CELL_WIDTH + COLLECTION_COVER_GAP))));
+}
 
 export function WishlistCollectionsRow({
   userId,
@@ -41,24 +43,20 @@ export function WishlistCollectionsRow({
   onCreate,
   onOpen,
   onSeeAll,
+  first = false,
 }: {
   userId: string | null;
   collections: readonly CollectionSummary[];
   onCreate: () => void;
   onOpen: (collection: CollectionSummary) => void;
   onSeeAll: () => void;
+  /** Rien au-dessus : pas de vide avant le titre. */
+  first?: boolean;
 }) {
   const covers = useCollectionCovers(userId, collections);
-  // Recette à la plus grande taille du texte (point 69 : « Tout voir › » sortait de l'écran). Le surtitre (en capitales
-  // espacées, il passe à la ligne entre ses mots) et « Tout voir › » (qui ne se coupe jamais) ne grandissent que tant que le
-  // plus large mot du surtitre tient à côté du bouton, sur la largeur de la liste (20 pt de marge, 640 au plus ; le bouton
-  // déborde de 16 pt dans la marge, ses 16 pt de marge de chaque côté et l'écart de 8 ne grandissent pas).
-  const { width: windowWidth } = useWindowDimensions();
-  const titleWord = widestWord(t.collections.rowTitle.toLocaleUpperCase("fr"));
-  const titleCap = sideBySideMaxScale(frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }) + space.md - space.sm - 2 * space.md, [
-    { text: titleWord, size: OVERLINE.size, fixed: OVERLINE.shape.letterSpacing * [...titleWord].length },
-    { text: collections.length > 0 ? asOneWord(t.collections.seeAll) : "", size: font.secondary },
-  ]);
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // Un nom plus long que l'écran (texte très grand) : coupé à la largeur de la page.
+  const cardMaxWidth = frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH });
   // Une collection créée depuis la rangée : elle est ajoutée au bout ; la rangée défile jusqu'à elle.
   const row = useRef<ScrollView>(null);
   const count = useRef(collections.length);
@@ -68,15 +66,12 @@ export function WishlistCollectionsRow({
   }, [collections.length]);
 
   return (
-    <View style={styles.section} testID="mes-collections">
-      <View style={styles.titleRow}>
-        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={titleCap}>
-          {t.collections.rowTitle}
-        </Text>
-        {collections.length > 0 ? (
-          <Button variant="tertiary" size="compact" label={t.collections.seeAll} accessibilityLabel={t.collections.seeAllLabel} onPress={onSeeAll} style={styles.seeAll} testID="collections-tout-voir" maxFontSizeMultiplier={titleCap} />
-        ) : null}
-      </View>
+    <View testID="mes-collections">
+      <SectionTitle
+        title={t.collections.rowTitle}
+        first={first}
+        action={collections.length > 0 ? { label: t.collections.seeAll, accessibilityLabel: t.collections.seeAllLabel, onPress: onSeeAll, testID: "collections-tout-voir" } : undefined}
+      />
       {/* D'un bord à l'autre de l'écran (la liste a ses marges) ; le toucher de l'heure remonte les Envies, jamais la rangée. */}
       <ScrollView
         ref={row}
@@ -87,35 +82,33 @@ export function WishlistCollectionsRow({
         style={styles.scroll}
         contentContainerStyle={styles.row}
       >
-        <Pressable onPress={onCreate} style={withPressed(styles.card)} accessibilityRole="button" accessibilityLabel={t.collections.newCollection} testID="rangee-nouvelle-collection">
-          <View style={[styles.cover, styles.newCover]}>
-            <PlusIcon size={24} tint={color.acier} />
+        <Pressable onPress={onCreate} style={withPressed()} accessibilityRole="button" accessibilityLabel={t.collections.newCollection} testID="rangee-nouvelle-collection">
+          <View style={styles.newCover}>
+            <PlusIcon size={24} tint={color.encre} />
           </View>
-          {/* Recette du lot 9 (plus grande taille du texte : « No… ») : « Nouvelle » ne grandit que tant qu'il tient entier
-              dans sa case de 92 points (lib/text-fit.ts) ; aucun effet à la taille normale. */}
-          <Text style={styles.newLabel} numberOfLines={1} maxFontSizeMultiplier={wordSafeMaxScale(t.collections.newShort, font.caption, COLLECTION_CARD_SIZE)}>
-            {t.collections.newShort}
-          </Text>
+          <Text style={styles.name}>{t.collections.newShort}</Text>
         </Pressable>
         {collections.map((collection) => {
           const urls = covers.get(collection.id) ?? [];
+          const cells = Math.max(1, Math.min(urls.length || 1, cellsFor(collection.name, fontScale)));
           return (
             <Pressable
               key={collection.id}
               onPress={() => onOpen(collection)}
-              style={withPressed(styles.card)}
+              style={withPressed({ maxWidth: cardMaxWidth })}
               accessibilityRole="button"
               accessibilityLabel={t.collections.openCollection(collection.name, collection.itemCount)}
               testID={`rangee-collection-${collection.id}`}
             >
-              <View style={[styles.cover, styles.grid]}>
-                {Array.from({ length: COLLECTION_COVER_CELLS }, (_, index) =>
+              <View style={styles.cover}>
+                {Array.from({ length: cells }, (_, index) =>
                   urls[index] ? (
                     <FadeInImage key={index} source={{ uri: urls[index] }} corner="none" style={styles.cell} recyclingKey={`${collection.id}-${index}`} />
                   ) : (
                     <View key={index} style={styles.cell} />
                   )
                 )}
+                <PhotoEdge corner={radius.tile} />
               </View>
               <Text style={styles.name} numberOfLines={1}>
                 {collection.name}
@@ -133,9 +126,9 @@ export function WishlistCollectionsRow({
 
 /** Les vignettes de chaque collection (identifiant → adresses d'images), lues une fois par session et relues quand le
  * nombre d'envies de la collection change. En échec : des cases unies (rien n'est réessayé avant le prochain retour). */
-function useCollectionCovers(userId: string | null, collections: readonly CollectionSummary[]): ReadonlyMap<string, string[]> {
+export function useCollectionCovers(userId: string | null, collections: readonly CollectionSummary[], max: number = COLLECTION_COVERS_READ_MAX): ReadonlyMap<string, string[]> {
   const [, setVersion] = useState(0);
-  const wanted = collections.slice(0, COLLECTION_COVERS_READ_MAX);
+  const wanted = collections.slice(0, max);
   const signature = wanted.map((collection) => `${collection.id}:${collection.itemCount}`).join(",");
   useEffect(() => {
     let alive = true;
@@ -177,21 +170,12 @@ function useCollectionCovers(userId: string | null, collections: readonly Collec
 const memory = new Map<string, { count: number; urls: string[] }>();
 
 const styles = themedStyles(() => ({
-  section: { paddingBottom: space.sm },
-  // « MES COLLECTIONS » à gauche (le surtitre des sections), « Tout voir › » à droite.
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: 36 },
-  title: { ...surtitre, color: color.acier, flexShrink: 1 },
-  // Le texte du bouton rejoint le bord droit de la grille.
-  seeAll: { marginRight: -space.md },
   scroll: { marginHorizontal: -space.page },
-  row: { paddingHorizontal: space.page, gap: 10, paddingTop: space.xs },
-  card: { width: COLLECTION_CARD_SIZE },
-  // Une vignette de la rangée : le rayon des vignettes (R27), la place unie de l'app derrière les images.
-  cover: { width: COLLECTION_CARD_SIZE, height: COLLECTION_CARD_SIZE, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
-  newCover: { borderWidth: 1, borderStyle: "dashed", borderColor: color.filet, alignItems: "center", justifyContent: "center" },
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: CELL_GAP },
-  cell: { width: CELL_SIZE, height: CELL_SIZE, backgroundColor: color.plinthe },
-  newLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 6 },
-  name: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, marginTop: 6 },
+  row: { paddingHorizontal: space.page, gap: space.cell },
+  cover: { height: COLLECTION_COVER_HEIGHT, minWidth: COVER_MIN_WIDTH, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", flexDirection: "row", gap: COLLECTION_COVER_GAP },
+  cell: { flex: 1, height: "100%", backgroundColor: color.plinthe },
+  // « Nouvelle » : une action, le gris des boutons.
+  newCover: { height: COLLECTION_COVER_HEIGHT, minWidth: COLLECTION_COVER_HEIGHT, borderRadius: radius.tile, borderCurve: "continuous", backgroundColor: color.pose, alignItems: "center", justifyContent: "center" },
+  name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, marginTop: space.sm },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

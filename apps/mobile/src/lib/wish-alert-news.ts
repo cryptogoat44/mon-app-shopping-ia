@@ -81,6 +81,15 @@ export function newsLine(item: WishAlertNews, locale: Locale): string {
   return t.wishAlerts.newsPriceDrop(item.title, formatPrice(item.price ?? 0, currency, locale), formatPrice(gap, currency, locale), day, item.merchantName);
 }
 
+/** La même nouveauté sous le nom de la pièce (version 6) : le prix vu, l'écart avec votre seuil, le jour, la boutique. */
+export function newsDetail(item: WishAlertNews, locale: Locale): string {
+  const day = formatDayMonth(item.seenOn, locale);
+  if (item.kind === "restock") return t.wishAlerts.newsRestockDetail(day, item.merchantName);
+  const currency = item.currency ?? "";
+  const gap = Math.round(((item.threshold ?? 0) - (item.price ?? 0)) * 100) / 100;
+  return t.wishAlerts.newsPriceDropDetail(formatPrice(item.price ?? 0, currency, locale), formatPrice(gap, currency, locale), day, item.merchantName);
+}
+
 /** Ce que le bandeau montre : les nouveautés pas encore vues, et celles déjà
  * affichées pendant cette visite (`shown`), dans l'ordre du serveur. */
 export function bannerItems(items: readonly WishAlertNews[], seen: ReadonlySet<string>, shown: ReadonlySet<string>): WishAlertNews[] {
