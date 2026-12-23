@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
@@ -31,6 +31,7 @@ import { rowWidth } from "@/lib/cell-width";
 // demande d'abord, au centre (R3 : « Arrêter ce partage ? », une ligne, « Arrêter » en rouge) ; les deux actions sont
 // les boutons communs (R9 : le texte seul, 44 pt), et l'appui long sur une page les propose aussi (R4) ; échec de
 // chargement avec « Réessayer », liste vide commune (R16) ; tirer pour rafraîchir (R24) ; 20 pt de marge (R19).
+// Version 6 : du vide entre deux pages, sans filet ; « Copier le lien » en gris plein, « Arrêter le partage » en texte.
 
 function LookRow({ look, onStopped }: { look: SharedLookSummary; onStopped: (id: string) => void }) {
   const { showToast } = useToast();
@@ -80,8 +81,8 @@ function LookRow({ look, onStopped }: { look: SharedLookSummary; onStopped: (id:
         )}
       </ActionContextMenu>
       <View style={styles.actions}>
-        <Button variant="tertiary" label={t.look.copyLink} onPress={copy} style={styles.firstAction} />
-        <Button variant="destructive" label={t.look.stop} onPress={askStop} loading={busy} />
+        <Button variant="secondary" size="compact" label={t.look.copyLink} onPress={copy} />
+        <Button variant="destructive" size="compact" label={t.look.stop} onPress={askStop} loading={busy} />
       </View>
     </View>
   );
@@ -142,13 +143,11 @@ export default function SharedLooksScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  skeleton: { height: 64, marginBottom: space.sm, borderRadius: radius.card },
-  row: { paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
-  rowText: { gap: space.xs, paddingTop: space.xs },
+  content: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  skeleton: { height: 64, marginBottom: space.section, borderRadius: radius.tileSmall },
+  row: { marginBottom: space.section },
+  rowText: { gap: space.xs },
   name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   dates: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
-  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center" },
-  // Le texte seul du bouton commun déborde de 8 pt dans la marge : son mot rejoint le bord du titre.
-  firstAction: { marginLeft: -space.sm },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginTop: space.cell },
 }));

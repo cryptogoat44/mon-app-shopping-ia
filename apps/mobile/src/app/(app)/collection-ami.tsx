@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -18,12 +18,12 @@ import type { MenuAction } from "@/lib/native-menus";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth, rowWidth } from "@/lib/cell-width";
 import { wordSafeMaxScale } from "@/lib/text-fit";
-import { ACTION_ROW_ICON_SIZE, ActionCell, ActionRow } from "@/components/action-row";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
-import { BookmarkIcon, CheckIcon, CommentIcon, MoreIcon } from "@/components/icons";
+import { MoreIcon } from "@/components/icons";
 import { ImageUnavailable } from "@/components/image-unavailable";
+import { PhotoEdge } from "@/components/photo-edge";
 import { LoadFailure } from "@/components/load-failure";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { useReportBlock } from "@/components/report-block-menu";
@@ -33,23 +33,30 @@ import { SpotImage } from "@/components/spot-image";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 
+/** La largeur de la photo d'une envie (4:5). */
+const PHOTO_WIDTH = 112;
+
 /** Une envie de la collection d'un ami : son image, son titre, sa boutique et son prix, « Garder » et « En parler ».
  * Charte d'homogénéité (16 décembre 2026) : « Garder » et « En parler » sont la rangée d'actions commune (R7 : icônes
  * avec un petit libellé, sans cadre, 44 pt sous le doigt) ; « Garder » change tout de suite et revient en arrière avec
- * un message si le serveur refuse (R26) ; l'appui long sur la ligne ouvre le menu d'iOS avec ces mêmes gestes (R4). */
+ * un message si le serveur refuse (R26) ; l'appui long sur la ligne ouvre le menu d'iOS avec ces mêmes gestes (R4).
+ * Version 6 : la photo en 4:5, tout le reste à sa droite, du vide entre deux envies ; « Garder » et « En parler » en gris
+ * plein ; la boutique n'est écrite qu'une fois, dans son lien. */
 function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: PostAuthor; canTalk: boolean }) {
   const router = useRouter();
   const { showToast } = useToast();
   const [keeping, setKeeping] = useState(false);
   const [kept, setKept] = useState(false);
   const image = sharedItemImage(item);
-  const meta = [item.merchantName, sharedItemPrice(item, getActiveLocale())].filter(Boolean).join(", ");
+  // La boutique est dans le lien « Voir chez … » ; sans lien, elle s'écrit avec le prix.
+  const meta = [item.merchantUrl ? null : item.merchantName, sharedItemPrice(item, getActiveLocale())].filter(Boolean).join(", ");
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
   // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 20 pt, 640 pt au plus).
   const { width: windowWidth } = useWindowDimensions();
-  // Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le texte à côté de la vignette (96 pt et 16
-  // d'écart) ne grandit que tant que chacun de ses mots y tient (lib/text-fit.ts ; aucun effet à la taille normale).
-  const textWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: 96 + space.md });
+  // Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le texte à côté de la photo (et de l'écart
+  // de 16) ne grandit que tant que chacun de ses mots y tient (lib/text-fit.ts ; aucun effet à la taille normale).
+  const textWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: PHOTO_WIDTH + space.md });
+  const keepLabel = kept ? t.collections.alreadyKept : t.collections.keep;
 
   async function handleKeep() {
     if (keeping || kept) return;
@@ -84,16 +91,17 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
           // La pièce (image et texte) porte l'appui long ; VoiceOver lit l'image et le texte, et trouve « Garder » et
           // « En parler » juste dessous, en boutons.
           <Pressable style={styles.rowMain} accessible={false} onLongPress={menu.onLongPress}>
-            <View style={styles.thumb}>
+            <View style={styles.photo}>
               {/* Toujours la copie faite par Spotto ; sans copie : « Image indisponible ». */}
               {image === null ? <ImageUnavailable variant="thumb" /> : <SpotImage hdUri={null} fallbackUri={image} style={styles.fill} fit="cover" accessibilityLabel={item.title} />}
+              <PhotoEdge corner={radius.tile} />
             </View>
             <View style={styles.rowText}>
               <Text style={styles.itemTitle} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}>
                 {item.title}
               </Text>
               {meta ? (
-                <Text style={styles.meta} maxFontSizeMultiplier={wordSafeMaxScale(meta, font.caption, textWidth)}>
+                <Text style={styles.meta} maxFontSizeMultiplier={wordSafeMaxScale(meta, font.secondary, textWidth)}>
                   {meta}
                 </Text>
               ) : null}
@@ -101,29 +109,33 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
               {item.merchantUrl ? (
                 <MerchantLinkButton url={item.merchantUrl} merchantName={item.merchantName} matchId={item.productMatchId} context="received" isAffiliate={item.isAffiliate} compact maxWidth={textWidth} />
               ) : null}
+              <View style={styles.actions}>
+                <Button
+                  variant={kept ? "tertiary" : "secondary"}
+                  size="compact"
+                  label={keepLabel}
+                  accessibilityLabel={kept ? keepLabel : t.collections.keepLabel(item.title)}
+                  onPress={() => void handleKeep()}
+                  disabled={kept}
+                  maxFontSizeMultiplier={wordSafeMaxScale(keepLabel, font.secondary, textWidth - 2 * space.md)}
+                  style={kept ? styles.keptLabel : undefined}
+                />
+                {canTalk ? (
+                  <Button
+                    variant="secondary"
+                    size="compact"
+                    label={t.collections.talk}
+                    accessibilityLabel={t.collections.talkLabel(item.title, owner.displayName)}
+                    onPress={talk}
+                    maxFontSizeMultiplier={wordSafeMaxScale(t.collections.talk, font.secondary, textWidth - 2 * space.md)}
+                    testID="en-parler"
+                  />
+                ) : null}
+              </View>
             </View>
           </Pressable>
         )}
       </ActionContextMenu>
-      <ActionRow labels={[kept ? t.collections.alreadyKept : t.collections.keep, ...(canTalk ? [t.collections.talk] : [])]} style={styles.actions}>
-        <ActionCell
-          label={kept ? t.collections.alreadyKept : t.collections.keep}
-          accessibilityLabel={kept ? t.collections.alreadyKept : t.collections.keepLabel(item.title)}
-          icon={(tint) => (kept ? <CheckIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} /> : <BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />)}
-          onPress={() => void handleKeep()}
-          disabled={kept}
-          busy={keeping}
-        />
-        {canTalk ? (
-          <ActionCell
-            label={t.collections.talk}
-            accessibilityLabel={t.collections.talkLabel(item.title, owner.displayName)}
-            icon={(tint) => <CommentIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
-            onPress={talk}
-            testID="en-parler"
-          />
-        ) : null}
-      </ActionRow>
     </View>
   );
 }
@@ -270,7 +282,7 @@ function CollectionSkeleton() {
       <Skeleton style={styles.ownerSkeleton} />
       {[0, 1, 2].map((index) => (
         <View key={index} style={[styles.row, styles.rowMain]}>
-          <Skeleton style={styles.thumbSkeleton} />
+          <Skeleton style={styles.photoSkeleton} />
           <View style={styles.rowText}>
             <Skeleton style={styles.lineSkeleton} />
             <Skeleton style={styles.shortLineSkeleton} />
@@ -288,21 +300,22 @@ const styles = themedStyles(() => ({
   // R19 : 20 pt de marge, la largeur des grilles de profil gardée sur le site.
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
-  ownerLine: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.sm, minHeight: size.touchTarget, marginBottom: space.sm },
+  ownerLine: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.sm, minHeight: size.touchTarget, marginBottom: -space.cell },
   owner: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
-  row: { paddingVertical: space.md, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet, gap: space.sm },
+  row: { marginTop: space.section },
   rowMain: { flexDirection: "row", gap: space.md },
-  thumb: { width: 96, height: 96, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  photo: { width: PHOTO_WIDTH, aspectRatio: 4 / 5, alignSelf: "flex-start", borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
   rowText: { flex: 1, gap: space.xs },
   itemTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  // La rangée d'actions commune, alignée sur le bord du contenu (sa zone de 44 pt dépasse dans la marge).
-  actions: { marginHorizontal: -space.sm },
-  more: { alignSelf: "center", marginTop: space.md },
+  meta: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginTop: space.xs },
+  // « Déjà dans vos Envies », sans fond : son texte part du même bord que le nom.
+  keptLabel: { paddingHorizontal: 0 },
+  more: { alignSelf: "center", marginTop: space.section },
   titleSkeleton: { width: "55%", height: 24, marginBottom: space.sm },
   ownerSkeleton: { width: "40%", height: 14, marginBottom: space.md },
-  thumbSkeleton: { width: 96, height: 96, borderRadius: radius.thumb },
+  photoSkeleton: { width: PHOTO_WIDTH, aspectRatio: 4 / 5, borderRadius: radius.tile },
   lineSkeleton: { width: "80%", height: 14, marginBottom: space.xs },
   shortLineSkeleton: { width: "45%", height: 12 },
 }));
