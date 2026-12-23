@@ -30,6 +30,7 @@ import {
   MESSAGE_REACTION_KINDS,
   type ChatMessage,
   type ConversationThread,
+  type MessageQuote,
   type MessageReactionKind,
 } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -85,7 +86,7 @@ import {
   type MessageAction,
   type ReplyTarget,
 } from "@/lib/conversations";
-import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, type BubblePosition } from "@/lib/message-thread";
+import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, type BubblePosition, type ThreadSlot } from "@/lib/message-thread";
 import { useDayStart } from "@/lib/use-clock";
 import { keepMarksTogether } from "@/lib/format";
 import { frameInnerWidth } from "@/lib/cell-width";
@@ -108,7 +109,7 @@ import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { ErrorMessage } from "@/components/error-message";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/components/message-actions-sheet";
-import { MESSAGE_MAX_SHARE, messageCardWidth, messagePhotoHeight } from "@/components/message-photo";
+import { MESSAGE_MAX_SHARE, messageCardWidth, messageMaxWidth, messagePhotoHeight } from "@/components/message-photo";
 import { MessagePostCard } from "@/components/message-post-card";
 import { MessageWishCard } from "@/components/message-wish-card";
 import { SwipeToReply } from "@/components/swipe-to-reply";
@@ -154,9 +155,10 @@ const CLOSE_SIZE = 20;
 const SEND_SIZE = 32;
 const SEND_SLOP = (size.touchTarget - SEND_SIZE) / 2;
 const SEND_RISE_MS = 150;
-/** Un partage soulevé par le menu : un plateau du fond de la page le dépasse de 6 points (ses mots restent lisibles sur
- * le voile). */
-const PLATTER = 6;
+/** Le début du texte dans le champ : la ligne d'erreur s'y cale. */
+const FIELD_TEXT = size.touchTarget + space.cell - 2 * PLUS_SIDE + space.md;
+/** Un partage soulevé par le menu : posé sur un plateau (la matière du menu), 12 points tout autour de lui. */
+const PLATTER = space.cell;
 /** Sur le site, un champ de plusieurs lignes n'en montre qu'une tant qu'il est vide, puis grandit avec le texte. */
 const WEB_INPUT = Platform.OS === "web" ? { rows: 1 } : null;
 const WEB_INPUT_STYLE = Platform.OS === "web" ? ({ fieldSizing: "content", outlineWidth: 0 } as unknown as TextStyle) : null;
@@ -210,6 +212,23 @@ function useKeyboardShown(): boolean {
 /** Un partage qui montre sa photo (une envie, une publication que vous pouvez voir). */
 function sharesPhoto(message: ChatMessage): boolean {
   return !message.deleted && Boolean(message.wish || message.post?.available);
+}
+
+/** Là où une bulle touche vraiment sa voisine (2 points) : elle seule a un petit coin, de ce côté. */
+interface Joints {
+  above: boolean;
+  below: boolean;
+}
+
+/** Deux bulles de texte d'un même groupe se touchent ; un partage, ou la pastille d'une réaction, les écarte. */
+function jointsOf(messages: readonly ChatMessage[], index: number, layout: readonly ThreadSlot[]): Joints {
+  const isBubble = (message: ChatMessage) => message.deleted || !(message.post || message.wish);
+  const touch = (upper: number) => {
+    const above = messages[upper];
+    const below = messages[upper + 1];
+    return Boolean(above && below && joinedAbove(layout[upper + 1]?.position ?? "alone") && isBubble(above) && isBubble(below) && !hasReactionBadge(above));
+  };
+  return { above: touch(index - 1), below: touch(index) };
 }
 
 /** Le filet au-dessus de la zone d'écriture : seulement quand la suite de la conversation passe dessous (le pendant de
@@ -280,6 +299,30 @@ function WebMessageOptions({ message, onPress }: { message: ChatMessage; onPress
   );
 }
 
+/** Le message cité : une barre fine, son auteur, ses premiers mots, plus discrets que la réponse. Dans une bulle
+ * (`mine` : la vôtre, sur l'accent) ou, avec `width`, à même la page, au-dessus de la photo d'un partage sans texte. */
+function Quote({ quote, otherName, mine = false, width }: { quote: MessageQuote; otherName: string; mine?: boolean; width?: number }) {
+  const page = width !== undefined;
+  const ink = page ? styles.quotePageText : mine ? styles.bubbleTextMine : null;
+  return (
+    <View style={[styles.quote, page ? [styles.quotePage, { width }] : styles.quoteQuiet, mine ? styles.quoteMine : null]} testID="message-cite">
+      {quote.kind === "unavailable" ? null : (
+        <Text style={[styles.quoteWho, ink]} numberOfLines={1}>
+          {quote.mine ? t.messageActions.quoteFromYou : otherName}
+        </Text>
+      )}
+      <Text style={[styles.quoteText, ink]} numberOfLines={page ? 1 : 2}>
+        {keepMarksTogether(quoteText(quote))}
+      </Text>
+    </View>
+  );
+}
+
+/** La place d'une citation posée au-dessus d'une photo : ses lignes (une chacune) et l'écart qui la suit. */
+function pageQuoteRoom(quote: MessageQuote, fontScale: number): number {
+  return (quote.kind === "unavailable" ? 1 : 2) * lineHeight.caption * (fontScale || 1) + space.sm;
+}
+
 // Un message. Lot « messages, plus de confort » : le message cité, la
 // publication envoyée, un cœur quand il est aimé, la ligne « Message
 // supprimé ». Deux appuis : « j'aime ». L'appui long ouvre les actions du
@@ -313,6 +356,9 @@ function Bubble({
   message,
   otherName,
   position,
+  joints,
+  opening = false,
+  covered = false,
   separator,
   actions,
   onOptions,
@@ -330,6 +376,12 @@ function Bubble({
   message: ChatMessage;
   otherName: string;
   position: BubblePosition;
+  /** Les côtés où sa bulle en touche une autre. */
+  joints: Joints;
+  /** Le premier message affiché : sa date se pose près de l'en-tête. */
+  opening?: boolean;
+  /** Sa copie est soulevée au-dessus du menu : l'original s'efface dessous, avec sa date (écrite en tête du menu). */
+  covered?: boolean;
   /** « Aujourd'hui · 14 h 28 », au-dessus du message ; null : rien. */
   separator: string | null;
   /** Ce que la personne peut faire de ce message ; vide : ni appui long, ni actions pour VoiceOver. */
@@ -368,13 +420,18 @@ function Bubble({
   const quote = message.replyTo ?? null;
   const corners = bubbleCorners(position);
   // Version 6 : un partage (publication, envie) n'a jamais de bulle autour de lui ; les mots écrits avec lui ont la
-  // leur, dessous (un message cité sans texte : au-dessus).
+  // leur, dessous. Un message cité sans texte se pose à même la page, au-dessus de la photo : une bulle pleine ferait
+  // croire que vous avez écrit ses mots.
   const card = !message.deleted && Boolean(message.post || message.wish);
-  const words = Boolean(quote || message.text);
   const quoteFirst = card && Boolean(quote) && !message.text;
+  const words = Boolean(quote || message.text) && !quoteFirst;
   // La pastille des réactions : au coin de la photo d'un partage, sinon au coin de la bulle.
-  const onPhoto = sharesPhoto(message) && !quoteFirst;
-  const joinedBelow = corners.smallBottom && position !== "alone";
+  const onPhoto = sharesPhoto(message);
+  const smallTop = corners.smallTop && joints.above && !card;
+  const smallBottom = corners.smallBottom && joints.below;
+  const joined = [smallTop ? (message.mine ? styles.joinTopMine : styles.joinTopTheirs) : null, smallBottom ? (message.mine ? styles.joinBottomMine : styles.joinBottomTheirs) : null];
+  // Soulevés par le menu, une photo ou des mots posés sur la page prennent un plateau.
+  const platter = onPhoto || quoteFirst;
 
   function handlePress() {
     const now = Date.now();
@@ -410,7 +467,8 @@ function Bubble({
       // partage et ses mots : réduits ensemble quand la place manque, comme une photo).
       const text = textRef.current;
       if (!text || card) {
-        onOptions({ x, y, width, height });
+        const around = platter ? PLATTER : 0;
+        onOptions({ x, y: y - around, width, height: height + 2 * around });
         return;
       }
       text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));
@@ -432,7 +490,18 @@ function Bubble({
 
   return (
     // Un partage garde l'écart d'un groupe à l'autre, au-dessus et au-dessous : seules deux bulles se touchent.
-    <View style={lifted ? null : [joinedAbove(position) && !card ? styles.blockJoined : styles.blockGroup, card && joinedBelow ? styles.blockCard : null, liked && !onPhoto ? styles.blockLiked : null]}>
+    <View
+      style={
+        lifted
+          ? null
+          : [
+              joinedAbove(position) && !card ? styles.blockJoined : opening ? null : styles.blockGroup,
+              card && corners.smallBottom && position !== "alone" ? styles.blockCard : null,
+              liked && !onPhoto ? (corners.smallBottom && position !== "alone" ? styles.blockLikedJoined : styles.blockLiked) : null,
+              covered ? styles.covered : null,
+            ]
+      }
+    >
       {separator && !lifted ? (
         <Text style={styles.separator} accessibilityRole="header">
           {separator}
@@ -440,11 +509,11 @@ function Bubble({
       ) : null}
       <View ref={row} collapsable={false} style={[styles.bubbleRow, message.mine ? styles.rowMine : styles.rowTheirs]} testID={lifted ? undefined : `message-${message.id}`}>
         {message.mine ? aside : null}
-        <SwipeToReply style={styles.bubbleWrap} onReply={lifted ? undefined : onSwipeReply} onSwiping={onSwiping}>
+        <SwipeToReply style={lifted && platter ? { maxWidth: messageMaxWidth(windowWidth) + 2 * PLATTER } : styles.bubbleWrap} onReply={lifted ? undefined : onSwipeReply} onSwiping={onSwiping}>
           <Pressable
             onPress={handlePress}
             onLongPress={longPress}
-            style={[styles.message, message.mine ? styles.messageMine : null, quoteFirst ? styles.quoteFirst : null, quoteFirst && liked ? styles.quoteFirstLiked : null, lifted && card ? styles.platter : null]}
+            style={[styles.message, message.mine ? styles.messageMine : null, lifted && platter ? styles.platter : null]}
             accessible
             // Qui l'a écrit, le contenu et l'heure, en une phrase (analyse VoiceOver du 16 décembre 2026) : à l'écran,
             // seuls le côté, la couleur et la ligne de date le disent (lib/conversations.ts, messageSpokenLabel).
@@ -453,9 +522,10 @@ function Bubble({
             onAccessibilityAction={handleAccessibilityAction}
           >
             {message.deleted ? (
-              <Text style={[styles.bubble, styles.bubbleTheirs, styles.bubbleDeleted]}>{t.messageActions.deleted}</Text>
+              <Text style={[styles.bubble, styles.bubbleTheirs, styles.bubbleDeleted, joined]}>{t.messageActions.deleted}</Text>
             ) : (
               <>
+                {quoteFirst && quote ? <Quote quote={quote} otherName={otherName} width={messageCardWidth(windowWidth)} /> : null}
                 {message.post ? <MessagePostCard card={message.post} onOpen={onOpenPost} onLongPress={longPress} /> : null}
                 {message.wish ? <MessageWishCard card={message.wish} mine={message.mine} /> : null}
                 {words ? (
@@ -463,23 +533,11 @@ function Bubble({
                     style={[
                       styles.bubble,
                       message.mine ? styles.bubbleMine : styles.bubbleTheirs,
-                      corners.smallTop && !card ? (message.mine ? styles.joinTopMine : styles.joinTopTheirs) : null,
-                      joinedBelow && !quoteFirst ? (message.mine ? styles.joinBottomMine : styles.joinBottomTheirs) : null,
+                      joined,
                       lifted && !card ? styles.bubbleLifted : null,
                     ]}
                   >
-                    {quote ? (
-                      <View style={[styles.quote, message.mine ? styles.quoteMine : null]} testID="message-cite">
-                        {quote.kind === "unavailable" ? null : (
-                          <Text style={[styles.quoteWho, message.mine ? styles.bubbleTextMine : null]} numberOfLines={1}>
-                            {quote.mine ? t.messageActions.quoteFromYou : otherName}
-                          </Text>
-                        )}
-                        <Text style={[styles.quoteText, message.mine ? styles.bubbleTextMine : null]} numberOfLines={2}>
-                          {keepMarksTogether(quoteText(quote))}
-                        </Text>
-                      </View>
-                    ) : null}
+                    {quote ? <Quote quote={quote} otherName={otherName} mine={message.mine} /> : null}
                     {message.text ? (
                       <Text ref={textRef} style={[styles.bubbleText, message.mine ? styles.bubbleTextMine : null]} maxFontSizeMultiplier={textCap} numberOfLines={lifted && previewLines ? previewLines : undefined}>
                         {shownText}
@@ -497,10 +555,17 @@ function Bubble({
               pointerEvents="box-none"
               style={
                 onPhoto
-                  ? [styles.likedPhoto, message.mine ? styles.likedPhotoMine : null, { width: messageCardWidth(windowWidth), height: messagePhotoHeight(windowWidth) }]
-                  : styles.likedBubble
+                  ? [
+                      styles.likedPhoto,
+                      { top: (quoteFirst && quote ? pageQuoteRoom(quote, fontScale) : 0) + (lifted ? PLATTER : 0), width: messageCardWidth(windowWidth), height: messagePhotoHeight(windowWidth) },
+                      message.mine ? { right: lifted ? PLATTER : 0, alignItems: "flex-start" } : { left: lifted ? PLATTER : 0, alignItems: "flex-end" },
+                    ]
+                  : [styles.likedBubble, message.mine ? styles.likedBubbleMine : null]
               }
             >
+              {/* Au coin tourné vers le milieu de l'écran ; sur une bulle très courte (« Oui »), ce vide se ferme et la
+                  pastille déborde vers le milieu, jamais dans la marge. */}
+              {onPhoto ? null : <View style={styles.likedSpring} />}
               <View style={[styles.liked, message.mine ? styles.likedMine : styles.likedTheirs]} accessible accessibilityLabel={liked} testID={`message-aime-${message.id}`}>
                 {reactionKinds ? (
                   reactionGlyphs(message).map((glyph, index) => (
@@ -609,6 +674,8 @@ export default function ConversationScreen() {
   // (le message soulevé, sa place), gardé pendant qu'il s'efface.
   const [sheetFor, setSheetFor] = useState<ChatMessage | null>(null);
   const [menuView, setMenuView] = useState<MenuView | null>(null);
+  // La copie du message est posée au-dessus du menu : l'original s'efface dessous, le temps du menu.
+  const [covered, setCovered] = useState(false);
   const [menuStep, setMenuStep] = useState<"root" | "report" | "confirmBlock">("root");
   // Croquis 59 : le message transféré (la feuille « Envoyer », titrée « Transférer ») ; gardé affiché pendant qu'elle
   // redescend.
@@ -1194,6 +1261,8 @@ export default function ConversationScreen() {
   const sendable = ready && !sending;
   // « Vu » ou « Envoyé », sous votre dernier message seulement (ou rien).
   const receipt = receiptMention(messages, thread.readReceipts, other.displayName);
+  // Ce qui est joint, en un mot, au-dessus de son nom.
+  const attachedKind = wish?.kind === "post" ? t.messageActions.attachedPost : wish?.kind === "match" ? t.messages.attachedPieceKind : t.messages.attachedWishKind;
   // Groupes de bulles et lignes de date (lib/message-thread.ts).
   const layout = threadLayout(messages, getActiveLocale(), new Date(dayStart));
 
@@ -1233,6 +1302,9 @@ export default function ConversationScreen() {
                   message={message}
                   otherName={other.displayName}
                   position={layout[index]?.position ?? "alone"}
+                  joints={jointsOf(messages, index, layout)}
+                  opening={index === 0}
+                  covered={covered && sheetFor?.id === message.id}
                   separator={layout[index]?.separator ?? null}
                   actions={actionsFor(message)}
                   onOptions={(anchor) => openOptions(message, anchor, layout[index]?.position)}
@@ -1314,9 +1386,16 @@ export default function ConversationScreen() {
                           <ImageUnavailable variant="thumb" />
                         </View>
                       )}
-                      <Text style={styles.attachedTitle} numberOfLines={1}>
-                        {attachedLabels(wish).title}
-                      </Text>
+                      <View style={styles.replyText} accessible accessibilityLabel={attachedLabels(wish).title}>
+                        <Text style={styles.replyTitle} numberOfLines={1}>
+                          {attachedKind}
+                        </Text>
+                        {wish.title !== attachedKind ? (
+                          <Text style={styles.replyExcerpt} numberOfLines={1}>
+                            {wish.title}
+                          </Text>
+                        ) : null}
+                      </View>
                       <Pressable
                         onPress={() => setWish(null)}
                         style={({ pressed }) => [styles.remove, pressed ? pressedStyle : null]}
@@ -1418,7 +1497,8 @@ export default function ConversationScreen() {
         composerHeight={footerHeight}
         // Croquis 59 : la date en tête du menu ; la pastille des réactions qui pend sous le message soulevé reste libre.
         date={menuView?.message.createdAt ?? null}
-        previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) ? REACTION_BADGE_OVERHANG : 0}
+        // (sur un partage, la pastille est dans la photo : rien ne pend)
+        previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) && !sharesPhoto(menuView.message) ? REACTION_BADGE_OVERHANG : 0}
         preview={
           menuView?.anchor
             ? (lines: number | null) => (
@@ -1426,6 +1506,7 @@ export default function ConversationScreen() {
                   message={menuView.message}
                   otherName={other.displayName}
                   position={menuView.position}
+                  joints={jointsOf(messages, messages.findIndex((message) => message.id === menuView.message.id), layout)}
                   separator={null}
                   actions={[]}
                   onOptions={() => {}}
@@ -1442,7 +1523,11 @@ export default function ConversationScreen() {
         onReact={(kind) => {
           if (sheetFor) void react(sheetFor, kind);
         }}
-        onClose={() => setSheetFor(null)}
+        onCovered={() => setCovered(true)}
+        onClose={() => {
+          setCovered(false);
+          setSheetFor(null);
+        }}
         onDismissed={afterSheet.flush}
         onAction={(action) => {
           if (sheetFor) handleAction(sheetFor, action);
@@ -1486,7 +1571,7 @@ const styles = themedStyles(() => ({
   navHandle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Le filet du verre : une vue à part, posée au-dessus de lui (une bordure passerait dessous).
   hairlineTop: { position: "absolute", left: 0, right: 0, top: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
-  sendError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.xs },
+  sendError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginLeft: FIELD_TEXT },
   thread: { paddingHorizontal: space.page, maxWidth: 640, alignSelf: "center", width: "100%" },
   older: { alignSelf: "center" },
   empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", marginTop: space.section },
@@ -1498,19 +1583,32 @@ const styles = themedStyles(() => ({
   // La pastille du cœur dépasse sous la bulle : la suivante s'écarte d'autant.
   // La place de la pastille des réactions, qui dépasse de 16 sous la bulle (recette du build 12, ci-dessous).
   blockLiked: { marginBottom: REACTION_BADGE_OVERHANG },
-  separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.md, paddingBottom: space.sm },
+  // (la bulle suivante du même groupe : sans la toucher)
+  blockLikedJoined: { marginBottom: REACTION_BADGE_OVERHANG + space.xs },
+  covered: { opacity: 0 },
+  separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.sm, paddingBottom: space.sm },
   bubbleRow: { flexDirection: "row" },
   rowMine: { justifyContent: "flex-end" },
   rowTheirs: { justifyContent: "flex-start" },
   bubbleWrap: { maxWidth: `${BUBBLE_MAX_SHARE * 100}%` },
   // Un partage, puis les mots écrits avec lui, du côté de son auteur.
-  message: { alignItems: "flex-start", gap: space.sm },
+  message: { alignItems: "flex-start", gap: space.cell },
   messageMine: { alignItems: "flex-end" },
-  quoteFirst: { flexDirection: "column-reverse" },
-  quoteFirstLiked: { paddingBottom: space.sm },
-  platter: { margin: -PLATTER, padding: PLATTER, borderRadius: BUBBLE_RADIUS + PLATTER, borderCurve: "continuous", backgroundColor: color.porcelaine },
+  // Le plateau d'un partage soulevé : la matière et le filet du menu, ses bords sur la marge comme eux.
+  platter: {
+    padding: PLATTER - StyleSheet.hairlineWidth,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.filet,
+    borderRadius: BUBBLE_RADIUS + space.sm,
+    borderCurve: "continuous",
+    backgroundColor: color.surface,
+    shadowColor: color.ombre,
+    shadowOpacity: 0.12,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 10 },
+  },
   // Une ligne : 40 de haut, deux fois l'arrondi.
-  bubble: { maxWidth: "100%", borderRadius: BUBBLE_RADIUS, borderCurve: "continuous", paddingHorizontal: BUBBLE_PADDING, paddingVertical: 9, gap: 6 },
+  bubble: { maxWidth: "100%", borderRadius: BUBBLE_RADIUS, borderCurve: "continuous", paddingHorizontal: BUBBLE_PADDING, paddingVertical: 9, gap: space.sm },
   // La vôtre, à l'accent : noire le jour, ivoire la nuit.
   bubbleMine: { backgroundColor: color.vert },
   bubbleTheirs: { backgroundColor: color.plinthe },
@@ -1524,24 +1622,32 @@ const styles = themedStyles(() => ({
   bubbleText: { fontSize: font.body, color: color.encre, lineHeight: lineHeight.body },
   bubbleTextMine: { color: color.blanc },
   bubbleDeleted: { overflow: "hidden", fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, paddingVertical: 10 },
-  quote: { borderLeftWidth: 2, borderLeftColor: color.acier, paddingLeft: space.sm, gap: 1 },
+  quote: { borderLeftWidth: 2, borderLeftColor: color.encre, paddingLeft: space.sm },
+  // Dans une bulle : à 70 % de la couleur du texte (6:1 au moins), la réponse se lit d'abord.
+  quoteQuiet: { opacity: 0.7 },
   quoteMine: { borderLeftColor: color.blanc },
+  // Sur la page : en gris, 8 points au-dessus de la photo.
+  quotePage: { borderLeftColor: color.acier, marginBottom: space.sm - space.cell },
+  quotePageText: { color: color.acier },
   quoteWho: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
-  quoteText: { fontSize: font.caption, color: color.encre, lineHeight: lineHeight.caption, opacity: 0.85 },
+  quoteText: { fontSize: font.caption, color: color.encre, lineHeight: lineHeight.caption },
   // La pastille des réactions, cernée de la couleur du fond, au coin tourné vers le milieu de l'écran. Sous une bulle,
-  // elle ne recouvre que sa marge du bas (9 points ; le cerne d'un point de plus), jamais son texte, quelle que soit sa taille ; sur un partage, elle
-  // est posée dans le coin de la photo.
+  // elle ne recouvre que 8 points de sa marge du bas, jamais son texte ; sur un partage, elle est posée dans le coin de la
+  // photo.
   likedBubble: {
     position: "absolute",
-    left: 6,
+    left: space.sm,
     right: 6,
     bottom: -REACTION_BADGE_OVERHANG,
+    flexDirection: "row",
   },
-  likedPhoto: { position: "absolute", top: 0, left: 0, justifyContent: "flex-end", padding: space.sm },
-  likedPhotoMine: { left: undefined, right: 0 },
+  likedBubbleMine: { left: 6, right: space.sm, flexDirection: "row-reverse" },
+  likedSpring: { flex: 1 },
+  likedPhoto: { position: "absolute", justifyContent: "flex-end", padding: space.sm },
   liked: {
+    flexShrink: 0,
     minWidth: 28,
-    height: 26,
+    height: 24,
     paddingHorizontal: 5,
     borderRadius: radius.full,
     flexDirection: "row",
@@ -1591,7 +1697,6 @@ const styles = themedStyles(() => ({
   attached: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: size.touchTarget },
   attachedThumb: { width: 40, height: 40 },
   attachedNoPhoto: { borderRadius: radius.vignette, overflow: "hidden", backgroundColor: color.plinthe },
-  attachedTitle: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   // « × » : l'icône fine des croix, dans 44 pt sous le doigt (R13, R31).
   remove: { width: size.touchTarget, height: size.touchTarget, marginRight: -((size.touchTarget - CLOSE_SIZE) / 2 + iconEdge("close", CLOSE_SIZE)), alignItems: "center", justifyContent: "center" },
   // Accepter / Refuser côte à côte (le même bouton que partout, R9), « Bloquer » en texte rouge au bout.

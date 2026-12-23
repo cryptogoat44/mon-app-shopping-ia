@@ -4,6 +4,7 @@ import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
+import { Avatar } from "@/components/avatar";
 import { MessagePhoto, messageCardWidth } from "@/components/message-photo";
 import { SignedText } from "@/components/text-signs";
 import { themedStyles } from "@/theme/themed-styles";
@@ -13,11 +14,15 @@ import { themedStyles } from "@/theme/themed-styles";
 // plus) le droit de la voir, si elle a été supprimée ou masquée, ou si vous
 // l'avez signalée, il ne transmet rien d'elle et la carte dit seulement
 // « Publication indisponible ». Sinon (version 6, sans boîte) : sa photo,
-// « Publication de Camille D. › », le début de sa légende ; la toucher
-// ouvre la publication.
+// le petit visage de son auteur et « Publication de Camille D. › », le début
+// de sa légende ; la toucher ouvre la publication.
 // Build 11 (14 décembre 2026) : plus de « ••• » à côté des messages ; l'appui
 // long sur la carte ouvre le menu des actions du message (`onLongPress`),
 // comme sur le reste de la bulle (la carte, qui capte le doigt, le transmet).
+/** Le visage de l'auteur, sur la ligne de son nom. */
+const AUTHOR_FACE = 20;
+const AUTHOR_GAP = 6;
+
 export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard; onOpen: (postId: string) => void; onLongPress?: () => void }) {
   const { width: windowWidth } = useWindowDimensions();
   // Très grand texte : aucun mot coupé dans la largeur de la photo (lib/text-fit.ts).
@@ -40,13 +45,18 @@ export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard;
     >
       <MessagePhoto uri={card.thumbUrl} />
       <View style={styles.words}>
-        <SignedText
-          text={t.messageActions.attachedPostBy(card.author.displayName)}
-          sign="next"
-          line={lineHeight.caption}
-          style={styles.author}
-          maxFontSizeMultiplier={wordSafeMaxScale(t.messageActions.attachedPostBy(card.author.displayName), font.caption, width - TEXT_SIGN.next - TEXT_SIGN.gap)}
-        />
+        <View style={styles.by}>
+          <Avatar uri={card.author.avatarUrl} userId={card.author.id} displayName={card.author.displayName} username={card.author.username} size={AUTHOR_FACE} />
+          <View style={styles.byText}>
+            <SignedText
+              text={t.messageActions.attachedPostBy(card.author.displayName)}
+              sign="next"
+              line={lineHeight.caption}
+              style={styles.author}
+              maxFontSizeMultiplier={wordSafeMaxScale(t.messageActions.attachedPostBy(card.author.displayName), font.caption, width - AUTHOR_FACE - AUTHOR_GAP - TEXT_SIGN.next - TEXT_SIGN.gap)}
+            />
+          </View>
+        </View>
         {card.caption ? (
           <Text style={styles.caption} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(card.caption, font.secondary, width)}>
             {card.caption}
@@ -60,6 +70,8 @@ export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard;
 const styles = themedStyles(() => ({
   card: { gap: space.sm },
   words: { gap: 2 },
+  by: { flexDirection: "row", alignItems: "flex-start", gap: AUTHOR_GAP },
+  byText: { flex: 1, minWidth: 0, paddingTop: 1 },
   author: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
   caption: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   // Rien à montrer : la bulle calme d'un message supprimé.

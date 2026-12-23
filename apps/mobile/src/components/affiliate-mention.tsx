@@ -24,6 +24,7 @@ export function AffiliateMention({
   explain = false,
   centered = false,
   inline = false,
+  tight = false,
 }: {
   /** Absent d'une réponse d'un ancien serveur : pas de mention. */
   isAffiliate: boolean | undefined;
@@ -31,6 +32,9 @@ export function AffiliateMention({
   /** Sous un bouton pleine largeur (grande carte, fiche d'une envie ou d'une pièce). */
   centered?: boolean;
   inline?: boolean;
+  /** Version 6 : au pas des lignes d'une légende (le mot juste sous le lien) ; la zone à toucher, 32 points, ne change
+   * pas : elle dépasse sous le mot. */
+  tight?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const form = affiliateMentionForm(isAffiliate, { explain, inline });
@@ -52,7 +56,7 @@ export function AffiliateMention({
         onPress={() => setOpen((current) => !current)}
         // 32 points + 12 : la zone tactile minimale (44), sans mordre sur le lien juste au-dessus.
         hitSlop={{ top: 2, bottom: 10, left: 10, right: 10 }}
-        style={centered ? [styles.toggle, styles.centered] : styles.toggle}
+        style={centered ? [styles.toggle, styles.centered] : tight ? [styles.toggle, styles.tight] : styles.toggle}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityHint={t.result.affiliateHint}
@@ -78,6 +82,7 @@ const styles = themedStyles(() => ({
   more: { fontSize: font.label },
   toggle: { minHeight: 32, justifyContent: "center", alignSelf: "flex-start" },
   centered: { alignSelf: "center" },
+  tight: { justifyContent: "flex-start", marginBottom: -14 },
   centeredText: { textAlign: "center" },
   explanation: { gap: 2, marginBottom: space.xs },
   explanationCentered: { paddingHorizontal: space.md },

@@ -12,7 +12,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // Spotto (jamais l'image du marchand), son titre, son prix et le lien vers la
 // boutique (mention « lien affilié » quand c'est le cas, affichée par le
 // bouton lui-même). Version 6 : sans boîte ; la boutique n'est écrite qu'une
-// fois, dans son lien (en gris seulement quand il n'y a pas de lien).
+// fois, dans son lien (en gris seulement quand il n'y a pas de lien). Nom, prix
+// et boutique au même pas de 21, la mention à 18 sous le lien (`tight`).
 export function MessageWishCard({ card, mine }: { card: WishCard; mine: boolean }) {
   const { width: windowWidth } = useWindowDimensions();
   const width = messageCardWidth(windowWidth);
@@ -20,7 +21,7 @@ export function MessageWishCard({ card, mine }: { card: WishCard; mine: boolean 
   return (
     <View style={[styles.card, { width }]} testID="carte-envie">
       <MessagePhoto hdUri={card.imageUrl} uri={card.imageThumbUrl} label={t.messages.wishLabel(card.title)} />
-      <View style={styles.words}>
+      <View>
         {/* Très grand texte : aucun mot coupé dans la largeur de la photo (lib/text-fit.ts). */}
         <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(card.title, font.secondary, width)}>
           {card.title}
@@ -34,6 +35,7 @@ export function MessageWishCard({ card, mine }: { card: WishCard; mine: boolean 
             context={mine ? "wishlist" : "received"}
             isAffiliate={card.isAffiliate}
             compact
+            tight
             maxWidth={width}
           />
         ) : card.merchantName ? (
@@ -48,8 +50,7 @@ export function MessageWishCard({ card, mine }: { card: WishCard; mine: boolean 
 
 const styles = themedStyles(() => ({
   card: { gap: space.sm },
-  words: { gap: 2 },
   title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   price: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  shop: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  shop: { fontSize: font.caption, lineHeight: lineHeight.secondary, color: color.acier },
 }));

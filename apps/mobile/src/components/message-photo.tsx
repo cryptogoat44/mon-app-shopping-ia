@@ -13,7 +13,7 @@ import { themedStyles } from "@/theme/themed-styles";
 export const MESSAGE_MAX_SHARE = 0.78;
 /** La largeur d'une conversation sur un grand écran. */
 export const THREAD_MAX_WIDTH = 640;
-const CARD_MAX_WIDTH = 240;
+const CARD_MAX_WIDTH = 208;
 const PHOTO_RATIO = 4 / 5;
 
 /** La largeur la plus grande d'un message, dans cette fenêtre. */
@@ -21,7 +21,8 @@ export function messageMaxWidth(windowWidth: number): number {
   return Math.floor(frameInnerWidth(windowWidth, { maxWidth: THREAD_MAX_WIDTH }) * MESSAGE_MAX_SHARE);
 }
 
-/** La largeur d'un partage : 240, moins sur un petit écran. */
+/** La largeur d'un partage : 208 (la photo, 208 sur 260, laisse voir la conversation autour d'elle), moins sur un petit
+ * écran. */
 export function messageCardWidth(windowWidth: number): number {
   return Math.min(CARD_MAX_WIDTH, messageMaxWidth(windowWidth));
 }
