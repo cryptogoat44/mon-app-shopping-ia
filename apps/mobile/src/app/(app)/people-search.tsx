@@ -4,6 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useRouter } from "expo-router";
 import { color, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
+import { HEADER_HEIGHT } from "@/components/screen-header";
 import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfileSearch } from "@/components/profile-search";
 
 // L'écran « Rechercher un profil » (liens, Fil vide, Activité vide, listes de membres vides).
@@ -47,6 +48,7 @@ export default function PeopleSearchScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  // Croquis 15 : la ligne du champ, 20 pt de marge, « Annuler » à droite.
-  header: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page, paddingTop: space.sm },
+  // Croquis 15 : la ligne du champ, 20 pt de marge, « Annuler » à droite. Version 6 : la même hauteur que la recherche du
+  // Fil ; la liste ne passe plus sur le contour du champ.
+  header: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page, paddingTop: space.sm, minHeight: HEADER_HEIGHT + space.sm },
 }));

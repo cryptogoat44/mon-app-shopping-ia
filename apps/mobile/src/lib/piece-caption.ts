@@ -12,10 +12,8 @@ import { SYSTEM_FONT_MARGIN, oneLineMaxScale, smallestCap, wordSafeMaxScale } fr
 /** Ce que dit une légende. Tout est déjà écrit dans la langue de l'app. */
 export interface PieceCaptionText {
   name: string;
-  /** Le prix, jamais coupé ; absent : rien d'écrit. */
+  /** Le prix, jamais coupé ; absent : rien d'écrit. Jamais de prix barré (règle écrite de l'app). */
   price?: string | null;
-  /** L'ancien prix, barré, après le prix. */
-  oldPrice?: string | null;
   /** L'état, en un mot : « Achetée », « Nouveau », « −15 % ». */
   state?: string | null;
   /** La pièce est gardée : le signet bronze, seul, à la place du mot. */
@@ -65,7 +63,6 @@ function detailBesideFits(cell: PieceCaptionText, width: number, fontScale: numb
   if (!cell.detail) return true;
   const parts = [
     cell.price ? captionTextWidth(cell.price, font.secondary, grown(fontScale, priceCap), true) : 0,
-    cell.oldPrice ? captionTextWidth(cell.oldPrice, font.caption, fontScale) : 0,
     cell.kept ? PIECE_CAPTION.kept : cell.state ? captionTextWidth(cell.state, font.caption, fontScale) : 0,
   ].filter((part) => part > 0);
   const lead = parts.reduce((sum, part) => sum + part, 0) + PIECE_CAPTION.beside * Math.max(0, parts.length - 1);

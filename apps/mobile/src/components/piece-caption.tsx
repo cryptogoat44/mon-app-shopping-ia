@@ -40,11 +40,6 @@ export function PieceCaption({ text, layout, shop }: { text: PieceCaptionText; l
                   {text.price}
                 </Text>
               ) : null}
-              {text.oldPrice ? (
-                <Text style={styles.oldPrice} maxFontSizeMultiplier={wordSafeMaxScale(text.oldPrice, font.caption, width)}>
-                  {text.oldPrice}
-                </Text>
-              ) : null}
               {text.kept ? (
                 <BookmarkIcon size={PIECE_CAPTION.kept} tint={color.bronze} filled />
               ) : text.state ? (
@@ -109,7 +104,6 @@ const styles = themedStyles(() => ({
   beforeAction: { paddingRight: PIECE_CAPTION.action },
   lead: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: PIECE_CAPTION.beside, flexShrink: 1 },
   price: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  oldPrice: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textDecorationLine: "line-through" },
   state: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // 13 à droite de la case : une icône de 18 au milieu de 44 arrive au ras du bord.
