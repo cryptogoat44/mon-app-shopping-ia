@@ -505,7 +505,7 @@ const styles = themedStyles(() => ({
   extractEntry: { gap: 2 },
   extractAuthor: { fontWeight: weight.semibold, color: color.encre },
   // Le message signalé, posé sur le gris neutre et marqué en rouge ; les autres restent sur le bloc.
-  extractReported: { padding: space.cell, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe },
+  extractReported: { padding: space.cell, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.pose },
   collectionName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   collectionItem: { flexDirection: "row", gap: space.cell },
   itemImage: { width: 56, height: 56, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },

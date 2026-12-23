@@ -72,6 +72,7 @@ export function DecisionPanel({
       />
       <View style={styles.panel}>
         <TextField
+          onBlock
           label={t.moderationQueue.noteLabel}
           value={note}
           onChangeText={setNote}
@@ -113,6 +114,7 @@ export function RemoveImagePanel({
       {subject ? <Text style={styles.subject}>{subject}</Text> : null}
       <Text style={styles.warning}>{warning ?? t.moderationQueue.removeImageWarning}</Text>
       <TextField
+        onBlock
         label={t.moderationQueue.noteLabel}
         value={note}
         onChangeText={setNote}

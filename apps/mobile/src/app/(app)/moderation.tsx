@@ -126,6 +126,7 @@ function StopLookField() {
     <SettingsGroup first>
       <View style={styles.lookField}>
         <TextField
+          onBlock
           label={t.look.moderationField}
           value={link}
           onChangeText={(text) => {

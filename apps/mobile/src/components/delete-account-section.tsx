@@ -56,8 +56,10 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
           {t.settings.deleteAccount}
         </Text>
         <Text style={styles.body}>{t.settings.deleteConfirm}</Text>
-        <Text style={styles.body}>{t.settings.deleteTypeWord(word)}</Text>
+        {/* « ci-dessous » ne se coupe jamais à son trait d'union. */}
+        <Text style={styles.body}>{t.settings.deleteTypeWord(word).replace("-", "\u2011")}</Text>
         <TextField
+          onBlock
           label={t.settings.deleteWordLabel(word)}
           value={typed}
           onChangeText={(value) => {

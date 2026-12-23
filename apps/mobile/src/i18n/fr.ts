@@ -2130,7 +2130,7 @@ export const fr = {
     // Glossaire (R30) : le bouton rouge dit le verbe, jamais « Confirmer ».
     confirmDelete: "Supprimer définitivement",
     deleteError: "La suppression a échoué. Vérifiez votre connexion, puis réessayez.",
-    deleteTypeWord: (word: string) => `Pour confirmer, tapez ${word} ci‑dessous.`,
+    deleteTypeWord: (word: string) => `Pour confirmer, tapez ${word} ci-dessous.`,
     deleteWordLabel: (word: string) => `Mot de confirmation : ${word}`,
     // Lot « fidélité aux maquettes » : la ligne du nom d'utilisateur, en tête de la carte « Compte ».
     usernameLabel: "Nom d'utilisateur",
