@@ -14,6 +14,8 @@ import { MoreIcon } from "@/components/icons";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { useReportBlock } from "@/components/report-block-menu";
+import { PhotoEdge } from "@/components/photo-edge";
+import { SectionTitle } from "@/components/section-title";
 import { SpotImage } from "@/components/spot-image";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
@@ -76,9 +78,7 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
 
   return (
     <View style={styles.section} testID="collections-ami">
-      <Text style={styles.title} accessibilityRole="header">
-        {t.collections.friendSection}
-      </Text>
+      <SectionTitle title={t.collections.friendSection} style={styles.title} />
       <Text style={styles.hint}>{t.collections.friendSectionHint(displayName)}</Text>
       {/* Retours du build 4 : le toucher de l'heure remonte le profil, jamais cette rangée. */}
       <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} showsVerticalScrollIndicator={false}>
@@ -103,6 +103,7 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
                       ) : (
                         <ImageUnavailable variant="thumb" accessible={false} />
                       )}
+                      <PhotoEdge corner={radius.tile} />
                     </View>
                     <Text style={[styles.name, { maxWidth: CARD_WIDTH }]} numberOfLines={1}>
                       {collection.name}
@@ -115,14 +116,12 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
                   </Pressable>
                 )}
               </ActionContextMenu>
-              {/* Un bouton à part, jamais dans celui qui ouvre la collection : 44 pt sous le doigt, le disque dessiné
-                  dedans. La vue autour le pose sur le coin de la couverture (sur l'iPhone, le menu d'iOS l'enveloppe). */}
+              {/* Un bouton à part, jamais dans celui qui ouvre la collection : 44 pt sous le doigt. Version 6 : plus de disque
+                  sur la photo, les points au bout de la ligne du nombre d'envies. */}
               {actions.length > 0 ? (
                 <View style={styles.moreSpot}>
                   <ActionMenu label={t.collections.optionsLabel(collection.name)} actions={actions} testID={`options-collection-${collection.id}`}>
-                    <View style={styles.moreDisc}>
-                      <MoreIcon size={16} tint={color.encre} />
-                    </View>
+                    <MoreIcon size={18} tint={color.acier} />
                   </ActionMenu>
                 </View>
               ) : null}
@@ -138,17 +137,15 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
 const CARD_WIDTH = 120;
 
 const styles = themedStyles(() => ({
-  section: { alignSelf: "stretch", marginTop: space.xl },
-  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
-  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2, marginBottom: space.sm },
-  row: { gap: space.sm },
+  section: { alignSelf: "stretch" },
+  title: { marginBottom: 0 },
+  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.cell },
+  row: { gap: space.cell },
   card: { width: CARD_WIDTH },
-  // La zone de 44 pt sur le coin de la couverture ; le disque de 32 pt y est centré (6 pt du bord, comme avant).
-  moreSpot: { position: "absolute", top: space.xs - 6, right: space.xs - 6, width: size.touchTarget, height: size.touchTarget },
-  moreDisc: { width: 32, height: 32, borderRadius: radius.full, backgroundColor: color.porcelaine, alignItems: "center", justifyContent: "center" },
-  // Charte R27 : UN rayon pour toutes les vignettes et tuiles (radius.thumb).
-  cover: { width: CARD_WIDTH, height: CARD_WIDTH, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  // La zone de 44 pt au bout de la ligne du nombre, son dessin sur le bord de la couverture.
+  moreSpot: { position: "absolute", top: CARD_WIDTH + space.sm + (lineHeight.caption * 3) / 2 - size.touchTarget / 2, right: -space.cell, width: size.touchTarget, height: size.touchTarget },
+  cover: { width: CARD_WIDTH, height: CARD_WIDTH, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
-  name: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, marginTop: space.xs },
+  name: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, marginTop: space.sm },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

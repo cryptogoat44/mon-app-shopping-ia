@@ -1441,8 +1441,8 @@ export const en: Catalog = {
     newsHideLabel: "Hide updates",
     newsTabLabel: (tab: string) => `${tab}, with updates`,
     activityDropsTitle: "Price drops",
-    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${from} → ${to} (−${percent}%)` : `${from} → ${to}`),
-    dropMeta: (shop: string | null, day: string) => (shop ? `at ${shop} · ${day}` : day),
+    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${to}, ${percent}% below your ${from} threshold` : `${to}, below your ${from} threshold`),
+    dropMeta: (shop: string | null, day: string) => (shop ? `at ${shop}, ${day}` : day),
     dropLabel: (title: string, price: string, threshold: string, shop: string | null, day: string) =>
       `${title}: ${price}, below your threshold of ${threshold}${shop ? `, at ${shop}` : ""}, ${day}`,
     newsToday: "today",

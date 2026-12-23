@@ -1657,9 +1657,9 @@ export const fr = {
     newsHideLabel: "Masquer les nouveautés",
     newsTabLabel: (tab: string) => `${tab}, avec des nouveautés`,
     // Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : les baisses de prix
-    // dans Activité (« 375 € → 319 € (−15 %) », la boutique et le jour) ; l'écart est celui avec VOTRE seuil.
+    // dans Activité, la boutique et le jour ; l'écart est celui avec VOTRE seuil. Version 6 : une phrase, sans flèche.
     activityDropsTitle: "Baisses de prix",
-    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${from} → ${to} (−${percent} %)` : `${from} → ${to}`),
+    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${to}, ${percent} % sous votre seuil de ${from}` : `${to}, sous votre seuil de ${from}`),
     dropMeta: (shop: string | null, day: string) => (shop ? `chez ${shop}, ${day}` : day),
     dropLabel: (title: string, price: string, threshold: string, shop: string | null, day: string) =>
       `${title} : ${price}, sous votre seuil de ${threshold}${shop ? `, chez ${shop}` : ""}, ${day}`,

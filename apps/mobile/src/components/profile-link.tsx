@@ -17,11 +17,11 @@ import { themedStyles } from "@/theme/themed-styles";
 
 interface ProfileLinkProps {
   url: string | null | undefined;
-  /** Centré (profil d'un autre membre) ou aligné à gauche (son propre profil). */
+  /** À gauche, sous la bio (version 6 : le même haut de profil partout), ou centré. */
   align?: "center" | "start";
 }
 
-export function ProfileLink({ url, align = "center" }: ProfileLinkProps) {
+export function ProfileLink({ url, align = "start" }: ProfileLinkProps) {
   const [open, setOpen] = useState(false);
   const shown = linkDisplay(url);
   if (!shown) return null;

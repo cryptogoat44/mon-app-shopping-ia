@@ -38,7 +38,7 @@ import { SearchCancel, SearchField } from "@/components/search-field";
 //     ont aimé une publication, avec le bouton d'abonnement sur chaque ligne.
 // Toute autre valeur ramène à l'onglet Activité.
 // Charte d'homogénéité (16 décembre 2026) : la barre des écrans poussés (R11, « ‹ » de 44 pt et le titre commun) ;
-// les boutons des lignes sont le bouton compact commun (R9 : « Suivre » plein, les autres encadrés) ; suivre change
+// les boutons des lignes sont le bouton compact commun (R9) ; suivre change
 // la ligne tout de suite et revient en arrière, avec un message, si le serveur refuse (R26) ; plus de vibration à
 // chaque toucher (R17) ; retirer un abonné passe par l'alerte au centre (R3) ; l'appui long sur une ligne ouvre ses
 // actions (R4 : Retirer, Signaler, Bloquer).
@@ -162,8 +162,9 @@ function RequestActions({ member, onDone }: { member: MemberRow; onDone: (id: st
 
   return (
     <>
-      <Button size="compact" label={t.privateAccount.accept} accessibilityLabel={t.privateAccount.acceptLabel(member.displayName)} onPress={() => answer(true)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
-      <Button variant="secondary" size="compact" label={t.privateAccount.decline} accessibilityLabel={t.privateAccount.declineLabel(member.displayName)} onPress={() => answer(false)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
+      {/* Version 6 : « Accepter » en gris plein (un bouton noir par écran au plus), « Refuser » en texte. */}
+      <Button variant="secondary" size="compact" label={t.privateAccount.accept} accessibilityLabel={t.privateAccount.acceptLabel(member.displayName)} onPress={() => answer(true)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
+      <Button variant="tertiary" size="compact" label={t.privateAccount.decline} accessibilityLabel={t.privateAccount.declineLabel(member.displayName)} onPress={() => answer(false)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
     </>
   );
 }
@@ -252,7 +253,8 @@ function RowFollowButton({ member, onState, onChanged }: { member: MemberRow; on
   const buttonCap = useRowButtonsCap(button.label);
   return (
     <Button
-      variant={button.primary ? "primary" : "secondary"}
+      // Version 6 : « Suivre » en gris plein ; l'état (« Suivi », « Demandé ») en texte, sans fond.
+      variant={button.primary ? "secondary" : "tertiary"}
       size="compact"
       maxFontSizeMultiplier={buttonCap}
       label={button.label}

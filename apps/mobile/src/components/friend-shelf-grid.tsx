@@ -220,7 +220,7 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
 
 const styles = themedStyles(() => ({
   // Case sans image : la place de la tuile, « Image indisponible » sur le fond des pièces.
-  cellEmpty: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
+  cellEmpty: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.tileSmall, borderCurve: "continuous", overflow: "hidden" },
   sheet: {
     maxHeight: "85%",
     flexShrink: 1,

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { MemberRow } from "@monapp/shared-types";
 import { color, font, lineHeight, space, size, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
@@ -174,7 +174,7 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Écran étroit ou texte agrandi : les boutons passent sous le nom, alignés à
   // droite, plutôt que de l'écraser (lib/member-lists.ts).
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: MEMBER_ROW_GAP, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: MEMBER_ROW_GAP, paddingVertical: space.sm },
   person: { flex: 1, minWidth: MEMBER_NAME_MIN_WIDTH },
   personLink: { flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, minHeight: size.touchTarget },
   rowText: { flex: 1 },
@@ -186,5 +186,5 @@ const styles = themedStyles(() => ({
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginLeft: "auto", flexShrink: 1, maxWidth: "100%" },
   moreError: { fontSize: font.secondary, marginTop: space.md },
   more: { alignSelf: "center", marginTop: space.md },
-  footerNote: { fontSize: font.caption, color: color.acier, textAlign: "center", marginTop: space.lg, lineHeight: lineHeight.caption },
+  footerNote: { fontSize: font.caption, color: color.acier, textAlign: "center", marginTop: space.section, lineHeight: lineHeight.caption },
 }));
