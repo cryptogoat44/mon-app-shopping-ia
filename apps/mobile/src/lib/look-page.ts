@@ -22,7 +22,7 @@ import {
 } from "@monapp/shared-types";
 import type { Catalog } from "../i18n/types";
 import type { Piece, SpotResult } from "../api/types";
-import { formatLongDate, formatPrice, formatShortDate } from "./format";
+import { formatPrice, formatShortDate } from "./format";
 import type { Locale } from "./preferences";
 import { parseVerdict, verdictSentence } from "./verdict";
 import { isWebUrl } from "./web-url";
@@ -170,9 +170,15 @@ export function lookShopLinkLabel(offer: Pick<LookOffer, "shop" | "price" | "cur
   return texts.shopLinkLabel(offer.shop, formatPrice(offer.price, offer.currency, locale), formatShortDate(searchedOn, locale));
 }
 
-/** « Prix et stock vus dans les boutiques le 23 novembre 2026… » */
+/** « Prix et stock vus dans les boutiques le 23 nov. 2026… » : la date courte, comme sous le prix. */
 export function lookDateNote(searchedOn: string, texts: LookTexts, locale: Locale): string {
-  return texts.dateNote(formatLongDate(searchedOn, locale));
+  return texts.dateNote(formatShortDate(searchedOn, locale));
+}
+
+/** Version 6, la note quand il n'y a qu'une boutique : la date, déjà écrite sous le prix, n'est pas redite ; sans rien de
+ * daté au-dessus, la note entière. */
+export function lookAloneNote(offer: Pick<LookOffer, "price" | "inStock">, searchedOn: string, texts: LookTexts, locale: Locale): string {
+  return lookSeenBothText(offer, searchedOn, texts, locale) === null ? lookDateNote(searchedOn, texts, locale) : texts.changedNote;
 }
 
 /** Le message partagé : la phrase, puis le lien de la page (aucune mention

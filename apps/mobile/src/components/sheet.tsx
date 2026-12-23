@@ -2,6 +2,7 @@ import { Children, Fragment, useEffect, useImperativeHandle, useLayoutEffect, us
 import { Animated, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
+import { InSheet } from "@/lib/in-sheet";
 import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, startsSheetDrag } from "@/lib/sheet-motion";
 import { CheckIcon } from "@/components/icons";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -84,15 +85,12 @@ export interface SheetProps {
   /** Le bas de la feuille (croquis 27) : au plus UN bouton principal (components/button.tsx), au-dessus de la barre
    * d'accueil, hors de ce qui défile. */
   footer?: ReactNode;
-  /** Version 6 : la nuit, un cran au-dessus de la page (`surface`), pour que son bord et ses coins se voient comme le
-   * jour. Pour une feuille de textes, de lignes et de boutons ; avec un champ gris, lui donner `ground="block"`. */
-  raised?: boolean;
 }
 
 type Phase = "closed" | "opening" | "open" | "closing";
 
-export function Sheet({ visible, onClose, onDismiss, children, style: given, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested, title, footer, raised = false }: SheetProps) {
-  const style = raised ? [styles.panelRaised, given] : given;
+export function Sheet({ visible, onClose, onDismiss, children, style: given, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested, title, footer }: SheetProps) {
+  const style = [styles.panelNight, given];
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const keyboardUp = useKeyboardUp(avoidKeyboard);
@@ -296,16 +294,18 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
         onPress={dismissByMember}
         testID="feuille-poignee"
       >
-        <View style={[styles.grabber, raised ? styles.grabberRaised : null]} />
+        <View style={styles.grabber} />
       </Pressable>
       {title ? (
         <Text ref={titleRef} style={styles.title} accessibilityRole="header">
           {title}
         </Text>
       ) : null}
-      {children}
-      {/* Le bouton principal (croquis 27) : 20 pt de marge, 8 au-dessus de la barre d'accueil (16 sans elle). */}
-      {footer ? <View style={[styles.footer, bottomSpace > 0 ? styles.footerAboveHome : null]}>{footer}</View> : null}
+      <InSheet.Provider value>
+        {children}
+        {/* Le bouton principal (croquis 27) : 20 pt de marge, 8 au-dessus de la barre d'accueil (16 sans elle). */}
+        {footer ? <View style={[styles.footer, bottomSpace > 0 ? styles.footerAboveHome : null]}>{footer}</View> : null}
+      </InSheet.Provider>
       {/* La barre d'accueil de l'iPhone (rien au-dessus du clavier, qui la couvre). */}
       {bottomSpace > 0 ? <View style={{ height: bottomSpace }} /> : null}
     </Animated.View>
@@ -367,6 +367,7 @@ export function SheetRow({
   onPress,
   leading,
   trailing,
+  trailingBelow = false,
   destructive = false,
   checked,
   disabled = false,
@@ -383,6 +384,8 @@ export function SheetRow({
   leading?: ReactNode;
   /** Après le libellé (une valeur, un « › ») ; muet pour VoiceOver. La coche de `checked` passe avant. */
   trailing?: ReactNode;
+  /** Très grand texte : `trailing` passe sous le libellé, quand un mot serait coupé à côté de lui. */
+  trailingBelow?: boolean;
   destructive?: boolean;
   /** Un choix parmi plusieurs : coché (la coche) ou non. Absent : une action ordinaire. */
   checked?: boolean;
@@ -393,6 +396,11 @@ export function SheetRow({
   testID?: string;
 }) {
   const choice = checked !== undefined;
+  const after = trailing ? (
+    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {trailing}
+    </View>
+  ) : null;
   return (
     <Pressable
       {...listRowPress}
@@ -412,20 +420,17 @@ export function SheetRow({
           {leading}
         </View>
       ) : null}
-      {detail ? (
+      {detail || (trailingBelow && after) ? (
         <View style={styles.rowText}>
           <Text style={[styles.rowLabel, destructive ? styles.rowLabelDestructive : null, disabled ? styles.rowLabelDisabled : null]}>{label}</Text>
-          <Text style={styles.rowDetail}>{detail}</Text>
+          {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
+          {trailingBelow ? after : null}
         </View>
       ) : (
         <Text style={[styles.rowLabel, destructive ? styles.rowLabelDestructive : null, disabled ? styles.rowLabelDisabled : null]}>{label}</Text>
       )}
       {checked ? <CheckIcon size={18} tint={color.encre} /> : null}
-      {trailing ? (
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {trailing}
-        </View>
-      ) : null}
+      {trailingBelow ? null : after}
     </Pressable>
   );
 }
@@ -451,9 +456,9 @@ const styles = themedStyles(() => ({
   backdrop: { backgroundColor: color.voile },
   fill: { flex: 1 },
   dock: { flex: 1, justifyContent: "flex-end" },
-  // `raised`, la nuit : la surface, et une poignée qui s'y voit ; le jour, rien ne change.
-  panelRaised: { backgroundColor: getActiveScheme() === "dark" ? color.surface : color.porcelaine },
-  grabberRaised: { backgroundColor: getActiveScheme() === "dark" ? color.pisteEteinte : color.filet },
+  // Version 6 : la nuit, un cran au-dessus de la page (`surface`), un filet sur le bord du haut et une poignée qui s'y
+  // voit : sur la page voilée, le bord et les coins disparaissaient. Le jour, la couleur de la page.
+  panelNight: getActiveScheme() === "dark" ? { backgroundColor: color.surface, borderTopWidth: 1, borderTopColor: color.filet } : {},
   panel: {
     backgroundColor: color.porcelaine,
     borderTopLeftRadius: radius.lg,
@@ -471,7 +476,7 @@ const styles = themedStyles(() => ({
     paddingTop: space.sm,
     marginBottom: space.sm * 2 + size.sheetHandle.height - size.touchTarget,
   },
-  grabber: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: size.sheetHandle.height / 2, backgroundColor: color.filet },
+  grabber: { width: size.sheetHandle.width, height: size.sheetHandle.height, borderRadius: size.sheetHandle.height / 2, backgroundColor: getActiveScheme() === "dark" ? color.pisteEteinte : color.filet },
   // Croquis 27 : le titre centré, 17 pt demi-gras, puis les lignes.
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center", paddingHorizontal: space.page, paddingTop: space.xs, paddingBottom: space.cell },
   footer: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.md },

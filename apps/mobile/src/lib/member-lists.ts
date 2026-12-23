@@ -161,7 +161,7 @@ export function parseLikeCount(value: unknown): number | null {
 export function likesListTexts(shown: number, hasMore: boolean, reactionCount: number | null): { emptyText: string; note: string | null } {
   const partial = !hasMore && reactionCount !== null && shown < reactionCount;
   return {
-    emptyText: partial ? t.memberLists.likesPartial : t.memberLists.likesEmpty,
+    emptyText: partial ? t.memberLists.likesPartialTitle : t.memberLists.likesEmpty,
     note: partial && shown > 0 ? t.memberLists.likesPartial : null,
   };
 }

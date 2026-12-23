@@ -1,18 +1,26 @@
-import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import { Animated, BackHandler, Keyboard, Platform, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { Animated, BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { color, font, lineHeight, size, space } from "@/theme/tokens";
-import { t } from "@/i18n";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { getActiveLocale, t } from "@/i18n";
+import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
-import { PieceRow } from "@/components/piece-grid";
-import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
+import { ChevronIcon, ClockIcon } from "@/components/icons";
+import { PieceTile } from "@/components/piece-tile";
+import { HistorySearchField } from "@/components/recent-searches";
 import { HistoryEraseContext } from "@/components/history-erase-sheet";
+import { ActionContextMenu } from "@/components/action-menu";
 import { RecentSearchActionsContext } from "@/components/recent-search-actions";
-import { historyRowKey, historyRows, type HistoryRow } from "@/lib/history-rows";
-import { pieceCellWidth } from "@/lib/piece-grid";
+import { recentSearchMenuActions } from "@/lib/native-menus";
+import { markSearchOpened } from "@/lib/background-search";
+import { recentTilePrice } from "@/lib/recent-search-state";
+import { recentDayCompact, recentDayLabel } from "@/lib/recent-searches";
+import { useDayStart } from "@/lib/use-clock";
 import { SEARCH_HEADER, searchTravel } from "@/lib/history-search-travel";
+import { HISTORY_ROW, historyRowTextWidth, historyRowWidth } from "@/lib/cell-width";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, priceFits, wordSafeMaxScale } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import type { HistoryEntry, useSearchHistory } from "@/lib/use-search-history";
@@ -23,8 +31,8 @@ import { SearchCancel } from "@/components/search-field";
 // 14 décembre 2026) : la loupe de « Récemment spottées » ouvre une recherche.
 // Le champ monte en haut de l'écran, dans un en-tête plein qui couvre la barre
 // d'état, « Annuler » à sa droite ; le reste de l'accueil glisse vers le haut
-// et s'efface, en UN seul mouvement ; dessous, l'historique filtré, dans la
-// grille de l'accueil (version 6 : les mêmes cases, les mêmes menus). « Annuler »
+// et s'efface, en UN seul mouvement ; dessous, l'historique filtré, en liste
+// compacte (vignette de 52, nom, « boutique, jour », prix, « › »). « Annuler »
 // efface les mots et rend l'accueil, par le même mouvement à l'envers.
 // « Réduire les animations » : rien ne glisse, la recherche paraît en fondu.
 // iPhone et Android ; le site met le champ à la place du titre collé.
@@ -34,6 +42,8 @@ const useNativeDriver = Platform.OS !== "web";
  * (theme/motion.ts ; le Fil, les Envies et « Envoyer à… » ont la même durée et le même fondu). */
 const MOVE_MS = duration.large;
 const FADE_MS = REDUCED_FADE_MS;
+/** La part du texte de la ligne que le prix peut prendre, au plus : au-delà, le nom serait trop court. */
+const PRICE_SHARE = 0.4;
 
 /** L'état de la recherche de l'accueil et son mouvement (`progress` : 0 l'accueil, 1 la recherche). */
 export function useHistorySearchMode() {
@@ -82,6 +92,94 @@ export function useHistorySearchMode() {
 
 export type HistorySearchMode = ReturnType<typeof useHistorySearchMode>;
 
+/** Une ligne de l'historique cherché (retours du fondateur sur le build 11, points 3 et 41) : vignette de 52, nom sur UNE
+ * ligne, « boutique, jour » dessous, le prix à droite quand la place le permet, puis « › », sur chaque ligne et à toutes
+ * les tailles de texte. Trop longue, c'est la boutique qui se raccourcit, jamais le jour ; en grand texte, le jour passe à la ligne
+ * et le prix se tait. Version 6 : ni filet ni point médian. Même menu d'appui long et mêmes gestes que les cases de
+ * l'accueil (components/recent-searches.tsx). Mémorisée, avec une fonction stable (`onOpen(entry)`) : une frappe ne
+ * redessine pas les lignes déjà là. */
+export const CompactRow = memo(function CompactRow({ entry, onOpen }: { entry: HistoryEntry; onOpen: (entry: HistoryEntry) => void }) {
+  const { piece } = entry;
+  const askOne = useContext(HistoryEraseContext).askOne;
+  const pieceActions = useContext(RecentSearchActionsContext);
+  const state = pieceActions.stateOf(entry);
+  const owned = state?.kind === "kept" || state?.kind === "bought" || state?.kind === "drop";
+  const open = () => {
+    markSearchOpened(entry.searchId);
+    onOpen(entry);
+  };
+  const actions = recentSearchMenuActions({
+    open,
+    keep: pieceActions.keep && !owned ? () => pieceActions.keep?.(entry) : undefined,
+    unkeep: pieceActions.unkeep && (state?.kind === "kept" || state?.kind === "drop") ? () => pieceActions.unkeep?.(entry) : undefined,
+    send: pieceActions.send ? () => pieceActions.send?.(entry) : undefined,
+    erase: askOne ? () => askOne(entry.searchId) : undefined,
+  });
+  // Le jour de l'horloge commune (lib/use-clock.ts) : passé minuit, « aujourd'hui » devient « hier », écran ouvert.
+  const dayStart = useDayStart();
+  const today = new Date(dayStart);
+  const locale = getActiveLocale();
+  const day = recentDayCompact(entry.createdAt, locale, today);
+  const near = day === t.retrouverPieces.today || day === t.retrouverPieces.yesterday;
+  const dayAfter = near ? day.charAt(0).toLowerCase() + day.slice(1) : day;
+  const meta = piece.merchantName ? `${piece.merchantName}, ${dayAfter.replace(/ /g, "\u00a0")}` : day;
+  // La largeur du texte est calculée (lib/cell-width.ts), jamais mesurée : la ligne l'a dès le premier rendu.
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const textWidth = historyRowTextWidth(windowWidth);
+  const largeText = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
+  const price = recentTilePrice(piece, state, locale);
+  const priceBeside = price !== null && !largeText && priceFits(price, font.secondary, fontScale, textWidth * PRICE_SHARE);
+  return (
+    <ActionContextMenu actions={actions} width={historyRowWidth(windowWidth)}>
+      {(menu) => (
+        <Pressable
+          {...listRowPress}
+          {...menu}
+          style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
+          onPress={open}
+          accessibilityRole="button"
+          accessibilityLabel={[piece.name, price, recentDayLabel(entry.createdAt, locale, today), piece.merchantName].filter(Boolean).join(", ")}
+        >
+          {piece.imageUrl ? (
+            <PieceTile variant="grid" size="small" aspectRatio={1} corner="vignette" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} recyclingKey={entry.searchId} style={styles.thumb} />
+          ) : (
+            <View style={[styles.thumb, styles.thumbEmpty]}>
+              <ClockIcon size={20} tint={color.acier} />
+            </View>
+          )}
+          <View style={[styles.rowText, { maxWidth: historyRowTextWidth(windowWidth) }]}>
+            <Text style={styles.name} numberOfLines={1}>
+              {piece.name}
+            </Text>
+            {largeText || !piece.merchantName ? (
+              <Text style={styles.meta} maxFontSizeMultiplier={wordSafeMaxScale(meta, font.caption, textWidth)}>
+                {meta}
+              </Text>
+            ) : (
+              <View style={styles.metaRow}>
+                <Text style={[styles.meta, styles.metaShop]} numberOfLines={1}>
+                  {`${piece.merchantName},`}
+                </Text>
+                <Text style={[styles.meta, styles.metaDay]} numberOfLines={1}>
+                  {`\u00a0${dayAfter}`}
+                </Text>
+              </View>
+            )}
+          </View>
+          {priceBeside ? (
+            <Text style={styles.price} numberOfLines={1}>
+              {price}
+            </Text>
+          ) : null}
+          <View style={styles.chevron}>
+            <ChevronIcon direction="right" size={HISTORY_ROW.chevron} tint={color.acier} />
+          </View>
+        </Pressable>
+      )}
+    </ActionContextMenu>
+  );
+});
+
 type SearchModeProps = {
   mode: HistorySearchMode;
   history: ReturnType<typeof useSearchHistory>;
@@ -114,7 +212,6 @@ function SearchOverlay({
 }: SearchModeProps) {
   const insets = useSafeAreaInsets();
   const tabBarSpace = useTabBarSpace();
-  const cellWidth = pieceCellWidth(useWindowDimensions().width);
   const { progress, travel } = mode;
   const { scrolled, scrollProps } = useScrolledUnder();
   const headerHeight = insets.top + SEARCH_HEADER.top + SEARCH_HEADER.field + SEARCH_HEADER.bottom;
@@ -149,13 +246,13 @@ function SearchOverlay({
   const listRise = progress.interpolate({ inputRange: [0, 1], outputRange: [travel === 0 ? 0 : space.lg, 0] });
 
   // La pièce s'ouvre clavier rangé ; au retour, la recherche est là, avec ses mots. Lot 7 : une seule fonction pour
-  // toutes les cases (mémorisées).
-  const openPiece = (entry: HistoryEntry) => {
+  // toutes les lignes (mémorisées).
+  const openRow = (entry: HistoryEntry) => {
     Keyboard.dismiss();
     onOpen(entry);
   };
 
-  // Le menu d'appui long des cases, clavier rangé d'abord : l'alerte et la feuille restent visibles.
+  // Le menu d'appui long des lignes, clavier rangé d'abord : l'alerte et la feuille restent visibles.
   const erase = useContext(HistoryEraseContext);
   const pieceActions = useContext(RecentSearchActionsContext);
   const { askOne } = erase;
@@ -176,24 +273,19 @@ function SearchOverlay({
       <RecentSearchActionsContext.Provider value={actionsHere}>
       <Animated.FlatList
         style={[StyleSheet.absoluteFill, { opacity: listIn, transform: [{ translateY: listRise }] }]}
-        data={historyRows(history.entries, false)}
-        keyExtractor={(row: HistoryRow<HistoryEntry>) => historyRowKey(row, (entry) => entry.searchId)}
-        renderItem={({ item: row }: { item: HistoryRow<HistoryEntry> }) =>
-          row.kind === "pair" ? (
-            <PieceRow
-              width={cellWidth}
-              left={<RecentSearchTile entry={row.left} neighbour={row.right} onOpen={openPiece} />}
-              right={row.right ? <RecentSearchTile entry={row.right} neighbour={row.left} onOpen={openPiece} /> : null}
-            />
-          ) : null
-        }
+        data={history.entries}
+        keyExtractor={(entry: HistoryEntry) => entry.searchId}
+        renderItem={({ item }: { item: HistoryEntry }) => <CompactRow entry={item} onOpen={openRow} />}
         ListHeaderComponent={
-          <Text style={styles.section} accessibilityRole="header" accessibilityLabel={count === null ? undefined : t.retrouverPieces.historySearchCountLabel(count)}>
-            {count === null ? t.spotter.recentlySpotted : t.retrouverPieces.historySearchCount(count)}
-          </Text>
+          // Rien trouvé : l'écran vide du pied le dit, une seule fois.
+          count === 0 ? null : (
+            <Text style={styles.section} accessibilityRole="header" accessibilityLabel={count === null ? undefined : t.retrouverPieces.historySearchCountLabel(count)}>
+              {count === null ? t.spotter.recentlySpotted : t.retrouverPieces.historySearchCount(count)}
+            </Text>
+          )
         }
         ListFooterComponent={footer}
-        contentContainerStyle={[styles.list, { paddingTop: headerHeight + space.md, paddingBottom: tabBarSpace }]}
+        contentContainerStyle={[styles.list, { paddingTop: headerHeight + (count === 0 ? 0 : space.md), paddingBottom: tabBarSpace }]}
         scrollIndicatorInsets={{ top: headerHeight, bottom: tabBarSpace }}
         {...scrollProps}
         onEndReached={history.loadMore}
@@ -232,8 +324,22 @@ const styles = themedStyles(() => ({
   statusBarBackdrop: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },
   // Même largeur que l'accueil (site et iPad : 480 au plus, centrée).
   list: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // « 3 pièces », en 13 gris au-dessus de la grille.
-  section: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingBottom: space.cell },
+  // « 3 pièces », en 13 gris au-dessus de la liste.
+  section: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingBottom: space.xs },
+  // Vignette, écarts et flèche : les valeurs de lib/cell-width.ts (HISTORY_ROW), d'où la largeur du texte est calculée.
+  row: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: HISTORY_ROW.gap, paddingVertical: space.sm },
+  thumb: { width: HISTORY_ROW.thumb, flexShrink: 0 },
+  thumbEmpty: { height: HISTORY_ROW.thumb, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
+  rowText: { flex: 1, minWidth: 0, gap: 2 },
+  name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // La boutique se raccourcit d'abord ; le jour reste entier (au plus la largeur de la ligne).
+  metaRow: { flexDirection: "row" },
+  metaShop: { flexShrink: 1 },
+  metaDay: { flexShrink: 0, maxWidth: "100%" },
+  price: { flexShrink: 0, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, fontVariant: ["tabular-nums"] },
+  // Le « › » de chaque ligne : jamais poussé ni écrasé par le nom.
+  chevron: { flexShrink: 0 },
   headerBack: { position: "absolute", top: 0, left: 0, right: 0 },
   headerSolid: { backgroundColor: color.porcelaine },
   // Le champ et « Annuler », à la largeur de l'accueil (480 au plus, centrés).

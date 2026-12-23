@@ -9,7 +9,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
 import { PieceTracer } from "@/components/piece-tracer";
 import { zoneLooksWide, type Size } from "@/lib/crop-geometry";
-import { placeholderFor } from "@/lib/text-fit";
+import { placeholderFor, shortestPlaceholderFor } from "@/lib/text-fit";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "@/lib/piece-trace";
 import { SPOT_WORDS_FIELD } from "@/lib/spot-flags";
 import { noticeText, type LimitsNotice } from "@/lib/search-limits";
@@ -59,6 +59,8 @@ export function PhotoFrame({
   wideHint = false,
   height,
   caption = t.targeting.caption,
+  tip,
+  captionBelowTip = false,
   another,
 }: {
   uri: string;
@@ -75,6 +77,11 @@ export function PhotoFrame({
   height: number;
   /** Texte sous le titre (par défaut : la consigne habituelle). */
   caption?: string;
+  /** Version 6, la page : ce conseil court s'écrit à la place de `caption`, que VoiceOver lit toujours, avec le conseil
+   * entier (« Entourez la pièce seule… »), qui n'est plus répété sous le bouton. */
+  tip?: string;
+  /** Capture d'écran reçue d'iOS : `caption` reste écrite, sous le conseil. */
+  captionBelowTip?: boolean;
   /** Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés ») : à gauche de « Utiliser toute
    * l'image », sur la même ligne (aucune hauteur de plus) : « Choisir une autre photo » (photo de la galerie) ou
    * « Choisir un autre moment » (image d'une vidéo de la galerie). */
@@ -88,8 +95,12 @@ export function PhotoFrame({
   };
   return (
     <>
-      <Text style={styles.caption} onLayout={onCaptionMeasure ? (event) => onCaptionMeasure(event.nativeEvent.layout.height) : undefined}>
-        {caption}
+      <Text
+        style={styles.caption}
+        accessibilityLabel={tip ? `${caption} ${t.launch.frameHint}` : undefined}
+        onLayout={onCaptionMeasure ? (event) => onCaptionMeasure(event.nativeEvent.layout.height) : undefined}
+      >
+        {tip && captionBelowTip ? `${tip}\n${caption}` : (tip ?? caption)}
       </Text>
       <View style={styles.cropArea}>
         <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={handleImageSize} height={height} />
@@ -153,6 +164,7 @@ export function QueryInput({
   style,
   placeholder = t.launch.placeholder,
   shortPlaceholder,
+  shortestPlaceholder,
   label = t.launch.title,
   boxed = false,
   returnKeyType = "search",
@@ -167,6 +179,8 @@ export function QueryInput({
   placeholder?: string;
   /** Lot « finitions de l'œil » : le texte d'attente court, quand le long ne tient pas dans la largeur du champ. */
   shortPlaceholder?: string;
+  /** Très grand texte : le plus court, quand même le court serait coupé. */
+  shortestPlaceholder?: string;
   label?: string;
   /** Un bloc plein (photo, maquette « Écrin » 3) au lieu du champ souligné (question des vidéos). */
   boxed?: boolean;
@@ -179,8 +193,10 @@ export function QueryInput({
   const { fontScale } = useWindowDimensions();
   const [inputWidth, setInputWidth] = useState(0);
   // Bloc plein : 20 points de chaque côté du texte, bord compris.
-  const shownPlaceholder =
-    placeholder && shortPlaceholder ? placeholderFor(placeholder, shortPlaceholder, inputWidth - (boxed ? 2 * space.page : 0), boxed ? BOXED_FONT_SIZE : font.body, fontScale) : placeholder;
+  const textRoom = inputWidth - (boxed ? 2 * space.page : 0);
+  const textSize = boxed ? BOXED_FONT_SIZE : font.body;
+  const fitted = placeholder && shortPlaceholder ? placeholderFor(placeholder, shortPlaceholder, textRoom, textSize, fontScale) : placeholder;
+  const shownPlaceholder = shortestPlaceholder && fitted === shortPlaceholder ? shortestPlaceholderFor(fitted, shortestPlaceholder, textRoom, textSize, fontScale) : fitted;
   return (
     <TextInput
       style={[styles.input, boxed ? styles.inputBoxed : null, focused ? styles.inputFocused : null, style]}
@@ -253,6 +269,8 @@ function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }
         testID="spot-photo-words"
         placeholder={t.launch.photoWordsOptional}
         shortPlaceholder={t.launch.photoWordsExample}
+        // Le lecteur garde les siens.
+        shortestPlaceholder={ask.page ? t.launch.photoWordsShortest : undefined}
         label={t.launch.photoLabel}
         boxed
       />
@@ -421,8 +439,9 @@ export function AskView(p: AskProps) {
       <View ref={p.buttonRef} style={[styles.primary, styles.primaryPhoto]}>
         <Button label={p.launchLabel} onPress={p.onLaunch} disabled={!p.canLaunch} fullWidth />
       </View>
-      {/* Le conseil de cadrage, sous le bouton (le bouton reste grisé tant que rien n'est entouré). */}
-      {p.frameHint ? (
+      {/* Le conseil de cadrage, sous le bouton (le bouton reste grisé tant que rien n'est entouré). Version 6 : sur la page,
+          il est sous le titre (PhotoFrame, `tip`), pas deux fois. */}
+      {p.frameHint && !p.page ? (
         <Text style={styles.frameHint} accessibilityLiveRegion="polite">
           {t.launch.frameHint}
         </Text>

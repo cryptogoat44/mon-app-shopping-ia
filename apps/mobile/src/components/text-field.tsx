@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimens
 import Svg, { Circle, Path } from "react-native-svg";
 import { t } from "@/i18n";
 import { ErrorMessage } from "@/components/error-message";
+import { useInSheet } from "@/lib/in-sheet";
 import { contentWidth, textFieldMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -58,6 +59,7 @@ export type TextFieldProps = Omit<TextInputProps, "style" | "placeholder" | "pla
  * l'encre. Les réglages de remplissage automatique (textContentType, autoComplete) viennent de l'écran. */
 export function TextField({ label, labelAbove = false, secure = false, inputRef, error, ground = "page", labelHidden = false, bare = false, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
+  const inSheet = useInSheet();
   // Lot « simplicité » : un seul champ de mot de passe, et l'œil pour le relire (caché par défaut).
   const [passwordShown, setPasswordShown] = useState(false);
   const invalid = !!error;
@@ -84,7 +86,7 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
         </View>
       ) : null}
       <View
-        style={[styles.field, ground === "block" ? styles.fieldOnBlock : ground === "groups" ? styles.fieldOnGroups : null, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null, bare ? styles.fieldBare : null]}
+        style={[styles.field, ground === "block" ? styles.fieldOnBlock : ground === "groups" ? styles.fieldOnGroups : inSheet ? styles.fieldInSheet : null, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null, bare ? styles.fieldBare : null]}
         onLayout={multiline ? undefined : (event) => setFieldWidth(Math.floor(event.nativeEvent.layout.width))}
       >
         <TextInput
@@ -153,6 +155,8 @@ const styles = themedStyles(() => ({
     paddingLeft: space.page - 1,
   },
   fieldOnBlock: { backgroundColor: color.poseBloc, borderColor: color.poseBloc },
+  // La nuit seulement (lib/in-sheet.ts) ; le jour, le gris de la page.
+  fieldInSheet: getActiveScheme() === "dark" ? { backgroundColor: color.poseBloc, borderColor: color.poseBloc } : {},
   fieldOnGroups: { backgroundColor: color.surface, borderColor: color.surface },
   fieldFocused: { borderWidth: 1, borderColor: color.encre },
   // Après le bord touché : un champ en erreur garde son bord d'erreur, même touché.

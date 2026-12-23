@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { Animated, Platform, type AccessibilityRole, type StyleProp, type ViewStyle } from "react-native";
 import { t } from "@/i18n";
-import { color, radius } from "@/theme/tokens";
+import { color, getActiveScheme, radius } from "@/theme/tokens";
 import { breath, easing } from "@/theme/motion";
+import { useInSheet } from "@/lib/in-sheet";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -63,6 +64,7 @@ export function loadingAccessibility(label: string = t.common.loading): {
 
 export function Skeleton({ style }: { style?: StyleProp<ViewStyle> }) {
   const reduceMotion = useReduceMotion();
+  const inSheet = useInSheet();
 
   useEffect(() => {
     if (reduceMotion) return;
@@ -70,9 +72,11 @@ export function Skeleton({ style }: { style?: StyleProp<ViewStyle> }) {
     return leaveBreath;
   }, [reduceMotion]);
 
-  return <Animated.View style={[styles.base, style, reduceMotion ? null : { opacity: pulse }]} />;
+  return <Animated.View style={[styles.base, inSheet ? styles.inSheet : null, style, reduceMotion ? null : { opacity: pulse }]} />;
 }
 
 const styles = themedStyles(() => ({
   base: { backgroundColor: color.plinthe, borderRadius: radius.sm },
+  // La nuit seulement (lib/in-sheet.ts).
+  inSheet: getActiveScheme() === "dark" ? { backgroundColor: color.poseBloc } : {},
 }));

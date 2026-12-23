@@ -4,6 +4,7 @@ import { t } from "@/i18n";
 import { CloseIcon, SearchIcon } from "@/components/icons";
 import { BAR_TEXT_MAX_SCALE } from "@/components/screen-header";
 import { PlaceholderMeasure } from "@/components/placeholder-measure";
+import { useInSheet } from "@/lib/in-sheet";
 import { contentWidth, PLACEHOLDER_AIR, placeholderFor, SEARCH_FIELD, wordSafeMaxScale } from "@/lib/text-fit";
 import { withPressed } from "@/theme/pressed";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
@@ -63,6 +64,7 @@ export function SearchField({
   const fontScale = Math.min(deviceScale, cap);
   const measureField = (event: LayoutChangeEvent) => setFieldWidth(Math.floor(event.nativeEvent.layout.width));
   const [focused, setFocused] = useState(false);
+  const inSheet = useInSheet();
   const [inputWidth, setInputWidth] = useState(0);
   const [longWidth, setLongWidth] = useState<number | null>(null);
   const waiting = placeholderShort ? placeholderFor(placeholder, placeholderShort, inputWidth, font.button, fontScale, longWidth) : placeholder;
@@ -74,7 +76,7 @@ export function SearchField({
   );
   if (onActivate) {
     return (
-      <Pressable style={[styles.field, style]} onLayout={measureField} onPress={onActivate} accessibilityRole="search" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} testID={testID}>
+      <Pressable style={[styles.field, inSheet ? styles.fieldInSheet : null, style]} onLayout={measureField} onPress={onActivate} accessibilityRole="search" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} testID={testID}>
         {measure}
         {loupe}
         <Text style={[styles.input, value ? null : styles.waiting]} numberOfLines={1} maxFontSizeMultiplier={cap} onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}>
@@ -84,7 +86,7 @@ export function SearchField({
     );
   }
   return (
-    <View style={[styles.field, focused && Platform.OS === "web" ? styles.ring : null, style]} onLayout={measureField}>
+    <View style={[styles.field, inSheet ? styles.fieldInSheet : null, focused && Platform.OS === "web" ? styles.ring : null, style]} onLayout={measureField}>
       {measure}
       {loupe}
       <TextInput
@@ -119,7 +121,7 @@ export function SearchField({
       />
       {value.length > 0 ? (
         <Pressable onPress={onClear ?? (() => onChangeText(""))} style={withPressed(styles.clear)} accessibilityRole="button" accessibilityLabel={clearLabel ?? t.wishlist.clearSearch} testID={clearTestID}>
-          <CloseIcon size={SEARCH_FIELD.icon} filled tint={color.acier} cross={color.plinthe} />
+          <CloseIcon size={SEARCH_FIELD.icon} filled tint={color.acier} cross={inSheet && getActiveScheme() === "dark" ? color.poseBloc : color.plinthe} />
         </Pressable>
       ) : null}
     </View>
@@ -161,6 +163,8 @@ const styles = themedStyles(() => ({
     borderCurve: "continuous",
     backgroundColor: color.plinthe,
   },
+  // La nuit seulement (lib/in-sheet.ts) ; le jour, le gris de la page.
+  fieldInSheet: getActiveScheme() === "dark" ? { backgroundColor: color.poseBloc } : {},
   // Site seulement : l'anneau du clavier suit la capsule, jamais le rectangle du navigateur dans la boîte.
   ring: { outlineStyle: "solid", outlineWidth: 1, outlineColor: color.encre },
   // Site à 320 pt : sans `minWidth: 0`, le champ garde sa largeur de navigateur et pousse la croix hors de l'écran ; la

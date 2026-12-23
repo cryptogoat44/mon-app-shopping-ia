@@ -7,6 +7,7 @@ import { t } from "@/i18n";
 import { clearLastSpotResult } from "@/api/spotSession";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
+import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { AppRefreshControl, LoadingIndicator } from "@/components/refresh-control";
 import { FirstRunGuide } from "@/components/first-run-guide";
@@ -16,7 +17,7 @@ import { MyVideosRow } from "@/components/my-videos-row";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
 import { PieceRow } from "@/components/piece-grid";
 import { pieceCellWidth } from "@/lib/piece-grid";
-import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
+import { CompactRow, HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
 import { homeFieldTop } from "@/lib/history-search-travel";
 import { HistoryEraseContext, useHistoryErase } from "@/components/history-erase-sheet";
 import { RecentSearchActionsContext, useRecentSearchActions } from "@/components/recent-search-actions";
@@ -467,7 +468,14 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
     );
   }
   if (status === "unavailable") return <Text style={styles.historyEnd} accessibilityLiveRegion="polite">{t.retrouverPieces.historyUnavailable}</Text>;
-  if (query !== null && entries.length === 0) return <Text style={styles.historyNoMatch} accessibilityLiveRegion="polite">{t.retrouverPieces.historyNoMatch(query)}</Text>;
+  // Version 6 : l'écran vide commun, comme dans Messages ; VoiceOver lit la phrase entière, avec les mots tapés.
+  if (query !== null && entries.length === 0) {
+    return (
+      <View style={styles.historyNoMatch} accessible accessibilityLabel={t.retrouverPieces.historyNoMatch(query)} accessibilityLiveRegion="polite">
+        <EmptyState title={t.retrouverPieces.historyNoMatchTitle} />
+      </View>
+    );
+  }
   if (history.endConfirmed && entries.length > 0) return <Text style={styles.historyEnd}>{t.retrouverPieces.historyEnd}</Text>;
   return null;
 }
@@ -814,6 +822,12 @@ export default function SpotterScreen() {
             />
           ) : row.kind === "lead" ? (
             <HistoryLead history={history} />
+          ) : siteSearch ? (
+            // La recherche du site : la même liste compacte que sur l'iPhone (components/history-search-mode.tsx).
+            <View>
+              <CompactRow entry={row.left} onOpen={openEntry} />
+              {row.right ? <CompactRow entry={row.right} onOpen={openEntry} /> : null}
+            </View>
           ) : (
             // La rangée commune des grilles (components/piece-grid.tsx). Lot 7 (fluidité) : des fonctions stables, qui
             // reçoivent la case (components/recent-searches.tsx, mémorisée) ; `neighbour` : l'autre case de la rangée.
@@ -891,13 +905,13 @@ const styles = themedStyles(() => ({
   beforeHistory: { height: space.section - space.xs - TITLE_AIR },
   historyRow: { backgroundColor: color.porcelaine, minHeight: space.xs + size.touchTarget, justifyContent: "center", paddingTop: space.xs, paddingBottom: space.cell - TITLE_AIR, marginHorizontal: -space.page, paddingHorizontal: space.page },
   historyTitle: { minHeight: size.touchTarget, marginBottom: 0 },
+  // Le site : 8 pt sous le champ, comme dans Messages ; sur l'iPhone, l'en-tête de la recherche les a déjà.
+  historyNoMatch: { marginTop: Platform.OS === "web" ? space.sm - (space.cell - TITLE_AIR) : 0 },
   historyLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: TITLE_AIR, marginBottom: space.cell },
   // 4 de plus que la ligne : le champ à 8 du haut.
   siteSearch: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingTop: space.xs },
   siteField: { flex: 1, minWidth: 0 },
   historyLoading: { marginTop: space.lg, minHeight: size.touchTarget },
   historyNote: { marginTop: space.sm },
-  // Sous le champ, sur la marge : une réponse, pas une fin de liste.
-  historyNoMatch: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: TITLE_AIR },
   historyEnd: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.lg, textAlign: "center" },
 }));

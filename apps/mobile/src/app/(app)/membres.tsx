@@ -5,15 +5,16 @@ import { buttonLabelMaxScale, smallestCap } from "@/lib/text-fit";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, MemberPage, MemberRow } from "@monapp/shared-types";
-import { color, font, size, space } from "@/theme/tokens";
+import { color, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ApiError, acceptFollowRequest, declineFollowRequest, fetchFollowRequests, fetchFollowers, fetchFollowing, fetchPostLikes, followUser, unfollowUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { followActionFor, followButton, followStateOf } from "@/lib/follow-state";
 import { loadErrorMessage } from "@/lib/load-error";
+import { useAnnounce } from "@/lib/accessibility";
 import { filtersMembers, isOwnMemberList, isPostGone, likesListTexts, loadsWithoutTap, memberListEmptyText, memberListTitle, membersMatching, nextEmptyStreak, parseLikeCount, parseMemberListParams, searchLoadsMore, showsFindPeople, showsRemoveFollower, withFollowState, type FollowListKind } from "@/lib/member-lists";
 import { useToast } from "@/lib/toast-context";
-import { ErrorMessage } from "@/components/error-message";
+import { EmptyState } from "@/components/empty-state";
 import { MemberList } from "@/components/member-list";
 import { useRemoveFollower } from "@/components/remove-follower-sheet";
 import { useReportBlock } from "@/components/report-block-menu";
@@ -477,13 +478,9 @@ function LikesList({ postId, reactionCount, scrollProps }: { postId: string; rea
   // Le compteur d'abonnements de son propre profil suit.
   const countsChanged = useCallback(() => void refreshProfile().catch(() => {}), [refreshProfile]);
 
-  if (gone) {
-    return (
-      <View style={styles.gone}>
-        <ErrorMessage style={styles.goneMessage}>{t.postDetail.notFound}</ErrorMessage>
-      </View>
-    );
-  }
+  // Le même écran vide que sur la publication elle-même (app/(app)/publication.tsx), dit aussi sur l'iPhone.
+  useAnnounce(gone && t.postDetail.notFound);
+  if (gone) return <EmptyState title={t.postDetail.notFound} style={styles.gone} />;
 
   const texts = likesListTexts(pages.members?.length ?? 0, pages.hasMore, reactionCount);
   return (
@@ -553,8 +550,7 @@ export default function MembersScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   body: { flex: 1 },
-  gone: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.page },
-  goneMessage: { fontSize: font.secondary, textAlign: "center" },
+  gone: { flex: 1, justifyContent: "center" },
   // Le champ et « Annuler », comme Messages (components/search-field.tsx) ; 20 pt de marge (R19).
   searchRow: {
     flexDirection: "row",
