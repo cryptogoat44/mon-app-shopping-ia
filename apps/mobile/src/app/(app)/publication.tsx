@@ -232,5 +232,5 @@ const styles = themedStyles(() => ({
   skeleton: { paddingHorizontal: space.page, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   skeletonAuthor: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },
   skeletonAvatar: { width: 32, height: 32, borderRadius: radius.full },
-  skeletonMedia: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.photo, borderCurve: "continuous" },
+  skeletonMedia: { width: "100%", aspectRatio: 1, borderRadius: radius.photo, borderCurve: "continuous" },
 }));

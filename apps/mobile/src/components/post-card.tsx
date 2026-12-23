@@ -389,7 +389,7 @@ export function PostCard({
       </View>
 
       {/* Croquis 24 : la rangée d'actions juste sous la photo, puis la légende. */}
-      <View style={[styles.actions, photos.length > 1 ? styles.actionsBelowDots : null, photos.length > 1 && fontScale > 1.3 ? styles.actionsBelowDotsLarge : null]}>
+      <View style={styles.actions}>
         {/* Le cœur aime ou n'aime plus ; le nombre, à côté, ouvre la liste
             « Aimé par » (lot « vie sociale »). À zéro : un simple texte, dans
             le bouton du cœur — le toucher aime, comme avant. */}
@@ -631,7 +631,8 @@ const styles = themedStyles(() => ({
   // « ••• » : sa zone de 44 pt déborde dans la marge, le DESSIN (pas sa boîte) finit au bord du contenu (croquis 24,
   // version 6 ; components/icons.tsx, iconEdge). La marge est sur une vue à part : dans le menu d'iOS, elle se perdrait.
   moreButton: { marginLeft: "auto", marginRight: -((44 - MORE_ICON) / 2 + iconEdge("more", MORE_ICON)) },
-  media: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
+  // Carrée, comme le carrousel (components/post-carousel.tsx) et l'app d'avant.
+  media: { width: "100%", aspectRatio: 1, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
   heartOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   // Cible de 44 points, l'icône de 28 dans le coin bas gauche de la photo.
   peopleButton: { position: "absolute", left: 0, bottom: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
@@ -657,10 +658,6 @@ const styles = themedStyles(() => ({
   // La rangée du croquis 24 : chaque icône dans sa cible de 44 pt ; la rangée déborde de 9 pt dans les marges pour
   // que la première icône et le signet rejoignent le bord du contenu. Le signet va tout à droite.
   actions: { flexDirection: "row", alignItems: "center", marginTop: space.xs, marginHorizontal: -ICON_PAD },
-  // Plusieurs photos : la place des points, sous la photo (components/post-carousel.tsx).
-  actionsBelowDots: { marginTop: space.cell },
-  // Grand texte : les nombres des actions montent plus haut, les points gardent leur place.
-  actionsBelowDotsLarge: { marginTop: space.md + space.xs },
   reactRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, minWidth: 44, paddingHorizontal: ICON_PAD },
   iconButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
   likeGroup: { flexDirection: "row", alignItems: "center", marginLeft: -iconEdge("heart", HEART_ICON) },

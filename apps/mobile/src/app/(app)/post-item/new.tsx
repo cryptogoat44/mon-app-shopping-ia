@@ -712,7 +712,7 @@ const styles = themedStyles(() => ({
   // Les photos passent sous les marges en défilant.
   photos: { marginHorizontal: -space.page, flexGrow: 0 },
   photosContent: { paddingHorizontal: space.page, gap: PHOTOS_GAP },
-  photo: { aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
+  photo: { aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
   photoRemove: { position: "absolute", top: space.sm, right: space.sm, width: 28, height: 28, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
   photoAdd: { borderRadius: radius.photo, borderCurve: "continuous", backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
   changePhoto: { alignSelf: "flex-start", marginLeft: -space.sm },
