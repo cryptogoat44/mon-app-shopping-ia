@@ -14,7 +14,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // croquis 37 « Le site sur ordinateur » et 38 « Page introuvable », validés par le fondateur le 16 décembre 2026) :
 // le mot-symbole, qui ramène à l'accueil. Avant, rien sur la page look ne disait « Spotto », sauf une ligne grise de
 // 13 pt.
-// - Téléphone, fenêtre étroite : le mot-symbole seul, à 20 pt du bord (croquis 38, version 6), 44 pt sous le doigt (R13).
+// - Téléphone, fenêtre étroite : le mot-symbole seul, à 16 pt du bord (croquis 38), 44 pt sous le doigt (R13).
 // - Fenêtre d'ordinateur assez large pour les deux colonnes de la page look (lib/site-layout.ts) : une barre fine de
 //   64 px, 48 px de marge, un filet dessous (croquis 37).
 // Un vrai lien (<a href="/"> sur le site : nouvel onglet, adresse au survol) ; « replace » : l'accueil remplace la

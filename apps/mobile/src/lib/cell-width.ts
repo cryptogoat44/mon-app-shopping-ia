@@ -17,7 +17,7 @@ import { size, space } from "../theme/tokens";
 
 /** Le cadre d'un écran : ses marges de côté et la largeur maximale de son contenu (le site sur grand écran). */
 export interface ScreenFrame {
-  /** Marge de chaque côté, dans le cadre (celle des pages par défaut : 20 pt, version 6). */
+  /** Marge de chaque côté, dans le cadre (celle des pages par défaut : 16 pt). */
   sideMargin?: number;
   /** Largeur maximale du cadre, marges comprises (480 pt par défaut ; 640 pour les grilles du profil et des Envies). */
   maxWidth?: number;
