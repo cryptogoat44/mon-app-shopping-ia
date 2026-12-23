@@ -109,7 +109,7 @@ import { GlassSurface, useMessageGlass } from "@/components/message-glass";
 import { ErrorMessage } from "@/components/error-message";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/components/message-actions-sheet";
-import { MESSAGE_MAX_SHARE, messageCardWidth, messageMaxWidth, messagePhotoHeight } from "@/components/message-photo";
+import { MESSAGE_MAX_SHARE, messageCardWidth, messagePhotoHeight } from "@/components/message-photo";
 import { MessagePostCard } from "@/components/message-post-card";
 import { MessageWishCard } from "@/components/message-wish-card";
 import { SwipeToReply } from "@/components/swipe-to-reply";
@@ -509,11 +509,11 @@ function Bubble({
       ) : null}
       <View ref={row} collapsable={false} style={[styles.bubbleRow, message.mine ? styles.rowMine : styles.rowTheirs]} testID={lifted ? undefined : `message-${message.id}`}>
         {message.mine ? aside : null}
-        <SwipeToReply style={lifted && platter ? { maxWidth: messageMaxWidth(windowWidth) + 2 * PLATTER } : styles.bubbleWrap} onReply={lifted ? undefined : onSwipeReply} onSwiping={onSwiping}>
+        <SwipeToReply style={styles.bubbleWrap} onReply={lifted ? undefined : onSwipeReply} onSwiping={onSwiping}>
           <Pressable
             onPress={handlePress}
             onLongPress={longPress}
-            style={[styles.message, message.mine ? styles.messageMine : null, lifted && platter ? styles.platter : null]}
+            style={[styles.message, message.mine ? styles.messageMine : null, lifted && platter ? [styles.platter, { minWidth: messageCardWidth(windowWidth) + 2 * PLATTER, alignSelf: message.mine ? "flex-end" : "flex-start" }] : null]}
             accessible
             // Qui l'a écrit, le contenu et l'heure, en une phrase (analyse VoiceOver du 16 décembre 2026) : à l'écran,
             // seuls le côté, la couleur et la ligne de date le disent (lib/conversations.ts, messageSpokenLabel).
