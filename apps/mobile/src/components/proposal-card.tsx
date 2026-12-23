@@ -157,8 +157,8 @@ export function ProposalCard({
 
 /** Sous le lien, une seule note grise, sans pictogramme : d'abord ce dont il faut se méfier (un prix inhabituellement bas, une
  * boutique à l'étranger), puis la boutique quand le lien mène à la page de l'offre, le stock qui ne tenait pas à côté du prix,
- * la mention de la boutique, un prix lu sur le site. Deux lignes ; à partir de trois mentions, toutes entières. Leur
- * explication est dans « À propos » ; VoiceOver entend aussi quand le prix a été lu. */
+ * la mention de la boutique, un prix lu sur le site. Deux lignes ; un prix inhabituellement bas, ou trois mentions :
+ * tout est écrit. Leur explication est dans « À propos » ; VoiceOver entend aussi quand le prix a été lu. */
 function CardNote({ piece, stock, width }: { piece: Piece; stock: string | null; width: number }) {
   const dayStart = useDayStart();
   const readAt = shownPrice(piece)?.read && piece.shopOffer ? formatReadAt(piece.shopOffer.readAt, getActiveLocale(), new Date(dayStart)) : null;
@@ -179,7 +179,7 @@ function CardNote({ piece, stock, width }: { piece: Piece; stock: string | null;
   return (
     // Le toucher passe au lien, dont la zone de 44 points s'étend ici.
     <View pointerEvents="none" accessible accessibilityLabel={[note, readAt].filter(Boolean).join(", ")} testID="mention-offre">
-      <Text style={styles.note} numberOfLines={parts.length > 2 ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(note, font.caption, width)}>
+      <Text style={styles.note} numberOfLines={wary || parts.length > 2 ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(note, font.caption, width)}>
         {note}
       </Text>
     </View>

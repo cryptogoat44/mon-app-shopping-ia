@@ -1266,13 +1266,16 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         {/* Charte d'homogénéité (R16 ; croquis 26 « Un écran vide », validé par le fondateur le 16 décembre 2026) :
             l'état commun, un titre court, une phrase, UNE action. L'échec, en haut de la page, comme dans Messages. */}
         {state.kind === "error" ? (
-          <EmptyState variant="error" title={t.result.loadErrorTitle} message={t.result.loadErrorTip} onRetry={() => setState({ kind: "loading", searchId: state.searchId })} />
+          // Défile seulement au très grand texte, pour que « Réessayer » passe au-dessus de la barre.
+          <ScrollView alwaysBounceVertical={false} contentContainerStyle={{ paddingBottom: resultBottomSpace(insets.bottom, barHeight) }} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+            <EmptyState variant="error" title={t.result.loadErrorTitle} message={t.result.loadErrorTip} onRetry={() => setState({ kind: "loading", searchId: state.searchId })} />
+          </ScrollView>
         ) : (
           <View style={[styles.failContent, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}>
             <EmptyState title={t.result.missingTitle} message={t.result.missingTip} action={{ label: t.result.backToSpotter, onPress: () => closeSpotter(router) }} />
           </View>
         )}
-        {/* Sheet 2b : la barre reste sur l'écran des résultats, dans chaque état (rien n'y défile : la loupe ferme). */}
+        {/* Sheet 2b : la barre reste sur l'écran des résultats, dans chaque état (la loupe ferme). */}
         {tabBar}
       </SafeAreaView>
     );
