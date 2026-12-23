@@ -5,7 +5,7 @@ import { t } from "@/i18n";
 import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, startsSheetDrag } from "@/lib/sheet-motion";
 import { CheckIcon } from "@/components/icons";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { easing } from "@/theme/motion";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
@@ -84,11 +84,15 @@ export interface SheetProps {
   /** Le bas de la feuille (croquis 27) : au plus UN bouton principal (components/button.tsx), au-dessus de la barre
    * d'accueil, hors de ce qui défile. */
   footer?: ReactNode;
+  /** Version 6 : la nuit, un cran au-dessus de la page (`surface`), pour que son bord et ses coins se voient comme le
+   * jour. Pour une feuille de textes, de lignes et de boutons ; avec un champ gris, lui donner `ground="block"`. */
+  raised?: boolean;
 }
 
 type Phase = "closed" | "opening" | "open" | "closing";
 
-export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested, title, footer }: SheetProps) {
+export function Sheet({ visible, onClose, onDismiss, children, style: given, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested, title, footer, raised = false }: SheetProps) {
+  const style = raised ? [styles.panelRaised, given] : given;
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const keyboardUp = useKeyboardUp(avoidKeyboard);
@@ -292,7 +296,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel
         onPress={dismissByMember}
         testID="feuille-poignee"
       >
-        <View style={styles.grabber} />
+        <View style={[styles.grabber, raised ? styles.grabberRaised : null]} />
       </Pressable>
       {title ? (
         <Text ref={titleRef} style={styles.title} accessibilityRole="header">
@@ -447,6 +451,9 @@ const styles = themedStyles(() => ({
   backdrop: { backgroundColor: color.voile },
   fill: { flex: 1 },
   dock: { flex: 1, justifyContent: "flex-end" },
+  // `raised`, la nuit : la surface, et une poignée qui s'y voit ; le jour, rien ne change.
+  panelRaised: { backgroundColor: getActiveScheme() === "dark" ? color.surface : color.porcelaine },
+  grabberRaised: { backgroundColor: getActiveScheme() === "dark" ? color.pisteEteinte : color.filet },
   panel: {
     backgroundColor: color.porcelaine,
     borderTopLeftRadius: radius.lg,

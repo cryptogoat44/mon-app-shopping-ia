@@ -43,6 +43,8 @@ export interface ButtonProps {
   /** « tertiary » seulement : un état (« Suivi ») ou un geste rare (« Retirer ») dans une liste : gris, sans gras, sans
    * marge sur les côtés (le mot finit sur la marge de l'écran). */
   quiet?: boolean;
+  /** `block` : posé dans un bloc blanc des Réglages ; la nuit, le bouton gris y prend un cran de plus (`poseBloc`). */
+  ground?: "page" | "block";
   /** Occupé : la roue à la place du libellé, même largeur, plus touchable. */
   loading?: boolean;
   disabled?: boolean;
@@ -90,6 +92,7 @@ export function Button({
   variant = "primary",
   size: buttonSize = "regular",
   quiet = false,
+  ground = "page",
   loading = false,
   disabled = false,
   icon,
@@ -145,7 +148,7 @@ export function Button({
         inPlayer ? styles.basePlayer : null,
         compact ? styles.compact : textOnly ? styles.textRegular : styles.regular,
         variant === "primary" ? (disabled && !busy ? styles.primaryDisabled : styles.primary) : null,
-        variant === "secondary" ? styles.secondary : null,
+        variant === "secondary" ? (ground === "block" ? styles.secondaryOnBlock : styles.secondary) : null,
         fullWidth ? styles.fullWidth : null,
         quiet ? styles.quiet : null,
         style,
@@ -186,6 +189,7 @@ const styles = themedStyles(() => ({
   primary: { backgroundColor: color.vert },
   primaryDisabled: { backgroundColor: color.inactif },
   secondary: { backgroundColor: color.pose },
+  secondaryOnBlock: { backgroundColor: color.poseBloc },
   fullWidth: { alignSelf: "stretch" },
   content: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, flexShrink: 1 },
   contentCompact: { gap: 6 },

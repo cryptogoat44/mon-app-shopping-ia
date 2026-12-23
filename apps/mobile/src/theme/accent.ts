@@ -54,7 +54,7 @@ export const lienDansUnePhrase: TextStyle = { fontWeight: weight.semibold };
  * Le curseur est donc blanc partout (`surImage`, blanc dans les deux thèmes,
  * comme celui d'iOS) et ne dépend plus de la valeur : quoi que peigne iOS, il
  * se voit. Allumé, la piste prend `interrupteur` : l'accent (encre) en clair ;
- * en sombre une pierre moyenne, où le curseur blanc se détache (3,3:1) et
+ * en sombre un gris moyen, où le curseur blanc se détache (3,3:1) et
  * nettement plus claire que la piste éteinte (au moins 3,2:1 ;
  * tests/contrast.test.ts). Éteint (version 6 : plus foncée, le filet se perdait
  * sur la carte), la piste est `pisteEteinte` : peinte telle quelle sur le site ;

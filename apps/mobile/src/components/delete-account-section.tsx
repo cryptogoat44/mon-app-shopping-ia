@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import { ACCOUNT_DELETION_WORDS, isAccountDeletionWord } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
@@ -7,6 +7,7 @@ import { ApiError, deleteMyAccount } from "@/lib/api";
 import { Button } from "@/components/button";
 import { SettingsDestructiveRow, SettingsGroup } from "@/components/settings-rows";
 import { TextField } from "@/components/text-field";
+import { blockWidth, buttonLabelMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** « Supprimer mon compte » (Réglages) : l'avertissement, puis le mot de
@@ -17,7 +18,7 @@ import { themedStyles } from "@/theme/themed-styles";
  * que tu rates aucun endroit ») :
  * - l'entrée est une ligne rouge seule dans sa carte, comme « Se déconnecter » juste au-dessus (croquis 28) ;
  * - le mot tapé reste l'étape de sûreté (décision du 16 décembre : pas d'alerte en plus) ; ouverte, la carte montre
- *   l'avertissement, le champ commun (R8 : plein, arrondi, le libellé dans le champ et lu par VoiceOver ; ni
+ *   l'avertissement, le champ commun (R8 : plein, arrondi, son libellé lu par VoiceOver ; ni
  *   remplissage automatique, ni correction), l'erreur sous le champ (R28), puis les boutons communs (R9) : « Supprimer
  *   définitivement » en rouge, grisé tant que le mot n'est pas le bon, occupé pendant la suppression ; « Annuler ». */
 export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<void> }) {
@@ -25,6 +26,7 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
   const [typed, setTyped] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { width } = useWindowDimensions();
   const locale = getActiveLocale();
   const word = ACCOUNT_DELETION_WORDS[locale];
   const ready = isAccountDeletionWord(typed, locale) && !deleting;
@@ -48,17 +50,21 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
     setError(null);
   }
 
-  if (!confirming) return <SettingsDestructiveRow title={t.settings.deleteAccount} onPress={() => setConfirming(true)} testID="supprimer-mon-compte" />;
+  if (!confirming) return <SettingsDestructiveRow close title={t.settings.deleteAccount} onPress={() => setConfirming(true)} testID="supprimer-mon-compte" />;
   return (
-    <SettingsGroup>
+    <SettingsGroup close>
       <View style={styles.confirm}>
         <Text style={styles.title} accessibilityRole="header">
           {t.settings.deleteAccount}
         </Text>
         <Text style={styles.body}>{t.settings.deleteConfirm}</Text>
-        <Text style={styles.body}>{t.settings.deleteTypeWord(word)}</Text>
+        {/* « ci-dessous » ne se coupe jamais à son trait d'union. */}
+        <Text style={styles.body}>{t.settings.deleteTypeWord(word).replace("-", "\u2011")}</Text>
         <TextField
+          ground="block"
+          // La consigne est écrite juste au-dessus : le libellé du champ n'est plus que pour VoiceOver.
           label={t.settings.deleteWordLabel(word)}
+          labelHidden
           value={typed}
           onChangeText={(value) => {
             setTyped(value);
@@ -83,6 +89,7 @@ export function DeleteAccountSection({ onDeleted }: { onDeleted: () => Promise<v
           accessibilityLabel={deleting ? t.settings.deleting : undefined}
           loading={deleting}
           disabled={!ready}
+          maxFontSizeMultiplier={buttonLabelMaxScale(t.settings.confirmDelete, blockWidth(width), "text")}
           onPress={handleDelete}
         />
         <Button variant="tertiary" fullWidth label={t.common.cancel} onPress={cancel} disabled={deleting} />

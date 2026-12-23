@@ -9,7 +9,7 @@ import { friendShelvesNoticeLines, friendShelvesNoticeShort, needsFriendShelvesN
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
-import { buttonLabelMaxScale, buttonRowStacked, smallestCap } from "@/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, buttonLabelMaxScale, buttonRowStacked, smallestCap } from "@/lib/text-fit";
 
 // Étagères des amis, refonte (décision 3 du fondateur) : « un membre est
 // prévenu avant d'être vu ». Les deux réglages sont allumés par défaut, mais
@@ -43,9 +43,10 @@ export function noticeButtonsWidth(windowWidth: number): number {
   return Math.min(windowWidth - 2 * space.page, 640);
 }
 
-/** `style` : la marge autour de la carte, seulement quand elle est montrée
+/** `ground="block"` : dans un bloc des Réglages, dont `style` donne le fond, l'arrondi et la marge de 16.
+ * `style` : la marge autour de la carte, seulement quand elle est montrée
  * (cachée, elle ne prend aucune place). */
-export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } = {}) {
+export function FriendShelvesNotice({ style, ground = "page" }: { style?: StyleProp<ViewStyle>; ground?: "page" | "block" } = {}) {
   const { profile, refreshProfile, patchProfile } = useAuth();
   const { showToast } = useToast();
   const [saving, setSaving] = useState<"ok" | "off" | null>(null);
@@ -59,7 +60,9 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
   // l'appareil ; sinon l'un sous l'autre, chacun sur toute la largeur (lib/text-fit.ts, buttonRowStacked). Le libellé
   // ne grandit que tant que ses mots tiennent dans son bouton. À la taille normale, rien ne change.
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const buttonsWidth = noticeButtonsWidth(windowWidth);
+  // Jamais « modifier. » seul sur la dernière ligne (sauf aux tailles d'accessibilité, où les deux mots n'y tiendraient plus).
+  const short = fontScale < ACCESSIBILITY_TEXT_SCALE_FROM ? friendShelvesNoticeShort(profile).replace(/ (\S+)$/, "\u00a0$1") : friendShelvesNoticeShort(profile);
+  const buttonsWidth = noticeButtonsWidth(windowWidth) - (ground === "block" ? 2 * space.md : 0);
   const stacked = buttonRowStacked([{ label: t.friendShelves.noticeOff }, { label: t.friendShelves.noticeOk }], buttonsWidth, fontScale);
   const buttonWidth = stacked ? buttonsWidth : (buttonsWidth - space.sm) / 2;
   // Recette du lot 9 (plus grande taille du texte, l'un sous l'autre : « OK » bien plus grand que « Désactiver ») : les
@@ -108,7 +111,7 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
             </Text>
           ))
         ) : (
-          <Text style={styles.text}>{friendShelvesNoticeShort(profile)}</Text>
+          <Text style={styles.text}>{short}</Text>
         )}
         <Button
           variant="tertiary"
@@ -122,6 +125,7 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
         <View style={stacked ? styles.buttonsStacked : styles.buttons}>
           <Button
             variant="secondary"
+            ground={ground}
             label={t.friendShelves.noticeOff}
             onPress={() => void answer("off")}
             loading={saving === "off"}

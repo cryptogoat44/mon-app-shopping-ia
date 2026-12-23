@@ -50,7 +50,7 @@ export interface Palette {
   ombre: string; // couleur d'une ombre portée (shadowColor, avec son opacité) : l'encre en clair, le noir en sombre
   // Build 11 (point 4 des retours du build 10, décision du fondateur du 14 décembre 2026) : en thème sombre, un
   // interrupteur allumé paraissait parfois tout blanc (curseur blanc d'iOS sur la piste ivoire : 1,1:1).
-  interrupteur: string; // piste d'un interrupteur allumé, sous un curseur toujours blanc (theme/accent.ts) : l'accent en clair, une pierre moyenne en sombre
+  interrupteur: string; // piste d'un interrupteur allumé, sous un curseur toujours blanc (theme/accent.ts) : l'accent en clair, un gris moyen en sombre
   pisteEteinte: string; // version 6 : piste d'un interrupteur éteint, telle qu'on la voit (le filet était trop pâle)
   pisteEteinteIos: string; // la même sur iPhone : iOS pose son gris translucide par-dessus, le total donne `pisteEteinte`
   // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : le message court (lib/toast-context.tsx)
@@ -59,6 +59,7 @@ export interface Palette {
   capsule: string; // fond du message court : sombre dans les deux thèmes
   capsuleFilet: string; // le bord fin de la capsule
   pose: string;
+  poseBloc: string; // version 6 : ce qui se pose SUR un bloc (bouton gris, champ, case sans image) : `pose` le jour ; la nuit, un cran plus clair, sinon il se perd dans le bloc
   repere: string;
   surRepere: string;
   point: string;
@@ -111,6 +112,7 @@ export const lightPalette: Palette = {
   capsule: "#232322", // surNuit dessus : 13,8:1
   capsuleFilet: "rgba(244, 242, 238, 0.1)",
   pose: "#ECEBE7", // fond d'un bouton secondaire, d'une pastille au repos
+  poseBloc: "#ECEBE7",
   repere: "#004225", // nombre sur une pastille, point « non lu » : la touche verte
   surRepere: "#FFFFFE",
   point: "#004225",
@@ -153,12 +155,13 @@ export const darkPalette: Palette = {
   barreReflet: "rgba(244, 242, 238, 0.2)", // l'ivoire (encre) à 20 %
   barreOmbre: "rgba(0, 0, 0, 0.25)",
   ombre: "#000000", // une ombre, jamais un halo (le fond, lui, n'est jamais un noir pur)
-  interrupteur: "#918D87", // pierre : 3,3:1 sous le curseur blanc, 3,4:1 sur la piste éteinte, au moins 3,2:1 sur celle d'iOS
+  interrupteur: "#8E8E8B", // gris neutre (version 6 : plus de brun) : 3,3:1 sous le curseur blanc, 3,4:1 sur la piste éteinte, au moins 3,2:1 sur celle d'iOS
   pisteEteinte: "#3B3B38",
   pisteEteinteIos: "#1E1E1B", // sous les 32 % de gris d'iOS : #3B3B3B
   capsule: "#2A2A28", // la capsule du croquis 56, plus claire que le fond (porcelaine) ; surNuit dessus : 12,8:1
   capsuleFilet: "rgba(244, 242, 238, 0.12)",
   pose: "#262624",
+  poseBloc: "#31312E", // 1,33:1 sur surface ; encre dessus 11,7:1, acier 5,3:1
   repere: "#0B4A2F",
   surRepere: "#F4F3EF",
   point: "#F4F3EF",

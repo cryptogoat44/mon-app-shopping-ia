@@ -5,7 +5,7 @@ import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { emptyStateCaps } from "@/lib/text-fit";
-import { color, font, lineHeight, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifFont, serifLineHeight, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // L'écran vide, et l'écran en échec, de toute l'app (charte d'homogénéité, règle R16 ; croquis 26 « Un écran vide »,
@@ -42,6 +42,8 @@ type EmptyStateProps =
        * l'envie fantôme du croquis 51 (components/wish-ghost-card.tsx). Muette pour VoiceOver dans les deux cas. */
       icon?: ReactNode;
       title: string;
+      /** `system` : la police du téléphone (Réglages et leurs pages, où la police éditoriale ne sert jamais). */
+      titleFont?: "serif" | "system";
       /** UNE phrase. */
       message?: string;
       action?: EmptyStateAction;
@@ -76,7 +78,7 @@ export function EmptyState(props: EmptyStateProps) {
         </View>
       ) : null}
       {props.title ? (
-        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={caps.title}>
+        <Text style={!error && props.titleFont === "system" ? styles.titleSystem : styles.title} accessibilityRole="header" maxFontSizeMultiplier={caps.title}>
           {props.title}
         </Text>
       ) : null}
@@ -109,6 +111,7 @@ const styles = themedStyles(() => ({
   box: { alignItems: "center", paddingHorizontal: space.xl + space.sm, paddingVertical: space.xl, gap: space.sm },
   icon: { marginBottom: space.sm },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, textAlign: "center" },
+  titleSystem: { fontWeight: weight.semibold, fontSize: font.body, lineHeight: lineHeight.body, color: color.encre, textAlign: "center" },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center" },
   messageQuiet: { color: color.acier },
   action: { marginTop: space.cell },
