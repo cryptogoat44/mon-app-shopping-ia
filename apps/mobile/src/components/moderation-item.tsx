@@ -280,7 +280,7 @@ function ReportDetails({ item }: { item: ModerationItem }) {
 
 /** Sous la décision : comment, pourquoi, par qui, quand. */
 function historyLine(entry: ModerationLogEntry, now: number): string {
-  return [
+  const line = [
     // Chantier 3 : masquage automatique, après plusieurs signalements.
     entry.automatic ? t.accountSafety.automatic : null,
     entry.reason ? moderationReasonLabel(entry.reason) : null,
@@ -289,6 +289,7 @@ function historyLine(entry: ModerationLogEntry, now: number): string {
   ]
     .filter((part): part is string => part !== null)
     .join(", ");
+  return line.charAt(0).toLocaleUpperCase(getActiveLocale()) + line.slice(1);
 }
 
 function ItemHistory({ history }: { history: ModerationLogEntry[] }) {
