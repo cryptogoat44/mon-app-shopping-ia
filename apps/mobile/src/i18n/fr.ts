@@ -109,7 +109,7 @@ export const fr = {
   peopleSearch: {
     placeholder: "Rechercher un profil",
     label: "Rechercher un profil",
-    empty: "Aucun profil trouvé.",
+    empty: "Aucun profil trouvé",
     error: "La recherche a échoué. Réessayez.",
     following: "Suivi",
     // Retours du build 2 : titre de l'écran, à côté de « ‹ ».
@@ -152,7 +152,7 @@ export const fr = {
     otherVideo: "Choisir une autre vidéo",
     latestVideo: "Votre dernière vidéo",
     latestVideoOptions: "Options de votre dernière vidéo",
-    latestVideoMenuNote: "Rien n'est supprimé de vos photos. Pour la réafficher : Réglages, puis Vos données.",
+    latestVideoMenuNote: "Rien n'est supprimé de vos photos. Pour la réafficher : Réglages, puis Votre galerie.",
     latestVideoLabel: (duration: string) => `Aperçu de votre dernière vidéo, ${duration}`,
     latestVideoAsk: "Proposer automatiquement ma dernière vidéo ?",
     latestVideoAskBody:
@@ -300,6 +300,8 @@ export const fr = {
     // Version 6 : la même, sur une ligne, sur la page « Entourez la pièce » (à faire valider).
     wordsShortQuestion: "Plusieurs pièces ? Précisez laquelle.",
     photoWordsExample: "ex. le pantalon rose",
+    // Très grand texte, quand même l'exemple seul ne tient pas (lib/text-fit.ts, shortestPlaceholderFor).
+    photoWordsShortest: "Facultatif",
     photoWordsShopNote:
       "Vos mots trient les propositions : ils ne partent pas avec l'image vers la recherche. Si aucune proposition ne nomme la pièce, ils peuvent être envoyés à Google Shopping par notre prestataire SerpApi pour chercher la pièce, sans votre nom ni votre e-mail.",
     // Retours du build 4, lot 7B (précision par écrit avec l'IA, deux interrupteurs du serveur) : la note sous le champ,
@@ -676,7 +678,7 @@ export const fr = {
       mutedLine: "Le son de cette vidéo ne se lit que sur Instagram.",
       pieceTop: (date: string) => `Trouvée depuis cette vidéo par la communauté ${BRAND}, prix relevés le ${date}`,
       pieceSurtitle: "La pièce trouvée depuis cette vidéo",
-      pieceGone: "Cette pièce n'est plus disponible.",
+      pieceGone: "Cette pièce n'est plus disponible",
       attestQuestion: "La pièce entourée vient bien de cette vidéo ?",
       attestThanks: "Merci : elle pourra être montrée, sans votre nom, aux personnes qui ouvrent cette vidéo.",
     },
@@ -853,7 +855,7 @@ export const fr = {
     },
     theApp: "l'app",
     // Charte d'homogénéité (R16, croquis 26, 16 décembre 2026) : l'état commun, un titre court, une phrase, une action.
-    missing: "Ce parcours n'est plus disponible",
+    missing: "Cette recherche n'est plus ouverte",
     missingTip: "Recommencez depuis Spotter.",
     back: "Retour à Spotter",
   },
@@ -862,6 +864,8 @@ export const fr = {
   targeting: {
     title: "Entourez la pièce",
     caption: "La recherche porte sur la zone que vous entourez.",
+    // Version 6 : à l'écran, sous le titre, le seul conseil utile ; VoiceOver lit la phrase du dessus, puis launch.frameHint.
+    aloneTip: "Entourez-la seule, sans visage ni texte autour.",
     // Consigne avant le premier tracé.
     instruction: {
       finger: "Entourez la pièce avec votre doigt",
@@ -988,9 +992,9 @@ export const fr = {
     // La grande photo de la pièce, lue par VoiceOver : son nom est dit juste après, par le titre (analyse VoiceOver du
     // 16 décembre 2026 : il était lu deux fois).
     heroPhotoLabel: "Photo de la pièce",
-    loadErrorTitle: "Impossible d'afficher ce résultat.",
+    loadErrorTitle: "Impossible d'afficher ce résultat",
     loadErrorTip: "Vérifiez votre connexion, puis réessayez. Aucune nouvelle recherche ne sera lancée.",
-    missingTitle: "Ce résultat n'est plus disponible.",
+    missingTitle: "Ce résultat n'est plus disponible",
     missingTip: "Lancez une nouvelle recherche depuis Spotter.",
     retry: "Réessayer",
     backToSpotter: "Retour à Spotter",
@@ -1296,7 +1300,7 @@ export const fr = {
     removeConfirm: "Retirer cette pièce de vos Envies ?",
     removed: "Retirée de vos Envies",
     removeError: "Le retrait a échoué. Réessayez.",
-    notFound: "Cette envie n'est plus disponible.",
+    notFound: "Cette envie n'est plus disponible",
     confirm: "Retirer",
     // Charte (R3) : la ligne sous la question, quand l'envie a une publication sur le profil.
     removeConfirmWithPost: "Sa publication sera aussi supprimée.",
@@ -1333,6 +1337,8 @@ export const fr = {
     historySearchPlaceholder: "Une pièce, une marque, une boutique",
     historySearchLabel: "Rechercher dans vos recherches passées",
     historySearchClear: "Effacer la recherche",
+    // Version 6 : à l'écran, ce titre ; la phrase du dessous est celle de VoiceOver.
+    historyNoMatchTitle: "Aucune recherche trouvée",
     historyNoMatch: (q: string) => `Aucune recherche ne correspond à « ${q} ».`,
     historyEnd: "Fin de votre historique.",
     historyMoreFailed: "La suite de votre historique n'a pas pu être chargée.",
@@ -1431,7 +1437,7 @@ export const fr = {
     searchLabel: "Rechercher un profil",
     // Croquis 40 (16 décembre 2026) : les pièces reçues sont la puce « Reçues » d'Enregistrements.
     hint: "La personne retrouvera la pièce dans Enregistrements, sous « Reçues ». Certaines personnes n'acceptent que les pièces des comptes qu'elles suivent.",
-    empty: "Aucun profil trouvé.",
+    empty: "Aucun profil trouvé",
     searchError: "La recherche a échoué. Réessayez.",
     send: "Envoyer",
     sending: "Envoi…",
@@ -1524,7 +1530,7 @@ export const fr = {
     actionError: "Votre réponse n'a pas pu être envoyée. Réessayez.",
     loadConversationError: "Impossible de charger cette conversation.",
     loadingConversation: "Chargement de la conversation",
-    notFound: "Cette conversation n'est pas disponible.",
+    notFound: "Cette conversation n'est pas disponible",
     loadOlder: "Afficher les messages précédents",
     emptyThread: "Aucun message pour l'instant.",
     // Lot « messages vus » : sous votre dernier message d'une conversation
@@ -1562,7 +1568,7 @@ export const fr = {
     chooseSomeoneElse: "Écrire à une autre personne",
     // Glossaire (R30, charte du 16 décembre 2026) : toujours « Rechercher un profil ».
     chooseSearchLabel: "Rechercher un profil",
-    chooseSearchEmpty: "Aucun profil trouvé.",
+    chooseSearchEmpty: "Aucun profil trouvé",
     chooseSearchError: "La recherche a échoué. Réessayez.",
     attachedPiece: (title: string) => `Pièce jointe : ${title}`,
     attachedPieceKind: "Pièce jointe",
@@ -1574,7 +1580,7 @@ export const fr = {
     // l'onglet Messages ; il filtre, sur le téléphone, celles déjà chargées, par nom ou nom d'utilisateur.
     search: "Rechercher",
     searchLabel: "Rechercher une conversation",
-    searchEmpty: "Aucune conversation trouvée.",
+    searchEmpty: "Aucune conversation trouvée",
     // Croquis 43 (validé par le fondateur le 16 décembre 2026) : le crayon en haut à droite de la liste, et le titre du
     // choix de la personne à qui écrire.
     newMessage: "Nouveau message",
@@ -1792,8 +1798,8 @@ export const fr = {
     openCollection: (name: string, n: number) => `${name}, ${n} envie${n > 1 ? "s" : ""}`,
     back: "Retour",
     by: (name: string) => `Collection de ${name}`,
-    notFound: "Cette collection n'est pas disponible.",
-    friendEmpty: "Aucune envie dans cette collection pour l'instant.",
+    notFound: "Cette collection n'est pas disponible",
+    friendEmpty: "Aucune envie dans cette collection pour l'instant",
     loadMore: "Afficher la suite",
     loadMoreError: "La suite n'a pas pu être chargée. Réessayez.",
     keep: "Garder",
@@ -1897,7 +1903,7 @@ export const fr = {
     deleting: "Suppression…",
     deleted: "Publication supprimée",
     deleteError: "La suppression a échoué. Réessayez.",
-    notFound: "Cette publication n'est pas disponible.",
+    notFound: "Cette publication n'est pas disponible",
     cancel: "Annuler",
     confirm: "Supprimer",
   },
@@ -1914,11 +1920,11 @@ export const fr = {
     followError: "L'abonnement n'a pas pu être changé. Réessayez.",
     posts: "Publications",
     noPosts: "Aucune publication visible pour l'instant.",
-    notFound: "Ce profil n'est pas disponible.",
+    notFound: "Ce profil n'est pas disponible",
     loadError: "Impossible de charger ce profil.",
     more: "Signaler ou bloquer",
     // Lot « étagères des amis » : l'état vide nomme la personne (vrai aussi quand ses publications sont privées).
-    noPostsNamed: (name: string) => `${name} n'a encore rien publié.`,
+    noPostsNamed: (name: string) => `${name} n'a encore rien publié`,
   },
   wishlist: {
     title: "Envies",
@@ -2809,7 +2815,7 @@ export const fr = {
     acceptLabel: (name: string) => `Accepter la demande de ${name}`,
     decline: "Refuser",
     declineLabel: (name: string) => `Refuser la demande de ${name}`,
-    requestsEmpty: "Aucune demande en attente.",
+    requestsEmpty: "Aucune demande en attente",
     requestsLoadError: "Impossible de charger les demandes.",
     requestsMore: "Afficher la suite",
     requestActionError: "Votre réponse à cette demande n'a pas pu être envoyée. Réessayez.",
@@ -2821,10 +2827,10 @@ export const fr = {
   memberLists: {
     followersTitle: "Abonnés",
     followingTitle: "Abonnements",
-    followersEmpty: "Personne ne vous suit pour l'instant.",
-    followersEmptyOther: "Ce compte n'a pas encore d'abonnés.",
-    followingEmpty: "Vous ne suivez encore personne.",
-    followingEmptyOther: "Ce compte ne suit encore personne.",
+    followersEmpty: "Personne ne vous suit pour l'instant",
+    followersEmptyOther: "Ce compte n'a pas encore d'abonnés",
+    followingEmpty: "Vous ne suivez encore personne",
+    followingEmptyOther: "Ce compte ne suit encore personne",
     findPeople: "Rechercher des profils",
     loadError: "Impossible de charger cette liste.",
     remove: "Retirer",
@@ -2841,10 +2847,10 @@ export const fr = {
     // un profil », « Aucun profil trouvé. »).
     search: "Rechercher",
     searchLabel: "Rechercher un profil",
-    searchEmpty: "Aucun profil trouvé.",
+    searchEmpty: "Aucun profil trouvé",
     // Liste « Aimé par » (lot « vie sociale »).
     likesTitle: "Aimé par",
-    likesEmpty: "Personne n'a encore aimé cette publication.",
+    likesEmpty: "Personne n'a encore aimé cette publication",
     openLikes: (n: number) => `${n.toLocaleString("fr-FR")} j'aime, voir qui a aimé`,
     likesPartial: "Certains comptes n'apparaissent pas dans cette liste.",
   },
@@ -2929,7 +2935,7 @@ export const fr = {
     loadMore: "Afficher la suite",
     collectionTab: "Publications",
     collectionTabLabel: (name: string) => `Rangées dans « ${name} ».`,
-    collectionEmpty: "Aucune publication rangée dans cette collection.",
+    collectionEmpty: "Aucune publication rangée dans cette collection",
     privateNote: "Vous seul voyez vos publications enregistrées.",
     savedLabel: "Publication enregistrée",
     notSavedLabel: "Enregistrer la publication",
@@ -3028,6 +3034,8 @@ export const fr = {
     identifiedOnePrice: (shops: number, price: string) => `Identifiée d'après les titres de ${shops} boutiques, toutes à ${price}`,
     identified: (shops: number) => `Identifiée d'après les titres de ${shops} boutiques`,
     dateNote: (date: string) => `Prix et stock vus dans les boutiques le ${date}. Ils ont pu changer depuis : vérifiez sur le site de la boutique.`,
+    // Une seule boutique : la date est déjà sous son prix, la note garde l'avertissement.
+    changedNote: "Le prix et le stock ont pu changer depuis.",
     inStock: (date: string) => `En stock, d'après Google le ${date}`,
     soldOut: (date: string) => `Épuisée, d'après Google le ${date}`,
     // Le verdict avec la date à la place de « au moment de la recherche » ; les autres phrases restent celles du résultat.
@@ -3057,7 +3065,7 @@ export const fr = {
     stopConfirm: "Arrêter ce partage ?",
     stopConfirmLine: "Le lien ne fonctionnera plus.",
     stopConfirmCta: "Arrêter",
-    empty: "Aucune page look partagée.",
+    empty: "Aucune page look partagée",
     moderationField: "Lien de la page look à arrêter",
     moderationStopped: "Page arrêtée.",
     // Site : le navigateur a refusé le partage après l'attente de la création du lien.
@@ -3080,8 +3088,8 @@ export const fr = {
     // Profil d'un ami : les onglets, en lecture seule.
     tabsLabel: "Ce que vous pouvez voir",
     shownBecauseFriends: "Visible parce que vous êtes amis.",
-    emptyWishes: "Aucune envie pour l'instant.",
-    emptyVault: "Aucun achat pour l'instant.",
+    emptyWishes: "Aucune envie pour l'instant",
+    emptyVault: "Aucun achat pour l'instant",
     loadError: "Impossible de charger ces pièces.",
     loadMoreError: "Impossible de charger la suite.",
     close: "Fermer",

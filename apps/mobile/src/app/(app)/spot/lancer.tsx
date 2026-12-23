@@ -154,6 +154,8 @@ function LaunchScreen() {
               wideHint={!wordsWhenWide}
               // Build 9 (lot 7a) : capture d'iOS de tout l'écran — la phrase franche « iOS a envoyé tout l'écran… ».
               caption={zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : t.targeting.caption}
+              // Version 6 : à l'écran, le seul conseil utile, sur une ligne.
+              tip={zoneFromCapture ? undefined : t.targeting.aloneTip}
               another={media.draft?.fromLibrary === true ? { label: t.targeting.anotherPhoto, onPress: () => void chooseAnotherPhoto(), busy: picking } : undefined}
             />
             {pickMessage ? <ErrorMessage style={styles.pickMessage}>{pickMessage}</ErrorMessage> : null}

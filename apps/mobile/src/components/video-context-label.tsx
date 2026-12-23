@@ -49,7 +49,7 @@ export function VideoContextLabel({ preview, label: override, plain = false }: {
             setVideo(null);
             void detachVideoFromDraft();
           }}
-          hitSlop={12}
+          hitSlop={plain ? CROSS_SLOP : 12}
           disabled={preview !== undefined}
           style={withPressed(plain ? styles.crossPlain : styles.cross)}
           accessibilityRole="button"
@@ -72,6 +72,8 @@ export function VideoContextLabel({ preview, label: override, plain = false }: {
 
 /** « En savoir plus » : 44 de haut au doigt. */
 const MORE_SLOP = { top: 6, bottom: 6, left: space.xs, right: space.xs };
+/** La croix de 14 sur la page : 44 × 44 au doigt. */
+const CROSS_SLOP = { top: 6, bottom: 6, left: 15, right: 15 };
 
 const styles = themedStyles(() => ({
   // Sous la photo, avant le champ et le bouton (lot « fidélité aux maquettes ») : sans marge du bas.

@@ -107,6 +107,8 @@ export default function TargetingScreen() {
               height={photoHeight}
               onHintMeasure={measureHint}
               onCaptionMeasure={measureCaption}
+              // Comme spot/lancer.tsx : à l'écran, le seul conseil utile.
+              tip={t.targeting.aloneTip}
               // Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés ») : l'image d'une vidéo de la
               // galerie : « Choisir un autre moment » revient au choix du moment (la vidéo et le curseur y sont restés).
               // Pas après « Recadrer » (l'écran du moment n'est alors pas dessous).
