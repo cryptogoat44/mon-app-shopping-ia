@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth-context";
 import { CONTACT_EMAIL } from "@/lib/contact";
 import { formatLongDate, formatPrice, keepDatesTogether } from "@/lib/format";
 import {
+  lookAloneNote,
   lookDateNote,
   lookPhotoFills,
   lookPhotoFrame,
@@ -246,7 +247,8 @@ function LookContentView({ look, onFindMine, twoColumns, kicker, photoFrame }: {
   );
   // Une seule note datée pour toutes les boutiques ; sous chaque nom, seulement ce qui change d'une boutique à l'autre.
   const allInStock = others.length > 1 && others.every((offer) => offer.inStock === true);
-  const note = keepDatesTogether([lookDateNote(look.searchedOn, t.look, locale), allInStock ? t.look.allInStock : null].filter(Boolean).join(" "), fontScale);
+  const dated = others.length > 0 ? lookDateNote(look.searchedOn, t.look, locale) : lookAloneNote(shared, look.searchedOn, t.look, locale);
+  const note = keepDatesTogether([dated, allInStock ? t.look.allInStock : null].filter(Boolean).join(" "), fontScale);
   const otherShops =
     others.length > 0 ? (
       <>
