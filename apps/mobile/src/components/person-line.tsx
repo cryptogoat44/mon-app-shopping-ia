@@ -14,8 +14,9 @@ import { themedStyles } from "@/theme/themed-styles";
 export const PERSON_AVATAR = 44;
 /** Entre la photo et le nom : 12. */
 export const PERSON_GAP = space.cell;
-/** La rangée, posée par l'écran sur ce qui se touche : 60 au moins. */
-export const PERSON_ROW = { minHeight: 60, flexDirection: "row", alignItems: "center", gap: PERSON_GAP } as const;
+/** La rangée, posée par l'écran sur ce qui se touche : 60 (44, et 8 au-dessus et au-dessous). En très grand texte, elle
+ * grandit et garde cet air : deux personnes ne se touchent jamais. */
+export const PERSON_ROW = { minHeight: 60, paddingVertical: space.sm, flexDirection: "row", alignItems: "center", gap: PERSON_GAP } as const;
 
 interface Person {
   id: string;

@@ -92,6 +92,6 @@ const styles = themedStyles(() => ({
   sheet: { paddingBottom: space.md, maxHeight: "70%" },
   list: { flexGrow: 0 },
   // La ligne commune (components/person-line.tsx), entre les filets de la feuille ; 20 pt de marge.
-  row: { ...PERSON_ROW, gap: space.sm, paddingHorizontal: space.page },
+  row: { flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.page },
   person: { ...PERSON_ROW, flex: 1 },
 }));

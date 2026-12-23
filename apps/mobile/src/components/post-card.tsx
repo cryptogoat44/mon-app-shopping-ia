@@ -615,6 +615,9 @@ export function PostCard({
 
 /** Une cible de 44 pt autour d'une icône de 26 : 9 pt de chaque côté. */
 const ICON_PAD = (44 - ACTION_ICON) / 2;
+/** La place gardée au nombre de J'aime et à celui des commentaires (26, jusqu'à trois chiffres environ) : le cœur, la bulle
+ * et l'avion sont à pas égal, et ne bougent pas quand un nombre prend un chiffre de plus. */
+const COUNT_ROOM = 44 - 2 * ICON_PAD;
 
 const styles = themedStyles(() => ({
   // R19 : 20 pt de marge, comme le reste de l'app.
@@ -667,12 +670,12 @@ const styles = themedStyles(() => ({
   likeButtonBeforeCount: { paddingRight: 9 },
   // À zéro, le nombre est dans le bouton : le toucher aime.
   likeButtonAlone: { gap: 6, paddingRight: 9 },
-  // Le nombre qui ouvre « Aimé par » : 44 points de haut et de large par le remplissage, sans grossir le texte. Il prend le
-  // vide qui le sépare de la bulle (18), que la bulle ne reprend pas : la rangée ne s'élargit que pour un ou deux chiffres.
+  // Le nombre qui ouvre « Aimé par » : 44 points de haut et de large par le remplissage (COUNT_ROOM et le vide de 18 qui le
+  // sépare de la bulle, que la bulle ne reprend pas), sans grossir le texte.
   likeCount: { minHeight: 44, minWidth: 44, paddingRight: 2 * ICON_PAD, justifyContent: "center", marginLeft: -3 },
   reactRowAfterCount: { paddingLeft: 0 },
   // Le signet, au bout de la rangée.
   bookmarkButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", marginLeft: "auto", marginRight: -iconEdge("bookmark", ACTION_ICON) },
-  reactCount: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  reactCount: { minWidth: COUNT_ROOM, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   authorLink: { flexDirection: "row", alignItems: "center", gap: space.sm, flexShrink: 1, minHeight: 44 },
 }));

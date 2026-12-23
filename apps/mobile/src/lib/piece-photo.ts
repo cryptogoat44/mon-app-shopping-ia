@@ -26,6 +26,11 @@ export function piecePhotoPlace(windowWidth: number, windowHeight: number): Piec
   return { frame: { width: fills ? room : Math.round(height * PIECE_RATIO), height }, room };
 }
 
+/** Deux images de la même forme, à 1 % près (la vignette et la grande photo d'une même pièce) : la place ne bouge pas. */
+export function samePhotoShape(a: Size, b: Size): boolean {
+  return Math.abs((a.width * b.height) / (a.height * b.width) - 1) < 0.01;
+}
+
 /** Sa vraie place, sa taille connue : la règle du Résultat (heroSingle), le cadre prend la forme de la photo. Aussi large
  * que la page (un carré, une photo en largeur) : toujours entière. Une vraie petite photo garde la place habituelle. */
 export function piecePhotoFrame(photo: Size | null, place: PiecePhotoPlace, honest: boolean): Size {

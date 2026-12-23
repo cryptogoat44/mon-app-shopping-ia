@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, PixelRatio, Platform, Pressable, ScrollView, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import * as Haptics from "expo-haptics";
 import { LARGE_TITLE_MAX_SCALE, RootTitlesRoom } from "@/components/screen-header";
+import { textWidthEm } from "@/lib/letter-widths";
 import { asOneWord, smallestCap, titlesMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { REDUCED_FADE_MS, TAB_SLIDE_MS, easing } from "@/theme/motion";
@@ -35,6 +36,15 @@ const TITLES_NARROW_BELOW = 375;
 const UNDERLINE_BASE = 100;
 /** 1,5 pt, arrondi au pixel de l'écran : le trait est net sur toute sa hauteur. Le site ramènerait 1,5 à 1 : 2. */
 const UNDERLINE_HEIGHT = Platform.OS === "web" ? 2 : PixelRatio.roundToNearestPixel(1.5);
+
+/** La place d'une marque avant sa mesure : le point des nouveautés et son écart. */
+const BADGE_ROOM = 10;
+/** La largeur d'un onglet avant sa mesure (points) : le mot, son nombre, sa marque. Sans supplément pour le demi-gras : la
+ * police du téléphone est plus étroite que celle qui a été mesurée. */
+function estimatedWidth(option: TextTabOption<string>, scale: number): number {
+  const count = option.count === undefined ? 0 : space.xs + textWidthEm(String(option.count)) * font.caption * scale;
+  return textWidthEm(option.label) * font.secondary * scale + count + (option.badge ? BADGE_ROOM : 0);
+}
 
 type Line = { x: number; width: number };
 
@@ -75,7 +85,7 @@ export interface TextTabsProps<V extends string> {
 
 export function TextTabs<V extends string>({ label, options, value, onChange, variant = "tabs", gutter = space.page, memory = null, testID, style }: TextTabsProps<V>) {
   const reduceMotion = useReduceMotion();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const titles = variant === "titles";
   // Les largeurs mesurées, sans le vide autour du mot : la place d'un onglet est la somme de celles d'avant (sur le site,
   // un onglet poussé par un autre, qui arrive ou dont le nombre change, n'est pas mesuré de nouveau).
@@ -86,13 +96,13 @@ export function TextTabs<V extends string>({ label, options, value, onChange, va
   // qu'ils tiennent TOUS LES DEUX à côté de la loupe et du « + » (la place dite par la barre, TabRootHeader).
   const room = useContext(RootTitlesRoom) ?? windowWidth - 2 * space.page;
   const measured = options.every((option) => widths[option.value] !== undefined);
+  const wordsCap = smallestCap(...options.map((option) => wordSafeMaxScale(asOneWord(option.label), font.secondary, windowWidth - 2 * space.page)));
   // Le plus grand vide avec lequel la rangée tient entre les marges ; aucun (grand texte) : le vide habituel, et elle défile.
-  const words = options.reduce((total, option) => total + (widths[option.value] ?? 0), 0);
-  const tighter = [HALF_GAP.tabs, ...TIGHTER_HALF_GAPS].find((one) => words + 2 * one * (options.length - 1) <= room);
-  const half = titles ? (windowWidth < TITLES_NARROW_BELOW ? space.sm : HALF_GAP.titles) : ((measured ? tighter : undefined) ?? HALF_GAP.tabs);
-  const labelCap = titles
-    ? titlesMaxScale(options.map((option) => option.label), room, 2 * half, LARGE_TITLE_MAX_SCALE)
-    : smallestCap(...options.map((option) => wordSafeMaxScale(asOneWord(option.label), font.secondary, windowWidth - 2 * space.page)));
+  // Avant la mesure, des largeurs estimées : la rangée s'ouvre avec son vrai vide, elle ne se resserre pas sous les yeux.
+  const words = options.reduce((total, option) => total + (widths[option.value] ?? estimatedWidth(option, Math.min(fontScale, wordsCap))), 0);
+  const fitting = [HALF_GAP.tabs, ...TIGHTER_HALF_GAPS].find((one) => words + 2 * one * (options.length - 1) <= room);
+  const half = titles ? (windowWidth < TITLES_NARROW_BELOW ? space.sm : HALF_GAP.titles) : (fitting ?? HALF_GAP.tabs);
+  const labelCap = titles ? titlesMaxScale(options.map((option) => option.label), room, 2 * half, LARGE_TITLE_MAX_SCALE) : wordsCap;
 
   const start = Math.max(0, gutter - half);
   const index = options.findIndex((option) => option.value === value);

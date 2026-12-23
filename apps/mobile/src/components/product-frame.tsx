@@ -5,7 +5,7 @@ import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { PieceTile } from "@/components/piece-tile";
 import type { Size } from "@/lib/crop-geometry";
 import { twoStepSources } from "@/lib/piece-image";
-import { piecePhotoFrame, type PiecePhotoPlace } from "@/lib/piece-photo";
+import { piecePhotoFrame, samePhotoShape, type PiecePhotoPlace } from "@/lib/piece-photo";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration } from "@/theme/motion";
 import { size } from "@/theme/tokens";
@@ -19,7 +19,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // - la fiche d'une envie et celle d'un achat (`place`, lib/piece-photo.ts) :
 //   version 6, la photo seule du Résultat (components/hero-photo.tsx). Sa
 //   taille connue, le cadre prend sa forme, calé sur la marge gauche, sans
-//   retrait ; sa première forme reste, rien ne saute ensuite.
+//   retrait. La grande photo de la boutique a une autre forme que sa
+//   vignette : le cadre la prend, en douceur, elle reste entière.
 // `enlargeable` (les fiches seulement) : depuis les retours du
 // build 3, on pince l'image sur place à deux doigts sur iPhone, elle revient
 // au relâché ; plein écran au clic sur le site et par VoiceOver
@@ -72,9 +73,11 @@ export function ProductFrame({
   const known = natural?.uri === fallbackUri ? natural.size : null;
   const frame = piecePhotoFrame(known, place, honest);
   function measured(next: Size) {
-    if (known || !place) return;
-    // Une autre forme que la place habituelle : la page se resserre en douceur (comme components/piece-gallery.tsx).
-    if (piecePhotoFrame(next, place, honest) !== place.frame && !reduceMotion && Platform.OS !== "web") {
+    if (!place || (known && samePhotoShape(known, next))) return;
+    // Une autre place que celle d'avant (habituelle, ou celle de la vignette) : la page se règle en douceur (comme
+    // components/piece-gallery.tsx).
+    const wanted = piecePhotoFrame(next, place, honest);
+    if ((wanted.width !== frame.width || wanted.height !== frame.height) && !reduceMotion && Platform.OS !== "web") {
       LayoutAnimation.configureNext(LayoutAnimation.create(duration.standard, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
     }
     setNatural({ uri: fallbackUri, size: next });
