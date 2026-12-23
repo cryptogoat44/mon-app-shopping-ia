@@ -89,7 +89,8 @@ export interface SheetProps {
 
 type Phase = "closed" | "opening" | "open" | "closing";
 
-export function Sheet({ visible, onClose, onDismiss, children, style, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested, title, footer }: SheetProps) {
+export function Sheet({ visible, onClose, onDismiss, children, style: given, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested, title, footer }: SheetProps) {
+  const style = [styles.panelNight, given];
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const keyboardUp = useKeyboardUp(avoidKeyboard);
@@ -452,8 +453,9 @@ const styles = themedStyles(() => ({
   dock: { flex: 1, justifyContent: "flex-end" },
   // Version 6 : la nuit, un cran au-dessus de la page (`surface`), un filet sur le bord du haut et une poignée qui s'y
   // voit : sur la page voilée, le bord et les coins disparaissaient. Le jour, la couleur de la page.
+  panelNight: getActiveScheme() === "dark" ? { backgroundColor: color.surface, borderTopWidth: 1, borderTopColor: color.filet } : {},
   panel: {
-    ...(getActiveScheme() === "dark" ? { backgroundColor: color.surface, borderTopWidth: 1, borderTopColor: color.filet } : { backgroundColor: color.porcelaine }),
+    backgroundColor: color.porcelaine,
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     borderCurve: "continuous",

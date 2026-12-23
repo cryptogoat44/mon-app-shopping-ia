@@ -266,7 +266,8 @@ function PhotoWords({ prompt, ask }: { prompt: PhotoWordsPrompt; ask: AskProps }
         testID="spot-photo-words"
         placeholder={t.launch.photoWordsOptional}
         shortPlaceholder={t.launch.photoWordsExample}
-        shortestPlaceholder={t.launch.photoWordsShortest}
+        // Le lecteur garde les siens.
+        shortestPlaceholder={ask.page ? t.launch.photoWordsShortest : undefined}
         label={t.launch.photoLabel}
         boxed
       />
