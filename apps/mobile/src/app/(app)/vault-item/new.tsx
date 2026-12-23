@@ -21,7 +21,8 @@ import { t } from "@/i18n";
 import { CameraIcon } from "@/components/icons";
 import { Button } from "@/components/button";
 import { SpotImage } from "@/components/spot-image";
-import { SegmentedChoice } from "@/components/segmented-choice";
+import { ActionLine, ActionLines } from "@/components/action-line";
+import { PhotoEdge } from "@/components/photo-edge";
 import { TextField } from "@/components/text-field";
 import { useToast } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
@@ -37,8 +38,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // l'ajout, retour au Vault, qui se relit en reprenant la main (profil).
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
 // que tu rates aucun endroit ») :
-// - la poignée de la feuille commune (R1) ; le champ commun (R8) ; les pastilles compactes (R14) ; « Ajouter », le
-//   bouton principal commun, sur toute la largeur en bas du formulaire (R9, il tourne sur place pendant l'envoi) ;
+// - la poignée de la feuille commune (R1) ; le champ commun (R8) ; la catégorie, une ligne et son menu (version 6) ;
+//   « Ajouter », le bouton principal commun, sur toute la largeur en bas du formulaire (R9, il tourne pendant l'envoi) ;
 // - chaque erreur à côté de ce qu'elle concerne : la photo, le titre, la catégorie (R28) ; rien de tapé n'est perdu ;
 // - « Annuler » après une saisie demande d'abord, au centre (R3 : « Abandonner cette pièce ? ») ; la feuille ne se
 //   ferme plus en la glissant vers le bas tant qu'elle garde une saisie (R6), ni pendant l'envoi.
@@ -181,14 +182,12 @@ export default function NewVaultItemScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" keyboardDismissMode="interactive" automaticallyAdjustKeyboardInsets showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-        {/* Étagères des amis (migration 0058) : la phrase suit « Montrer mon Vault à mes amis ». */}
-        <Text style={styles.note}>{vaultFormNote(profile)}</Text>
-
         {imageUri ? (
           <>
             {/* Image entière, comme sur l'écran de la pièce. */}
             <View style={[styles.photo, styles.photoFilled]}>
               <SpotImage fallbackUri={imageUri} style={styles.photoPreview} accessibilityLabel={t.vaultForm.photoLabel} />
+              <PhotoEdge corner={radius.photo} />
             </View>
             <Button variant="tertiary" label={t.vaultForm.changePhoto} onPress={handlePickPhoto} disabled={submitting} style={styles.changePhoto} />
           </>
@@ -200,7 +199,7 @@ export default function NewVaultItemScreen() {
             accessibilityRole="button"
             accessibilityLabel={t.vaultForm.addPhoto}
           >
-            <CameraIcon size={28} tint={color.acier} />
+            <CameraIcon size={24} tint={color.encre} />
             <Text style={styles.photoHint}>{t.vaultForm.addPhoto}</Text>
           </Pressable>
         )}
@@ -220,19 +219,21 @@ export default function NewVaultItemScreen() {
           containerStyle={styles.titleField}
         />
 
-        <Text style={styles.label}>{t.vaultForm.categoryLabel}</Text>
-        <SegmentedChoice
-          compact
-          label={t.vaultForm.categoryLabel}
-          options={vaultCategoryChoices()}
-          value={category}
-          onChange={chooseCategory}
-          disabled={submitting}
-        />
+        <ActionLines style={styles.category}>
+          <ActionLine
+            label={t.vaultForm.categoryLabel}
+            value={category ? t.vaultLabels.categories[category] : undefined}
+            menu={{ actions: vaultCategoryChoices().map((choice) => ({ key: choice.value, label: choice.label, checked: choice.value === category, onPress: () => chooseCategory(choice.value) })) }}
+            disabled={submitting}
+            testID="categorie-de-la-piece"
+          />
+        </ActionLines>
         {categoryError ? <ErrorMessage style={styles.categoryError}>{categoryError}</ErrorMessage> : null}
 
         {formError ? <ErrorMessage style={styles.error}>{formError}</ErrorMessage> : null}
 
+        {/* Étagères des amis (migration 0058) : la phrase suit « Montrer mon Vault à mes amis ». */}
+        <Text style={styles.note}>{vaultFormNote(profile)}</Text>
         <Button label={t.vaultForm.submit} onPress={handleSubmit} loading={submitting} fullWidth style={styles.cta} />
       </ScrollView>
     </View>
@@ -249,7 +250,7 @@ const styles = themedStyles(() => ({
   cancel: { alignSelf: "flex-start" },
   navTitle: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
   body: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginBottom: space.md },
+  note: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.md },
   // Cadre 4:5 de l'écran de la pièce, en plus petit : le formulaire tient
   // presque entier sur un écran d'iPhone. Coins des grandes images (R27).
   photo: {
@@ -257,22 +258,21 @@ const styles = themedStyles(() => ({
     maxWidth: 240,
     aspectRatio: 4 / 5,
     alignSelf: "center",
-    borderRadius: radius.piece,
+    borderRadius: radius.photo,
     borderCurve: "continuous",
     alignItems: "center",
     justifyContent: "center",
     overflow: "hidden",
   },
-  // Sans photo : un cadre en pointillés sur le fond (la plinthe ne porte
-  // jamais de texte).
-  photoEmpty: { borderWidth: 1, borderColor: color.filet, borderStyle: "dashed", gap: space.sm },
+  // Sans photo : la même place, vide.
+  photoEmpty: { backgroundColor: color.plinthe, gap: space.sm },
   photoFilled: { backgroundColor: color.plinthe },
   photoPreview: { width: "100%", height: "100%" },
-  photoHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  photoHint: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   changePhoto: { alignSelf: "center" },
-  titleField: { marginTop: space.lg },
-  label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.lg, marginBottom: space.sm },
-  // Sous la photo (centrée, comme elle) ; sous les pastilles de la catégorie (à gauche, comme elles).
+  titleField: { marginTop: space.page },
+  category: { marginTop: space.sm },
+  // Sous la photo (centrée, comme elle) ; sous la ligne de la catégorie (à gauche, comme elle).
   fieldError: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs, textAlign: "center" },
   categoryError: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.lg },

@@ -231,6 +231,16 @@ export function NewPostIcon({ size = 26, tint = color.encre, strokeWidth = iconS
   );
 }
 
+/** « Modifier » dans la rangée d'actions d'une pièce (version 6) : un crayon. */
+export function EditIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M16 4.6a1.9 1.9 0 0 1 2.7 0l.7.7a1.9 1.9 0 0 1 0 2.7L8.6 18.8l-4.4 1 1-4.4L16 4.6z" stroke={tint} strokeWidth={strokeWidth} strokeLinejoin="round" />
+      <Path d="M13.8 6.8l3.4 3.4" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 /** « Dézoomer » du recadrage de la photo de profil (pendant de PlusIcon). */
 export function MinusIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
   return (

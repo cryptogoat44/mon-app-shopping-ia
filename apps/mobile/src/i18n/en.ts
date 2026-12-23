@@ -1096,6 +1096,9 @@ export const en: Catalog = {
     captureWordsNone: "Words from iOS: none",
   },
   wishlistItem: {
+    // Version 6 : à la suite du prix ; le prix du jour où elle a été gardée (barré), lu par VoiceOver.
+    atShop: (shop: string) => `at ${shop}`,
+    keptPrice: (price: string) => `kept at ${price}`,
     backLabel: "Back to your Wishlist",
     remove: "Remove from my Wishlist",
     removeConfirm: "Remove this piece from your Wishlist?",
@@ -1704,6 +1707,8 @@ export const en: Catalog = {
     privateNote: "Your purchases are private: no one but you can see them. To show this piece, post it to your profile.",
     shareVisibility: "Post visible to",
     share: "Post to my profile",
+    // Version 6 : le mot court de la case ; VoiceOver lit la phrase entière.
+    publishCell: "Post",
     shared: "Posted to your profile",
     sharedState: (visibility: string) => `Posted to your profile · ${visibility}`,
     viewPost: "View the post",

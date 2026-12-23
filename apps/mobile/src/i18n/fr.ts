@@ -1246,6 +1246,9 @@ export const fr = {
     captureWordsNone: "Mots d'iOS : aucun",
   },
   wishlistItem: {
+    // Version 6 : à la suite du prix ; le prix du jour où elle a été gardée (barré), lu par VoiceOver.
+    atShop: (shop: string) => `chez ${shop}`,
+    keptPrice: (price: string) => `gardée à ${price}`,
     backLabel: "Retour aux Envies",
     remove: "Retirer de mes Envies",
     removeConfirm: "Retirer cette pièce de vos Envies ?",
@@ -1957,6 +1960,8 @@ export const fr = {
     privateNote: "Vos achats sont privés : personne d'autre que vous ne les voit. Pour montrer cette pièce, publiez-la sur votre profil.",
     shareVisibility: "Publication visible par",
     share: "Publier sur mon profil",
+    // Version 6 : le mot court de la case ; VoiceOver lit la phrase entière.
+    publishCell: "Publier",
     shared: "Publiée sur votre profil",
     sharedState: (visibility: string) => `Publiée sur votre profil, ${visibility}`,
     viewPost: "Voir la publication",
