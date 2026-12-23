@@ -655,13 +655,13 @@ export const fr = {
       piecesEmpty: "Aucune pièce n'a encore été trouvée depuis cette vidéo.",
       piecesFailed: "Les pièces de cette vidéo n'ont pas pu être chargées.",
       notThereLead: "Votre pièce n'y est pas ?",
-      notThereLink: "Ouvrir dans Instagram ›",
+      notThereLink: "Ouvrir dans Instagram",
       screenshotFold: "Ou revenir avec une capture d'écran, en 3 gestes",
       heldCapture: "Votre prochaine capture d'écran (dans les 10 minutes) sera associée à cette vidéo. Vous pourrez retirer ce lien.",
       notStartingLead: "La vidéo ne démarre pas ?",
       notStartingLink: "Ouvrir dans Instagram ›",
       mutedLine: "Le son de cette vidéo ne se lit que sur Instagram.",
-      pieceTop: (date: string) => `Trouvée par la communauté ${BRAND}, prix relevés le ${date}`,
+      pieceTop: (date: string) => `Trouvée depuis cette vidéo par la communauté ${BRAND}, prix relevés le ${date}`,
       pieceSurtitle: "La pièce trouvée depuis cette vidéo",
       pieceGone: "Cette pièce n'est plus disponible.",
       attestQuestion: "La pièce entourée vient bien de cette vidéo ?",
@@ -1159,11 +1159,12 @@ export const fr = {
       identifiedOnePrice: (shops: number, price: string) => `Pièce identifiée, d'après les titres des boutiques : ${shops} boutiques, toutes à ${price} au moment de la recherche.`,
       close: "Pièce probablement trouvée, d'après les titres des boutiques : vérifiez le modèle avant d'acheter.",
       lookalikes: "Pas de pièce exacte trouvée : voici les plus proches.",
-      // Version 6 : la même chose sur une ligne, à l'écran ; VoiceOver lit la phrase entière, « À propos » l'explique.
+      // Version 6 : la même chose sur une ligne, à l'écran ; VoiceOver lit la phrase entière (« au moment de la
+      // recherche »), « À propos » l'explique, et une recherche rouverte un autre jour dit quand ses prix ont été vus.
       short: {
         identified: (shops: number) => `Vue dans ${shops} boutiques`,
-        identifiedWithPrices: (shops: number, low: string, high: string) => `${shops} boutiques, de ${low} à ${high} au moment de la recherche`,
-        identifiedOnePrice: (shops: number, price: string) => `${shops} boutiques, toutes à ${price} au moment de la recherche`,
+        identifiedWithPrices: (shops: number, low: string, high: string) => `${shops} boutiques, de ${low} à ${high}`,
+        identifiedOnePrice: (shops: number, price: string) => `${shops} boutiques, toutes à ${price}`,
         close: "Pièce probable : vérifiez le modèle avant d'acheter.",
       },
     },

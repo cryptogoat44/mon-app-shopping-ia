@@ -78,7 +78,7 @@ export function ConnectionCapsule() {
           >
             {checking ? <ActivityIndicator size="small" color={color.acier} style={styles.spinner} /> : <View style={styles.dot} />}
             <Text style={styles.text}>
-              {`${t.connectivity.offline} · `}
+              {`${t.connectivity.offline}\u2002`}
               <Text style={styles.action}>{t.connectivity.retry}</Text>
             </Text>
           </Pressable>

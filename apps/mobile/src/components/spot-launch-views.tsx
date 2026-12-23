@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type ReturnKeyTypeOptions, type StyleProp, type TextStyle } from "react-native";
 import { SEARCH_QUERY_MAX_LENGTH } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
@@ -22,7 +22,7 @@ import { themedStyles } from "@/theme/themed-styles";
 
 export type Action = { label: string; onPress: () => void; busy?: boolean };
 
-/** Bouton principal puis boutons secondaires. Charte d'homogénéité (R9 ; décision du fondateur du 16 décembre 2026) :
+/** Bouton principal, puis les autres actions en texte seul (version 6 : un seul bouton plein par écran). Charte d'homogénéité (R9 ; décision du fondateur du 16 décembre 2026) :
  * les boutons communs (components/button.tsx) : une hauteur, un rayon, une typographie ; occupés, la roue à la place
  * du libellé, même largeur, jamais deux départs. */
 export function ActionButtons({ primary, secondary = [] }: { primary?: Action; secondary?: Action[] }) {
@@ -30,7 +30,7 @@ export function ActionButtons({ primary, secondary = [] }: { primary?: Action; s
     <>
       {primary ? <Button label={primary.label} onPress={primary.onPress} loading={primary.busy} fullWidth style={styles.primary} /> : null}
       {secondary.map((action) => (
-        <Button key={action.label} variant="secondary" label={action.label} onPress={action.onPress} loading={action.busy} fullWidth style={styles.secondary} />
+        <Button key={action.label} variant="tertiary" label={action.label} onPress={action.onPress} loading={action.busy} style={styles.secondary} />
       ))}
     </>
   );
@@ -102,7 +102,7 @@ export function PhotoFrame({
           <Pressable
             onPress={another.onPress}
             disabled={another.busy === true}
-            style={styles.anotherAction}
+            style={withPressed(styles.anotherAction)}
             accessibilityRole="button"
             accessibilityState={{ disabled: another.busy === true, busy: another.busy === true }}
           >
@@ -110,7 +110,7 @@ export function PhotoFrame({
           </Pressable>
         ) : null}
         {/* Un nouvel objet à chaque toucher : retoucher le bouton efface aussi le message d'un tracé refusé. */}
-        <Pressable onPress={() => onChange({ ...WHOLE_IMAGE_ZONE })} style={styles.wholeImage} accessibilityRole="button">
+        <Pressable onPress={() => onChange({ ...WHOLE_IMAGE_ZONE })} style={withPressed(styles.wholeImage)} accessibilityRole="button">
           <Text style={styles.wholeImageLabel}>{t.targeting.wholeImage}</Text>
         </Pressable>
       </View>
@@ -275,10 +275,10 @@ function NamedPieceConsent({ consent }: { consent: NonNullable<PhotoWordsPrompt[
     <View style={styles.consentBox} accessibilityLiveRegion="polite" testID="spot-named-piece-consent">
       <Text style={styles.consentText}>{t.launch.namedPieceConsent}</Text>
       <View style={styles.consentActions}>
-        <Pressable onPress={consent.onAccept} disabled={consent.saving} style={styles.consentButton} accessibilityRole="button" accessibilityState={{ disabled: consent.saving, busy: consent.saving }} testID="spot-named-piece-accept">
+        <Pressable onPress={consent.onAccept} disabled={consent.saving} style={withPressed(styles.consentButton)} accessibilityRole="button" accessibilityState={{ disabled: consent.saving, busy: consent.saving }} testID="spot-named-piece-accept">
           <Text style={styles.consentAccept}>{t.launch.namedPieceAccept}</Text>
         </Pressable>
-        <Pressable onPress={consent.onDecline} disabled={consent.saving} style={styles.consentButton} accessibilityRole="button" accessibilityState={{ disabled: consent.saving }} testID="spot-named-piece-decline">
+        <Pressable onPress={consent.onDecline} disabled={consent.saving} style={withPressed(styles.consentButton)} accessibilityRole="button" accessibilityState={{ disabled: consent.saving }} testID="spot-named-piece-decline">
           <Text style={styles.consentDecline}>{t.launch.namedPieceDecline}</Text>
         </Pressable>
       </View>
@@ -432,18 +432,17 @@ export function FallbackView({ title, text, failure, actions }: { title: string;
 const BOXED_FONT_SIZE = Platform.OS === "web" ? 16 : font.secondary;
 
 const styles = themedStyles(() => ({
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: space.lg },
-  fieldLabel: { fontSize: font.secondary, color: color.encre, fontWeight: "600", marginTop: space.lg },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: space.md },
   frameTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
-  caption: { fontSize: font.caption, color: color.acier, marginTop: 2, lineHeight: lineHeight.caption },
-  cropArea: { marginTop: 12 },
+  caption: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.caption },
+  cropArea: { marginTop: space.cell },
   // Centré sous l'image, elle-même centrée (le cadre a la forme de l'image).
-  wholeImage: { alignSelf: "center", minHeight: size.touchTarget, justifyContent: "center", marginTop: 4 },
-  wholeImageLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert },
+  wholeImage: { alignSelf: "center", minHeight: size.touchTarget, justifyContent: "center", marginTop: space.xs },
+  wholeImageLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: "600", color: color.encre },
   // Build 11 : « Choisir une autre photo » (ou « … un autre moment ») à gauche, « Utiliser toute l'image » à droite.
   frameActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
-  anotherAction: { minHeight: size.touchTarget, justifyContent: "center", marginTop: 4, flexShrink: 1 },
-  body: { fontSize: font.secondary, color: color.encre, marginTop: space.md, lineHeight: lineHeight.secondary },
+  anotherAction: { minHeight: size.touchTarget, justifyContent: "center", marginTop: space.xs, flexShrink: 1 },
+  body: { fontSize: font.secondary, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.secondary },
   // Le champ commun (R8, components/text-field.tsx) : une capsule pleine, le texte à 20, 52 pt au moins (le texte agrandi
   // la fait grandir) ; touché, le bord à l'encre : il est toujours là, couleur du fond au repos (rien ne bouge). Contour « plein » de largeur nulle : remplace l'anneau du navigateur.
   input: {
@@ -467,22 +466,22 @@ const styles = themedStyles(() => ({
   // Lot 7B : la demande d'accord sous le champ (texte, puis deux boutons texte de 44 pt).
   consentBox: { marginTop: space.sm },
   consentText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
-  consentActions: { flexDirection: "row", flexWrap: "wrap", columnGap: space.lg },
+  consentActions: { flexDirection: "row", flexWrap: "wrap", columnGap: space.section },
   consentButton: { minHeight: size.touchTarget, justifyContent: "center" },
-  consentAccept: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
-  consentDecline: { ...lienSouligne, fontSize: font.secondary, color: color.acier, borderBottomColor: color.acier },
-  frameHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 12 },
+  consentAccept: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "600" },
+  consentDecline: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  frameHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.cell },
   // Sous l'image, au-dessus de « Utiliser toute l'image » : discret, comme le conseil de cadrage.
   wideHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, textAlign: "center" },
-  primaryPhoto: { marginTop: 12 },
+  primaryPhoto: { marginTop: space.cell },
   // Retours du build 5 (« pas assez visible ») : la question en texte courant, à l'encre ; dessous, ce qui arrive sans précision.
   wordsQuestion: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "600", marginTop: space.xs },
-  wordsRisk: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2 },
+  wordsRisk: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   // Lot 7A : mesure invisible de la question et de la note (aucune place dans la page, à la largeur du contenu).
   measureBox: { height: 0, overflow: "hidden", opacity: 0 },
   measureLayer: { position: "absolute", left: 0, right: 0, top: 0 },
   message: { fontSize: font.secondary, marginTop: space.md, lineHeight: lineHeight.secondary },
   // Charte d'homogénéité (R9, 16 décembre 2026) : la place des boutons communs (components/button.tsx).
-  primary: { marginTop: space.lg },
-  secondary: { marginTop: space.sm },
+  primary: { marginTop: space.section },
+  secondary: { alignSelf: "center", marginTop: space.xs },
 }));

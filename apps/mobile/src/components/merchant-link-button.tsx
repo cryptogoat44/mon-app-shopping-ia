@@ -4,7 +4,6 @@ import * as WebBrowser from "expo-web-browser";
 import type { MerchantLinkContext } from "@monapp/shared-types";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { buttonLabelMaxScale, contentWidth, TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
-import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { useShopWatch } from "@/lib/use-purchase-question";
@@ -129,6 +128,6 @@ export function MerchantLinkButton({
 
 const styles = themedStyles(() => ({
   compact: { minHeight: 32, justifyContent: "center" },
-  compactLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
-  blocked: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, marginTop: space.xs, alignSelf: "flex-start" },
+  compactLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, fontWeight: weight.semibold },
+  blocked: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, marginTop: space.xs, alignSelf: "flex-start" },
 }));

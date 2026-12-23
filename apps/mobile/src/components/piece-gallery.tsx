@@ -123,6 +123,8 @@ export function PieceGallery({
 }) {
   const reduceMotion = useReduceMotion();
   const web = Platform.OS === "web";
+  // Site : des flèches seulement pour une souris (au doigt, la photo se glisse, comme sur l'iPhone).
+  const mouse = web && typeof window !== "undefined" && window.matchMedia?.("(hover: hover)").matches === true;
   const listRef = useRef<FlatList<GalleryPage>>(null);
   const [zoom, setZoom] = useState<ZoomState>("idle");
   const [viewerOpen, setViewerOpen] = useState(false);
@@ -376,13 +378,13 @@ export function PieceGallery({
         )}
       </EnlargeableImage>
       {overlay && zoom === "idle" ? overlay : null}
-      {/* Site : des boutons (la souris ne fait pas glisser une liste), atteints au clavier. */}
-      {web && shown && current > 0 ? (
+      {/* Site, à la souris : des boutons (elle ne fait pas glisser une liste), atteints au clavier. */}
+      {mouse && shown && current > 0 ? (
         <Pressable onPress={() => goTo(current - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
           <ChevronIcon size={18} direction="left" tint={color.surDisque} />
         </Pressable>
       ) : null}
-      {web && shown && current < count - 1 ? (
+      {mouse && shown && current < count - 1 ? (
         <Pressable onPress={() => goTo(current + 1)} style={({ pressed }) => [styles.arrow, styles.arrowRight, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.next}>
           <ChevronIcon size={18} direction="right" tint={color.surDisque} />
         </Pressable>

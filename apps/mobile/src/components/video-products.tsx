@@ -17,7 +17,6 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-n
 import * as Haptics from "expo-haptics";
 import type { VideoProduct } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
 import { getActiveLocale, t } from "@/i18n";
 import { confirmVideoProduct, keepVideoProduct } from "@/lib/api";
 import { ApiError } from "@/lib/api-error";
@@ -84,7 +83,7 @@ function ProductCard({
           style={styles.keep}
         />
         <Pressable
-          style={[styles.confirm, done ? styles.confirmDone : null]}
+          style={withPressed([styles.confirm, done ? styles.confirmDone : null])}
           onPress={onConfirm}
           disabled={done || state === "sending"}
           accessibilityRole="button"
@@ -215,24 +214,24 @@ const styles = themedStyles(() => ({
   peekLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // La feuille (croquis 27) : la phrase de l'aperçu en légende sous le titre, puis les cartes, qui défilent.
   sheet: { maxHeight: "85%" },
-  sheetLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.md, marginBottom: space.sm },
+  sheetLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.page, marginBottom: space.sm },
   list: { flexGrow: 0 },
-  listContent: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.md },
-  // Charte (R27) : UN rayon pour les cartes et encadrés (radius.card, 12 ; croquis 28).
-  card: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: space.sm },
-  row: { flexDirection: "row", gap: space.md, alignItems: "center" },
-  thumb: { width: 72, height: 72, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  // Version 6 : les pièces posées sur la feuille, sans cadre, 28 entre elles.
+  listContent: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.md, gap: space.section },
+  card: { gap: space.sm },
+  row: { flexDirection: "row", gap: space.cell, alignItems: "center", marginBottom: space.xs },
+  thumb: { width: 72, height: 90, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
   fill: { width: "100%", height: "100%" },
   text: { flex: 1, gap: 4 },
-  name: { fontSize: font.secondary, color: color.encre, fontWeight: "600", lineHeight: lineHeight.secondary },
+  name: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   details: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   actions: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: space.sm },
-  // Le bouton texte commun, aligné sur le bord de la carte.
+  // Le bouton texte commun, aligné sur la marge.
   keep: { marginLeft: -space.sm },
   confirm: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   confirmDone: { opacity: 0.7 },
-  confirmLabel: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: "600" },
-  confirmDoneLabel: { color: color.acier, textDecorationLine: "none", borderBottomWidth: 0 },
+  confirmLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "600" },
+  confirmDoneLabel: { color: color.acier },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption },
   empty: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, textAlign: "center", marginTop: space.lg, alignSelf: "stretch" },
 }));

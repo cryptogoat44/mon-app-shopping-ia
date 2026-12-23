@@ -1,14 +1,14 @@
 import { useRef, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import type { LuxuryResale } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
 import { openResaleSite, resaleHost } from "@/lib/luxury-resale";
 import { openExternalLink } from "@/components/external-link-sheet";
-import { Button } from "@/components/button";
 import { ActionLine } from "@/components/action-line";
-import { Sheet, type SheetHandle } from "@/components/sheet";
+import { ExternalLinkIcon } from "@/components/icons";
+import { Sheet, SheetRow, SheetRows, type SheetHandle } from "@/components/sheet";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Seconde main de luxe (lot « seconde main de luxe », lib/luxury-resale.ts) :
@@ -27,7 +27,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // fausse : la changer, ajouter la mention « Lien affilié »
 // (components/affiliate-mention.tsx) et la phrase des conditions.
 // Charte d'homogénéité (croquis 27 « La feuille type » et R9 ; décision du fondateur du 16 décembre 2026) : le titre
-// centré de la feuille commune ; un bouton commun par site, son hôte écrit juste dessous ; plus de bouton « Fermer »
+// centré de la feuille commune ; une ligne commune par site (version 6), ce qu'il est et son hôte écrits dessous ; plus de bouton « Fermer »
 // (la feuille se ferme en la tirant vers le bas ou en touchant le fond ; « Fermer » reste le nom de sa poignée).
 // Décision du fondateur du 16 décembre 2026 (au soir) : la seconde main de luxe reste, mais chaque site dit clairement
 // ce qu'il est : « Site de revente en seconde main », sur la petite ligne sous son bouton (avant son adresse), et dans
@@ -75,18 +75,27 @@ function LuxuryResaleSheet({ resale, onClose }: { resale: LuxuryResale; onClose:
         <Text style={styles.words} selectable testID="seconde-main-luxe-mots">
           {texts.words(resale.words)}
         </Text>
-        {resale.sites.map((site, index) => {
-          const host = resaleHost(site.url);
-          if (host === null) return null;
-          // Le bouton commun ; VoiceOver entend le site, que c'est un site de revente, son hôte et qu'il s'ouvre hors de l'app ;
-          // l'œil lit dessous « Site de revente en seconde main · » puis l'hôte.
-          return (
-            <View key={site.url} style={styles.site}>
-              <Button label={texts.site(site.name)} onPress={() => openSite(site.url, index + 1)} accessibilityLabel={texts.siteLabel(site.name, host)} fullWidth testID="seconde-main-luxe-site" />
-              <Text style={styles.siteHost} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" testID="seconde-main-luxe-revente">{texts.siteKind} · {host}</Text>
-            </View>
-          );
-        })}
+        <View style={styles.sites}>
+          <SheetRows>
+            {resale.sites.map((site, index) => {
+              const host = resaleHost(site.url);
+              if (host === null) return null;
+              // Une ligne par site : ce qu'il est et son adresse dessous, le carré fléché « hors de l'app » à droite ; VoiceOver
+              // entend le site, que c'est un site de revente, son hôte et qu'il s'ouvre hors de l'app.
+              return (
+                <SheetRow
+                  key={site.url}
+                  label={texts.site(site.name)}
+                  detail={`${texts.siteKind}, ${host}`}
+                  onPress={() => openSite(site.url, index + 1)}
+                  trailing={<ExternalLinkIcon size={16} tint={color.acier} />}
+                  accessibilityLabel={texts.siteLabel(site.name, host)}
+                  testID="seconde-main-luxe-site"
+                />
+              );
+            })}
+          </SheetRows>
+        </View>
         <Text style={styles.body}>{texts.limits}</Text>
         <Text style={styles.body}>{texts.leave}</Text>
       </ScrollView>
@@ -102,8 +111,7 @@ const styles = themedStyles(() => ({
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { paddingHorizontal: space.page, paddingBottom: space.xl },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.sm },
-  // L'encadré des mots (R27 : le rayon des encadrés), sur la plinthe : l'encre y garde son contraste.
-  words: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: space.md, padding: space.md, borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.plinthe },
-  site: { marginTop: space.md },
-  siteHost: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, textAlign: "center" },
+  words: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: space.cell },
+  // Les lignes portent leurs 20 points de marge (SheetRow).
+  sites: { marginHorizontal: -space.page, marginTop: space.sm },
 }));

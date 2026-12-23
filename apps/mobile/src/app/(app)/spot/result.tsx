@@ -1540,7 +1540,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         <View
           collapsable={false}
           testID="grande-piece"
-          style={zoomState !== "idle" ? styles.heroLifted : null}
+          style={[othersRow ? styles.beforeOthers : null, zoomState !== "idle" ? styles.heroLifted : null]}
           onLayout={(event) => {
             const { y, height } = event.nativeEvent.layout;
             bigCardTop.current = y;
@@ -1581,7 +1581,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             </ZoomTarget>
 
             {/* Croquis 11 (build 11) : hors du filtre, le nom passe au gris lui aussi (l'image est estompée). VoiceOver lit la
-                place de la pièce avec son nom (« Meilleure proposition ») : à l'écran, la première va de soi. */}
+                place de la pièce avec son nom (« Meilleure proposition », « Autre proposition ») : à l'écran, elle va de soi. */}
             <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header" accessibilityLabel={`${piece.name}, ${bigLabel}`} maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
               {piece.name}
             </Text>
@@ -1602,7 +1602,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               verdict={result.verdict}
               summary={heroSummaryText}
               shopsAwaited={shopsAwaited}
-              rank={bigCard === "best" ? null : bigLabel}
+              rank={bigCard === "best" || bigLabel === t.result.otherProposal ? null : bigLabel}
               outside={bigOutside ? t.result.bigCardOutside[bigOutside] : null}
               seenOn={seenDay ? t.result.pricesSeenOn(formatDayMonth(seenDay, getActiveLocale())) : null}
             />
@@ -1981,7 +1981,7 @@ function FailureView({
   return (
     <ScrollView
       ref={scrollRef}
-      contentContainerStyle={[styles.failContent, pair ? styles.failFromTop : null, { paddingBottom: bottomSpace }]}
+      contentContainerStyle={[styles.failContent, pair || (reason === "no_match" && (textSearch || corrections.length > 0)) ? styles.failFromTop : null, { paddingBottom: bottomSpace }]}
       scrollIndicatorInsets={{ bottom: barCover }}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
@@ -2012,6 +2012,14 @@ function FailureView({
           </View>
           <Text style={styles.notFoundCaption}>{seenCaption(source ?? { kind: "yourImage" })}</Text>
         </>
+      ) : reason === "no_match" && (textSearch || corrections.length > 0) ? (
+        // Un champ ou des solutions suivent : tout est calé à gauche, en haut de la page.
+        <View>
+          <Text style={styles.notFoundTitle} accessibilityRole="header">
+            {copy[0]}
+          </Text>
+          <Text style={styles.notFoundTip}>{copy[1]}</Text>
+        </View>
       ) : (
         <EmptyState title={copy[0]} message={copy[1]} style={styles.failState} />
       )}
@@ -2053,7 +2061,8 @@ const styles = themedStyles(() => ({
   extraActions: { marginTop: space.sm },
   lines: { marginTop: space.xs },
   // La rangée collée : 28 au-dessus au repos, 4 une fois collée, 12 dessous ; le fond de la page jusqu'aux bords.
-  othersRow: { marginTop: space.section - space.xs - TITLE_AIR, backgroundColor: color.porcelaine, minHeight: space.xs + size.touchTarget, justifyContent: "center", paddingTop: space.xs, paddingBottom: space.cell - TITLE_AIR, marginHorizontal: -space.page, paddingHorizontal: space.page },
+  beforeOthers: { paddingBottom: space.section - space.xs - TITLE_AIR },
+  othersRow: { backgroundColor: color.porcelaine, minHeight: space.xs + size.touchTarget, justifyContent: "center", paddingTop: space.xs, paddingBottom: space.cell - TITLE_AIR, marginHorizontal: -space.page, paddingHorizontal: space.page },
   othersTitle: { marginBottom: 0 },
   wordsLine: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.cell },
   textButton: { alignSelf: "center", marginTop: space.sm },
@@ -2064,7 +2073,7 @@ const styles = themedStyles(() => ({
   notFoundWords: { flex: 1, minWidth: 0 },
   notFoundTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
   notFoundTip: { marginTop: space.xs, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
-  notFoundCaption: { marginTop: space.sm, marginBottom: space.md, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  notFoundCaption: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // L'état commun, sans ses marges propres : l'écran a déjà les siennes (20 pt).
   failState: { paddingHorizontal: 0, paddingVertical: 0 },
   failTip: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.sm, textAlign: "center" },

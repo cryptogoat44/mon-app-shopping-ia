@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
@@ -201,9 +201,8 @@ export default function VideoFrameScreen() {
               onChange={(time) => moveTo(time)}
               onDragChange={setDragging}
             />
-            {/* Croquis 23 (validé le 15 décembre 2026) et charte d'homogénéité : les pas en capsules, une capsule de 36 pt
-                au centre d'une zone de 44 pt (le lecteur officiel, lui, a « ‹ » « › » de 0,05 s depuis les retours du
-                build 11, point 16 : components/player-controls.tsx). */}
+            {/* Croquis 23 (validé le 15 décembre 2026) : les deux pas, dans le petit bouton commun (36 pt dessinés, 44 pt sous
+                le doigt ; le lecteur officiel, lui, a « ‹ » « › » de 0,05 s : components/player-controls.tsx). */}
             <View style={styles.fineRow}>
               {([-1, 1] as const).map((direction) => (
                 <Pressable
@@ -236,7 +235,7 @@ export default function VideoFrameScreen() {
           fullWidth
           style={styles.primary}
         />
-        <Button variant="secondary" label={t.video.another} onPress={handleAnother} disabled={busy === "frame"} loading={busy === "video"} fullWidth style={styles.secondary} />
+        <Button variant="tertiary" label={t.video.another} onPress={handleAnother} disabled={busy === "frame"} loading={busy === "video"} style={styles.secondary} />
         <Text style={styles.privacy}>{t.video.privacy}</Text>
       </ScrollView>
     </SafeAreaView>
@@ -248,20 +247,20 @@ const styles = themedStyles(() => ({
   // Charte d'homogénéité (R19, 16 décembre 2026) : 20 pt de marge, comme les autres écrans du Spotter.
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
-  caption: { fontSize: font.caption, color: color.acier, marginTop: 6, lineHeight: lineHeight.caption },
-  previewBox: { marginTop: space.md, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  caption: { fontSize: font.caption, color: color.acier, marginTop: space.xs, lineHeight: lineHeight.caption },
+  previewBox: { marginTop: space.md, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
   hidden: { opacity: 0 },
   overlay: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
   clock: { fontSize: font.caption, color: color.acier, textAlign: "center", marginVertical: space.sm, fontVariant: ["tabular-nums"] },
   fineRow: { flexDirection: "row", justifyContent: "center", gap: space.md, marginTop: space.sm },
-  // La capsule du lecteur (croquis 23) : 36 pt dessinés, 44 pt sous le doigt, fond de carte et filet fin.
+  // Le petit bouton gris commun (components/button.tsx) : 36 pt dessinés, 44 pt sous le doigt, sans filet.
   fineTouch: { minHeight: size.touchTarget, minWidth: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  fine: { minHeight: size.buttonCompact, minWidth: 88, paddingHorizontal: space.md, borderRadius: radius.full, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, backgroundColor: color.surface, alignItems: "center", justifyContent: "center" },
-  fineLabel: { fontSize: font.secondary, fontWeight: weight.semibold, color: color.encre, fontVariant: ["tabular-nums"] },
+  fine: { minHeight: size.buttonCompact, minWidth: 88, paddingHorizontal: space.md, borderRadius: radius.full, backgroundColor: color.pose, alignItems: "center", justifyContent: "center" },
+  fineLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, fontVariant: ["tabular-nums"] },
   fineLabelOff: { color: color.acier },
   message: { fontSize: font.caption, marginTop: space.md },
-  primary: { marginTop: space.lg },
-  secondary: { marginTop: space.sm },
-  privacy: { fontSize: font.caption, color: color.acier, marginTop: space.md, lineHeight: lineHeight.caption, textAlign: "center" },
+  primary: { marginTop: space.page },
+  secondary: { marginTop: space.xs, alignSelf: "center" },
+  privacy: { fontSize: font.caption, color: color.acier, marginTop: space.cell, lineHeight: lineHeight.caption },
 }));

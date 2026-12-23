@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from "react";
-import { ActivityIndicator, Pressable, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { type ReactNode } from "react";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { useNavigation, useRouter } from "expo-router";
-import { color, font, lineHeight, space } from "@/theme/tokens";
-import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import type { SpotResult } from "@/api/types";
 import { ActionButtons, type Action } from "@/components/spot-launch-views";
@@ -65,23 +65,12 @@ export function CorrectionButtons({ list, actions, onAddVideo, importing }: { li
   return <ActionButtons primary={first} secondary={rest} />;
 }
 
-/** Un seul lien discret, qui ouvre les corrections. Retours du build 5 : il est en haut de l'écran Résultat, dans la
- * rangée de « Votre pièce » (l'image montrée à Spotto, dont il parle), à la même place dans les trois tris. `trailing` :
- * à droite de « Votre pièce », texte calé à droite ; il peut rétrécir et passer sur deux lignes (320 points, grand
- * texte), avec le trait de chaque ligne. Sans « Votre pièce » : seul, à gauche. Une vraie boîte de 44 points au moins,
- * sans aucune marge négative. */
-export function CorrectionsLink({ onPress, style, trailing = false }: { onPress: () => void; style?: StyleProp<ViewStyle>; trailing?: boolean }) {
-  // Lot « soulignés » : passé sur deux lignes, un trait unique sous le bloc aurait la largeur de la plus longue ligne,
-  // loin de la dernière : le trait d'iOS suit alors chaque ligne (lienDansUnePhrase, même hauteur de ligne).
-  const [twoLines, setTwoLines] = useState(false);
+/** Un seul lien discret, qui ouvre les corrections : sous la photo du Résultat (version 6), en texte seul, 44 points sous
+ * le doigt ; il passe à la ligne au grand texte. */
+export function CorrectionsLink({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable onPress={onPress} style={[styles.link, trailing ? styles.linkTrailing : null, style]} accessibilityRole="button" testID="corrections-link">
-      <Text
-        style={[twoLines ? styles.linkLabelWrapped : styles.linkLabel, trailing ? styles.linkLabelTrailing : null]}
-        onTextLayout={(event) => setTwoLines(event.nativeEvent.lines.length > 1)}
-      >
-        {t.result.notRight}
-      </Text>
+    <Pressable onPress={onPress} style={withPressed(styles.link)} accessibilityRole="button" testID="corrections-link">
+      <Text style={styles.linkLabel}>{t.result.notRight}</Text>
     </Pressable>
   );
 }
@@ -151,16 +140,11 @@ export function CorrectionsSheet({
 
 const styles = themedStyles(() => ({
   notice: { marginTop: space.lg },
-  // Dans la rangée de contexte (result.tsx) : boîte de 44 points, texte centré en hauteur, calé à gauche quand il est seul.
-  link: { minHeight: 44, alignItems: "flex-start", justifyContent: "center", flexShrink: 1 },
-  linkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
-  // À droite de « Votre pièce » : calé à droite, sur deux lignes s'il le faut (jamais sous la vignette).
-  linkTrailing: { alignItems: "flex-end" },
-  linkLabelTrailing: { textAlign: "right" },
-  linkLabelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
+  link: { minHeight: size.touchTarget, justifyContent: "center", flexShrink: 1 },
+  linkLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: "600", color: color.encre },
   // Croquis 42 : les lignes portent leurs 20 pt de marge (SheetRow) ; l'air du bas sous la dernière.
   sheet: { paddingBottom: space.xl },
   sheetExtra: { paddingHorizontal: space.page },
-  // Ce que coûte la solution, à droite de la ligne (12 pt, acier, croquis 42).
-  cost: { fontSize: font.label, lineHeight: lineHeight.label, color: color.acier },
+  // Ce que coûte la solution, à droite de la ligne (13 pt, acier, croquis 42).
+  cost: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

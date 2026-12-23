@@ -240,7 +240,7 @@ const styles = themedStyles(() => ({
     minHeight: 64,
     paddingHorizontal: 12,
     paddingVertical: space.sm,
-    borderRadius: radius.lg,
+    borderRadius: radius.photo,
     borderCurve: "continuous",
     backgroundColor: color.surface,
     borderWidth: StyleSheet.hairlineWidth,
