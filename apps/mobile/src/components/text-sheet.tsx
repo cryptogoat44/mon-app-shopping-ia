@@ -15,7 +15,7 @@ export interface TextSheetSection {
 
 export function TextSheet({ visible, onClose, title, sections, testID }: { visible: boolean; onClose: () => void; title: string; sections: readonly TextSheetSection[]; testID?: string }) {
   return (
-    <Sheet raised visible={visible} onClose={onClose} title={title} style={styles.sheet} testID={testID}>
+    <Sheet visible={visible} onClose={onClose} title={title} style={styles.sheet} testID={testID}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {sections.map((section, index) => (
           <View key={section.title ?? index} style={styles.section}>

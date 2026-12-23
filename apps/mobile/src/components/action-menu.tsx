@@ -150,7 +150,6 @@ export function ActionSheet({ visible, onClose, title, actions }: { visible: boo
 
   return (
     <Sheet
-      raised
       ref={sheet}
       visible={visible}
       onClose={onClose}

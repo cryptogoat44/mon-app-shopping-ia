@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { useInSheet } from "@/lib/in-sheet";
 import { pressOnce } from "@/lib/press-lock";
 import { usePlayerScreen } from "@/lib/use-player-screen";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
@@ -43,7 +44,8 @@ export interface ButtonProps {
   /** « tertiary » seulement : un état (« Suivi ») ou un geste rare (« Retirer ») dans une liste : gris, sans gras, sans
    * marge sur les côtés (le mot finit sur la marge de l'écran). */
   quiet?: boolean;
-  /** `block` : posé dans un bloc blanc des Réglages ; la nuit, le bouton gris y prend un cran de plus (`poseBloc`). */
+  /** `block` : posé dans un bloc blanc des Réglages ; la nuit, le bouton gris y prend un cran de plus (`poseBloc`), comme
+   * dans une feuille (lib/in-sheet.ts). */
   ground?: "page" | "block";
   /** Occupé : la roue à la place du libellé, même largeur, plus touchable. */
   loading?: boolean;
@@ -114,6 +116,7 @@ export function Button({
   const tint = labelColor(variant, disabled && !busy);
   const reduceMotion = useReduceMotion();
   const inPlayer = usePlayerScreen();
+  const inSheet = useInSheet();
   // L'appui : 0 au repos, 1 sous le doigt.
   const [press] = useState(() => new Animated.Value(0));
   const [hovered, setHovered] = useState(false);
@@ -148,7 +151,7 @@ export function Button({
         inPlayer ? styles.basePlayer : null,
         compact ? styles.compact : textOnly ? styles.textRegular : styles.regular,
         variant === "primary" ? (disabled && !busy ? styles.primaryDisabled : styles.primary) : null,
-        variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : ground === "block" ? styles.secondaryOnBlock : styles.secondary) : null,
+        variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : ground === "block" || inSheet ? styles.secondaryOnBlock : styles.secondary) : null,
         fullWidth ? styles.fullWidth : null,
         quiet ? styles.quiet : null,
         style,
