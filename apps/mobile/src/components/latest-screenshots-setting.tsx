@@ -63,24 +63,27 @@ export function LatestScreenshotsSetting() {
   const on = settings?.choice?.kind === "yes";
   const described = settings ? describe(settings) : null;
   const showOpenSettings = settings !== null && (described?.accessLeft || (on && settings.access !== "full"));
+  // Allumé sans l'accès complet : pourquoi il ne marche pas, au-dessus de « Ouvrir les Réglages de l'iPhone ». Éteint alors
+  // que l'accès reste : le geste seul, avec sa phrase si l'autre réglage de la galerie est éteint aussi.
+  const noAccess = showOpenSettings && !described?.accessLeft ? described?.body : undefined;
   return (
     <>
       <SettingsRow
         title={t.settings.screenshotsTitle}
-        detail={[t.settings.screenshotsOn, t.settings.screenshotsOff, ...(described?.accessLeft ? [t.settings.latestVideoAccessLeft] : [])]}
+        detail={[t.settings.screenshotsOn, t.settings.screenshotsOff, ...(noAccess ? [noAccess] : []), ...(described?.accessLeft ? [t.settings.latestVideoAccessLeft] : [])]}
         switchLabel={t.settings.screenshotsSwitchLabel}
         switchValue={on}
         onSwitchChange={(enabled) => void toggle(enabled)}
         switchDisabled={!settings || saving}
-        footnote={settings ? (showOpenSettings && !described?.accessLeft ? described?.body : undefined) : error === "read" ? t.settings.latestVideoUnavailable : undefined}
+        footnote={!settings && error === "read" ? t.settings.latestVideoUnavailable : undefined}
       />
       {error === "save" ? <SettingsError>{t.settings.latestVideoFailed}</SettingsError> : null}
       {error === "open" ? <SettingsError>{t.settings.latestVideoOpenFailed}</SettingsError> : null}
       {showOpenSettings ? (
         <SettingsHelp
-          id={described?.accessLeft ? "acces-inutile" : "acces-photos"}
-          text={described?.accessLeft ? t.settings.latestVideoAccessLeft : undefined}
-          from={described?.accessLeft ? 2 : 1}
+          id="acces-photos"
+          text={noAccess}
+          shared={noAccess ? t.settings.galleryNoAccess : t.settings.latestVideoAccessLeft}
           label={t.settings.latestVideoOpenSettings}
           onPress={() => void Linking.openSettings().catch(() => setError("open"))}
         />

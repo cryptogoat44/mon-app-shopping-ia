@@ -43,15 +43,18 @@ export type TextFieldProps = Omit<TextInputProps, "style" | "placeholder" | "pla
   /** L'erreur de CE champ (R28 : à côté de lui) : bord et phrase dans la couleur d'erreur, sous le champ. Le texte
    * tapé reste. */
   error?: string | null;
-  /** Posé dans un bloc blanc (Réglages, Modération) : un gris un peu plus marqué, qui se voit aussi la nuit. */
-  onBlock?: boolean;
+  /** Ce qu'il y a dessous : `block`, un bloc blanc (un gris plus marqué, qui se voit aussi la nuit) ; `groups`, la page
+   * des Réglages (le champ y prend la couleur des blocs). */
+  ground?: "page" | "groups" | "block";
+  /** L'écran écrit déjà la consigne juste au-dessus du champ : le libellé n'est plus que pour VoiceOver. */
+  labelHidden?: boolean;
   /** Placement seulement (marges) : l'aspect est celui du champ commun. */
   containerStyle?: StyleProp<ViewStyle>;
 };
 
 /** Un champ plein, en capsule (52 pt de haut au moins ; 18 d'arrondi sur plusieurs lignes) ; touché, son bord passe à
  * l'encre. Les réglages de remplissage automatique (textContentType, autoComplete) viennent de l'écran. */
-export function TextField({ label, labelAbove = false, secure = false, inputRef, error, onBlock = false, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
+export function TextField({ label, labelAbove = false, secure = false, inputRef, error, ground = "page", labelHidden = false, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   // Lot « simplicité » : un seul champ de mot de passe, et l'œil pour le relire (caché par défaut).
   const [passwordShown, setPasswordShown] = useState(false);
@@ -79,7 +82,7 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
         </View>
       ) : null}
       <View
-        style={[styles.field, onBlock ? styles.fieldOnBlock : null, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null]}
+        style={[styles.field, ground === "block" ? styles.fieldOnBlock : ground === "groups" ? styles.fieldOnGroups : null, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null]}
         onLayout={multiline ? undefined : (event) => setFieldWidth(Math.floor(event.nativeEvent.layout.width))}
       >
         <TextInput
@@ -96,7 +99,7 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
                 }
               : input.onContentSizeChange
           }
-          placeholder={labelAbove ? undefined : label}
+          placeholder={labelAbove || labelHidden ? undefined : label}
           placeholderTextColor={color.acier}
           accessibilityLabel={label}
           // L'erreur est relue quand VoiceOver revient sur le champ (elle a déjà été annoncée en paraissant).
@@ -147,7 +150,8 @@ const styles = themedStyles(() => ({
     // Avec le bord : le texte à 20, comme l'aide et l'erreur dessous.
     paddingLeft: space.page - 1,
   },
-  fieldOnBlock: { backgroundColor: color.pose, borderColor: color.pose },
+  fieldOnBlock: { backgroundColor: color.poseBloc, borderColor: color.poseBloc },
+  fieldOnGroups: { backgroundColor: color.surface, borderColor: color.surface },
   fieldFocused: { borderWidth: 1, borderColor: color.encre },
   // Après le bord touché : un champ en erreur garde son bord d'erreur, même touché.
   fieldInvalid: { borderWidth: 1, borderColor: color.erreur },

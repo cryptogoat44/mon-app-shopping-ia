@@ -4,7 +4,7 @@
 // fonction éteinte). Le retrait (DELETE /api/tryon/consent) passe par une
 // confirmation ; le consentement sera redemandé avant le prochain essai.
 // Version iPhone : rien (extra-data-settings.tsx), règle 2.5.19 d'Apple.
-// Version 6 : une ligne ; à droite l'état de l'accord, le retrait dans son menu, puis la boîte de confirmation commune
+// Version 6 : une ligne ; à droite l'état de l'accord, le retrait juste dessous, puis la boîte de confirmation commune
 // du site (lib/confirm.ts, R3) ; la règle complète est dans « En savoir plus » du bloc.
 import { useRef, useState } from "react";
 import { t } from "@/i18n";
@@ -60,11 +60,7 @@ export function ExtraDataSettings() {
         title={tryonText.settings.title}
         detail={tryonText.settings.body}
         value={busy ? tryonText.settings.withdrawing : t.player.settings.given}
-        menu={{
-          label: tryonText.settings.title,
-          title: tryonText.settings.title,
-          actions: [{ key: "withdraw", label: tryonText.settings.withdraw, destructive: true, disabled: busy, onPress: ask }],
-        }}
+        action={{ label: tryonText.settings.withdraw, onPress: ask, busy }}
       />
       {error ? <SettingsError>{error}</SettingsError> : null}
     </>

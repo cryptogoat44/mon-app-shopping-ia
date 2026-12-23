@@ -4,6 +4,7 @@ import { t } from "@/i18n";
 import { ActionMenu } from "@/components/action-menu";
 import { ErrorMessage } from "@/components/error-message";
 import { ChevronIcon, iconEdge } from "@/components/icons";
+import { keepDatesTogether } from "@/lib/format";
 import { Switch } from "@/components/switch";
 import { settingsGroupValues, useGroupLabelCap } from "@/components/settings-group";
 import { TextSheet, type TextSheetSection } from "@/components/text-sheet";
@@ -17,23 +18,24 @@ import { themedStyles } from "@/theme/themed-styles";
 // Les lignes des Réglages (charte d'homogénéité ; croquis 28 « Les lignes des réglages », validé par le fondateur le
 // 16 décembre 2026 : « Comme les Réglages d'iOS : groupes arrondis, lignes de 48 pt avec ›, choix affiché à droite
 // (menu d'iOS). Se déconnecter → alerte au centre. » ; version 6 : blocs blancs arrondis de 18, sans filet autour).
-// - SettingsGroup : le petit titre gris (facultatif), le bloc, puis UNE note (`note`) et « En savoir plus » (`more`), qui
-//   ouvre une feuille avec les textes complets, mot pour mot (components/text-sheet.tsx).
+// - SettingsGroup : le titre (facultatif, 15 demi-gras à l'encre), le bloc, puis UNE note grise (`note`) et « En savoir
+//   plus » (`more`), qui ouvre une feuille avec les textes complets, mot pour mot (components/text-sheet.tsx).
 // - SettingsRow : 48 pt au moins, le libellé en 16 pt ; à droite la valeur choisie (acier) et « › » pour ce qui ouvre un
 //   écran, « ⌄ » pour un menu ; ou un interrupteur (`switchValue`), les couleurs communes (theme/accent.ts, R14). Une
-//   phrase d'aide facultative, visible, sous la ligne, dans le bloc (choix éclairé : jamais un simple indice VoiceOver).
+//   phrase d'aide facultative, visible, sous la ligne, dans le bloc (choix éclairé : jamais un simple indice VoiceOver). Ce
+//   qui se fait tout de suite (`sign: "none"`, `action`, l'aide du bloc) est en 16 demi-gras, sans signe.
 // - SettingsAccountRow : la ligne du compte, en tête des Réglages (photo de 48, nom, @nom, « Modifier le profil »).
 // - SettingsLine : la place d'une ligne, avec son filet au-dessus. Une ligne faite ailleurs s'y pose (« Nous
 //   contacter ») ; le filet de la première ligne visible est caché par le haut du bloc : un réglage qui ne montre rien
 //   (serveur d'avant) ne laisse ni ligne ni filet, et chaque réglage peut vivre dans son propre composant.
-// - SettingsDestructiveRow : « Se déconnecter », centré, en rouge, seul dans son bloc ; l'écran demande ensuite
+// - SettingsDestructiveRow : « Se déconnecter », en rouge, seul dans son bloc ; l'écran demande ensuite
 //   l'alerte au centre (lib/confirm.ts, R3).
 // - `menu` : un choix parmi plusieurs (Langue, Apparence, « Qui peut… » ; R2, croquis 28 « choix affiché à droite (menu
 //   d'iOS) ») : la valeur choisie à droite, et toucher la ligne ouvre le menu d'iOS accroché à elle (coche sur le choix
 //   en cours) ; ailleurs, la feuille commune des menus (components/action-menu.tsx) ;
 // - ce qu'une ligne confie à son groupe : son texte complet (`detail`), rangé dans la feuille « En savoir plus » du groupe
 //   dans l'ordre donné par `more.order` ; une aide avec son geste (SettingsHelp : « Ouvrir les Réglages de l'iPhone »),
-//   écrite une seule fois en bas du bloc même si deux réglages la demandent ;
+//   écrite une seule fois en bas du bloc même si deux réglages la demandent (`shared` : la phrase vraie des deux) ;
 // - une valeur seule (`value` sans `onPress`) : une ligne à lire (« Nom d'utilisateur  @nora »), sans « › » ni rôle.
 
 /** « En savoir plus » d'un groupe : la feuille et ses textes complets. */
@@ -50,10 +52,10 @@ export interface SettingsMore {
 /** Une aide avec son geste (« Ouvrir les Réglages de l'iPhone »). */
 interface GroupHelp {
   text: string | null;
+  /** La phrase écrite à la place quand tous les réglages qui la demandent donnent la même. */
+  shared: string | null;
   label: string;
   role: "link" | "button";
-  /** Combien de réglages doivent la demander pour qu'elle soit vraie du bloc entier (1 en général). */
-  from: number;
   press: () => void;
 }
 
@@ -89,9 +91,10 @@ export function SettingsDetail({ title, text }: { title: string; text: string | 
 }
 
 /** Une aide avec son geste, demandée par un réglage et écrite UNE fois en bas du bloc : deux réglages qui la demandent
- * sous le même nom (`id`) n'en montrent qu'une. `from` : 2 quand la phrase n'est vraie que si les deux la demandent
- * (« Spotto a encore accès à vos photos, sans s'en servir »). Ne dessine rien à sa place. */
-export function SettingsHelp({ id, text, label, role = "link", from = 1, onPress }: { id: string; text?: string; label: string; role?: "link" | "button"; from?: number; onPress: () => void }) {
+ * sous le même nom (`id`) n'en montrent qu'une. `shared` : la phrase vraie seulement quand les deux la demandent
+ * (« Spotto a encore accès à vos photos, sans s'en servir »), écrite à la place de celle de chacun. Ne dessine rien à
+ * sa place. */
+export function SettingsHelp({ id, text, shared, label, role = "link", onPress }: { id: string; text?: string; shared?: string; label: string; role?: "link" | "button"; onPress: () => void }) {
   const fill = useContext(GroupContext);
   // Le geste du dernier rendu, sans redonner l'aide au groupe à chaque rendu.
   const latest = useRef(onPress);
@@ -99,10 +102,10 @@ export function SettingsHelp({ id, text, label, role = "link", from = 1, onPress
     latest.current = onPress;
   });
   useLayoutEffect(() => {
-    const help: GroupHelp = { text: text ?? null, label, role, from, press: () => latest.current() };
+    const help: GroupHelp = { text: text ?? null, shared: shared ?? null, label, role, press: () => latest.current() };
     fill?.((all) => ({ ...all, helps: { ...all.helps, [id]: [...(all.helps[id] ?? []), help] } }));
     return () => fill?.((all) => ({ ...all, helps: { ...all.helps, [id]: (all.helps[id] ?? []).filter((other) => other !== help) } }));
-  }, [fill, id, text, label, role, from]);
+  }, [fill, id, text, shared, label, role]);
   return null;
 }
 
@@ -118,7 +121,7 @@ export function SettingsGroup({ label, note, more, first = false, close = false,
     const text = contents.rows[title];
     if (text) sections.push({ title, text: text.split(PARAGRAPH) });
   }
-  const helps = Object.entries(contents.helps).filter(([, asked]) => asked.length > 0 && asked.length >= asked[0]!.from);
+  const helps = Object.entries(contents.helps).filter(([, asked]) => asked.length > 0);
   const hidden = optional && Object.keys(contents.rows).length === 0;
   return (
     <GroupContext.Provider value={setContents}>
@@ -132,7 +135,7 @@ export function SettingsGroup({ label, note, more, first = false, close = false,
           <View style={styles.lines}>
             {children}
             {helps.map(([id, asked]) => (
-              <HelpLine key={id} help={asked.find((help) => help.text) ?? asked[0]!} />
+              <HelpLine key={id} asked={asked} />
             ))}
           </View>
         </View>
@@ -142,19 +145,24 @@ export function SettingsGroup({ label, note, more, first = false, close = false,
   );
 }
 
-/** L'aide du bloc : sa phrase, puis son geste, sans signe (il se fait tout de suite). */
-function HelpLine({ help }: { help: GroupHelp }) {
+/** L'aide du bloc : sa phrase (celle des deux réglages quand ils disent la même, sinon la première), puis son geste, sans
+ * signe (il se fait tout de suite). */
+function HelpLine({ asked }: { asked: readonly GroupHelp[] }) {
   const { width } = useWindowDimensions();
+  const tidy = useTidy();
+  const help = asked.find((other) => other.text) ?? asked[0]!;
+  const shared = asked.length > 1 && asked.every((other) => other.shared === asked[0]!.shared) ? asked[0]!.shared : null;
+  const text = shared ?? help.text;
   return (
     <SettingsLine>
-      {help.text ? (
-        <Text style={styles.helpText} maxFontSizeMultiplier={settingsNoteMaxScale(width, help.text)}>
-          {help.text}
+      {text ? (
+        <Text style={styles.helpText} maxFontSizeMultiplier={settingsNoteMaxScale(width, text)}>
+          {tidy(text)}
         </Text>
       ) : null}
       <Pressable onPress={help.press} accessibilityRole={help.role} style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}>
-        <Text style={styles.title} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, help.label)}>
-          {help.label}
+        <Text style={[styles.title, styles.titleAction]} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, help.label)}>
+          {tidy(help.label)}
         </Text>
       </Pressable>
     </SettingsLine>
@@ -170,12 +178,13 @@ export function SettingsError({ children }: { children: string }) {
 function GroupNote({ note, title, sections }: { note?: string; title?: string; sections: readonly TextSheetSection[] }) {
   const [open, setOpen] = useState(false);
   const { width, fontScale } = useWindowDimensions();
+  const tidy = useTidy();
   const cap = settingsNoteMaxScale(width, `${note ?? ""} ${t.common.learnMore}`);
   // D'un seul tenant (jamais « En » seul au bout d'une ligne), sauf en très grand texte, où il ne tiendrait plus.
   const moreLabel = fontScale < ACCESSIBILITY_TEXT_SCALE_FROM ? asOneWord(t.common.learnMore) : t.common.learnMore;
   if (sections.length === 0) return (
       <Text style={[styles.note, styles.noteAlone]} maxFontSizeMultiplier={cap}>
-        {note}
+        {tidy(note ?? "")}
       </Text>
     );
   return (
@@ -190,7 +199,7 @@ function GroupNote({ note, title, sections }: { note?: string; title?: string; s
         style={({ pressed }) => [styles.noteZone, pressed ? pressedStyle : null]}
       >
         <Text style={styles.note} maxFontSizeMultiplier={cap}>
-          {note ? `${note} ` : null}
+          {note ? `${tidy(note)} ` : null}
           <Text style={styles.noteMore}>{moreLabel}</Text>
         </Text>
       </Pressable>
@@ -250,16 +259,21 @@ export function SettingsAccountRow({ avatar, name, handle, detail, onPress, test
             {detail}
           </Text>
         )}
-        <RowSign direction="right" />
+        <RowSign direction="right" gap={space.cell} />
       </Pressable>
     </SettingsLine>
   );
 }
 
-/** Le signe au bout d'une ligne : « › » ouvre un écran, « ⌄ » un menu. */
-function RowSign({ direction }: { direction: "right" | "down" }) {
+/** Entre un mot et le DESSIN du signe qui le suit. */
+const SIGN_GAP = 6;
+
+/** Le signe au bout d'une ligne : « › » ouvre un écran, « ⌄ » un menu. Son dessin finit au bord du texte des autres lignes,
+ * à 6 de la valeur qu'il suit (`gap` : l'écart de la ligne). */
+function RowSign({ direction, gap = space.sm }: { direction: "right" | "down"; gap?: number }) {
+  const icon = direction === "down" ? "down" : "next";
   return (
-    <View style={direction === "down" ? styles.signDown : styles.signNext}>
+    <View style={{ marginLeft: SIGN_GAP - gap - iconEdge(icon, SETTINGS_VALUE_ROW.chevron, "left"), marginRight: -iconEdge(icon, SETTINGS_VALUE_ROW.chevron) }}>
       <ChevronIcon direction={direction} size={SETTINGS_VALUE_ROW.chevron} tint={color.acier} />
     </View>
   );
@@ -271,6 +285,8 @@ type SettingsRowProps = {
   footnote?: string;
   /** Le texte complet du réglage, pour « En savoir plus » de son groupe (`more.order`) ; plusieurs paragraphes au besoin. */
   detail?: string | readonly string[];
+  /** L'action du réglage, juste sous lui, sans filet entre les deux (« Retirer mon accord ») : elle se fait tout de suite. */
+  action?: SettingsRowAction;
   testID?: string;
 } & (
   | {
@@ -314,6 +330,14 @@ type SettingsRowProps = {
     }
 );
 
+/** L'action d'un réglage, sous sa ligne. */
+export interface SettingsRowAction {
+  label: string;
+  onPress: () => void;
+  /** En cours : elle attend (et le dit à VoiceOver). */
+  busy?: boolean;
+}
+
 /** Le menu d'une ligne de choix : son nom pour VoiceOver (« Apparence »), son en-tête (facultatif), ses choix. */
 export interface SettingsRowMenu {
   label: string;
@@ -336,12 +360,18 @@ export function choiceActions<V extends string>(options: readonly { value: V; la
 /** Une ligne de Réglages (croquis 28). */
 export function SettingsRow(props: SettingsRowProps) {
   const { width } = useWindowDimensions();
+  const tidy = useTidy();
   useGroupText(props.title, props.detail);
-  const footnote = props.footnote ? (
-    <Text style={styles.footnote} maxFontSizeMultiplier={settingsNoteMaxScale(width, props.footnote)}>
-      {props.footnote}
-    </Text>
-  ) : null;
+  const footnote = (
+    <>
+      {props.footnote ? (
+        <Text style={styles.footnote} maxFontSizeMultiplier={settingsNoteMaxScale(width, props.footnote)}>
+          {tidy(props.footnote)}
+        </Text>
+      ) : null}
+      {props.action ? <RowAction {...props.action} /> : null}
+    </>
+  );
   if (props.switchValue !== undefined) {
     const on = props.switchValue;
     return (
@@ -350,7 +380,7 @@ export function SettingsRow(props: SettingsRowProps) {
           {/* VoiceOver s'arrête une fois, sur l'interrupteur, qui porte le libellé. Plus grande taille du texte : le titre ne
               grandit que tant que chacun de ses mots tient à côté de l'interrupteur (lib/text-fit.ts). */}
           <Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" maxFontSizeMultiplier={settingsRowTitleMaxScale(width, props.title, SETTINGS_SWITCH_WIDTH + space.sm)}>
-            {props.title}
+            {tidy(props.title)}
           </Text>
           <Switch accessibilityLabel={props.switchLabel ?? props.title} value={on} disabled={props.switchDisabled} onValueChange={props.onSwitchChange} testID={props.testID} {...couleursInterrupteur(on)} />
         </View>
@@ -384,12 +414,39 @@ export function SettingsRow(props: SettingsRowProps) {
         testID={props.testID}
         style={({ pressed }) => [styles.row, pressed || props.busy ? pressedStyle : null]}
       >
-        {next ? <TitleAndValue title={props.title} value={props.value} chevron /> : <TitleAndValue title={props.title} chevron={false} destructive={props.destructive} />}
+        {next ? <TitleAndValue title={props.title} value={props.value} chevron /> : <TitleAndValue title={props.title} chevron={false} action destructive={props.destructive} />}
         {next ? <RowSign direction="right" /> : null}
       </Pressable>
       {footnote}
     </SettingsLine>
   );
+}
+
+/** L'action d'un réglage : 16 demi-gras, sans signe. */
+function RowAction({ label, onPress, busy }: SettingsRowAction) {
+  const { width } = useWindowDimensions();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityState={busy === undefined ? undefined : { disabled: busy, busy }}
+      style={({ pressed }) => [styles.rowAction, pressed || busy ? pressedStyle : null]}
+    >
+      <Text style={[styles.stackTitle, styles.titleAction]} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, label)}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** En fin de ligne, un petit groupe de mots reste entier (« à mes amis », « en lieu sûr », « jusqu'à 30 jours »), une date
+ * aussi : jamais un mot seul sur la dernière ligne. À l'affichage seulement ; aux tailles d'accessibilité, rien : le groupe
+ * n'y tiendrait plus. */
+const LAST_WORDS = / (?:à|au|aux|en|sur|avec|jusqu'à|to|with|on|in)[ \u00a0]\S+(?:[ \u00a0]\S+)?$/;
+function useTidy(): (text: string) => string {
+  const { fontScale } = useWindowDimensions();
+  return (text) => (fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM ? text : keepDatesTogether(text, fontScale).replace(LAST_WORDS, (words) => ` ${words.slice(1).replace(/ /g, "\u00a0")}`));
 }
 
 /** Le titre d'une ligne et sa valeur. Recette du build 12 dans le simulateur (point 51, 17 décembre 2026) : au très
@@ -398,12 +455,13 @@ export function SettingsRow(props: SettingsRowProps) {
  * d'iOS aux tailles d'accessibilité) dès que les deux ne tiennent plus côte à côte, décidé avant de dessiner d'après la
  * largeur de l'écran et la taille du texte (lib/text-fit.ts, settingsValueStacked) ; empilée, la valeur passe à la
  * ligne plutôt que d'être coupée. `valueLines` : côte à côte, la valeur seule sur une ligne (une valeur à lire). */
-function TitleAndValue({ title, value, chevron, valueLines, destructive = false }: { title: string; value?: string; chevron: boolean; valueLines?: number; destructive?: boolean }) {
+function TitleAndValue({ title, value, chevron, valueLines, action = false, destructive = false }: { title: string; value?: string; chevron: boolean; valueLines?: number; action?: boolean; destructive?: boolean }) {
   const { width, fontScale } = useWindowDimensions();
+  const tidy = useTidy();
   if (!settingsValueStacked(width, fontScale, title, value, chevron)) {
     return (
       <>
-        <Text style={[styles.title, destructive ? styles.titleDestructive : null]} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title, chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0)}>{title}</Text>
+        <Text style={[styles.title, action ? styles.titleAction : null, destructive ? styles.titleDestructive : null]} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title, chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0)}>{tidy(title)}</Text>
         {value ? (
           <Text style={styles.value} numberOfLines={valueLines}>
             {value}
@@ -457,13 +515,14 @@ function MenuRow({ title, value, menu, footnote, testID }: { title: string; valu
   );
 }
 
-/** « Se déconnecter » (croquis 28) : seul dans sa carte, centré, en rouge. */
-export function SettingsDestructiveRow({ title, onPress, testID }: { title: string; onPress: () => void; testID?: string }) {
+/** « Se déconnecter » (croquis 28) : seul dans son bloc, en rouge, calé sur le texte des autres lignes. `close` : la suite
+ * du bloc au-dessus (« Supprimer mon compte »). */
+export function SettingsDestructiveRow({ title, onPress, close = false, testID }: { title: string; onPress: () => void; close?: boolean; testID?: string }) {
   const { width } = useWindowDimensions();
   return (
-    <View style={[styles.group, styles.card]}>
-      <Pressable onPress={onPress} accessibilityRole="button" testID={testID} style={({ pressed }) => [styles.row, styles.rowCentered, pressed ? pressedStyle : null]}>
-        <Text style={styles.destructive} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title)}>{title}</Text>
+    <View style={[styles.group, close ? styles.groupClose : null, styles.card]}>
+      <Pressable onPress={onPress} accessibilityRole="button" testID={testID} style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}>
+        <Text style={[styles.title, styles.titleAction, styles.titleDestructive]} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title)}>{title}</Text>
       </Pressable>
     </View>
   );
@@ -484,23 +543,22 @@ const styles = themedStyles(() => ({
   // Du texte de la ligne jusqu'au bord droit du bloc.
   divider: { position: "absolute", top: 0, left: space.md, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
   row: { minHeight: size.settingsRow, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", gap: space.sm },
-  rowCentered: { justifyContent: "center" },
-  // « › » et « ⌄ » finissent par leur DESSIN (components/icons.tsx, iconEdge) sous la valeur et les interrupteurs des autres lignes.
-  signNext: { marginRight: -iconEdge("next", SETTINGS_VALUE_ROW.chevron) },
-  signDown: { marginRight: -iconEdge("down", SETTINGS_VALUE_ROW.chevron) },
+  // L'action d'un réglage, remontée vers lui : ils se lisent ensemble. 44 sous le doigt.
+  rowAction: { minHeight: size.touchTarget, marginTop: -space.sm, paddingHorizontal: space.md, justifyContent: "center" },
   // Le déclencheur du menu : toute la ligne (la zone de 44 pt du menu, étirée sur la largeur).
   menuTrigger: { alignItems: "stretch", justifyContent: "center" },
   title: { flex: 1, paddingVertical: space.sm, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
+  // Ce qui se fait tout de suite se distingue d'un nom de réglage par son poids.
+  titleAction: { fontWeight: weight.semibold },
   titleDestructive: { color: color.danger },
-  value: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "right" },
+  value: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.acier, textAlign: "right" },
   // Point 51 : le titre puis, dessous, sa valeur (alignée à gauche, comme les Réglages d'iOS au très grand texte).
   stack: { flex: 1, paddingVertical: space.xs },
   stackTitle: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
-  stackValue: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
-  footnote: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingHorizontal: space.md, paddingBottom: space.cell, marginTop: -space.xs },
+  stackValue: { fontSize: font.button, lineHeight: lineHeight.button, color: color.acier },
+  footnote: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingHorizontal: space.md, paddingBottom: space.cell, marginTop: -space.sm },
   // L'aide du bloc : sa phrase au-dessus de son geste.
   helpText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingHorizontal: space.md, paddingTop: space.cell },
-  destructive: { fontSize: font.button, lineHeight: lineHeight.button, color: color.danger, textAlign: "center" },
   // La note du groupe, sous le bloc, alignée sur le texte des lignes.
   note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   noteAlone: { paddingHorizontal: space.md, paddingTop: space.sm },
@@ -510,5 +568,5 @@ const styles = themedStyles(() => ({
   accountText: { flex: 1, minWidth: 0 },
   accountName: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
   accountHandle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  accountDetail: { flexShrink: 0, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginRight: -space.xs },
+  accountDetail: { flexShrink: 0, fontSize: font.button, lineHeight: lineHeight.button, color: color.acier },
 }));

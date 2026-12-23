@@ -3,7 +3,7 @@ import { Platform, ScrollView, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, type ConsentStatus } from "@monapp/shared-types";
-import { color, font, lineHeight, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { usePreferences } from "@/lib/preferences-context";
 import { LOCALES, THEME_PREFERENCES } from "@/lib/preferences";
@@ -316,8 +316,8 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       >
-        {/* Ordre : le compte, sa confidentialité, « Qui peut… », les notifications, les préférences, « Vos données » (en
-            quatre blocs), les documents, l'aide, la modération, puis se déconnecter et supprimer le compte. */}
+        {/* Ordre : le compte, sa confidentialité, « Qui peut… », les notifications, les préférences, la galerie, « Vos
+            données » (deux blocs), les documents, l'aide, la modération, puis se déconnecter et supprimer le compte. */}
         <SettingsGroup first>
           {profile ? (
             <SettingsAccountRow
@@ -334,7 +334,7 @@ export default function SettingsScreen() {
         </SettingsGroup>
 
         {/* Migration 0058 : « Ce que vos amis peuvent voir », tant que le membre n'y a pas répondu (rien n'est montré avant). */}
-        <FriendShelvesNotice style={styles.notice} />
+        <FriendShelvesNotice ground="block" style={styles.notice} />
         {/* Chaque réglage se cache seul tant que le serveur ne l'a pas (compte privé 0045, proposer mon compte 0050,
             étagères des amis 0058, « messages vus »). */}
         <SettingsGroup
@@ -393,6 +393,12 @@ export default function SettingsScreen() {
           </View>
         </SettingsGroup>
 
+        {/* La galerie du téléphone (iPhone) : ce que Spotter y lit. Croquis 32 : « Afficher mes dernières captures ». */}
+        <SettingsGroup optional label={t.settings.galleryTitle} note={t.settings.galleryNote} more={{ order: [t.settings.latestVideoTitle, t.settings.screenshotsTitle] }}>
+          <LatestVideoSetting />
+          <LatestScreenshotsSetting />
+        </SettingsGroup>
+
         {/* « Vos données », premier bloc : ce que l'app envoie ou charge, et les accords retirables. */}
         <SettingsGroup
           label={t.settings.dataSection}
@@ -401,7 +407,7 @@ export default function SettingsScreen() {
         >
           <SettingsRow
             title={t.settings.analyticsTitle}
-            detail={consentsFailed ? t.settings.consentFailed : !consents ? t.settings.analyticsLoading : analyticsOn ? t.settings.analyticsOn : t.settings.analyticsOff}
+            detail={consentsFailed ? t.settings.consentFailed : !consents ? t.settings.analyticsLoading : analyticsOn ? [t.settings.analyticsOn, t.settings.analyticsWhenOff] : [t.settings.analyticsOff, t.settings.analyticsWhenOn]}
             switchLabel={t.settings.analyticsSwitchLabel}
             switchValue={analyticsOn}
             onSwitchChange={(granted) => void toggleAnalytics(granted)}
@@ -419,13 +425,8 @@ export default function SettingsScreen() {
           <ExtraDataSettings />
         </SettingsGroup>
 
-        {/* Deuxième bloc (iPhone) : la galerie du téléphone. Croquis 32 : « Afficher mes dernières captures ». */}
-        <SettingsGroup close optional note={t.settings.galleryNote} more={{ title: t.settings.galleryTitle, order: [t.settings.latestVideoTitle, t.settings.screenshotsTitle] }}>
-          <LatestVideoSetting />
-          <LatestScreenshotsSetting />
-        </SettingsGroup>
-
-        {/* Troisième bloc : ce que vous avez partagé (0057) et la copie de vos données. */}
+        {/* Second bloc : ce que vous avez partagé (0057), la copie de vos données, puis effacer : l'historique (0059), et
+            « Mes vidéos et photos » s'il y en a. La politique de confidentialité les situe tous dans « Vos données ». */}
         <SettingsGroup
           close
           note={t.settings.exportNote}
@@ -445,10 +446,6 @@ export default function SettingsScreen() {
             testID="reglages-exporter"
           />
           {exportError ? <SettingsError>{exportError}</SettingsError> : null}
-        </SettingsGroup>
-
-        {/* Dernier bloc : effacer. L'historique (0059), et « Mes vidéos et photos » s'il y en a. */}
-        <SettingsGroup close optional>
           <HistoryEraseSetting />
           <MediaLibrarySetting />
         </SettingsGroup>
@@ -491,9 +488,9 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.fondGroupes },
   // La largeur du contenu gardée sur le site.
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  notice: { marginTop: space.section },
-  // « Nous contacter » : une ligne de la carte (croquis 28 : 48 pt, 16 pt), sans « › » (elle ouvre la messagerie).
+  notice: { marginTop: space.section, padding: space.md, borderRadius: radius.photo, borderCurve: "continuous", backgroundColor: color.surface },
+  // « Nous contacter » : une ligne de la carte (croquis 28 : 48 pt, 16 pt), sans « › » (elle ouvre la messagerie tout de suite).
   contactRow: { minHeight: size.settingsRow, paddingHorizontal: space.md, justifyContent: "center" },
-  contactLabel: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
+  contactLabel: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
   contactError: { fontSize: font.caption, lineHeight: lineHeight.caption, paddingHorizontal: space.md, paddingBottom: space.cell },
 }));

@@ -1,9 +1,9 @@
 import { StyleSheet, useWindowDimensions, type TextStyle, type ViewStyle } from "react-native";
 import { settingsGroupLabelMaxScale, switchRowTitleMaxScale } from "@/lib/text-fit";
-import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
-// Blocs groupés de Réglages, à la façon d'iOS (version 6) : un petit titre gris au-dessus, puis un bloc blanc, arrondi
+// Blocs groupés de Réglages, à la façon d'iOS (version 6) : un titre court à l'encre (15 demi-gras) au-dessus, puis un bloc blanc, arrondi
 // de 18, sans filet autour (la page dessous est à peine plus grise : `fondGroupes`), des lignes de 48 pt en 16 séparées
 // par un filet qui part du texte. Les explications en 13 pt acier restent visibles (jamais de simples indices
 // VoiceOver : choix éclairé, information RGPD) : une note par groupe, le texte complet derrière « En savoir plus »
@@ -35,7 +35,7 @@ export function settingsGroupValues(): SettingsGroupValues {
     section: { marginTop: space.section },
     // (taille et marges : repris par l'estimation de lib/text-fit.ts, SETTINGS_GROUP_LABEL ;
     // tests/mots-entiers-ax5.test.ts vérifie qu'ils restent les mêmes)
-    label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingHorizontal: space.md, paddingBottom: space.sm },
+    label: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, paddingHorizontal: space.md, paddingBottom: space.sm },
     card: {
       backgroundColor: color.surface,
       borderRadius: radius.photo,

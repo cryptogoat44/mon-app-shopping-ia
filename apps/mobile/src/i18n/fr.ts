@@ -178,7 +178,7 @@ export const fr = {
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 1) : retirer une capture de la rangée (appui long),
     // ou la rangée entière (« ••• »). Rien n'est supprimé de la photothèque.
     screenshotsOptions: "Options de vos dernières captures",
-    screenshotsMenuNote: "Rien n'est supprimé de vos photos. Pour réafficher la rangée : Réglages, puis Vos données.",
+    screenshotsMenuNote: "Rien n'est supprimé de vos photos. Pour réafficher la rangée : Réglages, puis Votre galerie.",
     screenshotsShowHidden: "Réafficher les captures masquées",
     screenshotsHideRow: "Ne plus afficher",
     screenshotHide: "Masquer cette capture",
@@ -2090,10 +2090,14 @@ export const fr = {
     whoCanNote: "Un compte bloqué ne peut ni vous écrire, ni vous envoyer de pièce.",
     notificationsTitle: "Vos notifications",
     notificationsNote: "Messages et activité : le nom de la personne, jamais le contenu.",
+    // Dans « En savoir plus », après la phrase de l'état en cours : ce que fait l'autre.
+    analyticsWhenOn: "Activé : vous partagez des statistiques d'usage (jamais vos contenus, votre nom ni votre e-mail). Merci !",
+    analyticsWhenOff: "Désactivé : aucune statistique d'usage n'est partagée.",
     dataNote: "Les statistiques ne contiennent jamais vos contenus, votre nom ni votre e-mail.",
     galleryTitle: "Votre galerie",
+    galleryNoAccess: `Ces deux réglages sont activés, mais ${BRAND} n'a pas l'accès complet à vos photos.`,
     galleryNote: `Sans ces deux réglages, ${BRAND} ne lit pas votre galerie.`,
-    exportNote: "Votre copie est personnelle : gardez-la en lieu sûr.",
+    exportNote: "Gardez la copie de vos données en lieu sûr : elle est personnelle.",
     bothAcceptedOn: (date: string) => `Versions en vigueur acceptées le ${date}.`,
     // Lot 5 : « Qui peut m'envoyer des pièces ».
     pieceSendsTitle: "Qui peut m'envoyer des pièces",
@@ -2385,14 +2389,14 @@ export const fr = {
     tabs: "Signalements",
     open: "À traiter",
     handled: "Traités",
-    emptyOpen: "Aucun signalement à traiter.",
-    emptyHandled: "Aucun signalement traité pour l'instant.",
+    emptyOpen: "Aucun signalement à traiter",
+    emptyHandled: "Aucun signalement traité pour l'instant",
     refresh: "Actualiser",
     loadError: "Impossible de charger les signalements.",
     loadMore: "Afficher la suite",
     target: { post: "Publication", comment: "Commentaire", user: "Profil", piece: "Pièce envoyée", message: "Message privé", collection: "Collection d'envies" },
-    reportCount: (n: number) => `${n} signalement${n > 1 ? "s" : ""}`,
-    lastReport: (ago: string) => `Dernier signalement ${ago}`,
+    // Version 6 : combien, et quand, sur une seule ligne.
+    reports: (n: number, ago: string) => (n > 1 ? `${n} signalements, le dernier ${ago}` : `${n} signalement, ${ago}`),
     reasons: "Motifs signalés",
     notes: "Précisions des signalements",
     missing: "Ce contenu n'existe plus : il a été supprimé depuis.",
@@ -2418,7 +2422,7 @@ export const fr = {
     removeItemImageWarning:
       "Retirer l'image de cette envie ? Son fichier sera effacé définitivement : cette décision ne s'annule pas. Les amis verront l'envie avec « Image indisponible », son titre et le lien de la boutique. La personne sera prévenue, avec le motif « droits sur l'image ».",
     // Lot messages : seulement le message signalé et quelques messages autour.
-    messageContext: "Extrait de la conversation (le message signalé est marqué)",
+    messageContext: "Extrait de la conversation",
     messageReported: "Message signalé",
     messageWish: (title: string) => `Envie jointe : ${title}`,
     unsuspend: "Lever la suspension",
@@ -2487,7 +2491,7 @@ export const fr = {
     reportedHidden: "Signalement envoyé. Ce contenu ne vous sera plus montré.",
     autoHidden: "Masqué automatiquement",
     autoHiddenHint:
-      "Masqué après les signalements de plusieurs personnes, en attente de votre décision : confirmez le masquage, ou classez sans suite pour le rétablir.",
+      "En attente de votre décision : confirmez le masquage, ou classez sans suite pour le rétablir.",
     automatic: "automatique (plusieurs signalements)",
     confirmAutoHide: "Confirmer le masquage",
     dismissAndRestore: "Classer sans suite et rétablir",

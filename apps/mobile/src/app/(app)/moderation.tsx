@@ -19,8 +19,7 @@ import { TextField } from "@/components/text-field";
 import { AppRefreshControl } from "@/components/refresh-control";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { ModerationItemCard } from "@/components/moderation-item";
-import { SettingsGroup } from "@/components/settings-rows";
-import { blockFieldLabelAbove } from "@/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 import { ApiError } from "@/lib/api-error";
 import { stopLookAsAdmin, useLookPagesStatus } from "@/lib/look-pages";
@@ -33,7 +32,8 @@ import { stopLookAsAdmin, useLookPagesStatus } from "@/lib/look-pages";
 // en pastilles compactes (R14) ; le champ du lien est le champ commun, clavier d'adresse (R8) ; « Arrêter » demande
 // d'abord, au centre (R3), et son résultat est un message flottant (R10), son échec une erreur sous le champ ; les
 // boutons sont les boutons communs (R9) ; la file vide est l'écran vide commun (R16) ; tirer pour rafraîchir (R24).
-// Version 6 : la page des Réglages (fond à peine gris, blocs blancs) ; chaque signalement est un bloc.
+// Version 6 : la page des Réglages (fond à peine gris, blocs blancs) ; chaque signalement est un bloc, le champ du
+// lien est posé sur la page.
 
 const STATUSES: readonly ModerationStatus[] = ["open", "handled"];
 
@@ -97,7 +97,7 @@ function QueueSkeleton() {
 /** Lot « page look » : arrêter une page signalée, à partir du lien collé (le serveur revérifie le rôle). */
 function StopLookField() {
   const status = useLookPagesStatus();
-  const { width, fontScale } = useWindowDimensions();
+  const { fontScale } = useWindowDimensions();
   const { showToast } = useToast();
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
@@ -125,35 +125,33 @@ function StopLookField() {
   }
 
   return (
-    <SettingsGroup first>
-      <View style={styles.lookField}>
-        <TextField
-          onBlock
-          label={t.look.moderationField}
-          labelAbove={blockFieldLabelAbove(width, fontScale, t.look.moderationField)}
-          value={link}
-          onChangeText={(text) => {
-            setLink(text);
-            setError(null);
-          }}
-          error={error}
-          keyboardType="url"
-          inputMode="url"
-          textContentType="URL"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          returnKeyType="done"
-          submitBehavior="blurAndSubmit"
-          onSubmitEditing={() => {
-            if (link.trim() !== "" && !busy) askStop();
-          }}
-        />
-        {/* Le bouton arrive avec un lien : rien à toucher tant qu'il n'y a rien à arrêter. */}
-        {link.trim() !== "" || busy ? <Button variant="secondary" fullWidth label={t.look.stop} onPress={askStop} loading={busy} /> : null}
-      </View>
-    </SettingsGroup>
+    <View style={styles.lookField}>
+      <TextField
+        ground="groups"
+        label={t.look.moderationField}
+        labelAbove={fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM}
+        value={link}
+        onChangeText={(text) => {
+          setLink(text);
+          setError(null);
+        }}
+        error={error}
+        keyboardType="url"
+        inputMode="url"
+        textContentType="URL"
+        autoComplete="off"
+        autoCapitalize="none"
+        autoCorrect={false}
+        spellCheck={false}
+        returnKeyType="done"
+        submitBehavior="blurAndSubmit"
+        onSubmitEditing={() => {
+          if (link.trim() !== "" && !busy) askStop();
+        }}
+      />
+      {/* Le bouton arrive avec un lien : rien à toucher tant qu'il n'y a rien à arrêter. */}
+      {link.trim() !== "" || busy ? <Button variant="secondary" fullWidth label={t.look.stop} onPress={askStop} loading={busy} /> : null}
+    </View>
   );
 }
 
@@ -207,6 +205,7 @@ export default function ModerationScreen() {
           <QueueSkeleton />
         ) : items.length === 0 ? (
           <EmptyState
+            titleFont="system"
             title={status === "open" ? t.moderationQueue.emptyOpen : t.moderationQueue.emptyHandled}
             action={{ label: t.moderationQueue.refresh, onPress: () => reload() }}
           />
@@ -229,9 +228,10 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.fondGroupes },
   // Les écrans de réglages : la largeur du contenu de l'app (R19), 20 pt de marge.
   content: { paddingHorizontal: space.page, paddingTop: space.xs, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  tabs: { marginTop: space.sm, marginBottom: space.md },
+  tabs: { marginTop: space.cell, marginBottom: space.md },
   skeletonCard: { backgroundColor: color.surface, borderRadius: radius.photo, borderCurve: "continuous", padding: space.md, marginBottom: space.md },
   inlineError: { fontSize: font.secondary, marginBottom: space.md },
   loadMore: { alignSelf: "center" },
-  lookField: { padding: space.md, gap: space.cell },
+  // Posé sur la page, sans bloc autour.
+  lookField: { gap: space.cell },
 }));

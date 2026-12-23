@@ -4,8 +4,8 @@
 // s'affiche sur le site, ni tant que le lecteur est coupé. Sans accord : rien
 // non plus avec l'écran d'accord d'avant ; avec le bouton Lecture qui vaut
 // accord (retours du build 3), le titre et la règle, sans bouton.
-// Version 6 : une ligne ; à droite l'état de l'accord, et « Retirer mon accord » dans son menu tant qu'il est donné. La
-// règle complète est dans « En savoir plus » du bloc ; juste après un retrait, elle s'écrit aussi sous la ligne.
+// Version 6 : une ligne ; à droite l'état de l'accord, et « Retirer mon accord » juste dessous tant qu'il est donné. La
+// règle complète est dans « En savoir plus » du bloc ; sans accord (jamais donné, ou retiré), elle s'écrit sous la ligne.
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
 import { t } from "@/i18n";
@@ -40,10 +40,9 @@ export function PlayerConsentSetting() {
         title={t.player.settings.title}
         detail={body}
         value={t.player.settings.given}
-        menu={{ label: t.player.settings.title, title: t.player.settings.title, actions: [{ key: "withdraw", label: t.player.settings.withdraw, destructive: true, onPress: () => void withdraw() }] }}
+        action={{ label: t.player.settings.withdraw, onPress: () => void withdraw() }}
       />
     );
   }
-  const gone = state === "withdrawn";
-  return <SettingsRow title={t.player.settings.title} detail={body} value={gone ? t.player.settings.gone : t.player.settings.notYet} footnote={gone ? body : undefined} />;
+  return <SettingsRow title={t.player.settings.title} detail={body} value={state === "withdrawn" ? t.player.settings.gone : t.player.settings.notYet} footnote={body} />;
 }

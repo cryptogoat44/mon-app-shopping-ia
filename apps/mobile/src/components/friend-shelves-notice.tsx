@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { AccessibilityInfo, Platform, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
-import { color, font, getActiveScheme, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { AccessibilityInfo, Platform, Text, useWindowDimensions, View, type StyleProp, type ViewStyle } from "react-native";
+import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { Button } from "@/components/button";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
@@ -9,7 +9,7 @@ import { friendShelvesNoticeLines, friendShelvesNoticeShort, needsFriendShelvesN
 import { useToast } from "@/lib/toast-context";
 import { ErrorMessage } from "@/components/error-message";
 import { themedStyles } from "@/theme/themed-styles";
-import { buttonLabelMaxScale, buttonRowStacked, smallestCap } from "@/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, buttonLabelMaxScale, buttonRowStacked, smallestCap } from "@/lib/text-fit";
 
 // Étagères des amis, refonte (décision 3 du fondateur) : « un membre est
 // prévenu avant d'être vu ». Les deux réglages sont allumés par défaut, mais
@@ -38,14 +38,15 @@ import { buttonLabelMaxScale, buttonRowStacked, smallestCap } from "@/lib/text-f
 let announcedFor: string | null = null;
 
 /** Recette du lot 8 au simulateur (point 75 : « Désac / tiver » au très grand texte) : la largeur des deux boutons,
- * calculée (jamais mesurée) : la carte, à 20 points des bords de l'écran (640 au plus), moins ses marges (16). */
+ * calculée (jamais mesurée) : à 20 points des bords de l'écran, 640 au plus. */
 export function noticeButtonsWidth(windowWidth: number): number {
-  return Math.min(windowWidth - 2 * space.page, 640) - 2 * space.md;
+  return Math.min(windowWidth - 2 * space.page, 640);
 }
 
-/** `style` : la marge autour de la carte, seulement quand elle est montrée
+/** `ground="block"` : dans un bloc des Réglages, dont `style` donne le fond, l'arrondi et la marge de 16.
+ * `style` : la marge autour de la carte, seulement quand elle est montrée
  * (cachée, elle ne prend aucune place). */
-export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } = {}) {
+export function FriendShelvesNotice({ style, ground = "page" }: { style?: StyleProp<ViewStyle>; ground?: "page" | "block" } = {}) {
   const { profile, refreshProfile, patchProfile } = useAuth();
   const { showToast } = useToast();
   const [saving, setSaving] = useState<"ok" | "off" | null>(null);
@@ -59,7 +60,9 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
   // l'appareil ; sinon l'un sous l'autre, chacun sur toute la largeur (lib/text-fit.ts, buttonRowStacked). Le libellé
   // ne grandit que tant que ses mots tiennent dans son bouton. À la taille normale, rien ne change.
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const buttonsWidth = noticeButtonsWidth(windowWidth);
+  // Jamais « modifier. » seul sur la dernière ligne (sauf aux tailles d'accessibilité, où les deux mots n'y tiendraient plus).
+  const short = fontScale < ACCESSIBILITY_TEXT_SCALE_FROM ? friendShelvesNoticeShort(profile).replace(/ (\S+)$/, "\u00a0$1") : friendShelvesNoticeShort(profile);
+  const buttonsWidth = noticeButtonsWidth(windowWidth) - (ground === "block" ? 2 * space.md : 0);
   const stacked = buttonRowStacked([{ label: t.friendShelves.noticeOff }, { label: t.friendShelves.noticeOk }], buttonsWidth, fontScale);
   const buttonWidth = stacked ? buttonsWidth : (buttonsWidth - space.sm) / 2;
   // Recette du lot 9 (plus grande taille du texte, l'un sous l'autre : « OK » bien plus grand que « Désactiver ») : les
@@ -108,7 +111,7 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
             </Text>
           ))
         ) : (
-          <Text style={styles.text}>{friendShelvesNoticeShort(profile)}</Text>
+          <Text style={styles.text}>{short}</Text>
         )}
         <Button
           variant="tertiary"
@@ -122,6 +125,7 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
         <View style={stacked ? styles.buttonsStacked : styles.buttons}>
           <Button
             variant="secondary"
+            ground={ground}
             label={t.friendShelves.noticeOff}
             onPress={() => void answer("off")}
             loading={saving === "off"}
@@ -145,31 +149,18 @@ export function FriendShelvesNotice({ style }: { style?: StyleProp<ViewStyle> } 
   );
 }
 
-// La marge autour de la carte vient de `style` (profil, Réglages) : la carte elle-même n'en a pas.
+// La marge autour vient de `style` : l'information elle-même n'en a pas.
 const styles = themedStyles(() => ({
-  // Le groupe des Réglages (croquis 28, components/settings-rows.tsx) : la surface, coins de 12 (radius.card), filet
-  // très fin en thème clair seulement.
-  card: {
-    backgroundColor: color.surface,
-    borderRadius: radius.card,
-    borderCurve: "continuous",
-    borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,
-    borderColor: color.filet,
-    paddingHorizontal: space.md,
-    paddingVertical: space.md,
-    gap: space.sm,
-    width: "100%",
-    maxWidth: 640,
-    alignSelf: "center",
-  },
+  // Version 6 : plus de carte ni de filet, l'information est posée sur la page.
+  card: { gap: space.xs, width: "100%", maxWidth: 640, alignSelf: "center" },
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
   text: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // « En savoir plus » : le lien d'action commun (R9), son texte aligné sur celui de la carte ; sa zone de 44 pt
   // déborde sur l'air autour au lieu d'en ajouter.
-  more: { alignSelf: "flex-start", marginLeft: -space.sm, marginVertical: -space.xs },
-  buttons: { flexDirection: "row", gap: space.sm, marginTop: space.xs },
+  more: { alignSelf: "flex-start", marginLeft: -space.sm, marginVertical: -space.sm },
+  buttons: { flexDirection: "row", gap: space.sm, marginTop: space.sm },
   // Point 75 : l'un sous l'autre, chacun sur toute la largeur de la carte, dans le même ordre.
-  buttonsStacked: { gap: space.sm, marginTop: space.xs },
+  buttonsStacked: { gap: space.sm, marginTop: space.sm },
   // Deux moitiés égales ; un libellé agrandi passe à la ligne dans son bouton (R20).
   button: { flex: 1 },
 }));

@@ -96,6 +96,7 @@ export function WishAlertsSetting() {
         onSwitchChange={(on) => void toggle(on)}
         switchDisabled={saving}
         footnote={deviceOff ? t.wishAlerts.devicePushOff : undefined}
+        action={deviceOff ? { label: t.wishAlerts.devicePushTurnOn, onPress: () => setExplaining("device") } : undefined}
         testID="interrupteur-alertes-prix"
       />
       {error === "save" ? <SettingsError>{t.wishAlerts.settingFailed}</SettingsError> : null}
@@ -103,7 +104,6 @@ export function WishAlertsSetting() {
       {deviceDenied ? (
         <SettingsHelp id="notifications" text={t.push.deniedHint} label={t.push.openSettings} onPress={() => void Linking.openSettings().catch(() => setError("open"))} />
       ) : null}
-      {deviceOff ? <SettingsRow title={t.wishAlerts.devicePushTurnOn} onPress={() => setExplaining("device")} sign="none" /> : null}
       <PushOfferSheet
         kind="alerts"
         visible={explaining !== null}

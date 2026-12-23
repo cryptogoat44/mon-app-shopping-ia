@@ -74,6 +74,7 @@ function BlockedUserRow({ user, onUnblocked }: { user: BlockedUser; onUnblocked:
         <Button
           variant="secondary"
           size="compact"
+          ground="block"
           label={t.blockedUsers.unblock}
           accessibilityLabel={t.blockedUsers.unblockLabel(user.displayName)}
           onPress={handleUnblock}
@@ -142,7 +143,7 @@ export default function BlockedUsersScreen() {
         ) : error && users === null ? (
           <LoadFailure message={error} onRetry={() => void load()} />
         ) : isEmpty ? (
-          <EmptyState title={t.blockedUsers.empty} message={t.blockedUsers.emptyBody} />
+          <EmptyState titleFont="system" title={t.blockedUsers.empty} message={t.blockedUsers.emptyBody} />
         ) : (
           <SettingsGroup first>
             {users?.map((user) => (

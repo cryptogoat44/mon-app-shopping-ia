@@ -40,6 +40,8 @@ export interface ButtonProps {
   onPressIn?: () => void;
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /** `block` : posé dans un bloc blanc des Réglages ; la nuit, le bouton gris y prend un cran de plus (`poseBloc`). */
+  ground?: "page" | "block";
   /** Occupé : la roue à la place du libellé, même largeur, plus touchable. */
   loading?: boolean;
   disabled?: boolean;
@@ -84,6 +86,7 @@ export function Button({
   onPressIn,
   variant = "primary",
   size: buttonSize = "regular",
+  ground = "page",
   loading = false,
   disabled = false,
   icon,
@@ -139,7 +142,7 @@ export function Button({
         inPlayer ? styles.basePlayer : null,
         compact ? styles.compact : textOnly ? styles.textRegular : styles.regular,
         variant === "primary" ? (disabled && !busy ? styles.primaryDisabled : styles.primary) : null,
-        variant === "secondary" ? styles.secondary : null,
+        variant === "secondary" ? (ground === "block" ? styles.secondaryOnBlock : styles.secondary) : null,
         fullWidth ? styles.fullWidth : null,
         style,
         {
@@ -179,6 +182,7 @@ const styles = themedStyles(() => ({
   primary: { backgroundColor: color.vert },
   primaryDisabled: { backgroundColor: color.inactif },
   secondary: { backgroundColor: color.pose },
+  secondaryOnBlock: { backgroundColor: color.poseBloc },
   fullWidth: { alignSelf: "stretch" },
   content: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, flexShrink: 1 },
   contentCompact: { gap: 6 },

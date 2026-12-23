@@ -94,7 +94,7 @@ function PreviewImage({ uri, removed, label }: { uri: string | null; removed: bo
   if (!removed) return null;
   return (
     <View style={styles.postImage}>
-      <ImageUnavailable variant="thumb" />
+      <ImageUnavailable variant="thumb" ground="block" />
     </View>
   );
 }
@@ -122,7 +122,7 @@ function CollectionExtract({
             <FadeInImage source={{ uri: entry.imageUrl }} corner="vignette" style={styles.itemImage} label={entry.title} />
           ) : (
             <View style={styles.itemImage}>
-              <ImageUnavailable variant="thumb" />
+              <ImageUnavailable variant="thumb" ground="block" />
             </View>
           )}
           <View style={styles.postText}>
@@ -232,16 +232,16 @@ function MessageExtract({ preview }: { preview: Extract<ModerationPreview, { kin
     <View style={styles.extract}>
       <BlockText style={styles.sectionLabel}>{t.moderationQueue.messageContext}</BlockText>
       {preview.context.map((entry, index) => (
-        <View key={`${entry.createdAt}-${index}`} style={[styles.extractEntry, entry.reported ? styles.extractReported : null]}>
-          <BlockText style={styles.meta}>
-            <Text style={styles.extractAuthor}>@{entry.authorUsername}</Text>, {ago(entry.createdAt, now)}
-          </BlockText>
+        <View key={`${entry.createdAt}-${index}`} style={styles.extractEntry}>
           {entry.reported || entry.hidden ? (
             <BlockText style={styles.badge}>
               {[entry.reported ? t.moderationQueue.messageReported : null, entry.hidden ? t.moderationQueue.hidden : null].filter((part): part is string => part !== null).join(", ")}
             </BlockText>
           ) : null}
-          {entry.text ? <BlockText style={styles.body} beside={entry.reported ? 2 * space.cell : 0}>{t.common.quoted(entry.text)}</BlockText> : null}
+          <BlockText style={styles.meta}>
+            <Text style={entry.reported ? styles.extractReportedAuthor : styles.extractAuthor}>@{entry.authorUsername}</Text>, {ago(entry.createdAt, now)}
+          </BlockText>
+          {entry.text ? <BlockText style={entry.reported ? styles.body : styles.extractAround}>{t.common.quoted(entry.text)}</BlockText> : null}
           {entry.wishTitle ? <BlockText style={styles.meta}>{t.moderationQueue.messageWish(entry.wishTitle)}</BlockText> : null}
           {/* Lot « messages, plus de confort » : une publication envoyée n'est jamais décrite ici ;
               un message supprimé par son auteur le dit. Le message signalé garde son contenu s'il
@@ -471,11 +471,8 @@ export function ModerationItemCard({ item, status, onChanged }: { item: Moderati
   return (
     <View style={styles.card} testID={`moderation-${item.targetType}-${item.targetId}`}>
       <View style={styles.content}>
-        <View style={styles.heading}>
-          <BlockText style={styles.title}>{t.moderationQueue.target[item.targetType]}</BlockText>
-          <BlockText style={styles.count}>{t.moderationQueue.reportCount(item.reportCount)}</BlockText>
-        </View>
-        <BlockText style={styles.meta}>{t.moderationQueue.lastReport(ago(item.lastReportedAt, now))}</BlockText>
+        <BlockText style={styles.title}>{t.moderationQueue.target[item.targetType]}</BlockText>
+        <BlockText style={styles.meta}>{t.moderationQueue.reports(item.reportCount, ago(item.lastReportedAt, now))}</BlockText>
         <ItemPreview preview={item.preview} autoHidden={item.activeHideAutomatic} busy={decisions.busy} onRemoveItemImage={setItemToClear} />
         <ReportDetails item={item} />
         <ItemHistory history={item.history} />
@@ -488,16 +485,14 @@ export function ModerationItemCard({ item, status, onChanged }: { item: Moderati
 const styles = themedStyles(() => ({
   card: { backgroundColor: color.surface, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden", marginBottom: space.md },
   content: { padding: space.md },
-  heading: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: space.cell },
   title: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
-  count: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   meta: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   preview: { marginTop: space.md, gap: space.sm },
   authorRow: { flexDirection: "row", alignItems: "center", gap: space.sm, flexWrap: "wrap" },
   authorName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   postRow: { flexDirection: "row", gap: space.cell },
   morePhotos: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
-  postImage: { width: POST_IMAGE, height: POST_IMAGE, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  postImage: { width: POST_IMAGE, height: POST_IMAGE, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.poseBloc, overflow: "hidden" },
   postText: { flex: 1, gap: space.xs },
   body: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   profileLink: { marginTop: space.xs },
@@ -510,12 +505,13 @@ const styles = themedStyles(() => ({
   historyNext: { marginTop: space.sm },
   extract: { gap: space.cell },
   extractEntry: { gap: 2 },
-  extractAuthor: { fontWeight: weight.semibold, color: color.encre },
-  // Le message signalé, posé sur le gris neutre et marqué en rouge ; les autres restent sur le bloc.
-  extractReported: { padding: space.cell, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.pose },
+  // Le message signalé seul est à l'encre, sous son étiquette rouge ; ceux d'autour restent gris. Ni cadre, ni trait.
+  extractAuthor: { fontWeight: weight.semibold },
+  extractReportedAuthor: { fontWeight: weight.semibold, color: color.encre },
+  extractAround: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary },
   collectionName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   collectionItem: { flexDirection: "row", gap: space.cell },
-  itemImage: { width: ITEM_IMAGE, height: ITEM_IMAGE, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.plinthe, overflow: "hidden" },
+  itemImage: { width: ITEM_IMAGE, height: ITEM_IMAGE, borderRadius: radius.vignette, borderCurve: "continuous", backgroundColor: color.poseBloc, overflow: "hidden" },
   itemAction: { alignSelf: "flex-start", paddingHorizontal: 0 },
   hint: { paddingHorizontal: space.md, paddingBottom: space.cell },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.md, paddingVertical: space.cell },

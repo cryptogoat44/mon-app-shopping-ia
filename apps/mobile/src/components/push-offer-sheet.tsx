@@ -47,7 +47,7 @@ export interface PushOfferTexts {
 export function PushOfferSheet({ visible, onClose, kind = "messages", texts }: { visible: boolean; onClose: (enabled: boolean) => void; kind?: PushOfferKind; texts?: PushOfferTexts }) {
   const offer = usePushOfferAnswer(kind, onClose, visible);
   return (
-    <Sheet visible={visible} onClose={offer.dismiss} closeLabel={t.push.offerClose} style={styles.sheet}>
+    <Sheet raised visible={visible} onClose={offer.dismiss} closeLabel={t.push.offerClose} style={styles.sheet}>
       <PushOfferPanel kind={kind} offer={offer} texts={texts} />
     </Sheet>
   );

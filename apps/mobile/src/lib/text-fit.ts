@@ -115,8 +115,8 @@ export function entryTilesStacked(windowWidth: number, fontScale: number, labels
 }
 
 /** Réglages, une ligne avec sa valeur à droite (components/settings-rows.tsx, croquis 28) : 16 points de marge de
- * chaque côté de la ligne, 8 entre ses éléments, le « › » de 16 ; le titre en 16 points, la valeur en 15. */
-export const SETTINGS_VALUE_ROW = { padding: space.md, gap: space.sm, chevron: 16, titleSize: font.button, valueSize: font.secondary } as const;
+ * chaque côté de la ligne, 8 entre ses éléments, le « › » de 16 ; le titre et la valeur en 16 points. */
+export const SETTINGS_VALUE_ROW = { padding: space.md, gap: space.sm, chevron: 16, titleSize: font.button, valueSize: font.button } as const;
 
 /** La valeur passe SOUS le titre (comme les Réglages d'iOS aux tailles d'accessibilité) dès que le titre et la valeur
  * ne tiennent plus côte à côte sur une ligne : jamais un titre écrasé, écrit une lettre par ligne (« Nom
@@ -400,10 +400,10 @@ export function sectionTitleMaxScale(windowWidth: number, title: string, beside?
   return wordSafeMaxScale(title, SECTION_TITLE.size, contentWidth(windowWidth) - inset - reserved, "serif");
 }
 
-/** Le surtitre d'un groupe des Réglages (components/settings-group.tsx et settings-rows.tsx, croquis 28) : 13 pt,
+/** Le titre d'un groupe des Réglages (components/settings-group.tsx et settings-rows.tsx, croquis 28) : 15 pt demi-gras,
  * sans capitales ni lettres espacées (version 6), 16 pt du bord du bloc de chaque côté. Simulateur du fondateur : « CONFIDENTIALIT
  * / É » sur l'iPhone de 440 points à la plus grande taille. */
-export const SETTINGS_GROUP_LABEL = { size: font.caption, padding: space.md, shape: { uppercase: false, letterSpacing: 0 } } as const;
+export const SETTINGS_GROUP_LABEL = { size: font.secondary, padding: space.md, shape: { uppercase: false, letterSpacing: 0 } } as const;
 export function settingsGroupLabelMaxScale(windowWidth: number, label: string): number {
   return groupLabelMaxScale(label, contentWidth(windowWidth) - 2 * SETTINGS_GROUP_LABEL.padding);
 }

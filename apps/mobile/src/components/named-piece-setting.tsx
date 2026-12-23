@@ -11,7 +11,8 @@ import { SettingsError, SettingsRow } from "@/components/settings-rows";
  * Montré seulement quand le serveur annonce la fonction ou que l'accord est
  * donné : interrupteurs éteints et rien accepté, l'écran ne change pas. Chaque
  * changement est un nouvel événement daté ; un retrait vaut dès la recherche suivante.
- * Version 6 : une ligne ; ce qui part à l'IA, allumé et éteint, est dit dans « En savoir plus » du bloc. */
+ * Version 6 : l'interrupteur vaut accord : ce qui part à l'IA (allumé) ou n'y part pas (éteint) reste écrit sous la
+ * ligne, mot pour mot ; les deux textes sont aussi dans « En savoir plus » du bloc. */
 export function NamedPieceSetting({ consents, onChange }: { consents: ConsentStatus[] | null; onChange: (statuses: ConsentStatus[]) => void }) {
   const limits = useSearchLimits();
   const [saving, setSaving] = useState(false);
@@ -38,6 +39,7 @@ export function NamedPieceSetting({ consents, onChange }: { consents: ConsentSta
       <SettingsRow
         title={t.settings.namedPieceTitle}
         detail={[t.settings.namedPieceOn, t.settings.namedPieceOff]}
+        footnote={enabled ? t.settings.namedPieceOn : t.settings.namedPieceOff}
         switchLabel={t.settings.namedPieceSwitchLabel}
         switchValue={enabled}
         onSwitchChange={(granted) => void toggle(granted)}
