@@ -1,16 +1,15 @@
 import type { ReactNode } from "react";
 import { FlatList, Pressable, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { MemberRow } from "@monapp/shared-types";
-import { color, font, lineHeight, space, size, weight } from "@/theme/tokens";
+import { color, font, lineHeight, space, size } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { Avatar } from "@/components/avatar";
+import { PERSON_AVATAR, PERSON_GAP, PersonLine } from "@/components/person-line";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { EmptyState, type EmptyStateAction } from "@/components/empty-state";
 import { Button } from "@/components/button";
 import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
 import { ActionContextMenu } from "@/components/action-menu";
-import { LockIcon } from "@/components/icons";
 import { MEMBER_NAME_MIN_WIDTH, MEMBER_ROW_GAP } from "@/lib/member-lists";
 import { rowWidth } from "@/lib/cell-width";
 import type { MenuAction } from "@/lib/native-menus";
@@ -119,22 +118,7 @@ export function MemberList({
                   accessibilityRole="link"
                   accessibilityLabel={t.common.viewProfile(member.displayName)}
                 >
-                  <Avatar uri={member.avatarUrl} userId={member.id} displayName={member.displayName} username={member.username} size={44} />
-                  <View style={[styles.rowText, { maxWidth: Math.max(0, line - 44 - space.sm - space.xs) }]}>
-                    <View style={styles.nameLine}>
-                      <Text style={styles.displayName} numberOfLines={1}>
-                        {member.displayName}
-                      </Text>
-                      {member.isPrivate ? (
-                        <View accessible accessibilityLabel={t.privateAccount.lockLabel}>
-                          <LockIcon size={14} tint={color.acier} />
-                        </View>
-                      ) : null}
-                    </View>
-                    <Text style={styles.username} numberOfLines={1}>
-                      @{member.username}
-                    </Text>
-                  </View>
+                  <PersonLine person={member} locked={member.isPrivate} textMaxWidth={line - PERSON_AVATAR - PERSON_GAP} />
                 </Pressable>
               )}
             </ActionContextMenu>
@@ -176,13 +160,10 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Écran étroit ou texte agrandi : les boutons passent sous le nom, alignés à
   // droite, plutôt que de l'écraser (lib/member-lists.ts).
+  // La ligne commune (components/person-line.tsx) : 44 et deux fois 8, 60 en tout.
   row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: MEMBER_ROW_GAP, paddingVertical: space.sm },
   person: { flex: 1, minWidth: MEMBER_NAME_MIN_WIDTH },
-  personLink: { flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, minHeight: size.touchTarget },
-  rowText: { flex: 1 },
-  nameLine: { flexDirection: "row", alignItems: "center", gap: 6 },
-  displayName: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  personLink: { flexDirection: "row", alignItems: "center", gap: PERSON_GAP, minHeight: size.touchTarget },
   // Recette à la plus grande taille du texte (point 69) : plus large que la ligne, la rangée des boutons passe à la ligne
   // (un bouton sous l'autre) au lieu de sortir de l'écran ; à la taille normale, elle tient à côté du nom, comme avant.
   // 16 entre la pastille et le mot gris, qui finit sur la marge.

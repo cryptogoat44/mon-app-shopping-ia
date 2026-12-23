@@ -31,12 +31,11 @@ import { onVaultChanged } from "@/lib/vault-changes";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { requestedProfileSegment, type ProfileSegment } from "@/lib/wishlist-link";
 import { PROFILE_GRID_MAX_WIDTH, rowWidth } from "@/lib/cell-width";
-import { pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
-import { centeredSlack, wordSafeMaxScale } from "@/lib/text-fit";
+import { PIECE_GRID, PIECE_GRID_SMALL, pieceCellWidth, pieceRows, pieceSmallCellWidth, pieceSmallGap } from "@/lib/piece-grid";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, centeredSlack, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 import { memberListRoute } from "@/lib/member-lists";
 import { knownWishCount, onWishlistKept } from "@/lib/wishlist-cache";
 import { ErrorMessage } from "@/components/error-message";
-import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { ActionContextMenu } from "@/components/action-menu";
@@ -50,12 +49,6 @@ import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { ZoomLink } from "@/components/zoom-transition";
 import { oneAtATime } from "@/lib/attempt";
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const rows: T[][] = [];
-  for (let i = 0; i < items.length; i += size) rows.push(items.slice(i, i + size));
-  return rows;
-}
 
 // Son propre profil (onglet). Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application
 // homogène, élégante… Je ne veux que tu rates aucun endroit ») :
@@ -83,6 +76,12 @@ export default function ProfileScreen() {
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const cellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);
+  // Mes achats porte des noms : aux tailles d'accessibilité, deux colonnes (celles des grilles de pièces) et une ligne de
+  // plus. Un seul plafond pour toute la grille : deux noms voisins ont la même taille.
+  const largeText = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
+  const vaultColumns = largeText ? PIECE_GRID.columns : PIECE_GRID_SMALL.columns;
+  const vaultCellWidth = largeText ? pieceCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH) : cellWidth;
+  const vaultGap = largeText ? PIECE_GRID.gap : cellGap;
   // Recette du lot 8 (AX5, 375 et 390 points) : « trouvail / les » coupé en deux dans la bio. Le nom et les compteurs, à
   // côté de la photo (72 pt et son écart), la bio sur toute la largeur, grandissent tant que chacun de leurs mots tient
   // sur leur largeur (comme le profil d'un autre membre, profil.tsx).
@@ -238,9 +237,10 @@ export default function ProfileScreen() {
 
   // Épingles (migration 0049) : ses photos épinglées en tête, avec une marque.
   const lifestyleGrid = pinnedFirst(lifestylePosts);
-  // Build 12, lot 7 (fluidité, cause 11) : les rangées de trois de Mes achats, recalculées seulement quand les pièces
+  // Build 12, lot 7 (fluidité, cause 11) : les rangées de Mes achats, recalculées seulement quand les pièces
   // changent (avant, à chaque rendu du Profil : toutes les rangées de la grille se redessinaient).
-  const vaultRows = useMemo(() => chunk(items, 3), [items]);
+  const vaultRows = useMemo(() => pieceRows(items, vaultColumns), [items, vaultColumns]);
+  const vaultNameCap = useMemo(() => smallestCap(...items.map((item) => wordSafeMaxScale(item.title, font.caption, vaultCellWidth))), [items, vaultCellWidth]);
   // Pendant le premier chargement, rien n'est « vide » : la roue tourne en haut de la liste (retours du build 11, point 9).
   const isEmptyVault = segment === "vault" && !loading && !vaultError && items.length === 0;
   const isEmptyLifestyle = segment === "lifestyle" && !loading && !lifestyleError && lifestylePosts.length === 0;
@@ -500,10 +500,10 @@ export default function ProfileScreen() {
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
           refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={handleRefresh} />}
           renderItem={({ item: row }) => (
-            <View style={[styles.gridRow, { gap: cellGap }]}>
+            <View style={[styles.gridRow, { gap: vaultGap }]}>
               {row.map((item) => (
-                <View key={item.id} style={{ width: cellWidth }}>
-                  <ActionContextMenu actions={vaultActions(item)} width={cellWidth}>
+                <View key={item.id} style={{ width: vaultCellWidth }}>
+                  <ActionContextMenu actions={vaultActions(item)} width={vaultCellWidth}>
                     {(menu) => (
                       // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case grandit jusqu'à la grande
                       // image de la pièce sur l'iPhone (components/zoom-transition.tsx), sinon le glissement habituel.
@@ -524,12 +524,12 @@ export default function ProfileScreen() {
                             <ClockIcon size={30} tint={color.encre} />
                           </View>
                         )}
-                        <Text style={[styles.pname, { maxWidth: cellWidth }]} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.caption, cellWidth)}>
+                        <Text style={[styles.pname, { maxWidth: vaultCellWidth }]} numberOfLines={largeText ? 3 : 2} maxFontSizeMultiplier={vaultNameCap}>
                           {item.title}
                         </Text>
                         {/* Version 6 : un état est un mot, jamais un rond sur la photo. */}
                         {item.verified ? (
-                          <Text style={styles.pstate} maxFontSizeMultiplier={wordSafeMaxScale(t.profile.verified, font.caption, cellWidth)}>
+                          <Text style={styles.pstate} maxFontSizeMultiplier={smallestCap(vaultNameCap, wordSafeMaxScale(t.profile.verified, font.caption, vaultCellWidth))}>
                             {t.profile.verified}
                           </Text>
                         ) : null}
@@ -547,13 +547,10 @@ export default function ProfileScreen() {
               {/* La grille déjà là, une relecture ratée : la phrase au-dessus, la grille reste. */}
               {vaultError && items.length > 0 ? <ErrorMessage style={styles.inlineError}>{vaultError}</ErrorMessage> : null}
               {items.length > 0 ? (
-                <Button
-                  variant="tertiary"
-                  label={t.profile.addPiece}
-                  icon={(tint) => <PlusIcon size={16} tint={tint} />}
-                  onPress={openAddPiece}
-                  style={styles.addPiece}
-                />
+                <Pressable onPress={openAddPiece} style={withPressed(styles.addPiece)} accessibilityRole="button" accessibilityLabel={t.profile.addPiece}>
+                  <PlusIcon size={16} tint={color.encre} />
+                  <Text style={styles.addPieceLabel}>{t.profile.addPiece}</Text>
+                </Pressable>
               ) : null}
             </>
           }
@@ -738,16 +735,17 @@ const styles = themedStyles(() => ({
   footerLoader: { paddingVertical: space.lg },
   emptyContent: { flexGrow: 1 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", marginTop: -60 },
-  // Sous l'en-tête du profil, dans la liste : plus de remontée de 60 points (elle
-  // chevaucherait les onglets en grand texte), un peu d'air à la place.
-  emptyBelowHeader: { marginTop: 0, paddingVertical: space.xl },
+  // Sous l'en-tête du profil : posé tout de suite sous les onglets, comme Messages et Activité sous leur titre.
+  emptyBelowHeader: { marginTop: 0, paddingVertical: space.xl, justifyContent: "flex-start" },
   // L'en-tête du profil en tête d'une liste : même largeur que la grille sur le site.
   headerFull: { width: "100%", maxWidth: 640, alignSelf: "center" },
   // … dans une liste qui a ses marges (Vault) : il les annule, et garde l'écart d'avant sous les onglets.
   headerInset: { marginHorizontal: -space.page, marginTop: -space.md, marginBottom: space.md },
   inlineError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.sm },
-  // Le texte seul du bouton commun, aligné sur le bord de la grille ; ses 44 pt reprennent le vide au-dessus et au-dessous.
-  addPiece: { alignSelf: "flex-start", marginLeft: -space.sm, marginTop: -space.cell, marginBottom: -2 },
+  // Le dessin de « Nouvelle collection » (components/collections-grid.tsx) : à droite, 44 points sous le doigt sans grandir
+  // la ligne, 12 avant la grille.
+  addPiece: { alignSelf: "flex-end", maxWidth: "100%", minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: (lineHeight.secondary - size.touchTarget) / 2, marginBottom: (lineHeight.secondary - size.touchTarget) / 2 + space.cell },
+  addPieceLabel: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   pieceButton: { width: "100%" },
   // Grille « Lifestyle » (photos des membres) : 4:5 comme dans le Fil (version 6), les coins des petites cases.
   thumb: {

@@ -9,6 +9,7 @@ import { ApiError, addPostPhoto, createLifestylePost, fetchVault, searchUsers, s
 import { usePostExtrasStatus } from "@/lib/use-post-extras-status";
 import { UPLOAD_IDLE, isRetryableUploadError, mergePicked, photoAdded, photoFailed, postCreated, remainingSlots, removePhotoAt, retryPhoto, skipPhoto, startUpload, uploadBusy, uploadMessage, type UploadState } from "@/lib/post-upload";
 import { Avatar } from "@/components/avatar";
+import { PERSON_ROW, PersonLine, PersonLineSkeleton } from "@/components/person-line";
 import { PrivateAccountNote } from "@/components/private-account-note";
 import { SpotImage } from "@/components/spot-image";
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
@@ -28,7 +29,8 @@ import { ErrorMessage } from "@/components/error-message";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { FadeInImage } from "@/components/fade-in-image";
 import { PhotoEdge } from "@/components/photo-edge";
-import { BAR_TEXT_MAX_SCALE } from "@/components/screen-header";
+import { BAR_TEXT_MAX_SCALE, HeaderButton } from "@/components/screen-header";
+import { pressOnce } from "@/lib/press-lock";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { TextTabs } from "@/components/text-tabs";
 import { Skeleton } from "@/components/skeleton";
@@ -333,6 +335,9 @@ export default function NewPostScreen() {
     confirmDestructive({ title: t.publish.discardTitle, message: t.publish.discardLine, confirmLabel: t.publish.discard, onConfirm: safeBack });
   }
 
+  // Deux touchers rapides sur « Annuler » ne ferment qu'une fois.
+  const cancelLock = useRef(false);
+
   // Android : le bouton retour pose la même question tant qu'une saisie est là (l'envoi en cours, lui, va au bout).
   const askDiscardRef = useRef(askDiscard);
   askDiscardRef.current = askDiscard;
@@ -353,7 +358,7 @@ export default function NewPostScreen() {
       <View style={styles.handle} />
       <View style={styles.nav}>
         <View style={largeText ? null : styles.navSide}>
-          <Button variant="tertiary" label={t.publish.cancel} onPress={askDiscard} disabled={busy} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} style={styles.cancel} />
+          <HeaderButton label={t.publish.cancel} onPress={() => void pressOnce(cancelLock, askDiscard, () => {})} disabled={busy} />
         </View>
         <Text style={[styles.navTitle, largeText ? styles.navTitleLarge : null]} accessibilityRole="header" numberOfLines={largeText ? 2 : 1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
           {t.publish.title}
@@ -624,15 +629,7 @@ export default function NewPostScreen() {
                 onPress={() => addPerson(person)}
                 accessibilityLabel={t.carousel.addPerson(person.displayName)}
               >
-                <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={48} />
-                <View style={styles.personText}>
-                  <Text style={styles.personName} numberOfLines={1}>
-                    {person.displayName}
-                  </Text>
-                  <Text style={styles.personHandle} numberOfLines={1}>
-                    @{person.username}
-                  </Text>
-                </View>
+                <PersonLine person={person} />
               </Pressable>
             ))
           )}
@@ -680,11 +677,7 @@ function PeopleSkeleton() {
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {[0, 1].map((index) => (
         <View key={index} style={styles.personRow}>
-          <Skeleton style={styles.avatarSkeleton} />
-          <View style={styles.personText}>
-            <Skeleton style={styles.nameSkeleton} />
-            <Skeleton style={styles.handleSkeleton} />
-          </View>
+          <PersonLineSkeleton />
         </View>
       ))}
     </View>
@@ -698,7 +691,6 @@ const styles = themedStyles(() => ({
   nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.cell, paddingTop: space.xs },
   // Les deux côtés de la même largeur : le titre tombe au milieu.
   navSide: { flex: 1, alignItems: "flex-start" },
-  cancel: { alignSelf: "flex-start" },
   navTitle: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
   navTitleLarge: { flex: 1, marginRight: space.sm },
   body: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
@@ -744,14 +736,8 @@ const styles = themedStyles(() => ({
   // Le champ des recherches de l'app (components/search-field.tsx).
   searchField: { marginHorizontal: space.page, marginBottom: space.sm },
   peopleError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", padding: space.md },
-  // La ligne d'un résultat de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
-  personRow: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page },
-  personText: { flex: 1, minWidth: 0, gap: 2 },
-  personName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  personHandle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  avatarSkeleton: { width: 48, height: 48, borderRadius: radius.full },
-  nameSkeleton: { width: "50%", height: 13, marginBottom: 6 },
-  handleSkeleton: { width: "30%", height: 11 },
+  // La ligne commune (components/person-line.tsx).
+  personRow: { ...PERSON_ROW, paddingHorizontal: space.page },
   // L'envoi des photos 2 à 5 : une ligne, sans cadre.
   progress: { paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   progressLine: { flexDirection: "row", alignItems: "center", gap: space.sm },

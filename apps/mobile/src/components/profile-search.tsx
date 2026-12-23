@@ -3,16 +3,15 @@ import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView
 import { useFocusEffect, useRouter } from "expo-router";
 import type { FollowState, PublicProfile } from "@monapp/shared-types";
 import { ApiError, followUser, unfollowUser } from "@/lib/api";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { t } from "@/i18n";
-import { Avatar } from "@/components/avatar";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { CloseIcon, MoreIcon } from "@/components/icons";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
 import { SectionTitle } from "@/components/section-title";
-import { Skeleton } from "@/components/skeleton";
+import { PERSON_AVATAR, PERSON_GAP, PERSON_ROW, PersonLine, PersonLineSkeleton } from "@/components/person-line";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { useReportBlock } from "@/components/report-block-menu";
 import { confirmDestructive } from "@/lib/confirm";
@@ -30,9 +29,9 @@ import type { RecentProfile } from "@/lib/recent-profiles";
 import { rowWidth, textButtonMaxWidth } from "@/lib/cell-width";
 import { SearchCancel, SearchField } from "@/components/search-field";
 
-/** Les lignes de la recherche de profils (styles `resultRow`, `recentRow`, `person`, `more`, `remove`) : l'écart entre
+/** Les lignes de la recherche de profils (styles `row`, `person`, `more`, `remove`) : l'écart entre
  * leurs morceaux, et la place prise par le « ••• » ou la croix (leur zone de 44 pt, dont 12 pt débordent à droite). */
-const ROW_GAP = 12;
+const ROW_GAP = PERSON_GAP;
 const TRAILING_ZONE = size.touchTarget - ROW_GAP;
 
 // Build 11 (croquis « Rechercher un profil, sur place », validé par le
@@ -156,20 +155,12 @@ function ResultRow({ person, onOpenProfile, menuActions }: { person: PublicProfi
   const line = rowWidth(windowWidth);
   const personWidth = Math.max(0, line - 2 * ROW_GAP - TRAILING_ZONE - textButtonMaxWidth(button.label, { fontSize: font.secondary, fontScale, padding: space.md }));
   return (
-    <View style={styles.resultRow}>
+    <View style={styles.row}>
       <View style={styles.personCell}>
         <ActionContextMenu actions={menuActions} width={personWidth}>
           {(menu) => (
             <Pressable {...listRowPress} onPress={onOpenProfile} {...menu} style={withPressed(styles.person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
-              <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={48} />
-              <View style={[styles.personText, { maxWidth: Math.max(0, line - 48 - ROW_GAP) }]}>
-                <Text style={styles.resultName} numberOfLines={1}>
-                  {person.displayName}
-                </Text>
-                <Text style={styles.handle} numberOfLines={1}>
-                  @{person.username}
-                </Text>
-              </View>
+              <PersonLine person={person} textMaxWidth={line - PERSON_AVATAR - ROW_GAP} />
             </Pressable>
           )}
         </ActionContextMenu>
@@ -195,20 +186,12 @@ function RecentRow({ person, onOpenProfile, onRemove }: { person: RecentProfile;
   const { width: windowWidth } = useWindowDimensions();
   const personWidth = rowWidth(windowWidth, { beside: ROW_GAP + TRAILING_ZONE });
   return (
-    <View style={styles.recentRow}>
+    <View style={styles.row}>
       <View style={styles.personCell}>
         <ActionContextMenu actions={actions} width={personWidth}>
           {(menu) => (
             <Pressable {...listRowPress} onPress={onOpenProfile} {...menu} style={withPressed(styles.person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
-              <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={44} />
-              <View style={[styles.personText, { maxWidth: Math.max(0, personWidth - 44 - ROW_GAP) }]}>
-                <Text style={styles.recentName} numberOfLines={1}>
-                  {person.displayName}
-                </Text>
-                <Text style={styles.handle} numberOfLines={1}>
-                  @{person.username}
-                </Text>
-              </View>
+              <PersonLine person={person} textMaxWidth={personWidth - PERSON_AVATAR - ROW_GAP} />
             </Pressable>
           )}
         </ActionContextMenu>
@@ -225,12 +208,8 @@ function ResultSkeleton() {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {[0, 1].map((index) => (
-        <View key={index} style={styles.resultRow}>
-          <Skeleton style={styles.avatarSkeleton} />
-          <View style={styles.personText}>
-            <Skeleton style={{ width: "50%", height: 13, marginBottom: 6 }} />
-            <Skeleton style={{ width: "30%", height: 11 }} />
-          </View>
+        <View key={index} style={styles.row}>
+          <PersonLineSkeleton />
         </View>
       ))}
     </View>
@@ -359,16 +338,11 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginVertical: space.md },
   empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", marginTop: space.section },
-  resultRow: { minHeight: 64, flexDirection: "row", alignItems: "center", gap: 12 },
-  recentRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12 },
+  // Un résultat et un récent : la ligne commune (components/person-line.tsx).
+  row: PERSON_ROW,
   // La case du menu d'appui long : sa largeur, le reste de la ligne.
   personCell: { flex: 1, minWidth: 0 },
-  person: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: size.touchTarget },
-  avatarSkeleton: { width: 48, height: 48, borderRadius: radius.full },
-  personText: { flex: 1, minWidth: 0 },
-  resultName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  recentName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  handle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  person: { flexDirection: "row", alignItems: "center", gap: PERSON_GAP, minHeight: size.touchTarget },
   recents: { marginTop: space.md },
   recentHead: { marginBottom: space.sm },
   remove: { flexShrink: 0, width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center", marginRight: -12 },

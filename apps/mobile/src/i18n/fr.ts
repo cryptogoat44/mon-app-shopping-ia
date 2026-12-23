@@ -2006,7 +2006,7 @@ export const fr = {
     addPiece: "Ajouter une pièce",
     avatarUpdated: "Photo de profil mise à jour",
     emptyLifestyle: "Aucune publication",
-    emptyLifestyleBody: "Vos photos publiées s'afficheront ici.",
+    emptyLifestyleBody: "Montrez une pièce que vous avez trouvée.",
     lifestylePhoto: "Photo publiée",
     emptyLifestyleCta: "Publier une photo",
     loadError: "Impossible de charger cette section.",

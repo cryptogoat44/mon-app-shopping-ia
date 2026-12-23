@@ -4,7 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import type { PostAuthor, SharedCollectionItem, SharedCollectionPage } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
 import { ApiError, fetchSharedCollection, keepSharedItem } from "@/lib/api";
@@ -16,7 +16,7 @@ import { useMessagesStatus } from "@/lib/use-messages-status";
 import { useToast } from "@/lib/toast-context";
 import type { MenuAction } from "@/lib/native-menus";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
-import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth, rowWidth } from "@/lib/cell-width";
+import { PROFILE_GRID_MAX_WIDTH, rowWidth } from "@/lib/cell-width";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
@@ -49,7 +49,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
   const [kept, setKept] = useState(false);
   const image = sharedItemImage(item);
   const price = sharedItemPrice(item, getActiveLocale());
-  // La boutique est dans le lien « Voir chez … » ; sans lien, elle s'écrit sous le prix.
+  // La boutique est dans son lien ; sans lien, elle s'écrit sous le prix.
   const shop = item.merchantUrl ? null : item.merchantName;
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
   // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 20 pt, 640 pt au plus).
@@ -98,7 +98,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
             <View style={styles.photo}>
               {/* Toujours la copie faite par Spotto ; sans copie : « Image indisponible ». */}
               {image === null ? <ImageUnavailable variant="thumb" /> : <SpotImage hdUri={null} fallbackUri={image} style={styles.fill} fit="cover" accessibilityLabel={item.title} />}
-              <PhotoEdge corner={radius.tile} />
+              <PhotoEdge corner={radius.tileSmall} />
             </View>
             <View style={stacked ? styles.textStacked : styles.rowText}>
               <Text style={styles.itemTitle} numberOfLines={stacked ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}>
@@ -116,7 +116,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
               ) : null}
               {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}
               {item.merchantUrl ? (
-                <MerchantLinkButton url={item.merchantUrl} merchantName={item.merchantName} matchId={item.productMatchId} context="received" isAffiliate={item.isAffiliate} compact maxWidth={textWidth} />
+                <MerchantLinkButton url={item.merchantUrl} merchantName={item.merchantName} matchId={item.productMatchId} context="received" isAffiliate={item.isAffiliate} compact shopOnly maxWidth={textWidth} />
               ) : null}
               <View style={styles.actions}>
                 <Button
@@ -159,7 +159,8 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
 // son auteur), dans le menu « … » ; signalée, elle disparaît aussitôt.
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
 // que tu rates aucun endroit ») :
-// - la barre commune des écrans poussés (« ‹ » de 44 pt, R11), un filet dessous quand la liste passe dessous (R32) ;
+// - la barre commune des écrans poussés (« ‹ » de 44 pt, R11), le nom de la collection au milieu comme sur les siennes, un
+//   filet dessous quand la liste passe dessous (R32) ;
 // - « ••• » ouvre le menu d'iOS accroché au bouton (R2, croquis 24) : « Signaler cette collection › » et ses motifs,
 //   « Bloquer » en rouge, qui demande d'abord au centre (R3) ; le site garde la feuille commune des menus ;
 // - chargement : la forme des lignes à venir (R25) ; échec : la phrase et « Réessayer » (R16) ; « Afficher la suite » :
@@ -172,7 +173,6 @@ export default function FriendCollectionScreen() {
   const { session } = useAuth();
   const reportBlock = useReportBlock();
   const { scrolled, scrollProps } = useScrolledUnder();
-  const { width: screenWidth } = useWindowDimensions();
   const [page, setPage] = useState<SharedCollectionPage | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
   const [loadingMore, setLoadingMore] = useState(false);
@@ -225,6 +225,7 @@ export default function FriendCollectionScreen() {
     <PushedHeader
       onBack={goBack}
       backLabel={t.collections.back}
+      title={state === "ready" ? page?.collection.name : undefined}
       scrolled={scrolled}
       right={
         state === "ready" && reportable ? (
@@ -260,9 +261,6 @@ export default function FriendCollectionScreen() {
     <SafeAreaView style={styles.screen}>
       {nav}
       <ScrollView contentContainerStyle={styles.content} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(collection.name, font.part, frameInnerWidth(screenWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }), "serif")}>
-          {collection.name}
-        </Text>
         <Pressable
           onPress={() => router.push({ pathname: "/profil", params: { id: collection.owner.id } })}
           style={withPressed(styles.ownerLine)}
@@ -285,11 +283,10 @@ export default function FriendCollectionScreen() {
   );
 }
 
-/** La forme de la collection à venir (R25) : le titre, l'auteur, des lignes d'envies. */
+/** La forme de la collection à venir (R25) : l'auteur, des lignes d'envies. */
 function CollectionSkeleton() {
   return (
     <View style={styles.content} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Skeleton style={styles.titleSkeleton} />
       <Skeleton style={styles.ownerSkeleton} />
       {[0, 1, 2].map((index) => (
         <View key={index} style={[styles.row, styles.rowMain]}>
@@ -310,12 +307,11 @@ const styles = themedStyles(() => ({
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginTop: space.xs },
   // R19 : 20 pt de marge, la largeur des grilles de profil gardée sur le site.
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: 640, alignSelf: "center", width: "100%" },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre },
   ownerLine: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: space.sm, minHeight: size.touchTarget, marginBottom: -space.cell },
   owner: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   row: { marginTop: space.section },
   rowMain: { flexDirection: "row", gap: space.md },
-  photo: { width: PHOTO_WIDTH, aspectRatio: 4 / 5, alignSelf: "flex-start", borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  photo: { width: PHOTO_WIDTH, aspectRatio: 4 / 5, alignSelf: "flex-start", borderRadius: radius.tileSmall, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
   rowStacked: { flexDirection: "column", gap: space.sm },
   rowText: { flex: 1 },
@@ -329,9 +325,8 @@ const styles = themedStyles(() => ({
   // Très grand texte : un bouton ne dépasse jamais sa colonne, son libellé passe à la ligne.
   action: { maxWidth: "100%" },
   more: { alignSelf: "center", marginTop: space.section },
-  titleSkeleton: { width: "55%", height: 24, marginBottom: space.sm },
-  ownerSkeleton: { width: "40%", height: 14, marginBottom: space.md },
-  photoSkeleton: { width: PHOTO_WIDTH, aspectRatio: 4 / 5, borderRadius: radius.tile },
+  ownerSkeleton: { width: "40%", height: 14, marginVertical: 15 },
+  photoSkeleton: { width: PHOTO_WIDTH, aspectRatio: 4 / 5, borderRadius: radius.tileSmall },
   lineSkeleton: { width: "80%", height: 14, marginBottom: space.xs },
   shortLineSkeleton: { width: "45%", height: 12 },
 }));

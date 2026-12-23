@@ -45,6 +45,7 @@ import { pressedStyle, withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 import { rowWidth } from "@/lib/cell-width";
+import { ACCESSIBILITY_TEXT_SCALE_FROM } from "@/lib/text-fit";
 
 /** Un commentaire (styles `comment`, `replies`, `more`) : sa photo (24 pt pour une réponse, en retrait de 42 pt), les deux
  * écarts de 10 pt autour du texte, et la zone de 44 pt du « ••• ». */
@@ -94,6 +95,7 @@ export function CommentsSection({
   // que SwiftUI élargit ensuite à sa place). Sans elle, un long commentaire pouvait sortir de l'écran.
   const { width: windowWidth, fontScale } = useWindowDimensions();
   const wideComposer = fontScale > 1.6;
+  const largeText = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   const commentWidth = (isReply: boolean) => rowWidth(windowWidth, { beside: (isReply ? REPLIES_INDENT + 24 : 32) + 2 * COMMENT_GAP + size.touchTarget });
   const { profile } = useAuth();
   // Relecture finale du lot 7, puis point 74 des retours du build 12 : l'heure de l'horloge commune (lib/use-clock.ts,
@@ -359,10 +361,10 @@ export function CommentsSection({
                 {/* Recette dans le simulateur (retours du fondateur sur le build 11, point 31, 17 décembre 2026) : « Supprimer »
                     passait seul à la ligne sous le commentaire. La rangée tient sur UNE ligne, comme sous un commentaire
                     d'Instagram : l'heure, le cœur et « Répondre » ; « Supprimer » (le sien, ou sous sa publication) est dans le
-                    « ••• » et l'appui long (R2, R4), avec l'alerte au centre (R3). Au grand texte, l'heure se coupe avant tout
-                    le reste. */}
-                <View style={styles.commentMeta}>
-                  <Text style={[styles.time, styles.metaTime]} numberOfLines={1} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale(), now)}>
+                    « ••• » et l'appui long (R2, R4), avec l'alerte au centre (R3). Aux tailles d'accessibilité, l'heure prend sa
+                    propre ligne, entière ; le cœur et « Répondre » suivent dessous. */}
+                <View style={[styles.commentMeta, largeText ? styles.commentMetaLarge : null]}>
+                  <Text style={[styles.time, largeText ? styles.metaTimeLarge : styles.metaTime]} numberOfLines={largeText ? undefined : 1} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale(), now)}>
                     {timeAgo(comment.createdAt, getActiveLocale(), now)}
                   </Text>
                   {threaded ? (
@@ -409,7 +411,7 @@ export function CommentsSection({
     const thread = replies[comment.id] ?? NO_REPLIES;
     if ((comment.replyCount ?? 0) === 0 && thread.items.length === 0) return null;
     return (
-      <View key={`${comment.id}-reponses`} style={styles.replies}>
+      <View key={`${comment.id}-reponses`} style={[styles.replies, largeText ? styles.repliesLarge : null]}>
         {thread.open ? thread.items.map((reply) => renderComment(reply, true)) : null}
         {thread.failed ? (
           <Pressable onPress={() => void loadReplies(comment.id, thread.open)} style={withPressed(styles.metaButton)} accessibilityRole="button">
@@ -552,6 +554,7 @@ const styles = themedStyles(() => ({
   // Un seul cran de retrait : la largeur de l'avatar d'un commentaire et de son écart.
   // 8 entre le commentaire et « Voir la réponse », qui reste au sien ; 20 avant le suivant.
   replies: { marginLeft: 42, marginTop: -2, paddingBottom: 10 },
+  repliesLarge: { marginTop: space.sm },
   repliesLoader: { alignSelf: "flex-start", marginVertical: space.sm },
   commentBody: { flex: 1 },
   commentPress: { alignSelf: "stretch" },
@@ -562,6 +565,8 @@ const styles = themedStyles(() => ({
   commentMeta: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: 2, flexWrap: "nowrap" },
   time: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   metaTime: { flexShrink: 1 },
+  commentMetaLarge: { flexWrap: "wrap" },
+  metaTimeLarge: { width: "100%", flexShrink: 0 },
   metaAction: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: weight.semibold },
   // Cibles d'au moins 44 points par le remplissage (le site ignore « hitSlop »).
   // Le cœur : sa zone déborde de 15 de chaque côté, dans les 16 qui le séparent de l'heure et de « Répondre ».

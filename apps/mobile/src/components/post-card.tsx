@@ -300,12 +300,12 @@ export function PostCard({
   actions.push(...(menuActions ?? []));
 
   // Recette à la plus grande taille du texte (point 69 : « Camille » coupé et posé sur « il y a 1 h »). Sur la ligne de
-  // l'auteur, l'avatar (32), « ••• » (44), la coche d'un achat vérifié et leurs écarts (8) ne grandissent pas : le nom
+  // l'auteur, l'avatar (32), « ••• » (44) et leurs écarts (8) ne grandissent pas : le nom
   // et le temps ne grandissent que tant que le plus large mot du nom tient à côté du temps (lib/text-fit.ts ; le nom passe
   // à la ligne entre ses mots ; aucun effet à la taille normale).
   const ago = timeAgo(post.createdAt, getActiveLocale(), now);
   const verified = post.type !== "wish" && post.vaultItem?.verified === true;
-  const authorCap = sideBySideMaxScale(rowWidth(windowWidth, { beside: 32 + 44 + 3 * space.sm + (verified ? 13 + space.sm : 0) }), [
+  const authorCap = sideBySideMaxScale(rowWidth(windowWidth, { beside: 32 + 44 + 3 * space.sm }), [
     { text: widestWord(post.author.displayName), size: font.secondary },
     { text: asOneWord(ago), size: font.caption },
   ]);
@@ -330,13 +330,6 @@ export function PostCard({
             {post.author.displayName}
           </Text>
         </Pressable>
-        {/* Badge « achat vérifié » : jamais sur une envie (lot 5). */}
-        {/* Une coche seule ne dit rien à VoiceOver : « Achat vérifié » (analyse VoiceOver du 16 décembre 2026). */}
-        {verified ? (
-          <View accessible accessibilityRole="image" accessibilityLabel={t.profile.verified}>
-            <VerifiedIcon size={13} />
-          </View>
-        ) : null}
         {/* VoiceOver lit le temps en mots entiers (« il y a 3 jours », pas « 3 j ») : analyse VoiceOver du 16 décembre 2026. */}
         <Text style={styles.timestamp} accessibilityLabel={timeAgoSpoken(post.createdAt, getActiveLocale(), now)} maxFontSizeMultiplier={authorCap}>
           {ago}
@@ -415,7 +408,7 @@ export function PostCard({
             <Pop key={post.id} active={reacted}>
               <HeartIcon size={HEART_ICON} tint={color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
             </Pop>
-            {likeCountOpensList(reactionCount) ? null : <Text style={styles.reactCount}>{reactionCount}</Text>}
+            {likeCountOpensList(reactionCount) ? null : <Text style={styles.reactCount}>{reactionCount.toLocaleString(getActiveLocale())}</Text>}
           </Pressable>
           {likeCountOpensList(reactionCount) ? (
             <Pressable
@@ -425,19 +418,19 @@ export function PostCard({
               accessibilityLabel={t.memberLists.openLikes(reactionCount)}
               testID="nombre-jaime"
             >
-              <Text style={styles.reactCount}>{reactionCount}</Text>
+              <Text style={styles.reactCount}>{reactionCount.toLocaleString(getActiveLocale())}</Text>
             </Pressable>
           ) : null}
         </View>
         <Pressable
           onPress={onOpenComments}
           disabled={!onOpenComments}
-          style={withPressed(styles.reactRow)}
+          style={withPressed(likeCountOpensList(reactionCount) ? [styles.reactRow, styles.reactRowAfterCount] : styles.reactRow)}
           accessibilityRole="button"
           accessibilityLabel={t.comments.countLabel(commentCount ?? post.commentCount)}
         >
           <CommentIcon size={ACTION_ICON} tint={color.encre} strokeWidth={ACTION_STROKE} />
-          <Text style={styles.reactCount}>{commentCount ?? post.commentCount}</Text>
+          <Text style={styles.reactCount}>{(commentCount ?? post.commentCount).toLocaleString(getActiveLocale())}</Text>
         </Pressable>
         {/* Envoyer cette publication : la feuille « Envoyer » (croquis 39). La personne
             qui la reçoit ne la voit que si elle a le droit de la voir (jamais proposé
@@ -483,6 +476,14 @@ export function PostCard({
       </View>
 
       {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
+      {/* « Achat vérifié », écrit sous la pièce comme dans Mes achats (à côté du nom, la coche seule se lisait comme un
+          compte certifié) ; jamais sur une envie (lot 5). */}
+      {verified ? (
+        <View style={styles.verified} accessible accessibilityLabel={t.profile.verified}>
+          <VerifiedIcon size={13} tint={color.acier} />
+          <Text style={styles.verifiedLabel}>{t.profile.verified}</Text>
+        </View>
+      ) : null}
 
       {/* Publication « envie » (lot 5) : une pièce qu'on aimerait avoir,
           distincte d'un achat. Lien marchand ; la mention « lien affilié »
@@ -614,6 +615,9 @@ export function PostCard({
 
 /** Une cible de 44 pt autour d'une icône de 26 : 9 pt de chaque côté. */
 const ICON_PAD = (44 - ACTION_ICON) / 2;
+/** La place gardée au nombre de J'aime et à celui des commentaires (26, jusqu'à trois chiffres environ) : le cœur, la bulle
+ * et l'avion sont à pas égal, et ne bougent pas quand un nombre prend un chiffre de plus. */
+const COUNT_ROOM = 44 - 2 * ICON_PAD;
 
 const styles = themedStyles(() => ({
   // R19 : 20 pt de marge, comme le reste de l'app.
@@ -633,6 +637,8 @@ const styles = themedStyles(() => ({
   peopleButton: { position: "absolute", left: 0, bottom: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   peopleBadge: { width: 28, height: 28, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
   caption: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, marginTop: space.xs },
+  verified: { flexDirection: "row", alignItems: "center", gap: space.xs, marginTop: space.xs },
+  verifiedLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Version 6 : les pièces de la publication, une ligne chacune, sans fond : vignette de 40, nom, boutique, signe.
   tagRow: { marginTop: space.sm },
   tagLine: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: 48, paddingVertical: space.xs },
@@ -664,10 +670,12 @@ const styles = themedStyles(() => ({
   likeButtonBeforeCount: { paddingRight: 9 },
   // À zéro, le nombre est dans le bouton : le toucher aime.
   likeButtonAlone: { gap: 6, paddingRight: 9 },
-  // Le nombre qui ouvre « Aimé par » : 44 points de haut par le remplissage, sans grossir le texte.
-  likeCount: { minHeight: 44, paddingRight: 9, justifyContent: "center", marginLeft: -3 },
+  // Le nombre qui ouvre « Aimé par » : 44 points de haut et de large par le remplissage (COUNT_ROOM et le vide de 18 qui le
+  // sépare de la bulle, que la bulle ne reprend pas), sans grossir le texte.
+  likeCount: { minHeight: 44, minWidth: 44, paddingRight: 2 * ICON_PAD, justifyContent: "center", marginLeft: -3 },
+  reactRowAfterCount: { paddingLeft: 0 },
   // Le signet, au bout de la rangée.
   bookmarkButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", marginLeft: "auto", marginRight: -iconEdge("bookmark", ACTION_ICON) },
-  reactCount: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  reactCount: { minWidth: COUNT_ROOM, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   authorLink: { flexDirection: "row", alignItems: "center", gap: space.sm, flexShrink: 1, minHeight: 44 },
 }));

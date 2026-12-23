@@ -307,16 +307,17 @@ export default function UserProfileScreen() {
         </Text>
       ) : null}
       <ProfileLink url={profile.linkUrl} />
-      {/* Croquis 25 : « Suivre » et « Message », côte à côte, le bouton compact commun ; version 6 : tous deux en gris
-          plein, l'état de l'abonnement se lit dans le mot. */}
+      {/* Croquis 25 : « Suivre » et « Message », côte à côte, le bouton compact commun. « Suivre » est l'action forte de la
+          page : en noir. Suivi ou demandé : la même pilule en gris, le mot en gris aussi, sans gras, comme dans les listes. */}
       <View style={styles.actions}>
         <Button
-          variant="secondary"
+          variant={follow.primary ? "primary" : "secondary"}
+          quiet={!follow.primary}
           size="compact"
           label={follow.label}
           accessibilityHint={followHint}
           onPress={() => void handleFollow()}
-          style={styles.actionButton}
+          style={follow.primary ? styles.actionButton : [styles.actionButton, styles.actionState]}
           maxFontSizeMultiplier={buttonsCap}
           testID="bouton-suivre"
         />
@@ -515,6 +516,8 @@ const styles = themedStyles(() => ({
   // Croquis 25 : les deux boutons compacts côte à côte, sur toute la largeur, 8 pt entre eux.
   actions: { flexDirection: "row", gap: space.sm, marginTop: space.md },
   actionButton: { flex: 1 },
+  // `quiet` ôte les marges d'un mot posé seul : la pilule garde les siennes.
+  actionState: { paddingHorizontal: space.md },
   sectionTitle: { marginBottom: 0 },
   shell: { alignItems: "center", gap: space.sm, marginTop: space.xl, paddingHorizontal: space.lg },
   shellText: { fontSize: font.secondary, color: color.acier, textAlign: "center", lineHeight: lineHeight.secondary },

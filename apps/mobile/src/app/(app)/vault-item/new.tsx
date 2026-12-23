@@ -22,7 +22,8 @@ import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { CameraIcon } from "@/components/icons";
 import { Button } from "@/components/button";
-import { BAR_TEXT_MAX_SCALE } from "@/components/screen-header";
+import { BAR_TEXT_MAX_SCALE, HeaderButton } from "@/components/screen-header";
+import { pressOnce } from "@/lib/press-lock";
 import { SpotImage } from "@/components/spot-image";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { PhotoEdge } from "@/components/photo-edge";
@@ -107,6 +108,9 @@ export default function NewVaultItemScreen() {
     confirmDestructive({ title: t.vaultForm.discardTitle, message: t.vaultForm.discardLine, confirmLabel: t.vaultForm.discard, onConfirm: safeBack });
   }
 
+  // Deux touchers rapides sur « Annuler » ne ferment qu'une fois.
+  const cancelLock = useRef(false);
+
   // Android : le bouton retour pose la même question tant qu'une saisie est là (l'envoi en cours va au bout).
   const askDiscardRef = useRef(askDiscard);
   askDiscardRef.current = askDiscard;
@@ -183,7 +187,7 @@ export default function NewVaultItemScreen() {
       <View style={styles.nav}>
         {/* Pas d'annulation pendant l'envoi : l'ajout ne peut plus être retenu. */}
         <View style={largeText ? null : styles.navSide}>
-          <Button variant="tertiary" label={t.vaultForm.cancel} onPress={askDiscard} disabled={submitting} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} style={styles.cancel} />
+          <HeaderButton label={t.vaultForm.cancel} onPress={() => void pressOnce(cancelLock, askDiscard, () => {})} disabled={submitting} />
         </View>
         <Text style={[styles.navTitle, largeText ? styles.navTitleLarge : null]} accessibilityRole="header" numberOfLines={largeText ? 2 : 1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
           {t.vaultForm.title}
@@ -258,7 +262,6 @@ const styles = themedStyles(() => ({
   nav: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.cell, paddingTop: space.xs },
   // Les deux côtés de la même largeur : le titre tombe au milieu.
   navSide: { flex: 1, alignItems: "flex-start" },
-  cancel: { alignSelf: "flex-start" },
   navTitle: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
   // Grand texte : le titre prend ce que « Annuler » lui laisse.
   navTitleLarge: { flex: 1, marginRight: space.sm },

@@ -350,10 +350,12 @@ export default function FeedScreen() {
           </>
         }
       />
-      {/* Comment le fil est classé : toujours affiché, jamais derrière un geste. */}
-      {withForYou && segment === "forYou" ? <Text style={styles.how}>{t.forYou.how}</Text> : null}
     </View>
   );
+
+  // Comment « Pour vous » est classé : toujours affiché, jamais derrière un geste. Sous les comptes à découvrir, juste
+  // au-dessus des publications qu'il explique : la page s'ouvre sur des visages.
+  const how = <Text style={styles.how}>{t.forYou.how}</Text>;
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
@@ -365,6 +367,7 @@ export default function FeedScreen() {
           {forYouPosts === null && forYouError ? (
             <View style={styles.content}>
               {feedTop}
+              {how}
               <LoadFailure message={forYouError} onRetry={retryForYou} />
             </View>
           ) : (
@@ -388,7 +391,9 @@ export default function FeedScreen() {
               ListHeaderComponent={
                 <>
                   {feedTop}
-                  {forYouPosts === null ? <FirstLoadPlaceholder /> : <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />}
+                  {forYouPosts === null ? null : <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />}
+                  {how}
+                  {forYouPosts === null ? <FirstLoadPlaceholder /> : null}
                 </>
               }
               ListEmptyComponent={
@@ -510,8 +515,9 @@ const styles = themedStyles(() => ({
   // La ligne de la recherche ouverte : sur celle de la barre (components/screen-header.tsx, TabRootHeader), 8 pt sous l'heure
   // comme l'écran de la recherche de profils.
   header: { paddingTop: space.sm, flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page, minHeight: HEADER_HEIGHT + space.sm },
-  // La phrase qui explique le classement, sous les deux titres.
-  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page },
+  // La phrase qui explique le classement : 28 sous les comptes à découvrir (qui finissent par 20), 12 au-dessus de la
+  // première photo de profil (sa ligne en garde 8).
+  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, marginTop: space.sm, marginBottom: space.xs },
   segmentBody: { flex: 1 },
   hiddenSegment: { display: "none" },
   forYouNote: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginTop: space.sm, paddingHorizontal: space.page },

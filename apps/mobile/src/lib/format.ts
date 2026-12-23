@@ -13,7 +13,7 @@ export function formatLongDate(isoOrDay: string, locale: Locale): string {
 }
 
 /** « 1er novembre 2026 », jamais « 1 novembre 2026 ». */
-const firstOfMonth = (text: string, locale: Locale) => (locale === "fr" ? text.replace(/^1 /, "1er ") : text);
+export const firstOfMonth = (text: string, locale: Locale) => (locale === "fr" ? text.replace(/^1 /, "1er ") : text);
 
 /** Date courte, mois abrégé : « 23 nov. 2026 » ; « Nov 23, 2026 ». Lue à midi,
  * comme formatLongDate (page look : prix et stock datés). */

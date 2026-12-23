@@ -1735,7 +1735,7 @@ export const en: Catalog = {
     addPiece: "Add a piece",
     avatarUpdated: "Profile photo updated",
     emptyLifestyle: "No posts yet",
-    emptyLifestyleBody: "Your posted photos will show here.",
+    emptyLifestyleBody: "Show a piece you've found.",
     lifestylePhoto: "Posted photo",
     emptyLifestyleCta: "Post a photo",
     loadError: "Couldn\'t load this section.",
