@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ScrollView, Text, TextInput, View } from "react-native";
+import { ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -20,6 +20,7 @@ import { TextField } from "@/components/text-field";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { bioCounter, bioError, nextBioInput } from "@/lib/bio-input";
 import { bioLinkError, linkToSend } from "@/lib/bio-link";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
 const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
@@ -38,6 +39,9 @@ const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
 export default function EditProfileScreen() {
   const router = useRouter();
   const { profile, refreshProfile } = useAuth();
+  // Les phrases sous un champ : alignées sur sa saisie (20 de chaque côté en plus de la marge).
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const hintWidth = contentWidth(windowWidth) - 2 * space.page;
   const { showToast } = useToast();
   const { scrolled, scrollProps } = useScrolledUnder();
 
@@ -210,9 +214,9 @@ export default function EditProfileScreen() {
             error={bioIssue}
           />
           {/* Sous la bio : la règle (tant qu'elle passe), puis le compteur, à droite. */}
-          <View style={styles.underBio}>
-            {bioIssue ? <View style={styles.flex} /> : <Text style={styles.hint}>{t.editProfile.bioHint(BIO_MAX_LENGTH, BIO_MAX_LINES)}</Text>}
-            <Text style={[styles.counter, counter.over ? styles.counterOver : null]} accessibilityLabel={counter.label} accessibilityLiveRegion="polite" testID="compteur-bio">
+          <View style={[styles.underBio, fontScale > 1.6 ? styles.underBioLarge : null]}>
+            {bioIssue ? <View style={styles.flex} /> : <Text style={[styles.hint, fontScale > 1.6 ? styles.hintLarge : null]} maxFontSizeMultiplier={wordSafeMaxScale(t.editProfile.bioHint(BIO_MAX_LENGTH, BIO_MAX_LINES), font.caption, hintWidth)}>{t.editProfile.bioHint(BIO_MAX_LENGTH, BIO_MAX_LINES)}</Text>}
+            <Text style={[styles.counter, counter.over ? styles.counterOver : null, fontScale > 1.6 ? styles.counterLarge : null]} accessibilityLabel={counter.label} accessibilityLiveRegion="polite" testID="compteur-bio">
               {counter.text}
             </Text>
           </View>
@@ -239,7 +243,7 @@ export default function EditProfileScreen() {
                 error={linkIssue}
                 testID="champ-lien"
               />
-              {linkIssue ? null : <Text style={styles.hint}>{t.profilePins.linkHelp}</Text>}
+              {linkIssue ? null : <Text style={styles.hint} maxFontSizeMultiplier={wordSafeMaxScale(t.profilePins.linkHelp, font.caption, hintWidth)}>{t.profilePins.linkHelp}</Text>}
             </View>
           ) : null}
 
@@ -269,7 +273,11 @@ const styles = themedStyles(() => ({
   field: { marginBottom: space.page },
   hint: { flex: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, paddingHorizontal: space.page },
   underBio: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, marginBottom: space.page },
+  // Grand texte : le compteur sous la règle, chacun sur toute la largeur.
+  hintLarge: { flexGrow: 0, flexShrink: 0, flexBasis: "auto" },
+  underBioLarge: { flexDirection: "column", gap: 0 },
   counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"], marginTop: space.xs, paddingRight: space.page },
+  counterLarge: { paddingLeft: space.page },
   counterOver: { color: color.erreur, fontWeight: weight.semibold },
   // La photo et « Changer la photo » : un seul déclencheur, celui du menu de la photo.
   photoRow: { flexDirection: "row", alignItems: "center", gap: space.md, marginBottom: space.lg, minHeight: 72 },

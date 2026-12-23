@@ -38,7 +38,7 @@ import type { MenuAction } from "@/lib/native-menus";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { rowWidth } from "@/lib/cell-width";
-import { asOneWord, sideBySideMaxScale, widestWord } from "@/lib/text-fit";
+import { asOneWord, contentWidth, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { DOUBLE_TAP_MS, duration, easing, spring } from "@/theme/motion";
 import { Pop } from "@/components/pop";
@@ -312,6 +312,8 @@ export function PostCard({
 
   // Version 6 : le nom sur une ligne (« … », le nom entier est sur le profil) ; texte agrandi, il passe à la ligne.
   const nameLines = fontScale > 1.3 ? undefined : 1;
+  // La place du nom d'une pièce liée : à côté de sa vignette de 40 et du carré fléché.
+  const pieceWidth = contentWidth(windowWidth) - 40 - 2 * space.cell - 16;
 
   return (
     <View style={styles.post}>
@@ -394,7 +396,7 @@ export function PostCard({
       </View>
 
       {/* Croquis 24 : la rangée d'actions juste sous la photo, puis la légende. */}
-      <View style={[styles.actions, photos.length > 1 ? styles.actionsBelowDots : null]}>
+      <View style={[styles.actions, photos.length > 1 ? styles.actionsBelowDots : null, photos.length > 1 && fontScale > 1.3 ? styles.actionsBelowDotsLarge : null]}>
         {/* Le cœur aime ou n'aime plus ; le nombre, à côté, ouvre la liste
             « Aimé par » (lot « vie sociale »). À zéro : un simple texte, dans
             le bouton du cœur — le toucher aime, comme avant. */}
@@ -528,12 +530,12 @@ export function PostCard({
                     boutique. Un nom long se raccourcit (« … ») ; la mention « Lien affilié » reste entière. */}
                 {piece.imageUrl ? <FadeInImage source={{ uri: piece.imageUrl }} corner="vignette" style={styles.tagThumb} /> : null}
                 <View style={styles.tagText}>
-                  <Text style={styles.tagName} numberOfLines={1}>
+                  <Text style={styles.tagName} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.secondary, pieceWidth)}>
                     {piece.productName}
                   </Text>
                   <View style={styles.tagFacts}>
                     {piece.merchantName ? (
-                      <Text style={styles.tagShop} numberOfLines={1}>
+                      <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
                         {piece.merchantName}
                       </Text>
                     ) : null}
@@ -546,11 +548,11 @@ export function PostCard({
               <View key={piece.id} style={styles.tagLine}>
                 {piece.imageUrl ? <FadeInImage source={{ uri: piece.imageUrl }} corner="vignette" style={styles.tagThumb} /> : null}
                 <View style={styles.tagText}>
-                  <Text style={styles.tagName} numberOfLines={1}>
+                  <Text style={styles.tagName} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.secondary, pieceWidth)}>
                     {piece.productName}
                   </Text>
                   {piece.merchantName ? (
-                    <Text style={styles.tagShop} numberOfLines={1}>
+                    <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
                       {piece.merchantName}
                     </Text>
                   ) : null}
@@ -639,6 +641,8 @@ const styles = themedStyles(() => ({
   actions: { flexDirection: "row", alignItems: "center", marginTop: space.xs, marginHorizontal: -ICON_PAD },
   // Plusieurs photos : la place des points, sous la photo (components/post-carousel.tsx).
   actionsBelowDots: { marginTop: space.cell },
+  // Grand texte : les nombres des actions montent plus haut, les points gardent leur place.
+  actionsBelowDotsLarge: { marginTop: space.md + space.xs },
   reactRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, minWidth: 44, paddingHorizontal: ICON_PAD },
   iconButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
   likeGroup: { flexDirection: "row", alignItems: "center", marginLeft: -iconEdge("heart", HEART_ICON) },

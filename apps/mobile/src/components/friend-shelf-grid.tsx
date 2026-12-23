@@ -189,7 +189,8 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
   const large = entry.kind === "wishes" ? (entry.item.imageUrl ?? entry.item.imageThumbUrl) : (entry.item.imageHdUrl ?? entry.item.imageUrl);
   const small = entry.kind === "wishes" ? sharedItemImage(entry.item) : entry.item.imageUrl;
   const price = entry.kind === "wishes" ? sharedItemPrice(entry.item, getActiveLocale()) : null;
-  const meta = entry.kind === "wishes" ? [entry.item.merchantName, price].filter(Boolean).join(", ") : (t.vaultLabels.categories[entry.item.category] ?? t.vaultLabels.categories.other);
+  // La boutique est dans le bouton « Voir chez … » ; sans lien, elle s'écrit avec le prix.
+  const meta = entry.kind === "wishes" ? [entry.item.merchantUrl ? null : entry.item.merchantName, price].filter(Boolean).join(", ") : (t.vaultLabels.categories[entry.item.category] ?? t.vaultLabels.categories.other);
   const details = friendShelfDetails(entry, getActiveLocale());
   // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
   // feuille qui monte, glisser vers le bas pour fermer.
@@ -211,7 +212,7 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
         ))}
         {/* La mention « Lien affilié » est affichée par le bouton lui-même. */}
         {entry.kind === "wishes" && entry.item.merchantUrl ? (
-          <MerchantLinkButton url={entry.item.merchantUrl} merchantName={entry.item.merchantName} matchId={null} context="received" isAffiliate={entry.item.isAffiliate} />
+          <MerchantLinkButton url={entry.item.merchantUrl} merchantName={entry.item.merchantName} matchId={null} context="received" isAffiliate={entry.item.isAffiliate} primary externalIcon />
         ) : null}
       </ScrollView>
     </Sheet>

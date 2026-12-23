@@ -17,7 +17,7 @@ import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { getRecentlySpotted } from "@/api/client";
 import type { Piece } from "@/api/types";
-import { CameraIcon, CloseIcon, PlusIcon } from "@/components/icons";
+import { CameraIcon, CloseIcon, PlusIcon, iconEdge } from "@/components/icons";
 import { useToast } from "@/lib/toast-context";
 import { useAnnounce } from "@/lib/accessibility";
 import { confirmDestructive } from "@/lib/confirm";
@@ -29,7 +29,7 @@ import { ActionLine, ActionLines } from "@/components/action-line";
 import { FadeInImage } from "@/components/fade-in-image";
 import { PhotoEdge } from "@/components/photo-edge";
 import { BAR_TEXT_MAX_SCALE } from "@/components/screen-header";
-import { contentWidth } from "@/lib/text-fit";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { TextTabs } from "@/components/text-tabs";
 import { Skeleton } from "@/components/skeleton";
 import { TextField } from "@/components/text-field";
@@ -314,6 +314,8 @@ export default function NewPostScreen() {
   const { width: windowWidth, fontScale } = useWindowDimensions();
   // Grand texte : le titre prend ce que « Annuler » lui laisse, au lieu d'être coupé.
   const largeText = fontScale > 1.15;
+  // Très grand texte : deux pièces par rangée au lieu de trois.
+  const vaultLarge = fontScale > 1.6;
   const room = contentWidth(windowWidth);
   const photoWidth = Math.round(room * PHOTO_SHARE);
   const busy = submitting || uploadBusy(upload);
@@ -420,7 +422,7 @@ export default function NewPostScreen() {
                   return (
                     <Pressable
                       key={item.id}
-                      style={withPressed(styles.vaultCell)}
+                      style={withPressed([styles.vaultCell, vaultLarge ? styles.vaultCellLarge : null])}
                       onPress={() => setVaultItemId(item.id)}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: chosen }}
@@ -433,7 +435,7 @@ export default function NewPostScreen() {
                         <PhotoEdge corner={radius.tileSmall} />
                         {chosen ? <View pointerEvents="none" style={styles.vaultChosen} /> : null}
                       </View>
-                      <Text style={[styles.vaultTitle, chosen ? styles.vaultTitleChosen : null]} numberOfLines={2}>
+                      <Text style={[styles.vaultTitle, chosen ? styles.vaultTitleChosen : null]} numberOfLines={vaultLarge ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.caption, room * (vaultLarge ? 0.48 : 0.32))}>
                         {item.title}
                       </Text>
                     </Pressable>
@@ -640,12 +642,13 @@ export default function NewPostScreen() {
 
 /** Une pièce ou une personne identifiée : sa photo, son nom, la croix qui la retire. */
 function Chosen({ leading, name, removeLabel, onRemove }: { leading: ReactNode; name: string; removeLabel: string; onRemove: () => void }) {
+  const { width, fontScale } = useWindowDimensions();
   return (
     <View style={styles.chosen}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {leading}
       </View>
-      <Text style={styles.chosenName} numberOfLines={2}>
+      <Text style={styles.chosenName} numberOfLines={fontScale > 1.6 ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(name, font.secondary, contentWidth(width) - 40 - size.touchTarget - 2 * space.cell)}>
         {name}
       </Text>
       <Pressable onPress={onRemove} style={withPressed(styles.chosenRemove)} accessibilityRole="button" accessibilityLabel={removeLabel}>
@@ -704,6 +707,7 @@ const styles = themedStyles(() => ({
   // Trois cases par rangée, 6 d'écart, en 4:5 (la grille du profil) ; la pièce choisie : un trait sur sa photo, son nom en gras.
   vaultGrid: { flexDirection: "row", flexWrap: "wrap", columnGap: "1.7%", rowGap: space.md },
   vaultCell: { width: "32.2%" },
+  vaultCellLarge: { width: "49.1%" },
   vaultThumb: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.tileSmall, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   vaultChosen: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.tileSmall, borderCurve: "continuous", borderWidth: 3, borderColor: color.encre },
   vaultSkeleton: { width: "32.2%", aspectRatio: 4 / 5, borderRadius: radius.tileSmall },
@@ -726,7 +730,7 @@ const styles = themedStyles(() => ({
   chosen: { minHeight: size.settingsRow, flexDirection: "row", alignItems: "center", gap: space.cell },
   chosenName: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   // La croix de 16 finit sur la marge ; 44 pt sous le doigt.
-  chosenRemove: { width: size.touchTarget, height: size.touchTarget, alignItems: "flex-end", justifyContent: "center" },
+  chosenRemove: { width: size.touchTarget, height: size.touchTarget, marginRight: -iconEdge("close", 16), alignItems: "flex-end", justifyContent: "center" },
   thumb: { width: 40, height: 40, borderRadius: radius.vignette },
   privateAccountNote: { marginTop: space.sm },
   publish: { marginTop: space.lg },

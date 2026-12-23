@@ -52,10 +52,12 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
   const meta = [item.merchantUrl ? null : item.merchantName, sharedItemPrice(item, getActiveLocale())].filter(Boolean).join(", ");
   // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la ligne dans le menu d'appui
   // long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : marges de 20 pt, 640 pt au plus).
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // Grand texte : la photo au-dessus, le texte sur toute la largeur.
+  const stacked = fontScale > 1.6;
   // Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le texte à côté de la photo (et de l'écart
   // de 16) ne grandit que tant que chacun de ses mots y tient (lib/text-fit.ts ; aucun effet à la taille normale).
-  const textWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: PHOTO_WIDTH + space.md });
+  const textWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: stacked ? 0 : PHOTO_WIDTH + space.md });
   const keepLabel = kept ? t.collections.alreadyKept : t.collections.keep;
 
   async function handleKeep() {
@@ -90,14 +92,14 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
         {(menu) => (
           // La pièce (image et texte) porte l'appui long ; VoiceOver lit l'image et le texte, et trouve « Garder » et
           // « En parler » juste dessous, en boutons.
-          <Pressable style={styles.rowMain} accessible={false} onLongPress={menu.onLongPress}>
+          <Pressable style={[styles.rowMain, stacked ? styles.rowStacked : null]} accessible={false} onLongPress={menu.onLongPress}>
             <View style={styles.photo}>
               {/* Toujours la copie faite par Spotto ; sans copie : « Image indisponible ». */}
               {image === null ? <ImageUnavailable variant="thumb" /> : <SpotImage hdUri={null} fallbackUri={image} style={styles.fill} fit="cover" accessibilityLabel={item.title} />}
               <PhotoEdge corner={radius.tile} />
             </View>
-            <View style={styles.rowText}>
-              <Text style={styles.itemTitle} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}>
+            <View style={stacked ? styles.textStacked : styles.rowText}>
+              <Text style={styles.itemTitle} numberOfLines={stacked ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}>
                 {item.title}
               </Text>
               {meta ? (
@@ -118,7 +120,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
                   onPress={() => void handleKeep()}
                   disabled={kept}
                   maxFontSizeMultiplier={wordSafeMaxScale(keepLabel, font.secondary, textWidth - 2 * space.md)}
-                  style={kept ? styles.keptLabel : undefined}
+                  style={kept ? styles.keptLabel : styles.action}
                 />
                 {canTalk ? (
                   <Button
@@ -128,6 +130,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
                     accessibilityLabel={t.collections.talkLabel(item.title, owner.displayName)}
                     onPress={talk}
                     maxFontSizeMultiplier={wordSafeMaxScale(t.collections.talk, font.secondary, textWidth - 2 * space.md)}
+                    style={styles.action}
                     testID="en-parler"
                   />
                 ) : null}
@@ -306,12 +309,16 @@ const styles = themedStyles(() => ({
   rowMain: { flexDirection: "row", gap: space.md },
   photo: { width: PHOTO_WIDTH, aspectRatio: 4 / 5, alignSelf: "flex-start", borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
+  rowStacked: { flexDirection: "column", gap: space.sm },
   rowText: { flex: 1, gap: space.xs },
+  textStacked: { gap: space.xs },
   itemTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   meta: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginTop: space.xs },
   // « Déjà dans vos Envies », sans fond : son texte part du même bord que le nom.
-  keptLabel: { paddingHorizontal: 0 },
+  keptLabel: { paddingHorizontal: 0, maxWidth: "100%" },
+  // Très grand texte : un bouton ne dépasse jamais sa colonne, son libellé passe à la ligne.
+  action: { maxWidth: "100%" },
   more: { alignSelf: "center", marginTop: space.section },
   titleSkeleton: { width: "55%", height: 24, marginBottom: space.sm },
   ownerSkeleton: { width: "40%", height: 14, marginBottom: space.md },

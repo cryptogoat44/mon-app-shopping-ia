@@ -81,8 +81,8 @@ function LookRow({ look, onStopped }: { look: SharedLookSummary; onStopped: (id:
         )}
       </ActionContextMenu>
       <View style={styles.actions}>
-        <Button variant="secondary" size="compact" label={t.look.copyLink} onPress={copy} />
-        <Button variant="destructive" size="compact" label={t.look.stop} onPress={askStop} loading={busy} />
+        <Button variant="secondary" size="compact" label={t.look.copyLink} onPress={copy} style={styles.action} />
+        <Button variant="destructive" size="compact" label={t.look.stop} onPress={askStop} loading={busy} style={styles.action} />
       </View>
     </View>
   );
@@ -150,4 +150,6 @@ const styles = themedStyles(() => ({
   name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   dates: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginTop: space.cell },
+  // Très grand texte : un bouton ne dépasse jamais la page, son libellé passe à la ligne.
+  action: { maxWidth: "100%" },
 }));

@@ -37,7 +37,7 @@ interface AvatarCropProps {
 
 export function AvatarCrop({ image, busy, error, onCancel, onValidate }: AvatarCropProps) {
   const { width } = useWindowDimensions();
-  const viewport = Math.round(Math.min(width - space.lg * 2, MAX_VIEWPORT));
+  const viewport = Math.round(Math.min(width - space.page * 2, MAX_VIEWPORT));
   const [view, setView] = useState<CropView>(INITIAL_VIEW);
   // Valeurs lues par les gestes (créés une seule fois).
   const latest = useRef({ view, image, viewport });
