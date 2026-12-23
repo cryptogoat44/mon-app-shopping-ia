@@ -8,7 +8,7 @@ import { RECOVERY_PATH } from "@/lib/password-recovery";
 import { rememberedEmail } from "@/lib/remembered-email";
 import { t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { ErrorMessage } from "@/components/error-message";
+import { FormError } from "@/components/signup-help";
 import { useRobotCheck } from "@/components/robot-check";
 import { MailWait } from "@/components/mail-wait";
 import { AuthField, AuthScreen } from "@/components/auth-form";
@@ -77,9 +77,10 @@ export default function ForgotPasswordScreen() {
           <Text ref={sentTitleRef} style={[styles.title, styles.centered]} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
             {t.auth.forgot.sentTitle}
           </Text>
-          <Text style={[styles.subtitle, styles.centered]} accessibilityLiveRegion="polite" maxFontSizeMultiplier={wordSafeMaxScale(`${sentTo},`, font.secondary, contentWidth(width))}>
+          <Text style={[styles.subtitle, styles.sentBody, styles.centered]} accessibilityLiveRegion="polite" maxFontSizeMultiplier={wordSafeMaxScale(`${sentTo},`, font.secondary, contentWidth(width))}>
             {t.auth.forgot.sentBody(sentTo)}
           </Text>
+          <Text style={[styles.hint, styles.centered]}>{t.auth.forgot.sentHint}</Text>
           {/* Analyse « parcours » (16 décembre 2026) : retour à la connexion déjà ouverte dessous (plus un second
               exemplaire empilé) ; ouvert seul (lien, autre chemin), la connexion le remplace. */}
           <Button fullWidth label={t.auth.forgot.back} onPress={() => router.dismissTo("/sign-in")} />
@@ -88,7 +89,6 @@ export default function ForgotPasswordScreen() {
         <>
           <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.forgot.title}</Text>
           <Text style={styles.subtitle}>{t.auth.forgot.subtitle}</Text>
-          {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
           <AuthField
             label={t.auth.email}
             keyboardType="email-address"
@@ -114,6 +114,7 @@ export default function ForgotPasswordScreen() {
             onPress={handleSend}
             style={styles.cta}
           />
+          {error ? <FormError>{error}</FormError> : null}
         </>
       )}
     </AuthScreen>
@@ -123,7 +124,8 @@ export default function ForgotPasswordScreen() {
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.section, lineHeight: lineHeight.secondary },
-  error: { fontSize: font.caption, marginBottom: space.md },
+  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.section },
+  sentBody: { marginBottom: space.cell },
   cta: { marginTop: space.page },
   centered: { textAlign: "center" },
 }));

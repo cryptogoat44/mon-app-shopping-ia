@@ -392,6 +392,8 @@ export const fr = {
       },
       // Fin d'une liste : « a, b et c ».
       lastItem: (items: string, last: string) => `${items} et ${last}`,
+      readTerms: "Lire les conditions",
+      readPrivacy: "Lire la politique",
       notReceived: "Rien reçu après quelques minutes ? Vérifiez les courriers indésirables, puis renvoyez l'e-mail.",
       resend: "Renvoyer l'e-mail",
       resending: "Envoi…",
@@ -2533,15 +2535,19 @@ export const fr = {
       noAccount: "Pas encore de compte ?",
       createAccount: "Créer un compte",
       forgot: "Mot de passe oublié ?",
+      // Adresse pas encore confirmée : le refus, puis où chercher l'e-mail (« Renvoyer l'e-mail » dessous).
+      unconfirmed: "Confirmez votre e-mail avant de vous connecter.",
+      unconfirmedHint: "Cherchez-le dans votre boîte de réception, y compris les courriers indésirables.",
     },
     forgot: {
       title: "Mot de passe oublié",
-      subtitle: "Nous vous enverrons un lien pour le changer.",
+      subtitle: "Indiquez l'adresse e-mail de votre compte : nous vous enverrons un lien pour choisir un nouveau mot de passe.",
       cta: "Envoyer le lien",
       ctaLoading: "Envoi…",
       sentTitle: "Vérifiez votre boîte mail",
       sentBody: (email: string) =>
-        `Si un compte existe pour ${email}, un e‑mail vient de partir. Ouvrez le lien qu'il contient, sur cet appareil de préférence (pensez à vérifier les courriers indésirables). Le lien est valable une heure.`,
+        `Si un compte existe pour ${email}, un e‑mail vient de partir.`,
+      sentHint: "Ouvrez le lien sur cet appareil de préférence ; il est valable une heure. Pensez aux courriers indésirables.",
       back: "Retour à la connexion",
     },
     reset: {

@@ -2,9 +2,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Keyboard, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
-import { HEADER_HEIGHT, PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { HeaderHairline, PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { useSiteLayout } from "@/components/site-header";
-import { ACCESSIBILITY_TEXT_SCALE_FROM, buttonLabelMaxScale, contentWidth } from "@/lib/text-fit";
+import { buttonLabelMaxScale, contentWidth } from "@/lib/text-fit";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -43,20 +43,25 @@ function useKeyboardShown(): boolean {
   return shown;
 }
 
-/** La page commune : retour en haut à gauche (ou sa place, pour que les titres tombent au même endroit), le
- * contenu accroché en haut, et le pied en bas de l'écran. */
+/** La page commune : retour en haut à gauche s'il y en a un (sinon le titre commence en haut), le contenu accroché en haut,
+ * et le pied en bas de l'écran. Le pied défile avec la page : il est en bas quand elle est courte, à la suite du bouton
+ * (28 dessous) quand elle ne tient pas (petit iPhone, texte très grand) ; il ne passe jamais devant rien. */
 export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; footer?: ReactNode; children: ReactNode }) {
   const keyboardShown = useKeyboardShown();
   const { scrolled, scrollProps } = useScrolledUnder();
-  // Fenêtre d'ordinateur (lib/site-layout.ts) : le pied sous le formulaire, dans la colonne. Texte très grand aussi
-  // (version 6) : posé en bas, il prenait un tiers de l'écran aux champs.
-  const { fontScale } = useWindowDimensions();
-  const footerUnderForm = useSiteLayout() !== "phone" || fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
+  // Fenêtre d'ordinateur (lib/site-layout.ts) : le pied sous le formulaire, dans la colonne.
+  const footerUnderForm = useSiteLayout() !== "phone";
   // Croquis 13 : le pied à 8 pt au-dessus de la barre d'accueil ; sans barre d'accueil (iPhone SE), à 16 pt du bord.
   const footerBottom = useSafeAreaInsets().bottom > 0 ? space.sm : space.md;
   return (
     <SafeAreaView style={styles.screen}>
-      {onBack ? <PushedHeader onBack={onBack} maxWidth={size.contentMaxWidth} scrolled={scrolled} /> : <View style={styles.nav} />}
+      {onBack ? (
+        <PushedHeader onBack={onBack} maxWidth={size.contentMaxWidth} scrolled={scrolled} />
+      ) : (
+        <View style={styles.edge}>
+          <HeaderHairline scrolled={scrolled} />
+        </View>
+      )}
       <ScrollView
         style={styles.flex}
         contentContainerStyle={styles.scroll}
@@ -67,22 +72,22 @@ export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; 
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       >
-        <View style={styles.content}>
+        <View style={[styles.content, onBack ? null : styles.contentAlone, footer ? { paddingBottom: footerBottom } : null]}>
           {children}
           {footer && footerUnderForm ? <View style={styles.footerUnderForm}>{footer}</View> : null}
+          {footer && !footerUnderForm ? (
+            // Sous le clavier quand il est ouvert : VoiceOver ne s'y arrête plus. Android redimensionne l'écran au lieu
+            // de passer dessus : le pied y est retiré tant que le clavier est ouvert.
+            <View
+              style={[styles.footer, keyboardShown && Platform.OS === "android" ? styles.footerHidden : null]}
+              accessibilityElementsHidden={keyboardShown}
+              importantForAccessibility={keyboardShown ? "no-hide-descendants" : "auto"}
+            >
+              {footer}
+            </View>
+          ) : null}
         </View>
       </ScrollView>
-      {footer && !footerUnderForm ? (
-        // Sous le clavier quand il est ouvert : VoiceOver ne s'y arrête plus. Android redimensionne l'écran au lieu
-        // de passer dessus : le pied y est retiré tant que le clavier est ouvert.
-        <View
-          style={[styles.footer, { paddingBottom: footerBottom }, keyboardShown && Platform.OS === "android" ? styles.footerHidden : null]}
-          accessibilityElementsHidden={keyboardShown}
-          importantForAccessibility={keyboardShown ? "no-hide-descendants" : "auto"}
-        >
-          {footer}
-        </View>
-      ) : null}
     </SafeAreaView>
   );
 }
@@ -111,10 +116,11 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   flex: { flex: 1 },
   scroll: { flexGrow: 1 },
-  // La place de la barre quand l'écran n'a pas de retour.
-  nav: { minHeight: HEADER_HEIGHT },
-  content: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  footer: { paddingHorizontal: space.page, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // Sans retour : rien que le filet commun, quand la page passe sous le bord du haut.
+  edge: { height: 0, zIndex: 1 },
+  contentAlone: { paddingTop: space.cell },
+  content: { flexGrow: 1, paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  footer: { marginTop: "auto", paddingTop: space.section },
   switch: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.cell },
   switchQuestion: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // Le bouton texte a 8 de marge intérieure : rendue au bord, ses lettres tombent sur la marge.

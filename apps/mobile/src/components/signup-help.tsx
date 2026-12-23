@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { AccessibilityInfo, Platform, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { Link } from "expo-router";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
@@ -20,8 +20,11 @@ import { themedStyles } from "@/theme/themed-styles";
 
 /** Texte très grand : la case d'acceptation et ses deux documents gardent entier leur mot le plus long. */
 export function consentMaxScale(windowWidth: number): number {
-  return wordSafeMaxScale(`${t.auth.signUp.consent} ${t.settings.terms} ${t.welcome.privacy}`, font.caption, contentWidth(windowWidth) - CHECKBOX_SIZE - space.cell);
+  return wordSafeMaxScale(`${t.auth.signUp.consent} ${t.firstTry.signUp.readTerms} ${t.firstTry.signUp.readPrivacy}`, font.caption, contentWidth(windowWidth) - CHECKBOX_SIZE - space.cell);
 }
+
+/** Entre deux cases, 16 visibles : leurs zones de 44 pt se touchent, celle du dessous remonte de 6. */
+export const CONSENT_ROW: ViewStyle = { marginTop: -6 };
 
 /** Les deux documents, sous la case qui les accepte (inscription, « Dernière étape ») : alignés sur son texte, côte à côte,
  * chacun 44 pt sous le doigt (R13) ; l'un sous l'autre si le texte agrandi ne tient plus. */
@@ -32,12 +35,12 @@ export function LegalLinks() {
     <View style={styles.legal}>
       <Link href="/conditions" asChild>
         <LinkPressable accessibilityRole="link" accessibilityLabel={t.legal.readTerms} style={styles.legalPress}>
-          <Text style={styles.legalLabel} maxFontSizeMultiplier={maxScale}>{t.settings.terms}</Text>
+          <Text style={styles.legalLabel} maxFontSizeMultiplier={maxScale}>{t.firstTry.signUp.readTerms}</Text>
         </LinkPressable>
       </Link>
       <Link href="/confidentialite" asChild>
         <LinkPressable accessibilityRole="link" accessibilityLabel={t.legal.readPrivacy} style={styles.legalPress}>
-          <Text style={styles.legalLabel} maxFontSizeMultiplier={maxScale}>{t.welcome.privacy}</Text>
+          <Text style={styles.legalLabel} maxFontSizeMultiplier={maxScale}>{t.firstTry.signUp.readPrivacy}</Text>
         </LinkPressable>
       </Link>
     </View>
@@ -56,11 +59,18 @@ function StatusLine({ message, centered }: { message: string; centered: boolean 
   );
 }
 
+/** Un refus sous le bouton du formulaire (connexion, inscription, mot de passe) : les champs ne bougent pas. Le clavier se
+ * range : sur un petit iPhone, il cachait la phrase. */
+export function FormError({ children }: { children: string }) {
+  useEffect(() => Keyboard.dismiss(), [children]);
+  return <ErrorMessage style={styles.formError}>{children}</ErrorMessage>;
+}
+
 /** « Renvoyer l'e-mail », avec une minute d'attente entre deux envois. Le
  * décompte reste visuel : le libellé lu par VoiceOver ne change pas chaque
  * seconde, l'attente est dite dans l'indication. */
 export function ResendEmailButton({ email, sentAt = null, robot, style }: { email: string; sentAt?: number | null; robot: RobotCheck; style?: StyleProp<ViewStyle> }) {
-  // L'attente de l'e-mail est centrée ; à la connexion, le texte part de la marge.
+  // L'attente de l'e-mail : le bouton gris, tout est centré ; à la connexion, le texte seul, à la marge.
   const centered = sentAt !== null;
   const { wait, robotReady, sending, sent, error, resend } = useResendConfirmation(email, sentAt, robot);
   // Anti-robots (point 17) : attend le jeton du widget affiché par l'écran.
@@ -69,14 +79,15 @@ export function ResendEmailButton({ email, sentAt = null, robot, style }: { emai
   return (
     <View style={style}>
       <Button
-        variant="secondary"
-        fullWidth
+        variant={centered ? "secondary" : "tertiary"}
+        fullWidth={centered}
         label={label}
         onPress={resend}
         loading={sending}
         disabled={disabled}
         accessibilityLabel={sending ? t.firstTry.signUp.resending : t.firstTry.signUp.resend}
         accessibilityHint={wait > 0 ? label : undefined}
+        style={centered ? undefined : styles.resendText}
       />
       {sent ? <StatusLine message={t.firstTry.signUp.resent} centered={centered} /> : null}
       {error ? <ErrorMessage style={[styles.error, centered ? styles.centered : null]}>{error}</ErrorMessage> : null}
@@ -88,7 +99,7 @@ export function ResendEmailButton({ email, sentAt = null, robot, style }: { emai
 export function ExistingAccountNotice({ onSignIn, onForgot, style }: { onSignIn: () => void; onForgot: () => void; style?: StyleProp<ViewStyle> }) {
   return (
     <View style={style}>
-      <ErrorMessage style={styles.message}>{t.auth.errors.alreadyRegistered}</ErrorMessage>
+      <FormError>{t.auth.errors.alreadyRegistered}</FormError>
       <View style={styles.actions}>
         <Button variant="tertiary" label={t.auth.signIn.cta} onPress={onSignIn} />
         <Button variant="tertiary" label={t.auth.signIn.forgot} onPress={onForgot} />
@@ -98,10 +109,11 @@ export function ExistingAccountNotice({ onSignIn, onForgot, style }: { onSignIn:
 }
 
 const styles = themedStyles(() => ({
-  legal: { marginLeft: CHECKBOX_SIZE + space.cell, marginTop: -space.sm, flexDirection: "row", flexWrap: "wrap", columnGap: space.page },
+  legal: { marginLeft: CHECKBOX_SIZE + space.cell, marginTop: -space.cell, marginBottom: -2, flexDirection: "row", flexWrap: "wrap", columnGap: space.page },
   legalPress: { maxWidth: "100%", minHeight: size.touchTarget, justifyContent: "center" },
   legalLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
-  message: { fontSize: font.secondary, lineHeight: lineHeight.secondary },
+  formError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.cell },
+  resendText: { alignSelf: "flex-start", marginLeft: -space.sm },
   // Les deux textes partent de la marge (leur marge intérieure de 8 est rendue au bord).
   actions: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, marginLeft: -space.sm },
   centered: { textAlign: "center" },

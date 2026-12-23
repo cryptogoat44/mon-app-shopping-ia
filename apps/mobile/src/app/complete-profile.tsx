@@ -8,9 +8,8 @@ import { forgetSignupConsents, hasSignupConsents, signupAnalyticsChoice } from "
 import { setAnalyticsUser, track } from "@/lib/analytics";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
-import { ErrorMessage } from "@/components/error-message";
 import { CheckboxRow } from "@/components/checkbox-row";
-import { LegalLinks, consentMaxScale } from "@/components/signup-help";
+import { CONSENT_ROW, FormError, LegalLinks, consentMaxScale } from "@/components/signup-help";
 import { AuthScreen } from "@/components/auth-form";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/button";
@@ -157,8 +156,6 @@ export default function CompleteProfileScreen() {
       <Text style={styles.subtitle}>{suggested ? t.completeProfile.suggested : t.completeProfile.subtitle}</Text>
       {sharedWaiting ? <Text style={styles.sharedWaiting}>{t.completeProfile.sharedWaiting}</Text> : null}
 
-      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-
       <TextField
         label={t.editProfile.username}
         labelAbove
@@ -215,10 +212,10 @@ export default function CompleteProfileScreen() {
       {needsConsents ? (
         <View style={styles.consents}>
           <CheckboxRow label={t.auth.signUp.ageDeclaration} checked={ageChecked} onToggle={() => setAgeChecked((c) => !c)} />
-          <CheckboxRow label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={documentsChecked} onToggle={() => setDocumentsChecked((c) => !c)} />
+          <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={documentsChecked} onToggle={() => setDocumentsChecked((c) => !c)} />
           {/* Les documents juste sous la case qui les accepte. */}
           <LegalLinks />
-          <CheckboxRow label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
+          <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
         </View>
       ) : null}
 
@@ -233,6 +230,7 @@ export default function CompleteProfileScreen() {
         onPress={handleSubmit}
         style={styles.cta}
       />
+      {error ? <FormError>{error}</FormError> : null}
       {missingText && !submitting ? (
         <Text style={styles.missing} accessibilityLiveRegion="polite">
           {missingText}
@@ -245,7 +243,6 @@ export default function CompleteProfileScreen() {
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.section, lineHeight: lineHeight.secondary },
-  error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
   // Le rappel d'un partage en attente : une information (texte de la marque), sous le sous-titre.
   sharedWaiting: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: -space.md, marginBottom: space.page },
   field: { marginBottom: space.page },

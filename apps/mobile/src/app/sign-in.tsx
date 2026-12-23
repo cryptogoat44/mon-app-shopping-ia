@@ -9,8 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
-import { ErrorMessage } from "@/components/error-message";
-import { ResendEmailButton } from "@/components/signup-help";
+import { FormError, ResendEmailButton } from "@/components/signup-help";
 import { useRobotCheck } from "@/components/robot-check";
 import { AuthField, AuthScreen, AuthSwitch } from "@/components/auth-form";
 import { Button } from "@/components/button";
@@ -86,8 +85,6 @@ export default function SignInScreen() {
           {t.common.sessionEnded}
         </Text>
       ) : null}
-      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-      {unconfirmed ? <ResendEmailButton email={email} robot={robot} style={styles.resend} /> : null}
 
       <AuthField
         label={t.auth.email}
@@ -138,6 +135,14 @@ export default function SignInScreen() {
         onPress={handleSignIn}
         style={styles.cta}
       />
+      {/* Sous le bouton, comme à l'inscription : les champs ne bougent pas. */}
+      {error ? <FormError>{unconfirmed ? t.auth.signIn.unconfirmed : error}</FormError> : null}
+      {error && unconfirmed ? (
+        <>
+          <Text style={styles.unconfirmedHint}>{t.auth.signIn.unconfirmedHint}</Text>
+          <ResendEmailButton email={email} robot={robot} />
+        </>
+      ) : null}
       {/* « Continuer avec Apple » (décision du fondateur du 16 décembre 2026) : rien tant que l'option est éteinte. */}
       <AppleSignInButton style={styles.apple} />
     </AuthScreen>
@@ -147,10 +152,9 @@ export default function SignInScreen() {
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.section, lineHeight: lineHeight.secondary },
-  error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
   // La fin de session : une information, pas une erreur (même place, même taille, texte de la marque).
   notice: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginBottom: space.md },
-  resend: { marginBottom: space.page },
+  unconfirmedHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   gap: { height: space.cell },
   // 44 pt sous le doigt (R13), sans zone agrandie ; ses lettres finissent sur la marge.
   forgot: { alignSelf: "flex-end", minHeight: size.touchTarget, justifyContent: "center", marginTop: space.xs },

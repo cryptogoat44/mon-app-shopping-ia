@@ -10,9 +10,8 @@ import { supabase } from "@/lib/supabase";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
 import { Button } from "@/components/button";
-import { ErrorMessage } from "@/components/error-message";
 import { CheckboxRow } from "@/components/checkbox-row";
-import { ExistingAccountNotice, LegalLinks, ResendEmailButton, consentMaxScale } from "@/components/signup-help";
+import { CONSENT_ROW, ExistingAccountNotice, FormError, LegalLinks, ResendEmailButton, consentMaxScale } from "@/components/signup-help";
 import { useRobotCheck } from "@/components/robot-check";
 import { AuthField, AuthScreen, AuthSwitch } from "@/components/auth-form";
 import { MailWait } from "@/components/mail-wait";
@@ -62,9 +61,6 @@ export default function SignUpScreen() {
   // Ce qui manque encore, dit sous le bouton tant qu'il est grisé (lot « premier essai »).
   const missingText = missingFieldsText(missingSignUpFields({ email, password, ageChecked, consentChecked }));
   const ctaDisabled = submitting || missingText !== null || !robot.ready;
-  // Écrit dès que la personne a commencé ; devant un formulaire vide, rien à dire de plus (VoiceOver l'a toujours, sur le
-  // bouton).
-  const started = email !== "" || password !== "" || ageChecked || consentChecked || analyticsChecked;
 
   function handleEmail(value: string) {
     setEmail(value);
@@ -187,8 +183,6 @@ export default function SignUpScreen() {
       <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.signUp.title}</Text>
       <Text style={styles.subtitle}>{t.auth.signUp.subtitle}</Text>
 
-      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-
       <AuthField
         label={t.auth.email}
         keyboardType="email-address"
@@ -227,10 +221,10 @@ export default function SignUpScreen() {
       {passwordError ? null : <Text style={styles.fieldHint}>{t.firstTry.signUp.passwordHint}</Text>}
       <View style={styles.consents}>
         <CheckboxRow label={t.auth.signUp.ageDeclaration} checked={ageChecked} onToggle={() => setAgeChecked((c) => !c)} />
-        <CheckboxRow label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={consentChecked} onToggle={() => setConsentChecked((c) => !c)} />
+        <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={consentChecked} onToggle={() => setConsentChecked((c) => !c)} />
         {/* Version 6 : les documents juste sous la case qui les accepte. */}
         <LegalLinks />
-        <CheckboxRow label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
+        <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
       </View>
 
       {robot.widget}
@@ -246,13 +240,14 @@ export default function SignUpScreen() {
         onPress={handleSignUp}
         style={styles.cta}
       />
-      {missingText && started && !submitting ? (
+      {missingText && !submitting ? (
         <Text style={styles.missing} accessibilityLiveRegion="polite">
           {missingText}
         </Text>
       ) : null}
+      {error ? <FormError>{error}</FormError> : null}
       {existingAccount ? (
-        <ExistingAccountNotice style={styles.existing} onSignIn={() => router.replace("/sign-in")} onForgot={() => router.push("/mot-de-passe-oublie")} />
+        <ExistingAccountNotice onSignIn={() => router.replace("/sign-in")} onForgot={() => router.push("/mot-de-passe-oublie")} />
       ) : null}
       {/* « Continuer avec Apple » (décision du fondateur du 16 décembre 2026) : rien tant que l'option est éteinte. Les
           cases d'âge et des conditions sont alors demandées à la « Dernière étape ». */}
@@ -266,14 +261,12 @@ const styles = themedStyles(() => ({
   subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.section, lineHeight: lineHeight.secondary },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   resend: { marginTop: space.md },
-  error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
   gap: { height: space.cell },
   fieldHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs, paddingHorizontal: space.page },
   consents: { marginTop: space.cell },
   cta: { marginTop: space.cell },
   apple: { marginTop: space.sm },
   missing: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.cell },
-  existing: { marginTop: space.md },
   link: { alignSelf: "center", marginTop: space.sm },
   centered: { textAlign: "center" },
 }));
