@@ -20,6 +20,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // comme sur le reste de la bulle (la carte, qui capte le doigt, le transmet).
 export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard; onOpen: (postId: string) => void; onLongPress?: () => void }) {
   const { width: windowWidth } = useWindowDimensions();
+  // Très grand texte : aucun mot coupé dans la largeur de la photo (lib/text-fit.ts).
+  const width = messageCardWidth(windowWidth);
   if (!card.available) {
     return (
       <View style={styles.unavailable} testID="carte-publication-indisponible">
@@ -27,9 +29,6 @@ export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard;
       </View>
     );
   }
-  // Très grand texte : aucun mot coupé dans la largeur de la photo (lib/text-fit.ts).
-  const width = messageCardWidth(windowWidth);
-  const author = t.messageActions.attachedPostBy(card.author.displayName);
   return (
     <Pressable
       onPress={() => onOpen(card.id)}
@@ -41,7 +40,13 @@ export function MessagePostCard({ card, onOpen, onLongPress }: { card: PostCard;
     >
       <MessagePhoto uri={card.thumbUrl} />
       <View style={styles.words}>
-        <SignedText text={author} sign="next" line={lineHeight.caption} style={styles.author} maxFontSizeMultiplier={wordSafeMaxScale(author, font.caption, width - TEXT_SIGN.next - TEXT_SIGN.gap)} />
+        <SignedText
+          text={t.messageActions.attachedPostBy(card.author.displayName)}
+          sign="next"
+          line={lineHeight.caption}
+          style={styles.author}
+          maxFontSizeMultiplier={wordSafeMaxScale(t.messageActions.attachedPostBy(card.author.displayName), font.caption, width - TEXT_SIGN.next - TEXT_SIGN.gap)}
+        />
         {card.caption ? (
           <Text style={styles.caption} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(card.caption, font.secondary, width)}>
             {card.caption}

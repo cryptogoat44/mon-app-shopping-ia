@@ -1418,7 +1418,7 @@ export default function ConversationScreen() {
         composerHeight={footerHeight}
         // Croquis 59 : la date en tête du menu ; la pastille des réactions qui pend sous le message soulevé reste libre.
         date={menuView?.message.createdAt ?? null}
-        previewOverhang={!menuView?.anchor ? 0 : menuView.message.wish || menuView.message.post ? PLATTER : hasReactionBadge(menuView.message) ? REACTION_BADGE_OVERHANG : 0}
+        previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) ? REACTION_BADGE_OVERHANG : 0}
         preview={
           menuView?.anchor
             ? (lines: number | null) => (
@@ -1497,7 +1497,7 @@ const styles = themedStyles(() => ({
   blockCard: { marginBottom: space.cell - 2 },
   // La pastille du cœur dépasse sous la bulle : la suivante s'écarte d'autant.
   // La place de la pastille des réactions, qui dépasse de 16 sous la bulle (recette du build 12, ci-dessous).
-  blockLiked: { marginBottom: REACTION_BADGE_OVERHANG + space.xs },
+  blockLiked: { marginBottom: REACTION_BADGE_OVERHANG },
   separator: { alignSelf: "center", textAlign: "center", fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.md, paddingBottom: space.sm },
   bubbleRow: { flexDirection: "row" },
   rowMine: { justifyContent: "flex-end" },
@@ -1529,9 +1529,14 @@ const styles = themedStyles(() => ({
   quoteWho: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
   quoteText: { fontSize: font.caption, color: color.encre, lineHeight: lineHeight.caption, opacity: 0.85 },
   // La pastille des réactions, cernée de la couleur du fond, au coin tourné vers le milieu de l'écran. Sous une bulle,
-  // elle ne recouvre que sa marge du bas (9 points), jamais son texte, quelle que soit sa taille ; sur un partage, elle
+  // elle ne recouvre que sa marge du bas (9 points ; le cerne d'un point de plus), jamais son texte, quelle que soit sa taille ; sur un partage, elle
   // est posée dans le coin de la photo.
-  likedBubble: { position: "absolute", left: 6, right: 6, bottom: -(REACTION_BADGE_OVERHANG + 1) },
+  likedBubble: {
+    position: "absolute",
+    left: 6,
+    right: 6,
+    bottom: -REACTION_BADGE_OVERHANG,
+  },
   likedPhoto: { position: "absolute", top: 0, left: 0, justifyContent: "flex-end", padding: space.sm },
   likedPhotoMine: { left: undefined, right: 0 },
   liked: {
@@ -1557,7 +1562,7 @@ const styles = themedStyles(() => ({
   replyText: { flex: 1, minWidth: 0 },
   replyTitle: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre },
   replyExcerpt: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  receipt: { alignSelf: "flex-end", marginTop: space.xs, lineHeight: lineHeight.caption, fontSize: font.caption, color: color.acier },
+  receipt: { alignSelf: "flex-end", marginTop: 2, lineHeight: lineHeight.caption, fontSize: font.caption, color: color.acier },
   footer: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: space.page, paddingTop: space.sm },
   footerInner: { gap: space.sm, maxWidth: 640, alignSelf: "center", width: "100%" },
   notice: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
