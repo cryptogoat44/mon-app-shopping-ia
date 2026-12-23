@@ -43,13 +43,15 @@ export type TextFieldProps = Omit<TextInputProps, "style" | "placeholder" | "pla
   /** L'erreur de CE champ (R28 : à côté de lui) : bord et phrase dans la couleur d'erreur, sous le champ. Le texte
    * tapé reste. */
   error?: string | null;
+  /** Le texte posé sur la page (la légende d'une publication) : ni fond, ni bord, ni marge sur les côtés. */
+  bare?: boolean;
   /** Placement seulement (marges) : l'aspect est celui du champ commun. */
   containerStyle?: StyleProp<ViewStyle>;
 };
 
 /** Un champ plein, en capsule (52 pt de haut au moins ; 18 d'arrondi sur plusieurs lignes) ; touché, son bord passe à
  * l'encre. Les réglages de remplissage automatique (textContentType, autoComplete) viennent de l'écran. */
-export function TextField({ label, labelAbove = false, secure = false, inputRef, error, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
+export function TextField({ label, labelAbove = false, secure = false, inputRef, error, bare = false, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   // Lot « simplicité » : un seul champ de mot de passe, et l'œil pour le relire (caché par défaut).
   const [passwordShown, setPasswordShown] = useState(false);
@@ -75,7 +77,7 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
         </View>
       ) : null}
       <View
-        style={[styles.field, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null]}
+        style={[styles.field, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null, bare ? styles.fieldBare : null]}
         onLayout={multiline ? undefined : (event) => setFieldWidth(Math.floor(event.nativeEvent.layout.width))}
       >
         <TextInput
@@ -83,7 +85,7 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
           ref={inputRef}
           multiline={multiline}
           maxFontSizeMultiplier={textCap ?? input.maxFontSizeMultiplier}
-          style={[styles.input, secure ? styles.inputWithEye : null, multiline ? styles.inputMultiline : null, growsOnWeb && webHeight > size.field ? { minHeight: webHeight } : null]}
+          style={[styles.input, secure ? styles.inputWithEye : null, multiline ? styles.inputMultiline : null, bare ? styles.inputBare : null, growsOnWeb && webHeight > size.field ? { minHeight: webHeight } : null]}
           onContentSizeChange={
             growsOnWeb
               ? (event) => {
@@ -153,6 +155,8 @@ const styles = themedStyles(() => ({
   inputWithEye: { paddingRight: 0 },
   // (52 − 22) / 2 : la première ligne tombe où tombe le texte d'un champ d'une ligne.
   inputMultiline: { minHeight: size.field, lineHeight: lineHeight.body, paddingTop: 15, paddingBottom: 15, textAlignVertical: "top" },
+  fieldBare: { backgroundColor: "transparent", borderWidth: 0, borderRadius: 0, paddingLeft: 0 },
+  inputBare: { paddingRight: 0 },
   eye: { minHeight: 44, minWidth: 44, marginRight: space.sm, alignItems: "center", justifyContent: "center" },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption, marginTop: space.xs, paddingHorizontal: space.page },
 }));

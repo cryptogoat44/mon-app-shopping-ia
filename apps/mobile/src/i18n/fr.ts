@@ -1663,9 +1663,9 @@ export const fr = {
     newsHideLabel: "Masquer les nouveautés",
     newsTabLabel: (tab: string) => `${tab}, avec des nouveautés`,
     // Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : les baisses de prix
-    // dans Activité (« 375 € → 319 € (−15 %) », la boutique et le jour) ; l'écart est celui avec VOTRE seuil.
+    // dans Activité, la boutique et le jour ; l'écart est celui avec VOTRE seuil. Version 6 : une phrase, sans flèche.
     activityDropsTitle: "Baisses de prix",
-    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${from} → ${to} (−${percent} %)` : `${from} → ${to}`),
+    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${to}, ${percent} % sous votre seuil de ${from}` : `${to}, sous votre seuil de ${from}`),
     dropMeta: (shop: string | null, day: string) => (shop ? `chez ${shop}, ${day}` : day),
     dropLabel: (title: string, price: string, threshold: string, shop: string | null, day: string) =>
       `${title} : ${price}, sous votre seuil de ${threshold}${shop ? `, chez ${shop}` : ""}, ${day}`,
@@ -1843,9 +1843,9 @@ export const fr = {
     confirm: "Supprimer",
   },
   userProfile: {
-    posts_count: (n: number) => `${n} publication${n > 1 ? "s" : ""}`,
-    followers: (n: number) => `${n} abonné${n > 1 ? "s" : ""}`,
-    following: (n: number) => `${n} abonnement${n > 1 ? "s" : ""}`,
+    posts_count: (n: number) => `${n.toLocaleString("fr-FR")} publication${n > 1 ? "s" : ""}`,
+    followers: (n: number) => `${n.toLocaleString("fr-FR")} abonné${n > 1 ? "s" : ""}`,
+    following: (n: number) => `${n.toLocaleString("fr-FR")} abonnement${n > 1 ? "s" : ""}`,
     follow: "Suivre",
     // Le bouton d'abonnement d'une liste, lu par VoiceOver avec le nom (« Suivre : Marie ») : sans lui, « Suivre,
     // bouton » revenait à chaque ligne (analyse VoiceOver du 16 décembre 2026). Le mot visible reste au début.
@@ -1917,11 +1917,13 @@ export const fr = {
     lifestyle: "Lifestyle",
     // Charte (R14) : le nom du choix Mes achats · Lifestyle · Envies pour VoiceOver.
     tabsLabel: "Sections du profil",
+    // Version 6 : le mot de la barre du haut (VoiceOver lit « Modifier le profil »).
+    edit: "Modifier",
     posts: "Publications",
     // Les deux compteurs du profil, chacun lu d'un seul arrêt par VoiceOver (« 12 achats ») : le nombre et son nom se
     // lisaient séparément (analyse VoiceOver du 16 décembre 2026).
-    purchasesCount: (n: number) => `${n} achat${n > 1 ? "s" : ""}`,
-    postsCount: (n: number) => `${n} publication${n > 1 ? "s" : ""}`,
+    purchasesCount: (n: number) => `${n.toLocaleString("fr-FR")} achat${n > 1 ? "s" : ""}`,
+    postsCount: (n: number) => `${n.toLocaleString("fr-FR")} publication${n > 1 ? "s" : ""}`,
     verified: "Achat vérifié",
     publish: "Publier",
     follow: "Suivre",
@@ -1933,7 +1935,7 @@ export const fr = {
     emptyVault: "Vos pièces achetées, réunies ici avec leur photo, prêtes à montrer à vos amis ou à publier.",
     addPiece: "Ajouter une pièce",
     avatarUpdated: "Photo de profil mise à jour",
-    emptyLifestyle: "Aucune publication pour l'instant",
+    emptyLifestyle: "Aucune publication",
     emptyLifestyleBody: "Vos photos publiées s'afficheront ici.",
     lifestylePhoto: "Photo publiée",
     emptyLifestyleCta: "Publier une photo",
@@ -2744,8 +2746,8 @@ export const fr = {
     removeNotePublic: "Votre compte est public : cette personne pourra se réabonner. Pour l'en empêcher, bloquez-la.",
     removed: "Abonné retiré",
     removeError: "Le retrait a échoué. Réessayez.",
-    openFollowers: (n: number) => `${n} abonné${n > 1 ? "s" : ""}, ouvrir la liste`,
-    openFollowing: (n: number) => `${n} abonnement${n > 1 ? "s" : ""}, ouvrir la liste`,
+    openFollowers: (n: number) => `${n.toLocaleString("fr-FR")} abonné${n > 1 ? "s" : ""}, ouvrir la liste`,
+    openFollowing: (n: number) => `${n.toLocaleString("fr-FR")} abonnement${n > 1 ? "s" : ""}, ouvrir la liste`,
     loadMore: "Afficher la suite",
     // Retours du build 11 (point 12) : le champ « Rechercher » des listes Abonnés et Abonnements (glossaire : « Rechercher
     // un profil », « Aucun profil trouvé. »).
@@ -2755,7 +2757,7 @@ export const fr = {
     // Liste « Aimé par » (lot « vie sociale »).
     likesTitle: "Aimé par",
     likesEmpty: "Personne n'a encore aimé cette publication.",
-    openLikes: (n: number) => `${n} j'aime, voir qui a aimé`,
+    openLikes: (n: number) => `${n.toLocaleString("fr-FR")} j'aime, voir qui a aimé`,
     likesPartial: "Certains comptes n'apparaissent pas dans cette liste.",
   },
   // Commentaires : réponses, j'aime, mentions (lot « vie sociale », migration 0046).
@@ -2880,13 +2882,13 @@ export const fr = {
     tabFollowing: "Abonnements",
     tabForYou: "Pour vous",
     tabsLabel: "Fil à afficher",
-    how: "Des publications publiques récentes de comptes que vous ne suivez pas, classées selon leur date et leur nombre de j'aime et de commentaires. Le classement est le même pour tous les membres.",
+    how: "Publications publiques récentes de comptes que vous ne suivez pas, classées par date, j'aime et commentaires. Même ordre pour tous.",
     emptyTitle: "Rien de nouveau pour l'instant",
     empty: "Revenez un peu plus tard.",
     end: "Vous avez tout vu.",
     loadError: "« Pour vous » n'a pas pu être chargé.",
     suggestionsTitle: "Comptes à découvrir",
-    suggestionsHow: "Des comptes suivis par vos abonnements, puis les comptes publics les plus actifs.",
+    suggestionsHow: "Suivis par vos abonnements, puis les plus actifs.",
     suggestionsEmpty: "Pas de suggestion pour l'instant.",
     settingTitle: "Proposer mon compte aux autres membres",
     settingHelp:

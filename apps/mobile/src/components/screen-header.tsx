@@ -119,6 +119,7 @@ export function barIconEdge(icon: EdgedIcon, iconSize: number = HEADER_ICON_SIZE
  * droite (son dessin finit alors sur la marge). */
 export function HeaderButton({
   label,
+  accessibilityLabel = label,
   icon,
   edge,
   onPress,
@@ -127,6 +128,8 @@ export function HeaderButton({
   testID,
 }: {
   label: string;
+  /** Le nom complet lu par VoiceOver, quand le mot dessiné est court (« Modifier » : « Modifier le profil »). */
+  accessibilityLabel?: string;
   icon?: ReactNode;
   edge?: EdgedIcon;
   onPress: () => void;
@@ -140,7 +143,7 @@ export function HeaderButton({
       disabled={disabled}
       style={withPressed(icon ? [styles.side, edge ? barIconEdge(edge) : null] : styles.word)}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={hint}
       accessibilityState={{ disabled }}
       accessibilityLargeContentTitle={label}

@@ -1,11 +1,11 @@
 import { useRef, useState } from "react";
-import { FlatList, Platform, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Platform, Pressable, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { PostPhoto } from "@monapp/shared-types";
 import { PhotoEdge } from "@/components/photo-edge";
 import { SpotImage } from "@/components/spot-image";
-import { carouselFrameAccessibility, clampIndex, counterText, indexFromOffset, stepIndex } from "@/lib/carousel";
+import { carouselFrameAccessibility, clampIndex, indexFromOffset, stepIndex } from "@/lib/carousel";
 import { t } from "@/i18n";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { pressedStyle } from "@/theme/pressed";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
@@ -13,7 +13,8 @@ import { ChevronIcon } from "@/components/icons";
 import { menuAccessibilityActions, menuActionByName, type MenuAction } from "@/lib/native-menus";
 
 // Plusieurs photos d'une publication (lot « vie sociale », migration 0047) :
-// une liste horizontale, page par page, des points et un compteur « 2/5 ».
+// une liste horizontale, page par page, et des points SOUS la photo (version
+// 6 : rien n'est posé dessus ; ils disent la place et le nombre, cinq au plus).
 // Sur le site, « Photo précédente » et « Photo suivante » en boutons (pas de
 // glissement à la souris). Sans glisser non plus avec VoiceOver : sur
 // l'iPhone, le carrousel est « réglable » (balayer vers le haut ou le bas
@@ -59,6 +60,7 @@ export function PostCarousel({
   }
 
   return (
+    <View>
     <View
       style={styles.frame}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
@@ -104,14 +106,6 @@ export function PostCarousel({
         />
       ) : null}
       <PhotoEdge corner={radius.photo} />
-      <View style={styles.counter} pointerEvents="none">
-        <Text style={styles.counterText}>{counterText(current, count)}</Text>
-      </View>
-      <View style={styles.dots} pointerEvents="none">
-        {photos.map((photo, position) => (
-          <View key={`${position}-${photo.url}`} style={[styles.dot, position === current ? styles.dotActive : null]} />
-        ))}
-      </View>
       {/* Site : des boutons, la souris ne fait pas glisser une liste. */}
       {Platform.OS === "web" && current > 0 ? (
         <Pressable onPress={() => goTo(current - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>
@@ -124,18 +118,23 @@ export function PostCarousel({
         </Pressable>
       ) : null}
     </View>
+      {/* VoiceOver lit déjà « Photo 2 sur 5 » sur la photo. */}
+      <View style={styles.dots} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {photos.map((photo, position) => (
+          <View key={`${position}-${photo.url}`} style={[styles.dot, position === current ? styles.dotActive : null]} />
+        ))}
+      </View>
+    </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  frame: { width: "100%", aspectRatio: 1, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
-  media: { width: "100%", aspectRatio: 1 },
-  counter: { position: "absolute", top: space.sm, right: space.sm, backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 3 },
-  // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
-  counterText: { fontSize: font.label, fontWeight: "600", color: color.surImage },
-  dots: { position: "absolute", bottom: space.sm, left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: 5 },
-  dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.surImage, opacity: 0.5 },
-  dotActive: { opacity: 1 },
+  frame: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
+  media: { width: "100%", aspectRatio: 4 / 5 },
+  // Sous la photo, dans la place que la publication leur laisse : les repères posés sur la photo ne bougent pas.
+  dots: { position: "absolute", bottom: -14, left: 0, right: 0, flexDirection: "row", justifyContent: "center", gap: 6 },
+  dot: { width: 6, height: 6, borderRadius: radius.full, backgroundColor: color.acier, opacity: 0.45 },
+  dotActive: { backgroundColor: color.encre, opacity: 1 },
   // Charte (R31, R23) : le chevron de la famille d'icônes (plus les signes « ‹ » « › » écrits en texte) ; touché, il pâlit.
   arrow: {
     position: "absolute",

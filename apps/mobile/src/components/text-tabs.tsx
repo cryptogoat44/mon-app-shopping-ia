@@ -27,6 +27,8 @@ import { themedStyles } from "@/theme/themed-styles";
 const useNativeDriver = Platform.OS !== "web";
 /** La moitié du vide entre deux mots : chaque onglet la prend de chaque côté, sa zone de toucher aussi. */
 const HALF_GAP = { tabs: space.cell, titles: 10 } as const;
+/** Les deux titres du Fil sur un iPhone étroit : 16 entre eux, ils tiennent à côté de la loupe et du « + ». */
+const TITLES_NARROW_BELOW = 375;
 /** Le trait mesure 100 points ; `scaleX` le met à la largeur du mot (le pilote natif n'anime pas une largeur). */
 const UNDERLINE_BASE = 100;
 /** 1,5 pt, arrondi au pixel de l'écran : le trait est net sur toute sa hauteur. Le site ramènerait 1,5 à 1 : 2. */
@@ -73,7 +75,7 @@ export function TextTabs<V extends string>({ label, options, value, onChange, va
   const reduceMotion = useReduceMotion();
   const { width: windowWidth } = useWindowDimensions();
   const titles = variant === "titles";
-  const half = HALF_GAP[variant];
+  const half = titles && windowWidth < TITLES_NARROW_BELOW ? space.sm : HALF_GAP[variant];
   // Les largeurs mesurées : la place d'un onglet est la somme de celles d'avant (sur le site, un onglet poussé par un
   // autre, qui arrive ou dont le nombre change, n'est pas mesuré de nouveau).
   const [widths, setWidths] = useState<Record<string, number>>(() => (memory === null ? undefined : remembered.get(memory)?.widths) ?? {});
@@ -125,8 +127,8 @@ export function TextTabs<V extends string>({ label, options, value, onChange, va
     Animated.parallel([Animated.timing(x, { toValue: lineX, ...slide }), Animated.timing(scale, { toValue: toScale, ...slide })]).start();
   }, [placed, lineX, lineWidth, value, memory, widths, reduceMotion, x, scale, opacity]);
 
-  // La rangée plus large que l'écran : l'onglet ouvert vient au milieu.
-  const overflow = viewport > 0 && measured ? sum(options) + start - viewport : 0;
+  // La rangée plus large que l'écran : l'onglet ouvert vient au milieu. Le demi-vide après le dernier mot ne compte pas.
+  const overflow = viewport > 0 && measured ? sum(options) - half + gutter - viewport : 0;
   const scrollTarget = placed && overflow > 1 ? Math.round(Math.max(0, Math.min(overflow, lineX + lineWidth / 2 - viewport / 2))) : null;
   // À l'ouverture, la rangée est déjà à sa place ; elle ne glisse que pour un changement d'onglet.
   const scrollPlaced = useRef(false);

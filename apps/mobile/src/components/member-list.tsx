@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Pressable, Text, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { MemberRow } from "@monapp/shared-types";
 import { color, font, lineHeight, space, size, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
@@ -87,9 +87,11 @@ export function MemberList({
   // d'iOS, calculée dès le premier rendu (lib/cell-width.ts) : toute la ligne sans boutons ; avec des boutons (leur
   // largeur suit leur texte, et ils passent à la ligne au grand texte), la largeur minimale de la case, jamais plus
   // large qu'elle (SwiftUI l'élargit ensuite à sa vraie place). Le texte : au plus la ligne moins la photo.
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const line = rowWidth(windowWidth);
-  const personWidth = renderActions ? MEMBER_NAME_MIN_WIDTH : line;
+  // Le grand texte demande plus de place au nom : les boutons passent dessous avant qu'il ne soit coupé.
+  const nameMinWidth = Math.min(line, Math.round(MEMBER_NAME_MIN_WIDTH * Math.max(1, fontScale)));
+  const personWidth = renderActions ? nameMinWidth : line;
   if (members === null && error) {
     return (
       <View style={styles.content}>
@@ -106,7 +108,7 @@ export function MemberList({
       contentContainerStyle={styles.content}
       renderItem={({ item: member }) => (
         <View style={styles.row}>
-          <View style={styles.person}>
+          <View style={[styles.person, renderActions ? { minWidth: nameMinWidth } : null]}>
             <ActionContextMenu actions={rowActions?.(member) ?? []} width={personWidth}>
               {(menu) => (
                 <Pressable
@@ -174,7 +176,7 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Écran étroit ou texte agrandi : les boutons passent sous le nom, alignés à
   // droite, plutôt que de l'écraser (lib/member-lists.ts).
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: MEMBER_ROW_GAP, paddingVertical: space.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
+  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: MEMBER_ROW_GAP, paddingVertical: space.sm },
   person: { flex: 1, minWidth: MEMBER_NAME_MIN_WIDTH },
   personLink: { flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, minHeight: size.touchTarget },
   rowText: { flex: 1 },
@@ -183,8 +185,9 @@ const styles = themedStyles(() => ({
   username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Recette à la plus grande taille du texte (point 69) : plus large que la ligne, la rangée des boutons passe à la ligne
   // (un bouton sous l'autre) au lieu de sortir de l'écran ; à la taille normale, elle tient à côté du nom, comme avant.
-  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm, marginLeft: "auto", flexShrink: 1, maxWidth: "100%" },
+  // 16 entre la pastille et le mot gris, qui finit sur la marge.
+  actions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.md, marginLeft: "auto", flexShrink: 1, maxWidth: "100%" },
   moreError: { fontSize: font.secondary, marginTop: space.md },
   more: { alignSelf: "center", marginTop: space.md },
-  footerNote: { fontSize: font.caption, color: color.acier, textAlign: "center", marginTop: space.lg, lineHeight: lineHeight.caption },
+  footerNote: { fontSize: font.caption, color: color.acier, textAlign: "center", marginTop: space.section, lineHeight: lineHeight.caption },
 }));

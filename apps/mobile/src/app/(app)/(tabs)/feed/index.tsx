@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Platform, StyleSheet, Text, View } from "react-native";
+import { FlatList, Platform, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { Post } from "@monapp/shared-types";
@@ -46,17 +46,11 @@ const FeedPost = memo(function FeedPost({
   return <PostCard post={post} menuActions={menuFor(post)} onPressAuthor={() => onAuthor(post)} onOpenComments={() => onComments(post)} />;
 });
 
-/** Le filet entre deux publications : un composant fixe (lot 7 ; écrit sur place, il était recréé à chaque rendu, et
- * tous les filets avec lui). */
-function FeedDivider() {
-  return <View style={styles.divider} />;
-}
-
 // Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre à gauche, 16 pt de
 // marge, un filet seulement quand le fil passe dessous, R32) ; à droite, la loupe (44 pt) qui ouvre la recherche de
 // profils sur place (croquis 15 : le champ arrondi de 12, « Annuler »), puis le « + » de la publication (croquis 54,
 // 16 décembre 2026 ; avant, l'icône des messages, devenus un onglet) ; « Abonnements | Pour vous » en pastilles compactes (R14) ; « ••• » et l'appui long d'une publication
-// ouvrent le menu d'iOS (R2, R4 ; croquis 24) ; un fil vide est l'écran vide commun (R16, croquis 26 : une phrase,
+// ouvrent le menu d'iOS (R2, R4 ; croquis 24) ; 28 pt de vide entre deux publications, sans filet (version 6) ; un fil vide est l'écran vide commun (R16, croquis 26 : une phrase,
 // UNE action) ; tirer pour rafraîchir a la roue du thème (R24).
 export default function FeedScreen() {
   const router = useRouter();
@@ -117,7 +111,7 @@ export default function FeedScreen() {
   const hiddenBehindSearch = profileSearch.active ? ({ accessibilityElementsHidden: true, importantForAccessibility: "no-hide-descendants" } as const) : {};
   // Le bas de la ligne de la recherche ouverte (sa hauteur mesurée) ; d'emblée, la hauteur de la ligne du titre (le
   // panneau ne passe jamais, même une image, par-dessus le champ).
-  const [searchTop, setSearchTop] = useState<number>(HEADER_HEIGHT);
+  const [searchTop, setSearchTop] = useState<number>(HEADER_HEIGHT + space.sm);
   useTabScrollToTop(() => (withForYou && segment === "forYou" ? forYouList.current : followingList.current));
 
   function handleBlocked(userId: string) {
@@ -391,17 +385,10 @@ export default function FeedScreen() {
                 // Publications de membres que l'on ne suit pas : toujours « signaler / bloquer » (règle 1.2 d'Apple).
                 <FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />
               )}
-              ItemSeparatorComponent={FeedDivider}
               ListHeaderComponent={
                 <>
                   {feedTop}
-                  {forYouPosts === null ? (
-                    <FirstLoadPlaceholder />
-                  ) : (
-                    <View>
-                      <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />
-                    </View>
-                  )}
+                  {forYouPosts === null ? <FirstLoadPlaceholder /> : <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />}
                 </>
               }
               ListEmptyComponent={
@@ -459,7 +446,6 @@ export default function FeedScreen() {
               // Ses propres publications (Lot F) : pas de « signaler / bloquer ».
               <FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />
             )}
-            ItemSeparatorComponent={FeedDivider}
             ListHeaderComponent={feedTop}
             ListEmptyComponent={
               posts !== null && !error ? (
@@ -521,15 +507,15 @@ const styles = themedStyles(() => ({
   // l'écran ; la colonne du contenu sur le site.
   searchBar: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },
   column: { maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // La ligne de la recherche ouverte : celle de la barre (components/screen-header.tsx, TabRootHeader), rien ne saute.
-  header: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page, minHeight: HEADER_HEIGHT },
+  // La ligne de la recherche ouverte : sur celle de la barre (components/screen-header.tsx, TabRootHeader), 8 pt sous l'heure
+  // comme l'écran de la recherche de profils.
+  header: { paddingTop: space.sm, flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page, minHeight: HEADER_HEIGHT + space.sm },
   // La phrase qui explique le classement, sous les deux titres.
-  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, paddingBottom: space.xs },
+  how: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page },
   segmentBody: { flex: 1 },
   hiddenSegment: { display: "none" },
-  forYouNote: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg, paddingHorizontal: space.page, lineHeight: lineHeight.secondary },
+  forYouNote: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginTop: space.sm, paddingHorizontal: space.page },
   // Point 9 : le haut du fil est dans la liste ; la ligne du titre garde ses 16 pt sous l'heure (comme Spotter).
   content: { paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet, marginHorizontal: space.page, marginBottom: space.lg },
   footerLoader: { paddingVertical: space.lg },
 }));

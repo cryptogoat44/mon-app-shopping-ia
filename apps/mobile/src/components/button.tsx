@@ -40,6 +40,9 @@ export interface ButtonProps {
   onPressIn?: () => void;
   variant?: ButtonVariant;
   size?: ButtonSize;
+  /** « tertiary » seulement : un état (« Suivi ») ou un geste rare (« Retirer ») dans une liste : gris, sans gras, sans
+   * marge sur les côtés (le mot finit sur la marge de l'écran). */
+  quiet?: boolean;
   /** Occupé : la roue à la place du libellé, même largeur, plus touchable. */
   loading?: boolean;
   disabled?: boolean;
@@ -70,6 +73,8 @@ export interface ButtonProps {
 
 /** 36 pt dessinés + 4 au-dessus et au-dessous : 44 pt sous le doigt (R13). */
 const COMPACT_HIT_SLOP = { top: 4, bottom: 4 };
+/** Le mot gris n'a pas de marge à lui : le doigt en a de chaque côté. */
+const QUIET_HIT_SLOP = { top: 4, bottom: 4, left: space.sm, right: space.sm };
 /** Une capsule touchée pâlit à peine en s'enfonçant ; davantage quand elle ne s'enfonce pas (animations réduites). */
 const PRESSED_SHAPE_OPACITY = 0.88;
 const PRESSED_STILL_OPACITY = 0.75;
@@ -84,6 +89,7 @@ export function Button({
   onPressIn,
   variant = "primary",
   size: buttonSize = "regular",
+  quiet = false,
   loading = false,
   disabled = false,
   icon,
@@ -124,7 +130,7 @@ export function Button({
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
       disabled={disabled || busy}
-      hitSlop={compact ? COMPACT_HIT_SLOP : undefined}
+      hitSlop={compact ? (quiet ? QUIET_HIT_SLOP : COMPACT_HIT_SLOP) : undefined}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityHint={accessibilityHint}
@@ -141,6 +147,7 @@ export function Button({
         variant === "primary" ? (disabled && !busy ? styles.primaryDisabled : styles.primary) : null,
         variant === "secondary" ? styles.secondary : null,
         fullWidth ? styles.fullWidth : null,
+        quiet ? styles.quiet : null,
         style,
         {
           opacity: press.interpolate({ inputRange: [0, 1], outputRange: [hovered ? HOVERED_OPACITY : 1, pressedOpacity] }),
@@ -151,7 +158,7 @@ export function Button({
       {/* Occupé : le libellé reste là, invisible, et tient la largeur ; la roue se pose par-dessus. */}
       <View style={[styles.content, compact ? styles.contentCompact : null, busy ? styles.hidden : null]}>
         {icon ? icon(tint) : null}
-        <Text style={[styles.label, compact ? styles.labelCompact : null, { color: tint }]} numberOfLines={numberOfLines} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+        <Text style={[styles.label, compact ? styles.labelCompact : null, { color: tint }, quiet ? styles.labelQuiet : null]} numberOfLines={numberOfLines} maxFontSizeMultiplier={maxFontSizeMultiplier}>
           {label}
         </Text>
         {trailingIcon ? <View style={styles.trailing}>{trailingIcon(tint)}</View> : null}
@@ -185,5 +192,7 @@ const styles = themedStyles(() => ({
   trailing: { flexShrink: 0 },
   hidden: { opacity: 0 },
   label: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, textAlign: "center", flexShrink: 1 },
+  quiet: { paddingHorizontal: 0 },
+  labelQuiet: { fontWeight: weight.regular, color: color.acier },
   labelCompact: { fontSize: font.secondary, lineHeight: lineHeight.secondary },
 }));

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ActivityIndicator, BackHandler, Image, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -13,11 +13,11 @@ import { PrivateAccountNote } from "@/components/private-account-note";
 import { SpotImage } from "@/components/spot-image";
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
-import { pressedStyle, withPressed } from "@/theme/pressed";
+import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { getRecentlySpotted } from "@/api/client";
 import type { Piece } from "@/api/types";
-import { CameraIcon, CloseIcon, PlusIcon } from "@/components/icons";
+import { CameraIcon, CloseIcon, PlusIcon, iconEdge } from "@/components/icons";
 import { useToast } from "@/lib/toast-context";
 import { useAnnounce } from "@/lib/accessibility";
 import { confirmDestructive } from "@/lib/confirm";
@@ -25,7 +25,11 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
-import { SegmentedChoice } from "@/components/segmented-choice";
+import { ActionLine, ActionLines } from "@/components/action-line";
+import { FadeInImage } from "@/components/fade-in-image";
+import { PhotoEdge } from "@/components/photo-edge";
+import { BAR_TEXT_MAX_SCALE } from "@/components/screen-header";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { TextTabs } from "@/components/text-tabs";
 import { Skeleton } from "@/components/skeleton";
 import { TextField } from "@/components/text-field";
@@ -43,17 +47,19 @@ import { SearchField } from "@/components/search-field";
 const SHEET_OPEN = { gestureEnabled: true };
 const SHEET_LOCKED = { gestureEnabled: false };
 
-/** Une case de la bande des photos : 22 pt dessinés, 44 pt sous le doigt (R13). */
-const STRIP_REMOVE_HIT_SLOP = 11;
-/** Les pastilles « + Identifier… » : 32 pt dessinés + 6 au-dessus et au-dessous, 44 pt sous le doigt (R13). */
-const CHIP_HIT_SLOP = { top: 6, bottom: 6 };
+/** « Retirer » une photo : 28 pt dessinés, 44 pt sous le doigt (R13). */
+const REMOVE_HIT_SLOP = 8;
+/** L'écart entre deux photos choisies, et la part de la largeur que prend chacune : la suivante dépasse à droite. */
+const PHOTOS_GAP = space.sm;
+const PHOTO_SHARE = 0.7;
 
 // Nouvelle publication. Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène,
 // élégante… Je ne veux que tu rates aucun endroit ») :
 // - la poignée de la feuille commune (R1) ; « Publier », le bouton principal commun, sur toute la largeur en bas du
 //   formulaire, comme « Ajouter » d'une pièce du Vault (R9, R19 : sous le pouce ; il tourne sur place pendant l'envoi) ;
-// - « Une photo | Une pièce de mon Vault » et « Qui peut voir » : les pastilles compactes communes (R14) ; la légende :
-//   le champ commun, qui grandit avec le texte (R8) ; « Réessayer » et « Continuer sans cette photo » : les boutons
+// - Version 6 : « Une photo | Une pièce de mes achats » en onglets ; les photos choisies en 4:5, côte à côte, chacune
+//   retirable, puis « Ajouter » ; identifier et « Qui peut voir » en lignes communes (components/action-line.tsx), la
+//   visibilité dans un menu ; la légende : le champ commun, qui grandit avec le texte (R8) ; « Réessayer » et « Continuer sans cette photo » : les boutons
 //   compacts communs ;
 // - « Annuler » après une saisie demande d'abord, au centre (R3 : « Abandonner cette publication ? ») ;
 // - les deux feuilles (« Identifier une pièce », « Identifier des personnes ») : la feuille type (croquis 27), titre
@@ -305,6 +311,13 @@ export default function NewPostScreen() {
     else void continueUpload(next);
   }
 
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  // Grand texte : le titre prend ce que « Annuler » lui laisse, au lieu d'être coupé.
+  const largeText = fontScale > 1.15;
+  // Très grand texte : deux pièces par rangée au lieu de trois.
+  const vaultLarge = fontScale > 1.6;
+  const room = contentWidth(windowWidth);
+  const photoWidth = Math.round(room * PHOTO_SHARE);
   const busy = submitting || uploadBusy(upload);
   const progress = uploadMessage(upload);
   // L'envoi des photos 2 à 5 et son échec, dits aussi sur l'iPhone (analyse VoiceOver du 16 décembre 2026).
@@ -339,13 +352,13 @@ export default function NewPostScreen() {
       <Stack.Screen options={busy || dirty ? SHEET_LOCKED : SHEET_OPEN} />
       <View style={styles.handle} />
       <View style={styles.nav}>
-        <View style={styles.navSide}>
-          <Button variant="tertiary" label={t.publish.cancel} onPress={askDiscard} disabled={busy} style={styles.cancel} />
+        <View style={largeText ? null : styles.navSide}>
+          <Button variant="tertiary" label={t.publish.cancel} onPress={askDiscard} disabled={busy} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} style={styles.cancel} />
         </View>
-        <Text style={styles.navTitle} accessibilityRole="header" numberOfLines={1}>
+        <Text style={[styles.navTitle, largeText ? styles.navTitleLarge : null]} accessibilityRole="header" numberOfLines={largeText ? 2 : 1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
           {t.publish.title}
         </Text>
-        <View style={styles.navSide} />
+        {largeText ? null : <View style={styles.navSide} />}
       </View>
 
       {/* Envoi des photos 2 à 5 : l'écran reste ouvert jusqu'à la dernière (lib/post-upload.ts). */}
@@ -409,7 +422,7 @@ export default function NewPostScreen() {
                   return (
                     <Pressable
                       key={item.id}
-                      style={withPressed([styles.vaultCell, chosen ? styles.vaultCellActive : null])}
+                      style={withPressed([styles.vaultCell, vaultLarge ? styles.vaultCellLarge : null])}
                       onPress={() => setVaultItemId(item.id)}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: chosen }}
@@ -419,8 +432,10 @@ export default function NewPostScreen() {
                     >
                       <View style={styles.vaultThumb}>
                         <SpotImage hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} style={styles.photoPreview} fit="cover" size="small" />
+                        <PhotoEdge corner={radius.tileSmall} />
+                        {chosen ? <View pointerEvents="none" style={styles.vaultChosen} /> : null}
                       </View>
-                      <Text style={styles.vaultTitle} numberOfLines={1}>
+                      <Text style={[styles.vaultTitle, chosen ? styles.vaultTitleChosen : null]} numberOfLines={vaultLarge ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.caption, room * (vaultLarge ? 0.48 : 0.32))}>
                         {item.title}
                       </Text>
                     </Pressable>
@@ -431,46 +446,49 @@ export default function NewPostScreen() {
           </>
         ) : (
           <>
-            <Pressable
-              style={({ pressed }) => [imageUri ? styles.photoFilled : styles.photoEmpty, pressed ? pressedStyle : null]}
-              onPress={handlePickPhoto}
-              disabled={extras.carousel && remainingSlots(photos) === 0}
-              accessibilityRole="button"
-              accessibilityLabel={extras.carousel ? (imageUri ? t.carousel.addMorePhotos : t.carousel.addPhotos) : imageUri ? t.publish.changePhoto : t.publish.addPhoto}
-            >
-              {imageUri ? (
-                <Image source={{ uri: imageUri }} style={styles.photoPreview} accessibilityLabel={t.publish.selectedPhoto} />
-              ) : (
-                <>
-                  <CameraIcon size={30} tint={color.acier} />
-                  <Text style={styles.photoLabel}>{extras.carousel ? t.carousel.addPhotos : t.publish.addPhoto}</Text>
-                </>
-              )}
-            </Pressable>
-            {/* Plusieurs photos (migration 0047) : la bande des photos choisies, dans l'ordre, chacune retirable. */}
-            {extras.carousel && photos.length > 0 ? (
-              <View style={styles.strip}>
+            {photos.length === 0 ? (
+              <Pressable
+                style={withPressed(styles.photoEmpty)}
+                onPress={handlePickPhoto}
+                accessibilityRole="button"
+                accessibilityLabel={extras.carousel ? t.carousel.addPhotos : t.publish.addPhoto}
+              >
+                <CameraIcon size={24} tint={color.encre} />
+                <Text style={styles.photoLabel}>{extras.carousel ? t.carousel.addPhotos : t.publish.addPhoto}</Text>
+              </Pressable>
+            ) : extras.carousel ? (
+              // Plusieurs photos (migration 0047) : dans l'ordre, chacune retirable, puis la case qui en ajoute.
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false} style={styles.photos} contentContainerStyle={styles.photosContent} keyboardShouldPersistTaps="handled">
                 {photos.map((uri, index) => (
-                  <View key={uri} style={styles.stripCell}>
+                  <View key={uri} style={[styles.photo, { width: photoWidth }]}>
                     <Image source={{ uri }} style={styles.photoPreview} accessibilityLabel={t.carousel.position(index + 1, photos.length)} />
+                    <PhotoEdge corner={radius.photo} />
                     <Pressable
-                      style={withPressed(styles.stripRemove)}
+                      style={withPressed(styles.photoRemove)}
                       onPress={() => setPhotos((current) => removePhotoAt(current, index))}
-                      hitSlop={STRIP_REMOVE_HIT_SLOP}
+                      hitSlop={REMOVE_HIT_SLOP}
                       accessibilityRole="button"
                       accessibilityLabel={t.carousel.removePhoto(index + 1)}
                     >
-                      <CloseIcon size={12} tint={color.surImage} />
+                      <CloseIcon size={14} tint={color.surImage} />
                     </Pressable>
                   </View>
                 ))}
                 {remainingSlots(photos) > 0 ? (
-                  <Pressable style={withPressed([styles.stripCell, styles.stripAdd])} onPress={handlePickPhoto} accessibilityRole="button" accessibilityLabel={t.carousel.addMorePhotos}>
-                    <PlusIcon size={22} tint={color.acier} />
+                  <Pressable style={withPressed([styles.photoAdd, { width: room - photoWidth - PHOTOS_GAP }])} onPress={handlePickPhoto} accessibilityRole="button" accessibilityLabel={t.carousel.addMorePhotos}>
+                    <PlusIcon size={24} tint={color.encre} />
                   </Pressable>
                 ) : null}
-              </View>
-            ) : null}
+              </ScrollView>
+            ) : (
+              <>
+                <Pressable style={withPressed([styles.photo, { width: photoWidth }])} onPress={handlePickPhoto} accessibilityRole="button" accessibilityLabel={t.publish.changePhoto}>
+                  <Image source={{ uri: imageUri! }} style={styles.photoPreview} accessibilityLabel={t.publish.selectedPhoto} />
+                  <PhotoEdge corner={radius.photo} />
+                </Pressable>
+                <Button variant="tertiary" label={t.publish.changePhoto} onPress={handlePickPhoto} style={styles.changePhoto} />
+              </>
+            )}
           </>
         )}
 
@@ -479,72 +497,60 @@ export default function NewPostScreen() {
           value={caption}
           onChangeText={setCaption}
           multiline
+          // Version 6 : le texte posé sur la page ; la photo est le seul bloc. Le site part de deux lignes : une seule.
+          bare
+          {...(Platform.OS === "web" ? { rows: 1 } : null)}
           maxLength={280}
           autoCapitalize="sentences"
           textContentType="none"
           autoComplete="off"
-          containerStyle={styles.caption}
         />
 
-        {mode === "photo" ? (
-          <>
-            <Text style={styles.label}>{t.publish.piecesLabel}</Text>
-            <View style={styles.tags}>
-              {pieces.map((piece) => (
-                <View key={piece.id} style={styles.tag}>
-                  <View style={styles.tagDot} />
-                  <Text style={styles.tagLabel}>{piece.name}</Text>
-                  <Pressable
-                    onPress={() => removePieceTag(piece.id)}
-                    hitSlop={16}
-                    style={withPressed(styles.tagRemove)}
-                    accessibilityRole="button"
-                    accessibilityLabel={t.publish.removePiece(piece.name)}
-                  >
-                    <CloseIcon size={12} tint={color.acier} />
-                  </Pressable>
-                </View>
-              ))}
-              <Pressable accessibilityRole="button" style={withPressed(styles.addTag)} hitSlop={CHIP_HIT_SLOP} onPress={openPicker}>
-                <PlusIcon size={14} tint={color.acier} />
-                <Text style={styles.addTagLabel}>{t.publish.addPiece}</Text>
-              </Pressable>
-            </View>
-            {/* Identifier des personnes (migration 0047) : le serveur ne garde que celles qui l'acceptent et voient la publication. */}
-            {extras.peopleTags ? (
-              <>
-                <Text style={styles.label}>{t.carousel.tagPeople}</Text>
-                <View style={styles.tags}>
-                  {people.map((person) => (
-                    <View key={person.id} style={styles.tag}>
-                      <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={20} />
-                      <Text style={styles.tagLabel}>{person.displayName}</Text>
-                      <Pressable onPress={() => removePerson(person.id)} hitSlop={16} style={withPressed(styles.tagRemove)} accessibilityRole="button" accessibilityLabel={t.carousel.removePerson(person.displayName)}>
-                        <CloseIcon size={12} tint={color.acier} />
-                      </Pressable>
-                    </View>
+        <ActionLines style={styles.lines}>
+          {mode === "photo" ? (
+            <>
+              <ActionLine label={t.publish.addPiece} onPress={openPicker} testID="identifier-une-piece" />
+              {pieces.length > 0 ? (
+                <View style={styles.chosenList}>
+                  {pieces.map((piece) => (
+                    <Chosen
+                      key={piece.id}
+                      name={piece.name}
+                      leading={<FadeInImage source={{ uri: piece.imageUrl }} corner="vignette" style={styles.thumb} />}
+                      removeLabel={t.publish.removePiece(piece.name)}
+                      onRemove={() => removePieceTag(piece.id)}
+                    />
                   ))}
-                  {people.length < PEOPLE_TAGS_MAX ? (
-                    <Pressable accessibilityRole="button" style={withPressed(styles.addTag)} hitSlop={CHIP_HIT_SLOP} onPress={() => setPeopleOpen(true)} testID="identifier-des-personnes">
-                      <PlusIcon size={14} tint={color.acier} />
-                      <Text style={styles.addTagLabel}>{t.carousel.tagPeople}</Text>
-                    </Pressable>
-                  ) : null}
                 </View>
-                <Text style={styles.peopleNote}>{t.carousel.peopleNote}</Text>
-              </>
-            ) : null}
-          </>
-        ) : null}
-
-        <Text style={styles.label}>{t.publish.visibility}</Text>
-        <SegmentedChoice
-          compact
-          label={t.publish.visibility}
-          options={PRIVACY_LEVELS.map((level) => ({ value: level, label: t.vaultLabels.privacy[level] }))}
-          value={privacy}
-          onChange={setPrivacy}
-        />
+              ) : null}
+            </>
+          ) : null}
+          {/* Identifier des personnes (migration 0047) : le serveur ne garde que celles qui l'acceptent et voient la publication. */}
+          {mode === "photo" && extras.peopleTags ? (
+            <>
+              <ActionLine label={t.carousel.tagPeople} detail={t.carousel.peopleNote} onPress={() => setPeopleOpen(true)} disabled={people.length >= PEOPLE_TAGS_MAX} testID="identifier-des-personnes" />
+              {people.length > 0 ? (
+                <View style={styles.chosenList}>
+                  {people.map((person) => (
+                    <Chosen
+                      key={person.id}
+                      name={person.displayName}
+                      leading={<Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={40} />}
+                      removeLabel={t.carousel.removePerson(person.displayName)}
+                      onRemove={() => removePerson(person.id)}
+                    />
+                  ))}
+                </View>
+              ) : null}
+            </>
+          ) : null}
+          <ActionLine
+            label={t.publish.visibility}
+            value={t.vaultLabels.privacy[privacy]}
+            menu={{ title: t.publish.visibility, actions: PRIVACY_LEVELS.map((level) => ({ key: level, label: t.vaultLabels.privacy[level], checked: level === privacy, onPress: () => setPrivacy(level) })) }}
+            testID="visibilite-publication"
+          />
+        </ActionLines>
         {/* Compte privé : « Public » ne veut alors dire que « mes abonnés ». */}
         <PrivateAccountNote style={styles.privateAccountNote} />
 
@@ -577,10 +583,9 @@ export default function NewPostScreen() {
                 <SheetRow
                   key={piece.id}
                   label={piece.name}
-                  accessibilityLabel={piece.material ? `${piece.name}, ${piece.material}` : piece.name}
+                  detail={piece.material ?? undefined}
                   onPress={() => addPieceTag(piece)}
-                  leading={<View style={styles.pickerDot} />}
-                  trailing={piece.material ? <Text style={styles.pickerRowMaterial} numberOfLines={1}>{piece.material}</Text> : undefined}
+                  leading={<FadeInImage source={{ uri: piece.imageUrl }} corner="vignette" style={styles.thumb} />}
                 />
               ))}
             </SheetRows>
@@ -637,13 +642,31 @@ export default function NewPostScreen() {
   );
 }
 
+/** Une pièce ou une personne identifiée : sa photo, son nom, la croix qui la retire. */
+function Chosen({ leading, name, removeLabel, onRemove }: { leading: ReactNode; name: string; removeLabel: string; onRemove: () => void }) {
+  const { width, fontScale } = useWindowDimensions();
+  return (
+    <View style={styles.chosen}>
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {leading}
+      </View>
+      <Text style={styles.chosenName} numberOfLines={fontScale > 1.6 ? undefined : 2} maxFontSizeMultiplier={wordSafeMaxScale(name, font.secondary, contentWidth(width) - 40 - size.touchTarget - 2 * space.cell)}>
+        {name}
+      </Text>
+      <Pressable onPress={onRemove} style={withPressed(styles.chosenRemove)} accessibilityRole="button" accessibilityLabel={removeLabel}>
+        <CloseIcon size={16} tint={color.acier} />
+      </Pressable>
+    </View>
+  );
+}
+
 /** Les lignes d'une feuille à venir (R25) : la forme des lignes communes, jamais une roue seule. */
 function SheetSkeleton() {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {[0, 1, 2].map((index) => (
         <View key={index} style={styles.skeletonRow}>
-          <Skeleton style={styles.pickerDot} />
+          <Skeleton style={styles.thumb} />
           <Skeleton style={styles.skeletonLabel} />
         </View>
       ))}
@@ -677,63 +700,61 @@ const styles = themedStyles(() => ({
   navSide: { flex: 1, alignItems: "flex-start" },
   cancel: { alignSelf: "flex-start" },
   navTitle: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
+  navTitleLarge: { flex: 1, marginRight: space.sm },
   body: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.lg },
-  modes: { marginBottom: 12 },
-  hint: { fontSize: font.caption, color: color.acier, marginBottom: space.sm, lineHeight: lineHeight.caption },
+  modes: { marginBottom: space.md },
+  hint: { fontSize: font.caption, color: color.acier, marginBottom: space.md, lineHeight: lineHeight.caption },
   emptyNote: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginVertical: space.md },
-  vaultGrid: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  vaultCell: { width: "31.5%", borderRadius: radius.thumb, borderCurve: "continuous", borderWidth: 2, borderColor: "transparent", padding: 2 },
-  vaultCellActive: { borderColor: color.vert },
-  vaultThumb: { width: "100%", aspectRatio: 1, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
-  vaultSkeleton: { width: "31.5%", aspectRatio: 1, borderRadius: radius.thumb },
+  // Trois cases par rangée, 6 d'écart, en 4:5 (la grille du profil) ; la pièce choisie : un trait sur sa photo, son nom en gras.
+  vaultGrid: { flexDirection: "row", flexWrap: "wrap", columnGap: "1.7%", rowGap: space.md },
+  vaultCell: { width: "32.2%" },
+  vaultCellLarge: { width: "49.1%" },
+  vaultThumb: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.tileSmall, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  vaultChosen: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: radius.tileSmall, borderCurve: "continuous", borderWidth: 3, borderColor: color.encre },
+  vaultSkeleton: { width: "32.2%", aspectRatio: 4 / 5, borderRadius: radius.tileSmall },
   vaultTitle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: space.xs },
-  // Retours du build 3 (« tout est espacé ») : la case vide n'est plus un grand carré gris, mais une
-  // case pointillée de 168 points ; avec une photo, le carré d'avant, coins doux.
-  photoEmpty: { width: "100%", height: 168, borderWidth: 1, borderStyle: "dashed", borderColor: color.filet, backgroundColor: "transparent", borderRadius: radius.piece, borderCurve: "continuous", alignItems: "center", justifyContent: "center", gap: 8 },
-  photoFilled: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous", alignItems: "center", justifyContent: "center", overflow: "hidden" },
+  vaultTitleChosen: { fontWeight: weight.semibold },
+  // Retours du build 3 (« tout est espacé ») : la place vide reste basse, 168 points.
+  photoEmpty: { width: "100%", minHeight: 168, backgroundColor: color.plinthe, borderRadius: radius.photo, borderCurve: "continuous", alignItems: "center", justifyContent: "center", gap: space.sm, padding: space.md },
+  // Les photos passent sous les marges en défilant.
+  photos: { marginHorizontal: -space.page, flexGrow: 0 },
+  photosContent: { paddingHorizontal: space.page, gap: PHOTOS_GAP },
+  photo: { aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
+  photoRemove: { position: "absolute", top: space.sm, right: space.sm, width: 28, height: 28, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
+  photoAdd: { borderRadius: radius.photo, borderCurve: "continuous", backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
+  changePhoto: { alignSelf: "flex-start", marginLeft: -space.sm },
   photoPreview: { width: "100%", height: "100%" },
-  photoLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  caption: { marginTop: 12 },
-  label: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.md, marginBottom: space.sm },
-  tags: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  tag: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, borderRadius: 10, borderCurve: "continuous", backgroundColor: color.pose, paddingVertical: space.xs, paddingLeft: 6, paddingRight: 10 },
-  tagDot: { width: 20, height: 20, borderRadius: radius.sm, backgroundColor: color.plinthe },
-  tagLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
-  tagRemove: { marginLeft: 2 },
-  // 32 pt dessinés, 44 sous le doigt (CHIP_HIT_SLOP).
-  addTag: { flexDirection: "row", alignItems: "center", gap: space.xs, minHeight: 32, borderRadius: 10, borderCurve: "continuous", backgroundColor: color.pose, paddingVertical: space.xs, paddingHorizontal: 12 },
-  addTagLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  photoLabel: { textAlign: "center", fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  lines: { marginTop: space.sm },
+  chosenList: { paddingBottom: space.sm },
+  chosen: { minHeight: size.settingsRow, flexDirection: "row", alignItems: "center", gap: space.cell },
+  chosenName: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  // La croix de 16 finit sur la marge ; 44 pt sous le doigt.
+  chosenRemove: { width: size.touchTarget, height: size.touchTarget, marginRight: -iconEdge("close", 16), alignItems: "flex-end", justifyContent: "center" },
+  thumb: { width: 40, height: 40, borderRadius: radius.vignette },
   privateAccountNote: { marginTop: space.sm },
   publish: { marginTop: space.lg },
   // Feuille « Identifier des personnes » : posée au-dessus du clavier ; sur un petit iPhone, la liste rétrécit et défile.
   modalSheet: { paddingBottom: space.md, maxHeight: "70%", flexShrink: 1 },
   peopleList: { flexShrink: 1 },
   emptyPicker: { fontSize: font.secondary, color: color.acier, textAlign: "center", padding: space.xl, lineHeight: lineHeight.secondary },
-  pickerDot: { width: 40, height: 40, borderRadius: radius.thumb, borderCurve: "continuous", backgroundColor: color.plinthe },
-  pickerRowMaterial: { maxWidth: 140, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  skeletonRow: { minHeight: size.sheetRow, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page },
+  skeletonRow: { minHeight: size.sheetRow, flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page },
   skeletonLabel: { width: "45%", height: 14 },
   // Le champ des recherches de l'app (components/search-field.tsx).
   searchField: { marginHorizontal: space.page, marginBottom: space.sm },
   peopleError: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", padding: space.md },
   // La ligne d'un résultat de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
-  personRow: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: space.page },
+  personRow: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page },
   personText: { flex: 1, minWidth: 0, gap: 2 },
   personName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   personHandle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   avatarSkeleton: { width: 48, height: 48, borderRadius: radius.full },
   nameSkeleton: { width: "50%", height: 13, marginBottom: 6 },
   handleSkeleton: { width: "30%", height: 11 },
-  // Plusieurs photos, identifications (migration 0047). L'encadré de l'envoi : surface et filet (la plinthe ne porte
-  // jamais de texte).
-  progress: { marginHorizontal: space.page, marginTop: space.xs, padding: space.md, borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, gap: space.sm },
+  // L'envoi des photos 2 à 5 : une ligne, sans cadre.
+  progress: { paddingHorizontal: space.page, paddingVertical: space.sm, gap: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   progressLine: { flexDirection: "row", alignItems: "center", gap: space.sm },
   progressText: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   progressActions: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  strip: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: space.sm },
-  stripCell: { width: 60, height: 60, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
-  stripRemove: { position: "absolute", top: 2, right: 2, width: 22, height: 22, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
-  stripAdd: { borderWidth: 1, borderColor: color.filet, borderStyle: "dashed", alignItems: "center", justifyContent: "center", backgroundColor: "transparent" },
-  peopleNote: { fontSize: font.caption, color: color.acier, marginTop: space.sm, lineHeight: lineHeight.caption },
 }));

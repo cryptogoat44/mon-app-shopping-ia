@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { COMMENT_COUNTER_FROM, COMMENT_MAX_LENGTH, type PostComment, type PublicProfile } from "@monapp/shared-types";
 import { ApiError, createComment, deleteComment, fetchComments, fetchReplies, likeComment, removeMyMention, searchUsers } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -37,6 +37,7 @@ import { LoadFailure } from "@/components/load-failure";
 import { MentionText } from "@/components/mention-text";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/button";
+import { SectionTitle } from "@/components/section-title";
 import { Skeleton } from "@/components/skeleton";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { useReportBlock } from "@/components/report-block-menu";
@@ -91,7 +92,8 @@ export function CommentsSection({
   // menu d'appui long d'iOS, calculée dès le premier rendu (lib/cell-width.ts : la ligne de la publication, 480 pt au
   // plus, ses marges de 20 pt, moins la photo, les écarts et le « ••• », compté entier : jamais plus large que la case,
   // que SwiftUI élargit ensuite à sa place). Sans elle, un long commentaire pouvait sortir de l'écran.
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const wideComposer = fontScale > 1.6;
   const commentWidth = (isReply: boolean) => rowWidth(windowWidth, { beside: (isReply ? REPLIES_INDENT + 24 : 32) + 2 * COMMENT_GAP + size.touchTarget });
   const { profile } = useAuth();
   // Relecture finale du lot 7, puis point 74 des retours du build 12 : l'heure de l'horloge commune (lib/use-clock.ts,
@@ -443,7 +445,7 @@ export function CommentsSection({
 
   return (
     <View style={styles.section}>
-      <Text style={styles.title} accessibilityRole="header">{t.comments.title}</Text>
+      <SectionTitle title={t.comments.title} style={styles.title} />
 
       {/* R25 : pendant le chargement, des silhouettes de commentaires, jamais une roue seule. */}
       {comments === null && !loadError ? <CommentsSkeleton /> : null}
@@ -479,7 +481,7 @@ export function CommentsSection({
                 <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={24} />
                 <Text style={styles.suggestionName} numberOfLines={1}>
                   <Text style={styles.suggestionHandle}>@{person.username}</Text>
-                  {person.displayName ? ` · ${person.displayName}` : ""}
+                  {person.displayName ? `  ${person.displayName}` : ""}
                 </Text>
               </Pressable>
             ))}
@@ -489,7 +491,7 @@ export function CommentsSection({
           {/* R8 : le champ commun, sur plusieurs lignes (il grandit depuis 52 pt). */}
           <TextField
             label={t.comments.placeholder}
-            containerStyle={styles.inputBox}
+            containerStyle={wideComposer ? styles.inputBoxLarge : styles.inputBox}
             value={draft}
             onChangeText={(text) => {
               setDraft(text);
@@ -498,6 +500,8 @@ export function CommentsSection({
             }}
             onSelectionChange={(event) => setCursor(event.nativeEvent.selection.end)}
             multiline
+            // Le site part de deux lignes : une seule, comme sur l'iPhone.
+            {...(Platform.OS === "web" ? { rows: 1 } : null)}
             maxLength={COMMENT_MAX_LENGTH}
             autoCapitalize="sentences"
             textContentType="none"
@@ -537,14 +541,17 @@ function CommentsSkeleton() {
 
 const styles = themedStyles(() => ({
   // R19 : 20 pt de marge, comme la publication au-dessus.
-  section: { paddingHorizontal: space.page, paddingTop: space.sm },
-  title: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, marginBottom: space.sm },
+  section: { paddingHorizontal: space.page },
+  // Version 6 : le titre d'une partie, en Bodoni (components/section-title.tsx) ; la publication finit déjà par de l'air.
+  title: { marginTop: space.sm, marginBottom: space.sm },
   message: { fontSize: font.caption, marginVertical: space.xs },
   empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginBottom: space.sm },
-  comment: { flexDirection: "row", gap: 10, paddingVertical: 8 },
+  // 20 entre deux commentaires.
+  comment: { flexDirection: "row", gap: 10, paddingVertical: 10 },
   reply: { paddingVertical: 6 },
   // Un seul cran de retrait : la largeur de l'avatar d'un commentaire et de son écart.
-  replies: { marginLeft: 42 },
+  // 8 entre le commentaire et « Voir la réponse », qui reste au sien ; 20 avant le suivant.
+  replies: { marginLeft: 42, marginTop: -2, paddingBottom: 10 },
   repliesLoader: { alignSelf: "flex-start", marginVertical: space.sm },
   commentBody: { flex: 1 },
   commentPress: { alignSelf: "stretch" },
@@ -557,23 +564,26 @@ const styles = themedStyles(() => ({
   metaTime: { flexShrink: 1 },
   metaAction: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontWeight: weight.semibold },
   // Cibles d'au moins 44 points par le remplissage (le site ignore « hitSlop »).
-  like: { minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center", gap: 4, marginVertical: -12 },
+  // Le cœur : sa zone déborde de 15 de chaque côté, dans les 16 qui le séparent de l'heure et de « Répondre ».
+  like: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4, marginVertical: -12, paddingHorizontal: 15, marginHorizontal: -15 },
   metaButton: { minHeight: 44, justifyContent: "center", marginVertical: -12 },
   // « ••• » : sa zone de 44 pt, en haut à droite du commentaire, l'icône au bord de la colonne.
-  more: { marginTop: -10, marginRight: -12 },
+  more: { alignSelf: "flex-start", marginTop: -10, marginRight: -12 },
   loadMore: { alignSelf: "flex-start", marginLeft: -space.sm },
-  composerBlock: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet, marginTop: space.sm, paddingTop: space.sm },
+  composerBlock: { marginTop: space.md },
   replyingTo: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   replyingToText: { flex: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   cancelReply: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
-  suggestions: { borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", marginBottom: space.sm },
-  suggestion: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: space.sm, paddingHorizontal: space.md },
+  suggestions: { marginBottom: space.sm },
+  suggestion: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: space.sm },
   suggestionName: { flex: 1, fontSize: font.secondary, color: color.acier },
   suggestionHandle: { color: color.encre, fontWeight: weight.semibold },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.xs },
+  composer: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", gap: space.xs },
   inputBox: { flex: 1, maxHeight: 160 },
-  // « Publier » à côté du champ, aligné sur sa première ligne (52 pt).
-  send: { minHeight: size.field },
+  // Très grand texte : le champ prend toute la largeur et sa vraie hauteur, « Publier » passe dessous.
+  inputBoxLarge: { width: "100%" },
+  // « Publier » à côté du champ, à la hauteur de sa dernière ligne ; le mot finit sur la marge.
+  send: { minHeight: size.field, marginLeft: "auto", marginRight: -space.sm },
   hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 4 },
   counter: { fontSize: font.caption, color: color.acier, textAlign: "right", marginTop: 4 },
 }));

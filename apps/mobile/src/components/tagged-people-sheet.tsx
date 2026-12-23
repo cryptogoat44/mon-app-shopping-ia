@@ -103,6 +103,6 @@ const styles = themedStyles(() => ({
   row: { flexDirection: "row", alignItems: "center", gap: space.sm, minHeight: size.sheetRow, paddingHorizontal: space.page },
   person: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, minHeight: size.touchTarget },
   names: { flexShrink: 1 },
-  displayName: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
+  displayName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

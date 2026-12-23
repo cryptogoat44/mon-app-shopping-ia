@@ -35,11 +35,30 @@ export function keepWishlist<T>(userId: string | null | undefined, collectionId:
     owner = userId;
   }
   lists.set(keyOf(collectionId), list);
+  for (const listener of listeners) listener();
+}
+
+/** Le nombre d'envies à écrire dans l'onglet du Profil (version 6) : connu seulement quand la liste entière est gardée
+ * (aucune suite à lire) ; sinon rien, jamais un nombre faux. Aucun appel de plus. */
+export function knownWishCount(userId: string | null | undefined): number | undefined {
+  const all = cachedWishlist<unknown>(userId, null);
+  return all && all.nextCursor === null ? all.items.length : undefined;
+}
+
+const listeners = new Set<() => void>();
+
+/** Prévenu à chaque liste gardée ou oubliée (useSyncExternalStore) ; rend de quoi se désabonner. */
+export function onWishlistKept(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 /** Une collection supprimée : sa liste gardée aussi. */
 export function forgetWishlist(userId: string | null | undefined, collectionId: string | null): void {
   if (userId && userId === owner) lists.delete(keyOf(collectionId));
+  for (const listener of listeners) listener();
 }
 
 /** Tests : repartir de rien. */

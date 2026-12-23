@@ -20,7 +20,7 @@ import type { PickedImage } from "@/lib/avatar-photo";
 // calcul est dans lib/avatar-crop.ts.
 
 const PREVIEW_SIZE = 56;
-const MAX_VIEWPORT = 340;
+const MAX_VIEWPORT = 350;
 // Site : le doigt déplace la photo, jamais la page (ni un zoom du navigateur) ;
 // la main de la souris montre qu'on peut la saisir.
 const WEB_GESTURE_STYLE: ViewStyle | null =
@@ -37,7 +37,7 @@ interface AvatarCropProps {
 
 export function AvatarCrop({ image, busy, error, onCancel, onValidate }: AvatarCropProps) {
   const { width } = useWindowDimensions();
-  const viewport = Math.round(Math.min(width - space.lg * 2, MAX_VIEWPORT));
+  const viewport = Math.round(Math.min(width - space.page * 2, MAX_VIEWPORT));
   const [view, setView] = useState<CropView>(INITIAL_VIEW);
   // Valeurs lues par les gestes (créés une seule fois).
   const latest = useRef({ view, image, viewport });
@@ -167,21 +167,18 @@ export function AvatarCrop({ image, busy, error, onCancel, onValidate }: AvatarC
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  nav: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", paddingHorizontal: space.sm },
+  // Le texte seul du bouton a 8 pt de marge à lui : son mot part du bord du contenu (20).
+  nav: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", paddingHorizontal: space.cell },
   // R19 : 20 pt de marge ; la largeur du contenu gardée sur le site.
   content: { flex: 1, alignItems: "center", paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, alignSelf: "flex-start" },
   hint: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.xs, marginBottom: space.md, alignSelf: "flex-start" },
-  viewport: { overflow: "hidden", backgroundColor: color.nuit, borderRadius: radius.sm },
+  viewport: { overflow: "hidden", backgroundColor: color.nuit, borderRadius: radius.photo, borderCurve: "continuous" },
   absolute: { position: "absolute", left: 0, top: 0 },
   tools: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.lg, marginTop: space.md },
   round: {
     width: 44,
     height: 44,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: color.filet,
-    backgroundColor: color.surface,
     alignItems: "center",
     justifyContent: "center",
   },
