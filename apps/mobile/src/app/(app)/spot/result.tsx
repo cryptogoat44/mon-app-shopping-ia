@@ -1,6 +1,6 @@
 import { formatDayMonth, formatLongDate, formatPrice } from "@/lib/format";
-import { useClockText } from "@/lib/use-clock";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useClockText, useDayStart } from "@/lib/use-clock";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Keyboard, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal, useRouter } from "expo-router";
@@ -11,9 +11,10 @@ import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, Vault
 import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
-import { buyPillShown, buyPillText, pricesSeenDay, type BlockPlace } from "@/lib/result-hero";
-import { BAR_TEXT_MAX_SCALE, HeaderButton, HeaderHairline, PushedHeader, useScrolledUnder } from "@/components/screen-header";
-import { contentWidth, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
+import { boldWidth, buyPillShown, buyPillText, fittingPillText, pricesSeenDay, type BlockPlace } from "@/lib/result-hero";
+import { NAME_LINES_MAX, heroGive, nameLines } from "@/lib/seen-pair";
+import { BAR_TEXT_MAX_SCALE, HeaderButton, HeaderHairline, PushedHeader, headerOverRoom, useScrolledUnder } from "@/components/screen-header";
+import { contentWidth, smallestCap, wordSafeMaxScale, sortRowAboutScrolls } from "@/lib/text-fit";
 import { lienSouligne } from "@/theme/accent";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
 import { backOneStep, closeSpotter, returnToVideo, videoStepBelow } from "@/lib/spot-navigation";
@@ -21,7 +22,7 @@ import { addToWishlist, loadSpotResult } from "@/api/client";
 import { clearLastSpotResult, getLastSpotResult, rememberLaunchExtras, withLaunchExtras } from "@/api/spotSession";
 import type { Piece, SpotFailReason, SpotResult } from "@/api/types";
 import { addVaultItemFromMatch, fetchMessagesStatus, fetchProductMatchOffer, fetchSearch, fetchShops, fetchWishAlertsStatus, republishWish } from "@/lib/api";
-import { createOfferQueue, offerForCountry, offersOfSearch, withOffers, withoutReadPrice } from "@/lib/shop-offer";
+import { createOfferQueue, offerForCountry, offersOfSearch, shownPrice, withOffers, withoutReadPrice } from "@/lib/shop-offer";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { chooseInitialResult, hdRereadDue, pieceTitle, withHdImages, withoutTextPrompt, withTextSearch, type InitialResultState } from "@/lib/spot-result";
 import { afterShops, requestShops, shopsPending, type ShopsOutcome } from "@/lib/spot-shops";
@@ -65,8 +66,8 @@ import { loadingAccessibility } from "@/components/skeleton";
 import { currentWaitingLook, WaitingEntryOverlay } from "@/components/spot-waiting";
 import { restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { RESULT_TOP, ResultPhoto, SeenPicture, seenCaption, useSeenPair } from "@/components/result-photo";
-import { ResultFacts } from "@/components/result-facts";
-import { SectionTitle } from "@/components/section-title";
+import { FACT_LINES_MAX, ResultFacts, resultFacts } from "@/components/result-facts";
+import { SectionTitle, type SectionTitleProps } from "@/components/section-title";
 import { BookmarkIcon, ExternalLinkIcon, MoreIcon, SendIcon } from "@/components/icons";
 import type { ZoomState } from "@/components/image-viewer";
 import { ErrorMessage } from "@/components/error-message";
@@ -87,11 +88,10 @@ import { WordsOutcome } from "@/components/words-outcome";
 import { bottomWordsSectionHidden, pieceFoundByAiShown, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
 import { launchNotes, seenImage, type SeenSource, type YourPieceImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
-import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
+import { PRICE_SORT_ANCHOR_FROM, RESULT_STICKY_ROWS } from "@/lib/result-scroll";
 import { resultBarCover, resultBottomSpace, resultPage } from "@/lib/result-tab-bar";
 import { FLOATING_BAR } from "@/lib/tab-bar-metrics";
 import { ResultTabBar } from "@/components/result-tab-bar";
-import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { AboutResultsContext, AboutResultsSheet } from "@/components/about-results";
 import { aboutFacts } from "@/lib/about-results";
 import { verdictLineShown } from "@/components/verdict-line";
@@ -292,10 +292,39 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const measureBuyButton = (event: LayoutChangeEvent) => {
     buyButton.current = { top: bigCardTop.current + event.nativeEvent.layout.y, height: event.nativeEvent.layout.height };
   };
-  // Le filet de la barre du haut, puis celui d'« Autres propositions » une fois la rangée collée dessous.
+  // Le filet de la barre du haut, puis celui du titre collé dessous (« Autres propositions », puis les parties suivantes).
   const barLine = useScrolledUnder();
   const rowTop = useRef<number | null>(null);
   const rowLine = useScrolledUnder(rowTop);
+  const shopsTop = useRef<number | null>(null);
+  const shopsLine = useScrolledUnder(shopsTop);
+  const wordsTop = useRef<number | null>(null);
+  const wordsRowLine = useScrolledUnder(wordsTop);
+  const withoutPriceTop = useRef<number | null>(null);
+  const withoutPriceLine = useScrolledUnder(withoutPriceTop);
+  // Le vide au-dessus de chaque titre collé : son bas dit où commence le titre (un titre collé ne le dit plus lui-même).
+  const beforeShops = useRef<View>(null);
+  const beforeWords = useRef<View>(null);
+  const beforeWithoutPrice = useRef<View>(null);
+  function measurePart(before: RefObject<View | null>, top: RefObject<number | null>, then?: (y: number) => void) {
+    const content = (scrollRef.current as unknown as { getInnerViewRef?: () => View | null } | null)?.getInnerViewRef?.();
+    if (!before.current || !content) return;
+    before.current.measureLayout(
+      content,
+      (_x, y, _width, height) => {
+        top.current = y + height;
+        then?.(y + height);
+      },
+      () => {}
+    );
+  }
+  /** Seulement quand la page change de hauteur, jamais en défilant. */
+  function measureParts() {
+    measurePart(beforeShops, shopsTop);
+    measurePart(beforeWords, wordsTop);
+    measurePart(beforeWithoutPrice, withoutPriceTop);
+  }
+  const dayStart = useDayStart();
   const [barHairline] = useState(() => Animated.multiply(barLine.scrolled, rowLine.scrolled.interpolate({ inputRange: [0, 1], outputRange: [1, 0] })));
   const [aboutOpen, setAboutOpen] = useState(false);
   const reduceMotion = useReduceMotion();
@@ -425,6 +454,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // (elles pourraient le démentir) ; la ligne grise dit alors « D'autres boutiques arrivent… ».
   const stockOnly = { inStockOnly: view.inStockOnly === true };
   const shopsAwaited = shopsPending(result);
+  // Des boutiques attendues pendant cette visite : la place des faits et la hauteur de la photo ne bougent plus.
+  const [awaitedHere, setAwaitedHere] = useState(shopsAwaited);
+  if (shopsAwaited && !awaitedHere) setAwaitedHere(true);
   const priceMarks = priceMarksHeld(result)
     ? { summary: null, cheapest: null, mostExpensive: null }
     : {
@@ -505,7 +537,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   function onListScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
     heroReveal.onScroll(event);
     barLine.scrollProps.onScroll(event);
-    rowLine.scrollProps.onScroll(event);
+    for (const line of [rowLine, shopsLine, wordsRowLine, withoutPriceLine]) line.scrollProps.onScroll(event);
     if (offerWatch) offerWatcher.current?.check();
   }
 
@@ -526,7 +558,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   useEffect(() => {
     heroReveal.resetPosition();
     barLine.reset();
-    rowLine.reset();
+    for (const line of [rowLine, shopsLine, wordsRowLine, withoutPriceLine]) line.reset();
   }, [page]);
 
   // Résultat absent de la mémoire (rouvert depuis « Récemment spottées »,
@@ -1178,10 +1210,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
    * visible (section « Sans prix » dépliée) ; sinon il ne bouge pas — la
    * personne a pu toucher une carte pendant l'attente, passée en grand en haut. */
   function onWordsLayout(event: LayoutChangeEvent) {
-    const { y, height } = event.nativeEvent.layout;
+    const { height } = event.nativeEvent.layout;
     if (!revealWords.current || height === 0) return;
     revealWords.current = false;
-    heroReveal.revealArrivedSection(y);
+    // Son titre prend lui-même la place de la rangée collée : il vient tout en haut, jamais dessous.
+    measurePart(beforeWords, wordsTop, (y) => heroReveal.revealArrivedSection(y + height));
   }
 
   /** La section « Sans prix » en haut de l'écran. Sa place est mesurée au
@@ -1276,6 +1309,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         <FailureView
           reason={reason}
           seen={reason === "no_match" ? yourPiece : null}
+          // L'image vue est là : le bouton dit ce qu'il fait d'elle.
+          circleAgain={reason === "no_match" && yourPiece !== null}
           source={launch?.source ?? null}
           textSearch={reason === "no_match" ? textSearch(false) : null}
           textNote={reason === "no_match" ? textSearchStatusNote(result?.complement?.textStatus) : null}
@@ -1454,28 +1489,33 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // « Garder », « Envoyer », « Plus » ; « Je l'ai achetée » et « Partager » sont dans « Plus ». Les libellés de départ,
   // jamais ceux d'après un toucher : la rangée ne change pas de forme sous le doigt.
   const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];
-  // Le même menu au titre de la page et à droite d'« Autres propositions » ; seul celui du titre mène à « À propos ».
-  const viewMenu = viewActions(view, changeView, stockFilterShown(result, view));
+  // Le même menu au titre de la page et à droite du titre de chaque partie ; « À propos » en est la dernière ligne.
+  const viewMenu = [...viewActions(view, changeView, stockFilterShown(result, view)), { key: "about", label: t.result.about.title, onPress: () => afterMenuCloses(() => setAboutOpen(true)) }];
+  // Très grand texte : « 9 ⌄ » quand « 9 propositions ⌄ » ne tient plus au milieu de la barre (VoiceOver dit la forme entière).
+  const count = total > 0 ? t.result.count(total, null) : null;
+  const barScale = Math.min(fontScale, BAR_TEXT_MAX_SCALE);
+  const titleRoom = windowWidth - 2 * (boldWidth(t.spotter.close, font.button, barScale) + TITLE_SIDES);
+  const shortCount = count !== null && boldWidth(count, font.body, barScale) > titleRoom;
   // VoiceOver : les mots cherchés, et le résumé des prix quand le verdict a pris sa place à l'écran.
   const titleMenu = {
-    label: [result.query ? t.common.quoted(result.query) : null, verdictShown || !showBigCard ? summaryText : null, t.result.sortLabel].filter(Boolean).join(", "),
+    label: [shortCount ? count : null, result.query ? t.common.quoted(result.query) : null, verdictShown || !showBigCard ? summaryText : null, t.result.sortLabel].filter(Boolean).join(", "),
     title: t.result.sortLabel,
-    actions: [...viewMenu, { key: "about", label: t.result.about.title, onPress: () => afterMenuCloses(() => setAboutOpen(true)) }],
+    actions: viewMenu,
     detail: activeView(view),
     testID: "sort-menu",
   };
   // En défilant, « Voir chez … » passé, la barre porte le prix et le bouton (croquis 29, validé le 16 décembre 2026) : la
-  // même action et le même libellé, précédé du prix ; une ligne, la boutique raccourcie si la place manque.
+  // même action et le même libellé, précédé du prix ; sur une ligne : « Voir chez » part d'abord si la place manque.
   const over =
     showBigCard && piece.merchantUrl && total > 0
       ? {
           shown: pillShown,
           progress: pillProgress,
-          title: String(total),
           node: (
             <Button
               size="compact"
-              label={buyPillText(heroPrice, buyLabel)}
+              label={fittingPillText(heroPrice, buyLabel, opensOfferPage(piece) ? null : piece.merchantName, headerOverRoom(windowWidth), barScale)}
+              accessibilityLabel={buyPillText(heroPrice, buyLabel)}
               onPress={handleOpenMerchant}
               trailingIcon={(tint) => <ExternalLinkIcon size={14} tint={tint} />}
               numberOfLines={1}
@@ -1490,11 +1530,38 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const othersCount = priceSort ? priceListHeadCount(priceList) : others.length;
   const filtersEmpty = layout.emptyWithFilter || layout.emptyWithStockFilter;
   const othersRow = othersCount > 0 || (priceSort !== null && priceList.length > 0) || filtersEmpty;
+  // Les parties qui suivent : chacune a son titre collé, son compte et le même tri.
+  const shopsRow = priceSort === null && sections.shopping.length > 0;
+  const wordsBottom = priceSort === null && !bottomWordsSectionHidden(result);
+  const wordsRow = wordsBottom && (sections.words.length > 0 || textSearchStatusNote(result.complement?.textStatus) !== null);
+  const withoutPriceRow = priceSort === null && withoutPriceCount > 0;
+  // Relecture du lot : un prix lu arrivé pendant la visite s'écrit sur sa carte, qui reste là ; le titre ne dit plus « Sans
+  // prix affiché » au-dessus d'un prix affiché.
+  const withoutPriceTitle = sections.withoutPrice.some((entry) => shownPrice(entry.piece) !== null) ? t.result.morePiecesTitle : t.result.withoutPriceTitle;
+  const partMenu = { label: t.result.sortLabel, value: sortName(view), title: t.result.sortLabel, actions: viewMenu };
+  // Les faits de la pièce, puis la place que la photo leur laisse sur un écran court (« Voir chez … » au-dessus de la barre).
+  const facts = resultFacts(
+    {
+      piece,
+      cheapest: cheapestBadge,
+      verdict: result.verdict,
+      summary: heroSummaryText,
+      shopsAwaited,
+      rank: bigLabel,
+      best: bigCard === "best" || bigCard === "bestWithPrice",
+      outside: bigOutside ? t.result.bigCardOutside[bigOutside] : null,
+      seenOn: seenDay ? formatDayMonth(seenDay, getActiveLocale()) : null,
+    },
+    new Date(dayStart),
+    pageWidth,
+    fontScale
+  );
+  const give = heroGive(windowHeight, nameLines(piece.name, pageWidth, fontScale), awaitedHere ? FACT_LINES_MAX : facts.length, fontScale);
   const lines = Boolean(videoLink) || canReportResult(alerts, piece) || Boolean(result.luxuryResale);
   const screen = (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <PushedHeader
-        title={total > 0 ? t.result.count(total, null) : t.result.title}
+        title={count === null ? t.result.title : shortCount ? String(total) : count}
         titleMenu={titleMenu}
         onBack={() => backOneStep(router)}
         backTestID="resultats-retour"
@@ -1525,14 +1592,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         onMomentumScrollEnd={heroReveal.onScroll}
         scrollEventThrottle={16}
         onLayout={heroReveal.onViewportLayout}
+        onContentSizeChange={measureParts}
         // Trié par prix : la ligne regardée reste à sa place quand une boutique arrive au-dessus
         // (iPhone ; le navigateur le fait de lui-même). « Pertinence » : inchangé.
         // Le repère est cherché dès le haut (0, « verdict-place ») : la rangée collée (zIndex 10) est rangée après
         // toutes les lignes parmi les vues natives, jamais choisie tant qu'une ligne est visible (lib/result-scroll.ts).
         maintainVisibleContentPosition={priceSort && Platform.OS !== "web" ? { minIndexForVisible: PRICE_SORT_ANCHOR_FROM } : undefined}
-        // Version 6 : trois premiers enfants toujours rendus, dans cet ordre : le repère du haut, la grande pièce, puis la
-        // rangée collée « Autres propositions » (l'indice de RESULT_ROWS ne dépend d'aucune ligne facultative).
-        stickyHeaderIndices={[RESULT_ROWS.sortChips]}
+        // Version 6 : des enfants toujours rendus, dans le même ordre : le repère du haut, la grande pièce, puis, pour chaque
+        // partie, son titre collé et son contenu (vides ou non) : les indices ne dépendent d'aucune ligne facultative.
+        stickyHeaderIndices={RESULT_STICKY_ROWS}
         scrollEnabled={zoomState !== "zooming"}
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
@@ -1578,13 +1646,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 onZoomStateChange={setZoomState}
                 onOffer={receiveOffer}
                 dimmed={bigOutside !== null}
+                give={give}
               />
             </View>
             </ZoomTarget>
 
-            {/* Croquis 11 (build 11) : hors du filtre, le nom passe au gris lui aussi (l'image est estompée). VoiceOver lit la
-                place de la pièce avec son nom (« Meilleure proposition », « Autre proposition ») : à l'écran, elle va de soi. */}
-            <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header" accessibilityLabel={`${piece.name}, ${bigLabel}`} maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
+            {/* Croquis 11 (build 11) : hors du filtre, le nom passe au gris lui aussi (l'image est estompée). Deux lignes au
+                plus (entier en très grand texte) : VoiceOver le lit en entier, avec la place de la pièce ; il est aussi le titre du menu « Plus ». */}
+            <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} numberOfLines={sortRowAboutScrolls(fontScale) ? undefined : NAME_LINES_MAX} accessibilityRole="header" accessibilityLabel={`${piece.name}, ${bigLabel}`} maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
               {piece.name}
             </Text>
             {/* Le prix en grand, la boutique à sa suite, dans un seul texte (il passe à la ligne de lui-même, jamais coupé) ;
@@ -1605,17 +1674,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             ) : (
               <Text style={styles.noPrice}>{[piece.merchantName, displayPrice(piece)].filter(Boolean).join(", ")}</Text>
             )}
-            <ForeignShopNote piece={piece} />
-            <ResultFacts
-              piece={piece}
-              cheapest={cheapestBadge}
-              verdict={result.verdict}
-              summary={heroSummaryText}
-              shopsAwaited={shopsAwaited}
-              rank={bigCard === "best" || bigLabel === t.result.otherProposal ? null : bigLabel}
-              outside={bigOutside ? t.result.bigCardOutside[bigOutside] : null}
-              seenOn={seenDay ? t.result.pricesSeenOn(formatDayMonth(seenDay, getActiveLocale())) : null}
-            />
+            <ResultFacts facts={facts} verdict={result.verdict} shopsAwaited={shopsAwaited} reserved={awaitedHere} />
 
             {piece.merchantUrl ? (
               // Le bouton de la page (R9) ; le carré fléché « hors de l'app » après le nom. Point 60 (18 décembre 2026) : son
@@ -1678,6 +1737,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 icon={(tint) => <MoreIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />}
                 label={t.result.moreShort}
                 menuLabel={t.common.moreOptions}
+                title={piece.name}
                 actions={moreActions(piece, true)}
                 busy={lookBusy}
                 testID="plus-piece"
@@ -1724,93 +1784,96 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         ) : null}
         </View>
 
-        {/* La rangée collée en haut quand on descend (une boîte vide quand rien ne la suit). `detail` : tout ce que la partie
-            peut montrer, « Voir plus » compris (sans prix : sous leur propre titre). */}
+        {/* Les titres qui restent collés en haut quand on descend (une boîte vide quand rien ne les suit). Le compte dit tout
+            ce que la partie peut montrer, « Voir plus » compris. */}
         <View collapsable={false} testID="result-sort-bar" onLayout={heroReveal.onStickyLayout} style={othersRow ? styles.othersRow : null}>
-          {othersRow ? (
-            <>
-              <SectionTitle
-                first
-                title={t.result.otherProposals}
-                detail={othersCount > 0 ? String(othersCount) : undefined}
-                menu={{ label: t.result.sortLabel, value: sortName(view), title: t.result.sortLabel, actions: viewMenu, testID: "tri-autres" }}
-                style={styles.othersTitle}
-              />
-              <HeaderHairline scrolled={rowLine.scrolled} />
-            </>
-          ) : null}
+          {othersRow ? <PartTitle title={t.result.otherProposals} count={othersCount} menu={{ ...partMenu, testID: "tri-autres" }} scrolled={rowLine.scrolled} /> : null}
         </View>
-        {/* L'ordre, dit quand ce sont les mots de la personne qui l'ont fait. */}
-        {wordsLine && othersCount > 0 ? <Text style={styles.wordsLine} testID="words-line">{wordsLine}</Text> : null}
-        {layout.emptyWithFilter ? <WithPriceOnlyEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false })} /> : null}
-        {/* Stock affiché : « En stock seulement » ne laisse plus rien ; un seul geste retire les deux filtres. La grande pièce
-            restée juste au-dessus, estompée (point 7a) : « Aucune autre proposition… ». */}
-        {layout.emptyWithStockFilter ? (
-          <FiltersEmpty others={bigOutside !== null} onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} />
-        ) : null}
-        {noPriceNotice ? <NoPriceNotice /> : null}
-
-        {priceSort ? (
-          <>
-            {/* Retours du build 5 : les mêmes cartes qu'« Autres propositions » en « Pertinence », dans l'ordre du tri ;
-                boutiques en attente : la ligne d'attente, au-dessus. */}
-            {result.complement?.pending ? <ShopsPending /> : null}
+        <Fragment>
+          {/* L'ordre, dit quand ce sont les mots de la personne qui l'ont fait. */}
+          {wordsLine && othersCount > 0 ? <Text style={styles.wordsLine} testID="words-line">{wordsLine}</Text> : null}
+          {layout.emptyWithFilter ? <WithPriceOnlyEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false })} /> : null}
+          {/* Stock affiché : « En stock seulement » ne laisse plus rien ; un seul geste retire les deux filtres. La grande pièce
+              restée juste au-dessus, estompée (point 7a) : « Aucune autre proposition… ». */}
+          {layout.emptyWithStockFilter ? (
+            <FiltersEmpty others={bigOutside !== null} onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} />
+          ) : null}
+          {noPriceNotice ? <NoPriceNotice /> : null}
+          {/* Retours du build 5, en tri par prix : les mêmes cartes, dans l'ordre du tri ; boutiques en attente : la ligne
+              d'attente, au-dessus. */}
+          {priceSort && result.complement?.pending ? <ShopsPending /> : null}
+          {priceSort ? (
             <PriceSortedList key={priceSort} items={priceList} cheapestIndex={cheapest} onSelect={selectPiece} placements={placements} />
-          </>
-        ) : (
-          <>
-            {others.length > 0 ? (
-              <>
-                <ProposalGrid items={visibleOthers} onSelect={selectPiece} placements={placements} cheapestIndex={cheapest} />
-                {hiddenCount > 0 ? (
-                  <ShowMore
-                    count={hiddenCount}
-                    onPress={() => {
-                      setShowAllOthers(true);
-                      // price_first : cette section ne montre que des propositions avec prix (analytics-events.ts, relecture F5).
-                      track("similar_results_opened", { price_first: !noPriceAnywhere(result) });
-                    }}
-                  />
-                ) : null}
-              </>
-            ) : null}
-
-            {/* Voie C (lot c) : le complément, sous « Autres propositions » — jamais à leur place. Prix d'abord : la
-                grande carte n'en vient que si aucune proposition de la recherche visuelle n'a de prix, et jamais
-                quand les boutiques arrivent après l'affichage (boutiques ensuite : la ligne d'attente, à leur place). */}
-            {result.complement?.pending ? <ShopsPending /> : null}
-            <ResultComplement source="ai" others={sections.shopping} query={result.complement?.query} onSelect={selectPiece} placements={placements} cheapestIndex={cheapest} />
-            <View onLayout={onWordsLayout}>
-              {/* Précision par écrit (lot 7A) : boutiques trouvées avec les mots, déjà montrées en haut (WordsOutcome) : pas deux fois. */}
-              {bottomWordsSectionHidden(result) ? null : (
-                <ResultComplement
-                  source="words"
-                  others={sections.words}
-                  textStatus={result.complement?.textStatus}
-                  onSelect={selectPiece}
-                  placements={placements}
-                  cheapestIndex={cheapest}
-                />
-              )}
-            </View>
-            {/* Prix d'abord : les propositions sans prix en dernier, repliées ; « Que cherchez-vous ? » reste tout en bas (clavier). */}
-            <View
-              ref={noPriceSection}
-              onLayout={(event) => {
-                noPriceTop.current = event.nativeEvent.layout.y;
+          ) : others.length > 0 ? (
+            <ProposalGrid items={visibleOthers} onSelect={selectPiece} placements={placements} cheapestIndex={cheapest} />
+          ) : null}
+          {!priceSort && hiddenCount > 0 ? (
+            <ShowMore
+              count={hiddenCount}
+              onPress={() => {
+                setShowAllOthers(true);
+                // price_first : cette section ne montre que des propositions avec prix (analytics-events.ts, relecture F5).
+                track("similar_results_opened", { price_first: !noPriceAnywhere(result) });
               }}
-            >
-              <NoPriceSection
-                pieces={sections.withoutPrice}
-                open={noPriceOpen}
-                onToggle={toggleWithoutPrice}
-                caption={!noticeShown}
-                onSelect={selectPiece}
-                placements={placements}
-              />
-            </View>
-          </>
-        )}
+            />
+          ) : null}
+          {/* Boutiques ensuite : la ligne d'attente, à leur place. */}
+          {!priceSort && result.complement?.pending ? <ShopsPending /> : null}
+          <View ref={beforeShops} collapsable={false} style={shopsRow ? styles.beforePart : null} />
+        </Fragment>
+
+        {/* Voie C (lot c) : le complément, sous « Autres propositions », jamais à leur place. Prix d'abord : la grande carte
+            n'en vient que si aucune proposition de la recherche visuelle n'a de prix, et jamais quand les boutiques arrivent
+            après l'affichage. */}
+        <View collapsable={false} testID="titre-boutiques" style={shopsRow ? styles.othersRow : null}>
+          {shopsRow ? <PartTitle title={t.result.complementTitleAiShort} count={sections.shopping.length} menu={partMenu} scrolled={shopsLine.scrolled} /> : null}
+        </View>
+        <Fragment>
+          {shopsRow ? (
+            <ResultComplement source="ai" others={sections.shopping} query={result.complement?.query} onSelect={selectPiece} placements={placements} cheapestIndex={cheapest} />
+          ) : null}
+          <View ref={beforeWords} collapsable={false} style={wordsRow ? styles.beforePart : null} />
+        </Fragment>
+
+        {/* Précision par écrit (lot 7A) : boutiques trouvées avec les mots, déjà montrées en haut (WordsOutcome) : pas deux fois. */}
+        <View collapsable={false} testID="titre-mots" onLayout={onWordsLayout} style={wordsRow ? styles.othersRow : null}>
+          {wordsRow ? <PartTitle title={t.result.complementTitleWords} count={sections.words.length} menu={partMenu} scrolled={wordsRowLine.scrolled} /> : null}
+        </View>
+        <Fragment>
+          {wordsRow ? (
+            <ResultComplement
+              source="words"
+              others={sections.words}
+              textStatus={result.complement?.textStatus}
+              onSelect={selectPiece}
+              placements={placements}
+              cheapestIndex={cheapest}
+            />
+          ) : null}
+          <View ref={beforeWithoutPrice} collapsable={false} style={withoutPriceRow ? styles.beforePart : null} />
+        </Fragment>
+
+        {/* Prix d'abord : les propositions sans prix en dernier, repliées ; « Que cherchez-vous ? » reste tout en bas (clavier). */}
+        <View collapsable={false} testID="titre-sans-prix" style={withoutPriceRow ? styles.othersRow : null}>
+          {withoutPriceRow ? <PartTitle title={withoutPriceTitle} count={withoutPriceCount} menu={partMenu} scrolled={withoutPriceLine.scrolled} /> : null}
+        </View>
+        <View
+          ref={noPriceSection}
+          onLayout={(event) => {
+            noPriceTop.current = event.nativeEvent.layout.y;
+          }}
+        >
+          {priceSort ? null : (
+            <NoPriceSection
+              pieces={sections.withoutPrice}
+              open={noPriceOpen}
+              onToggle={toggleWithoutPrice}
+              caption={!noticeShown}
+              onSelect={selectPiece}
+              placements={placements}
+            />
+          )}
+        </View>
         {/* Croquis 42 : « Que cherchez-vous ? » s'ouvre depuis « Ce n'est pas la bonne pièce ? » (« Décrire avec des
             mots »), le champ prêt ; il reste ici quand il part de lui-même (lien vidéo sans prix) ou pour dire qu'il a
             déjà été lancé. Plus jamais un second point d'entrée affiché d'office. */}
@@ -1924,6 +1987,7 @@ function useKeyboardOpen(): boolean {
 function FailureView({
   reason,
   seen,
+  circleAgain,
   source,
   textSearch,
   textNote,
@@ -1942,6 +2006,8 @@ function FailureView({
   reason: SpotFailReason;
   /** Version 6, « rien trouvé » : l'image vue reste là, et les mots prennent la place de la pièce. */
   seen: YourPieceImage | null;
+  /** « Entourer à nouveau » (cette image-là), au lieu d'« Entourer une autre pièce ». */
+  circleAgain: boolean;
   source: SeenSource | null;
   /** Voie B (lot c), « rien trouvé » seulement : « Que cherchez-vous ? »,
    * quand le serveur le propose. */
@@ -2035,10 +2101,27 @@ function FailureView({
       )}
       {textNote ? <Text style={styles.failTip}>{textNote}</Text> : null}
       {error ? <ErrorMessage style={styles.actionError}>{error}</ErrorMessage> : null}
-      {corrections.length > 0 ? <CorrectionButtons list={corrections} actions={actions} onAddVideo={onAddVideo} importing={importing} /> : null}
+      {corrections.length > 0 ? (
+        <CorrectionButtons
+          list={corrections}
+          actions={circleAgain ? { ...actions, reframe: { ...actions.reframe, label: t.result.circleAgain, accessibilityLabel: t.result.circleAgainLabel } } : actions}
+          onAddVideo={onAddVideo}
+          importing={importing}
+        />
+      ) : null}
       {textSearch}
       <Button variant="tertiary" label={t.result.backToSpotter} onPress={onBack} style={styles.textButton} />
     </ScrollView>
+  );
+}
+
+/** Le titre d'une partie, collé en haut quand on la parcourt (il pousse le précédent) : son compte et le tri avec lui. */
+function PartTitle({ title, count, menu, scrolled }: { title: string; count: number; menu: SectionTitleProps["menu"]; scrolled: Animated.Value }) {
+  return (
+    <>
+      <SectionTitle first title={title} detail={count > 0 ? String(count) : undefined} menu={menu} style={styles.othersTitle} />
+      <HeaderHairline scrolled={scrolled} />
+    </>
   );
 }
 
@@ -2047,6 +2130,8 @@ const ZOOM_DISMISS_EDGE = { maxX: 32 } as const;
 
 /** La ligne d'« Autres propositions » : 44 sous le doigt pour un titre de 30 ; ce qui dépasse compte dans ses marges. */
 const TITLE_AIR = (size.touchTarget - serifLineHeight.title) / 2;
+/** De chaque côté du titre de la barre, en plus de « Fermer » : ses marges, l'écart, et la moitié du « ⌄ » (components/screen-header.tsx). */
+const TITLE_SIDES = space.sm + space.cell + space.sm + space.sm + 9;
 
 const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: color.porcelaine },
@@ -2075,6 +2160,7 @@ const styles = themedStyles(() => ({
   lines: { marginTop: space.xs },
   // La rangée collée : 28 au-dessus au repos, 4 une fois collée, 12 dessous ; le fond de la page jusqu'aux bords.
   beforeOthers: { paddingBottom: space.section - space.xs - TITLE_AIR },
+  beforePart: { height: space.section - space.xs - TITLE_AIR },
   othersRow: { backgroundColor: color.porcelaine, minHeight: space.xs + size.touchTarget, justifyContent: "center", paddingTop: space.xs, paddingBottom: space.cell - TITLE_AIR, marginHorizontal: -space.page, paddingHorizontal: space.page },
   othersTitle: { marginBottom: 0 },
   wordsLine: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.cell },

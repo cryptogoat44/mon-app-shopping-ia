@@ -34,6 +34,8 @@ export const HEADER_ICON_SIZE = 24;
 export const HEADER_HEIGHT = size.touchTarget;
 /** Le trait de « ‹ » commence à 8 pt du bord de son dessin de 24 : posé à 12, il tombe sur la marge de 20. */
 const BACK_ICON_LEFT = space.page - 8;
+/** Ce qui remplace le titre commence après « ‹ ». */
+const OVER_LEFT = BACK_ICON_LEFT + HEADER_ICON_SIZE + space.sm;
 /** Les icônes de droite, au milieu de leur zone de 44, tombent sur la marge de 20 quand la barre s'arrête à 8. */
 const BAR_RIGHT = space.sm;
 
@@ -204,13 +206,17 @@ export interface HeaderTitleMenu {
   testID?: string;
 }
 
-/** Ce qui remplace le titre et la droite d'une barre une fois la page descendue (Résultat : le nombre court et son menu,
- * puis la capsule noire du prix). `progress` : 0 le titre, 1 ceci ; `shown` : ce que VoiceOver et le doigt trouvent. */
+/** Ce qui remplace le titre et la droite d'une barre une fois la page descendue (Résultat : la capsule noire du prix).
+ * `progress` : 0 le titre, 1 ceci ; `shown` : ce que VoiceOver et le doigt trouvent. */
 export interface HeaderOver {
   shown: boolean;
   progress: Animated.Value;
-  title: string;
   node: ReactNode;
+}
+
+/** La place de ce qui remplace le titre, entre « ‹ » et la marge. */
+export function headerOverRoom(windowWidth: number): number {
+  return windowWidth - OVER_LEFT - space.page;
 }
 
 /** La barre d'un écran poussé : « ‹ » qui revient, le titre (facultatif) au milieu de l'écran, une action à droite
@@ -291,7 +297,7 @@ export function PushedHeader({
               testID={titleMenu.testID}
               style={[styles.titleMenu, { maxWidth: titleWidth }]}
             >
-              <View style={[styles.titleRow, { maxWidth: titleWidth }]}>
+              <View style={[styles.titleRow, titleMenu.detail ? null : styles.titleRowAlone, { maxWidth: titleWidth }]}>
                 {words}
                 <ChevronIcon direction="down" size={14} tint={color.encre} />
               </View>
@@ -318,16 +324,6 @@ export function PushedHeader({
           importantForAccessibility={over.shown ? "auto" : "no-hide-descendants"}
           style={[styles.over, { opacity: over.progress }]}
         >
-          {titleMenu ? (
-            <ActionMenu label={[title, titleMenu.detail, titleMenu.label].filter(Boolean).join(", ")} title={titleMenu.title} actions={titleMenu.actions}>
-              <View style={styles.overTitle}>
-                <Text style={styles.pushedTitle} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
-                  {over.title}
-                </Text>
-                <ChevronIcon direction="down" size={14} tint={color.encre} />
-              </View>
-            </ActionMenu>
-          ) : null}
           {/* Effacée, elle ne prend aucun toucher (le site rendrait le sien à la capsule avec « box-none »). */}
           <View style={styles.overNode} pointerEvents={over.shown ? "box-none" : "none"}>
             {over.node}
@@ -363,11 +359,12 @@ const styles = themedStyles(() => ({
   wordDisabled: { color: color.acier },
   titleLayer: { position: "absolute", top: 0, bottom: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   titleMenu: { flexDirection: "column" },
-  // À droite de « ‹ », jusqu'à la marge : le nombre court et son menu, puis ce que l'écran pose, calé à droite.
-  over: { position: "absolute", top: 0, bottom: StyleSheet.hairlineWidth, left: BACK_ICON_LEFT + HEADER_ICON_SIZE + space.sm, right: space.page, flexDirection: "row", alignItems: "center", columnGap: space.xs },
-  overTitle: { minHeight: size.touchTarget, minWidth: size.touchTarget, flexDirection: "row", alignItems: "center", gap: space.xs },
+  // À droite de « ‹ », jusqu'à la marge : ce que l'écran pose, calé à droite.
+  over: { position: "absolute", top: 0, bottom: StyleSheet.hairlineWidth, left: OVER_LEFT, right: space.page, flexDirection: "row", alignItems: "center" },
   overNode: { flex: 1, minWidth: 0, alignItems: "flex-end" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  // Un point plus bas : la même ligne d'écriture que « Fermer », à côté.
+  titleRowAlone: { top: 1 },
   pushedTitle: { flexShrink: 1, fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
   titleDetail: { fontSize: font.caption, lineHeight: lineHeight.label, color: color.acier, textAlign: "center" },
 }));

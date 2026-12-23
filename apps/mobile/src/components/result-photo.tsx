@@ -11,6 +11,8 @@ import { PhotoEdge } from "@/components/photo-edge";
 import { PieceGallery } from "@/components/piece-gallery";
 import { YourPieceThumb, useSeenGestures, type YourPieceAction } from "@/components/your-piece";
 import { PAIR_JOINT, heroFrame, momentClock, seenPair, type SeenPair } from "@/lib/seen-pair";
+import { textWidthEm } from "@/lib/letter-widths";
+import { boldWidth } from "@/lib/result-hero";
 import { contentWidth } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ARRIVAL_LATE_MS, ARRIVAL_SCALE, ARRIVAL_WORDS_MS } from "@/lib/waiting-timeline";
@@ -22,7 +24,7 @@ import { themedStyles } from "@/theme/themed-styles";
 
 // Version 6 : le haut du Résultat. Juste après une recherche, la paire : à gauche l'image que la personne a vue, centrée
 // sur sa pièce, à droite la photo de la boutique, d'un seul bloc (mesures : lib/seen-pair.ts). Sinon (résultat rouvert,
-// image trop petite, très grand texte) : la grande photo 4:5, la suivante qui dépasse, et la petite vignette carrée.
+// image trop petite, très grand texte) : la grande photo 4:5, la suivante qui dépasse ; « Votre pièce », petite, dessous.
 // Rien n'est écrit sur les photos : la légende, les points et « Ce n'est pas la bonne pièce ? » sont dessous.
 
 const useNativeDriver = Platform.OS !== "web";
@@ -59,13 +61,14 @@ export function SeenPicture({ uri, pair, alone = false, onFailed }: { uri: strin
 }
 
 /** La paire de cette image sur cet écran, ou null (lib/seen-pair.ts). */
-export function useSeenPair(image: YourPieceImage | null): SeenPair | null {
+export function useSeenPair(image: YourPieceImage | null, give = 0): SeenPair | null {
   const { width, height, fontScale } = useWindowDimensions();
-  return seenPair(image, contentWidth(width), height, fontScale);
+  return seenPair(image, contentWidth(width), height, fontScale, give);
 }
 
-/** L'arrivée de la pièce, une fois par recherche : les mots de l'attente partis, la photo de la boutique paraît en fondu et
- * se pose ; en retard, un simple fondu. « Réduire les animations » : un fondu court. */
+/** L'arrivée de la pièce, une fois par recherche : les mots de l'attente partis, la page paraît en fondu
+ * (components/spot-waiting.tsx) et la photo de la boutique se pose dans son cadre. Pas encore chargée : la page ne l'attend
+ * pas, elle paraît après, dans son propre fondu ; très en retard, sans mouvement. « Réduire les animations » : aucun. */
 function useArrival(arriving: boolean, pieceId: string) {
   const reduceMotion = useReduceMotion();
   const [first] = useState(pieceId);
@@ -89,13 +92,19 @@ function useArrival(arriving: boolean, pieceId: string) {
     if (played.current) return;
     played.current = true;
     const waited = Date.now() - start;
-    const late = waited > ARRIVAL_LATE_MS;
-    timer.current = setTimeout(() => {
-      Animated.timing(shown, { toValue: 1, duration: reduceMotion ? REDUCED_FADE_MS : duration.standard, easing: easing.standard, useNativeDriver }).start();
-      if (reduceMotion || late) return scale.setValue(1);
+    const settle = () => {
+      if (reduceMotion || waited > ARRIVAL_LATE_MS) return scale.setValue(1);
       Animated.spring(scale, { ...spring.settle, toValue: 1, useNativeDriver }).start();
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }, Math.max(0, ARRIVAL_WORDS_MS - waited));
+    };
+    // Prête avant la page : elle est déjà là, dessous, et paraît avec elle.
+    if (waited < ARRIVAL_WORDS_MS) {
+      shown.setValue(1);
+      timer.current = setTimeout(settle, ARRIVAL_WORDS_MS - waited);
+      return;
+    }
+    Animated.timing(shown, { toValue: 1, duration: reduceMotion ? REDUCED_FADE_MS : duration.standard, easing: easing.standard, useNativeDriver }).start();
+    settle();
   };
   return { shown, scale, play };
 }
@@ -110,6 +119,7 @@ export function ResultPhoto({
   onZoomStateChange,
   onOffer,
   dimmed = false,
+  give = 0,
 }: {
   piece: { id: string; matchId: string | null; hdUri?: string | null; fallbackUri: string; edgeColor?: string | null };
   /** L'image vue de cette recherche (lib/your-piece.ts, seenImage) ; null : inconnue ou déjà effacée. */
@@ -123,11 +133,13 @@ export function ResultPhoto({
   onZoomStateChange: (state: ZoomState) => void;
   onOffer: (matchId: string, offer: ShopOffer) => void;
   dimmed?: boolean;
+  /** Écran court : la hauteur que la photo laisse au nom et aux faits (lib/seen-pair.ts, heroGive). */
+  give?: number;
 }) {
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const [failed, setFailed] = useState(false);
   const image = failed ? null : seen;
-  const pair = useSeenPair(image);
+  const pair = useSeenPair(image, give);
   const gestures = useSeenGestures(image, action);
   const arrival = useArrival(arriving && pair !== null, piece.id);
   const [zoomed, setZoomed] = useState(false);
@@ -149,6 +161,8 @@ export function ResultPhoto({
 
   if (pair && image) {
     const caption = gestures.diagnostic ?? seenCaption(source ?? { kind: "yourImage" });
+    // Une photo de boutique étroite (écran court) : la question prend toute la ligne sous la légende, sans se couper.
+    const wideLink = boldWidth(t.result.notRight, font.caption, fontScale) > pair.frame.shop && textWidthEm(caption) * font.caption * fontScale <= pair.frame.seen;
     return (
       <View style={styles.pair}>
         <View style={{ width: pair.frame.seen }}>
@@ -173,7 +187,11 @@ export function ResultPhoto({
                 // Les points, et dessous « Ce n'est pas la bonne pièce ? » : leur place ne dépend jamais de l'autre.
                 <View style={styles.under}>
                   <View style={styles.dotsPlace}>{dots}</View>
-                  {onNotRight ? <CorrectionsLink onPress={onNotRight} tight /> : null}
+                  {onNotRight ? (
+                    <View style={wideLink ? { width: room, marginLeft: pair.frame.shop - room, alignItems: "flex-end" } : null}>
+                      <CorrectionsLink onPress={onNotRight} tight />
+                    </View>
+                  ) : null}
                 </View>
               )}
             />
@@ -183,37 +201,35 @@ export function ResultPhoto({
     );
   }
 
-  const thumb = image ? <YourPieceThumb image={image} gestures={gestures.press} onFailed={() => setFailed(true)} /> : null;
   return (
     <PieceGallery
       {...gallery}
-      frame={heroFrame(room, windowHeight, fontScale, false)}
+      frame={heroFrame(room, windowHeight, fontScale, give)}
       room={room}
       bleed={Math.max(0, (windowWidth - room) / 2)}
-      overlay={thumb}
       footer={(dots) => (
-        <View style={styles.line}>
-          <View style={styles.lineStart}>
-            {/* Le mot de la petite vignette (VoiceOver le lit déjà avec elle). */}
-            {image ? (
-              <Text style={styles.word} accessibilityElementsHidden importantForAccessibility="no">
-                {gestures.diagnostic ?? t.result.yourPiece}
-              </Text>
-            ) : null}
-            {dots}
+        <>
+          {/* Avec « Votre pièce » : les points au-dessus de sa ligne, leur place toujours gardée. */}
+          {image ? <View style={styles.dotsAbove}>{dots}</View> : null}
+          <View style={styles.line}>
+            {image ? <YourPieceThumb image={image} gestures={gestures.press} word={gestures.diagnostic ?? t.result.yourPiece} onFailed={() => setFailed(true)} /> : <View>{dots}</View>}
+            {notRight}
           </View>
-          {notRight}
-        </View>
+        </>
       )}
     />
   );
 }
 
+/** Un point de la galerie (components/piece-gallery.tsx). */
+const DOT = 6;
 /** Entre le haut de la page et ses photos. */
 export const RESULT_TOP = space.sm;
 /** Sous la paire, jusqu'au nom : la légende et les points, puis « Ce n'est pas la bonne pièce ? » (la même place gardée
  * pendant l'attente, components/results-skeleton.tsx). */
 export const PHOTO_NOTES_HEIGHT = space.sm + lineHeight.caption + space.xs + lineHeight.caption + space.cell;
+/** Sous la grande photo : la place des points, au-dessus de la ligne « Votre pièce ». */
+export const DOTS_ABOVE_HEIGHT = space.sm + DOT;
 
 const styles = themedStyles(() => ({
   pair: { flexDirection: "row", alignItems: "flex-start", columnGap: PAIR_JOINT },
@@ -228,6 +244,5 @@ const styles = themedStyles(() => ({
   under: { paddingTop: space.sm, paddingBottom: space.cell, rowGap: space.xs },
   dotsPlace: { minHeight: lineHeight.caption, justifyContent: "center" },
   line: { minHeight: size.touchTarget, flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.md },
-  lineStart: { flexDirection: "row", alignItems: "center", columnGap: space.cell },
-  word: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  dotsAbove: { height: DOTS_ABOVE_HEIGHT, justifyContent: "flex-end" },
 }));

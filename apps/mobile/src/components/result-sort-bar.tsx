@@ -9,7 +9,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // Tri et filtres des résultats (2026-11-08, lib/result-sort.ts) : « Pertinence », « Prix croissant », « Prix
 // décroissant », « Avec prix seulement », « En stock seulement ».
 // Version 6 : plus de rangée de pastilles. Le titre de la page (« 9 propositions ⌄ ») et « Pertinence ⌄ », à droite
-// d'« Autres propositions », ouvrent le même menu d'iOS ; ce qui est choisi reste écrit à l'écran, sous le titre.
+// d'« Autres propositions », ouvrent le même menu d'iOS ; ce qui est choisi reste écrit à l'écran : le tri à droite du
+// titre de chaque partie, les filtres sous le titre de la page.
 // Le menu coche le tri en cours ; le tri ne change que si le choix est nouveau.
 
 function sortOptions(): { value: ResultSort; label: string }[] {
@@ -25,9 +26,9 @@ export function sortName(view: ResultView): string {
   return (sortOptions().find((option) => option.value === view.sort) ?? sortOptions()[0]!).label;
 }
 
-/** Ce qui change la liste (un autre tri que « Pertinence », les filtres), écrit sous le titre ; rien sinon. */
+/** Les filtres choisis, écrits sous le titre ; rien sinon (le tri est écrit à droite d'« Autres propositions »). */
 export function activeView(view: ResultView): string | undefined {
-  const parts = [view.sort !== "relevance" ? sortName(view) : null, view.withPriceOnly ? t.result.withPriceShort : null, view.inStockOnly ? t.result.inStockShort : null].filter((part) => part !== null);
+  const parts = [view.withPriceOnly ? t.result.withPriceShort : null, view.inStockOnly ? t.result.inStockShort : null].filter((part) => part !== null);
   return parts.length > 0 ? parts.map((part, index) => (index === 0 ? part : part.toLocaleLowerCase())).join(", ") : undefined;
 }
 

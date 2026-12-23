@@ -28,6 +28,8 @@ export interface ActionLineProps {
   leading?: ReactNode;
   destructive?: boolean;
   disabled?: boolean;
+  /** Une ligne qui déplie ce qui la suit : « ⌄ », retourné une fois dépliée ; VoiceOver dit l'état. */
+  expanded?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
   accessibilityRole?: AccessibilityRole;
@@ -49,7 +51,7 @@ export function ActionLines({ children, style }: { children: ReactNode; style?: 
   );
 }
 
-export function ActionLine({ label, onPress, menu, sign = "next", detail, value, leading, destructive = false, disabled = false, accessibilityLabel, accessibilityHint, accessibilityRole, testID }: ActionLineProps) {
+export function ActionLine({ label, onPress, menu, sign = "next", detail, value, leading, destructive = false, disabled = false, expanded, accessibilityLabel, accessibilityHint, accessibilityRole, testID }: ActionLineProps) {
   const tint = disabled ? color.acier : destructive ? color.danger : color.encre;
   // Très grand texte : le mot passe à la ligne entre ses mots, jamais au milieu d'un mot.
   const { width, fontScale } = useWindowDimensions();
@@ -84,9 +86,9 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
           {value}
         </Text>
       ) : null}
-      {menu ? (
+      {menu || expanded !== undefined ? (
         <View style={styles.down}>
-          <ChevronIcon direction="down" size={16} tint={color.acier} />
+          <ChevronIcon direction={expanded ? "up" : "down"} size={16} tint={color.acier} />
         </View>
       ) : sign === "next" ? (
         <View style={styles.next}>
@@ -120,7 +122,8 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
           accessibilityRole={accessibilityRole ?? (sign === "leave" ? "link" : "button")}
           accessibilityLabel={spoken}
           accessibilityHint={accessibilityHint}
-          accessibilityState={{ disabled }}
+          accessibilityState={{ disabled, expanded }}
+          aria-expanded={expanded}
           testID={testID}
           style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
         >

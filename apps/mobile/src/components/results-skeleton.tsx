@@ -10,7 +10,7 @@ import type { SeenSource, YourPieceImage } from "@/lib/your-piece";
 import { contentWidth } from "@/lib/text-fit";
 import { PAIR_JOINT, heroFrame } from "@/lib/seen-pair";
 import { heroCorners } from "@/components/hero-photo";
-import { PHOTO_NOTES_HEIGHT, RESULT_TOP, SeenPicture, seenCaption, useSeenPair } from "@/components/result-photo";
+import { DOTS_ABOVE_HEIGHT, PHOTO_NOTES_HEIGHT, RESULT_TOP, SeenPicture, seenCaption, useSeenPair } from "@/components/result-photo";
 import { YourPieceThumb, useSeenGestures } from "@/components/your-piece";
 import { FadeSwap } from "@/components/fade-swap";
 import { Button } from "@/components/button";
@@ -21,8 +21,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // L'attente d'une recherche (build 7, croquis 3 validé par le fondateur, étude transition-et-capture.md A.2) : la page
 // de résultats elle-même, avant ses résultats, aux mêmes mesures : rien ne saute au passage.
 // Version 6 : l'image que la personne a vue est déjà là, à gauche ; à côté, la place vide de la pièce respire ; dessous,
-// « On la cherche… », là où viendra son nom. Sans la paire (lib/seen-pair.ts) : la place de la grande photo, et la petite
-// vignette « Votre pièce ». Aucun faux texte : seules les places des images sont dessinées (plinthe) ; elles respirent
+// « On la cherche… », là où viendra son nom. Sans la paire (lib/seen-pair.ts) : la place de la grande photo, et, dessous, la
+// petite vignette « Votre pièce ». Aucun faux texte : seules les places des images sont dessinées (plinthe) ; elles respirent
 // très lentement, à partir de 600 ms, jamais sous « Réduire les animations ».
 
 /** Fondus et respiration sur le fil de l'affichage (le site n'en a pas). */
@@ -151,6 +151,7 @@ export function ResultsSkeleton({
   onCancel,
   breathing = true,
   shapesOnly = false,
+  words,
   sentenceRef,
   upload = "none",
   onLeave,
@@ -171,6 +172,8 @@ export function ResultsSkeleton({
   breathing?: boolean;
   /** Résultat rouvert en chargement : les formes seules (la place de la grande image), sans pastilles ni phrase. */
   shapesOnly?: boolean;
+  /** L'opacité des mots (« Annuler » compris) : au passage, ils partent avant l'image (components/spot-waiting.tsx). */
+  words?: Animated.Value;
   /** La phrase, pour y porter le focus de VoiceOver à l'apparition. */
   sentenceRef?: RefObject<Text | null>;
   /** Build 8 (1 bis) : l'étape de l'envoi de la photo, sous la ligne de durée (« none » : rien). */
@@ -191,30 +194,19 @@ export function ResultsSkeleton({
   const { press: still } = useSeenGestures(null, undefined);
 
   // La place de la grande photo : 4:5, calée à gauche, comme sur la page.
-  const frame = heroFrame(contentWidth(windowWidth), windowHeight, fontScale, false);
+  const frame = heroFrame(contentWidth(windowWidth), windowHeight, fontScale);
   const place = <Animated.View style={[styles.place, heroCorners("peek"), frame, { opacity: breath }]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
   if (shapesOnly) return place;
 
   const top =
     !pair || !image || failed ? (
-      <View style={{ minHeight: frame.height + size.touchTarget }}>
-        <View style={frame}>
-          {place}
-          {image && !failed ? (
-            <View style={StyleSheet.absoluteFill}>
-              <FadeInOnce fade={startedPending.current}>
-                <View style={frame}>
-                  <YourPieceThumb image={image} gestures={still} onFailed={() => setFailed(true)} />
-                </View>
-              </FadeInOnce>
-            </View>
-          ) : null}
-        </View>
+      <View style={{ minHeight: frame.height + size.touchTarget + (image && !failed ? DOTS_ABOVE_HEIGHT : 0) }}>
+        {place}
         {image && !failed ? (
-          <View style={styles.wordLine}>
-            <Text style={[styles.word, styles.wordAlone]} accessibilityElementsHidden importantForAccessibility="no">
-              {t.result.yourPiece}
-            </Text>
+          <View style={styles.thumbLine}>
+            <FadeInOnce fade={startedPending.current}>
+              <YourPieceThumb image={image} gestures={still} word={t.result.yourPiece} onFailed={() => setFailed(true)} />
+            </FadeInOnce>
           </View>
         ) : null}
       </View>
@@ -238,16 +230,17 @@ export function ResultsSkeleton({
   return (
     <>
       {onCancel ? (
-        <View style={styles.nav}>
+        <Animated.View style={[styles.nav, words ? { opacity: words } : null]}>
           <Pressable onPress={onCancel} style={withPressed(styles.navSide)} accessibilityRole="button" testID="attente-annuler">
             <Text style={styles.close} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
               {t.analysis.cancel}
             </Text>
           </Pressable>
-        </View>
+        </Animated.View>
       ) : null}
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} scrollsToTop={false} showsHorizontalScrollIndicator={false}>
         {top}
+        <Animated.View style={words ? { opacity: words } : null}>
         {sentence ? (
           <Text ref={sentenceRef} style={styles.name} accessibilityRole="header">
             {sentence}
@@ -271,6 +264,7 @@ export function ResultsSkeleton({
             </View>
           )
         ) : null}
+        </Animated.View>
       </ScrollView>
     </>
   );
@@ -286,9 +280,8 @@ const styles = themedStyles(() => ({
   pair: { flexDirection: "row", alignItems: "flex-start", columnGap: PAIR_JOINT },
   // La place d'une photo pendant son chargement.
   place: { backgroundColor: color.plinthe },
-  wordLine: { height: size.touchTarget, justifyContent: "center" },
+  thumbLine: { marginTop: DOTS_ABOVE_HEIGHT },
   word: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  wordAlone: { marginTop: 0 },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
   query: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },
   note: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginTop: space.xs },

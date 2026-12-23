@@ -4,19 +4,19 @@ import * as WebBrowser from "expo-web-browser";
 import type { Piece } from "@/api/types";
 import { color, font, lineHeight, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
-import { getActiveLocale, t } from "@/i18n";
-import { formatPrice } from "@/lib/format";
+import { acceptLanguage, getActiveLocale, t } from "@/i18n";
+import { isForeignPrice, searchCountryFrom } from "@/lib/foreign-shop";
+import { formatPrice, formatReadAt } from "@/lib/format";
+import { useDayStart } from "@/lib/use-clock";
+import { wordSafeMaxScale } from "@/lib/text-fit";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { useShopWatch } from "@/lib/use-purchase-question";
 import { merchantContextFor, merchantMarkFor, opensOfferPage, type IndexedPiece } from "@/lib/result-sections";
 import type { ClickPlacement } from "@/lib/price-first";
-import { pieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
+import { PIECE_CAPTION, pieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
 import { PieceCaption, PieceShopLink } from "@/components/piece-caption";
 import { PieceGrid } from "@/components/piece-grid";
 import { PieceTile } from "@/components/piece-tile";
-import { ForeignShopNote } from "@/components/foreign-shop-note";
-import { OfferMarkNote } from "@/components/offer-mark";
-import { ShopPriceNote } from "@/components/shop-price-note";
 import { offerWanted, shownPrice, shownStock } from "@/lib/shop-offer";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { AffiliateMention } from "@/components/affiliate-mention";
@@ -68,12 +68,14 @@ function cardStock(piece: Piece): string | null {
   return stock.inStock ? t.result.stock.inStock : t.result.stock.soldOut;
 }
 
-/** Ce que dit la légende commune (version 6, components/piece-caption.tsx) : le nom, le prix, « Le moins cher », le stock. */
-function cardCaption(piece: Piece, cheapest: boolean): PieceCaptionText {
-  return { name: piece.name, price: cardPriceText(piece), state: cheapest ? t.result.cheapestBadge : null, detail: cardStock(piece) };
+/** Ce que dit la légende commune (version 6, components/piece-caption.tsx) : le nom, puis le prix, « Le moins cher » ou le
+ * stock. Le stock qui ne tient pas à côté du prix rejoint la note, sous le lien : les liens voisins restent alignés. */
+function cardCaption(piece: Piece, cheapest: boolean, width: number, fontScale: number): PieceCaptionText {
+  const text = { name: piece.name, price: cardPriceText(piece), state: cheapest ? t.result.cheapestBadge : null };
+  const detail = cheapest ? null : cardStock(piece);
+  return detail && !pieceCaptionLayout({ ...text, detail }, null, width, fontScale).detailBelow ? { ...text, detail } : { ...text, detail: null };
 }
-
-const hasMark = (piece: Piece) => Boolean(piece.offerMark) || shownPrice(piece)?.read === true;
+const priceLine = (text: PieceCaptionText) => Boolean(text.price || text.state || text.detail);
 
 /** Version 6 : une grille de propositions (deux colonnes, la grille commune) ; les cases voisines s'alignent. */
 export function ProposalGrid({ items, onSelect, placements, cheapestIndex = null }: { items: readonly IndexedPiece[]; onSelect: (index: number) => void; placements?: ReadonlyMap<number, ClickPlacement>; cheapestIndex?: number | null }) {
@@ -116,9 +118,11 @@ export function ProposalCard({
   neighbourCheapest?: boolean;
 }) {
   const { fontScale } = useWindowDimensions();
-  const text = cardCaption(piece, cheapest);
-  const layout = pieceCaptionLayout(text, neighbour ? cardCaption(neighbour, neighbourCheapest) : null, width, fontScale);
-  const label = [piece.name, piece.merchantName, text.price, text.state, text.detail ? `${text.detail}, ${t.result.stock.source}` : null].filter(Boolean).join(", ");
+  const text = cardCaption(piece, cheapest, width, fontScale);
+  const beside = neighbour ? cardCaption(neighbour, neighbourCheapest, width, fontScale) : null;
+  const layout = pieceCaptionLayout(text, beside, width, fontScale);
+  const stock = cardStock(piece);
+  const label = [piece.name, piece.merchantName, text.price, text.state, stock ? `${stock}, ${t.result.stock.source}` : null].filter(Boolean).join(", ");
   // Retours du build 5 : sans prix, la carte se signale à l'écran qui guette ; il demande son prix une fois à l'écran.
   const watch = useContext(OfferWatchContext);
   const menuFor = useContext(ProposalMenuContext);
@@ -139,23 +143,39 @@ export function ProposalCard({
           <Pressable onPress={onSelect} {...menu} style={({ pressed }) => (pressed ? pressedStyle : null)} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t.result.showLargeHint}>
             {/* Rien n'est posé sur la photo : « Le moins cher » suit le prix. */}
             <PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} />
-            <PieceCaption text={text} layout={layout} shop={opensOfferPage(piece) ? piece.merchantName : null} />
-            {/* Lot premier essai : prix dans la devise d'un autre pays que celui de la recherche. */}
-            <ForeignShopNote piece={piece} compact />
+            <PieceCaption text={text} layout={layout} />
+            {/* Sans prix à côté d'une case qui en a un : sa ligne est gardée, les liens restent alignés. */}
+            {!priceLine(text) && beside && priceLine(beside) ? <View style={{ height: PIECE_CAPTION.price + layout.priceHeight }} /> : null}
           </Pressable>
         )}
       </ActionContextMenu>
-      {/* « Boutique connue », « Prix inhabituellement bas », « Prix lu sur le site » (leur explication est dans « À propos »).
-          Rien à dire ici mais une mention chez la voisine : la ligne est gardée, les liens restent alignés. */}
-      {hasMark(piece) ? (
-        <View style={styles.marks}>
-          <OfferMarkNote piece={piece} maxWidth={width} />
-          <ShopPriceNote piece={piece} maxWidth={width} />
-        </View>
-      ) : neighbour && hasMark(neighbour) ? (
-        <View style={styles.marks} />
-      ) : null}
       {piece.merchantUrl ? <ShopLink piece={piece} placement={placement} width={width} /> : null}
+      <CardNote piece={piece} stock={text.detail ? null : stock} width={width} />
+    </View>
+  );
+}
+
+/** Sous le lien, une seule note grise, sans pictogramme : la boutique quand le lien mène à la page de l'offre, le stock qui
+ * ne tenait pas à côté du prix, un prix dans une autre devise que celle du pays, la mention de la boutique, un prix lu sur
+ * le site. Leur explication est dans « À propos » ; VoiceOver entend aussi quand le prix a été lu. */
+function CardNote({ piece, stock, width }: { piece: Piece; stock: string | null; width: number }) {
+  const dayStart = useDayStart();
+  const readAt = shownPrice(piece)?.read && piece.shopOffer ? formatReadAt(piece.shopOffer.readAt, getActiveLocale(), new Date(dayStart)) : null;
+  const parts = [
+    opensOfferPage(piece) ? piece.merchantName : null,
+    stock,
+    isForeignPrice(piece.priceFrom, piece.currency, searchCountryFrom(acceptLanguage())) ? t.firstTry.foreignShop : null,
+    piece.offerMark ? t.result.offerMark[piece.offerMark] : null,
+    shownPrice(piece)?.read ? t.result.shopPrice.label : null,
+  ].filter((part): part is string => Boolean(part));
+  if (parts.length === 0) return null;
+  const note = parts.map((part, index) => (index === 0 ? part : part.charAt(0).toLocaleLowerCase() + part.slice(1))).join(", ");
+  return (
+    // Le toucher passe au lien, dont la zone de 44 points s'étend ici.
+    <View pointerEvents="none" accessible accessibilityLabel={[note, readAt].filter(Boolean).join(", ")} testID="mention-offre">
+      <Text style={styles.note} numberOfLines={2} maxFontSizeMultiplier={wordSafeMaxScale(note, font.caption, width)}>
+        {note}
+      </Text>
     </View>
   );
 }
@@ -215,7 +235,7 @@ function ShopLink({ piece, placement, width }: { piece: Piece; placement?: Click
 }
 
 const styles = themedStyles(() => ({
-  marks: { minHeight: lineHeight.caption },
+  note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   shop: { marginTop: space.xs },
   blockedLink: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, fontWeight: "600", marginTop: space.sm, alignSelf: "flex-start" },
 }));

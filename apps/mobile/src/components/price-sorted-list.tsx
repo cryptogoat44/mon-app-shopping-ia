@@ -61,12 +61,13 @@ export function ShowMore({ count, onPress }: { count: number; onPress: () => voi
   return <Button variant="tertiary" label={t.result.showMore(count)} onPress={onPress} fullWidth style={styles.more} />;
 }
 
-/** Une ligne grise sous le titre d'une partie (le titre garde 12 pt dessous : elle en reprend 8). */
-export function SectionNote({ children }: { children: string }) {
-  return <Text style={styles.note}>{children}</Text>;
+/** Une ligne grise sous le titre d'une partie. `tight` : sous un titre qui garde 12 pt dessous, elle en reprend 8. */
+export function SectionNote({ children, tight = false }: { children: string; tight?: boolean }) {
+  return <Text style={[styles.note, tight ? styles.tight : null]}>{children}</Text>;
 }
 
 const styles = themedStyles(() => ({
   more: { marginTop: space.md },
-  note: { marginTop: -space.sm, marginBottom: space.cell, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  tight: { marginTop: -space.sm },
+  note: { marginBottom: space.cell, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

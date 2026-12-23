@@ -4,11 +4,9 @@ import { color, font, lineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import type { IndexedPiece } from "@/lib/result-sections";
 import { withoutPriceShown, type ClickPlacement } from "@/lib/price-first";
-import { Button } from "@/components/button";
+import { ActionLine, ActionLines } from "@/components/action-line";
 import { ShowMore } from "@/components/price-sorted-list";
 import { ProposalGrid } from "@/components/proposal-card";
-import { SectionTitle } from "@/components/section-title";
-import { shownPrice } from "@/lib/shop-offer";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Prix d'abord (décision du fondateur du 2026-11-03) : les propositions de la
@@ -21,6 +19,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // « déplié » sur le bouton. L'écran garde l'état ouvert (result.tsx : « Ce
 // n'est pas la bonne pièce ? » peut aussi l'ouvrir), dit ce qui change et la
 // rend toujours : elle reste ouverte même si la grande carte la vide un moment.
+// Version 6 : le titre est posé par l'écran (il reste collé en haut) ; ici, la ligne qui déplie et la grille.
 
 export function NoPriceSection({
   pieces,
@@ -44,19 +43,12 @@ export function NoPriceSection({
   if (pieces.length === 0) return null;
   const count = pieces.length;
   const { visible, hiddenCount } = withoutPriceShown(pieces, showAll);
-  // Relecture du lot : un prix lu arrivé pendant la visite s'écrit sur sa carte, qui reste ici ; le titre ne dit plus
-  // « Sans prix affiché » au-dessus d'un prix affiché (même place, rien ne saute).
-  const someShowPrice = pieces.some((entry) => shownPrice(entry.piece) !== null);
 
   return (
     <>
-      <SectionTitle title={someShowPrice ? t.result.morePiecesTitle : t.result.withoutPriceTitle} style={styles.title} />
-      {/* État « déplié » : accessibilityState pour l'iPhone ; aria-expanded aussi, que le site
-          (react-native-web ignore accessibilityState) donne au lecteur d'écran (le bouton commun les pose, `expanded`).
-          Version 6 : le texte seul, aligné sur le titre. */}
-      <View style={styles.toggle}>
-        <Button variant="tertiary" label={open ? t.result.hideWithoutPrice(count) : t.result.showWithoutPrice(count)} onPress={onToggle} expanded={open} testID="sans-prix" />
-      </View>
+      <ActionLines>
+        <ActionLine label={open ? t.result.hideWithoutPrice(count) : t.result.showWithoutPrice(count)} onPress={onToggle} expanded={open} testID="sans-prix" />
+      </ActionLines>
       {open ? (
         <>
           {caption ? <Text style={styles.caption}>{t.result.noPriceText}</Text> : null}
@@ -71,9 +63,6 @@ export function NoPriceSection({
 }
 
 const styles = themedStyles(() => ({
-  title: { marginBottom: 0 },
-  // Le texte du bouton sur la marge (sa zone de toucher dépasse).
-  toggle: { alignSelf: "flex-start", marginLeft: -space.sm },
   caption: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   grid: { marginTop: space.cell },
 }));

@@ -165,7 +165,7 @@ export function WordsOutcome({
               <SectionTitle title={t.result.wordsFoundTitle(quoted)} />
             </View>
             <View style={styles.pendingCaption}>
-              <SectionNote>{t.result.wordsShopsPending(quoted)}</SectionNote>
+              <SectionNote tight>{t.result.wordsShopsPending(quoted)}</SectionNote>
             </View>
           </View>
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">

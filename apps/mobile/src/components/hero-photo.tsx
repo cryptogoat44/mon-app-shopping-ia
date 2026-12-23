@@ -29,6 +29,7 @@ export function HeroPhoto({
   frame,
   place,
   onShown,
+  onSize,
   settle,
 }: {
   hdUri?: string | null;
@@ -38,6 +39,8 @@ export function HeroPhoto({
   place: HeroPlace;
   /** La photo est à l'écran, à sa place. */
   onShown?: () => void;
+  /** Sa taille, dès qu'elle est connue : seule, sa place prend sa forme (lib/seen-pair.ts, heroSingle). */
+  onSize?: (size: Size) => void;
   /** L'arrivée : l'échelle de la photo dans son cadre, qui ne bouge pas. */
   settle?: Animated.Value;
 }) {
@@ -72,7 +75,10 @@ export function HeroPhoto({
           fadeIn
           fit={size === null ? "contain" : "cover"}
           style={[ground === null ? StyleSheet.absoluteFill : [styles.absolute, box], small ? styles.small : null, visible ? null : styles.hidden]}
-          onImageSize={(measured) => setNatural({ uri: fallbackUri, size: measured })}
+          onImageSize={(measured) => {
+            setNatural({ uri: fallbackUri, size: measured });
+            onSize?.(measured);
+          }}
           onImageLoadedWithoutSize={() => setRevealed(fallbackUri)}
         />
         </Animated.View>

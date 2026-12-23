@@ -1,7 +1,6 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, Text } from "react-native";
-import { color, font, lineHeight, size } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
@@ -126,6 +125,7 @@ export function EraseThisSearchLink({ searchId, onErased }: { searchId: string; 
 }
 
 const styles = themedStyles(() => ({
-  linkRow: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignSelf: "flex-start" },
-  link: { ...lienSouligne, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.vert },
+  // Version 6 : tout en bas du Résultat, à part du reste, en rouge.
+  linkRow: { minHeight: size.touchTarget, minWidth: size.touchTarget, marginTop: space.section - (size.touchTarget - lineHeight.secondary) / 2, justifyContent: "center", alignSelf: "flex-start" },
+  link: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.danger },
 }));

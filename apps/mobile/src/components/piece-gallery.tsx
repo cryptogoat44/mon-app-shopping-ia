@@ -25,7 +25,8 @@ import {
   type PhotoFacts,
   type PhotoVerdict,
 } from "@/lib/piece-gallery";
-import type { HeroPlace } from "@/lib/seen-pair";
+import { heroSingle, type HeroPlace } from "@/lib/seen-pair";
+import { twoStepSources } from "@/lib/piece-image";
 import type { Size } from "@/lib/crop-geometry";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { t } from "@/i18n";
@@ -52,8 +53,8 @@ import { ChevronIcon } from "@/components/icons";
 //   glissé montre la photo suivante, un toucher simple ouvre la photo en cours.
 // - Version 6 : trois places (lib/seen-pair.ts, HeroPlace). Dans la moitié
 //   droite de la paire, page par page ; calée à gauche, la suivante dépasse à
-//   droite (elle dit qu'on peut glisser) ; seule, toute la largeur. La hauteur
-//   ne change jamais. Les points vont dans la ligne sous la photo, que
+//   droite (elle dit qu'on peut glisser) ; seule, sa place prend sa forme,
+//   sans cadre autour. Les points vont dans la ligne sous la photo, que
 //   l'écran compose (`footer`).
 // - Moins de deux photos, ou la suivante qui ne se charge pas : la grande
 //   image d'avant, sans point, sans message. Une photo trop petite, en
@@ -92,7 +93,6 @@ export function PieceGallery({
   onShown,
   settle,
   dimmed = false,
-  overlay = null,
   footer,
 }: {
   /** L'identifiant du résultat sur le serveur ; null (proposition non enregistrée) : jamais de demande. */
@@ -104,7 +104,7 @@ export function PieceGallery({
   label: string;
   /** La place exacte d'une photo, connue avant de dessiner. */
   frame: Size;
-  /** La largeur du contenu : la photo y est calée à gauche et, seule, la prend toute. null : la moitié droite de la paire. */
+  /** La largeur du contenu : la photo y est calée à gauche. null : la moitié droite de la paire. */
   room?: number | null;
   /** La marge de l'écran à droite, où la photo suivante continue. */
   bleed?: number;
@@ -119,8 +119,6 @@ export function PieceGallery({
   /** Build 11 (point 7a) : grande carte gardée à sa place alors que le filtre choisi ne la retient pas : estompée
    * (jamais pendant un zoom : la photo pincée reste nette). */
   dimmed?: boolean;
-  /** Posé dans le coin de la photo (la petite vignette « Votre pièce ») ; caché pendant un zoom. */
-  overlay?: ReactNode;
   /** La ligne sous la photo : reçoit les points (null : une seule photo). */
   footer: (dots: ReactNode) => ReactNode;
 }) {
@@ -147,7 +145,7 @@ export function PieceGallery({
     let active = true;
     void askPhotos(requestKey, matchId).then((facts) => {
       if (!active) return;
-      // Seule : elle prend toute la largeur, en douceur.
+      // Seule : sa place prend sa forme, en douceur.
       if (room !== null && !reduceMotion && !web && (facts?.photos.length ?? 0) < 2) LayoutAnimation.configureNext(LayoutAnimation.create(duration.standard, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
       setAnswered(requestKey);
       if (!facts) return;
@@ -171,10 +169,11 @@ export function PieceGallery({
   const shown = galleryShown(pages, verdicts);
   const data = shown ? pages : pages.slice(0, 1);
   const count = data.length;
-  // Seule pour de bon (réponse reçue, aucune autre photo à attendre) : toute la largeur ; la hauteur ne change pas.
+  // Seule pour de bon (réponse reçue, aucune autre photo à attendre) : une place à sa forme.
   const alone = !shown && (requestKey === null || answered === requestKey) && !(pages[1]?.kind === "photo" && !verdicts.has(pages[1].url));
-  const place: HeroPlace = room === null ? "half" : alone ? "wide" : "peek";
-  const photo: Size = place === "wide" && room !== null ? { width: room, height: frame.height } : frame;
+  const place: HeroPlace = room === null ? "half" : alone ? "single" : "peek";
+  const [natural, setNatural] = useState<{ uri: string; size: Size } | null>(null);
+  const photo = place === "single" && room !== null ? heroSingle(natural?.uri === fallbackUri ? natural.size : null, frame, room, twoStepSources("large", shownHd, fallbackUri) === null) : frame;
   // Un pas de la liste : une photo, et le vide avant la suivante.
   const gap = place === "peek" ? PEEK_GAP : 0;
   const width = photo.width + gap;
@@ -356,7 +355,7 @@ export function PieceGallery({
               renderItem={({ item, index }) => {
                 const page =
                   item.kind === "shown" ? (
-                    <HeroPhoto hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={photo} place={place} onShown={onShown} settle={settle} />
+                    <HeroPhoto hdUri={shownHd} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={photo} place={place} onShown={onShown} onSize={(size) => setNatural({ uri: fallbackUri, size })} settle={settle} />
                   ) : pageDrawn(data, index, current, verdicts) ? (
                     <HeroPhoto hdUri={null} fallbackUri={item.url} frame={photo} place={place} />
                   ) : (
@@ -380,7 +379,6 @@ export function PieceGallery({
           </View>
         )}
       </EnlargeableImage>
-      {overlay && zoom === "idle" ? overlay : null}
       {/* Site, à la souris : des boutons (elle ne fait pas glisser une liste), atteints au clavier. */}
       {mouse && shown && current > 0 ? (
         <Pressable onPress={() => goTo(current - 1)} style={({ pressed }) => [styles.arrow, styles.arrowLeft, pressed ? pressedStyle : null]} accessibilityRole="button" accessibilityLabel={t.carousel.previous}>

@@ -8,7 +8,6 @@ import { COMPLEMENT_SHOWN_FIRST, firstShown, type IndexedPiece } from "@/lib/res
 import type { ClickPlacement } from "@/lib/price-first";
 import { SectionNote, ShowMore } from "@/components/price-sorted-list";
 import { ProposalGrid } from "@/components/proposal-card";
-import { SectionTitle } from "@/components/section-title";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Voie C (lot c) : une section du complément, sous les propositions de la
@@ -19,6 +18,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // d'emblée puis son propre « Voir plus ». Pas de nom de fournisseur (décision
 // du fondateur du 2026-10-21) ; la requête de la section « ai » dit qu'elle est
 // écrite par une IA (point 4.3 du document pour l'avocat, 2026-11-05).
+// Version 6 : le titre de la partie est posé par l'écran (il reste collé en haut) ; ici, ce qui le suit.
 
 /** Issue de la recherche par les mots quand elle n'a rien montré : une phrase,
  * sous les résultats ou après « rien trouvé » ; null sinon. */
@@ -65,14 +65,12 @@ export function ResultComplement({
   cheapestIndex?: number | null;
 }) {
   const [showAll, setShowAll] = useState(false);
-  const title = source === "ai" ? t.result.complementTitleAi : t.result.complementTitleWords;
   const note = source === "words" && others.length === 0 ? textSearchStatusNote(textStatus) : null;
   if (others.length === 0 && !note) return null;
   const { visible, hiddenCount } = firstShown(others, showAll, COMPLEMENT_SHOWN_FIRST);
 
   return (
     <>
-      <SectionTitle title={title} />
       {query ? <SectionNote>{t.result.complementQuery(query)}</SectionNote> : null}
       {note ? <SectionNote>{note}</SectionNote> : null}
       {visible.length > 0 ? <ProposalGrid items={visible} onSelect={onSelect} placements={placements} cheapestIndex={cheapestIndex} /> : null}

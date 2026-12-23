@@ -1,14 +1,15 @@
 import { useState } from "react";
-import { AccessibilityInfo, Platform, Pressable, View, type AccessibilityActionEvent } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, Text, View, type AccessibilityActionEvent } from "react-native";
 import { Image } from "expo-image";
-import { color, radius, space } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
+import { PhotoEdge } from "@/components/photo-edge";
 import { yourPieceChipView, type YourPieceImage } from "@/lib/your-piece";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Côté de la petite vignette (version 6 : carrée, aux coins doux). */
-const THUMB = 40;
+const THUMB = 36;
 
 /** Ce que fait le toucher de « Votre pièce » (build 7) : « Entourer à nouveau » ; depuis une vidéo gardée, « Une autre
  * pièce de cette vidéo › » (lot « branchement »). Une seule action, jamais deux. */
@@ -51,9 +52,9 @@ export function useSeenGestures(image: YourPieceImage | null, action: YourPieceA
 
 /** « Votre pièce » : la zone montrée à Spotto, pour juger d'un coup d'œil « est-ce la même ? ». L'image reste sur
  * l'appareil (rien n'est envoyé) ; illisible (fichier effacé entre-temps), rien ne s'affiche.
- * Version 6, sans la paire : une petite vignette carrée de 40 en bas à gauche de la grande photo, bordée de clair ; son
- * mot est écrit dessous, dans la ligne de la photo (components/result-photo.tsx) : rien n'est écrit sur la photo. */
-export function YourPieceThumb({ image, gestures, onFailed }: { image: YourPieceImage; gestures: ReturnType<typeof useSeenGestures>["press"]; onFailed: () => void }) {
+ * Version 6, sans la paire : dans la ligne sous la grande photo, une petite vignette carrée et son mot, un seul élément
+ * sous le doigt ; rien n'est posé sur la photo de la boutique. */
+export function YourPieceThumb({ image, gestures, word, onFailed }: { image: YourPieceImage; gestures: ReturnType<typeof useSeenGestures>["press"]; word: string; onFailed: () => void }) {
   const box = yourPieceChipView(image, THUMB);
   const picture = (
     <Image
@@ -71,18 +72,17 @@ export function YourPieceThumb({ image, gestures, onFailed }: { image: YourPiece
       <View style={styles.thumb}>
         {/* Le décalage est porté par une View : sur le web, expo-image ignore un décalage négatif posé sur l'image. */}
         {box ? <View style={[styles.absolute, box]}>{picture}</View> : picture}
+        <PhotoEdge corner={radius.vignette} />
       </View>
-      <View style={styles.edge} pointerEvents="none" />
+      <Text style={styles.word}>{word}</Text>
     </Pressable>
   );
 }
 
-const EDGE = 2;
 const styles = themedStyles(() => ({
-  // 44 points sous le doigt : la vignette et son bord clair, à 8 points des bords de la photo.
-  zone: { position: "absolute", left: space.sm, bottom: space.sm, width: THUMB + 2 * EDGE, height: THUMB + 2 * EDGE, padding: EDGE },
+  zone: { minHeight: size.touchTarget, flexShrink: 1, flexDirection: "row", alignItems: "center", columnGap: space.sm },
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.vignette, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
-  edge: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, borderWidth: EDGE, borderColor: color.porcelaine, borderRadius: radius.vignette + EDGE, borderCurve: "continuous" },
+  word: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   absolute: { position: "absolute" },
   fill: { width: "100%", height: "100%" },
 }));

@@ -144,21 +144,26 @@ export function SpotWaitingScreen({
 }
 
 /** Le calque d'entrée de l'écran Résultat quand il s'ouvre depuis l'attente : le même squelette, posé par-dessus
- * toute la page (barre du bas comprise), fixe, qui s'efface une image plus tard (240 ms). Il absorbe les touchers
+ * toute la page (barre du bas comprise), fixe, qui s'efface en 240 ms. Avec la paire : ses mots partent d'abord (90 ms),
+ * puis tout le Résultat paraît d'un coup dessous, sans bouger : en-tête, nom, prix, bouton, lignes, barre ; l'image vue,
+ * au même endroit dans les deux, ne change pas, et la photo de la pièce se pose. Il absorbe les touchers
  * (un « Annuler » touché à cet instant ne devient pas un « Fermer ») et reste caché à VoiceOver. Il se retire
  * TOUJOURS : à la fin du fondu, ou au délai de garde, quoi que montre la page dessous ; `onRetired` le dit alors à
  * l'écran Résultat (qui reprend l'animation normale pour en sortir). */
 export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; onRetired?: () => void }) {
   const opacity = useRef(new Animated.Value(1)).current;
+  const words = useRef(new Animated.Value(1)).current;
   const [fadeEnded, setFadeEnded] = useState(false);
   const [guardPassed, setGuardPassed] = useState(false);
-  // Avec la paire, l'image vue est la même dessous : elle ne bouge pas, seuls les mots s'en vont, plus vite.
   const paired = useSeenPair(look.thumbnail === "pending" ? null : look.thumbnail) !== null;
   useEffect(() => {
     let alive = true;
     const start = setTimeout(() => {
       // « Réduire les animations » : le réglage commun, lu au moment du fondu (suivi en direct, lib/use-reduce-motion.ts).
-      Animated.timing(opacity, { toValue: 0, duration: paired ? WORDS_FADE_MS : fadeMs(OVERLAY_FADE_MS, reduceMotionNow()), easing: easing.standard, useNativeDriver }).start(() => {
+      const reduced = reduceMotionNow();
+      const page = Animated.timing(opacity, { toValue: 0, duration: fadeMs(OVERLAY_FADE_MS, reduced), easing: easing.standard, useNativeDriver });
+      const steps = paired && !reduced ? Animated.sequence([Animated.timing(words, { toValue: 0, duration: WORDS_FADE_MS, easing: easing.standard, useNativeDriver }), page]) : page;
+      steps.start(() => {
         if (alive) setFadeEnded(true);
       });
     }, OVERLAY_START_MS);
@@ -168,6 +173,7 @@ export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; on
       clearTimeout(start);
       clearTimeout(guard);
       opacity.stopAnimation();
+      words.stopAnimation();
     };
   }, []);
   const shown = entryOverlayShown({ fromWaiting: true, fadeEnded, guardPassed });
@@ -185,7 +191,7 @@ export function WaitingEntryOverlay({ look, onRetired }: { look: WaitingLook; on
     >
       <SafeAreaView style={styles.fill}>
         <View style={styles.fill} pointerEvents="none">
-          <ResultsSkeleton sentence={look.sentence} query={look.query} note={look.note} thumbnail={look.thumbnail} source={look.source} onCancel={noop} breathing={false} upload={look.upload} onLeave={look.leave ? noop : undefined} />
+          <ResultsSkeleton sentence={look.sentence} query={look.query} note={look.note} thumbnail={look.thumbnail} source={look.source} onCancel={noop} words={words} breathing={false} upload={look.upload} onLeave={look.leave ? noop : undefined} />
         </View>
       </SafeAreaView>
     </Animated.View>

@@ -12,7 +12,8 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { VideoFoundPieceDetail, VideoPieceOffer } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
-import { heroFrame } from "@/lib/seen-pair";
+import { heroFrame, heroGive, heroSingle, nameLines } from "@/lib/seen-pair";
+import type { Size } from "@/lib/crop-geometry";
 import { contentWidth, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
 import { getActiveLocale, t } from "@/i18n";
 import { fetchFoundPiece } from "@/lib/api";
@@ -89,8 +90,11 @@ export default function PieceVideoScreen() {
   const heroReveal = useHeroReveal(scrollRef);
   const insets = useSafeAreaInsets();
   const { width, height, fontScale } = useWindowDimensions();
-  // La photo de la pièce, seule : toute la largeur, comme sur le Résultat (lib/seen-pair.ts).
-  const hero = heroFrame(contentWidth(width), height, fontScale, true);
+  // La photo de la pièce, seule : sa place prend sa forme, comme sur le Résultat (lib/seen-pair.ts).
+  const [photo, setPhoto] = useState<Size | null>(null);
+  const page = contentWidth(width);
+  const place = heroFrame(page, height, fontScale, heroGive(height, state.kind === "ready" ? nameLines(state.detail.piece.productName, page, fontScale) : 1, 0, fontScale));
+  const hero = heroSingle(photo, place, page, true);
   const barHeight = Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height;
 
   const load = useCallback(() => {
@@ -168,7 +172,7 @@ export default function PieceVideoScreen() {
         showsHorizontalScrollIndicator={false}
       >
         <View accessible accessibilityRole="image" accessibilityLabel={piece.productName}>
-          <HeroPhoto fallbackUri={piece.imageUrl} frame={hero} place="wide" />
+          <HeroPhoto fallbackUri={piece.imageUrl} frame={hero} place="single" onSize={setPhoto} />
         </View>
         {/* Plus grande taille du texte (retours du build 11, point 69 : « Escar / pins ») : le nom de la pièce ne grandit que
             tant que chacun de ses mots tient sur la largeur du contenu (lib/text-fit.ts). */}

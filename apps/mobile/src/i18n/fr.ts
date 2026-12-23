@@ -1060,6 +1060,8 @@ export const fr = {
     // des boutiques dit qu'elle est écrite par une IA (document pour l'avocat
     // du 2026-11-05, point 4.3).
     complementTitleAi: "Cette pièce dans d'autres boutiques",
+    // Le même titre sur l'écran Résultat, où il partage sa ligne avec son compte et le tri, comme « Autres propositions ».
+    complementTitleAiShort: "Autres boutiques",
     complementTitleWords: "Résultats pour vos mots",
     complementQuery: (query: string) => `Recherche écrite par une IA : « ${query} »`,
     // Boutiques ensuite (2026-11-08) : les résultats s'affichent tout de suite ;
@@ -1068,7 +1070,7 @@ export const fr = {
     // « on ne sait pas pourquoi on attend ») : la ligne dit que la suite arrive, les premières propositions étant déjà là.
     shopsPending: "D'autres boutiques arrivent…",
     // Tri des résultats (2026-11-08, lib/result-sort.ts). Textes à valider.
-    sortLabel: "Trier les résultats",
+    sortLabel: "Trier et filtrer",
     sortRelevance: "Pertinence",
     sortPriceAsc: "Prix croissant",
     sortPriceDesc: "Prix décroissant",
@@ -1161,12 +1163,14 @@ export const fr = {
       identifiedOnePrice: (shops: number, price: string) => `Pièce identifiée, d'après les titres des boutiques : ${shops} boutiques, toutes à ${price} au moment de la recherche.`,
       close: "Pièce probablement trouvée, d'après les titres des boutiques : vérifiez le modèle avant d'acheter.",
       lookalikes: "Pas de pièce exacte trouvée : voici les plus proches.",
-      // Version 6 : la même chose sur une ligne, à l'écran ; VoiceOver lit la phrase entière (« au moment de la
-      // recherche »), « À propos » l'explique, et une recherche rouverte un autre jour dit quand ses prix ont été vus.
+      // Version 6 : la même chose à l'écran, en deux lignes ; VoiceOver lit la phrase entière, « À propos » l'explique, et
+      // une recherche rouverte un autre jour dit quand ses prix ont été vus.
       short: {
-        identified: (shops: number) => `Vue dans ${shops} boutiques`,
-        identifiedWithPrices: (shops: number, low: string, high: string) => `${shops} boutiques, de ${low} à ${high}`,
-        identifiedOnePrice: (shops: number, price: string) => `${shops} boutiques, toutes à ${price}`,
+        identified: (shops: number) => `Pièce identifiée d'après les titres de ${shops} boutiques`,
+        range: (low: string, high: string) => `De ${low} à ${high}`,
+        onePrice: (price: string) => `Partout à ${price}`,
+        atSearch: (prices: string) => `${prices} au moment de la recherche`,
+        seenOn: (prices: string, day: string) => `${prices}, prix vus le ${day}`,
         close: "Pièce probable : vérifiez le modèle avant d'acheter.",
       },
     },
@@ -1205,7 +1209,7 @@ export const fr = {
       likeness: `Dans « Pertinence », les propositions vont de la plus proche à la moins proche de votre image, celles avec un prix d'abord ; les autres tris rangent par prix.`,
       verdict: `« Pièce identifiée » : au moins deux boutiques connues ou sites officiels de marques, différents (ni places de marché, ni sites de revente), nomment dans leurs titres la même marque et le même modèle ; « probablement trouvée » : un seul. Cette phrase ne change pas l'ordre, et ${BRAND} ne vérifie ni qu'une pièce est d'origine, ni son état.`,
       marksTitle: "Mentions des boutiques",
-      marks: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », les boutiques officielles et connues remontent un peu ; les prix inhabituellement bas passent en dernier.`,
+      marks: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Autres boutiques », les boutiques officielles et connues remontent un peu ; les prix inhabituellement bas passent en dernier.`,
       // Sans boutique de la marque de la pièce dans le résultat : la règle d'avant, toujours exacte.
       marksOfficial: `La boutique officielle de la marque de la pièce n'y passe en premier que si ${BRAND} a pu vérifier qu'elle est bien la sienne : ce n'est pas toujours le cas, même quand elle porte la mention.`,
       // Une pièce chez sa marque dans le résultat (lib/price-first.ts) : la règle nouvelle.
@@ -1217,6 +1221,8 @@ export const fr = {
       // `when` : la plus ancienne lecture d'un prix sur le site parmi les propositions (« aujourd'hui à 14 h 32 »).
       readPrice: (when: string) =>
         `« Prix lu sur le site » : le prix que ${BRAND} a lu sur la page de la boutique, au plus tôt ${when}. Il peut dépendre de la taille, de la couleur ou du pays de livraison.`,
+      // Ce que fait chaque filtre du menu, sous « Prix et stock ».
+      filter: (name: string, effect: string) => `${name} : ${effect.charAt(0).toLocaleLowerCase()}${effect.slice(1)}`,
       affiliateTitle: "Liens affiliés",
       // Aligné sur affiliateExplanation et les conditions d'utilisation (à revoir le jour où un programme sera actif).
       affiliate: `Si vous achetez par un lien marqué « Lien affilié », ${BRAND} pourra à l'avenir percevoir une commission de la boutique, sans surcoût pour vous. Aucun programme d'affiliation n'est actif à ce jour.`,

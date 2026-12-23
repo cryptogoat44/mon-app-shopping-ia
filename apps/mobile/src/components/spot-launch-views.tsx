@@ -20,7 +20,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse automatique d'une vidéo par l'IA est retirée — plus
 // d'aperçu de la vidéo, de « Que cherchez-vous ? » pour l'IA, d'écran d'accord ni de « Activer l'analyse automatique ».
 
-export type Action = { label: string; onPress: () => void; busy?: boolean };
+export type Action = { label: string; onPress: () => void; busy?: boolean; accessibilityLabel?: string };
 
 /** Bouton principal, puis les autres actions en texte seul (version 6 : un seul bouton plein par écran). Charte d'homogénéité (R9 ; décision du fondateur du 16 décembre 2026) :
  * les boutons communs (components/button.tsx) : une hauteur, un rayon, une typographie ; occupés, la roue à la place
@@ -28,7 +28,7 @@ export type Action = { label: string; onPress: () => void; busy?: boolean };
 export function ActionButtons({ primary, secondary = [] }: { primary?: Action; secondary?: Action[] }) {
   return (
     <>
-      {primary ? <Button label={primary.label} onPress={primary.onPress} loading={primary.busy} fullWidth style={styles.primary} /> : null}
+      {primary ? <Button label={primary.label} accessibilityLabel={primary.accessibilityLabel} onPress={primary.onPress} loading={primary.busy} fullWidth style={styles.primary} /> : null}
       {secondary.map((action) => (
         <Button key={action.label} variant="tertiary" label={action.label} onPress={action.onPress} loading={action.busy} style={styles.secondary} />
       ))}

@@ -92,7 +92,13 @@ function sectionParagraphs(section: AboutSection, facts: AboutFacts, today: Date
       return [texts.marks, facts.brandFirst ? texts.marksBrandFirst : texts.marksOfficial, texts.marksCheck];
     case "prices": {
       const when = facts.readSince ? formatReadAt(facts.readSince, getActiveLocale(), today) : null;
-      return [texts.prices, ...(facts.stock ? [texts.stock] : []), ...(when ? [texts.readPrice(when)] : [])];
+      return [
+        texts.prices,
+        ...(facts.stock ? [texts.stock] : []),
+        ...(when ? [texts.readPrice(when)] : []),
+        texts.filter(t.result.withPriceOnly, t.result.withPriceOnlyHint),
+        ...(facts.stock ? [texts.filter(t.result.inStockOnly, t.result.inStockOnlyHint)] : []),
+      ];
     }
     case "affiliate":
       return [texts.affiliate];

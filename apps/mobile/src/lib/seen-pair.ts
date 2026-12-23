@@ -2,6 +2,8 @@
 // bloc. Géométrie pure. Au moindre doute (image trop petite, pièce coupée, très grand texte) : pas de paire, null.
 import type { CropRect } from "@monapp/shared-types";
 import type { Box, Size } from "./crop-geometry";
+import { font, lineHeight, serifLineHeight } from "../theme/tokens";
+import { textWidthEm } from "./letter-widths";
 import { ACCESSIBILITY_TEXT_SCALE_FROM } from "./text-fit";
 
 /** La photo d'une pièce : 4:5. */
@@ -19,21 +21,68 @@ export const PAIR_ZOOM_MAX = 2;
 /** Au très grand texte, la photo cède de la hauteur, jamais sous cette part de sa largeur (deux fois plus large que haute). */
 const HERO_LEAST = 0.5;
 
+/** Écart de forme en dessous duquel la photo remplit sa place (12 %, comme lib/piece-image.ts). */
+const FILLS_WITHIN = 0.12;
+
 const usable = (value: number) => Number.isFinite(value) && value > 0;
 
-/** La hauteur la plus grande d'une photo du haut du Résultat ; elle cède au texte agrandi. */
-export function heroMaxHeight(windowHeight: number, fontScale = 1): number {
-  const scale = Number.isFinite(fontScale) && fontScale > 1 ? fontScale : 1;
-  return usable(windowHeight) ? Math.round((windowHeight * HERO_HEIGHT_SHARE) / scale) : Number.POSITIVE_INFINITY;
+/** Écran court (iPhone SE) : la photo laisse la place aux textes, pour que « Voir chez … » reste au-dessus de la barre. */
+const SHORT_SCREEN = 700;
+const SHORT_HERO_LEAST = 190;
+/** Un nom de pièce tient sur deux lignes au plus, à l'écran. */
+export const NAME_LINES_MAX = 2;
+
+/** Les lignes que prendra le nom, mot à mot (largeurs de la police : lib/letter-widths.ts). */
+export function nameLines(name: string, contentWidth: number, fontScale: number): number {
+  const em = font.title * Math.max(1, fontScale || 1);
+  const space = textWidthEm(" ", "serif") * em;
+  let lines = 1;
+  let at = 0;
+  for (const word of name.split(/\s+/).filter(Boolean)) {
+    const width = textWidthEm(word, "serif") * em;
+    if (at > 0 && at + space + width > contentWidth) {
+      lines += 1;
+      at = width;
+    } else at += (at > 0 ? space : 0) + width;
+  }
+  return Math.min(lines, NAME_LINES_MAX);
 }
 
-/** Sans paire : la photo 4:5 calée à gauche (la suivante dépasse à droite), ou toute la largeur quand elle est seule. */
-export function heroFrame(contentWidth: number, windowHeight: number, fontScale: number, single: boolean): Size {
-  const most = heroMaxHeight(windowHeight, fontScale);
+/** Ce que la photo cède sur un écran court : une ligne par ligne de nom après la première, une pour la 3e ligne de faits. */
+export function heroGive(windowHeight: number, lines: number, facts: number, fontScale = 1): number {
+  if (!usable(windowHeight) || windowHeight >= SHORT_SCREEN) return 0;
+  return Math.round(Math.max(1, fontScale || 1) * (serifLineHeight.title * Math.max(0, lines - 1) + lineHeight.caption * Math.max(0, facts - 2)));
+}
+
+/** La hauteur la plus grande d'une photo du haut du Résultat ; elle cède au texte agrandi et, sur un écran court, à `give`. */
+export function heroMaxHeight(windowHeight: number, fontScale = 1, give = 0): number {
+  const scale = Number.isFinite(fontScale) && fontScale > 1 ? fontScale : 1;
+  if (!usable(windowHeight)) return Number.POSITIVE_INFINITY;
+  const most = Math.round((windowHeight * HERO_HEIGHT_SHARE) / scale);
+  return give > 0 ? Math.max(Math.min(most, SHORT_HERO_LEAST), most - give) : most;
+}
+
+/** Sans paire : la photo 4:5 calée à gauche (la suivante dépasse à droite). */
+export function heroFrame(contentWidth: number, windowHeight: number, fontScale: number, give = 0): Size {
+  const most = heroMaxHeight(windowHeight, fontScale, give);
   const width = Math.min(contentWidth, Math.round(most * PIECE_RATIO));
   const height = Math.max(Math.round(width / PIECE_RATIO), Math.round(contentWidth * HERO_LEAST * (fontScale > 1 ? 1 / fontScale : 1)));
-  if (single) return { width: contentWidth, height };
   return { width: Math.min(contentWidth, Math.round(height * PIECE_RATIO)), height };
+}
+
+const sameShape = (photo: Size, frame: Size) => Math.abs(photo.width / photo.height / (frame.width / frame.height) - 1) <= FILLS_WITHIN;
+/** Une photo plus petite que sa place, sans image plus nette à venir. */
+const tooSmall = (photo: Size, frame: Size, honest: boolean) => honest && Math.min(frame.width / photo.width, frame.height / photo.height) > 1;
+
+/** Seule : la place prend la forme de la photo, calée à gauche, sans cadre autour. À peu près 4:5, ou encore inconnue : la
+ * place habituelle ; presque aussi large que la page : toute la largeur ; en largeur : toute la largeur, moins haute. Une
+ * vraie petite photo garde la place habituelle (son fond doux). */
+export function heroSingle(photo: Size | null, frame: Size, room: number, honest: boolean): Size {
+  if (!photo || !usable(photo.width) || !usable(photo.height) || tooSmall(photo, frame, honest) || sameShape(photo, frame)) return frame;
+  const across = { width: room, height: frame.height };
+  if (sameShape(photo, across)) return across;
+  const width = Math.min(room, Math.round((frame.height * photo.width) / photo.height));
+  return { width, height: Math.round((width * photo.height) / photo.width) };
 }
 
 export interface PairFrame {
@@ -45,11 +94,11 @@ export interface PairFrame {
 }
 
 /** Les deux largeurs et la hauteur : 36 % et 64 % de la place ; trop haut, l'excédent va à l'image vue. */
-export function pairFrame(contentWidth: number, windowHeight: number): PairFrame {
+export function pairFrame(contentWidth: number, windowHeight: number, give = 0): PairFrame {
   const room = contentWidth - PAIR_JOINT;
   let shop = room - Math.round(room * PAIR_SEEN_SHARE);
   let height = Math.round(shop / PIECE_RATIO);
-  const most = heroMaxHeight(windowHeight);
+  const most = heroMaxHeight(windowHeight, 1, give);
   if (height > most) {
     height = most;
     shop = Math.round(height * PIECE_RATIO);
@@ -86,19 +135,16 @@ export interface SeenPair {
 }
 
 /** La paire, ou null (le Résultat garde alors sa grande photo et la petite vignette carrée). */
-export function seenPair(image: { size: Size | null; crop: CropRect | null } | null, contentWidth: number, windowHeight: number, fontScale: number): SeenPair | null {
+export function seenPair(image: { size: Size | null; crop: CropRect | null } | null, contentWidth: number, windowHeight: number, fontScale: number, give = 0): SeenPair | null {
   if (!image || !usable(contentWidth) || !usable(windowHeight) || fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM) return null;
-  const frame = pairFrame(contentWidth, windowHeight);
+  const frame = pairFrame(contentWidth, windowHeight, give);
   const seen = seenImageBox(image.size, image.crop, { width: frame.seen, height: frame.height });
   return seen ? { frame, seen } : null;
 }
 
 /** Où est posée la photo de la boutique : dans la moitié droite de la paire, calée à gauche avec la suivante qui dépasse,
- * ou seule sur toute la largeur. */
-export type HeroPlace = "half" | "peek" | "wide";
-
-/** Écart de forme en dessous duquel la photo remplit sa place (12 %, comme lib/piece-image.ts). */
-const FILLS_WITHIN = 0.12;
+ * ou seule, dans une place à sa forme (heroSingle). */
+export type HeroPlace = "half" | "peek" | "single";
 
 /** La photo de la boutique dans sa place. À peu près de la même forme : elle la remplit. Sinon elle est entière, sans marge :
  * contre le joint ou la marge, au milieu en hauteur ; sur la couleur de ses bords quand on la connaît. Trop petite et sans
@@ -106,14 +152,13 @@ const FILLS_WITHIN = 0.12;
 export function heroPhotoPlace(photo: Size | null, frame: Size, place: HeroPlace, honest: boolean, edgeKnown: boolean): { box: Box; ground: "edge" | "soft" | null; small: boolean } {
   const whole = { box: { left: 0, top: 0, width: frame.width, height: frame.height }, ground: null, small: false } as const;
   if (!photo || !usable(photo.width) || !usable(photo.height)) return whole;
-  const contain = Math.min(frame.width / photo.width, frame.height / photo.height);
-  const small = honest && contain > 1;
-  const width = photo.width * (small ? 1 : contain);
-  const height = photo.height * (small ? 1 : contain);
+  const small = tooSmall(photo, frame, honest);
+  const scale = small ? 1 : Math.min(frame.width / photo.width, frame.height / photo.height);
+  const width = photo.width * scale;
+  const height = photo.height * scale;
   const centred = { left: Math.round((frame.width - width) / 2), top: Math.round((frame.height - height) / 2), width, height };
   if (small) return { box: centred, ground: edgeKnown ? "edge" : "soft", small: true };
-  if (Math.abs(photo.width / photo.height / (frame.width / frame.height) - 1) <= FILLS_WITHIN) return whole;
-  if (place === "wide") return { box: centred, ground: edgeKnown ? "edge" : "soft", small: false };
+  if (place === "single" || sameShape(photo, frame)) return whole;
   if (place === "peek" && edgeKnown) return { box: centred, ground: "edge", small: false };
   return { box: { ...centred, left: 0 }, ground: null, small: false };
 }
