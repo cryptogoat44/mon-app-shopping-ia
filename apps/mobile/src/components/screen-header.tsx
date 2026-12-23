@@ -328,7 +328,8 @@ export function PushedHeader({
               </View>
             </ActionMenu>
           ) : null}
-          <View style={styles.overNode} pointerEvents="box-none">
+          {/* Effacée, elle ne prend aucun toucher (le site rendrait le sien à la capsule avec « box-none »). */}
+          <View style={styles.overNode} pointerEvents={over.shown ? "box-none" : "none"}>
             {over.node}
           </View>
         </Animated.View>
@@ -363,7 +364,7 @@ const styles = themedStyles(() => ({
   titleLayer: { position: "absolute", top: 0, bottom: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },
   titleMenu: { flexDirection: "column" },
   // À droite de « ‹ », jusqu'à la marge : le nombre court et son menu, puis ce que l'écran pose, calé à droite.
-  over: { position: "absolute", top: 0, bottom: StyleSheet.hairlineWidth, left: BACK_ICON_LEFT + HEADER_ICON_SIZE + space.sm, right: space.page, flexDirection: "row", alignItems: "center", columnGap: space.cell },
+  over: { position: "absolute", top: 0, bottom: StyleSheet.hairlineWidth, left: BACK_ICON_LEFT + HEADER_ICON_SIZE + space.sm, right: space.page, flexDirection: "row", alignItems: "center", columnGap: space.xs },
   overTitle: { minHeight: size.touchTarget, minWidth: size.touchTarget, flexDirection: "row", alignItems: "center", gap: space.xs },
   overNode: { flex: 1, minWidth: 0, alignItems: "flex-end" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
