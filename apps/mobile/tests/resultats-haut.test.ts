@@ -99,7 +99,7 @@ describe("la grande image plafonnée (lib/result-hero.ts)", () => {
     expect(screen).toContain(formula);
     expect(skeleton).toContain(formula);
     expect(screen).toMatch(/<PieceGallery[^/]*aspectRatio=\{heroRatio\}/);
-    expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]}");
+    expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, shapesOnly ? { opacity: breath } : null]}");
   });
 });
 

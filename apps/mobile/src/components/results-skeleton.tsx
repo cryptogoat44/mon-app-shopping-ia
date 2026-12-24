@@ -196,7 +196,8 @@ export function ResultsSkeleton({
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   // Point 51 (très grand texte) : la même forme que l'écran, taille du texte comprise (lib/result-hero.ts).
   const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale);
-  const hero = <Animated.View style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+  // Elle respire quand elle est seule ; avec l'eau du « S », seule l'eau bouge (son film est peint sur ce gris exact).
+  const hero = <Animated.View style={[styles.hero, { aspectRatio: heroRatio }, shapesOnly ? { opacity: breath } : null]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
 
   if (shapesOnly) return hero;
 

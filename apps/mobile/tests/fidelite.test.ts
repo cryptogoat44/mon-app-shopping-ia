@@ -288,7 +288,7 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     const skeleton = code("components/results-skeleton.tsx");
     expect(styleOf(skeleton, "hero")).toContain("aspectRatio: 1,");
     expect(skeleton).toContain("const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale);");
-    expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]}");
+    expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, shapesOnly ? { opacity: breath } : null]}");
     expect(screen).toContain("<ResultsSkeleton shapesOnly />");
     for (const path of ["components/product-frame.tsx", "app/(app)/envie.tsx", "app/(app)/vault-item/[id].tsx", "app/look.tsx"]) {
       expect(code(path), path).not.toContain("aspectRatio={1}");
