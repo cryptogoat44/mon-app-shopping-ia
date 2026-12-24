@@ -91,7 +91,9 @@ describe("R18 : aucune impasse", () => {
       expect(appSources().find((source) => source.name === route)?.code, route).toContain('export { NotFoundScreen as default } from "@/components/not-found-screen";');
     }
     const page = appSources().find((source) => source.name === "components/not-found-screen.tsx")!;
-    expect(page.code).toContain('action={{ label: t.site.notFoundHome, onPress: () => router.replace("/") }}');
+    // Version 6 : le message pleine page commun (components/connecting.tsx), son action en bas, un bouton plein.
+    expect(page.code).toContain('actions={<Button fullWidth label={t.site.notFoundHome} onPress={() => router.replace("/")} />}');
+    expect(page.code).toContain("<PageMessage title={t.site.notFoundTitle} body={t.site.notFoundBody} />");
   });
 });
 
@@ -136,7 +138,11 @@ describe("R11 : la barre du bas et les barres du haut (croquis 53 et 54)", () =>
 
   it("aucune icône des messages en haut, aucun menu du « + » ; le « + » du Fil ouvre directement « Nouvelle publication »", () => {
     expect(barFindings(appSources())).toEqual([]);
-    expect(feed.code).toMatch(/<Pressable\s+onPress=\{\(\) => router\.push\("\/post-item\/new"\)\}\s+style=\{withPressed\(styles\.newPost\)\}\s+accessibilityRole="button"\s+accessibilityLabel=\{t\.publish\.title\}/);
+    // Version 6 : le bouton commun des barres (components/screen-header.tsx) : un bouton nommé pour VoiceOver, 44 points.
+    expect(feed.code).toMatch(/<HeaderButton\s+label=\{t\.publish\.title\}\s+icon=\{<NewPostIcon size=\{HEADER_ICON_SIZE\} tint=\{color\.encre\} \/>\}\s+edge="newPost"\s+onPress=\{\(\) => router\.push\("\/post-item\/new"\)\}/);
+    const header = appSources().find((source) => source.name === "components/screen-header.tsx")!;
+    expect(header.code).toMatch(/accessibilityRole="button"\s+accessibilityLabel=\{accessibilityLabel\}\s+accessibilityHint=\{hint\}/);
+    expect(header.code).toContain("  side: { minWidth: size.touchTarget, minHeight: size.touchTarget,");
     // Juste après la loupe, comme sur le croquis.
     expect(feed.code.indexOf('testID="fil-rechercher-profil"')).toBeLessThan(feed.code.indexOf('testID="fil-nouvelle-publication"'));
   });

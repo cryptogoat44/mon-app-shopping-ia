@@ -101,7 +101,12 @@ describe("« Nous contacter » sans l'adresse à l'écran", () => {
     // La ligne de Réglages n'agrandit pas sa zone de toucher sur ses voisines.
     expect(entry).toContain("hitSlop={rowStyle ? undefined : 12}");
     const help = read("app/aide.tsx");
-    expect(help).toContain("<ContactEntry email={CONTACT_EMAIL} linkStyle={styles.link} textStyle={styles.body} />");
+    // Version 6 : la ligne d'action commune, avec le signe « quitte l'app » ; VoiceOver la lit toujours « Nous contacter,
+    // lien », avec la même indication ; l'échec est dit dessous, comme avant.
+    expect(help).toContain("<ContactEntry asLine email={CONTACT_EMAIL} textStyle={styles.body} style={styles.contact} />");
+    expect(entry).toContain('<ActionLine label={t.contact.link} accessibilityHint={t.contact.linkHint} sign="leave" onPress={() => void openMail()} />');
+    expect(entry.match(/\{openFailed \? <ErrorMessage style=\{textStyle\}>\{openFailed === "copied" \? t\.contact\.openFailedCopied : t\.contact\.openFailed\}<\/ErrorMessage> : null\}/g)).toHaveLength(2);
+    expect(read("components/action-line.tsx")).toContain('accessibilityRole={accessibilityRole ?? (sign === "leave" ? "link" : "button")}');
     expect(help).toContain("if (!parts.some((part) => part.placeholder)) return null;");
     // Refusé : l'adresse en texte sur la page.
     expect(help).not.toMatch(/>\s*\{CONTACT_EMAIL\}|<Text[^>]*>\s*\{email\}/);

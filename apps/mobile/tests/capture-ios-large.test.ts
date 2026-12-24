@@ -110,7 +110,10 @@ describe("à l'écran (source)", () => {
   it("« Entourez la pièce » dit la légende tant que la zone n'a pas changé ; refusé : la garder après un tracé", () => {
     // Build 9 (lot 7a) : une phrase par cas (tout l'écran, une grande partie), lib/visual-capture-texts.ts.
     // Décision du fondateur du 16 décembre 2026 (au soir) : plus de cadre posé par l'IA (ni sa légende) sur cet écran.
-    expect(launch).toContain("caption={zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : t.targeting.caption}");
+    // Version 8 : sans elle, la consigne habituelle, ou, la pièce entourée, « Touchez l'image pour l'entourer à nouveau. »
+    // (components/spot-launch-views.tsx).
+    expect(launch).toContain("caption={zoneFromCapture ? visualCaptureCaption(media.draft?.visualCapture?.sent) : undefined}");
+    expect(code("src/components/spot-launch-views.tsx")).toContain("{caption ?? (circled ? t.targeting.circledCaption : t.targeting.caption)}");
     expect(launch).not.toContain("aiCaption");
     // Lot « socle » du build 7 : les limites ont déménagé dans lib/use-spot-question.ts ; changeZone s'arrête
     // désormais là où commence le bloc partagé. Les deux bornes doivent exister (sinon la tranche irait au bout du fichier).

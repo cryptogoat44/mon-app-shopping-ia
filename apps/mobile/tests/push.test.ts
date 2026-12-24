@@ -285,23 +285,29 @@ describe("l'explication d'abord", () => {
     expect(setting).toContain('if (on && settings.permission === "undetermined") {\n      setExplaining(true);');
     expect(setting).toContain("<PushOfferSheet");
     expect(setting).toContain("pushSwitchVisible({ platform: Platform.OS, status, supported: settings?.supported ?? false })");
-    expect(setting).toContain("accessibilityLabel={t.push.settingSwitchLabel}");
+    // Nouveau look (version 6) : la ligne commune de Réglages donne ce nom à l'interrupteur (VoiceOver).
+    expect(setting).toContain("switchLabel={t.push.settingSwitchLabel}");
+    expect(read("components/settings-rows.tsx")).toContain("<Switch accessibilityLabel={props.switchLabel ?? props.title} value={on}");
     // Couper : l'appareil est oublié sur le serveur.
     expect(setting).toContain("else await disablePush(userId);");
   });
 
-  // Lot « messages vus » : « Confirmations de lecture » s'est glissé entre les
-  // deux ; les réglages des messages se suivent toujours, sans rien d'autre.
-  it("dans les Réglages, juste sous « Qui peut m'écrire » et « Confirmations de lecture »", () => {
+  // Nouveau look (version 6) : les réglages rangés par blocs ; « Confirmations de lecture » est dans « Confidentialité du
+  // compte », et les notifications ont leur bloc, juste après « Qui peut… », qui finit par « Qui peut m'écrire ».
+  it("dans les Réglages, en tête du bloc « Vos notifications », juste après « Qui peut m'écrire »", () => {
     const settings = read("app/(app)/settings.tsx");
     const from = settings.indexOf("<MessagesFromSetting />");
     const receipts = settings.indexOf("<ReadReceiptsSetting />");
     const push = settings.indexOf("<MessagePushSetting />");
-    expect(from).toBeGreaterThan(-1);
-    expect(receipts).toBeGreaterThan(from);
-    expect(push).toBeGreaterThan(receipts);
+    expect(receipts).toBeGreaterThan(-1);
+    expect(from).toBeGreaterThan(receipts);
+    expect(push).toBeGreaterThan(from);
+    // Rien d'autre entre les deux que le début du bloc des notifications.
     const between = settings.slice(from + "<MessagesFromSetting />".length, push);
-    expect(between.match(/<[A-Z]\w+ /g)).toEqual(["<ReadReceiptsSetting "]);
+    expect(between.match(/<\/?[A-Z]\w+/g)).toEqual(["</SettingsGroup", "<SettingsGroup"]);
+    expect(between).toContain("label={t.settings.notificationsTitle}");
+    // « Confirmations de lecture » : une ligne du bloc « Confidentialité du compte ».
+    expect(settings.slice(settings.lastIndexOf("<SettingsGroup", receipts), receipts)).toContain("label={t.privateAccount.sectionTitle}");
   });
 });
 
@@ -342,7 +348,8 @@ describe("une notification touchée ouvre la conversation", () => {
   it("le lien de l'écran de la conversation, celui qu'il lit (`id`)", () => {
     expect(conversationHref(CONVERSATION)).toEqual({ pathname: "/conversation", params: { id: CONVERSATION } });
     expect(read("app/(app)/conversation.tsx")).toContain("const { id, userId, wishId, collectionItemId, matchId } = useLocalSearchParams<{");
-    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => router.push(notificationHref(target)))");
+    // Nouveau look (version 9) : l'animation du logo à l'ouverture s'arrête d'abord, l'écran touché s'ouvre tout de suite.
+    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => {\n      skipOpening();\n      router.push(notificationHref(target));\n    })");
     expect(notificationHref({ kind: "conversation", id: CONVERSATION })).toEqual(conversationHref(CONVERSATION));
   });
 
@@ -676,12 +683,14 @@ describe("notifications d'activité : le réglage", () => {
   const settings = read("app/(app)/settings.tsx");
   const setting = read("components/activity-push-setting.tsx");
 
-  it("dans les Réglages, juste après « Alertes prix et stock », sans rien entre les deux ; une seule fois", () => {
+  // Nouveau look (version 6) : « Aider les autres membres » est une ligne à part, toujours collée à « Alertes prix et stock »
+  // (là où la politique de confidentialité l'annonce) ; rien d'autre entre les alertes et l'activité.
+  it("dans les Réglages, juste après « Alertes prix et stock » et sa ligne « Aider les autres membres », sans rien d'autre entre ; une seule fois", () => {
     const alerts = settings.indexOf("<WishAlertsSetting />");
     const activity = settings.indexOf("<ActivityPushSetting />");
     expect(alerts).toBeGreaterThan(-1);
     expect(activity).toBeGreaterThan(alerts);
-    expect(settings.slice(alerts + "<WishAlertsSetting />".length, activity).replace(/\{\/\*[\s\S]*?\*\/\}/g, "").trim()).toBe("");
+    expect(settings.slice(alerts + "<WishAlertsSetting />".length, activity).replace(/\{\/\*[\s\S]*?\*\/\}/g, "").trim()).toBe("<HelpOthersSetting />");
     expect(settings.match(/<ActivityPushSetting \/>/g)).toHaveLength(1);
     // Les réglages des messages se suivent toujours, avant (tests « l'explication d'abord » ci-dessus).
     expect(activity).toBeGreaterThan(settings.indexOf("<MessagePushSetting />"));
@@ -692,12 +701,17 @@ describe("notifications d'activité : le réglage", () => {
     expect(setting).toContain('if (Platform.OS !== "ios" || !userId) return null;');
   });
 
+  // Nouveau look (version 6) : quatre lignes du bloc « Vos notifications » ; leur titre et leur explication entière sont dans
+  // « En savoir plus » de ce bloc, l'essentiel (« jamais le contenu ») reste écrit dessous.
   it("un titre, une ligne d'explication, quatre interrupteurs nommés (VoiceOver), éteints tant que rien n'est accepté", () => {
-    expect(setting).toContain("{t.activityPush.title}");
-    expect(setting).toContain("<Text style={styles.body}>{t.activityPush.help}</Text>");
-    expect(setting).toContain("{ACTIVITY_PUSH_KINDS.map((kind) => {");
-    expect(setting).toContain("accessibilityLabel={t.activityPush[kind]}");
-    expect(setting).toContain("<Switch");
+    expect(setting).toContain("<SettingsDetail title={t.activityPush.title} text={t.activityPush.help} />");
+    const group = settings.slice(settings.lastIndexOf("<SettingsGroup", settings.indexOf("<ActivityPushSetting />")), settings.indexOf("<ActivityPushSetting />"));
+    expect(group).toContain('note={Platform.OS === "ios" ? t.settings.notificationsNote : t.wishAlerts.iphoneOnly}');
+    expect(group).toContain("more={{ order: [t.push.settingTitle, t.wishAlerts.settingTitle, t.wishAlerts.helpOthersTitle, t.activityPush.title] }}");
+    // (espace insécable ou non avant « : »)
+    expect(fr.settings.notificationsNote.replace(/\u00a0/g, " ")).toBe("Messages et activité : le nom de la personne, jamais le contenu.");
+    expect(setting).toMatch(/\{ACTIVITY_PUSH_KINDS\.map\(\(kind\) => \(\s*<SettingsRow\s+key=\{kind\}\s+title=\{t\.activityPush\[kind\]\}\s+switchValue=/);
+    expect(read("components/settings-rows.tsx")).toContain("<Switch accessibilityLabel={props.switchLabel ?? props.title} value={on}");
     expect(setting).toContain("pushSwitchValue(device.decisions[kind], device.permission)");
     expect(pushSwitchValue(null, "granted")).toBe(false);
     expect(pushSwitchValue("on", "denied")).toBe(false);
@@ -714,7 +728,7 @@ describe("notifications d'activité : le réglage", () => {
     expect(toggle).toContain("if (failed && switchRolledBack(on, saved && { decision: saved.decisions[kind], permission: saved.permission })) showToast(t.push.settingFailed);");
     expect(toggle.match(/showToast\(t\.push\.settingFailed\)/g)).toHaveLength(1);
     // iOS les refuse : on dit où les autoriser.
-    expect(setting).toContain("{t.activityPush.denied}");
+    expect(setting).toMatch(/\{denied \? \(\s*<SettingsHelp id="notifications" text=\{t\.activityPush\.denied\} label=\{t\.push\.openSettings\}/);
     expect(setting).toContain("Linking.openSettings()");
   });
 

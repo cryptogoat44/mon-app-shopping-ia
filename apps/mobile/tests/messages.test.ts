@@ -105,7 +105,9 @@ describe("l'onglet Messages de la barre du bas (avant : l'icône en haut du Fil 
     // Le compteur dessiné par la barre commune, sans recevoir le doigt ni être relu par VoiceOver (il est dans le libellé).
     const bar = read("components/tab-bar.tsx");
     expect(bar).toContain('count={typeof badge === "number" ? String(badge) : badge || undefined}');
-    expect(bar).toMatch(/\{badge && count \? \(\s*<Pop active atMount from=\{0\.4\} style=\{styles\.count\}>\s*<Text style=\{styles\.countText\} allowFontScaling=\{false\} numberOfLines=\{1\} accessible=\{false\}>/);
+    expect(bar).toMatch(/\{badge && count \? \(\s*<Pop active atMount from=\{0\.4\} style=\{styles\.count\}>\s*<NoticeFill \/>\s*<Text style=\{styles\.countText\} allowFontScaling=\{false\} numberOfLines=\{1\} accessible=\{false\}>/);
+    // Version 8 : le fond en dégradé (components/notice-fill.tsx), caché à VoiceOver et sans recevoir le doigt.
+    expect(read("components/notice-fill.tsx")).toContain('<View style={styles.fill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
     // Refusé : l'ancienne icône en haut à droite (croquis 21), sur le Fil, le Spotter ou ailleurs.
     expect(existsSync(join(__dirname, "../src/components/messages-button.tsx"))).toBe(false);
     for (const file of ["app/(app)/(tabs)/feed/index.tsx", "app/(app)/(tabs)/index.tsx"]) {
@@ -223,9 +225,10 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(voice).toContain("handleAction(message, action);");
     // L'en-tête : « Signaler ou bloquer » la personne, toujours visible, sans condition de plateforme.
     // Charte d'homogénéité (R2, croquis 24) : le menu d'iOS accroché au « ••• » (la feuille commune sur le site).
-    expect(screen).toMatch(/<ActionMenu label=\{t\.messages\.more\} actions=\{profileActions\} testID="conversation-options">\s*<MoreIcon size=\{20\} tint=\{color\.encre\} \/>/);
-    // (Lot « messages vus » : chaque message est dans un bloc qui porte sa clé, avec sa mention « Vu » ou « Envoyé ».)
-    expect(screen).toMatch(/<View key=\{message\.id\}>\s*<Bubble\s+message=\{message\}/);
+    expect(screen).toMatch(/<ActionMenu label=\{t\.messages\.more\} actions=\{profileActions\} testID="conversation-options">\s*<MoreIcon size=\{HEADER_ICON_SIZE\} tint=\{color\.encre\} \/>/);
+    // (Lot « messages vus » : chaque message est dans un bloc qui porte sa clé, avec sa mention « Vu » ou « Envoyé ».
+    // Version 9 : ce bloc est celui qui monte à sa place quand on vient d'envoyer, components/rise.tsx.)
+    expect(screen).toMatch(/<Rise key=\{message\.id\} active=\{message\.id === risingId\} shift=\{SENT_SHIFT\}>\s*<Bubble\s+message=\{message\}/);
     expect(screen).toContain("onOptions={(anchor) => openOptions(message, anchor, layout[index]?.position)}");
     expect(screen).toContain("onAction={(action) => handleBubbleAction(message, action)}");
     // Deux bulles : celle de chaque message, et sa copie soulevée au-dessus du menu, sans actions.
@@ -300,8 +303,17 @@ describe("envoi et envie jointe", () => {
 
   it("la carte montre la copie de Spotto (jamais l'image du marchand) et le lien de la boutique, mention affiliée comprise", () => {
     const card = readFileSync(join(__dirname, "../src/components/message-wish-card.tsx"), "utf8");
-    expect(card).toContain("fallbackUri={card.imageThumbUrl}");
-    expect(card).toContain("hdUri={null}");
+    // Version 6 : la vignette d'abord, puis l'image nette ; les deux sont la copie de Spotto (le serveur ne donne jamais
+    // celle du marchand : tests/messagerie.test.ts du serveur).
+    expect(card).toContain("<MessagePhoto hdUri={card.imageUrl} uri={card.imageThumbUrl} label={t.messages.wishLabel(card.title)} />");
+    expect(card).not.toMatch(/merchantImage|originalImage|Uri=\{card\.merchant/);
+    // La photo du partage passe ces deux adresses telles quelles à l'image, avec son libellé pour VoiceOver.
+    const photo = readFileSync(join(__dirname, "../src/components/message-photo.tsx"), "utf8");
+    expect(photo).toMatch(/<SpotImage hdUri=\{hdUri\} fallbackUri=\{uri\} [^>]*accessibilityLabel=\{label\} \/>/);
+    // La boutique : dans son lien ; écrite en gris quand il n'y a pas de lien.
+    expect(card).toContain("url={card.merchantUrl}");
+    expect(card).toContain("merchantName={card.merchantName}");
+    expect(card).toMatch(/\) : card\.merchantName \? \(\s*<Text style=\{styles\.shop\} numberOfLines=\{1\}>\s*\{card\.merchantName\}/);
     // La mention « Lien affilié » : affichée par le bouton lui-même (affiliate-mention.test.ts).
     expect(card).toContain("isAffiliate={card.isAffiliate}");
     expect(card).not.toContain("t.result.affiliateDisclosure");

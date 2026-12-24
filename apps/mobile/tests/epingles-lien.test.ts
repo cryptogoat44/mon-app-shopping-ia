@@ -202,8 +202,9 @@ describe("« Vous allez quitter Spotto » : rien ne s'ouvre sans confirmation, n
     expect(profileLink).toContain("accessibilityLabel={t.profilePins.linkA11y(shown.host)}");
     expect(profileLink).toContain("const shown = linkDisplay(url);\n  if (!shown) return null;");
     // Sous la bio, sur les deux profils.
-    expect(read("app/(app)/profil.tsx")).toContain("<ProfileLink url={profile.linkUrl} />");
-    expect(read("app/(app)/(tabs)/profile/index.tsx")).toContain("<ProfileLink url={profile?.linkUrl}");
+    // Nouveau look (version 6) : aligné à gauche, comme la bio.
+    expect(read("app/(app)/profil.tsx")).toContain('<ProfileLink url={profile.linkUrl} align="start" />');
+    expect(read("app/(app)/(tabs)/profile/index.tsx")).toContain('<ProfileLink url={profile?.linkUrl} align="start" />');
   });
 
   it("la modération voit le lien en texte, jamais un lien qui s'ouvre", () => {

@@ -203,7 +203,7 @@ export function LatestScreenshotsStrip({
   onHideRow: () => void;
 }) {
   const [opening, setOpening] = useState<string | null>(null);
-  // Plus grande taille du texte (retours du build 11, point 69) : le surtitre (en capitales espacées, à côté du « ••• »
+  // Plus grande taille du texte (retours du build 11, point 69) : le titre (à côté du « ••• »
   // qui prend 32 pt et 8 d'écart) et « À l'instant » (sur la vignette, qui ne grandit pas) ne grandissent que tant que
   // chacun de leurs mots tient (lib/text-fit.ts ; aucun effet à la taille normale).
   const { width } = useWindowDimensions();
@@ -310,8 +310,8 @@ const styles = themedStyles(() => ({
   strip: { marginTop: space.lg },
   // Le surtitre et, à sa droite, le « ••• » discret de la rangée (retours du build 11, point 1).
   stripHeader: { flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.sm },
-  // Le surtitre des groupes (components/settings-rows.tsx) : petites capitales acier.
-  stripTitle: { flex: 1, minWidth: 0, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5 },
+  // Le titre des groupes (nouveau look ; components/settings-rows.tsx) : 15 demi-gras à l'encre.
+  stripTitle: { flex: 1, minWidth: 0, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   // « ••• » : sa zone de 44 pt (ActionMenu) déborde dans la marge de droite et autour du surtitre, sans le pousser ;
   // l'icône s'aligne sur le bord du contenu.
   more: { marginRight: -12, marginVertical: -10 },

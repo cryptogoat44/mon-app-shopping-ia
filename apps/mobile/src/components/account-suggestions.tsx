@@ -5,7 +5,7 @@ import type { FollowState, MemberRow } from "@monapp/shared-types";
 import { ApiError, fetchSuggestions, followUser, unfollowUser } from "@/lib/api";
 import { followActionFor, followButton, followStateOf } from "@/lib/follow-state";
 import { captionTextWidth } from "@/lib/piece-caption";
-import { SUGGESTION_CARD, buttonLabelMaxScale, suggestionCardWidth } from "@/lib/text-fit";
+import { BUTTON_LABEL, SUGGESTION_CARD, buttonLabelMaxScale, suggestionCardWidth, suggestionPersonWidth } from "@/lib/text-fit";
 import { useToast } from "@/lib/toast-context";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
@@ -28,12 +28,6 @@ import { themedStyles } from "@/theme/themed-styles";
 // suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; 16 pt de marge (R19).
 // Version 6 : plus de carte grise, chaque personne posée sur la page ; « Suivre » en gris plein, l'état (« Suivi »,
 // « Demandé ») en texte, sans fond : ce qui reste à faire se voit d'un coup d'œil, rien ne change de largeur.
-
-/** Trois personnes entières, et la quatrième qui dépasse à droite : 100 sur un iPhone de 390, 90 sur 360. */
-function personWidth(windowWidth: number): number {
-  const visible = windowWidth - space.page - 3 * space.cell - 34;
-  return Math.min(100, Math.max(88, Math.floor(visible / 3)));
-}
 
 /** Un nom trop long se coupe avant son tiret (« Atelier Nora… »), pas au milieu d'un mot ; sinon « … » au bout. */
 function shortName(name: string, width: number, fontScale: number): string {
@@ -102,7 +96,8 @@ function SuggestionCard({ member, width, onOpenProfile, onFollowed }: { member: 
         accessibilityHint={button.hint}
         onPress={() => void handleToggle()}
         fullWidth
-        maxFontSizeMultiplier={buttonLabelMaxScale(button.label, width, "compact")}
+        style={styles.follow}
+        maxFontSizeMultiplier={buttonLabelMaxScale(button.label, width + 2 * (BUTTON_LABEL.compact.padding - SUGGESTION_CARD.followPadding), "compact")}
       />
     </View>
   );
@@ -113,8 +108,8 @@ export function AccountSuggestions({ hiddenIds = [], onFollowed }: { hiddenIds?:
   const router = useRouter();
   // Recette du lot 9 : la largeur des cartes, assez pour le libellé le plus large de leur bouton (lib/text-fit.ts).
   const { width: windowWidth, fontScale } = useWindowDimensions();
-  const cardWidth =
-    fontScale > 1.1 ? suggestionCardWidth(windowWidth, fontScale, [t.userProfile.follow, t.peopleSearch.following, t.privateAccount.requested]) - 2 * SUGGESTION_CARD.padding : personWidth(windowWidth);
+  const labels = [t.userProfile.follow, t.peopleSearch.following, t.privateAccount.requested];
+  const cardWidth = fontScale > 1.1 ? suggestionCardWidth(windowWidth, fontScale, labels) - 2 * SUGGESTION_CARD.padding : suggestionPersonWidth(windowWidth, fontScale, labels);
   const [members, setMembers] = useState<MemberRow[] | null>(null);
   const [unavailable, setUnavailable] = useState(false);
 
@@ -170,6 +165,7 @@ const styles = themedStyles(() => ({
   empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, paddingHorizontal: space.page, marginTop: space.cell },
   row: { gap: space.cell, paddingHorizontal: space.page, paddingTop: space.md },
   card: { alignItems: "center", gap: space.cell },
+  follow: { paddingHorizontal: SUGGESTION_CARD.followPadding },
   person: { alignItems: "center", minHeight: 44, alignSelf: "stretch" },
   displayName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, textAlign: "center", alignSelf: "stretch", marginTop: space.sm },
   username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", alignSelf: "stretch" },

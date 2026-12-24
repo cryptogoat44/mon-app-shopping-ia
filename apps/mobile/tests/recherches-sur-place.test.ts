@@ -155,9 +155,11 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : la ligne du titre est en tête de la liste (la roue
     // de « tirer pour rafraîchir » au-dessus du titre, comme sur Spotter). La loupe remonte la liste affichée tout en haut,
     // puis la ligne de la recherche se pose PAR-DESSUS la ligne du titre (même place, même hauteur) : rien ne bouge.
-    const header = feed.slice(feed.indexOf("<View style={styles.header}>"), feed.indexOf("{withForYou ? ("));
+    // Version 6 : la ligne du titre est la barre commune (TabRootHeader), les deux onglets à la place du titre.
+    const header = feed.slice(feed.indexOf("const feedTop = ("), feed.indexOf("return (", feed.indexOf("const feedTop = (")));
+    expect(header).toMatch(/<TabRootHeader\s+title=\{t\.feed\.title\}\s+titles=\{\s*withForYou \? \(\s*<TextTabs\s+variant="titles"/);
     // Recette du build 12 (point 51) : le titre tient sur une ligne et rétrécit au très grand texte (components/screen-header.tsx).
-    expect(header).toContain('<Text style={styles.title} accessibilityRole="header" {...ONE_LINE_LARGE_TITLE}>');
+    expect(code("components/screen-header.tsx")).toMatch(/<ScreenTitle style=\{styles\.rootTitle\} lines=\{1\}>\s*\{title\}\s*<\/ScreenTitle>/);
     expect(header).toContain("onPress={openProfileSearch}");
     expect(feed).toMatch(/function openProfileSearch\(\) \{\s*\(withForYou && segment === "forYou" \? forYouList\.current : followingList\.current\)\?\.scrollToOffset\(\{ offset: 0, animated: false \}\);\s*profileSearch\.start\(\);\s*\}/);
     // Refusé : un changement d'écran pour la recherche (jamais « /people-search » depuis la loupe). Croquis 54 (validé le
@@ -166,23 +168,30 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     expect(header.match(/router\.push\(/g)).toHaveLength(1);
     expect(header).toContain('onPress={() => router.push("/post-item/new")}');
     // La ligne de la recherche ouverte : au fond de l'écran, en haut du fil, la même ligne (styles.header), le champ
-    // arrondi de 12 qui prend la ligne (`flex: 1`), « Annuler » à sa droite (charte, croquis 21 et 15).
+    // commun qui prend la ligne (`flex: 1`), « Annuler » à sa droite, 12 pt après lui (charte, croquis 21 et 15).
     const bar = feed.slice(feed.indexOf("<View style={styles.searchBar}"), feed.indexOf("</SafeAreaView>"));
     expect(bar).toContain("onLayout={(event) => setSearchTop(event.nativeEvent.layout.height)}");
     expect(bar).toContain("<View style={[styles.header, styles.column]}>");
     expect(bar).toContain("<ProfileSearchInput search={profileSearch} />");
     expect(bar).toContain("<ProfileSearchCancel search={profileSearch} />");
     expect(feed).toContain('searchBar: { position: "absolute", top: 0, left: 0, right: 0, backgroundColor: color.porcelaine },');
-    expect(feed).toMatch(/searchField: \{\s*flex: 1,/);
-    // Rien ne saute : la ligne garde la hauteur du titre, titre effacé ; le panneau part d'emblée de cette hauteur.
-    expect(feed).toContain("minHeight: space.md + serifLineHeight.display + space.sm,");
-    expect(feed).toContain("const [searchTop, setSearchTop] = useState(space.md + serifLineHeight.display + space.sm);");
+    expect(panel).toMatch(/<SearchField[^>]*style=\{styles\.field\}/);
+    expect(panel).toContain("\n  field: { flex: 1 },");
+    // Rien ne saute : la ligne a la hauteur de la barre (et 8 pt sous l'heure) ; le panneau part d'emblée de cette hauteur.
+    expect(feed).toContain('header: { paddingTop: space.sm, flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page, minHeight: HEADER_HEIGHT + space.sm },');
+    expect(feed).toContain("const [searchTop, setSearchTop] = useState<number>(HEADER_HEIGHT + space.sm);");
     // Les résultats sous la ligne de la recherche, par-dessus le fil, l'espace de la barre flottante en bas ; la ligne
     // de la recherche est dessinée après eux (au-dessus).
     expect(feed).toContain("{profileSearch.active ? <ProfileSearchPanel search={profileSearch} top={searchTop} bottomSpace={tabBarSpace} hiddenIds={blockedIds} onBlocked={handleBlocked} /> : null}");
     expect(feed.indexOf("<ProfileSearchPanel")).toBeLessThan(feed.indexOf("<View style={styles.searchBar}"));
     expect(panel).toContain('panel: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: color.porcelaine }');
-    expect(panel).toContain("<Text style={styles.cancelLabel}>{t.common.cancel}</Text>");
+    // « Annuler » : le bouton commun des recherches (components/search-field.tsx), 44 pt sous le doigt.
+    expect(panel).toContain('return <SearchCancel onPress={onCancel ?? search.stop} testID="fil-recherche-annuler" />;');
+    const field = code("components/search-field.tsx");
+    const cancel = field.slice(field.indexOf("export function SearchCancel("), field.indexOf("export const SEARCH_FIELD_HEIGHT"));
+    expect(cancel).toMatch(/<Pressable\s+onPress=\{onPress\}/);
+    expect(cancel).toContain("{t.common.cancel}");
+    expect(field).toContain('cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center" },');
   });
 
   it("un seul mouvement : l'étirement (LayoutAnimation) ; « Réduire les animations » : fondu seul, rien ne bouge", () => {
@@ -201,10 +210,18 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
   });
 
   it("le champ : clavier levé après le toucher, jamais la bulle « Remplir » d'iOS ; « Annuler » efface les mots", () => {
-    const input = panel.slice(panel.indexOf("<TextInput"), panel.indexOf("/>", panel.indexOf("<TextInput")));
-    for (const prop of ["autoFocus", 'textContentType="none"', 'autoComplete="off"', 'importantForAutofill="no"', "autoCorrect={false}", 'autoCapitalize="none"', 'returnKeyType="search"', "accessibilityLabel={t.peopleSearch.label}"]) {
+    // Version 6 : le champ commun (components/search-field.tsx) a les réglages du clavier ; l'écran, le nom lu et l'ouverture.
+    const own = panel.slice(panel.indexOf("<SearchField"), panel.indexOf("/>", panel.indexOf("<SearchField")));
+    for (const prop of ["autoFocus", "accessibilityLabel={t.peopleSearch.label}", "onClear={search.clear}", "clearLabel={t.retrouverPieces.historySearchClear}"]) {
+      expect(own, prop).toContain(prop);
+    }
+    const common = code("components/search-field.tsx");
+    const input = common.slice(common.indexOf("<TextInput\n"), common.indexOf("/>", common.indexOf("<TextInput\n")));
+    for (const prop of ['textContentType="none"', 'autoComplete="off"', 'importantForAutofill="no"', "autoCorrect={false}", 'autoCapitalize="none"', 'returnKeyType="search"', "{...input}", "accessibilityLabel={accessibilityLabel}"]) {
       expect(input, prop).toContain(prop);
     }
+    // Ce que l'écran donne au champ ne défait aucun de ces réglages.
+    for (const prop of ["textContentType", "autoComplete", "importantForAutofill", "autoCorrect", "autoCapitalize", "returnKeyType"]) expect(own, prop).not.toContain(prop);
     const stop = panel.slice(panel.indexOf("function stop()"), panel.indexOf("return { ...search"));
     expect(stop).toContain("Keyboard.dismiss();");
     expect(stop).toContain("search.clear();");
@@ -261,15 +278,18 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
     expect(panel).toContain("const recents = useRecentProfiles(active);");
     const open = panel.slice(panel.indexOf("function open(person: RecentProfile)"), panel.indexOf("const emptyField"));
     expect(open.indexOf("recents.remember(person);")).toBeLessThan(open.indexOf('router.push({ pathname: "/profil", params: { id: person.id } });'));
-    expect(panel).toContain("{t.peopleSearch.recentTitle}");
-    // Charte (R3) : « Tout effacer » demande d'abord, au centre ; seul « Effacer » efface.
-    expect(panel).toContain("<Pressable onPress={askClearAll} style={withPressed(styles.clearAll)} accessibilityRole=\"button\" accessibilityLabel={t.peopleSearch.recentClearAllLabel}>");
+    // Charte (R3) : « Tout effacer » demande d'abord, au centre ; seul « Effacer » efface. Version 6 : le titre de partie
+    // commun (components/section-title.tsx) porte l'action, dans 44 pt, avec son nom pour VoiceOver.
+    expect(panel).toContain("<SectionTitle first title={t.peopleSearch.recentTitle} action={{ label: t.peopleSearch.recentClearAll, onPress: askClearAll, accessibilityLabel: t.peopleSearch.recentClearAllLabel }} style={styles.recentHead} />");
+    const section = code("components/section-title.tsx");
+    expect(section).toContain('<Pressable onPress={action.onPress} style={withPressed([styles.side, styles.zone])} accessibilityRole="button" accessibilityLabel={action.accessibilityLabel ?? action.label} testID={action.testID}>');
+    expect(section).toContain('zone: { minHeight: size.touchTarget, justifyContent: "center" },');
     expect(panel).toContain("confirmDestructive({ title: t.peopleSearch.recentClearConfirm, confirmLabel: t.peopleSearch.recentClearCta, onConfirm: recents.clearAll });");
     expect(panel).toContain("accessibilityLabel={t.peopleSearch.recentRemove(person.displayName)}");
     expect(panel).toContain("onRemove={() => recents.forget(person.id)}");
     expect(panel).toMatch(/\n  remove: \{[^}]*width: size\.touchTarget, height: size\.touchTarget/);
     // Les résultats d'abord, puis « Récents » (le croquis).
-    expect(panel.indexOf("results?.map(")).toBeLessThan(panel.indexOf("{t.peopleSearch.recentTitle}"));
+    expect(panel.indexOf("results?.map(")).toBeLessThan(panel.indexOf("title={t.peopleSearch.recentTitle}"));
   });
 });
 

@@ -2,7 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { setActiveLocale } from "../src/i18n";
-import { ACTION_ICON_SIZE, ACTION_LABEL_SIZE, actionsInTwoRows, estimatedTextWidth, pairStacked, placeholderFor } from "../src/lib/text-fit";
+import { ACTION_CELL_PADDING, ACTION_ICON_SIZE, ACTION_LABEL_SIZE, SYSTEM_FONT_MARGIN, actionLabelsMaxScale, actionsInTwoRows, estimatedTextWidth, pairStacked, placeholderFor, textWords } from "../src/lib/text-fit";
+import { textWidthEm } from "../src/lib/letter-widths";
+import { font } from "../src/theme/tokens";
 import { rowHasMarksAt } from "../src/lib/result-sections";
 import { recentDayLabel, recentDayShort } from "../src/lib/recent-searches";
 import { marksPullUp } from "../src/lib/price-row";
@@ -203,11 +205,14 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
     expect(tileBadge).toContain("maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}");
     expect(recent).toContain("const TILE_BADGE_MAX_SCALE = 1.4;");
     expect(recent).toContain('maxWidth: "80%",');
+    // Nouveau look (version 6) : plus de pastille sur l'envie fantôme ; « −20 % » est un mot à côté du trait du prix, avec le
+    // même plafond et sans limite de lignes. Il a toute la place : 136 moins le trait (34 %) et l'écart de 8.
     const ghost = read("src/components/wish-ghost-card.tsx");
-    expect(ghost).not.toContain("numberOfLines");
-    expect(ghost).toContain("<Text style={styles.badgeLabel} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>");
-    expect(ghost).toContain("const TILE_BADGE_MAX_SCALE = 1.4;");
-    expect(ghost).toContain("maxWidth: GHOST_WIDTH - 2 * space.sm,");
+    expect(ghost).not.toMatch(/numberOfLines|styles\.badge/);
+    expect(ghost).toMatch(/<Text style=\{styles\.drop\} maxFontSizeMultiplier=\{DROP_MAX_SCALE\}>\s+\{t\.retrouverPieces\.tileDrop\(GHOST_DROP_PERCENT\)\}/);
+    expect(ghost).toContain("const DROP_MAX_SCALE = 1.4;");
+    expect(ghost).toContain('linePrice: { width: "34%" },');
+    expect(estimatedTextWidth(fr.retrouverPieces.tileDrop(20), font.caption, 1.4)).toBeLessThanOrEqual(136 * 0.66 - 8);
   });
 
   it("rythme : mention remontée vers le prix, lien vers la mention ; rangée des mentions absente quand il n'y a rien à dire (ni chez la voisine)", () => {
@@ -265,34 +270,53 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     expect(estimatedTextWidth("abc", 12, 0.8)).toBe(estimatedTextWidth("abc", 12, 1));
   });
 
-  it("rangée d'actions : une rangée de quatre à 390 pt ; deux rangées de deux à 320 pt, et à 390 pt texte × 1,3", () => {
-    // Build 11 (croquis 10) : sans cadre ni filets, la case est le quart entier de la largeur (358 / 4 = 89,5 pt à 390).
-    // 15 caractères × 1,03 : 89 pt estimés, tiennent dans 89,5 (refusé : l'ancienne case de 88 pt, cadre et filet retirés).
-    expect(actionsInTwoRows(390, 1.03, ["x".repeat(15)])).toBe(false);
-    expect(actionsInTwoRows(390, 1, ["x".repeat(16)])).toBe(true);
-    expect([ACTION_LABEL_SIZE, ACTION_ICON_SIZE]).toEqual([12, 26]);
+  // Nouveau look (version 6) : libellés de 13, pictogrammes de 24 ; « Je l'ai achetée » passe à la ligne entre ses mots dans
+  // sa case. Deux rangées seulement quand un MOT ne tient plus entier.
+  it("rangée d'actions : une rangée de quatre à 320 et à 390 pt, et à 390 pt texte × 1,3 ; deux rangées de deux à 320 pt texte × 1,3, et à 390 pt texte × 1,8", () => {
+    expect([ACTION_LABEL_SIZE, ACTION_ICON_SIZE]).toEqual([13, 24]);
     expect(actionsInTwoRows(390, 1, actions)).toBe(false);
-    expect(actionsInTwoRows(320, 1, actions)).toBe(true);
-    expect(actionsInTwoRows(390, 1.3, actions)).toBe(true);
+    expect(actionsInTwoRows(320, 1, actions)).toBe(false);
+    expect(actionsInTwoRows(390, 1.3, actions)).toBe(false);
+    expect(actionsInTwoRows(320, 1.3, actions)).toBe(true);
+    expect(actionsInTwoRows(390, 1.786, actions)).toBe(true);
     // Anglais : « I bought it » tient à 390 comme à 375.
     expect(actionsInTwoRows(390, 1, actionsEn)).toBe(false);
     expect(actionsInTwoRows(375, 1, actionsEn)).toBe(false);
+    // Jamais un mot coupé, à toutes les tailles : sur une rangée, chaque mot tient dans le quart de la largeur, moins 4 de
+    // marge de chaque côté ; sur deux, dans la moitié, sous le plafond commun des libellés (components/action-row.tsx).
+    expect(ACTION_CELL_PADDING).toBe(4);
+    for (const labels of [actions, actionsEn]) {
+      for (const width of [320, 375, 390, 393, 440]) {
+        for (const scale of [1, 1.118, 1.235, 1.353, 1.786, 2.143, 2.643, 3.143, 3.571]) {
+          const two = actionsInTwoRows(width, scale, labels);
+          const cell = (width - 32) / (two ? 2 : 4) - 2 * ACTION_CELL_PADDING;
+          const shown = Math.min(scale, actionLabelsMaxScale(width, labels, 4, two));
+          for (const word of labels.flatMap((label) => textWords(label))) {
+            expect(textWidthEm(word) * SYSTEM_FONT_MARGIN * ACTION_LABEL_SIZE * shown, `${word} · ${width} × ${scale}`).toBeLessThanOrEqual(cell);
+          }
+        }
+      }
+    }
+    const row = read("src/components/action-row.tsx");
+    expect(row).toContain("const twoPerRow = cells > 1 && actionsInTwoRows(width, fontScale, labels, cells);");
+    expect(row).toContain("const labelCap = actionLabelsMaxScale(width, labels, cells, twoPerRow);");
     // Le site large (480 au plus) : une rangée.
     expect(actionsInTwoRows(1280, 1, actions)).toBe(false);
   });
 
-  it("croquis 39 « Garder · Envoyer · Plus » : trois libellés courts, une rangée de 320 pt au texte doublé ; « Partager le look » et « Je l'ai achetée » sont dans « Plus »", () => {
+  it("croquis 39 « Garder · Envoyer · Plus » : trois libellés courts, une rangée à 390 pt au texte doublé et à 320 pt jusqu'à × 1,6 ; « Partager le look » et « Je l'ai achetée » sont dans « Plus »", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen).toContain("const actionLabels = [t.result.keep, t.sendSheet.title, t.result.moreShort];");
     expect(screen).not.toMatch(/const actionLabels = [^\n]*(t\.look\.share|t\.result\.markAsBought)/);
     const three = [fr.result.keep, fr.sendSheet.title, fr.result.moreShort];
     const threeEn = [en.result.keep, en.sendSheet.title, en.result.moreShort];
-    for (const [width, scale] of [[320, 1], [390, 1], [390, 1.3], [320, 2]] as const) {
+    // Nouveau look (version 6) : libellés de 13 au lieu de 12, avec 4 de marge dans la case.
+    for (const [width, scale] of [[320, 1], [320, 1.353], [320, 1.6], [390, 1], [390, 1.3], [390, 2]] as const) {
       expect(actionsInTwoRows(width, scale, three, 3), `${width} × ${scale}`).toBe(false);
       expect(actionsInTwoRows(width, scale, threeEn, 3), `${width} × ${scale} (EN)`).toBe(false);
     }
-    // Refusé avant le croquis 39 : avec « Partager le look » (16 caractères) parmi quatre cases, deux rangées à 390 pt.
-    expect(actionsInTwoRows(390, 1, [...actions.slice(0, 2), fr.look.share, actions[3]])).toBe(true);
+    // Au-delà, « Envoyer » ne tiendrait plus entier : deux cases par rangée.
+    expect(actionsInTwoRows(320, 2, three, 3)).toBe(true);
   });
 
   it("fiche d'une envie : côte à côte à 390 pt ; l'un sous l'autre à 320 pt et à 390 pt texte × 1,3 ; un seul bouton, jamais « empilé »", () => {
@@ -438,21 +462,33 @@ describe("8 · Réglages : les choix cohérents (maquette 7)", () => {
     expect(fr.commentThreads.following).toBe("Comptes que je suis");
   });
 
-  it("une liste simple à cocher (refusé : les grosses pastilles qui s'empilent) ; groupe radio, 44 points, état coché sur le site", () => {
+  // Nouveau look (version 6) : une ligne par réglage, le choix en cours écrit à droite ; toucher la ligne ouvre le menu.
+  it("une ligne et son menu à cocher (refusé : les grosses pastilles qui s'empilent, une liste ouverte dans la page) ; 48 points, état coché sur le site", () => {
     for (const path of blocks) {
-      expect(read(path), path).toContain("<SettingsChoice");
-      expect(read(path), path).not.toContain("<SegmentedChoice");
+      expect(read(path), path).toMatch(/<SettingsRow\s+title=\{t\.settings\.whoCan\w+\}\s+detail=\{/);
+      expect(read(path), path).toContain("value={options.find((option) => option.value === value)?.label}");
+      expect(read(path), path).toMatch(/menu=\{\{ label: ([\w.]+), title: \1, actions: choiceActions\(options, value, \(next\) => void choose\(next\)\) \}\}/);
+      expect(read(path), path).not.toMatch(/<SegmentedChoice|<SettingsChoice/);
     }
     const settings = read("src/app/(app)/settings.tsx");
-    expect(settings).not.toContain("<SegmentedChoice");
-    expect(settings.match(/<SettingsChoice/g)).toHaveLength(2);
-    const choice = read("src/components/settings-choice.tsx");
-    expect(choice).toContain('accessibilityRole="radiogroup"');
-    expect(choice).toContain('accessibilityRole="radio"');
-    expect(choice).toContain("aria-checked={selected}");
-    expect(choice).toContain("row: g.row");
-    // Les explications restent, en pied de carte.
-    expect(read("src/components/messages-from-setting.tsx")).toContain("<Text style={styles.hint}>{t.settings.messagesFromHint}</Text>");
+    expect(settings).not.toMatch(/<SegmentedChoice|<SettingsChoice/);
+    // Langue et Apparence : la même ligne, le même menu.
+    expect(settings).toMatch(/title=\{t\.preferences\.language\} value=\{t\.preferences\.languageNames\[locale\]\} menu=\{/);
+    expect(settings).toMatch(/title=\{t\.preferences\.appearance\}\s+value=\{t\.preferences\.themeNames\[themePreference\]\}\s+menu=\{/);
+    // Un seul choix coché ; VoiceOver lit le nom du réglage et le choix en cours sur la ligne.
+    const rows = read("src/components/settings-rows.tsx");
+    expect(rows).toContain("checked: option.value === value,");
+    expect(rows).toContain("label={value ? `${menu.label}, ${value}` : menu.label}");
+    expect(rows).toContain("row: { minHeight: size.settingsRow,");
+    // Le menu : la coche d'iOS sur l'iPhone ; ailleurs, la feuille commune, des boutons radio et leur état coché.
+    expect(read("src/components/native-menu.ios.tsx")).toContain("isOn={action.checked}");
+    expect(read("src/components/action-menu.tsx")).toContain("checked={action.checked}");
+    const sheet = read("src/components/sheet.tsx");
+    expect(sheet).toContain('accessibilityRole={accessibilityRole ?? (choice ? "radio" : "button")}');
+    expect(sheet).toContain("aria-checked={choice ? checked : undefined}");
+    // Les explications restent, dans « En savoir plus » du bloc.
+    expect(read("src/components/messages-from-setting.tsx")).toContain("detail={t.settings.messagesFromHint}");
+    expect(settings).toContain("more={{ order: [t.settings.whoCanMention, t.settings.whoCanSend, t.settings.whoCanWrite] }}");
   });
 });
 
@@ -470,12 +506,16 @@ describe("9 · la famille visuelle", () => {
     expect(read("src/components/merchant-link-button.tsx")).toContain('variant={primary ? "primary" : "secondary"}');
   });
 
-  it("« Dernier prix vu » : le libellé en gris, la valeur en clair ; phrase d'une autre forme : tout en valeur", () => {
+  // Nouveau look (version 6) : le prix en grand au-dessus ; « Dernier prix vu » en gris dessous, et la valeur seulement quand
+  // ce n'est pas déjà le prix du dessus.
+  it("« Dernier prix vu » : le libellé en gris sous la valeur à l'encre ; la phrase entière quand le prix du dessus est un autre", () => {
     const envie = read("src/app/(app)/envie.tsx");
-    expect(envie).toContain("<Text style={styles.alertDetailLabel}>{lastSeenParts(details.lastPrice).label}</Text>");
-    expect(envie).toMatch(/\n  alertDetailLabel: \{ color: color\.acier \}/);
-    expect(envie).toContain('const label = t.wishAlerts.lastSeenPrice("");');
-    // Le libellé est bien le début de la phrase, en français et en anglais.
-    for (const catalog of [fr, en]) expect(catalog.wishAlerts.lastSeenPrice("240 €").startsWith(catalog.wishAlerts.lastSeenPrice(""))).toBe(true);
+    expect(envie).toContain('const seen = details.lastPrice ? (dropped || details.lastPrice === t.wishAlerts.lastSeenPrice(kept ?? "") ? t.wishAlerts.lastSeenShort : details.lastPrice) : null;');
+    expect(envie).toMatch(/<Text style=\{styles\.price\}[^>]*>\s+\{price\}/);
+    expect(envie).toMatch(/<Text style=\{styles\.fact\}>[\s\S]*<Text testID="dernier-prix-vu">/);
+    expect(envie).toMatch(/\n  price: \{[^\n]*color: color\.encre[ ,]/);
+    expect(envie).toMatch(/\n  fact: \{[^\n]*color: color\.acier \}/);
+    // Le libellé seul est bien le début de la phrase, en français et en anglais.
+    for (const catalog of [fr, en]) expect(catalog.wishAlerts.lastSeenPrice("240 €").startsWith(catalog.wishAlerts.lastSeenShort)).toBe(true);
   });
 });

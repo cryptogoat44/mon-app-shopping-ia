@@ -1,9 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { WAKING_NOTICE_AFTER_MS } from "@/lib/root-route";
 import { useAnnounce } from "@/lib/accessibility";
+import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
@@ -35,9 +36,12 @@ export function ConnectingScreen({ header, actions, footer, children }: { header
 
 /** Le titre et la phrase d'un message pleine page. */
 export function PageMessage({ title, body, children }: { title: string; body?: string | null; children?: ReactNode }) {
+  // Texte agrandi : aucun mot du titre ne se coupe (« momentanément » ; lib/text-fit.ts).
+  const { width } = useWindowDimensions();
+  const titleCap = Math.min(LARGE_TITLE_MAX_SCALE, wordSafeMaxScale(title, font.display, contentWidth(width), "serif"));
   return (
     <View accessibilityLiveRegion="polite">
-      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>
+      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={titleCap}>
         {title}
       </Text>
       {body ? <Text style={styles.body}>{body}</Text> : null}

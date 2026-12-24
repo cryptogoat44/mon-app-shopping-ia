@@ -116,11 +116,17 @@ describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => 
 
   it("les compteurs du profil, d'un seul arrêt ; « Achat vérifié » nommé dans le Fil", () => {
     const profile = read("app/(app)/(tabs)/profile/index.tsx");
-    expect(profile).toContain("accessible accessibilityLabel={t.profile.purchasesCount(vaultTotal)}");
-    expect(profile).toContain("accessible accessibilityLabel={t.profile.postsCount(profile?.postsCount ?? 0)}");
+    // Nouveau look (version 8) : les compteurs communs des deux profils (components/profile-count.tsx) ; chacun, son nombre
+    // et son mot, un seul arrêt.
+    expect(profile).toContain("{ value: vaultTotal, label: t.profile.purchases, accessibilityLabel: t.profile.purchasesCount(vaultTotal) },");
+    expect(profile).toContain("{ value: profile?.postsCount ?? 0, label: t.profile.posts, accessibilityLabel: t.profile.postsCount(profile?.postsCount ?? 0) },");
+    const stats = read("components/profile-count.tsx");
+    expect(stats).toContain("<View key={item.label} style={styles.item} accessible accessibilityLabel={item.accessibilityLabel} testID={item.testID}>");
+    expect(stats).toContain('accessibilityRole="link" accessibilityLabel={item.accessibilityLabel} testID={item.testID}>');
     expect(fr.profile.purchasesCount(1)).toBe("1 achat");
     expect(en.profile.postsCount(3)).toBe("3 posts");
-    expect(read("components/post-card.tsx")).toContain('<View accessible accessibilityRole="image" accessibilityLabel={t.profile.verified}>');
+    // Nouveau look (version 6) : la coche et les mots « Achat vérifié », écrits sous la pièce, un seul arrêt.
+    expect(read("components/post-card.tsx")).toMatch(/<View style=\{styles\.verified\} accessible accessibilityLabel=\{t\.profile\.verified\}>\s*<VerifiedIcon [^>]*\/>\s*<Text style=\{styles\.verifiedLabel\}>\{t\.profile\.verified\}<\/Text>/);
   });
 
   it("les actions d'un commentaire disent lequel ; la grande photo d'un résultat ne répète pas le nom", () => {
@@ -138,8 +144,9 @@ describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => 
 });
 
 describe("contrôles faits maison : rôle et état", () => {
-  it("les puces des collections : « bouton, sélectionné » sur l'iPhone ; l'onglet choisi a son icône pleine", () => {
-    expect(read("components/wishlist-panel.tsx")).toContain("accessibilityRole={TAB_ROLE}");
+  it("les onglets en mots : « bouton, sélectionné » sur l'iPhone ; l'onglet choisi a son icône pleine", () => {
+    // Nouveau look : la rangée de mots commune (Fil, Messages, Enregistrements…) porte ce rôle, plus les puces.
+    expect(read("components/text-tabs.tsx")).toContain('accessibilityRole={heading ? "header" : TAB_ROLE}');
     const layout = read("app/(app)/(tabs)/_layout.tsx");
     for (const icon of ["SearchIcon", "FeedIcon", "BellIcon", "PersonIcon"]) {
       expect(layout, icon).toContain(`tabBarIcon: ({ color: tint, focused }) => <${icon} tint={String(tint)} filled={focused} />`);
@@ -149,9 +156,17 @@ describe("contrôles faits maison : rôle et état", () => {
   it("les réglages déjà passés à la règle de settings-rows : le titre et l'aide ne sont plus lus deux fois", () => {
     for (const file of ["components/discoverable-setting.tsx", "components/private-account-setting.tsx", "components/friend-shelves-setting.tsx"]) {
       const source = read(file);
-      expect(source, file).toContain('accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
+      // Nouveau look (version 6) : la ligne commune à interrupteur ; refusé : un titre ou un interrupteur à lui.
+      expect(source, file).toMatch(/<SettingsRow\s[^>]*?switchValue=\{/);
+      expect(source, file).not.toMatch(/<Switch\b|<Text\b/);
       expect(source, file).not.toContain("accessibilityHint={");
     }
+    // Un seul arrêt, sur l'interrupteur, qui porte le libellé ; le titre dessiné est caché à VoiceOver.
+    const rows = read("components/settings-rows.tsx");
+    const switchRow = rows.slice(rows.indexOf("if (props.switchValue !== undefined) {"), rows.indexOf("if (props.menu !== undefined)"));
+    expect(switchRow).toContain('<Text style={styles.title} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"');
+    expect(switchRow).toContain("<Switch accessibilityLabel={props.switchLabel ?? props.title}");
+    expect(switchRow).not.toContain("accessibilityHint");
   });
 
   it("le lecteur : la page de TikTok ou d'Instagram sort du parcours sous nos commandes, sauf lecture refusée", () => {

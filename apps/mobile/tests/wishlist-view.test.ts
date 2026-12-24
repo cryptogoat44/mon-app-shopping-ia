@@ -136,7 +136,7 @@ describe("total : la devise la plus fréquente seulement", () => {
   it("devises mélangées et envies sans prix : jamais additionnées, comptées à part", () => {
     const items = [wish("a", "A", 1000), wish("b", "B", 249), wish("c", "C", 99, "USD"), wish("d", "D", null), wish("e", "E", 0), wish("f", "F", 19.99)];
     expect(wishlistTotal(items, "fr")).toEqual({ count: 6, currency: "EUR", amount: 1268.99, counted: 3, otherCurrency: 1, withoutPrice: 2 });
-    expect(plain(wishlistTotalText(wishlistTotal(items, "fr"), "all", "fr").text)).toBe("6 envies · total 1 268,99 € + 1 dans une autre devise + 2 sans prix");
+    expect(plain(wishlistTotalText(wishlistTotal(items, "fr"), "all", "fr").text)).toBe("6 envies, total 1 268,99 € + 1 dans une autre devise + 2 sans prix");
   });
 
   it("au centime près, sans erreur d'arrondi", () => {
@@ -151,31 +151,31 @@ describe("total : la devise la plus fréquente seulement", () => {
     expect(wishlistTotal(tie, "de").currency).toBe("USD");
   });
 
-  it("« 12 envies · total 1 249 € » ; « + 2 sans prix » ; aucune envie avec un prix", () => {
+  it("« 12 envies, total 1 249 € » ; « + 2 sans prix » ; aucune envie avec un prix", () => {
     const twelve = Array.from({ length: 12 }, (_, i) => wish(`w${i}`, `W${i}`, i === 0 ? 149 : 100));
-    expect(plain(wishlistTotalText(wishlistTotal(twelve), "all", "fr").text)).toBe("12 envies · total 1 249 €");
+    expect(plain(wishlistTotalText(wishlistTotal(twelve), "all", "fr").text)).toBe("12 envies, total 1 249 €");
     const withMissing = [...twelve.slice(0, 10), wish("n1", "N1", null), wish("n2", "N2", null)];
-    expect(plain(wishlistTotalText(wishlistTotal(withMissing), "all", "fr").text)).toBe("12 envies · total 1 049 € + 2 sans prix");
+    expect(plain(wishlistTotalText(wishlistTotal(withMissing), "all", "fr").text)).toBe("12 envies, total 1 049 € + 2 sans prix");
     const none = [wish("n1", "N1", null), wish("n2", "N2", 0)];
     expect(wishlistTotal(none)).toMatchObject({ currency: null, amount: 0, counted: 0, withoutPrice: 2 });
-    expect(wishlistTotalText(wishlistTotal(none), "all", "fr").text).toBe("2 envies · aucun prix indiqué");
+    expect(wishlistTotalText(wishlistTotal(none), "all", "fr").text).toBe("2 envies, aucun prix indiqué");
   });
 
   it("une collection : ce qu'elle coûterait ; une recherche : les envies trouvées ; singulier", () => {
     const one = wishlistTotal([wish("a", "A", 120)]);
-    expect(plain(wishlistTotalText(one, "collection", "fr").text)).toBe("1 envie dans cette collection · total 120 €");
-    expect(plain(wishlistTotalText(one, "search", "fr").text)).toBe("1 envie trouvée · total 120 €");
+    expect(plain(wishlistTotalText(one, "collection", "fr").text)).toBe("1 envie dans cette collection, total 120 €");
+    expect(plain(wishlistTotalText(one, "search", "fr").text)).toBe("1 envie trouvée, total 120 €");
     const two = wishlistTotal([wish("a", "A", 120), wish("b", "B", 30, "GBP"), wish("c", "C", 40, "CHF")]);
-    expect(plain(wishlistTotalText(two, "search", "fr").text)).toBe("3 envies trouvées · total 120 € + 2 dans d'autres devises");
+    expect(plain(wishlistTotalText(two, "search", "fr").text)).toBe("3 envies trouvées, total 120 € + 2 dans d'autres devises");
   });
 
-  it("en anglais, et lue par VoiceOver avec des virgules", () => {
+  it("en anglais ; VoiceOver lit la même phrase que l'écran, avec des virgules", () => {
     setActiveLocale("en");
     const items = [wish("a", "A", 1000), wish("b", "B", 249), wish("c", "C", 99, "USD"), wish("d", "D", null)];
     const line = wishlistTotalText(wishlistTotal(items, "fr"), "collection", "en");
-    expect(line.text).toBe("4 wishes in this collection · total €1,249 + 1 in another currency + 1 without a price");
+    expect(line.text).toBe("4 wishes in this collection, total €1,249 + 1 in another currency + 1 without a price");
     expect(line.label).toBe("4 wishes in this collection, total €1,249 + 1 in another currency + 1 without a price");
-    expect(wishlistTotalText(wishlistTotal([wish("a", "A", null)]), "search", "en").text).toBe("1 wish found · no price given");
+    expect(wishlistTotalText(wishlistTotal([wish("a", "A", null)]), "search", "en").text).toBe("1 wish found, no price given");
   });
 });
 
@@ -193,7 +193,7 @@ describe("collection et recherche ensemble", () => {
     const view = wishlistView(collection, { query: "VESTE", sort: "price_asc", country: "fr" });
     expect(ids(view.visible)).toEqual(["b", "a", "c", "d"]);
     expect(view.total).toEqual({ count: 4, currency: "EUR", amount: 200, counted: 2, otherCurrency: 1, withoutPrice: 1 });
-    expect(plain(wishlistTotalText(view.total, wishlistScope("VESTE", true), "fr").text)).toBe("4 envies trouvées · total 200 € + 1 dans une autre devise + 1 sans prix");
+    expect(plain(wishlistTotalText(view.total, wishlistScope("VESTE", true), "fr").text)).toBe("4 envies trouvées, total 200 € + 1 dans une autre devise + 1 sans prix");
   });
 
   it("une boutique dans la collection ; sans recherche, toute la collection", () => {

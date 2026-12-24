@@ -68,13 +68,11 @@ export const FONDU = 0.34;
 /** Écart avec le fond (de 0 à 1) sous lequel la soie est tenue pour lisse. */
 const CALME = 0.045;
 
-/** Écran de démarrage : le dessin de l'icône, sans son fond, dans une image
- * CARRÉE (Expo n'accepte que des images carrées : une autre forme serait
- * réduite, donc adoucie). 176 points de côté : le « S » y mesure 110 points de
- * haut, comme avant ; le reste est la place des plis. `sobre` : sur le fond
- * presque blanc de l'app, les plis du jour perdent l'essentiel de leur couleur
- * (une soie blanche) : jamais beiges, roses ni jaunes. */
-export const DEMARRAGE = { cotePoints: 176, sobre: { jour: 0.85, nuit: 0 } } as const;
+/** Écran de démarrage : le fond de l'app, nu. L'ouverture commence sur une eau
+ * calme et vide, d'où sort le « S » (apps/mobile/src/components/opening.tsx) :
+ * un logo déjà posé ici disparaîtrait avant de renaître. Expo exige une image :
+ * elle est carrée et tout à fait transparente, 176 points de côté. */
+export const DEMARRAGE = { cotePoints: 176 } as const;
 
 /** Android : part du dessin gardée dans l'icône adaptative (zone sûre : 72 sur 108). */
 export const ANDROID = 72 / 108;
@@ -109,9 +107,8 @@ export function sSeul(version: Version, cote = 1024, echelle = 1): string {
  * ou plus clair que la soie au repos (les nuances du calme, sous `CALME`, ne
  * comptent pas). Reposés sur la couleur de la version, ils redonnent la soie ;
  * sur un autre fond, seuls les plis se voient. Ils s'effacent en rond avant le
- * bord ; la nuit, un pli qui s'éteint devient bronze, jamais gris. `sobre` :
- * la part de couleur retirée (0 : la soie telle quelle ; 1 : des gris). */
-async function plis(nom: NomVersion, sobre: number): Promise<Buffer> {
+ * bord ; la nuit, un pli qui s'éteint devient bronze, jamais gris. */
+async function plis(nom: NomVersion): Promise<Buffer> {
   const { data, info } = await sharp(SOIE[nom]).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   const cote = info.width;
   const fond = rvb(LOGO[nom].fond);
@@ -130,8 +127,7 @@ async function plis(nom: NomVersion, sobre: number): Promise<Buffer> {
     const opacite = Math.max(...ecarts.map((ecart, c) => (ecart > 0 ? ecart / (255 - fond[c]!) : -ecart / fond[c]!)));
     if (opacite === 0) continue;
     const couleur = ecarts.map((ecart, c) => Math.max(0, Math.min(255, fond[c]! + ecart / opacite)));
-    const gris = couleur[0]! * 0.299 + couleur[1]! * 0.587 + couleur[2]! * 0.114;
-    couleur.forEach((canal, c) => (image[i * 4 + c] = Math.round(canal + (gris - canal) * sobre)));
+    couleur.forEach((canal, c) => (image[i * 4 + c] = Math.round(canal)));
     image[i * 4 + 3] = Math.round(opacite * doux((opacite - CALME) / CALME) * 255);
   }
   return sharp(image, { raw: { width: cote, height: cote, channels: 4 } }).png().toBuffer();
@@ -142,15 +138,14 @@ export interface Rendu {
   cote?: number;
   echelle?: number;
   opaque: boolean;
-  sobre?: number;
 }
 
 /** La soie sans le « S », à sa taille exacte : pleine (`opaque`), ou ses plis
  * seuls sur fond transparent ; `echelle` réduit le dessin autour du centre. */
-export async function soie(nom: NomVersion, { cote = 1024, echelle = 1, opaque, sobre = 0 }: Rendu): Promise<Buffer> {
+export async function soie(nom: NomVersion, { cote = 1024, echelle = 1, opaque }: Rendu): Promise<Buffer> {
   const dessin = Math.round((cote * echelle) / 2) * 2;
   const marge = (cote - dessin) / 2;
-  const image = sharp(opaque ? SOIE[nom] : await plis(nom, sobre)).resize(dessin, dessin, { kernel: "lanczos3" });
+  const image = sharp(opaque ? SOIE[nom] : await plis(nom)).resize(dessin, dessin, { kernel: "lanczos3" });
   if (marge > 0) image.extend({ top: marge, bottom: marge, left: marge, right: marge, background: opaque ? LOGO[nom].fond : { r: 0, g: 0, b: 0, alpha: 0 } });
   return (opaque ? image.removeAlpha() : image).png({ compressionLevel: 9 }).toBuffer();
 }
@@ -236,12 +231,11 @@ async function main(): Promise<void> {
   writeFileSync(join(IMAGES, "favicon.png"), await image("jour", { cote: 48, opaque: true }));
   writeFileSync(join(SITE, "apple-touch-icon.png"), await image("jour", { cote: 180, opaque: true }));
   writeFileSync(join(SITE, "apercu.png"), await image("jour", { cote: 600, opaque: true }));
-  // Écrans de démarrage (fond transparent : la couleur de fond vient d'app.json),
-  // rendus directement à chaque échelle d'écran (×1, ×2, ×3).
-  for (const [fichier, nom] of [["image", "jour"], ["dark_image", "nuit"]] as const) {
-    for (const [fois, suffixe] of [[1, ""], [2, "@2x"], [3, "@3x"]] as const) {
-      writeFileSync(join(DEMARRAGE_DIR, `${fichier}${suffixe}.png`), await image(nom, { cote: DEMARRAGE.cotePoints * fois, opaque: false, sobre: DEMARRAGE.sobre[nom] }));
-    }
+  // Écrans de démarrage : rien que le fond de l'app (sa couleur vient d'app.json), à chaque échelle d'écran (×1, ×2, ×3).
+  for (const [fois, suffixe] of [[1, ""], [2, "@2x"], [3, "@3x"]] as const) {
+    const cote = DEMARRAGE.cotePoints * fois;
+    const vide = await sharp({ create: { width: cote, height: cote, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png({ compressionLevel: 9 }).toBuffer();
+    for (const fichier of ["image", "dark_image"]) writeFileSync(join(DEMARRAGE_DIR, `${fichier}${suffixe}.png`), vide);
   }
   // Android (icône adaptative) : le dessin dans la zone sûre, fond uni = couleur d'app.json ; et le « S » blanc, centré.
   writeFileSync(join(IMAGES, "android-icon-foreground.png"), await image("jour", { echelle: ANDROID, opaque: false }));

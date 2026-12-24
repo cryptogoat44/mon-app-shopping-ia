@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { WishAlertNews } from "@monapp/shared-types";
 import { dropPercent, dropRow, hasUnseenDrops, newsDay, priceDrops } from "../src/lib/wish-alert-news";
 import { alertsPushStep } from "../src/lib/push-state";
+import { unreadBadge } from "../src/lib/conversations";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 
@@ -95,15 +96,16 @@ describe("les baisses de prix dans Activité", () => {
     expect(newsDay("2026-12-01", "2026-12-16", "fr")).toBe("1er décembre");
   });
 
-  it("la ligne : « 375 € → 319 € (−15 %) », « chez Miu Miu · aujourd'hui » ; VoiceOver : le prix vu, sous votre seuil", () => {
+  // Nouveau look (version 6) : une phrase, le prix vu d'abord ; ni flèche, ni parenthèses, ni « · ».
+  it("la ligne : « 319 €, 15 % sous votre seuil de 375 € », « chez Miu Miu, aujourd'hui » ; VoiceOver : le prix vu, sous votre seuil", () => {
     const row = dropRow(drop(1), "2026-12-16", "fr");
-    expect(row.change).toMatch(/^375.*€ → 319.*€ \(−15\u00a0%\)$/);
-    expect(row.meta).toBe("chez Miu Miu · aujourd'hui");
+    expect(row.change).toMatch(/^319\s€, 15\u00a0% sous votre seuil de 375\s€$/);
+    expect(row.meta).toBe("chez Miu Miu, aujourd'hui");
     expect(row.label).toMatch(/^Mini sac\u00a0: 319.*€, sous votre seuil de 375.*€, chez Miu Miu, aujourd'hui$/);
     // Sans boutique connue : le jour seul.
     expect(dropRow(drop(1, { merchantName: null }), "2026-12-17", "fr").meta).toBe("hier");
-    expect(en.wishAlerts.dropChange("€375", "€319", 15)).toBe("€375 → €319 (−15%)");
-    expect(en.wishAlerts.dropMeta("Miu Miu", "today")).toBe("at Miu Miu · today");
+    expect(en.wishAlerts.dropChange("€375", "€319", 15)).toBe("€319, 15% below your €375 threshold");
+    expect(en.wishAlerts.dropMeta("Miu Miu", "today")).toBe("at Miu Miu, today");
     expect(fr.wishAlerts.activityDropsTitle).toBe("Baisses de prix");
     expect(en.wishAlerts.activityDropsTitle).toBe("Price drops");
   });
@@ -131,10 +133,17 @@ describe("les baisses de prix dans Activité", () => {
 });
 
 describe("les pastilles de la barre du bas, et Profil qui s'ouvre sur les Envies", () => {
-  it("la cloche : une activité non lue OU une baisse de prix pas encore vue ; Profil : une nouveauté des Envies pas encore vue", () => {
-    expect(tabs).toContain("const activityDot = unread > 0 || news.hasUnseenDrops;");
-    expect(tabs).toContain('tabBarBadge: activityDot ? "" : undefined,');
-    expect(tabs).toContain('tabBarBadge: news.hasUnseen ? "" : undefined,');
+  // Version 8 (retour du fondateur) : la même pastille chiffrée que Messages, au lieu d'un point.
+  it("la cloche : les activités non lues ET les baisses de prix pas encore vues, comptées ; Profil : les nouveautés des Envies pas encore vues", () => {
+    expect(tabs).toContain("const activityCount = unread + news.unseenDropsCount;");
+    expect(tabs).toContain("tabBarBadge: unreadBadge(activityCount) ?? undefined,");
+    expect(tabs).toContain("tabBarBadge: unreadBadge(news.unseenCount) ?? undefined,");
+    // Rien à voir : aucune pastille (jamais « 0 »).
+    expect(unreadBadge(0)).toBeNull();
+    expect(unreadBadge(3)).toBe("3");
+    // Dite aussi à VoiceOver : « Activité, 3 non lues », « Profil, avec des nouveautés ».
+    expect(tabs).toContain("activityCount > 0 ? t.tabs.unread(t.notifications.title, activityCount) : t.notifications.title,");
+    expect(tabs).toContain("tabBarAccessibilityLabel: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.tabs.profile) : t.tabs.profile,");
     // Lue à l'ouverture et au retour dans l'app ; jamais une demande d'autorisation (push.test.ts le vérifie aussi).
     expect(tabs).toMatch(/useEffect\(\(\) => \{\s+refreshNews\(\);\s+\}, \[refreshNews\]\);/);
     expect(tabs).not.toMatch(/enablePush|usePushOffer|PushOfferSheet/);

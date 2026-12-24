@@ -230,7 +230,7 @@ function ExchangedCell({ piece, neighbour, width }: { piece: ExchangedPiece; nei
         onPress={merchantUrl ? () => void openMerchantLink({ matchId: wish.productMatchId, url: merchantUrl, context }) : undefined}
         style={withPressed()}
         accessible
-        accessibilityLabel={[wish.title, text.price, spokenDay].filter(Boolean).join(", ")}
+        accessibilityLabel={[wish.title, text.price, spokenDay, merchantUrl ? t.merchant.viewAt(wish.merchantName) : null, merchantUrl && wish.isAffiliate ? t.result.affiliateDisclosure : null].filter(Boolean).join(", ")}
         accessibilityRole={merchantUrl ? "link" : undefined}
       >
         <View style={styles.photo}>

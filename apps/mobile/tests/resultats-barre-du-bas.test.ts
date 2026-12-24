@@ -65,7 +65,17 @@ describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi au
     // Assemblage 5 : la pastille ronde est UN composant commun (components/tab-bar.tsx), plus deux copies. Refusé : une
     // pastille redessinée dans l'un des deux fichiers.
     const shared = readFileSync(join(__dirname, "..", "src/components/tab-bar.tsx"), "utf8");
-    expect(shared).toContain("export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });");
+    // Nouveau look (version 8) : sa couleur est le dégradé commun de ce qui signale du nouveau (components/notice-fill.tsx) ;
+    // Activité et Profil ont le même nombre que Messages, sur les onglets comme ici.
+    expect(shared).toContain('export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: "transparent", top: 2 });');
+    expect(shared).toMatch(/style=\{\[styles\.badge, badgeStyle\]\}>\s*<NoticeFill \/>/);
+    expect(layout).toContain("tabBarBadge: unreadBadge(activityCount) ?? undefined,");
+    expect(layout).toContain("tabBarBadge: unreadBadge(news.unseenCount) ?? undefined,");
+    expect(resultBar).toContain("count: unreadBadge(unread) ?? undefined,");
+    expect(resultBar).toContain("count: unreadBadge(news.unseenCount) ?? undefined,");
+    // Le même compte : les notifications non lues et les baisses de prix pas encore vues.
+    expect(layout).toContain("const activityCount = unread + news.unseenDropsCount;");
+    expect(resultBar).toContain("const unread = activityUnread(notificationsUnread, messages) + news.unseenDropsCount;");
     for (const source of [layout, resultBar]) {
       expect(source).toContain("const dot = tabBadgeDot;");
       expect(source).not.toMatch(/width: 46,|color\.vertAnglais|color\.dorure|<PlusIcon/);

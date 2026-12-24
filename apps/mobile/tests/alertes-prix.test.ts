@@ -259,8 +259,13 @@ describe("la cloche et sa feuille", () => {
     expect(envie).toContain("<WishAlertSheet wish={{ id: item.id, title: item.title }} state={alertState} visible={alertSheet}");
     // Liste : la même grille sert à « Toutes » et aux collections (getCollectionWishlist).
     expect(panel).toContain("selectedKey ? getCollectionWishlist(selectedKey, cursor) : getWishlist(cursor)");
-    const cardJsx = panel.slice(panel.indexOf("<View key={item.id} style={styles.card}>"), panel.indexOf("<MerchantLinkButton", panel.indexOf("<View key={item.id} style={styles.card}>")));
+    const cardJsx = panel.slice(panel.indexOf("function wishCell("), panel.indexOf("<MerchantLinkButton", panel.indexOf("function wishCell(")));
+    expect(cardJsx.indexOf("</Pressable>")).toBeGreaterThan(-1);
     expect(cardJsx.indexOf("<WishAlertBell")).toBeGreaterThan(cardJsx.indexOf("</Pressable>"));
+    // Nouveau look (version 8) : un rond de 32 au coin de la photo, 44 points sous le doigt, qui ouvre la feuille de l'alerte.
+    expect(cardJsx).toContain("onPress={() => setAlertTarget(item)} />");
+    expect(sheet).toContain('bellZone: { position: "absolute", top: 2, right: 2, width: size.touchTarget, height: size.touchTarget,');
+    expect(sheet).toContain("bell: { width: 32, height: 32,");
     expect(panel).toContain("onSaved={(saved) => setAlertStates((current) => new Map(current).set(saved.wishlistItemId, saved))}");
   });
 
@@ -357,7 +362,9 @@ describe("la première cloche allume l'interrupteur, après l'explication des no
     expect(toggle).toContain("await apply(on);");
     expect(setting).toContain('if (reason === "enable") void apply(true);');
     expect(setting).toContain('<PushOfferSheet\n        kind="alerts"');
-    expect(setting).toContain("accessibilityLabel={t.wishAlerts.settingSwitchLabel}");
+    // Nouveau look (version 6) : la ligne commune de Réglages donne ce nom à l'interrupteur (VoiceOver).
+    expect(setting).toContain("switchLabel={t.wishAlerts.settingSwitchLabel}");
+    expect(read("components/settings-rows.tsx")).toContain("<Switch accessibilityLabel={props.switchLabel ?? props.title} value={on}");
     const apply = body(setting, "async function apply(", "async function toggle(");
     expect(apply).toContain("await updateWishAlertsSettings(enabled);");
     expect(apply).toContain("await syncPushDevice(userId)");
@@ -512,7 +519,8 @@ describe("une alerte touchée ouvre l'envie", () => {
   });
 
   it("branché là où les notifications touchées sont déjà routées ; bannière app ouverte pour une alerte", () => {
-    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => router.push(notificationHref(target)))");
+    // Nouveau look (version 9) : l'animation du logo à l'ouverture s'arrête d'abord.
+    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => {\n      skipOpening();\n      router.push(notificationHref(target));\n    })");
     expect(push).toContain("const target = notificationTarget(response.notification.request.content.data);");
     expect(push).toContain("if (target && firstTimeHandled(response.notification.request.identifier)) open(target);");
     expect(shouldShowBanner({ wishlistItemId: WISH })).toBe(true);
@@ -659,10 +667,12 @@ describe("nouvelle version (0041) : le seuil de la baisse de prix", () => {
   it("la feuille montre « Prévenez-moi si le prix passe sous [ ] € » sous « Baisse de prix », clavier décimal, nommé pour VoiceOver", () => {
     expect(fr.wishAlerts.targetLabel).toBe("Prévenez-moi si le prix passe sous");
     expect(en.wishAlerts.targetLabel).toBe("Notify me if the price drops below");
-    expect(sheet).toContain("{choice.price_drop && targetFieldShown ? (");
+    // Nouveau look (version 6) : juste sous l'interrupteur « Baisse de prix » qu'il règle, avant « Retour en stock ».
+    expect(sheet).toContain('{kind === "price_drop" && choice.price_drop && targetFieldShown ? (');
+    expect(sheet).toMatch(/<Text style=\{styles\.targetLabel\}[^>]*>\s*\{t\.wishAlerts\.targetLabel\}/);
     expect(sheet).toContain('keyboardType="decimal-pad"');
     // Charte (R8) : le champ commun, dont le libellé est aussi le nom lu par VoiceOver (components/text-field.tsx).
-    expect(sheet).toContain("<TextField\n                  label={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}");
+    expect(sheet).toMatch(/<TextField\s+label=\{t\.wishAlerts\.targetFieldLabel\(currencySymbol\(targetCurrency\)\)\}/);
     expect(read("components/text-field.tsx")).toContain("accessibilityLabel={label}");
     expect(sheet).toContain("const changedTarget = targetFieldShown && targetText !== initialTargetText.current && target !== \"invalid\" ? target : undefined;");
   });
@@ -712,7 +722,7 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
   it("devise inconnue (aucun pays pris en charge) : pas de champ, mais une indication honnête sous « Baisse de prix »", () => {
     expect(fr.wishAlerts.targetHintNoCountry).toBe("Le premier prix vu en France, au Royaume-Uni, en Suisse ou aux États-Unis servira de seuil ; vous pourrez ensuite le baisser.");
     expect(en.wishAlerts.targetHintNoCountry).toContain("The first price seen in France, the UK, Switzerland or the US");
-    expect(sheet).toMatch(/\) : choice\.price_drop \? \(\s*<Text style=\{styles\.optionHint\}>\{t\.wishAlerts\.targetHintNoCountry\}<\/Text>/);
+    expect(sheet).toMatch(/\) : kind === "price_drop" && choice\.price_drop \? \(\s*<Text style=\{styles\.optionHint\}>\{t\.wishAlerts\.targetHintNoCountry\}<\/Text>/);
   });
 
   it("iPhone : le pavé numérique se ferme (« OK » / « Done ») et la feuille remonte au-dessus du clavier, comme l'écran de connexion", () => {
@@ -741,11 +751,16 @@ describe("nouvelle version (0041) : « Aider les autres membres »", () => {
     expect(en.wishAlerts.helpOthersOn).toBe("Your searches and your “No longer available” reports help other members' alerts, without your name.");
     expect(fr.wishAlerts.helpOthersOff).toContain("ne servent qu'à vos propres envies");
     expect(ALERTS_UNAVAILABLE.helpOthers).toBe(true);
-    // Sous l'interrupteur des alertes, avec son propre interrupteur et son propre enregistrement.
-    expect(setting.indexOf('testID="interrupteur-aider-membres"')).toBeGreaterThan(setting.indexOf('testID="interrupteur-alertes-prix"'));
-    expect(setting).toContain("value={status.helpOthers}");
-    expect(setting).toContain("await updateWishAlertsSettings({ helpOthers: on });");
-    expect(setting).toContain("accessibilityLabel={t.wishAlerts.helpOthersSwitchLabel}");
+    // Une ligne sous « Alertes prix et stock » (là où la politique de confidentialité l'annonce), avec son propre interrupteur, son propre enregistrement, et
+    // la phrase qui dit ce qu'il fait toujours écrite dessous (il est allumé par défaut).
+    const help = body(setting, "export function HelpOthersSetting()", "testID=\"interrupteur-aider-membres\"");
+    expect(help).toContain("if (!status.available) return null;");
+    expect(help).toContain("switchValue={status.helpOthers}");
+    expect(help).toContain("await updateWishAlertsSettings({ helpOthers: on });");
+    expect(help).toContain("switchLabel={t.wishAlerts.helpOthersSwitchLabel}");
+    expect(help).toContain("footnote={status.helpOthers ? t.wishAlerts.helpOthersOn : t.wishAlerts.helpOthersOff}");
+    const settings = read("app/(app)/settings.tsx");
+    expect(settings.slice(settings.lastIndexOf("<SettingsGroup", settings.indexOf("<HelpOthersSetting />")), settings.indexOf("<HelpOthersSetting />"))).toContain("label={t.settings.notificationsTitle}");
     expect(api).toContain('const payload: UpdateWishAlertsSettingsRequest = typeof choice === "boolean" ? { enabled: choice } : choice;');
   });
 

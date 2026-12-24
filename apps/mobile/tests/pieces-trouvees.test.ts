@@ -130,7 +130,11 @@ describe("« C'est bien cette pièce » sous « Votre pièce » : lien probable 
 
   it("la ligne est montée sur l'écran Résultat avec la vidéo lue au lancement, derrière PROBABLE_PIECE_ATTEST", () => {
     const result = read("app/(app)/spot/result.tsx");
-    expect(result).toContain("const [attestVideo] = useState(() => (fromLaunch.current ? (getDraft()?.video ?? null) : null));");
+    // Version 6 : la vidéo rangée au lancement avec le NUMÉRO de cette recherche (lib/your-piece.ts), jamais celle du
+    // brouillon en cours, qui peut déjà être celui d'une autre pièce.
+    expect(result).toContain("const [launch] = useState(() => launchNotes(shownSearchId));");
+    expect(result).toContain("const [attestVideo] = useState(() => (fromLaunch.current ? (launch?.draft.video ?? null) : null));");
+    expect(read("lib/use-spot-launch.ts")).toContain("rememberLaunch(outcome.searchId, getDraft(), launchedUri.current, getSpotVideo() !== null);");
     expect(result).toContain("<VideoAttestLine video={attestVideo} searchId={result.searchId} fromLaunch={fromLaunch.current} hasResults={allPieces(result).length > 0} />");
     const line = read("components/video-attest-line.tsx");
     expect(line).toContain("if (!video || !searchId || !attestLineShown({ fromLaunch, source: video.source, hasResults, searchId })) return null;");

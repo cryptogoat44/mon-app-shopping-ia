@@ -24,7 +24,7 @@ const SUMMER = "3f1d2c4b-5a69-4788-9abc-def012345678";
 afterEach(() => setActiveLocale("fr"));
 
 describe("l'adresse d'Enregistrements", () => {
-  it("une puce par sorte de chose gardée, dans l'ordre du croquis", () => {
+  it("un onglet par sorte de chose gardée, dans l'ordre du croquis", () => {
     expect(SAVED_SECTIONS).toEqual(["pieces", "posts", "collections", "received"]);
     setActiveLocale("fr");
     expect(SAVED_SECTIONS.map(savedSectionLabel)).toEqual(["Pièces", "Publications", "Collections", "Reçues"]);
@@ -72,45 +72,60 @@ describe("l'adresse d'Enregistrements", () => {
     expect(en.savedHub.title).toBe("Saved");
     expect(fr.savedHub.entryHint).toBe("Vos pièces, publications enregistrées, collections et pièces reçues.");
     expect(fr.savedHub.collectionsEmptyTitle).toBe("Aucune collection pour l'instant");
-    // La section vient avec celle des pièces reçues (la fin des catalogues est réservée à l'ordre des lots).
+    // La section vient avec celles des pièces reçues et des pièces échangées (la fin des catalogues est réservée à l'ordre
+    // des lots).
     for (const catalog of [fr, en]) {
       const keys = Object.keys(catalog);
-      expect(keys.indexOf("savedHub")).toBe(keys.indexOf("received") + 1);
+      expect(keys.slice(keys.indexOf("received"), keys.indexOf("received") + 3)).toEqual(["received", "exchanged", "savedHub"]);
     }
   });
 });
 
-describe("l'écran : un écran poussé, une rangée de puces, les écrans d'avant réunis", () => {
+describe("l'écran : un écran poussé, une rangée d'onglets, les écrans d'avant réunis", () => {
   const hub = code("app/(app)/enregistrements.tsx");
 
-  it("la barre commune des écrans poussés, titre à gauche (croquis 40) ; les puces compactes communes, une seule rangée", () => {
-    expect(hub).toContain('<PushedHeader onBack={onBack} title={t.savedHub.title} align="leading" />');
+  it("version 6 : la barre commune des écrans poussés, le titre au milieu ; dessous, les onglets communs, une seule rangée", () => {
+    expect(hub).toMatch(/<PushedHeader\s+onBack=\{onBack\}\s+title=\{t\.savedHub\.title\}\s+right=\{/);
     expect(hub).toContain("const onBack = () => (router.canGoBack() ? router.back() : router.replace(\"/profile\"));");
-    const chips = hub.slice(hub.indexOf("<ScrollView horizontal"), hub.indexOf("</ScrollView>"));
-    expect(chips).toContain("<SegmentedChoice");
-    expect(chips).toContain("compact");
-    expect(chips).toContain("label={t.savedHub.chipsLabel}");
-    expect(chips).toContain("options={sections.map((value) => ({ value, label: savedSectionLabel(value) }))}");
+    const tabs = hub.slice(hub.indexOf("<View style={styles.tabsBar}>"), hub.indexOf("<View style={styles.body}>"));
+    expect(tabs).toContain("<TextTabs");
+    expect(tabs).toContain("label={t.savedHub.chipsLabel}");
+    expect(tabs).toContain("options={sections.map((value) => ({ value, label: savedSectionLabel(value) }))}");
+    expect(tabs).toContain("onChange={choose}");
+    // Une seule rangée, qui défile de côté quand elle ne tient pas ; le petit toucher (R17) vient des onglets communs.
+    const common = code("components/text-tabs.tsx");
+    expect(common).toMatch(/<ScrollView\s+ref=\{scroller\}\s+horizontal\s/);
+    expect(common).toContain('if (Platform.OS === "ios") Haptics.selectionAsync().catch(() => {});');
+    // Pièces : « Qui voit vos Envies » (cadenas) et la loupe sont dans la barre, nommés pour VoiceOver.
+    expect(hub).toContain("<HeaderButton label={t.wishlist.privacyTitle} icon={<LockIcon tint={color.encre} />} onPress={() => wishlist.current?.openPrivacy()}");
+    expect(hub).toContain('{searchable ? <HeaderButton label={t.wishlist.searchLabel} icon={<SearchIcon tint={color.encre} />} edge="search" onPress={() => wishlist.current?.openSearch()}');
   });
 
-  it("chaque puce : le panneau des Envies (Pièces, Collections), la grille des publications, les pièces reçues", () => {
-    expect(hub).toMatch(/<WishlistPanel\s+key="pieces"\s+place="pieces"\s+news=\{news\}\s+onSearchChange=\{setSearching\}\s+scrollProps=\{scrollProps\}\s+onOpenCollection=\{/);
-    // Croquis 57 (validé par le fondateur le 16 décembre 2026) : la puce Collections s'ouvre sur la collection touchée
-    // dans la rangée « Mes collections » des Envies (« ?section=collections&id=… »), sinon sur la première.
-    expect(hub).toContain('<WishlistPanel key={`collections-${collectionToOpen ?? ""}`} place="collections" initialCollectionId={collectionToOpen} news={news} onSearchChange={setSearching} scrollProps={scrollProps} />');
+  it("chaque onglet : le panneau des Envies (Pièces), les couvertures des collections, la grille des publications, les pièces reçues", () => {
+    expect(hub).toMatch(/<WishlistPanel\s+place="pieces"\s+news=\{news\}\s+onSearchChange=\{setSearching\}\s+scrollProps=\{scrollProps\}\s+onSeeAllCollections=\{\(\) => choose\("collections"\)\}/);
+    // Version 6 : l'onglet Collections montre toutes les couvertures ; chacune ouvre l'écran de sa collection.
+    expect(hub).toContain("<CollectionsGrid scrollProps={scrollProps} />");
+    expect(code("components/collections-grid.tsx")).toContain("onPress={() => router.push(savedCollectionRoute(collection.id))}");
+    // Croquis 57 (validé par le fondateur le 16 décembre 2026) : l'adresse d'une collection (« ?section=collections&id=… »,
+    // la rangée « Mes collections » des Envies) ouvre cette collection, seulement si le serveur a les collections.
     expect(hub).toContain("const openCollection = openedCollection(params);");
-    // Depuis la puce Pièces, une carte de la rangée passe sur place à la puce Collections (pas un second écran).
-    expect(hub).toContain('choose("collections");');
+    expect(hub).toContain("if (openCollection && collectionsShown) return <OpenedCollection key={openCollection} collectionId={openCollection} onBack={onBack} />;");
+    expect(hub).toContain('<WishlistPanel place="collection" initialCollectionId={collectionId} news={news} onBack={onBack} onSearchChange={setSearching} scrollProps={scrollProps} scrolled={scrolled} />');
     expect(hub).toContain("<SavedPostsGrid collectionId={null} scrollProps={scrollProps} />");
     expect(hub).toContain("<ReceivedPieces list={received} />");
-    // Les pièces reçues ne sont lues que quand leur puce est ouverte.
+    // Les pièces reçues ne sont lues que quand leur onglet est ouvert.
     expect(hub).toMatch(/function ReceivedSection\([^)]*\) \{\s*const received = useReceivedPieces\(\);/);
   });
 
-  it("R32 : le filet sous les puces seulement quand la liste passe dessous, remis à zéro en changeant de puce ; R5 : la recherche range la barre", () => {
-    expect(hub).toContain("const scrollProps: ScrollProps = { onScroll: (event) => setScrolled(event.nativeEvent.contentOffset.y > 0), scrollEventThrottle: 16 };");
-    expect(hub).toContain("<View style={[styles.chipsBar, scrolled ? styles.chipsBarScrolled : null]}>");
-    expect(hub).toMatch(/function choose\(next: SavedSection\) \{\s*setScrolled\(false\);/);
+  it("R32 : le filet sous les onglets seulement quand la liste passe dessous, remis à zéro en changeant d'onglet ; R5 : la recherche range la barre", () => {
+    expect(hub).toContain("const { scrolled, scrollProps, reset: hideHairline } = useScrolledUnder();");
+    expect(hub).toContain("<HeaderHairline scrolled={scrolled} />");
+    // La place du filet est toujours là : rien ne saute quand il paraît.
+    expect(hub).toContain("tabsBar: { backgroundColor: color.porcelaine, paddingBottom: StyleSheet.hairlineWidth },");
+    expect(hub).toMatch(/function choose\(next: SavedSection\) \{\s*hideHairline\(\);\s*setSearching\(false\);/);
+    const header = code("components/screen-header.tsx");
+    expect(header).toContain("show(from !== null && event.nativeEvent.contentOffset.y > from);");
+    expect(header).toContain("reset: () => show(false),");
     expect(hub).toMatch(/\{searching \? null : \(\s*<>\s*<PushedHeader/);
   });
 
@@ -120,18 +135,22 @@ describe("l'écran : un écran poussé, une rangée de puces, les écrans d'avan
 });
 
 describe("une seule entrée vers chaque chose gardée ; les anciennes adresses mènent à Enregistrements", () => {
-  it("Profil › Envies : l'entrée d'Enregistrements sous le signet ; refusé : « Mes Envies | Reçues », le signet des seules publications, les puces des collections", () => {
+  it("Profil › Envies : l'entrée d'Enregistrements, titre des envies ; refusé : « Mes Envies | Reçues », le signet des seules publications, les puces des collections", () => {
     const panel = code("components/wishlist-panel.tsx");
     expect(panel).toContain('{place === "profile" ? (');
-    expect(panel).toContain('testID="entree-enregistrements"');
+    // Version 6 : « Enregistrements › », le titre commun qui ouvre l'écran, son indice pour VoiceOver.
+    expect(panel).toMatch(/<SectionTitle\s+title=\{t\.savedHub\.title\}\s+open=\{\{ onPress: \(\) => router\.push\(savedHubRoute\(\)\), accessibilityHint: t\.savedHub\.entryHint, testID: "entree-enregistrements" \}\}/);
     expect(panel).not.toContain("<SegmentedChoice");
     expect(panel).not.toContain("ReceivedPieces");
     expect(panel).not.toContain("router.push(savedListRoute())");
     expect(panel).not.toContain('testID="entree-enregistrees"');
-    // Les puces des collections : seulement sur la puce Collections (sans « Toutes », qui est la puce Pièces).
-    expect(panel).toContain("const chips = onlyCollections ? (collectionChips(collectionsAvailable, collections)?.filter((chip) => chip.collectionId !== null) ?? null) : null;");
-    // La puce Collections ne lit jamais toutes les envies.
-    expect(panel).toContain("if (onlyCollections && selectedKey === null) return;");
+    // Version 6 : plus de puces des collections ; une collection ouverte a son nom dans la barre, dont le menu passe à une
+    // autre ou en crée une (jamais « Toutes », qui est l'onglet Pièces).
+    expect(panel).not.toContain("collectionChips(");
+    expect(panel).toContain("...(collections ?? []).map((collection) => ({ key: collection.id, label: collection.name, checked: collection.id === selected.id, onPress: () => choose(collection.id) })),");
+    expect(panel).toContain('{ key: "new", label: t.collections.newCollection, systemImage: "plus" as const, onPress: () => setCreating(true) },');
+    // Une collection ouverte ne lit jamais toutes les envies.
+    expect(panel).toContain("if (inOneCollection && selectedKey === null) return;");
     // Le Profil garde ses onglets (croquis 34) et ouvre toujours les Envies (Spotter, notification, nouveautés).
     const profile = code("app/(app)/(tabs)/profile/index.tsx");
     expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />");
@@ -149,6 +168,8 @@ describe("une seule entrée vers chaque chose gardée ; les anciennes adresses m
   it("le signet veut dire la même chose partout : garder une pièce (→ Pièces), enregistrer une publication (→ Publications)", () => {
     expect(code("app/(app)/spot/result.tsx")).toContain("<BookmarkIcon");
     expect(code("components/post-card.tsx")).toContain("<BookmarkIcon");
-    expect(code("components/wishlist-panel.tsx")).toContain("icon={(tint) => <BookmarkIcon size={22} tint={tint} />}");
+    // Version 6 : l'entrée d'Enregistrements est un titre (« Enregistrements › »), sans signet ; une pièce déjà gardée porte
+    // le signet plein après son prix.
+    expect(code("components/piece-caption.tsx")).toContain("<BookmarkIcon size={PIECE_CAPTION.kept} tint={color.bronze} filled />");
   });
 });

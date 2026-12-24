@@ -8,10 +8,12 @@ import { showsNavigator, rootContent } from "../src/lib/root-route";
 import {
   LOOK_PATH,
   dayOf,
+  lookAloneNote,
   lookDateNote,
   lookImagePrefix,
   lookPriceText,
   lookReportMailto,
+  lookSeenBothText,
   lookShareAllowed,
   lookShareMessage,
   lookShopLinkLabel,
@@ -136,13 +138,44 @@ describe("la réponse est revérifiée dans l'app : tout écart donne « introuv
 describe("ce que montre la page : prix datés, stock daté, verdict daté, « Lien affilié »", () => {
   const look = parsePublicLook(page(), PREFIX)!;
 
-  it("chaque prix est suivi de sa date ; sans prix, « Prix à vérifier chez le marchand » (FR et EN)", () => {
-    expect(lookPriceText(look.offers[0]!, look.searchedOn, fr.look, fr.result.priceOnSite, "fr")).toBe("49,95 € · vu le 23 nov. 2026");
-    expect(lookPriceText(look.offers[0]!, look.searchedOn, en.look, en.result.priceOnSite, "en")).toBe("€49.95 · seen on Nov 23, 2026");
+  // Nouveau look (version 6) : le prix en grand, sa date dessous, une seule fois ; pour les autres boutiques, la date est
+  // dans la note au-dessus d'elles. VoiceOver l'entend sur chaque lien.
+  it("chaque prix a sa date ; sans prix, « Prix à vérifier chez le marchand » (FR et EN)", () => {
+    expect(lookPriceText(look.offers[0]!, look.searchedOn, fr.look, fr.result.priceOnSite, "fr")).toBe("49,95 €, vu le 23 nov. 2026");
+    expect(lookPriceText(look.offers[0]!, look.searchedOn, en.look, en.result.priceOnSite, "en")).toBe("€49.95, seen on Nov 23, 2026");
     expect(lookPriceText(look.offers[2]!, look.searchedOn, fr.look, fr.result.priceOnSite, "fr")).toBe(fr.result.priceOnSite);
     expect(lookShopLinkLabel(look.offers[1]!, look.searchedOn, fr.look, "fr")).toBe("Voir chez Zalando, 59 €, vu le 23 nov. 2026");
     expect(lookShopLinkLabel(look.offers[2]!, look.searchedOn, en.look, "en")).toBe("View at Boutique, check the price on the shop's site");
-    expect(lookDateNote(look.searchedOn, fr.look, "fr")).toBe("Prix et stock vus dans les boutiques le 23 novembre 2026. Ils ont pu changer depuis\u00a0: vérifiez sur le site de la boutique.");
+    expect(lookDateNote(look.searchedOn, fr.look, "fr")).toBe("Prix et stock vus dans les boutiques le 23 nov. 2026. Ils ont pu changer depuis\u00a0: vérifiez sur le site de la boutique.");
+    // Sous le prix de la boutique partagée : ce qui est montré, daté ; rien seulement sans prix ni stock.
+    const seen = (index: number, texts: typeof fr.look | typeof en.look = fr.look, locale: "fr" | "en" = "fr") => lookSeenBothText(look.offers[index]!, look.searchedOn, texts, locale);
+    expect(seen(0)).toBe("Prix et stock vus le 23 nov. 2026");
+    expect(seen(0, en.look, "en")).toBe("Price and stock seen on Nov 23, 2026");
+    expect(seen(1)).toBe("Prix vu le 23 nov. 2026");
+    expect(seen(2)).toBe("Stock vu le 23 nov. 2026");
+    expect(lookSeenBothText({ price: null, inStock: null }, look.searchedOn, fr.look, "fr")).toBeNull();
+    // Une seule boutique : la date déjà sous son prix, l'avertissement seul ; sans rien de daté, la note entière.
+    expect(lookAloneNote(look.offers[0]!, look.searchedOn, fr.look, "fr")).toBe("Le prix et le stock ont pu changer depuis.");
+    expect(lookAloneNote({ price: null, inStock: null }, look.searchedOn, fr.look, "fr")).toBe(lookDateNote(look.searchedOn, fr.look, "fr"));
+  });
+
+  it("l'écran : la date sous le prix partagé, la note datée au-dessus des autres boutiques, « Prix à vérifier… » sans prix", () => {
+    const screen = source("app/look.tsx");
+    const price = screen.slice(screen.indexOf("function SharedPrice("), screen.indexOf("function OtherShop("));
+    expect(price).toContain("const seen = lookSeenBothText(offer, look.searchedOn, t.look, locale);");
+    expect(price).toContain("{seen ? <Text style={styles.small}>{keepDatesTogether(seen, fontScale)}</Text> : null}");
+    expect(price).toContain("<Text style={styles.priceShop}>{t.result.priceOnSite}</Text>");
+    expect(price).toContain("accessibilityLabel={lookVerdictSentence(look.verdict, look.searchedOn, t, locale)}");
+    expect(screen).toContain("const dated = others.length > 0 ? lookDateNote(look.searchedOn, t.look, locale) : lookAloneNote(shared, look.searchedOn, t.look, locale);");
+    const notes = [...screen.matchAll(/<Text style=\{(?:styles\.small|\[styles\.small, styles\.noteAlone\])\}>\{note\}<\/Text>/g)].map((match) => match.index);
+    expect(notes).toHaveLength(2);
+    expect(notes[0]).toBeGreaterThan(screen.indexOf("<SectionTitle title={t.result.complementTitleAi}"));
+    expect(notes[0]).toBeLessThan(screen.indexOf("{others.map((offer, index) => ("));
+    // Une autre boutique : sans prix, la phrase ; le lien et le stock lus avec leur date.
+    const other = screen.slice(screen.indexOf("function OtherShop("), screen.indexOf("function LookFooter("));
+    expect(other).toContain('detail={[offer.price === null ? t.result.priceOnSite : null, stock].filter(Boolean).join("\\n") || undefined}');
+    expect(other).toContain("const link = lookShopLinkLabel(offer, searchedOn, t.look, locale);");
+    expect(other).toContain("accessibilityLabel={stockSpoken ? `${link}. ${stockSpoken}` : link}");
   });
 
   it("le stock dit d'où et de quand il vient ; rien quand il est inconnu", () => {

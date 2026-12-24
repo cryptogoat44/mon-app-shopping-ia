@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { radius } from "../src/theme/tokens";
+import { darkPalette, lightPalette, radius } from "../src/theme/tokens";
 
 // Lot « vitrine » (retours du build 3, 26 novembre 2026) : une seule tuile de
 // pièce pour toute l'app (« Écrin » : 4:5, coins doux, plus aucune bande, la
@@ -58,11 +58,25 @@ describe("une seule vitrine", () => {
     "components/piece-tile.tsx",
     "app/(app)/vault-item/new.tsx",
     "components/purchase-question-sheet.tsx",
-    "components/wishlist-panel.tsx#thumb",
+    "components/wishlist-panel.tsx#noPhoto",
     "app/(app)/(tabs)/profile/index.tsx#vaultThumb",
     // Lot « accueil » : la case de l'historique sans image (l'horloge, aucune photo).
     "components/recent-searches.tsx#tileEmpty",
+    // Nouveau look (version 6) : la case d'exemple des Envies vides (un signet dessiné, aucune photo).
+    "components/wish-ghost-card.tsx#tile",
   ]);
+
+  // Nouveau look (version 6) : les grilles de publications, de pièces reçues et d'achats sont en 4:5 elles aussi. Leur photo
+  // REMPLIT la case (« cover ») : le gris ne se voit que pendant le chargement, jamais en bandes.
+  const FILLED = [
+    "components/saved-posts-grid.tsx#cell",
+    "components/received-pieces.tsx#photo",
+    "app/(app)/pieces-echangees.tsx#photo",
+    "app/(app)/collection-ami.tsx#photo",
+    "app/(app)/profil.tsx#cell",
+    "app/(app)/post-item/new.tsx#vaultThumb",
+    "app/(app)/(tabs)/profile/index.tsx#thumb",
+  ];
 
   it("refusé : aucun nouveau cadre 4:5 sur plinthe hors de piece-tile.tsx (les bandes reviendraient)", () => {
     const found: string[] = [];
@@ -77,7 +91,18 @@ describe("une seule vitrine", () => {
         found.push(`${file}#${name}`);
       }
     }
-    expect(found).toEqual([]);
+    // Refusé : un cadre de plus, ou un cadre d'ici qui aurait disparu sans que cette liste le dise.
+    expect([...new Set(found)].sort()).toEqual([...FILLED].sort());
+  });
+
+  it("permis (version 6) : les cases 4:5 des grilles, parce que leur photo les remplit ; refusé : une photo « contain » dedans", () => {
+    for (const entry of FILLED) {
+      const [file, name] = entry.split("#");
+      const source = read(join("src", file));
+      const photos = source.slice(source.indexOf(`styles.${name}`)).match(/<SpotImage\b[^>]*\/>/g) ?? [];
+      expect(photos.length, entry).toBeGreaterThan(0);
+      for (const photo of source.match(/<SpotImage\b[^>]*\/>/g)!) expect(photo, entry).toContain('fit="cover"');
+    }
   });
 
   it("permis : l'exception nommée est bien une vignette contenue (refus détectable)", () => {
@@ -93,7 +118,6 @@ describe("une seule vitrine", () => {
       "src/app/(app)/spot/result.tsx",
       "src/components/proposal-card.tsx",
       "src/components/product-frame.tsx",
-      "src/app/(app)/vault-item/[id].tsx",
       "src/app/look.tsx",
       "src/components/wishlist-panel.tsx",
       "src/app/(app)/(tabs)/profile/index.tsx",
@@ -109,6 +133,18 @@ describe("une seule vitrine", () => {
     expect(read("src/components/proposal-card.tsx")).toContain('<PieceTile variant="grid" size="card"');
     expect(read("src/components/product-frame.tsx")).toContain('variant="hero"');
     expect(read("src/components/product-frame.tsx")).toContain("maxWidth: size.contentMaxWidth");
+    // Nouveau look (version 6) : la fiche d'une envie et celle d'un achat passent toutes les deux par ce cadre ; la photo y
+    // est entière, à sa vraie forme (components/hero-photo.tsx), toujours agrandissable.
+    for (const path of ["src/app/(app)/envie.tsx", "src/app/(app)/vault-item/[id].tsx"]) {
+      const source = read(path);
+      expect(source, path).toContain('import { ProductFrame } from "@/components/product-frame";');
+      const frame = source.match(/<ProductFrame\s[^>]*\/>/)![0];
+      expect(frame, path).toContain("place={");
+      expect(frame, path).toMatch(/\senlargeable\s/);
+      expect(frame, path).toContain("fullResolution");
+      expect(source, path).not.toContain("maxWidth: 360");
+    }
+    expect(read("src/components/product-frame.tsx")).toContain('<HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} />');
   });
 });
 
@@ -127,15 +163,28 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(tile).toContain("aspectRatio: 4 / 5");
     expect(tile).toContain('overflow: "hidden"');
     expect(tile).toContain('borderCurve: "continuous"');
-    expect(tile).toContain("hero: tile(radius.piece)");
-    expect(tile).toContain("grid: tile(radius.thumb)");
-    expect(tile).toContain("backgroundColor: color.plinthe");
+    expect(tile).toContain("borderRadius: rounded,");
+    // Nouveau look (version 6), un rayon par rôle : 18 la grande image, 14 une grille à deux colonnes, 12 à trois, 8 une vignette.
+    expect(tile).toContain("hero: tile(radius.photo, color.plinthe)");
+    expect(tile).toContain('tile: tile(radius.tile, "transparent")');
+    expect(tile).toContain('tileSmall: tile(radius.tileSmall, "transparent")');
+    expect(tile).toContain('vignette: tile(radius.vignette, "transparent")');
+    // En grille, la plinthe du chargement est posée par l'image elle-même, et s'en va avec l'arrivée de la photo.
+    expect(tile).toContain('ground={variant === "grid"}');
+    expect(read("src/components/spot-image.tsx")).toContain("ground && (uri === null || loaded.uri !== uri) ? { backgroundColor: color.plinthe } : null");
     expect(tile).not.toContain("maxWidth: 360");
   });
 
-  it("filet très fin en thème clair seulement (refusé : un filet en sombre)", () => {
-    expect(tile).toContain('borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0');
-    expect(tile).toContain("borderColor: color.filet");
+  it("filet très fin posé PAR-DESSUS la photo, dans les deux thèmes (refusé : une bordure de la case, qui ferait un cadre)", () => {
+    // Nouveau look (version 6) : le trait garde ses coins à une photo blanche ; à peine visible en sombre (4 %).
+    expect(tile).toContain("{variant === \"hero\" && shown === null ? null : edge.box ? <PhotoEdge corner={edge.corner} style={edge.box} /> : <PhotoEdge corner={edge.corner} />}");
+    expect(tile).not.toContain("borderWidth");
+    const edge = read("src/components/photo-edge.tsx");
+    expect(edge).toContain('borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth, borderColor: color.lisere }');
+    expect(edge).toContain('pointerEvents="none"');
+    expect(edge).toContain('importantForAccessibility="no-hide-descendants"');
+    expect(lightPalette.lisere).toBe("rgba(22, 22, 21, 0.07)");
+    expect(darkPalette.lisere).toBe("rgba(244, 243, 239, 0.04)");
     // Recalculé à chaque thème (themedStyles).
     expect(tile).toContain("const styles = themedStyles(() => ({");
   });
@@ -146,8 +195,10 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(tile).toContain('const shown = variant === "grid" ? gridFraming() : (sight?.shown ?? null);');
     expect(tile).not.toMatch(/background \?[^;\n]*TOLERANCE/);
     expect(tile).not.toMatch(/!background[^;\n]*TOLERANCE/);
-    expect(tile).toContain("const box = heroPhotoBox(sight.natural, inner, shown, PixelRatio.get(), sight.sharperComing);");
-    expect(tile).toContain('onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}');
+    // Nouveau look (version 6) : plus de bordure, donc plus de cadre intérieur : la boîte de la photo est mesurée sur la case.
+    expect(tile).toContain("const box = heroPhotoBox(sight.natural, frame, shown, PixelRatio.get(), sight.sharperComing);");
+    // Version 9 : en grille, la même annonce fait monter la photo dans son cadre (components/rise.tsx).
+    expect(tile).toContain('onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : emerge?.arrived}');
     // Agrandissable : le libellé est porté une seule fois, par le bouton.
     expect(tile).toContain("accessibilityLabel={enlargeable ? undefined : accessibilityLabel}");
   });
@@ -166,7 +217,9 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     // Grande image : sans fond, cachée tant que rien n'est décidé, contenue après le filet de secours.
     expect(tile).toContain('let foreground: { style: StyleProp<ImageStyle>; fit: "contain" | "cover" } = { style: [StyleSheet.absoluteFill, shown === null ? styles.hidden : null], fit: "contain" };');
     // Le fond uni est dessiné sous la photo.
-    expect(tile.indexOf("{ backgroundColor: background }")).toBeLessThan(tile.indexOf("      {image}"));
+    const drawn = tile.indexOf('{emerge && variant === "grid" ? emerge.layer(image) : image}');
+    expect(drawn).toBeGreaterThan(-1);
+    expect(tile.indexOf("{ backgroundColor: background }")).toBeLessThan(drawn);
   });
 
   it("aucune couleur en dur, aucune dépendance nouvelle", () => {
@@ -268,7 +321,8 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
     // Lot « fidélité aux maquettes » : « Voir chez … » de 52, la rangée d'actions soudée (sans écart), les marges du titre sur sa ligne.
     // Charte d'homogénéité (R9, 16 décembre 2026) : « Voir chez … » est le bouton principal commun (50 pt au moins).
     expect(styleOf(screen, "primary")).toContain("marginTop: 12");
-    expect(screen).toContain("<View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>");
+    // Version 9 : à l'arrivée d'une recherche, le bouton monte à sa place (components/rise.tsx) ; sa mesure est la même.
+    expect(screen).toContain("<Rise active={arriving} order={2} delay={ARRIVAL_RISE_MS} style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>");
     expect(styleOf(screen, "actions")).toContain("marginTop: space.sm");
     expect(styleOf(screen, "actions")).not.toContain("gap:");
     expect(styleOf(screen, "sectionHead")).toContain("marginTop: space.lg, marginBottom: 12");
@@ -321,9 +375,10 @@ describe("zones tactiles intactes", () => {
       expect(read(path), path).toMatch(/minHeight: (44|size\.touchTarget)/);
     }
     const publish = read("src/app/(app)/post-item/new.tsx");
-    // Charte d'homogénéité (R14, 16 décembre 2026) : « Une photo | Une pièce de mon Vault » est le choix en pastilles
-    // compactes commun (32 pt dessinés, 44 pt sous le doigt, components/segmented-choice.tsx).
-    expect(publish).toMatch(/<SegmentedChoice\s+compact\s+label=\{t\.publish\.modeLabel\}/);
+    // Nouveau look (version 6) : « Une photo | Une pièce de mes achats » prend les onglets communs, des mots dans une zone de
+    // 44 pt de haut et de large (components/text-tabs.tsx).
+    expect(publish).toMatch(/<TextTabs\s+gutter=\{0\}\s+label=\{t\.publish\.modeLabel\}/);
+    expect(styleOf(read("src/components/text-tabs.tsx"), "tab")).toContain("minHeight: size.touchTarget, minWidth: size.touchTarget");
     // Refusé : un hitSlop dans les fichiers resserrés par ce lot (non géré sur le site).
     for (const path of ["src/components/result-sort-bar.tsx", "src/components/proposal-card.tsx", "src/components/piece-tile.tsx", "src/components/product-frame.tsx"]) {
       expect(read(path), path).not.toContain("hitSlop");
@@ -334,23 +389,28 @@ describe("zones tactiles intactes", () => {
 describe("écran « Nouvelle publication », resserré", () => {
   const publish = read("src/app/(app)/post-item/new.tsx");
 
-  it("case vide pointillée de 168 points ; avec une photo, le carré d'avant, coins doux", () => {
+  it("case vide pleine de 168 points au moins ; avec une photo, le carré d'avant, coins doux", () => {
     const empty = styleOf(publish, "photoEmpty");
-    expect(empty).toContain("height: 168");
-    expect(empty).toContain('borderStyle: "dashed"');
-    expect(empty).toContain("borderColor: color.filet");
+    // Nouveau look (version 6) : un fond gris plein, plus de pointillé ; la case grandit avec un très grand texte.
+    expect(empty).toContain("minHeight: 168");
+    expect(empty).not.toContain("borderStyle");
+    expect(empty).toContain("backgroundColor: color.plinthe");
     expect(empty).not.toContain("aspectRatio");
-    expect(styleOf(publish, "photoFilled")).toContain("aspectRatio: 1");
-    expect(styleOf(publish, "photoFilled")).toContain("borderRadius: radius.piece");
+    expect(styleOf(publish, "photo")).toContain("aspectRatio: 1");
+    expect(styleOf(publish, "photo")).toContain("borderRadius: radius.photo");
     // Charte d'homogénéité (R23) : la case pâlit quand on la touche, comme tout ce qui se touche.
-    expect(publish).toContain("style={({ pressed }) => [imageUri ? styles.photoFilled : styles.photoEmpty, pressed ? pressedStyle : null]}");
+    expect(publish).toContain("style={withPressed(styles.photoEmpty)}");
+    expect(publish).toContain("style={withPressed([styles.photo, { width: photoWidth }])} onPress={handlePickPhoto}");
   });
 
-  it("marges : 8 en haut, 12 sous les modes et la légende, 16 / 8 autour des titres", () => {
+  it("marges : 8 en haut, 16 sous les modes, 8 avant les lignes, 24 avant « Publier »", () => {
     expect(styleOf(publish, "body")).toContain("paddingTop: space.sm");
-    expect(styleOf(publish, "modes")).toContain("marginBottom: 12");
-    expect(styleOf(publish, "caption")).toContain("marginTop: 12");
-    expect(styleOf(publish, "label")).toContain("marginTop: space.md, marginBottom: space.sm");
+    expect(styleOf(publish, "modes")).toContain("marginBottom: space.md");
+    // Nouveau look (version 6) : la légende est posée sur la page, sans cadre ni marge à elle (le champ a ses 15 points) ;
+    // « Identifier une pièce », « Identifier des personnes » et la visibilité sont des lignes, plus des titres.
+    expect(publish).toMatch(/label=\{t\.publish\.captionPlaceholder\}[\s\S]{0,300}\n\s+bare\n/);
+    expect(styleOf(publish, "lines")).toContain("marginTop: space.sm");
+    expect(styleOf(publish, "publish")).toContain("marginTop: space.lg");
   });
 });
 
@@ -358,32 +418,33 @@ describe("coins doux partout où une pièce s'affiche", () => {
   const cases: Array<[string, string, string]> = [
     // Charte d'homogénéité (R27, 16 décembre 2026) : UN rayon pour toutes les vignettes (radius.thumb).
     ["src/components/purchase-question-sheet.tsx", "thumb", "radius.thumb"],
-    // Charte d'homogénéité (R27, 16 décembre 2026) : UN rayon pour toutes les vignettes (radius.thumb).
-    ["src/components/wish-picker.tsx", "thumb", "radius.thumb"],
-    ["src/components/received-pieces.tsx", "thumb", "radius.thumb"],
-    ["src/app/(app)/collection-ami.tsx", "thumb", "radius.thumb"],
+    // Nouveau look (version 6) : un rayon par rôle. 14 : une photo sur deux colonnes, une couverture ; 12 : sur trois colonnes ;
+    // 8 : une petite image dans une ligne ; 18 : une grande photo ; 20 : une photo dans une conversation, comme les bulles.
+    ["src/components/received-pieces.tsx", "photo", "radius.tile"],
+    ["src/app/(app)/pieces-echangees.tsx", "photo", "radius.tile"],
+    ["src/app/(app)/collection-ami.tsx", "photo", "radius.tileSmall"],
     ["src/components/video-products.tsx", "thumb", "radius.thumb"],
-    // Charte d'homogénéité (R27) : UN rayon pour toutes les vignettes (radius.thumb).
-    ["src/components/moderation-item.tsx", "postImage", "radius.thumb"],
-    ["src/components/moderation-item.tsx", "itemImage", "radius.thumb"],
+    ["src/components/moderation-item.tsx", "postImage", "radius.tileSmall"],
+    ["src/components/moderation-item.tsx", "itemImage", "radius.vignette"],
     ["src/components/spot-entry.tsx", "thumb", "radius.thumb"],
-    ["src/app/(app)/post-item/new.tsx", "vaultThumb", "radius.thumb"],
-    ["src/app/(app)/post-item/new.tsx", "stripCell", "radius.thumb"],
-    ["src/components/friend-collections.tsx", "cover", "radius.thumb"],
-    ["src/components/message-wish-card.tsx", "image", "radius.thumb"],
-    ["src/components/message-post-card.tsx", "image", "radius.thumb"],
-    ["src/components/saved-posts-grid.tsx", "cell", "radius.thumb"],
-    ["src/app/(app)/profil.tsx", "cell", "radius.thumb"],
-    ["src/app/(app)/(tabs)/profile/index.tsx", "thumb", "radius.thumb"],
-    ["src/components/post-card.tsx", "media", "radius.piece"],
-    ["src/components/post-carousel.tsx", "frame", "radius.piece"],
+    ["src/app/(app)/post-item/new.tsx", "vaultThumb", "radius.tileSmall"],
+    // Les photos choisies ont grandi (une bande à faire défiler, plus des cases de 60) : l'arrondi des grandes photos.
+    ["src/app/(app)/post-item/new.tsx", "photo", "radius.photo"],
+    ["src/components/friend-collections.tsx", "cover", "radius.tile"],
+    // La photo d'une envie et celle d'une publication dans un message : une seule vue pour les deux.
+    ["src/components/message-photo.tsx", "photo", "radius.bubble"],
+    ["src/components/saved-posts-grid.tsx", "cell", "radius.tileSmall"],
+    ["src/app/(app)/profil.tsx", "cell", "radius.tileSmall"],
+    ["src/app/(app)/(tabs)/profile/index.tsx", "thumb", "radius.tileSmall"],
+    ["src/components/post-card.tsx", "media", "radius.photo"],
+    ["src/components/post-carousel.tsx", "frame", "radius.photo"],
     // Retours du build 11 (point 9) : la silhouette d'une publication du Fil est partie (la roue commune la remplace) ;
     // la publication elle-même garde son arrondi (components/post-card.tsx, ci-dessus).
     ["src/app/(app)/spot/video.tsx", "previewBox", "radius.piece"],
     // Build 9 : l'écran des moments de l'analyse d'un lien est retiré ; le cadre du lecteur officiel prend sa place.
     ["src/components/official-stage.tsx", "clip", "radius.piece"],
     ["src/components/video-scrubber.tsx", "strip", "radius.piece"],
-    ["src/components/image-unavailable.tsx", "frame", "radius.piece"],
+    ["src/components/image-unavailable.tsx", "frame", "radius.photo"],
   ];
 
   it.each(cases)("%s (%s) : %s, courbe continue, l'image suit l'arrondi", (path, name, token) => {
@@ -392,6 +453,15 @@ describe("coins doux partout où une pièce s'affiche", () => {
     expect(style).toContain('borderCurve: "continuous"');
     // Refusé : le coin presque carré d'avant.
     expect(style).not.toContain("radius.sm");
+  });
+
+  it("nouveau look (version 6) : un rayon par rôle, et les vignettes passées à la tuile ou à la photo communes gardent leurs coins doux", () => {
+    expect([radius.vignette, radius.tileSmall, radius.tile, radius.photo, radius.bubble]).toEqual([8, 12, 14, 18, 20]);
+    // « Joindre une envie » : la tuile de grille, plus une vignette à elle.
+    expect(read("src/components/wish-picker.tsx")).toContain('<PieceTile variant="grid" corner="tile" size="card"');
+    // Une envie, une publication dans un message : la même photo, plus un cadre chacune.
+    expect(read("src/components/message-wish-card.tsx")).toContain("<MessagePhoto hdUri={card.imageUrl} uri={card.imageThumbUrl}");
+    expect(read("src/components/message-post-card.tsx")).toContain("<MessagePhoto uri={card.thumbUrl} />");
   });
 
   it("l'image coupée à l'arrondi là où il manquait (publication du fil, vignettes)", () => {

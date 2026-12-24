@@ -100,7 +100,9 @@ describe("rien n'apparaît tant que le serveur n'annonce pas la fonction", () =>
     expect(tile).toContain("<ActionContextMenu actions={actions} width={tileWidth}>");
     expect(tile).toContain("{...menu}");
     const setting = source("components/history-erase-setting.tsx");
-    expect(setting).toMatch(/const available = useHistoryEraseAvailable\(\);[\s\S]*?if \(!available\) return null;[\s\S]*?<View style=\{settingsGroup\.divider\} \/>/);
+    expect(setting).toMatch(/const available = useHistoryEraseAvailable\(\);[\s\S]*?if \(!available\) return null;[\s\S]*?<SettingsRow title=\{t\.retrouverPieces\.eraseSettingsEntry\} onPress=\{\(\) => setAsking\(true\)\} sign="none" destructive busy=\{busy\} testID="reglages-effacer-historique" \/>/);
+    // Version 6 : la ligne commune porte son filet (components/settings-rows.tsx) : pas de ligne, pas de filet.
+    expect(source("components/settings-rows.tsx")).toMatch(/export function SettingsLine\(\{ children \}: \{ children: ReactNode \}\) \{\s*return \(\s*<View>\s*\{children\}\s*<View pointerEvents="none" style=\{styles\.divider\} \/>/);
     expect(source("app/(app)/settings.tsx")).toContain("<HistoryEraseSetting />");
   });
 });

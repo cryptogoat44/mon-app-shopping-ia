@@ -48,7 +48,7 @@ export function ExtraDataSettings() {
   }
 
   if (phase === "withdrawn") {
-    return <SettingsRow title={tryonText.settings.title} detail={tryonText.settings.withdrawn} value={t.player.settings.gone} footnote={tryonText.settings.withdrawn} />;
+    return <SettingsRow title={tryonText.settings.title} detail={tryonText.settings.withdrawn} value={t.player.settings.gone} footnote={tryonText.settings.withdrawn} footnoteLive />;
   }
   if (!canWithdrawConsent(given, status)) return null;
   const busy = phase === "withdrawing";
@@ -60,7 +60,7 @@ export function ExtraDataSettings() {
         title={tryonText.settings.title}
         detail={tryonText.settings.body}
         value={busy ? tryonText.settings.withdrawing : t.player.settings.given}
-        action={{ label: tryonText.settings.withdraw, onPress: ask, busy }}
+        action={{ label: tryonText.settings.withdraw, accessibilityLabel: tryonText.settings.withdrawLabel, onPress: ask, busy }}
       />
       {error ? <SettingsError>{error}</SettingsError> : null}
     </>

@@ -3,6 +3,8 @@ import { Animated, Platform, StyleSheet, View, type LayoutChangeEvent, type Styl
 import { afterOpening } from "@/lib/opening";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
 import { easing, water } from "@/theme/motion";
+import { themedStyles } from "@/theme/themed-styles";
+import { color } from "@/theme/tokens";
 
 // « L'eau » (version 9, theme/motion.ts, `water`) : ce qui arrive monte et se pose, comme le « S » du logo.
 // - `Rise` : une ligne, un bloc ou une bulle qui monte à sa place, une seule fois, à son apparition ;
@@ -83,7 +85,8 @@ export function FirstWave({ children }: { children: ReactNode }) {
   return <WaveContext value={wave}>{children}</WaveContext>;
 }
 
-/** Pour l'image d'une case : `layer` l'enveloppe (elle remplit le cadre), `arrived` dit que la photo est là. Hors d'une
+/** Pour l'image d'une case : `layer` l'enveloppe (elle remplit le cadre) sur le gris d'attente, qui s'efface quand elle
+ * monte ; `arrived` dit que la photo est là. Hors d'une
  * première vague : null, rien à envelopper. */
 export function useEmerge(): { arrived: () => void; layer: (image: ReactNode) => ReactNode } | null {
   const wave = useContext(WaveContext);
@@ -115,5 +118,18 @@ export function useEmerge(): { arrived: () => void; layer: (image: ReactNode) =>
   }, []);
   if (!rise) return null;
   const translateY = rise.value.interpolate({ inputRange: [0, 1], outputRange: [water.photoShift, 0] });
-  return { arrived: () => arrivedRef.current(), layer: (image) => <Animated.View style={[StyleSheet.absoluteFill, { opacity: rise.value, transform: [{ translateY }] }]}>{image}</Animated.View> };
+  const waiting = rise.value.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+  return {
+    arrived: () => arrivedRef.current(),
+    layer: (image) => (
+      <>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.waiting, { opacity: waiting }]} />
+        <Animated.View style={[StyleSheet.absoluteFill, { opacity: rise.value, transform: [{ translateY }] }]}>{image}</Animated.View>
+      </>
+    ),
+  };
 }
+
+const styles = themedStyles(() => ({
+  waiting: { backgroundColor: color.plinthe },
+}));

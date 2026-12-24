@@ -95,7 +95,7 @@ describe("la grande image plafonnée (lib/result-hero.ts)", () => {
   });
 
   it("l'écran et sa place pendant l'attente prennent la même forme, à la même largeur", () => {
-    const formula = "const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);";
+    const formula = "const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale);";
     expect(screen).toContain(formula);
     expect(skeleton).toContain(formula);
     expect(screen).toMatch(/<PieceGallery[^/]*aspectRatio=\{heroRatio\}/);
@@ -151,7 +151,9 @@ describe("la ligne grise sous le prix, « Prix vus le … »", () => {
     expect(info).toBeGreaterThan(-1);
     expect(info).toBeGreaterThan(card.indexOf("<StockNote piece={piece} maxWidth={pageWidth} />"));
     expect(card.indexOf("<StockNote piece={piece} maxWidth={pageWidth} />")).toBeGreaterThan(-1);
-    expect(info).toBeLessThan(card.indexOf("<View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>"));
+    // Version 9 : le bouton monte à sa place à l'arrivée d'une recherche (components/rise.tsx) ; mesuré comme avant.
+    expect(info).toBeLessThan(card.indexOf("<Rise active={arriving} order={2} delay={ARRIVAL_RISE_MS} style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>"));
+    expect(read("src/components/rise.tsx")).toContain("<Animated.View ref={ref} onLayout={onLayout} style={[style, ");
     expect(screen).toContain('{showBigCard ? <View collapsable={false} testID="info-line-top" /> : <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />}');
   });
 
@@ -245,9 +247,9 @@ describe("analyse « expérience » n° 10 et n° 23 : « Garder » et les pasti
   it("le signet de « Garder » quand la pièce est gardée (une autre grande carte repart sans ressort) ; la pastille d'un onglet qui paraît", () => {
     expect(screen).toMatch(/<Pop key=\{piece\.id\} active=\{kept\.has\(piece\.id\)\}>\s+<BookmarkIcon size=\{ACTION_ROW_ICON_SIZE\} tint=\{tint\} strokeWidth=\{1\.5\} filled=\{kept\.has\(piece\.id\)\} \/>/);
     // La pastille ronde, et le compteur de Messages (croquis 53) : le même petit ressort quand ils paraissent.
-    expect(read("src/components/tab-bar.tsx")).toMatch(/\) : badge \? \(\s*<Pop active atMount from=\{0\.4\} style=\{\[styles\.badge, badgeStyle\]\} \/>\s*\) : null\}/);
+    expect(read("src/components/tab-bar.tsx")).toMatch(/\) : badge \? \(\s*<Pop active atMount from=\{0\.4\} style=\{\[styles\.badge, badgeStyle\]\}>\s*<NoticeFill \/>\s*<\/Pop>\s*\) : null\}/);
     expect(read("src/components/tab-bar.tsx")).toContain("<Pop active atMount from={0.4} style={styles.count}>");
     // Le cœur du bouton « J'aime » d'une publication (le cœur du double toucher avait déjà le sien).
-    expect(read("src/components/post-card.tsx")).toMatch(/<Pop key=\{post\.id\} active=\{reacted\}>\s+<HeartIcon size=\{ACTION_ICON\} tint=\{color\.encre\} filled=\{reacted\}/);
+    expect(read("src/components/post-card.tsx")).toMatch(/<Pop key=\{post\.id\} active=\{reacted\}>\s+<HeartIcon size=\{HEART_ICON\} tint=\{color\.encre\} filled=\{reacted\}/);
   });
 });

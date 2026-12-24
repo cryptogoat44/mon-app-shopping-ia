@@ -40,14 +40,18 @@ describe("texte du mot-symbole : le nom de l'app, en capitales", () => {
 
 describe("réglages du mot-symbole (taille, espacement)", () => {
   const letters = APP_WORDMARK.length;
+  const LARGE = 34;
 
-  it("grand (écran Bienvenue) : la taille du nom de l'app, capitales espacées de 0,32 fois cette taille", () => {
+  // Nouveau look (version 6) : les grands titres sont passés de 34 à 26 ; le logo de l'écran Bienvenue, lui, n'a pas bougé.
+  it("grand (écran Bienvenue) : 34 points, capitales espacées de 0,32 fois cette taille", () => {
     expect(WORDMARK_TRACKING).toBe(0.32);
-    expect(wordmarkMetrics("large", letters)).toEqual({ fontSize: font.display, lineHeight: 50, letterSpacing: 10.88, paddingLeft: 10.88 });
+    expect(LARGE).toBeGreaterThan(font.display);
+    expect(wordmarkMetrics("large", letters)).toEqual({ fontSize: LARGE, lineHeight: 50, letterSpacing: 10.88, paddingLeft: 10.88 });
   });
 
-  it("petit (en-tête d'une page du site, croquis 37 et 38) : la taille des titres, même proportion", () => {
-    expect(wordmarkMetrics("small", letters)).toEqual({ fontSize: font.title, lineHeight: 34, letterSpacing: 7.36, paddingLeft: 7.36 });
+  it("petit (en-tête d'une page du site, croquis 37 et 38 : 20 à 22 points) : la taille des titres de partie, même proportion", () => {
+    expect(font.part).toBe(20);
+    expect(wordmarkMetrics("small", letters)).toEqual({ fontSize: font.part, lineHeight: 29, letterSpacing: 6.4, paddingLeft: 6.4 });
   });
 
   it("centré à l'œil : le même espace avant le mot qu'après sa dernière capitale", () => {
@@ -65,8 +69,8 @@ describe("réglages du mot-symbole (taille, espacement)", () => {
   it("un nom plus long s'écrit plus petit, pour tenir sur une ligne du plus étroit des écrans", () => {
     // Une capitale et son espace : 0,69 + 0,32 fois la taille, en moyenne.
     const width = (size: "large" | "small", count: number) => count * wordmarkMetrics(size, count).fontSize * (0.69 + WORDMARK_TRACKING);
-    expect(wordmarkMetrics("large", 7).fontSize).toBe(font.display);
-    expect(wordmarkMetrics("large", 8).fontSize).toBeLessThan(font.display);
+    expect(wordmarkMetrics("large", 7).fontSize).toBe(LARGE);
+    expect(wordmarkMetrics("large", 8).fontSize).toBeLessThan(LARGE);
     for (const count of [6, 7, 8, 10, 12]) {
       expect(width("large", count), `${count} lettres`).toBeLessThanOrEqual(256);
       expect(width("small", count), `${count} lettres`).toBeLessThanOrEqual(160);
@@ -78,7 +82,7 @@ describe("réglages du mot-symbole (taille, espacement)", () => {
   it("jamais sous la taille lisible, même pour un nom démesuré ou vide", () => {
     expect(wordmarkMetrics("large", 60).fontSize).toBe(20);
     expect(wordmarkMetrics("small", 60).fontSize).toBe(11);
-    expect(wordmarkMetrics("large", 0).fontSize).toBe(font.display);
+    expect(wordmarkMetrics("large", 0).fontSize).toBe(LARGE);
   });
 });
 
@@ -90,11 +94,15 @@ describe("affichage du mot-symbole (components/wordmark.tsx)", () => {
     expect(component).toContain("accessibilityLabel={APP_NAME_DISPLAY}");
     // Un seul texte : rien d'autre n'est lu, ni lettre par lettre ni deux fois.
     expect(component.match(/<Text\b/g)).toHaveLength(1);
+    // Version 9 : pendant que ses capitales montent l'une après l'autre, un seul arrêt aussi, au nom de l'app.
+    expect(component).toContain('<View accessible accessibilityRole={heading ? "header" : "image"} accessibilityLabel={APP_NAME_DISPLAY} style={[layout.letters, { paddingLeft }]}>');
+    expect(component).toContain("if (rising && !risen && !reduceMotion) return <RisingWordmark");
   });
 
   it("grandes tailles de texte de l'iPhone : le mot grossit au plus de 1,25 fois, pour rester sur une ligne", () => {
     expect(component).toContain("const MAX_FONT_SIZE_MULTIPLIER = 1.25;");
-    expect(component).toContain("maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}");
+    // Le mot posé, et chacune de ses capitales pendant qu'elles montent (version 9).
+    expect(component.match(/maxFontSizeMultiplier=\{MAX_FONT_SIZE_MULTIPLIER\}/g)).toHaveLength(2);
     // Sur l'iPhone, la taille du texte grossit mais pas l'espace entre les capitales (ni celui
     // qui précède le mot) : la largeur du mot, sur le plus étroit des écrans (256 points utiles).
     const { fontSize, letterSpacing, paddingLeft } = wordmarkMetrics("large", APP_WORDMARK.length);
@@ -120,7 +128,7 @@ describe("écran Bienvenue", () => {
   const welcome = read("app/bienvenue.tsx");
 
   it("le mot-symbole en grand, titre de l'écran, à la place du nom en minuscules", () => {
-    expect(welcome).toContain("<Wordmark size=\"large\" heading />");
+    expect(welcome).toContain("<Wordmark size=\"large\" heading rising />");
     expect(welcome.match(/accessibilityRole="header"/g)).toBeNull();
     expect(welcome).not.toMatch(/APP_NAME\b/);
     expect(welcome).not.toContain("toLowerCase");

@@ -1,15 +1,16 @@
 import { useEffect, useRef } from "react";
-import { Animated, Easing, View } from "react-native";
+import { Animated, Platform, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { NoticeFill } from "@/components/notice-fill";
 import { color, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { easing, mailWait } from "@/theme/motion";
 
 // Un e-mail est parti, on attend : l'enveloppe arrive une fois, puis un petit point, ivoire qui tourne au bronze, respire doucement :
 // un halo léger part de lui et s'efface ; au repos, plus rien autour. Rien ne bouge
 // sous « Réduire les animations ». Centrée : l'attente d'un e-mail est le seul écran centré (version 6). Dessin seul : caché à VoiceOver (le titre de l'écran dit déjà ce qui se passe).
-const PULSE_MS = 1600;
+const useNativeDriver = Platform.OS !== "web";
 
 export function MailWait() {
   const reduceMotion = useReduceMotion();
@@ -22,12 +23,11 @@ export function MailWait() {
       pulse.setValue(0);
       return;
     }
-    const arrival = Animated.timing(enter, { toValue: 1, duration: 420, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true });
+    const arrival = Animated.timing(enter, { toValue: 1, duration: mailWait.arrive, easing: easing.standard, useNativeDriver });
     const breath = Animated.loop(
       Animated.sequence([
-        Animated.timing(pulse, { toValue: 1, duration: PULSE_MS, easing: Easing.bezier(0.23, 1, 0.32, 1), useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 0, duration: 0, useNativeDriver: true }),
-        Animated.delay(500),
+        Animated.timing(pulse, { toValue: 1, duration: mailWait.pulse, easing: easing.standard, useNativeDriver }),
+        Animated.delay(mailWait.rest),
       ])
     );
     arrival.start(({ finished }) => {

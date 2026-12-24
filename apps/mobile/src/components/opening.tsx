@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Animated, Platform, Pressable, StyleSheet } from "react-native";
 import { LogoWater } from "@/components/logo-water";
 import { openingEnded, openingStarted } from "@/lib/opening";
+import { isShareReading, peekSharedItem, subscribeSharedItem, subscribeShareReading } from "@/lib/shared-item";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useScreenReader } from "@/lib/use-screen-reader";
 import { color } from "@/theme/tokens";
@@ -13,7 +14,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // Elle ne peut jamais retenir l'app : film illisible, « Réduire les animations » ou VoiceOver, elle s'efface aussitôt.
 
 const useNativeDriver = Platform.OS !== "web";
-/** Même largeur que le logo de l'écran de démarrage : le « S » y fait 110 points de haut (640 sur 1536). */
+/** Le « S » y fait 110 points de haut (640 sur 1536). L'écran de démarrage, lui, est nu : le « S » ne naît qu'une fois. */
 const FILM_WIDTH = 264;
 /** Le film, dans l'app elle-même, arrive en quelques images ; illisible, l'app paraît aussitôt (`onFailed`). Ce délai
  * n'est qu'un dernier recours : assez long pour un iPhone lent qui monte l'app en même temps. */
@@ -37,10 +38,21 @@ export function Opening({ onShown, onEnd }: { onShown: () => void; onEnd: () => 
     leaveRef.current = leave;
   });
 
+  // Avant les effets du premier écran (`useLayoutEffect`) : ses photos et SPOTTO savent ainsi qu'ils doivent attendre.
   // Quitté sans être allé au bout (l'app remplacée par « Mettez à jour ») : ce qui attendait commence quand même.
-  useEffect(() => {
+  useLayoutEffect(() => {
     openingStarted(() => leaveRef.current());
     return openingEnded;
+  }, []);
+
+  // Un partage ou une capture attendait Spotto, ouvert à la main (lib/share-intake.ts, repli) : on y va tout droit.
+  useEffect(() => {
+    const check = () => {
+      if (isShareReading() || peekSharedItem()) leaveRef.current();
+    };
+    check();
+    const stops = [subscribeShareReading(check), subscribeSharedItem(check)];
+    return () => stops.forEach((stop) => stop());
   }, []);
 
   useEffect(() => {
@@ -48,8 +60,8 @@ export function Opening({ onShown, onEnd }: { onShown: () => void; onEnd: () => 
     return () => clearTimeout(timer);
   }, [skip, shown]);
 
-  /** Le film est là : son temps se compte de sa première image vraiment peinte, pas de son chargement (l'app se monte en
-   * même temps dessous et peut retarder l'affichage). */
+  /** Le film est là : l'écran de démarrage s'efface sur l'eau calme, puis le film part (`play`). Son temps se compte de là,
+   * pas de son chargement (l'app se monte en même temps dessous et peut retarder l'affichage). */
   function onFilm() {
     onShown();
     requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
@@ -61,6 +73,7 @@ export function Opening({ onShown, onEnd }: { onShown: () => void; onEnd: () => 
         <LogoWater
           film="rise"
           width={FILM_WIDTH}
+          play={shown}
           onShown={onFilm}
           onFailed={() => leaveRef.current()}
         />

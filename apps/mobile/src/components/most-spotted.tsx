@@ -83,8 +83,8 @@ function MostSpottedTile({ piece, onOpen }: { piece: MostSpottedPiece; onOpen: (
 /** La section, ou rien (aucune pièce, ou le serveur ne la donne pas). */
 export function MostSpottedSection({ pieces }: { pieces: readonly MostSpottedPiece[] | null }) {
   const router = useRouter();
-  // Plus grande taille du texte (point 69) : le surtitre des groupes ne grandit que tant que chacun de ses mots, en
-  // capitales espacées, tient sur la largeur du contenu.
+  // Plus grande taille du texte (point 69) : le titre des groupes ne grandit que tant que chacun de ses mots
+  // tient sur la largeur du contenu.
   const { width } = useWindowDimensions();
   if (!pieces || pieces.length === 0) return null;
   return (
@@ -108,8 +108,8 @@ const PHOTO_HEIGHT = 190;
 
 const styles = themedStyles(() => ({
   section: { marginTop: space.lg },
-  // Le surtitre des groupes, comme « Vos dernières captures » (components/latest-screenshots.tsx) : petites capitales acier.
-  title: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: space.sm },
+  // Le titre des groupes (nouveau look), comme « Vos dernières captures » et les Réglages : 15 demi-gras à l'encre.
+  title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, marginBottom: space.sm },
   scroll: { marginHorizontal: -space.page },
   row: { paddingHorizontal: space.page, gap: 10 },
   tile: { width: TILE_WIDTH },

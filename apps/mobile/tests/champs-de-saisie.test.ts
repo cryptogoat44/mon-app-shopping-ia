@@ -11,7 +11,9 @@ import { describe, expect, it } from "vitest";
 // - Un lien : clavier d'adresse web, ni majuscule ni correction. Le pseudo : clavier ASCII, aucune suggestion.
 // - Un seul mécanisme par écran à l'ouverture du clavier (jamais deux sauts), et rien de visible sous l'heure.
 // Lecture du code (aucun rendu) : chaque <TextInput …>, chaque <AuthField …> et chaque <TextField …> de src est relu
-// (charte d'homogénéité, R8, 16 décembre 2026 : components/text-field.tsx est le champ commun de toute l'app).
+// (charte d'homogénéité, R8, 16 décembre 2026 : components/text-field.tsx est le champ commun de toute l'app), et chaque
+// <SearchField …> (nouveau look, version 6 : components/search-field.tsx, le champ de recherche commun, qui donne
+// d'office les réglages d'une recherche).
 
 const SRC = join(__dirname, "../src");
 
@@ -57,15 +59,26 @@ function openingTag(source: string, start: number): string {
   throw new Error("balise non fermée");
 }
 
-/** Les champs d'un source : les <TextInput> (sauf le champ générique qui reçoit tout de l'écran), les <AuthField> et
- * les <TextField>. */
+/** Les réglages que le champ de recherche commun donne d'office, avant ceux de l'écran ({...input}, qui passerait devant). */
+const SEARCH_FIELD_DEFAULTS = (() => {
+  const source = readFileSync(join(SRC, "components/search-field.tsx"), "utf8");
+  const tag = openingTag(source, source.search(/<TextInput\s/));
+  const at = tag.indexOf("{...input}");
+  if (at < 0) throw new Error("components/search-field.tsx : {...input} introuvable");
+  return tag.slice("<TextInput".length, at);
+})();
+
+/** Les champs d'un source : les <TextInput> (sauf le champ générique qui reçoit tout de l'écran), les <AuthField>, les
+ * <TextField> et les <SearchField>. */
 function fieldsOf(file: string, source: string): Field[] {
   const fields: Field[] = [];
-  for (const match of source.matchAll(/<(TextInput|AuthField|TextField)(?=\s)/g)) {
-    const props = openingTag(source, match.index);
-    // components/text-field.tsx : le TextInput du champ commun (AuthField, TextField) prend ses réglages de l'écran
-    // ({...input}) ; ce sont les <AuthField> et <TextField> des écrans qui sont relus.
-    if (match[1] === "TextInput" && props.includes("{...input}")) continue;
+  for (const match of source.matchAll(/<(TextInput|AuthField|TextField|SearchField)(?=\s)/g)) {
+    const own = openingTag(source, match.index);
+    // components/text-field.tsx et components/search-field.tsx : le TextInput d'un champ commun prend ses réglages de
+    // l'écran ({...input}) ; ce sont les <AuthField>, <TextField> et <SearchField> des écrans qui sont relus.
+    if (match[1] === "TextInput" && own.includes("{...input}")) continue;
+    // Une recherche : ce que l'écran écrit d'abord (il passe devant), puis les réglages d'office du champ commun.
+    const props = match[1] === "SearchField" ? `${own.replace(/\s*\/?>$/, "")}${SEARCH_FIELD_DEFAULTS} />` : own;
     fields.push({ file, line: source.slice(0, match.index).split("\n").length, tag: match[1]!, props });
   }
   return fields;
@@ -121,6 +134,9 @@ describe("revue des champs (build 11) : la lecture trouve bien tous les champs",
       // Charte d'homogénéité (16 décembre 2026, R5) : l'écran « Rechercher un profil » est la recherche du Fil ouverte
       // d'emblée ; son champ est celui de components/profile-search.tsx (plus de champ à lui).
       "app/(app)/post-item/new.tsx",
+      "app/(app)/(tabs)/messages.tsx",
+      "app/(app)/membres.tsx",
+      "components/send-sheet.tsx",
       "components/profile-search.tsx",
       "components/recent-searches.tsx",
       "components/spot-launch-views.tsx",
@@ -142,8 +158,16 @@ describe("revue des champs (build 11) : la lecture trouve bien tous les champs",
 describe("revue des champs (build 11) : recherches sans « Remplir », e-mail et mots de passe avec", () => {
   it("chaque champ de recherche : textContentType « none », autoComplete « off », ni correction ni majuscule, touche « Rechercher »", () => {
     const searches = FIELDS.filter(isSearchField);
-    expect(searches.length).toBeGreaterThanOrEqual(7);
+    expect(searches.length).toBeGreaterThanOrEqual(10);
     for (const field of searches) expect(searchFieldProblems(field), where(field)).toEqual([]);
+    // Un écran ne change aucun de ces réglages : ceux du champ de recherche commun restent.
+    const common = FIELDS.filter((field) => field.tag === "SearchField");
+    expect(common).toHaveLength(8);
+    for (const field of common) {
+      for (const name of ["textContentType", "autoComplete", "autoCorrect", "autoCapitalize", "spellCheck", "returnKeyType", "keyboardAppearance"]) {
+        expect(field.props.match(new RegExp(`\\s${name}=`, "g")), `${where(field)} ${name}`).toHaveLength(1);
+      }
+    }
     // La touche par défaut de QueryInput.
     expect(readFileSync(join(SRC, "components/spot-launch-views.tsx"), "utf8")).toContain('returnKeyType = "search",');
   });

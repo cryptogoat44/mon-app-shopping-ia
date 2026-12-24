@@ -412,7 +412,7 @@ export default function WishlistItemScreen() {
           </View>
           {/* En dernier et à l'écart ; la question au centre quand la publication partirait aussi (R3). */}
           <ActionLines style={styles.last}>
-            <ActionLine label={t.wishlistItem.remove} sign="none" destructive disabled={removing} onPress={() => askRemove(item)} testID="retirer-envie" />
+            <ActionLine label={t.wishlistItem.remove} sign="none" destructive busy={removing} onPress={() => askRemove(item)} testID="retirer-envie" />
           </ActionLines>
           {error ? <ErrorMessage style={styles.message}>{error}</ErrorMessage> : null}
           {collections.enabled ? <AddToCollectionSheet wishId={item.id} visible={collectionSheet} onClose={() => setCollectionSheet(false)} /> : null}

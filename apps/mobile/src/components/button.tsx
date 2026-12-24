@@ -79,8 +79,9 @@ export interface ButtonProps {
 const COMPACT_HIT_SLOP = { top: 4, bottom: 4 };
 /** Le mot gris n'a pas de marge à lui : le doigt en a de chaque côté. */
 const QUIET_HIT_SLOP = { top: 4, bottom: 4, left: space.sm, right: space.sm };
-/** Une capsule touchée pâlit à peine en s'enfonçant ; davantage quand elle ne s'enfonce pas (animations réduites). */
-const PRESSED_SHAPE_OPACITY = 0.88;
+/** Une capsule touchée pâlit à peine en s'enfonçant ; davantage quand elle ne s'enfonce pas (animations réduites),
+ * et sur le site, où la souris posée dessus la pâlit déjà (0,85 : l'appui doit se voir plus que le survol). */
+const PRESSED_SHAPE_OPACITY = Platform.OS === "web" ? 0.75 : 0.88;
 const PRESSED_STILL_OPACITY = 0.75;
 /** L'appui d'avant, gardé dans l'écran du lecteur. */
 const PRESSED_PLAYER_OPACITY = 0.8;

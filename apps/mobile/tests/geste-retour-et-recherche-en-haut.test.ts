@@ -110,8 +110,10 @@ describe("geste de retour : depuis le bord gauche seulement, coupé pendant une 
   it("« ‹ » simple (router.back()) sur ces écrans : le geste fait la même chose ; « Annuler » de l'attente inchangé", () => {
     // Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter, dont le « ‹ » (nommé
     // « Retour » pour VoiceOver, components/screen-header.tsx) fait router.back(), comme le geste du bord gauche.
-    for (const file of ["app/(app)/spot/video.tsx", "app/(app)/spot/ciblage.tsx", "app/(app)/spot/lancer.tsx"]) {
-      expect(code(file), file).toContain("<SpotFlowHeader onBack={() => router.back()}");
+    expect(code("app/(app)/spot/video.tsx")).toContain("<SpotFlowHeader onBack={() => router.back()}");
+    // Version 6 : « Entourez la pièce » est le titre de cette barre, au milieu ; le même « ‹ ».
+    for (const file of ["app/(app)/spot/ciblage.tsx", "app/(app)/spot/lancer.tsx"]) {
+      expect(code(file), file).toContain("<SpotFlowHeader title={t.targeting.title} onBack={() => router.back()} onClose={question.flow.close} />");
     }
     expect(code("app/(app)/spot/analysis.tsx")).toMatch(/function handleCancel\(\) \{\s+controller\.current\?\.abort\(\);\s+track\("spot_cancelled"\);\s+router\.back\(\);/);
   });
@@ -124,15 +126,22 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
 
   it("la ligne de la recherche ouverte : le champ (une croix efface les mots) et « Annuler » ; le tri seulement hors recherche", () => {
     const open = tools.slice(tools.indexOf("{searching ? ("), tools.indexOf(") : (", tools.indexOf("{searching ? (")));
-    expect(open).toContain("<TextInput");
-    expect(open).toContain('{query.length > 0 ? (\n                <Pressable\n                  onPress={() => onQueryChange("")}');
-    expect(open).toContain("accessibilityLabel={t.wishlist.clearSearch}");
-    expect(open).toContain("<Text style={styles.cancelLabel}>{t.common.cancel}</Text>");
+    // Version 6 : le champ commun (components/search-field.tsx), sa croix et son « Annuler », les mêmes partout.
+    expect(open).toContain("<SearchField");
+    expect(open).toContain("onChangeText={onQueryChange}");
+    expect(open).toContain('clearTestID="effacer-recherche-envies"');
+    expect(open).toContain("<SearchCancel");
+    const field = code("components/search-field.tsx");
+    expect(field).toContain("<TextInput");
+    expect(field).toContain('{value.length > 0 ? (\n        <Pressable onPress={onClear ?? (() => onChangeText(""))} style={withPressed(styles.clear)} accessibilityRole="button" accessibilityLabel={clearLabel ?? t.wishlist.clearSearch}');
+    expect(field).toContain("<Text style={styles.cancelLabel} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>\n        {t.common.cancel}\n      </Text>");
     // Charte d'homogénéité (R2, croquis 17) : le tri est un menu d'iOS accroché à sa pastille, hors de la recherche.
     expect(open).not.toContain("<ActionMenu");
     const closed = tools.slice(tools.indexOf(") : (", tools.indexOf("{searching ? (")), tools.indexOf("{searching ? totalLine : null}"));
-    expect(closed).toContain("<ActionMenu\n              label={t.wishlist.sortButtonLabel(currentSort.label)}");
-    expect(tools).toMatch(/\n  cancel: \{[^}]*minHeight: size\.touchTarget/);
+    expect(closed).toContain("<ActionMenu\n                label={t.wishlist.sortButtonLabel(currentSort.label)}");
+    // 44 points sous le doigt : « Annuler », la croix.
+    expect(field).toMatch(/\n  cancel: \{[^}]*minHeight: size\.touchTarget/);
+    expect(field).toMatch(/\n  clear: \{[^}]*minWidth: size\.touchTarget, minHeight: size\.touchTarget/);
   });
 
   it("un seul mouvement, celui du Fil (LayoutAnimation, la grille remontée en même temps) ; « Réduire les animations » : fondu seul ; rien sur le site", () => {
@@ -161,9 +170,15 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
     const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
     const hidden = header.slice(header.indexOf("{search.searching ? null : ("), header.indexOf("{hasItems ? ("));
     // Croquis 40 (16 décembre 2026) : l'entrée d'Enregistrements à la place de « Mes envies | Reçues » et du signet.
-    for (const part of ["{profileHeader ?", 'testID="entree-enregistrements"', 'testID="qui-voit-vos-envies"', 'accessibilityRole="tablist"', "<WishAlertNewsBanner", "{error && hasItems ?"]) {
+    // Version 6 : cette entrée est un titre.
+    for (const part of ["{profileHeader ?", 'testID: "entree-enregistrements"', 'testID="qui-voit-vos-envies"', "{collectionsRow ? (", "<WishAlertNewsBanner", "{error && hasItems ?"]) {
       expect(hidden, part).toContain(part);
     }
+    // Les puces des collections sont devenues la barre d'une collection ouverte (son nom, dont le menu passe à une autre) :
+    // elle s'efface aussi pendant la recherche.
+    const bar = panel.slice(panel.indexOf("{inOneCollection && !search.searching ? ("), panel.indexOf("<TextSheet"));
+    expect(bar).toContain("<PushedHeader");
+    expect(bar).toContain('testID: "choisir-collection"');
     expect(header.indexOf("<WishlistTools")).toBeGreaterThan(header.indexOf("{search.searching ? null : ("));
     expect(hidden).not.toContain("<WishlistTools");
     // La grille : la même liste (remontée tout en haut à l'ouverture), toujours rangée pour l'onglet Profil.
@@ -193,9 +208,12 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
         const path = join(dir, name);
         return statSync(path).isDirectory() ? files(path) : /\.tsx$/.test(name) ? [path] : [];
       });
+    // Version 6 : le champ commun (components/search-field.tsx) porte le clavier « Rechercher » ; compte l'écran qui le pose,
+    // ou qui dessine encore le sien.
     const searches = files(SRC)
-      .filter((file) => readFileSync(file, "utf8").includes('returnKeyType="search"'))
+      .filter((file) => /<SearchField\b|returnKeyType="search"/.test(readFileSync(file, "utf8")))
       .map((file) => relative(SRC, file))
+      .filter((file) => file !== join("components", "search-field.tsx"))
       .sort();
     const decisions: Record<string, string> = {
       // Déjà faits (croquis 14 et 15) et celui-ci.

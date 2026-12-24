@@ -47,30 +47,47 @@ describe("premier écran : le mur de tuiles (croquis 55, piste C) et la page qui
     for (const column of tall.list) expect(column.cycle + column.offset).toBeGreaterThanOrEqual(2000);
   });
 
-  it("le voile : plein sous la langue, léger sur les tuiles, plein au-dessus du nom ; texte très grand : presque plein partout", () => {
-    const veil = wallVeil({ height: 844, clearFrom: 110, solidFrom: 470, dense: false });
-    expect(veil[0]).toEqual({ offset: 0, opacity: 1 });
-    expect(veil.find((stop) => stop.opacity === VEIL.light)?.offset).toBeCloseTo((110 + WALL_FADE) / 844);
+  it("le voile : léger sous l'heure, rien sur les photos, plein au-dessus du nom ; texte très grand : presque plein partout", () => {
+    // Version 6 : le mur monte jusqu'en haut de l'écran ; `clearFrom` est le bas de l'heure.
+    const veil = wallVeil({ height: 844, clearFrom: 59, solidFrom: 470, dense: false });
+    expect(VEIL.light).toBe(0.6);
+    expect(veil[0]).toEqual({ offset: 0, opacity: VEIL.light });
+    // Les photos se voient nues d'un peu sous l'heure jusqu'à 90 points au-dessus du fond plein.
+    const bare = veil.filter((stop) => stop.opacity === 0);
+    expect(bare).toHaveLength(2);
+    expect(bare[0]!.offset).toBeCloseTo((59 + WALL_FADE) / 844);
+    expect(bare[1]!.offset).toBeCloseTo((470 - 90) / 844);
     expect(veil.find((stop) => stop.offset === 470 / 844)?.opacity).toBe(1);
     expect(veil.at(-1)).toEqual({ offset: 1, opacity: 1 });
+    // Sur le site, pas d'heure : rien en haut.
+    expect(wallVeil({ height: 844, clearFrom: 0, solidFrom: 470, dense: false })[0]).toEqual({ offset: 0, opacity: 0 });
+    // Ce qui est écrit sur le mur (la langue, « Aide ») a son propre fond plein : jamais un texte sur une photo.
+    const welcome = code("app/bienvenue.tsx");
+    expect(welcome).toMatch(/<SegmentedChoice\s+compact\s+block\s+label=\{t\.preferences\.language\}/);
+    expect(code("components/segmented-choice.tsx")).toMatch(/rowBlock: \{[^\n]*backgroundColor: color\.surface,/);
+    expect(welcome).toMatch(/\n {2}help: \{[^\n]*backgroundColor: color\.surface,/);
     // Les arrêts vont du haut vers le bas.
     expect(veil.map((stop) => stop.offset)).toEqual([...veil.map((stop) => stop.offset)].sort((x, y) => x - y));
     // La page défile (texte très grand), ou pas de place pour voir les tuiles : le texte reste lisible partout.
     const dense = wallVeil({ height: 844, clearFrom: 110, solidFrom: 470, dense: true });
     expect(Math.min(...dense.map((stop) => stop.opacity))).toBe(VEIL.dense);
-    const cramped = wallVeil({ height: 600, clearFrom: 110, solidFrom: 180, dense: false });
+    // Pas de place : moins de WALL_FADE entre la fin du voile de l'heure et le fond plein.
+    const cramped = wallVeil({ height: 600, clearFrom: 59, solidFrom: 59 + 2 * WALL_FADE - 1, dense: false });
     expect(Math.min(...cramped.map((stop) => stop.opacity))).toBe(VEIL.dense);
+    expect(wallVeil({ height: 600, clearFrom: 59, solidFrom: 59 + 2 * WALL_FADE, dense: false })[0]).toEqual({ offset: 0, opacity: VEIL.light });
     // Rien de mesuré : plein.
     expect(wallVeil({ height: 0, clearFrom: 0, solidFrom: 0, dense: false }).every((stop) => stop.opacity === 1)).toBe(true);
   });
 
-  it("une page qui défile, mesurée (le haut, le nom) ; rien ne défile pour rien tant que tout tient", () => {
+  it("une page qui défile, mesurée (le nom) ; rien ne défile pour rien tant que tout tient", () => {
     const welcome = code("app/bienvenue.tsx");
     expect(welcome).toContain("<ScrollView");
     expect(welcome).toContain("onLayout={(event) => setViewport(event.nativeEvent.layout.height)}");
     expect(welcome).toContain("alwaysBounceVertical={false}");
-    for (const part of ["onLayout={measureTop}", "onLayout={measureText}"]) expect(welcome).toContain(part);
-    expect(welcome).toContain("<WelcomeWall");
+    expect(welcome).toContain("<View style={styles.textBlock} onLayout={measureText}>");
+    // Version 6 : la barre du haut a ses fonds pleins, elle n'est plus mesurée ; le voile commence sous l'heure.
+    expect(welcome).toContain("<WelcomeWall clearFrom={insets.top} solidFrom={textTop > 0 ? insets.top + textTop - space.md : 0} dense={scrolls} />");
+    expect(welcome).toContain("const scrolls = viewport > 0 && contentHeight > viewport + 1;");
     expect(welcome).toContain("pageContent: { flexGrow: 1 },");
     // Refusé : le milieu qui s'étirait sur un écran fixe (sans défilement, le grand texte était coupé).
     expect(welcome).not.toMatch(/center: \{ flex: 1,/);
@@ -83,7 +100,8 @@ describe("« Dernière étape » : une sortie, la règle d'emblée, la raison d'
   it("refusé : un écran sans sortie (R18) ; permis : « Aide » et « Se déconnecter » (après l'alerte au centre), en bas", () => {
     const footer = screen.slice(screen.indexOf("footer={"), screen.indexOf("<Text style={styles.title}"));
     expect(footer).toContain('<Button variant="tertiary" label={t.welcome.help} accessibilityLabel={t.help.entry} onPress={() => router.push("/aide")} />');
-    expect(footer).toContain('<Button variant="tertiary" label={t.settings.signOut} onPress={askSignOut} loading={signingOut} />');
+    // Version 6 : en rouge, comme dans les Réglages ; le libellé ne grandit que tant qu'il tient sur la ligne.
+    expect(footer).toContain('<Button variant="destructive" label={t.settings.signOut} onPress={askSignOut} loading={signingOut} maxFontSizeMultiplier={buttonLabelMaxScale(t.settings.signOut, contentWidth(width), "text")} style={styles.footerAction} />');
     expect(screen).toContain("confirmDestructive({");
     expect(screen).toContain("title: t.settings.signOutConfirm,");
   });
@@ -171,7 +189,12 @@ describe("croquis 34 : « Compléter votre profil » pour un nouveau membre", ()
   it("la ligne : au-dessus des onglets, un bouton (ce qui manque), sa croix nommée, 44 pt ; les textes des deux langues", () => {
     const row = code("components/profile-completion-row.tsx");
     expect(row).toContain("onPress={completion.next === \"photo\" ? onAddPhoto : onAddBio}");
-    expect(row).toContain("accessibilityLabel={`${t.profile.completeTitle}, ${detail}`}");
+    // Version 6 : le nombre d'étapes après le titre, ce qui manque dessous ; VoiceOver lit les trois.
+    expect(row).toContain("accessibilityLabel={`${t.profile.completeTitle}, ${step}, ${next}`}");
+    expect(row).toContain('const next = completion.next === "photo" ? t.profile.completePhoto : t.profile.completeBio;');
+    expect(row).toContain("<Text style={styles.detail}>{step}</Text>");
+    expect(row).toContain("<Text style={styles.detail}>{next}</Text>");
+    expect(row).toContain("main: { flex: 1, minHeight: size.touchTarget,");
     expect(row).toContain("accessibilityLabel={t.profile.completeDismiss}");
     expect(row).toContain("close: { minWidth: size.touchTarget, minHeight: size.touchTarget,");
     expect(row).toContain("if (!userId || dismissed !== false || !completion) return null;");
@@ -185,33 +208,47 @@ describe("croquis 34 : « Compléter votre profil » pour un nouveau membre", ()
 });
 
 describe("croquis 34 : les onglets du profil, un trait qui glisse", () => {
-  const tabs = code("components/profile-tabs.tsx");
+  // Version 6 : les onglets du Profil sont devenus ceux de toute l'app.
+  const tabs = code("components/text-tabs.tsx");
 
-  it("une rangée d'onglets pour VoiceOver (et le site), chaque onglet son état, 44 pt, toute la largeur", () => {
-    expect(tabs).toContain('accessibilityRole="tablist" accessibilityLabel={label}');
-    expect(tabs).toContain('accessibilityRole="tab"');
+  it("une rangée d'onglets pour VoiceOver (et le site), chaque onglet son état, 44 pt ; serrés à gauche, jamais un mot coupé", () => {
+    expect(code("components/profile-tabs.tsx")).toContain('export { TextTabs as ProfileTabs } from "@/components/text-tabs";');
+    expect(tabs).toMatch(/accessibilityRole="tablist"\s+accessibilityLabel=\{label\}/);
+    // Le titre ouvert du Fil est le titre de l'écran ; partout ailleurs, chaque mot est un onglet.
+    expect(tabs).toContain('const titles = variant === "titles";');
+    expect(tabs).toContain("const heading = titles && selected;");
+    expect(tabs).toContain('accessibilityRole={heading ? "header" : TAB_ROLE}');
     expect(tabs).toContain("accessibilityState={{ selected }}");
-    expect(tabs).toContain("aria-selected={selected}");
-    expect(tabs).toContain("tab: { flex: 1, minHeight: size.touchTarget,");
+    expect(tabs).toContain("aria-selected={heading ? undefined : selected}");
+    expect(tabs).toContain("tab: { minHeight: size.touchTarget, minWidth: size.touchTarget,");
+    // La rangée défile sur le côté quand elle ne tient pas ; un mot ne grandit que tant qu'il tient sur l'écran.
+    expect(tabs).toMatch(/<ScrollView\s+ref=\{scroller\}\s+horizontal/);
+    expect(tabs).toContain("wordSafeMaxScale(asOneWord(option.label), font.secondary, windowWidth - 2 * space.page)");
   });
 
-  it("le trait de 2 pt glisse avec le pilote natif ; « Réduire les animations » : il paraît en fondu, sans glisser", () => {
-    expect(tabs).toContain("underline: { position: \"absolute\", bottom: 0, left: UNDERLINE_INSET, height: 2,");
+  it("le trait de 1,5 pt glisse avec le pilote natif ; « Réduire les animations » : il paraît en fondu, sans glisser", () => {
+    expect(tabs).toContain('const UNDERLINE_HEIGHT = Platform.OS === "web" ? 2 : PixelRatio.roundToNearestPixel(1.5);');
+    expect(tabs).toContain('underline: { position: "absolute", left: 0, bottom: 4, width: UNDERLINE_BASE, height: UNDERLINE_HEIGHT,');
     expect(tabs).toContain("const useNativeDriver = Platform.OS !== \"web\";");
-    expect(tabs).toContain("animation = Animated.timing(x, { toValue: to, duration: duration.standard, easing: easing.standard, useNativeDriver });");
-    expect(tabs).toContain("animation = Animated.timing(opacity, { toValue: 1, duration: REDUCED_FADE_MS, easing: easing.standard, useNativeDriver });");
+    expect(tabs).toContain("const slide = { duration: TAB_SLIDE_MS, easing: easing.standard, useNativeDriver };");
+    expect(tabs).toContain("Animated.parallel([Animated.timing(x, { toValue: lineX, ...slide }), Animated.timing(scale, { toValue: toScale, ...slide })]).start();");
+    // « Réduire les animations » : posé d'un coup sous le nouveau mot, puis le fondu, et l'effet s'arrête là.
+    const reduced = tabs.slice(tabs.indexOf("if (!moved || reduceMotion) {"), tabs.indexOf("const slide = {"));
+    expect(reduced).toContain("x.setValue(lineX);");
+    expect(reduced).toMatch(/Animated\.timing\(opacity, \{ toValue: 1, duration: REDUCED_FADE_MS, easing: easing\.standard, useNativeDriver \}\)\.start\(\);\s*return;/);
     // Le Profil redessine sa rangée dans la liste de l'onglet choisi : la nouvelle rangée part de l'ancien onglet, et glisse.
-    expect(tabs).toContain("const lastIndexOf = new Map<string, number>();");
-    // Vague 6 : la place de chaque onglet (sa part de la largeur, ou sa place mesurée quand la rangée défile).
-    expect(tabs).toContain("x.setValue(places[before] ?? to);");
-    expect(tabs).toContain("scrolls ? (measured.key === fitKey ? measured.frames[at] : undefined) : tabWidth > 0 ? { x: at * tabWidth, width: tabWidth } : undefined");
-    // Seules des propriétés que le pilote natif sait animer : la place (translateX) et l'opacité.
-    expect(tabs).toContain("transform: [{ translateX: x }]");
+    expect(tabs).toContain("const remembered = new Map<string, { widths: Record<string, number>; line: Line }>();");
+    expect(tabs).toContain("x.setValue(before.x);");
+    expect(code("app/(app)/(tabs)/profile/index.tsx")).toContain('memory="onglets-profil"');
+    // La place de chaque onglet : la largeur mesurée de ceux d'avant.
+    expect(tabs).toContain("Math.max(size.touchTarget, (widths[option.value] ?? 0) + 2 * half), start)");
+    // Seules des propriétés que le pilote natif sait animer : la place (translateX), la largeur (scaleX) et l'opacité.
+    expect(tabs).toContain("transform: [{ translateX: x }, { scaleX: scale }]");
     expect(tabs).not.toMatch(/Animated\.timing\(width|left: x/);
   });
 
   it("le petit toucher de la barre du bas (R17), jamais sur l'onglet déjà ouvert ; le Profil s'en sert, sans le refaire", () => {
-    expect(tabs).toContain("if (selected) return;\n          if (Platform.OS === \"ios\") Haptics.selectionAsync().catch(() => {});");
+    expect(tabs).toMatch(/if \(selected\) return;\s*if \(Platform\.OS === "ios"\) Haptics\.selectionAsync\(\)\.catch\(\(\) => \{\}\);\s*onChange\(option\.value\);/);
     const profile = code("app/(app)/(tabs)/profile/index.tsx");
     expect(profile).toContain("<ProfileTabs");
     expect(profile).not.toContain("<SegmentedChoice");
@@ -235,7 +272,10 @@ describe("plus de menu du « + » : publier depuis le Fil, ajouter à Mes achats
 
   it("le « + » du Fil ouvre directement « Nouvelle publication » ; « Ajouter à Mes achats » reste au Profil et après « Je l'ai achetée »", () => {
     const feed = code("app/(app)/(tabs)/feed/index.tsx");
-    expect(feed).toMatch(/onPress=\{\(\) => router\.push\("\/post-item\/new"\)\}\s*style=\{withPressed\(styles\.newPost\)\}/);
+    // Version 6 : l'icône de barre commune (components/screen-header.tsx).
+    expect(feed).toMatch(
+      /<HeaderButton\s+label=\{t\.publish\.title\}\s+icon=\{<NewPostIcon size=\{HEADER_ICON_SIZE\} tint=\{color\.encre\} \/>\}\s+edge="newPost"\s+onPress=\{\(\) => router\.push\("\/post-item\/new"\)\}\s+testID="fil-nouvelle-publication"\s+\/>/
+    );
     expect(feed).not.toContain('"/vault-item/new"');
     // Mes achats › « Ajouter une pièce » (l'écran vide du Profil), inchangé.
     const profile = code("app/(app)/(tabs)/profile/index.tsx");

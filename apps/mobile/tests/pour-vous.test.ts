@@ -143,20 +143,24 @@ describe("le réglage « Proposer mon compte aux autres membres »", () => {
     expect(discoverableSettingShown(null)).toBe(false);
   });
 
-  it("dans les Réglages, juste après « Qui peut me mentionner » ; l'interrupteur revient si l'enregistrement échoue", () => {
+  // Nouveau look (version 6) : les « Qui peut… » ont leur bloc, juste dessous ; la phrase d'aide, mot pour mot, est dans
+  // « En savoir plus » du bloc « Confidentialité du compte » (un geste de plus).
+  it("dans les Réglages, juste après « Compte privé », du même bloc ; l'interrupteur revient si l'enregistrement échoue", () => {
     const settings = read("app/(app)/settings.tsx");
-    const mentions = settings.indexOf("<MentionsFromSetting />");
-    const discoverable = settings.indexOf("<DiscoverableSetting />");
-    const pieces = settings.indexOf("<PieceSendsSetting />");
-    expect(mentions).toBeGreaterThan(-1);
-    expect(discoverable).toBeGreaterThan(mentions);
-    expect(pieces).toBeGreaterThan(discoverable);
+    const start = settings.indexOf("label={t.privateAccount.sectionTitle}");
+    expect(start).toBeGreaterThan(-1);
+    const block = settings.slice(start, settings.indexOf("</SettingsGroup>", start));
+    expect(block).toMatch(/<PrivateAccountSetting \/>\s*<DiscoverableSetting \/>/);
+    expect(block).toContain("more={{ order: [t.privateAccount.settingTitle, t.forYou.settingTitle,");
     const component = read("components/discoverable-setting.tsx");
     expect(component).toContain("if (!discoverableSettingShown(profile)) return null;");
     expect(component).toContain("await updateDiscoverable(next);");
     expect(component).toContain("setValue(previous);");
-    expect(component).toContain("accessibilityLabel={t.forYou.settingTitle}");
-    expect(component).toContain("{t.forYou.settingHelp}");
+    expect(component).toContain("title={t.forYou.settingTitle}");
+    expect(component).toContain("detail={t.forYou.settingHelp}");
+    expect(component).toContain("switchValue={value}");
+    // La ligne commune donne son titre à l'interrupteur, pour VoiceOver.
+    expect(read("components/settings-rows.tsx")).toContain("<Switch accessibilityLabel={props.switchLabel ?? props.title} value={on}");
   });
 });
 
@@ -164,14 +168,24 @@ describe("les écrans, lus comme du texte", () => {
   const feed = read("app/(app)/(tabs)/feed/index.tsx");
   const suggestions = read("components/account-suggestions.tsx");
 
-  it("le fil : « Abonnements | Pour vous » sous le titre, la phrase du classement toujours affichée sous « Pour vous »", () => {
-    expect(feed).toContain("<SegmentedChoice");
+  // Nouveau look (version 6) : les deux titres sont à la place de « Fil », qui reste le titre sans « Pour vous » ; la phrase
+  // du classement, juste au-dessus des publications qu'elle explique.
+  it("le fil : « Abonnements » et « Pour vous » à la place du titre, la phrase du classement toujours affichée sous « Pour vous », jamais derrière un geste", () => {
+    expect(feed).toMatch(/<TabRootHeader\s+title=\{t\.feed\.title\}\s+titles=\{\s*withForYou \? \(\s*<TextTabs\s+variant="titles"/);
+    expect(feed).toContain("value={segment}");
+    expect(feed).toContain("onChange={chooseSegment}");
     expect(feed).toContain("label={t.forYou.tabsLabel}");
     expect(feed).toContain('{ value: "following", label: t.forYou.tabFollowing }');
     expect(feed).toContain('{ value: "forYou", label: t.forYou.tabForYou }');
-    expect(feed).toContain('{segment === "forYou" ? <Text style={styles.how}>{t.forYou.how}</Text> : null}');
-    // Le titre, puis le choix, puis les fils.
-    expect(feed.indexOf("{t.feed.title}")).toBeLessThan(feed.indexOf("<SegmentedChoice"));
+    expect(feed).toContain("const how = <Text style={styles.how}>{t.forYou.how}</Text>;");
+    // Dans « Pour vous » seulement : au-dessus des publications, pendant leur chargement, et quand elles n'ont pas pu être lues.
+    const [forYouAt, followingAt] = [feed.indexOf("forYouPosts === null && forYouError ? ("), feed.indexOf('withForYou && segment === "forYou" ? styles.hiddenSegment : null')];
+    expect(forYouAt).toBeGreaterThan(-1);
+    expect(followingAt).toBeGreaterThan(forYouAt);
+    const forYouBody = feed.slice(forYouAt, followingAt);
+    expect(forYouBody).toMatch(/\{feedTop\}\s*\{how\}\s*<LoadFailure message=\{forYouError\}/);
+    expect(forYouBody).toMatch(/\{feedTop\}\s*\{forYouPosts === null \? null : <AccountSuggestions [^\n]*\}\s*\{how\}\s*\{forYouPosts === null \? <FirstLoadPlaceholder \/> : null\}/);
+    expect(feed.match(/\{how\}/g)).toHaveLength(2);
     // Le choix est gardé pour la session ; l'ouverture est comptée, sans rien de ce qui est vu.
     expect(feed).toContain("useState<FeedSegment>(() => rememberedSegment(profile?.followingCount))");
     // Suivre depuis les suggestions relit « Abonnements » tout de suite (les deux rangées : fil vide et « Pour vous »).
@@ -313,15 +327,16 @@ describe("textes", () => {
       ["tabForYou", "Pour vous", "For you"],
       [
         "how",
-        "Des publications publiques récentes de comptes que vous ne suivez pas, classées selon leur date et leur nombre de j'aime et de commentaires. Le classement est le même pour tous les membres.",
-        "Recent public posts from accounts you don't follow, ranked by date and by number of likes and comments. The ranking is the same for all members.",
+        // Nouveau look (version 6) : plus court, les mêmes faits (ce qui est montré, les trois critères, le même ordre pour tous).
+        "Publications publiques récentes de comptes que vous ne suivez pas, classées par date, j'aime et commentaires. Même ordre pour tous.",
+        "Recent public posts from accounts you don't follow, ranked by date, likes and comments. Same order for everyone.",
       ],
       // Charte d'homogénéité (R16, croquis 26) : la même phrase, en titre et en ligne de l'écran vide commun.
       ["emptyTitle", "Rien de nouveau pour l'instant", "Nothing new for now"],
       ["empty", "Revenez un peu plus tard.", "Check back a little later."],
       ["end", "Vous avez tout vu.", "You are all caught up."],
       ["suggestionsTitle", "Comptes à découvrir", "Accounts to discover"],
-      ["suggestionsHow", "Des comptes suivis par vos abonnements, puis les comptes publics les plus actifs.", "Accounts followed by people you follow, then the most active public accounts."],
+      ["suggestionsHow", "Suivis par vos abonnements, puis les plus actifs.", "Followed by people you follow, then the most active."],
       ["suggestionsEmpty", "Pas de suggestion pour l'instant.", "No suggestions for now."],
       ["settingTitle", "Proposer mon compte aux autres membres", "Suggest my account to other members"],
       [

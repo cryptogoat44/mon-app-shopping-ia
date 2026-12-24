@@ -34,10 +34,28 @@ function interrupteurConforme(bloc: string): boolean {
 describe("interrupteurs : couleurs communes (theme/accent.ts)", () => {
   it("chaque interrupteur de l'app prend couleursInterrupteur(sa valeur), jamais une piste écrite à la main", () => {
     const tous = sources.flatMap(({ fichier, code }) => interrupteurs(code).map((bloc) => ({ fichier, bloc })));
-    expect(tous.length).toBeGreaterThanOrEqual(11);
+    // Version 6 : chaque réglage prend LA ligne commune (components/settings-rows.tsx), qui dessine le seul interrupteur des
+    // Réglages ; l'autre est celui des alertes d'une envie. Un troisième fichier qui en dessine un est à relire ici.
+    expect(tous.map(({ fichier }) => fichier).sort()).toEqual(["components/settings-rows.tsx", "components/wish-alert-sheet.tsx"]);
     for (const { fichier, bloc } of tous) {
       expect(interrupteurConforme(bloc), `${fichier} : ${bloc}`).toBe(true);
     }
+    // Aucun réglage n'a perdu le sien : les douze lignes à interrupteur (les alertes en ont deux).
+    const lignes = sources.flatMap(({ fichier, code }) => [...code.matchAll(/\bonSwitchChange=\{/g)].map(() => fichier)).sort();
+    expect(lignes).toEqual([
+      "app/(app)/settings.tsx",
+      "components/activity-push-setting.tsx",
+      "components/discoverable-setting.tsx",
+      "components/friend-shelves-setting.tsx",
+      "components/latest-screenshots-setting.tsx",
+      "components/latest-video-setting.tsx",
+      "components/message-push-setting.tsx",
+      "components/named-piece-setting.tsx",
+      "components/private-account-setting.tsx",
+      "components/read-receipts-setting.tsx",
+      "components/wish-alerts-setting.tsx",
+      "components/wish-alerts-setting.tsx",
+    ]);
   });
 
   it("le garde-fou refuse une piste écrite à la main (le curseur blanc d'iOS se perdrait sur l'ivoire)", () => {
@@ -62,7 +80,9 @@ describe("interrupteurs : couleurs communes (theme/accent.ts)", () => {
     const accent = readFileSync(join(SRC, "theme/accent.ts"), "utf8");
     const fonction = accent.slice(accent.indexOf("export function couleursInterrupteur"));
     expect(fonction).toContain("thumbColor: color.surImage,");
-    expect(fonction).toContain("trackColor: { true: color.interrupteur, false: color.filet }");
+    // Version 6 : la piste éteinte est plus foncée que le filet, qui se perdait sur la carte ; la même teinte sur iPhone.
+    expect(fonction).toContain("trackColor: { true: color.interrupteur, false: color.pisteEteinte }");
+    expect(fonction).toContain("ios_backgroundColor: color.pisteEteinteIos,");
     expect(fonction).toContain("activeThumbColor: color.surImage");
     // Refusé : un curseur qui change avec la valeur (iOS bascule l'interrupteur avant le rendu suivant : blanc sur
     // la piste allumée), ou la piste allumée ivoire de l'accent en sombre (le curseur de verre d'iOS 26 s'y perd).
@@ -83,12 +103,8 @@ function textesEnAccent(code: string): { cle: string; definition: string }[] {
 // l'inscription et de l'essayage du site sont devenus LE bouton commun (components/button.tsx) : leurs libellés à
 // l'accent ont disparu de cette liste.
 const PAS_DES_LIENS: Record<string, string> = {
-  "components/wishlist-panel.tsx:chipNewLabel": "puce encadrée en pointillés",
-  "app/(app)/envie.tsx:priceDrop": "texte d'état",
-  "app/(app)/vault-item/[id].tsx:verifiedBadgeText": "texte d'état",
-  "components/add-to-collection-sheet.tsx:badge": "texte d'état",
+  // Version 6 : les textes d'état d'une envie, d'une pièce et d'une collection s'écrivent à l'encre, plus à l'accent.
   "components/link-entry.tsx:detectedLabel": "texte d'état",
-  "components/wishlist-panel.tsx:priceDrop": "texte d'état, dans une vignette",
   "components/offer-mark.tsx:known": "mention ⓘ",
   // Croquis 47 (16 décembre 2026) : sur le Résultat, les mentions sont écrites, leur explication est dans « À propos ».
   "components/stock-note.tsx:inStock": "texte d'état (mention écrite)",
@@ -124,8 +140,10 @@ describe("liens : le style commun (demi-gras, sans trait), puisque l'accent a la
     // bouton commun (components/button.tsx) ; il en reste moins, la lecture doit toujours en trouver beaucoup.
     // Croquis 29 (16 décembre 2026) : « Entourer à nouveau » écrit sous « Votre pièce » est parti (la pastille posée sur la
     // grande image est le bouton) : deux définitions de moins.
-    expect(tous.length).toBeGreaterThanOrEqual(45);
-    expect(souligne(tous.find(({ id }) => id === "components/settings-group.tsx:link")?.definition ?? "")).toBe(true);
+    // Version 6 : les documents, l'aide, les Réglages et la boutique d'une envie sont des lignes communes, écrites à
+    // l'encre, dont le signe du bout dit qu'on peut les toucher (vérifié plus bas) : quinze définitions de moins.
+    expect(tous.length).toBeGreaterThanOrEqual(31);
+    expect(tous.map(({ id }) => id)).not.toContain("components/settings-group.tsx:link");
     const nonClasses = tous.filter(({ id, definition }) => !souligne(definition) && !(id in PAS_DES_LIENS) && !(id in ACTIONS_DE_BARRE)).map(({ id }) => id);
     expect(nonClasses).toEqual([]);
     // Un texte listé comme « pas un lien » n'a pas le style des liens, et la liste ne garde rien de périmé.
@@ -138,7 +156,27 @@ describe("liens : le style commun (demi-gras, sans trait), puisque l'accent a la
     // (Lot « fidélité aux maquettes » : huit liens de Réglages réunis en un seul style commun, vérifié ci-dessus.)
     // Charte d'homogénéité (croquis 28, 16 décembre 2026) : les lignes des Réglages qui ouvrent un écran ne sont plus
     // des liens soulignés mais des lignes avec « › » ; il en reste moins.
-    expect(tous.filter(({ definition }) => souligne(definition)).length).toBeGreaterThanOrEqual(35);
+    expect(tous.filter(({ definition }) => souligne(definition)).length).toBeGreaterThanOrEqual(27);
+  });
+
+  it("version 6 : un lien écrit à l'encre reste reconnaissable, par son signe (« › », carré fléché) ou par son demi-gras", () => {
+    const lire = (fichier: string) => readFileSync(join(SRC, fichier), "utf8");
+    // Réglages : « › » au bout d'une ligne qui ouvre un écran ; demi-gras, sans signe, quand l'action se fait tout de suite.
+    const reglages = lire("components/settings-rows.tsx");
+    expect(reglages).toContain('const next = props.sign !== "none";');
+    expect(reglages).toContain('{next ? <RowSign direction="right" /> : null}');
+    expect(reglages).toMatch(/\n  titleAction: \{[^}]*fontWeight: weight\.semibold/);
+    // Les documents de l'aide : la ligne d'action commune, « › » sauf demande contraire, un vrai lien.
+    expect(lire("components/action-line.tsx")).toContain('sign = "next"');
+    expect(lire("app/aide.tsx")).toContain('<ActionLine label={t.settings.terms} href="/conditions" />');
+    expect(lire("app/aide.tsx")).toContain('<ActionLine label={t.settings.privacyPolicy} href="/confidentialite" />');
+    // La boutique : demi-gras et carré fléché (on quitte l'app).
+    const boutique = lire("components/merchant-link-button.tsx");
+    expect(boutique).toContain('<SignedText text={written} sign="leave" style={styles.compactLabel}');
+    expect(boutique).toMatch(/\n  compactLabel: \{[^}]*fontWeight: weight\.semibold/);
+    expect(lire("components/piece-caption.tsx")).toContain('<SignedText text={label} sign="leave" style={styles.shopLabel}');
+    // Les documents de l'inscription : sans signe, donc le style commun des liens.
+    expect(lire("components/signup-help.tsx")).toMatch(/\n  legalLabel: \{ \.\.\.lienSouligne,/);
   });
 
   it("actions de barre (« Publier », « Fermer » de la feuille d'essayage) : à leur place, sans soulignement, en demi-gras", () => {

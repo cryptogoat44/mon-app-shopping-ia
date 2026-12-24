@@ -3,6 +3,7 @@ import { Animated, PixelRatio, Platform, Pressable, ScrollView, Text, View, useW
 import * as Haptics from "expo-haptics";
 import { LARGE_TITLE_MAX_SCALE, RootTitlesRoom } from "@/components/screen-header";
 import { textWidthEm } from "@/lib/letter-widths";
+import { TAB_ROLE } from "@/lib/accessibility";
 import { asOneWord, smallestCap, titlesMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { REDUCED_FADE_MS, TAB_SLIDE_MS, easing } from "@/theme/motion";
@@ -181,7 +182,7 @@ export function TextTabs<V extends string>({ label, options, value, onChange, va
           return (
             <Pressable
               key={option.value}
-              accessibilityRole={heading ? "header" : "tab"}
+              accessibilityRole={heading ? "header" : TAB_ROLE}
               accessibilityState={{ selected }}
               aria-selected={heading ? undefined : selected}
               accessibilityLabel={option.accessibilityLabel ?? (option.count === undefined ? option.label : `${option.label}, ${option.count}`)}

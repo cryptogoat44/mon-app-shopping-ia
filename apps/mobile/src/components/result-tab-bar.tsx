@@ -44,7 +44,7 @@ const dot = tabBadgeDot;
 
 /** Les icônes de la barre : la taille et le trait des onglets ((tabs)/_layout.tsx). */
 const TAB_ICON_SIZE = 24;
-const TAB_ICON_STROKE = 1.4;
+const TAB_ICON_STROKE = 1.5;
 
 export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: () => Viewport; scrolled: boolean; scrollToTop: () => void }) {
   const router = useRouter();

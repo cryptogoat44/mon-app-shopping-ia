@@ -42,13 +42,13 @@ describe("l'heure, dite comme ailleurs dans l'app", () => {
     expect(clockTime(new Date(2026, 11, 14, 0, 7), "en")).toBe("12:07 am");
   });
 
-  it("la ligne entre deux moments : « Aujourd'hui · 14 h 28 », « Hier · 21 h 10 », puis le jour en toutes lettres, avec sa majuscule", () => {
-    expect(separatorLabel(at(2026, 12, 14, 14, 28), "fr", NOW)).toBe("Aujourd'hui · 14 h 28");
-    expect(separatorLabel(at(2026, 12, 13, 21, 10), "fr", NOW)).toBe("Hier · 21 h 10");
-    expect(separatorLabel(at(2026, 12, 9, 9, 5), "fr", NOW)).toBe("Mercredi 9 décembre · 9 h 05");
+  it("la ligne entre deux moments : « Aujourd'hui, 14 h 28 », « Hier, 21 h 10 », puis le jour en toutes lettres, avec sa majuscule", () => {
+    expect(separatorLabel(at(2026, 12, 14, 14, 28), "fr", NOW)).toBe("Aujourd'hui, 14 h 28");
+    expect(separatorLabel(at(2026, 12, 13, 21, 10), "fr", NOW)).toBe("Hier, 21 h 10");
+    expect(separatorLabel(at(2026, 12, 9, 9, 5), "fr", NOW)).toBe("Mercredi 9 décembre, 9 h 05");
     setActiveLocale("en");
-    expect(separatorLabel(at(2026, 12, 14, 14, 28), "en", NOW)).toBe("Today · 2:28 pm");
-    expect(separatorLabel(at(2026, 12, 13, 21, 10), "en", NOW)).toBe("Yesterday · 9:10 pm");
+    expect(separatorLabel(at(2026, 12, 14, 14, 28), "en", NOW)).toBe("Today, 2:28 pm");
+    expect(separatorLabel(at(2026, 12, 13, 21, 10), "en", NOW)).toBe("Yesterday, 9:10 pm");
   });
 
   it("la liste des conversations : l'heure aujourd'hui, « Hier », le jour de la semaine, puis la date courte", () => {
@@ -91,7 +91,7 @@ describe("les bulles d'un même membre se groupent ; une ligne de date quand le 
       "fr",
       NOW
     );
-    expect(slots.map((slot) => slot.separator)).toEqual(["Hier · 21 h 10", null, "Aujourd'hui · 14 h 28", null, null, null, "Aujourd'hui · 15 h 41"]);
+    expect(slots.map((slot) => slot.separator)).toEqual(["Hier, 21 h 10", null, "Aujourd'hui, 14 h 28", null, null, null, "Aujourd'hui, 15 h 41"]);
     // Le croquis : seule, première, milieu, dernière.
     expect(slots.map((slot) => slot.position)).toEqual(["first", "last", "first", "middle", "last", "alone", "alone"]);
   });
@@ -100,7 +100,7 @@ describe("les bulles d'un même membre se groupent ; une ligne de date quand le 
     expect(GROUP_GAP_MS).toBe(10 * 60_000);
     const slots = threadLayout([msg(at(2026, 12, 14, 10, 0), true), msg(at(2026, 12, 14, 10, 10), true), msg(at(2026, 12, 14, 10, 21), true)], "fr", NOW);
     expect(slots.map((slot) => slot.position)).toEqual(["first", "last", "alone"]);
-    expect(slots.map((slot) => slot.separator)).toEqual(["Aujourd'hui · 10 h 00", null, null]);
+    expect(slots.map((slot) => slot.separator)).toEqual(["Aujourd'hui, 10 h 00", null, null]);
     expect(threadLayout([], "fr", NOW)).toEqual([]);
   });
 
@@ -285,31 +285,42 @@ describe("les écrans, lus comme du texte", () => {
     expect(conversation).toMatch(/accessibilityLabel=\{t\.messages\.back\}>\s*<ChevronIcon direction="left"/);
   });
 
-  it("la zone d'écriture : un « + » rond, la capsule et, dedans, le rond d'envoi (pâle tant qu'il n'y a rien à envoyer), lu « Envoyer »", () => {
+  it("la zone d'écriture : un « + » rond, la capsule et, dedans, le rond d'envoi, qui paraît quand il y a quelque chose à envoyer, lu « Envoyer »", () => {
     const composer = conversation.slice(conversation.indexOf("<View style={styles.composer}>"), conversation.indexOf("{draft.length >= MESSAGE_COUNTER_FROM ? ("));
     expect(composer.indexOf('testID="joindre-envie"')).toBeLessThan(composer.indexOf("<View style={styles.capsule}>"));
     expect(composer.indexOf("<View style={styles.capsule}>")).toBeLessThan(composer.indexOf("<TextInput"));
     expect(composer.indexOf("<TextInput")).toBeLessThan(composer.indexOf("<SendArrowIcon"));
     // Le champ : plusieurs lignes, 1 000 caractères au plus, le clavier au thème de l'app.
     for (const prop of ["multiline", "maxLength={MESSAGE_MAX_LENGTH}", "keyboardAppearance={getActiveScheme()}", "accessibilityLabel={t.messages.placeholder}"]) expect(composer).toContain(prop);
-    // Le rond d'envoi : son nom, désactivé et occupé pendant l'envoi, pâle quand il n'y a rien à envoyer, 44 points à toucher.
+    // Le rond d'envoi : son nom, désactivé et occupé pendant l'envoi, 44 points à toucher.
     for (const prop of [
       "accessibilityLabel={t.messages.send}",
       "accessibilityState={{ disabled: !sendable, busy: sending }}",
       "disabled={!sendable}",
-      "style={[styles.send, ready ? null : styles.sendDisabled]}",
-      "hitSlop={7}",
+      "style={({ pressed }) => [styles.send, pressed ? pressedStyle : null]}",
+      "hitSlop={SEND_SLOP}",
     ]) {
       expect(composer).toContain(prop);
     }
-    expect(conversation).toContain("send: { width: 30, height: 30,");
-    expect(conversation).toContain("sendDisabled: { backgroundColor: color.inactif },");
-    expect(composer).toContain("{sending ? <ActivityIndicator size=\"small\" color={color.blanc} /> : <SendArrowIcon tint={ready ? color.blanc : color.surInactif} />}");
+    expect(conversation).toContain("const SEND_SIZE = 32;");
+    expect(conversation).toContain("const SEND_SLOP = (size.touchTarget - SEND_SIZE) / 2;");
+    expect(conversation).toContain("send: { width: SEND_SIZE, height: SEND_SIZE,");
+    expect(composer).toContain("{sending ? <ActivityIndicator size=\"small\" color={color.blanc} /> : <SendArrowIcon size={18} tint={color.blanc} />}");
+    // Version 6 : rien à envoyer, pas de rond (avant, un rond pâle) : ni vu, ni touché, ni lu par VoiceOver ; il paraît avec
+    // le premier caractère ou la première carte jointe, et reste là pendant l'envoi. « Réduire les animations » : un fondu.
+    expect(composer).toContain("<SendRise shown={ready || sending}>");
+    const rise = conversation.slice(conversation.indexOf("function SendRise("), conversation.indexOf("interface MenuView"));
+    expect(rise).toContain("opacity: rise, transform: reduceMotion ? [] : [{ scale }]");
+    expect(rise).toContain('pointerEvents={shown ? "auto" : "none"}');
+    expect(rise).toContain("accessibilityElementsHidden={!shown}");
+    expect(rise).toContain('importantForAccessibility={shown ? "auto" : "no-hide-descendants"}');
   });
 
-  it("les bulles : la vôtre à l'accent, la reçue en surface avec un filet (plus de plinthe, qui ne porte jamais de texte) ; plus d'heure dans chaque bulle", () => {
+  it("les bulles : la vôtre à l'accent, la reçue en gris (plinthe), sans filet ; plus d'heure dans chaque bulle", () => {
     expect(conversation).toContain("bubbleMine: { backgroundColor: color.vert },");
-    expect(conversation).toContain("bubbleTheirs: { backgroundColor: color.surface, borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },");
+    // (le texte sur la plinthe garde son contraste : tests/contrast.test.ts)
+    expect(conversation).toContain("bubbleTheirs: { backgroundColor: color.plinthe },");
+    expect(conversation).toContain("bubbleText: { fontSize: font.body, color: color.encre,");
     expect(conversation).not.toContain("timeAgo");
     // Lot 7 (fluidité, 18 décembre 2026) : le jour de l'affichage (« Aujourd'hui », « Hier ») ; point 74 (retours du
     // build 12) : celui de l'horloge commune, qui prévient l'écran à minuit et au retour (lib/use-clock.ts).
@@ -384,21 +395,25 @@ describe("les écrans, lus comme du texte", () => {
     expect(darkPalette.ombre).not.toBe(darkPalette.encre);
   });
 
-  it("la liste : grand titre en Bodoni, surtitres des sections, photo de 52 points, filet après la photo et jamais sous la dernière ligne", () => {
+  it("la liste : grand titre en Bodoni, titres de parties communs, photo de 56 points, des lignes sans filet que le vide sépare", () => {
     // Charte d'homogénéité (R11, 16 décembre 2026) : le grand titre commun (police éditoriale, resserré). Croquis 53
     // (validé par le fondateur le 16 décembre 2026) : la liste est la racine de l'onglet Messages, la barre commune des
     // racines d'onglet (le grand titre à gauche, components/screen-header.tsx), plus de « ‹ ».
     expect(list).toMatch(/<TabRootHeader\s+title=\{t\.messages\.title\}\s+scrolled=\{scrolled\}\s+right=\{/);
     expect(list).not.toMatch(/<PushedHeader\b|<ScreenTitle\b|t\.messages\.back/);
     expect(read("components/screen-header.tsx")).toContain("letterSpacing: serifDisplayLetterSpacing");
-    expect(list).toContain("sectionTitle: { ...surtitre, color: color.acier,");
+    expect(list).toContain("<SectionTitle title={t.messages.invitations} first style={styles.sectionTitle} />");
+    expect(list).toContain("<SectionTitle title={t.messages.conversations} first style={styles.sectionTitle} />");
     // Croquis 43 (validé par le fondateur le 16 décembre 2026) : le crayon « Nouveau message » à droite de la barre
     // (tests/messages-plus-simples.test.ts). Croquis 53 : les lignes montrées sont celles qui répondent au champ
-    // « Rechercher » (toutes quand il est vide) ; le filet jamais sous la dernière.
-    expect(list).toContain("separator={index < shownConversations.length - 1}");
-    expect(list).toContain("separator={index < invitations.length - 1}");
-    expect(row).toContain("const AVATAR_SIZE = 52;");
-    expect(row).toContain("left: AVATAR_SIZE + AVATAR_GAP, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet");
+    // « Rechercher » (toutes quand il est vide). Version 6 : plus aucun filet entre deux lignes, 8 points d'air au-dessus et
+    // au-dessous de chaque photo.
+    expect(list).toContain("const conversationRows = shownConversations.map((summary) => (");
+    expect(list).toContain("const invitationRows = invitations.map((summary) => (");
+    expect(row).toContain("export const CONVERSATION_AVATAR = 56;");
+    expect(row).toContain("export const CONVERSATION_ROW_PADDING = space.sm;");
+    expect(row).toContain("paddingVertical: CONVERSATION_ROW_PADDING, minHeight: CONVERSATION_AVATAR + 2 * CONVERSATION_ROW_PADDING,");
+    for (const source of [list, row]) expect(source).not.toMatch(/separator|hairlineWidth|color\.filet/);
     // Point 74 (retours du build 12, au vrai passage de minuit : « 23 h 55 » au lieu de « Hier ») : la ligne reçoit le
     // jour en cours de l'horloge commune, qui la prévient (lib/use-clock.ts) ; refusé : l'heure sans le jour.
     expect(row).toContain("const today = new Date(useDayStart());");
@@ -407,6 +422,9 @@ describe("les écrans, lus comme du texte", () => {
     // Non lu : le nom en gras et la pastille (que VoiceOver ne lit pas : le libellé dit déjà « non lu »).
     // Non lu : le demi-gras commun (theme/tokens.ts : plus de 700 dans l'app) et la pastille (jamais la couleur seule).
     expect(row).toContain("nameUnread: { fontWeight: weight.semibold },");
-    expect(row).toContain('{summary.unread ? <View style={styles.dot} accessibilityElementsHidden importantForAccessibility="no" /> : null}');
+    expect(row).toContain("const unread = summary.unread && !choice;");
+    expect(row).toContain("previewUnread: { fontWeight: weight.semibold, color: color.encre },");
+    expect(row).toContain("{unread ? <NoticeDot /> : null}");
+    expect(read("components/notice-fill.tsx")).toMatch(/export function NoticeDot[\s\S]*?accessibilityElementsHidden importantForAccessibility="no-hide-descendants">/);
   });
 });

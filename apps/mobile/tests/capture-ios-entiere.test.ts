@@ -428,8 +428,12 @@ describe("les mots d'iOS ne partent NULLE PART : ni au serveur, ni dans la stati
     // interrupteur CAPTURE_CATEGORY_SENT) ; les mots eux-mêmes restent sur le téléphone (tests/recherche-precise.test.ts).
     expect(users).toEqual(["src/app/(app)/(tabs)/index.tsx", "src/app/(app)/spot/lancer.tsx", "src/lib/capture-category.ts", "src/lib/spot-draft.ts", "src/lib/your-piece.ts"]);
     expect(read("src/lib/capture-category.ts").match(/visualCapture\b[^;\n]*/g)).toEqual(["visualCapture?: VisualCaptureFacts | null },", "visualCapture || draft.zoneByAi === true || !coversWholeImage(draft.crop)) return null", "visualCapture.words)"]);
-    expect(read("src/app/(app)/spot/lancer.tsx").match(/visualCapture\b[^;\n]*/g)).toEqual(["visualCapture?.sent) : t.targeting.caption}"]);
+    expect(read("src/app/(app)/spot/lancer.tsx").match(/visualCapture\b[^;\n]*/g)).toEqual(["visualCapture?.sent) : undefined}"]);
+    // Sans capture d'iOS, la phrase habituelle vient de la photo (version 8 : une fois la pièce entourée, comment recommencer).
+    expect(read("src/components/spot-launch-views.tsx")).toContain("{caption ?? (circled ? t.targeting.circledCaption : t.targeting.caption)}");
     expect(read("src/lib/your-piece.ts")).toContain("diagnostic: visualCaptureDiagnostic(capture)");
+    // Version 6 : ce que le lancement laisse à ses résultats part sans ce qu'iOS a envoyé.
+    expect(read("src/lib/your-piece.ts").match(/visualCapture\b[^;\n]*/g)).toEqual(["visualCapture", "visualCapture: null } })"]);
   });
 
   it("l'appel de recherche ne prend que des champs nommés (jamais le brouillon entier, jamais ses mots d'iOS)", () => {

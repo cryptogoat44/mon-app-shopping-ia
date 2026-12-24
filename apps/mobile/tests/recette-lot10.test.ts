@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { en } from "../src/i18n/en";
 import { fr } from "../src/i18n/fr";
 import {
   ACCESSIBILITY_TEXT_SCALE_FROM,
@@ -9,11 +10,11 @@ import {
   buttonLabelMaxScale,
   contentWidth,
   estimatedTextWidth,
+  settingsRowTitleMaxScale,
   settingsValueStacked,
   SETTINGS_VALUE_ROW,
   smallestCap,
   textWords,
-  wordSafeMaxScale,
   wordWidth,
 } from "../src/lib/text-fit";
 import { frameInnerWidth } from "../src/lib/cell-width";
@@ -25,7 +26,7 @@ import { font, space } from "../src/theme/tokens";
 // - iPhone SE, très grand texte : plus de copie du message au-dessus de son menu, ou « Je te l'env… » ;
 // - « Apparen / ce » à côté de « Sombre » (iOS 18, troisième taille d'accessibilité) ;
 // - « Voir chez Maroquine / rie » (fiche d'une envie, plus grande taille) ;
-// - « No… » sous « Mes collections » (plus grande taille) ;
+// - « No… » sous « Mes collections » (plus grande taille ; nouveau look, version 6 : la case s'élargit avec le mot) ;
 // - « Désactiver » et « OK » l'un sous l'autre : « OK » bien plus grand (même taille désormais).
 // Le repère de l'outil des parcours (« Photo, Ajouter une photo ») : apps/backend/tests/parcoursIphoneLots.test.ts.
 
@@ -42,30 +43,47 @@ const WIDTHS = [375, 390, 393, 402, 440];
 
 describe("« Exporter mes données » : une largeur maximale calculée dès le premier rendu", () => {
   const settings = read("app/(app)/settings.tsx");
-  const cardText = (width: number) => Math.max(0, Math.floor(frameInnerWidth(width) - 2 * 14 - 2));
+  const rows = read("components/settings-rows.tsx");
+  // Nouveau look (version 6) : une ligne de bloc comme les autres (components/settings-rows.tsx) ; le texte, 16 points,
+  // partage la ligne avec le « ⌄ ».
+  const beside = SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap;
+  const cardText = (width: number) => Math.floor(contentWidth(width)) - 2 * SETTINGS_VALUE_ROW.padding - beside;
 
-  it("le déclencheur du menu reçoit la largeur de la carte (plus les 4 points d'air du lot 9)", () => {
-    expect(settings).toContain("const exportMaxWidth = Math.max(0, Math.floor(frameInnerWidth(windowWidth) - 2 * EXPORT_CARD_PADDING - 2));");
-    expect(settings).toContain("style={[styles.exportTrigger, { maxWidth: exportMaxWidth }]}");
-    expect(settings).toContain("const EXPORT_CARD_PADDING = 14;");
-    expect(settings).not.toContain("exportTriggerRow");
-    // La marge des cartes des Réglages est bien de 14 points.
-    expect(read("components/settings-group.tsx")).toMatch(/card: \{[\s\S]*?paddingHorizontal: 14,/);
+  it("le déclencheur du menu reçoit la largeur de la ligne, calculée dès le premier rendu puis mesurée", () => {
+    expect(settings).toMatch(/<SettingsRow\s+title=\{exporting !== null \? t\.settings\.exporting : t\.settings\.exportData\}\s+menu=\{\{[^\n]*actions: exportActions \}\}/);
+    const menuRow = rows.slice(rows.indexOf("function MenuRow("), rows.indexOf("export function SettingsDestructiveRow("));
+    expect(menuRow).toContain("const width = measured ?? Math.floor(contentWidth(windowWidth));");
+    expect(menuRow).toContain("<View onLayout={(event) => setMeasured(event.nativeEvent.layout.width)} />");
+    expect(menuRow).toContain("style={[styles.menuTrigger, { width }]}");
+    // La largeur calculée est bien celle du bloc blanc : la page moins ses marges.
+    for (const width of WIDTHS) expect(contentWidth(width), `${width}`).toBe(frameInnerWidth(width));
+    // Ses marges sont celles du calcul, et le titre passe à la ligne : aucun nombre de lignes imposé.
+    expect(rows).toContain('row: { minHeight: size.settingsRow, paddingHorizontal: space.md, flexDirection: "row"');
+    expect(SETTINGS_VALUE_ROW.padding).toBe(space.md);
+    const titles = rows.slice(rows.indexOf("function TitleAndValue("), rows.indexOf("function MenuRow(")).match(/<Text style=\{(?:\[styles\.title,|styles\.stackTitle)[^\n]*/g) ?? [];
+    expect(titles).toHaveLength(2);
+    for (const title of titles) {
+      expect(title).toContain("maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title, chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0)}");
+      expect(title).not.toContain("numberOfLines");
+    }
   });
 
   it("aux tailles d'accessibilité, le texte (estimé lettre par lettre) dépasse une ligne de la carte : il passe à la ligne, entre ses mots", () => {
     for (const width of WIDTHS) {
       const room = cardText(width);
       expect(room, `${width}`).toBeGreaterThan(0);
+      const cap = settingsRowTitleMaxScale(width, fr.settings.exportData, beside);
+      expect(cap, `${width}`).toBeGreaterThanOrEqual(SMALLEST_TEXT_CAP);
+      const scale = Math.min(AX5, cap);
       // Sur une ligne, plus large que la carte (d'où « Exporter mes do » avant le correctif) ...
-      expect(wordWidth(fr.settings.exportData.replace(/ /g, "\u00a0"), font.secondary, AX5), `${width}`).toBeGreaterThan(room);
+      expect(wordWidth(fr.settings.exportData.replace(/ /g, "\u00a0"), SETTINGS_VALUE_ROW.titleSize, scale), `${width}`).toBeGreaterThan(room);
       // ... mais chacun de ses mots y tient : la ligne est coupée entre deux mots.
-      for (const word of textWords(fr.settings.exportData)) expect(wordWidth(word, font.secondary, AX5), `${width} ${word}`).toBeLessThanOrEqual(room);
+      for (const word of textWords(fr.settings.exportData)) expect(wordWidth(word, SETTINGS_VALUE_ROW.titleSize, scale), `${width} ${word}`).toBeLessThanOrEqual(room + 0.01);
     }
   });
 
   it("à la taille normale, le texte tient largement sur une ligne : rien ne change", () => {
-    for (const width of WIDTHS) expect(estimatedTextWidth(fr.settings.exportData, font.secondary, 1)).toBeLessThan(cardText(width) / 2);
+    for (const width of WIDTHS) expect(estimatedTextWidth(fr.settings.exportData, SETTINGS_VALUE_ROW.titleSize, 1)).toBeLessThan(cardText(width) * 0.6);
   });
 });
 
@@ -206,14 +224,18 @@ describe("« Voir chez Maroquinerie » : le libellé du bouton ne grandit que ta
   });
 });
 
-describe("« Nouvelle » sous « Mes collections » : entier dans sa case de 92 points", () => {
-  it("son plafond le garde entier, jamais sous 1,4 (aucun effet à la taille normale)", () => {
+describe("« Nouvelle » sous « Mes collections » : entier, la case prend la largeur du mot", () => {
+  // Nouveau look (version 6) : plus de case fixe de 92 points ; elle est au moins large comme sa couverture (64) et
+  // s'élargit avec le mot, dans une rangée qui défile de côté. Plus besoin de plafond : le mot grandit sans être coupé.
+  it("aucune largeur imposée, aucun nombre de lignes : il tient entier dans la page à la plus grande taille", () => {
     const row = read("components/wishlist-collections-row.tsx");
-    expect(row).toContain("maxFontSizeMultiplier={wordSafeMaxScale(t.collections.newShort, font.caption, COLLECTION_CARD_SIZE)}");
-    const cap = wordSafeMaxScale(fr.collections.newShort, font.caption, 92);
-    expect(cap).toBeGreaterThanOrEqual(SMALLEST_TEXT_CAP);
-    expect(cap).toBeLessThan(AX5);
-    expect(wordWidth(fr.collections.newShort, font.caption, cap)).toBeLessThanOrEqual(92);
+    const button = row.slice(row.indexOf("<Pressable onPress={onCreate}"), row.indexOf("{collections.map((collection) => {"));
+    expect(button).toContain("<Pressable onPress={onCreate} style={withPressed()} ");
+    expect(button).toContain("<Text style={styles.name}>{t.collections.newShort}</Text>");
+    expect(row).toMatch(/  name: \{ fontSize: font\.caption, lineHeight: lineHeight\.caption, color: color\.encre, marginTop: space\.sm \},/);
+    expect(row).toMatch(/  newCover: \{ height: COLLECTION_COVER_HEIGHT, minWidth: COLLECTION_COVER_HEIGHT, [^}]*\}/);
+    expect(row.match(/  newCover: \{[^}]*\}/)![0]).not.toMatch(/ (?:width|maxWidth):/);
+    for (const width of WIDTHS) for (const word of [fr.collections.newShort, en.collections.newShort]) expect(wordWidth(word, font.caption, AX5), `${width} ${word}`).toBeLessThanOrEqual(frameInnerWidth(width));
   });
 });
 

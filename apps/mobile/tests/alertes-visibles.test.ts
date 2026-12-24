@@ -22,6 +22,7 @@ import {
   bannerItems,
   loadSeenNews,
   markNewsSeen,
+  newsDetail,
   newsLine,
   readNewsItem,
   readNewsList,
@@ -109,23 +110,23 @@ describe("2. Textes : toujours le prix vu, son jour et sa boutique ; jamais « p
     setActiveLocale("fr");
     expect(fr.wishAlerts.newsTitle(1)).toBe("1 nouveauté");
     expect(fr.wishAlerts.newsTitle(2)).toBe("2 nouveautés");
-    expect(newsLine(drop(), "fr")).toBe("Veste Nuage 07 : 69 €, 20 € sous votre seuil · prix vu le 21 novembre chez Boutique Exemple");
-    expect(newsLine(restock(), "fr")).toBe("De nouveau disponible\u00a0: Veste Nuage 07 · vu le 21 novembre chez Boutique Exemple");
-    expect(newsLine(drop({ seenOn: "2026-12-01", price: 69.5 }), "fr")).toBe("Veste Nuage 07\u00a0: 69,50 €, 19,50 € sous votre seuil · prix vu le 1er décembre chez Boutique Exemple");
+    expect(newsLine(drop(), "fr")).toBe("Veste Nuage 07 : 69 €, 20 € sous votre seuil, prix vu le 21 novembre chez Boutique Exemple");
+    expect(newsLine(restock(), "fr")).toBe("De nouveau disponible\u00a0: Veste Nuage 07, vu le 21 novembre chez Boutique Exemple");
+    expect(newsLine(drop({ seenOn: "2026-12-01", price: 69.5 }), "fr")).toBe("Veste Nuage 07\u00a0: 69,50 €, 19,50 € sous votre seuil, prix vu le 1er décembre chez Boutique Exemple");
     setActiveLocale("en");
     expect(en.wishAlerts.newsTitle(1)).toBe("1 update");
     expect(en.wishAlerts.newsTitle(3)).toBe("3 updates");
-    expect(newsLine(drop(), "en")).toBe("Veste Nuage 07: €69, €20 below your threshold · price seen on November 21 at Boutique Exemple");
-    expect(newsLine(restock(), "en")).toBe("Available again: Veste Nuage 07 · seen on November 21 at Boutique Exemple");
+    expect(newsLine(drop(), "en")).toBe("Veste Nuage 07: €69, €20 below your threshold, price seen on November 21 at Boutique Exemple");
+    expect(newsLine(restock(), "en")).toBe("Available again: Veste Nuage 07, seen on November 21 at Boutique Exemple");
   });
 
   it("boutique inconnue : refusé « chez … » inventé ; permis : le prix et le jour seuls", () => {
     setActiveLocale("fr");
     const line = newsLine(drop({ merchantName: null }), "fr");
     expect(line).not.toMatch(/chez/);
-    expect(line).toBe("Veste Nuage 07 : 69 €, 20 € sous votre seuil · prix vu le 21 novembre");
+    expect(line).toBe("Veste Nuage 07 : 69 €, 20 € sous votre seuil, prix vu le 21 novembre");
     setActiveLocale("en");
-    expect(newsLine(restock({ merchantName: null }), "en")).toBe("Available again: Veste Nuage 07 · seen on November 21");
+    expect(newsLine(restock({ merchantName: null }), "en")).toBe("Available again: Veste Nuage 07, seen on November 21");
   });
 
   it("refusé : aucun mot interdit dans les nouveaux textes ; permis : « votre seuil », « vous »", () => {
@@ -134,6 +135,7 @@ describe("2. Textes : toujours le prix vu, son jour et sa boutique ; jamais « p
       catalog.wishAlerts.newsSource,
       catalog.wishAlerts.newsPriceDrop("Pièce", "69 €", "20 €", "21 novembre", "Boutique"),
       catalog.wishAlerts.newsRestock("Pièce", "21 novembre", "Boutique"),
+      catalog.wishAlerts.newsRestockShort,
       catalog.wishAlerts.newsOpenHint,
       catalog.wishAlerts.newsHide,
       catalog.wishAlerts.newsHideLabel,
@@ -152,8 +154,8 @@ describe("2. Textes : toujours le prix vu, son jour et sa boutique ; jamais « p
     // Nouvelles clés en bloc, puis celles du croquis 30 (Activité) à la fin de la section.
     const keys = Object.keys(fr.wishAlerts);
     const news = keys.indexOf("newsTitle");
-    expect(keys.slice(news, news + 8)).toEqual(["newsTitle", "newsSource", "newsPriceDrop", "newsRestock", "newsOpenHint", "newsHide", "newsHideLabel", "newsTabLabel"]);
-    expect(keys.slice(news + 8)).toEqual(["activityDropsTitle", "dropChange", "dropMeta", "dropLabel", "newsToday", "newsYesterday"]);
+    expect(keys.slice(news, news + 9)).toEqual(["newsTitle", "newsSource", "newsPriceDrop", "newsRestock", "newsRestockShort", "newsOpenHint", "newsHide", "newsHideLabel", "newsTabLabel"]);
+    expect(keys.slice(news + 9)).toEqual(["activityDropsTitle", "dropChange", "dropMeta", "dropLabel", "newsToday", "newsYesterday"]);
     expect(fr.wishAlerts.dropLabel("P", "1", "2", null, "hier")).toContain("votre seuil");
     expect(Object.keys(en.wishAlerts)).toEqual(Object.keys(fr.wishAlerts));
   });
@@ -219,9 +221,11 @@ describe("4. Bandeau et pastille", () => {
 
   it("le Profil : pastille et libellé VoiceOver seulement s'il reste du non-vu ; nouveautés relues à chaque retour", () => {
     const profile = code("app/(app)/(tabs)/profile/index.tsx");
-    // Croquis 34 (16 décembre 2026) : les onglets du Profil (components/profile-tabs.tsx) ; la pastille des nouveautés
-    // (l'accent, ouvert ou non : plus de pastille pleine à contraster) et le libellé VoiceOver passent par l'option « Envies ».
-    expect(profile).toContain('badge: news.hasUnseen ? <View style={styles.segDot} testID="pastille-envies" /> : null,');
+    // Croquis 34 (16 décembre 2026) : les onglets du Profil (components/text-tabs.tsx) ; la pastille des nouveautés (le point
+    // « du nouveau » commun à toute l'app, components/notice-fill.tsx) et le libellé VoiceOver passent par l'option « Envies ».
+    expect(profile).toContain('badge: news.hasUnseen ? <NoticeDot size={8} testID="pastille-envies" /> : null,');
+    // Le point est caché à VoiceOver : c'est le libellé de l'onglet qui dit la nouvelle.
+    expect(code("components/notice-fill.tsx")).toMatch(/export function NoticeDot[\s\S]*?testID=\{testID\} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">/);
     expect(profile).toContain("accessibilityLabel: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.wishlist.title) : t.wishlist.title,");
     expect(profile).toContain("refreshNews();");
     // Lot « navigation » : l'en-tête du profil défile avec les Envies.
@@ -245,14 +249,29 @@ describe("4. Bandeau et pastille", () => {
     expect(fetchNews).toContain("if (e instanceof ApiError) return [];");
   });
 
-  it("le bandeau : rôles et libellés pour VoiceOver ; texte libre de passer à la ligne (aucune coupure)", () => {
+  it("le bandeau : rôles et libellés pour VoiceOver ; le prix, le jour et la boutique jamais coupés, le nom de la pièce sur une ligne (entier dès que le texte est agrandi)", () => {
     const banner = code("components/wish-alert-news-banner.tsx");
-    expect(banner).toContain('accessibilityRole="header"');
+    // Version 6 : le titre commun d'une partie (un titre pour VoiceOver) et son mot « Masquer ».
+    expect(banner).toMatch(/<SectionTitle\s+title=\{t\.wishAlerts\.newsTitle\(items\.length\)\}/);
+    expect(code("components/section-title.tsx")).toContain('accessibilityRole={open ? undefined : "header"}');
+    expect(banner).toContain('action={{ label: t.wishAlerts.newsHide, onPress: onHide, accessibilityLabel: t.wishAlerts.newsHideLabel, testID: "masquer-nouveautes" }}');
     expect(banner).toContain('accessibilityRole="link"');
+    // VoiceOver lit la phrase entière : la pièce, le prix, le jour et la boutique.
+    expect(banner).toContain("accessibilityLabel={newsLine(item, locale)}");
     expect(banner).toContain("accessibilityHint={t.wishAlerts.newsOpenHint}");
-    expect(banner).toContain("accessibilityLabel={t.wishAlerts.newsHideLabel}");
-    expect(banner).not.toContain("numberOfLines");
+    expect(banner.match(/numberOfLines/g)).toHaveLength(1);
+    expect(banner).toMatch(/<Text style=\{styles\.name\} numberOfLines=\{fontScale > 1\.3 \? undefined : 1\}>\s*\{item\.title\}/);
+    expect(banner).toContain("<Text style={styles.change}>{change}</Text>");
+    expect(banner).toContain("<Text style={styles.meta}>{meta}</Text>");
     expect(banner).toContain("if (items.length === 0) return null;");
+  });
+
+  it("ce que la ligne écrit : le prix et votre seuil, puis toujours le jour, et la boutique si elle est connue", () => {
+    const now = new Date("2026-12-24T12:00:00");
+    expect(newsDetail(drop(), "fr", now)).toEqual({ change: "69\u00a0€, 22\u00a0% sous votre seuil de 89\u00a0€", meta: "21 nov., Boutique Exemple" });
+    expect(newsDetail(restock({ merchantName: null }), "fr", now)).toEqual({ change: "De nouveau disponible", meta: "21 nov." });
+    setActiveLocale("en");
+    expect(newsDetail(drop(), "en", now)).toEqual({ change: "€69, 22% below your €89 threshold", meta: "Nov 21, Boutique Exemple" });
   });
 });
 

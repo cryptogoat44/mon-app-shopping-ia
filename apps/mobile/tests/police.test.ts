@@ -65,7 +65,8 @@ describe("police éditoriale : Bodoni Moda Medium", () => {
 });
 
 describe("hauteur de ligne : ni les 1,5 fois la taille du texte que Bodoni Moda réserve d'elle-même, ni une ligne qui coupe les accents", () => {
-  const SIZES = ["display", "title", "body"] as const;
+  // Nouveau look (version 6) : `part` (20 pt), les titres de partie et les noms des grandes pièces.
+  const SIZES = ["display", "part", "title", "body"] as const;
   // Lu dans le fichier de police, en part de la taille du texte : la place réservée sous la ligne
   // d'écriture (« descender » : 800 sur 2000) et le haut de la plus haute capitale accentuée (« İ » :
   // 2096 sur 2000, le plus haut dessin de toute la police ; « É » : 1969, « Å » : 2040).
@@ -88,10 +89,18 @@ describe("hauteur de ligne : ni les 1,5 fois la taille du texte que Bodoni Moda 
     const faulty = styles.filter(({ file, style }) => {
       // Le mot-symbole calcule la sienne avec sa taille (lib/wordmark.ts, tests/wordmark.test.ts).
       if (file === "components/wordmark.tsx") return false;
-      const size = /fontSize: font\.(display|title|body)\b/.exec(style)?.[1];
+      // Les initiales d'une photo de profil (version 6) : une taille calculée d'après le rond, et la ligne prend tout le rond
+      // (2,6 fois la taille du texte), vérifiée plus bas.
+      if (file === "components/avatar.tsx") return false;
+      const size = /fontSize: font\.(display|part|title|body)\b/.exec(style)?.[1];
       return !size || !style.includes(`lineHeight: serifLineHeight.${size}`) || (style.match(/lineHeight:/g) ?? []).length !== 1;
     });
     expect(faulty.map(({ file, style }) => `${file} : ${style.trim()}`)).toEqual([]);
+    const initials = styles.filter(({ file }) => file === "components/avatar.tsx");
+    expect(initials).toHaveLength(1);
+    expect(initials[0]!.style).toContain("fontSize: Math.max(11, Math.round(size * 0.38)), lineHeight: size,");
+    // Du plus petit rond de l'app (24) au plus grand (96) : la place d'une capitale accentuée.
+    for (const size of [24, 32, 44, 48, 72, 96]) expect(size).toBeGreaterThanOrEqual(Math.max(11, Math.round(size * 0.38)) * (BELOW_BASELINE + ACCENTED_CAPITAL));
   });
 
   it("les grands titres sont un peu resserrés, tous de la même façon", () => {
@@ -106,6 +115,9 @@ describe("hauteur de ligne : ni les 1,5 fois la taille du texte que Bodoni Moda 
     const sizes = serifStyles().map(({ style }) => /fontSize: font\.(\w+)/.exec(style)?.[1]).filter((size) => size !== undefined);
     // Charte d'homogénéité (R21, 16 décembre 2026) : plus de titre de section éditorial à la taille du texte courant
     // (« Comment ça marche », « Pièces repérées », la section de la page look) : le surtitre commun.
-    expect([...new Set(sizes)].sort()).toEqual(["display", "title"]);
+    // Nouveau look (version 6) : « part » (20 pt) aussi, le titre d'une partie ; rien de plus petit.
+    expect([...new Set(sizes)].sort()).toEqual(["display", "part", "title"]);
+    expect(font.part).toBeGreaterThan(font.body);
+    expect(font.part).toBe(20);
   });
 });

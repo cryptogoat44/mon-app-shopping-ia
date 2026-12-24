@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type StyleProp, type ViewStyle } from "react-native";
 import { Link, type Href } from "expo-router";
 import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon, ExternalLinkIcon, iconEdge } from "@/components/icons";
@@ -34,6 +34,8 @@ export interface ActionLineProps {
   leading?: ReactNode;
   destructive?: boolean;
   disabled?: boolean;
+  /** L'action est en cours : une roue au bout de la ligne, dite « occupé » par VoiceOver, et la ligne ne se touche plus. */
+  busy?: boolean;
   /** Une ligne qui déplie ce qui la suit : « ⌄ », retourné une fois dépliée ; VoiceOver dit l'état. */
   expanded?: boolean;
   accessibilityLabel?: string;
@@ -59,7 +61,8 @@ export function ActionLines({ children, style }: { children: ReactNode; style?: 
   );
 }
 
-export function ActionLine({ label, onPress, menu, sign = "next", detail, value, valueChosen = false, valueIsPrice = false, leading, destructive = false, disabled = false, expanded, accessibilityLabel, accessibilityHint, accessibilityRole, href, testID }: ActionLineProps) {
+export function ActionLine({ label, onPress, menu, sign = "next", detail, value, valueChosen = false, valueIsPrice = false, leading, destructive = false, disabled: unavailable = false, busy = false, expanded, accessibilityLabel, accessibilityHint, accessibilityRole, href, testID }: ActionLineProps) {
+  const disabled = unavailable || busy;
   const tint = disabled ? color.acier : destructive ? color.danger : color.encre;
   // Très grand texte : le mot passe à la ligne entre ses mots, jamais au milieu d'un mot.
   const { width, fontScale } = useWindowDimensions();
@@ -94,7 +97,9 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
           {value}
         </Text>
       ) : null}
-      {menu || expanded !== undefined ? (
+      {busy ? (
+        <ActivityIndicator color={color.acier} />
+      ) : menu || expanded !== undefined ? (
         <View style={styles.down}>
           <ChevronIcon direction={expanded ? "up" : "down"} size={16} tint={color.acier} />
         </View>
@@ -136,7 +141,7 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
           accessibilityRole={accessibilityRole ?? (sign === "leave" ? "link" : "button")}
           accessibilityLabel={spoken}
           accessibilityHint={accessibilityHint}
-          accessibilityState={{ disabled, expanded }}
+          accessibilityState={{ disabled, expanded, busy }}
           aria-expanded={expanded}
           testID={testID}
           style={({ pressed }) => [styles.row, pressed ? pressedStyle : null]}
@@ -150,9 +155,12 @@ export function ActionLine({ label, onPress, menu, sign = "next", detail, value,
 }
 
 /** Le menu d'iOS prend la taille de ce qu'il entoure : la largeur de la ligne, mesurée, lui est donnée (comme les lignes
- * des Réglages, components/settings-rows.tsx). */
+ * des Réglages, components/settings-rows.tsx). Au premier rendu, pas encore mesurée : celle du contenu de l'écran
+ * (lib/cell-width.ts : sans largeur, le menu d'iOS se dessine trop étroit et y reste). */
 function LineMenu({ label, title, actions, disabled, testID, children }: { label: string; title?: string; actions: readonly MenuAction[]; disabled: boolean; testID?: string; children: ReactNode }) {
-  const [width, setWidth] = useState<number | null>(null);
+  const { width: windowWidth } = useWindowDimensions();
+  const [measured, setMeasured] = useState<number | null>(null);
+  const width = measured ?? Math.floor(contentWidth(windowWidth));
   // Désactivée : la même ligne, sans menu ; VoiceOver la dit estompée.
   if (disabled) {
     return (
@@ -163,8 +171,8 @@ function LineMenu({ label, title, actions, disabled, testID, children }: { label
   }
   return (
     <>
-      <View onLayout={(event) => setWidth(event.nativeEvent.layout.width)} />
-      <ActionMenu label={label} title={title} actions={actions} testID={testID} style={[styles.menuTrigger, width !== null ? { width } : null]}>
+      <View onLayout={(event) => setMeasured(event.nativeEvent.layout.width)} />
+      <ActionMenu label={label} title={title} actions={actions} testID={testID} style={[styles.menuTrigger, { width }]}>
         <View style={styles.row}>{children}</View>
       </ActionMenu>
     </>

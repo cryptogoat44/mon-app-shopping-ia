@@ -234,6 +234,10 @@ describe("le Fil garde la place du membre (lib/feed-focus-merge.ts)", () => {
     const feed = code("app/(app)/(tabs)/feed/index.tsx");
     expect(feed).toContain("const merged = mergeFeedOnFocus(postsRef.current, page.posts, followingAtTop.current);");
     expect(feed).toContain("if (merged.resetCursor) setNextCursor(page.nextCursor);");
-    expect(feed).toMatch(/if \(!withForYou \|\| segment === "following"\) followingAtTop\.current = !scrolled;/);
+    // Version 6 : noté par la liste des abonnements elle-même (jamais par « Pour vous »), sans rien redessiner.
+    expect(feed).toMatch(/const followingScroll: HeaderScrollProps = \{\s*onScroll: \(event\) => \{\s*followingAtTop\.current = event\.nativeEvent\.contentOffset\.y <= 0;\s*\},/);
+    expect(feed.match(/followingAtTop\.current = /g)).toHaveLength(1);
+    expect(feed.match(/\{\.\.\.followingScroll\}/g)).toHaveLength(1);
+    expect(feed.slice(feed.indexOf("ref={followingList}"), feed.indexOf("ListHeaderComponent={feedTop}"))).toContain("{...followingScroll}");
   });
 });

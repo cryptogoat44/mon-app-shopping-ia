@@ -60,7 +60,7 @@ describe("toucher l'icône de l'onglet ouvert remonte tout en haut", () => {
     for (const ref of ["vaultList", "lifestyleList"]) expect(profile).toContain(`ref={${ref}}`);
     expect(profile).not.toContain("loadingList");
     expect(profile).toContain("scrollRef={wishlistList}");
-    // Croquis 40 (16 décembre 2026) : les Envies n'ont plus qu'une liste (« Reçues » est la puce d'Enregistrements).
+    // Croquis 40 (16 décembre 2026) : les Envies n'ont plus qu'une liste (« Reçues » est l'onglet d'Enregistrements).
     const wishlist = code("components/wishlist-panel.tsx");
     expect(wishlist.match(/ref=\{attachScroll\}/g)).toHaveLength(1);
   });
@@ -86,7 +86,9 @@ describe("toucher l'heure : une seule liste candidate par écran", () => {
   }
   const horizontalTags = (text: string) => [...text.matchAll(/<(ScrollView|FlatList)\b[^>]*?\bhorizontal\b[^>]*>/g)].map((match) => match[0]);
   // Rangées de ce lot ; celle des pastilles de l'écran des résultats appartient au lot 2.
-  const lotFiles = ["components/wishlist-panel.tsx", "components/post-carousel.tsx", "components/account-suggestions.tsx", "components/friend-collections.tsx"];
+  // Version 6 : le panneau des Envies n'a plus de rangée à lui ; celles qu'il montre sont « Mes collections » et les onglets
+  // communs (au-dessus de lui, dans Enregistrements).
+  const lotFiles = ["components/wishlist-collections-row.tsx", "components/text-tabs.tsx", "components/post-carousel.tsx", "components/account-suggestions.tsx", "components/friend-collections.tsx"];
 
   it("refusé : une rangée horizontale sans scrollsToTop={false} ; permis : chaque rangée des fichiers du lot l'a", () => {
     expect(horizontalTags('<ScrollView horizontal showsHorizontalScrollIndicator={false}>').every((tag) => tag.includes("scrollsToTop={false}"))).toBe(false);
@@ -95,6 +97,7 @@ describe("toucher l'heure : une seule liste candidate par écran", () => {
       expect(tags.length, path).toBeGreaterThan(0);
       for (const tag of tags) expect(tag, path).toContain("scrollsToTop={false}");
     }
+    expect(horizontalTags(code("components/wishlist-panel.tsx"))).toEqual([]);
   });
 
   it("les écrans des onglets n'ont pas d'autre rangée horizontale", () => {
@@ -242,11 +245,13 @@ describe("taper dans le champ accroché : il reste en haut", () => {
 
   it("l'accueil : position du champ mesurée, défilement suivi, frappe et croix notées, liste ramenée sur le champ", () => {
     const home = code("app/(app)/(tabs)/index.tsx");
-    expect(home).toContain("const top = space.md + event.nativeEvent.layout.height;");
+    // Version 6 : plus de vide au-dessus du titre (il est à la hauteur de la barre des autres onglets) : le champ commence
+    // juste sous l'en-tête, en haut de la liste.
+    expect(home).toContain("const top = event.nativeEvent.layout.height;");
     expect(home).toContain("fieldY.current = top;");
     // Redessiné seulement si l'en-tête change de hauteur (au point près).
     expect(home).toContain("setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));");
-    expect(home).toContain("content: { paddingHorizontal: space.md, paddingTop: space.md,");
+    expect(home).toContain('content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },');
     expect(home).toContain("onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}");
     expect(home).toContain("const markEdit = () => setPinnedAtEdit(historyPinnedAtEdit(holdingRef.current, scrollY.current, fieldY.current));");
     expect(home.match(/markEdit\(\);/g)).toHaveLength(2);
@@ -356,6 +361,7 @@ describe("capture d'écran entourée dans iOS : on n'entoure qu'une fois", () =>
     // Lot « socle » du build 7 : le lancement est dans le bloc partagé ; l'écran lui passe ses paramètres.
     expect(code("lib/use-spot-question.ts")).toContain('auto: params.auto === "1" && !blocked');
     // Décision du fondateur du 16 décembre 2026 (au soir) : plus de vidéo sur cet écran (ni aperçu, ni cadre de l'IA).
-    expect(code("app/(app)/spot/lancer.tsx")).toContain("useSpotQuestion({ media, params, zone, imageSize })");
+    // Version 8 : `largePhoto`, la photo en grand tant que rien n'est entouré.
+    expect(code("app/(app)/spot/lancer.tsx")).toContain("useSpotQuestion({ media, params, zone, imageSize, largePhoto: true })");
   });
 });

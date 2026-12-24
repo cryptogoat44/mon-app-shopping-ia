@@ -158,28 +158,37 @@ describe("« Rechercher » au-dessus des conversations : un filtre sur le télé
 
   it("le champ : celui des recherches de l'app (R5), monte en haut, « Annuler » ; aucune conversation : une phrase ; textes FR et EN", () => {
     const screen = code("app/(app)/(tabs)/messages.tsx");
-    expect(screen).toContain('textContentType="none"');
-    expect(screen).toContain('returnKeyType="search"');
+    // Nouveau look (version 6) : le champ de recherche commun (components/search-field.tsx) porte les réglages du clavier.
+    expect(screen).toMatch(/<SearchField\s+value=\{query\}\s+onChangeText=\{setQuery\}\s+onFocus=\{startSearch\}/);
+    const field = code("components/search-field.tsx");
+    expect(field).toContain('textContentType="none"');
+    expect(field).toContain('returnKeyType="search"');
     expect(screen).toContain("accessibilityLabel={t.messages.searchLabel}");
+    expect(screen).toContain('{searching ? <SearchCancel onPress={() => cancelRef.current()} testID="messages-recherche-annuler" /> : null}');
     expect(screen).toContain("{searching ? null : (\n        <TabRootHeader");
     expect(screen).toContain("<EmptyState title={t.messages.searchEmpty} />");
     expect(screen).not.toMatch(/searchUsers|fetchConversations\([^)]*query/);
-    expect([fr.messages.search, fr.messages.searchLabel, fr.messages.searchEmpty]).toEqual(["Rechercher", "Rechercher une conversation", "Aucune conversation trouvée."]);
-    expect([en.messages.search, en.messages.searchLabel, en.messages.searchEmpty]).toEqual(["Search", "Search conversations", "No conversations found."]);
+    expect([fr.messages.search, fr.messages.searchLabel, fr.messages.searchEmpty]).toEqual(["Rechercher", "Rechercher une conversation", "Aucune conversation trouvée"]);
+    expect([en.messages.search, en.messages.searchLabel, en.messages.searchEmpty]).toEqual(["Search", "Search conversations", "No conversations found"]);
   });
 });
 
 describe("croquis 54 : le « + » du Fil", () => {
   it("après la loupe, nommé « Nouvelle publication », il ouvre directement la publication (photos), sans menu", () => {
     const feed = code("app/(app)/(tabs)/feed/index.tsx");
-    const plus = feed.slice(feed.indexOf('testID="fil-rechercher-profil"'), feed.indexOf("{withForYou ? ("));
+    const [search, end] = [feed.indexOf('testID="fil-rechercher-profil"'), feed.indexOf('testID="fil-nouvelle-publication"')];
+    expect(search).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(search);
+    const plus = feed.slice(search, end);
     expect(plus).toMatch(/onPress=\{\(\) => router\.push\("\/post-item\/new"\)\}/);
-    expect(plus).toContain("accessibilityLabel={t.publish.title}");
-    expect(plus).toContain("<NewPostIcon size={NEW_POST_ICON_SIZE} tint={color.encre} />");
+    // Nouveau look (version 6) : le bouton de barre commun ; `label` est aussi le nom lu par VoiceOver.
+    expect(plus).toMatch(/<HeaderButton\s+label=\{t\.publish\.title\}/);
+    expect(code("components/screen-header.tsx")).toContain("accessibilityLabel = label,");
+    expect(plus).toContain("icon={<NewPostIcon size={HEADER_ICON_SIZE} tint={color.encre} />}");
     expect(plus).not.toMatch(/ActionMenu|MenuView|<Sheet\b/);
     expect(fr.publish.title).toBe("Nouvelle publication");
     expect(en.publish.title).toBe("New post");
-    // Le dessin du croquis : un « + » dans un carré arrondi, au trait des icônes.
-    expect(code("components/icons.tsx")).toMatch(/export function NewPostIcon\([^)]*\) \{\s*return \(\s*<Svg[^>]*>\s*<Rect x=\{3\.5\} y=\{3\.5\} width=\{17\} height=\{17\} rx=\{5\}/);
+    // Le dessin du croquis : un « + » dans un carré arrondi, au trait des icônes (`iconStroke`, le même partout).
+    expect(code("components/icons.tsx")).toMatch(/export function NewPostIcon\(\{ size = 26, tint = color\.encre, strokeWidth = iconStroke\(size\) \}: IconProps\) \{\s*return \(\s*<Svg[^>]*>\s*<Rect x=\{3\.5\} y=\{3\.5\} width=\{17\} height=\{17\} rx=\{5\}/);
   });
 });

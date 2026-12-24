@@ -15,6 +15,7 @@ import { hasAnalyticsConsent } from "@/lib/policy-notice";
 import { Avatar } from "@/components/avatar";
 import { LatestVideoSetting } from "@/components/latest-video-setting";
 import { LatestScreenshotsSetting } from "@/components/latest-screenshots-setting";
+import { PhotoCreditsSetting } from "@/components/photo-credits";
 import { PlayerConsentSetting } from "@/components/player-consent-setting";
 import { ExtraDataSettings, extraDataTitles } from "@/components/extra-data-settings";
 import { NamedPieceSetting } from "@/components/named-piece-setting";
@@ -361,10 +362,12 @@ export default function SettingsScreen() {
           optional
           label={t.settings.notificationsTitle}
           note={Platform.OS === "ios" ? t.settings.notificationsNote : t.wishAlerts.iphoneOnly}
-          more={{ order: [t.push.settingTitle, t.wishAlerts.settingTitle, t.activityPush.title] }}
+          more={{ order: [t.push.settingTitle, t.wishAlerts.settingTitle, t.wishAlerts.helpOthersTitle, t.activityPush.title] }}
         >
           <MessagePushSetting />
           <WishAlertsSetting />
+          {/* Juste dessous, comme le dit la politique de confidentialité (« Réglages → Alertes prix et stock »). */}
+          <HelpOthersSetting />
           <ActivityPushSetting />
         </SettingsGroup>
 
@@ -403,7 +406,7 @@ export default function SettingsScreen() {
         <SettingsGroup
           label={t.settings.dataSection}
           note={t.settings.dataNote}
-          more={{ order: [t.settings.analyticsTitle, t.settings.namedPieceTitle, t.wishAlerts.helpOthersTitle, t.player.settings.title, ...extraDataTitles()] }}
+          more={{ order: [t.settings.analyticsTitle, t.settings.namedPieceTitle, t.player.settings.title, ...extraDataTitles()] }}
         >
           <SettingsRow
             title={t.settings.analyticsTitle}
@@ -419,7 +422,6 @@ export default function SettingsScreen() {
               avec elle (plus rien à accepter ni à retirer ici ; les choix déjà enregistrés restent dans l'export des
               données). Lot 7B : l'accord « préciser la pièce avec l'IA » (rien sans fonction ni accord). */}
           <NamedPieceSetting consents={consents} onChange={setConsents} />
-          <HelpOthersSetting />
           <PlayerConsentSetting />
           {/* Lignes propres au site, rien sur iPhone (components/extra-data-settings). */}
           <ExtraDataSettings />
@@ -453,6 +455,7 @@ export default function SettingsScreen() {
         <SettingsGroup label={t.settings.documents} note={documentsNote}>
           <SettingsRow title={t.settings.terms} footnote={documentsNote ? undefined : termsLine} onPress={() => router.push("/conditions")} />
           <SettingsRow title={t.settings.privacyPolicy} footnote={documentsNote ? undefined : policyLine} onPress={() => router.push("/confidentialite")} />
+          <PhotoCreditsSetting />
         </SettingsGroup>
 
         {/* Aide : « Aide et contact » toujours (chantier 3) ; « Nous contacter » seulement avec une adresse réelle.

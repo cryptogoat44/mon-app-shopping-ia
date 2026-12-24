@@ -53,10 +53,12 @@ describe("Profil › Envies : une puce déjà vue s'affiche tout de suite", () =
     // ailleurs, toutes les envies gardées s'affichent tout de suite.
     // Croquis 57 (16 décembre 2026) : la puce Collections ouverte sur une collection donnée (une carte de la rangée « Mes
     // collections ») affiche tout de suite ce qui en est gardé.
-    expect(panel).toContain("onlyCollections ? (initialCollectionId ? cachedWishlist<WishlistItem>(userId, initialCollectionId) : null) : cachedWishlist<WishlistItem>(userId, null)");
+    // Version 6 : une collection a son propre écran (`place="collection"`) ; même règle.
+    expect(panel).toContain('const inOneCollection = place === "collection";');
+    expect(panel).toContain("inOneCollection ? (initialCollectionId ? cachedWishlist<WishlistItem>(userId, initialCollectionId) : null) : cachedWishlist<WishlistItem>(userId, null)");
     const choose = panel.slice(panel.indexOf("function choose("), panel.indexOf("function changeSort("));
-    // La puce Collections sans plus aucune collection n'affiche jamais toutes les envies.
-    expect(choose).toContain("setList(onlyCollections && collectionId === null ? null : cachedWishlist<WishlistItem>(userId, collectionId));");
+    // Sans plus aucune collection, cet écran n'affiche jamais toutes les envies.
+    expect(choose).toContain("setList(inOneCollection && collectionId === null ? null : cachedWishlist<WishlistItem>(userId, collectionId));");
     expect(choose).not.toContain("setList(null);");
     // La relecture garde la liste affichée jusqu'à la fin, puis la garde pour la puce.
     expect(panel).toContain("onFirstPage: (page) => setList((current) => current ?? page),");

@@ -2,9 +2,9 @@
 // Ici, le calcul sans écran, lu par vitest : la taille des photos et des colonnes, leur ordre, leur vitesse, et le voile
 // posé dessus. Aucun import de React Native ni de l'app.
 
-/** Les tuiles du croquis : 114 × 162 points sur un écran de 390 (trois colonnes, 8 pt entre elles ; version 6 : 20 pt des bords). */
+/** Les tuiles du croquis : 114 × 162 points sur un écran de 390 (trois colonnes, 8 pt entre elles ; 16 pt des bords, la marge de la page). */
 export const WALL_TILE_RATIO = 162 / 114;
-const SIDE = 20;
+const SIDE = 16;
 const GAP = 8;
 
 /** La vitesse du mur, en points par seconde : lente, on la remarque à peine (environ un tour de colonne par minute). */

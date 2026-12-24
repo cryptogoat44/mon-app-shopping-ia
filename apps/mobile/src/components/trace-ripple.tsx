@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Animated, Platform, StyleSheet } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import type { Box } from "@/lib/crop-geometry";
@@ -15,18 +15,18 @@ const RINGS = [
   { opacity: 0.45, width: 1 },
 ] as const;
 
-export function TraceRipple({ shape, box, width, height }: { shape: string; box: Box; width: number; height: number }) {
+export function TraceRipple({ shape, box, width, height, onDone }: { shape: string; box: Box; width: number; height: number; onDone: () => void }) {
   const [rings] = useState(() => RINGS.map(() => new Animated.Value(0)));
-  const [over, setOver] = useState(false);
+  // Finie ou interrompue (un doigt se pose) : elle est retirée pour de bon et ne rejoue jamais.
+  const done = useRef(onDone);
   useEffect(() => {
     const spread = Animated.stagger(
       water.ringGap,
       rings.map((value) => Animated.timing(value, { toValue: 1, duration: water.ring, easing: easing.standard, useNativeDriver }))
     );
-    spread.start(({ finished }) => finished && setOver(true));
+    spread.start(() => done.current());
     return () => spread.stop();
   }, []);
-  if (over) return null;
   const origin = [box.left + box.width / 2, box.top + box.height / 2, 0];
   return RINGS.map((ring, index) => {
     const progress = rings[index]!;

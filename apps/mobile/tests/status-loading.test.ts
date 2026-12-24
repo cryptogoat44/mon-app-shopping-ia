@@ -246,7 +246,7 @@ describe("écran ouvert directement par son adresse, ou rechargé (appels du ser
     { ecran: "app/(app)/envie.tsx", lit: ["const collections = useCollectionsStatus();", "{collections.enabled ? ("], cachait: "« Ajouter à une collection »" },
     { ecran: "app/(app)/settings.tsx", lit: ["<MessagesFromSetting />", "<MessagePushSetting />"], cachait: "« Qui peut m'écrire »" },
     // Migration 0047 : la nouvelle publication ne demande rien elle-même non plus.
-    { ecran: "app/(app)/post-item/new.tsx", lit: ["const extras = usePostExtrasStatus();", "{extras.peopleTags ? ("], cachait: "le choix de plusieurs photos et « Identifier des personnes »" },
+    { ecran: "app/(app)/post-item/new.tsx", lit: ["const extras = usePostExtrasStatus();", "{mode === \"photo\" && extras.peopleTags ? ("], cachait: "le choix de plusieurs photos et « Identifier des personnes »" },
   ];
 
   beforeEach(() => {

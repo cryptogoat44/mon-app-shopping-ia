@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { oneAtATime, withFinally } from "../src/lib/attempt";
 import { startOfDay } from "../src/lib/clock";
+import { PIECE_GRID_SMALL, pieceRows } from "../src/lib/piece-grid";
 import { reuseHistoryEntries } from "../src/lib/recent-searches";
 
 // Build 12, lot 7 (fluidité, audit du 18 décembre 2026), première partie : la même app, plus légère à faire défiler. Rien
@@ -92,15 +93,23 @@ describe("les listes et les cases", () => {
     expect(home).toContain("windowSize={5}");
   });
 
-  it("les cases de l'historique et du fil sont mémorisées, avec des fonctions stables ; les publications de « Mes achats » rangées par 3 une fois", () => {
+  it("les cases de l'historique et du fil sont mémorisées, avec des fonctions stables ; les pièces de « Mes achats » rangées par rangées une fois", () => {
     expect(source("components/recent-searches.tsx")).toContain("export const RecentSearchTile = memo(function RecentSearchTile(");
     expect(source("components/history-search-mode.tsx")).toContain("const CompactRow = memo(function CompactRow(");
     const feed = source("app/(app)/(tabs)/feed/index.tsx");
     expect(feed).toContain("const FeedPost = memo(function FeedPost(");
-    expect(feed.match(/ItemSeparatorComponent=\{FeedDivider\}/g)).toHaveLength(2);
+    // Dans les deux fils ; nouveau look (version 6) : plus de filet entre deux publications (du vide, dans la publication
+    // même), donc aucun séparateur à redessiner. Refusé : un séparateur écrit sur place, recréé à chaque rendu.
+    expect(feed.match(/<FeedPost post=\{post\} menuFor=\{postMenu\} onAuthor=\{openAuthor\} onComments=\{openComments\} \/>/g)).toHaveLength(2);
+    expect(feed).not.toContain("ItemSeparatorComponent");
+    expect(source("components/post-card.tsx")).toContain("post: { paddingHorizontal: space.page, paddingBottom: space.page },");
     expect(feed).not.toMatch(/renderItem=\{\(\{ item: post \}\) => \(\s*<PostCard/);
     const profile = source("app/(app)/(tabs)/profile/index.tsx");
-    expect(profile).toContain("const vaultRows = useMemo(() => chunk(items, 3), [items]);");
+    // Trois par rangée (deux au très grand texte) : lib/piece-grid.ts.
+    expect(profile).toContain("const vaultColumns = largeText ? PIECE_GRID.columns : PIECE_GRID_SMALL.columns;");
+    expect(profile).toContain("const vaultRows = useMemo(() => pieceRows(items, vaultColumns), [items, vaultColumns]);");
+    expect(PIECE_GRID_SMALL.columns).toBe(3);
+    expect(pieceRows(["a", "b", "c", "d"], PIECE_GRID_SMALL.columns)).toEqual([["a", "b", "c"], ["d"]]);
     expect(profile).toContain("data={vaultRows}");
   });
 

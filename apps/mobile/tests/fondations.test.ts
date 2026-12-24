@@ -17,7 +17,7 @@ vi.mock("react-native", () => ({ Platform: platform, Alert: { alert } }));
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { setActiveLocale } from "../src/i18n";
-import { font, lineHeight, radius, size, weight } from "../src/theme/tokens";
+import { font, lineHeight, radius, size, space, weight } from "../src/theme/tokens";
 import { PRESS_LOCK_MS, pressOnce } from "../src/lib/press-lock";
 import { confirmDestructive, setWebConfirmListener } from "../src/lib/confirm";
 import { menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "../src/lib/native-menus";
@@ -38,16 +38,26 @@ beforeEach(() => {
 describe("les jetons : un rôle, une valeur", () => {
   it("16 pt demi-gras pour les boutons et les lignes (R9, croquis 25 à 28) ; hauteurs de ligne et graisses", () => {
     expect(font.button).toBe(16);
-    expect([font.display, font.title, font.body, font.secondary, font.caption]).toEqual([34, 23, 17, 15, 13]);
+    // Version 6 : le grand titre à 26 (il était à 34) et le titre d'une partie à 20 ; 23 reste au parcours de Spotter.
+    expect([font.display, font.part, font.title, font.body, font.secondary, font.caption]).toEqual([26, 20, 23, 17, 15, 13]);
     expect(lineHeight).toEqual({ body: 22, button: 21, secondary: 21, caption: 18, label: 17 });
     // R21 : les petits libellés de 12 pt des croquis validés (10, 16, 39 à 52) ont leur jeton ; la rangée d'actions le lit.
     expect(font.label).toBe(12);
     expect(weight).toEqual({ regular: "400", medium: "500", semibold: "600" });
   });
 
-  it("un rayon par rôle : vignette 10, carte 12, champ 12 ; boutons 10, feuilles 16 inchangés", () => {
-    expect([radius.thumb, radius.card, radius.field]).toEqual([10, 12, 12]);
-    expect([radius.md, radius.lg, radius.piece]).toEqual([10, 16, 14]);
+  it("un rayon par rôle : boutons et champs en capsule (26), feuilles 20, blocs et grandes photos 18, photos d'une grille 14 et 12, vignette 8", () => {
+    // Version 6 : un bouton et un champ sont des capsules (la moitié de leur hauteur, ou un peu plus).
+    expect([radius.button, radius.field]).toEqual([26, 26]);
+    expect(radius.button).toBeGreaterThanOrEqual(size.button / 2);
+    expect(radius.field).toBeGreaterThanOrEqual(size.field / 2);
+    expect([radius.lg, radius.photo, radius.piece, radius.tile, radius.tileSmall, radius.vignette, radius.bubble]).toEqual([20, 18, 14, 14, 12, 8, 20]);
+    // Les coins d'avant, gardés pour l'écran du lecteur, qui ne change pas : boutons 10, vignette 10, carte 12.
+    expect([radius.md, radius.thumb, radius.card]).toEqual([10, 10, 12]);
+  });
+
+  it("la marge des écrans : 16 pt (R19)", () => {
+    expect(space.page).toBe(16);
   });
 
   it("hauteurs minimales : bouton 50, compact 36, champ 52, ligne de Réglages 48, ligne de feuille 56", () => {
@@ -116,29 +126,41 @@ describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
   it("quatre variantes, deux tailles ; le rayon et les hauteurs des jetons ; 16 et 15 pt demi-gras", () => {
     expect(button).toContain('export type ButtonVariant = "primary" | "secondary" | "tertiary" | "destructive";');
     expect(button).toContain('export type ButtonSize = "regular" | "compact";');
-    expect(button).toMatch(/base: \{[^\n]*borderRadius: radius\.md, borderCurve: "continuous" \}/);
+    // Version 6 : une capsule ; l'écran du lecteur, qui ne change pas, garde les coins de 10.
+    expect(button).toMatch(/base: \{[^\n]*borderRadius: radius\.button, borderCurve: "continuous" \}/);
+    expect(button).toContain("basePlayer: { borderRadius: radius.md },");
+    expect(button).toContain("inPlayer ? styles.basePlayer : null,");
     expect(button).toContain("regular: { minHeight: size.button,");
     expect(button).toContain("compact: { minHeight: size.buttonCompact,");
     // Le texte seul : 44 pt sous le doigt ; le compact aussi, par sa marge de toucher.
     expect(button).toContain("textRegular: { minHeight: size.touchTarget,");
     expect(button).toContain("const COMPACT_HIT_SLOP = { top: 4, bottom: 4 };");
+    // Le mot gris d'une liste (« Suivi ») n'a pas de marge à lui : le doigt en a de chaque côté.
+    expect(button).toContain("const QUIET_HIT_SLOP = { top: 4, bottom: 4, left: space.sm, right: space.sm };");
+    expect(button).toContain("hitSlop={compact ? (quiet ? QUIET_HIT_SLOP : COMPACT_HIT_SLOP) : undefined}");
     expect(button).toContain("label: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold,");
     expect(button).toContain("labelCompact: { fontSize: font.secondary, lineHeight: lineHeight.secondary },");
     // Refusé : une hauteur fixe (le texte agrandi serait rogné).
     expect(code(button)).not.toMatch(/[{ ,]height: /);
   });
 
-  it("plein à l'encre, encadré d'un filet, le texte seul ; destructif en rouge ; désactivé : il en a l'air", () => {
+  it("plein à l'encre, gris plein, le texte seul ; destructif en rouge ; désactivé : il en a l'air ; refusé : un contour, hors de l'écran du lecteur", () => {
     expect(button).toContain("primary: { backgroundColor: color.vert },");
     expect(button).toContain("primaryDisabled: { backgroundColor: color.inactif },");
-    expect(button).toContain("secondary: { borderWidth: 1, borderColor: color.filet },");
+    // Version 6 : plus aucun bouton au contour. Le gris prend un cran de plus dans un bloc ou une feuille (il s'y perdrait la nuit).
+    expect(button).toContain("secondary: { backgroundColor: color.pose },");
+    expect(button).toContain("secondaryOnBlock: { backgroundColor: color.poseBloc },");
+    expect(button).toContain('variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : ground === "block" || inSheet ? styles.secondaryOnBlock : styles.secondary) : null,');
+    expect(button).toContain("secondaryPlayer: { borderWidth: 1, borderColor: color.filet },");
+    expect(button.match(/borderWidth/g)).toHaveLength(1);
     expect(button).toContain('if (variant === "primary") return disabled ? color.surInactif : color.blanc;');
+    expect(button).toContain("if (disabled) return color.acier;");
     expect(button).toContain('return variant === "destructive" ? color.danger : color.encre;');
     expect(code(button)).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);
   });
 
   it("occupé : la roue par-dessus le libellé gardé invisible (même largeur), plus touchable, et dit à VoiceOver", () => {
-    expect(button).toContain("<View style={[styles.content, busy ? styles.hidden : null]}>");
+    expect(button).toContain("<View style={[styles.content, compact ? styles.contentCompact : null, busy ? styles.hidden : null]}>");
     expect(button).toContain("hidden: { opacity: 0 },");
     expect(button).toContain("{busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false)} /> : null}");
     expect(button).toContain("accessibilityState={{ disabled: disabled || busy, busy }}");
@@ -147,9 +169,20 @@ describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
     expect(button).toContain("const busy = loading || pending;");
   });
 
-  it("touché, il pâlit ; son nom pour VoiceOver est son libellé, sauf mention contraire", () => {
-    expect(button).toContain("pressed ? (textOnly ? styles.pressedText : styles.pressedShape) : null,");
-    expect(button).toContain("pressedText: { opacity: PRESSED_OPACITY },");
+  it("touché : le texte seul pâlit, la capsule s'enfonce à peine (0,98) et pâlit ; « Réduire les animations » : elle pâlit sans bouger ; son nom pour VoiceOver est son libellé, sauf mention contraire", () => {
+    expect(button).toContain("onPressIn={() => {\n        pressTo(1);\n        onPressIn?.();\n      }}");
+    expect(button).toContain("onPressOut={() => pressTo(0)}");
+    expect(button).toContain("const pressTo = (toValue: number) => Animated.timing(press, { toValue, duration: PRESS_MS, easing: easing.standard, useNativeDriver }).start();");
+    expect(button).toContain("const pressedOpacity = textOnly ? PRESSED_OPACITY : inPlayer ? PRESSED_PLAYER_OPACITY : reduceMotion ? PRESSED_STILL_OPACITY : PRESSED_SHAPE_OPACITY;");
+    expect(button).toContain("opacity: press.interpolate({ inputRange: [0, 1], outputRange: [hovered ? HOVERED_OPACITY : 1, pressedOpacity] }),");
+    expect(button).toContain("transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, textOnly || reduceMotion || inPlayer ? 1 : PRESSED_SCALE] }) }],");
+    // Site : plus marqué que le survol (0,85), sinon la capsule s'éclaircirait quand on appuie.
+    expect(button).toContain('const PRESSED_SHAPE_OPACITY = Platform.OS === "web" ? 0.75 : 0.88;');
+    expect(button).toContain("const PRESSED_STILL_OPACITY = 0.75;");
+    expect(button).toContain("const PRESSED_PLAYER_OPACITY = 0.8;");
+    const motion = read("theme/motion.ts");
+    expect(motion).toContain("export const PRESS_MS = 120;");
+    expect(motion).toContain("export const PRESSED_SCALE = 0.98;");
     expect(button).toContain("accessibilityLabel={accessibilityLabel ?? label}");
     expect(button).toContain('accessibilityRole="button"');
     expect(read("theme/pressed.ts")).toContain("export const PRESSED_OPACITY = 0.6;");
@@ -343,10 +376,11 @@ describe("la feuille type (components/sheet.tsx, croquis 27)", () => {
   });
 
   it("les lignes : 56 pt au moins, 16 pt de libellé, un filet entre elles, rouge pour détruire, la coche pour un choix", () => {
-    expect(sheet).toMatch(/row: \{ minHeight: size\.sheetRow, paddingHorizontal: space\.md,/);
+    expect(sheet).toMatch(/row: \{ minHeight: size\.sheetRow, paddingHorizontal: space\.page,/);
     expect(sheet).toContain("rowLabel: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },");
     expect(sheet).toContain("rowLabelDestructive: { color: color.danger },");
-    expect(sheet).toContain("rowDivider: { height: StyleSheet.hairlineWidth, backgroundColor: color.filet },");
+    // Version 6 : le filet part du texte.
+    expect(sheet).toContain("rowDivider: { height: StyleSheet.hairlineWidth, marginLeft: space.page, backgroundColor: color.filet },");
     expect(sheet).toContain("{index > 0 ? <View style={styles.rowDivider} /> : null}");
     expect(sheet).toContain('accessibilityRole={accessibilityRole ?? (choice ? "radio" : "button")}');
     expect(sheet).toContain("accessibilityState={choice ? { checked, disabled } : { disabled }}");
@@ -358,7 +392,10 @@ describe("l'écran vide et l'écran en échec (components/empty-state.tsx, croqu
 
   it("une icône fine muette, un titre en police éditoriale, une phrase, UNE action (jamais un bouton plein)", () => {
     expect(empty).toContain('<View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
-    expect(empty).toContain("title: { fontFamily: serifFont, fontWeight: \"500\", fontSize: font.title, lineHeight: serifLineHeight.title,");
+    // Version 6 : la taille du titre d'une partie (20) ; dans les Réglages et leurs pages, la police du téléphone.
+    expect(empty).toContain("title: { fontFamily: serifFont, fontWeight: \"500\", fontSize: font.part, lineHeight: serifLineHeight.part,");
+    expect(empty).toContain("titleSystem: { fontWeight: weight.semibold, fontSize: font.body, lineHeight: lineHeight.body,");
+    expect(empty).toContain('style={!error && props.titleFont === "system" ? styles.titleSystem : styles.title}');
     expect(empty).toContain('variant?: "secondary" | "tertiary";');
     expect(empty.match(/<Button\b/g)).toHaveLength(1);
     expect(empty).toContain('variant={action.variant ?? "secondary"}');
@@ -396,38 +433,63 @@ describe("les barres du haut (components/screen-header.tsx, R11, R32)", () => {
   const header = read("components/screen-header.tsx");
 
   it("racine d'onglet : le grand titre éditorial à gauche, 16 pt de marge ; écran poussé : « ‹ » de 44 pt nommé « Retour »", () => {
-    expect(header).toMatch(/rootBar: \{[\s\S]*?paddingHorizontal: space\.md,/);
+    expect(header).toMatch(/rootBar: \{[^\n]*paddingLeft: space\.page, paddingRight: BAR_RIGHT,/);
     expect(header).toContain("title: { fontFamily: serifFont, fontWeight: \"500\", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },");
     expect(header).toContain("accessibilityLabel={backLabel ?? t.common.back}");
+    expect(header).toContain("back: { minWidth: size.touchTarget, minHeight: size.touchTarget, paddingLeft: BACK_ICON_LEFT,");
     expect(header).toContain("side: { minWidth: size.touchTarget, minHeight: size.touchTarget,");
-    expect(header).toMatch(/pushedBar: \{[\s\S]*?paddingHorizontal: space\.sm,/);
-    expect(header).toContain("pushedTitle: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },");
+    expect(header).toContain("word: { minWidth: size.touchTarget, minHeight: size.touchTarget,");
+    // Le trait de « ‹ » commence à 8 pt du bord de son dessin : posé à 8, il tombe sur la marge de 16.
+    expect(header).toContain("const BACK_ICON_LEFT = space.page - 8;");
+    // Version 6 : le titre d'un écran poussé en 17 demi-gras, au milieu de l'écran, quelle que soit la droite.
+    expect(header).toContain('pushedTitle: { flexShrink: 1, fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },');
+    expect(header).toContain("const sides = Math.max(BACK_ICON_LEFT + HEADER_ICON_SIZE, rightWidth + BAR_RIGHT) + shift + space.sm;");
+    expect(header).toContain("style={[styles.titleLayer, { left: sides, right: sides }, away?.style]}");
   });
 
   it("le filet seulement quand le contenu passe dessous, à une place toujours gardée (la barre ne saute pas)", () => {
-    expect(header).toContain("onScroll: (event) => setScrolled(event.nativeEvent.contentOffset.y > 0),");
-    expect(header.match(/borderBottomWidth: StyleSheet\.hairlineWidth,\n\s+borderBottomColor: color\.porcelaine,/g)).toHaveLength(2);
-    expect(header).toContain("hairlineShown: { borderBottomColor: color.filet },");
-    expect(code(header)).not.toMatch(/scrolled \? StyleSheet\.hairlineWidth|borderBottomWidth: scrolled/);
+    // Version 6 : rien ne se redessine en défilant, le filet est une vue posée dont l'opacité suit une valeur animée.
+    expect(header).toContain("const from = stickyAt === undefined ? 0 : stickyAt.current;");
+    expect(header).toContain("show(from !== null && event.nativeEvent.contentOffset.y > from);");
+    expect(header).toContain("Animated.timing(scrolled, { toValue: next ? 1 : 0, duration: duration.quick, easing: easing.standard, useNativeDriver }).start();");
+    // Sa place est gardée au bas des deux barres, et lui n'en prend aucune.
+    for (const bar of ["rootBar", "pushedBar"]) {
+      expect(header, bar).toMatch(new RegExp(`${bar}: \\{ minHeight: HEADER_HEIGHT \\+ StyleSheet\\.hairlineWidth,[^\\n]*paddingBottom: StyleSheet\\.hairlineWidth,`));
+    }
+    expect(header).toContain('hairline: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },');
+    expect(header.match(/<HeaderHairline scrolled=\{scrolled\} \/>/g)).toHaveLength(2);
+    expect(code(header)).not.toMatch(/scrolled \? StyleSheet\.hairlineWidth|borderBottomWidth/);
   });
 });
 
 describe("les lignes des Réglages (components/settings-rows.tsx, croquis 28)", () => {
   const rows = read("components/settings-rows.tsx");
 
-  it("groupes arrondis (radius.card), lignes de 48 pt en 16 pt, « › » et la valeur à droite, un filet entre elles", () => {
-    expect(rows).toMatch(/card: \{\s*backgroundColor: color\.surface,\s*borderRadius: radius\.card,/);
+  it("blocs arrondis (radius.photo), lignes de 48 pt en 16 pt, « › » et la valeur à droite, un filet entre elles", () => {
+    expect(rows).toMatch(/card: \{\s*backgroundColor: color\.surface,\s*borderRadius: radius\.photo,/);
     expect(rows).toContain("row: { minHeight: size.settingsRow,");
-    expect(rows).toContain("title: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },");
-    expect(rows).toContain('<ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={2} />');
+    expect(rows).toContain("title: { flex: 1, paddingVertical: space.sm, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },");
+    // Version 6 : la valeur à la taille du titre, en acier ; « › » ouvre un écran, « ⌄ » un menu.
+    expect(rows).toContain('value: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.acier, textAlign: "right" },');
+    expect(rows).toContain("<ChevronIcon direction={direction} size={SETTINGS_VALUE_ROW.chevron} tint={color.acier} />");
+    expect(rows).toContain('{next ? <RowSign direction="right" /> : null}');
+    expect(rows).toContain('<RowSign direction="down" />');
+    expect(rows).toContain('const next = props.sign !== "none";');
     expect(rows).toContain("accessibilityValue={props.value ? { text: props.value } : undefined}");
-    expect(rows).toContain("{index > 0 ? <View style={styles.divider} /> : null}");
+    // Chaque ligne porte le filet du dessus ; celui de la première passe sous le bord du bloc, qui le coupe.
+    expect(rows).toContain('<View pointerEvents="none" style={styles.divider} />');
+    expect(rows).toContain('divider: { position: "absolute", top: 0, left: space.md, right: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },');
+    expect(rows).toContain("lines: { marginTop: -StyleSheet.hairlineWidth },");
+    expect(rows).toMatch(/card: \{[^\n]*overflow: "hidden" \},/);
   });
 
-  it("l'interrupteur commun (couleurs de theme/accent.ts), nommé par la ligne ; « Se déconnecter » centré en rouge", () => {
-    expect(rows).toContain("<Switch accessibilityLabel={props.title} value={on} disabled={props.switchDisabled} onValueChange={props.onSwitchChange} testID={props.testID} {...couleursInterrupteur(on)} />");
+  it("l'interrupteur commun (couleurs de theme/accent.ts), nommé par la ligne ; « Se déconnecter » en rouge, calé sur le texte des autres lignes", () => {
+    // Le titre de la ligne, ou un nom qui en dit plus (« Notifications des messages ») : jamais un interrupteur sans nom.
+    expect(rows).toContain("<Switch accessibilityLabel={props.switchLabel ?? props.title} value={on} disabled={props.switchDisabled} onValueChange={props.onSwitchChange} testID={props.testID} {...couleursInterrupteur(on)} />");
     expect(rows).toContain('import { Switch } from "@/components/switch";');
-    expect(rows).toContain("destructive: { fontSize: font.button, lineHeight: lineHeight.button, color: color.danger, textAlign: \"center\" },");
+    expect(rows).toContain("<Text style={[styles.title, styles.titleAction, styles.titleDestructive]} maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title)}>{title}</Text>");
+    expect(rows).toContain("titleDestructive: { color: color.danger },");
+    expect(rows).toContain("titleAction: { fontWeight: weight.semibold },");
   });
 });
 

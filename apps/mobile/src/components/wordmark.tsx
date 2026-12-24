@@ -29,11 +29,15 @@ const METRICS = {
 
 const MAX_FONT_SIZE_MULTIPLIER = 1.25;
 
+/** Le mot est déjà sorti de sa ligne depuis que l'app est ouverte. Gardé hors du composant : changer de langue ou de thème
+ * remonte tous les écrans (lib/preferences-context.tsx), et le mot ne doit pas recommencer. */
+let alreadyRisen = false;
+
 // `rising` (version 9, écran Bienvenue) : les capitales sortent de leur ligne l'une après l'autre, une seule fois, comme
 // le « S » du logo sort de l'eau, puis redeviennent un seul mot ; « Réduire les animations » : le mot est là d'emblée.
 export function Wordmark({ size = "large", heading = false, rising = false }: { size?: WordmarkSize; heading?: boolean; rising?: boolean }) {
   const reduceMotion = useReduceMotion();
-  const [risen, setRisen] = useState(false);
+  const [risen, setRisen] = useState(() => alreadyRisen);
   if (rising && !risen && !reduceMotion) return <RisingWordmark size={size} heading={heading} onRisen={() => setRisen(true)} />;
   return (
     <Text
@@ -58,7 +62,10 @@ function RisingWordmark({ size, heading, onRisen }: { size: WordmarkSize; headin
       water.letterStep,
       rises.map((value) => Animated.timing(value, { toValue: 1, duration: water.letter, easing: easing.standard, useNativeDriver }))
     );
-    const cancel = afterOpening(() => rise.start(({ finished }) => finished && onRisen()));
+    const cancel = afterOpening(() => {
+      alreadyRisen = true;
+      rise.start(({ finished }) => finished && onRisen());
+    });
     return () => {
       cancel();
       rise.stop();

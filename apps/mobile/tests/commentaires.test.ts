@@ -31,6 +31,7 @@ import {
   type RepliesState,
 } from "../src/lib/comment-threads";
 import { knownNotifications, notificationActionText, notificationTarget } from "../src/lib/follow-state";
+import { space } from "../src/theme/tokens";
 
 // Commentaires : réponses, « j'aime », mentions (lot « vie sociale »,
 // migration 0046), côté app : le mot sous le curseur, le découpage d'un texte
@@ -226,7 +227,9 @@ describe("le fil : commentaires d'origine, réponses à part", () => {
     const section = read("components/comments-section.tsx");
     // Un seul cran de retrait, et les réponses ne sont jamais chargées d'avance.
     // L'avatar d'un commentaire (32) et son écart (10) : la charte agrandit l'avatar, le cran suit.
-    expect(section).toContain("replies: { marginLeft: 42 },");
+    expect(section).toContain("replies: { marginLeft: 42, marginTop: -2, paddingBottom: 10 },");
+    expect(section).toContain("size={isReply ? 24 : 32}");
+    expect(section).toContain('comment: { flexDirection: "row", gap: 10, paddingVertical: 10 },');
     expect(section).toContain("{thread.open ? thread.items.map((reply) => renderComment(reply, true)) : null}");
     expect(section.match(/fetchReplies\(/g)).toHaveLength(1);
     expect(section.slice(section.indexOf("const load = useCallback"), section.indexOf("async function loadMore"))).not.toContain("fetchReplies");
@@ -339,7 +342,12 @@ describe("aimer un commentaire", () => {
     expect(heart).toContain("accessibilityState={{ selected: liked }}");
     expect(heart).toContain("aria-pressed={liked}");
     expect(heart).not.toContain("hitSlop");
-    expect(section).toMatch(/like: \{ minHeight: 44, minWidth: 44, /);
+    // Version 6 : plus près de l'heure ; la zone déborde de 15 de chaque côté du cœur de 15 (45 points), sans toucher
+    // « Répondre », à 16.
+    expect(section).toContain('like: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: 4, marginVertical: -12, paddingHorizontal: 15, marginHorizontal: -15 },');
+    expect(heart).toContain("<HeartIcon size={15} ");
+    expect(section).toContain('commentMeta: { flexDirection: "row", alignItems: "center", gap: space.md, ');
+    expect(space.md).toBe(16);
     expect(section).toMatch(/metaButton: \{ minHeight: 44, /);
     expect(section).toMatch(/cancelReply: \{ minHeight: 44, minWidth: 44, /);
   });
@@ -362,7 +370,7 @@ describe("répondre", () => {
 describe("réglage « Qui peut me mentionner »", () => {
   const setting = read("components/mentions-from-setting.tsx");
 
-  it("dans les Réglages, dans le bloc « Confidentialité du compte », juste après « Compte privé » et avant « Qui peut m'envoyer des pièces »", () => {
+  it("dans les Réglages, première ligne du bloc « Qui peut… », juste après la confidentialité du compte et avant « M'envoyer des pièces »", () => {
     const settings = read("app/(app)/settings.tsx");
     const account = settings.indexOf("<PrivateAccountSetting />");
     const mentions = settings.indexOf("<MentionsFromSetting />");
@@ -370,19 +378,32 @@ describe("réglage « Qui peut me mentionner »", () => {
     expect(account).toBeGreaterThan(-1);
     expect(mentions).toBeGreaterThan(account);
     expect(pieces).toBeGreaterThan(mentions);
-    // Lot « découverte » (migration 0050) : « Proposer mon compte aux autres membres » entre les deux, du même bloc ;
-    // puis les deux réglages des étagères des amis (migration 0058).
-    expect(settings.slice(mentions + "<MentionsFromSetting />".length, pieces).replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/\s+/g, " ").trim()).toBe("<DiscoverableSetting /> <FriendShelvesSetting />");
+    // Version 6 : les trois « Qui peut… » ensemble, dans leur bloc, l'un sous l'autre.
+    const group = settings.slice(settings.lastIndexOf("<SettingsGroup", mentions), settings.indexOf("</SettingsGroup>", mentions));
+    expect(group).toContain("<SettingsGroup label={t.settings.whoCanTitle} note={t.settings.whoCanNote} more={{ order: [t.settings.whoCanMention, t.settings.whoCanSend, t.settings.whoCanWrite] }}>");
+    expect(group.slice(group.indexOf(">\n") + 1).replace(/\s+/g, " ").trim()).toBe("<MentionsFromSetting /> <PieceSendsSetting /> <MessagesFromSetting />");
+    // Le bloc d'avant : la confidentialité du compte, avec « Proposer mon compte » et les étagères des amis.
+    const privacy = settings.slice(account, settings.indexOf("</SettingsGroup>", account));
+    expect(privacy).toContain("<DiscoverableSetting />");
+    expect(privacy).toContain("<FriendShelvesSetting />");
+    expect(settings.slice(account, mentions).match(/<SettingsGroup\b/g)).toHaveLength(1);
+    expect([fr.settings.whoCanTitle, fr.settings.whoCanMention]).toEqual(["Qui peut…", "Me mentionner"]);
+    expect([en.settings.whoCanTitle, en.settings.whoCanMention]).toEqual(["Who can…", "Mention me"]);
   });
 
   it("caché tant que le serveur n'a pas les mentions ; trois choix ; valeur de départ protectrice", () => {
     expect(DEFAULT_MENTIONS_FROM).toBe("following");
     expect(setting).toContain("const stored = profile?.mentionsFrom;");
     expect(setting).toContain("if (stored === undefined) return null;");
-    // Lot « finitions de l'œil » : la liste à cocher des Réglages (components/settings-choice.tsx), même groupe radio.
-    expect(setting).toContain("<SettingsChoice");
+    // Version 6 : une ligne, le choix en cours à droite, et le menu d'iOS coché. VoiceOver lit le nom entier du réglage.
+    expect(setting).toContain("<SettingsRow");
+    expect(setting).toContain("title={t.settings.whoCanMention}");
+    expect(setting).toContain("value={options.find((option) => option.value === value)?.label}");
+    expect(setting).toContain("menu={{ label: t.commentThreads.settingTitle, title: t.commentThreads.settingTitle, actions: choiceActions(options, value, (next) => void choose(next)) }}");
+    expect(read("components/settings-rows.tsx")).toContain("checked: option.value === value,");
     for (const value of ["everyone", "following", "nobody"]) expect(setting, value).toContain(`{ value: "${value}", label: t.commentThreads.${value} }`);
-    expect(setting).toContain("<Text style={styles.hint}>{t.commentThreads.settingHelp}</Text>");
+    // Ce que couvre le réglage (« Dans un commentaire ou sur une photo. ») : dans « En savoir plus » du bloc.
+    expect(setting).toContain("detail={t.commentThreads.settingHelp}");
   });
 
   it("le choix bouge tout de suite ; si l'enregistrement échoue, il revient et un message le dit", () => {
@@ -390,7 +411,7 @@ describe("réglage « Qui peut me mentionner »", () => {
     expect(choose.indexOf("setValue(next);")).toBeLessThan(choose.indexOf("await updateMentionsFrom(next);"));
     expect(choose).toContain("setValue(previous);");
     expect(choose).toContain("setError(true);");
-    expect(setting).toContain("{error ? <ErrorMessage style={styles.error}>{t.commentThreads.settingError}</ErrorMessage> : null}");
+    expect(setting).toContain("{error ? <SettingsError>{t.commentThreads.settingError}</SettingsError> : null}");
     expect(read("lib/api.ts")).toContain('await authorizedFetch("/api/me/mentions-from", { method: "PUT", body: JSON.stringify(payload) });');
   });
 });
@@ -495,13 +516,18 @@ describe("textes", () => {
 // passait seul à la ligne sous un commentaire. La rangée tient sur une ligne : l'heure (qui se coupe la première), le cœur
 // et « Répondre » ; « Supprimer » reste dans le « ••• » et l'appui long.
 describe("la rangée sous un commentaire, sur une seule ligne", () => {
-  it("jamais de retour à la ligne ; l'heure se coupe avant le cœur et « Répondre » ; refusé : « Supprimer » écrit dans la rangée", () => {
+  it("jamais de retour à la ligne à la taille normale ; l'heure se coupe avant le cœur et « Répondre » ; très grand texte : l'heure entière, sur sa ligne ; refusé : « Supprimer » écrit dans la rangée", () => {
     const section = read("components/comments-section.tsx");
     expect(section).toContain('commentMeta: { flexDirection: "row", alignItems: "center", gap: space.md, marginTop: 2, flexWrap: "nowrap" }');
     expect(section).toContain("metaTime: { flexShrink: 1 }");
     // Relecture finale du lot 7 : le temps écoulé reçoit l'heure de cet affichage (useNow, tests/compilateur-react.test.ts).
-    expect(section).toContain("<Text style={[styles.time, styles.metaTime]} numberOfLines={1} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale(), now)}>");
-    const meta = section.slice(section.indexOf("<View style={styles.commentMeta}>"), section.indexOf("</ActionContextMenu>"));
+    expect(section).toContain("<Text style={[styles.time, largeText ? styles.metaTimeLarge : styles.metaTime]} numberOfLines={largeText ? undefined : 1} accessibilityLabel={timeAgoSpoken(comment.createdAt, getActiveLocale(), now)}>");
+    // Seulement aux tailles d'accessibilité : l'heure prend toute la ligne, le cœur et « Répondre » passent dessous.
+    expect(section).toContain("const largeText = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;");
+    expect(section).toContain('commentMetaLarge: { flexWrap: "wrap" }');
+    expect(section).toContain('metaTimeLarge: { width: "100%", flexShrink: 0 }');
+    const meta = section.slice(section.indexOf("<View style={[styles.commentMeta, largeText ? styles.commentMetaLarge : null]}>"), section.indexOf("</ActionContextMenu>"));
+    expect(meta).toContain('testID="repondre-commentaire"');
     expect(meta).not.toContain("t.comments.delete");
     expect(meta).not.toContain('flexWrap: "wrap"');
   });

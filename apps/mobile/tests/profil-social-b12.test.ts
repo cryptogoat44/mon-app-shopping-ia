@@ -88,12 +88,16 @@ describe("point 11 : Lifestyle · Mes achats · Envies, du moins privé au plus 
     // Lifestyle, comme celui d'un ami ; « Voir mes Envies » ouvre toujours les Envies.
     expect(profile).toContain('useState<ProfileSegment>(() => requestedProfileSegment(segmentParam) ?? "lifestyle")');
     expect(profile).not.toContain('requestedProfileSegment(segmentParam) ?? "vault"');
-    const posts = profile.indexOf("accessibilityLabel={t.profile.postsCount(profile?.postsCount ?? 0)}");
-    const purchases = profile.indexOf("accessibilityLabel={t.profile.purchasesCount(vaultTotal)}");
-    const followers = profile.indexOf('testID="ouvrir-abonnes"');
+    // Nouveau look (version 8) : les compteurs communs (components/profile-count.tsx), les quatre, dans le même ordre.
+    const stats = profile.slice(profile.indexOf("<ProfileStats"), profile.indexOf('testID="modifier-profil"'));
+    const posts = stats.indexOf("accessibilityLabel: t.profile.postsCount(profile?.postsCount ?? 0)");
+    const purchases = stats.indexOf("accessibilityLabel: t.profile.purchasesCount(vaultTotal)");
+    const followers = stats.indexOf('testID: "ouvrir-abonnes"');
+    const following = stats.indexOf('testID: "ouvrir-abonnements"');
     expect(posts).toBeGreaterThan(-1);
     expect(posts).toBeLessThan(purchases);
     expect(purchases).toBeLessThan(followers);
+    expect(followers).toBeLessThan(following);
   });
 
   it("le profil d'un ami : Publications · Achats · Envies (seulement les étagères annoncées), Publications d'emblée", () => {
@@ -137,7 +141,10 @@ describe("point 12 : rechercher dans les listes Abonnés et Abonnements", () => 
     const screen = read("app/(app)/membres.tsx");
     expect(screen).toContain('testID="membres-recherche"');
     expect(screen).toContain("accessibilityLabel={t.memberLists.searchLabel}");
-    expect(screen).toContain('returnKeyType="search"');
+    // Nouveau look (version 6) : le champ de recherche commun (components/search-field.tsx), touche « Rechercher ».
+    expect(screen).toMatch(/<SearchField\s+value=\{query\}\s+onChangeText=\{onChangeQuery\}\s+onFocus=\{onStart\}/);
+    expect(read("components/search-field.tsx")).toContain('returnKeyType="search"');
+    expect(screen).toContain('{searching ? <SearchCancel onPress={onCancel} testID="membres-recherche-annuler" /> : null}');
     expect(screen).toContain("{searching ? null : <PushedHeader onBack={goBack} title={memberListTitle(target.kind)} scrolled={scrolled} />}");
     expect(screen).toContain("onSearchingChange={setSearching}");
     expect(screen).toContain("const shownMembers = pages.members === null ? null : membersMatching(pages.members, query);");
@@ -151,9 +158,9 @@ describe("point 12 : rechercher dans les listes Abonnés et Abonnements", () => 
     expect(list).toContain('keyboardDismissMode="on-drag"');
   });
 
-  it("textes FR / EN (glossaire : « Rechercher un profil », « Aucun profil trouvé. »), aux mêmes places", () => {
-    expect([fr.memberLists.search, fr.memberLists.searchLabel, fr.memberLists.searchEmpty]).toEqual(["Rechercher", "Rechercher un profil", "Aucun profil trouvé."]);
-    expect([en.memberLists.search, en.memberLists.searchLabel, en.memberLists.searchEmpty]).toEqual(["Search", "Search for a profile", "No profiles found."]);
+  it("textes FR / EN (glossaire : « Rechercher un profil », « Aucun profil trouvé »), aux mêmes places", () => {
+    expect([fr.memberLists.search, fr.memberLists.searchLabel, fr.memberLists.searchEmpty]).toEqual(["Rechercher", "Rechercher un profil", "Aucun profil trouvé"]);
+    expect([en.memberLists.search, en.memberLists.searchLabel, en.memberLists.searchEmpty]).toEqual(["Search", "Search for a profile", "No profiles found"]);
     const frKeys = Object.keys(fr.memberLists);
     expect(frKeys.slice(frKeys.indexOf("loadMore"), frKeys.indexOf("loadMore") + 4)).toEqual(["loadMore", "search", "searchLabel", "searchEmpty"]);
     expect(Object.keys(en.memberLists)).toEqual(frKeys);

@@ -17,23 +17,27 @@ function files(dir: string): string[] {
   });
 }
 
-/** Taille et épaisseur de trait par défaut d'une icône de components/icons.tsx. */
-function iconDefaults(name: string): { size: number; strokeWidth: number; viewBox: string } {
+/** Taille et épaisseur de trait par défaut d'une icône de components/icons.tsx. Nouveau look (version 6) : le trait se
+ * calcule d'après la taille (iconStroke : 1,5 point à l'écran à partir de 22, sur une grille de 24). */
+function iconDefaults(name: string): { size: number; strokeWidth: string; viewBox: string } {
   const source = read("components/icons.tsx");
   const start = source.indexOf(`export function ${name}(`);
   if (start === -1) throw new Error(`${name} absente`);
   const block = source.slice(start, source.indexOf("\n}\n", start));
   const size = /size = ([\d.]+)/.exec(block);
-  const stroke = /strokeWidth = ([\d.]+)/.exec(block);
+  const stroke = /strokeWidth = ([^,}]+?)(?:,| \})/.exec(block);
   const viewBox = /viewBox="([^"]+)"/.exec(block);
-  return { size: Number(size?.[1]), strokeWidth: Number(stroke?.[1]), viewBox: viewBox?.[1] ?? "" };
+  return { size: Number(size?.[1]), strokeWidth: stroke?.[1] ?? "", viewBox: viewBox?.[1] ?? "" };
 }
 
 describe("icône des Réglages", () => {
   it("même taille, même trait et même grille que les icônes de la barre d'onglets (Profil, Activité, Fil)", () => {
     const settings = iconDefaults("SettingsIcon");
     for (const tab of ["PersonIcon", "BellIcon", "FeedIcon"]) expect(settings, tab).toEqual(iconDefaults(tab));
-    expect(settings).toEqual({ size: 24, strokeWidth: 1.4, viewBox: "0 0 24 24" });
+    expect(settings).toEqual({ size: 24, strokeWidth: "iconStroke(size)", viewBox: "0 0 24 24" });
+    expect(read("components/icons.tsx")).toContain("const points = size >= 22 ? 1.5 : size >= 15 ? 1.4 : 1.25;\n  return (points * box) / size;");
+    // La barre d'onglets garde ce trait là où elle l'écrit elle-même (Messages).
+    expect(read("app/(app)/(tabs)/_layout.tsx")).toContain("const TAB_ICON_STROKE = 1.5;");
   });
 
   it("une roue dentée au trait (un contour fermé et un rond), plus l'ancien soleil à rayons", () => {
@@ -49,8 +53,12 @@ describe("icône des Réglages", () => {
 
   it("l'onglet Profil l'affiche à sa taille d'origine, avec un libellé pour VoiceOver", () => {
     const screen = read("app/(app)/(tabs)/profile/index.tsx");
-    expect(screen).toContain("<SettingsIcon tint={color.encre} />");
-    expect(screen).toMatch(/accessibilityLabel=\{t\.settings\.title\}\s*accessibilityLargeContentTitle=\{t\.settings\.title\}\s*accessibilityShowsLargeContentViewer\s*>\s*<SettingsIcon/);
+    // Nouveau look (version 6) : un bouton de barre commun (components/screen-header.tsx), qui porte le libellé.
+    expect(screen).toContain('<HeaderButton label={t.settings.title} icon={<SettingsIcon tint={color.encre} />} edge="settings" onPress={() => router.push("/settings")} />');
+    const header = read("components/screen-header.tsx");
+    const button = header.slice(header.indexOf("export function HeaderButton("), header.indexOf("export const RootTitlesRoom"));
+    expect(button).toContain("accessibilityLabel = label,");
+    expect(button).toMatch(/accessibilityLabel=\{accessibilityLabel\}\s*accessibilityHint=\{hint\}\s*accessibilityState=\{\{ disabled \}\}\s*accessibilityLargeContentTitle=\{label\}\s*accessibilityShowsLargeContentViewer/);
   });
 });
 
@@ -63,13 +71,17 @@ describe("avatar partagé partout où une personne apparaît", () => {
     "components/comments-section.tsx", // commentaires
     "app/(app)/conversation.tsx", // messages
     "components/conversation-row.tsx", // conversations
-    "app/(app)/choisir-conversation.tsx",
     "app/(app)/collection-ami.tsx", // collections
     "components/moderation-item.tsx", // modération
     "app/(app)/(tabs)/activite.tsx",
-    "components/profile-search.tsx", // « Rechercher un profil » (l'écran et le Fil : la même recherche)
-    "app/(app)/envoyer-envie.tsx",
     "app/(app)/blocked-users.tsx",
+    "components/person-line.tsx", // la ligne commune d'une personne
+  ];
+  // Nouveau look (version 6) : ces listes prennent la ligne commune (components/person-line.tsx), qui porte la photo.
+  const LISTS: [string, string][] = [
+    ["app/(app)/choisir-conversation.tsx", "<PersonLine person={person} />"],
+    ["components/profile-search.tsx", "<PersonLine person={person}"], // « Rechercher un profil » (l'écran et le Fil)
+    ["app/(app)/envoyer-envie.tsx", "<PersonLine person={person}"],
   ];
 
   it("chaque écran utilise <Avatar>, avec l'identifiant (couleur) et le nom (initiales)", () => {
@@ -78,6 +90,12 @@ describe("avatar partagé partout où une personne apparaît", () => {
       expect(source, place).toContain('import { Avatar } from "@/components/avatar";');
       expect(source, place).toMatch(/<Avatar uri=\{[^}]+\} userId=\{[^}]+\} displayName=\{[^}]+\}/);
     }
+    for (const [place, line] of LISTS) {
+      const source = read(place);
+      expect(source, place).toMatch(/import \{ [^}]*\bPersonLine\b[^}]* \} from "@\/components\/person-line";/);
+      expect(source, place).toContain(line);
+    }
+    expect(read("components/person-line.tsx")).toContain("<Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={PERSON_AVATAR} />");
   });
 
   it("plus aucune photo de profil dessinée à la main, ni silhouette à la place des initiales", () => {

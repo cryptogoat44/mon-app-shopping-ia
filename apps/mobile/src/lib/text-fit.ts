@@ -382,9 +382,9 @@ export function centeredSlack(line: number, fontScale: number, box: number = siz
   return Math.max(0, (box - line * Math.max(1, fontScale || 1)) / 2);
 }
 
-/** Le surtitre en capitales espacées des maquettes « Écrin » (theme/surtitre.ts : « MEILLEURE PROPOSITION », la date du
- * menu d'un message) : 11 pt, capitales, 1 pt entre les lettres. */
-export const OVERLINE = { size: surtitre.fontSize as number, shape: { uppercase: true, letterSpacing: surtitre.letterSpacing as number } } as const;
+/** Le petit titre gris d'un groupe (theme/surtitre.ts : « Meilleure proposition », la date du menu d'un message) : 13 pt,
+ * sans capitales ni lettres espacées (version 6). */
+export const OVERLINE = { size: surtitre.fontSize as number, shape: { uppercase: false, letterSpacing: 0 } } as const;
 
 /** Le plafond d'un surtitre posé sur `available` points. */
 export function overlineMaxScale(text: string, available: number): number {
@@ -408,7 +408,7 @@ export function settingsGroupLabelMaxScale(windowWidth: number, label: string): 
   return groupLabelMaxScale(label, contentWidth(windowWidth) - 2 * SETTINGS_GROUP_LABEL.padding);
 }
 
-/** Le même surtitre des groupes ailleurs (« Les plus spottées », « Vos dernières captures » de Spotter : 13 pt)
+/** Le même titre des groupes ailleurs (« Les plus spottées », « Vos dernières captures » de Spotter : 15 pt demi-gras)
  * posé sur `available` points. */
 export function groupLabelMaxScale(text: string, available: number): number {
   return wordSafeMaxScale(text, SETTINGS_GROUP_LABEL.size, available, "system", LARGEST_TEXT_SCALE, SETTINGS_GROUP_LABEL.shape);
@@ -435,7 +435,7 @@ export function buttonLabelMaxScale(label: string, width: number, kind: keyof ty
  * d'accessibilité seulement (ACCESSIBILITY_TEXT_SCALE_FROM, plus bas) : jusqu'à la plus grande taille ordinaire, la
  * carte garde ses 148 pt, comme avant. Plus étroite que ce qu'il faudrait (page étroite, très grand texte) : le libellé
  * est plafonné (buttonLabelMaxScale) sur la largeur obtenue. */
-export const SUGGESTION_CARD = { width: 148, padding: space.md, pageShare: 0.75 } as const;
+export const SUGGESTION_CARD = { width: 148, padding: space.md, pageShare: 0.75, followPadding: space.sm } as const;
 export function suggestionCardWidth(windowWidth: number, fontScale: number, labels: readonly string[]): number {
   if (!(fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM)) return SUGGESTION_CARD.width;
   const { size: fontSize, padding } = BUTTON_LABEL.compact;
@@ -444,6 +444,15 @@ export function suggestionCardWidth(windowWidth: number, fontScale: number, labe
   const needed = Math.ceil(widest + 2 * padding + 2 + 2 * SUGGESTION_CARD.padding);
   const most = Math.floor(contentWidth(windowWidth) * SUGGESTION_CARD.pageShare);
   return Math.max(SUGGESTION_CARD.width, Math.min(needed, most));
+}
+
+/** Nouveau look (version 6), jusqu'à 1,1 fois la taille normale : plus de carte grise, trois personnes entières et la
+ * quatrième qui dépasse à droite (100 de large sur un iPhone de 390, 90 sur 360). Le bouton n'a que 8 de marge de chaque
+ * côté dans cette rangée étroite (`followPadding`), et la personne n'est jamais plus étroite que son mot le plus large. */
+export function suggestionPersonWidth(windowWidth: number, fontScale: number, labels: readonly string[]): number {
+  const visible = windowWidth - space.page - 3 * space.cell - 34;
+  const word = Math.max(...labels.map((label) => wordWidth(label, BUTTON_LABEL.compact.size, fontScale)));
+  return Math.max(Math.min(100, Math.max(88, Math.floor(visible / 3))), Math.ceil(word) + 2 * SUGGESTION_CARD.followPadding + 2);
 }
 
 /** Deux boutons côte à côte sur `width` points, séparés de `gap` (« Accepter · Refuser », « Suivi · Message ») : le

@@ -39,6 +39,19 @@ const TEXT_PAIRS: [keyof Palette, keyof Palette][] = [
   ["brume", "nuit"],
   // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : le texte clair de la capsule sombre.
   ["surNuit", "capsule"],
+  // Version 6 : le bouton secondaire et la pastille au repos (gris plein, sans filet), ce qui se pose sur un bloc, le fond
+  // derrière les groupes des Réglages, la bulle envoyée.
+  ["encre", "pose"],
+  ["acier", "pose"],
+  ["danger", "pose"],
+  ["encre", "poseBloc"],
+  ["acier", "poseBloc"],
+  ["encre", "fondGroupes"],
+  ["acier", "fondGroupes"],
+  ["surBulle", "bulle"],
+  // Version 7 : le nombre d'un avis, aux deux bouts de son dégradé.
+  ["surAvis", "avisIvoire"],
+  ["surAvis", "avisBronze"],
 ];
 
 describe("contrastes AA des deux palettes (lot 3)", () => {
@@ -62,8 +75,11 @@ describe("contrastes AA des deux palettes (lot 3)", () => {
   }
 
   it("le fond sombre n'est jamais un noir pur", () => {
-    expect(darkPalette.porcelaine).not.toBe("#000000");
-    expect(luminance(darkPalette.porcelaine)).toBeGreaterThan(0.005);
+    // Nouveau look (« noir et ivoire ») : plus profond qu'avant (#141312), toujours plus clair qu'un écran éteint.
+    expect(darkPalette.porcelaine).toBe("#0F0F0E");
+    expect(luminance(darkPalette.porcelaine)).toBeGreaterThan(0.0045);
+    // Ce qui se pose dessus est plus clair que lui : un bloc, un champ, un bouton gris.
+    for (const pose of [darkPalette.surface, darkPalette.plinthe, darkPalette.pose]) expect(luminance(pose), pose).toBeGreaterThan(luminance(darkPalette.porcelaine));
   });
 });
 
@@ -82,10 +98,11 @@ describe("noir et ivoire : l'accent a la couleur du texte", () => {
   // 2026 : allumé et éteint impossibles à confondre, dans les deux thèmes). Le curseur est blanc (`surImage`) dans
   // les deux positions, comme celui qu'iOS 26 peint lui-même ; la piste allumée est `interrupteur`. La piste éteinte
   // d'iOS est un gris translucide (non documenté : de 16 à 36 % de rgb(120, 120, 128) selon la version), posé sur la
-  // carte des Réglages (`surface`) ou sur le fond ; `filet` sur le site.
+  // carte des Réglages (`surface`) ou sur le fond ; `filet` sur le site. Version 6 : `pisteEteinte` sur le site, et sur
+  // iPhone `pisteEteinteIos` sous le gris d'iOS.
   it("interrupteur : le curseur blanc se voit sur la piste allumée, allumé et éteint se distinguent (au moins 3:1), dans les deux thèmes", () => {
     for (const palette of [lightPalette, darkPalette]) {
-      const eteintes = [palette.filet, ...[0.16, 0.2, 0.24, 0.32, 0.36].flatMap((alpha) => [palette.surface, palette.porcelaine].map((fond) => grisIos(alpha, fond)))];
+      const eteintes = [palette.filet, palette.pisteEteinte, ...[0.16, 0.2, 0.24, 0.32, 0.36].flatMap((alpha) => [palette.surface, palette.porcelaine, palette.pisteEteinteIos].map((fond) => grisIos(alpha, fond)))];
       // Le curseur sur la piste allumée.
       expect(contrast(palette.surImage, palette.interrupteur)).toBeGreaterThanOrEqual(3);
       // Allumé contre éteint.
@@ -95,7 +112,7 @@ describe("noir et ivoire : l'accent a la couleur du texte", () => {
       expect(contrast(palette.interrupteur, palette.porcelaine)).toBeGreaterThanOrEqual(3);
     }
     // Éteint, en sombre : le curseur blanc sur la piste éteinte (en clair, le blanc sur le gris pâle d'iOS, avec son ombre, comme partout sur iPhone).
-    for (const eteinte of [darkPalette.filet, grisIos(0.36, darkPalette.surface), grisIos(0.36, darkPalette.porcelaine)]) {
+    for (const eteinte of [darkPalette.filet, darkPalette.pisteEteinte, ...[darkPalette.surface, darkPalette.porcelaine, darkPalette.pisteEteinteIos].map((fond) => grisIos(0.36, fond))]) {
       expect(contrast(darkPalette.surImage, eteinte)).toBeGreaterThanOrEqual(3);
     }
     // En clair, la piste allumée reste l'accent.
@@ -158,11 +175,14 @@ describe("plus aucun vert clair à l'écran", () => {
     expect(couleurs.filter(interdit)).toEqual([]);
   });
 
-  it("photos de profil : chacune des huit valeurs des DEUX listes est lue, aucune n'est un vert ou bleu-vert pâle ni un vert vif", () => {
+  it("photos de profil : chacune des quatre valeurs des DEUX listes est un gris (plus aucune couleur, donc aucun vert), et quatre gris différents", () => {
+    // Version 6 : quatre gris neutres par thème, à la place des huit teintes sourdes.
     for (const liste of [avatarBackgrounds.light, avatarBackgrounds.dark]) {
-      expect(liste).toHaveLength(8);
+      expect(liste).toHaveLength(4);
+      expect(new Set(liste).size).toBe(4);
       for (const valeur of liste) {
         expect(valeur).toMatch(/^#[0-9A-F]{6}$/i);
+        expect(teinte(valeur), valeur).toBeNull();
         expect(interdit(valeur), valeur).toBe(false);
       }
     }

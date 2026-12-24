@@ -120,7 +120,7 @@ export function WishAlertsSetting() {
   );
 }
 
-// Réglages, bloc « Vos données » (nouvelle version, 0041) : « Aider les autres membres », un réglage à part, allumé par
+// Réglages, sous « Alertes prix et stock » (nouvelle version, 0041) : « Aider les autres membres », un réglage à part, allumé par
 // défaut — coupé, vos recherches et vos signalements « Plus disponible » ne servent qu'à vos propres envies (vos alertes
 // marchent toujours). Caché avec les alertes. Version 6 : une ligne, et sa phrase dessous ; ses deux textes sont dans « En savoir plus ».
 export function HelpOthersSetting() {

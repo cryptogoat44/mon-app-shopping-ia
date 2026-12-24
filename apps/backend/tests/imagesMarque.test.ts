@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { contourLettre } from "../scripts/lib/contour-police.js";
-import { ANDROID, BLANC, DEMARRAGE, FONDU, LOGO, POLICE_DU_LOGO, S, SOIE, descriptionApple, image, sSeul, soie } from "../scripts/images-marque.js";
+import { ANDROID, BLANC, DEMARRAGE, LOGO, POLICE_DU_LOGO, S, SOIE, descriptionApple, image, sSeul, soie } from "../scripts/images-marque.js";
 
 // Lot « identité de marque » (décision du fondateur, 2026-11-17) : l'icône et
 // les écrans de démarrage montrent le « S » de Bodoni Moda Medium, lu dans le
@@ -264,41 +264,6 @@ describe("icône de l'iPhone (Icon Composer) : ivoire en mode clair, noire en mo
   });
 });
 
-describe("les plis posés sur le fond de l'app (écran de démarrage)", () => {
-  const surFond = async (nom: string, fond: string) => pixels(await sharp(join(ASSETS, "marque/demarrage", `${nom}@3x.png`)).flatten({ background: fond }).png().toBuffer());
-
-  it("le jour, sur le fond presque blanc : une soie blanche, jamais beige, rose ni jaune (moins de 20 d'écart entre les couleurs)", async () => {
-    const { data } = await surFond("image", "#FBFBFA");
-    let ecart = 0;
-    for (let i = 0; i < data.length; i += 3) ecart = Math.max(ecart, Math.max(data[i]!, data[i + 1]!, data[i + 2]!) - Math.min(data[i]!, data[i + 1]!, data[i + 2]!));
-    expect(ecart).toBeLessThan(20);
-  });
-
-  it("la nuit : tous les plis sont bronze ou ivoire, même ceux qui s'éteignent (jamais gris ni verts)", async () => {
-    const { data, width } = await surFond("dark_image", "#141312");
-    let gris = 0;
-    for (let i = 0; i < data.length; i += 3) {
-      // À droite du « S » seulement : le bord adouci du « S » passe, lui, par des gris.
-      if (((i / 3) % width) / width < 0.68) continue;
-      const [rouge, vert, bleu] = [data[i]!, data[i + 1]!, data[i + 2]!];
-      // Un pli à moitié éteint, ni noir ni ivoire clair.
-      if (rouge > 90 && rouge < 190 && (rouge - bleu < 25 || vert > rouge)) gris++;
-    }
-    expect(gris).toBe(0);
-  });
-
-  it("aucun carré autour du logo : loin des plis, l'image est tout à fait transparente", async () => {
-    for (const nom of ["image", "dark_image"]) {
-      const { data, width } = await pixels(join(ASSETS, "marque/demarrage", `${nom}@3x.png`));
-      for (const [x0, x1, y0, y1] of [[0, 0.08, 0, 1], [0, 1, 0, 0.08], [0, 1, 0.96, 1], [0.97, 1, 0, 1]] as const) {
-        let visibles = 0;
-        for (let y = Math.floor(y0 * width); y < y1 * width; y++) for (let x = Math.floor(x0 * width); x < x1 * width; x++) if (data[(y * width + x) * 4 + 3]! > 6) visibles++;
-        expect(visibles, `${nom} ${x0} ${y0}`).toBe(0);
-      }
-    }
-  });
-});
-
 describe("images de la marque enregistrées (apps/mobile) : celles que le script produit", () => {
   const presDe = (pixel: Buffer, couleur: readonly number[]) => couleur.every((canal, i) => Math.abs(pixel[i]! - canal) <= 24);
 
@@ -341,23 +306,17 @@ describe("images de la marque enregistrées (apps/mobile) : celles que le script
     }
   });
 
-  it("écrans de démarrage : carrés de 176 points en ×1, ×2 et ×3, « S » de 110 points, noir le jour et ivoire la nuit, bords transparents", async () => {
+  it("écrans de démarrage : le fond de l'app, nu (le « S » sort ensuite d'une eau vide) : carrés de 176 points en ×1, ×2 et ×3, tout à fait transparents", async () => {
     expect(DEMARRAGE.cotePoints).toBe(176);
-    expect(DEMARRAGE.cotePoints).toBe(176);
-    expect(FONDU).toBeGreaterThan(0.2);
-    for (const [nom, version] of [["image", "jour"], ["dark_image", "nuit"]] as const) {
+    for (const nom of ["image", "dark_image"]) {
       for (const [echelle, suffixe] of [[1, ""], [2, "@2x"], [3, "@3x"]] as const) {
         const fichier = join(ASSETS, "marque/demarrage", `${nom}${suffixe}.png`);
         const cote = DEMARRAGE.cotePoints * echelle;
         expect(await sharp(fichier).metadata(), fichier).toMatchObject({ format: "png", width: cote, height: cote, hasAlpha: true });
-        const dessin = await pixels(fichier);
-        const s = bornes(dessin, (pixel) => pixel[3]! > 240 && presDe(pixel, rgb(LOGO[version].s)));
-        expect(Math.abs(s.hauteur - 110 * echelle), fichier).toBeLessThanOrEqual(3);
-        // Les plis s'effacent avant le bord de l'image : aucune coupure visible.
-        for (let i = 0; i < cote; i++) {
-          for (const [x, y] of [[i, 0], [i, cote - 1], [0, i], [cote - 1, i]] as const) expect(dessin.data[(y * cote + x) * 4 + 3], fichier).toBe(0);
-        }
-        expect(ecartMoyen(dessin, await pixels(await image(version, { cote, opaque: false, sobre: DEMARRAGE.sobre[version] }))), fichier).toBeLessThan(2);
+        const { data } = await pixels(fichier);
+        let visibles = 0;
+        for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) visibles++;
+        expect(visibles, fichier).toBe(0);
       }
     }
   });

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { space } from "../src/theme/tokens";
 
 // Raccord (lot 11 des retours du build 3) : le lot « amis par défaut » posé
 // sur la nouvelle interface. Rien ne change dans ce que font les étagères des
@@ -19,6 +20,7 @@ function styleOf(code: string, name: string): string {
 
 const grid = source("components/friend-shelf-grid.tsx");
 const setting = source("components/friend-shelves-setting.tsx");
+const rows = source("components/settings-rows.tsx");
 const notice = source("components/friend-shelves-notice.tsx");
 
 describe("étagères d'un ami : la tuile « Écrin » de toute l'app", () => {
@@ -28,7 +30,9 @@ describe("étagères d'un ami : la tuile « Écrin » de toute l'app", () => {
     expect(grid).toContain('<PieceTile variant="hero" size="large"');
     // Sans image : « Image indisponible » à la place de la tuile, au même rayon.
     expect(styleOf(grid, "cellEmpty")).toContain("aspectRatio: 4 / 5");
-    expect(styleOf(grid, "cellEmpty")).toContain("radius.thumb");
+    // Nouveau look (version 6) : 12, le rayon des grilles à trois colonnes.
+    expect(grid).toContain('corner="tileSmall"');
+    expect(styleOf(grid, "cellEmpty")).toContain("borderRadius: radius.tileSmall,");
   });
 
   it("refusé : plus de cadre à elle (carré, rayon des bulles, image posée à la main)", () => {
@@ -61,21 +65,33 @@ describe("étagères d'un ami : la tuile « Écrin » de toute l'app", () => {
 });
 
 describe("Réglages : les deux réglages des amis comme les autres", () => {
+  // Nouveau look (version 6) : les deux réglages sont deux lignes du bloc « Confidentialité du compte », faites par la ligne
+  // commune de Réglages (components/settings-rows.tsx) : c'est elle qui porte l'interrupteur et ses couleurs.
   it("permis : l'interrupteur commun (site compris) et ses couleurs communes", () => {
-    expect(setting).toContain('import { Switch } from "@/components/switch";');
-    expect(setting).toContain("{...couleursInterrupteur(value[shelf])}");
+    expect(setting).toContain('import { SettingsError, SettingsRow } from "@/components/settings-rows";');
+    expect(setting).toContain("switchValue={value[shelf]}");
+    expect(rows).toContain('import { Switch } from "@/components/switch";');
+    expect(rows).toContain("const on = props.switchValue;");
+    expect(rows).toContain("{...couleursInterrupteur(on)}");
   });
 
   it("refusé : le Switch brut de React Native et une piste écrite à la main", () => {
-    expect(setting).not.toMatch(/import \{[^}]*\bSwitch\b[^}]*\} from "react-native"/);
-    expect(setting).not.toMatch(/trackColor|thumbColor/);
+    for (const code of [setting, rows]) {
+      expect(code).not.toMatch(/import \{[^}]*\bSwitch\b[^}]*\} from "react-native"/);
+      expect(code).not.toMatch(/trackColor|thumbColor/);
+    }
   });
 
-  it("permis : une carte par réglage, la ligne, le titre et l'aide de Réglages (components/settings-group.tsx)", () => {
-    expect(setting).toContain("section: { ...g.card, marginTop: space.sm }");
-    expect(setting).toContain("row: g.row, title: g.rowTitle, hint: g.hint");
-    // Les deux lignes sont chacune dans leur carte (la vue de la ligne EST la carte).
-    expect(setting.match(/<View style=\{styles\.section\}>/g)?.length).toBe(1);
+  it("permis : deux lignes du bloc, sans carte à elles ; le titre et le texte complet passent par la ligne de Réglages", () => {
+    expect(setting).toMatch(/<SettingsRow\s+title=\{title\}\s+detail=\{help\}/);
+    expect(setting.match(/<SettingsRow\s/g)?.length).toBe(1);
+    // Refusé : une carte par réglage (deux blocs de plus) ; le bloc est celui de l'écran.
+    expect(setting).not.toMatch(/themedStyles|StyleSheet|settingsGroupValues/);
+    const settings = source("app/(app)/settings.tsx");
+    const block = settings.slice(settings.lastIndexOf("<SettingsGroup", settings.indexOf("<FriendShelvesSetting />")), settings.indexOf("</SettingsGroup>", settings.indexOf("<FriendShelvesSetting />")));
+    expect(block).toContain("label={t.privateAccount.sectionTitle}");
+    // Leur texte complet s'ouvre par « En savoir plus » de ce bloc (`detail`, rangé par `order`).
+    expect(block).toContain("t.friendShelves.settingWishesTitle, t.friendShelves.settingVaultTitle");
     expect(setting).toContain('{row("wishes", t.friendShelves.settingWishesTitle, t.friendShelves.settingWishesHelp)}');
     expect(setting).toContain('{row("vault", t.friendShelves.settingVaultTitle, t.friendShelves.settingVaultHelp)}');
   });
@@ -95,19 +111,22 @@ describe("Réglages : les deux réglages des amis comme les autres", () => {
   });
 });
 
-describe("la carte d'information : une carte de la nouvelle interface", () => {
-  // Charte d'homogénéité (R9, croquis 28, 16 décembre 2026) : le groupe des Réglages (coins de 12) et les boutons communs.
-  it("permis : la carte de Réglages (surface, coins de 12, filet en thème clair seulement), les boutons communs", () => {
-    expect(notice).toMatch(/\n  card: \{\s*backgroundColor: color\.surface,\s*borderRadius: radius\.card,/);
-    expect(notice).toContain('borderCurve: "continuous"');
-    expect(notice).toContain('borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,');
-    expect(notice).toMatch(/<Button\s+variant="secondary"\s+label=\{t\.friendShelves\.noticeOff\}/);
+describe("la carte d'information : posée sur la page du profil, un bloc blanc dans Réglages", () => {
+  // Nouveau look (version 6) : sur le profil, ni fond, ni filet, ni coins ; dans Réglages, l'écran lui donne le bloc commun.
+  it("permis : dans Réglages, le bloc commun (surface, coins de 18, sans filet) ; les boutons communs partout", () => {
+    const settings = source("app/(app)/settings.tsx");
+    expect(settings).toContain('<FriendShelvesNotice ground="block" style={styles.notice} />');
+    expect(styleOf(settings, "notice")).toContain('padding: space.md, borderRadius: radius.photo, borderCurve: "continuous", backgroundColor: color.surface }');
+    // Le même bloc que les lignes (components/settings-rows.tsx).
+    expect(styleOf(rows, "card")).toContain('backgroundColor: color.surface, borderRadius: radius.photo, borderCurve: "continuous"');
+    // Sur un bloc, « Désactiver » prend un gris plus marqué, qui se voit aussi la nuit (`ground`).
+    expect(notice).toMatch(/<Button\s+variant="secondary"\s+ground=\{ground\}\s+label=\{t\.friendShelves\.noticeOff\}/);
     expect(notice).toMatch(/<Button\s+label=\{t\.friendShelves\.noticeOk\}/);
   });
 
-  it("refusé : le cadre d'avant (filet d'un point en thème sombre aussi) et une marge à elle", () => {
-    expect(styleOf(notice, "card")).not.toContain("borderWidth: 1");
-    expect(styleOf(notice, "card")).not.toContain("marginBottom");
+  it("refusé : un fond, un filet, des coins ou une marge à elle", () => {
+    expect(styleOf(notice, "card")).toContain('width: "100%", maxWidth: 640, alignSelf: "center"');
+    expect(styleOf(notice, "card")).not.toMatch(/border|backgroundColor|margin|padding/);
   });
 });
 
@@ -125,41 +144,47 @@ describe("la barre flottante : l'espace du bas sur les onglets, rien sur les éc
 
 describe("les onglets du profil d'un ami : une seule rangée, jamais un onglet seul sur une deuxième ligne", () => {
   const profil = source("app/(app)/profil.tsx");
-  const tabs = source("components/profile-tabs.tsx");
+  // Nouveau look (version 6) : les onglets du Profil sont devenus ceux de toute l'app (components/text-tabs.tsx).
+  const tabs = source("components/text-tabs.tsx");
 
   it("permis : les onglets de son propre profil (croquis 34), sur toute la largeur de l'écran", () => {
-    // Vague 6 (16 décembre 2026) : les deux profils ont les mêmes onglets (components/profile-tabs.tsx).
+    // Vague 6 (16 décembre 2026) : les deux profils ont les mêmes onglets.
+    expect(source("components/profile-tabs.tsx")).toContain('export { TextTabs as ProfileTabs } from "@/components/text-tabs";');
+    expect(source("app/(app)/(tabs)/profile/index.tsx")).toContain("<ProfileTabs");
     const row = profil.slice(profil.indexOf("<View style={styles.tabsRow}>"), profil.indexOf("</View>", profil.indexOf("<View style={styles.tabsRow}>")));
     expect(row).toContain("<ProfileTabs");
     expect(row).toContain('testID="onglets-ami"');
     expect(row).toContain("label={t.friendShelves.tabsLabel}");
     expect(styleOf(profil, "tabsRow")).toContain('alignSelf: "stretch"');
-    expect(styleOf(profil, "tabsRow")).toContain("marginHorizontal: -space.md");
+    expect(styleOf(profil, "tabsRow")).toContain("marginHorizontal: -space.page");
+    // Le premier mot reste sur la marge de l'écran (16).
+    expect(tabs).toContain("gutter = space.page,");
+    expect(space.page).toBe(16);
   });
 
-  it("permis : la rangée défile sur le côté seulement quand un libellé ne tient pas sur une ligne (320 points, grand texte)", () => {
-    // La mesure : un libellé sur plus d'une ligne dans sa part de la largeur ; remesurée pour une autre largeur, une
-    // autre taille de texte ou d'autres libellés.
-    expect(tabs).toContain("if (event.nativeEvent.lines.length > 1) setOverflowFor(fitKey);");
-    expect(tabs).toContain("const fitKey = `${width}|${fontScale}|${options.map((option) => option.label).join(\"|\")}`;");
-    // Plus grande taille du texte (retours du build 11, point 69) : aux tailles d'accessibilité seulement, aussi dès que
-    // l'estimation large d'un libellé sur une ligne dépasse sa part (le site ne donne pas les lignes d'un texte).
-    expect(tabs).toContain("fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM && tabWidth > 0 && options.some((option) => wordWidth(asOneWord(option.label), font.secondary, labelScale) > tabWidth - 2 * space.xs);");
-    expect(tabs).toContain("const scrolls = width > 0 && (overflowFor === fitKey || estimatedOverflow);");
-    // Alors : une rangée qui défile sur le côté, chaque onglet à la largeur de son libellé, sur une seule ligne.
+  it("permis : la rangée défile sur le côté seulement quand elle ne tient pas (320 points, grand texte)", () => {
+    // Nouveau look (version 6) : des mots serrés à gauche, chacun à sa largeur, sur une seule ligne. Sur un iPhone étroit,
+    // l'écart passe d'abord de 24 à 20 puis 16 ; la rangée ne défile qu'ensuite.
+    expect(tabs).toContain("const HALF_GAP = { tabs: space.cell, titles: 10 } as const;");
+    expect(tabs).toContain("const TIGHTER_HALF_GAPS = [10, space.sm] as const;");
+    expect(tabs).toContain("const fitting = [HALF_GAP.tabs, ...TIGHTER_HALF_GAPS].find((one) => words + 2 * one * (options.length - 1) <= room);");
+    // Chaque mot est mesuré, et remesuré dès que sa largeur change (texte agrandi, autre libellé).
+    expect(tabs).toContain("setWidths((known) => (known[option.value] === width ? known : { ...known, [option.value]: width }));");
     const scroller = tabs.slice(tabs.indexOf("<ScrollView"), tabs.indexOf("</ScrollView>"));
-    expect(scroller).toContain("horizontal");
-    expect(scroller).toContain("contentContainerStyle={styles.scrollContent}");
-    expect(styleOf(tabs, "scrollContent")).toContain('flexDirection: "row"');
-    expect(styleOf(tabs, "tabScrolling")).toContain("flexShrink: 0");
-    expect(tabs).toContain("numberOfLines={scrolls ? 1 : undefined}");
+    expect(scroller).toMatch(/\n\s+horizontal\n/);
+    // Elle tient : rien ne bouge sous le doigt.
+    expect(scroller).toContain("alwaysBounceHorizontal={false}");
+    // Jamais un mot coupé : une ligne chacun, et il ne grandit que tant qu'il tient sur l'écran.
+    expect(scroller.match(/<Text /g)).toHaveLength(4);
+    expect(scroller.match(/numberOfLines=\{1\} maxFontSizeMultiplier=\{labelCap\}/g)).toHaveLength(4);
+    expect(tabs).toContain("wordSafeMaxScale(asOneWord(option.label), font.secondary, windowWidth - 2 * space.page)");
     // L'onglet ouvert reste à l'écran, et sous son trait.
-    expect(tabs).toContain("scroller.current?.scrollTo({ x: scrollTarget, animated: !reduceMotion });");
+    expect(tabs).toContain("scroller.current?.scrollTo({ x: scrollTarget, animated: scrollPlaced.current && !reduceMotion });");
   });
 
   it("refusé : le retour à la ligne, qui laissait « Vault » seul comme un titre ; les pastilles d'avant", () => {
-    expect(styleOf(tabs, "row")).not.toContain("flexWrap");
-    expect(styleOf(tabs, "scrollContent")).not.toContain("flexWrap");
+    expect(styleOf(tabs, "row")).toContain("minHeight: size.touchTarget");
+    expect(tabs).not.toContain("flexWrap");
     expect(styleOf(profil, "tabsRow")).not.toContain("flexWrap");
     expect(profil).not.toContain("<SegmentedChoice");
     expect(profil).not.toContain('<View style={styles.tabs}');

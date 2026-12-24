@@ -457,7 +457,7 @@ export function TraceLayer({
             ) : null}
 
             {/* L'onde : deux anneaux qui s'éloignent de la forme et s'effacent (components/trace-ripple.tsx). */}
-            {ripple > 0 && shapePath && zone && !aiFrame && !drawing ? <TraceRipple key={ripple} shape={shapePath} box={cropToBox(zone.crop, frame)} width={frame.width} height={frame.height} /> : null}
+            {ripple > 0 && shapePath && zone && !aiFrame && !drawing ? <TraceRipple key={ripple} shape={shapePath} box={cropToBox(zone.crop, frame)} width={frame.width} height={frame.height} onDone={() => setRipple((current) => (current === ripple ? 0 : current))} /> : null}
 
             {/* 4. La lueur ronde au bout du doigt ; elle s'éteint en fondu au lâcher. */}
             {headTrail?.head ? (

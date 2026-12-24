@@ -76,10 +76,12 @@ export default function BienvenueScreen() {
               maxFontSizeMultiplier={topCap}
             />
             {/* Chantier 3 : aide et contact, sans compte. Le nom lu dit aussi « contact ». */}
-            <Pressable accessibilityRole="link" accessibilityLabel={t.help.entry} onPress={() => router.push("/aide")} hitSlop={HELP_HIT_SLOP} style={withPressed(styles.help)}>
-              <Text style={styles.helpLabel} maxFontSizeMultiplier={topCap}>
-                {t.welcome.help}
-              </Text>
+            <Pressable accessibilityRole="link" accessibilityLabel={t.help.entry} onPress={() => router.push("/aide")} style={withPressed(styles.helpZone)}>
+              <View style={styles.help}>
+                <Text style={styles.helpLabel} maxFontSizeMultiplier={topCap}>
+                  {t.welcome.help}
+                </Text>
+              </View>
             </Pressable>
           </View>
 
@@ -111,9 +113,6 @@ export default function BienvenueScreen() {
   );
 }
 
-/** « Aide » : 38 pt dessinés, 44 sous le doigt. */
-const HELP_HIT_SLOP = { top: 3, bottom: 3 };
-
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Transparente : le mur se voit dessous.
@@ -134,7 +133,9 @@ const styles = themedStyles(() => ({
     width: "100%",
   },
   // La même hauteur, le même fond et la même ombre que le bloc de la langue (components/segmented-choice.tsx).
-  help: { minHeight: 38, justifyContent: "center", paddingHorizontal: 14, borderRadius: 19, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: `0 0 0 0.5px ${color.filet}, 0 4px 14px rgba(0, 0, 0, 0.10)` },
+  // Et 44 pt sous le doigt, sur l'iPhone comme sur le site.
+  helpZone: { minHeight: size.touchTarget, marginVertical: -3, justifyContent: "center" },
+  help: { minHeight: 38, justifyContent: "center", paddingHorizontal: 14, borderRadius: 19, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: `0 0 0 0.5px ${color.filet}, 0 4px 14px ${color.ombreDouce}` },
   helpLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, fontWeight: weight.semibold },
   wallSpace: { flexGrow: 1, minHeight: space.xxl },
   textBlock: { alignItems: "center", alignSelf: "stretch", paddingHorizontal: space.page, gap: space.sm },

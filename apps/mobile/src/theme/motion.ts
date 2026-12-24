@@ -81,8 +81,13 @@ export const DOUBLE_TAP_MS = 300;
  * - `ring` : l'onde qui quitte la pièce entourée, deux anneaux à `ringGap` d'écart, jusqu'à `ringScale` fois sa taille. */
 export const water = { rise: 460, shift: 16, step: 55, photo: 620, photoShift: 30, letter: 620, letterStep: 70, ring: 900, ringGap: 170, ringScale: 1.4 } as const;
 
-/** L'ouverture : la durée du film du logo (52 images à 30 par seconde), puis son fondu vers l'app. */
-export const OPENING_MS = 1733;
+/** « Vérifiez votre boîte mail » (components/mail-wait.tsx) : l'enveloppe arrive une fois ; puis le halo de son point
+ * grandit et s'efface (`pulse`), et se repose (`rest`) avant de recommencer. */
+export const mailWait = { arrive: 420, pulse: 1600, rest: 500 } as const;
+
+/** L'ouverture : le film du logo (112 images à 60 par seconde ; l'app paraît quand les vagues se posent), puis son fondu
+ * vers l'app. */
+export const OPENING_MS = 1800;
 export const OPENING_FADE_MS = 360;
 
 /** « Réduire les animations » (R13, croquis 8 « Transparence et mouvements réduits ») : rien ne glisse, ne grandit ni

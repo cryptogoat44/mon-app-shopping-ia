@@ -192,7 +192,7 @@ describe("point 5 : « Je l'ai achetée » → la feuille commune « Dans quelle
 
   it("la fiche d'une envie : la même feuille, depuis sa case ; plus de menu déroulant ici et une feuille là", () => {
     const bought = source("components/wish-bought-button.tsx");
-    expect(bought).toContain('<ActionCell icon={icon} label={t.result.markAsBought} onPress={() => setChoosing(true)} busy={adding} testID="envie-je-l-ai-achetee" />');
+    expect(bought).toMatch(/<ActionCell\s+icon=\{\(tint\) => <BagCheckIcon size=\{ACTION_ROW_ICON_SIZE\} tint=\{tint\} strokeWidth=\{1\.5\} \/>\}\s+label=\{t\.result\.markAsBought\}\s+onPress=\{\(\) => setChoosing\(true\)\}\s+busy=\{adding\}\s+testID="envie-je-l-ai-achetee"\s+\/>/);
     expect(bought).toContain("<CategorySheet visible={choosing} onClose={() => setChoosing(false)} onChoose={(category) => void handleChoose(category)} />");
     expect(bought).not.toContain("ActionCellMenu");
   });

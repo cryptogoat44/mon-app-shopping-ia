@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import {
   ACCESSIBILITY_TEXT_SCALE_FROM,
   LARGEST_TEXT_SCALE,
+  SETTINGS_SWITCH_WIDTH,
+  SETTINGS_VALUE_ROW,
   SMALLEST_TEXT_CAP,
   SWITCH_ROW,
   SYSTEM_FONT_MARGIN,
@@ -16,6 +18,7 @@ import {
   recentTilePriceBeside,
   RECENT_TILE_PRICE,
   sectionTitleMaxScale,
+  settingsRowTitleMaxScale,
   shopPriceStacked,
   switchRowTitleMaxScale,
   textWords,
@@ -82,51 +85,53 @@ describe("point 75 · « Statistiques d'usage », « Afficher mes dernières cap
   const titles = [fr.settings.analyticsTitle, fr.settings.screenshotsTitle, en.settings.analyticsTitle, en.settings.screenshotsTitle];
 
   it("le titre ne grandit que tant que chacun de ses mots tient à côté de l'interrupteur, sur les quatre iPhone", () => {
-    expect(SWITCH_ROW).toEqual({ size: font.secondary, padding: 14, gap: space.md });
+    // Nouveau look (version 6) : le titre en 16, à 16 du bord du bloc, et 8 avant l'interrupteur (51 de large).
+    expect(SWITCH_ROW).toEqual({ size: font.button, padding: space.md, gap: space.md });
+    expect(SETTINGS_VALUE_ROW).toMatchObject({ titleSize: font.button, padding: space.md });
+    expect(SETTINGS_SWITCH_WIDTH).toBe(51);
+    const rowCap = (width: number, title: string) => settingsRowTitleMaxScale(width, title, SETTINGS_SWITCH_WIDTH + space.sm);
     for (const width of WIDTHS) {
-      const room = contentWidth(width) - 2 * SWITCH_ROW.padding - SWITCH_ROW.gap - 51;
+      const room = contentWidth(width) - 2 * SETTINGS_VALUE_ROW.padding - space.sm - SETTINGS_SWITCH_WIDTH;
       for (const title of titles) {
-        const cap = switchRowTitleMaxScale(width, title);
+        const cap = rowCap(width, title);
         for (const scale of ALL_SCALES) {
           const shown = Math.min(scale, cap);
-          for (const word of textWords(title)) expect(wordFits(word, SWITCH_ROW.size, shown, room), `${title} · ${word} · ${width} · ${scale}`).toBe(true);
+          for (const word of textWords(title)) expect(wordFits(word, SETTINGS_VALUE_ROW.titleSize, shown, room), `${title} · ${word} · ${width} · ${scale}`).toBe(true);
         }
+        // Le plafond resté dans components/settings-group.tsx est le même, à 16 de l'interrupteur au lieu de 8.
+        expect(switchRowTitleMaxScale(width, title)).toBeLessThanOrEqual(cap);
       }
     }
     // « Statistiques » ne tenait pas en AX5 sur 375 points : il est plafonné.
-    expect(switchRowTitleMaxScale(375, fr.settings.analyticsTitle)).toBeLessThan(LARGEST_TEXT_SCALE);
+    expect(rowCap(375, fr.settings.analyticsTitle)).toBeLessThan(LARGEST_TEXT_SCALE);
   });
 
-  it("TOUTES les lignes à interrupteur des Réglages ont ce plafond (components/settings-group.tsx, useSwitchRowTitleCap)", () => {
-    const group = read("components/settings-group.tsx");
-    expect(group).toContain("export function useSwitchRowTitleCap(): (title: string) => number {");
-    expect(group).toContain("return (title) => switchRowTitleMaxScale(width, title);");
+  // Nouveau look (version 6) : une seule ligne à interrupteur pour tous les réglages (components/settings-rows.tsx,
+  // SettingsRow) ; plus aucun réglage ne dessine le sien.
+  it("TOUTES les lignes à interrupteur des Réglages ont ce plafond (components/settings-rows.tsx, SettingsRow)", () => {
+    const row = read("components/settings-rows.tsx");
+    expect(row.match(/<Switch\b/g)).toHaveLength(1);
+    expect(row).toMatch(/^ {2}row: \{ minHeight: size\.settingsRow, paddingHorizontal: space\.md, .*gap: space\.sm \},$/m);
+    expect(row).toMatch(/^ {2}title: \{ flex: 1, .*fontSize: font\.button,/m);
     const files = [
       ...readdirSync(join(__dirname, "../src/components"))
         .filter((f) => f.endsWith(".tsx"))
         .map((f) => `components/${f}`),
       "app/(app)/settings.tsx",
     ];
-    let rows = 0;
-    for (const file of files) {
-      const source = read(file);
-      if (!source.includes("<Switch") || !source.includes("settingsGroupValues")) continue;
-      for (const match of source.matchAll(/<Switch\b/g)) {
-        const before = source.slice(Math.max(0, match.index - 600), match.index);
-        const title = before.lastIndexOf("<Text style={styles.");
-        if (title < 0) continue;
-        const tag = before.slice(title, before.indexOf(">", title) + 1);
-        if (!/styles\.(title|analyticsTitle)\b/.test(tag)) continue;
-        rows++;
-        // Le plafond des lignes à interrupteur, ou celui des lignes de Réglages (components/settings-rows.tsx), qui
-        // compte déjà l'interrupteur : les deux sont « mot entier », marge de la police système comprise.
-        expect(tag, file).toMatch(/maxFontSizeMultiplier=\{(titleCap\(|settingsRowTitleMaxScale\(width, props\.title, SETTINGS_SWITCH_WIDTH)/);
-      }
-    }
-    // Les onze lignes de la recette (dont « Statistiques d'usage » et « Afficher mes dernières captures »).
-    expect(rows).toBeGreaterThanOrEqual(12);
-    expect(read("app/(app)/settings.tsx")).toContain("<Text style={styles.analyticsTitle} maxFontSizeMultiplier={titleCap(t.settings.analyticsTitle)}>");
-    expect(read("components/latest-screenshots-setting.tsx")).toContain("<Text style={styles.title} maxFontSizeMultiplier={titleCap(t.settings.screenshotsTitle)}>");
+    // La seule autre place d'un interrupteur : la feuille de l'alerte de prix (pas une ligne de Réglages).
+    expect(files.filter((file) => /<Switch\b/.test(read(file)))).toEqual(["components/settings-rows.tsx", "components/wish-alert-sheet.tsx"]);
+    // Le plafond de la ligne compte l'interrupteur : « mot entier », marge de la police système comprise.
+    const before = row.slice(0, row.search(/<Switch\b/));
+    const title = before.slice(before.lastIndexOf("<Text style={styles.title}"));
+    expect(title.slice(0, title.indexOf(">"))).toContain("maxFontSizeMultiplier={settingsRowTitleMaxScale(width, props.title, SETTINGS_SWITCH_WIDTH + space.sm)}");
+    // Les onze lignes de la recette (dont « Statistiques d'usage » et « Afficher mes dernières captures ») y passent toutes.
+    const rows = files.flatMap((file) => [...read(file).matchAll(/<SettingsRow\b(?:(?!\/>|<SettingsRow\b)[\s\S])*?\bswitchValue=/g)].map(() => file));
+    expect(rows.length).toBeGreaterThanOrEqual(12);
+    expect(rows).toContain("app/(app)/settings.tsx");
+    expect(rows).toContain("components/latest-screenshots-setting.tsx");
+    expect(read("app/(app)/settings.tsx")).toMatch(/<SettingsRow\s+title=\{t\.settings\.analyticsTitle\}/);
+    expect(read("components/latest-screenshots-setting.tsx")).toMatch(/<SettingsRow\s+title=\{t\.settings\.screenshotsTitle\}/);
   });
 });
 
@@ -142,7 +147,9 @@ describe("point 75 · les autres mots coupés que la recette automatique a trouv
 
   it("« trouvail / les » : le nom et la bio de « Mon profil », à côté de la photo, sont plafonnés mot entier", () => {
     const mine = read("app/(app)/(tabs)/profile/index.tsx");
-    expect(mine).toContain("const whoWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: 72 + space.lg });");
+    // Nouveau look (version 6) : 16 entre la photo (72) et le texte ; la mesure suit l'écart du style.
+    expect(mine).toContain("const whoWidth = rowWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH, beside: 72 + space.md });");
+    expect(mine).toContain('head: { paddingHorizontal: space.page, paddingTop: space.sm, flexDirection: "row", gap: space.md, alignItems: "center" },');
     expect(mine).toContain("<Text style={styles.bio} maxFontSizeMultiplier={wordSafeMaxScale(profile.bio, font.secondary, whoWidth)}>");
     expect(mine).toContain('maxFontSizeMultiplier={wordSafeMaxScale(profile?.displayName ?? "", font.body, whoWidth)}');
   });
@@ -193,7 +200,7 @@ describe("point 75 · « Désactiver », « Afficher » : deux boutons côte à 
     // Lot 10 : les deux libellés au même plafond, le plus petit des deux (tests/recette-lot10.test.ts).
     expect(notice).toContain("const labelCap = smallestCap(buttonLabelMaxScale(t.friendShelves.noticeOff, buttonWidth), buttonLabelMaxScale(t.friendShelves.noticeOk, buttonWidth));");
     expect(notice).toContain("maxFontSizeMultiplier={labelCap}");
-    expect(notice).toContain("buttonsStacked: { gap: space.sm, marginTop: space.xs },");
+    expect(notice).toContain("buttonsStacked: { gap: space.sm, marginTop: space.sm },");
     const shots = read("components/latest-screenshots.tsx");
     expect(shots).toContain('const stacked = buttonRowStacked([{ label: t.spotter.screenshotsShow }, { label: t.spotter.screenshotsLater, kind: "text" }], answersWidth, fontScale);');
     expect(shots).toContain('maxFontSizeMultiplier={buttonLabelMaxScale(t.spotter.screenshotsLater, answerWidth, "text")}');

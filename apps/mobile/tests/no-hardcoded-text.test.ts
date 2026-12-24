@@ -11,9 +11,10 @@ import { describe, expect, it } from "vitest";
 // 2026-11-15) sont des documents juridiques eux aussi. Les écrans d'essai de
 // développement (app/(app)/dev/) ne sont jamais rendus dans un build publié
 // (garde `__DEV__`, vérifiée ci-dessous) : leurs textes sont pour l'équipe.
+// Les auteurs des photos du premier écran (lib/photo-credits.ts) : des noms propres, écrits comme eux-mêmes les écrivent.
 const ROOT = join(__dirname, "../src");
 const DEV_SCREENS = "app/(app)/dev/";
-const EXCLUDED = ["i18n/", "legal/", "legal-extra/", "api/mock.ts", "lib/format.ts", DEV_SCREENS];
+const EXCLUDED = ["i18n/", "legal/", "legal-extra/", "api/mock.ts", "lib/format.ts", "lib/photo-credits.ts", DEV_SCREENS];
 const FRENCH = /[àâçéèêëîïôûùüÿœÉÈÀ]|\b(le|la|les|de|des|du|un|une|et|est|sur|vous|votre|vos|pour|avec|aux|Retour|Annuler|Fermer|Suivre|Profil|Profils|Fil|Rechercher|Aucun|Voir|Plus|Aimer|Publier|Garder|Envies|Partager|Supprimer|Continuer|Enregistrer)\b|[dlnqs]'[a-zà-ÿ]/;
 
 function files(dir: string): string[] {

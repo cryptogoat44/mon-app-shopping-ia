@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { profileSearchQuery } from "../src/lib/people-search-query";
+import { SEARCH_FIELD } from "../src/lib/text-fit";
+import { darkPalette, lightPalette, size } from "../src/theme/tokens";
 
 // Retours du build 2 (24 novembre 2026), lot « petits correctifs d'écran » :
 // le champ « Identifier des personnes » au-dessus du clavier (et les feuilles
@@ -14,6 +16,16 @@ import { profileSearchQuery } from "../src/lib/people-search-query";
 
 const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
 const IOS_PADDING = 'behavior={Platform.OS === "ios" ? "padding" : undefined}';
+
+/** Le contraste de deux couleurs « #RRGGBB » (WCAG), comme tests/contrast.test.ts. */
+function contrast(a: string, b: string): number {
+  const luminance = (hex: string) => {
+    const [r, g, blue] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * blue!;
+  };
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light! + 0.05) / (dark! + 0.05);
+}
 
 /** Le bloc d'une feuille (build 11, troisième vague : la feuille partagée, components/sheet.tsx), de son ouverture à
  * sa fermeture. */
@@ -78,37 +90,57 @@ describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", ()
   });
 });
 
-describe("Fil : une pastille « Rechercher un profil » à la place du lien « Profils »", () => {
+describe("Fil : la loupe « Rechercher un profil » à la place du lien « Profils »", () => {
   const feed = read("app/(app)/(tabs)/feed/index.tsx");
+  // Nouveau look (version 6) : LE champ de recherche de toute l'app.
+  const searchField = read("components/search-field.tsx");
   const search = read("app/(app)/people-search.tsx");
 
   // Charte d'homogénéité (16 décembre 2026) : croquis 21 « Messages en haut à droite » (la loupe de 44 pt à côté des
   // messages) et croquis 15 (touchée, elle devient le champ arrondi de 12, sur la plinthe, « Annuler » à droite).
-  it("dans la ligne du titre, au-dessus des segments : la loupe de 44 pt, nommée et expliquée pour VoiceOver", () => {
-    const header = feed.slice(feed.indexOf("<View style={styles.header}>"), feed.indexOf("{withForYou ? ("));
+  // Nouveau look (version 6) : « Abonnements » et « Pour vous » sont les titres de cette ligne ; la loupe est à leur droite,
+  // un bouton de barre commun (components/screen-header.tsx, HeaderButton).
+  it("dans la ligne du titre, à droite des deux choix : la loupe de 44 pt, nommée et expliquée pour VoiceOver", () => {
+    const header = feed.slice(feed.indexOf("<TabRootHeader"), feed.indexOf("/>\n    </View>", feed.indexOf("<TabRootHeader")));
     // Retours du fondateur sur le build 11 (point 9) : la loupe remonte d'abord la liste en haut, puis ouvre la recherche.
     expect(header).toContain("onPress={openProfileSearch}");
     expect(feed).toContain("profileSearch.start();");
     expect(header).not.toContain('router.push("/people-search")');
-    expect(header).toContain("<SearchIcon size={24} tint={color.encre}");
-    expect(header).toContain("accessibilityLabel={t.feed.searchProfiles}");
-    expect(header).toContain("accessibilityHint={t.feed.searchProfilesHint}");
-    expect(header).toContain('accessibilityRole="button"');
-    expect(feed.indexOf("{t.feed.title}")).toBeLessThan(feed.indexOf("accessibilityLabel={t.feed.searchProfiles}"));
-    expect(feed.indexOf("accessibilityLabel={t.feed.searchProfiles}")).toBeLessThan(feed.indexOf("<SegmentedChoice"));
+    expect(header).toMatch(/<HeaderButton\s+label=\{t\.feed\.searchProfiles\}\s+hint=\{t\.feed\.searchProfilesHint\}\s+icon=\{<SearchIcon size=\{HEADER_ICON_SIZE\} tint=\{color\.encre\} \/>\}/);
+    expect(header.indexOf("title={t.feed.title}")).toBeGreaterThan(-1);
+    expect(header.indexOf("<TextTabs")).toBeGreaterThan(header.indexOf("title={t.feed.title}"));
+    expect(header.indexOf("label={t.feed.searchProfiles}")).toBeGreaterThan(header.indexOf("<TextTabs"));
+    const bar = read("components/screen-header.tsx");
+    const button = bar.slice(bar.indexOf("export function HeaderButton("), bar.indexOf("export const RootTitlesRoom"));
+    expect(bar).toContain("export const HEADER_ICON_SIZE = 24;");
+    expect(button).toContain("accessibilityLabel = label,");
+    expect(button).toContain("accessibilityLabel={accessibilityLabel}");
+    expect(button).toContain("accessibilityHint={hint}");
+    expect(button).toContain('accessibilityRole="button"');
     // Zone tactile : 44 points, sans hitSlop (le site l'ignore).
-    expect(feed).toMatch(/searchButton: \{ minWidth: size\.touchTarget, minHeight: size\.touchTarget,/);
+    expect(button).toContain("style={withPressed(icon ? [styles.side, edge ? barIconEdge(edge) : null] : styles.word)}");
+    expect(bar).toMatch(/\n {2}side: \{ minWidth: size\.touchTarget, minHeight: size\.touchTarget,/);
     expect(header).not.toContain("hitSlop");
+    expect(button).not.toContain("hitSlop");
   });
 
   it("ouvert : le champ arrondi sur la plinthe, la loupe au gris lisible sur la plinthe ; refusé : plus de lien « Profils »", () => {
     expect(feed).not.toContain("t.feed.profiles");
     expect(feed).not.toContain("styles.headerLink");
-    const field = feed.slice(feed.indexOf("searchField: {"), feed.indexOf("},", feed.indexOf("searchField: {")));
+    expect(feed).toContain("<ProfileSearchInput search={profileSearch} />");
+    expect(feed).toContain("<ProfileSearchCancel search={profileSearch} />");
+    const field = searchField.slice(searchField.indexOf("\n  field: {"), searchField.indexOf("\n  },", searchField.indexOf("\n  field: {")));
     expect(field).toContain("backgroundColor: color.plinthe");
     expect(field).toContain("borderRadius: radius.field");
-    expect(field).toContain("minHeight: 40");
-    expect(feed).toContain("<SearchIcon size={18} tint={color.acierSurPlinthe}");
+    // Version 6 : 44 points au lieu de 40.
+    expect(field).toContain("minHeight: SEARCH_FIELD_HEIGHT");
+    expect(searchField).toContain("export const SEARCH_FIELD_HEIGHT = size.touchTarget;");
+    expect(size.touchTarget).toBe(44);
+    // Le gris de la loupe et du texte d'attente : 4,5 de contraste au moins sur la plinthe, le jour comme la nuit.
+    expect(searchField).toContain("<SearchIcon size={SEARCH_FIELD.icon} tint={color.acier} />");
+    expect(searchField).toContain("placeholderTextColor={color.acier}");
+    expect(SEARCH_FIELD.icon).toBe(18);
+    for (const palette of [lightPalette, darkPalette]) expect(contrast(palette.acier, palette.plinthe)).toBeGreaterThanOrEqual(4.5);
   });
 
   it("l'écran de recherche : la recherche du Fil ouverte d'emblée, clavier ouvert, son nom dans le champ", () => {
@@ -116,10 +148,15 @@ describe("Fil : une pastille « Rechercher un profil » à la place du lien « P
     expect(search).toContain("<ProfileSearchInput search={search} />");
     expect(search).toContain("<ProfileSearchCancel search={search} onCancel={goBack} />");
     const panel = read("components/profile-search.tsx");
-    const input = panel.slice(panel.indexOf("<TextInput"), panel.indexOf("/>", panel.indexOf("<TextInput")));
+    const input = panel.slice(panel.indexOf("<SearchField"), panel.indexOf("/>", panel.indexOf("<SearchField")));
     expect(input).toContain("autoFocus");
     expect(input).toContain("placeholder={t.feed.searchProfiles}");
     expect(input).toContain("accessibilityLabel={t.peopleSearch.label}");
+    // Le champ commun passe tout à l'iPhone.
+    const native = searchField.slice(searchField.indexOf("<TextInput\n"), searchField.indexOf("/>", searchField.indexOf("<TextInput\n")));
+    expect(native).toContain("{...input}");
+    expect(native).toContain("placeholder={waiting}");
+    expect(native).toContain("accessibilityLabel={accessibilityLabel}");
   });
 
   it("le fil vide : l'écran vide commun, sa loupe, et sa seule action mène à la recherche de profils", () => {

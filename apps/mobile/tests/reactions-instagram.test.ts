@@ -157,7 +157,9 @@ describe("la capsule, la bulle soulevée et le menu ne se touchent jamais", () =
   it("l'écran donne la pastille au menu ; la conversation lui garde la même place sous la bulle", () => {
     expect(REACTION_BADGE_OVERHANG).toBe(16);
     expect(sheet).toContain("overhang: previewOverhang,");
-    expect(screen).toContain("previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) ? REACTION_BADGE_OVERHANG : 0}");
+    // Version 6 : sur un partage, la pastille est posée DANS le coin de sa photo, elle ne pend plus : rien à compter.
+    expect(screen).toContain("previewOverhang={menuView?.anchor && hasReactionBadge(menuView.message) && !sharesPhoto(menuView.message) ? REACTION_BADGE_OVERHANG : 0}");
+    expect(screen).toContain('likedPhoto: { position: "absolute", justifyContent: "flex-end", padding: space.sm },');
     expect(screen).toContain("blockLiked: { marginBottom: REACTION_BADGE_OVERHANG },");
     expect(screen).toContain("bottom: -REACTION_BADGE_OVERHANG,");
   });
@@ -193,10 +195,11 @@ describe("le menu (components/message-actions-sheet.tsx)", () => {
     // Les libellés lus par VoiceOver (actions de la bulle et boutons du menu) viennent d'ici.
     expect(sheet).toContain("copy: t.messageActions.copy,");
     expect(sheet).toContain("forward: t.messageActions.forward,");
-    // Les icônes du croquis, de la famille (trait de 1,4) : deux feuilles pour Copier, l'avion d'« Envoyer » pour Transférer.
+    // Les icônes du croquis, de la famille (trait de 1,4 point À L'ÉCRAN pour une icône de 20, components/icons.tsx) : deux feuilles pour Copier, l'avion d'« Envoyer » pour Transférer.
     expect(sheet).toContain('if (action === "copy") return <CopyIcon />;');
     expect(sheet).toContain('if (action === "forward") return <SendIcon size={20} tint={color.encre} />;');
-    expect(icons).toContain('export function CopyIcon({ size = 20, tint = color.encre, strokeWidth = 1.4 }: IconProps) {');
+    expect(icons).toContain('export function CopyIcon({ size = 20, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {');
+    expect(read("components/icons.tsx")).toContain("const points = size >= 22 ? 1.5 : size >= 15 ? 1.4 : 1.25;\n  return (points * box) / size;");
     expect(icons).toContain('<Path d="M8 8h11v12H8zM5 16V4h11"');
   });
 

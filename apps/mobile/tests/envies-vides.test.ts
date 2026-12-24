@@ -28,19 +28,18 @@ describe("Envies vides (croquis 51)", () => {
     expect(read("components/empty-state.tsx")).toContain('<View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
   });
 
-  it("l'envie fantôme : une case 4:5 en pointillés au filet, la pastille d'une baisse (celle des cases de l'historique), deux traits", () => {
+  it("l'envie fantôme : la case 4:5 commune, le signet d'une pièce gardée, le mot de la baisse à côté du prix, deux traits", () => {
     expect(ghost).toContain("export const GHOST_DROP_PERCENT = 20;");
     expect(ghost).toContain("{t.retrouverPieces.tileDrop(GHOST_DROP_PERCENT)}");
-    expect(ghost).toContain("aspectRatio: 4 / 5,");
-    expect(ghost).toContain('borderStyle: "dashed",');
-    expect(ghost).toContain("borderColor: color.filet,");
-    expect(ghost).toContain("borderRadius: radius.thumb,");
-    // La pastille de la baisse sur une case de « Récemment spottées » (croquis 44) : l'accent, son texte au contraste du plein.
-    expect(ghost).toContain("backgroundColor: color.vert,");
-    expect(ghost).toContain("badgeLabel: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.medium, color: color.blanc },");
-    expect(read("components/recent-searches.tsx")).toContain("badgeDrop: { backgroundColor: color.vert },");
+    expect(ghost).toContain("tile: { aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.tile, ");
+    // Version 6 : plus de pointillés ni de pastille posée sur la case : le signet plein, en bronze, de ce qu'on garde.
+    expect(ghost).not.toContain("dashed");
+    expect(ghost).toContain("<BookmarkIcon size={28} tint={color.bronze} filled />");
+    // Le mot de la baisse, à l'encre, sur la ligne du prix (après son trait).
+    expect(ghost).toMatch(/<View style=\{styles\.priceRow\}>\s*<View style=\{\[styles\.line, styles\.linePrice\]\} \/>\s*<Text style=\{styles\.drop\} maxFontSizeMultiplier=\{DROP_MAX_SCALE\}>/);
+    expect(ghost).toContain("drop: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },");
     // Les traits : la couleur des squelettes.
-    expect(ghost).toContain("line: { height: 10, borderRadius: radius.full, backgroundColor: color.plinthe },");
+    expect(ghost).toContain("line: { height: 8, borderRadius: radius.full, backgroundColor: color.plinthe },");
     // Les jetons seulement : aucune couleur écrite, aucune taille de texte à la main.
     expect(ghost).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
     expect(ghost).not.toMatch(/fontSize:\s*\d/);
@@ -84,9 +83,10 @@ describe("la même idée ailleurs, dans le modèle du croquis 26", () => {
     expect(empty).toContain('action={{ label: t.messages.newMessage, onPress: () => router.push("/choisir-conversation"), testID: "messages-vide-nouveau" }}');
     // Plus besoin de passer par un profil : ni la recherche de profils, ni la phrase d'avant.
     expect(empty).not.toContain("/people-search");
-    expect(fr.messages.emptyTitle).toBe("Aucune conversation pour l'instant");
-    expect(fr.messages.emptyBody).toBe(`Écrivez à un membre ou envoyez-lui une pièce${NBSP}: vos conversations apparaîtront ici.`);
-    expect(en.messages.emptyBody).toBe("Write to a member or send them a piece: your conversations will show up here.");
+    // Version 6 : plus court ; ce qu'on peut faire est dit, l'écran montre déjà que c'est vide.
+    expect(fr.messages.emptyTitle).toBe("Aucune conversation");
+    expect(fr.messages.emptyBody).toBe("Écrivez à un membre ou envoyez-lui une pièce.");
+    expect(en.messages.emptyBody).toBe("Write to a member or send them a piece.");
     // « Nouveau message » reste la dernière clé de la section (tests/messages-plus-simples.test.ts).
     expect(Object.keys(fr.messages).at(-1)).toBe("newMessage");
   });

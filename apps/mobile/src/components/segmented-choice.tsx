@@ -90,7 +90,7 @@ const PILL_RADIUS = { regular: size.touchTarget / 2, compact: 16 };
 
 const styles = themedStyles(() => ({
   row: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  rowBlock: { flexWrap: "nowrap", gap: 2, padding: 3, borderRadius: PILL_RADIUS.compact + 3, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: "0 0 0 0.5px " + color.filet + ", 0 4px 14px rgba(15, 15, 14, 0.07)" },
+  rowBlock: { flexWrap: "nowrap", gap: 2, padding: 3, borderRadius: PILL_RADIUS.compact + 3, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: "0 0 0 0.5px " + color.filet + ", 0 4px 14px " + color.ombreDouce },
   pill: {
     minHeight: 44,
     minWidth: 44,

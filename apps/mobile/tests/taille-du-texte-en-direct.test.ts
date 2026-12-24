@@ -435,7 +435,7 @@ describe("point 61 : l'écran vide commun, aucun mot coupé en deux", () => {
 
   it("le cas du simulateur : « Aucune conversation pour l'instant » à la plus grande taille, sur 390 points", () => {
     const inner = contentWidth(390) - 2 * EMPTY_STATE_BOX.padding;
-    // Sans plafond, « conversation » (23 pt × 3,571) déborde de sa ligne : coupé en deux.
+    // Sans plafond, « conversation » (20 pt × 3,571) déborde de sa ligne : coupé en deux.
     expect(wordFits("conversation", EMPTY_STATE_BOX.titleSize, LARGEST_TEXT_SCALE, inner, "serif")).toBe(false);
     const caps = emptyStateCaps(390, { title: fr.messages.emptyTitle, message: fr.messages.emptyBody, action: fr.messages.newMessage }, LARGE_TITLE_MAX_SCALE);
     expect(caps.title).toBeGreaterThanOrEqual(SMALLEST_TEXT_CAP);
@@ -445,14 +445,16 @@ describe("point 61 : l'écran vide commun, aucun mot coupé en deux", () => {
   it("branché dans components/empty-state.tsx : titre, phrase (échec compris) et action plafonnés", () => {
     const empty = read("components/empty-state.tsx");
     expect(empty).toContain("const caps = emptyStateCaps(width, { title: props.title, message: props.message, action: action?.label, actionTextOnly: action?.variant === \"tertiary\" }, LARGE_TITLE_MAX_SCALE);");
-    expect(empty).toContain('<Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={caps.title}>');
+    // Version 6 : Réglages et leurs pages, le titre dans la police du téléphone, plus petit (17) ; le même plafond.
+    expect(empty).toContain('<Text style={!error && props.titleFont === "system" ? styles.titleSystem : styles.title} accessibilityRole="header" maxFontSizeMultiplier={caps.title}>');
     expect(empty).toContain('<ErrorMessage tone="plain" style={styles.message} maxFontSizeMultiplier={caps.message}>');
     expect(empty).toContain("<Text style={[styles.message, styles.messageQuiet]} maxFontSizeMultiplier={caps.message}>");
     expect(empty).toContain("maxFontSizeMultiplier={caps.action}");
     // Les marges de la boîte sont celles de l'estimation.
     expect(empty).toContain("paddingHorizontal: space.xl + space.sm");
-    expect(empty).toContain("fontSize: font.title,");
-    expect(EMPTY_STATE_BOX.titleSize).toBe(font.title);
+    expect(empty).toContain('title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part,');
+    expect(empty).toContain("titleSystem: { fontWeight: weight.semibold, fontSize: font.body, lineHeight: lineHeight.body,");
+    expect(EMPTY_STATE_BOX.titleSize).toBe(font.part);
   });
 
   it("R20 : un plafond calculé n'est jamais sous 1,4, même pour un mot trop long", () => {

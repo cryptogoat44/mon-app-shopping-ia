@@ -160,6 +160,7 @@ export function WishAlertSheet({
     initialTargetText.current = text;
     setTargetText(text);
     setStep("choose");
+    setExplained(false);
     setError(null);
     setSaving(false);
     sending.current = false;
@@ -354,8 +355,8 @@ export function WishAlertSheet({
             </View>
           ))}
           {/* La phrase qui protège, toujours visible ; toute l'explication derrière « En savoir plus » (la phrase entière se
-              touche). */}
-          <Pressable onPress={() => setExplained(true)} style={withPressed(styles.explain)} hitSlop={EXPLAIN_HIT_SLOP} accessibilityRole="button" accessibilityLabel={`${t.wishAlerts.sheetPrivacy} ${t.common.learnMore}`} testID="alerte-en-savoir-plus">
+              touche). Pas pendant l'enregistrement : la feuille se fermerait sous l'explication. */}
+          <Pressable disabled={saving} onPress={() => setExplained(true)} style={withPressed(styles.explain)} hitSlop={EXPLAIN_HIT_SLOP} accessibilityRole="button" accessibilityLabel={`${t.wishAlerts.sheetPrivacy} ${t.common.learnMore}`} testID="alerte-en-savoir-plus">
             <Text style={styles.note}>
               {t.wishAlerts.sheetPrivacy} <Text style={styles.more}>{largeText ? t.common.learnMore : asOneWord(t.common.learnMore)}</Text>
             </Text>

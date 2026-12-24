@@ -283,6 +283,8 @@ type SettingsRowProps = {
   title: string;
   /** Une phrase d'aide sous la ligne, visible (13 pt acier). */
   footnote?: string;
+  /** La phrase dit ce qui vient d'arriver : annoncée quand elle paraît (Android et le site). */
+  footnoteLive?: boolean;
   /** Le texte complet du réglage, pour « En savoir plus » de son groupe (`more.order`) ; plusieurs paragraphes au besoin. */
   detail?: string | readonly string[];
   /** L'action du réglage, juste sous lui, sans filet entre les deux (« Retirer mon accord ») : elle se fait tout de suite. */
@@ -333,6 +335,8 @@ type SettingsRowProps = {
 /** L'action d'un réglage, sous sa ligne. */
 export interface SettingsRowAction {
   label: string;
+  /** Le nom complet, quand le libellé seul ne dit pas de quoi il s'agit (« Retirer mon accord »). */
+  accessibilityLabel?: string;
   onPress: () => void;
   /** En cours : elle attend (et le dit à VoiceOver). */
   busy?: boolean;
@@ -365,7 +369,7 @@ export function SettingsRow(props: SettingsRowProps) {
   const footnote = (
     <>
       {props.footnote ? (
-        <Text style={styles.footnote} maxFontSizeMultiplier={settingsNoteMaxScale(width, props.footnote)}>
+        <Text style={styles.footnote} accessibilityLiveRegion={props.footnoteLive ? "polite" : undefined} maxFontSizeMultiplier={settingsNoteMaxScale(width, props.footnote)}>
           {tidy(props.footnote)}
         </Text>
       ) : null}
@@ -423,13 +427,14 @@ export function SettingsRow(props: SettingsRowProps) {
 }
 
 /** L'action d'un réglage : 16 demi-gras, sans signe. */
-function RowAction({ label, onPress, busy }: SettingsRowAction) {
+function RowAction({ label, accessibilityLabel, onPress, busy }: SettingsRowAction) {
   const { width } = useWindowDimensions();
   return (
     <Pressable
       onPress={onPress}
       disabled={busy}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={busy === undefined ? undefined : { disabled: busy, busy }}
       style={({ pressed }) => [styles.rowAction, pressed || busy ? pressedStyle : null]}
     >

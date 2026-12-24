@@ -37,8 +37,12 @@ describe("la mention visible : un seul composant, qui ne décide rien", () => {
     expect(affiliateMentionForm(true)).toBe("plain");
     expect(affiliateMentionForm(true, { inline: true })).toBe("inline");
     expect(affiliateMentionForm(true, { explain: true })).toBe("explain");
-    // Les trois formes écrivent le même texte, du catalogue.
-    expect(mention.match(/\{t\.result\.affiliateDisclosure\}/g)).toHaveLength(3);
+    // Les trois formes écrivent le même texte, du catalogue. Nouveau look (version 6) : à la suite du nom de la boutique,
+    // en minuscules (« Maison Rivière, lien affilié ») ; la virgule vient de la ligne qui la porte (components/post-card.tsx).
+    expect(mention.match(/\{t\.result\.affiliateDisclosure\}/g)).toHaveLength(2);
+    expect(mention).toContain('if (form === "inline") return <Text style={styles.inline}>{t.result.affiliateDisclosure.toLocaleLowerCase()}</Text>;');
+    // Jamais raccourcie : c'est le nom de la boutique qui cède la place.
+    expect(mention).toContain("inline: { flexShrink: 0, ");
   });
 
   it("touchée, elle déplie « Comment Spotto se rémunère » et ce que signifie « lien affilié »", () => {
@@ -64,13 +68,18 @@ describe("la mention visible : un seul composant, qui ne décide rien", () => {
 
 describe("« Voir chez le marchand » (bouton commun) : la mention sous le bouton, plein ou compact", () => {
   it("le bouton affiche lui-même la mention, sans condition sur sa forme", () => {
-    expect(button).toContain("<AffiliateMention isAffiliate={isAffiliate} explain={explain} centered={!compact} />");
+    // Nouveau look (version 6) : trois formes (plein, compact, sous une case de la grille), et une au pas d'une légende
+    // (`tight`) ; la mention est écrite dans les deux cas, sous le lien.
+    expect(button).toMatch(
+      /\{tight \? \(\s+<AffiliateMention isAffiliate=\{isAffiliate\} explain=\{explain\} tight \/>\s+\) : \(\s+<AffiliateMention isAffiliate=\{isAffiliate\} explain=\{explain\} centered=\{!compact && !cell\} \/>\s+\)\}/
+    );
     expect(button).toContain("explain = true,");
     expect(button).not.toContain("!compact && isAffiliate");
+    expect(button).not.toMatch(/isAffiliate (&&|\?) \(?\s*<AffiliateMention/);
   });
 
-  it("VoiceOver lit aussi la mention avec le lien", () => {
-    expect(button).toContain("accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label}");
+  it("VoiceOver lit aussi la mention avec le lien, dans les trois formes", () => {
+    expect(button.match(/accessibilityLabel=\{isAffiliate \? `\$\{label\}, \$\{t\.result\.affiliateDisclosure\}` : label\}/g)).toHaveLength(3);
   });
 });
 
@@ -184,6 +193,16 @@ const surfaces: Surface[] = [
     flag: serverFlag,
     options: viaButton,
     form: "explain",
+  },
+  {
+    // Nouveau look (version 6) : les pièces échangées avec une personne, en grille ; comme la vignette des Envies, la
+    // mention seule (la place manque pour déplier l'explication).
+    name: "Pièces échangées avec une personne — une pièce",
+    file: "app/(app)/pieces-echangees.tsx",
+    wiring: ["<MerchantLinkButton", "isAffiliate={wish.isAffiliate}", "explain={false}"],
+    flag: serverFlag,
+    options: { explain: false },
+    form: "plain",
   },
   {
     // Build 9 (lot « Instagram prévisible ») : « La pièce trouvée depuis cette vidéo » — le bouton commun pour la pièce,

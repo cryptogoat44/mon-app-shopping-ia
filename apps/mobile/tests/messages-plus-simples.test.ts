@@ -127,15 +127,22 @@ describe("le crayon « Nouveau message »", () => {
   const choose = read("app/(app)/choisir-conversation.tsx");
 
   it("en haut à droite de la liste : 44 points, nommé pour VoiceOver, il ouvre le choix de la personne sans rien de joint", () => {
-    const button = /right=\{\s*<Pressable([\s\S]*?)>\s*<ComposeIcon size=\{COMPOSE_ICON_SIZE\} tint=\{color\.encre\} \/>\s*<\/Pressable>\s*\}/.exec(list);
+    // Nouveau look (version 6) : le bouton de barre commun (components/screen-header.tsx).
+    const button = /right=\{\s*<HeaderButton([\s\S]*?)\/>\s*\}\s*\/>/.exec(list);
     expect(button).not.toBeNull();
+    expect(button![1]).toContain("icon={<ComposeIcon size={HEADER_ICON_SIZE} tint={color.encre} />}");
     expect(button![1]).toContain('onPress={() => router.push("/choisir-conversation")}');
-    expect(button![1]).toContain('accessibilityRole="button"');
-    expect(button![1]).toContain("accessibilityLabel={t.messages.newMessage}");
-    expect(button![1]).toContain("style={withPressed(styles.compose)}");
+    expect(button![1]).toContain("label={t.messages.newMessage}");
+    const header = read("components/screen-header.tsx");
+    const common = header.slice(header.indexOf("export function HeaderButton({"), header.indexOf("const styles = "));
+    expect(common).toContain('accessibilityRole="button"');
+    expect(common).toContain("accessibilityLabel = label,");
+    expect(common).toContain("accessibilityLabel={accessibilityLabel}");
+    expect(common).toContain("style={withPressed(icon ? [styles.side, edge ? barIconEdge(edge) : null] : styles.word)}");
+    expect(header).toContain('\n  side: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },');
     // Croquis 53 : racine de l'onglet, sa zone de 44 pt dépasse dans la marge (le bord du crayon sur celui du contenu).
-    expect(list).toContain('compose: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center", marginRight: COMPOSE_EDGE },');
-    expect(list).toContain("const COMPOSE_EDGE = -(size.touchTarget - COMPOSE_ICON_SIZE) / 2;");
+    expect(button![1]).toContain('edge="compose"');
+    expect(header).toContain("return { marginRight: space.page - BAR_RIGHT - (size.touchTarget - iconSize) / 2 - iconEdge(icon, iconSize) };");
     expect(read("components/message-icons.tsx")).toContain("export function ComposeIcon(");
   });
 
@@ -144,12 +151,15 @@ describe("le crayon « Nouveau message »", () => {
     expect(choose).toContain("title={compose ? t.messages.newMessage : t.messages.chooseTitle}");
     expect(choose).toContain("(compose ? t.messages.messageButtonLabel(name) : t.messages.chooseLabel(name))");
     expect(choose).toContain('else if (compose) router.replace("/messages");');
-    // Le même champ (la même recherche, la même montée en haut de l'écran) : au-dessus des conversations pour un
-    // nouveau message, dessous avec une carte jointe.
-    expect(choose.match(/<TextInput\b/g)).toHaveLength(1);
-    expect(choose.indexOf("{compose ? searchField : null}")).toBeGreaterThan(-1);
-    expect(choose.indexOf("{compose ? searchField : null}")).toBeLessThan(choose.indexOf("{searching ? null : ("));
-    expect(choose.indexOf("{searching ? null : (")).toBeLessThan(choose.indexOf("{compose ? null : searchField}"));
+    // Le même champ (la même recherche, la même montée en haut de l'écran), au-dessus des conversations. Nouveau look
+    // (version 6) : avec une carte jointe aussi (avant : dessous, loin après une longue liste) ; « Écrire à une autre
+    // personne », qui était le titre au-dessus du champ, reste dit par VoiceOver.
+    expect(choose.match(/<SearchField\b/g)).toHaveLength(1);
+    expect(choose).not.toMatch(/<TextInput\b/);
+    expect(choose.match(/\{searchField\}/g)).toHaveLength(1);
+    expect(choose.indexOf("{searchField}")).toBeGreaterThan(-1);
+    expect(choose.indexOf("{searchField}")).toBeLessThan(choose.indexOf("{searching ? null : (\n          <>"));
+    expect(choose).toContain("accessibilityHint={compose ? undefined : t.messages.chooseSomeoneElse}");
     // Rien de joint : la conversation choisie s'ouvre telle quelle (`attached` est vide).
     expect(choose).toContain('router.replace({ pathname: "/conversation", params: { userId: person.id, ...attached } })');
   });

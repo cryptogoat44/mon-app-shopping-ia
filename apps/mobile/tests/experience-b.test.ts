@@ -449,15 +449,18 @@ describe("croquis 32 : Spotter, Réglages, textes et confidentialité", () => {
     expect(fr.spotter.screenshotsHideRow).toBe("Ne plus afficher");
     expect(fr.spotter.screenshotHideNote).toBe("Masquée sur cet iPhone seulement\u00a0: elle reste dans vos photos.");
     expect(fr.spotter.screenshotsMenuNote).toContain("Rien n'est supprimé de vos photos.");
-    expect(fr.spotter.screenshotsMenuNote).toContain("Réglages › Vos données");
+    // Nouveau look (version 6) : l'interrupteur est dans « Votre galerie » ; un chemin s'écrit « Réglages, puis … ».
+    expect(fr.spotter.screenshotsMenuNote).toContain(`Réglages, puis ${fr.settings.galleryTitle}.`);
+    expect(fr.settings.galleryTitle).toBe("Votre galerie");
     expect(en.spotter.screenshotHide).toBe("Hide this screenshot");
-    expect(en.spotter.screenshotsMenuNote).toContain("Settings › Your data");
+    expect(en.spotter.screenshotsMenuNote).toContain(`Settings, then ${en.settings.galleryTitle}.`);
+    expect(en.settings.galleryTitle).toBe("Your gallery");
     expect(Object.keys(fr.spotter).indexOf("screenshotHideNote")).toBe(Object.keys(en.spotter).indexOf("screenshotHideNote"));
   });
 
-  it("Réglages → Vos données : « Afficher mes dernières captures », sous « Proposer ma dernière vidéo »", () => {
+  it("Réglages → Votre galerie : « Afficher mes dernières captures », sous « Proposer ma dernière vidéo »", () => {
     const settings = src("app/(app)/settings.tsx");
-    expect(settings.indexOf("<LatestScreenshotsSetting />")).toBeGreaterThan(settings.indexOf("<LatestVideoSetting />"));
+    expect(settings).toMatch(/<SettingsGroup optional label=\{t\.settings\.galleryTitle\}[^>]*>\s*<LatestVideoSetting \/>\s*<LatestScreenshotsSetting \/>/);
     expect(fr.settings.screenshotsTitle).toBe("Afficher mes dernières captures");
     expect(en.settings.screenshotsTitle).toBe("Show my latest screenshots");
   });

@@ -139,7 +139,7 @@ describe("message flottant sur l'iPhone", () => {
   // désactivée » trop gros, trop visible, trop long).
   it("croquis 56 : une petite capsule sombre (40 pt, aussi large que son texte), 4 s, glisser vers le bas l'efface", () => {
     // Plus la grande pilule blanche étirée d'un bord à l'autre : la capsule est centrée sur sa ligne.
-    expect(source).toContain('place: { position: "absolute", left: space.md, right: space.md, alignItems: "center" },');
+    expect(source).toContain('place: { position: "absolute", left: space.page, right: space.page, alignItems: "center" },');
     const capsule = source.slice(source.indexOf("  toast: {"), source.indexOf("  toastText:"));
     expect(capsule).toContain("minHeight: CAPSULE_HEIGHT,");
     expect(capsule).toContain("borderRadius: CAPSULE_HEIGHT / 2,");
@@ -149,7 +149,7 @@ describe("message flottant sur l'iPhone", () => {
     expect(source).toContain("const CAPSULE_HEIGHT = 40;");
     expect(source).toContain("toastText: { flexShrink: 1, color: color.surNuit,");
     // Sombre dans les deux thèmes, le texte clair lisible dessus (tests/contrast.test.ts).
-    expect(read("src/theme/tokens.ts")).toMatch(/capsule: "#262422"[\s\S]*capsule: "#2C2A28"/);
+    expect(read("src/theme/tokens.ts")).toMatch(/capsule: "#232322"[\s\S]*capsule: "#2A2A28"/);
     // 4 s (avant 2,2 s) ; « Annuler » a le même temps (lib/undo-removal.ts).
     expect(source).toContain("const VISIBLE_DURATION_MS = 4000;");
     // Glisser vers le bas : la capsule suit le doigt (jamais vers le haut) et s'efface comme à la fin de son temps.
@@ -179,6 +179,9 @@ describe("message flottant sur l'iPhone", () => {
     // Résultat : « Voir chez … » de la grande carte.
     // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton commun ne prend pas de référence ; la vue qui le porte, si.
     // Croquis 29 : la même vue est aussi mesurée (la pastille « prix · Voir chez … » de la barre du haut).
-    expect(read("src/app/(app)/spot/result.tsx")).toContain("<View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>");
+    // Version 9 : cette vue monte à sa place à l'arrivée des résultats (components/rise.tsx) ; elle passe la référence et
+    // la mesure à la vue qu'elle dessine.
+    expect(read("src/app/(app)/spot/result.tsx")).toContain("<Rise active={arriving} order={2} delay={ARRIVAL_RISE_MS} style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>");
+    expect(read("src/components/rise.tsx")).toContain("<Animated.View ref={ref} onLayout={onLayout} style={[style,");
   });
 });
