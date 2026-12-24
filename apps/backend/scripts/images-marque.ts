@@ -7,7 +7,8 @@
 //
 // Dessin : « Le sillage », choisi par le fondateur le 2026-12-23, en deux
 // versions. Le JOUR : un « S » noir sur une soie ivoire. La NUIT : un « S »
-// ivoire sur une soie noire. Dans les deux, le « S » file, et la soie se plisse
+// ivoire sur une soie noire. L'icône, elle, n'a qu'UNE couleur (`ICONE`) ;
+// l'ouverture de l'app suit le mode clair ou sombre. Dans les deux, le « S » file, et la soie se plisse
 // derrière lui, vers la droite. Il remplace « L'ombre qui file » (même « S »,
 // même place, simple ombre ; 2026-12-23) et, avant elle, « Émail de
 // chevalière » (or sur vert, 2026-11-25). Pour changer la soie elle-même :
@@ -47,6 +48,11 @@ export const LOGO = {
 } as const satisfies Record<"jour" | "nuit", Version>;
 
 export type NomVersion = keyof typeof LOGO;
+
+/** La version de l'icône : une seule, partout, en mode clair comme en mode
+ * sombre (fondateur, 2026-12-24). Pour prendre l'autre : changer ce mot et
+ * `android.adaptiveIcon.backgroundColor` d'app.json, puis relancer le script. */
+export const ICONE = "nuit" as NomVersion;
 
 /** La soie de chaque version, sans le « S », 1024 × 1024 : faite par scripts/soie-marque.py. */
 export const SOIE = {
@@ -166,12 +172,13 @@ function srgb(couleur: string): string {
 }
 
 /** Une valeur par apparence, au format d'Icon Composer : d'abord celle de tous
- * les jours (sans « appearance »), puis celle du mode sombre et celle des
- * icônes teintées, toutes deux la version de nuit. La clé SIMPLE du même nom
- * (« fill », « image-name ») ne doit JAMAIS être écrite à côté : Xcode ne
- * lirait qu'elle, sans rien dire, et l'icône resterait claire la nuit. */
-function selonApparence<T>(jour: T, nuit: T) {
-  return [{ value: jour }, { appearance: "dark", value: nuit }, { appearance: "tinted", value: nuit }];
+ * les jours (sans « appearance »), puis la MÊME en mode sombre, écrite en
+ * toutes lettres : sinon iOS assombrit l'icône à sa façon. Les icônes teintées,
+ * coloriées par iOS, prennent toujours la nuit (« S » clair sur fond noir). La
+ * clé SIMPLE du même nom (« fill », « image-name ») ne doit JAMAIS être écrite
+ * à côté : Xcode ne lirait qu'elle, sans rien dire. */
+function selonApparence<T>(valeur: (nom: NomVersion) => T) {
+  return [{ value: valeur(ICONE) }, { appearance: "dark", value: valeur(ICONE) }, { appearance: "tinted", value: valeur("nuit") }];
 }
 
 /** `icon.json` de l'icône iPhone (Icon Composer, iOS 26). Deux calques plein
@@ -181,12 +188,12 @@ function selonApparence<T>(jour: T, nuit: T) {
  * faut Xcode) : voir BUILD-IPHONE.md, section 10. */
 export function descriptionApple() {
   return {
-    "fill-specializations": selonApparence({ solid: srgb(LOGO.jour.fond) }, { solid: srgb(LOGO.nuit.fond) }),
+    "fill-specializations": selonApparence((nom) => ({ solid: srgb(LOGO[nom].fond) })),
     groups: [
       {
         layers: [
-          { glass: false, "image-name-specializations": selonApparence("S-jour.svg", "S-nuit.svg"), name: "S" },
-          { glass: false, "image-name-specializations": selonApparence("Fond-jour.png", "Fond-nuit.png"), name: "Fond" },
+          { glass: false, "image-name-specializations": selonApparence((nom) => `S-${nom}.svg`), name: "S" },
+          { glass: false, "image-name-specializations": selonApparence((nom) => `Fond-${nom}.png`), name: "Fond" },
         ],
         shadow: { kind: "none", opacity: 0 },
         specular: false,
@@ -201,7 +208,7 @@ async function iconeApple(dossier: string): Promise<void> {
   // Dossier entièrement produit ici : vidé d'abord, pour qu'aucun ancien calque ne parte dans le build.
   rmSync(join(dossier, "Assets"), { recursive: true, force: true });
   mkdirSync(join(dossier, "Assets"), { recursive: true });
-  for (const nom of ["jour", "nuit"] as const) {
+  for (const nom of new Set([ICONE, "nuit" as const])) {
     writeFileSync(join(dossier, "Assets", `S-${nom}.svg`), `${sSeul(LOGO[nom])}\n`);
     writeFileSync(join(dossier, "Assets", `Fond-${nom}.png`), await soie(nom, { opaque: true }));
   }
@@ -212,8 +219,8 @@ function verifierAppJson(): void {
   const app = JSON.parse(readFileSync(join(MOBILE, "app.json"), "utf8")) as {
     expo: { android: { adaptiveIcon: { backgroundColor: string } }; plugins: unknown[] };
   };
-  if (app.expo.android.adaptiveIcon.backgroundColor !== LOGO.jour.fond) {
-    throw new Error(`app.json : le fond de l'icône Android doit être l'ivoire du logo (${LOGO.jour.fond}).`);
+  if (app.expo.android.adaptiveIcon.backgroundColor !== LOGO[ICONE].fond) {
+    throw new Error(`app.json : le fond de l'icône Android doit être celui du logo (${LOGO[ICONE].fond}).`);
   }
   const splash = app.expo.plugins.find((p): p is [string, { imageWidth: number }] => Array.isArray(p) && p[0] === "expo-splash-screen");
   if (!splash || splash[1].imageWidth !== DEMARRAGE.cotePoints) {
@@ -224,13 +231,13 @@ function verifierAppJson(): void {
 async function main(): Promise<void> {
   verifierAppJson();
   mkdirSync(DEMARRAGE_DIR, { recursive: true });
-  // iPhone : format d'Apple, une icône qui change avec le mode clair ou sombre.
+  // iPhone : format d'Apple, la même icône en mode clair et en mode sombre.
   await iconeApple(join(MARQUE_DIR, "Spotto.icon"));
-  // Partout où une seule image est possible : la version de jour.
-  writeFileSync(join(IMAGES, "icon.png"), await image("jour", { opaque: true }));
-  writeFileSync(join(IMAGES, "favicon.png"), await image("jour", { cote: 48, opaque: true }));
-  writeFileSync(join(SITE, "apple-touch-icon.png"), await image("jour", { cote: 180, opaque: true }));
-  writeFileSync(join(SITE, "apercu.png"), await image("jour", { cote: 600, opaque: true }));
+  // Partout ailleurs : la même.
+  writeFileSync(join(IMAGES, "icon.png"), await image(ICONE, { opaque: true }));
+  writeFileSync(join(IMAGES, "favicon.png"), await image(ICONE, { cote: 48, opaque: true }));
+  writeFileSync(join(SITE, "apple-touch-icon.png"), await image(ICONE, { cote: 180, opaque: true }));
+  writeFileSync(join(SITE, "apercu.png"), await image(ICONE, { cote: 600, opaque: true }));
   // Écrans de démarrage : rien que le fond de l'app (sa couleur vient d'app.json), à chaque échelle d'écran (×1, ×2, ×3).
   for (const [fois, suffixe] of [[1, ""], [2, "@2x"], [3, "@3x"]] as const) {
     const cote = DEMARRAGE.cotePoints * fois;
@@ -238,7 +245,7 @@ async function main(): Promise<void> {
     for (const fichier of ["image", "dark_image"]) writeFileSync(join(DEMARRAGE_DIR, `${fichier}${suffixe}.png`), vide);
   }
   // Android (icône adaptative) : le dessin dans la zone sûre, fond uni = couleur d'app.json ; et le « S » blanc, centré.
-  writeFileSync(join(IMAGES, "android-icon-foreground.png"), await image("jour", { echelle: ANDROID, opaque: false }));
+  writeFileSync(join(IMAGES, "android-icon-foreground.png"), await image(ICONE, { echelle: ANDROID, opaque: false }));
   await sharp(Buffer.from(document(lettre(BLANC, 512, 512, S.hauteur * ANDROID)))).png({ compressionLevel: 9 }).toFile(join(IMAGES, "android-icon-monochrome.png"));
   process.stdout.write("Images de la marque générées : marque/Spotto.icon, marque/demarrage/*.png, icon.png, favicon.png, android-icon-*.png, public/apple-touch-icon.png, public/apercu.png\n");
 }

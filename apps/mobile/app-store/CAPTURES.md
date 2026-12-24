@@ -35,7 +35,7 @@ La **première** capture compte le plus : c'est elle qu'on voit dans les résult
 | 1 | **Spotter** (accueil) | les boutons « Vidéo », « Photo », « Appareil photo » (en anglais « Video », « Photo », « Camera »), et des pièces dans « Récemment spottées » | Vue dans une vidéo ? Retrouvez-la. | Saw it in a video? Find it. |
 | 2 | **Entourez la pièce** | une capture d'écran de vidéo, la pièce entourée au doigt | Entourez la pièce, c'est tout. | Just circle the piece. |
 | 3 | **Résultats** | « Meilleure proposition avec prix », avec le prix et « Voir chez … » | Où l'acheter, prix en tête. | Where to buy it, prices first. |
-| 4 | **Partager vers Spotto** | la feuille de partage d'iOS ouverte sur une photo, avec l'icône de Spotto (le « S » noir sur fond ivoire, ou ivoire sur noir en mode sombre) | Partagez vers Spotto depuis Photos. | Share to Spotto from Photos. |
+| 4 | **Partager vers Spotto** | la feuille de partage d'iOS ouverte sur une photo, avec l'icône de Spotto (le « S » ivoire sur fond noir) | Partagez vers Spotto depuis Photos. | Share to Spotto from Photos. |
 | 5 | **Vidéo** | « Votre dernière vidéo » ou le choix du moment dans une vidéo | Vos vidéos, au bon moment. | Your videos, at the right moment. |
 | 6 | **Envies** | quelques pièces gardées | Gardez vos coups de cœur. | Save the pieces you love. |
 | 7 | **Mes achats** (Profil ; « Vault » renommé le 16 décembre 2026) | des pièces possédées, avec leur photo | Votre dressing, dans Mes achats. | Your wardrobe, in My purchases. |

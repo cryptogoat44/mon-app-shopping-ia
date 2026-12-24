@@ -342,12 +342,12 @@ pas). Revoir alors les notes pour Apple et les réponses « App Privacy »
 ## 10. L'icône de l'iPhone : à regarder sur le Mac avant un build
 
 Depuis le 23 décembre 2026, l'icône est le logo validé « Le sillage » : le
-« S » file sur une soie, et la soie se plisse derrière lui. Il existe en deux
-versions : **ivoire avec un « S » noir** quand l'iPhone est en mode clair,
-**noire avec un « S » ivoire** quand il est en mode sombre. L'iPhone la lit
+« S » file sur une soie, et la soie se plisse derrière lui. Depuis le
+24 décembre 2026, il n'a qu'une couleur sur l'écran d'accueil : **noir avec un
+« S » ivoire**, en mode clair comme en mode sombre. L'iPhone le lit
 dans `apps/mobile/assets/marque/Spotto.icon`, un dossier au format d'Apple
-(« Icon Composer ») : `icon.json` et quatre dessins dans `Assets`, le « S » et
-la soie, de jour et de nuit. Ce format ne peut pas être essayé sans Xcode :
+(« Icon Composer ») : `icon.json` et deux dessins dans `Assets`, le « S » et
+la soie. Ce format ne peut pas être essayé sans Xcode :
 regardez-le une fois sur le Mac avant le prochain build.
 
 1. Dans le Finder, double-cliquez sur `Spotto.icon` : l'app Icon Composer
@@ -356,20 +356,15 @@ regardez-le une fois sur le Mac avant le prochain build.
 3. En bas, choisissez l'apparence claire (« Default ») : l'aperçu doit
    ressembler à `apps/mobile/assets/images/icon.png`, sans reflet ni effet de
    verre (désactivés exprès).
-4. Choisissez l'apparence sombre (« Dark ») : le fond doit devenir noir et le
-   « S » ivoire. C'est le point le plus important à regarder.
+4. Choisissez l'apparence sombre (« Dark ») : l'icône doit rester exactement
+   la même.
 5. Choisissez l'apparence teintée (« Mono » ou « Tinted ») : le « S » doit rester
    bien lisible.
 6. Fermez sans enregistrer.
 
-⚠️ Si l'icône reste ivoire en apparence sombre, ou s'il manque le « S » ou
+⚠️ Si l'icône change en apparence sombre, ou s'il manque le « S » ou
 les plis de la soie : ne lancez pas le build, dites-le à Claude. Le dessin est bon, seule
 l'écriture de `icon.json` serait à corriger.
-
-Après le build, sur l'iPhone : touchez longuement l'écran d'accueil, puis
-Modifier → Personnaliser → « Auto » (ou « Automatique »). L'icône suit alors
-le mode clair ou sombre de l'iPhone. Sans ce réglage, elle garde l'apparence
-choisie là ; elle ne suit jamais la couleur du fond d'écran.
 
 Pour refaire toutes les images du logo (après un changement du dessin
 seulement) : `pnpm --filter backend images-marque`. Pour changer la soie

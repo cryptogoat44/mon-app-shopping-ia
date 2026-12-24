@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { contourLettre } from "../scripts/lib/contour-police.js";
-import { ANDROID, BLANC, DEMARRAGE, LOGO, POLICE_DU_LOGO, S, SOIE, descriptionApple, image, sSeul, soie } from "../scripts/images-marque.js";
+import { ANDROID, BLANC, DEMARRAGE, ICONE, LOGO, POLICE_DU_LOGO, S, SOIE, descriptionApple, image, sSeul, soie } from "../scripts/images-marque.js";
 
 // Lot « identité de marque » (décision du fondateur, 2026-11-17) : l'icône et
 // les écrans de démarrage montrent le « S » de Bodoni Moda Medium, lu dans le
@@ -12,7 +12,8 @@ import { ANDROID, BLANC, DEMARRAGE, LOGO, POLICE_DU_LOGO, S, SOIE, descriptionAp
 // la police, la lecture du contour, et que les images enregistrées dans
 // apps/mobile/assets sont bien celles que le script produit. Depuis le
 // 2026-12-23 : le dessin « Le sillage », en deux versions, « S » noir sur une
-// soie ivoire le jour et « S » ivoire sur une soie noire la nuit.
+// soie ivoire le jour et « S » ivoire sur une soie noire la nuit. Depuis le
+// 2026-12-24, l'icône n'a plus qu'une couleur : `ICONE`.
 // Pas besoin de la base : il tourne aussi dans « Tests serveur hors base ».
 // Aucun module du serveur n'est importé ici : le serveur interdit à sharp de
 // lire les SVG (lib/imageSafety.ts), le script en a besoin.
@@ -21,6 +22,8 @@ const ASSETS = join(__dirname, "../../mobile/assets");
 const PUBLIC = join(__dirname, "../../mobile/public");
 const APPLE = join(ASSETS, "marque/Spotto.icon");
 const VERSIONS = ["jour", "nuit"] as const;
+/** Les versions dessinées dans l'icône : la sienne, et la nuit pour les icônes teintées. */
+const DANS_L_ICONE = [...new Set([ICONE, "nuit" as const])];
 const BODONI_SHA256 = "ba0aaf95aa18d8c91c67f64085cebce6f6000e2b3e4ab3140400e31e803d6b84";
 const police = readFileSync(POLICE_DU_LOGO);
 
@@ -209,21 +212,22 @@ describe("le dessin validé : « Le sillage », de jour et de nuit (2026-12-23)"
   });
 });
 
-describe("icône de l'iPhone (Icon Composer) : ivoire en mode clair, noire en mode sombre", () => {
+describe("icône de l'iPhone (Icon Composer) : une seule couleur, noire en mode clair comme en mode sombre", () => {
   const description = JSON.parse(readFileSync(join(APPLE, "icon.json"), "utf8"));
 
-  it("le fichier est exactement celui du script : une valeur de jour, puis la nuit en mode sombre et pour les icônes teintées", () => {
+  it("le fichier est exactement celui du script : la même valeur en mode clair, en mode sombre et pour les icônes teintées", () => {
+    expect(ICONE).toBe("nuit");
     expect(description).toEqual(descriptionApple());
     expect(description["fill-specializations"]).toEqual([
-      { value: { solid: "srgb:0.93725,0.89412,0.79608,1.00000" } },
+      { value: { solid: "srgb:0.05882,0.05882,0.05490,1.00000" } },
       { appearance: "dark", value: { solid: "srgb:0.05882,0.05882,0.05490,1.00000" } },
       { appearance: "tinted", value: { solid: "srgb:0.05882,0.05882,0.05490,1.00000" } },
     ]);
     expect(description.groups).toEqual([
       {
         layers: [
-          { glass: false, "image-name-specializations": [{ value: "S-jour.svg" }, { appearance: "dark", value: "S-nuit.svg" }, { appearance: "tinted", value: "S-nuit.svg" }], name: "S" },
-          { glass: false, "image-name-specializations": [{ value: "Fond-jour.png" }, { appearance: "dark", value: "Fond-nuit.png" }, { appearance: "tinted", value: "Fond-nuit.png" }], name: "Fond" },
+          { glass: false, "image-name-specializations": [{ value: "S-nuit.svg" }, { appearance: "dark", value: "S-nuit.svg" }, { appearance: "tinted", value: "S-nuit.svg" }], name: "S" },
+          { glass: false, "image-name-specializations": [{ value: "Fond-nuit.png" }, { appearance: "dark", value: "Fond-nuit.png" }, { appearance: "tinted", value: "Fond-nuit.png" }], name: "Fond" },
         ],
         shadow: { kind: "none", opacity: 0 },
         specular: false,
@@ -233,7 +237,7 @@ describe("icône de l'iPhone (Icon Composer) : ivoire en mode clair, noire en mo
     expect(Object.keys(description).sort()).toEqual(["fill-specializations", "groups", "supported-platforms"]);
   });
 
-  it("jamais une clé simple à côté des versions jour et nuit : Xcode ne lirait qu'elle, et l'icône resterait claire la nuit", () => {
+  it("jamais une clé simple à côté des valeurs par apparence : Xcode ne lirait qu'elle", () => {
     /** Les clés écrites deux fois (« fill » et « fill-specializations »), à tous les étages du fichier. */
     const doublons = (valeur: unknown): string[] => {
       if (typeof valeur !== "object" || valeur === null) return [];
@@ -248,7 +252,7 @@ describe("icône de l'iPhone (Icon Composer) : ivoire en mode clair, noire en mo
   it("chaque dessin cité existe, aucun autre ne traîne ; le « S » est vectoriel, le fond une image pleine de 1024 × 1024", async () => {
     const cites = description.groups[0].layers.flatMap((calque: Record<string, { value: string }[]>) => calque["image-name-specializations"]!.map(({ value }) => value));
     expect(readdirSync(join(APPLE, "Assets")).sort()).toEqual([...new Set(cites)].sort());
-    for (const nom of VERSIONS) {
+    for (const nom of DANS_L_ICONE) {
       expect(readFileSync(join(APPLE, "Assets", `S-${nom}.svg`), "utf8")).toBe(`${sSeul(LOGO[nom])}\n`);
       const fond = join(APPLE, "Assets", `Fond-${nom}.png`);
       expect(await sharp(fond).metadata(), nom).toMatchObject({ format: "png", width: 1024, height: 1024, hasAlpha: false });
@@ -256,8 +260,8 @@ describe("icône de l'iPhone (Icon Composer) : ivoire en mode clair, noire en mo
     }
   });
 
-  it("les deux calques superposés redonnent le dessin de référence, de jour comme de nuit", async () => {
-    for (const nom of VERSIONS) {
+  it("les deux calques superposés redonnent le dessin de référence", async () => {
+    for (const nom of DANS_L_ICONE) {
       const superposes = await sharp(join(APPLE, "Assets", `Fond-${nom}.png`)).composite([{ input: join(APPLE, "Assets", `S-${nom}.svg`) }]).removeAlpha().png().toBuffer();
       expect(ecartMoyen(await pixels(superposes), await pixels(await image(nom, { opaque: true }))), nom).toBeLessThan(0.1);
     }
@@ -267,36 +271,52 @@ describe("icône de l'iPhone (Icon Composer) : ivoire en mode clair, noire en mo
 describe("images de la marque enregistrées (apps/mobile) : celles que le script produit", () => {
   const presDe = (pixel: Buffer, couleur: readonly number[]) => couleur.every((canal, i) => Math.abs(pixel[i]! - canal) <= 24);
 
-  it("icône de l'app : 1024 × 1024, opaque, le « S » noir sur soie ivoire, à sa place", async () => {
+  /** Combien de pixels du « S » (`seul`, sur fond transparent) n'ont pas sa couleur dans `dessin`. */
+  const horsDuS = (dessin: Pixels, seul: Pixels) => {
+    let fautes = 0;
+    for (let i = 0; i < seul.width * seul.height; i++) {
+      if (seul.data[i * 4 + 3] !== 255) continue;
+      if (!presDe(dessin.data.subarray(i * dessin.channels, i * dessin.channels + 3), [...seul.data.subarray(i * 4, i * 4 + 3)])) fautes++;
+    }
+    return fautes;
+  };
+
+  it("icône de l'app : 1024 × 1024, opaque, le « S » ivoire sur soie noire, à sa place", async () => {
     const fichier = join(ASSETS, "images/icon.png");
     expect(await sharp(fichier).metadata()).toMatchObject({ format: "png", width: 1024, height: 1024, hasAlpha: false });
     const icone = await pixels(fichier);
-    const s = bornes(icone, (pixel) => presDe(pixel, rgb(LOGO.jour.s)));
+    // Les reflets de la soie noire ont presque l'ivoire du « S » : sa place se lit sur le « S » seul, et l'icône doit en être pleine.
+    const seul = await pixels(await sharp(Buffer.from(sSeul(LOGO[ICONE]))).png().toBuffer());
+    const s = bornes(seul, (pixel) => pixel[3]! > 128);
+    expect(horsDuS(icone, seul)).toBe(0);
     expect(Math.abs(s.hauteur - S.hauteur)).toBeLessThanOrEqual(3);
     expect(Math.abs(s.centreX - S.cx)).toBeLessThanOrEqual(2);
     expect(Math.abs(s.centreY - S.cy)).toBeLessThanOrEqual(2);
     // Le « S » garde une marge d'au moins 15 % de chaque côté ; la soie, elle, va jusqu'aux bords.
     expect(Math.min(s.x0, s.y0, 1024 - s.x1, 1024 - s.y1)).toBeGreaterThanOrEqual(1024 * 0.15);
-    expect(ecartMoyen(icone, await pixels(await image("jour", { opaque: true })))).toBeLessThan(1);
+    expect(ecartMoyen(icone, await pixels(await image(ICONE, { opaque: true })))).toBeLessThan(1);
   });
 
-  it("site : icône d'onglet (48), icône de l'écran d'accueil (180) et aperçu d'un lien (600), opaques, le même dessin de jour", async () => {
+  it("site : icône d'onglet (48), icône de l'écran d'accueil (180) et aperçu d'un lien (600), opaques, le même dessin", async () => {
     for (const [fichier, cote] of [[join(ASSETS, "images/favicon.png"), 48], [join(PUBLIC, "apple-touch-icon.png"), 180], [join(PUBLIC, "apercu.png"), 600]] as const) {
       expect(await sharp(fichier).metadata(), fichier).toMatchObject({ format: "png", width: cote, height: cote, hasAlpha: false });
-      expect(ecartMoyen(await pixels(fichier), await pixels(await image("jour", { cote, opaque: true }))), fichier).toBeLessThan(2);
+      expect(ecartMoyen(await pixels(fichier), await pixels(await image(ICONE, { cote, opaque: true }))), fichier).toBeLessThan(2);
     }
   });
 
-  it("icônes Android : fond transparent, dans la zone sûre ; le « S » noir et ses plis, ou le « S » blanc centré", async () => {
+  it("icônes Android : fond transparent, dans la zone sûre ; le « S » ivoire et ses plis, ou le « S » blanc centré", async () => {
     expect(ANDROID).toBeCloseTo(72 / 108, 6);
     for (const [nom, couleur, cx, cy] of [
-      ["android-icon-foreground.png", LOGO.jour.s, 512 + (S.cx - 512) * ANDROID, 512 + (S.cy - 512) * ANDROID],
+      ["android-icon-foreground.png", LOGO[ICONE].s, 512 + (S.cx - 512) * ANDROID, 512 + (S.cy - 512) * ANDROID],
       ["android-icon-monochrome.png", BLANC, 512, 512],
     ] as const) {
       const fichier = join(ASSETS, "images", nom);
       expect(await sharp(fichier).metadata(), nom).toMatchObject({ format: "png", width: 1024, height: 1024, hasAlpha: true });
       const dessin = await pixels(fichier);
-      const s = bornes(dessin, (pixel) => pixel[3]! > 240 && presDe(pixel, rgb(couleur)));
+      const enCouleur = nom === "android-icon-foreground.png";
+      const seul = enCouleur ? await pixels(await sharp(Buffer.from(sSeul(LOGO[ICONE], 1024, ANDROID))).png().toBuffer()) : dessin;
+      if (enCouleur) expect(horsDuS(dessin, seul), nom).toBe(0);
+      const s = bornes(seul, (pixel) => pixel[3]! > 240 && presDe(pixel, rgb(couleur)));
       expect(Math.abs(s.hauteur - S.hauteur * ANDROID), nom).toBeLessThanOrEqual(3);
       expect(Math.abs(s.centreX - cx), nom).toBeLessThanOrEqual(2);
       expect(Math.abs(s.centreY - cy), nom).toBeLessThanOrEqual(2);

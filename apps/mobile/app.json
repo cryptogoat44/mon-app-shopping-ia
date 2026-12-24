@@ -61,7 +61,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#EFE4CB",
+        "backgroundColor": "#0F0F0E",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
