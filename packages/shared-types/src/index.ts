@@ -1874,6 +1874,22 @@ export interface ChatMessage {
   post?: MessagePostCard | null;
 }
 
+/** Lot « pièces échangées » : une pièce envoyée dans une conversation, dans un sens ou dans l'autre. `id` : son message. */
+export interface ExchangedPiece {
+  id: string;
+  /** Envoyée par la personne qui lit. */
+  mine: boolean;
+  createdAt: string;
+  wish: MessageWishCard;
+}
+
+/** Les pièces d'une conversation, de la plus récente à la plus ancienne ; la suite part de la date de la dernière. */
+export interface ExchangedPiecesPage {
+  other: PostAuthor;
+  pieces: ExchangedPiece[];
+  hasOlder: boolean;
+}
+
 /** État d'une conversation, vu par la personne qui la lit :
  * - open : conversation ouverte ;
  * - invitation_sent : vous avez invité, en attente de réponse ;

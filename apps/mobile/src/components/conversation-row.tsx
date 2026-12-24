@@ -1,5 +1,6 @@
-import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import type { ConversationSummary } from "@monapp/shared-types";
+import { NoticeDot } from "@/components/notice-fill";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { getActiveLocale, t } from "@/i18n";
@@ -12,17 +13,18 @@ import { Avatar } from "@/components/avatar";
 import { ActionContextMenu, type ContextMenuTriggerProps } from "@/components/action-menu";
 import { rowWidth } from "@/lib/cell-width";
 
-/** Taille de la photo (croquis « Conversations »), et l'écart qui la suit : le filet commence après eux. */
-const AVATAR_SIZE = 52;
-const AVATAR_GAP = 12;
+/** La photo, et l'écart qui la suit (version 6 : 56 points, plus de filet entre deux lignes : le vide les sépare). */
+export const CONVERSATION_AVATAR = 56;
+export const CONVERSATION_ROW_PADDING = space.sm;
+/** Très grand texte : l'heure grandit moins que le nom, qui garde la place. */
+const TIME_MAX_SCALE = 1.6;
 
 // Une conversation dans la liste des messages (lot messages) : l'autre
 // membre, le dernier message, sa date et une pastille quand il n'est pas lu.
 // Build 11 (croquis « Conversations » validé par le fondateur le 14 décembre
-// 2026) : une photo de 52 points, le nom en gras et une pastille quand ce
-// n'est pas lu, l'heure du dernier message comme le croquis (« 14 h 32 »,
-// « Hier », « lun. » ; lib/message-thread.ts), et un filet fin entre deux
-// lignes, qui commence après la photo (`separator` : jamais sous la dernière).
+// 2026) : l'heure du dernier message comme le croquis (« 14 h 32 », « Hier »,
+// « lun. » ; lib/message-thread.ts). Version 6 : des lignes sans filet ; non
+// lu, le nom et l'aperçu en demi-gras, avec le point.
 // Charte d'homogénéité (R4, 16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne
 // veux que tu rates aucun endroit ») : avec `actions`, l'appui long ouvre le menu d'iOS de la ligne (la ligne se
 // soulève : « Voir le profil », « Signaler › », « Bloquer » en rouge, les actions du « ••• » de la conversation) ;
@@ -31,13 +33,15 @@ export function ConversationRow({
   summary,
   onPress,
   label,
-  separator = false,
   actions,
+  choice = false,
 }: {
   summary: ConversationSummary;
   onPress: () => void;
   label?: string;
-  separator?: boolean;
+  /** Version 6 : la ligne d'un choix (« Envoyer dans… », « Nouveau message ») : on choisit une personne, son nom en
+   * demi-gras et l'aperçu en gris ; ni gras, ni point pour un message non lu. */
+  choice?: boolean;
   /** Les actions de l'appui long (facultatives : sans elles, la ligne se touche seulement). */
   actions?: readonly MenuAction[];
 }) {
@@ -46,12 +50,12 @@ export function ConversationRow({
   // mesurée, et donnée dès le premier rendu ; le texte reçoit sa largeur maximale (la ligne moins la photo et son
   // écart) : un nom ou un message longs se coupent, l'heure et la pastille restent.
   const { width: windowWidth } = useWindowDimensions();
-  if (!actions || actions.length === 0) return <RowContent summary={summary} onPress={onPress} label={label} separator={separator} />;
+  if (!actions || actions.length === 0) return <RowContent summary={summary} onPress={onPress} label={label} choice={choice} />;
   const width = rowWidth(windowWidth);
   return (
     <View>
       <ActionContextMenu actions={actions} width={width}>
-        {(menu) => <RowContent summary={summary} onPress={onPress} label={label} separator={separator} menu={menu} textMaxWidth={width - AVATAR_SIZE - AVATAR_GAP} />}
+        {(menu) => <RowContent summary={summary} onPress={onPress} label={label} menu={menu} textMaxWidth={width - CONVERSATION_AVATAR - space.cell} />}
       </ActionContextMenu>
     </View>
   );
@@ -61,19 +65,22 @@ function RowContent({
   summary,
   onPress,
   label,
-  separator,
   menu,
   textMaxWidth,
+  choice = false,
 }: {
   summary: ConversationSummary;
   onPress: () => void;
   label?: string;
-  separator: boolean;
   menu?: ContextMenuTriggerProps;
   /** Dans le menu d'appui long d'iOS : la largeur maximale calculée du texte (point 41). */
   textMaxWidth?: number;
+  choice?: boolean;
 }) {
   const preview = conversationPreview(summary);
+  // L'aperçu que l'app écrit elle-même tient toujours sur sa ligne ; VoiceOver lit la phrase entière.
+  const shownPreview = preview === t.messages.previewInvitationSent ? t.messages.previewInvitationShort : preview;
+  const unread = summary.unread && !choice;
   // Point 74 des retours du build 12 (au vrai passage de minuit, la liste gardait « 23 h 55 » au lieu de « Hier ») :
   // l'heure du dernier message dépend aussi du jour en cours. Sans lui, la ligne, gardée par le compilateur React tant
   // que la conversation ne change pas, ne le relisait jamais. Le jour de l'horloge commune (lib/use-clock.ts) prévient la
@@ -90,38 +97,35 @@ function RowContent({
       accessibilityLabel={label ?? [t.messages.rowLabel(summary.other.displayName, preview, summary.unread), conversationTimeSpoken(summary.lastMessageAt, getActiveLocale(), today)].filter(Boolean).join(". ")}
       testID={`conversation-${summary.id}`}
     >
-      <Avatar uri={summary.other.avatarUrl} userId={summary.other.id} displayName={summary.other.displayName} username={summary.other.username} size={AVATAR_SIZE} />
+      <Avatar uri={summary.other.avatarUrl} userId={summary.other.id} displayName={summary.other.displayName} username={summary.other.username} size={CONVERSATION_AVATAR} />
       <View style={[styles.text, textMaxWidth === undefined ? null : { maxWidth: textMaxWidth }]}>
         <View style={styles.topLine}>
-          <Text style={[styles.name, summary.unread ? styles.nameUnread : null]} numberOfLines={1}>
+          <Text style={[styles.name, unread || choice ? styles.nameUnread : null]} numberOfLines={1}>
             {summary.other.displayName}
           </Text>
-          <Text style={styles.time}>{conversationTime(summary.lastMessageAt, getActiveLocale(), today)}</Text>
+          <Text style={styles.time} maxFontSizeMultiplier={TIME_MAX_SCALE}>{conversationTime(summary.lastMessageAt, getActiveLocale(), today)}</Text>
         </View>
         <View style={styles.bottomLine}>
-          <Text style={[styles.preview, summary.unread ? styles.previewUnread : null]} numberOfLines={1}>
-            {preview}
+          <Text style={[styles.preview, unread ? styles.previewUnread : null]} numberOfLines={1}>
+            {shownPreview}
           </Text>
-          {summary.unread ? <View style={styles.dot} accessibilityElementsHidden importantForAccessibility="no" /> : null}
+          {unread ? <NoticeDot /> : null}
         </View>
       </View>
-      {separator ? <View style={styles.separator} /> : null}
     </Pressable>
   );
 }
 
 const styles = themedStyles(() => ({
   // Le fond de l'écran sous la ligne : soulevée par l'appui long (iPhone), elle reste lisible.
-  row: { flexDirection: "row", alignItems: "center", gap: AVATAR_GAP, paddingVertical: space.sm + 4, minHeight: 76, backgroundColor: color.porcelaine },
+  row: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingVertical: CONVERSATION_ROW_PADDING, minHeight: CONVERSATION_AVATAR + 2 * CONVERSATION_ROW_PADDING, backgroundColor: color.porcelaine },
   text: { flex: 1, minWidth: 0, gap: 2 },
   topLine: { flexDirection: "row", alignItems: "baseline", gap: space.sm },
   bottomLine: { flexDirection: "row", alignItems: "center", gap: space.sm },
-  name: { flex: 1, fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.medium, color: color.encre },
-  // Non lu : le nom en gras ET la pastille (jamais la couleur seule, R22).
+  name: { flex: 1, fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
+  // Non lu (version 6) : le nom ET l'aperçu en demi-gras, avec le point (jamais la couleur seule, R22).
   nameUnread: { fontWeight: weight.semibold },
   time: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   preview: { flex: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
-  previewUnread: { color: color.encre },
-  dot: { width: 9, height: 9, borderRadius: radius.full, backgroundColor: color.vert },
-  separator: { position: "absolute", left: AVATAR_SIZE + AVATAR_GAP, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
+  previewUnread: { fontWeight: weight.semibold, color: color.encre },
 }));

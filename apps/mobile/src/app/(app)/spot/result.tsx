@@ -62,9 +62,10 @@ import type { SendToFriendFrom } from "@/lib/send-to-friend";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
 import { ResultsSkeleton } from "@/components/results-skeleton";
+import { Rise } from "@/components/rise";
 import { loadingAccessibility } from "@/components/skeleton";
 import { currentWaitingLook, WaitingEntryOverlay } from "@/components/spot-waiting";
-import { restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
+import { OVERLAY_FADE_MS, OVERLAY_START_MS, restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PieceTile } from "@/components/piece-tile";
 import { GALLERY_DOTS_BAND, PieceGallery } from "@/components/piece-gallery";
 import { PIECE_GALLERY } from "@/lib/piece-gallery";
@@ -88,7 +89,7 @@ import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/c
 import { EraseThisSearchLink } from "@/components/history-erase-sheet";
 import { WordsOutcome } from "@/components/words-outcome";
 import { bottomWordsSectionHidden, pieceFoundByAiShown, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
-import { rememberYourPiece, reopenedYourPiece, yourPieceImage } from "@/lib/your-piece";
+import { launchNotes, seenImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
 import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
 import { resultBarCover, resultBottomSpace, resultPage } from "@/lib/result-tab-bar";
@@ -205,6 +206,10 @@ export default function ResultScreen() {
   );
 }
 
+/** Les lignes montent quand la phrase de l'attente s'est presque effacée (lib/waiting-timeline.ts) : les deux textes ne
+ * se lisent jamais l'un sur l'autre. */
+const ARRIVAL_RISE_MS = OVERLAY_START_MS + Math.round(OVERLAY_FADE_MS * 0.7);
+
 function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const router = useRouter();
   const { showToast } = useToast();
@@ -224,6 +229,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // appelé depuis le rendu où « Chercher » a été touché.
   const [choice, setChoice] = useState<BigCardChoice>(NO_CHOICE);
   const choiceRef = useRef<BigCardChoice>(NO_CHOICE);
+  // Version 9 : la réponse d'une recherche arrive (rien choisi encore) : les lignes sous la photo montent à leur place.
+  const arriving = fromWaiting && choice === NO_CHOICE;
   const [kept, setKept] = useState<Set<string>>(new Set());
   // Ajout aux Envies confirmé par le serveur : « Ajoutée à vos Envies · Voir mes Envies » (lot « premier essai »).
   const [keptSaved, setKeptSaved] = useState<Set<string>>(new Set());
@@ -314,7 +321,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // La grande image plafonnée (lib/result-hero.ts) : la même forme que sa place pendant l'attente (results-skeleton.tsx).
   // Recette du build 12 (point 51) : au très grand texte, l'image cède de la hauteur pour que « Voir chez … » reste
   // au-dessus de la barre du bas (lib/result-hero.ts).
-  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);
+  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale);
   // Plus grande taille du texte (recette du build 12, point 69, et le simulateur du fondateur sur 1e300bf) : la largeur de
   // la page (16 pt de marge, 480 au plus) d'après la fenêtre, pour les plafonds « mot entier » de ses titres
   // (lib/text-fit.ts) ; « Autres propositions » partage sa ligne avec le nombre de propositions.
@@ -342,23 +349,24 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Recette du build 12 (point 53, lib/your-piece.ts) : une page rouverte (« ‹ » depuis la vidéo rouverte par « Une autre
   // pièce », historique, même session) reprend celle retenue au lancement de sa recherche, tant que le brouillon en cours
   // montre encore la même image ; sinon rien, comme avant (son image n'est gardée nulle part).
-  const [yourPiece] = useState(() => (fromLaunch.current ? yourPieceImage(true, getDraft()) : reopenedYourPiece(searchId, getDraft())));
+  // L'image, sa zone, la vidéo et les mots sont lus par le NUMÉRO de cette recherche, jamais dans le brouillon en cours (il
+  // peut déjà être celui d'une autre pièce) : la bonne image, ou aucune (lib/your-piece.ts).
+  const shownSearchId = state.kind === "ready" ? state.result.searchId : searchId;
+  const [yourPiece] = useState(() => seenImage(shownSearchId, fromLaunch.current, getDraft()));
+  const [launch] = useState(() => launchNotes(shownSearchId));
   // Build 9 (lot « Instagram prévisible ») : la vidéo associée à cette recherche, lue une fois au lancement (null pour
   // un résultat rouvert) — « C'est bien cette pièce » sous « Votre pièce » (components/video-attest-line.tsx, éteint).
-  const [attestVideo] = useState(() => (fromLaunch.current ? (getDraft()?.video ?? null) : null));
+  const [attestVideo] = useState(() => (fromLaunch.current ? (launch?.draft.video ?? null) : null));
   // Lien vidéo sans prix (lib/auto-text-search.ts, décision du fondateur du
   // 17 novembre 2026) : la description du brouillon, lue une fois ; null pour
   // une photo, une vidéo du téléphone ou un résultat rouvert. « running » :
   // la recherche avec ces mots est partie d'elle-même, l'invitation montre
   // son attente ; « done » : terminée, refusée ou déjà lancée — plus rien ne
   // part de soi-même pour ce résultat.
-  const [autoWords] = useState(() => autoTextSearchWords(fromLaunch.current, getDraft()));
+  const [autoWords] = useState(() => autoTextSearchWords(fromLaunch.current, launch?.draft ?? null));
   // Précision par écrit (lot 7A) : les mots du lancement (jamais enregistrés : rien pour un résultat rouvert), et s'ils sont partis vers les boutiques.
-  const [launchWords] = useState(() => (fromLaunch.current ? (getDraft()?.words ?? null) : null));
-  const [wordsSentToShops] = useState(() => {
-    const draft = getDraft();
-    return fromLaunch.current && draft !== null && shopWordsAllowed(draft);
-  });
+  const [launchWords] = useState(() => (fromLaunch.current ? (launch?.draft.words ?? null) : null));
+  const [wordsSentToShops] = useState(() => fromLaunch.current && launch !== null && shopWordsAllowed(launch.draft));
   const [autoText, setAutoText] = useState<"idle" | "running" | "done">("idle");
   // Tri et filtre (lib/result-sort.ts) : les filtres gardés sur l'appareil, les mêmes à chaque nouvelle recherche ;
   // le tri, pour cette recherche seulement (b9) : chaque nouvelle recherche, ou une recherche rouverte depuis
@@ -592,8 +600,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   useEffect(() => {
     if (!fromLaunch.current || state.kind !== "ready") return;
     rememberLaunchExtras(state.result);
-    // Point 53 : la vignette de ce lancement, retenue en mémoire pour une page rouverte (lib/your-piece.ts).
-    rememberYourPiece(state.result.searchId, yourPiece);
     clearLastSpotResult();
   }, []);
 
@@ -1356,7 +1362,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     result?.searchId && (result.complement?.suggestText || autoTextRunning) ? (
       <TextSearchPrompt
         searchId={result.searchId}
-        initialWords={autoTextRunning ? autoWords : fromLaunch.current ? getDraft()?.words : null}
+        initialWords={autoTextRunning ? autoWords : launchWords}
         onDone={handleTextSearchDone}
         onClosed={handleTextSearchClosed}
         withIntro={withIntro}
@@ -1700,7 +1706,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   fallbackUri={piece.imageUrl}
                   edgeColor={piece.edgeColor}
                   label={t.result.heroPhotoLabel}
-                  estimatedWidth={Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md}
+                  estimatedWidth={Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page}
                   aspectRatio={heroRatio}
                   onZoomStateChange={setZoomState}
                   onOffer={receiveOffer}
@@ -1709,6 +1715,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               ) : (
                 <PieceTile
                   variant="hero"
+                  framed
                   enlargeable
                   aspectRatio={heroRatio}
                   hdUri={piece.imageHdUrl}
@@ -1726,6 +1733,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
             {/* Plus grande taille du texte (recette du build 12, point 69 : « Escar / pins ») : le surtitre et le nom de la pièce
                 ne grandissent que tant que chacun de leurs mots tient sur la largeur de la page (lib/text-fit.ts). */}
+            {/* Version 9 : à l'arrivée d'une recherche, ce qui suit la photo monte à sa place, un bloc après l'autre
+                (components/rise.tsx) ; résultat rouvert, autre pièce choisie : tout est là d'emblée. */}
+            <Rise active={arriving} order={0} delay={ARRIVAL_RISE_MS}>
             <Text style={styles.rankLabel} maxFontSizeMultiplier={overlineMaxScale(bigOutside ? `${bigLabel} ·\u00a0${t.result.bigCardOutside[bigOutside]}` : bigLabel, pageWidth)}>
               {bigLabel}
               {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
@@ -1734,11 +1744,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
               {piece.name}
             </Text>
+            </Rise>
             {/* Retours du build 5 (capture 11, « ça fait cheap ») : le prix en grand, à l'encre, la boutique à sa suite, dans
                 un seul texte (même ligne d'écriture, passe à la ligne de lui-même, jamais coupé) ; sans prix, toute la ligne en
                 gris. Plus aucun lien sur cette ligne : « Ce n'est pas la bonne pièce ? » est en haut, à droite de « Votre pièce ». */}
             {/* Retours du build 5 : un prix lu sur le site s'écrit à la même place, en grand ; « à partir de » s'il y en a plusieurs. */}
             {/* Espace insécable après le « · » : la ligne ne se coupe qu'avant lui, jamais un point seul en fin de ligne (320 pt, grand texte). */}
+            <Rise active={arriving} order={1} delay={ARRIVAL_RISE_MS}>
             {heroPrice !== null ? (
               <Text style={styles.price} accessibilityLabel={[piece.merchantName, heroPrice].filter(Boolean).join(", ")} maxFontSizeMultiplier={heroPriceCap}>
                 {heroPrice}
@@ -1770,11 +1782,12 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               <ResultInfoLine summary={heroSummaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />
               {seenDay ? <Text style={styles.pricesSeen}>{t.result.pricesSeenOn(formatDayMonth(seenDay, getActiveLocale()))}</Text> : null}
             </View>
+            </Rise>
 
             {piece.merchantUrl ? (
               // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton principal commun ; la flèche « hors de l'app » devant.
               // Croquis 29 : sa place dans la page, pour la pastille « prix · Voir chez … » de la barre du haut.
-              <View style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>
+              <Rise active={arriving} order={2} delay={ARRIVAL_RISE_MS} style={styles.primary} ref={keepToastClear} onLayout={measureBuyButton}>
                 {/* Recette du build 12 dans le simulateur (point 60, 18 décembre 2026) : à la plus grande taille du texte,
                     « Voir chez … » devenait plus haut que la place libre entre la rangée collée et la barre du bas, jamais
                     vu en entier. Charte R20 : son libellé est plafonné (VIEW_AT_MAX_SCALE, au moins 1,4) et tient sur
@@ -1789,7 +1802,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   maxFontSizeMultiplier={VIEW_AT_MAX_SCALE}
                   fullWidth
                 />
-              </View>
+              </Rise>
             ) : null}
             {blockedMerchantUrl ? (
               <Pressable
@@ -1819,6 +1832,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 « Je l'ai achetée › » (les catégories de Mes achats), « Partager » (la page look quand elle est possible),
                 puis le signalement. États inchangés : signet plein une fois gardée, case désactivée (lue « estompé » par
                 VoiceOver), « Plus » occupé pendant la création du lien. */}
+            <Rise active={arriving} order={3} delay={ARRIVAL_RISE_MS}>
             <ActionRow labels={actionLabels} style={styles.actions}>
               <ActionCell
                 // Analyse « expérience » (n° 10) : le signet se remplit avec un petit ressort quand la pièce est gardée (rien
@@ -1852,6 +1866,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 testID="plus-piece"
               />
             </ActionRow>
+            </Rise>
             {/* Actions propres au site, rien sur iPhone (components/piece-extra-actions). */}
             <PieceExtraActions
               matchId={piece.real ? piece.id : null}
@@ -2216,7 +2231,7 @@ const styles = themedStyles(() => ({
   // plutôt que d'être coupé (R20), jamais plus large que la place à droite du « ‹ » (au rendu).
   pillZone: { position: "absolute", top: 0, bottom: 0, right: 0, minHeight: 44, justifyContent: "center", marginLeft: space.sm, marginRight: space.sm },
   // Retours du build 4 (barre du bas) : la page des résultats prend en plus la place de la barre (resultBottomSpace, au rendu).
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.xs },
   verdictPlace: { minHeight: 1 },
   // Lot « finitions de l'œil » : marges resserrées pour que la rangée d'actions tienne sans défiler (390 × 844, titre de deux lignes).
@@ -2275,7 +2290,7 @@ const styles = themedStyles(() => ({
   sectionCount: { fontSize: font.caption, color: color.acier },
   // Deux colonnes à 8 pt (4 + 4, portés par chaque carte) : une carte seule en fin de rangée garde sa demi-largeur.
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
-  failContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  failContent: { flexGrow: 1, justifyContent: "center", paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // L'état commun, sans ses marges propres : l'écran a déjà les siennes (16 pt).
   failState: { paddingHorizontal: 0, paddingVertical: 0 },
   failTip: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.sm, textAlign: "center" },

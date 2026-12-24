@@ -1,8 +1,12 @@
-import { Text } from "react-native";
+import { useEffect, useState } from "react";
+import { Animated, Platform, StyleSheet, Text, View } from "react-native";
 import { APP_NAME_DISPLAY, APP_WORDMARK } from "@/constants/brand";
 import { wordmarkMetrics, type WordmarkSize } from "@/lib/wordmark";
 import { color, serifFont } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
+import { easing, water } from "@/theme/motion";
+import { afterOpening } from "@/lib/opening";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
 
 // Mot-symbole de l'app (logo « Maison », choisi par le fondateur le
 // 2026-11-17) : le nom en capitales très espacées, dans la police éditoriale.
@@ -25,7 +29,12 @@ const METRICS = {
 
 const MAX_FONT_SIZE_MULTIPLIER = 1.25;
 
-export function Wordmark({ size = "large", heading = false }: { size?: WordmarkSize; heading?: boolean }) {
+// `rising` (version 9, écran Bienvenue) : les capitales sortent de leur ligne l'une après l'autre, une seule fois, comme
+// le « S » du logo sort de l'eau, puis redeviennent un seul mot ; « Réduire les animations » : le mot est là d'emblée.
+export function Wordmark({ size = "large", heading = false, rising = false }: { size?: WordmarkSize; heading?: boolean; rising?: boolean }) {
+  const reduceMotion = useReduceMotion();
+  const [risen, setRisen] = useState(false);
+  if (rising && !risen && !reduceMotion) return <RisingWordmark size={size} heading={heading} onRisen={() => setRisen(true)} />;
   return (
     <Text
       style={[styles.mark, METRICS[size]]}
@@ -37,6 +46,44 @@ export function Wordmark({ size = "large", heading = false }: { size?: WordmarkS
     </Text>
   );
 }
+
+const useNativeDriver = Platform.OS !== "web";
+
+function RisingWordmark({ size, heading, onRisen }: { size: WordmarkSize; heading: boolean; onRisen: () => void }) {
+  const letters = [...APP_WORDMARK];
+  const { paddingLeft, ...metrics } = METRICS[size];
+  const [rises] = useState(() => letters.map(() => new Animated.Value(0)));
+  useEffect(() => {
+    const rise = Animated.stagger(
+      water.letterStep,
+      rises.map((value) => Animated.timing(value, { toValue: 1, duration: water.letter, easing: easing.standard, useNativeDriver }))
+    );
+    const cancel = afterOpening(() => rise.start(({ finished }) => finished && onRisen()));
+    return () => {
+      cancel();
+      rise.stop();
+    };
+  }, []);
+  return (
+    <View accessible accessibilityRole={heading ? "header" : "image"} accessibilityLabel={APP_NAME_DISPLAY} style={[layout.letters, { paddingLeft }]}>
+      {letters.map((letter, index) => (
+        <View key={index} style={layout.letter}>
+          <Animated.Text
+            style={[styles.mark, metrics, { opacity: rises[index], transform: [{ translateY: rises[index]!.interpolate({ inputRange: [0, 1], outputRange: [metrics.lineHeight * 0.8, 0] }) }] }]}
+            maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
+          >
+            {letter}
+          </Animated.Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const layout = StyleSheet.create({
+  letters: { flexDirection: "row", justifyContent: "center" },
+  letter: { overflow: "hidden" },
+});
 
 // Couleur du texte principal : clair sur sombre, sombre sur clair, selon le thème.
 const styles = themedStyles(() => ({

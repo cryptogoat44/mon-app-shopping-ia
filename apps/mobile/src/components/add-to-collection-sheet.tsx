@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { CollectionSummary } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ApiError, fetchCollections, fetchWishCollections, setWishCollections } from "@/lib/api";
 import { selectionChanged, toggleSelection } from "@/lib/collections";
@@ -14,7 +14,7 @@ import { Button } from "@/components/button";
 import { CollectionNameSheet } from "@/components/collection-name-sheet";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
-import { PlusIcon } from "@/components/icons";
+import { PlusIcon, iconEdge } from "@/components/icons";
 import { Skeleton } from "@/components/skeleton";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
@@ -88,6 +88,20 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
     }
   }
 
+  // Qui verra l'envie : toujours en vue sous la liste ; en très grand texte, elles défilent avec elle.
+  const { fontScale } = useWindowDimensions();
+  const largeText = fontScale > 1.4;
+  const hints = (
+    <>
+      <Text style={styles.hint}>{t.collections.sheetHint}</Text>
+      {showsWishes(profile) ? (
+        <Text style={styles.hint} testID="collection-privee-hors-etagere">
+          {t.collections.privateNotOnShelf}
+        </Text>
+      ) : null}
+    </>
+  );
+
   // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
   // feuille qui monte, glisser vers le bas pour fermer.
   return (
@@ -118,12 +132,6 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
         />
       }
     >
-      <Text style={styles.hint}>{t.collections.sheetHint}</Text>
-      {showsWishes(profile) ? (
-        <Text style={styles.hint} testID="collection-privee-hors-etagere">
-          {t.collections.privateNotOnShelf}
-        </Text>
-      ) : null}
       <ScrollView style={styles.list} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {loadError ? (
           <EmptyState variant="error" message={loadError} onRetry={() => setAttempt((count) => count + 1)} />
@@ -152,7 +160,7 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
                     checked={checked}
                     accessibilityRole="checkbox"
                     accessibilityLabel={t.collections.chipLabel(collection.name, shared)}
-                    trailing={shared ? <Text style={styles.badge}>{t.collections.sharedBadge}</Text> : undefined}
+                    detail={shared ? t.collections.sharedBadge : undefined}
                   />
                 );
               })}
@@ -161,9 +169,8 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
                 onPress={() => setCreating(true)}
                 disabled={saving}
                 leading={
-                  // Croquis 27 : la case en pointillés et son « + ».
                   <View style={styles.plus}>
-                    <PlusIcon size={18} tint={color.acier} />
+                    <PlusIcon size={16} tint={color.encre} />
                   </View>
                 }
                 testID="nouvelle-collection"
@@ -171,7 +178,9 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
             </SheetRows>
           </>
         )}
+        {largeText ? hints : null}
       </ScrollView>
+      {largeText ? null : hints}
       {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
     </Sheet>
   );
@@ -179,12 +188,12 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
 
 const styles = themedStyles(() => ({
   sheet: { maxHeight: "80%" },
-  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.md, textAlign: "center", marginBottom: space.sm },
+  hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, marginTop: space.sm },
   list: { flexGrow: 0 },
-  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.md, marginTop: space.sm, textAlign: "center" },
-  empty: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, paddingHorizontal: space.md, marginBottom: space.sm },
-  skeletonRow: { minHeight: size.sheetRow, paddingHorizontal: space.md, justifyContent: "center" },
+  // Le « + » commence sur la marge par son dessin, comme les noms du dessus.
+  plus: { marginLeft: -iconEdge("plus", 16, "left") },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, paddingHorizontal: space.page, marginTop: space.sm, textAlign: "center" },
+  empty: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, paddingHorizontal: space.page, marginBottom: space.sm },
+  skeletonRow: { minHeight: size.sheetRow, paddingHorizontal: space.page, justifyContent: "center" },
   skeletonLabel: { width: "45%", height: 14 },
-  badge: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold },
-  plus: { width: 40, height: 40, borderRadius: radius.thumb, borderCurve: "continuous", borderWidth: 1, borderStyle: "dashed", borderColor: color.filet, alignItems: "center", justifyContent: "center" },
 }));

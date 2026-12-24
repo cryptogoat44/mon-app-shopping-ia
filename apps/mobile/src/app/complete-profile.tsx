@@ -1,17 +1,15 @@
 import { useRef, useState } from "react";
-import { Text, TextInput, View } from "react-native";
-import { Link, useRouter } from "expo-router";
-import { LinkPressable } from "@/components/link-pressable";
+import { Text, TextInput, View, useWindowDimensions } from "react-native";
+import { useRouter } from "expo-router";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
 import { ApiError, acceptConsents, recordAnalyticsChoice, updateMyProfile } from "@/lib/api";
 import { forgetSignupConsents, hasSignupConsents, signupAnalyticsChoice } from "@/lib/signup-consents";
 import { setAnalyticsUser, track } from "@/lib/analytics";
 import { getActiveLocale, t } from "@/i18n";
-import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
-import { ErrorMessage } from "@/components/error-message";
-import { CHECKBOX_SIZE, CheckboxRow } from "@/components/checkbox-row";
+import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { CheckboxRow } from "@/components/checkbox-row";
+import { CONSENT_ROW, FormError, LegalLinks, consentMaxScale } from "@/components/signup-help";
 import { AuthScreen } from "@/components/auth-form";
 import { TextField } from "@/components/text-field";
 import { Button } from "@/components/button";
@@ -19,6 +17,7 @@ import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { themedStyles } from "@/theme/themed-styles";
 import { takeSignupFromLook } from "@/lib/look-page";
 import { displayNameAfterUsername, missingFieldsText, missingProfileFields } from "@/lib/signup-help";
+import { buttonLabelMaxScale, contentWidth } from "@/lib/text-fit";
 import { suggestUsername } from "@/lib/username-suggestion";
 import { usePendingSharedItem } from "@/lib/use-shared-item";
 
@@ -29,7 +28,8 @@ const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
 // que tu rates aucun endroit ») :
 // - la page des écrans de connexion (components/auth-form.tsx, croquis 9 et 13) : le contenu en haut dès la première
 //   image, rien ne saute quand le clavier s'ouvre (avant : centré, tout remontait) ;
-// - les champs communs (R8 : pleins, arrondis, le libellé dans le champ et lu par VoiceOver) ; « Suivant » passe au nom
+// - les champs communs (R8 : pleins, arrondis) ; le libellé AU-DESSUS (version 6) : ils arrivent déjà remplis, et deux
+//   fois le même mot sans titre ne disait pas lequel est lequel ; « Suivant » passe au nom
 //   affiché, qui envoie ; une erreur se dit sous son champ (R28) ;
 // - « Continuer », le bouton plein commun (R9) ;
 // - plus d'impasse (R18) : « Se déconnecter » en bas, après l'alerte au centre (R3), pour un compte qui ne veut pas
@@ -41,6 +41,7 @@ const USERNAME_REGEX = /^[a-z0-9_]{3,20}$/;
 export default function CompleteProfileScreen() {
   const router = useRouter();
   const { session, profile, refreshProfile, signOut } = useAuth();
+  const { width } = useWindowDimensions();
   // Un partage reçu avant le compte attend Spotter : on le rappelle ici, il s'ouvrira juste après (analyse « premier
   // lancement » du 16 décembre 2026 ; un partage refusé, lui, n'attend rien).
   const pendingShared = usePendingSharedItem();
@@ -147,7 +148,7 @@ export default function CompleteProfileScreen() {
         <View style={styles.footerRow}>
           {/* Sans compte complet aussi : « Aide et contact » (le nom lu dit aussi « contact »). */}
           <Button variant="tertiary" label={t.welcome.help} accessibilityLabel={t.help.entry} onPress={() => router.push("/aide")} />
-          <Button variant="tertiary" label={t.settings.signOut} onPress={askSignOut} loading={signingOut} />
+          <Button variant="destructive" label={t.settings.signOut} onPress={askSignOut} loading={signingOut} maxFontSizeMultiplier={buttonLabelMaxScale(t.settings.signOut, contentWidth(width), "text")} style={styles.footerAction} />
         </View>
       }
     >
@@ -155,10 +156,9 @@ export default function CompleteProfileScreen() {
       <Text style={styles.subtitle}>{suggested ? t.completeProfile.suggested : t.completeProfile.subtitle}</Text>
       {sharedWaiting ? <Text style={styles.sharedWaiting}>{t.completeProfile.sharedWaiting}</Text> : null}
 
-      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
-
       <TextField
         label={t.editProfile.username}
+        labelAbove
         autoCapitalize="none"
         autoCorrect={false}
         // Build 11 (revue des champs, 14 décembre 2026) : comme dans « Modifier le profil », clavier ASCII et
@@ -188,6 +188,7 @@ export default function CompleteProfileScreen() {
       )}
       <TextField
         label={t.editProfile.displayName}
+        labelAbove
         inputRef={displayNameRef}
         autoCapitalize="words"
         // Le nom affiché est un nom de personne : l'iPhone peut proposer le sien (fiche de contact).
@@ -211,31 +212,10 @@ export default function CompleteProfileScreen() {
       {needsConsents ? (
         <View style={styles.consents}>
           <CheckboxRow label={t.auth.signUp.ageDeclaration} checked={ageChecked} onToggle={() => setAgeChecked((c) => !c)} />
-          <CheckboxRow
-            style={styles.consentRow}
-            label={t.auth.signUp.consent}
-            checked={documentsChecked}
-            onToggle={() => setDocumentsChecked((c) => !c)}
-          />
-          <CheckboxRow
-            style={styles.consentRow}
-            label={t.auth.signUp.analyticsConsent}
-            checked={analyticsChecked}
-            onToggle={() => setAnalyticsChecked((c) => !c)}
-          />
-          {/* Les deux liens côte à côte, chacun 44 pt sous le doigt, sans déborder l'un sur l'autre (R13). */}
-          <View style={styles.legalLinks}>
-            <Link href="/conditions" asChild>
-              <LinkPressable accessibilityRole="link" style={styles.legalLinkPress}>
-                <Text style={styles.legalLink}>{t.legal.readTerms}</Text>
-              </LinkPressable>
-            </Link>
-            <Link href="/confidentialite" asChild>
-              <LinkPressable accessibilityRole="link" style={styles.legalLinkPress}>
-                <Text style={styles.legalLink}>{t.legal.readPrivacy}</Text>
-              </LinkPressable>
-            </Link>
-          </View>
+          <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={documentsChecked} onToggle={() => setDocumentsChecked((c) => !c)} />
+          {/* Les documents juste sous la case qui les accepte. */}
+          <LegalLinks />
+          <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
         </View>
       ) : null}
 
@@ -250,6 +230,7 @@ export default function CompleteProfileScreen() {
         onPress={handleSubmit}
         style={styles.cta}
       />
+      {error ? <FormError>{error}</FormError> : null}
       {missingText && !submitting ? (
         <Text style={styles.missing} accessibilityLiveRegion="polite">
           {missingText}
@@ -261,21 +242,17 @@ export default function CompleteProfileScreen() {
 
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
-  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.lg, lineHeight: lineHeight.secondary },
-  error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
+  subtitle: { fontSize: font.secondary, color: color.acier, marginTop: space.sm, marginBottom: space.section, lineHeight: lineHeight.secondary },
   // Le rappel d'un partage en attente : une information (texte de la marque), sous le sous-titre.
-  sharedWaiting: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: -space.sm, marginBottom: space.lg },
-  field: { marginBottom: space.sm + space.xs },
+  sharedWaiting: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: -space.md, marginBottom: space.page },
+  field: { marginBottom: space.page },
   // Le champ suivi de sa règle : la règle se colle à lui, l'écart vient après elle.
-  fieldWithHint: { marginBottom: space.xs },
-  fieldHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.sm + space.xs },
-  consents: { marginTop: space.xs },
-  consentRow: { marginTop: space.xs },
-  legalLinks: { marginLeft: CHECKBOX_SIZE + space.sm, flexDirection: "row", flexWrap: "wrap", columnGap: space.md },
-  legalLinkPress: { minHeight: size.touchTarget, justifyContent: "center" },
-  legalLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
-  cta: { marginTop: space.lg },
-  missing: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm, textAlign: "center" },
-  // « Aide » et « Se déconnecter » côte à côte en bas ; l'un sous l'autre si le texte agrandi ne tient plus (R20).
-  footerRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", columnGap: space.lg },
+  fieldWithHint: { marginBottom: space.sm },
+  fieldHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.page, paddingHorizontal: space.page },
+  consents: { marginTop: -space.sm },
+  cta: { marginTop: space.cell },
+  missing: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.cell },
+  // « Aide » à gauche, « Se déconnecter » à droite, sur les marges ; l'un sous l'autre si le texte agrandi ne tient plus (R20).
+  footerAction: { maxWidth: "100%" },
+  footerRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.md, marginHorizontal: -space.sm },
 }));

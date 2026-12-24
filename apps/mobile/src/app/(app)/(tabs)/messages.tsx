@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ConversationSummary, ConversationsPage } from "@monapp/shared-types";
-import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
-import { contentWidth, overlineMaxScale } from "@/lib/text-fit";
-import { pressedStyle, withPressed } from "@/theme/pressed";
-import { surtitre } from "@/theme/surtitre";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { fetchConversations, fetchMessagesStatus } from "@/lib/api";
 import { conversationsMatching, isBlankConversationSearch } from "@/lib/conversation-search";
@@ -19,29 +16,30 @@ import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import type { MenuAction } from "@/lib/native-menus";
 import { ConversationRow } from "@/components/conversation-row";
-import { SegmentedChoice } from "@/components/segmented-choice";
+import { SectionTitle } from "@/components/section-title";
+import { TextTabs } from "@/components/text-tabs";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { Button } from "@/components/button";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
 import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
-import { TabRootHeader, useScrolledUnder } from "@/components/screen-header";
-import { CloseIcon, SearchIcon } from "@/components/icons";
+import { HEADER_ICON_SIZE, HeaderButton, TabRootHeader, useScrolledUnder } from "@/components/screen-header";
 import { ComposeIcon, MessagesIcon } from "@/components/message-icons";
 import { useReportBlock } from "@/components/report-block-menu";
 // Le mouvement de la recherche de profils du Fil : l'étirement, ou le fondu seul de « Réduire les animations ».
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
 import { themedStyles } from "@/theme/themed-styles";
+import { SearchCancel, SearchField } from "@/components/search-field";
 
 // Messages (lot messages) : les invitations reçues (des membres qui ne sont pas vos amis), puis les conversations, des
 // plus récentes aux plus anciennes. Relu toutes les 5 s environ tant que l'écran est ouvert (pas de temps réel).
 // Build 11 (croquis « Conversations » validé par le fondateur le 14 décembre 2026) : le grand titre en Bodoni, les
-// sections « Invitations » puis « Conversations » en surtitres, des lignes séparées par un filet fin qui commence après
-// la photo (components/conversation-row.tsx).
+// sections « Invitations » puis « Conversations » en titres de parties. Version 6 : des lignes sans filet
+// (components/conversation-row.tsx).
 // Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application homogène, élégante… Je ne veux
 // que tu rates aucun endroit ») : tirer pour relire (R24) ; l'appui long sur une conversation ouvre ses actions (R4 :
 // « Voir le profil », « Signaler › », « Bloquer ») ; liste vide : l'écran vide commun, une phrase et UNE action (R16,
-// croquis 26) ; « Afficher les conversations plus anciennes » : le bouton encadré commun (R9).
+// croquis 26) ; « Afficher les conversations plus anciennes » : un mot au milieu, sans fond (version 6).
 // Croquis 43 « Messages plus simples » (validé par le fondateur le 16 décembre 2026 ; la note du croquis : « Le crayon
 // en haut à droite : écrire à quelqu'un sans passer par son profil ») : le crayon « Nouveau message » à droite de la
 // barre ouvre le choix de la personne (app/(app)/choisir-conversation.tsx, sans carte jointe).
@@ -69,9 +67,6 @@ type MessagesBox = "main" | "requests";
 
 export default function MessagesScreen() {
   const router = useRouter();
-  // Plus grande taille du texte (retours du build 11, point 69) : les surtitres « Demandes » et « Conversations » ne
-  // grandissent que tant que chacun de leurs mots, en capitales espacées, tient sur la largeur du contenu.
-  const { width: windowWidth } = useWindowDimensions();
   const reportBlock = useReportBlock();
   const reduceMotion = useReduceMotion();
   const { scrolled, scrollProps } = useScrolledUnder();
@@ -227,12 +222,12 @@ export default function MessagesScreen() {
   const boxes =
     searching || requestCount === 0 ? null : (
       <View style={styles.boxes} testID="messages-pastilles">
-        <SegmentedChoice
-          compact
+        <TextTabs
+          testID="messages-onglets"
           label={t.messages.boxesLabel}
           options={[
             { value: "main", label: t.messages.main },
-            { value: "requests", label: t.messages.requestsCount(requestCount), accessibilityLabel: t.messages.requestsLabel(requestCount) },
+            { value: "requests", label: t.messages.requests, count: requestCount, accessibilityLabel: t.messages.requestsLabel(requestCount) },
           ]}
           value={shownBox}
           onChange={(next) => {
@@ -242,59 +237,26 @@ export default function MessagesScreen() {
         />
       </View>
     );
-  const invitationRows = invitations.map((summary, index) => (
-    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} separator={index < invitations.length - 1} actions={rowActions(summary)} />
+  const invitationRows = invitations.map((summary) => (
+    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} actions={rowActions(summary)} />
   ));
-  const conversationRows = shownConversations.map((summary, index) => (
-    <ConversationRow
-      key={summary.id}
-      summary={summary}
-      onPress={() => open(summary)}
-      separator={index < shownConversations.length - 1}
-      actions={rowActions(summary)}
-    />
+  const conversationRows = shownConversations.map((summary) => (
+    <ConversationRow key={summary.id} summary={summary} onPress={() => open(summary)} actions={rowActions(summary)} />
   ));
 
   // Le champ du croquis 53, au-dessus de la liste ; en haut de l'écran pendant la recherche, « Annuler » à sa droite.
   const searchField = (
-    <View style={[styles.searchRow, searching ? styles.searchRowTop : null]}>
-      <View style={styles.searchBar}>
-        <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder={t.messages.search}
-          placeholderTextColor={color.acierSurPlinthe}
-          value={query}
-          onChangeText={setQuery}
-          onFocus={startSearch}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          // Un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
-          textContentType="none"
-          autoComplete="off"
-          importantForAutofill="no"
-          returnKeyType="search"
-          keyboardAppearance={getActiveScheme()}
-          accessibilityLabel={t.messages.searchLabel}
-          testID="messages-recherche"
-        />
-        {query.length > 0 ? (
-          <Pressable
-            onPress={() => setQuery("")}
-            style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
-            accessibilityRole="button"
-            accessibilityLabel={t.wishlist.clearSearch}
-          >
-            <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-          </Pressable>
-        ) : null}
-      </View>
-      {searching ? (
-        <Pressable onPress={() => cancelRef.current()} style={withPressed(styles.cancel)} accessibilityRole="button" testID="messages-recherche-annuler">
-          <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-        </Pressable>
-      ) : null}
+    <View style={styles.searchRow}>
+      <SearchField
+        value={query}
+        onChangeText={setQuery}
+        onFocus={startSearch}
+        placeholder={t.messages.search}
+        accessibilityLabel={t.messages.searchLabel}
+        style={styles.searchField}
+        testID="messages-recherche"
+      />
+      {searching ? <SearchCancel onPress={() => cancelRef.current()} testID="messages-recherche-annuler" /> : null}
     </View>
   );
 
@@ -307,15 +269,13 @@ export default function MessagesScreen() {
           title={t.messages.title}
           scrolled={scrolled}
           right={
-            <Pressable
+            <HeaderButton
+              label={t.messages.newMessage}
+              icon={<ComposeIcon size={HEADER_ICON_SIZE} tint={color.encre} />}
+              edge="compose"
               onPress={() => router.push("/choisir-conversation")}
-              style={withPressed(styles.compose)}
-              accessibilityRole="button"
-              accessibilityLabel={t.messages.newMessage}
               testID="nouveau-message"
-            >
-              <ComposeIcon size={COMPOSE_ICON_SIZE} tint={color.encre} />
-            </Pressable>
+            />
           }
         />
       )}
@@ -359,19 +319,13 @@ export default function MessagesScreen() {
             <>
               {invitations.length > 0 ? (
                 <View style={styles.section} testID="invitations">
-                  <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={overlineMaxScale(t.messages.invitations, contentWidth(windowWidth))}>
-                    {t.messages.invitations}
-                  </Text>
+                  <SectionTitle title={t.messages.invitations} first style={styles.sectionTitle} />
                   {invitationRows}
                 </View>
               ) : null}
               {shownConversations.length > 0 ? (
                 <View style={styles.section}>
-                  {invitations.length > 0 ? (
-                    <Text style={styles.sectionTitle} accessibilityRole="header" maxFontSizeMultiplier={overlineMaxScale(t.messages.conversations, contentWidth(windowWidth))}>
-                      {t.messages.conversations}
-                    </Text>
-                  ) : null}
+                  {invitations.length > 0 ? <SectionTitle title={t.messages.conversations} first style={styles.sectionTitle} /> : null}
                   {conversationRows}
                 </View>
               ) : null}
@@ -395,7 +349,7 @@ export default function MessagesScreen() {
             <>
               <View style={styles.section}>{conversationRows}</View>
               {moreError ? <ErrorMessage style={styles.error}>{moreError}</ErrorMessage> : null}
-              {nextCursor ? <Button variant="secondary" label={t.messages.loadMore} onPress={loadMore} loading={loadingMore} style={styles.loadMore} /> : null}
+              {nextCursor ? <Button variant="tertiary" label={t.messages.loadMore} onPress={loadMore} loading={loadingMore} style={styles.loadMore} /> : null}
             </>
           )}
         </ScrollView>
@@ -404,43 +358,19 @@ export default function MessagesScreen() {
   );
 }
 
-/** Le crayon du croquis 43 : 24 points (la taille des icônes de rangée, R31), dans les 44 de la place de droite. */
-const COMPOSE_ICON_SIZE = 24;
-/** Sa zone de 44 pt dépasse dans la marge : le bord du crayon rejoint celui du contenu (comme les icônes du Fil). */
-const COMPOSE_EDGE = -(size.touchTarget - COMPOSE_ICON_SIZE) / 2;
-
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  compose: { width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center", marginRight: COMPOSE_EDGE },
-  content: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },
   section: { marginBottom: space.md },
-  // « INVITATIONS », « CONVERSATIONS » : les surtitres du croquis.
-  sectionTitle: { ...surtitre, color: color.acier, marginTop: space.sm, marginBottom: space.xs },
+  // « Demandes », « Conversations » : les titres de parties communs, près de leurs lignes.
+  sectionTitle: { marginTop: space.sm, marginBottom: space.xs },
   // Croquis 58 : la phrase des demandes, au-dessus de leurs lignes.
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.xs, marginBottom: space.xs },
-  // Croquis 58 : les deux pastilles, sous le champ.
-  boxes: { paddingBottom: space.sm },
+  // Croquis 58 : les deux onglets, sous le champ, d'un bord à l'autre de l'écran (la liste a ses marges).
+  boxes: { marginHorizontal: -space.page, marginBottom: space.xs },
   loadMore: { alignSelf: "center" },
-  // Le champ et « Annuler », comme le choix de la personne (choisir-conversation.tsx) : plein, coins de 12, la loupe,
-  // la croix.
-  searchRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: space.sm },
-  // En haut de l'écran (le titre effacé) : un peu d'air sous l'heure.
-  searchRowTop: { paddingTop: space.sm },
-  searchBar: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    minHeight: size.touchTarget,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    paddingLeft: 12,
-  },
-  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
-  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center" },
-  cancelLabel: { fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
+  // Le champ et « Annuler », comme le choix de la personne (components/search-field.tsx).
+  searchRow: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingVertical: space.sm },
+  searchField: { flex: 1 },
 }));

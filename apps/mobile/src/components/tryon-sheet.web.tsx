@@ -324,6 +324,6 @@ const styles = themedStyles(() => ({
   sheet: { maxHeight: "92%", width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
   // Rétrécit dans la feuille au lieu de la faire déborder ; tout défile dedans.
   scroll: { flexGrow: 0, flexShrink: 1 },
-  content: { paddingHorizontal: space.md, paddingBottom: space.lg },
+  content: { paddingHorizontal: space.page, paddingBottom: space.lg },
   piece: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", marginBottom: space.md },
 }));

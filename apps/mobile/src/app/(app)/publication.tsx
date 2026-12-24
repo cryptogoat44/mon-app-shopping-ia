@@ -210,7 +210,7 @@ export default function PostDetailScreen() {
   );
 }
 
-/** La silhouette d'une publication (R25) : l'auteur, la photo carrée, une ligne. */
+/** La silhouette d'une publication (R25) : l'auteur, la photo en 4:5, une ligne. */
 function PostSkeleton() {
   return (
     <View style={styles.skeleton} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -229,8 +229,8 @@ const styles = themedStyles(() => ({
   flex: { flex: 1 },
   centered: { flex: 1, justifyContent: "center" },
   content: { paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  skeleton: { paddingHorizontal: space.md, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  skeleton: { paddingHorizontal: space.page, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   skeletonAuthor: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },
   skeletonAvatar: { width: 32, height: 32, borderRadius: radius.full },
-  skeletonMedia: { width: "100%", aspectRatio: 1, borderRadius: radius.piece, borderCurve: "continuous" },
+  skeletonMedia: { width: "100%", aspectRatio: 1, borderRadius: radius.photo, borderCurve: "continuous" },
 }));

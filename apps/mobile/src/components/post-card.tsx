@@ -1,15 +1,18 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { Animated, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import type { CollectionSummary, Post } from "@monapp/shared-types";
 import { ApiError, reactToPost, savePost, unsavePost } from "@/lib/api";
+import { RollingNumber } from "@/components/rolling-number";
 import { likeCountOpensList, likesListRoute } from "@/lib/member-lists";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon } from "@/components/icons";
+import { BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon, iconEdge, iconStroke } from "@/components/icons";
 import { copyPostLink, sharePost } from "@/lib/share-post";
 import { useMessagesStatus } from "@/lib/use-messages-status";
+import { FadeInImage } from "@/components/fade-in-image";
+import { PhotoEdge } from "@/components/photo-edge";
 import { SpotImage } from "@/components/spot-image";
 import { ProductFrame } from "@/components/product-frame";
 import { ImageUnavailable } from "@/components/image-unavailable";
@@ -21,6 +24,7 @@ import { getActiveLocale, t } from "@/i18n";
 import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
 import { useNow } from "@/lib/use-clock";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
+import { LeaveSign } from "@/components/text-signs";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
@@ -35,7 +39,7 @@ import type { MenuAction } from "@/lib/native-menus";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { rowWidth } from "@/lib/cell-width";
-import { asOneWord, sideBySideMaxScale, widestWord } from "@/lib/text-fit";
+import { asOneWord, contentWidth, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { DOUBLE_TAP_MS, duration, easing, spring } from "@/theme/motion";
 import { Pop } from "@/components/pop";
@@ -58,11 +62,15 @@ const useNativeDriver = Platform.OS !== "web";
 // - aimer ne fait plus vibrer (R17 : jamais à chaque toucher) ; enregistrer, si (le « succès » d'iOS) ;
 // - « Réduire les animations » : le cœur du double toucher paraît en fondu, sans rebond (R13).
 
+/** « ••• », à côté du nom de l'auteur. */
+const MORE_ICON = 22;
 /** La taille des icônes de la rangée d'actions (R31 : 26 pt, croquis 10 et 24). */
 const ACTION_ICON = 26;
-/** Leur trait, pour une boîte de 24 (1,5) ; le cœur, dessiné dans une boîte de 18, prend le même trait rendu. */
-const ACTION_STROKE = 1.5;
-const HEART_STROKE = (ACTION_STROKE * 18) / 24;
+/** Leur trait : 1,5 pt à l'écran, comme toutes les icônes. */
+const ACTION_STROKE = iconStroke(ACTION_ICON);
+/** Le cœur, plus large dans sa boîte que les trois autres dessins, paraissait plus gros : un point de moins, même trait. */
+const HEART_ICON = 25;
+const HEART_STROKE = iconStroke(HEART_ICON, 18);
 
 function mediaLabel(post: Post): string {
   const label = post.type === "wish" ? t.post.wishBy(post.author.displayName) : t.post.photoBy(post.author.displayName);
@@ -72,12 +80,17 @@ function mediaLabel(post: Post): string {
 /** Image d'une pièce (envie republiée : notre copie ; « achat » venu du
  * Spotter : image HD du marchand, repli sur la miniature) : entière, dans le
  * cadre 4:5 de l'écran d'une envie. Photo de la personne : version
- * d'affichage (1 600 px), carré pleine largeur. Image retirée par la
+ * d'affichage (1 600 px), en 4:5 aussi (version 6). Image retirée par la
  * modération (lot 5, partie B) : « Image indisponible », même cadre. */
 function PostMedia({ post }: { post: Post }) {
   if (post.mediaUrl === null) return <ImageUnavailable variant="frame" accessible={false} />;
   if (showsProductPicture(post)) return <ProductFrame hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} recyclingKey={post.id} />;
-  return <SpotImage hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} style={styles.media} fit="cover" recyclingKey={post.id} />;
+  return (
+    <View style={styles.media}>
+      <SpotImage hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} style={StyleSheet.absoluteFill} fit="cover" recyclingKey={post.id} ground />
+      <PhotoEdge corner={radius.photo} />
+    </View>
+  );
 }
 
 // Une publication (fil, détail, profil d'un utilisateur). Le nom et la
@@ -106,7 +119,7 @@ export function PostCard({
   const reduceMotion = useReduceMotion();
   // Point 41 (retours du build 12 dans le simulateur, 17 décembre 2026) : la largeur de la photo dans le menu d'appui
   // long d'iOS, calculée (la fenêtre, 480 pt au plus, les marges de 16 pt de la carte : lib/cell-width.ts).
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   // Lot « messages, plus de confort » : « Envoyer dans un message », seulement
   // si le serveur sait envoyer une publication (migration 0044).
   const canSendInMessage = useMessagesStatus().actions === true;
@@ -288,15 +301,20 @@ export function PostCard({
   actions.push(...(menuActions ?? []));
 
   // Recette à la plus grande taille du texte (point 69 : « Camille » coupé et posé sur « il y a 1 h »). Sur la ligne de
-  // l'auteur, l'avatar (32), « ••• » (44), la coche d'un achat vérifié et leurs écarts (10) ne grandissent pas : le nom
+  // l'auteur, l'avatar (32), « ••• » (44) et leurs écarts (8) ne grandissent pas : le nom
   // et le temps ne grandissent que tant que le plus large mot du nom tient à côté du temps (lib/text-fit.ts ; le nom passe
   // à la ligne entre ses mots ; aucun effet à la taille normale).
   const ago = timeAgo(post.createdAt, getActiveLocale(), now);
   const verified = post.type !== "wish" && post.vaultItem?.verified === true;
-  const authorCap = sideBySideMaxScale(rowWidth(windowWidth, { beside: 32 + 44 + 3 * 10 + (verified ? 13 + 10 : 0) }), [
+  const authorCap = sideBySideMaxScale(rowWidth(windowWidth, { beside: 32 + 44 + 3 * space.sm }), [
     { text: widestWord(post.author.displayName), size: font.secondary },
     { text: asOneWord(ago), size: font.caption },
   ]);
+
+  // Version 6 : le nom sur une ligne (« … », le nom entier est sur le profil) ; texte agrandi, il passe à la ligne.
+  const nameLines = fontScale > 1.3 ? undefined : 1;
+  // La place du nom d'une pièce liée : à côté de sa vignette de 40 et du carré fléché.
+  const pieceWidth = contentWidth(windowWidth) - 40 - 2 * space.cell - 16;
 
   return (
     <View style={styles.post}>
@@ -309,25 +327,20 @@ export function PostCard({
           accessibilityLabel={onPressAuthor ? t.common.viewProfile(post.author.displayName) : undefined}
         >
           <Avatar uri={post.author.avatarUrl} userId={post.author.id} displayName={post.author.displayName} username={post.author.username} size={32} />
-          <Text style={styles.authorName} maxFontSizeMultiplier={authorCap}>
+          <Text style={styles.authorName} maxFontSizeMultiplier={authorCap} numberOfLines={nameLines}>
             {post.author.displayName}
           </Text>
         </Pressable>
-        {/* Badge « achat vérifié » : jamais sur une envie (lot 5). */}
-        {/* Une coche seule ne dit rien à VoiceOver : « Achat vérifié » (analyse VoiceOver du 16 décembre 2026). */}
-        {verified ? (
-          <View accessible accessibilityRole="image" accessibilityLabel={t.profile.verified}>
-            <VerifiedIcon size={13} />
-          </View>
-        ) : null}
         {/* VoiceOver lit le temps en mots entiers (« il y a 3 jours », pas « 3 j ») : analyse VoiceOver du 16 décembre 2026. */}
         <Text style={styles.timestamp} accessibilityLabel={timeAgoSpoken(post.createdAt, getActiveLocale(), now)} maxFontSizeMultiplier={authorCap}>
           {ago}
         </Text>
-        {/* « ••• » : le menu d'iOS accroché au bouton (R2), dans sa zone de 44 pt. */}
-        <ActionMenu label={t.common.moreOptions} actions={actions} style={styles.moreButton} testID="publication-options">
-          <MoreIcon size={22} tint={color.encre} />
-        </ActionMenu>
+        {/* « ••• », seul au bord droit : le menu d'iOS accroché au bouton (R2), dans sa zone de 44 pt. */}
+        <View style={styles.moreButton}>
+          <ActionMenu label={t.common.moreOptions} actions={actions} testID="publication-options">
+            <MoreIcon size={MORE_ICON} tint={color.encre} />
+          </ActionMenu>
+        </View>
       </View>
 
       <View>
@@ -394,9 +407,9 @@ export function PostCard({
             {/* Analyse « expérience » (n° 23) : le cœur du bouton prend un petit ressort quand on aime (rien sous « Réduire
                 les animations », aucune vibration de plus) ; une autre publication dans la même case repart sans ressort. */}
             <Pop key={post.id} active={reacted}>
-              <HeartIcon size={ACTION_ICON} tint={color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
+              <HeartIcon size={HEART_ICON} tint={color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
             </Pop>
-            {likeCountOpensList(reactionCount) ? null : <Text style={styles.reactCount}>{reactionCount}</Text>}
+            {likeCountOpensList(reactionCount) ? null : <RollingNumber value={reactionCount} text={reactionCount.toLocaleString(getActiveLocale())} style={styles.reactCount} />}
           </Pressable>
           {likeCountOpensList(reactionCount) ? (
             <Pressable
@@ -406,19 +419,19 @@ export function PostCard({
               accessibilityLabel={t.memberLists.openLikes(reactionCount)}
               testID="nombre-jaime"
             >
-              <Text style={styles.reactCount}>{reactionCount}</Text>
+              <RollingNumber value={reactionCount} text={reactionCount.toLocaleString(getActiveLocale())} style={styles.reactCount} />
             </Pressable>
           ) : null}
         </View>
         <Pressable
           onPress={onOpenComments}
           disabled={!onOpenComments}
-          style={withPressed(styles.reactRow)}
+          style={withPressed(likeCountOpensList(reactionCount) ? [styles.reactRow, styles.reactRowAfterCount] : styles.reactRow)}
           accessibilityRole="button"
           accessibilityLabel={t.comments.countLabel(commentCount ?? post.commentCount)}
         >
           <CommentIcon size={ACTION_ICON} tint={color.encre} strokeWidth={ACTION_STROKE} />
-          <Text style={styles.reactCount}>{commentCount ?? post.commentCount}</Text>
+          <Text style={styles.reactCount}>{(commentCount ?? post.commentCount).toLocaleString(getActiveLocale())}</Text>
         </Pressable>
         {/* Envoyer cette publication : la feuille « Envoyer » (croquis 39). La personne
             qui la reçoit ne la voit que si elle a le droit de la voir (jamais proposé
@@ -458,36 +471,47 @@ export function PostCard({
             }}
             testID="bouton-enregistrer"
           >
-            <BookmarkIcon size={ACTION_ICON} tint={color.encre} filled={saveState.saved} strokeWidth={ACTION_STROKE} />
+            <BookmarkIcon size={ACTION_ICON} tint={saveState.saved ? color.bronze : color.encre} filled={saveState.saved} strokeWidth={ACTION_STROKE} />
           </Pressable>
         ) : null}
       </View>
 
       {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
+      {/* « Achat vérifié », écrit sous la pièce comme dans Mes achats (à côté du nom, la coche seule se lisait comme un
+          compte certifié) ; jamais sur une envie (lot 5). */}
+      {verified ? (
+        <View style={styles.verified} accessible accessibilityLabel={t.profile.verified}>
+          <VerifiedIcon size={13} tint={color.acier} />
+          <Text style={styles.verifiedLabel}>{t.profile.verified}</Text>
+        </View>
+      ) : null}
 
       {/* Publication « envie » (lot 5) : une pièce qu'on aimerait avoir,
           distincte d'un achat. Lien marchand ; la mention « lien affilié »
           est affichée par le bouton lui-même. */}
       {post.wish ? (
         <View style={styles.wishBox} testID="publication-envie">
-          <Text style={styles.wishLabel}>{t.post.wishLabel}</Text>
-          <Text style={styles.wishTitle}>{post.wish.title}</Text>
-          {post.wish.merchantName || post.wish.priceMin !== null ? (
-            <Text style={styles.wishMeta}>
-              {[post.wish.merchantName, post.wish.priceMin !== null ? formatPrice(post.wish.priceMin, post.wish.currency, getActiveLocale()) : null]
-                .filter(Boolean)
-                .join(" · ")}
-            </Text>
-          ) : null}
+          {/* Dans le Fil, une ligne ; sur l'écran de la publication, le nom entier. */}
+          <Text style={styles.wishTitle} numberOfLines={onOpenComments ? nameLines : undefined}>
+            {post.wish.title}
+          </Text>
+          {/* Le prix, puis « Envie » (jamais un achat). La boutique est écrite par le lien ; sans lien, à la suite. */}
+          <View style={styles.wishFacts}>
+            {post.wish.priceMin !== null ? <Text style={styles.wishPrice}>{formatPrice(post.wish.priceMin, post.wish.currency, getActiveLocale())}</Text> : null}
+            <Text style={styles.wishMeta}>{[t.post.wishLabel, post.wish.merchantUrl ? null : post.wish.merchantName].filter(Boolean).join(", ")}</Text>
+          </View>
           {post.wish.merchantUrl ? (
-            <MerchantLinkButton
-              url={post.wish.merchantUrl}
-              merchantName={post.wish.merchantName}
-              matchId={post.wish.productMatchId}
-              context="post"
-              isAffiliate={post.wish.isAffiliate}
-              compact
-            />
+            // « Lien affilié » à côté du lien, sur la même ligne ; dessous au grand texte, ou quand la place manque.
+            <View style={fontScale > 1.3 ? null : styles.wishShop}>
+              <MerchantLinkButton
+                url={post.wish.merchantUrl}
+                merchantName={post.wish.merchantName}
+                matchId={post.wish.productMatchId}
+                context="post"
+                isAffiliate={post.wish.isAffiliate}
+                compact
+              />
+            </View>
           ) : null}
         </View>
       ) : null}
@@ -498,8 +522,7 @@ export function PostCard({
             piece.merchantUrl ? (
               <Pressable
                 key={piece.id}
-                style={withPressed(styles.tagChip)}
-                hitSlop={{ top: 9, bottom: 9 }}
+                style={withPressed(styles.tagLine)}
                 onPress={() =>
                   openMerchantLink({ matchId: piece.productMatchId, url: piece.merchantUrl!, context: "post" })
                 }
@@ -511,19 +534,41 @@ export function PostCard({
                   .filter(Boolean)
                   .join(", ")}
               >
-                {/* Pièce taguée : la pastille ouvre la boutique, la mention « Lien affilié » s'écrit dedans. Recette du build 12
-                    (un nom de 80 caractères sortait de l'écran) : la pastille tient sur une ligne, dans la largeur de la
-                    publication ; c'est le nom qui se raccourcit (« … »), la mention reste toujours entière à sa suite. */}
-                <Text style={styles.tagChipLabel} numberOfLines={1}>
-                  {piece.productName}
-                </Text>
-                <AffiliateMention isAffiliate={piece.isAffiliate} inline />
+                {/* Pièce taguée (version 6) : une ligne posée sur la page, sans fond ; le carré fléché dit qu'elle ouvre la
+                    boutique. Un nom long se raccourcit (« … ») ; la mention « Lien affilié » reste entière. */}
+                {piece.imageUrl ? <FadeInImage source={{ uri: piece.imageUrl }} corner="vignette" style={styles.tagThumb} /> : null}
+                <View style={styles.tagText}>
+                  <Text style={styles.tagName} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.secondary, pieceWidth)}>
+                    {piece.productName}
+                  </Text>
+                  <View style={[styles.tagFacts, fontScale > 1.3 ? styles.tagFactsLarge : null]}>
+                    {piece.merchantName ? (
+                      <>
+                        <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
+                          {piece.isAffiliate ? `${piece.merchantName},` : piece.merchantName}
+                        </Text>
+                        <AffiliateMention isAffiliate={piece.isAffiliate} inline />
+                      </>
+                    ) : (
+                      <AffiliateMention isAffiliate={piece.isAffiliate} />
+                    )}
+                  </View>
+                </View>
+                <LeaveSign />
               </Pressable>
             ) : (
-              <View key={piece.id} style={styles.tagChip}>
-                <Text style={styles.tagChipLabel} numberOfLines={1}>
-                  {piece.productName}
-                </Text>
+              <View key={piece.id} style={styles.tagLine}>
+                {piece.imageUrl ? <FadeInImage source={{ uri: piece.imageUrl }} corner="vignette" style={styles.tagThumb} /> : null}
+                <View style={styles.tagText}>
+                  <Text style={styles.tagName} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.secondary, pieceWidth)}>
+                    {piece.productName}
+                  </Text>
+                  {piece.merchantName ? (
+                    <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
+                      {piece.merchantName}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
             )
           )}
@@ -571,46 +616,64 @@ export function PostCard({
 
 /** Une cible de 44 pt autour d'une icône de 26 : 9 pt de chaque côté. */
 const ICON_PAD = (44 - ACTION_ICON) / 2;
+/** La place gardée au nombre de J'aime et à celui des commentaires (26, jusqu'à trois chiffres environ) : le cœur, la bulle
+ * et l'avion sont à pas égal, et ne bougent pas quand un nombre prend un chiffre de plus. */
+const COUNT_ROOM = 44 - 2 * ICON_PAD;
 
 const styles = themedStyles(() => ({
   // R19 : 16 pt de marge, comme le reste de l'app.
-  post: { paddingHorizontal: space.md, paddingBottom: space.lg },
-  author: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: space.sm },
+  // Version 6 : 28 pt de vide entre deux publications (20 ici, le reste dans la ligne de l'auteur), sans filet.
+  post: { paddingHorizontal: space.page, paddingBottom: space.page },
+  author: { flexDirection: "row", alignItems: "center", gap: space.sm, marginBottom: space.xs },
   authorName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, flexShrink: 1 },
   // Recette du lot 3 (très grand texte) : flexShrink 0 écrit, comme sur l'iPhone (Yoga) ; sur le site, un texte
   // rétrécit par défaut et « il y a 3 h » passait sur trois lignes à côté d'un long nom. C'est le nom qui passe à la ligne.
-  timestamp: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginLeft: "auto", flexShrink: 0 },
-  // « ••• » : sa zone de 44 pt déborde dans la marge, l'icône rejoint le bord du contenu (croquis 24).
-  moreButton: { marginRight: -ICON_PAD },
-  media: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.piece, borderCurve: "continuous", overflow: "hidden" },
+  timestamp: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, flexShrink: 0 },
+  // « ••• » : sa zone de 44 pt déborde dans la marge, le DESSIN (pas sa boîte) finit au bord du contenu (croquis 24,
+  // version 6 ; components/icons.tsx, iconEdge). La marge est sur une vue à part : dans le menu d'iOS, elle se perdrait.
+  moreButton: { marginLeft: "auto", marginRight: -((44 - MORE_ICON) / 2 + iconEdge("more", MORE_ICON)) },
+  // Carrée, comme le carrousel (components/post-carousel.tsx) et l'app d'avant.
+  media: { width: "100%", aspectRatio: 1, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
   heartOverlay: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
   // Cible de 44 points, l'icône de 28 dans le coin bas gauche de la photo.
   peopleButton: { position: "absolute", left: 0, bottom: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   peopleBadge: { width: 28, height: 28, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
   caption: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, marginTop: space.xs },
-  tagRow: { flexDirection: "row", flexWrap: "wrap", gap: space.sm, marginTop: 10 },
-  wishBox: { marginTop: 12, gap: 2 },
-  wishLabel: { alignSelf: "flex-start", fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.acier, borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 2, marginBottom: 4 },
-  wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  verified: { flexDirection: "row", alignItems: "center", gap: space.xs, marginTop: space.xs },
+  verifiedLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // Version 6 : les pièces de la publication, une ligne chacune, sans fond : vignette de 40, nom, boutique, signe.
+  tagRow: { marginTop: space.sm },
+  tagLine: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: 48, paddingVertical: space.xs },
+  tagThumb: { width: 40, height: 40 },
+  tagText: { flex: 1, minWidth: 0 },
+  tagName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  tagFacts: { flexDirection: "row", alignItems: "center", columnGap: space.xs },
+  tagFactsLarge: { flexDirection: "column", alignItems: "flex-start" },
+  tagShop: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  wishBox: { marginTop: space.sm },
+  wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
+  wishFacts: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
+  wishPrice: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  wishShop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.cell },
   wishMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  tagChip: { flexDirection: "row", alignItems: "center", flexShrink: 1, maxWidth: "100%", borderWidth: 1, borderColor: color.filet, borderRadius: radius.full, paddingVertical: 5, paddingHorizontal: 11 },
-  tagChipLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   // La rangée du croquis 24 : chaque icône dans sa cible de 44 pt ; la rangée déborde de 9 pt dans les marges pour
   // que la première icône et le signet rejoignent le bord du contenu. Le signet va tout à droite.
   actions: { flexDirection: "row", alignItems: "center", marginTop: space.xs, marginHorizontal: -ICON_PAD },
   reactRow: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, minWidth: 44, paddingHorizontal: ICON_PAD },
   iconButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
-  likeGroup: { flexDirection: "row", alignItems: "center" },
+  likeGroup: { flexDirection: "row", alignItems: "center", marginLeft: -iconEdge("heart", HEART_ICON) },
   // Le cœur : une cible de 44 points au moins, par le remplissage (pas par
-  // « hitSlop », que le site ignore) : 9 + 26 (l'icône) + 9 = 44.
+  // « hitSlop », que le site ignore) : 9 + 25 (l'icône) + 9, et jamais moins de 44.
   likeButton: { flexDirection: "row", alignItems: "center", minHeight: 44, minWidth: 44, paddingLeft: 9 },
   likeButtonBeforeCount: { paddingRight: 9 },
   // À zéro, le nombre est dans le bouton : le toucher aime.
   likeButtonAlone: { gap: 6, paddingRight: 9 },
-  // Le nombre qui ouvre « Aimé par » : 44 points de haut par le remplissage, sans grossir le texte.
-  likeCount: { minHeight: 44, paddingRight: 9, justifyContent: "center", marginLeft: -3 },
+  // Le nombre qui ouvre « Aimé par » : 44 points de haut et de large par le remplissage (COUNT_ROOM et le vide de 18 qui le
+  // sépare de la bulle, que la bulle ne reprend pas), sans grossir le texte.
+  likeCount: { minHeight: 44, minWidth: 44, paddingRight: 2 * ICON_PAD, justifyContent: "center", marginLeft: -3 },
+  reactRowAfterCount: { paddingLeft: 0 },
   // Le signet, au bout de la rangée.
-  bookmarkButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", marginLeft: "auto" },
-  reactCount: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  authorLink: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
+  bookmarkButton: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center", marginLeft: "auto", marginRight: -iconEdge("bookmark", ACTION_ICON) },
+  reactCount: { minWidth: COUNT_ROOM, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  authorLink: { flexDirection: "row", alignItems: "center", gap: space.sm, flexShrink: 1, minHeight: 44 },
 }));

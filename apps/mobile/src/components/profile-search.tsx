@@ -1,17 +1,17 @@
 import { useCallback, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { FollowState, PublicProfile } from "@monapp/shared-types";
 import { ApiError, followUser, unfollowUser } from "@/lib/api";
-import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { t } from "@/i18n";
-import { Avatar } from "@/components/avatar";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { CloseIcon, MoreIcon } from "@/components/icons";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
-import { Skeleton } from "@/components/skeleton";
+import { SectionTitle } from "@/components/section-title";
+import { PERSON_AVATAR, PERSON_GAP, PERSON_ROW, PersonLine, PersonLineSkeleton } from "@/components/person-line";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { useReportBlock } from "@/components/report-block-menu";
 import { confirmDestructive } from "@/lib/confirm";
@@ -27,10 +27,11 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useAnnounce } from "@/lib/accessibility";
 import type { RecentProfile } from "@/lib/recent-profiles";
 import { rowWidth, textButtonMaxWidth } from "@/lib/cell-width";
+import { SearchCancel, SearchField } from "@/components/search-field";
 
-/** Les lignes de la recherche de profils (styles `resultRow`, `recentRow`, `person`, `more`, `remove`) : l'écart entre
+/** Les lignes de la recherche de profils (styles `row`, `person`, `more`, `remove`) : l'écart entre
  * leurs morceaux, et la place prise par le « ••• » ou la croix (leur zone de 44 pt, dont 12 pt débordent à droite). */
-const ROW_GAP = 12;
+const ROW_GAP = PERSON_GAP;
 const TRAILING_ZONE = size.touchTarget - ROW_GAP;
 
 // Build 11 (croquis « Rechercher un profil, sur place », validé par le
@@ -90,52 +91,30 @@ export function useProfileSearch({ openAtStart = false }: { openAtStart?: boolea
 
 export type ProfileSearch = ReturnType<typeof useProfileSearch>;
 
-/** 32 × 40 dessinés + ces marges : 44 pt sous le doigt (R13). */
-const CLEAR_HIT_SLOP = { top: 2, bottom: 2, left: 6, right: 6 };
-
-/** Le champ, dans la pastille étirée. Jamais la bulle « Remplir » d'iOS : rien à remplir ici. */
+/** Le champ commun (components/search-field.tsx), sur toute la ligne du titre. */
 export function ProfileSearchInput({ search }: { search: ProfileSearch }) {
   return (
-    <>
-      <TextInput
-        style={styles.input}
-        value={search.query}
-        onChangeText={search.onChangeText}
-        placeholder={t.feed.searchProfiles}
-        placeholderTextColor={color.acierSurPlinthe}
-        accessibilityLabel={t.peopleSearch.label}
-        // Le clavier aux couleurs du thème de l'app (R12).
-        keyboardAppearance={getActiveScheme()}
-        // Ouverte par un toucher sur la pastille : le clavier vient avec elle.
-        autoFocus
-        autoCapitalize="none"
-        autoCorrect={false}
-        spellCheck={false}
-        textContentType="none"
-        autoComplete="off"
-        importantForAutofill="no"
-        returnKeyType="search"
-        maxLength={60}
-        testID="fil-recherche-champ"
-      />
-      {search.query.length > 0 ? (
-        // Charte (R13) : 44 pt sous le doigt autour de la croix (32 × 40 dessinés dans le champ de 40).
-        <Pressable onPress={search.clear} hitSlop={CLEAR_HIT_SLOP} style={withPressed(styles.clear)} accessibilityRole="button" accessibilityLabel={t.retrouverPieces.historySearchClear}>
-          <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-        </Pressable>
-      ) : null}
-    </>
+    <SearchField
+      value={search.query}
+      onChangeText={search.onChangeText}
+      onClear={search.clear}
+      placeholder={t.feed.searchProfiles}
+      placeholderShort={t.messages.search}
+      accessibilityLabel={t.peopleSearch.label}
+      clearLabel={t.retrouverPieces.historySearchClear}
+      // Ouverte par un toucher sur la loupe : le clavier vient avec elle.
+      autoFocus
+      maxLength={60}
+      style={styles.field}
+      testID="fil-recherche-champ"
+    />
   );
 }
 
 /** « Annuler », à droite du champ. `onCancel` : ce qu'il fait d'autre que refermer la recherche sur place (l'écran
  * « Rechercher un profil » revient en arrière). */
 export function ProfileSearchCancel({ search, onCancel }: { search: ProfileSearch; onCancel?: () => void }) {
-  return (
-    <Pressable onPress={onCancel ?? search.stop} style={withPressed(styles.cancel)} accessibilityRole="button" testID="fil-recherche-annuler">
-      <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-    </Pressable>
-  );
+  return <SearchCancel onPress={onCancel ?? search.stop} testID="fil-recherche-annuler" />;
 }
 
 /** Un résultat : le profil (photo, nom, @pseudo), le bouton d'abonnement à trois états, et « ••• » (Signaler, Bloquer),
@@ -176,24 +155,17 @@ function ResultRow({ person, onOpenProfile, menuActions }: { person: PublicProfi
   const line = rowWidth(windowWidth);
   const personWidth = Math.max(0, line - 2 * ROW_GAP - TRAILING_ZONE - textButtonMaxWidth(button.label, { fontSize: font.secondary, fontScale, padding: space.md }));
   return (
-    <View style={styles.resultRow}>
+    <View style={styles.row}>
       <View style={styles.personCell}>
         <ActionContextMenu actions={menuActions} width={personWidth}>
           {(menu) => (
             <Pressable {...listRowPress} onPress={onOpenProfile} {...menu} style={withPressed(styles.person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
-              <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={48} />
-              <View style={[styles.personText, { maxWidth: Math.max(0, line - 48 - ROW_GAP) }]}>
-                <Text style={styles.resultName} numberOfLines={1}>
-                  {person.displayName}
-                </Text>
-                <Text style={styles.handle} numberOfLines={1}>
-                  @{person.username}
-                </Text>
-              </View>
+              <PersonLine person={person} textMaxWidth={line - PERSON_AVATAR - ROW_GAP} />
             </Pressable>
           )}
         </ActionContextMenu>
       </View>
+      {/* Version 8 : toujours un vrai bouton, comme dans l'app d'aujourd'hui. */}
       <Button variant={button.primary ? "primary" : "secondary"} size="compact" label={button.label} accessibilityLabel={button.accessibilityLabel} accessibilityHint={button.hint} onPress={() => void handleToggle()} />
       {/* Relecture du build 11 : signaler ou bloquer un compte directement depuis les résultats, comme sur l'écran
           « Rechercher un profil » (règle 1.2 d'Apple). Le menu d'iOS, accroché au « ••• » (R2). Le clavier se range
@@ -214,20 +186,12 @@ function RecentRow({ person, onOpenProfile, onRemove }: { person: RecentProfile;
   const { width: windowWidth } = useWindowDimensions();
   const personWidth = rowWidth(windowWidth, { beside: ROW_GAP + TRAILING_ZONE });
   return (
-    <View style={styles.recentRow}>
+    <View style={styles.row}>
       <View style={styles.personCell}>
         <ActionContextMenu actions={actions} width={personWidth}>
           {(menu) => (
             <Pressable {...listRowPress} onPress={onOpenProfile} {...menu} style={withPressed(styles.person)} accessibilityRole="link" accessibilityLabel={t.common.viewProfile(person.displayName)}>
-              <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={44} />
-              <View style={[styles.personText, { maxWidth: Math.max(0, personWidth - 44 - ROW_GAP) }]}>
-                <Text style={styles.recentName} numberOfLines={1}>
-                  {person.displayName}
-                </Text>
-                <Text style={styles.handle} numberOfLines={1}>
-                  @{person.username}
-                </Text>
-              </View>
+              <PersonLine person={person} textMaxWidth={personWidth - PERSON_AVATAR - ROW_GAP} />
             </Pressable>
           )}
         </ActionContextMenu>
@@ -244,12 +208,8 @@ function ResultSkeleton() {
   return (
     <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {[0, 1].map((index) => (
-        <View key={index} style={styles.resultRow}>
-          <Skeleton style={styles.avatarSkeleton} />
-          <View style={styles.personText}>
-            <Skeleton style={{ width: "50%", height: 13, marginBottom: 6 }} />
-            <Skeleton style={{ width: "30%", height: 11 }} />
-          </View>
+        <View key={index} style={styles.row}>
+          <PersonLineSkeleton />
         </View>
       ))}
     </View>
@@ -352,14 +312,7 @@ export function ProfileSearchPanel({
 
         {recentShown.length > 0 ? (
           <View style={styles.recents}>
-            <View style={styles.recentHead}>
-              <Text style={styles.recentTitle} accessibilityRole="header">
-                {t.peopleSearch.recentTitle}
-              </Text>
-              <Pressable onPress={askClearAll} style={withPressed(styles.clearAll)} accessibilityRole="button" accessibilityLabel={t.peopleSearch.recentClearAllLabel}>
-                <Text style={styles.clearAllLabel}>{t.peopleSearch.recentClearAll}</Text>
-              </Pressable>
-            </View>
+            <SectionTitle first title={t.peopleSearch.recentTitle} action={{ label: t.peopleSearch.recentClearAll, onPress: askClearAll, accessibilityLabel: t.peopleSearch.recentClearAllLabel }} style={styles.recentHead} />
             {recentShown.map((person) => (
               <RecentRow key={person.id} person={person} onOpenProfile={() => open(person)} onRemove={() => recents.forget(person.id)} />
             ))}
@@ -378,34 +331,23 @@ export function ProfileSearchPanel({
 }
 
 const styles = themedStyles(() => ({
+  field: { flex: 1 },
   // Dans le champ (fond plinthe) : le texte d'attente au gris lisible sur la plinthe ; 16 pt (croquis 15).
-  input: { flex: 1, minWidth: 0, fontSize: font.button, color: color.encre, paddingVertical: space.sm },
-  clear: { flexShrink: 0, minWidth: 32, minHeight: 40, alignItems: "center", justifyContent: "center", marginRight: -space.sm },
-  cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center", paddingLeft: 12 },
-  cancelLabel: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   // Par-dessus le Fil, sous la ligne du titre, jusqu'en bas (la barre flottante passe dessus).
   panel: { position: "absolute", left: 0, right: 0, bottom: 0, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  error: { fontSize: font.caption, color: color.acier, marginBottom: space.md },
-  empty: { fontSize: font.secondary, color: color.acier, textAlign: "center", marginTop: space.lg },
-  resultRow: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12 },
-  recentRow: { minHeight: 60, flexDirection: "row", alignItems: "center", gap: 12 },
+  content: { paddingHorizontal: space.page, paddingTop: space.sm, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginVertical: space.md },
+  empty: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, textAlign: "center", marginTop: space.section },
+  // Un résultat et un récent : la ligne commune (components/person-line.tsx).
+  row: PERSON_ROW,
   // La case du menu d'appui long : sa largeur, le reste de la ligne.
   personCell: { flex: 1, minWidth: 0 },
-  person: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: size.touchTarget },
-  avatarSkeleton: { width: 48, height: 48, borderRadius: radius.full },
-  personText: { flex: 1, minWidth: 0, gap: 2 },
-  resultName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  recentName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.medium, color: color.encre },
-  handle: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  recents: { marginTop: space.sm },
-  recentHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", columnGap: space.sm },
-  recentTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  clearAll: { minHeight: size.touchTarget, minWidth: size.touchTarget, justifyContent: "center", alignItems: "flex-end" },
-  clearAllLabel: { fontSize: font.secondary, color: color.acier },
+  person: { flexDirection: "row", alignItems: "center", gap: PERSON_GAP, minHeight: size.touchTarget },
+  recents: { marginTop: space.md },
+  recentHead: { marginBottom: space.sm },
   remove: { flexShrink: 0, width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center", marginRight: -12 },
   // « ••• » : 44 pt au toucher, l'icône au bord de la colonne, comme la croix des récents.
   more: { flexShrink: 0, marginRight: -12 },
   // La rangée défile jusqu'aux bords de l'écran (elle a ses propres marges).
-  suggestions: { marginHorizontal: -space.md, marginTop: space.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },
+  suggestions: { marginHorizontal: -space.page },
 }));

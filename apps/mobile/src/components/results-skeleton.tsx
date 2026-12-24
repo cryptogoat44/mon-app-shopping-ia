@@ -15,6 +15,7 @@ import { PIECE_GALLERY } from "@/lib/piece-gallery";
 import { GALLERY_DOTS_BAND } from "@/components/piece-gallery";
 import { ResultSortBar } from "@/components/result-sort-bar";
 import { YourPieceChip } from "@/components/your-piece";
+import { LogoWater } from "@/components/logo-water";
 import { FadeSwap } from "@/components/fade-swap";
 import { Button } from "@/components/button";
 import { themedStyles } from "@/theme/themed-styles";
@@ -194,7 +195,7 @@ export function ResultsSkeleton({
   // Croquis 29 : la forme de la grande image de la page (lib/result-hero.ts), à la même largeur.
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   // Point 51 (très grand texte) : la même forme que l'écran, taille du texte comprise (lib/result-hero.ts).
-  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale);
+  const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale);
   const hero = <Animated.View style={[styles.hero, { aspectRatio: heroRatio }, { opacity: breath }]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
 
   if (shapesOnly) return hero;
@@ -222,6 +223,11 @@ export function ResultsSkeleton({
             trouvée ; la vignette nette paraît ensuite en fondu par-dessus). */}
         <View>
           {hero}
+          {/* Version 9 : le « S » de Spotto et son sillage, au milieu de la place de l'image, pendant qu'il cherche ; fixe
+              sur le calque d'entrée des résultats, qui s'efface avec lui. */}
+          <View style={styles.water} pointerEvents="none" testID="attente-sillage">
+            <LogoWater film="flow" width={WATER_WIDTH} still={!breathing} />
+          </View>
           {thumbnail === "pending" || (thumbnail && startedPending.current) ? <YourPieceChip image={null} /> : null}
           {thumbnail && thumbnail !== "pending" ? <ThumbnailFadeIn image={thumbnail} fade={startedPending.current} /> : null}
         </View>
@@ -256,6 +262,9 @@ export function ResultsSkeleton({
   );
 }
 
+/** Le « S » y fait 89 points de haut (640 sur 1152) : discret au milieu d'une image de toute la largeur. */
+const WATER_WIDTH = 160;
+
 // Mesures de spot/result.tsx (nav, navSide, close, content, verdictPlace, contextRow, heroSkeleton, rankLabel,
 // name) : les mêmes au point près, pour que le passage aux résultats ne fasse rien sauter.
 const styles = themedStyles(() => ({
@@ -264,7 +273,8 @@ const styles = themedStyles(() => ({
   nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   close: { fontSize: font.body, fontWeight: "400", color: color.encre },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  water: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" },
   verdictPlace: { minHeight: 1 },
   contextRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.md, minHeight: 44, marginBottom: space.xs },
   // La place de la grande image : celle de la galerie pendant son chargement (piece-gallery.tsx, `waiting`), avec le

@@ -47,6 +47,7 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useAnnounce } from "@/lib/accessibility";
 import { currentDevice } from "@/components/link-notice";
 import { themedStyles } from "@/theme/themed-styles";
+import { TraceRipple } from "@/components/trace-ripple";
 
 /** Fondu du voile au lâcher, de la lueur, d'un tracé refusé. */
 const FADE_MS = 240;
@@ -193,6 +194,8 @@ export function TraceLayer({
   const trailFade = useRef(new Animated.Value(1)).current;
   // Vrai entre un tracé retenu et l'arrivée de sa zone : elle s'allume en fondu.
   const released = useRef(false);
+  // Version 9 : l'onde qui quitte la pièce entourée, une par tracé retenu (0 : aucune encore).
+  const [ripple, setRipple] = useState(0);
 
   // Une fois l'image mesurée, le cadre prend sa forme : pour une photo en
   // largeur, il perd aussi sa hauteur vide (jamais plus haut que `height`).
@@ -223,6 +226,7 @@ export function TraceLayer({
     setRejected(false);
     if (released.current) {
       released.current = false;
+      if (latest.current.duration > 0) setRipple((count) => count + 1);
       const fade = { duration: latest.current.duration, easing: Easing.out(Easing.cubic), useNativeDriver };
       Animated.parallel([Animated.timing(veil, { ...fade, toValue: 1 }), Animated.timing(glow, { ...fade, toValue: 0 })]).start();
     } else {
@@ -451,6 +455,9 @@ export function TraceLayer({
                 </Svg>
               </Animated.View>
             ) : null}
+
+            {/* L'onde : deux anneaux qui s'éloignent de la forme et s'effacent (components/trace-ripple.tsx). */}
+            {ripple > 0 && shapePath && zone && !aiFrame && !drawing ? <TraceRipple key={ripple} shape={shapePath} box={cropToBox(zone.crop, frame)} width={frame.width} height={frame.height} /> : null}
 
             {/* 4. La lueur ronde au bout du doigt ; elle s'éteint en fondu au lâcher. */}
             {headTrail?.head ? (

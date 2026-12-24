@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import type { SharedCollectionSummary } from "@monapp/shared-types";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { fetchUserCollections } from "@/lib/api";
@@ -14,7 +14,11 @@ import { MoreIcon } from "@/components/icons";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { useReportBlock } from "@/components/report-block-menu";
+import { PhotoEdge } from "@/components/photo-edge";
+import { SectionTitle } from "@/components/section-title";
 import { SpotImage } from "@/components/spot-image";
+import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth } from "@/lib/cell-width";
+import { captionTextWidth } from "@/lib/piece-caption";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -32,6 +36,7 @@ import { themedStyles } from "@/theme/themed-styles";
 export function FriendCollections({ userId, displayName, refreshKey }: { userId: string; displayName: string; refreshKey: string }) {
   const router = useRouter();
   const status = useCollectionsStatus();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
   const { session } = useAuth();
   const [collections, setCollections] = useState<SharedCollectionSummary[] | null>(null);
   const reportable = canReportCollection(status, userId, session?.user.id);
@@ -74,21 +79,28 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
     );
   }
 
+  /** La largeur d'une carte : la couverture, ou le plus long mot de son nom (jamais coupé) ; connue d'avance, elle sert
+   * aussi au menu d'iOS (point 41). */
+  const textScale = Math.max(1, fontScale);
+  const cardWidth = (name: string) => {
+    const longestWord = Math.max(...name.split(/\s+/).map((word) => captionTextWidth(word, font.caption, textScale)));
+    return Math.min(frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }), Math.ceil(Math.max(COVER_WIDTH * textScale, longestWord)));
+  };
+
   return (
     <View style={styles.section} testID="collections-ami">
-      <Text style={styles.title} accessibilityRole="header">
-        {t.collections.friendSection}
-      </Text>
+      <SectionTitle title={t.collections.friendSection} style={styles.title} />
       <Text style={styles.hint}>{t.collections.friendSectionHint(displayName)}</Text>
       {/* Retours du build 4 : le toucher de l'heure remonte le profil, jamais cette rangée. */}
-      <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} showsVerticalScrollIndicator={false}>
+      <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} style={styles.scroll} contentContainerStyle={styles.row} showsVerticalScrollIndicator={false}>
         {collections.map((collection) => {
           const actions = actionsFor(collection);
+          const width = cardWidth(collection.name);
           return (
-            // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur fixe de la carte, donnée au
-            // menu d'appui long d'iOS dès le premier rendu (un nom long se coupe dans la carte).
-            <View key={collection.id} style={styles.card}>
-              <ActionContextMenu actions={actions} width={CARD_WIDTH}>
+            // Retours du build 12 dans le simulateur (point 41, 17 décembre 2026) : la largeur de la carte, donnée au menu
+            // d'appui long d'iOS dès le premier rendu.
+            <View key={collection.id} style={{ width }}>
+              <ActionContextMenu actions={actions} width={width}>
                 {(menu) => (
                   <Pressable
                     onPress={() => router.push({ pathname: "/collection-ami", params: { id: collection.id } })}
@@ -103,26 +115,25 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
                       ) : (
                         <ImageUnavailable variant="thumb" accessible={false} />
                       )}
+                      <PhotoEdge corner={radius.tile} />
                     </View>
-                    <Text style={[styles.name, { maxWidth: CARD_WIDTH }]} numberOfLines={1}>
+                    <Text style={styles.name} numberOfLines={2}>
                       {collection.name}
                     </Text>
                     {/* Recette à la plus grande taille du texte (point 69 : « 5 en / vies ») : la carte garde sa largeur ; le
                         nombre (qui ne se coupe jamais) ne grandit que tant qu'il y tient (lib/text-fit.ts). */}
-                    <Text style={styles.count} maxFontSizeMultiplier={wordSafeMaxScale(t.collections.itemCount(collection.itemCount), font.caption, CARD_WIDTH)}>
+                    <Text style={styles.count} maxFontSizeMultiplier={wordSafeMaxScale(t.collections.itemCount(collection.itemCount), font.caption, width)}>
                       {t.collections.itemCount(collection.itemCount)}
                     </Text>
                   </Pressable>
                 )}
               </ActionContextMenu>
-              {/* Un bouton à part, jamais dans celui qui ouvre la collection : 44 pt sous le doigt, le disque dessiné
-                  dedans. La vue autour le pose sur le coin de la couverture (sur l'iPhone, le menu d'iOS l'enveloppe). */}
+              {/* Un bouton à part, jamais dans celui qui ouvre la collection : 44 pt sous le doigt. Version 6 : plus de disque
+                  sur la photo, les points au bout de la ligne du nombre d'envies. */}
               {actions.length > 0 ? (
-                <View style={styles.moreSpot}>
+                <View style={[styles.moreSpot, { bottom: (lineHeight.caption * textScale - size.touchTarget) / 2 }]}>
                   <ActionMenu label={t.collections.optionsLabel(collection.name)} actions={actions} testID={`options-collection-${collection.id}`}>
-                    <View style={styles.moreDisc}>
-                      <MoreIcon size={16} tint={color.encre} />
-                    </View>
+                    <MoreIcon size={18} tint={color.acier} />
                   </ActionMenu>
                 </View>
               ) : null}
@@ -134,21 +145,22 @@ export function FriendCollections({ userId, displayName, refreshKey }: { userId:
   );
 }
 
-/** La carte d'une collection (sa couverture carrée), en points : sa largeur est aussi celle du menu d'iOS (point 41). */
-const CARD_WIDTH = 120;
+/** Version 6 : une couverture basse. Une seule photo : jamais plus large, elle reste nette et se reconnaît ; un nom long
+ * passe sur deux lignes. */
+const COVER_HEIGHT = 64;
+const COVER_WIDTH = 112;
 
 const styles = themedStyles(() => ({
-  section: { alignSelf: "stretch", marginTop: space.xl },
-  title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre },
-  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2, marginBottom: space.sm },
-  row: { gap: space.sm },
-  card: { width: CARD_WIDTH },
-  // La zone de 44 pt sur le coin de la couverture ; le disque de 32 pt y est centré (6 pt du bord, comme avant).
-  moreSpot: { position: "absolute", top: space.xs - 6, right: space.xs - 6, width: size.touchTarget, height: size.touchTarget },
-  moreDisc: { width: 32, height: 32, borderRadius: radius.full, backgroundColor: color.porcelaine, alignItems: "center", justifyContent: "center" },
-  // Charte R27 : UN rayon pour toutes les vignettes et tuiles (radius.thumb).
-  cover: { width: CARD_WIDTH, height: CARD_WIDTH, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
+  section: { alignSelf: "stretch" },
+  title: { marginBottom: 0 },
+  hint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginBottom: space.cell },
+  // D'un bord à l'autre de l'écran : une carte coupée à droite dit qu'il y en a d'autres.
+  scroll: { marginHorizontal: -space.page },
+  row: { alignItems: "flex-start", paddingHorizontal: space.page, gap: space.cell },
+  // La zone de 44 pt au bout de la ligne du nombre, son dessin sur le bord de la couverture.
+  moreSpot: { position: "absolute", right: -space.cell, width: size.touchTarget, height: size.touchTarget },
+  cover: { width: COVER_WIDTH, height: COVER_HEIGHT, borderRadius: radius.tile, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
   fill: { width: "100%", height: "100%" },
-  name: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, marginTop: space.xs },
+  name: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, marginTop: space.sm },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
 }));

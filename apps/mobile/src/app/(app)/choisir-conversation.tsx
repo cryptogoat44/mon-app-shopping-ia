@@ -1,27 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { ConversationSummary, PublicProfile } from "@monapp/shared-types";
-import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
-import { pressedStyle, withPressed } from "@/theme/pressed";
+import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
+import { withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { fetchConversations, searchUsers } from "@/lib/api";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
-import { ConversationRow } from "@/components/conversation-row";
+import { CONVERSATION_AVATAR, CONVERSATION_ROW_PADDING, ConversationRow } from "@/components/conversation-row";
 import { EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
-import { CloseIcon, SearchIcon } from "@/components/icons";
 import { LoadFailure } from "@/components/load-failure";
 import { AppRefreshControl } from "@/components/refresh-control";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
+import { SectionTitle } from "@/components/section-title";
 import { Skeleton } from "@/components/skeleton";
 // Le mouvement de la recherche de profils du Fil : l'étirement, ou le fondu seul de « Réduire les animations ».
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
 import { themedStyles } from "@/theme/themed-styles";
-import { Avatar } from "@/components/avatar";
+import { PERSON_ROW, PersonLine, PersonLineSkeleton } from "@/components/person-line";
+import { SearchCancel, SearchField } from "@/components/search-field";
 
 // « Envoyer dans une conversation » (lot messages), depuis une envie
 // (`wishId`), ou « Envoyer à un ami » depuis l'écran Résultat (`matchId`, une
@@ -132,47 +133,22 @@ export default function ChooseConversationScreen() {
     }, [searching])
   );
 
-  // Toujours le même champ (il garde le clavier) : sous les conversations, puis en haut pendant la recherche ; pour un
-  // nouveau message (croquis 43), en premier, au-dessus des conversations.
+  // Toujours le même champ (il garde le clavier), en premier, au-dessus des conversations (croquis 43 ; version 6 : avec
+  // une carte jointe aussi, il reste en vue quel que soit le nombre de conversations), puis en haut pendant la recherche.
   const searchField = (
     <View style={styles.searchRow}>
-      <View style={styles.searchBar}>
-        <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder={t.messages.chooseSearchLabel}
-          placeholderTextColor={color.acierSurPlinthe}
-          value={people.query}
-          onChangeText={people.search}
-          onFocus={startSearch}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          // Build 11 : un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
-          textContentType="none"
-          autoComplete="off"
-          importantForAutofill="no"
-          returnKeyType="search"
-          keyboardAppearance={getActiveScheme()}
-          accessibilityLabel={t.messages.chooseSearchLabel}
-          testID="choisir-conversation-recherche"
-        />
-        {people.query.length > 0 ? (
-          <Pressable
-            onPress={() => people.search("")}
-            style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
-            accessibilityRole="button"
-            accessibilityLabel={t.wishlist.clearSearch}
-          >
-            <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-          </Pressable>
-        ) : null}
-      </View>
-      {searching ? (
-        <Pressable onPress={() => cancelRef.current()} style={withPressed(styles.cancel)} accessibilityRole="button" testID="choisir-conversation-annuler">
-          <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-        </Pressable>
-      ) : null}
+      <SearchField
+        value={people.query}
+        onChangeText={people.search}
+        onFocus={startSearch}
+        placeholder={t.messages.chooseSearchLabel}
+        placeholderShort={t.messages.search}
+        accessibilityLabel={t.messages.chooseSearchLabel}
+        accessibilityHint={compose ? undefined : t.messages.chooseSomeoneElse}
+        style={styles.searchField}
+        testID="choisir-conversation-recherche"
+      />
+      {searching ? <SearchCancel onPress={() => cancelRef.current()} testID="choisir-conversation-annuler" /> : null}
     </View>
   );
 
@@ -192,20 +168,15 @@ export default function ChooseConversationScreen() {
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       >
-        {compose ? searchField : null}
+        {searchField}
         {searching ? null : (
           <>
             {/* Nouveau message (croquis 43) : rien à joindre, donc rien à expliquer ; les conversations ouvertes viennent
-                sous le champ, en raccourci, avec leur surtitre. */}
-            {compose ? (
-              conversations && conversations.length > 0 ? (
-                <Text style={[styles.sectionTitle, styles.sectionTitleCompose]} accessibilityRole="header">
-                  {t.messages.conversations}
-                </Text>
-              ) : null
-            ) : (
+                sous le champ, en raccourci, avec leur titre. */}
+            {compose ? null : (
               <Text style={styles.hint}>{postId ? t.messageActions.chooseHintPost : matchId ? t.messages.chooseHintPiece : t.messages.chooseHint}</Text>
             )}
+            {conversations && conversations.length > 0 ? <SectionTitle title={t.messages.conversations} first style={styles.conversationsTitle} /> : null}
             {error ? (
               <LoadFailure message={error} onRetry={() => void loadConversations()} />
             ) : conversations === null ? (
@@ -222,38 +193,27 @@ export default function ChooseConversationScreen() {
               // Nouveau message : le champ est déjà au-dessus, aucune phrase à ajouter.
               compose ? null : <Text style={styles.empty}>{t.messages.chooseEmpty}</Text>
             ) : (
-              conversations.map((summary, index) => (
+              conversations.map((summary) => (
                 <ConversationRow
                   key={summary.id}
                   summary={summary}
                   label={rowLabel(summary.other.displayName)}
-                  separator={index < conversations.length - 1}
+                  choice
                   onPress={() => router.replace({ pathname: "/conversation", params: { id: summary.id, ...attached } })}
                 />
               ))
             )}
-
-            {/* Une nouvelle conversation : la personne est cherchée par son nom ; l'écran de la
-                conversation dit si le premier message sera une invitation, ou s'il n'est pas possible. */}
-            {compose ? null : (
-              <Text style={styles.sectionTitle} accessibilityRole="header">
-                {t.messages.chooseSomeoneElse}
-              </Text>
-            )}
           </>
         )}
-        {compose ? null : searchField}
+        {/* Une nouvelle conversation : la personne est cherchée par son nom ; l'écran de la conversation dit si le premier
+            message sera une invitation, ou s'il n'est pas possible. */}
         {people.error ? <ErrorMessage style={styles.error}>{people.error}</ErrorMessage> : null}
         {people.loading ? (
           // Des lignes de la forme des résultats (R25), le temps de la recherche.
           <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             {[0, 1].map((index) => (
               <View key={index} style={styles.person}>
-                <Skeleton style={styles.avatarSkeleton} />
-                <View style={styles.personText}>
-                  <Skeleton style={styles.nameSkeleton} />
-                  <Skeleton style={styles.handleSkeleton} />
-                </View>
+                <PersonLineSkeleton />
               </View>
             ))}
           </View>
@@ -269,15 +229,7 @@ export default function ChooseConversationScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={rowLabel(person.displayName)}
               >
-                <Avatar uri={person.avatarUrl} userId={person.id} displayName={person.displayName} username={person.username} size={48} />
-                <View style={styles.personText}>
-                  <Text style={styles.displayName} numberOfLines={1}>
-                    {person.displayName}
-                  </Text>
-                  <Text style={styles.username} numberOfLines={1}>
-                    @{person.username}
-                  </Text>
-                </View>
+                <PersonLine person={person} />
               </Pressable>
             ))}
       </ScrollView>
@@ -333,41 +285,19 @@ function usePeopleSearch() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // R19 : 16 pt de marge, la largeur du contenu gardée sur le site.
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingTop: space.xs, marginBottom: space.sm },
   error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm, marginBottom: space.sm },
   empty: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.md },
-  sectionTitle: { fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre, marginTop: space.xl, marginBottom: space.sm },
-  // Nouveau message (croquis 43) : « Conversations » juste sous le champ, sans le grand blanc d'une seconde section.
-  sectionTitleCompose: { marginTop: space.md },
-  // La ligne d'une conversation à venir (app/(app)/(tabs)/messages.tsx) : 76 pt, photo de 52.
-  skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 76 },
-  conversationAvatarSkeleton: { width: 52, height: 52, borderRadius: radius.full },
+  // Les titres de parties communs, près de ce qui les suit.
+  conversationsTitle: { marginTop: space.md, marginBottom: space.xs },
+  // La ligne d'une conversation à venir (components/conversation-row.tsx).
+  skeletonRow: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: CONVERSATION_AVATAR + 2 * CONVERSATION_ROW_PADDING },
+  conversationAvatarSkeleton: { width: CONVERSATION_AVATAR, height: CONVERSATION_AVATAR, borderRadius: radius.full },
   conversationLineSkeleton: { width: "60%", height: 13 },
-  // Le champ et « Annuler », comme « Envoyer à… » (envoyer-envie.tsx) : plein, coins de 12, la loupe, la croix.
-  searchRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: space.sm },
-  searchBar: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    minHeight: size.touchTarget,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    paddingLeft: 12,
-  },
-  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
-  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center" },
-  cancelLabel: { fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
-  // La ligne de la recherche du Fil (components/profile-search.tsx) : 68 pt, photo de 48, aucun filet.
-  person: { minHeight: 68, flexDirection: "row", alignItems: "center", gap: 12 },
-  personText: { flex: 1, minWidth: 0, gap: 2 },
-  displayName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  username: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  avatarSkeleton: { width: 48, height: 48, borderRadius: radius.full },
-  nameSkeleton: { width: "55%", height: 13, marginBottom: space.xs },
-  handleSkeleton: { width: "35%", height: 11 },
+  // Le champ et « Annuler », comme « Envoyer à… » (components/search-field.tsx).
+  searchRow: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingVertical: space.sm },
+  searchField: { flex: 1 },
+  // La ligne commune (components/person-line.tsx).
+  person: PERSON_ROW,
 }));

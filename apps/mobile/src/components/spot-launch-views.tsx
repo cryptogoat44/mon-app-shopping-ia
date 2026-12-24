@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type ReturnKeyTypeOptions, type StyleProp, type TextStyle } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View, type LayoutChangeEvent, type ReturnKeyTypeOptions, type StyleProp, type TextStyle } from "react-native";
 import { SEARCH_QUERY_MAX_LENGTH } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
@@ -57,8 +57,11 @@ export function PhotoFrame({
   onCaptionMeasure,
   wideHint = false,
   height,
-  caption = t.targeting.caption,
+  caption,
   another,
+  onTap,
+  circled = false,
+  titleInBar = false,
 }: {
   uri: string;
   zone: PieceZone | null;
@@ -74,6 +77,11 @@ export function PhotoFrame({
   height: number;
   /** Texte sous le titre (par défaut : la consigne habituelle). */
   caption?: string;
+  /** Version 8 : un toucher sur l'image déjà entourée l'agrandit (ou la réduit) ; la consigne le dit. */
+  onTap?: () => void;
+  circled?: boolean;
+  /** Version 8 : le titre est dans la barre du haut (sa place va à la photo). */
+  titleInBar?: boolean;
   /** Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés ») : à gauche de « Utiliser toute
    * l'image », sur la même ligne (aucune hauteur de plus) : « Choisir une autre photo » (photo de la galerie) ou
    * « Choisir un autre moment » (image d'une vidéo de la galerie). */
@@ -87,14 +95,16 @@ export function PhotoFrame({
   };
   return (
     <>
-      <Text style={styles.frameTitle} accessibilityRole="header">
-        {t.targeting.title}
+      {titleInBar ? null : (
+        <Text style={styles.frameTitle} accessibilityRole="header">
+          {t.targeting.title}
+        </Text>
+      )}
+      <Text style={[styles.caption, titleInBar ? styles.captionInBar : null]} onLayout={onCaptionMeasure ? (event) => onCaptionMeasure(event.nativeEvent.layout.height) : undefined}>
+        {caption ?? (circled ? t.targeting.circledCaption : t.targeting.caption)}
       </Text>
-      <Text style={styles.caption} onLayout={onCaptionMeasure ? (event) => onCaptionMeasure(event.nativeEvent.layout.height) : undefined}>
-        {caption}
-      </Text>
-      <View style={styles.cropArea}>
-        <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={handleImageSize} height={height} />
+      <View style={[styles.cropArea, titleInBar ? styles.cropAreaInBar : null]}>
+        <PieceTracer uri={uri} zone={zone} onChange={onChange} onDragChange={onDragChange} onImageSize={handleImageSize} height={height} onTap={onTap} />
       </View>
       <WideZoneHint wide={wideHint && zoneLooksWide(zone, imageSize)} onMeasure={onHintMeasure} />
       <View style={another ? styles.frameActions : null}>
@@ -340,6 +350,8 @@ export interface AskProps {
   buttonRef?: Ref<View>;
   /** Lot 7A (SPOT_WORDS_WHEN_WIDE) : le bloc « préciser la pièce » ; absent : rien. */
   wordsPrompt?: PhotoWordsPrompt;
+  /** Version 8 : on entoure, l'image en grand ; la vidéo associée et les recherches restantes attendent, mesurées d'avance. */
+  circling?: boolean;
   /** Croquis 48 : les recherches restantes, dites juste au-dessus du bouton (lib/search-limits.ts, remainingNotice). */
   remaining?: LimitsNotice | null;
 }
@@ -362,6 +374,26 @@ export interface PhotoWordsPrompt {
   consent?: { onAccept: () => void; onDecline: () => void; saving: boolean } | null;
 }
 
+/** Version 8 : `ahead`, pendant qu'on entoure l'image en grand, ce bloc attend sans prendre de place (ni lu par VoiceOver) ;
+ * sa hauteur est mesurée d'avance, pour que l'image lui fasse place d'un seul mouvement quand la pièce est entourée. */
+function MeasuredAhead({ ahead, onHeight, testID, children }: { ahead: boolean; onHeight: (height: number) => void; testID?: string; children: ReactNode }) {
+  const measure = (event: LayoutChangeEvent) => onHeight(event.nativeEvent.layout.height);
+  if (!ahead) {
+    return (
+      <View onLayout={measure} testID={testID}>
+        {children}
+      </View>
+    );
+  }
+  return (
+    <View style={styles.measureBox} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden>
+      <View style={styles.measureLayer}>
+        <View onLayout={measure}>{children}</View>
+      </View>
+    </View>
+  );
+}
+
 /** Sous l'image (photo, capture, image du moment d'une vidéo) : la pastille de la vidéo associée, le bloc « préciser
  * la pièce » — ou, si SPOT_WORDS_FIELD, les mots facultatifs du build 4 —, puis « Spotter cette pièce ». */
 export function AskView(p: AskProps) {
@@ -369,7 +401,11 @@ export function AskView(p: AskProps) {
     <>
       {/* Lot « fidélité aux maquettes » (maquette « Écrin » 3) : la pastille de la vidéo, un seul champ, puis la note des mots —
           ce qu'ils deviennent est lu (et entendu avec VoiceOver) avant « Chercher cette pièce ». */}
-      {p.context ? <View onLayout={(event) => p.onMeasure?.("context", event.nativeEvent.layout.height)}>{p.context}</View> : null}
+      {p.context ? (
+        <MeasuredAhead ahead={p.circling === true} onHeight={(height) => p.onMeasure?.("context", height)}>
+          {p.context}
+        </MeasuredAhead>
+      ) : null}
       {/* Retours du build 4 (« une seule voie ») : on entoure, puis « Chercher cette pièce » — le champ et sa note
           ne sont affichés que si SPOT_WORDS_FIELD (l'écran du build 4, à l'identique). */}
       {SPOT_WORDS_FIELD ? (
@@ -395,9 +431,9 @@ export function AskView(p: AskProps) {
           recherches aujourd'hui. », toujours dit avant le bouton, dans la ligne discrète commune ; sa hauteur est mesurée
           (la photo rétrécit d'autant, le bouton reste visible). */}
       {p.remaining ? (
-        <View onLayout={(event) => p.onMeasure?.("limits", event.nativeEvent.layout.height)} testID="recherches-restantes">
+        <MeasuredAhead ahead={p.circling === true} onHeight={(height) => p.onMeasure?.("limits", height)} testID="recherches-restantes">
           <SearchLimitsNotice notice={p.remaining} />
-        </View>
+        </MeasuredAhead>
       ) : null}
       {/* Le bouton principal commun (R9) ; la vue autour garde la référence que l'écran mesure. */}
       <View ref={p.buttonRef} style={[styles.primary, styles.primaryPhoto]}>
@@ -436,7 +472,9 @@ const styles = themedStyles(() => ({
   fieldLabel: { fontSize: font.secondary, color: color.encre, fontWeight: "600", marginTop: space.lg },
   frameTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title },
   caption: { fontSize: font.caption, color: color.acier, marginTop: 2, lineHeight: lineHeight.caption },
+  captionInBar: { marginTop: 0, textAlign: "center" },
   cropArea: { marginTop: 12 },
+  cropAreaInBar: { marginTop: space.sm },
   // Centré sous l'image, elle-même centrée (le cadre a la forme de l'image).
   wholeImage: { alignSelf: "center", minHeight: size.touchTarget, justifyContent: "center", marginTop: 4 },
   wholeImageLabel: { ...lienSouligne, fontSize: font.caption, color: color.vert },

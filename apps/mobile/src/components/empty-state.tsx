@@ -5,14 +5,14 @@ import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { emptyStateCaps } from "@/lib/text-fit";
-import { color, font, lineHeight, serifFont, serifLineHeight, space } from "@/theme/tokens";
+import { color, font, lineHeight, serifFont, serifLineHeight, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // L'écran vide, et l'écran en échec, de toute l'app (charte d'homogénéité, règle R16 ; croquis 26 « Un écran vide »,
 // validé par le fondateur le 16 décembre 2026 : « Partout (Activité, Envies, Vault, Fil, collections, résultats sans
 // correspondance) : une icône fine, un titre court, une phrase, UNE action. Plus jamais trois boutons empilés. »).
 // - Vide : l'icône fine (44 pt, trait fin, acier, muette pour VoiceOver), le titre en police éditoriale, une phrase en
-//   acier, puis au plus UNE action (bouton encadré, ou le texte seul). Centré, mêmes écarts partout.
+//   acier, puis au plus UNE action (bouton gris plein, ou le texte seul). Centré, mêmes écarts partout.
 // - Erreur (`variant="error"`) : « même modèle pour une erreur » (croquis 26) : la phrase dit l'échec (annoncée par
 //   VoiceOver, components/error-message.tsx), puis « Réessayer », le texte seul. components/load-failure.tsx l'utilise.
 // - Très grand texte (recette du build 12 dans le simulateur, point 61, 18 décembre 2026 : « Aucune conversation pour
@@ -30,7 +30,7 @@ export const EMPTY_ICON_STROKE = 1.2;
 export interface EmptyStateAction {
   label: string;
   onPress: () => unknown;
-  /** « secondary » (encadré, par défaut) ou « tertiary » (le texte seul). Jamais un bouton plein ici. */
+  /** « secondary » (gris plein, par défaut) ou « tertiary » (le texte seul). Jamais un bouton plein ici. */
   variant?: "secondary" | "tertiary";
   testID?: string;
 }
@@ -42,6 +42,8 @@ type EmptyStateProps =
        * l'envie fantôme du croquis 51 (components/wish-ghost-card.tsx). Muette pour VoiceOver dans les deux cas. */
       icon?: ReactNode;
       title: string;
+      /** `system` : la police du téléphone (Réglages et leurs pages, où la police éditoriale ne sert jamais). */
+      titleFont?: "serif" | "system";
       /** UNE phrase. */
       message?: string;
       action?: EmptyStateAction;
@@ -76,7 +78,7 @@ export function EmptyState(props: EmptyStateProps) {
         </View>
       ) : null}
       {props.title ? (
-        <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={caps.title}>
+        <Text style={!error && props.titleFont === "system" ? styles.titleSystem : styles.title} accessibilityRole="header" maxFontSizeMultiplier={caps.title}>
           {props.title}
         </Text>
       ) : null}
@@ -104,12 +106,13 @@ export function EmptyState(props: EmptyStateProps) {
 }
 
 const styles = themedStyles(() => ({
-  // Croquis 26 : centré, 40 pt de marge de chaque côté (EMPTY_STATE_BOX.padding, lib/text-fit.ts), 12 pt entre les
-  // lignes, 20 pt avant l'action.
-  box: { alignItems: "center", paddingHorizontal: space.xl + space.sm, paddingVertical: space.xl, gap: space.sm + space.xs },
-  icon: { marginBottom: space.xs },
-  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, textAlign: "center" },
+  // Croquis 26 : centré, 40 pt de marge de chaque côté (EMPTY_STATE_BOX.padding, lib/text-fit.ts) ; version 6 : 8 pt
+  // entre le titre et la phrase, 20 avant l'action.
+  box: { alignItems: "center", paddingHorizontal: space.xl + space.sm, paddingVertical: space.xl, gap: space.sm },
+  icon: { marginBottom: space.sm },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, textAlign: "center" },
+  titleSystem: { fontWeight: weight.semibold, fontSize: font.body, lineHeight: lineHeight.body, color: color.encre, textAlign: "center" },
   message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center" },
   messageQuiet: { color: color.acier },
-  action: { marginTop: space.sm },
+  action: { marginTop: space.cell },
 }));

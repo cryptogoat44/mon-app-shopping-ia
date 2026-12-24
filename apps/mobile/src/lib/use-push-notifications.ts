@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuth } from "./auth-context";
 import { fetchWishAlertsStatus } from "./api";
+import { skipOpening } from "./opening";
 import { listenToNotifications, refreshPushToken } from "./push";
 import { notificationHref } from "./push-state";
 import { useMessagesStatus } from "./use-messages-status";
@@ -30,7 +31,10 @@ export function usePushNotifications(): void {
     if (Platform.OS !== "ios") return;
     let stop: () => void = () => {};
     let cancelled = false;
-    listenToNotifications((target) => router.push(notificationHref(target)))
+    listenToNotifications((target) => {
+      skipOpening();
+      router.push(notificationHref(target));
+    })
       .then((unsubscribe) => {
         if (cancelled) unsubscribe();
         else stop = unsubscribe;

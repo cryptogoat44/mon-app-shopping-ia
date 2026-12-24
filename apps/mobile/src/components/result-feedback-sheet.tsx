@@ -2,7 +2,6 @@ import { useRef } from "react";
 import { Text } from "react-native";
 import type { MatchFeedbackReason } from "@monapp/shared-types";
 import { color, font, lineHeight } from "@/theme/tokens";
-import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { reportInconsistentResult, withdrawInconsistentReport } from "@/lib/api";
 import type { MenuAction } from "@/lib/native-menus";
@@ -76,5 +75,5 @@ export function ReportedLine({ reason, actions }: { reason: MatchFeedbackReason;
 
 const styles = themedStyles(() => ({
   reported: { alignSelf: "flex-start", alignItems: "flex-start" },
-  reportedLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, borderBottomColor: color.acier },
+  reportedLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: "600", color: color.acier },
 }));

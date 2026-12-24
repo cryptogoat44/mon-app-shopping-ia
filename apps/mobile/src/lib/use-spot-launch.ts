@@ -12,6 +12,8 @@ import { track } from "./analytics";
 import { closeSpotter } from "./spot-navigation";
 import { draftImageUri, getDraft, type SpotDraft } from "./spot-draft";
 import { launchPhoto, photoCrop, recheckSearch, relaunchDraft, type LaunchOutcome } from "./spot-launch";
+import { getSpotVideo } from "./spot-video";
+import { rememberLaunch } from "./your-piece";
 import { notifyAppForeground, recheckOnReturn, type UnsettledState } from "./spot-recovery";
 import { searchCountryFrom } from "./foreign-shop";
 import { handOverSearch, settleHandedOver, type HandedIssue } from "./background-search";
@@ -53,6 +55,8 @@ function useLaunchRun(auto: boolean) {
   const [waitingImage, setWaitingImage] = useState<WaitingImage | null>(null);
   const run = useRef<{ id: number; controller: AbortController | null; startedAt: number }>({ id: 0, controller: null, startedAt: Date.now() });
   const showingResult = useRef(false);
+  // L'image partie avec le lancement en cours.
+  const launchedUri = useRef<string | null>(null);
   // Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : les lancements
   // confiés à l'arrière-plan par « Continuer à naviguer » (leur numéro → le ticket de lib/background-search.ts). Leur
   // issue n'ouvre plus rien ici : elle part à la bannière, où que soit le membre.
@@ -80,6 +84,8 @@ function useLaunchRun(auto: boolean) {
     run.current.controller?.abort();
     const controller = new AbortController();
     run.current = { id: run.current.id + 1, controller, startedAt: Date.now() };
+    const sent = image?.source as { uri?: unknown } | undefined;
+    launchedUri.current = typeof sent?.uri === "string" ? sent.uri : null;
     setWaitingImage(image);
     setPhase({ kind: "working" });
     return { id: run.current.id, signal: controller.signal };
@@ -117,6 +123,8 @@ function useLaunchRun(auto: boolean) {
       if (!isCurrent(id)) return;
       run.current = { ...run.current, id: run.current.id + 1, controller: null };
       showingResult.current = true;
+      // Version 6 : l'image vue, sa zone, son moment et ses mots prennent le numéro de cette recherche (lib/your-piece.ts).
+      rememberLaunch(outcome.searchId, getDraft(), launchedUri.current, getSpotVideo() !== null);
       const params: Record<string, string> = { entree: WAITING_ENTRY };
       if (outcome.searchId) params.searchId = outcome.searchId;
       router.push({ pathname: "/spot/result", params });

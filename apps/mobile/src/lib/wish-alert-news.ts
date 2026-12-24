@@ -25,6 +25,7 @@ import { t } from "../i18n";
 import { track } from "./analytics";
 import { formatDayMonth, formatPrice } from "./format";
 import type { Locale } from "./preferences";
+import { recentDayCompact } from "./recent-searches";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -79,6 +80,17 @@ export function newsLine(item: WishAlertNews, locale: Locale): string {
   const currency = item.currency ?? "";
   const gap = Math.round(((item.threshold ?? 0) - (item.price ?? 0)) * 100) / 100;
   return t.wishAlerts.newsPriceDrop(item.title, formatPrice(item.price ?? 0, currency, locale), formatPrice(gap, currency, locale), day, item.merchantName);
+}
+
+/** La même nouveauté sous le nom de la pièce (version 6) : la phrase d'Activité (« 245 €, 15 % sous votre seuil de
+ * 289 € »), puis le jour et la boutique (« 14 déc., Les Ateliers du Marais »). */
+export function newsDetail(item: WishAlertNews, locale: Locale, now: Date = new Date()): { change: string; meta: string } {
+  // À midi : le même jour dans tous les fuseaux.
+  const day = recentDayCompact(`${item.seenOn}T12:00:00`, locale, now);
+  const meta = item.merchantName ? `${day}, ${item.merchantName}` : day;
+  if (item.kind === "restock") return { change: t.wishAlerts.newsRestockShort, meta };
+  const currency = item.currency ?? "";
+  return { change: t.wishAlerts.dropChange(formatPrice(item.threshold ?? 0, currency, locale), formatPrice(item.price ?? 0, currency, locale), dropPercent(item)), meta };
 }
 
 /** Ce que le bandeau montre : les nouveautés pas encore vues, et celles déjà

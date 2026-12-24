@@ -59,6 +59,6 @@ export function avatarColors(userId: string, scheme: ColorScheme): { background:
   const backgrounds = avatarBackgrounds[scheme];
   return {
     background: backgrounds[avatarColorIndex(userId, backgrounds.length)]!,
-    text: (scheme === "dark" ? darkPalette : lightPalette).blanc,
+    text: (scheme === "dark" ? darkPalette : lightPalette).encre,
   };
 }

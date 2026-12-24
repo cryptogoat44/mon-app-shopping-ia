@@ -19,7 +19,7 @@ import { themedStyles } from "@/theme/themed-styles";
 //   barre comme partout sur iPhone (16 pt demi-gras, à l'encre, jamais soulignée) ;
 // - sans retour (l'attente de l'analyse : on en sort par « Annuler » ou « Fermer »), « Fermer » seul, à la même place.
 
-export function SpotFlowHeader({ onBack, onClose, backTestID }: { onBack?: () => void; onClose?: () => void; backTestID?: string }) {
+export function SpotFlowHeader({ onBack, onClose, backTestID, title }: { onBack?: () => void; onClose?: () => void; backTestID?: string; title?: string }) {
   // Recette du build 12 (point 51) : une action de barre, plafonnée comme le titre de la barre (BAR_TEXT_MAX_SCALE) ;
   // l'appui long la montre en grand (la loupe d'iOS du grand texte), comme les boutons de la barre d'iOS.
   const close = onClose ? (
@@ -36,7 +36,7 @@ export function SpotFlowHeader({ onBack, onClose, backTestID }: { onBack?: () =>
       </Text>
     </Pressable>
   ) : undefined;
-  if (onBack) return <PushedHeader onBack={onBack} align="leading" right={close} backTestID={backTestID} />;
+  if (onBack) return <PushedHeader onBack={onBack} title={title} right={close} backTestID={backTestID} />;
   return <View style={styles.bar}>{close}</View>;
 }
 

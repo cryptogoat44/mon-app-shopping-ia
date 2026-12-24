@@ -1,30 +1,25 @@
 import { useCallback, useState } from "react";
-import { Linking, Platform, Pressable, Text, View } from "react-native";
-import { Switch } from "@/components/switch";
+import { Linking, Platform } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { space } from "@/theme/tokens";
-import { couleursInterrupteur } from "@/theme/accent";
 import { t } from "@/i18n";
 import { useAuth } from "@/lib/auth-context";
 import { disablePush, enablePush, loadPushDecision, pushPermission, pushSupported } from "@/lib/push";
 import { pushSwitchValue, pushSwitchVisible, type PushDecision, type PushPermission } from "@/lib/push-state";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { PushOfferSheet } from "@/components/push-offer-sheet";
-import { ErrorMessage } from "@/components/error-message";
-import { settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
-import { themedStyles } from "@/theme/themed-styles";
+import { SettingsError, SettingsHelp, SettingsRow } from "@/components/settings-rows";
 
 type Settings = { supported: boolean; decision: PushDecision | null; permission: PushPermission };
 
-// Réglages, sous « Qui peut m'écrire » (lot notifications) : « Notifications
+// Réglages, première ligne du bloc « Notifications » (lot notifications) : « Notifications
 // de messages ». Caché sur le site, et tant que le serveur ne les propose pas
 // (ou que ce build n'a pas le module). Allumer : si iOS n'a encore rien
 // demandé, la feuille d'explication d'abord, puis la fenêtre d'iOS ; si iOS
 // les a refusées, on dit où les autoriser. Couper : cet appareil est oublié
 // sur le serveur (l'autorisation d'iOS, elle, reste).
+// Version 6 : une ligne du bloc ; ce que fait le réglage, allumé et éteint, est dans « En savoir plus » du bloc ; iOS
+// les refuse : l'aide et son bouton, une seule fois en bas du bloc (l'activité demande la même).
 export function MessagePushSetting() {
-  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
-  const titleCap = useSwitchRowTitleCap();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const status = useMessagesStatus();
@@ -71,30 +66,20 @@ export function MessagePushSetting() {
   if (!pushSwitchVisible({ platform: Platform.OS, status, supported: settings?.supported ?? false })) return null;
   const value = settings ? pushSwitchValue(settings.decision, settings.permission) : false;
   return (
-    <View style={styles.section}>
-      <View style={styles.row}>
-        <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.push.settingTitle)}>
-          {t.push.settingTitle}
-        </Text>
-        <Switch
-          accessibilityLabel={t.push.settingSwitchLabel}
-          value={value}
-          disabled={!settings || saving}
-          onValueChange={(on) => void toggle(on)}
-          {...couleursInterrupteur(value)}
-        />
-      </View>
-      <Text style={styles.body}>{!settings ? t.push.settingLoading : value ? t.push.settingOn : t.push.settingOff}</Text>
+    <>
+      <SettingsRow
+        title={t.push.settingTitle}
+        detail={[t.push.settingOn, t.push.settingOff]}
+        switchLabel={t.push.settingSwitchLabel}
+        switchValue={value}
+        onSwitchChange={(on) => void toggle(on)}
+        switchDisabled={!settings || saving}
+      />
+      {error === "save" ? <SettingsError>{t.push.settingFailed}</SettingsError> : null}
+      {error === "open" ? <SettingsError>{t.push.openSettingsFailed}</SettingsError> : null}
       {settings?.permission === "denied" ? (
-        <>
-          <Text style={styles.body}>{t.push.deniedHint}</Text>
-          <Pressable onPress={() => void Linking.openSettings().catch(() => setError("open"))} accessibilityRole="link" style={styles.link}>
-            <Text style={styles.linkLabel}>{t.push.openSettings}</Text>
-          </Pressable>
-        </>
+        <SettingsHelp id="notifications" text={t.push.deniedHint} label={t.push.openSettings} onPress={() => void Linking.openSettings().catch(() => setError("open"))} />
       ) : null}
-      {error === "save" ? <ErrorMessage style={styles.body}>{t.push.settingFailed}</ErrorMessage> : null}
-      {error === "open" ? <ErrorMessage style={styles.body}>{t.push.openSettingsFailed}</ErrorMessage> : null}
       <PushOfferSheet
         visible={explaining}
         onClose={() => {
@@ -102,13 +87,6 @@ export function MessagePushSetting() {
           void reload();
         }}
       />
-    </View>
+    </>
   );
 }
-
-// Carte de Réglages sans surtitre (components/settings-group.tsx) : la vue extérieure EST la carte
-// (marge du haut : premier réglage de notification) ; jamais de marge du bas (40 pt entre deux cartes sinon).
-const styles = themedStyles(() => {
-  const g = settingsGroupValues();
-  return { section: { ...g.card, marginTop: space.md }, row: g.row, title: g.rowTitle, body: g.hint, link: g.linkRow, linkLabel: g.link };
-});

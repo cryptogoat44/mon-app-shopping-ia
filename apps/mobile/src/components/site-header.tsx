@@ -2,8 +2,11 @@ import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Link } from "expo-router";
 import { LinkPressable } from "@/components/link-pressable";
 import { t } from "@/i18n";
+import { HeaderHairline, type ScrolledUnder } from "@/components/screen-header";
 import { Wordmark } from "@/components/wordmark";
+import { APP_WORDMARK } from "@/constants/brand";
 import { siteLayout, type SiteLayout } from "@/lib/site-layout";
+import { wordmarkMetrics } from "@/lib/wordmark";
 import { color, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -24,7 +27,11 @@ export function useSiteLayout(): SiteLayout {
   return siteLayout(Platform.OS, width);
 }
 
-export function SiteHeader() {
+/** Le mot-symbole a un blanc devant sa première lettre (il se centre ainsi à l'œil) : rendu ici, son S est sur la marge. */
+const LEADING_BLANK = wordmarkMetrics("small", APP_WORDMARK.length).paddingLeft;
+
+/** `scrolled` : la page a glissé dessous (useScrolledUnder) ; le filet commun paraît. */
+export function SiteHeader({ scrolled = false }: { scrolled?: ScrolledUnder }) {
   const wide = useSiteLayout() === "two-columns";
   return (
     <View style={[styles.bar, wide ? styles.barWide : null]}>
@@ -33,13 +40,14 @@ export function SiteHeader() {
           <Wordmark size="small" />
         </LinkPressable>
       </Link>
+      {wide ? null : <HeaderHairline scrolled={scrolled} />}
     </View>
   );
 }
 
 const styles = themedStyles(() => ({
-  bar: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.md, minHeight: size.touchTarget, backgroundColor: color.porcelaine },
+  bar: { flexDirection: "row", alignItems: "center", paddingHorizontal: space.page, minHeight: size.touchTarget, backgroundColor: color.porcelaine },
   // Croquis 37 : 64 px de haut, 48 px de marge, le filet du bas.
   barWide: { minHeight: space.xxl + space.md, paddingHorizontal: space.xxl, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.filet },
-  home: { minHeight: size.touchTarget, justifyContent: "center" },
+  home: { minHeight: size.touchTarget, justifyContent: "center", marginLeft: -LEADING_BLANK },
 }));

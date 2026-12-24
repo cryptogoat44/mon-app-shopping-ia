@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { color, font, lineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
+import { ChevronIcon } from "@/components/icons";
 import { affiliateMentionForm } from "@/lib/affiliate-link";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -17,13 +18,14 @@ import { themedStyles } from "@/theme/themed-styles";
 //   proposition, vignette d'une envie) ;
 // - `explain` : touchée, elle déplie « Comment Spotto se rémunère » et ce
 //   que signifie « lien affilié » ;
-// - `inline` : à la suite d'un libellé, dans son <Text> (pastille d'une
-//   pièce taguée).
+// - `inline` : à la suite du nom de la boutique (« Maison Rivière, lien
+//   affilié »), dans la ligne d'une pièce taguée.
 export function AffiliateMention({
   isAffiliate,
   explain = false,
   centered = false,
   inline = false,
+  tight = false,
 }: {
   /** Absent d'une réponse d'un ancien serveur : pas de mention. */
   isAffiliate: boolean | undefined;
@@ -31,12 +33,15 @@ export function AffiliateMention({
   /** Sous un bouton pleine largeur (grande carte, fiche d'une envie ou d'une pièce). */
   centered?: boolean;
   inline?: boolean;
+  /** Version 6 : au pas des lignes d'une légende (le mot juste sous le lien) ; la zone à toucher, 32 points, ne change
+   * pas : elle dépasse sous le mot. */
+  tight?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const form = affiliateMentionForm(isAffiliate, { explain, inline });
   if (form === "none") return null;
 
-  if (form === "inline") return <Text style={styles.mention}> · {t.result.affiliateDisclosure}</Text>;
+  if (form === "inline") return <Text style={styles.inline}>{t.result.affiliateDisclosure.toLocaleLowerCase()}</Text>;
 
   if (form === "plain") {
     return (
@@ -52,15 +57,14 @@ export function AffiliateMention({
         onPress={() => setOpen((current) => !current)}
         // 32 points + 12 : la zone tactile minimale (44), sans mordre sur le lien juste au-dessus.
         hitSlop={{ top: 2, bottom: 10, left: 10, right: 10 }}
-        style={centered ? [styles.toggle, styles.centered] : styles.toggle}
+        style={centered ? [styles.toggle, styles.centered] : tight ? [styles.toggle, styles.tight] : styles.toggle}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityHint={t.result.affiliateHint}
         testID="mention-lien-affilie"
       >
-        <Text style={styles.mention}>
-          {t.result.affiliateDisclosure} <Text style={styles.more}>{open ? "–" : "ⓘ"}</Text>
-        </Text>
+        <Text style={styles.mention}>{t.result.affiliateDisclosure}</Text>
+        <ChevronIcon size={12} direction={open ? "up" : "down"} tint={color.acier} />
       </Pressable>
       {open ? (
         <View style={centered ? [styles.explanation, styles.explanationCentered] : styles.explanation}>
@@ -75,9 +79,11 @@ export function AffiliateMention({
 const styles = themedStyles(() => ({
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
   mention: { fontSize: font.label, color: color.acier },
-  more: { fontSize: font.label },
-  toggle: { minHeight: 32, justifyContent: "center", alignSelf: "flex-start" },
+  // À la suite de la boutique, dans la même taille ; jamais raccourcie.
+  inline: { flexShrink: 0, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  toggle: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start" },
   centered: { alignSelf: "center" },
+  tight: { alignItems: "flex-start", marginBottom: -14 },
   centeredText: { textAlign: "center" },
   explanation: { gap: 2, marginBottom: space.xs },
   explanationCentered: { paddingHorizontal: space.md },

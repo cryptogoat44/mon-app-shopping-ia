@@ -1,5 +1,5 @@
 import { useEffect, useState, type Ref } from "react";
-import { AccessibilityInfo, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -69,7 +69,7 @@ function BannerBody({ message, actions, error, cardRef }: { message: string; act
   // dépassent jamais sa largeur (elles passent à la ligne entre leurs mots) ; la phrase aussi, aucun de ses mots n'est coupé
   // (« confidentialité » sur 375 points). Aux tailles d'accessibilité seulement, la
   // carte s'arrête sous le haut de l'écran et sa phrase défile ; à la taille normale, rien ne change.
-  const inner = Math.min(windowWidth - 2 * space.md, size.contentMaxWidth) - 2 * space.md - 2;
+  const inner = Math.min(windowWidth - 2 * space.page, size.contentMaxWidth) - 2 * space.md - 2;
   const tall = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   const body = (
     <>
@@ -122,20 +122,20 @@ function BannerBody({ message, actions, error, cardRef }: { message: string; act
 }
 
 const styles = themedStyles(() => ({
-  wrapper: { position: "absolute", left: space.md, right: space.md, alignItems: "center", zIndex: 10 },
+  wrapper: { position: "absolute", left: space.page, right: space.page, alignItems: "center", zIndex: 10 },
   banner: {
     width: "100%",
     maxWidth: size.contentMaxWidth,
     backgroundColor: color.surface,
     borderColor: color.filet,
-    borderWidth: 1,
-    borderRadius: radius.card,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.photo,
     borderCurve: "continuous",
     padding: space.md,
     shadowColor: color.ombre,
     shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 6 },
     elevation: 3,
   },
   text: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },

@@ -110,6 +110,27 @@ export function photoFrameHeight(input: PhotoFrameInput): number {
   return Math.min(Math.max(input.available - belowPhoto(input) - (small ? SMALL_SCREEN_EXTRA : 0) - input.context - input.hint, floor), PHOTO_MAX_HEIGHT);
 }
 
+/** Version 8 (retour du fondateur sur la version 7 : « pour entourer la pièce, ce n'est pas assez grand ») : le titre est
+ * dans la barre du haut, ce qui rend à la photo le titre 34, son écart 2 et 4 de l'écart au-dessus d'elle. */
+const TITLE_IN_BAR_GAIN = 40;
+/** Au plus : toute la hauteur d'un grand iPhone. */
+export const PHOTO_MAX_HEIGHT_LARGE = 720;
+
+/** La hauteur de la photo, version 8. `circling` (rien d'entouré encore, ou l'image agrandie d'un toucher) : seulement
+ * la consigne, l'image, ses deux liens et « Spotter cette pièce », toujours visible ; la vidéo associée, la question, le
+ * champ des mots et les recherches restantes (`waiting` : ceux déjà comptés dans `context`) arrivent quand la pièce est
+ * entourée, avant tout lancement, et l'image leur fait place d'un seul mouvement, comme dans le lecteur. */
+export function largePhotoHeight(input: PhotoFrameInput & { circling: boolean; waiting: number }): number {
+  const small = input.available < SMALL_SCREEN_HEIGHT;
+  const extra = small ? SMALL_SCREEN_EXTRA : 0;
+  if (input.circling) {
+    const below = PHOTO_FIXED_HEIGHT - WORDS_FIELD_HEIGHT - TITLE_IN_BAR_GAIN;
+    return Math.min(Math.max(input.available - below - extra - (input.context - input.waiting), PHOTO_MIN_HEIGHT), PHOTO_MAX_HEIGHT_LARGE);
+  }
+  const floor = input.level === "noted" ? PHOTO_MIN_HEIGHT_NOTED : small ? PHOTO_MIN_HEIGHT_SMALL : PHOTO_MIN_HEIGHT;
+  return Math.min(Math.max(input.available - belowPhoto(input) + TITLE_IN_BAR_GAIN - extra - input.context - input.hint, floor), PHOTO_MAX_HEIGHT_LARGE);
+}
+
 /** RÈGLE DURE du fondateur (2 décembre : « je ne veux pas que ça gâche la possibilité de voir le bouton pour
  * spotter ») : « Chercher cette pièce » est-il ENTIÈREMENT visible ? `photo` : la hauteur affichée ; `keyboard` : la
  * part de la fenêtre utile cachée par le clavier (0 fermé) ; `after` : ce qui suit le bouton dans la page (conseil,

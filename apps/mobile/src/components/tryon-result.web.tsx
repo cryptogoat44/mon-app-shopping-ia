@@ -156,7 +156,7 @@ const styles = themedStyles(() => ({
   report: { borderTopWidth: 1, borderTopColor: color.filet, marginTop: space.md, paddingTop: space.sm },
   question: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier, marginBottom: space.xs },
   // Les lignes à cocher d'une feuille (croquis 27) vont d'un bord à l'autre : la marge de la feuille rattrapée.
-  reasons: { marginHorizontal: -space.md },
+  reasons: { marginHorizontal: -space.page },
   comment: { marginTop: space.md },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end", marginTop: space.xs, marginBottom: space.sm },
   error: { fontSize: font.secondary, marginTop: space.sm, lineHeight: lineHeight.secondary },

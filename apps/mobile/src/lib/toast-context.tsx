@@ -362,22 +362,18 @@ function ToastBubble({
           {message}
         </Text>
         {action ? (
-          <>
-            <Text style={styles.toastText} accessibilityElementsHidden importantForAccessibility="no">
-              ·
-            </Text>
-            {/* Croquis 41 et 56 : « Annuler » à droite, en demi-gras, 44 pt sous le doigt (la capsule fait 40 pt). */}
-            <Pressable
-              onPress={onAction}
-              accessibilityRole="button"
-              accessibilityHint={action.accessibilityHint}
-              hitSlop={ACTION_HIT_SLOP}
-              style={withPressed(styles.action)}
-              testID="message-court-action"
-            >
-              <Text style={styles.actionLabel}>{action.label}</Text>
-            </Pressable>
-          </>
+          // Croquis 41 et 56 : « Annuler » à droite, en demi-gras, 44 pt sous le doigt (la capsule fait 40 pt) ; version 6 :
+          // sans point entre les deux, l'espace et la graisse suffisent.
+          <Pressable
+            onPress={onAction}
+            accessibilityRole="button"
+            accessibilityHint={action.accessibilityHint}
+            hitSlop={ACTION_HIT_SLOP}
+            style={withPressed(styles.action)}
+            testID="message-court-action"
+          >
+            <Text style={styles.actionLabel}>{action.label}</Text>
+          </Pressable>
         ) : null}
       </Animated.View>
     </Animated.View>
@@ -390,8 +386,8 @@ function ToastBubble({
 const ACTION_HIT_SLOP = { top: (size.touchTarget - CAPSULE_HEIGHT) / 2, bottom: (size.touchTarget - CAPSULE_HEIGHT) / 2 };
 
 const styles = themedStyles(() => ({
-  // La ligne du message, à 16 pt des bords ; la capsule y est centrée, aussi large que son texte (jamais plus que la ligne).
-  place: { position: "absolute", left: space.md, right: space.md, alignItems: "center" },
+  // La ligne du message, à la marge des écrans ; la capsule y est centrée, aussi large que son texte (jamais plus que la ligne).
+  place: { position: "absolute", left: space.page, right: space.page, alignItems: "center" },
   // Croquis 56 : la petite capsule sombre des deux thèmes (jetons `capsule`, `capsuleFilet`), 40 pt de haut, ses bouts
   // en demi-cercle ; un long message passe à la ligne (rien n'est coupé), la capsule grandit.
   toast: {
@@ -409,8 +405,8 @@ const styles = themedStyles(() => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.capsuleFilet,
     shadowColor: color.ombre,
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
+    shadowOpacity: 0.16,
+    shadowRadius: 16,
     shadowOffset: { width: 0, height: 6 },
   },
   toastText: { flexShrink: 1, color: color.surNuit, fontSize: font.secondary, lineHeight: lineHeight.secondary },

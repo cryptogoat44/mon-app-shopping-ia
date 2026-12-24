@@ -247,7 +247,8 @@ const styles = themedStyles(() => ({
     flexDirection: "row",
     alignItems: "center",
     minHeight: size.field,
-    borderRadius: radius.field,
+    // 14 autour du bouton « Coller » (10) : celui d'Apple garde ses coins, une capsule le couperait.
+    borderRadius: radius.tile,
     borderCurve: "continuous",
     backgroundColor: color.surface,
     borderWidth: StyleSheet.hairlineWidth,

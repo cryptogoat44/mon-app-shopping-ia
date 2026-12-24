@@ -51,6 +51,7 @@ import type {
   RegisterPushTokenRequest,
   DeletePushTokenRequest,
   ConversationsPage,
+  ExchangedPiecesPage,
   ConversationThread,
   ChatMessage,
   SendMessageRequest,
@@ -132,6 +133,7 @@ import { readMessagesStatus, setMessagesStatus } from "./conversations";
 import { messagesTab } from "./messages-tab";
 import { readCollectionsStatus, setCollectionsStatus } from "./collections";
 import { readNewsList } from "./wish-alert-news";
+import { noteWishAdded, noteWishRemoved } from "./wishlist-cache";
 import { ALERTS_UNAVAILABLE, isAlertsUnavailable, readWishAlertState, readWishAlertStates, readWishAlertsStatus, setWishAlertsStatus } from "./wish-alerts";
 import { createStatusLoader } from "./status-loading";
 import { POST_EXTRAS_UNAVAILABLE, readPostExtrasStatus, setPostExtrasStatus } from "./post-extras";
@@ -630,6 +632,7 @@ export async function addWishlistItem(payload: CreateWishlistItemRequest): Promi
   });
   const item: WishlistItem = await response.json();
   track("wishlist_item_added", { context: "result" });
+  noteWishAdded(item.id);
   return item;
 }
 
@@ -963,6 +966,15 @@ export async function fetchConversation(
   return response.json();
 }
 
+/** Lot « pièces échangées » : les pièces envoyées dans une conversation, de la plus récente à la plus ancienne ; `from` :
+ * seulement les siennes, ou celles de l'autre membre ; `before` : la suite. */
+export async function fetchExchangedPieces(conversationId: string, options: { from?: "me" | "them"; before?: string | null } = {}): Promise<ExchangedPiecesPage> {
+  const from = options.from ? `&from=${options.from}` : "";
+  const before = options.before ? `&before=${encodeURIComponent(options.before)}` : "";
+  const response = await authorizedFetch(`/api/conversations/${encodeURIComponent(conversationId)}/pieces?${SPEAKS}${from}${before}`);
+  return response.json();
+}
+
 /** La conversation avec une personne (bouton « Message » d'un profil). */
 export async function fetchConversationWith(userId: string): Promise<ConversationThread> {
   const response = await authorizedFetch(`/api/conversations/with/${encodeURIComponent(userId)}?${SPEAKS}`);
@@ -1237,11 +1249,14 @@ export async function fetchCollectionItem(id: string): Promise<SharedCollectionI
 /** « Garder » une envie d'un ami dans ses Envies. */
 export async function keepSharedItem(id: string): Promise<KeepSharedItemResponse> {
   const response = await authorizedFetch(`/api/collection-items/${encodeURIComponent(id)}/keep`, { method: "POST" });
-  return response.json();
+  const kept: KeepSharedItemResponse = await response.json();
+  noteWishAdded(kept.item.id);
+  return kept;
 }
 
 export async function deleteWishlistItem(id: string): Promise<void> {
   await authorizedFetch(`/api/wishlist/${id}`, { method: "DELETE" });
+  noteWishRemoved(id);
 }
 
 /** Notifications, des plus récentes aux plus anciennes : 50 par page ;
@@ -1511,7 +1526,9 @@ export async function keepVideoProduct(url: string, product: VideoProduct): Prom
   const request: VideoKeepRequest = { url, productKey: product.productKey };
   try {
     const response = await authorizedFetch("/api/video-links/keep", { method: "POST", body: JSON.stringify(request) });
-    return (await response.json()) as KeepSharedItemResponse;
+    const kept = (await response.json()) as KeepSharedItemResponse;
+    noteWishAdded(kept.item.id);
+    return kept;
   } catch (error) {
     const olderServer = error instanceof ApiError && error.status === 404 && error.body?.error === "Not Found";
     if (!olderServer || product.isAffiliate) throw error;

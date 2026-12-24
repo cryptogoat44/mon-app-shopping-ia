@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
-import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -26,6 +26,7 @@ export function SegmentedChoice<V extends string>({
   onChange,
   disabled,
   compact = false,
+  block = false,
   maxFontSizeMultiplier,
 }: {
   label: string;
@@ -34,11 +35,13 @@ export function SegmentedChoice<V extends string>({
   onChange: (value: V) => void;
   disabled?: boolean;
   compact?: boolean;
+  /** Les choix dans un seul bloc clair, sur une ligne (la langue, posée sur le mur du premier écran). */
+  block?: boolean;
   /** Le plafond de taille des libellés (un écran qui sait la place de la rangée : le premier écran, recette AX5). */
   maxFontSizeMultiplier?: number;
 }) {
   return (
-    <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={label}>
+    <View style={block ? [styles.row, styles.rowBlock] : styles.row} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {options.map((option) => {
         const selected = option.value === value;
         return (
@@ -58,6 +61,7 @@ export function SegmentedChoice<V extends string>({
             style={({ pressed }) => [
               styles.pill,
               compact ? styles.pillCompact : null,
+              block ? styles.pillBlock : null,
               selected ? styles.pillActive : null,
               option.badge ? styles.pillWithBadge : null,
               pressed && !selected ? pressedStyle : null,
@@ -81,22 +85,27 @@ export function SegmentedChoice<V extends string>({
 /** 32 pt dessinés + 6 pt au-dessus et au-dessous : 44 pt sous le doigt. */
 const COMPACT_HIT_SLOP = { top: 6, bottom: 6 };
 
+/** Version 6 : des capsules ; un libellé agrandi sur deux lignes garde ce même arrondi doux. */
+const PILL_RADIUS = { regular: size.touchTarget / 2, compact: 16 };
+
 const styles = themedStyles(() => ({
-  row: { flexDirection: "row", flexWrap: "wrap", gap: space.xs },
+  row: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  rowBlock: { flexWrap: "nowrap", gap: 2, padding: 3, borderRadius: PILL_RADIUS.compact + 3, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: "0 0 0 0.5px " + color.filet + ", 0 4px 14px rgba(15, 15, 14, 0.07)" },
   pill: {
     minHeight: 44,
     minWidth: 44,
     maxWidth: "100%",
     paddingHorizontal: space.md,
     paddingVertical: space.xs,
-    borderRadius: radius.full,
-    borderWidth: 1,
-    borderColor: color.filet,
+    borderRadius: PILL_RADIUS.regular,
+    borderCurve: "continuous",
+    backgroundColor: color.pose,
     alignItems: "center",
     justifyContent: "center",
   },
-  pillCompact: { minHeight: 32, paddingHorizontal: 12, paddingVertical: 0, borderWidth: StyleSheet.hairlineWidth },
-  pillActive: { backgroundColor: color.vert, borderColor: color.vert },
+  pillCompact: { minHeight: 32, paddingHorizontal: 14, paddingVertical: 0, borderRadius: PILL_RADIUS.compact },
+  pillBlock: { backgroundColor: "transparent" },
+  pillActive: { backgroundColor: color.vert },
   pillWithBadge: { flexDirection: "row", gap: space.xs },
   pillLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, textAlign: "center" },
   pillLabelCompact: { fontSize: font.caption, lineHeight: lineHeight.caption },

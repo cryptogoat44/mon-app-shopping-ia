@@ -103,15 +103,26 @@ export function recentDayShort(iso: string, locale: Locale, now: Date = new Date
   return dayLabel(iso, locale, now, "short");
 }
 
-function dayLabel(iso: string, locale: Locale, now: Date, form: "long" | "short"): string {
+/** Version 6 : la date des cases, la plus courte : « Aujourd'hui », « Hier », puis « 14 déc. » (en anglais « Dec 14 »),
+ * l'année seulement si ce n'est pas l'année en cours. VoiceOver lit toujours la date entière (recentDayLabel). */
+export function recentDayCompact(iso: string, locale: Locale, now: Date = new Date()): string {
+  return dayLabel(iso, locale, now, "compact");
+}
+
+function dayLabel(iso: string, locale: Locale, now: Date, form: "long" | "short" | "compact"): string {
   const date = new Date(iso);
   // Arrondi : un jour de changement d'heure dure 23 ou 25 heures.
   const daysAgo = Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS);
   if (daysAgo <= 0) return t.retrouverPieces.today;
   if (daysAgo === 1) return t.retrouverPieces.yesterday;
   const sameYear = date.getFullYear() === now.getFullYear();
-  const text = date.toLocaleDateString(INTL[locale], { weekday: form, day: "numeric", month: form, ...(sameYear ? {} : { year: "numeric" }) });
-  const withFirst = locale === "fr" && date.getDate() === 1 ? text.replace(/ 1 /, " 1er ") : text;
+  const text = date.toLocaleDateString(INTL[locale], {
+    ...(form === "compact" ? {} : { weekday: form }),
+    day: "numeric",
+    month: form === "long" ? "long" : "short",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+  const withFirst = locale === "fr" && date.getDate() === 1 ? text.replace(/(^| )1 /, "$11er ") : text;
   // Forme courte : « lun. » prend sa majuscule (« Lun. 23 nov. »), comme la maquette.
   return form === "short" ? withFirst.charAt(0).toUpperCase() + withFirst.slice(1) : withFirst;
 }

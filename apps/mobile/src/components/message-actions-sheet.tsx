@@ -123,7 +123,7 @@ const ANCHOR_GAP = 10;
 /** Le menu grandit depuis le message (retour du fondateur du 15 décembre 2026) : sa taille de départ, et le ressort. */
 const GROW_FROM = 0.86;
 const GROW_SPRING = spring.pop;
-/** Le curseur de VoiceOver passe sur le premier choix une fois la fenêtre posée (son fondu). */
+/** Le curseur de VoiceOver passe sur le premier choix une fois la fenêtre posée (son fondu) ; l'original s'efface alors. */
 const MENU_FOCUS_DELAY_MS = 350;
 /** La capsule des réactions (le croquis) : 52 de haut, six ronds de 44 points à toucher, 2 points entre eux. */
 const CAPSULE_HEIGHT = 52;
@@ -162,6 +162,7 @@ export function MessageActionsSheet({
   preview,
   reactions = null,
   onReact,
+  onCovered,
   headerHeight = 0,
   composerHeight = 0,
   date = null,
@@ -186,6 +187,9 @@ export function MessageActionsSheet({
   reactions?: { mine: MessageReactionKind | null } | null;
   /** La réaction touchée (la vôtre une seconde fois : la retirer, décidé par l'écran). */
   onReact?: (kind: MessageReactionKind) => void;
+  /** Version 6 : la copie du message est posée (le fondu de la fenêtre est fini) ; l'écran efface l'original dessous,
+   * aucun bout de lui ne dépasse derrière une copie réduite ou déplacée. Jamais appelée sans copie. */
+  onCovered?: () => void;
   /** L'en-tête de l'écran, zone de l'heure comprise : le message soulevé ne passe jamais dessous. */
   headerHeight?: number;
   /** La zone d'écriture, posée sur le clavier ou le bas de l'écran : le menu ne se pose jamais sur elle. */
@@ -337,6 +341,12 @@ export function MessageActionsSheet({
   const previewFit =
     copy && copy.scale < 1 ? { scale: copy.scale, origin: mine ? "top right" : "top left" } : anchor && place ? previewFitFor(liftedHeight, place.previewHeight, mine) : null;
   const lifted = typeof preview === "function" ? preview(copy ? copy.lines : null) : preview;
+  const covers = visible && Boolean(lifted && anchor && place) && !noRoom;
+  useEffect(() => {
+    if (!covers) return;
+    const timer = setTimeout(() => onCovered?.(), MENU_FOCUS_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [covers, onCovered]);
   const side = anchor
     ? mine
       ? { right: Math.max(space.md, screenWidth - anchor.x - anchor.width) }

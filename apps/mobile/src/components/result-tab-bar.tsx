@@ -8,11 +8,12 @@ import { BellIcon, FeedIcon, PersonIcon, SearchIcon } from "@/components/icons";
 import { FloatingBarShell, TabBarButton, TabBarPill, tabBadgeDot } from "@/components/tab-bar";
 import { MessagesIcon } from "@/components/message-icons";
 import { fetchUnreadNotificationCount } from "@/lib/api";
-import { activityUnread, messagesEntry } from "@/lib/conversations";
+import { activityUnread, messagesEntry, unreadBadge } from "@/lib/conversations";
 import { useMessagesTabShown } from "@/lib/messages-tab-store";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { spotterTab } from "@/lib/shared-item";
 import { onUnreadChanged } from "@/lib/unread-notifications";
+import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { usePendingSharedItem } from "@/lib/use-shared-item";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { resultBarAction, resultBarTabs, type ResultBarTab } from "@/lib/result-tab-bar";
@@ -59,7 +60,9 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
   // Repart de 0 à chaque affichage : aucun nombre gardé d'une fois sur l'autre (il pourrait être déjà lu dans
   // l'Activité, ou celui d'un autre compte). Pas de pastille tant que la lecture n'a pas répondu : jamais une fausse.
   const [notificationsUnread, setNotificationsUnread] = useState(0);
-  const unread = activityUnread(notificationsUnread, messages);
+  // Version 8 : la même pastille chiffrée que sur les onglets (notifications non lues et baisses de prix pas encore vues).
+  const news = useWishAlertNews();
+  const unread = activityUnread(notificationsUnread, messages) + news.unseenDropsCount;
   useEffect(() => {
     const read = () =>
       fetchUnreadNotificationCount()
@@ -68,6 +71,11 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
     read();
     return onUnreadChanged(read);
   }, []);
+  // Un résultat ouvert sans passer par les onglets (une notification, un lien) : ils n'ont encore rien lu des Envies.
+  const refreshNews = news.refresh;
+  useEffect(() => {
+    refreshNews();
+  }, [refreshNews]);
 
   const press = (tab: ResultBarTab) => {
     const action = resultBarAction(tab, viewport());
@@ -93,8 +101,15 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
       label: unread > 0 ? t.tabs.unread(t.notifications.title, unread) : t.notifications.title,
       icon: <BellIcon tint={tint(false)} />,
       badge: unread > 0,
+      count: unreadBadge(unread) ?? undefined,
     },
-    profile: { title: t.tabs.profile, label: t.tabs.profile, icon: <PersonIcon tint={tint(false)} />, badge: false },
+    profile: {
+      title: t.tabs.profile,
+      label: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.tabs.profile) : t.tabs.profile,
+      icon: <PersonIcon tint={tint(false)} />,
+      badge: news.hasUnseen,
+      count: unreadBadge(news.unseenCount) ?? undefined,
+    },
   };
 
   return (

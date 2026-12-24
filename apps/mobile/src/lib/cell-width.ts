@@ -17,7 +17,7 @@ import { size, space } from "../theme/tokens";
 
 /** Le cadre d'un écran : ses marges de côté et la largeur maximale de son contenu (le site sur grand écran). */
 export interface ScreenFrame {
-  /** Marge de chaque côté, dans le cadre (16 pt par défaut, R19). */
+  /** Marge de chaque côté, dans le cadre (celle des pages par défaut : 16 pt). */
   sideMargin?: number;
   /** Largeur maximale du cadre, marges comprises (480 pt par défaut ; 640 pour les grilles du profil et des Envies). */
   maxWidth?: number;
@@ -25,7 +25,7 @@ export interface ScreenFrame {
 
 /** La largeur entre les marges (sans arrondi). Une fenêtre inconnue compte pour 0. */
 export function frameInnerWidth(windowWidth: number, frame: ScreenFrame = {}): number {
-  const { sideMargin = space.md, maxWidth = size.contentMaxWidth } = frame;
+  const { sideMargin = space.page, maxWidth = size.contentMaxWidth } = frame;
   const window = Number.isFinite(windowWidth) && windowWidth > 0 ? windowWidth : 0;
   return Math.max(0, Math.min(window, maxWidth) - 2 * sideMargin);
 }

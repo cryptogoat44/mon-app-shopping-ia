@@ -69,7 +69,6 @@ export function SavePostSheet({ visible, state, busy, onClose, onChoose, onRemov
 
   return (
     <Sheet visible={visible} onClose={onClose} title={t.savedPosts.sheetTitle} style={styles.sheet}>
-      <Text style={styles.note}>{t.savedPosts.privateNote}</Text>
       {loading ? <ActivityIndicator color={color.encre} style={styles.loader} /> : null}
       {failed ? <ErrorMessage style={styles.error}>{t.savedPosts.collectionsLoadError}</ErrorMessage> : null}
       <ScrollView style={styles.list} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
@@ -101,14 +100,15 @@ export function SavePostSheet({ visible, state, busy, onClose, onChoose, onRemov
           </SheetRows>
         </View>
       </ScrollView>
+      <Text style={styles.note}>{t.savedPosts.privateNote}</Text>
     </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
   sheet: { paddingBottom: space.md, maxHeight: "75%" },
-  note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.md, paddingBottom: space.sm },
+  note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingHorizontal: space.page, paddingTop: space.sm },
   loader: { paddingVertical: space.sm },
-  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", paddingHorizontal: space.md, paddingBottom: space.sm },
+  error: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", paddingHorizontal: space.page, paddingBottom: space.sm },
   list: { flexGrow: 0 },
 }));

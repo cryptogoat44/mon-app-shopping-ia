@@ -1,20 +1,24 @@
 import { useCallback, useEffect, useState } from "react";
-import { ScrollView, View } from "react-native";
+import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import type { WishlistItem } from "@monapp/shared-types";
 import { color, radius, size, space } from "@/theme/tokens";
+import { listRowPress, withPressed } from "@/theme/pressed";
 import { t } from "@/i18n";
 import { fetchWishlist } from "@/lib/api";
 import type { AttachedKind } from "@/lib/conversations";
 import { loadErrorMessage } from "@/lib/load-error";
+import { pieceCaptionLayout } from "@/lib/piece-caption";
 import { BookmarkIcon } from "@/components/icons";
 import { Button } from "@/components/button";
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
+import { PieceCaption } from "@/components/piece-caption";
+import { PieceGrid } from "@/components/piece-grid";
+import { PieceTile } from "@/components/piece-tile";
 import { Skeleton, loadingAccessibility } from "@/components/skeleton";
-import { SpotImage } from "@/components/spot-image";
 import { themedStyles } from "@/theme/themed-styles";
-import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
+import { Sheet } from "@/components/sheet";
 
 /** Une envie choisie pour être jointe à un message : une de vos Envies, ou
  * (lot collections, « En parler ») une envie d'une collection de la personne
@@ -34,7 +38,10 @@ export interface PickedWish {
 // fondateur le même jour) : le titre centré sous la poignée, une ligne de 56 pt par envie (vignette de 40 pt, filet
 // entre les lignes), plus de bouton « Fermer » (on tire vers le bas ou on touche le fond). Pendant la lecture, des
 // lignes-squelettes ; en échec, la phrase et « Réessayer » ; sans envie, l'écran vide commun.
+// Version 6 : on choisit une envie à sa photo, dans la grille commune à deux colonnes ; son nom dessous, sur deux lignes
+// au plus.
 export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onClose: () => void; onPick: (wish: PickedWish) => void }) {
+  const { fontScale } = useWindowDimensions();
   const [items, setItems] = useState<WishlistItem[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,15 +96,10 @@ export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onC
         {items === null && error ? (
           <LoadFailure message={error} onRetry={() => setRun((n) => n + 1)} />
         ) : items === null ? (
-          // Des lignes de la forme des vraies (R25), le temps de la lecture ; pour VoiceOver, un seul élément
+          // Des cases de la forme des vraies (R25), le temps de la lecture ; pour VoiceOver, un seul élément
           // « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
-          <View {...loadingAccessibility()}>
-            {[0, 1, 2].map((i) => (
-              <View key={i} style={styles.skeletonRow}>
-                <Skeleton style={styles.thumb} />
-                <Skeleton style={styles.skeletonText} />
-              </View>
-            ))}
+          <View {...loadingAccessibility()} style={styles.grid}>
+            <PieceGrid items={["a", "b", "c", "d"]} keyOf={(key) => key} renderCell={() => <Skeleton style={styles.tileSkeleton} />} />
           </View>
         ) : items.length === 0 ? (
           <EmptyState
@@ -106,21 +108,24 @@ export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onC
             message={t.messages.pickerEmpty}
           />
         ) : (
-          <SheetRows>
-            {items.map((item) => (
-              <SheetRow
-                key={item.id}
-                label={item.title}
-                onPress={() => onPick({ id: item.id, title: item.title, imageUrl: item.imageUrl })}
-                accessibilityLabel={t.messages.pickWish(item.title)}
-                leading={
-                  <View style={styles.thumb}>
-                    <SpotImage hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} style={styles.fill} fit="cover" size="small" />
-                  </View>
-                }
-              />
-            ))}
-          </SheetRows>
+          <View style={styles.grid}>
+            <PieceGrid
+              items={items}
+              keyOf={(item) => item.id}
+              renderCell={(item, { width, neighbour }) => (
+                <Pressable
+                  {...listRowPress}
+                  onPress={() => onPick({ id: item.id, title: item.title, imageUrl: item.imageUrl })}
+                  style={withPressed()}
+                  accessibilityRole="button"
+                  accessibilityLabel={t.messages.pickWish(item.title)}
+                >
+                  <PieceTile variant="grid" corner="tile" size="card" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} />
+                  <PieceCaption text={{ name: item.title }} layout={pieceCaptionLayout({ name: item.title }, neighbour ? { name: neighbour.title } : null, width, fontScale)} />
+                </Pressable>
+              )}
+            />
+          </View>
         )}
         {moreError ? <ErrorMessage style={styles.moreError}>{moreError}</ErrorMessage> : null}
         {items !== null && nextCursor ? (
@@ -134,11 +139,8 @@ export function WishPicker({ visible, onClose, onPick }: { visible: boolean; onC
 const styles = themedStyles(() => ({
   sheet: { maxHeight: "75%", width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
   list: { paddingBottom: space.lg },
-  // Croquis 27 : la vignette de 40 pt d'une ligne de feuille, au rayon des vignettes (R27).
-  thumb: { width: 40, height: 40, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe },
-  fill: { width: "100%", height: "100%" },
-  skeletonRow: { minHeight: size.sheetRow, flexDirection: "row", alignItems: "center", gap: space.sm + space.xs, paddingHorizontal: space.md },
-  skeletonText: { width: "55%", height: 13 },
-  moreError: { marginTop: space.sm, paddingHorizontal: space.md },
+  grid: { paddingHorizontal: space.page, paddingTop: space.sm },
+  tileSkeleton: { aspectRatio: 4 / 5, borderRadius: radius.tile },
+  moreError: { marginTop: space.sm, paddingHorizontal: space.page },
   more: { alignSelf: "center", marginTop: space.xs },
 }));
