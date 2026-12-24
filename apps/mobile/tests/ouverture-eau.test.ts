@@ -77,6 +77,13 @@ describe("ce que l'iPhone voit (components/opening.tsx, logo-water.tsx)", () => 
   const opening = read("src/components/opening.tsx");
   const film = read("src/components/logo-water.tsx");
 
+  it("sur l'ivoire du logo en clair, sur le noir en sombre : la même couleur que l'écran de démarrage, donc rien ne saute", () => {
+    expect(opening).toContain("page: { backgroundColor: color.eau }");
+    const tokens = read("src/theme/tokens.ts");
+    const splash = JSON.parse(read("app.json")).expo.plugins.find((plugin: unknown) => Array.isArray(plugin) && plugin[0] === "expo-splash-screen")[1];
+    expect([...tokens.matchAll(/^  eau: "(#[0-9A-F]{6})"/gm)].map((match) => match[1])).toEqual([splash.backgroundColor, splash.dark.backgroundColor]);
+  });
+
   it("elle se déclare avant les effets du premier écran : ses photos et SPOTTO attendent vraiment", () => {
     expect(opening).toMatch(/useLayoutEffect\(\(\) => \{\s*openingStarted\(/);
   });

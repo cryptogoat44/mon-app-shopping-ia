@@ -74,7 +74,7 @@ export const FONDU = 0.34;
 /** Écart avec le fond (de 0 à 1) sous lequel la soie est tenue pour lisse. */
 const CALME = 0.045;
 
-/** Écran de démarrage : le fond de l'app, nu. L'ouverture commence sur une eau
+/** Écran de démarrage : le fond de l'ouverture, nu. L'ouverture commence sur une eau
  * calme et vide, d'où sort le « S » (apps/mobile/src/components/opening.tsx) :
  * un logo déjà posé ici disparaîtrait avant de renaître. Expo exige une image :
  * elle est carrée et tout à fait transparente, 176 points de côté. */
@@ -238,7 +238,7 @@ async function main(): Promise<void> {
   writeFileSync(join(IMAGES, "favicon.png"), await image(ICONE, { cote: 48, opaque: true }));
   writeFileSync(join(SITE, "apple-touch-icon.png"), await image(ICONE, { cote: 180, opaque: true }));
   writeFileSync(join(SITE, "apercu.png"), await image(ICONE, { cote: 600, opaque: true }));
-  // Écrans de démarrage : rien que le fond de l'app (sa couleur vient d'app.json), à chaque échelle d'écran (×1, ×2, ×3).
+  // Écrans de démarrage : rien que le fond de l'ouverture (sa couleur vient d'app.json), à chaque échelle d'écran (×1, ×2, ×3).
   for (const [fois, suffixe] of [[1, ""], [2, "@2x"], [3, "@3x"]] as const) {
     const cote = DEMARRAGE.cotePoints * fois;
     const vide = await sharp({ create: { width: cote, height: cote, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png({ compressionLevel: 9 }).toBuffer();

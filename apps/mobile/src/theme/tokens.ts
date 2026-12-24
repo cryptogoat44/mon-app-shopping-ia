@@ -49,6 +49,7 @@ export interface Palette {
   // un halo clair sur le voile au lieu d'une ombre.
   ombre: string; // couleur d'une ombre portée (shadowColor, avec son opacité) : l'encre en clair, le noir en sombre
   ombreDouce: string; // nouveau look : l'ombre légère sous une pastille posée sur une photo (la langue et « Aide » du premier écran)
+  eau: string; // le fond de l'ouverture (et de l'écran de démarrage, app.json) : l'ivoire du logo en clair, le noir en sombre ; exactement la couleur que rend le film, pour qu'aucun carré ne se voie
   // Build 11 (point 4 des retours du build 10, décision du fondateur du 14 décembre 2026) : en thème sombre, un
   // interrupteur allumé paraissait parfois tout blanc (curseur blanc d'iOS sur la piste ivoire : 1,1:1).
   interrupteur: string; // piste d'un interrupteur allumé, sous un curseur toujours blanc (theme/accent.ts) : l'accent en clair, un gris moyen en sombre
@@ -112,6 +113,7 @@ export const lightPalette: Palette = {
   barreOmbre: "rgba(20, 19, 18, 0.05)", // nuit à 5 % : la barre flotte à peine
   ombre: "#161615", // l'encre, comme avant
   ombreDouce: "rgba(15, 15, 14, 0.08)",
+  eau: "#EEE4CA",
   interrupteur: "#161615", // l'accent (encre) : 16,8:1 sous le curseur blanc, 12,4:1 sur la piste éteinte
   pisteEteinte: "#D6D5D0",
   pisteEteinteIos: "#E8E7E2", // sous les 16 % de gris d'iOS : #D6D5D3
@@ -163,6 +165,7 @@ export const darkPalette: Palette = {
   barreOmbre: "rgba(0, 0, 0, 0.25)",
   ombre: "#000000", // une ombre, jamais un halo (le fond, lui, n'est jamais un noir pur)
   ombreDouce: "rgba(0, 0, 0, 0.30)",
+  eau: "#0F0F0F",
   interrupteur: "#8E8E8B", // gris neutre (version 6 : plus de brun) : 3,3:1 sous le curseur blanc, 3,4:1 sur la piste éteinte, au moins 3,2:1 sur celle d'iOS
   pisteEteinte: "#3B3B38",
   pisteEteinteIos: "#1E1E1B", // sous les 32 % de gris d'iOS : #3B3B3B

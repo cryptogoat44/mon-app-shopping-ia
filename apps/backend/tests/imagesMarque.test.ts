@@ -326,7 +326,7 @@ describe("images de la marque enregistrées (apps/mobile) : celles que le script
     }
   });
 
-  it("écrans de démarrage : le fond de l'app, nu (le « S » sort ensuite d'une eau vide) : carrés de 176 points en ×1, ×2 et ×3, tout à fait transparents", async () => {
+  it("écrans de démarrage : le fond de l'ouverture, nu (le « S » sort ensuite d'une eau vide) : carrés de 176 points en ×1, ×2 et ×3, tout à fait transparents", async () => {
     expect(DEMARRAGE.cotePoints).toBe(176);
     for (const nom of ["image", "dark_image"]) {
       for (const [echelle, suffixe] of [[1, ""], [2, "@2x"], [3, "@3x"]] as const) {
@@ -337,6 +337,20 @@ describe("images de la marque enregistrées (apps/mobile) : celles que le script
         let visibles = 0;
         for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) visibles++;
         expect(visibles, fichier).toBe(0);
+      }
+    }
+  });
+
+  it("l'ouverture : l'eau du film a exactement la couleur de l'écran de démarrage, en clair comme en sombre, et ses bords s'effacent : aucun carré", async () => {
+    const app = JSON.parse(readFileSync(join(ASSETS, "../app.json"), "utf8")) as { expo: { plugins: unknown[] } };
+    const [, demarrage] = app.expo.plugins.find((p): p is [string, { backgroundColor: string; dark: { backgroundColor: string } }] => Array.isArray(p) && p[0] === "expo-splash-screen")!;
+    for (const [film, couleur] of [["sortie-jour.webp", demarrage.backgroundColor], ["sortie-nuit.webp", demarrage.dark.backgroundColor]] as const) {
+      const fichier = join(ASSETS, "marque/eau", film);
+      for (const page of [0, 60, 100]) {
+        const { data, info } = await sharp(fichier, { page }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+        const pixel = (x: number, y: number) => [...data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 4)];
+        for (const [x, y] of [[90, 90], [90, 700], [700, 90]] as const) expect(pixel(x, y), `${film} ${page}`).toEqual([...rgb(couleur), 255]);
+        for (const [x, y] of [[400, 0], [0, 400], [799, 400], [400, 799]] as const) expect(pixel(x, y)[3], `${film} ${page}`).toBe(0);
       }
     }
   });

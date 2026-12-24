@@ -2,7 +2,7 @@
 // recalcule son image même quand elle a déjà la bonne taille, ce qui adoucit
 // légèrement les contours. Ce module remplace ensuite ses images par nos
 // rendus exacts (×1, ×2, ×3), écrits par
-// `pnpm --filter backend images-marque` : le fond de l'app, nu (le « S » sort ensuite de l'eau).
+// `pnpm --filter backend images-marque` : le fond de l'ouverture, nu (le « S » sort ensuite de l'eau).
 // Il doit figurer AVANT "expo-splash-screen" dans app.json : les modules de
 // ce type s'exécutent dans l'ordre inverse de leur déclaration.
 const fs = require("node:fs");

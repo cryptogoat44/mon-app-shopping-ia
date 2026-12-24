@@ -10,7 +10,7 @@ import { easing, OPENING_FADE_MS, OPENING_MS } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 
 // L'ouverture (version 9) : le « S » de Spotto sort de l'eau, l'eau s'ouvre autour de lui, son sillage se pose à côté,
-// puis l'app paraît en fondu. L'app charge dessous pendant ce temps : rien n'attend l'ouverture. Un toucher la passe.
+// puis l'app paraît en fondu. Sur l'ivoire du logo en clair, sur le noir en sombre (fondateur, 24 décembre 2026). L'app charge dessous pendant ce temps : rien n'attend l'ouverture. Un toucher la passe.
 // Elle ne peut jamais retenir l'app : film illisible, « Réduire les animations » ou VoiceOver, elle s'efface aussitôt.
 
 const useNativeDriver = Platform.OS !== "web";
@@ -83,6 +83,6 @@ export function Opening({ onShown, onEnd }: { onShown: () => void; onEnd: () => 
 }
 
 const styles = themedStyles(() => ({
-  page: { backgroundColor: color.porcelaine },
+  page: { backgroundColor: color.eau },
   touch: { flex: 1, alignItems: "center", justifyContent: "center" },
 }));

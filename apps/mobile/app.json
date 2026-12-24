@@ -77,11 +77,11 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#FBFAF7",
+          "backgroundColor": "#EEE4CA",
           "image": "./assets/marque/demarrage/image@3x.png",
           "imageWidth": 176,
           "dark": {
-            "backgroundColor": "#0F0F0E",
+            "backgroundColor": "#0F0F0F",
             "image": "./assets/marque/demarrage/dark_image@3x.png"
           }
         }
