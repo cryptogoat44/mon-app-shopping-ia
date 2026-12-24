@@ -52,7 +52,7 @@ describe("les jetons : un rôle, une valeur", () => {
     expect(radius.button).toBeGreaterThanOrEqual(size.button / 2);
     expect(radius.field).toBeGreaterThanOrEqual(size.field / 2);
     expect([radius.lg, radius.photo, radius.piece, radius.tile, radius.tileSmall, radius.vignette, radius.bubble]).toEqual([20, 18, 14, 14, 12, 8, 20]);
-    // Les coins d'avant, gardés pour l'écran du lecteur, qui ne change pas : boutons 10, vignette 10, carte 12.
+    // Les coins d'avant : petits blocs 10 ; vignette 10 et carte 12 de l'écran du lecteur.
     expect([radius.md, radius.thumb, radius.card]).toEqual([10, 10, 12]);
   });
 
@@ -126,10 +126,10 @@ describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
   it("quatre variantes, deux tailles ; le rayon et les hauteurs des jetons ; 16 et 15 pt demi-gras", () => {
     expect(button).toContain('export type ButtonVariant = "primary" | "secondary" | "tertiary" | "destructive";');
     expect(button).toContain('export type ButtonSize = "regular" | "compact";');
-    // Version 6 : une capsule ; l'écran du lecteur, qui ne change pas, garde les coins de 10.
+    // Version 6 : une capsule, partout ; dans l'écran du lecteur aussi (décision du fondateur, 24 décembre 2026).
     expect(button).toMatch(/base: \{[^\n]*borderRadius: radius\.button, borderCurve: "continuous" \}/);
-    expect(button).toContain("basePlayer: { borderRadius: radius.md },");
-    expect(button).toContain("inPlayer ? styles.basePlayer : null,");
+    expect(button.match(/borderRadius/g)).toHaveLength(1);
+    expect(button).toContain('variant === "secondary" ? (inPlayer ? styles.secondaryPlayer :');
     expect(button).toContain("regular: { minHeight: size.button,");
     expect(button).toContain("compact: { minHeight: size.buttonCompact,");
     // Le texte seul : 44 pt sous le doigt ; le compact aussi, par sa marge de toucher.

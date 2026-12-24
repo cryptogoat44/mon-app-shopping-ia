@@ -265,7 +265,7 @@ export const space = {
 
 export const radius = {
   sm: 4, // bulles, verdict, squelettes — plus les pièces (voir piece, thumb)
-  md: 10, // les boutons de l'écran du lecteur, seulement : il ne bouge pas
+  md: 10, // de petits blocs d'avant la version 6 (« Coller », une ligne de la carte Instagram) ; plus les boutons
   button: 26, // boutons : une capsule (version 6)
   lg: 20, // feuilles (sheets) — coins hauts uniquement
   full: 999, // pastilles, avatar

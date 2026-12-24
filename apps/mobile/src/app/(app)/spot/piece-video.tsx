@@ -213,7 +213,7 @@ const styles = themedStyles(() => ({
   skeletonTop: { width: "55%", marginTop: space.sm + space.xs, marginBottom: space.md },
   skeletonName: { width: "70%", height: 22, marginTop: space.lg },
   skeletonPrice: { width: "40%", height: 20, marginTop: space.sm },
-  skeletonButton: { height: size.button, borderRadius: radius.md, marginTop: space.md },
+  skeletonButton: { height: size.button, borderRadius: radius.button, marginTop: space.md },
   top: { minHeight: 36, marginBottom: space.xs, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.sm },
   hero: { borderRadius: radius.piece, borderCurve: "continuous", backgroundColor: color.plinthe, borderWidth: 0.5, borderColor: color.filet, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   heroImage: { width: "100%", height: "100%" },

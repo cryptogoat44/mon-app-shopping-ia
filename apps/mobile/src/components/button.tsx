@@ -24,7 +24,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // - Désactivé : il en a l'air (fond `inactif`, ou libellé acier) et le dit à VoiceOver (disabled, R23).
 // - Touché : la capsule s'enfonce à peine (0,98) en 120 ms, sans rien redessiner (pilote natif) ; le texte seul pâlit
 //   (l'appui commun, theme/pressed.ts), comme la capsule sous « Réduire les animations ».
-// - L'écran du lecteur vidéo ne change pas : il garde les coins de 10, le filet du bouton secondaire et l'appui qui pâlit (lib/use-player-screen.ts).
+// - L'écran du lecteur vidéo garde le filet du bouton secondaire et l'appui qui pâlit (lib/use-player-screen.ts) ; sa forme est la
+//   capsule de partout (décision du fondateur, 24 décembre 2026 : « Arrondis le bouton »).
 // - Site, à la souris (revue « site web » du 16 décembre 2026) : survolé, il pâlit un peu, moins que touché (le survol
 //   commun, theme/pressed.ts) ; rien sur l'iPhone.
 
@@ -149,7 +150,6 @@ export function Button({
       testID={testID}
       style={[
         styles.base,
-        inPlayer ? styles.basePlayer : null,
         compact ? styles.compact : textOnly ? styles.textRegular : styles.regular,
         variant === "primary" ? (disabled && !busy ? styles.primaryDisabled : styles.primary) : null,
         variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : ground === "block" || inSheet ? styles.secondaryOnBlock : styles.secondary) : null,
@@ -185,7 +185,6 @@ function labelColor(variant: ButtonVariant, disabled: boolean): string {
 
 const styles = themedStyles(() => ({
   base: { flexDirection: "row", alignItems: "center", justifyContent: "center", borderRadius: radius.button, borderCurve: "continuous" },
-  basePlayer: { borderRadius: radius.md },
   regular: { minHeight: size.button, paddingHorizontal: space.lg, paddingVertical: space.sm },
   // Le texte seul : 44 pt sous le doigt, presque sans marge (il s'aligne sur le texte voisin).
   textRegular: { minHeight: size.touchTarget, paddingHorizontal: space.sm, paddingVertical: space.xs },
