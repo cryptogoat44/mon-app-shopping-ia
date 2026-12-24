@@ -29,7 +29,8 @@ describe("lancer.tsx rend le bloc partagé, dans le même ordre qu'avant", () =>
 
   it("l'écran ne recalcule rien du bloc : ni la hauteur de la photo, ni le lancement, ni la question", () => {
     // Décision du fondateur du 16 décembre 2026 (au soir) : plus de vidéo sur cet écran (ni aperçu, ni cadre de l'IA).
-    expect(launch).toContain("const question = useSpotQuestion({ media, params, zone, imageSize });");
+    // Nouveau look (version 8) : l'image en grand pour entourer (`largePhoto`) ; sa hauteur reste calculée par le bloc.
+    expect(launch).toContain("const question = useSpotQuestion({ media, params, zone, imageSize, largePhoto: true });");
     expect(launch).toContain("height={photoHeight}");
     for (const gone of ["useSpotLaunch(", "photoFrameHeight(", "useSmoothHeight(", "useNamedPieceAi(", "useSearchLimits(", "<AskView", "<PhaseContent", "Keyboard.addListener"]) {
       expect(launch, gone).not.toContain(gone);

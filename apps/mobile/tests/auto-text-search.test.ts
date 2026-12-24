@@ -180,8 +180,12 @@ describe("écran Résultat : la même recherche que « Chercher », une seule fo
   const screen = code("src/app/(app)/spot/result.tsx");
   const prompt = code("src/components/text-search-prompt.tsx");
 
+  // Nouveau look (version 6) : le brouillon retenu avec le numéro de cette recherche (lib/your-piece.ts, launchNotes), au
+  // lieu du brouillon en cours, qui peut déjà être celui d'une autre pièce.
   it("les mots sont lus une fois, du brouillon du lancement (jamais d'un résultat rouvert)", () => {
-    expect(screen).toContain("const [autoWords] = useState(() => autoTextSearchWords(fromLaunch.current, getDraft()));");
+    expect(screen).toContain('const shownSearchId = state.kind === "ready" ? state.result.searchId : searchId;');
+    expect(screen).toContain("const [launch] = useState(() => launchNotes(shownSearchId));");
+    expect(screen).toContain("const [autoWords] = useState(() => autoTextSearchWords(fromLaunch.current, launch?.draft ?? null));");
   });
 
   it("elle part quand le résultat l'appelle, après avoir été réservée pour cette recherche ; déjà réservée : jamais", () => {
@@ -192,7 +196,8 @@ describe("écran Résultat : la même recherche que « Chercher », une seule fo
 
   it("la même invitation (« Que cherchez-vous ? »), lancée d'elle-même avec la description ; son issue ou un refus la termine", () => {
     expect(screen).toContain("result?.searchId && (result.complement?.suggestText || autoTextRunning) ? (");
-    expect(screen).toContain("initialWords={autoTextRunning ? autoWords : fromLaunch.current ? getDraft()?.words : null}");
+    expect(screen).toContain("initialWords={autoTextRunning ? autoWords : launchWords}");
+    expect(screen).toContain("const [launchWords] = useState(() => (fromLaunch.current ? (launch?.draft.words ?? null) : null));");
     expect(screen).toContain("autoStart={autoTextRunning}");
     expect(screen).toContain('setAutoText((current) => (current === "running" ? "done" : current));');
     for (const handler of ["function handleTextSearchDone(search: ProductSearch) {\n    endAutoTextSearch();", "function handleTextSearchClosed(alreadyUsed: boolean) {\n    endAutoTextSearch();"]) {

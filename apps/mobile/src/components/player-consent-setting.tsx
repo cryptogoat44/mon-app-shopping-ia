@@ -4,15 +4,14 @@
 // s'affiche sur le site, ni tant que le lecteur est coupé. Sans accord : rien
 // non plus avec l'écran d'accord d'avant ; avec le bouton Lecture qui vaut
 // accord (retours du build 3), le titre et la règle, sans bouton.
+// Version 6 : une ligne ; à droite l'état de l'accord, et « Retirer mon accord » juste dessous tant qu'il est donné. La
+// règle complète est dans « En savoir plus » du bloc ; sans accord (jamais donné, ou retiré), elle s'écrit sous la ligne.
 import { useCallback, useState } from "react";
-import { Pressable, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { color, font, lineHeight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { isPlayerAvailable, readPlayerConsent, withdrawPlayerConsent } from "@/lib/player-access";
 import { PLAYER_CONSENT_BY_PLAY_BUTTON, PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
-import { settingsGroup, settingsGroupValues } from "@/components/settings-group";
-import { themedStyles } from "@/theme/themed-styles";
+import { SettingsRow } from "@/components/settings-rows";
 
 export function PlayerConsentSetting() {
   // « loading » : rien tant que l'accord n'est pas lu (pas de phrase « sans accord » qui clignote).
@@ -35,28 +34,15 @@ export function PlayerConsentSetting() {
   if (!isPlayerAvailable() || state === "loading" || (state === "none" && !playIsConsent)) return null;
   const body =
     state === "given" ? t.player.settings.on : state === "none" ? t.player.settings.none : PLAYER_CONSENT_BY_PLAY_BUTTON ? t.player.settings.withdrawnPlay : t.player.settings.withdrawn;
-  return (
-    <>
-      {/* Lignes posées dans la carte « Vos données » de Réglages (components/settings-group.tsx) : un filet, jamais une carte à elles. */}
-      <View style={settingsGroup.divider} />
-      <Text style={styles.title}>{t.player.settings.title}</Text>
-      <Text style={styles.body}>{body}</Text>
-      {state === "given" ? (
-        <Pressable onPress={() => void withdraw()} accessibilityRole="button" style={styles.link}>
-          <Text style={styles.linkLabel}>{t.player.settings.withdraw}</Text>
-        </Pressable>
-      ) : null}
-    </>
-  );
+  if (state === "given") {
+    return (
+      <SettingsRow
+        title={t.player.settings.title}
+        detail={body}
+        value={t.player.settings.given}
+        action={{ label: t.player.settings.withdraw, onPress: () => void withdraw() }}
+      />
+    );
+  }
+  return <SettingsRow title={t.player.settings.title} detail={body} value={state === "withdrawn" ? t.player.settings.gone : t.player.settings.notYet} footnote={body} />;
 }
-
-const styles = themedStyles(() => {
-  const g = settingsGroupValues();
-  return {
-    // Un titre seul, sans interrupteur : 44 pt par son propre air (le site ignore textAlignVertical).
-    title: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, fontWeight: "400", paddingVertical: 12 },
-    body: g.hint,
-    link: g.linkRow,
-    linkLabel: g.link,
-  };
-});

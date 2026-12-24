@@ -136,7 +136,7 @@ const styles = themedStyles(() => ({
   // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
   sheet: { width: "100%", maxWidth: size.contentMaxWidth, maxHeight: "85%", alignSelf: "center" },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  content: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.md },
+  content: { paddingHorizontal: space.page, paddingBottom: space.md, gap: space.md },
   section: { gap: space.xs },
   sectionTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   body: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },

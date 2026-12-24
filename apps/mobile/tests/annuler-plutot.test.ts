@@ -288,7 +288,8 @@ describe("croquis 42 : « Ce n'est pas la bonne pièce ? », un seul endroit, de
     // est celle du membre ; la recherche part par le bloc partagé (launchPhoto : la zone, puis les drapeaux des mots
     // recalculés d'après ce qui est affiché au lancement).
     expect(ciblage).toMatch(/const changeZone = \(next: PieceZone\) => \{\s*setZone\(next\);\s*updateDraft\(\{ circle: next, zoneByAi: false \}\);/);
-    expect(ciblage).toContain("useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize })");
+    // Nouveau look (version 8) : en grand pour entourer (`largePhoto`), puis l'image se réduit sous les questions.
+    expect(ciblage).toContain("useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize, largePhoto: true })");
     expect(ciblage).not.toContain("/spot/analysis");
     expect(read("src/app/(app)/spot/lancer.tsx")).toMatch(/const changeZone = \(next: PieceZone\) => \{\s*setZone\(next\);\s*\/\/[^\n]*\n\s*updateDraft\(\{ circle: next \}\);/);
     expect(read("src/components/spot-corrections.tsx")).toContain('router.replace({ pathname: "/spot/ciblage", params: { again: "1" } })');

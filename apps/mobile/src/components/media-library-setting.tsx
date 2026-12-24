@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
 import { t } from "@/i18n";
 import { removeAll } from "@/lib/media-library";
 import { useKeptMedia } from "@/lib/use-media-library";
 import { useToast } from "@/lib/toast-context";
-import { settingsGroup } from "@/components/settings-group";
+import { SettingsRow } from "@/components/settings-rows";
 import { MediaRemoveSheet } from "@/components/media-remove-sheet";
 
 // Réglages → Vos données : « Retirer toutes les vidéos gardées » (build 7,
@@ -30,11 +29,15 @@ export function MediaLibrarySetting() {
 
   return (
     <>
-      <View style={settingsGroup.divider} />
-      <Pressable accessibilityRole="button" onPress={() => setAsking(true)} disabled={busy} accessibilityState={{ disabled: busy, busy }} style={settingsGroup.linkRow} testID="reglages-retirer-videos">
-        <Text style={settingsGroup.link}>{t.retrouverPieces.library.traces.settingsEntry}</Text>
-      </Pressable>
-      <Text style={settingsGroup.hint}>{t.retrouverPieces.library.traces.settingsHint(items.length)}</Text>
+      <SettingsRow
+        title={t.retrouverPieces.library.traces.settingsEntry}
+        footnote={t.retrouverPieces.library.traces.settingsHint(items.length)}
+        onPress={() => setAsking(true)}
+        sign="none"
+        destructive
+        busy={busy}
+        testID="reglages-retirer-videos"
+      />
       {asking ? <MediaRemoveSheet target={{ scope: "all" }} onConfirm={() => void confirm(userId)} onClose={() => setAsking(false)} /> : null}
     </>
   );

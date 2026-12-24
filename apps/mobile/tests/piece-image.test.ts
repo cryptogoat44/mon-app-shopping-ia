@@ -179,7 +179,8 @@ describe("grilles des Envies et du Vault en deux temps ; la grille des résultat
     expect(panel).toContain('<PieceTile variant="grid" size="card" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl}');
     expect(panel).not.toContain('size="small"');
     const profile = src("app/(app)/(tabs)/profile/index.tsx");
-    expect(profile).toContain('<PieceTile variant="grid" size="card" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} accessibilityLabel={item.title}');
+    // Nouveau look (version 6) : trois colonnes, les coins plus petits des petites cases.
+    expect(profile).toContain('<PieceTile variant="grid" size="card" corner="tileSmall" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} accessibilityLabel={item.title}');
   });
 
   it("la fiche d'une envie : le cadre de la pièce charge en « large » (deux temps), sans taille imposée", () => {
@@ -370,8 +371,15 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
     it("refusé : une tuile de grille dont le cadrage dépend de la couleur des bords ou de la taille de la photo", () => {
       expect(tileSrc).toContain('const shown = variant === "grid" ? gridFraming() : (sight?.shown ?? null);');
       expect(tileSrc).not.toMatch(/fillsTile\(/);
-      // La grille ne demande même pas la taille de l'image (aucun redessin au chargement), et n'est jamais cachée.
-      expect(tileSrc).toContain('onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : undefined}');
+      // La grille ne garde pas la taille de l'image (aucun redessin au chargement), et n'est jamais cachée. Version 9 :
+      // l'arrivée de la photo lance seulement sa montée dans la case (un mouvement, aucun état : components/rise.tsx).
+      expect(tileSrc).toContain('onImageSize={variant === "hero" ? (measured) => setNatural({ uri: imageKey, size: measured }) : emerge?.arrived}');
+      const riseSrc = readFileSync(join(__dirname, "../src/components/rise.tsx"), "utf8");
+      const arrived = riseSrc.slice(riseSrc.indexOf("const arrived = () => {"), riseSrc.indexOf("const arrivedRef = "));
+      expect(arrived).toContain("Animated.timing(rise.value, { toValue: 1,");
+      expect(arrived).not.toMatch(/\bset[A-Z]\w*\(/);
+      // Une photo qui ne dit rien de son arrivée paraît quand même.
+      expect(riseSrc).toContain("const guard = setTimeout(() => arrivedRef.current(), EMERGE_GUARD_MS);");
       expect(tileSrc).toContain('if (shown?.kind === "fill") foreground = { style: StyleSheet.absoluteFill, fit: "cover" };');
       expect(tileSrc).toContain('const undecided = variant === "hero" && sight === null;');
     });
@@ -518,7 +526,7 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
     });
     // Relecture du tour 4 (photos-t4c1-1-2) : le filet suit l'image, pas l'horloge.
     it("filet de secours lié au chargement : permis, une image chargée sans taille paraît dès son chargement ; refusé, une image encore en route révélée par un minuteur court", () => {
-      expect(tileSrc).toContain("onImageLoadedWithoutSize={variant === \"hero\" ? (uri) => { if (uri === fallbackUri || uri === hdUri) setRevealedKey(imageKey); } : undefined}");
+      expect(tileSrc).toContain("onImageLoadedWithoutSize={variant === \"hero\" ? (uri) => { if (uri === fallbackUri || uri === hdUri) setRevealedKey(imageKey); } : emerge?.arrived}");
       // Refusé : le minuteur de 4 s qui montrait une photo encore en chargement (bandes, coins carrés).
       expect(tileSrc).not.toContain("HERO_REVEAL_FALLBACK_MS = 4000");
       const image = readFileSync(join(__dirname, "../src/components/spot-image.tsx"), "utf8");
@@ -545,15 +553,16 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       expect(tileSrc).toContain('else if (shown && shown.kind !== "contain" && sight?.natural) {');
     });
     it("la tuile : la décision unique, la photo cachée tant que rien n'est décidé, contenue après le filet", () => {
-      expect(tileSrc).toContain('const sight = variant === "hero" ? heroFirstSight(firstSight, imageKey, naturalSize, inner, edgeColor, sharperComing, timedOut) : null;');
+      expect(tileSrc).toContain('const sight = variant === "hero" ? heroFirstSight(firstSight, imageKey, naturalSize, frame, edgeColor, sharperComing, timedOut) : null;');
       expect(tileSrc).toContain("if (sight !== firstSight && sight !== null) {");
       expect(tileSrc).toContain("    setFirstSight(sight);\n  }");
       expect(tileSrc).toContain('const sharperComing = twoStepSources(size ?? "large", hdUri, fallbackUri) !== null;');
       expect(tileSrc).toContain('const shown = variant === "grid" ? gridFraming() : (sight?.shown ?? null);');
       expect(tileSrc).toContain("{ style: [StyleSheet.absoluteFill, shown === null ? styles.hidden : null], fit: \"contain\" }");
       expect(tileSrc).toContain("hidden: { opacity: 0 },");
-      // Le cadre intérieur est connu avant la décision (il en fait partie).
-      expect(tileSrc.indexOf("const inner = ")).toBeLessThan(tileSrc.indexOf("const sight = "));
+      // Le cadre est connu avant la décision (il en fait partie).
+      expect(tileSrc.indexOf("const [frame, setFrame] = ")).toBeGreaterThan(-1);
+      expect(tileSrc.indexOf("const [frame, setFrame] = ")).toBeLessThan(tileSrc.indexOf("const sight = "));
     });
   });
 
@@ -804,39 +813,41 @@ describe("photos sans bandes : le cadrage (lib/piece-image.ts)", () => {
       expect(box.top).toBe(0);
       expect(box.height).toBe(388);
     });
-    it("thème clair : permis, la photo centrée dans le cadre intérieur au filet (marges égales) ; refusé, centrée filet compris", () => {
-      // onLayout mesure la tuile filet compris ; la boîte absolue est posée depuis l'intérieur du filet.
+    // Nouveau look (version 6) : la tuile n'a plus de bordure à elle (son trait est posé PAR-DESSUS, PhotoEdge) : la place
+    // mesurée est exactement celle où la photo est posée.
+    it("dans les deux thèmes : permis, la photo centrée dans le cadre mesuré (marges égales) ; refusé, une bordure de la tuile, qui décalerait la photo", () => {
+      const frame = { width: 358, height: 358 };
+      const box = heroPhotoBox(TALL, frame, { kind: "whole-on-tile" }, 3, true);
+      expect(Math.abs(box.left - (frame.width - box.left - box.width))).toBeLessThanOrEqual(1 / 3 + 1e-9);
+      expect(Math.abs(box.top - (frame.height - box.top - box.height))).toBeLessThanOrEqual(1 / 3 + 1e-9);
+      // Refusé : avec une bordure, la marge du bas serait plus fine de deux filets.
       const b = 1 / 3;
-      const outer = { width: 358, height: 358 };
-      const inner = { width: outer.width - 2 * b, height: outer.height - 2 * b };
-      const box = heroPhotoBox(TALL, inner, { kind: "whole-on-tile" }, 3, true);
-      // Marges mesurées depuis le bord intérieur : égales à un pixel près.
-      expect(Math.abs(box.left - (inner.width - box.left - box.width))).toBeLessThanOrEqual(1 / 3 + 1e-9);
-      expect(Math.abs(box.top - (inner.height - box.top - box.height))).toBeLessThanOrEqual(1 / 3 + 1e-9);
-      // Refusé : centrée dans le cadre extérieur, la marge du bas est plus fine de deux filets.
-      const wrong = heroPhotoBox(TALL, outer, { kind: "whole-on-tile" }, 3, true);
-      expect(wrong.top - (inner.height - wrong.top - wrong.height)).toBeCloseTo(2 * b, 5);
-      expect(tileSrc).toContain('const border = getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0;');
-      expect(tileSrc).toContain("const inner = { width: Math.max(0, frame.width - 2 * border), height: Math.max(0, frame.height - 2 * border) };");
-      expect(tileSrc).not.toMatch(/heroFraming\([^;\n]*, frame,/);
-      expect(tileSrc).not.toMatch(/heroPhotoBox\([^;\n]*, frame,/);
+      const inside = { width: frame.width - 2 * b, height: frame.height - 2 * b };
+      expect(box.top - (inside.height - box.top - box.height)).toBeCloseTo(2 * b, 5);
+      expect(tileSrc).not.toMatch(/borderWidth|borderColor/);
+      expect(tileSrc).toMatch(/const tile = \([^)]*\): ViewStyle => \(\{[^}]*padding: 0,\n\}\);/);
     });
     it("image seule trop petite : jamais plus d'un point par pixel, même dans le passe-partout", () => {
       const box = heroPhotoBox({ width: 260, height: 260 }, SQUARE, { kind: "whole-on-tile" }, 3, false);
       expect(box.width).toBeLessThanOrEqual(260);
       expect(box.height).toBeLessThanOrEqual(260);
     });
-    it("refusé : la plinthe (ou toute autre couleur) sous la photo ; permis : rien dessous, la boîte au pixel, coins arrondis et filet clair", () => {
+    it("refusé : la plinthe (ou toute autre couleur) sous la photo ; permis : rien dessous, la boîte au pixel, coins arrondis et trait très fin", () => {
       expect(tileSrc).not.toMatch(/foreground = \{[^\n]*backgroundColor/);
-      expect(tileSrc).toContain("const box = heroPhotoBox(sight.natural, inner, shown, PixelRatio.get(), sight.sharperComing);");
-      expect(tileSrc).toContain('shown.kind === "whole-on-tile" ? styles.wholeOnTile : null');
-      const whole = tileSrc.slice(tileSrc.indexOf("wholeOnTile: {"), tileSrc.indexOf("hidden: { opacity: 0 }"));
-      expect(whole).toContain("borderRadius: radius.thumb,");
-      expect(whole).toContain('borderCurve: "continuous",');
-      expect(whole).toContain('overflow: "hidden",');
-      // Thème clair seulement : le filet des tuiles autour de la photo (refusé : un filet en sombre).
-      expect(whole).toContain('borderWidth: getActiveScheme() === "light" ? StyleSheet.hairlineWidth : 0,');
-      expect(whole).toContain("borderColor: color.filet,");
+      expect(tileSrc).toContain("const box = heroPhotoBox(sight.natural, frame, shown, PixelRatio.get(), sight.sharperComing);");
+      expect(tileSrc).toContain('shown.kind === "whole-on-tile" ? (framed ? styles.wholeInFrame : styles.wholeOnTile) : null');
+      // Nouveau look (version 6) : la photo est posée sur la page, avec les coins de la tuile ; au Résultat (`framed`),
+      // elle garde son cadre du fond neutre et un arrondi plus petit que lui.
+      expect(tileSrc).toContain('wholeOnTile: { borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },');
+      expect(tileSrc).toContain('wholeInFrame: { borderRadius: radius.tileSmall, borderCurve: "continuous", overflow: "hidden" },');
+      expect(tileSrc).toContain('variant === "hero" && !framed && (sight?.shown.kind ?? "contain") !== "contain" ? styles.settled : null,');
+      expect(tileSrc).toContain('settled: { backgroundColor: "transparent" },');
+      // Le trait très fin suit la photo posée sur la page, par-dessus elle, sans jamais prendre un toucher ni être lu.
+      expect(tileSrc).toContain('if (shown.kind === "whole-on-tile" && !framed) edge = { ...edge, box };');
+      expect(tileSrc).toContain("<PhotoEdge corner={edge.corner} style={edge.box} />");
+      const edgeSrc = readFileSync(join(__dirname, "../src/components/photo-edge.tsx"), "utf8");
+      expect(edgeSrc).toContain('pointerEvents="none"');
+      expect(edgeSrc).toContain("borderWidth: StyleSheet.hairlineWidth, borderColor: color.lisere");
     });
     it("plus aucun style ni élément de « bord prolongé » dans la tuile", () => {
       expect(tileSrc).not.toMatch(/edgeBands|\bband\.|bandCopy|blurRadius|EDGE_(STRIP|BLUR|INSET)/);

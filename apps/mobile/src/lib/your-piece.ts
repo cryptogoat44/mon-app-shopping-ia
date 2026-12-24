@@ -13,9 +13,9 @@
 // était toujours là. La vignette de chaque recherche lancée est donc retenue EN MÉMOIRE le temps de la session (jamais
 // écrite sur l'appareil, rien n'est envoyé : son adresse et sa zone seulement), et reprise par la page rouverte tant que
 // le brouillon en cours montre encore la même image (c'est lui qui l'efface : « Fermer », brouillon suivant).
-import type { CropRect } from "@monapp/shared-types";
+import type { CropRect, VideoPlatform } from "@monapp/shared-types";
 import { WHOLE_IMAGE, croppedView, type Box, type Size } from "./crop-geometry";
-import { draftImageUri, type ImageSize, type SpotDraft } from "./spot-draft";
+import { draftImageUri, type DraftVideoContext, type ImageSize, type SpotDraft } from "./spot-draft";
 import { visualCaptureDiagnostic } from "./visual-capture-texts";
 
 export interface YourPieceImage {
@@ -77,9 +77,56 @@ export function reopenedYourPiece(searchId: string | null | undefined, draft: Sp
   return draftImageUri(draft) === kept.uri ? kept : null;
 }
 
+/** D'où vient l'image vue, pour la légende de la paire (version 6). */
+export type SeenSource = { kind: "moment"; seconds: number } | { kind: "video" | "photo"; platform: VideoPlatform } | { kind: "yourVideo" } | { kind: "yourImage" };
+
+export function seenSource(video: DraftVideoContext | null | undefined, galleryVideo: boolean): SeenSource {
+  if (video && video.momentSeconds !== null && video.momentSeconds !== undefined) return { kind: "moment", seconds: video.momentSeconds };
+  if (video?.source === "tiktok_player") return { kind: "video", platform: video.platform };
+  if (video?.source === "instagram_player") return { kind: "photo", platform: video.platform };
+  return { kind: !video && galleryVideo ? "yourVideo" : "yourImage" };
+}
+
+/** Version 6 : ce que le lancement d'une recherche a laissé, rangé avec le NUMÉRO de cette recherche. L'écran Résultat le
+ * lit par ce numéro, jamais dans le brouillon en cours (il peut déjà être celui d'une autre pièce). En mémoire seulement. */
+export interface LaunchNotes {
+  source: SeenSource;
+  /** Le brouillon tel qu'il est parti (les mots, la vidéo et ses règles), sans ce qu'iOS a envoyé. */
+  draft: SpotDraft;
+}
+const notes = new Map<string, LaunchNotes>();
+
+/** À la fin d'un lancement, avant d'ouvrir ses résultats : l'image, sa zone, son moment et ses mots prennent le numéro de
+ * la recherche. `imageUri` : l'image partie avec elle ; un brouillon qui en montre une autre n'est pas le sien (rien). */
+export function rememberLaunch(searchId: string | null | undefined, draft: SpotDraft | null, imageUri: string | null, galleryVideo = false): void {
+  if (!knownSearch(searchId) || !draft || !imageUri || draftImageUri(draft) !== imageUri) return;
+  rememberYourPiece(searchId, yourPieceImage(true, draft));
+  notes.delete(searchId);
+  notes.set(searchId, { source: seenSource(draft.video, galleryVideo), draft: { ...draft, visualCapture: null } });
+  if (notes.size > YOUR_PIECES_KEPT_MAX) {
+    const oldest = notes.keys().next().value;
+    if (oldest !== undefined) notes.delete(oldest);
+  }
+}
+
+/** Ce que le lancement de cette recherche a laissé ; null : une autre session, ou une recherche confiée à la bannière. */
+export function launchNotes(searchId: string | null | undefined): LaunchNotes | null {
+  return knownSearch(searchId) ? (notes.get(searchId) ?? null) : null;
+}
+
+/** L'image vue de cette recherche, par son numéro ; `fromLaunch` : la ligne « Reçu d'iOS » du brouillon s'y ajoute (elle
+ * n'est pas retenue). Image d'une autre recherche, effacée ou inconnue : rien. */
+export function seenImage(searchId: string | null | undefined, fromLaunch: boolean, draft: SpotDraft | null): YourPieceImage | null {
+  const kept = reopenedYourPiece(searchId, draft);
+  if (!kept || !fromLaunch) return kept;
+  const diagnostic = yourPieceImage(true, draft)?.diagnostic;
+  return diagnostic ? { ...kept, diagnostic } : kept;
+}
+
 /** Tests seulement : oublie les vignettes retenues. */
 export function forgetYourPieces(): void {
   launched.clear();
+  notes.clear();
 }
 
 /** Cadre de la vignette (au plus maxWidth × maxHeight, aux proportions de la

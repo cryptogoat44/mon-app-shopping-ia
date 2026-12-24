@@ -1,5 +1,6 @@
 import { memo, useContext, useState } from "react";
 import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { NoticeFill } from "@/components/notice-fill";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import type { Piece } from "@/api/types";
@@ -207,6 +208,7 @@ const TILE_BADGE_MAX_SCALE = 1.4;
 function TileBadge({ state }: { state: RecentTileState }) {
   return (
     <View style={[styles.badge, state.kind === "drop" ? styles.badgeDrop : null]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {state.kind === "drop" ? <NoticeFill /> : null}
       <Text style={[styles.badgeLabel, state.kind === "drop" ? styles.badgeDropLabel : null]} maxFontSizeMultiplier={TILE_BADGE_MAX_SCALE}>
         {recentTileBadge(state)}
       </Text>
@@ -328,9 +330,9 @@ const styles = themedStyles(() => ({
     borderRadius: radius.full,
     backgroundColor: color.voileImage,
   },
-  badgeDrop: { backgroundColor: color.vert },
+  badgeDrop: { backgroundColor: "transparent" },
   badgeLabel: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.medium, color: color.surImage },
-  badgeDropLabel: { color: color.blanc },
+  badgeDropLabel: { color: color.surAvis },
   metaRow: { flexDirection: "row", marginTop: 2 },
   meta: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   // maxWidth : la boutique disparaît d'abord, puis la date se raccourcit DANS la case (grand texte, année affichée).

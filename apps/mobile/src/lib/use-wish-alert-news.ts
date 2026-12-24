@@ -13,7 +13,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { WishAlertNews } from "@monapp/shared-types";
 import { fetchWishAlertNews } from "./api";
 import { useAuth } from "./auth-context";
-import { hasUnseenDrops, loadSeenNews, markNewsSeen, unseenItems } from "./wish-alert-news";
+import { hasUnseenDrops, loadSeenNews, markNewsSeen, priceDrops, unseenItems } from "./wish-alert-news";
 
 export interface WishAlertNewsState {
   /** Les nouveautés du serveur (vides tant que rien n'est lu). */
@@ -24,6 +24,9 @@ export interface WishAlertNewsState {
   hasUnseen: boolean;
   /** Il reste une baisse de prix non vue (la pastille de la cloche, Activité). */
   hasUnseenDrops: boolean;
+  /** Les mêmes, comptées : la pastille de Profil et celle de la cloche montrent un nombre, comme Messages (version 8). */
+  unseenCount: number;
+  unseenDropsCount: number;
   refresh(): void;
   /** Note ces nouveautés vues (sur l'appareil seulement). */
   markSeen(ids: readonly string[]): void;
@@ -96,5 +99,5 @@ export function useWishAlertNews(): WishAlertNewsState {
     [userId]
   );
 
-  return { items, seen, hasUnseen: unseenItems(items, seen).length > 0, hasUnseenDrops: hasUnseenDrops(items, seen), refresh, markSeen };
+  return { items, seen, hasUnseen: unseenItems(items, seen).length > 0, hasUnseenDrops: hasUnseenDrops(items, seen), unseenCount: unseenItems(items, seen).length, unseenDropsCount: unseenItems(priceDrops(items), seen).length, refresh, markSeen };
 }

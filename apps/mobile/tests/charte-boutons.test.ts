@@ -26,10 +26,8 @@ const BUTTON_ALLOWED: Record<string, { styles: string[]; reason: string }> = {
     styles: ["styles.pillActive"],
     reason: "LE choix segmenté commun (R14) : le segment choisi est plein, ce n'est pas un bouton",
   },
-  "app/(app)/conversation.tsx": {
-    styles: ["styles.bubbleMine"],
-    reason: "la bulle de vos messages, à l'accent (croquis « Conversation ») : un message qu'on touche, pas un bouton",
-  },
+  // Version 6 : la bulle de vos messages, à l'accent, est une vue DANS la zone qu'on touche (qui entoure aussi la photo d'un
+  // partage) : elle n'a plus besoin de sa permission ici.
 };
 
 const TOUCHABLES = ["Pressable", "TouchableOpacity", "TouchableHighlight"];

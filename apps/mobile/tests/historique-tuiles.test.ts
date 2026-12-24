@@ -127,12 +127,16 @@ describe("la case (source)", () => {
     expect(styleOf("price")).toContain("lineHeight: lineHeight.secondary");
   });
 
-  it("la pastille sur la photo : jetons seulement, 12 pt clair sur le voile ; la baisse par l'accent (jamais le vert du logo) ; cachée à VoiceOver", () => {
+  it("la pastille sur la photo : jetons seulement, 12 pt clair sur le voile ; la baisse par la couleur des nouveautés (jamais le vert du logo) ; cachée à VoiceOver", () => {
     expect(tile).toContain("{state ? <TileBadge state={state} /> : null}");
     expect(styleOf("badge")).toContain("backgroundColor: color.voileImage");
-    // Le vert du croquis est celui du logo, réservé au « + » (tests/couleurs-et-logo.test.ts) : l'accent, texte sur l'accent.
-    expect(styleOf("badgeDrop")).toContain("backgroundColor: color.vert");
-    expect(styleOf("badgeDropLabel")).toContain("color: color.blanc");
+    // Le vert du croquis est celui du logo, réservé au « + » (tests/couleurs-et-logo.test.ts). La baisse prend la
+    // couleur de ce qui est nouveau dans toute l'app (demande du fondateur, 23 décembre 2026 ; components/notice-fill.tsx,
+    // ivoire qui tourne au bronze), son texte sombre dessus (contraste : tests/contrast.test.ts) ; à la place du voile, pas par-dessus.
+    expect(tiles).toContain('{state.kind === "drop" ? <NoticeFill /> : null}');
+    expect(tiles).toContain('style={[styles.badge, state.kind === "drop" ? styles.badgeDrop : null]}');
+    expect(styleOf("badgeDrop").trim()).toBe('backgroundColor: "transparent"');
+    expect(styleOf("badgeDropLabel")).toContain("color: color.surAvis");
     expect(tiles).not.toContain("vertAnglais");
     expect(styleOf("badgeLabel")).toContain("fontSize: font.label, lineHeight: lineHeight.label");
     expect(styleOf("badgeLabel")).toContain("color: color.surImage");

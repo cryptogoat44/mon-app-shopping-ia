@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { SpotDraft } from "../src/lib/spot-draft";
-import { YOUR_PIECES_KEPT_MAX, forgetYourPieces, rememberYourPiece, reopenedYourPiece, yourPieceImage, yourPieceView } from "../src/lib/your-piece";
+import { YOUR_PIECES_KEPT_MAX, forgetYourPieces, launchNotes, rememberLaunch, rememberYourPiece, reopenedYourPiece, seenImage, yourPieceImage, yourPieceView } from "../src/lib/your-piece";
 
 // Lot résultats lisibles : « Votre pièce », la zone montrée à Spotto, au-dessus
 // de la meilleure proposition — seulement quand l'image est encore sur
@@ -129,10 +129,38 @@ describe("« Votre pièce » : page des résultats rouverte (point 53)", () => {
     expect(lib).not.toMatch(/AsyncStorage|SecureStore|expo-file-system|fetch\(/);
   });
 
-  it("l'écran Résultat : retenue au premier affichage d'un lancement, reprise par une page rouverte", () => {
-    const screen = readFileSync(join(__dirname, "..", "src", "app", "(app)", "spot", "result.tsx"), "utf8");
-    expect(screen).toContain("const [yourPiece] = useState(() => (fromLaunch.current ? yourPieceImage(true, getDraft()) : reopenedYourPiece(searchId, getDraft())));");
-    const once = screen.slice(screen.indexOf('if (!fromLaunch.current || state.kind !== "ready") return;'), screen.indexOf("clearLastSpotResult();", screen.indexOf('if (!fromLaunch.current || state.kind !== "ready") return;')));
-    expect(once).toContain("rememberYourPiece(state.result.searchId, yourPiece);");
+  // Nouveau look (version 6) : la vignette est retenue à la fin du lancement, juste avant d'ouvrir ses résultats, avec le
+  // NUMÉRO de la recherche ; l'écran la lit par ce numéro, jamais dans le brouillon d'une autre pièce.
+  it("l'écran Résultat : retenue par chaque lancement avant d'ouvrir ses résultats, lue par le numéro de la recherche, page rouverte comprise", () => {
+    const read = (path: string) => readFileSync(join(__dirname, "..", "src", path), "utf8");
+    const screen = read("app/(app)/spot/result.tsx");
+    expect(screen).toContain('const shownSearchId = state.kind === "ready" ? state.result.searchId : searchId;');
+    expect(screen).toContain("const [yourPiece] = useState(() => seenImage(shownSearchId, fromLaunch.current, getDraft()));");
+    // Les deux seuls endroits d'où un lancement ouvre ses résultats.
+    const launches: [string, string, string][] = [
+      ["lib/use-spot-launch.ts", "rememberLaunch(outcome.searchId, getDraft(), launchedUri.current, getSpotVideo() !== null);", "router.push({"],
+      ["app/(app)/spot/analysis.tsx", "rememberLaunch(outcome.searchId, getDraft(), imageUri, getSpotVideo() !== null);", "router.replace({"],
+    ];
+    for (const [path, remember, open] of launches) {
+      const source = read(path);
+      const opening = source.indexOf(`${open} pathname: "/spot/result", params });`);
+      expect(opening, path).toBeGreaterThan(-1);
+      expect(source.lastIndexOf(remember, opening), path).toBeGreaterThan(-1);
+      expect(source.slice(source.lastIndexOf(remember, opening), opening).split("\n").length, path).toBeLessThanOrEqual(4);
+    }
+  });
+
+  it("un lancement retient l'image, sa zone et ses mots avec son numéro ; la ligne « Reçu d'iOS » seulement juste après lui", () => {
+    const sent = draft({ words: "robe en lin", visualCapture: null });
+    rememberLaunch("s-1", sent, "file:///cache/photo.jpg");
+    expect(launchNotes("s-1")).toEqual({ source: { kind: "yourImage" }, draft: { ...sent, visualCapture: null } });
+    for (const fromLaunch of [true, false]) expect(seenImage("s-1", fromLaunch, sent)).toEqual(yourPieceImage(true, sent));
+    // Refusé : une autre recherche, un autre brouillon, ou un brouillon qui ne montre pas l'image partie.
+    expect(seenImage("s-2", true, sent)).toBeNull();
+    expect(launchNotes("s-2")).toBeNull();
+    expect(seenImage("s-1", true, draft({ localImageUri: "file:///cache/autre.jpg" }))).toBeNull();
+    rememberLaunch("s-3", sent, "file:///cache/autre.jpg");
+    expect(launchNotes("s-3")).toBeNull();
+    expect(seenImage("s-3", true, sent)).toBeNull();
   });
 });

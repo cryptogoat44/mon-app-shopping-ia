@@ -16,13 +16,15 @@ import {
   buttonLabelMaxScale,
   cardNameMaxScale,
   recentTileShopStacked,
+  sectionTitleMaxScale,
   contentWidth,
   suggestionCardWidth,
+  suggestionPersonWidth,
   textWords,
   wordSafeMaxScale,
   wordWidth,
 } from "../src/lib/text-fit";
-import { PROFILE_GRID_MAX_WIDTH, frameInnerWidth, twoColumnCellWidth } from "../src/lib/cell-width";
+import { PROFILE_GRID_MAX_WIDTH, twoColumnCellWidth } from "../src/lib/cell-width";
 import { font, space } from "../src/theme/tokens";
 
 // Recette automatique du lot 9 (20 décembre 2026), à la plus grande taille du texte (AX5, × 3,571), les longs écrans
@@ -137,27 +139,37 @@ describe("« Plus disponible ? » : une ligne jusqu'à la plus grande taille ord
   });
 });
 
-describe("« Enregistrements » (Profil › Envies) : le libellé entier à côté du signet", () => {
-  it("le bouton porte le plafond de son libellé, sur la largeur de la grille (16 pt de marge, 640 au plus) et 8 pt de marge gagnés", () => {
+// Nouveau look (version 6) : l'entrée est le titre des envies, « Enregistrements › », en police éditoriale de 20 (avant :
+// un bouton de texte et son signet) ; le cadenas et la loupe passent dessous quand ils ne tiennent plus à côté.
+describe("« Enregistrements › » (Profil › Envies) : le titre entier à côté de son « › »", () => {
+  it("le titre porte son plafond, sur la largeur du contenu (16 pt de marge, 480 au plus) ; le cadenas et la loupe passent dessous", () => {
     const panel = read("components/wishlist-panel.tsx");
-    expect(panel).toContain('maxFontSizeMultiplier={buttonLabelMaxScale(t.savedHub.title, frameInnerWidth(windowWidth, { maxWidth: PROFILE_GRID_MAX_WIDTH }) + space.sm, "text", 22)}');
-    expect(panel).toContain("hubEntry: { flexShrink: 1, marginLeft: -space.sm },");
-    expect(panel).toMatch(/gridContent: \{\s+paddingHorizontal: space\.md,[^}]*maxWidth: 640,/);
+    expect(panel).toMatch(/<SectionTitle\s+title=\{t\.savedHub\.title\}\s+open=\{\{ onPress: \(\) => router\.push\(savedHubRoute\(\)\), accessibilityHint: t\.savedHub\.entryHint, testID: "entree-enregistrements" \}\}/);
+    const title = read("components/section-title.tsx");
+    expect(title).toContain("maxFontSizeMultiplier={sectionTitleMaxScale(width, title, beside ? { text: beside, size: font.secondary, gap: space.md } : undefined, 0, font.part)}");
+    expect(title).toContain('<ChevronIcon direction="right" size={16} tint={color.acier} />');
+    expect(title).toContain('row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center",');
+    expect(title).toContain('open: { flexWrap: "nowrap", alignItems: "center", columnGap: space.xs, minHeight: size.touchTarget,');
+    expect(panel).toContain("gridContent: { paddingHorizontal: space.page,");
+    expect(panel).toContain("maxWidth: PROFILE_GRID_MAX_WIDTH,");
     expect(PROFILE_GRID_MAX_WIDTH).toBe(640);
   });
 
-  it("sur chaque iPhone, le mot tient à côté du signet de 22 pt, dans les deux langues", () => {
+  it("sur chaque iPhone, le mot tient à côté du « › » de 16 pt, dans les deux langues", () => {
+    // Les largeurs des mots, mesurées dans la police du titre (BodoniModa_500Medium.ttf), en fois la taille : l'estimation
+    // de lib/text-fit.ts, plus large de 18 %, tient lieu de place pour le « › ».
+    const measured: Record<string, number> = { Enregistrements: 7.68, Saved: 2.75 };
     for (const t of Object.values(catalogs)) {
+      const em = measured[t.savedHub.title]!;
       for (const width of IPHONES) {
-        const button = frameInnerWidth(width, { maxWidth: PROFILE_GRID_MAX_WIDTH }) + space.sm;
-        const cap = buttonLabelMaxScale(t.savedHub.title, button, "text", 22);
-        const available = button - 2 * BUTTON_LABEL.text.padding - 2 - 22 - space.sm;
-        expect(everyWordFits(t.savedHub.title, BUTTON_LABEL.text.size, cap, available), `${width} ${cap}`).toBe(true);
+        const cap = sectionTitleMaxScale(width, t.savedHub.title, undefined, 0, font.part);
+        const available = contentWidth(width) - 16 - space.xs;
+        expect(em * font.part * Math.min(cap, LARGEST_TEXT_SCALE), `${width} ${cap}`).toBeLessThanOrEqual(available);
         expect(cap).toBeGreaterThanOrEqual(SMALLEST_TEXT_CAP);
       }
     }
     // Le défaut : sans plafond, « Enregistrements » est plus large que l'écran de 390 pt.
-    expect(wordWidth(fr.savedHub.title, BUTTON_LABEL.text.size, LARGEST_TEXT_SCALE)).toBeGreaterThan(390);
+    expect(measured[fr.savedHub.title]! * font.part * LARGEST_TEXT_SCALE).toBeGreaterThan(390);
   });
 });
 
@@ -166,13 +178,26 @@ describe("« Comptes à découvrir » : « Suivre », « Suivi », « Demandé �
 
   it("la carte s'élargit pour le libellé le plus large de son bouton, et le bouton porte le plafond de son libellé", () => {
     const cards = read("components/account-suggestions.tsx");
-    expect(cards).toContain("const cardWidth = suggestionCardWidth(windowWidth, fontScale, [t.userProfile.follow, t.peopleSearch.following, t.privateAccount.requested]);");
-    expect(cards).toContain("<View style={[styles.card, width === SUGGESTION_CARD.width ? null : { width }]}>");
-    expect(cards).toContain('maxFontSizeMultiplier={buttonLabelMaxScale(button.label, width - 2 * SUGGESTION_CARD.padding, "compact")}');
-    expect(cards).toContain("width: SUGGESTION_CARD.width,");
-    expect(cards).toContain("padding: SUGGESTION_CARD.padding,");
+    // Nouveau look (version 6) : plus de carte grise ; la largeur est celle de la personne, sans marge autour.
+    expect(cards).toContain("const labels = [t.userProfile.follow, t.peopleSearch.following, t.privateAccount.requested];");
+    expect(cards).toContain("const cardWidth = fontScale > 1.1 ? suggestionCardWidth(windowWidth, fontScale, labels) - 2 * SUGGESTION_CARD.padding : suggestionPersonWidth(windowWidth, fontScale, labels);");
+    expect(cards).toContain("<View style={[styles.card, { width }]}>");
+    expect(cards).toContain('maxFontSizeMultiplier={buttonLabelMaxScale(button.label, width + 2 * (BUTTON_LABEL.compact.padding - SUGGESTION_CARD.followPadding), "compact")}');
+    expect(cards).toContain("follow: { paddingHorizontal: SUGGESTION_CARD.followPadding },");
     expect(SUGGESTION_CARD.width).toBe(148);
     expect(SUGGESTION_CARD.padding).toBe(space.md);
+  });
+
+  it("à la taille normale (nouveau look) : aucun des trois états ne se coupe, dans les deux langues, sur chaque iPhone", () => {
+    for (const t of Object.values(catalogs)) {
+      for (const width of IPHONES) {
+        for (const scale of [0.823, 1, 1.1]) {
+          const person = suggestionPersonWidth(width, scale, labelsOf(t));
+          expect(person).toBeGreaterThanOrEqual(88);
+          for (const label of labelsOf(t)) expect(everyWordFits(label, BUTTON_LABEL.compact.size, scale, person - 2 * SUGGESTION_CARD.followPadding - 2), `${width} ${scale} « ${label} » ${person}`).toBe(true);
+        }
+      }
+    }
   });
 
   it("jusqu'à la plus grande taille ordinaire, 148 pt comme avant ; aux tailles d'accessibilité, jamais plus des trois quarts de la page", () => {

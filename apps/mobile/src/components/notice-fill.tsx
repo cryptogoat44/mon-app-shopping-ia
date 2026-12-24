@@ -1,0 +1,52 @@
+import { useId } from "react";
+import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { color, radius } from "@/theme/tokens";
+import { themedStyles } from "@/theme/themed-styles";
+
+// La couleur de ce qui signale du nouveau : ivoire, qui tourne au bronze (demande du fondateur, 23 décembre 2026). Un seul
+// dessin pour toute l'app : le nombre sur Messages, les points des onglets, « non lu », « du nouveau », la baisse de prix.
+// Rien ne bouge ; caché à VoiceOver (le libellé de ce qui le porte dit déjà la nouvelle).
+
+/** Le fond en dégradé, posé derrière le contenu de la pastille qui le porte (elle donne la taille). */
+export function NoticeFill() {
+  // Un nom par pastille : sur le site, deux dégradés du même nom se confondent.
+  const id = `avis${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  return (
+    <View style={styles.fill} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={color.avisIvoire} />
+            <Stop offset="0.3" stopColor={color.avisIvoire} />
+            <Stop offset="1" stopColor={color.avisBronze} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
+/** Le point « du nouveau » : 9 points de côté au plus petit, son dégradé et son bord fin. */
+export function NoticeDot({ size = 9, style, testID }: { size?: number; style?: StyleProp<ViewStyle>; testID?: string }) {
+  return (
+    <View style={[{ width: size, height: size }, style]} testID={testID} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <NoticeFill />
+    </View>
+  );
+}
+
+const styles = themedStyles(() => ({
+  fill: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    borderRadius: radius.full,
+    overflow: "hidden",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.avisBord,
+  },
+}));

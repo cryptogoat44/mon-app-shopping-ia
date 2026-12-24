@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SITE_TWO_COLUMNS_MAX_WIDTH, SITE_TWO_COLUMNS_MIN_WIDTH, SITE_WIDE_MIN_WIDTH, siteLayout } from "../src/lib/site-layout";
+import { HOVERED_OPACITY, PRESSED_OPACITY } from "../src/theme/pressed";
 import { size } from "../src/theme/tokens";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
@@ -30,17 +31,21 @@ describe("la page introuvable (croquis 38)", () => {
     expect(read("app/_sitemap.tsx")).toContain('export { NotFoundScreen as default } from "@/components/not-found-screen";');
   });
 
-  it("l'écran vide commun : l'icône fine de la recherche, le titre, une phrase, UNE action encadrée vers l'accueil ; le mot-symbole en haut", () => {
-    expect(screen).toContain("<SearchIcon size={EMPTY_ICON_SIZE} tint={color.acier} strokeWidth={EMPTY_ICON_STROKE} />");
-    expect(screen).toContain("title={t.site.notFoundTitle}");
-    expect(screen).toContain("message={t.site.notFoundBody}");
-    expect(screen).toContain('action={{ label: t.site.notFoundHome, onPress: () => router.replace("/") }}');
-    // Encadrée (la variante par défaut de l'écran vide), jamais un bouton plein.
-    expect(screen).not.toMatch(/variant:\s*"primary"|<Button\b/);
+  it("le message pleine page commun (version 6) : le titre, une phrase, UNE action pleine en bas, vers l'accueil ; le mot-symbole en haut", () => {
+    expect(screen).toContain("<PageMessage title={t.site.notFoundTitle} body={t.site.notFoundBody} />");
+    // Version 6 : l'action est le bouton noir de l'écran, sur toute la largeur ; il n'y en a qu'un.
+    expect(screen).toContain('actions={<Button fullWidth label={t.site.notFoundHome} onPress={() => router.replace("/")} />}');
+    expect(screen.match(/<Button\b/g)).toHaveLength(1);
+    // Le titre est un titre pour VoiceOver ; le message est annoncé.
+    const page = read("components/connecting.tsx");
+    expect(page).toContain('<Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={titleCap}>');
+    expect(page).toContain('const titleCap = Math.min(LARGE_TITLE_MAX_SCALE, wordSafeMaxScale(title, font.display, contentWidth(width), "serif"));');
+    expect(page).toMatch(/export function PageMessage\([^)]*\) \{[^]*?return \(\s*<View accessibilityLiveRegion="polite">/);
     expect(screen).toContain("<SiteHeader />");
     expect(screen).toContain("<WebTitle title={`${t.site.notFoundTab} — ${APP_NAME_DISPLAY}`} />");
     // Les deux thèmes : seulement des jetons.
-    expect(screen).toContain("screen: { flex: 1, backgroundColor: color.porcelaine },");
+    expect(page).toContain("screen: { flex: 1, backgroundColor: color.porcelaine },");
+    expect(screen).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);
   });
 
   it("en français et en anglais, dans les deux catalogues", () => {
@@ -80,8 +85,12 @@ describe("la page avant l'app (app/+html.tsx)", () => {
     expect(html).toContain("<noscript>{fr.site.noscript}</noscript>");
   });
 
-  it("clavier : un champ de saisie garde son bord à l'encre entier ; les boutons et les liens gardent l'anneau", () => {
-    expect(html).toContain('const CHAMP_SANS_BANDE = "input:focus-visible,textarea:focus-visible{box-shadow:none}";');
+  it("clavier : un champ de saisie n'a que son propre signe (son bord à l'encre, ou le curseur) ; les boutons et les liens gardent l'anneau", () => {
+    // Version 8 (retour du fondateur : « ce deuxième cadre quand on clique dessus ») : ni bande, ni trait du navigateur.
+    expect(html).toContain('const CHAMP_SANS_BANDE = "input:focus-visible,textarea:focus-visible{outline:none!important;box-shadow:none}";');
+    // Le champ commun montre lui-même qu'on y écrit.
+    expect(read("components/text-field.tsx")).toContain("focused ? styles.fieldFocused : null");
+    expect(read("components/text-field.tsx")).toMatch(/fieldFocused: \{[^\n]*borderColor: color\.encre/);
     expect(html).toContain("<style>{CHAMP_SANS_BANDE + FOND_AVANT_APP}</style>");
     // L'anneau commun reste avant, entier (tests/couleurs-et-logo.test.ts le relit).
     expect(html.indexOf("<style>{ANNEAU_DE_FOCUS}</style>")).toBeLessThan(html.indexOf("<style>{CHAMP_SANS_BANDE"));
@@ -105,12 +114,12 @@ describe("les seuils du site (lib/site-layout.ts)", () => {
 describe("un seul cadre pour les pages publiques (connexion, inscription, documents, aide)", () => {
   it("la barre « ‹ » s'aligne sur la colonne du contenu, la même partout", () => {
     expect(read("components/screen-header.tsx")).toContain("maxWidth !== undefined ? [styles.column, { maxWidth }] : null");
-    expect(read("components/auth-form.tsx")).toContain("<PushedHeader onBack={onBack} maxWidth={size.contentMaxWidth} />");
+    expect(read("components/auth-form.tsx")).toContain("<PushedHeader onBack={onBack} maxWidth={size.contentMaxWidth} scrolled={scrolled} />");
     for (const path of ["components/legal-document-view.tsx", "app/aide.tsx"]) {
       const source = read(path);
       expect(source, path).toContain("scrolled={scrolled} maxWidth={size.contentMaxWidth} />");
       // Refusé : la colonne de 640 px, qui faisait sauter le cadre d'une page à l'autre.
-      expect(source, path).toContain("content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth,");
+      expect(source, path).toContain('content: { paddingHorizontal: space.page, paddingTop: space.cell, paddingBottom: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },');
       expect(source, path).not.toContain("maxWidth: 640");
     }
   });
@@ -119,24 +128,32 @@ describe("un seul cadre pour les pages publiques (connexion, inscription, docume
 describe("les titres des pages publiques ont leur niveau (site)", () => {
   it("rubriques des documents, de l'aide et de la page look en <h2>, questions de l'aide en <h3> ; le grand titre seul en <h1>", () => {
     expect(read("lib/site-layout.ts")).toContain('return { "aria-level": level };');
-    expect(read("components/legal-document-view.tsx")).toContain('<Text style={styles.sectionTitle} accessibilityRole="header" {...headingLevel(2)}>');
+    // Version 6 : le titre commun d'une partie (components/section-title.tsx) porte le niveau 2 pour toutes les pages.
+    expect(read("components/section-title.tsx")).toContain('accessibilityRole={open ? undefined : "header"} {...(open ? null : headingLevel(2))}');
+    expect(read("components/legal-document-view.tsx")).toContain("<SectionTitle title={section.title} style={styles.sectionTitle} />");
     const help = read("app/aide.tsx");
-    expect(help.match(/accessibilityRole="header" \{\.\.\.headingLevel\(2\)\}/g)).toHaveLength(3);
-    expect(help).toContain('<Text style={styles.questionTitle} accessibilityRole="header" {...headingLevel(3)}>');
-    expect(read("app/look.tsx")).toContain('<Text style={styles.sectionTitle} accessibilityRole="header" {...headingLevel(2)}>');
+    expect(help.match(/<SectionTitle title=\{t\.help\.(?:contactTitle|faqTitle|documentsTitle)\}/g)).toHaveLength(3);
+    expect(help).toContain('<Text style={styles.question} accessibilityRole="header" {...headingLevel(3)}>');
+    expect(read("app/look.tsx")).toContain("<SectionTitle title={t.result.complementTitleAi} style={styles.sectionTitle} />");
+    // Aucune de ces parties n'ouvre un écran : `open` leur retirerait le titre.
+    for (const path of ["components/legal-document-view.tsx", "app/aide.tsx", "app/look.tsx"]) expect(read(path), path).not.toMatch(/<SectionTitle[^>]*\bopen=/);
   });
 });
 
 describe("la page look sur un ordinateur (croquis 37)", () => {
   const look = read("app/look.tsx");
 
-  it("à partir de 900 px : la barre du mot-symbole (vers l'accueil), puis deux colonnes ; plus étroit et sur l'iPhone, la page d'avant", () => {
+  it("la barre du mot-symbole (vers l'accueil) partout sans « ‹ » ; à partir de 900 px, deux colonnes ; plus étroit et sur l'iPhone, une seule", () => {
     expect(look).toContain('const twoColumns = useSiteLayout() === "two-columns";');
-    expect(look).toContain("{canGoBack ? <PushedHeader onBack={() => router.back()} title={t.look.pageTitle} /> : twoColumns ? <SiteHeader /> : null}");
+    expect(look).toContain("{canGoBack ? <PushedHeader onBack={() => router.back()} title={t.look.pageTitle} scrolled={scrolled} /> : <SiteHeader scrolled={scrolled} />}");
     expect(look).toContain('<View accessibilityLiveRegion="polite" style={styles.columns}>');
     expect(look).toContain("columns: { flexDirection: \"row\", alignItems: \"flex-start\", gap: space.xxl },");
-    // « Voir chez … » reste le seul bouton plein ; « Trouver la mienne » devient un simple lien sur l'ordinateur.
-    expect(look).toContain('variant={twoColumns ? "tertiary" : "primary"}');
+    // « Voir chez … » reste le seul bouton plein, partout (version 6) ; « Trouver la mienne » : en gris sur le téléphone, un
+    // simple lien sur l'ordinateur.
+    expect(look).toContain('variant={twoColumns ? "tertiary" : "secondary"}');
+    const content = look.slice(look.indexOf("function LookContentView("), look.indexOf("type PhotoFrame ="));
+    expect(content.match(/<Button\b/g)).toHaveLength(2);
+    expect(content).toMatch(/<Button\s+label=\{t\.result\.viewAt\(shared\.shop\)\}/);
     const header = read("components/site-header.tsx");
     expect(header).toContain('<Link href="/" replace asChild>');
     expect(header).toContain("accessibilityLabel={t.site.home}");
@@ -145,11 +162,15 @@ describe("la page look sur un ordinateur (croquis 37)", () => {
 });
 
 describe("la souris et les liens du site", () => {
-  it("survolé, le bouton commun pâlit un peu (moins que touché) ; rien sur l'iPhone (seul le site donne « hovered »)", () => {
+  it("survolé, le bouton commun pâlit un peu (le texte seul : moins que touché ; la capsule, touchée, s'enfonce) ; rien sur l'iPhone", () => {
     const button = read("components/button.tsx");
-    expect(button).toContain("style={({ pressed, hovered }: PressableWebState) => [");
-    expect(button).toContain("hovered && !pressed ? styles.hovered : null,");
-    expect(button).toContain("hovered: { opacity: HOVERED_OPACITY },");
+    // Version 6 : l'appui s'anime (pilote natif) ; le survol est la valeur de départ de l'opacité.
+    expect(button).toContain("onHoverIn={() => setHovered(true)}");
+    expect(button).toContain("onHoverOut={() => setHovered(false)}");
+    expect(button).toContain("opacity: press.interpolate({ inputRange: [0, 1], outputRange: [hovered ? HOVERED_OPACITY : 1, pressedOpacity] }),");
+    expect(button).toContain("const pressedOpacity = textOnly ? PRESSED_OPACITY : inPlayer ? PRESSED_PLAYER_OPACITY : reduceMotion ? PRESSED_STILL_OPACITY : PRESSED_SHAPE_OPACITY;");
+    expect(HOVERED_OPACITY).toBeGreaterThan(PRESSED_OPACITY);
+    expect(button).toContain("transform: [{ scale: press.interpolate({ inputRange: [0, 1], outputRange: [1, textOnly || reduceMotion || inPlayer ? 1 : PRESSED_SCALE] }) }],");
   });
 
   it("l'enfant d'un <Link asChild> garde son style : jamais un style en fonction (perdu en entier par le lien), toujours LinkPressable", () => {
@@ -166,8 +187,16 @@ describe("la souris et les liens du site", () => {
         if (child !== "LinkPressable" || /style=\{\(|style=\{withPressed|style=\{\[/.test(props!)) findings.push(`${source.name}: <${child}${props}>`);
       }
     }
-    expect(links).toBeGreaterThanOrEqual(10);
+    // Version 6 : l'inscription et « Dernière étape » partagent leurs deux liens (LegalLinks), l'aide passe par la ligne
+    // commune : moins de `<Link>` écrits, autant de vrais liens.
+    expect(links).toBeGreaterThanOrEqual(8);
     expect(findings).toEqual([]);
+    for (const path of ["app/sign-up.tsx", "app/complete-profile.tsx"]) expect(read(path), path).toContain("<LegalLinks />");
+    for (const href of ["/conditions", "/confidentialite"]) {
+      expect(read("components/signup-help.tsx"), href).toContain(`<Link href="${href}" asChild>`);
+      expect(read("app/aide.tsx"), href).toMatch(new RegExp(`<ActionLine label=\\{[^}]+\\} href="${href}" />`));
+    }
+    expect(read("components/action-line.tsx")).toMatch(/<Link href=\{href\} asChild>\s*<LinkPressable accessibilityRole="link"/);
     const linkPressable = read("components/link-pressable.tsx");
     expect(linkPressable).toContain("<Pressable {...rest} style={style}>");
     expect(linkPressable).toContain("{({ pressed, hovered }: PressableWebState) => <View style={pressed ? pressedStyle : hovered ? hoveredStyle : null}>{children}</View>}");

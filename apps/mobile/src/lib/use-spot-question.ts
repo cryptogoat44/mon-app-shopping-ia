@@ -27,7 +27,7 @@ import { zoneReady, type PieceZone } from "./piece-trace";
 import type { SpotDraft } from "./spot-draft";
 import { blocksLaunch } from "./search-limits";
 import { SPOT_WORDS_FIELD, SPOT_WORDS_WHEN_WIDE } from "./spot-flags";
-import { photoFrameHeight, photoLevel, photoWordsMode, photoWordsNoteShown, SMALL_SCREEN_EXTRA, SMALL_SCREEN_HEIGHT, type PhotoWordsMode } from "./words-outcome";
+import { largePhotoHeight, pageForButton, photoFrameHeight, photoLevel, photoWordsMode, photoWordsNoteShown, SMALL_SCREEN_EXTRA, SMALL_SCREEN_HEIGHT, type PhotoWordsMode } from "./words-outcome";
 import { useSearchLimits } from "./use-search-limits";
 import { useNamedPieceAi } from "./use-named-piece-ai";
 import { namedPieceAiAsked, namedPieceConsentShown } from "./named-piece-ai";
@@ -48,6 +48,9 @@ export interface SpotQuestionInput {
   zone: PieceZone | null;
   /** Taille réelle de l'image (règle « silhouette » de la zone large). */
   imageSize: Size | null;
+  /** Version 8, l'écran « Entourez la pièce » : la photo en grand tant que rien n'est entouré (largePhotoHeight). Absent
+   * (le lecteur) : la taille d'avant, réglée par le lecteur lui-même. */
+  largePhoto?: boolean;
 }
 
 /** Mots de départ : ceux de l'adresse (mots tapés sur l'accueil), sinon
@@ -133,7 +136,7 @@ function useAsk(
 }
 
 /** Le bloc « question » : son état, et ce que l'écran doit brancher (voir l'en-tête du fichier). */
-export function useSpotQuestion({ media, params, zone, imageSize }: SpotQuestionInput) {
+export function useSpotQuestion({ media, params, zone, imageSize, largePhoto = false }: SpotQuestionInput) {
   const router = useRouter();
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -153,6 +156,10 @@ export function useSpotQuestion({ media, params, zone, imageSize }: SpotQuestion
   const [query, setQuery] = useState(() => initialQuery(params.query, media));
   // Retours du build 5 : le champ des mots est touché (la note s'affiche, un toucher sur la photo ferme le clavier).
   const [wordsFocused, setWordsFocused] = useState(false);
+  // Version 8 : l'image agrandie d'un toucher, sa zone gardée ; un nouveau tracé (ou un autre toucher) la réduit.
+  const [enlarged, setEnlarged] = useState(false);
+  useEffect(() => setEnlarged(false), [zone]);
+  const circling = largePhoto && (zone === null || enlarged);
   // Lot limites annoncées : Spotter en pause ou part du jour épuisée — le
   // serveur refuserait : « Lancer » est désactivé et l'écran dit pourquoi
   // (jamais de lancement automatique non plus). Compteur inconnu : rien ne change.
@@ -188,7 +195,8 @@ export function useSpotQuestion({ media, params, zone, imageSize }: SpotQuestion
   // Mode « none » compris : rien d'affiché, mais la question et la note sont mesurées d'avance (taille de la photo).
   const wordsPrompt: AskProps["wordsPrompt"] = wordsWhenWide
     ? {
-        ...{ mode: wordsMode, wide: zoneWide, noteShown, onFocusChange: setWordsFocused, shopsNote: limits.wordsShop },
+        // On entoure : la question et le champ attendent (mesurés d'avance, pour un seul mouvement).
+        ...{ mode: circling ? "none" : wordsMode, wide: zoneWide, noteShown, onFocusChange: setWordsFocused, shopsNote: limits.wordsShop },
         aiNote: limits.namedPieceAi,
         consent: namedPieceConsentShown(namedPieceState)
           ? {
@@ -244,7 +252,7 @@ export function useSpotQuestion({ media, params, zone, imageSize }: SpotQuestion
   const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD, whenWide: wordsWhenWide, noteShown });
   // La demande d'accord de l'IA pourra apparaître au premier mot : sa place est comptée avec la note (un seul mouvement).
   const consentPossible = namedPieceConsentShown({ ...namedPieceState, typed: true });
-  const photoTarget = photoFrameHeight({
+  const photoInput = {
     available: windowHeight - insets.top - insets.bottom,
     level,
     // Retours du build 5 : la consigne sous le titre au-delà de sa ligne comptée (18 ; 38 sur petit écran) — celle de
@@ -255,9 +263,12 @@ export function useSpotQuestion({ media, params, zone, imageSize }: SpotQuestion
     lines: wordsWhenWide && media.draft?.textSearchIfNoPrice !== true ? contextHeights.question : 0,
     note: level === "noted" ? contextHeights.note : 0,
     consent: level === "noted" && consentPossible ? contextHeights.consent : 0,
-  });
-  const photoHeight = useSmoothHeight(photoTarget, level);
-  const ask = useAsk(media, query, setQuery, flow, zone, wordsPrompt);
+  };
+  const photoTarget = largePhoto ? largePhotoHeight({ ...photoInput, circling, waiting: contextHeights.context + contextHeights.limits }) : photoFrameHeight(photoInput);
+  const photoHeight = useSmoothHeight(photoTarget, circling ? "circling" : level);
+  const asked = useAsk(media, query, setQuery, flow, zone, wordsPrompt);
+  // Image agrandie avec des mots déjà écrits : le bouton les remontre d'abord (jamais des mots envoyés sans être vus).
+  const ask = circling ? { ...asked, circling, onLaunch: query.trim() === "" ? asked.onLaunch : () => setEnlarged(false) } : asked;
   // Photo : l'image occupe le haut de l'écran ; quand le clavier s'ouvre, on
   // descend jusqu'à « Lancer », sinon caché dessous (constaté sur iPhone).
   // Retours du build 5 (règle du fondateur) : clavier ouvert, si la page grandit (la note, la demande d'accord), on
@@ -297,6 +308,8 @@ export function useSpotQuestion({ media, params, zone, imageSize }: SpotQuestion
   const scrollY = useRef(0);
   const screenBottom = windowHeight - insets.bottom;
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // La page descendue d'elle-même pour le bouton : elle remonte dès que tout tient de nouveau (lib/words-outcome.ts).
+  const movedForButton = useRef(false);
   const keepButtonInView = useCallback(() => {
     if (!wordsWhenWide) return;
     if (settleTimer.current) clearTimeout(settleTimer.current);
@@ -304,14 +317,17 @@ export function useSpotQuestion({ media, params, zone, imageSize }: SpotQuestion
       if (keyboardShown.current) return;
       // Le bas du bouton dans la fenêtre, comparé au bas de la page (au-dessus de la marge du bas de l'écran).
       launchButton.current?.measureInWindow((_x, y, _width, height) => {
-        const overflow = y + height - screenBottom;
-        if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: !reduceMotionNow() });
+        if (!(height > 0)) return;
+        const next = pageForButton({ overflow: y + height - screenBottom, scrollY: scrollY.current, moved: movedForButton.current });
+        if (next === null) return;
+        movedForButton.current = next > 0;
+        scrollRef.current?.scrollTo({ y: next, animated: !reduceMotionNow() });
       });
     }, PHOTO_RESIZE_MS + 60);
   }, [wordsWhenWide, screenBottom]);
   useEffect(() => {
     keepButtonInView();
-  }, [keepButtonInView, level]);
+  }, [keepButtonInView, level, circling]);
   useEffect(() => () => void (settleTimer.current && clearTimeout(settleTimer.current)), []);
   // La ScrollView de l'écran : sa position suivie, et quand la page grandit clavier ouvert, on redescend au bouton.
   const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -339,6 +355,10 @@ export function useSpotQuestion({ media, params, zone, imageSize }: SpotQuestion
     photoHeight,
     /** La même, sans le mouvement doux : l'écran du lecteur fait glisser son cadre lui-même (useStageGlide). */
     photoTarget,
+    /** Version 8 : l'image en grand (rien d'entouré, ou agrandie d'un toucher). */
+    circling,
+    /** Un toucher sur l'image déjà entourée : elle s'agrandit, ou reprend sa taille. */
+    toggleEnlarged: () => setEnlarged((on) => !on),
     measureAsk,
     measureHint,
     measureCaption,

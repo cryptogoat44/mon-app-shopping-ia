@@ -80,11 +80,13 @@ describe("les grilles et les grandes images", () => {
 
   it("Envies → la grande image de l'envie ; Mes achats → la grande image de la pièce ; le toucher d'avant gardé ailleurs", () => {
     const panel = read("src/components/wishlist-panel.tsx");
-    expect(panel).toMatch(/<ZoomLink href=\{\{ pathname: "\/envie", params: \{ id: item\.id \} \}\}>\s+<Pressable\s+\{\.\.\.listRowPress\}\s+onPress=\{\(\) => router\.push\(\{ pathname: "\/envie", params: \{ id: item\.id \} \}\)\}/);
+    expect(panel).toMatch(/<ZoomLink href=\{\{ pathname: "\/envie", params: \{ id: item\.id \} \}\}>\s+<Pressable\s+\{\.\.\.listRowPress\}\s+onPress=\{openWish\}\s+\{\.\.\.menu\}/);
+    expect(panel).toContain('const openWish = () => router.push({ pathname: "/envie", params: { id: item.id } });');
     expect(read("src/app/(app)/envie.tsx")).toMatch(/<ZoomTarget>\s+<ProductFrame /);
     const profile = read("src/app/(app)/(tabs)/profile/index.tsx");
     expect(profile).toMatch(/<ZoomLink href=\{\{ pathname: "\/vault-item\/\[id\]", params: \{ id: item\.id \} \}\}>\s+<Pressable/);
     expect(profile).toContain("onPress={() => openVaultItem(item)}");
-    expect(read("src/app/(app)/vault-item/[id].tsx")).toMatch(/<ZoomTarget>\s+<PieceTile\s+variant="hero"/);
+    // Nouveau look (version 6) : la même grande photo que l'envie (components/product-frame.tsx).
+    expect(read("src/app/(app)/vault-item/[id].tsx")).toMatch(/<ZoomTarget>\s+<ProductFrame\s+enlargeable\s+hdUri=\{item\.imageHdUrl\}/);
   });
 });

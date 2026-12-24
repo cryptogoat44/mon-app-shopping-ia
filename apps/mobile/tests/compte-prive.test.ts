@@ -112,12 +112,21 @@ describe("profil d'un compte privé", () => {
     expect(profil).toContain(': chunk(posts ?? [], 3).map((row) => ({ kind: "posts" as const, row }))');
     // Build 11 (erreurs) : la suite d'un échec ne se relance qu'avec « Réessayer » (handleLoadMore(true)).
     expect(profil).toContain("onEndReached={isShell ? undefined : shelf ? shelf.loadMore : () => void handleLoadMore()}");
-    expect(profil).toContain("{isShell ? null : (\n          <Text style={styles.count} maxFontSizeMultiplier={countsCap}>\n            {`${t.userProfile.posts_count(profile.postsCount)}${COUNT_SEPARATOR}`}\n          </Text>\n        )}");
+    // Nouveau look (version 8) : les compteurs communs des deux profils (components/profile-count.tsx) ; celui des
+    // publications n'est pas donné, et ses listes ne s'ouvrent pas.
+    expect(profil).toContain("...(isShell ? [] : [{ value: profile.postsCount, label: t.profile.posts, accessibilityLabel: t.profile.postsCount(profile.postsCount) }]),");
+    expect(profil).toContain('onPress: isShell ? undefined : () => router.push(memberListRoute("followers", profile.id)),');
+    expect(profil).toContain('onPress: isShell ? undefined : () => router.push(memberListRoute("following", profile.id)),');
     expect(profil).toContain("<Text style={styles.shellText}>{t.privateAccount.shellNotice}</Text>");
-    const shell = profil.slice(profil.indexOf("{isShell ? ("), profil.indexOf("<Text style={styles.sectionTitle}>"));
+    const [start, title] = [profil.indexOf("{isShell ? ("), profil.indexOf("<SectionTitle title={t.userProfile.posts}")];
+    expect(start).toBeGreaterThan(-1);
+    expect(title).toBeGreaterThan(start);
+    const shell = profil.slice(start, title);
     expect(shell.indexOf("<LockIcon")).toBeGreaterThan(-1);
-    // Les collections et le titre « Publications » sont dans l'autre branche.
+    // Les collections et le titre « Publications » (et son nombre) sont dans l'autre branche.
     expect(shell.indexOf("<LockIcon")).toBeLessThan(shell.indexOf("<FriendCollections"));
+    expect(shell.indexOf("<LockIcon")).toBeLessThan(shell.indexOf(") : (\n        <>"));
+    expect(shell.indexOf(") : (\n        <>")).toBeLessThan(shell.indexOf("<FriendCollections"));
   });
 });
 
@@ -218,28 +227,40 @@ describe("écran des demandes", () => {
 describe("réglage « Compte privé »", () => {
   const setting = read("components/private-account-setting.tsx");
 
-  it("dans les Réglages, bloc « Confidentialité du compte », juste avant « Qui peut m'envoyer des pièces »", () => {
+  // Nouveau look (version 6) : les trois « Qui peut… » ont leur bloc, juste après celui-ci.
+  it("dans les Réglages, première ligne du bloc « Confidentialité du compte », juste avant le bloc « Qui peut… »", () => {
     const settings = read("app/(app)/settings.tsx");
-    const account = settings.indexOf("<PrivateAccountSetting />");
-    const pieces = settings.indexOf("<PieceSendsSetting />");
-    expect(account).toBeGreaterThan(-1);
-    expect(pieces).toBeGreaterThan(account);
-    // Entre les deux : seulement « Qui peut me mentionner » (migration 0046) et
-    // « Proposer mon compte aux autres membres » (migration 0050), puis
-    // « Montrer mes Envies / mon Vault à mes amis » (migration 0058), du même bloc.
-    const between = settings.slice(account + "<PrivateAccountSetting />".length, pieces).replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
-    expect(between.replace(/\s+/g, " ").trim()).toBe("<MentionsFromSetting /> <DiscoverableSetting /> <FriendShelvesSetting />");
+    /** Les réglages d'un bloc, dans l'ordre. */
+    const linesOf = (label: string) => {
+      const start = settings.indexOf(`label={${label}}`);
+      expect(start, label).toBeGreaterThan(-1);
+      return settings.slice(start, settings.indexOf("</SettingsGroup>", start)).match(/<\w+Setting \/>/g);
+    };
+    // « Proposer mon compte aux autres membres » (migration 0050), « Montrer mes Envies / mes achats à mes amis »
+    // (migration 0058), les confirmations de lecture.
+    expect(linesOf("t.privateAccount.sectionTitle")).toEqual(["<PrivateAccountSetting />", "<DiscoverableSetting />", "<FriendShelvesSetting />", "<ReadReceiptsSetting />"]);
+    expect(linesOf("t.settings.whoCanTitle")).toEqual(["<MentionsFromSetting />", "<PieceSendsSetting />", "<MessagesFromSetting />"]);
+    const between = settings.slice(settings.indexOf("label={t.privateAccount.sectionTitle}"), settings.indexOf("label={t.settings.whoCanTitle}"));
+    expect(between.match(/<SettingsGroup\b/g)).toHaveLength(1);
     // Plus grande taille du texte (simulateur du fondateur sur 1e300bf) : le titre de section au plafond commun des Réglages.
-    expect(setting).toContain("const labelCap = useGroupLabelCap(t.privateAccount.sectionTitle);");
-    expect(setting).toContain("<Text style={styles.label} maxFontSizeMultiplier={labelCap}>{t.privateAccount.sectionTitle}</Text>");
+    const rows = read("components/settings-rows.tsx");
+    expect(rows).toContain('const labelCap = useGroupLabelCap(label ?? "");');
+    expect(rows).toContain('<Text style={styles.groupLabel} accessibilityRole="header" maxFontSizeMultiplier={labelCap}>');
   });
 
-  it("caché tant que le serveur n'a pas le compte privé ; un vrai interrupteur, avec son libellé", () => {
+  // Nouveau look (version 6) : l'interrupteur de la ligne commune ; la phrase d'aide, mot pour mot, est dans « En savoir
+  // plus » du bloc (un geste de plus).
+  it("caché tant que le serveur n'a pas le compte privé ; un vrai interrupteur, avec son libellé ; son aide à un geste", () => {
     expect(setting).toContain("const stored = profile?.isPrivate;");
     expect(setting).toContain("if (stored === undefined) return null;");
-    expect(setting).toContain("<Switch");
-    expect(setting).toContain("accessibilityLabel={t.privateAccount.settingTitle}");
-    expect(setting).toContain("<Text style={styles.hint}>{t.privateAccount.settingHelp}</Text>");
+    expect(setting).toContain("title={t.privateAccount.settingTitle}");
+    expect(setting).toContain("switchValue={value}");
+    expect(setting).toContain("onSwitchChange={toggle}");
+    expect(setting).toContain("switchDisabled={saving}");
+    const rows = read("components/settings-rows.tsx");
+    expect(rows).toContain("accessibilityLabel={props.switchLabel ?? props.title}");
+    expect(setting).toContain("detail={t.privateAccount.settingHelp}");
+    expect(read("app/(app)/settings.tsx")).toMatch(/label=\{t\.privateAccount\.sectionTitle\}\s*note=\{t\.settings\.privacyNote\}\s*more=\{\{ order: \[t\.privateAccount\.settingTitle,/);
   });
 
   it("repasser en public demande une confirmation ; l'interrupteur revient et un message le dit si l'enregistrement échoue", () => {
@@ -273,7 +294,8 @@ describe("textes", () => {
       cancelRequest: "Annuler la demande",
       accept: "Accepter",
       decline: "Refuser",
-      requestsEmpty: "Aucune demande en attente.",
+      // Nouveau look (version 6) : le titre d'un écran vide n'a plus de point.
+      requestsEmpty: "Aucune demande en attente",
       postNote: "Compte privé : seuls vos abonnés voient vos publications.",
       // Glossaire (R3, 16 décembre 2026) : la question, une ligne, et le verbe du titre.
       goPublicConfirm: "Passer en compte public\u00a0?",
@@ -288,7 +310,7 @@ describe("textes", () => {
       cancelRequest: "Cancel request",
       accept: "Accept",
       decline: "Decline",
-      requestsEmpty: "No pending requests.",
+      requestsEmpty: "No pending requests",
       postNote: "Private account: only your followers see your posts.",
       goPublicConfirm: "Switch to a public account?",
       goPublicConfirmLine: "Pending requests will be deleted.",

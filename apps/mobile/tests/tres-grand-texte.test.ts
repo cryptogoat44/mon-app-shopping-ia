@@ -8,8 +8,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ENTRY_TILE, entryTilesStacked, estimatedTextWidth, placeholderFor, SETTINGS_VALUE_ROW, settingsValueStacked, shortestPlaceholderFor } from "../src/lib/text-fit";
-import { font, space } from "../src/theme/tokens";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, ENTRY_TILE, entryTilesStacked, estimatedTextWidth, placeholderFor, SETTINGS_VALUE_ROW, settingsValueStacked, shortestPlaceholderFor, TITLES_BELOW_FROM, titlesMaxScale } from "../src/lib/text-fit";
+import { textWidthEm } from "../src/lib/letter-widths";
+import { font, size, space } from "../src/theme/tokens";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 
@@ -47,14 +48,38 @@ describe("titres : une ligne qui rétrécit, plafonnée comme ceux d'iOS (compon
     expect(pushed).toMatch(/numberOfLines=\{1\}\s+adjustsFontSizeToFit\s+minimumFontScale=\{TITLE_FIT_MIN_SCALE\}\s+maxFontSizeMultiplier=\{BAR_TEXT_MAX_SCALE\}/);
   });
 
-  it("Spotter et le Fil (titres écrits à la main) : les mêmes réglages ; le titre du Fil cède sa place à la loupe et au « + »", () => {
+  it("Spotter (titre écrit à la main) : les mêmes réglages ; les deux titres du Fil tiennent en entier à côté de la loupe et du « + »", () => {
     expect(header).toMatch(/export const ONE_LINE_LARGE_TITLE = \{\s+numberOfLines: 1,\s+adjustsFontSizeToFit: true,\s+minimumFontScale: TITLE_FIT_MIN_SCALE,\s+maxFontSizeMultiplier: LARGE_TITLE_MAX_SCALE,\s+\} as const;/);
     const spotter = read("app/(app)/(tabs)/index.tsx");
     expect(spotter).toContain('<Text style={styles.title} accessibilityRole="header" {...ONE_LINE_LARGE_TITLE}>\n          {t.spotter.title}');
     expect(spotter).toContain("title: { flexShrink: 1, fontFamily: serifFont,");
+    // Nouveau look (version 6) : le Fil prend la barre commune. Sans « Pour vous », son titre est celui des autres racines ;
+    // avec, « Abonnements » et « Pour vous » sont ses titres (components/text-tabs.tsx).
     const feed = read("app/(app)/(tabs)/feed/index.tsx");
-    expect(feed).toContain('<Text style={styles.title} accessibilityRole="header" {...ONE_LINE_LARGE_TITLE}>\n          {t.feed.title}');
-    expect(feed).toContain("title: { flexShrink: 1, fontFamily: serifFont,");
+    expect(feed).toMatch(/<TabRootHeader\s+title=\{t\.feed\.title\}\s+titles=\{\s+withForYou \? \(\s+<TextTabs\s+variant="titles"/);
+    const tabs = read("components/text-tabs.tsx");
+    expect(tabs).toContain("titles ? titlesMaxScale(options.map((option) => option.label), room, 2 * half, LARGE_TITLE_MAX_SCALE) : wordsCap;");
+    expect(tabs).toContain("<Text style={[styles.title, selected ? styles.active : null]} numberOfLines={1} maxFontSizeMultiplier={labelCap}>");
+    expect(tabs).toContain('accessibilityRole={heading ? "header" : TAB_ROLE}');
+    // Aux tailles d'accessibilité, les icônes passent sur leur propre ligne : les titres ont toute la largeur.
+    expect(TITLES_BELOW_FROM).toBe(ACCESSIBILITY_TEXT_SCALE_FROM);
+    expect(header).toContain("const below = titles !== undefined && right !== undefined && fontScale >= TITLES_BELOW_FROM;");
+    expect(header).toContain("const beside = right === undefined || below ? space.page - BAR_RIGHT : space.sm + rightIcons * size.touchTarget;");
+    expect(header).toContain("const room = Math.min(width, size.contentMaxWidth) - space.page - BAR_RIGHT - beside;");
+    // Les deux titres tiennent en entier sur les iPhone de 375 à 440 points, et ne sont jamais plus petits que les pastilles
+    // d'avant (13 points, sans plafond) jusqu'à la première taille d'accessibilité.
+    for (const labels of [[fr.forYou.tabFollowing, fr.forYou.tabForYou], [en.forYou.tabFollowing, en.forYou.tabForYou]]) {
+      for (const width of [375, 390, 393, 440]) {
+        for (const scale of Object.values(SCALES)) {
+          const below = scale >= TITLES_BELOW_FROM;
+          const room = width - space.page - (below ? space.page : 2 * space.sm + 2 * size.touchTarget);
+          const shown = Math.min(scale, titlesMaxScale(labels, room, 20, 1.76));
+          const written = labels.reduce((sum, label) => sum + textWidthEm(label, "serif"), 0) * font.part * shown + 20;
+          expect(written, `${labels.join(" ")} · ${width} · ${scale}`).toBeLessThanOrEqual(room);
+          if (scale <= SCALES.ax1) expect(font.part * shown, `${labels.join(" ")} · ${width} · ${scale}`).toBeGreaterThanOrEqual(font.caption * scale);
+        }
+      }
+    }
   });
 
   it("les grands titres écrits à la main des autres écrans (connexion, inscription, mot de passe, profil, look) : plafonnés pareil", () => {
@@ -101,7 +126,9 @@ describe("Résultat : « N propositions » jamais coupé, « Voir chez … » au
   });
 
   it("la grande image cède de la hauteur au grand texte, à l'écran comme pendant l'attente (lib/result-hero.ts)", () => {
-    const formula = "heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.md, windowHeight, fontScale)";
+    // Nouveau look (version 6) : la marge des écrans a son nom (space.page, 16 comme avant).
+    const formula = "heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale)";
+    expect(space.page).toBe(space.md);
     expect(screen).toContain(formula);
     expect(read("components/results-skeleton.tsx")).toContain(formula);
     expect(read("components/results-skeleton.tsx")).toContain("const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();");
@@ -161,11 +188,14 @@ describe("Spotter : les tuiles Vidéo · Photo · Appareil photo s'empilent plut
 });
 
 describe("Réglages : la valeur passe sous le titre plutôt que d'écraser le titre (components/settings-rows.tsx)", () => {
-  it("les mesures sont celles de la ligne (14 de marge, 8 d'écart, « › » de 16, titre en 16, valeur en 15)", () => {
-    expect(SETTINGS_VALUE_ROW).toEqual({ padding: 14, gap: space.sm, chevron: 16, titleSize: font.button, valueSize: font.secondary });
+  // Nouveau look (version 6) : 16 de marge, la valeur en 16 comme le titre.
+  it("les mesures sont celles de la ligne (16 de marge, 8 d'écart, « › » de 16, titre et valeur en 16)", () => {
+    expect(SETTINGS_VALUE_ROW).toEqual({ padding: space.md, gap: space.sm, chevron: 16, titleSize: font.button, valueSize: font.button });
     const rows = read("components/settings-rows.tsx");
-    expect(rows).toContain("row: { minHeight: size.settingsRow, paddingHorizontal: 14, paddingVertical: space.xs, flexDirection: \"row\", alignItems: \"center\", gap: space.sm },");
-    expect(rows).toContain('<ChevronIcon direction="right" size={16} tint={color.acier} strokeWidth={2} />');
+    expect(rows).toContain('row: { minHeight: size.settingsRow, paddingHorizontal: space.md, flexDirection: "row", alignItems: "center", gap: space.sm },');
+    expect(rows).toContain('title: { flex: 1, paddingVertical: space.sm, fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },');
+    expect(rows).toContain('value: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, color: color.acier, textAlign: "right" },');
+    expect(rows).toContain("<ChevronIcon direction={direction} size={SETTINGS_VALUE_ROW.chevron} tint={color.acier} />");
   });
 
   it("côte à côte au texte normal ; empilées au très grand texte ; une valeur très longue s'empile à toute taille", () => {
@@ -207,23 +237,31 @@ describe("Réglages : la valeur passe sous le titre plutôt que d'écraser le ti
   });
 });
 
-describe("point 55 : « Voir chez … › » garde toujours sa flèche", () => {
-  it("le lien compact (Envies, Mes achats, messages, publications) : la flèche à part, jamais rétrécie ; le libellé seul raccourci", () => {
+describe("point 55 : « Voir chez … » garde toujours son signe", () => {
+  // Nouveau look (version 6) : le carré fléché (on quitte l'app) remplace « › » ; le nom de la boutique s'écrit en entier.
+  it("le lien compact (Envies, Mes achats, messages, publications) : le signe à part, jamais rétréci, collé au dernier mot ; rien n'est raccourci", () => {
     const button = read("components/merchant-link-button.tsx");
-    const compact = button.slice(button.indexOf("{compact ? ("), button.indexOf(") : (", button.indexOf("{compact ? (")));
-    expect(compact).toContain("<View style={styles.compactLine}>");
-    // Plus grande taille du texte (point 69) : le libellé et la flèche au même plafond (compactCap), la flèche toujours à part.
-    expect(compact).toMatch(/<Text style=\{styles\.compactLabel\} numberOfLines=\{2\} maxFontSizeMultiplier=\{compactCap\}>\s+\{label\}\s+<\/Text>\s+<Text style=\{styles\.compactChevron\} importantForAccessibility="no" accessibilityElementsHidden maxFontSizeMultiplier=\{compactCap\}>\s+\{"\\u00a0›"\}/);
-    expect(compact).toContain('{"\\u00a0›"}');
-    // Refusé : la flèche au bout du même texte que le libellé (raccourci par « … », elle partait avec la fin).
-    expect(compact).not.toMatch(/\{label\} ›/);
-    expect(button).toContain("compactLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold, flexShrink: 1 },");
-    expect(button).toContain("compactChevron: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold, flexShrink: 0 },");
+    const compact = button.slice(button.indexOf(") : compact ? ("), button.indexOf(") : (", button.indexOf(") : compact ? (")));
+    // Plus grande taille du texte (point 69) : le libellé et le signe au même plafond (compactCap).
+    expect(compact).toContain('<SignedText text={written} sign="leave" style={styles.compactLabel} maxFontSizeMultiplier={compactCap} />');
+    expect(button).toContain("? wordSafeMaxScale(written, font.caption, maxWidth - TEXT_SIGN.leave - TEXT_SIGN.gap)");
+    // VoiceOver lit « Voir chez … » en entier, même quand la boutique seule est écrite.
+    expect(compact).toContain("accessibilityLabel={isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label}");
+    // Sous une case de la grille : le même signe (components/piece-caption.tsx, PieceShopLink).
+    expect(button).toContain("{cell && maxWidth !== undefined ? (\n        <PieceShopLink label={merchantName ?? label}");
+    expect(read("components/piece-caption.tsx")).toContain('<SignedText text={label} sign="leave" style={styles.shopLabel} maxFontSizeMultiplier={cap} />');
+    // Le signe : à part, sans rétrécir, dans la même boîte que le dernier mot ; refusé : une limite de lignes, qui
+    // raccourcirait le nom par « … ».
+    const signs = read("components/text-signs.tsx");
+    expect(signs).toContain("return { flexShrink: 0, marginLeft: TEXT_SIGN.gap,");
+    expect(signs).toMatch(/<View style=\{together\}>\s+<Text style=\{\[style, shrink\]\} maxFontSizeMultiplier=\{maxFontSizeMultiplier\}>\s+\{last\}\s+<\/Text>\s+<Sign line=\{line\} maxFontSizeMultiplier=\{maxFontSizeMultiplier\} tint=\{tint\} \/>\s+<\/View>/);
+    expect(signs).not.toMatch(/numberOfLines|ellipsizeMode/);
+    expect(button).toContain("compactLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, fontWeight: weight.semibold },");
   });
 
   it("la même règle que le lien des cartes de propositions (components/proposal-card.tsx)", () => {
     const card = read("components/proposal-card.tsx");
-    expect(card).toMatch(/<Text style=\{styles\.shopLinkLabel\} numberOfLines=\{1\} maxFontSizeMultiplier=\{linkCap\}>\s+\{label\}\s+<\/Text>\s+<Text style=\{styles\.shopLinkChevron\} maxFontSizeMultiplier=\{linkCap\}>\s+\{"\\u00a0›"\}\s+<\/Text>/);
+    expect(card).toMatch(/<Text style=\{\[styles\.shopLinkLabel, linkType\]\} numberOfLines=\{1\} allowFontScaling=\{false\}>\s+\{label\}\s+<\/Text>\s+<Text style=\{\[styles\.shopLinkChevron, linkType\]\} allowFontScaling=\{false\}>\s+\{"\\u00a0›"\}\s+<\/Text>/);
     expect(card).toContain("shopLinkChevron: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, flexShrink: 0 },");
   });
 
@@ -258,14 +296,15 @@ describe("recette à l'écran, très grand texte : Spotter, résultat, Fil", () 
 
   it("la rangée des pastilles du résultat : 8 points d'air avant « À propos ⓘ » (une pastille coupée au bord ne s'y colle pas)", () => {
     // Posé à droite, hors de la partie qui défile (jusqu'à la plus grande taille ordinaire) : 16 points du bord droit.
-    expect(read("components/result-sort-bar.tsx")).toContain("trailing: { flexShrink: 0, paddingRight: space.md, paddingLeft: space.sm },");
+    expect(read("components/result-sort-bar.tsx")).toContain("trailing: { flexShrink: 0, paddingRight: space.page, paddingLeft: space.sm },");
     // Point 59 (recette du build 12), aux tailles d'accessibilité : au bout de la rangée qui défile, poussé à droite s'il
-    // reste de la place ; les 16 points du bord droit sont ceux de la rangée (filters, paddingHorizontal: space.md).
+    // reste de la place ; les 16 points du bord droit sont ceux de la rangée (filters, paddingHorizontal: space.page).
     expect(read("components/result-sort-bar.tsx")).toContain('trailingInRow: { flexShrink: 0, marginLeft: "auto", paddingLeft: space.sm },');
     expect(space.sm).toBe(8);
   });
 
   it("une publication : le temps ne rétrécit jamais (sur le site, « il y a 3 h » passait sur trois lignes à côté d'un long nom)", () => {
-    expect(read("components/post-card.tsx")).toContain('timestamp: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginLeft: "auto", flexShrink: 0 },');
+    // Nouveau look (version 6) : juste après le nom, plus poussé à droite ; il ne rétrécit toujours pas.
+    expect(read("components/post-card.tsx")).toContain("timestamp: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, flexShrink: 0 },");
   });
 });

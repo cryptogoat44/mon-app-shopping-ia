@@ -446,8 +446,10 @@ describe("la capsule à l'écran (croquis 35)", () => {
     expect(elsewhere).toEqual([]);
   });
 
-  it("« Pas de connexion · Réessayer » qui se touche ; « Spotto se réveille… » avec sa roue ; sans verre (R15), jetons seulement", () => {
-    expect(capsule).toContain("{`${t.connectivity.offline} · `}");
+  it("« Pas de connexion Réessayer » qui se touche ; « Spotto se réveille… » avec sa roue ; sans verre (R15), jetons seulement", () => {
+    // Nouveau look : plus de « · » entre les deux ; une espace large, « Réessayer » en demi-gras.
+    expect(capsule).toContain("{`${t.connectivity.offline}\\u2002`}");
+    expect(capsule).toContain("action: { fontWeight: weight.semibold },");
     expect(capsule).toContain("<Text style={styles.action}>{t.connectivity.retry}</Text>");
     expect(capsule).toContain("onPress={() => connectivity.retryNow()}");
     expect(capsule).toContain("{t.connectivity.waking}");

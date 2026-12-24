@@ -274,8 +274,8 @@ describe("5. « Baisse de prix » dans l'app", () => {
     expect(priceDropNow(AVAILABLE_SWITCH_OFF, state(), { priceFrom: 50, currency: "$" }, opts)).toBe(true);
     const drops = priceDropPrices([{ id: WISH, ...wish }], new Map([[WISH, state()]]), AVAILABLE_SWITCH_OFF, "fr", "fr");
     expect([...drops.keys()]).toEqual([WISH]);
-    expect(fr.wishAlerts.priceDropAt(drops.get(WISH)!)).toMatch(/^Baisse de prix · 89\s€$/);
-    expect(en.wishAlerts.priceDropAt("€89")).toBe("Price drop · €89");
+    expect(fr.wishAlerts.priceDropAt(drops.get(WISH)!)).toMatch(/^Baisse de prix : 89\s€$/);
+    expect(en.wishAlerts.priceDropAt("€89")).toBe("Price drop: €89");
   });
 
   it("refusé, un critère à la fois : autre devise, prix au seuil ou au-dessus, au-dessus du prix gardé, épuisée, achetée, cloche éteinte, alertes indisponibles", () => {
@@ -295,17 +295,24 @@ describe("5. « Baisse de prix » dans l'app", () => {
     expect(priceDropNow(AVAILABLE_SWITCH_OFF, null, wish, opts)).toBe(false);
   });
 
-  it("affichée sous le prix de la vignette (lue par VoiceOver) et au-dessus du dernier prix vu sur la fiche, sans requête de plus", () => {
+  it("affichée après le prix de la vignette (lue par VoiceOver) et au-dessus du dernier prix vu sur la fiche, sans requête de plus", () => {
     const panel = code("components/wishlist-panel.tsx");
-    // Plus grande taille du texte (retours du build 11, point 69) : le prix et la baisse ne grandissent que tant que leurs
-    // mots tiennent dans la case ; la baisse reste juste sous le prix.
-    expect(panel).toContain(
-      '{displayPrice(item) ? (\n                      <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(displayPrice(item) ?? "", font.caption, wishCellWidth)}>\n                        {displayPrice(item)}\n                      </Text>\n                    ) : null}\n                    {dropLabel(item.id) ? (\n                      <Text style={styles.priceDrop} maxFontSizeMultiplier={wordSafeMaxScale(dropLabel(item.id) ?? "", font.caption, wishCellWidth)}>\n                        {dropLabel(item.id)}\n                      </Text>\n                    ) : null}'
+    // Version 6, la légende commune d'une case : le dernier prix vu à la place du prix gardé, « Baisse de prix » juste après.
+    expect(panel).toMatch(
+      /const drop = drops\.get\(item\.id\);\s*return \{\s*name: item\.name,\s*price: drop \?\? displayPrice\(item\),\s*\.\.\.\(drop \? \{ state: t\.wishAlerts\.priceDrop \} : null\),/
     );
+    expect(panel).toContain("<PieceCaption text={text} layout={layout} />");
+    // Plus grande taille du texte (retours du build 11, point 69) : le prix et la baisse ne grandissent que tant que leurs
+    // mots tiennent dans la case.
+    const caption = code("components/piece-caption.tsx");
+    expect(caption).toContain("<Text style={[styles.price, cappedType(font.secondary, lineHeight.secondary, fontScale, layout.priceCap)]} allowFontScaling={false}>");
+    expect(caption).toContain("<Text style={styles.state} maxFontSizeMultiplier={wordSafeMaxScale(text.state, font.caption, width)}>");
+    expect(caption.indexOf("{text.price}")).toBeLessThan(caption.indexOf("{text.state}"));
     // Analyse VoiceOver du 16 décembre 2026 : le nom, le prix affiché (avec sa devise), puis la baisse en mots.
     expect(panel).toContain("accessibilityLabel={cellLabel(item)}");
     expect(panel).toContain('return [item.name, displayPrice(item), drop ? t.wishAlerts.priceDropAtSpoken(drop) : null].filter(Boolean).join(", ");');
-    expect(panel).toContain("const drops = priceDropPrices(view.visible, alertStates, alerts, searchCountryFrom(acceptLanguage()), getActiveLocale());");
+    expect(panel).toContain("const country = searchCountryFrom(acceptLanguage());");
+    expect(panel).toContain("const drops = priceDropPrices(view.visible, alertStates, alerts, country, getActiveLocale());");
     const wishScreen = code("app/(app)/envie.tsx");
     expect(wishScreen.indexOf('testID="baisse-de-prix"')).toBeLessThan(wishScreen.indexOf('testID="dernier-prix-vu"'));
     expect(wishScreen).toContain("const drop = priceDropNow(alerts, alertState, { priceFrom: item.priceMin, currency: item.currency }, { country, inVault: item.inVault === true });");

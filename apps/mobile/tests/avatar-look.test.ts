@@ -4,6 +4,7 @@ import { avatarBackgrounds, darkPalette, lightPalette } from "../src/theme/token
 
 // Lot « profil et icône des réglages » : sans photo, les initiales de la
 // personne sur une couleur stable, lisible dans les deux thèmes.
+// Version 6 (« Noir et ivoire ») : quatre gris neutres par thème, les initiales à l'encre.
 
 function luminance(hex: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
@@ -59,8 +60,11 @@ describe("couleur stable, tirée de l'identifiant", () => {
       expect(avatarColors(id, "dark").background).toBe(avatarBackgrounds.dark[index]);
     }
     // Valeur figée : un changement du calcul changerait la couleur de tout le monde.
-    expect([avatarColorIndex(""), avatarColorIndex("a"), avatarColorIndex("b")]).toEqual([5, 4, 5]);
-    expect(avatarColorIndex("a0000000-0000-4000-8000-000000000001")).toBe(7);
+    expect([avatarColorIndex(""), avatarColorIndex("a"), avatarColorIndex("b")]).toEqual([1, 0, 1]);
+    expect(avatarColorIndex("a0000000-0000-4000-8000-000000000001")).toBe(3);
+    // Le calcul lui-même n'a pas changé : sur huit couleurs, les rangs d'avant la version 6.
+    expect([avatarColorIndex("", 8), avatarColorIndex("a", 8), avatarColorIndex("b", 8)]).toEqual([5, 4, 5]);
+    expect(avatarColorIndex("a0000000-0000-4000-8000-000000000001", 8)).toBe(7);
   });
 
   it("les comptes se répartissent sur toutes les couleurs", () => {
@@ -78,7 +82,7 @@ describe("couleur stable, tirée de l'identifiant", () => {
 describe("contraste des initiales (WCAG), thèmes clair et sombre", () => {
   it("au moins 4,5:1 (AA texte normal, donc aussi AA grand texte) pour chaque couleur", () => {
     for (const [scheme, palette] of [["light", lightPalette], ["dark", darkPalette]] as const) {
-      const ratios = avatarBackgrounds[scheme].map((background) => contrast(background, palette.blanc));
+      const ratios = avatarBackgrounds[scheme].map((background) => contrast(background, palette.encre));
       expect(Math.min(...ratios), scheme).toBeGreaterThanOrEqual(4.5);
     }
   });
@@ -92,29 +96,33 @@ describe("contraste des initiales (WCAG), thèmes clair et sombre", () => {
     }
   });
 
-  it("lot « couleurs et logo » : la première teinte est le vert anglais en clair, une lavande sourde en sombre, initiales à 6:1 au moins", () => {
-    expect(avatarBackgrounds.light[0]).toBe("#004225");
-    expect(avatarBackgrounds.dark[0]).toBe("#B1A8D0");
-    expect(contrast(avatarBackgrounds.light[0]!, lightPalette.blanc)).toBeGreaterThanOrEqual(6);
-    expect(contrast(avatarBackgrounds.dark[0]!, darkPalette.blanc)).toBeGreaterThanOrEqual(6);
-    // Refusé : l'ancienne sauge claire du thème sombre a disparu.
-    expect(avatarBackgrounds.dark).not.toContain("#9CC3AE");
-  });
-
-  it("décision du 25 novembre 2026 : en sombre, le pétrole clair (bleu-vert pâle) devient un bois de rose sourd, initiales à 6:1 au moins", () => {
-    expect(avatarBackgrounds.dark[7]).toBe("#C4948C");
-    expect(contrast(avatarBackgrounds.dark[7]!, darkPalette.blanc)).toBeGreaterThanOrEqual(6);
-    // Refusé : le bleu-vert pâle d'avant.
-    expect(avatarBackgrounds.dark).not.toContain("#9CC8CC");
-    // Toutes les teintes, dans les deux thèmes : initiales à 6:1 au moins.
+  it("version 6 : quatre gris par thème, exacts, initiales à l'encre à 10:1 au moins", () => {
+    expect(avatarBackgrounds.light).toEqual(["#E8E7E2", "#DFDDD7", "#E3E1DA", "#DAD9D3"]);
+    expect(avatarBackgrounds.dark).toEqual(["#2D2D2B", "#363633", "#31312E", "#3B3B38"]);
     for (const [scheme, palette] of [["light", lightPalette], ["dark", darkPalette]] as const) {
-      for (const background of avatarBackgrounds[scheme]) expect(contrast(background, palette.blanc), `${scheme} ${background}`).toBeGreaterThanOrEqual(6);
+      expect(avatarColors(ids[0]!, scheme).text).toBe(palette.encre);
+      for (const background of avatarBackgrounds[scheme]) expect(contrast(background, palette.encre), `${scheme} ${background}`).toBeGreaterThanOrEqual(10);
     }
   });
 
-  it("la pastille se détache du fond de l'écran (au moins 3:1, comme un élément graphique)", () => {
+  it("« Noir et ivoire » : des gris neutres ; refusé : une teinte (vert anglais, brique, lavande, bois de rose… d'avant la version 6)", () => {
+    // L'écart entre la plus forte et la plus faible des trois couleurs : 65 pour le vert anglais, 8 au plus pour un gris.
+    const spread = (hex: string) => {
+      const channels = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+      return Math.max(...channels) - Math.min(...channels);
+    };
+    expect(spread("#004225")).toBeGreaterThan(60);
+    for (const scheme of ["light", "dark"] as const) {
+      for (const background of avatarBackgrounds[scheme]) expect(spread(background), `${scheme} ${background}`).toBeLessThanOrEqual(9);
+    }
+  });
+
+  it("la pastille, discrète, reste plus soutenue que l'écran et que les blocs (1,18:1 au moins) ; ce sont les initiales qui se lisent", () => {
+    // Avant la version 6 : 3:1 avec le fond, des pastilles de couleur.
     for (const [scheme, palette] of [["light", lightPalette], ["dark", darkPalette]] as const) {
-      for (const background of avatarBackgrounds[scheme]) expect(contrast(background, palette.porcelaine)).toBeGreaterThanOrEqual(3);
+      for (const background of avatarBackgrounds[scheme]) {
+        for (const ground of [palette.porcelaine, palette.surface]) expect(contrast(background, ground), `${scheme} ${background} ${ground}`).toBeGreaterThanOrEqual(1.18);
+      }
     }
   });
 });

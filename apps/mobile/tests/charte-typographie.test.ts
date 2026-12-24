@@ -3,13 +3,13 @@ import { appSources, fakeSource, lineOf, type Source } from "./charte-sources";
 
 // Garde de la charte d'homogénéité, règles R21 et R20 (décision du fondateur du 16 décembre 2026 : « une application
 // homogène, élégante… Je ne veux que tu rates aucun endroit ») :
-// - R21 : une taille de texte vient des jetons (`font.display`, `title`, `body`, `button`, `secondary`, `caption`,
+// - R21 : une taille de texte vient des jetons (`font.display`, `part`, `title`, `body`, `button`, `secondary`, `caption`,
 //   `label` : src/theme/tokens.ts), jamais d'un nombre écrit dans un écran (11,5, 12, 14, 22…) ni d'un calcul sur un
 //   jeton (`font.caption + 2`). Hors des jetons : seules les places listées, chacune avec sa raison.
 // - R20 : le texte agrandi de l'iPhone (« Texte plus grand ») n'est plafonné que là où la mise en page ne peut pas
 //   grandir, et alors jamais sous 1,4 fois.
 
-const TOKEN = /^font\.(display|title|body|button|secondary|caption|label)$/;
+const TOKEN = /^font\.(display|part|title|body|button|secondary|caption|label)$/;
 
 /** Les tailles hors des jetons (« fichier » → valeur écrite → raison). */
 const SIZE_ALLOWED: Record<string, Record<string, string>> = {
@@ -22,10 +22,13 @@ const SIZE_ALLOWED: Record<string, Record<string, string>> = {
     "14": "l'émoji d'une réaction dans sa pastille au coin de la bulle (croquis « Réactions » : 14 points) : une image, pas du texte",
   },
   "components/avatar.tsx": {
-    "Math.max(10, Math.round(size * 0.4))": "les initiales d'une photo de profil : 40 % du rond, quelle que soit sa taille (texte du téléphone non appliqué)",
+    "Math.max(11, Math.round(size * 0.38))": "les initiales d'une photo de profil : 38 % du rond, jamais sous 11, quelle que soit sa taille (texte du téléphone non appliqué)",
   },
   "components/link-entry.tsx": {
     INPUT_FONT_SIZE: "16 sur le site (Safari agrandit la page au toucher d'un champ de moins de 16 px), `font.secondary` ailleurs",
+  },
+  "lib/capped-type.ts": {
+    "fontSize * scale": "le jeton reçu, à l'agrandissement plafonné écrit en clair (React Native confond deux plafonds d'un même texte)",
   },
   "components/spot-launch-views.tsx": {
     BOXED_FONT_SIZE: "16 sur le site (Safari agrandit la page au toucher d'un champ de moins de 16 px), `font.secondary` ailleurs",
@@ -40,8 +43,8 @@ const LINE_ALLOWED: Record<string, Record<string, string>> = {
     "lineHeight.body * labelScale": "les libellés du menu : le jeton, à l'agrandissement écrit ici (lot 11)",
     "SURTITRE_LINE * dateScale": "la date en tête du menu : la ligne du surtitre commun, même raison",
   },
-  "components/wish-alert-sheet.tsx": { "size.field": "le symbole de la devise, centré sur la hauteur du champ commun (52 pt) qu'il précède" },
-  "components/action-row.tsx": { "14": "les libellés de 12 pt sous les icônes de 26 (croquis 10) : 26 + 4 + 14 = 44 pt, la cible exacte" },
+  "lib/capped-type.ts": { "lineHeight * scale": "la ligne du jeton reçu, même agrandissement que sa taille" },
+  "components/avatar.tsx": { size: "les initiales d'une photo de profil, centrées sur la hauteur du rond (texte du téléphone non appliqué)" },
   "components/tab-bar.tsx": {
     "16": "le nombre de non lus dans la pastille de 20 pt cerclée de 2 de l'onglet Messages (croquis 53) : la hauteur du rond, texte non agrandi",
   },
@@ -136,7 +139,7 @@ describe("R21 : les tailles de texte viennent des jetons", () => {
     }
   });
 
-  it("le garde-fou refuse 12, 11.5 et un calcul sur un jeton ; permet les jetons (label compris) et un type", () => {
+  it("le garde-fou refuse 12, 11.5 et un calcul sur un jeton ; permet les jetons (part et label compris) et un type", () => {
     const handmade = fakeSource(
       "components/x.tsx",
       "const styles = themedStyles(() => ({\n  a: { fontSize: 12, color: color.acier },\n  b: { fontSize: 11.5 },\n  c: { fontSize: font.caption + 2 },\n  d: { color: color.encre, fontSize: SIZE },\n}));",
@@ -149,7 +152,7 @@ describe("R21 : les tailles de texte viennent des jetons", () => {
     ]);
     const fine = fakeSource(
       "components/x.tsx",
-      "interface M { fontSize: number }\nconst styles = themedStyles(() => ({ a: { fontSize: font.label }, b: { fontSize: font.button, lineHeight: lineHeight.button } }));",
+      "interface M { fontSize: number }\nconst styles = themedStyles(() => ({ a: { fontSize: font.label }, b: { fontSize: font.button, lineHeight: lineHeight.button }, c: { fontSize: font.part, lineHeight: serifLineHeight.part } }));",
     );
     expect(sizeFindings([fine])).toEqual([]);
   });

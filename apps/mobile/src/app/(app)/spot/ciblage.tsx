@@ -57,8 +57,8 @@ export default function TargetingScreen() {
   }, [again]);
   // Le bloc partagé : la question, les limites, « Spotter cette pièce », le lancement et l'attente (spot/lancer.tsx).
   // Aucun paramètre de lancement automatique ici : rien ne part sans un geste.
-  const question = useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize });
-  const { photoHeight, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
+  const question = useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize, largePhoto: true });
+  const { photoHeight, circling, toggleEnlarged, measureHint, measureCaption, wordsFocused, setWordsFocused, scrollRef, wordsWhenWide } = question;
   // Comme spot/lancer.tsx (lib/back-gesture.ts) : glisser depuis le bord gauche revient en arrière, comme « ‹ » ; coupé
   // pendant la recherche et son attente (« Annuler » ou « Fermer »).
   useBackGesture(!searchUnderway(question.flow));
@@ -72,7 +72,7 @@ export default function TargetingScreen() {
   return (
     <SafeAreaView style={styles.screen}>
       {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
-      <SpotFlowHeader onBack={() => router.back()} onClose={question.flow.close} />
+      <SpotFlowHeader title={t.targeting.title} onBack={() => router.back()} onClose={question.flow.close} />
 
       <ScrollView
         ref={scrollRef}
@@ -105,6 +105,10 @@ export default function TargetingScreen() {
               wideHint={!wordsWhenWide}
               // La photo la plus grande possible, le bouton visible sans défiler (la photo rétrécit, jamais le bouton ne sort).
               height={photoHeight}
+              titleInBar
+              // Version 8 : en grand pour entourer ; entourée, un toucher l'agrandit de nouveau.
+              onTap={zone ? toggleEnlarged : undefined}
+              circled={!circling}
               onHintMeasure={measureHint}
               onCaptionMeasure={measureCaption}
               // Build 11 (décision du fondateur du 15 décembre 2026, « Croquis 22 23 validés ») : l'image d'une vidéo de la
@@ -139,6 +143,6 @@ const NO_PARAMS = {};
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Charte d'homogénéité (R19, 16 décembre 2026) : 16 pt de marge, comme les autres écrans du Spotter.
-  content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   limits: { marginTop: 0, marginBottom: space.md },
 }));

@@ -76,11 +76,12 @@ describe("titres, listes vides et actions", () => {
     expect(memberListTitle("following")).toBe("Following");
   });
 
+  // Version 6 : ces phrases sont le titre de la liste vide ; pas de point dans un titre.
   it("liste vide : « vous » pour la sienne, « ce compte » pour celle d'un autre", () => {
-    expect(memberListEmptyText("followers", true)).toBe("Personne ne vous suit pour l'instant.");
-    expect(memberListEmptyText("followers", false)).toBe("Ce compte n'a pas encore d'abonnés.");
-    expect(memberListEmptyText("following", true)).toBe("Vous ne suivez encore personne.");
-    expect(memberListEmptyText("following", false)).toBe("Ce compte ne suit encore personne.");
+    expect(memberListEmptyText("followers", true)).toBe("Personne ne vous suit pour l'instant");
+    expect(memberListEmptyText("followers", false)).toBe("Ce compte n'a pas encore d'abonnés");
+    expect(memberListEmptyText("following", true)).toBe("Vous ne suivez encore personne");
+    expect(memberListEmptyText("following", false)).toBe("Ce compte ne suit encore personne");
   });
 
   it("« Trouver des profils » : seulement sous ses propres abonnements", () => {
@@ -162,24 +163,39 @@ describe("compteurs des profils", () => {
     const screen = read("app/(app)/(tabs)/profile/index.tsx");
     expect(screen).toContain('router.push(memberListRoute("followers", profile.id))');
     expect(screen).toContain('router.push(memberListRoute("following", profile.id))');
-    expect(screen).toContain("accessibilityLabel={t.memberLists.openFollowers(profile?.followersCount ?? 0)}");
-    expect(screen).toContain("accessibilityLabel={t.memberLists.openFollowing(profile?.followingCount ?? 0)}");
-    expect(screen.match(/accessibilityRole="link"/g)!.length).toBeGreaterThanOrEqual(2);
+    expect(screen).toContain("accessibilityLabel: t.memberLists.openFollowers(profile?.followersCount ?? 0),");
+    expect(screen).toContain("accessibilityLabel: t.memberLists.openFollowing(profile?.followingCount ?? 0),");
+    // Version 8 : les quatre compteurs communs aux deux profils (components/profile-count.tsx) ; un compteur qui ouvre sa
+    // liste est un lien de 44 points de haut.
+    const stats = screen.slice(screen.indexOf("<ProfileStats"), screen.indexOf("/>", screen.indexOf("<ProfileStats")));
+    expect(stats.match(/onPress:/g)).toHaveLength(2);
+    const count = read("components/profile-count.tsx");
+    expect(count).toContain('<Pressable key={item.label} onPress={item.onPress} style={withPressed(styles.item)} accessibilityRole="link" accessibilityLabel={item.accessibilityLabel} testID={item.testID}>');
+    expect(count).toMatch(/item: \{[^\n]*minHeight: size\.touchTarget,/);
     // Le nombre de pièces du Vault et de publications restent du texte ; chacun lu d'un seul arrêt par VoiceOver
     // (« 12 achats » ; analyse VoiceOver du 16 décembre 2026).
-    expect(screen).toContain('<View style={styles.statItem} accessible accessibilityLabel={t.profile.purchasesCount(vaultTotal)}>\n          <Text style={styles.statNumber}>{vaultTotal}</Text>');
+    expect(stats).toContain("{ value: profile?.postsCount ?? 0, label: t.profile.posts, accessibilityLabel: t.profile.postsCount(profile?.postsCount ?? 0) },");
+    expect(stats).toContain("{ value: vaultTotal, label: t.profile.purchases, accessibilityLabel: t.profile.purchasesCount(vaultTotal) },");
+    expect(count).toContain("<View key={item.label} style={styles.item} accessible accessibilityLabel={item.accessibilityLabel} testID={item.testID}>");
   });
 
   it("profil d'un autre : abonnés et abonnements ouvrent sa liste — sauf pour un compte privé dont on n'est pas un abonné accepté", () => {
     const screen = read("app/(app)/profil.tsx");
     expect(screen).toContain('router.push(memberListRoute("followers", profile.id))');
     expect(screen).toContain('router.push(memberListRoute("following", profile.id))');
-    // Profil réduit : chaque compteur est un simple texte, sans lien.
-    const counts = screen.slice(screen.indexOf("<View style={styles.counts}>"), screen.indexOf("<View style={styles.actions}>"));
-    // Plus grande taille du texte (retours du build 11, point 69) : les compteurs au même plafond (countsCap).
-    expect(counts.match(/\{isShell \? \(\s*<Text style=\{styles\.count\} maxFontSizeMultiplier=\{countsCap\}>/g)).toHaveLength(2);
-    expect(counts.match(/<Pressable/g)).toHaveLength(2);
-    expect(counts.indexOf("isShell ? (")).toBeLessThan(counts.indexOf("<Pressable"));
+    // Profil réduit : chaque compteur est un simple texte, sans lien, et VoiceOver ne dit pas « ouvrir la liste ».
+    const counts = screen.slice(screen.indexOf("<ProfileStats"), screen.indexOf("/>", screen.indexOf("<ProfileStats")));
+    expect(counts).toContain('onPress: isShell ? undefined : () => router.push(memberListRoute("followers", profile.id)),');
+    expect(counts).toContain('onPress: isShell ? undefined : () => router.push(memberListRoute("following", profile.id)),');
+    expect(counts.match(/onPress:/g)).toHaveLength(2);
+    expect(counts).toContain("accessibilityLabel: isShell ? t.userProfile.followers(profile.followersCount) : t.memberLists.openFollowers(profile.followersCount),");
+    expect(counts).toContain("accessibilityLabel: isShell ? t.userProfile.following(profile.followingCount) : t.memberLists.openFollowing(profile.followingCount),");
+    // Plus grande taille du texte (retours du build 11, point 69) : les compteurs passent à la ligne, aucun mot n'est coupé.
+    const count = read("components/profile-count.tsx");
+    expect(count).toContain("const large = useWindowDimensions().fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;");
+    expect(count).toMatch(/row: \{[^\n]*flexWrap: "wrap",/);
+    expect(count).toMatch(/item: \{ flexGrow: 1, flexShrink: 0, flexBasis: "auto",/);
+    expect(count).not.toContain("numberOfLines");
     // Le profil réduit se décide comme avant : une demande en attente n'ouvre rien.
     expect(showsPrivateShell({ isMe: false, isFollowing: false, followState: "requested", isPrivate: true })).toBe(true);
   });
@@ -256,10 +272,10 @@ describe("textes", () => {
     expect(fr.memberLists).toMatchObject({
       followersTitle: "Abonnés",
       followingTitle: "Abonnements",
-      followersEmpty: "Personne ne vous suit pour l'instant.",
-      followersEmptyOther: "Ce compte n'a pas encore d'abonnés.",
-      followingEmpty: "Vous ne suivez encore personne.",
-      followingEmptyOther: "Ce compte ne suit encore personne.",
+      followersEmpty: "Personne ne vous suit pour l'instant",
+      followersEmptyOther: "Ce compte n'a pas encore d'abonnés",
+      followingEmpty: "Vous ne suivez encore personne",
+      followingEmptyOther: "Ce compte ne suit encore personne",
       remove: "Retirer",
       removeNotePublic: "Votre compte est public : cette personne pourra se réabonner. Pour l'en empêcher, bloquez-la.",
       removed: "Abonné retiré",
@@ -269,10 +285,10 @@ describe("textes", () => {
     expect(en.memberLists).toMatchObject({
       followersTitle: "Followers",
       followingTitle: "Following",
-      followersEmpty: "No one follows you yet.",
-      followersEmptyOther: "This account has no followers yet.",
-      followingEmpty: "You aren't following anyone yet.",
-      followingEmptyOther: "This account isn't following anyone yet.",
+      followersEmpty: "No one follows you yet",
+      followersEmptyOther: "This account has no followers yet",
+      followingEmpty: "You aren't following anyone yet",
+      followingEmptyOther: "This account isn't following anyone yet",
       remove: "Remove",
       removeNotePublic: "Your account is public: this person can follow you again. To prevent it, block them.",
       removed: "Follower removed",

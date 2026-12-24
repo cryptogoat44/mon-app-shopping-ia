@@ -153,6 +153,8 @@ describe("chaque écran de src/app a son classement, à un seul endroit (lib/bac
         "looks-partages",
         "membres",
         "moderation",
+        // Nouveau look (version 8) : les pièces échangées avec une personne, un écran de lecture de plus.
+        "pieces-echangees",
         "profil",
         "publication",
         "settings",

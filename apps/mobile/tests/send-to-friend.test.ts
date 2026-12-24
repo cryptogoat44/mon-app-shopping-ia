@@ -216,7 +216,10 @@ describe("textes FR / EN", () => {
     expect(en.messages.sendToFriendLabel("Jacket")).toBe("Send Jacket to a friend");
     expect(fr.messages.pieceSent("Alexis")).toBe("Pièce envoyée à Alexis");
     expect(en.messages.pieceSent("Alexis")).toBe("Piece sent to Alexis");
-    expect(fr.messages.chooseHintPiece).toBe("Choisissez une conversation : la pièce y sera jointe, et vous pourrez ajouter un mot avant d'envoyer.");
+    // Nouveau look (version 6) : le titre de l'écran dit déjà « Envoyer dans… » ; la phrase dit que rien ne part au toucher.
+    expect(fr.messages.chooseTitle).toBe("Envoyer dans…");
+    expect(fr.messages.chooseHintPiece).toBe("Vous pourrez ajouter un mot avant d'envoyer la pièce.");
+    expect(en.messages.chooseHintPiece).toBe("You can add a note before sending the piece.");
     expect(attachedLabels({ title: "Veste", kind: "match" })).toEqual({ title: "Pièce jointe : Veste", remove: "Retirer la pièce jointe" });
     expect(attachedLabels({ title: "Sac" })).toEqual({ title: "Envie jointe : Sac", remove: "Retirer l'envie jointe" });
     setActiveLocale("en");

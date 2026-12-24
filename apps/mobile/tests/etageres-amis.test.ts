@@ -33,6 +33,7 @@ import {
 import { collectionState, visibilityState } from "../src/lib/collections";
 import { twoStepSources } from "../src/lib/piece-image";
 import { moderationNoticeLines, systemNotificationLines } from "../src/lib/moderation-labels";
+import { size } from "../src/theme/tokens";
 
 // Étagères des amis (lot « étagères des amis », migration 0058, refondu selon
 // le fondateur : réglages allumés par défaut, information vue avant d'être vu,
@@ -77,24 +78,33 @@ describe("les réglages : seulement quand le serveur les a, allumés sur un vrai
     const setting = source("components/friend-shelves-setting.tsx");
     expect(setting).toContain("if (!friendShelvesSettingShown(profile)) return null;");
     expect(setting).toContain("await updateFriendShelves({ [shelf]: next });");
-    expect(setting).toContain("onValueChange={(next) => void save(shelf, next)}");
+    expect(setting).toContain("onSwitchChange={(next) => void save(shelf, next)}");
     // Refusé : la confirmation de la première version (et ses textes).
     for (const gone of ["needsShelfConfirmation", "setConfirming", "confirmWishesBody", "confirmVaultBody", "confirmCta", "friendShelves.cancel"]) expect(setting, gone).not.toContain(gone);
     for (const key of ["confirmWishesTitle", "confirmWishesBody", "confirmVaultTitle", "confirmVaultBody", "confirmCta", "cancel"]) {
       expect(key in fr.friendShelves, key).toBe(false);
       expect(key in en.friendShelves, key).toBe(false);
     }
-    expect(setting).toContain("accessibilityLabel={title}");
-    expect(setting).toContain("value={value[shelf]}");
-    // Raccord avec la nouvelle interface : chaque ligne prend la ligne commune de Réglages, de 44 points.
-    expect(setting).toContain("row: g.row");
-    expect(source("components/settings-group.tsx")).toContain("row: { minHeight: 44");
-    // Échec : l'interrupteur revient et un message le dit.
+    expect(setting).toContain("switchValue={value[shelf]}");
+    // Nouveau look (version 6) : la ligne commune de Réglages (components/settings-rows.tsx), de 48 points. Elle nomme
+    // l'interrupteur par le titre de la ligne et lui passe la valeur, l'attente et le geste.
+    expect(setting).toMatch(/<SettingsRow\s+title=\{title\}\s+detail=\{help\}/);
+    expect(setting).toContain("switchDisabled={saving}");
+    const rows = source("components/settings-rows.tsx");
+    expect(rows).toContain(
+      "<Switch accessibilityLabel={props.switchLabel ?? props.title} value={on} disabled={props.switchDisabled} onValueChange={props.onSwitchChange} testID={props.testID} {...couleursInterrupteur(on)} />"
+    );
+    expect(rows).toContain("row: { minHeight: size.settingsRow,");
+    expect(size.settingsRow).toBe(48);
+    // Échec : l'interrupteur revient et un message le dit, sous la ligne touchée.
     expect(setting).toContain("setValue(previous);");
-    // L'information est aussi montrée dans Réglages, au-dessus des interrupteurs.
-    expect(setting.indexOf("<FriendShelvesNotice")).toBeGreaterThan(-1);
-    expect(setting.indexOf("<FriendShelvesNotice")).toBeLessThan(setting.indexOf('row("wishes"'));
-    expect(source("app/(app)/settings.tsx")).toContain("<FriendShelvesSetting />");
+    expect(setting).toContain("{error === shelf ? <SettingsError>{t.friendShelves.settingError}</SettingsError> : null}");
+    // L'information est aussi montrée dans Réglages, au-dessus du bloc des interrupteurs.
+    const screen = source("app/(app)/settings.tsx");
+    expect(screen.indexOf('<FriendShelvesNotice ground="block" style={styles.notice} />')).toBeGreaterThan(-1);
+    expect(screen.indexOf("<FriendShelvesSetting />")).toBeGreaterThan(screen.indexOf('<FriendShelvesNotice ground="block" style={styles.notice} />'));
+    // Le texte complet des deux réglages (ce que voient les amis) : dans « En savoir plus » de ce bloc, mot pour mot.
+    expect(screen).toContain("more={{ order: [t.privateAccount.settingTitle, t.forYou.settingTitle, t.friendShelves.settingWishesTitle, t.friendShelves.settingVaultTitle, t.settings.readReceiptsTitle] }}");
   });
 
   it("le message court dit vrai : « voient maintenant » seulement avec l'information vue", () => {
@@ -142,12 +152,14 @@ describe("l'information « Ce que vos amis peuvent voir » : prévenu avant d'ê
     expect(en.friendShelves.noticeMore).toBe("Learn more");
     const notice = source("components/friend-shelves-notice.tsx");
     expect(notice).toContain("const [detailsOpen, setDetailsOpen] = useState(false);");
-    expect(notice).toContain("<Text style={styles.text}>{friendShelvesNoticeShort(profile)}</Text>");
+    // Nouveau look (version 6) : la même phrase, son dernier mot lié au précédent (jamais seul sur sa ligne).
+    expect(notice).toContain('friendShelvesNoticeShort(profile).replace(/ (\\S+)$/, "\\u00a0$1") : friendShelvesNoticeShort(profile);');
+    expect(notice).toContain("<Text style={styles.text}>{short}</Text>");
     expect(notice).toContain("label={detailsOpen ? t.friendShelves.noticeLess : t.friendShelves.noticeMore}");
     expect(notice).toContain("expanded={detailsOpen}");
     // Les lignes complètes ne sont rendues que dans la branche ouverte.
     expect(notice.indexOf("lines.map((line) => (")).toBeGreaterThan(notice.indexOf("{detailsOpen ? ("));
-    expect(notice.indexOf("lines.map((line) => (")).toBeLessThan(notice.indexOf("friendShelvesNoticeShort(profile)}</Text>"));
+    expect(notice.indexOf("lines.map((line) => (")).toBeLessThan(notice.indexOf("<Text style={styles.text}>{short}</Text>"));
     // VoiceOver entend toujours le texte complet à l'apparition.
     expect(notice).toContain("AccessibilityInfo.announceForAccessibility([t.friendShelves.noticeTitle, ...lines].join(\" \"));");
   });
@@ -292,7 +304,10 @@ describe("le profil d'un ami : des onglets seulement si le serveur les annonce",
     expect(grid).toMatch(/if \(!active\) \{[\s\S]*?return;\s*\}\s*reload\(\);/);
     // Sans annonce, la rangée d'onglets n'existe pas : le titre d'avant.
     expect(profile).toContain("{tabs.length > 1 ? (");
-    expect(profile).toContain("<Text style={styles.sectionTitle}>{t.userProfile.posts}</Text>");
+    // Nouveau look (version 6) : le titre commun, avec le nombre de publications.
+    expect(profile).toContain(
+      "<SectionTitle title={t.userProfile.posts} detail={profile.postsCount > 0 ? profile.postsCount.toLocaleString(getActiveLocale()) : undefined} style={styles.sectionTitle} />"
+    );
   });
 
   it("onglets accessibles : rôle, état choisi, 44 points, mêmes noms que sur son propre profil", () => {
@@ -300,10 +315,13 @@ describe("le profil d'un ami : des onglets seulement si le serveur les annonce",
     // rangée d'onglets, l'état sélectionné, 44 points sous le doigt), avec le nom de la rangée.
     expect(profile).toContain("<ProfileTabs\n                  label={t.friendShelves.tabsLabel}");
     expect(profile).toContain("value={activeTab}");
-    const tabs = source("components/profile-tabs.tsx");
-    expect(tabs).toContain('accessibilityRole="tablist" accessibilityLabel={label}');
+    // Nouveau look (version 6) : les onglets du Profil sont devenus ceux de toute l'app (components/text-tabs.tsx).
+    expect(source("components/profile-tabs.tsx")).toContain('export { TextTabs as ProfileTabs } from "@/components/text-tabs";');
+    const tabs = source("components/text-tabs.tsx");
+    expect(tabs).toMatch(/accessibilityRole="tablist"\s+accessibilityLabel=\{label\}/);
+    expect(tabs).toContain('accessibilityRole={heading ? "header" : TAB_ROLE}');
     expect(tabs).toContain("accessibilityState={{ selected }}");
-    expect(tabs).toContain("minHeight: size.touchTarget,");
+    expect(tabs).toContain("tab: { minHeight: size.touchTarget, minWidth: size.touchTarget,");
     // Chez un ami, « Achats » (« Mes achats » serait faux ; décision du fondateur du 16 décembre 2026).
     expect(profile).toContain('tab === "wishes" ? t.wishlist.title : tab === "vault" ? t.profile.purchases : t.userProfile.posts');
     // Relecture de la charte (R17) : le petit toucher d'un changement d'onglet vient des onglets communs, une seule
@@ -456,7 +474,10 @@ describe("les phrases « privé » : exactes dans chaque état", () => {
     expect(source("app/(app)/vault-item/[id].tsx")).toContain("{vaultItemNote(profile)}");
     expect(source("app/(app)/vault-item/new.tsx")).toContain("{vaultFormNote(profile)}");
     expect(source("app/(app)/envie.tsx")).toContain("{wishShareHint(profile)}");
-    expect(source("components/wishlist-panel.tsx")).toContain("{wishlistPrivacyNote(profile, collectionsAvailable.enabled)}");
+    // Nouveau look (version 6) : la feuille de texte commune (components/text-sheet.tsx), derrière le cadenas.
+    expect(source("components/wishlist-panel.tsx")).toContain(
+      "<TextSheet visible={privacyOpen} onClose={() => setPrivacyOpen(false)} title={t.wishlist.privacyTitle} sections={[{ text: wishlistPrivacyNote(profile, collectionsAvailable.enabled) }]}"
+    );
   });
 });
 
@@ -481,8 +502,9 @@ describe("textes FR / EN", () => {
     expect(en.friendShelves.settingWishesHelp).not.toContain("Off at first");
     expect(fr.friendShelves.settingWishesHelp).toContain("sauf celles rangées seulement dans des collections « Privée »");
     expect(fr.friendShelves.settingVaultHelp).toContain("y compris les photos que vous avez prises vous-même");
-    expect(fr.userProfile.noPostsNamed("Jade")).toBe("Jade n'a encore rien publié.");
-    expect(en.userProfile.noPostsNamed("Jade")).toBe("Jade hasn't posted anything yet.");
+    // Nouveau look (version 6) : un titre d'écran vide n'a pas de point final.
+    expect(fr.userProfile.noPostsNamed("Jade")).toBe("Jade n'a encore rien publié");
+    expect(en.userProfile.noPostsNamed("Jade")).toBe("Jade hasn't posted anything yet");
   });
 
   it("jamais « authentique », « promotion » ni « prix de référence »", () => {
@@ -576,7 +598,8 @@ describe("qui voit vos Envies et votre Vault : des phrases courtes qui prévienn
     expect(fr.friendShelves.vaultItemNote).toBe(
       "Vos amis voient vos achats, avec la date d'ajout et la mention « Achat vérifié » (Réglages) ; personne d'autre ne les voit. Pour montrer cette pièce à d'autres, publiez-la sur votre profil."
     );
-    expect(fr.friendShelves.vaultFormNote).toBe("Vos amis verront cette pièce dans vos achats (Réglages › « Montrer mes achats à mes amis »).");
+    // Nouveau look (version 6) : « puis » plutôt que « › » dans une phrase.
+    expect(fr.friendShelves.vaultFormNote).toBe("Vos amis verront cette pièce dans vos achats (Réglages, puis « Montrer mes achats à mes amis »).");
     expect(fr.friendShelves.wishShareHint).toBe("Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.");
     expect(fr.wishlist.privateNoteFriends).toBe("Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.");
     expect(en.friendShelves.settingWishesHelp).toBe(

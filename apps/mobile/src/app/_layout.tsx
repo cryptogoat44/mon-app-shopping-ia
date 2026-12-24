@@ -10,6 +10,8 @@ import { WebTitle } from "@/components/web-title";
 import { NewVersionBanner } from "@/components/new-version-banner";
 import { resolveRootRoute, rootContent } from "@/lib/root-route";
 import { StartupWaiting } from "@/components/connecting";
+import { Opening } from "@/components/opening";
+import { openingAllowed } from "@/lib/opening";
 import { useShareIntake } from "@/lib/share-intake";
 import { useVisualSearchIntake } from "@/lib/visual-search-intake";
 import { clearPlayerSnapshots } from "@/lib/player-snapshot-files";
@@ -85,9 +87,12 @@ function RootNavigator() {
   const [nativeSplashHidden, setNativeSplashHidden] = useState(false);
   if (!nativeSplashHidden && (route !== "splash" || showUpdate)) setNativeSplashHidden(true);
 
+  // Version 9 : l'ouverture (components/opening.tsx), au vrai démarrage seulement. L'écran de démarrage du système
+  // (le fond de l'ouverture, nu) attend alors sa première image, la même eau vide : rien ne saute de l'un à l'autre.
+  const [opening, setOpening] = useState(openingAllowed);
   useEffect(() => {
-    if (route !== "splash" || showUpdate) SplashScreen.hideAsync();
-  }, [route, showUpdate]);
+    if (showUpdate || (route !== "splash" && !opening)) SplashScreen.hideAsync();
+  }, [route, showUpdate, opening]);
 
   // Site : un écran d'attente pendant le démarrage, jamais une page vide ;
   // iPhone : l'écran de démarrage du système reste affiché, puis le fond de l'app.
@@ -156,6 +161,7 @@ function RootNavigator() {
         {/* Build 11 (croquis 35, validé le 16 décembre 2026) : LA capsule « Pas de connexion · Réessayer » /
             « Spotto se réveille… », une seule pour toute l'app, au même endroit sur chaque écran. */}
         <ConnectionCapsule />
+        {opening ? <Opening onShown={() => void SplashScreen.hideAsync()} onEnd={() => setOpening(false)} /> : null}
       </OnAppBackground>
     </ThemeProvider>
   );

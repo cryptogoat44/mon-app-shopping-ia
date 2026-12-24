@@ -4,6 +4,7 @@ import * as Clipboard from "expo-clipboard";
 import * as Linking from "expo-linking";
 import { t } from "@/i18n";
 import { contactMailto } from "@/lib/contact";
+import { ActionLine, ActionLines } from "@/components/action-line";
 import { ErrorMessage } from "@/components/error-message";
 
 /** « Nous contacter » (Réglages, page « Aide et contact »). Le lien ouvre la
@@ -21,14 +22,17 @@ export function ContactEntry({
   rowStyle,
   linkStyle,
   textStyle,
+  asLine = false,
 }: {
   email: string;
   style?: StyleProp<ViewStyle>;
   /** La ligne touchable (Réglages : la hauteur des autres lignes de la carte). */
   rowStyle?: StyleProp<ViewStyle>;
-  linkStyle: StyleProp<TextStyle>;
+  linkStyle?: StyleProp<TextStyle>;
   /** Le message si la messagerie ne s'ouvre pas. */
   textStyle: StyleProp<TextStyle>;
+  /** Version 6, page « Aide et contact » : la ligne d'action commune, avec le signe « quitte l'app ». */
+  asLine?: boolean;
 }) {
   // La messagerie ne s'est pas ouverte : l'adresse copiée (« copied ») ou non (« failed ») ; null : rien à dire.
   const [openFailed, setOpenFailed] = useState<"copied" | "failed" | null>(null);
@@ -47,6 +51,16 @@ export function ContactEntry({
     }
   }
 
+  if (asLine) {
+    return (
+      <View style={style}>
+        <ActionLines>
+          <ActionLine label={t.contact.link} accessibilityHint={t.contact.linkHint} sign="leave" onPress={() => void openMail()} />
+        </ActionLines>
+        {openFailed ? <ErrorMessage style={textStyle}>{openFailed === "copied" ? t.contact.openFailedCopied : t.contact.openFailed}</ErrorMessage> : null}
+      </View>
+    );
+  }
   return (
     <View style={style}>
       {/* Lu « Nous contacter, lien » : jamais l'adresse (ni dans le libellé, ni dans l'indication). Dans une ligne de

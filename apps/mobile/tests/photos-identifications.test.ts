@@ -341,11 +341,15 @@ describe("l'écran « Nouvelle publication »", () => {
 
   it("« Identifier des personnes » seulement si le serveur sait les garder ; 5 au plus ; ni soi-même ; la note le dit", () => {
     expect(PEOPLE_TAGS_MAX).toBe(5);
-    expect(screen).toContain("{extras.peopleTags ? (");
+    // Nouveau look (version 6) : une ligne commune (components/action-line.tsx), la note écrite dessous ; à 5, elle ne
+    // s'ouvre plus.
+    expect(screen).toContain('{mode === "photo" && extras.peopleTags ? (');
     expect(screen).toContain("const peopleTags = extras.peopleTags ? people.map((person) => person.id) : [];");
-    expect(screen).toContain("{people.length < PEOPLE_TAGS_MAX ? (");
+    expect(screen).toContain("<ActionLine label={t.carousel.tagPeople} detail={t.carousel.peopleNote} onPress={() => setPeopleOpen(true)} disabled={people.length >= PEOPLE_TAGS_MAX}");
     expect(screen).toContain("person.id !== profile?.id");
-    expect(screen).toContain("{t.carousel.peopleNote}");
+    // La note est toujours écrite sous le nom de la ligne, jamais derrière un geste.
+    const line = readFileSync(join(__dirname, "../src/components/action-line.tsx"), "utf8");
+    expect(line).toContain("{detail ? <Text style={styles.detail}>{detail}</Text> : null}");
   });
 });
 

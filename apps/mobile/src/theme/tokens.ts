@@ -48,105 +48,151 @@ export interface Palette {
   // Build 11 (après la revue) : le menu en verre et le message soulevé avaient une ombre à l'encre, ivoire en sombre :
   // un halo clair sur le voile au lieu d'une ombre.
   ombre: string; // couleur d'une ombre portée (shadowColor, avec son opacité) : l'encre en clair, le noir en sombre
+  ombreDouce: string; // nouveau look : l'ombre légère sous une pastille posée sur une photo (la langue et « Aide » du premier écran)
+  eau: string; // le fond de l'ouverture (et de l'écran de démarrage, app.json) : l'ivoire du logo en clair, le noir en sombre ; exactement la couleur que rend le film, pour qu'aucun carré ne se voie
   // Build 11 (point 4 des retours du build 10, décision du fondateur du 14 décembre 2026) : en thème sombre, un
   // interrupteur allumé paraissait parfois tout blanc (curseur blanc d'iOS sur la piste ivoire : 1,1:1).
-  interrupteur: string; // piste d'un interrupteur allumé, sous un curseur toujours blanc (theme/accent.ts) : l'accent en clair, une pierre moyenne en sombre
+  interrupteur: string; // piste d'un interrupteur allumé, sous un curseur toujours blanc (theme/accent.ts) : l'accent en clair, un gris moyen en sombre
+  pisteEteinte: string; // version 6 : piste d'un interrupteur éteint, telle qu'on la voit (le filet était trop pâle)
+  pisteEteinteIos: string; // la même sur iPhone : iOS pose son gris translucide par-dessus, le total donne `pisteEteinte`
   // Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : le message court (lib/toast-context.tsx)
   // est une petite capsule sombre dans les deux thèmes, texte clair (`surNuit`), comme sur iPhone ; plus la grande
   // pilule blanche. Pleine (pas de verre : R15), un filet clair à peine visible pour la détacher du fond sombre.
   capsule: string; // fond du message court : sombre dans les deux thèmes
   capsuleFilet: string; // le bord fin de la capsule
+  pose: string;
+  poseBloc: string; // version 6 : ce qui se pose SUR un bloc (bouton gris, champ, case sans image) : `pose` le jour ; la nuit, un cran plus clair, sinon il se perd dans le bloc
+  // Version 7 (demande du fondateur, 23 décembre 2026) : tout ce qui signale du nouveau (nombre de messages, points « non
+  // lu », baisse de prix) est ivoire et tourne au bronze, en dégradé (components/notice-fill.tsx), avec un bord bronze fin
+  // qui le tient sur un fond clair ; le nombre s'écrit à l'encre dans les deux thèmes.
+  avisIvoire: string;
+  avisBronze: string;
+  avisBord: string;
+  surAvis: string;
+  bronze: string;
+  disque: string;
+  surDisque: string;
+  bulle: string;
+  surBulle: string;
+  fondGroupes: string; // version 6 : derrière les blocs blancs des Réglages, seulement là
+  lisere: string; // version 6 : le trait très fin posé PAR-DESSUS une photo (garde ses coins quand elle est blanche ; components/photo-edge.tsx)
 }
 
 export const lightPalette: Palette = {
-  porcelaine: "#FBFBFA",
-  surface: "#FFFFFF",
-  plinthe: "#F1F1EE",
-  encre: "#1D1D1F", // 16,3:1 sur porcelaine
+  porcelaine: "#FBFAF7",
+  surface: "#FFFFFE",
+  plinthe: "#F2F1EE",
+  encre: "#161615", // 16,3:1 sur porcelaine
   // Charte d'homogénéité (R22, 16 décembre 2026) : un 255e plus sombre que #6E6E73 (invisible à l'œil) pour passer
   // AA sur la plinthe aussi (4,48 → 4,55:1), où 17 textes secondaires et textes d'attente se posent (approfondir/echelles.md).
-  acier: "#6D6D72", // 5,0:1 sur porcelaine, 5,1:1 sur surface, 4,55:1 sur plinthe
-  acierSurPlinthe: "#57575C", // 6,4:1 sur plinthe
-  filet: "#E4E4E0",
-  vert: "#1D1D1F", // l'encre : 16,3:1 sur porcelaine
-  blanc: "#FFFFFF", // 16,8:1 sur l'accent
+  acier: "#656460", // 5,0:1 sur porcelaine, 5,1:1 sur surface, 4,55:1 sur plinthe
+  acierSurPlinthe: "#57564F", // 6,4:1 sur plinthe
+  filet: "#E6E5E1",
+  vert: "#161615", // l'encre : 16,3:1 sur porcelaine
+  blanc: "#FFFFFE", // 16,8:1 sur l'accent
   surImage: "#FFFFFF",
   danger: "#B3432B", // 5,4:1
   erreur: "#B3432B",
-  nuit: "#141312",
+  nuit: "#0F0F0E",
   surNuit: "#F4F2EE", // 16,6:1 sur nuit
-  brume: "#A9A6A0", // 7,6:1 sur nuit
-  nuitCadre: "#1E1C1A",
-  nuitFilet: "#4A4744",
+  brume: "#A7A6A1", // 7,6:1 sur nuit
+  nuitCadre: "#1B1B1A",
+  nuitFilet: "#3B3B38",
   lueur: "rgba(255,255,255,0.85)",
   voile: "rgba(20,19,18,0.35)",
   // 0,62 dans les deux thèmes (analyse « échelles » du 16 décembre 2026, R22) : le texte clair d'une pastille posée
   // sur une photo blanche (pire cas) passe de 4,1:1 à 5,2:1 (surImage) et de 3,7:1 à 4,6:1 (surNuit).
   voileImage: "rgba(20,19,18,0.62)",
-  inactif: "#E4E4E0",
-  surInactif: "#57575C", // 5,5:1 sur inactif
+  inactif: "#E6E5E1",
+  surInactif: "#57564F", // 5,5:1 sur inactif
   vertAnglais: "#004225", // 11,2:1 sur porcelaine
   dorure: "#D4AF37", // 5,5:1 sur vertAnglais
-  barre: "rgba(255, 255, 255, 0.94)", // la surface #FFFFFF à 94 %
+  barre: "rgba(255, 255, 254, 0.95)", // la surface #FFFFFF à 94 %
   barreVerre: "rgba(255, 255, 255, 0.8)", // la surface #FFFFFF à 80 %
   barreReflet: "rgba(255, 255, 255, 0.95)",
-  barreOmbre: "rgba(20, 19, 18, 0.12)", // nuit à 12 %
-  ombre: "#1D1D1F", // l'encre, comme avant
-  interrupteur: "#1D1D1F", // l'accent (encre) : 16,8:1 sous le curseur blanc, 13:1 sur la piste éteinte
-  capsule: "#262422", // surNuit dessus : 13,8:1
+  barreOmbre: "rgba(20, 19, 18, 0.05)", // nuit à 5 % : la barre flotte à peine
+  ombre: "#161615", // l'encre, comme avant
+  ombreDouce: "rgba(15, 15, 14, 0.08)",
+  eau: "#EEE4CA",
+  interrupteur: "#161615", // l'accent (encre) : 16,8:1 sous le curseur blanc, 12,4:1 sur la piste éteinte
+  pisteEteinte: "#D6D5D0",
+  pisteEteinteIos: "#E8E7E2", // sous les 16 % de gris d'iOS : #D6D5D3
+  capsule: "#232322", // surNuit dessus : 13,8:1
   capsuleFilet: "rgba(244, 242, 238, 0.1)",
+  pose: "#ECEBE7", // fond d'un bouton secondaire, d'une pastille au repos
+  poseBloc: "#ECEBE7",
+  avisIvoire: "#EFE6D6",
+  avisBronze: "#A08360",
+  avisBord: "rgba(134, 105, 74, 0.6)",
+  surAvis: "#161615", // 5,1:1 au plus foncé du dégradé
+  bronze: "#86694A", // le marque-page d'une pièce gardée : la touche bronze
+  disque: "rgba(255, 255, 254, 0.94)", // petit disque clair posé sur une photo
+  surDisque: "#161615",
+  bulle: "#161615", // message envoyé
+  surBulle: "#FFFFFE",
+  fondGroupes: "#F4F4F2",
+  lisere: "rgba(22, 22, 21, 0.07)",
 };
 
 export const darkPalette: Palette = {
-  porcelaine: "#141312",
-  surface: "#1E1C1A",
-  plinthe: "#24221F",
-  encre: "#F4F2EE", // 16,6:1 sur porcelaine, 15,2:1 sur surface
-  acier: "#A9A6A0", // 7,6:1
-  acierSurPlinthe: "#B3AFA8", // 7,3:1 sur plinthe
-  filet: "#35322F",
-  vert: "#F4F2EE", // l'ivoire (comme encre) : 16,6:1 sur porcelaine, 15,2:1 sur surface
-  blanc: "#141312", // 16,6:1 sur l'accent et sur encre
+  porcelaine: "#0F0F0E",
+  surface: "#1A1A19",
+  plinthe: "#1D1D1C",
+  encre: "#F4F3EF", // 16,6:1 sur porcelaine, 15,2:1 sur surface
+  acier: "#A7A6A1", // 7,6:1
+  acierSurPlinthe: "#B2B1AB", // 7,3:1 sur plinthe
+  filet: "#2D2D2B",
+  vert: "#F4F3EF", // l'ivoire (comme encre) : 16,6:1 sur porcelaine, 15,2:1 sur surface
+  blanc: "#0F0F0E", // 16,6:1 sur l'accent et sur encre
   surImage: "#FFFFFF",
   danger: "#E8917B", // 7,8:1
   erreur: "#E8917B",
-  nuit: "#141312",
+  nuit: "#0F0F0E",
   surNuit: "#F4F2EE",
-  brume: "#A9A6A0",
-  nuitCadre: "#1E1C1A",
-  nuitFilet: "#4A4744",
+  brume: "#A7A6A1",
+  nuitCadre: "#1B1B1A",
+  nuitFilet: "#3B3B38",
   lueur: "rgba(255,255,255,0.85)",
   voile: "rgba(0,0,0,0.6)",
   voileImage: "rgba(20,19,18,0.62)",
-  inactif: "#35322F",
-  surInactif: "#B3AFA8", // 5,9:1 sur inactif
+  inactif: "#2D2D2B",
+  surInactif: "#B2B1AB", // 5,9:1 sur inactif
   vertAnglais: "#004225", // le cercle doré le détache du fond (8,8:1 sur porcelaine)
   dorure: "#D4AF37", // 5,5:1 sur vertAnglais
-  barre: "rgba(30, 28, 26, 0.94)", // la surface #1E1C1A à 94 %
-  barreVerre: "rgba(30, 28, 26, 0.8)", // la surface #1E1C1A à 80 %
+  barre: "rgba(26, 26, 25, 0.95)", // la surface #1E1C1A à 94 %
+  barreVerre: "rgba(26, 26, 25, 0.8)", // la surface #1E1C1A à 80 %
   barreReflet: "rgba(244, 242, 238, 0.2)", // l'ivoire (encre) à 20 %
-  barreOmbre: "rgba(0, 0, 0, 0.45)",
+  barreOmbre: "rgba(0, 0, 0, 0.25)",
   ombre: "#000000", // une ombre, jamais un halo (le fond, lui, n'est jamais un noir pur)
-  interrupteur: "#918D87", // pierre : 3,3:1 sous le curseur blanc, 3,9:1 sur la piste éteinte (filet), au moins 3,2:1 sur celle d'iOS
-  capsule: "#2C2A28", // la capsule du croquis 56, plus claire que le fond (porcelaine) ; surNuit dessus : 12,8:1
+  ombreDouce: "rgba(0, 0, 0, 0.30)",
+  eau: "#0F0F0F",
+  interrupteur: "#8E8E8B", // gris neutre (version 6 : plus de brun) : 3,3:1 sous le curseur blanc, 3,4:1 sur la piste éteinte, au moins 3,2:1 sur celle d'iOS
+  pisteEteinte: "#3B3B38",
+  pisteEteinteIos: "#1E1E1B", // sous les 32 % de gris d'iOS : #3B3B3B
+  capsule: "#2A2A28", // la capsule du croquis 56, plus claire que le fond (porcelaine) ; surNuit dessus : 12,8:1
   capsuleFilet: "rgba(244, 242, 238, 0.12)",
+  pose: "#262624",
+  poseBloc: "#31312E", // 1,33:1 sur surface ; encre dessus 11,7:1, acier 5,3:1
+  avisIvoire: "#F2EADB",
+  avisBronze: "#A88A66",
+  avisBord: "rgba(168, 138, 102, 0.8)",
+  surAvis: "#161615",
+  bronze: "#B89C7A",
+  disque: "rgba(20, 20, 19, 0.82)",
+  surDisque: "#F4F3EF",
+  bulle: "#3A3A37",
+  surBulle: "#F4F3EF",
+  fondGroupes: "#0F0F0E",
+  lisere: "rgba(244, 243, 239, 0.04)",
 };
 
 export type ColorScheme = "light" | "dark";
 
-// Photo de profil par défaut (lot « profil et icône des réglages ») : les
-// initiales sur une couleur stable, tirée de l'identifiant du compte
-// (lib/avatar-look.ts). Huit teintes sourdes de la famille de la palette —
-// vert british racing en clair et lavande sourde en sombre (lot « couleurs
-// et logo » : plus de vert clair à l'écran), brique (proche de `danger`),
-// acier, olive, ardoise, prune, camel, et pétrole foncé en clair mais bois de
-// rose en sombre (le pétrole clair, un bleu-vert pâle, se lisait comme le
-// vert clair écarté par le fondateur) —, déclinées pour chaque thème au même
-// rang. Initiales écrites en `blanc` du thème (blanc en clair, brun très
-// profond en sombre) : au moins 6:1 partout (tests/avatar-look.test.ts).
+// Photo de profil par défaut : les initiales à l'encre sur un gris neutre, le jour comme la nuit. Quatre gris par thème,
+// du même rang ; celui d'un compte ne change jamais (lib/avatar-look.ts, tiré de son identifiant).
 export const avatarBackgrounds: Readonly<Record<ColorScheme, readonly string[]>> = {
-  light: ["#004225", "#A1412C", "#57575C", "#5B5A2C", "#3E5266", "#6A3F57", "#855A2E", "#2F5D62"],
-  dark: ["#B1A8D0", "#E8917B", "#B3AFA8", "#C8C38A", "#A7BBCF", "#D4A7BE", "#D8B48A", "#C4948C"],
+  light: ["#E8E7E2", "#DFDDD7", "#E3E1DA", "#DAD9D3"],
+  dark: ["#2D2D2B", "#363633", "#31312E", "#3B3B38"],
 };
 
 let activePalette: Palette = lightPalette;
@@ -177,8 +223,9 @@ export const color: Readonly<Palette> = new Proxy({} as Palette, {
 // conversation, ligne des conditions du croquis 16) prennent `label` ; avant, chaque écran écrivait 11,5, 12 ou
 // `font.caption - 1`.
 export const font = {
-  display: 34, // nom de l'app (écran Bienvenue), grands titres
-  title: 23, // titres de sous-écrans (police éditoriale)
+  display: 26, // titre d'un écran principal, nom d'utilisateur (version 6)
+  part: 20, // titre d'une partie, nom d'une grande pièce, les deux titres du Fil (version 6)
+  title: 23, // le parcours de Spotter (titres, nom de la pièce) et l'écran du lecteur, comme avant
   body: 17, // texte courant (police système)
   button: 16, // boutons (R9), lignes des feuilles et des Réglages, titre de la barre d'un écran poussé (croquis 25 à 28)
   secondary: 15, // texte secondaire (police système, Acier)
@@ -207,26 +254,35 @@ export const weight = {
 export const space = {
   xs: 4,
   sm: 8,
+  cell: 12, // version 6 : entre deux éléments d'une bande
   md: 16,
-  lg: 24, // padding horizontal standard des écrans
+  page: 16, // marge à gauche et à droite de tous les écrans : celle de l'app d'avant (version 7 ; 20 coupait « En stock »)
+  lg: 24,
+  section: 28, // version 6 : au-dessus d'une partie, entre deux rangées d'une grille, entre deux groupes
   xl: 32,
   xxl: 48,
 } as const;
 
 export const radius = {
   sm: 4, // bulles, verdict, squelettes — plus les pièces (voir piece, thumb)
-  md: 10, // boutons
-  lg: 16, // feuilles (sheets) — coins hauts uniquement
+  md: 10, // de petits blocs d'avant la version 6 (« Coller », une ligne de la carte Instagram) ; plus les boutons
+  button: 26, // boutons : une capsule (version 6)
+  lg: 20, // feuilles (sheets) — coins hauts uniquement
   full: 999, // pastilles, avatar
   // Pièces, direction « Écrin » (retours du build 3, 26 novembre 2026) :
   // coins doux, en courbe continue sur iPhone (borderCurve: "continuous").
   piece: 14, // vidéo, grandes images des pièces (grande carte, fiches, look)
-  // Charte d'homogénéité (R8, R27 ; croquis 14, 15 et 28 validés par le fondateur le 16 décembre 2026) : UN rayon
-  // par rôle. `pieceGrid` (10, tuiles des grilles) et `pieceThumb` (6, vignettes de moins de 100 pt) sont partis avec
-  // la dernière vignette qui les lisait : toutes prennent `thumb`.
-  thumb: 10, // toute vignette (image de 100 pt ou moins, tuile de grille) : la vignette de 52 pt du croquis 14
-  card: 12, // carte, encadré, groupe de Réglages (croquis 28)
-  field: 12, // champ de saisie et de recherche (R8, champ de connexion des croquis 9 et 13)
+  // L'écran du lecteur lit ces deux-là : ils gardent leur valeur d'avant la version 6 (vignette de la carte du moment,
+  // encadré de la vidéo). Ailleurs : `tile`, `tileSmall`, `vignette`, `photo`.
+  thumb: 10,
+  card: 12,
+  field: 26, // champ de saisie et de recherche : une capsule (version 6)
+  // Version 6 : un rayon par rôle.
+  vignette: 8, // petite image dans une ligne (40 à 56 pt)
+  tile: 14, // photo d'une grille à deux colonnes, affiche, couverture de collection
+  tileSmall: 12, // photo d'une grille à trois colonnes
+  photo: 18, // grande photo (résultat, fiche, fil) et blocs des Réglages
+  bubble: 20, // bulle et photo d'une conversation
 } as const;
 
 // Dimensions communes des contrôles (2026-10-15) : zone tactile minimale
@@ -262,12 +318,13 @@ export const serifFont = "BodoniModa_500Medium";
 // prénom ou une marque turcs), plus haut que « É » (0,985) et « Å » (1,02).
 // Noms de membres, de collections et de pièces s'écrivent avec cette police.
 export const serifLineHeight = {
-  display: 50,
-  title: 34,
+  display: 38,
+  part: 30,
+  title: 34, // le parcours de Spotter et l'écran du lecteur
   body: 25,
 } as const;
 
 // Grands titres (taille « display ») : resserrés d'un demi-point. Bodoni Moda
 // est un peu plus large que Newsreader ; ainsi « Mot de passe oublié » tient
 // encore sur une ligne d'un iPhone de 375 points de large, comme avant.
-export const serifDisplayLetterSpacing = -0.5;
+export const serifDisplayLetterSpacing = -0.3;

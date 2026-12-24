@@ -147,7 +147,13 @@ describe("croquis 48 : un seul écran pour entourer, un seul verbe", () => {
     const line = views.indexOf('testID="recherches-restantes"');
     expect(line).toBeGreaterThan(-1);
     expect(line).toBeLessThan(views.indexOf("<Button label={p.launchLabel}"));
-    expect(views).toContain('<View onLayout={(event) => p.onMeasure?.("limits", event.nativeEvent.layout.height)} testID="recherches-restantes">');
+    // Version 8 : pendant qu'on entoure l'image en grand (rien à lancer encore), la ligne attend, mesurée d'avance ; la
+    // pièce entourée, elle est là, au-dessus du bouton.
+    expect(views).toMatch(/\{p\.remaining \? \(\s*<MeasuredAhead ahead=\{p\.circling === true\} onHeight=\{\(height\) => p\.onMeasure\?\.\("limits", height\)\} testID="recherches-restantes">\s*<SearchLimitsNotice notice=\{p\.remaining\} \/>/);
+    const ahead = views.slice(views.indexOf("function MeasuredAhead("), views.indexOf("export function AskView("));
+    expect(ahead).toContain("const measure = (event: LayoutChangeEvent) => onHeight(event.nativeEvent.layout.height);");
+    expect(ahead).toMatch(/if \(!ahead\) \{\s*return \(\s*<View onLayout=\{measure\} testID=\{testID\}>\s*\{children\}/);
+    expect(ahead).toContain("<View onLayout={measure}>{children}</View>");
     const question = read("lib/use-spot-question.ts");
     expect(question).toContain("const remaining = blocked ? null : limits.remaining;");
     expect(question).toContain('if (!remainingShown) measureAsk("limits", 0);');

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { FlatList, Pressable, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { AppNotification, PostAuthor, WishAlertNews } from "@monapp/shared-types";
+import { NoticeDot } from "@/components/notice-fill";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { getActiveLocale, t } from "@/i18n";
 import { unreadChanged } from "@/lib/unread-notifications";
@@ -14,11 +15,11 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { systemNotificationLines } from "@/lib/moderation-labels";
 import { showsActivity } from "@/lib/push-state";
-import { timeAgo, timeAgoSpoken } from "@/lib/format";
+import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
 import { useClockText, useNow } from "@/lib/use-clock";
-import { frameInnerWidth, rowWidth } from "@/lib/cell-width";
-import { overlineMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
-import { BellIcon, ChevronIcon, HeartIcon, LockIcon } from "@/components/icons";
+import { rowWidth } from "@/lib/cell-width";
+import { wordSafeMaxScale } from "@/lib/text-fit";
+import { BellIcon, HeartIcon, iconEdge } from "@/components/icons";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
 import { EmptyState, EMPTY_ICON_SIZE } from "@/components/empty-state";
@@ -26,6 +27,8 @@ import { AccountSuggestions } from "@/components/account-suggestions";
 import { Button } from "@/components/button";
 import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
 import { TabRootHeader } from "@/components/screen-header";
+import { SectionTitle } from "@/components/section-title";
+import { NextSign } from "@/components/text-signs";
 import { listRowPress, withPressed } from "@/theme/pressed";
 import { usePushOffer } from "@/components/push-offer-sheet";
 import { themedStyles } from "@/theme/themed-styles";
@@ -37,7 +40,6 @@ import { savedHubRoute } from "@/lib/saved-hub";
 import { dropRow, priceDrops } from "@/lib/wish-alert-news";
 import { cachedWishlist } from "@/lib/wishlist-cache";
 import { dayOf } from "@/lib/look-page";
-import { surtitre } from "@/theme/surtitre";
 import { FadeInImage } from "@/components/fade-in-image";
 
 const actionText = (notification: AppNotification): string => notificationActionText(notification.type);
@@ -51,7 +53,7 @@ const actionText = (notification: AppNotification): string => notificationAction
 
 /** « Non lu » : le point à droite de la ligne (jamais la couleur du fond seule, R22). */
 function UnreadDot() {
-  return <View style={styles.unreadDot} />;
+  return <NoticeDot style={styles.unreadDot} />;
 }
 
 // Recette à la plus grande taille du texte (point 69 : « publication. » coupé, « Demandes d'abonnement (2) » hors de
@@ -59,7 +61,7 @@ function UnreadDot() {
 // 480 au plus) moins ce qui est posé à côté (l'avatar ou la vignette, le point « non lu » ou le « › », leurs écarts). Ses
 // textes ne grandissent que tant que chacun de leurs mots y tient (lib/text-fit.ts ; aucun effet à la taille normale).
 const ROW_GAP = space.sm + space.xs;
-const ROW_TEXT_BESIDE = { avatar: 44 + 2 * ROW_GAP + 8, thumb: 56 + 2 * ROW_GAP + 8, entry: 44 + 2 * ROW_GAP + 20 } as const;
+const ROW_TEXT_BESIDE = { avatar: 44 + 2 * ROW_GAP + 8, thumb: 44 + 2 * ROW_GAP + 8, entry: ROW_GAP + 20 } as const;
 function useRowTextWidth(beside: keyof typeof ROW_TEXT_BESIDE): number {
   const { width } = useWindowDimensions();
   return rowWidth(width, { beside: ROW_TEXT_BESIDE[beside] });
@@ -76,7 +78,7 @@ function NotificationRow({ notification, actor, onPress }: { notification: AppNo
     <Pressable
       {...listRowPress}
       onPress={onPress}
-      style={withPressed([styles.row, unread ? styles.rowUnread : null])}
+      style={withPressed(styles.row)}
       accessibilityRole="link"
       // Qui, quoi, quand (en mots entiers), et « non lu » (analyse VoiceOver du 16 décembre 2026 : le temps manquait).
       accessibilityLabel={[line, timeAgoSpoken(notification.createdAt, getActiveLocale(), now), unread ? t.notifications.unread : null].filter(Boolean).join(", ")}
@@ -86,7 +88,7 @@ function NotificationRow({ notification, actor, onPress }: { notification: AppNo
         <Text style={styles.rowLine} maxFontSizeMultiplier={wordSafeMaxScale(line, font.secondary, textWidth)}>
           <Text style={styles.rowName}>{actor.displayName}</Text> {actionText(notification)}
         </Text>
-        <Text style={[styles.rowTime, unread ? styles.rowTimeUnread : null]} maxFontSizeMultiplier={wordSafeMaxScale(ago, font.caption, textWidth)}>
+        <Text style={styles.rowTime} maxFontSizeMultiplier={wordSafeMaxScale(ago, font.caption, textWidth)}>
           {ago}
         </Text>
       </View>
@@ -95,7 +97,7 @@ function NotificationRow({ notification, actor, onPress }: { notification: AppNo
   );
 }
 
-/** Compte privé (lot « vie sociale ») : l'entrée « Demandes d'abonnement (n) »,
+/** Compte privé (lot « vie sociale ») : l'entrée « Demandes d'abonnement » et leur nombre,
  * seulement quand il y en a. (L'entrée « Messages » qui la précédait est
  * devenue l'onglet Messages, au milieu de la barre du bas : croquis 53,
  * 16 décembre 2026.) */
@@ -104,13 +106,15 @@ function RequestsEntry({ count, onPress }: { count: number; onPress: () => void 
   const labelWidth = useRowTextWidth("entry");
   return (
     <Pressable onPress={onPress} style={withPressed(styles.entryRow)} accessibilityRole="button" accessibilityLabel={label} testID="entree-demandes">
-      <View style={styles.avatar}>
-        <LockIcon size={24} tint={color.encre} />
+      <View style={styles.entryWords}>
+        <Text style={styles.entryLabel} maxFontSizeMultiplier={wordSafeMaxScale(label, font.button, labelWidth)}>
+          {t.privateAccount.requestsTitle}
+        </Text>
+        <Text style={styles.entryCount}>{count.toLocaleString(getActiveLocale())}</Text>
       </View>
-      <Text style={styles.entryLabel} maxFontSizeMultiplier={wordSafeMaxScale(label, font.button, labelWidth)}>
-        {label}
-      </Text>
-      <ChevronIcon direction="right" size={20} tint={color.acier} />
+      <View style={styles.entrySign}>
+        <NextSign />
+      </View>
     </Pressable>
   );
 }
@@ -124,12 +128,12 @@ function SystemNotificationRow({ notification, lines }: { notification: AppNotif
   const ago = timeAgo(notification.createdAt, getActiveLocale(), now);
   return (
     <View
-      style={[styles.row, styles.rowTop, unread ? styles.rowUnread : null]}
+      style={[styles.row, styles.rowTop]}
       accessible
       accessibilityLabel={[...lines, timeAgoSpoken(notification.createdAt, getActiveLocale(), now), unread ? t.notifications.unread : null].filter(Boolean).join(". ")}
     >
       <View style={styles.avatar}>
-        <BellIcon size={24} tint={unread ? color.acierSurPlinthe : color.acier} />
+        <BellIcon size={24} tint={color.acier} />
       </View>
       <View style={styles.rowText}>
         <Text style={styles.rowLine} maxFontSizeMultiplier={wordSafeMaxScale(first ?? "", font.secondary, textWidth)}>
@@ -140,7 +144,7 @@ function SystemNotificationRow({ notification, lines }: { notification: AppNotif
             {line}
           </Text>
         ))}
-        <Text style={[styles.rowTime, unread ? styles.rowTimeUnread : null]} maxFontSizeMultiplier={wordSafeMaxScale(ago, font.caption, textWidth)}>
+        <Text style={styles.rowTime} maxFontSizeMultiplier={wordSafeMaxScale(ago, font.caption, textWidth)}>
           {ago}
         </Text>
       </View>
@@ -150,38 +154,44 @@ function SystemNotificationRow({ notification, lines }: { notification: AppNotif
 }
 
 /** Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : une baisse de prix d'une
- * Envie (la même nouveauté que le bandeau des Envies) : la pièce, « 375 € → 319 € (−15 %) » depuis VOTRE seuil, la
- * boutique et le jour ; pas encore vue en arrivant, le point et la plinthe de « non lu » le temps de la visite. La
+ * Envie (la même nouveauté que le bandeau des Envies) : la pièce, « 319 €, 15 % sous votre seuil de 375 € », la boutique
+ * et le jour ; pas encore vue en arrivant, le point de « non lu » le temps de la visite. La
  * vignette vient des Envies déjà lues pendant cette session (le serveur ne la donne pas avec les nouveautés), sinon
  * la cloche fine. Toucher ouvre l'Envie (jamais comptée « alerte », comme une ligne du bandeau). */
 function PriceDropRow({ item, fresh, image, today, onPress }: { item: WishAlertNews; fresh: boolean; image: string | null; today: string; onPress: () => void }) {
   const row = dropRow(item, today, getActiveLocale());
   const textWidth = useRowTextWidth("thumb");
+  // Le nouveau prix en gras, en tête de la phrase.
+  const price = formatPrice(item.price ?? 0, item.currency ?? "", getActiveLocale());
+  const priceFirst = row.change.startsWith(price);
+  // Une ligne pour le nom ; texte agrandi, il passe à la ligne.
+  const { fontScale } = useWindowDimensions();
   return (
     <Pressable
       {...listRowPress}
       onPress={onPress}
-      style={withPressed([styles.row, fresh ? styles.rowUnread : null])}
+      style={withPressed([styles.row, styles.rowTop])}
       accessibilityRole="link"
       accessibilityLabel={[row.label, fresh ? t.notifications.unread : null].filter(Boolean).join(", ")}
       accessibilityHint={t.wishAlerts.newsOpenHint}
       testID="baisse-de-prix"
     >
       {image ? (
-        <FadeInImage source={{ uri: image }} style={styles.dropThumb} />
+        <FadeInImage source={{ uri: image }} corner="vignette" style={styles.dropThumb} />
       ) : (
         <View style={[styles.dropThumb, styles.dropThumbEmpty]}>
-          <BellIcon size={24} tint={fresh ? color.acierSurPlinthe : color.acier} />
+          <BellIcon size={24} tint={color.acier} />
         </View>
       )}
       <View style={styles.rowText}>
-        <Text style={[styles.rowLine, styles.rowName]} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}>
+        <Text style={styles.rowLine} numberOfLines={fontScale > 1.3 ? undefined : 1} maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}>
           {item.title}
         </Text>
         <Text style={styles.rowLine} maxFontSizeMultiplier={wordSafeMaxScale(row.change, font.secondary, textWidth)}>
-          {row.change}
+          {priceFirst ? <Text style={styles.rowName}>{price}</Text> : null}
+          {priceFirst ? row.change.slice(price.length) : row.change}
         </Text>
-        <Text style={[styles.rowTime, fresh ? styles.rowTimeUnread : null]} maxFontSizeMultiplier={wordSafeMaxScale(row.meta, font.caption, textWidth)}>
+        <Text style={styles.rowTime} maxFontSizeMultiplier={wordSafeMaxScale(row.meta, font.caption, textWidth)}>
           {row.meta}
         </Text>
       </View>
@@ -275,7 +285,6 @@ export default function NotificationsScreen() {
   // minuit, « aujourd'hui » des baisses de prix suit, écran ouvert ou au retour. L'écran n'est redessiné que si ce jour
   // change (jamais à chaque minute).
   const today = useClockText((now) => dayOf(new Date(now).toISOString()) ?? "");
-  const { width: windowWidth } = useWindowDimensions();
   const requestsCount = pendingRequestsCount(profile);
   // Lot « découverte » (migration 0051) : la feuille des notifications d'activité est proposée une fois (iPhone
   // seulement, si le serveur les propose et que rien n'a été répondu), quand l'onglet montre une activité.
@@ -392,9 +401,7 @@ export default function NotificationsScreen() {
               <View style={isEmpty ? null : styles.topBleed}>{top}</View>
               {drops.length > 0 ? (
                 <View style={styles.drops} testID="section-baisses">
-                  <Text style={styles.sectionLabel} accessibilityRole="header" maxFontSizeMultiplier={overlineMaxScale(t.wishAlerts.activityDropsTitle, frameInnerWidth(windowWidth))}>
-                    {t.wishAlerts.activityDropsTitle}
-                  </Text>
+                  <SectionTitle title={t.wishAlerts.activityDropsTitle} first style={styles.sectionLabel} />
                   {drops.map((item) => (
                     <PriceDropRow
                       key={item.id}
@@ -448,59 +455,42 @@ export default function NotificationsScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // Point 9 : le titre en tête de la liste ; l'écran vide occupe la place qui reste sous lui, centré dedans.
   emptyContent: { flexGrow: 1 },
-  topBleed: { marginHorizontal: -space.md },
+  topBleed: { marginHorizontal: -space.page },
   errorText: { fontSize: font.secondary, marginBottom: space.md },
   empty: { flexGrow: 1, justifyContent: "center", paddingBottom: space.xxl },
   loadMore: { alignSelf: "center", marginTop: space.md },
-  // Une ligne non lue : la plinthe déborde de 8 pt dans la marge (le texte reste aligné sur le titre).
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm + space.xs,
-    paddingVertical: space.sm,
-    paddingHorizontal: space.sm,
-    marginHorizontal: -space.sm,
-    borderRadius: radius.card,
-    borderCurve: "continuous",
-  },
+  // Version 6 : une ligne posée sur la page ; « non lu » est le point vert, sans fond gris.
+  row: { flexDirection: "row", alignItems: "center", gap: ROW_GAP, paddingVertical: space.sm },
   rowTop: { alignItems: "flex-start" },
-  rowUnread: { backgroundColor: color.plinthe },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.full,
-    backgroundColor: color.plinthe,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
+  // Sans auteur (modération) : la cloche nue, à la place d'une photo de profil.
+  avatar: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   rowText: { flex: 1 },
   rowLine: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   rowDetail: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: 2 },
   rowName: { fontWeight: weight.semibold },
   rowTime: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2 },
-  // Sur la plinthe d'une ligne non lue, le gris lisible sur la plinthe (R22 : 4,5:1 dans les deux thèmes).
-  rowTimeUnread: { color: color.acierSurPlinthe },
-  unreadDot: { width: 8, height: 8, borderRadius: radius.full, backgroundColor: color.encre },
-  entryWrap: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  // Croquis 30 : la section « Baisses de prix », en tête de la liste ; son surtitre (le style commun des surtitres).
-  drops: { marginBottom: space.md },
-  sectionLabel: { ...surtitre, color: color.acier, marginTop: space.sm, marginBottom: space.xs },
-  // La vignette de l'Envie (le rayon commun des vignettes, R27) ; sans image connue, la cloche fine sur la plinthe.
-  dropThumb: { width: 56, height: 56, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden" },
-  dropThumbEmpty: { backgroundColor: color.plinthe, alignItems: "center", justifyContent: "center" },
+  unreadDot: { alignSelf: "center" },
+  entryWrap: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // Croquis 30 : la section « Baisses de prix », en tête de la liste.
+  drops: { marginBottom: space.section },
+  sectionLabel: { marginTop: space.sm, marginBottom: space.xs },
+  // La vignette de l'Envie ; sans image connue, la cloche fine sur la plinthe.
+  dropThumb: { width: 44, height: 44 },
+  dropThumbEmpty: { backgroundColor: color.plinthe, borderRadius: radius.vignette, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
   entryRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: space.sm + space.xs,
     minHeight: 56,
     paddingVertical: space.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: color.filet,
-    marginBottom: space.sm,
   },
-  entryLabel: { flex: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
+  // Le nombre après le mot, comme dans les onglets.
+  entryWords: { flex: 1, flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
+  entryCount: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // Le dessin du « › » finit sur la marge, comme les points « non lu ».
+  entrySign: { marginRight: -iconEdge("next", 16) },
+  entryLabel: { flexShrink: 1, fontSize: font.button, lineHeight: lineHeight.button, fontWeight: weight.semibold, color: color.encre },
 }));

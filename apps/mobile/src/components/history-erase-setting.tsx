@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
 import { t } from "@/i18n";
 import { useToast } from "@/lib/toast-context";
 import { deleteAllSearches, eraseMessage, useHistoryEraseAvailable } from "@/lib/history-erase";
 import { useAuth } from "@/lib/auth-context";
 import { removeAll } from "@/lib/media-library";
-import { settingsGroup } from "@/components/settings-group";
+import { SettingsRow } from "@/components/settings-rows";
 import { HistoryEraseSheet } from "@/components/history-erase-sheet";
 
 // Réglages → Vos données : « Effacer l'historique des recherches » (lot
@@ -33,10 +32,7 @@ export function HistoryEraseSetting() {
 
   return (
     <>
-      <View style={settingsGroup.divider} />
-      <Pressable accessibilityRole="button" onPress={() => setAsking(true)} disabled={busy} accessibilityState={{ disabled: busy, busy }} style={settingsGroup.linkRow} testID="reglages-effacer-historique">
-        <Text style={settingsGroup.link}>{t.retrouverPieces.eraseSettingsEntry}</Text>
-      </Pressable>
+      <SettingsRow title={t.retrouverPieces.eraseSettingsEntry} onPress={() => setAsking(true)} sign="none" destructive busy={busy} testID="reglages-effacer-historique" />
       {asking ? <HistoryEraseSheet scope="all" onConfirm={() => void confirm()} onClose={() => setAsking(false)} /> : null}
     </>
   );

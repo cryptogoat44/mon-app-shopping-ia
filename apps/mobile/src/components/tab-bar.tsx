@@ -3,6 +3,7 @@ import { Animated, PanResponder, Platform, Pressable, StyleSheet, Text, View, us
 import * as Haptics from "expo-haptics";
 import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from "expo-glass-effect";
 import type { BottomTabBarProps } from "expo-router/tabs";
+import { NoticeFill } from "@/components/notice-fill";
 import { color, font, getActiveScheme, radius, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { isSlide, liftedAbove, shownTabs, tabIndexAt } from "@/lib/tab-bar-gesture";
@@ -376,7 +377,7 @@ export function FloatingBarShell({
 
 /** Pastille ronde, sans chiffre (Activité, partage qui attend le Spotter) ; couleur lue à l'affichage, selon le thème
  * en cours. Une seule pour les onglets ((tabs)/_layout.tsx) et la barre des résultats (components/result-tab-bar.tsx). */
-export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: color.vert, top: 2 });
+export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: "transparent", top: 2 });
 
 /** La pastille discrète derrière l'onglet ouvert : ses bords gauche (`lead`) et droit (`trail`), comptés depuis le bord
  * gauche de la rangée (lib/tab-bar-motion.ts, pillEdges), la placent et l'étirent. Build 11 : trois morceaux de la
@@ -448,19 +449,22 @@ export function TabBarButton({
     >
       <View style={styles.icon}>
         {icon}
-        {/* Pastille ronde, sans chiffre (Spotter qui attend un partage, Activité, Profil). Analyse « expérience » (n° 23) :
+        {/* Pastille ronde, sans chiffre (Spotter qui attend un partage). Analyse « expérience » (n° 23) :
             elle paraît avec un petit ressort (components/pop.tsx ; rien sous « Réduire les animations »).
             Croquis 53 (16 décembre 2026) : Messages montre le nombre de conversations non lues, dans la pastille de
             l'ancienne icône du haut (croquis 21) ; le nombre est aussi dans le libellé (« Messages, 3 non lus »), le
-            dessin est caché à VoiceOver. */}
+            dessin est caché à VoiceOver. Version 8 : Activité et Profil ont exactement la même. */}
         {badge && count ? (
           <Pop active atMount from={0.4} style={styles.count}>
+            <NoticeFill />
             <Text style={styles.countText} allowFontScaling={false} numberOfLines={1} accessible={false}>
               {count}
             </Text>
           </Pop>
         ) : badge ? (
-          <Pop active atMount from={0.4} style={[styles.badge, badgeStyle]} />
+          <Pop active atMount from={0.4} style={[styles.badge, badgeStyle]}>
+            <NoticeFill />
+          </Pop>
         ) : null}
       </View>
     </Pressable>
@@ -523,13 +527,13 @@ const styles = themedStyles(() => ({
     borderRadius: radius.full,
     borderWidth: 2,
     borderColor: color.surface,
-    backgroundColor: color.vert,
+    backgroundColor: color.avisBronze,
     alignItems: "center",
     justifyContent: "center",
   },
   // Charte (R21) : le petit libellé de 12 pt, demi-gras ; une hauteur de ligne de 16, celle du rond (20 moins son
   // cerclage).
-  countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.blanc },
+  countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.surAvis },
   // La pastille de l'onglet ouvert (56 × 44 au repos, maquettes « Écrin » ; lib/tab-bar-motion.ts, PILL) : toujours là
   // hors glissé, elle suit le doigt pendant le glissé. Couleur du filet, pleine : discrète dans les deux thèmes, et les
   // morceaux qui se chevauchent ne se voient pas (une couleur translucide foncerait les chevauchements).

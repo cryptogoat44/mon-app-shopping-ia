@@ -2,8 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { color, radius, space } from "@/theme/tokens";
-import { SearchIcon } from "@/components/icons";
+import { color, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfileSearch } from "@/components/profile-search";
 
@@ -30,10 +29,7 @@ export default function PeopleSearchScreen() {
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <View style={styles.header}>
-        <View style={styles.field}>
-          <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
-          <ProfileSearchInput search={search} />
-        </View>
+        <ProfileSearchInput search={search} />
         <ProfileSearchCancel search={search} onCancel={goBack} />
       </View>
       <View onLayout={(event) => setPanelTop(event.nativeEvent.layout.y)} />
@@ -52,18 +48,5 @@ export default function PeopleSearchScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Croquis 15 : la ligne du champ, 16 pt de marge, « Annuler » à droite.
-  header: { flexDirection: "row", alignItems: "center", gap: space.xs, paddingHorizontal: space.md, paddingTop: space.sm, paddingBottom: space.sm },
-  // Le champ arrondi (12) de 40 pt sur la plinthe, comme celui du Fil.
-  field: {
-    flex: 1,
-    minHeight: 40,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    paddingLeft: 12,
-    paddingRight: space.sm,
-  },
+  header: { flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page, paddingTop: space.sm },
 }));

@@ -666,11 +666,18 @@ describe("la couche de tracé sortie de « Entourez la pièce » (lot « socle �
   const layer = strip(readFileSync(join(__dirname, "../src/components/trace-layer.tsx"), "utf8"));
   const tracer = strip(readFileSync(join(__dirname, "../src/components/piece-tracer.tsx"), "utf8"));
 
-  it("PieceTracer = l'image + TraceLayer ; refusé : un second calque de geste ou un onTap qui changerait « Entourez la pièce »", () => {
-    expect(tracer).toContain("<TraceLayer mediaSize={imageSize} zone={zone} onChange={onChange} onDragChange={onDragChange} height={height}>");
+  it("PieceTracer = l'image + TraceLayer ; refusé : un second calque de geste, ou un toucher qui compterait avant d'avoir entouré", () => {
+    expect(tracer).toContain("<TraceLayer mediaSize={imageSize} zone={zone} onChange={onChange} onDragChange={onDragChange} height={height} onTap={onTap}>");
     expect(tracer.indexOf("<Image")).toBeGreaterThan(tracer.indexOf("<TraceLayer"));
     expect(tracer.indexOf("<Image")).toBeLessThan(tracer.indexOf("</TraceLayer>"));
-    expect(tracer).not.toMatch(/onTap|active=|PanResponder|react-native-svg/);
+    expect(tracer).not.toMatch(/active=|PanResponder|react-native-svg/);
+    // Version 8 : un toucher sur l'image DÉJÀ entourée l'agrandit ou la réduit ; rien d'entouré, il reste un tracé refusé.
+    expect(tracer).toContain("onTap?: () => void;");
+    for (const path of ["lancer", "ciblage"]) {
+      const screen = strip(readFileSync(join(__dirname, `../src/app/(app)/spot/${path}.tsx`), "utf8"));
+      expect(screen.match(/onTap=/g), path).toHaveLength(1);
+      expect(screen, path).toContain("onTap={zone ? toggleEnlarged : undefined}");
+    }
     // L'image reste en mémoire seulement, dans le cadre, entière.
     expect(tracer).toContain('cachePolicy="memory"');
     expect(tracer).toContain('contentFit="contain"');

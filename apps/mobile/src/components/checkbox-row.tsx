@@ -12,18 +12,21 @@ import { themedStyles } from "@/theme/themed-styles";
 // - la coche est l'icône commune (components/icons.tsx, R31), plus un « ✓ » de texte ;
 // - la ligne fait 44 pt sous le doigt (R13), sans zone agrandie qui déborderait sur la ligne voisine ; touchée, elle
 //   pâlit (R23).
-export const CHECKBOX_SIZE = 20;
+export const CHECKBOX_SIZE = 22;
 
 export function CheckboxRow({
   label,
   checked,
   onToggle,
   style,
+  maxFontSizeMultiplier,
 }: {
   label: string;
   checked: boolean;
   onToggle: () => void;
   style?: StyleProp<ViewStyle>;
+  /** Texte très grand : le plafond qui garde entier le mot le plus long du libellé. */
+  maxFontSizeMultiplier?: number;
 }) {
   return (
     <Pressable
@@ -34,24 +37,27 @@ export function CheckboxRow({
       aria-checked={checked}
       accessibilityLabel={label}
     >
-      <View style={[styles.box, checked ? styles.boxChecked : null]}>{checked ? <CheckIcon size={14} tint={color.blanc} /> : null}</View>
-      <Text style={styles.label}>{label}</Text>
+      <View style={[styles.box, checked ? styles.boxChecked : null]}>{checked ? <CheckIcon size={15} tint={color.blanc} /> : null}</View>
+      <Text style={styles.label} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
 const styles = themedStyles(() => ({
-  // 12 + 20 + 12 : 44 pt pour une ligne ; un long libellé passe à la ligne, la case reste en face de sa première ligne.
-  row: { flexDirection: "row", alignItems: "flex-start", gap: space.sm, minHeight: size.touchTarget, paddingVertical: (size.touchTarget - CHECKBOX_SIZE) / 2 },
+  // 11 + 22 + 11 : 44 pt pour une ligne ; un long libellé passe à la ligne, la case reste en face de sa première ligne.
+  row: { flexDirection: "row", alignItems: "flex-start", gap: space.cell, minHeight: size.touchTarget, paddingVertical: (size.touchTarget - CHECKBOX_SIZE) / 2 },
   box: {
     width: CHECKBOX_SIZE,
     height: CHECKBOX_SIZE,
-    borderRadius: 4,
+    borderRadius: 7,
+    borderCurve: "continuous",
     borderWidth: 1.5,
     borderColor: color.acier,
     alignItems: "center",
     justifyContent: "center",
   },
   boxChecked: { backgroundColor: color.vert, borderColor: color.vert },
-  label: { flex: 1, fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: 1 },
+  label: { flex: 1, minWidth: 0, fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: (CHECKBOX_SIZE - lineHeight.caption) / 2 },
 }));

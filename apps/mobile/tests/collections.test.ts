@@ -61,15 +61,20 @@ describe("cachées quand les collections ne sont pas disponibles", () => {
 
   it("chaque écran ne montre les collections que si elles sont disponibles", () => {
     const panel = source("components/wishlist-panel.tsx");
-    expect(panel).toContain("collectionChips(collectionsAvailable, collections)");
-    // Croquis 40 (16 décembre 2026) : les puces, seulement sur la puce Collections d'Enregistrements (sans « Toutes ») ;
-    // les collections ne sont lues que là, et seulement disponibles.
-    expect(panel).toMatch(/\{chips && chips\.length > 0 \? \(/);
-    expect(panel).toContain("const chips = onlyCollections ? (collectionChips(collectionsAvailable, collections)?.filter((chip) => chip.collectionId !== null) ?? null) : null;");
-    // Croquis 57 (validé par le fondateur le 16 décembre 2026) : lues aussi sur le Profil et la puce Pièces, pour la
+    expect(panel).toContain("const collectionsAvailable = useCollectionsStatus();");
+    // Version 6 : plus de rangée de puces. L'onglet Collections d'Enregistrements montre toutes les couvertures
+    // (components/collections-grid.tsx) ; toucher l'une ouvre son écran. L'un et l'autre, seulement disponibles.
+    const hub = source("app/(app)/enregistrements.tsx");
+    expect(hub).toContain('const collectionsShown = availableSections(useCollectionsStatus()).includes("collections");');
+    expect(hub).toContain("if (openCollection && collectionsShown) return <OpenedCollection key={openCollection} collectionId={openCollection} onBack={onBack} />;");
+    expect(hub).toContain("const sections = availableSections(status);");
+    expect(hub).toContain("const section = shownSection(chosen.for === requested ? chosen.section : requested, sections);");
+    expect(hub).toMatch(/\) : section === "collections" \? \(\s*<CollectionsGrid scrollProps=\{scrollProps\} \/>/);
+    // Croquis 57 (validé par le fondateur le 16 décembre 2026) : lues aussi sur le Profil et l'onglet Pièces, pour la
     // rangée « Mes collections » ; toujours seulement disponibles.
-    expect(panel).toContain("if (!collectionsAvailable.enabled) {");
-    expect(panel).toContain("!onlyCollections && collectionsAvailable.enabled && collections !== null && !loading && (hasItems || collections.length > 0) ? collections : null;");
+    expect(panel).toMatch(/if \(!collectionsAvailable\.enabled\) \{\s*setCollections\(null\);/);
+    expect(panel).toContain("!inOneCollection && collectionsAvailable.enabled && collections !== null && !loading && (hasItems || collections.length > 0) ? collections : null;");
+    expect(panel).toMatch(/\{collectionsAvailable\.enabled \? \(\s*<AddToCollectionSheet/);
     expect(source("lib/saved-hub.ts")).toContain('section === "collections" ? status.enabled : true');
     // Étagères des amis (refonte) : trois états, dans lib/friend-shelves.ts (tests/etageres-amis.test.ts).
     expect(panel).toContain("wishlistPrivacyNote(profile, collectionsAvailable.enabled)");
@@ -96,7 +101,7 @@ describe("cachées quand les collections ne sont pas disponibles", () => {
   });
 });
 
-describe("écran Envies : « Toutes » puis une puce par collection", () => {
+describe("les collections des Envies : leur ordre, celle qu'on ouvre, son menu", () => {
   it("les puces, dans l'ordre ; une collection montrée aux amis le dit (VoiceOver compris)", () => {
     const chips = collectionChips({ enabled: true }, [collection({}), collection({ id: "c2", name: "Été", visibility: "friends" })])!;
     expect(chips.map((chip) => [chip.label, chip.collectionId, chip.shared])).toEqual([
@@ -124,12 +129,21 @@ describe("écran Envies : « Toutes » puis une puce par collection", () => {
     expect(panel).toContain("<CollectionSettingsSheet");
     // Retours du build 2 : un bouton « … » nommé, seulement quand une collection est choisie, hors des onglets.
     // Charte d'homogénéité (R2, 16 décembre 2026) : il ouvre le menu déroulant d'iOS (la feuille commune ailleurs) :
-    // qui la voit en tête, ses publications rangées, « Gérer » ; le même menu à l'appui long sur sa puce (R4).
-    expect(panel).toMatch(/\{selected \? \(\s*<ActionMenu\s+label=\{t\.collections\.ownOptionsLabel\(selected\.name\)\}\s+title=\{collectionState\(selected\)\}\s+actions=\{collectionActions\(selected\)\}/);
-    expect(panel.indexOf('testID="options-collection"')).toBeGreaterThan(panel.indexOf("</ScrollView>"));
+    // qui la voit en tête, ses publications rangées, « Gérer » ; le même menu à l'appui long sur sa couverture (R4).
+    // Version 6 : la collection ouverte a sa barre ; le « … » y est, à droite de son nom.
+    const bar = panel.slice(panel.indexOf("<PushedHeader"), panel.indexOf("scrolled={scrolled}")).replace(/^\s*\/\/.*$/gm, "");
+    expect(bar).toMatch(/right=\{\s*selected \? \(\s*<View style=\{barIconEdge\("more"\)\}>\s*<ActionMenu label=\{t\.collections\.ownOptionsLabel\(selected\.name\)\} title=\{collectionState\(selected\)\} actions=\{collectionActions\(selected\)\} testID="options-collection">/);
+    // Son nom ouvre le choix d'une autre collection, ou d'une nouvelle (avant : les puces et leur « + »).
+    expect(bar).toContain("...(collections ?? []).map((collection) => ({ key: collection.id, label: collection.name, checked: collection.id === selected.id, onPress: () => choose(collection.id) })),");
+    expect(bar).toContain('{ key: "new", label: t.collections.newCollection, systemImage: "plus" as const, onPress: () => setCreating(true) },');
     expect(panel).toContain('{ key: "manage", label: t.collections.manage, systemImage: "pencil", onPress: () => setManaging(collection) }');
-    expect(panel).toContain("<ActionContextMenu key={chip.key} actions={collection ? collectionActions(collection) : []} hug>");
-    // Le menu se referme de lui-même : plus de feuille d'options à fermer en changeant de puce.
+    const grid = source("components/collections-grid.tsx");
+    expect(grid).toContain("<ActionContextMenu actions={actionsOf(collection)} title={collectionState(collection)} width={cellWidth}>");
+    expect(grid).toContain('{ key: "manage", label: t.collections.manage, systemImage: "pencil", onPress: () => setManaging(collection) }');
+    // Montrée à vos amis (ou masquée) : écrit sous la couverture, et lu par VoiceOver.
+    expect(grid).toContain('const note = collection.visibility === "friends" || collection.hidden ? collectionNote(collection) : null;');
+    expect(grid).toContain('accessibilityLabel={[t.collections.openCollection(collection.name, collection.itemCount), note].filter(Boolean).join(", ")}');
+    // Le menu se referme de lui-même : plus de feuille d'options à fermer en changeant de collection.
     expect(panel).not.toContain("CollectionOptionsSheet");
   });
 });
@@ -199,7 +213,7 @@ describe("visibilité : « Privée » par défaut, « Mes amis » après confirm
     const settings = source("components/collection-settings-sheet.tsx");
     expect(settings).toContain("if (needsShareConfirmation(current.visibility, visibility)) setConfirmShare(true);");
     expect(settings.match(/applyVisibility\("friends"\)/g)).toHaveLength(1);
-    expect(settings).toMatch(/confirmShare \? \(\s*<View style=\{styles\.confirm\} testID="confirmer-amis">/);
+    expect(settings).toMatch(/confirmShare \? \(\s*<View style=\{\[styles\.block, styles\.confirm\]\} testID="confirmer-amis">/);
   });
 });
 

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { font, lineHeight, size } from "../src/theme/tokens";
+import { font, lineHeight, size, space } from "../src/theme/tokens";
 import { surtitre } from "../src/theme/surtitre";
 import {
   asOneWord,
@@ -104,22 +104,28 @@ const LONG_PIECE = "Escarpins en cuir verni rouge à bride cheville et talon bob
 const SERIF_TITLES = [fr.result.otherProposals, en.result.otherProposals, fr.spotter.recentlySpotted, en.spotter.recentlySpotted, LONG_PIECE];
 
 describe("les mesures communes sont celles des styles qu'elles décrivent", () => {
-  it("le surtitre « Écrin » (theme/surtitre.ts) : 11 pt, capitales, 1 pt entre les lettres", () => {
-    expect(OVERLINE).toEqual({ size: surtitre.fontSize, shape: { uppercase: true, letterSpacing: surtitre.letterSpacing } });
-    expect(surtitre.textTransform).toBe("uppercase");
+  it("le petit titre gris (theme/surtitre.ts) : 13 pt, sans capitales ni lettres espacées (nouveau look)", () => {
+    expect(OVERLINE).toEqual({ size: surtitre.fontSize, shape: { uppercase: false, letterSpacing: 0 } });
+    expect(surtitre.fontSize).toBe(13);
+    expect(surtitre.textTransform).toBeUndefined();
+    expect(surtitre.letterSpacing).toBeUndefined();
   });
 
   it("le surtitre des groupes : celui des Réglages, de « Les plus spottées » et de « Vos dernières captures »", () => {
-    expect(SETTINGS_GROUP_LABEL).toEqual({ size: font.caption, padding: 14, shape: { uppercase: true, letterSpacing: 0.5 } });
-    expect(styleOf(read("components/settings-group.tsx"), "label")).toContain('fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5, paddingHorizontal: 14');
-    expect(styleOf(read("components/most-spotted.tsx"), "title")).toContain('fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5');
-    expect(styleOf(read("components/latest-screenshots.tsx"), "stripTitle")).toContain('fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textTransform: "uppercase", letterSpacing: 0.5');
+    // Nouveau look : 15 demi-gras à l'encre, sans capitales, le même partout ; le calcul suit ce qui est dessiné.
+    expect(SETTINGS_GROUP_LABEL).toEqual({ size: font.secondary, padding: 16, shape: { uppercase: false, letterSpacing: 0 } });
+    const drawn = "fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre";
+    expect(styleOf(read("components/settings-group.tsx"), "label")).toContain(drawn);
+    expect(styleOf(read("components/most-spotted.tsx"), "title")).toContain(drawn);
+    expect(styleOf(read("components/latest-screenshots.tsx"), "stripTitle")).toContain(drawn);
+    for (const file of ["components/settings-group.tsx", "components/most-spotted.tsx", "components/latest-screenshots.tsx"]) expect(read(file), file).not.toContain('textTransform: "uppercase"');
   });
 
   it("le titre de section (23 pt, police éditoriale), le bouton commun, le champ commun, le champ « Lien », le haut du premier écran", () => {
     expect(SECTION_TITLE.size).toBe(font.title);
     expect(BUTTON_LABEL).toEqual({ regular: { size: font.button, padding: 24 }, compact: { size: font.secondary, padding: 16 }, text: { size: font.button, padding: 8 } });
-    expect(TEXT_FIELD).toEqual({ paddingLeft: 14, paddingRight: 14, eye: 48, size: font.body });
+    // Version 6 : le champ gris en capsule, 16 pt de chaque côté (le filet compris), la saisie en 16, l'œil de 44 et ses 8.
+    expect(TEXT_FIELD).toEqual({ paddingLeft: 16, paddingRight: 16, eye: 52, size: font.button });
     expect(LINK_FIELD.pasteSize).toBe(font.secondary);
     expect(WELCOME_TOP).toEqual({ pillSize: font.caption, pillFixed: 25, pillGap: 4, helpSize: font.secondary, gap: 8 });
   });
@@ -267,20 +273,21 @@ describe("B · la pastille collée « prix · Voir chez … » jamais tranchée"
   });
 });
 
-describe("C · « CONFIDENTIALITÉ » et les autres surtitres des Réglages", () => {
+describe("C · « Confidentialité » et les autres titres de groupe des Réglages", () => {
+  // Version 6 : un seul titre par bloc, en 15 demi-gras, sans capitales ; un réglage (« Qui peut vous écrire ») est une
+  // ligne de son bloc, plus un titre à lui.
   const labels = (catalog: typeof fr | typeof en) => [
     catalog.privateAccount.sectionTitle,
-    catalog.settings.pieceSendsTitle,
-    catalog.settings.messagesFromTitle,
-    catalog.commentThreads.settingTitle,
-    catalog.activityPush.title,
-    catalog.settings.account,
+    catalog.settings.whoCanTitle,
+    catalog.settings.notificationsTitle,
     catalog.settings.preferences,
+    catalog.settings.galleryTitle,
+    catalog.settings.dataSection,
     catalog.settings.documents,
     catalog.contact.settingsSection,
   ];
 
-  it("le cas du simulateur : 440 points, la plus grande taille, « Confidentialité » en capitales espacées ne tenait pas", () => {
+  it("le cas du simulateur : 440 points, la plus grande taille, « Confidentialité » sans plafond ne tient pas", () => {
     const available = contentWidth(440) - 2 * SETTINGS_GROUP_LABEL.padding;
     expect(wordFits("Confidentialité", SETTINGS_GROUP_LABEL.size, SCALES.ax5, available, "system", SETTINGS_GROUP_LABEL.shape)).toBe(false);
     const cap = settingsGroupLabelMaxScale(440, fr.privateAccount.sectionTitle);
@@ -288,33 +295,43 @@ describe("C · « CONFIDENTIALITÉ » et les autres surtitres des Réglages", ()
     expect(wordFits("Confidentialité", SETTINGS_GROUP_LABEL.size, cap, available, "system", SETTINGS_GROUP_LABEL.shape)).toBe(true);
   });
 
-  it("chaque surtitre des Réglages, sur chaque iPhone, dans les deux langues : chaque mot tient en capitales espacées", () => {
+  it("chaque titre de groupe des Réglages, sur chaque iPhone, dans les deux langues : chaque mot tient", () => {
     for (const catalog of [fr, en]) {
       for (const label of labels(catalog)) {
         for (const width of IPHONES) {
           const cap = settingsGroupLabelMaxScale(width, label);
           expect(cap, `${label} ${width}`).toBeGreaterThan(SMALLEST_TEXT_CAP);
-          for (const word of textWords(label)) expect(wordFits(word, SETTINGS_GROUP_LABEL.size, cap, contentWidth(width) - 28, "system", SETTINGS_GROUP_LABEL.shape), `${word} ${width}`).toBe(true);
+          for (const word of textWords(label)) expect(wordFits(word, SETTINGS_GROUP_LABEL.size, cap, contentWidth(width) - 2 * SETTINGS_GROUP_LABEL.padding, "system", SETTINGS_GROUP_LABEL.shape), `${word} ${width}`).toBe(true);
         }
       }
     }
   });
 
-  it("tous les surtitres de groupe passent par le même plafond (components/settings-group.tsx, useGroupLabelCap)", () => {
+  it("tous les titres de groupe passent par le même plafond (components/settings-group.tsx, useGroupLabelCap) ; un réglage est une ligne, au plafond des lignes", () => {
     expect(read("components/settings-group.tsx")).toContain("return settingsGroupLabelMaxScale(width, label);");
     expect(read("components/settings-rows.tsx")).toContain('const labelCap = useGroupLabelCap(label ?? "");');
     expect(read("components/settings-rows.tsx")).toContain('<Text style={styles.groupLabel} accessibilityRole="header" maxFontSizeMultiplier={labelCap}>');
-    for (const [file, key] of [
-      ["components/private-account-setting.tsx", "t.privateAccount.sectionTitle"],
-      ["components/piece-sends-setting.tsx", "t.settings.pieceSendsTitle"],
-      ["components/messages-from-setting.tsx", "t.settings.messagesFromTitle"],
-      ["components/mentions-from-setting.tsx", "t.commentThreads.settingTitle"],
-      ["components/activity-push-setting.tsx", "t.activityPush.title"],
-    ]) {
-      const source = read(file);
-      expect(source, file).toContain(`const labelCap = useGroupLabelCap(${key});`);
-      expect(source, file).toMatch(/<Text style=\{styles\.label\}[^>]*maxFontSizeMultiplier=\{labelCap\}>/);
+    // Les titres des blocs, tous écrits par l'écran des Réglages (la liste relue ci-dessus).
+    const screen = read("app/(app)/settings.tsx");
+    expect([...screen.matchAll(/^\s+(?:<SettingsGroup (?:optional )?)?label=\{(t\.[\w.]+)\}(?= note| more|>|$)/gm)].map((match) => match[1])).toEqual([
+      "t.privateAccount.sectionTitle",
+      "t.settings.whoCanTitle",
+      "t.settings.notificationsTitle",
+      "t.settings.preferences",
+      "t.settings.galleryTitle",
+      "t.settings.dataSection",
+      "t.settings.documents",
+      "t.contact.settingsSection",
+    ]);
+    for (const file of ["private-account-setting", "piece-sends-setting", "messages-from-setting", "mentions-from-setting", "activity-push-setting"]) {
+      const source = read(`components/${file}.tsx`);
+      expect(source, file).toContain("<SettingsRow");
+      expect(source, file).not.toContain("useGroupLabelCap");
+      expect(source, file).not.toMatch(/accessibilityRole="header"/);
     }
+    const rows = read("components/settings-rows.tsx");
+    expect(rows).toContain("maxFontSizeMultiplier={settingsRowTitleMaxScale(width, props.title, SETTINGS_SWITCH_WIDTH + space.sm)}");
+    expect(rows).toContain("maxFontSizeMultiplier={settingsRowTitleMaxScale(width, title, chevron ? SETTINGS_VALUE_ROW.chevron + SETTINGS_VALUE_ROW.gap : 0)}>{tidy(title)}</Text>");
   });
 });
 
@@ -376,49 +393,64 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
     for (const catalog of [fr, en]) {
       for (const width of IPHONES) {
         const languages = [catalog.preferences.languageNames.fr, catalog.preferences.languageNames.en];
-        const cap = welcomeTopMaxScale(width, languages, catalog.welcome.help);
-        const used =
-          languages.reduce((sum, text) => sum + wordWidthEm(text) * WELCOME_TOP.pillSize * cap + WELCOME_TOP.pillFixed, 0) + WELCOME_TOP.pillGap + WELCOME_TOP.gap + wordWidthEm(catalog.welcome.help) * WELCOME_TOP.helpSize * cap;
+        // Version 6 : sur des fonds pleins. La place prise en plus des mots, telle qu'elle est dessinée : 14 de chaque côté
+        // d'une langue, 2 entre elles, 3 autour de leur bloc, 8 avant « Aide », 14 de chaque côté d'« Aide » ; tout en 13.
+        const cap = welcomeTopMaxScale(width - 34, languages, catalog.welcome.help);
+        const used = [...languages, catalog.welcome.help].reduce((sum, text) => sum + wordWidthEm(text) * font.caption * cap + 28, 0) + 2 + 6 + space.sm;
         if (cap > SMALLEST_TEXT_CAP && cap < LARGEST_TEXT_SCALE) expect(used, `${width}`).toBeLessThanOrEqual(contentWidth(width));
       }
     }
-    expect(read("app/bienvenue.tsx")).toContain("const topCap = welcomeTopMaxScale(windowWidth, LOCALES.map((value) => t.preferences.languageNames[value]), t.welcome.help);");
+    const screen = read("app/bienvenue.tsx");
+    expect(screen).toContain("const TOP_FRAMES = 6 + 28;");
+    expect(screen).toContain("const topCap = welcomeTopMaxScale(useWindowDimensions().width - TOP_FRAMES, LOCALES.map((value) => t.preferences.languageNames[value]), t.welcome.help);");
+    expect(screen).toMatch(/<SegmentedChoice\n\s+compact\n\s+block\n[\s\S]*?maxFontSizeMultiplier=\{topCap\}/);
+    expect(screen).toContain("<Text style={styles.helpLabel} maxFontSizeMultiplier={topCap}>");
+    // Les places comptées ci-dessus sont celles des styles.
+    expect(styleOf(screen, "help")).toContain("paddingHorizontal: 14");
+    expect(styleOf(screen, "helpLabel")).toContain("fontSize: font.caption");
+    const pills = read("components/segmented-choice.tsx");
+    expect(styleOf(pills, "rowBlock")).toContain("gap: 2, padding: 3");
+    expect(styleOf(pills, "pillCompact")).toContain("paddingHorizontal: 14");
+    expect(styleOf(pills, "pillLabelCompact")).toContain("fontSize: font.caption");
   });
 
   it("« Accepter / Refuser », « Suivi / Message » : deux boutons côte à côte, chaque mot dans sa moitié", () => {
     for (const width of IPHONES) {
-      const cap = buttonPairMaxScale([fr.messages.accept, fr.messages.decline], width - 24, "regular");
-      const half = (width - 24 - 8) / 2;
+      const cap = buttonPairMaxScale([fr.messages.accept, fr.messages.decline], width - 2 * space.page, "regular");
+      const half = (width - 2 * space.page - 8) / 2;
       for (const label of [fr.messages.accept, fr.messages.decline]) {
         if (cap > SMALLEST_TEXT_CAP) for (const word of textWords(label)) expect(wordFits(word, BUTTON_LABEL.regular.size, cap, half - 2 * BUTTON_LABEL.regular.padding - 2)).toBe(true);
       }
     }
-    expect(read("app/(app)/conversation.tsx")).toContain('const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { sideMargin: 12, maxWidth: 640 + 2 * 12 }), "regular");');
+    expect(read("app/(app)/conversation.tsx")).toContain('const answerCap = buttonPairMaxScale([t.messages.accept, t.messages.decline], frameInnerWidth(screenWidth, { maxWidth: 640 + 2 * space.page }), "regular");');
+    expect(read("app/(app)/conversation.tsx")).toMatch(/\n {2}footer: \{[^}]*paddingHorizontal: space\.page[,\s]/);
     expect(read("app/(app)/profil.tsx")).toContain('const buttonsCap = messages.enabled ? buttonPairMaxScale([follow.label, t.messages.messageButton], headerWidth, "compact") : buttonLabelMaxScale(follow.label, headerWidth, "compact");');
   });
 
-  it("chaque titre, surtitre, bandeau, nom de pièce et prix relevé par la recette passe par une pièce commune", () => {
+  it("chaque titre, petit titre, bandeau, nom de pièce et prix relevé par la recette passe par une pièce commune", () => {
     const wired: [string, string][] = [
-      // Surtitres en capitales espacées.
+      // Petits titres gris (theme/surtitre.ts).
       ["app/(app)/spot/result.tsx", "<Text style={styles.rankLabel} maxFontSizeMultiplier={overlineMaxScale("],
       ["components/history-search-mode.tsx", "overlineMaxScale("],
       ["components/message-actions-sheet.tsx", "const dateCap = when ? overlineMaxScale("],
-      ["app/(app)/(tabs)/activite.tsx", "maxFontSizeMultiplier={overlineMaxScale(t.wishAlerts.activityDropsTitle, frameInnerWidth(windowWidth))}"],
-      ["app/(app)/(tabs)/messages.tsx", "maxFontSizeMultiplier={overlineMaxScale(t.messages.invitations, contentWidth(windowWidth))}"],
-      ["app/(app)/(tabs)/messages.tsx", "maxFontSizeMultiplier={overlineMaxScale(t.messages.conversations, contentWidth(windowWidth))}"],
       ["components/how-it-works.tsx", "maxFontSizeMultiplier={overlineMaxScale(t.firstTry.howItWorks.title, inner)}"],
       ["app/(app)/spot/piece-video.tsx", "maxFontSizeMultiplier={overlineMaxScale(t.videoLink.elsewhere.pieceSurtitle, contentWidth(width))}"],
       ["app/(app)/exemple.tsx", "maxFontSizeMultiplier={overlineMaxScale(t.exampleGuide.best, contentWidth(width))}"],
-      ["components/wishlist-collections-row.tsx", "{ text: titleWord, size: OVERLINE.size, fixed: OVERLINE.shape.letterSpacing * [...titleWord].length }"],
       ["components/most-spotted.tsx", "maxFontSizeMultiplier={groupLabelMaxScale(t.spotter.mostSpottedTitle, contentWidth(width))}"],
       ["components/latest-screenshots.tsx", "const titleCap = groupLabelMaxScale(t.spotter.screenshotsTitle, contentWidth(width) - (44 - 12) - space.sm);"],
+      // Version 6 : ces parties ont le titre commun (components/section-title.tsx), qui porte le plafond.
+      ["components/section-title.tsx", "maxFontSizeMultiplier={sectionTitleMaxScale(width, title, beside ? { text: beside, size: font.secondary, gap: space.md } : undefined, 0, font.part)}"],
+      ["app/(app)/(tabs)/activite.tsx", "<SectionTitle title={t.wishAlerts.activityDropsTitle}"],
+      ["app/(app)/(tabs)/messages.tsx", "<SectionTitle title={t.messages.invitations}"],
+      ["app/(app)/(tabs)/messages.tsx", "<SectionTitle title={t.messages.conversations}"],
+      ["components/wishlist-collections-row.tsx", "<SectionTitle\n        title={t.collections.rowTitle}"],
       // Noms de pièce et titres en police éditoriale.
       ["app/(app)/spot/result.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}'],
-      ["app/(app)/envie.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.title, contentWidth(windowWidth), "serif")}'],
+      ["app/(app)/envie.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.part, contentWidth(windowWidth), "serif")}'],
       ["app/(app)/spot/piece-video.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.title, contentWidth(width), "serif")}'],
       ["app/(app)/exemple.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(t.exampleGuide.pieceName, font.title, contentWidth(width), "serif")}'],
       ["app/(app)/collection-ami.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}"],
-      ["app/(app)/profil.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(profile.displayName, font.title, headerWidth, "serif")}'],
+      ["app/(app)/profil.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(profile.displayName, font.body, whoWidth)}"],
       ["components/proposal-card.tsx", "maxFontSizeMultiplier={cardNameMaxScale(piece.name, cardWidth, fontScale, neighbour?.name)}"],
       ["lib/text-fit.ts", "const own = wordSafeMaxScale(name, CARD_NAME_SIZE, width);"],
       // Prix et mentions des cartes.
@@ -427,19 +459,24 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
       ["components/proposal-card.tsx", "<OfferMarkNote piece={piece} maxWidth={cardWidth} />"],
       ["components/proposal-card.tsx", "<StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />"],
       ["components/proposal-card.tsx", "<ShopPriceNote piece={piece} maxWidth={cardWidth} />"],
-      ["components/wishlist-panel.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(displayPrice(item) ?? "", font.caption, wishCellWidth)}'],
+      // Version 6 : la légende commune d'une case (tests de lib/piece-caption.ts) ; le prix n'y est jamais coupé.
+      ["components/wishlist-panel.tsx", "<PieceCaption text={text} layout={layout} />"],
+      ["components/piece-caption.tsx", "<Text style={[styles.price, cappedType(font.secondary, lineHeight.secondary, fontScale, layout.priceCap)]} allowFontScaling={false}>"],
+      ["lib/piece-caption.ts", "oneLineMaxScale(one.price, font.secondary, priceRoom(one, width))"],
       ["components/most-spotted.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(price, font.secondary, TILE_WIDTH)}"],
-      ["components/friend-collections.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(t.collections.itemCount(collection.itemCount), font.caption, CARD_WIDTH)}"],
+      ["components/friend-collections.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(t.collections.itemCount(collection.itemCount), font.caption, width)}"],
       // « Voir chez … › » : le libellé et sa flèche au même plafond.
-      ["components/proposal-card.tsx", '<Text style={styles.shopLinkChevron} maxFontSizeMultiplier={linkCap}>'],
+      ["components/proposal-card.tsx", "const linkType = cappedType(font.caption, lineHeight.caption, fontScale, linkCap);"],
+      ["components/proposal-card.tsx", '<Text style={[styles.shopLinkChevron, linkType]} allowFontScaling={false}>'],
       ["components/merchant-link-button.tsx", "maxFontSizeMultiplier={compactCap}"],
       // Bandeau, menu d'un message, onglets, publications, membres, Activité.
       ["components/notice-banner.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(message, font.secondary, inner)}"],
       ["components/notice-banner.tsx", 'maxFontSizeMultiplier={buttonLabelMaxScale(action.label, inner, action.emphasis ? "compact" : "text")}'],
       // Lots 10 et 11 : la taille « mot entier », abaissée si besoin pour que le menu tienne (tests/recette-lot11.test.ts).
       ["components/message-actions-sheet.tsx", "const labelScale = Math.min(deviceScale, labelCap, fitCap ?? deviceScale);"],
-      ["components/profile-tabs.tsx", "maxFontSizeMultiplier={labelCap}"],
-      ["components/post-card.tsx", "<Text style={styles.authorName} maxFontSizeMultiplier={authorCap}>"],
+      ["components/text-tabs.tsx", "numberOfLines={1} maxFontSizeMultiplier={labelCap}>"],
+      ["components/post-card.tsx", "<Text style={[styles.authorName, cappedType(font.secondary, lineHeight.secondary, fontScale, authorCap)]} allowFontScaling={false} numberOfLines={nameLines}>"],
+      ["components/post-card.tsx", "const nameLines = fontScale > 1.3 ? undefined : 1;"],
       ["app/(app)/membres.tsx", "maxFontSizeMultiplier={removeCap}"],
       ["app/(app)/(tabs)/activite.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(label, font.button, labelWidth)}"],
       ["app/(app)/conversation.tsx", "maxFontSizeMultiplier={answerCap}"],
@@ -455,10 +492,16 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
     expect(styleOf(banner, "scroll")).toContain("flexShrink: 1, flexGrow: 0");
   });
 
-  it("les onglets d'un profil : aux tailles d'accessibilité seulement, la rangée défile dès qu'un libellé ne tient pas dans sa part", () => {
-    const tabs = read("components/profile-tabs.tsx");
-    expect(tabs).toContain("fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM && tabWidth > 0 && options.some(");
-    expect(tabs).toContain("const scrolls = width > 0 && (overflowFor === fitKey || estimatedOverflow);");
+  it("les onglets d'un profil (version 6, components/text-tabs.tsx) : chaque libellé a sa largeur et reste sur une ligne ; la rangée défile dès qu'elle ne tient pas", () => {
+    expect(read("components/profile-tabs.tsx")).toContain('export { TextTabs as ProfileTabs } from "@/components/text-tabs";');
+    const tabs = read("components/text-tabs.tsx");
+    expect(tabs).toContain("const wordsCap = smallestCap(...options.map((option) => wordSafeMaxScale(asOneWord(option.label), font.secondary, windowWidth - 2 * space.page)));");
+    expect(tabs).toContain("const overflow = viewport > 0 && measured ? sum(options) - half + gutter - viewport : 0;");
+    expect(tabs).toContain("scroller.current?.scrollTo({ x: scrollTarget, animated: scrollPlaced.current && !reduceMotion });");
+    expect(tabs).toMatch(/<ScrollView\n\s+ref=\{scroller\}\n\s+horizontal\n/);
+    // Un libellé, son double en demi-gras, son nombre, un titre du Fil : tous sur une ligne, au même plafond.
+    expect(tabs.match(/<Text style=/g)?.length).toBe(4);
+    expect(tabs.match(/numberOfLines=\{1\} maxFontSizeMultiplier=\{labelCap\}/g)?.length).toBe(4);
   });
 });
 
@@ -525,8 +568,10 @@ describe("point 70 · les jours et les temps écoulés suivent l'heure de l'affi
     expect(activity).not.toMatch(/timeAgo(Spoken)?\(notification\.createdAt, getActiveLocale\(\)\)/);
     const received = read("components/received-pieces.tsx");
     expect(received).toContain("const now = useNow();");
-    expect(received).toContain("timeAgo(piece.createdAt, getActiveLocale(), now)");
-    expect(received).toContain("timeAgoSpoken(piece.createdAt, getActiveLocale(), now)");
+    // Version 6 : le jour de l'envoi à l'écran (« De Léo Martin, hier »), le temps écoulé en mots entiers pour VoiceOver ;
+    // les deux à l'heure commune.
+    expect(received).toContain("sentDay(piece.createdAt, locale, new Date(now))");
+    expect(received).toContain("timeAgoSpoken(piece.createdAt, locale, now)");
     const moderation = read("components/moderation-item.tsx");
     expect(moderation).toContain("const ago = (iso: string, now: number) => timeAgo(iso, getActiveLocale(), now);");
     expect(moderation.match(/const now = useNow\(\);/g)?.length).toBe(3);

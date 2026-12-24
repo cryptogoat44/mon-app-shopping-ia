@@ -8,6 +8,7 @@ import { en } from "../src/i18n/en";
 import {
   canReportCollection,
   collectionChips,
+  collectionNote,
   collectionState,
   collectionsStatus,
   onCollectionsStatus,
@@ -102,7 +103,8 @@ describe("écran de la collection d'un ami et section du profil", () => {
     expect(screen).toContain("canReportCollection(collections, page.collection.owner.id, session?.user.id)");
     // Charte d'homogénéité (R2, R3, 16 décembre 2026) : « ••• » est le menu d'iOS accroché au bouton (la feuille commune
     // sur le site) : « Signaler cette collection › » et ses motifs, « Bloquer » en rouge, confirmé au centre.
-    expect(screen).toMatch(/state === "ready" && reportable \? \(\s*<ActionMenu label=\{t\.collections\.options\} actions=\{menuActions\} testID="options-collection">/);
+    // Version 6 : le même bouton, son dessin posé sur la marge de droite de la barre.
+    expect(screen).toMatch(/state === "ready" && reportable \? \(\s*<View style=\{barIconEdge\("more", HEADER_ICON_SIZE\)\}>\s*<ActionMenu label=\{t\.collections\.options\} actions=\{menuActions\} testID="options-collection">/);
     expect(screen).toContain("reportBlock.actionsFor({ userId: page.collection.owner.id, collectionId: page.collection.id }, { name: page.collection.owner.displayName, onReported: goBack, onBlocked: goBack })");
     expect(screen).not.toContain("<ReportBlockMenu");
   });
@@ -115,10 +117,15 @@ describe("écran de la collection d'un ami et section du profil", () => {
     expect(section).toContain("label={t.collections.optionsLabel(collection.name)}");
     expect(section).toContain("{ userId, collectionId: collection.id },");
     expect(section).toContain("onReported: () => setCollections((current) => withoutCollection(current, collection.id)),");
-    // Point 41 (retours du build 12, 17 décembre 2026) : la largeur fixe de la carte, donnée au menu d'iOS.
-    expect(section).toContain("<ActionContextMenu actions={actions} width={CARD_WIDTH}>");
+    // Point 41 (retours du build 12, 17 décembre 2026) : la largeur de la carte, connue d'avance, donnée au menu d'iOS.
+    // Version 6 : celle de la couverture (112), ou du plus long mot de son nom, qui n'est jamais coupé.
+    expect(section).toContain("const width = cardWidth(collection.name);");
+    expect(section).toContain("Math.ceil(Math.max(COVER_WIDTH * textScale, longestWord))");
+    expect(section).toContain("<View key={collection.id} style={{ width }}>");
+    expect(section).toContain("<ActionContextMenu actions={actions} width={width}>");
     // Le bouton « … » n'est jamais dans celui qui ouvre la collection (deux boutons voisins).
     expect(section).toMatch(/<\/ActionContextMenu>\s*\{\/\* Un bouton à part/);
+    expect(section).toContain('moreSpot: { position: "absolute", right: -space.cell, width: size.touchTarget, height: size.touchTarget },');
     const list = [
       { id: "c1", name: "Cadeaux", itemCount: 2, coverUrl: null },
       { id: "c2", name: "Été", itemCount: 1, coverUrl: null },
@@ -145,15 +152,26 @@ describe("collection masquée, vue par son auteur", () => {
     ...overrides,
   });
 
-  it("« Masquée par la modération » sous les puces et sur la puce ; jamais « Amis »", () => {
+  it("« Masquée par la modération » en tête du menu, « Masquée » sous la couverture et sous le nom ; jamais « Visible par vos amis »", () => {
     expect(collectionState(own({ hidden: true }))).toBe("Masquée par la modération : vos amis ne la voient plus.");
     expect(collectionState(own({}))).toBe("Visible par vos amis (les membres que vous suivez et qui vous suivent).");
     // Ancien serveur : `hidden` absent.
     expect(collectionState({ visibility: "private" })).toBe("Privée : vous seul la voyez.");
     const chips = collectionChips({ enabled: true }, [own({ hidden: true })])!;
     expect(chips[1]).toMatchObject({ hidden: true, shared: false, accessibilityLabel: "Cadeaux, masquée par la modération" });
+    // Version 6 : plus de puces ; en deux mots, sous sa couverture (lu avec elle par VoiceOver) et sous le nom de la
+    // collection ouverte.
+    expect(collectionNote(own({ hidden: true }))).toBe("Masquée");
+    expect(collectionNote(own({}))).toBe("Visible par vos amis");
+    expect(collectionNote({ visibility: "private" })).toBe("Privée");
+    const grid = source("components/collections-grid.tsx");
+    expect(grid).toContain('const note = collection.visibility === "friends" || collection.hidden ? collectionNote(collection) : null;');
+    expect(grid).toContain("<PieceCaption text={text} layout={layout} shop={note} />");
+    expect(grid).toContain('accessibilityLabel={[t.collections.openCollection(collection.name, collection.itemCount), note].filter(Boolean).join(", ")}');
+    expect(grid).toContain("title={collectionState(collection)}");
     const panel = source("components/wishlist-panel.tsx");
-    expect(panel).toContain("{chip.hidden ? ` · ${t.collections.hiddenBadge}` : chip.shared ? ` · ${t.collections.sharedBadge}` : \"\"}");
+    expect(panel).toContain("detail: collectionNote(selected),");
+    expect(panel).not.toContain("{chip.hidden ? ` · ${t.collections.hiddenBadge}` : chip.shared ? ` · ${t.collections.sharedBadge}` : \"\"}");
     // Retours du build 2 : l'état de la collection choisie se lit dans son « … ». Charte d'homogénéité (R2, 16 décembre
     // 2026) : en tête de son menu d'iOS (la feuille commune ailleurs).
     expect(panel).toContain("title={collectionState(selected)}");

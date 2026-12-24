@@ -147,28 +147,36 @@ describe("le composant et l'écran des Réglages (lus comme du texte)", () => {
 
   it("l'interrupteur enregistre par changeReadReceipts, se grise pendant l'envoi, et dit à quoi il sert", () => {
     expect(setting).toContain("await changeReadReceipts(next, value, { show: setValue, failed: setError, save: updateReadReceipts, refresh: refreshProfile });");
-    const control = /<Switch\s([\s\S]*?)\/>/.exec(setting);
+    // Version 6 : la ligne commune des Réglages (components/settings-rows.tsx), qui porte l'interrupteur.
+    const control = /<SettingsRow\s([\s\S]*?)\/>/.exec(setting);
     expect(control).not.toBeNull();
     const props = control![1]!;
-    expect(props).toContain("accessibilityLabel={t.settings.readReceiptsSwitchLabel}");
-    expect(props).toContain("value={value}");
-    expect(props).toContain("disabled={saving}");
-    expect(props).toContain("onValueChange={(next) => void choose(next)}");
-    // Le titre, l'explication (toujours affichée) et, en cas d'échec, le message.
-    expect(setting).toContain("{t.settings.readReceiptsTitle}");
-    expect(setting).toContain("<Text style={styles.body}>{t.settings.readReceiptsHint}</Text>");
-    expect(setting).toContain("{error ? <ErrorMessage style={styles.body}>{t.settings.readReceiptsError}</ErrorMessage> : null}");
+    expect(props).toContain("switchLabel={t.settings.readReceiptsSwitchLabel}");
+    expect(props).toContain("switchValue={value}");
+    expect(props).toContain("switchDisabled={saving}");
+    expect(props).toContain("onSwitchChange={(next) => void choose(next)}");
+    const rows = read("components/settings-rows.tsx");
+    expect(rows).toMatch(/<Switch accessibilityLabel=\{props\.switchLabel \?\? props\.title\} value=\{on\} disabled=\{props\.switchDisabled\} onValueChange=\{props\.onSwitchChange\} /);
+    // Le titre, l'explication mot pour mot (dans « En savoir plus » de son bloc) et, en cas d'échec, le message.
+    expect(props).toContain("title={t.settings.readReceiptsTitle}");
+    expect(props).toContain("detail={t.settings.readReceiptsHint}");
+    const settings = read("app/(app)/settings.tsx");
+    const group = settings.slice(settings.lastIndexOf("<SettingsGroup", settings.indexOf("<ReadReceiptsSetting />")), settings.indexOf("<ReadReceiptsSetting />"));
+    expect(group).toMatch(/more=\{\{ order: \[[^\]]*t\.settings\.readReceiptsTitle\] \}\}/);
+    expect(setting).toContain("{error ? <SettingsError>{t.settings.readReceiptsError}</SettingsError> : null}");
     // Sur le site comme sur iPhone : aucune condition de plateforme.
     expect(setting).not.toContain("Platform.OS");
   });
 
-  it("dans les Réglages, juste sous « Qui peut m'écrire »", () => {
+  it("dans les Réglages, dans le bloc « Confidentialité du compte », juste au-dessus des comptes bloqués", () => {
     const settings = read("app/(app)/settings.tsx");
-    const from = settings.indexOf("<MessagesFromSetting />");
+    const group = settings.indexOf("label={t.privateAccount.sectionTitle}");
     const receipts = settings.indexOf("<ReadReceiptsSetting />");
-    expect(from).toBeGreaterThan(-1);
-    expect(receipts).toBeGreaterThan(from);
-    expect(settings.slice(from + "<MessagesFromSetting />".length, receipts)).not.toMatch(/<[A-Z]\w+ /);
+    expect(group).toBeGreaterThan(-1);
+    expect(receipts).toBeGreaterThan(group);
+    // Version 6 : avec les réglages du compte, plus sous « Qui peut… » ; du même bloc.
+    expect(settings.slice(group, receipts)).not.toContain("</SettingsGroup>");
+    expect(settings.slice(receipts + "<ReadReceiptsSetting />".length).trimStart()).toMatch(/^<SettingsRow title=\{t\.blockedUsers\.title\} /);
     expect(settings.match(/<ReadReceiptsSetting \/>/g)).toHaveLength(1);
     // L'écran ne demande rien lui-même au serveur pour ce réglage.
     expect(settings).not.toContain("updateReadReceipts");

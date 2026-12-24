@@ -99,8 +99,10 @@ describe("la rangée de pastilles reste collée en haut ; la ligne grise défile
 
   it("sous la rangée collée, le fond de l'écran jusqu'aux bords (rien ne se voit à travers), sans trait ni ombre", () => {
     expect(styleOf(bar, "bar")).toContain("backgroundColor: color.porcelaine");
-    expect(styleOf(bar, "bar")).toContain("marginHorizontal: -space.md");
-    expect(styleOf(bar, "filters")).toContain("paddingHorizontal: space.md");
+    // Nouveau look (version 6) : la marge de la page a son jeton (`space.page`, 16 points comme avant), le même des deux côtés.
+    expect(styleOf(bar, "bar")).toContain("marginHorizontal: -space.page");
+    expect(styleOf(bar, "filters")).toContain("paddingHorizontal: space.page");
+    expect(styleOf(screen, "content")).toContain("paddingHorizontal: space.page");
     // Croquis 47 (16 décembre 2026) : « À propos ⓘ » au bout de la rangée, hors de la partie qui défile. Point 59 (recette
     // du build 12) : aux tailles d'accessibilité seulement, dans la partie qui défile, au bout (posé à droite, une pastille
     // coupée s'y collait) ; la taille normale ne change pas.

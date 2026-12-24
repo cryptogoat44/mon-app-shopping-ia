@@ -1,10 +1,10 @@
 import { formatPrice } from "@/lib/format";
 import { useCallback, useState } from "react";
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import type { WishAlertState, WishlistItemDetail } from "@monapp/shared-types";
+import { alertCurrency, type WishAlertState, type WishlistItemDetail } from "@monapp/shared-types";
 import { ApiError, addVaultItemFromMatch, deleteWishlistItem, fetchWishAlert, fetchWishAlertsStatus, fetchWishlistItem } from "@/lib/api";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { useUndoableRemoval } from "@/lib/use-undo-removal";
@@ -21,11 +21,10 @@ import { vaultChanged } from "@/lib/vault-changes";
 import { FROM_ALERT } from "@/lib/push-state";
 import { confirmDestructive } from "@/lib/confirm";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
+import { piecePhotoPlace } from "@/lib/piece-photo";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
-import { withPressed } from "@/theme/pressed";
-import { lienSouligne } from "@/theme/accent";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
-import { PlusIcon, SendIcon } from "@/components/icons";
+import { CheckIcon, PlusIcon, SendIcon } from "@/components/icons";
 import { ProductFrame } from "@/components/product-frame";
 import { ZoomTarget } from "@/components/zoom-transition";
 import type { ZoomState } from "@/components/image-viewer";
@@ -36,10 +35,10 @@ import { WishBoughtButton } from "@/components/wish-bought-button";
 import { PieceExtraActions } from "@/components/piece-extra-actions";
 import { AddToCollectionSheet } from "@/components/add-to-collection-sheet";
 import { WishAlertButton, WishAlertSheet } from "@/components/wish-alert-sheet";
+import { ActionLine, ActionLines } from "@/components/action-line";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionRow } from "@/components/action-row";
-import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
@@ -90,13 +89,19 @@ function displayPrice(item: WishlistItemDetail): string | null {
 //   n° 11) : sans publication, l'envie se retire tout de suite, sans question ; l'écran revient aux Envies avec
 //   « Retirée de vos Envies · Annuler » pendant 5 s (lib/use-undo-removal.ts : l'envie est cachée, et le serveur ne
 //   l'efface qu'à la fin du message — « Annuler » la rend telle quelle, alerte et collections comprises).
+// Version 6 : le dessin de Résultat. La photo, le nom, le prix et sa boutique sur une ligne ; une baisse passe devant
+// (« Baisse de prix, gardée à 129 € » dessous, jamais un prix barré : lib/wish-alert-news.ts) ; les faits en 13 (« Ajoutée à
+// Mes achats » en tête). Trois actions égales, puis des
+// lignes : « Je l'ai achetée », « Plus disponible ? », la publication quand il y en a une ; qui voit vos Envies ;
+// « Retirer de mes Envies » en dernier.
 export default function WishlistItemScreen() {
   const { id, from } = useLocalSearchParams<{ id: string; from?: string }>();
   const router = useRouter();
   const { showToast } = useToast();
   // Build 11 (point 15) : « Alerte enregistrée » couvrait « Voir chez … » ; le message passe au-dessus du bouton principal.
   const keepToastClear = useToastKeepClear();
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const photoPlace = piecePhotoPlace(windowWidth, windowHeight);
   const { profile, session } = useAuth();
   const [item, setItem] = useState<WishlistItemDetail | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
@@ -250,7 +255,7 @@ export default function WishlistItemScreen() {
         state === "loading" ? (
           // La forme de la fiche (R25) : l'image, le titre, la ligne du prix, le bouton principal.
           <View style={styles.content} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Skeleton style={styles.skeletonImage} />
+            <Skeleton style={[styles.skeletonImage, photoPlace.frame]} />
             <Skeleton style={styles.skeletonTitle} />
             <Skeleton style={styles.skeletonMeta} />
             <Skeleton style={styles.skeletonButton} />
@@ -266,45 +271,70 @@ export default function WishlistItemScreen() {
         <ScrollView {...scrollProps} contentContainerStyle={styles.content} scrollEnabled={zoomState !== "zooming"} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {/* Croquis 33 « Transitions comme Instagram » : la case touchée dans les Envies grandit jusqu'ici (iPhone). */}
           <ZoomTarget>
-            <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} enlargeable />
+            <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} place={photoPlace} enlargeable />
           </ZoomTarget>
           {/* Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le nom ne grandit que tant que chacun de
               ses mots tient sur la largeur du contenu (lib/text-fit.ts) ; il passe à la ligne entre eux. */}
-          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.title, contentWidth(windowWidth), "serif")}>
+          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.part, contentWidth(windowWidth), "serif")}>
             {item.title}
           </Text>
           {(() => {
             const details = alertDetails(alertState, getActiveLocale());
-            const meta = <Text style={styles.meta}>{[item.merchantName, displayPrice(item)].filter(Boolean).join(" · ")}</Text>;
-            if (!details.lastPrice && !details.stock) return <View style={styles.priceRow}>{meta}</View>;
-            // Parcours 3 : « Baisse de prix » au-dessus du dernier prix vu, même interrupteur coupé (lib/wish-alerts.ts).
+            // Parcours 3 : la baisse, même interrupteur coupé (lib/wish-alerts.ts).
             const drop = priceDropNow(alerts, alertState, { priceFrom: item.priceMin, currency: item.currency }, { country, inVault: item.inVault === true });
-            // Maquette « Écrin » 6 : la boutique et le prix à gauche, le dernier prix vu et le stock à droite, sur la même ligne (rien n'est coupé : la rangée passe à la ligne).
+            const kept = displayPrice(item);
+            // Même devise : le prix vu passe devant, le prix gardé est écrit dessous ; sinon, l'inverse.
+            const dropped = drop && alertState && alertState.lastPrice !== null && kept !== null && alertCurrency(item.currency, country) === alertState.lastCurrency ? formatPrice(alertState.lastPrice, alertState.lastCurrency, getActiveLocale()) : null;
+            const price = dropped ?? kept;
+            const shop = item.merchantName ? t.wishlistItem.atShop(item.merchantName) : null;
+            const beside = (text: string) => wordSafeMaxScale(text, font.secondary, contentWidth(windowWidth));
+            // Le dernier prix vu : écrit seulement s'il n'est pas déjà le prix du dessus.
+            const seen = details.lastPrice ? (dropped || details.lastPrice === t.wishAlerts.lastSeenPrice(kept ?? "") ? t.wishAlerts.lastSeenShort : details.lastPrice) : null;
+            const bought = item.inVault === true;
+            // La baisse, en tête des faits ; même devise : avec le prix du jour où l'envie a été gardée, sur sa ligne.
+            const dropWord = drop ? t.wishAlerts.priceDrop : null;
+            const stock = alertState?.stock === "sold_out" ? t.wishAlerts.stockNone : details.stock;
+            // Ce que la ligne du prix n'a pas déjà dit à VoiceOver.
+            const spoken = [bought ? t.result.bought : null, dropped ? null : details.lastPrice, details.stock].filter(Boolean).join(", ");
+            // Une seule ligne : chaque fait suit le précédent après une virgule.
+            const after = (previous: boolean, text: string) => (previous ? `, ${lowerFirst(text)}` : text);
             return (
               <>
-                {drop ? (
-                  <Text style={styles.priceDrop} testID="baisse-de-prix">
-                    {t.wishAlerts.priceDrop}
-                  </Text>
+                {price || shop ? (
+                  // Trois blocs : au très grand texte, « chez … » passe entier à la ligne.
+                  <View style={styles.priceRow} accessible accessibilityLabel={[dropped ? t.wishAlerts.lastSeenPrice(dropped) : kept, dropped ? t.wishlistItem.keptPrice(kept!) : null, drop ? t.wishAlerts.priceDrop : null, shop].filter(Boolean).join(", ")}>
+                    {price ? (
+                      <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(price, font.part, contentWidth(windowWidth))}>
+                        {price}
+                      </Text>
+                    ) : null}
+                    {shop ? (
+                      <Text style={styles.beside} maxFontSizeMultiplier={beside(shop)}>
+                        {shop}
+                      </Text>
+                    ) : null}
+                  </View>
                 ) : null}
-                <View style={styles.priceRow}>
-                  {meta}
-                  <Text style={styles.alertDetails}>
-                    {details.lastPrice ? (
-                      // Lot « finitions de l'œil » (maquette 6) : le libellé en gris, la valeur en clair.
-                      <Text style={styles.alertDetail} testID="dernier-prix-vu">
-                        {lastSeenParts(details.lastPrice).label ? <Text style={styles.alertDetailLabel}>{lastSeenParts(details.lastPrice).label}</Text> : null}
-                        {lastSeenParts(details.lastPrice).value}
-                      </Text>
-                    ) : null}
-                    {details.lastPrice && details.stock ? <Text style={styles.alertDetail}>{" · "}</Text> : null}
-                    {details.stock ? (
-                      <Text style={[styles.alertDetail, alertState?.stock === "sold_out" ? styles.alertSoldOut : null]} testID="etat-du-stock">
-                        {details.stock}
-                      </Text>
-                    ) : null}
-                  </Text>
-                </View>
+                {bought || dropWord || seen || stock ? (
+                  <View style={styles.facts} accessible={spoken !== ""} accessibilityElementsHidden={spoken === ""} importantForAccessibility={spoken === "" ? "no-hide-descendants" : "auto"} accessibilityLabel={spoken}>
+                    {bought ? <CheckIcon size={16} tint={color.encre} /> : null}
+                    <Text style={styles.fact}>
+                      {bought ? (
+                        <Text style={styles.first} testID="envie-achetee">
+                          {t.result.bought}
+                        </Text>
+                      ) : null}
+                      {dropWord ? (
+                        <Text testID="baisse-de-prix">
+                          <Text style={styles.first}>{after(bought, dropWord)}</Text>
+                          {dropped && kept ? `, ${t.wishlistItem.keptPrice(kept)}${seen || stock ? "\n" : ""}` : null}
+                        </Text>
+                      ) : null}
+                      {seen ? <Text testID="dernier-prix-vu">{after(bought || (dropWord !== null && !dropped), seen)}</Text> : null}
+                      {stock ? <Text testID="etat-du-stock">{after(bought || (dropWord !== null && !dropped) || seen !== null, stock)}</Text> : null}
+                    </Text>
+                  </View>
+                ) : null}
               </>
             );
           })()}
@@ -333,17 +363,17 @@ export default function WishlistItemScreen() {
 
           {/* Charte (R7, croquis 10) : la rangée d'actions sous la pièce, des pictogrammes nus et leur petit libellé, à parts
               égales (deux par rangée en grand texte). Lot 2 : la cloche, jamais pour une pièce achetée (aucune alerte ne
-              partirait). « Je l'ai achetée » : sa roue pendant l'ajout, son message en cas d'échec. */}
+              partirait). */}
           <ActionRow
             labels={[
-              ...(item.productMatchId ? [t.result.markAsBought] : []),
+              ...(item.productMatchId && item.inVault !== true ? [t.result.markAsBought] : []),
               ...(bellVisible(alerts, alertState, item.inVault) ? [bellOn(alertState) ? t.wishAlerts.cellOn : t.wishAlerts.cellOff] : []),
               ...(collections.enabled ? [t.wishlistItem.collectionsCell] : []),
               t.sendSheet.title,
             ]}
             style={styles.actions}
           >
-            {item.productMatchId ? <WishBoughtButton item={item} onAdded={() => setItem((current) => (current ? { ...current, inVault: true } : current))} /> : null}
+            {item.productMatchId && item.inVault !== true ? <WishBoughtButton item={item} onAdded={() => setItem((current) => (current ? { ...current, inVault: true } : current))} /> : null}
             {bellVisible(alerts, alertState, item.inVault) ? <WishAlertButton title={item.title} state={alertState} onPress={() => setAlertSheet(true)} /> : null}
             {collections.enabled ? (
               <ActionCell
@@ -362,36 +392,29 @@ export default function WishlistItemScreen() {
               testID="envoyer-envie"
             />
           </ActionRow>
-          {/* « Plus disponible ? » (discret), centré juste sous la rangée, pour une pièce reconnue. */}
-          <View style={styles.alerts}>
+          {/* Les lignes : la publication de cette envie (croquis 39 : son état réel, jamais un choix reproposé). */}
+          <ActionLines style={styles.lines}>
             {canReportWish(alerts, alertState) ? (
-              <StockReportLink pieceName={item.title} onPress={() => setStockReport({ kind: "wish", id: item.id, title: item.title })} style={styles.stockReport} />
+              <StockReportLink pieceName={item.title} onPress={() => setStockReport({ kind: "wish", id: item.id, title: item.title })} />
             ) : null}
-          </View>
-
-          {/* Croquis 39 : publier, envoyer et partager passent par « Envoyer » ; ici, qui voit vos Envies et, une fois
-              l'envie publiée, son état réel (jamais un choix reproposé). */}
-          <View style={styles.shareSection}>
-            <Text style={styles.hint}>{wishShareHint(profile)}</Text>
             {item.sharedPost ? (
-              <View style={styles.sharedBox}>
-                <Text style={styles.sharedTitle}>{t.wishlistItem.sharedState(t.vaultLabels.privacy[item.sharedPost.privacy])}</Text>
-                <Pressable
-                  onPress={() => router.push({ pathname: "/publication", params: { id: item.sharedPost!.id } })}
-                  hitSlop={8}
-                  style={withPressed()}
-                  accessibilityRole="link"
-                >
-                  <Text style={styles.sharedLink}>{t.wishlistItem.viewPost}</Text>
-                </Pressable>
-                <Text style={styles.hint}>{t.wishlistItem.shareAgainHint}</Text>
-              </View>
+              <ActionLine
+                label={t.wishlistItem.viewPost}
+                detail={t.wishlistItem.sharedState(t.vaultLabels.privacy[item.sharedPost.privacy])}
+                onPress={() => router.push({ pathname: "/publication", params: { id: item.sharedPost!.id } })}
+                accessibilityRole="link"
+              />
             ) : null}
+          </ActionLines>
+          <View style={styles.foot}>
+            <Text style={styles.hint}>{wishShareHint(profile)}</Text>
+            {item.sharedPost ? <Text style={styles.hint}>{t.wishlistItem.shareAgainHint}</Text> : null}
           </View>
-
+          {/* En dernier et à l'écart ; la question au centre quand la publication partirait aussi (R3). */}
+          <ActionLines style={styles.last}>
+            <ActionLine label={t.wishlistItem.remove} sign="none" destructive busy={removing} onPress={() => askRemove(item)} testID="retirer-envie" />
+          </ActionLines>
           {error ? <ErrorMessage style={styles.message}>{error}</ErrorMessage> : null}
-          {/* Charte (R3) : la question au centre ; rien n'est retiré avant son bouton rouge. */}
-          <Button variant="destructive" label={t.wishlistItem.remove} onPress={() => askRemove(item)} loading={removing} style={styles.remove} testID="retirer-envie" />
           {collections.enabled ? <AddToCollectionSheet wishId={item.id} visible={collectionSheet} onClose={() => setCollectionSheet(false)} /> : null}
           {alerts.available ? (
             <>
@@ -416,41 +439,34 @@ export default function WishlistItemScreen() {
   return <ShopWatchContext.Provider value={purchase.watch}>{screen}</ShopWatchContext.Provider>;
 }
 
-/** « Dernier prix vu : 240 € » en deux parties : le libellé (le texte de la phrase sans le prix) et la valeur.
- * Phrase d'une autre forme : tout en valeur, comme avant. */
-function lastSeenParts(text: string): { label: string | null; value: string } {
-  const label = t.wishAlerts.lastSeenPrice("");
-  return label && text.startsWith(label) && text.length > label.length ? { label, value: text.slice(label.length) } : { label: null, value: text };
+/** La même phrase à la suite d'une autre : sa première lettre en minuscule (« Dernier prix vu », « Disponible »). */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLocaleLowerCase() + text.slice(1);
 }
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   state: { flex: 1, justifyContent: "center" },
-  content: { paddingHorizontal: space.md, paddingTop: space.xs, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  skeletonImage: { width: "100%", aspectRatio: 4 / 5, borderRadius: radius.piece },
+  content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  skeletonImage: { borderRadius: radius.photo },
   skeletonTitle: { width: "70%", height: 22, marginTop: space.md },
   skeletonMeta: { width: "45%", height: 13, marginTop: space.sm },
-  skeletonButton: { width: "100%", height: size.button, borderRadius: radius.md, marginTop: space.md },
-  message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, textAlign: "center", marginBottom: space.sm },
-  title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre, marginTop: space.md },
-  priceRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: space.sm, marginTop: space.xs },
-  meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  alertDetails: { fontSize: font.caption, lineHeight: lineHeight.caption },
-  alertDetail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
-  alertDetailLabel: { color: color.acier },
-  alertSoldOut: { fontWeight: weight.semibold },
-  // Parcours 3 : « Baisse de prix », en vert (le seul accent).
-  priceDrop: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, fontWeight: weight.semibold, marginTop: space.xs },
+  skeletonButton: { width: "100%", height: size.button, borderRadius: radius.button, marginTop: space.md },
+  message: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginTop: space.sm },
+  title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, marginTop: space.md },
+  priceRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm, marginTop: space.xs },
+  price: { fontSize: font.part, lineHeight: serifLineHeight.part, fontWeight: weight.semibold, color: color.encre },
+  // À la suite du prix : la boutique, en gris.
+  beside: { flexShrink: 1, fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  facts: { flexDirection: "row", alignItems: "center", columnGap: space.xs, marginTop: space.xs },
+  fact: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  // Le premier fait, à l'encre.
+  first: { color: color.encre },
   merchant: { marginTop: space.md, marginBottom: 0 },
   extraActions: { marginTop: space.sm },
   actions: { marginTop: space.sm },
-  alerts: { marginBottom: space.md },
-  stockReport: { alignSelf: "center", marginTop: 0 },
-  shareSection: { borderTopWidth: 1, borderTopColor: color.filet, paddingTop: space.lg, marginBottom: space.lg, gap: space.sm },
+  lines: { marginTop: space.sm },
+  last: { marginTop: space.section },
+  foot: { marginTop: space.md, gap: space.sm },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
-  // Un encadré de contenu (R27 : le rayon des cartes).
-  sharedBox: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: 6 },
-  sharedTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  sharedLink: { ...lienSouligne, fontSize: font.secondary, color: color.vert, fontWeight: weight.semibold, alignSelf: "flex-start" },
-  remove: { alignSelf: "center" },
 }));

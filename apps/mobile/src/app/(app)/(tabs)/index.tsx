@@ -15,6 +15,7 @@ import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { MyVideosRow } from "@/components/my-videos-row";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
+import { FirstWave } from "@/components/rise";
 import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
 import { homeFieldTop } from "@/lib/history-search-travel";
 import { sectionTitleMaxScale } from "@/lib/text-fit";
@@ -661,7 +662,7 @@ export default function SpotterScreen() {
   const header = (
     <View
       onLayout={(event) => {
-        const top = space.md + event.nativeEvent.layout.height;
+        const top = event.nativeEvent.layout.height;
         fieldY.current = top;
         setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));
       }}
@@ -760,6 +761,8 @@ export default function SpotterScreen() {
         accessibilityElementsHidden={searchMode.isOpen || hiddenForShare}
         importantForAccessibility={searchMode.isOpen || hiddenForShare ? "no-hide-descendants" : "auto"}
       >
+      {/* Version 9 : les photos du premier écran montent dans leur cadre (components/rise.tsx). */}
+      <FirstWave>
       <FlatList
         ref={list}
         style={[holdingField ? WEB_NO_SCROLL_ANCHOR : null, hiddenForShare ? HIDDEN_FOR_SHARE : null]}
@@ -811,6 +814,7 @@ export default function SpotterScreen() {
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       />
+      </FirstWave>
       </Animated.View>
       {/* Build 11 : la recherche ouverte, par-dessus tout l'écran (rien tant qu'elle est fermée). */}
       <HistorySearchMode
@@ -832,10 +836,11 @@ export default function SpotterScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, paddingTop: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   // La ligne du titre (croquis 53 : l'icône des messages en est partie) : en très grand texte, le titre rétrécit sur sa
   // ligne (point 51, ONE_LINE_LARGE_TITLE).
-  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
+  // La hauteur de la barre des autres onglets (components/screen-header.tsx) : le titre ne saute pas d'un onglet à l'autre.
+  titleRow: { minHeight: size.touchTarget, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm },
   title: { flexShrink: 1, fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
   lead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },
   feedback: { fontSize: font.caption, marginTop: space.sm, lineHeight: lineHeight.caption },

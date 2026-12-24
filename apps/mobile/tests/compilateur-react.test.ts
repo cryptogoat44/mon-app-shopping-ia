@@ -53,11 +53,13 @@ function compile(path: string): { compiled: string[]; skipped: string[] } {
 // Chaque fichier, avec les fonctions que le compilateur doit garder (les écrans du lot et ce qu'ils affichent en liste).
 const KEPT: Record<string, string[]> = {
   "src/app/(app)/(tabs)/index.tsx": ["useLatestVideo", "useSpotterEntries", "HistoryHeader", "HistoryFooter", "SpotterScreen"],
-  "src/app/(app)/(tabs)/feed/index.tsx": ["FeedPost", "FeedDivider", "FeedScreen"],
+  // Nouveau look (version 6) : plus de filet entre deux publications, 28 points de vide (FeedDivider n'existe plus).
+  "src/app/(app)/(tabs)/feed/index.tsx": ["FeedPost", "FeedScreen"],
   "src/app/(app)/(tabs)/messages.tsx": ["MessagesScreen"],
   "src/app/(app)/(tabs)/profile/index.tsx": ["ProfileScreen"],
   "src/app/(app)/conversation.tsx": ["Bubble", "ConversationScreen"],
-  "src/components/wishlist-panel.tsx": ["WishlistPanel", "MyWishlist"],
+  // Nouveau look (version 6) : MyWishlist est écrit dans WishlistPanel, qui ne faisait plus que l'appeler.
+  "src/components/wishlist-panel.tsx": ["WishlistPanel"],
   "src/components/recent-searches.tsx": ["RecentSearchTile"],
   "src/components/history-search-mode.tsx": ["useHistorySearchMode", "CompactRow", "HistorySearchMode", "SearchOverlay"],
   "src/components/recent-search-actions.tsx": ["useRecentSearchActions"],
@@ -78,6 +80,17 @@ describe("le compilateur React garde les écrans du lot 7 (fluidité)", () => {
       for (const name of names) expect(compiled).toContain(name);
     });
   }
+
+  // Lot 7 : écrit sur place, un filet entre deux cases était recréé à chaque rendu, et tous les filets avec lui. Le Fil et
+  // les Envies n'en ont plus : aucun composant donné à une liste n'y est écrit sur place.
+  it("le Fil et les Envies : aucun composant de liste écrit sur place (recréé à chaque rendu)", () => {
+    for (const path of ["src/app/(app)/(tabs)/feed/index.tsx", "src/components/wishlist-panel.tsx"]) {
+      const source = readFileSync(join(root, path), "utf8");
+      expect(source, path).toContain("ListHeaderComponent=");
+      expect(source, path).not.toContain("ItemSeparatorComponent");
+      expect(source, path).not.toMatch(/(?:ListHeader|ListFooter|ListEmpty|ItemSeparator)Component=\{(?:\(|function|memo\()/);
+    }
+  });
 
   // Point 74 des retours du build 12 (au vrai passage de minuit) : relire le jour « à chaque affichage » ne suffisait pas,
   // une case gardée (memo) ou une ligne compilée ne se redessinant pas. L'horloge commune (lib/use-clock.ts) est un vrai

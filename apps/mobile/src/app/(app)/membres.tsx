@@ -1,49 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BackHandler, Keyboard, LayoutAnimation, Platform, Pressable, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { BackHandler, Keyboard, LayoutAnimation, Platform, View, useWindowDimensions } from "react-native";
 import { rowWidth } from "@/lib/cell-width";
 import { buttonLabelMaxScale, smallestCap } from "@/lib/text-fit";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, MemberPage, MemberRow } from "@monapp/shared-types";
-import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
-import { pressedStyle, withPressed } from "@/theme/pressed";
+import { color, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ApiError, acceptFollowRequest, declineFollowRequest, fetchFollowRequests, fetchFollowers, fetchFollowing, fetchPostLikes, followUser, unfollowUser } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { followActionFor, followButton, followStateOf } from "@/lib/follow-state";
 import { loadErrorMessage } from "@/lib/load-error";
-import {
-  filtersMembers,
-  isOwnMemberList,
-  isPostGone,
-  likesListTexts,
-  loadsWithoutTap,
-  memberListEmptyText,
-  memberListTitle,
-  membersMatching,
-  nextEmptyStreak,
-  parseLikeCount,
-  parseMemberListParams,
-  searchLoadsMore,
-  showsFindPeople,
-  showsRemoveFollower,
-  withFollowState,
-  type FollowListKind,
-} from "@/lib/member-lists";
+import { useAnnounce } from "@/lib/accessibility";
+import { filtersMembers, isOwnMemberList, isPostGone, likesListTexts, loadsWithoutTap, memberListEmptyText, memberListTitle, membersMatching, nextEmptyStreak, parseLikeCount, parseMemberListParams, searchLoadsMore, showsFindPeople, showsRemoveFollower, withFollowState, type FollowListKind } from "@/lib/member-lists";
 import { useToast } from "@/lib/toast-context";
-import { ErrorMessage } from "@/components/error-message";
+import { EmptyState } from "@/components/empty-state";
 import { MemberList } from "@/components/member-list";
 import { useRemoveFollower } from "@/components/remove-follower-sheet";
 import { useReportBlock } from "@/components/report-block-menu";
 import { Button } from "@/components/button";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
-import { CloseIcon, SearchIcon } from "@/components/icons";
 // Le mouvement de la recherche qui monte en haut (R5) : l'étirement, ou le fondu seul de « Réduire les animations ».
 import { EXPAND, FADE_ONLY } from "@/components/profile-search";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import type { MenuAction } from "@/lib/native-menus";
 import { themedStyles } from "@/theme/themed-styles";
+import { SearchCancel, SearchField } from "@/components/search-field";
 
 // Écran « membres » (lot « vie sociale ») : une liste de membres, choisie par
 // le paramètre `kind`.
@@ -56,7 +39,7 @@ import { themedStyles } from "@/theme/themed-styles";
 //     ont aimé une publication, avec le bouton d'abonnement sur chaque ligne.
 // Toute autre valeur ramène à l'onglet Activité.
 // Charte d'homogénéité (16 décembre 2026) : la barre des écrans poussés (R11, « ‹ » de 44 pt et le titre commun) ;
-// les boutons des lignes sont le bouton compact commun (R9 : « Suivre » plein, les autres encadrés) ; suivre change
+// les boutons des lignes sont le bouton compact commun (R9) ; suivre change
 // la ligne tout de suite et revient en arrière, avec un message, si le serveur refuse (R26) ; plus de vibration à
 // chaque toucher (R17) ; retirer un abonné passe par l'alerte au centre (R3) ; l'appui long sur une ligne ouvre ses
 // actions (R4 : Retirer, Signaler, Bloquer).
@@ -180,6 +163,7 @@ function RequestActions({ member, onDone }: { member: MemberRow; onDone: (id: st
 
   return (
     <>
+      {/* Version 8 : deux vrais boutons, comme dans l'app d'aujourd'hui ; « Accepter » en noir, « Refuser » en gris. */}
       <Button size="compact" label={t.privateAccount.accept} accessibilityLabel={t.privateAccount.acceptLabel(member.displayName)} onPress={() => answer(true)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
       <Button variant="secondary" size="compact" label={t.privateAccount.decline} accessibilityLabel={t.privateAccount.declineLabel(member.displayName)} onPress={() => answer(false)} disabled={busy} maxFontSizeMultiplier={buttonsCap} />
     </>
@@ -270,6 +254,7 @@ function RowFollowButton({ member, onState, onChanged }: { member: MemberRow; on
   const buttonCap = useRowButtonsCap(button.label);
   return (
     <Button
+      // Version 8 : toujours un vrai bouton ; « Suivre » en noir, l'état (« Suivi », « Demandé ») en gris.
       variant={button.primary ? "primary" : "secondary"}
       size="compact"
       maxFontSizeMultiplier={buttonCap}
@@ -298,44 +283,17 @@ function MemberSearchField({
   onCancel: () => void;
 }) {
   return (
-    <View style={[styles.searchRow, searching ? styles.searchRowTop : null]}>
-      <View style={styles.searchBar}>
-        <SearchIcon size={18} tint={color.acierSurPlinthe} strokeWidth={1.6} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder={t.memberLists.search}
-          placeholderTextColor={color.acierSurPlinthe}
-          value={query}
-          onChangeText={onChangeQuery}
-          onFocus={onStart}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          // Un champ de recherche, jamais la bulle « Remplir » d'iOS ni le remplissage d'Android.
-          textContentType="none"
-          autoComplete="off"
-          importantForAutofill="no"
-          returnKeyType="search"
-          keyboardAppearance={getActiveScheme()}
-          accessibilityLabel={t.memberLists.searchLabel}
-          testID="membres-recherche"
-        />
-        {query.length > 0 ? (
-          <Pressable
-            onPress={() => onChangeQuery("")}
-            style={({ pressed }) => [styles.clear, pressed ? pressedStyle : null]}
-            accessibilityRole="button"
-            accessibilityLabel={t.wishlist.clearSearch}
-          >
-            <CloseIcon size={18} filled tint={color.acierSurPlinthe} cross={color.plinthe} />
-          </Pressable>
-        ) : null}
-      </View>
-      {searching ? (
-        <Pressable onPress={onCancel} style={withPressed(styles.cancel)} accessibilityRole="button" testID="membres-recherche-annuler">
-          <Text style={styles.cancelLabel}>{t.common.cancel}</Text>
-        </Pressable>
-      ) : null}
+    <View style={styles.searchRow}>
+      <SearchField
+        value={query}
+        onChangeText={onChangeQuery}
+        onFocus={onStart}
+        placeholder={t.memberLists.search}
+        accessibilityLabel={t.memberLists.searchLabel}
+        style={styles.searchField}
+        testID="membres-recherche"
+      />
+      {searching ? <SearchCancel onPress={onCancel} testID="membres-recherche-annuler" /> : null}
     </View>
   );
 }
@@ -519,13 +477,9 @@ function LikesList({ postId, reactionCount, scrollProps }: { postId: string; rea
   // Le compteur d'abonnements de son propre profil suit.
   const countsChanged = useCallback(() => void refreshProfile().catch(() => {}), [refreshProfile]);
 
-  if (gone) {
-    return (
-      <View style={styles.gone}>
-        <ErrorMessage style={styles.goneMessage}>{t.postDetail.notFound}</ErrorMessage>
-      </View>
-    );
-  }
+  // Le même écran vide que sur la publication elle-même (app/(app)/publication.tsx), dit aussi sur l'iPhone.
+  useAnnounce(gone && t.postDetail.notFound);
+  if (gone) return <EmptyState title={t.postDetail.notFound} style={styles.gone} />;
 
   const texts = likesListTexts(pages.members?.length ?? 0, pages.hasMore, reactionCount);
   return (
@@ -595,35 +549,17 @@ export default function MembersScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   body: { flex: 1 },
-  gone: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: space.md },
-  goneMessage: { fontSize: font.secondary, textAlign: "center" },
-  // Le champ et « Annuler », comme Messages : plein, coins de 12, la loupe, la croix ; 16 pt de marge (R19).
+  gone: { flex: 1, justifyContent: "center" },
+  // Le champ et « Annuler », comme Messages (components/search-field.tsx) ; 16 pt de marge (R19).
   searchRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    paddingHorizontal: space.md,
+    paddingHorizontal: space.page,
     paddingTop: space.sm,
     maxWidth: size.contentMaxWidth,
     alignSelf: "center",
     width: "100%",
   },
-  // En haut de l'écran (la barre effacée) : un peu d'air sous l'heure.
-  searchRowTop: { paddingTop: space.sm + space.xs },
-  searchBar: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: space.sm,
-    minHeight: size.touchTarget,
-    backgroundColor: color.plinthe,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    paddingLeft: 12,
-  },
-  searchInput: { flex: 1, minWidth: 0, fontSize: font.secondary, color: color.encre, paddingVertical: space.sm },
-  clear: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  cancel: { flexShrink: 0, minHeight: size.touchTarget, justifyContent: "center" },
-  cancelLabel: { fontSize: font.body, lineHeight: lineHeight.body, color: color.encre },
+  searchField: { flex: 1 },
 }));

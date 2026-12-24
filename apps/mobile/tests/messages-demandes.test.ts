@@ -13,11 +13,12 @@ const code = (path: string) =>
     .replace(/^\s*\/\/.*$/gm, "");
 const screen = code("app/(app)/(tabs)/messages.tsx");
 
-describe("croquis 58 : deux pastilles sous la recherche, « Principal » et « Demandes · N »", () => {
-  it("le choix commun, forme compacte (R14), sous le champ ; caché sans aucune demande et pendant une recherche", () => {
-    expect(screen).toMatch(/<SegmentedChoice\s+compact\s+label=\{t\.messages\.boxesLabel\}/);
+describe("croquis 58 : deux onglets sous la recherche, « Principal » et « Demandes N »", () => {
+  it("version 6 : les onglets communs (components/text-tabs.tsx), sous le champ ; cachés sans aucune demande et pendant une recherche", () => {
+    expect(screen).toMatch(/<TextTabs\s+testID="messages-onglets"\s+label=\{t\.messages\.boxesLabel\}/);
+    expect(screen).not.toContain("SegmentedChoice");
     expect(screen).toContain('{ value: "main", label: t.messages.main },');
-    expect(screen).toContain('{ value: "requests", label: t.messages.requestsCount(requestCount), accessibilityLabel: t.messages.requestsLabel(requestCount) },');
+    expect(screen).toContain('{ value: "requests", label: t.messages.requests, count: requestCount, accessibilityLabel: t.messages.requestsLabel(requestCount) },');
     expect(screen).toContain("const requestCount = page?.invitations.length ?? 0;");
     expect(screen).toContain("searching || requestCount === 0 ? null : (");
     expect(screen.indexOf("{isEmpty ? null : searchField}")).toBeLessThan(screen.indexOf("{isEmpty ? null : boxes}"));
@@ -49,6 +50,9 @@ describe("croquis 58 : deux pastilles sous la recherche, « Principal » et « D
 
   it("les textes : la phrase du croquis, exacte (une demande vient d'un membre qui n'est pas de vos amis)", () => {
     expect(fr.messages.main).toBe("Principal");
+    // Version 6 : le mot de l'onglet, son nombre à côté ; VoiceOver lit la phrase entière.
+    expect([fr.messages.requests, en.messages.requests]).toEqual(["Demandes", "Requests"]);
+    expect(fr.messages.requestsLabel(2)).toBe("Demandes, 2 en attente");
     expect(fr.messages.requestsCount(2)).toBe("Demandes · 2");
     expect(en.messages.requestsCount(2)).toBe("Requests · 2");
     expect(fr.messages.invitations).toBe("Demandes");

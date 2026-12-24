@@ -168,12 +168,25 @@ describe("la feuille commune (components/send-sheet.tsx)", () => {
     expect(sheet).toContain("PRIVACY_LEVELS.map((level) => ({");
     expect(sheet).toContain("checked: level === publish.defaultPrivacy,");
     expect(sheet).toContain("onPress: () => closeThen(() => publish.onPublish(level)),");
-    expect(sheet).toContain("<ActionMenu");
+    // Nouveau look (version 6) : la rangée d'actions commune (components/action-row.tsx), sans ronds ; un mot sous l'icône
+    // (« Publier »), la phrase entière pour VoiceOver et pour le menu.
+    const actions = sheet.slice(sheet.indexOf("<ActionRow labels={actionLabels}"), sheet.indexOf("</ActionRow>"));
+    expect(actions).toMatch(/<ActionCellMenu\s+icon=\{[^\n]*\}\s+label=\{t\.sendSheet\.publish\}\s+menuLabel=\{t\.wishlistItem\.republish\}/);
+    expect(actions).toContain("actions={publishActions}");
+    expect(fr.sendSheet.publish).toBe("Publier");
+    expect(fr.wishlistItem.republish).toBe("Publier sur mon profil");
+    const row = read("components/action-row.tsx");
+    const cellMenu = row.slice(row.indexOf("export function ActionCellMenu({"));
+    expect(cellMenu).toContain("<ActionMenu label={menuLabel}");
   });
 
   it("le champ de recherche : jamais la bulle « Remplir » d'iOS, le clavier aux couleurs de l'app, un nom pour VoiceOver", () => {
-    for (const prop of ['textContentType="none"', 'autoComplete="off"', 'returnKeyType="search"', "keyboardAppearance={getActiveScheme()}", "accessibilityLabel={t.messages.chooseSearchLabel}"]) {
-      expect(sheet, prop).toContain(prop);
+    // Nouveau look (version 6) : le champ de recherche commun (components/search-field.tsx) porte ces réglages.
+    expect(sheet).toMatch(/<SearchField\s+value=\{search\.query\}\s+onChangeText=\{search\.search\}/);
+    expect(sheet).toContain("accessibilityLabel={t.messages.chooseSearchLabel}");
+    const field = read("components/search-field.tsx");
+    for (const prop of ['textContentType="none"', 'autoComplete="off"', 'returnKeyType="search"', "keyboardAppearance={getActiveScheme()}", "accessibilityLabel={accessibilityLabel}"]) {
+      expect(field, prop).toContain(prop);
     }
   });
 

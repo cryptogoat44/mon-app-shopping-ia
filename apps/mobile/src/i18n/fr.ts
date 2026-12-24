@@ -12,6 +12,8 @@ export const fr = {
     close: "Fermer",
     retry: "Réessayer",
     moreOptions: "Plus d'options",
+    /** Au bout d'une note courte : ouvre la feuille du texte complet (components/text-sheet.tsx, version 6). */
+    learnMore: "En savoir plus",
     /** Une action d'un sous-menu, lue par VoiceOver (« Signaler : Spam ») : charte d'homogénéité, R4. */
     menuPath: (menu: string, action: string) => `${menu} : ${action}`,
     viewProfile: (name: string) => `Voir le profil de ${name}`,
@@ -65,11 +67,12 @@ export const fr = {
   welcome: {
     explain: `Ajoutez une vidéo ou une photo. ${BRAND} retrouve la pièce et vous dit où l'acheter.`,
     // Build 11 (croquis 16 « Premier écran », validé par le fondateur le 14 décembre 2026) : les deux entrées en
-    // toutes lettres, et « Aide » en haut à droite (l'adresse de contact n'est plus écrite sur cet écran).
+    // toutes lettres, et « Aide » (l'adresse de contact n'est plus écrite sur cet écran).
     cta: "Créer un compte",
     login: "J'ai déjà un compte",
     help: "Aide",
-    terms: "Conditions d'utilisation",
+    // Version 6 : un mot au pied de l'écran ; VoiceOver lit « Conditions d'utilisation ».
+    terms: "Conditions",
     privacy: "Confidentialité",
   },
   vaultLabels: {
@@ -106,7 +109,7 @@ export const fr = {
   peopleSearch: {
     placeholder: "Rechercher un profil",
     label: "Rechercher un profil",
-    empty: "Aucun profil trouvé.",
+    empty: "Aucun profil trouvé",
     error: "La recherche a échoué. Réessayez.",
     following: "Suivi",
     // Retours du build 2 : titre de l'écran, à côté de « ‹ ».
@@ -176,7 +179,7 @@ export const fr = {
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 1) : retirer une capture de la rangée (appui long),
     // ou la rangée entière (« ••• »). Rien n'est supprimé de la photothèque.
     screenshotsOptions: "Options de vos dernières captures",
-    screenshotsMenuNote: "Rien n'est supprimé de vos photos. Pour réafficher la rangée : Réglages › Vos données.",
+    screenshotsMenuNote: "Rien n'est supprimé de vos photos. Pour réafficher la rangée : Réglages, puis Votre galerie.",
     screenshotsShowHidden: "Réafficher les captures masquées",
     screenshotsHideRow: "Ne plus afficher",
     screenshotHide: "Masquer cette capture",
@@ -366,9 +369,9 @@ export const fr = {
     howItWorks: {
       title: "Comment ça marche",
       steps: (addPhoto: string) => [
-        "Mettez la vidéo en pause quand la pièce est bien visible, et faites une capture d'écran.",
-        `Ajoutez-la avec « ${addPhoto} », puis entourez la pièce.`,
-        `${BRAND} vous montre où l'acheter, en 10 à 20 secondes.`,
+        "Mettez la vidéo en pause quand la pièce est bien visible, et faites une capture d'écran",
+        `Ajoutez-la avec « ${addPhoto} », puis entourez la pièce`,
+        `${BRAND} vous montre où l'acheter, en 10 à 20 secondes`,
       ],
     },
     kept: "Ajoutée à vos Envies",
@@ -389,6 +392,8 @@ export const fr = {
       },
       // Fin d'une liste : « a, b et c ».
       lastItem: (items: string, last: string) => `${items} et ${last}`,
+      readTerms: "Lire les conditions",
+      readPrivacy: "Lire la politique",
       notReceived: "Rien reçu après quelques minutes ? Vérifiez les courriers indésirables, puis renvoyez l'e-mail.",
       resend: "Renvoyer l'e-mail",
       resending: "Envoi…",
@@ -450,6 +455,9 @@ export const fr = {
       withdrawnPlay: "Accord retiré : votre téléphone ne chargera la prochaine vidéo chez TikTok ou Instagram que si vous touchez Lecture.",
       // Aucun accord encore (première vidéo, ou après un retrait) : rien à retirer, la règle seulement.
       none: "Votre téléphone ne charge aucune vidéo chez TikTok ou Instagram tant que vous n'avez pas touché Lecture.",
+      given: "Accepté",
+      gone: "Retiré",
+      notYet: "Non accepté",
     },
     // Retours du build 3 : notre barre de lecture sous la vidéo (TikTok), le bouton Lecture qui vaut accord,
     // et la phrase affichée quand l'image du moment vient de notre serveur.
@@ -793,7 +801,7 @@ export const fr = {
     doneHint: "Ferme le guide. Le champ du lien et les boutons Vidéo, Photo et Appareil photo sont juste au-dessus.",
   },
   // Croquis 49 « Un exemple guidé au premier lancement » (validé par le fondateur le 16 décembre 2026) : le guide finit
-  // sur « Essayez sur cet exemple » : un dessin de l'app, le sac à entourer, puis un résultat préparé, rangé dans l'app
+  // sur « Essayez sur cet exemple » : une photo, l'écharpe à entourer, puis un résultat préparé, rangé dans l'app
   // (lib/example-guide.ts) : aucune recherche comptée, aucun lien ; boutiques et prix fictifs, et l'écran le dit.
   // « À vous » ramène aux trois façons d'entrer de Spotter (décision du fondateur du 16 décembre 2026).
   exampleGuide: {
@@ -842,6 +850,8 @@ export const fr = {
   targeting: {
     title: "Entourez la pièce",
     caption: "La recherche porte sur la zone que vous entourez.",
+    // Version 8 : la pièce entourée, l'image s'est réduite ; un toucher la remet en grand.
+    circledCaption: "Touchez l'image pour l'entourer à nouveau.",
     // Consigne avant le premier tracé.
     instruction: {
       finger: "Entourez la pièce avec votre doigt",
@@ -1244,12 +1254,15 @@ export const fr = {
     captureWordsNone: "Mots d'iOS : aucun",
   },
   wishlistItem: {
+    // Version 6 : à la suite du prix ; le prix du jour où elle a été gardée (barré), lu par VoiceOver.
+    atShop: (shop: string) => `chez ${shop}`,
+    keptPrice: (price: string) => `gardée à ${price}`,
     backLabel: "Retour aux Envies",
     remove: "Retirer de mes Envies",
     removeConfirm: "Retirer cette pièce de vos Envies ?",
     removed: "Retirée de vos Envies",
     removeError: "Le retrait a échoué. Réessayez.",
-    notFound: "Cette envie n'est plus disponible.",
+    notFound: "Cette envie n'est plus disponible",
     confirm: "Retirer",
     // Charte (R3) : la ligne sous la question, quand l'envie a une publication sur le profil.
     removeConfirmWithPost: "Sa publication sera aussi supprimée.",
@@ -1262,7 +1275,7 @@ export const fr = {
     republishing: "Publication…",
     republished: "Envie publiée sur votre profil",
     republishError: "La publication a échoué. Réessayez.",
-    sharedState: (privacy: string) => `Sur votre profil · ${privacy}`,
+    sharedState: (privacy: string) => `Sur votre profil, ${privacy}`,
     viewPost: "Voir la publication",
     shareAgainHint:
       "Pour changer qui la voit, modifiez la visibilité depuis la publication. Pour obtenir une nouvelle image, supprimez la publication puis republiez l'envie.",
@@ -1384,7 +1397,7 @@ export const fr = {
     searchLabel: "Rechercher un profil",
     // Croquis 40 (16 décembre 2026) : les pièces reçues sont la puce « Reçues » d'Enregistrements.
     hint: "La personne retrouvera la pièce dans Enregistrements, sous « Reçues ». Certaines personnes n'acceptent que les pièces des comptes qu'elles suivent.",
-    empty: "Aucun profil trouvé.",
+    empty: "Aucun profil trouvé",
     searchError: "La recherche a échoué. Réessayez.",
     send: "Envoyer",
     sending: "Envoi…",
@@ -1400,6 +1413,8 @@ export const fr = {
     chooseFirst: "Choisissez d'abord une personne",
     peopleEmpty: "Cherchez un profil pour lui envoyer cette pièce.",
     peopleError: "Impossible de charger vos conversations. Cherchez un profil.",
+    // « Publier sur mon profil », en un mot sous son icône (VoiceOver et le menu gardent la phrase).
+    publish: "Publier",
     copyLink: "Copier le lien",
     shareTo: "Partager vers…",
     postSent: (name: string) => `Publication envoyée à ${name}`,
@@ -1429,13 +1444,14 @@ export const fr = {
     // Croquis 58 : les deux pastilles sous la recherche ; « Demandes » porte leur nombre (cachées quand il n'y en a aucune).
     boxesLabel: "Conversations ou demandes",
     main: "Principal",
+    requests: "Demandes",
     requestsCount: (n: number) => `Demandes · ${n}`,
     requestsLabel: (n: number) => `Demandes, ${n} en attente`,
     // Charte d'homogénéité (R16, croquis 26) : l'écran vide commun, un titre court, une phrase, une action.
     // Analyse « expérience », n° 21 (16 décembre 2026) : la phrase dit ce qui arrivera ici ; l'action est « Nouveau
     // message » (croquis 43), plus besoin de passer par un profil.
-    emptyTitle: "Aucune conversation pour l'instant",
-    emptyBody: "Écrivez à un membre ou envoyez-lui une pièce : vos conversations apparaîtront ici.",
+    emptyTitle: "Aucune conversation",
+    emptyBody: "Écrivez à un membre ou envoyez-lui une pièce.",
     loadError: "Impossible de charger vos messages.",
     loadMore: "Afficher les conversations plus anciennes",
     unread: "Non lu",
@@ -1443,6 +1459,8 @@ export const fr = {
     previewMine: (text: string) => `Vous : ${text}`,
     previewWish: "Envie partagée",
     previewInvitationSent: "Invitation envoyée, en attente de réponse",
+    // Le même aperçu, écrit dans la liste : court, jamais coupé (VoiceOver lit la phrase entière).
+    previewInvitationShort: "Invitation en attente",
     hiddenMessage: "Message indisponible",
     messageButton: "Message",
     messageButtonLabel: (name: string) => `Écrire à ${name}`,
@@ -1453,6 +1471,7 @@ export const fr = {
     attachWish: "Joindre une envie",
     removeWish: "Retirer l'envie jointe",
     attachedWish: (title: string) => `Envie jointe : ${title}`,
+    attachedWishKind: "Envie jointe",
     invitationNotice: (name: string) =>
       `Ce premier message est une invitation : ${name} pourra l'accepter ou la refuser. Vous ne pourrez plus écrire avant sa réponse.`,
     waitingNotice: (name: string) => `Invitation envoyée. Vous pourrez écrire de nouveau quand ${name} l'aura acceptée.`,
@@ -1471,7 +1490,7 @@ export const fr = {
     actionError: "Votre réponse n'a pas pu être envoyée. Réessayez.",
     loadConversationError: "Impossible de charger cette conversation.",
     loadingConversation: "Chargement de la conversation",
-    notFound: "Cette conversation n'est pas disponible.",
+    notFound: "Cette conversation n'est pas disponible",
     loadOlder: "Afficher les messages précédents",
     emptyThread: "Aucun message pour l'instant.",
     // Lot « messages vus » : sous votre dernier message d'une conversation
@@ -1491,8 +1510,8 @@ export const fr = {
     wishLabel: (title: string) => `Envie : ${title}`,
     sendToConversation: "Envoyer dans une conversation",
     chooseTitle: "Envoyer dans…",
-    chooseHint: "Choisissez une conversation : l'envie y sera jointe, et vous pourrez ajouter un mot avant d'envoyer.",
-    chooseEmpty: "Aucune conversation ouverte pour l'instant. Cherchez une personne ci-dessous pour lui écrire.",
+    chooseHint: "Vous pourrez ajouter un mot avant d'envoyer l'envie.",
+    chooseEmpty: "Aucune conversation pour l'instant. Cherchez une personne ci-dessus pour lui écrire.",
     chooseLabel: (name: string) => `Envoyer à ${name}`,
     pickerTitle: "Joindre une envie",
     pickerEmptyTitle: "Aucune envie pour l'instant",
@@ -1505,13 +1524,14 @@ export const fr = {
     // vos recherches part dans une conversation, sans être gardée dans vos Envies.
     sendToFriend: "Envoyer à un ami",
     sendToFriendLabel: (title: string) => `Envoyer ${title} à un ami`,
-    chooseHintPiece: "Choisissez une conversation : la pièce y sera jointe, et vous pourrez ajouter un mot avant d'envoyer.",
+    chooseHintPiece: "Vous pourrez ajouter un mot avant d'envoyer la pièce.",
     chooseSomeoneElse: "Écrire à une autre personne",
     // Glossaire (R30, charte du 16 décembre 2026) : toujours « Rechercher un profil ».
     chooseSearchLabel: "Rechercher un profil",
-    chooseSearchEmpty: "Aucun profil trouvé.",
+    chooseSearchEmpty: "Aucun profil trouvé",
     chooseSearchError: "La recherche a échoué. Réessayez.",
     attachedPiece: (title: string) => `Pièce jointe : ${title}`,
+    attachedPieceKind: "Pièce jointe",
     attachedPieceFallback: "Pièce de votre recherche",
     removePiece: "Retirer la pièce jointe",
     pieceSent: (name: string) => `Pièce envoyée à ${name}`,
@@ -1520,7 +1540,7 @@ export const fr = {
     // l'onglet Messages ; il filtre, sur le téléphone, celles déjà chargées, par nom ou nom d'utilisateur.
     search: "Rechercher",
     searchLabel: "Rechercher une conversation",
-    searchEmpty: "Aucune conversation trouvée.",
+    searchEmpty: "Aucune conversation trouvée",
     // Croquis 43 (validé par le fondateur le 16 décembre 2026) : le crayon en haut à droite de la liste, et le titre du
     // choix de la personne à qui écrire.
     newMessage: "Nouveau message",
@@ -1573,6 +1593,8 @@ export const fr = {
     sheetTitle: "Alerte pour cette pièce",
     sheetIntro:
       `${BRAND} vous prévient tout de suite quand une recherche faite dans ${BRAND} montre cette pièce dans la même boutique, sous votre prix ou de nouveau en stock. Personne ne sait qui l'a cherchée, ni qui la suit.`,
+    // Version 6 : la phrase qui protège, seule à l'écran ; le texte entier derrière « En savoir plus ».
+    sheetPrivacy: "Personne ne sait qui l'a cherchée, ni qui la suit.",
     // Nouvelle version (0041) : « Prévenez-moi si le prix passe sous [ ] € ».
     targetLabel: "Prévenez-moi si le prix passe sous",
     targetFieldLabel: (currency: string) => `Seuil de prix, en ${currency}`,
@@ -1588,8 +1610,12 @@ export const fr = {
     keyboardDone: "OK",
     // La fiche d'une envie dit ce qui a changé (la notification reste générique).
     lastSeenPrice: (price: string) => `Dernier prix vu : ${price}`,
+    // Version 6 : sans le montant, quand il est déjà écrit en grand juste au-dessus.
+    lastSeenShort: "Dernier prix vu",
     stockAvailable: "Disponible",
     stockSoldOut: "Épuisée",
+    // Version 6 : à la suite de « Dernier prix vu », sous le prix (VoiceOver lit « Épuisée »).
+    stockNone: "Indisponible",
     switchTurnsOn: "Cela active aussi « Alertes prix et stock » dans Réglages.",
     iphoneOnly: `Les notifications des alertes arrivent sur l'app ${BRAND} pour iPhone.`,
     save: "Enregistrer",
@@ -1610,6 +1636,7 @@ export const fr = {
     settingTitle: "Alertes prix et stock",
     settingSwitchLabel: "Recevoir les alertes prix et stock de vos envies",
     settingOn: `Activées : ${BRAND} vous prévient pour les envies dont vous avez activé l'alerte.`,
+    settingOnShort: `${BRAND} vous prévient pour les envies dont l'alerte est activée. Pour en régler une, touchez sa cloche dans vos Envies.`,
     settingOff: "Désactivées : aucune alerte ne vous est envoyée. Pour suivre une envie, touchez sa cloche.",
     settingFailed: "Votre choix n'a pas pu être enregistré. Réessayez.",
     // Nouvelle version (0041) : un réglage à part, allumé par défaut.
@@ -1637,7 +1664,7 @@ export const fr = {
     // Parcours 3 : la baisse de prix se voit dans l'app (grille des Envies,
     // fiche d'une Envie), même interrupteur « Alertes prix et stock » coupé.
     priceDrop: "Baisse de prix",
-    priceDropAt: (price: string) => `Baisse de prix · ${price}`,
+    priceDropAt: (price: string) => `Baisse de prix : ${price}`,
     // Le même, lu par VoiceOver (une virgule plutôt que « · » ; analyse VoiceOver du 16 décembre 2026).
     priceDropAtSpoken: (price: string) => `baisse de prix : ${price}`,
     // Lot « alertes visibles » : les nouveautés en tête de vos Envies. Chaque
@@ -1646,18 +1673,20 @@ export const fr = {
     newsTitle: (count: number) => (count === 1 ? "1 nouveauté" : `${count} nouveautés`),
     newsSource: `Repérées dans les recherches faites dans ${BRAND}.`,
     newsPriceDrop: (title: string, price: string, gap: string, day: string, shop: string | null) =>
-      shop ? `${title} : ${price}, ${gap} sous votre seuil · prix vu le ${day} chez ${shop}` : `${title} : ${price}, ${gap} sous votre seuil · prix vu le ${day}`,
+      shop ? `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day} chez ${shop}` : `${title} : ${price}, ${gap} sous votre seuil, prix vu le ${day}`,
     newsRestock: (title: string, day: string, shop: string | null) =>
-      shop ? `De nouveau disponible : ${title} · vu le ${day} chez ${shop}` : `De nouveau disponible : ${title} · vu le ${day}`,
+      shop ? `De nouveau disponible : ${title}, vu le ${day} chez ${shop}` : `De nouveau disponible : ${title}, vu le ${day}`,
+    // Version 6 : un retour en stock, sous le nom de la pièce (VoiceOver lit la phrase entière au-dessus).
+    newsRestockShort: "De nouveau disponible",
     newsOpenHint: "Ouvre cette envie",
     newsHide: "Masquer",
     newsHideLabel: "Masquer les nouveautés",
     newsTabLabel: (tab: string) => `${tab}, avec des nouveautés`,
     // Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : les baisses de prix
-    // dans Activité (« 375 € → 319 € (−15 %) », la boutique et le jour) ; l'écart est celui avec VOTRE seuil.
+    // dans Activité, la boutique et le jour ; l'écart est celui avec VOTRE seuil. Version 6 : une phrase, sans flèche.
     activityDropsTitle: "Baisses de prix",
-    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${from} → ${to} (−${percent} %)` : `${from} → ${to}`),
-    dropMeta: (shop: string | null, day: string) => (shop ? `chez ${shop} · ${day}` : day),
+    dropChange: (from: string, to: string, percent: number | null) => (percent ? `${to}, ${percent} % sous votre seuil de ${from}` : `${to}, sous votre seuil de ${from}`),
+    dropMeta: (shop: string | null, day: string) => (shop ? `chez ${shop}, ${day}` : day),
     dropLabel: (title: string, price: string, threshold: string, shop: string | null, day: string) =>
       `${title} : ${price}, sous votre seuil de ${threshold}${shop ? `, chez ${shop}` : ""}, ${day}`,
     newsToday: "aujourd'hui",
@@ -1675,7 +1704,8 @@ export const fr = {
     // collections » en haut des Envies (« + Nouvelle », puis une carte par collection), et « Tout voir » vers la liste.
     rowTitle: "Mes collections",
     newShort: "Nouvelle",
-    seeAll: "Tout voir\u00a0›",
+    count: (n: number) => `${n} collection${n > 1 ? "s" : ""}`,
+    seeAll: "Tout voir",
     seeAllLabel: "Voir toutes vos collections",
     nameLabel: "Nom de la collection",
     nameCounter: (n: number, max: number) => `${n} / ${max} caractères`,
@@ -1691,8 +1721,11 @@ export const fr = {
     emptyTitle: "Aucune envie ici pour l'instant",
     empty: "Ouvrez une envie et touchez « Ajouter à une collection ».",
     privateState: "Privée : vous seul la voyez.",
+    // Version 6 : la même chose en deux mots, sous le nom d'une collection.
+    friendsShort: "Visible par vos amis",
     friendsState: "Visible par vos amis (les membres que vous suivez et qui vous suivent).",
     manage: "Gérer",
+    manageTitle: "Gérer la collection",
     visibilityTitle: "Qui la voit",
     visibilityPrivate: "Privée",
     visibilityFriends: "Mes amis",
@@ -1721,11 +1754,13 @@ export const fr = {
     friendSection: "Collections",
     friendSectionHint: (name: string) => `Les envies que ${name} montre à ses amis.`,
     itemCount: (n: number) => `${n} envie${n > 1 ? "s" : ""}`,
+    // Version 6 : sous la couverture d'une collection sans envie.
+    itemCountNone: "Vide",
     openCollection: (name: string, n: number) => `${name}, ${n} envie${n > 1 ? "s" : ""}`,
     back: "Retour",
     by: (name: string) => `Collection de ${name}`,
-    notFound: "Cette collection n'est pas disponible.",
-    friendEmpty: "Aucune envie dans cette collection pour l'instant.",
+    notFound: "Cette collection n'est pas disponible",
+    friendEmpty: "Aucune envie dans cette collection pour l'instant",
     loadMore: "Afficher la suite",
     loadMoreError: "La suite n'a pas pu être chargée. Réessayez.",
     keep: "Garder",
@@ -1768,6 +1803,25 @@ export const fr = {
     removeConfirmCta: "Supprimer",
     removed: "Pièce supprimée",
     removeError: "La pièce n'a pas pu être supprimée. Réessayez.",
+  },
+  // Version 8 (demande du fondateur, 23 décembre 2026) : toutes les pièces envoyées dans une conversation, dans les deux
+  // sens, ouvertes depuis la barre de la conversation (app/(app)/pieces-echangees.tsx).
+  exchanged: {
+    title: "Pièces échangées",
+    openHint: "Toutes les pièces envoyées dans cette conversation.",
+    tabsLabel: "Pièces à afficher",
+    all: "Toutes",
+    received: "Reçues",
+    sent: "Envoyées",
+    emptyTitle: "Aucune pièce échangée",
+    empty: (name: string) => `Les pièces que vous vous envoyez, vous et ${name}, se retrouveront ici.`,
+    emptyReceived: (name: string) => `${name} ne vous a pas encore envoyé de pièce.`,
+    emptySent: (name: string) => `Vous n'avez pas encore envoyé de pièce à ${name}.`,
+    loadError: "Impossible de charger les pièces échangées.",
+    receivedDay: (day: string) => `Reçue ${day}`,
+    sentDay: (day: string) => `Envoyée ${day}`,
+    // Une date dans la phrase : « Reçue le 9 nov. ».
+    onDate: (date: string) => `le ${date}`,
   },
   // Croquis 40 « Un seul endroit pour ce qu'on garde » (validé par le fondateur le 16 décembre 2026) : Enregistrements,
   // ouvert depuis Profil › Envies, comme les « Enregistrements » d'Instagram ; une puce par sorte de chose gardée.
@@ -1829,14 +1883,14 @@ export const fr = {
     deleting: "Suppression…",
     deleted: "Publication supprimée",
     deleteError: "La suppression a échoué. Réessayez.",
-    notFound: "Cette publication n'est pas disponible.",
+    notFound: "Cette publication n'est pas disponible",
     cancel: "Annuler",
     confirm: "Supprimer",
   },
   userProfile: {
-    posts_count: (n: number) => `${n} publication${n > 1 ? "s" : ""}`,
-    followers: (n: number) => `${n} abonné${n > 1 ? "s" : ""}`,
-    following: (n: number) => `${n} abonnement${n > 1 ? "s" : ""}`,
+    posts_count: (n: number) => `${n.toLocaleString("fr-FR")} publication${n > 1 ? "s" : ""}`,
+    followers: (n: number) => `${n.toLocaleString("fr-FR")} abonné${n > 1 ? "s" : ""}`,
+    following: (n: number) => `${n.toLocaleString("fr-FR")} abonnement${n > 1 ? "s" : ""}`,
     follow: "Suivre",
     // Le bouton d'abonnement d'une liste, lu par VoiceOver avec le nom (« Suivre : Marie ») : sans lui, « Suivre,
     // bouton » revenait à chaque ligne (analyse VoiceOver du 16 décembre 2026). Le mot visible reste au début.
@@ -1846,11 +1900,11 @@ export const fr = {
     followError: "L'abonnement n'a pas pu être changé. Réessayez.",
     posts: "Publications",
     noPosts: "Aucune publication visible pour l'instant.",
-    notFound: "Ce profil n'est pas disponible.",
+    notFound: "Ce profil n'est pas disponible",
     loadError: "Impossible de charger ce profil.",
     more: "Signaler ou bloquer",
     // Lot « étagères des amis » : l'état vide nomme la personne (vrai aussi quand ses publications sont privées).
-    noPostsNamed: (name: string) => `${name} n'a encore rien publié.`,
+    noPostsNamed: (name: string) => `${name} n'a encore rien publié`,
   },
   wishlist: {
     title: "Envies",
@@ -1868,6 +1922,7 @@ export const fr = {
     // Recherche, tri et total (2026-11-09, lib/wishlist-view.ts). Textes à valider.
     searchPlaceholder: "Rechercher par nom ou boutique",
     searchLabel: "Rechercher dans vos Envies, par nom ou par boutique",
+    searchInCollection: "Rechercher dans la collection",
     clearSearch: "Effacer la recherche",
     searchEmptyTitle: "Aucun résultat",
     searchEmpty: (query: string, inCollection: boolean) =>
@@ -1878,9 +1933,9 @@ export const fr = {
     sortPriceDesc: "Prix décroissant",
     // Total des envies affichées, dans la devise la plus fréquente, sans conversion.
     totalLine: (n: number, total: string, scope: "all" | "collection" | "search") =>
-      `${n} ${n > 1 ? "envies" : "envie"}${scope === "search" ? (n > 1 ? " trouvées" : " trouvée") : scope === "collection" ? " dans cette collection" : ""} · total ${total}`,
+      `${n} ${n > 1 ? "envies" : "envie"}${scope === "search" ? (n > 1 ? " trouvées" : " trouvée") : scope === "collection" ? " dans cette collection" : ""}, total ${total}`,
     noPriceLine: (n: number, scope: "all" | "collection" | "search") =>
-      `${n} ${n > 1 ? "envies" : "envie"}${scope === "search" ? (n > 1 ? " trouvées" : " trouvée") : scope === "collection" ? " dans cette collection" : ""} · aucun prix indiqué`,
+      `${n} ${n > 1 ? "envies" : "envie"}${scope === "search" ? (n > 1 ? " trouvées" : " trouvée") : scope === "collection" ? " dans cette collection" : ""}, aucun prix indiqué`,
     totalOtherCurrency: (n: number) => (n > 1 ? `+ ${n} dans d'autres devises` : "+ 1 dans une autre devise"),
     totalWithoutPrice: (n: number) => `+ ${n} sans prix`,
     totalLoading: "Calcul du total…",
@@ -1892,7 +1947,7 @@ export const fr = {
     // Glossaire (R30, charte du 16 décembre 2026) : « OK » accuse réception.
     privacyOk: "OK",
     searchClose: "Fermer la recherche",
-    sortShort: { recent: "Récentes", price_asc: "Prix ↑", price_desc: "Prix ↓" },
+    sortShort: { recent: "Récentes", price_asc: "Prix croissant", price_desc: "Prix décroissant" },
     sortButtonLabel: (current: string) => `Trier, actuellement : ${current}`,
     // Lot « étagères des amis » : la phrase quand « Montrer mes Envies à mes amis » est allumé.
     privateNoteFriends: "Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.",
@@ -1908,11 +1963,13 @@ export const fr = {
     lifestyle: "Lifestyle",
     // Charte (R14) : le nom du choix Mes achats · Lifestyle · Envies pour VoiceOver.
     tabsLabel: "Sections du profil",
+    // Version 6 : le mot de la barre du haut (VoiceOver lit « Modifier le profil »).
+    edit: "Modifier",
     posts: "Publications",
     // Les deux compteurs du profil, chacun lu d'un seul arrêt par VoiceOver (« 12 achats ») : le nombre et son nom se
     // lisaient séparément (analyse VoiceOver du 16 décembre 2026).
-    purchasesCount: (n: number) => `${n} achat${n > 1 ? "s" : ""}`,
-    postsCount: (n: number) => `${n} publication${n > 1 ? "s" : ""}`,
+    purchasesCount: (n: number) => `${n.toLocaleString("fr-FR")} achat${n > 1 ? "s" : ""}`,
+    postsCount: (n: number) => `${n.toLocaleString("fr-FR")} publication${n > 1 ? "s" : ""}`,
     verified: "Achat vérifié",
     publish: "Publier",
     follow: "Suivre",
@@ -1924,8 +1981,8 @@ export const fr = {
     emptyVault: "Vos pièces achetées, réunies ici avec leur photo, prêtes à montrer à vos amis ou à publier.",
     addPiece: "Ajouter une pièce",
     avatarUpdated: "Photo de profil mise à jour",
-    emptyLifestyle: "Aucune publication pour l'instant",
-    emptyLifestyleBody: "Vos photos publiées s'afficheront ici.",
+    emptyLifestyle: "Aucune publication",
+    emptyLifestyleBody: "Montrez une pièce que vous avez trouvée.",
     lifestylePhoto: "Photo publiée",
     emptyLifestyleCta: "Publier une photo",
     loadError: "Impossible de charger cette section.",
@@ -1941,14 +1998,18 @@ export const fr = {
   vaultItem: {
     backLabel: "Retour à Mes achats",
     changePhoto: "Changer la photo",
+    // Version 6 : le mot court de la case ; VoiceOver lit la phrase entière.
+    changePhotoCell: "Photo",
     photoChanged: "Photo mise à jour",
     changePhotoError: "La photo n'a pas pu être changée. Réessayez.",
     // Charte (R30) : « Publier sur mon profil », le verbe de toute l'app pour montrer une pièce sur son profil.
     privateNote: "Vos achats sont privés : personne d'autre que vous ne les voit. Pour montrer cette pièce, publiez-la sur votre profil.",
-    shareVisibility: "Publication visible par",
+    shareVisibility: "Publier sur mon profil, visible par",
     share: "Publier sur mon profil",
+    // Version 6 : le mot court de la case ; VoiceOver lit la phrase entière.
+    publishCell: "Publier",
     shared: "Publiée sur votre profil",
-    sharedState: (visibility: string) => `Publiée sur votre profil · ${visibility}`,
+    sharedState: (visibility: string) => `Publiée sur votre profil, ${visibility}`,
     viewPost: "Voir la publication",
     shareAgainHint: "Pour changer qui la voit, modifiez la visibilité depuis la publication.",
     // Charte (R3, R30) : la pièce est détruite, donc « Supprimer » ; l'alerte au centre pose la question, la ligne dessous
@@ -1981,6 +2042,7 @@ export const fr = {
     photoLabel: "Photo de la pièce",
     titleLabel: "Titre",
     categoryLabel: "Catégorie",
+    categoryNone: "Choisir",
     submit: "Ajouter",
     submitting: "Ajout en cours…",
     added: "Pièce ajoutée à Mes achats",
@@ -2023,6 +2085,33 @@ export const fr = {
     discardTitle: "Abandonner cette publication ?",
     discardLine: "Les photos et le texte ne seront pas gardés.",
     discard: "Abandonner",
+  },
+  // Les auteurs des photos de l'accueil (lib/photo-credits.ts) : leur licence demande de les nommer.
+  photoCredits: {
+    title: "Crédits photos",
+    note: "Les photos de l'accueil ont été recadrées et passées en noir et blanc. Touchez une ligne pour voir la photo d'origine.",
+    license: "Licence CC BY 2.0",
+    photoBy: (piece: string, author: string) => `${piece}, ${author}`,
+    pieces: {
+      jacket: "Blouson",
+      ankleBoots: "Bottines",
+      tote: "Cabas",
+      camisole: "Caraco",
+      satchel: "Cartable",
+      hat: "Chapeau",
+      necklace: "Collier",
+      scarf: "Écharpe",
+      tartanDress: "Robe écossaise",
+      pumps: "Escarpins",
+      sunglasses: "Lunettes de soleil",
+      coat: "Manteau",
+      loafers: "Mocassins",
+      watch: "Montre",
+      clutch: "Pochette",
+      brogues: "Richelieus",
+      handbag: "Sac à main",
+      travelBag: "Sac de voyage",
+    },
   },
   settings: {
     title: "Réglages",
@@ -2074,6 +2163,24 @@ export const fr = {
     acceptedEarlier: (date: string) => `Acceptée le ${date} ; la dernière mise à jour ne demande pas de nouvelle acceptation.`,
     notAccepted: "Version en vigueur pas encore acceptée : ouvrez le document pour la lire et l'accepter.",
     dataSection: "Vos données",
+    // Version 6 : une note courte par groupe ; les textes complets s'ouvrent par « En savoir plus ».
+    privacyNote: "Vos amis sont les membres que vous suivez et qui vous suivent.",
+    whoCanTitle: "Qui peut…",
+    whoCanMention: "Me mentionner",
+    whoCanSend: "M'envoyer des pièces",
+    whoCanWrite: "M'écrire",
+    whoCanNote: "Un compte bloqué ne peut ni vous écrire, ni vous envoyer de pièce.",
+    notificationsTitle: "Vos notifications",
+    notificationsNote: "Messages et activité : le nom de la personne, jamais le contenu.",
+    // Dans « En savoir plus », après la phrase de l'état en cours : ce que fait l'autre.
+    analyticsWhenOn: "Activé : vous partagez des statistiques d'usage (jamais vos contenus, votre nom ni votre e-mail). Merci !",
+    analyticsWhenOff: "Désactivé : aucune statistique d'usage n'est partagée.",
+    dataNote: "Les statistiques ne contiennent jamais vos contenus, votre nom ni votre e-mail.",
+    galleryTitle: "Votre galerie",
+    galleryNoAccess: `Ces deux réglages sont activés, mais ${BRAND} n'a pas l'accès complet à vos photos.`,
+    galleryNote: `Sans ces deux réglages, ${BRAND} ne lit pas votre galerie.`,
+    exportNote: "Gardez la copie de vos données en lieu sûr : elle est personnelle.",
+    bothAcceptedOn: (date: string) => `Versions en vigueur acceptées le ${date}.`,
     // Lot 5 : « Qui peut m'envoyer des pièces ».
     pieceSendsTitle: "Qui peut m'envoyer des pièces",
     pieceSendsFollowing: "Comptes que je suis",
@@ -2187,7 +2294,7 @@ export const fr = {
     noscript: `Pour afficher ${BRAND}, activez JavaScript dans votre navigateur.`,
   },
   legal: {
-    draftBanner: "Projet — à faire valider par un professionnel.",
+    draftBanner: "Projet, à faire valider par un professionnel.",
     version: (label: string) => `Version : ${label}`,
     draftVersion: (date: string) => `projet du ${date}`,
     accept: "J'accepte cette version",
@@ -2364,14 +2471,14 @@ export const fr = {
     tabs: "Signalements",
     open: "À traiter",
     handled: "Traités",
-    emptyOpen: "Aucun signalement à traiter.",
-    emptyHandled: "Aucun signalement traité pour l'instant.",
+    emptyOpen: "Aucun signalement à traiter",
+    emptyHandled: "Aucun signalement traité pour l'instant",
     refresh: "Actualiser",
     loadError: "Impossible de charger les signalements.",
     loadMore: "Afficher la suite",
     target: { post: "Publication", comment: "Commentaire", user: "Profil", piece: "Pièce envoyée", message: "Message privé", collection: "Collection d'envies" },
-    reportCount: (n: number) => `${n} signalement${n > 1 ? "s" : ""}`,
-    lastReport: (ago: string) => `Dernier signalement ${ago}`,
+    // Version 6 : combien, et quand, sur une seule ligne.
+    reports: (n: number, ago: string) => (n > 1 ? `${n} signalements, le dernier ${ago}` : `${n} signalement, ${ago}`),
     reasons: "Motifs signalés",
     notes: "Précisions des signalements",
     missing: "Ce contenu n'existe plus : il a été supprimé depuis.",
@@ -2397,11 +2504,12 @@ export const fr = {
     removeItemImageWarning:
       "Retirer l'image de cette envie ? Son fichier sera effacé définitivement : cette décision ne s'annule pas. Les amis verront l'envie avec « Image indisponible », son titre et le lien de la boutique. La personne sera prévenue, avec le motif « droits sur l'image ».",
     // Lot messages : seulement le message signalé et quelques messages autour.
-    messageContext: "Extrait de la conversation (le message signalé est marqué)",
+    messageContext: "Extrait de la conversation",
     messageReported: "Message signalé",
     messageWish: (title: string) => `Envie jointe : ${title}`,
     unsuspend: "Lever la suspension",
     reason: "Motif de la décision",
+    reasonRow: "Motif",
     noteLabel: "Précision pour la personne concernée (facultatif)",
     noteHint: "Elle lui sera montrée avec le motif. Ne mentionnez jamais l'auteur d'un signalement.",
     confirmHide: "Confirmer le masquage",
@@ -2465,7 +2573,7 @@ export const fr = {
     reportedHidden: "Signalement envoyé. Ce contenu ne vous sera plus montré.",
     autoHidden: "Masqué automatiquement",
     autoHiddenHint:
-      "Masqué après les signalements de plusieurs personnes, en attente de votre décision : confirmez le masquage, ou classez sans suite pour le rétablir.",
+      "En attente de votre décision : confirmez le masquage, ou classez sans suite pour le rétablir.",
     automatic: "automatique (plusieurs signalements)",
     confirmAutoHide: "Confirmer le masquage",
     dismissAndRestore: "Classer sans suite et rétablir",
@@ -2476,7 +2584,7 @@ export const fr = {
     // le serveur gratuit se met en veille ; réveils mesurés de 37 à 60 s.
     wakingTitle: `${BRAND} se réveille…`,
     wakingBody: "Après un moment sans visite, le serveur se met en veille. Il lui faut jusqu'à une minute pour redémarrer.",
-    failedTitle: `${BRAND} est momentanément injoignable.`,
+    failedTitle: `${BRAND} est momentanément injoignable`,
     failedBody: "Vérifiez votre connexion internet, puis réessayez. Vos données sont intactes.",
     // Build 11 (erreurs, point 12) : en mode avion au lancement, plus « le serveur se réveille » pendant une minute ;
     // tout de suite ce qui se passe, et l'app réessaie seule quand le réseau revient.
@@ -2528,6 +2636,9 @@ export const fr = {
       noAccount: "Pas encore de compte ?",
       createAccount: "Créer un compte",
       forgot: "Mot de passe oublié ?",
+      // Adresse pas encore confirmée : le refus, puis où chercher l'e-mail (« Renvoyer l'e-mail » dessous).
+      unconfirmed: "Confirmez votre e-mail avant de vous connecter.",
+      unconfirmedHint: "Cherchez-le dans votre boîte de réception, y compris les courriers indésirables.",
     },
     forgot: {
       title: "Mot de passe oublié",
@@ -2536,7 +2647,8 @@ export const fr = {
       ctaLoading: "Envoi…",
       sentTitle: "Vérifiez votre boîte mail",
       sentBody: (email: string) =>
-        `Si un compte existe pour ${email}, un e-mail vient de partir. Ouvrez le lien qu'il contient, sur cet appareil de préférence (pensez à vérifier les courriers indésirables). Le lien est valable une heure.`,
+        `Si un compte existe pour ${email}, un e‑mail vient de partir.`,
+      sentHint: "Ouvrez le lien sur cet appareil de préférence ; il est valable une heure. Pensez aux courriers indésirables.",
       back: "Retour à la connexion",
     },
     reset: {
@@ -2559,7 +2671,7 @@ export const fr = {
     signUp: {
       title: "Créer un compte",
       // La promesse plutôt qu'un « vault » encore inconnu (lot « premier essai »).
-      subtitle: "Retrouvez où acheter les pièces que vous repérez.",
+      subtitle: "Retrouvez où acheter ce que vous repérez.",
       confirmPassword: "Confirmation du mot de passe",
       consent: "J'accepte les conditions d'utilisation et la politique de confidentialité.",
       ageDeclaration: `Je certifie avoir au moins ${MINIMUM_AGE} ans.`,
@@ -2710,7 +2822,7 @@ export const fr = {
     acceptLabel: (name: string) => `Accepter la demande de ${name}`,
     decline: "Refuser",
     declineLabel: (name: string) => `Refuser la demande de ${name}`,
-    requestsEmpty: "Aucune demande en attente.",
+    requestsEmpty: "Aucune demande en attente",
     requestsLoadError: "Impossible de charger les demandes.",
     requestsMore: "Afficher la suite",
     requestActionError: "Votre réponse à cette demande n'a pas pu être envoyée. Réessayez.",
@@ -2722,10 +2834,10 @@ export const fr = {
   memberLists: {
     followersTitle: "Abonnés",
     followingTitle: "Abonnements",
-    followersEmpty: "Personne ne vous suit pour l'instant.",
-    followersEmptyOther: "Ce compte n'a pas encore d'abonnés.",
-    followingEmpty: "Vous ne suivez encore personne.",
-    followingEmptyOther: "Ce compte ne suit encore personne.",
+    followersEmpty: "Personne ne vous suit pour l'instant",
+    followersEmptyOther: "Ce compte n'a pas encore d'abonnés",
+    followingEmpty: "Vous ne suivez encore personne",
+    followingEmptyOther: "Ce compte ne suit encore personne",
     findPeople: "Rechercher des profils",
     loadError: "Impossible de charger cette liste.",
     remove: "Retirer",
@@ -2735,19 +2847,21 @@ export const fr = {
     removeNotePublic: "Votre compte est public : cette personne pourra se réabonner. Pour l'en empêcher, bloquez-la.",
     removed: "Abonné retiré",
     removeError: "Le retrait a échoué. Réessayez.",
-    openFollowers: (n: number) => `${n} abonné${n > 1 ? "s" : ""}, ouvrir la liste`,
-    openFollowing: (n: number) => `${n} abonnement${n > 1 ? "s" : ""}, ouvrir la liste`,
+    openFollowers: (n: number) => `${n.toLocaleString("fr-FR")} abonné${n > 1 ? "s" : ""}, ouvrir la liste`,
+    openFollowing: (n: number) => `${n.toLocaleString("fr-FR")} abonnement${n > 1 ? "s" : ""}, ouvrir la liste`,
     loadMore: "Afficher la suite",
     // Retours du build 11 (point 12) : le champ « Rechercher » des listes Abonnés et Abonnements (glossaire : « Rechercher
-    // un profil », « Aucun profil trouvé. »).
+    // un profil », « Aucun profil trouvé »).
     search: "Rechercher",
     searchLabel: "Rechercher un profil",
-    searchEmpty: "Aucun profil trouvé.",
+    searchEmpty: "Aucun profil trouvé",
     // Liste « Aimé par » (lot « vie sociale »).
     likesTitle: "Aimé par",
-    likesEmpty: "Personne n'a encore aimé cette publication.",
-    openLikes: (n: number) => `${n} j'aime, voir qui a aimé`,
+    likesEmpty: "Personne n'a encore aimé cette publication",
+    openLikes: (n: number) => `${n.toLocaleString("fr-FR")} j'aime, voir qui a aimé`,
     likesPartial: "Certains comptes n'apparaissent pas dans cette liste.",
+    // La même phrase, titre de la liste vide (version 6 : pas de point dans un titre).
+    likesPartialTitle: "Certains comptes n'apparaissent pas dans cette liste",
   },
   // Commentaires : réponses, j'aime, mentions (lot « vie sociale », migration 0046).
   commentThreads: {
@@ -2829,8 +2943,8 @@ export const fr = {
     listLoadError: "Vos publications enregistrées n'ont pas pu être chargées.",
     loadMore: "Afficher la suite",
     collectionTab: "Publications",
-    collectionTabLabel: (name: string) => `Publications enregistrées rangées dans « ${name} »`,
-    collectionEmpty: "Aucune publication rangée dans cette collection.",
+    collectionTabLabel: (name: string) => `Rangées dans « ${name} ».`,
+    collectionEmpty: "Aucune publication rangée dans cette collection",
     privateNote: "Vous seul voyez vos publications enregistrées.",
     savedLabel: "Publication enregistrée",
     notSavedLabel: "Enregistrer la publication",
@@ -2871,13 +2985,13 @@ export const fr = {
     tabFollowing: "Abonnements",
     tabForYou: "Pour vous",
     tabsLabel: "Fil à afficher",
-    how: "Des publications publiques récentes de comptes que vous ne suivez pas, classées selon leur date et leur nombre de j'aime et de commentaires. Le classement est le même pour tous les membres.",
+    how: "Publications publiques récentes de comptes que vous ne suivez pas, classées par date, j'aime et commentaires. Même ordre pour tous.",
     emptyTitle: "Rien de nouveau pour l'instant",
     empty: "Revenez un peu plus tard.",
     end: "Vous avez tout vu.",
     loadError: "« Pour vous » n'a pas pu être chargé.",
     suggestionsTitle: "Comptes à découvrir",
-    suggestionsHow: "Des comptes suivis par vos abonnements, puis les comptes publics les plus actifs.",
+    suggestionsHow: "Suivis par vos abonnements, puis les plus actifs.",
     suggestionsEmpty: "Pas de suggestion pour l'instant.",
     settingTitle: "Proposer mon compte aux autres membres",
     settingHelp:
@@ -2906,17 +3020,31 @@ export const fr = {
     creating: "Création du lien…",
     sheetTitle: "Créer un lien vers cette pièce ?",
     sheetBody: (date: string) =>
-      `Toute personne qui a le lien verra la pièce, les boutiques et les prix vus le ${date}, sans compte. Jamais votre photo, ni votre nom, ni vos recherches. Le lien disparaît au plus tard 30 jours après sa création ; vous pouvez l'arrêter avant dans Réglages › Vos données.`,
+      `Toute personne qui a le lien verra la pièce, les boutiques et les prix vus le ${date}, sans compte. Jamais votre photo, ni votre nom, ni vos recherches. Le lien disparaît au plus tard 30 jours après sa création ; vous pouvez l'arrêter avant dans Réglages, puis Vos données.`,
     confirm: "Créer le lien",
     cancel: "Annuler",
     shareMessage: (piece: string) => `Regardez ce que j'ai trouvé avec ${BRAND} : ${piece}`,
     linkCopied: "Lien copié",
     createError: "Le lien n'a pas pu être créé. Réessayez.",
     shopsPending: "Les boutiques arrivent encore : réessayez dans un instant.",
-    limitReached: "Vous avez déjà 30 pages partagées : arrêtez-en une dans Réglages › Vos données.",
+    limitReached: "Vous avez déjà 30 pages partagées : arrêtez-en une dans Réglages, puis Vos données.",
     pageTitle: `Une pièce trouvée avec ${BRAND}`,
-    priceSeen: (price: string, date: string) => `${price} · vu le ${date}`,
+    priceSeen: (price: string, date: string) => `${price}, vu le ${date}`,
+    // Version 6 : le prix seul en grand, sa boutique à sa suite, sa date dessous.
+    atShop: (shop: string) => `chez ${shop}`,
+    seenOn: (date: string) => `Prix vu le ${date}`,
+    priceAndStockSeenOn: (date: string) => `Prix et stock vus le ${date}`,
+    stockSeenOn: (date: string) => `Stock vu le ${date}`,
+    // La date est écrite une seule fois (ci-dessus, et sous le titre des autres boutiques) ; VoiceOver la lit à chaque ligne.
+    inStockShort: "En stock d'après Google",
+    soldOutShort: "Épuisée d'après Google",
+    allInStock: "Toutes en stock d'après Google.",
+    identifiedWithPrices: (shops: number, low: string, high: string) => `Identifiée d'après les titres de ${shops} boutiques, de ${low} à ${high}`,
+    identifiedOnePrice: (shops: number, price: string) => `Identifiée d'après les titres de ${shops} boutiques, toutes à ${price}`,
+    identified: (shops: number) => `Identifiée d'après les titres de ${shops} boutiques`,
     dateNote: (date: string) => `Prix et stock vus dans les boutiques le ${date}. Ils ont pu changer depuis : vérifiez sur le site de la boutique.`,
+    // Une seule boutique : la date est déjà sous son prix, la note garde l'avertissement.
+    changedNote: "Le prix et le stock ont pu changer depuis.",
     inStock: (date: string) => `En stock, d'après Google le ${date}`,
     soldOut: (date: string) => `Épuisée, d'après Google le ${date}`,
     // Le verdict avec la date à la place de « au moment de la recherche » ; les autres phrases restent celles du résultat.
@@ -2937,16 +3065,17 @@ export const fr = {
     goneBody: "Le lien a expiré ou son auteur a arrêté le partage.",
     discover: `Découvrir ${BRAND}`,
     loading: "Chargement de la page…",
-    loadError: "La page n'a pas pu être chargée.",
+    loadErrorTitle: "La page n'a pas pu être chargée",
+    loadErrorBody: "Vérifiez votre connexion internet, ou réessayez dans un instant.",
     settingsEntry: "Pages look partagées",
-    createdExpires: (created: string, expires: string) => `Créée le ${created} · disparaît le ${expires}`,
+    createdExpires: (created: string, expires: string) => `Créée le ${created}, disparaît le ${expires}`,
     copyLink: "Copier le lien",
     stop: "Arrêter le partage",
     stopConfirm: "Arrêter ce partage ?",
     stopConfirmLine: "Le lien ne fonctionnera plus.",
     stopConfirmCta: "Arrêter",
-    empty: "Aucune page look partagée.",
-    moderationField: "Arrêter une page look (collez le lien)",
+    empty: "Aucune page look partagée",
+    moderationField: "Lien de la page look à arrêter",
     moderationStopped: "Page arrêtée.",
     // Site : le navigateur a refusé le partage après l'attente de la création du lien.
     tapToShare: "Le lien est créé : touchez « Partager le look » pour l'envoyer.",
@@ -2968,8 +3097,8 @@ export const fr = {
     // Profil d'un ami : les onglets, en lecture seule.
     tabsLabel: "Ce que vous pouvez voir",
     shownBecauseFriends: "Visible parce que vous êtes amis.",
-    emptyWishes: "Aucune envie pour l'instant.",
-    emptyVault: "Aucun achat pour l'instant.",
+    emptyWishes: "Aucune envie pour l'instant",
+    emptyVault: "Aucun achat pour l'instant",
     loadError: "Impossible de charger ces pièces.",
     loadMoreError: "Impossible de charger la suite.",
     close: "Fermer",
@@ -2977,7 +3106,7 @@ export const fr = {
     open: "Ouvrir",
     // Notes « privé » quand le réglage est allumé (fiche d'une pièce du Vault, ajout d'une pièce, fiche d'une envie).
     vaultItemNote: "Vos amis voient vos achats, avec la date d'ajout et la mention « Achat vérifié » (Réglages) ; personne d'autre ne les voit. Pour montrer cette pièce à d'autres, publiez-la sur votre profil.",
-    vaultFormNote: "Vos amis verront cette pièce dans vos achats (Réglages › « Montrer mes achats à mes amis »).",
+    vaultFormNote: "Vos amis verront cette pièce dans vos achats (Réglages, puis « Montrer mes achats à mes amis »).",
     wishShareHint: "Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.",
     // Refonte (réglages allumés par défaut) : l'information montrée avant que rien ne soit vu, sur votre profil et dans Réglages.
     noticeTitle: "Ce que vos amis peuvent voir",

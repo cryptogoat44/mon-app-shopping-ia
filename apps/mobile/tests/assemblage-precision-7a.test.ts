@@ -23,9 +23,12 @@ const INSERTIONS: { name: string; present: (source: string) => boolean; remove: 
   {
     name: "états launchWords et wordsSentToShops (rien pour un résultat rouvert)",
     present: (s) =>
-      s.includes("const [launchWords] = useState(() => (fromLaunch.current ? (getDraft()?.words ?? null) : null));") &&
-      /const \[wordsSentToShops\] = useState\(\(\) => \{\s*const draft = getDraft\(\);\s*return fromLaunch\.current && draft !== null && shopWordsAllowed\(draft\);/.test(s),
-    remove: (s) => s.replace("return fromLaunch.current && draft !== null && shopWordsAllowed(draft);", "return draft !== null;"),
+      // Build 13 : lus par le numéro de cette recherche (lib/your-piece.ts, launchNotes), plus dans le brouillon en cours,
+      // qui peut déjà être celui d'une autre pièce.
+      s.includes("const [launch] = useState(() => launchNotes(shownSearchId));") &&
+      s.includes("const [launchWords] = useState(() => (fromLaunch.current ? (launch?.draft.words ?? null) : null));") &&
+      s.includes("const [wordsSentToShops] = useState(() => fromLaunch.current && launch !== null && shopWordsAllowed(launch.draft));"),
+    remove: (s) => s.replace("fromLaunch.current && launch !== null && shopWordsAllowed(launch.draft)", "launch !== null"),
   },
   {
     name: "libellé « Correspond à vos mots » en premier",

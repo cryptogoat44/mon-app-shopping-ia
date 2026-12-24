@@ -326,9 +326,15 @@ function priceOf(value: string | number | null): number | null {
   return value === null ? null : Number(value);
 }
 
+/** Ce qu'il faut d'un message pour l'écrire. */
+export type ChatSource = Pick<
+  MessageRow,
+  "id" | "sender_id" | "body" | "created_at" | "wish_title" | "wish_image_url" | "wish_image_thumb_url" | "wish_merchant_name" | "wish_merchant_url" | "wish_product_match_id" | "wish_price_min" | "wish_currency"
+>;
+
 /** Messages renvoyés à l'app, avec le lien de l'envie jointe (affilié s'il
  * existe, toujours un lien web ordinaire). */
-export async function toChatMessages(fastify: FastifyInstance, rows: MessageRow[], viewerId: string): Promise<ChatMessage[]> {
+export async function toChatMessages(fastify: FastifyInstance, rows: readonly ChatSource[], viewerId: string): Promise<ChatMessage[]> {
   const matchIds = [...new Set(rows.map((row) => row.wish_product_match_id).filter((id): id is string => id !== null))];
   const affiliateUrls = await fetchAffiliateUrls(fastify, matchIds);
   return rows.map((row) => {

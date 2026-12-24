@@ -1,9 +1,6 @@
 import { useCallback, useState } from "react";
-import { Linking, Platform, Pressable, Text, View } from "react-native";
-import { Switch } from "@/components/switch";
+import { Linking, Platform } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { space } from "@/theme/tokens";
-import { couleursInterrupteur } from "@/theme/accent";
 import { t } from "@/i18n";
 import { fetchWishAlertsStatus, updateWishAlertsSettings } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -12,13 +9,11 @@ import { alertsPushOn, alertsPushPossible, alertsPushStep, type PushDecisions, t
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { isAlertsUnavailable, pushNote, pushNoteText } from "@/lib/wish-alerts";
 import { PushOfferSheet } from "@/components/push-offer-sheet";
-import { ErrorMessage } from "@/components/error-message";
-import { settingsGroupValues, useSwitchRowTitleCap } from "@/components/settings-group";
-import { themedStyles } from "@/theme/themed-styles";
+import { SettingsError, SettingsHelp, SettingsRow } from "@/components/settings-rows";
 
 type Device = { supported: boolean; decisions: PushDecisions; permission: PushPermission };
 
-// Réglages, sous les notifications de messages (lot 2) : « Alertes prix et
+// Réglages, bloc « Notifications », sous celles des messages (lot 2) : « Alertes prix et
 // stock », coupé par défaut. Caché tant que le serveur n'a pas les alertes
 // (migration 0036). Allumer : sur l'iPhone, l'explication des notifications
 // d'abord si la personne n'a encore rien répondu ; l'interrupteur s'allume
@@ -26,19 +21,15 @@ type Device = { supported: boolean; decisions: PushDecisions; permission: PushPe
 // restent ; l'appareil n'est oublié que si les messages ne le gardent pas.
 // Le site : l'interrupteur se règle, les notifications n'arrivent que sur
 // l'app iPhone. Notifications pas encore allumées sur le serveur : on le dit.
-// Dessous (nouvelle version, 0041) : « Aider les autres membres », un réglage
-// à part, allumé par défaut — coupé, vos recherches et vos signalements « Plus
-// disponible » ne servent qu'à vos propres envies (vos alertes marchent toujours).
+// Version 6 : une ligne du bloc ; ses textes complets sont dans « En savoir plus » du bloc ; iOS refuse les
+// notifications : l'aide commune en bas du bloc ; coupées pour les alertes seulement : dit sous la ligne, avec son geste.
 export function WishAlertsSetting() {
-  // Point 75 (recette du lot 8) : le titre à côté de l'interrupteur ne coupe aucun mot (components/settings-group.tsx).
-  const titleCap = useSwitchRowTitleCap();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const status = useWishAlertsStatus();
   const [device, setDevice] = useState<Device | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<"save" | "open" | "help" | null>(null);
-  const [savingHelp, setSavingHelp] = useState(false);
+  const [error, setError] = useState<"save" | "open" | null>(null);
   // Explication des notifications ouverte : avant d'allumer l'interrupteur,
   // ou pour les recevoir sur cet iPhone (interrupteur déjà allumé).
   const [explaining, setExplaining] = useState<"enable" | "device" | null>(null);
@@ -75,19 +66,6 @@ export function WishAlertsSetting() {
     }
   }
 
-  async function toggleHelp(on: boolean) {
-    if (savingHelp) return;
-    setSavingHelp(true);
-    setError(null);
-    try {
-      await updateWishAlertsSettings({ helpOthers: on });
-    } catch (e) {
-      if (!isAlertsUnavailable(e)) setError("help");
-    } finally {
-      setSavingHelp(false);
-    }
-  }
-
   async function toggle(on: boolean) {
     if (!userId || saving) return;
     setError(null);
@@ -109,55 +87,24 @@ export function WishAlertsSetting() {
   const deviceDenied = devicePossible && device.permission === "denied";
   const deviceOff = devicePossible && !deviceDenied && !alertsPushOn(device.decisions, device.permission);
   return (
-    <View style={styles.section}>
-      <View style={styles.row}>
-        <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.wishAlerts.settingTitle)}>
-          {t.wishAlerts.settingTitle}
-        </Text>
-        <Switch
-          accessibilityLabel={t.wishAlerts.settingSwitchLabel}
-          value={status.enabled}
-          disabled={saving}
-          onValueChange={(on) => void toggle(on)}
-          {...couleursInterrupteur(status.enabled)}
-          testID="interrupteur-alertes-prix"
-        />
-      </View>
-      <Text style={styles.body}>{status.enabled ? t.wishAlerts.settingOn : t.wishAlerts.settingOff}</Text>
-      {note ? <Text style={styles.body}>{note}</Text> : null}
+    <>
+      <SettingsRow
+        title={t.wishAlerts.settingTitle}
+        detail={[t.wishAlerts.settingOn, t.wishAlerts.settingOff, ...(note ? [note] : [])]}
+        switchLabel={t.wishAlerts.settingSwitchLabel}
+        switchValue={status.enabled}
+        onSwitchChange={(on) => void toggle(on)}
+        switchDisabled={saving}
+        // Version 8 : ce que fait l'interrupteur, et où se règle une alerte, se lisent sans rien ouvrir.
+        footnote={deviceOff ? t.wishAlerts.devicePushOff : status.enabled ? t.wishAlerts.settingOnShort : t.wishAlerts.settingOff}
+        action={deviceOff ? { label: t.wishAlerts.devicePushTurnOn, onPress: () => setExplaining("device") } : undefined}
+        testID="interrupteur-alertes-prix"
+      />
+      {error === "save" ? <SettingsError>{t.wishAlerts.settingFailed}</SettingsError> : null}
+      {error === "open" ? <SettingsError>{t.push.openSettingsFailed}</SettingsError> : null}
       {deviceDenied ? (
-        <>
-          <Text style={styles.body}>{t.push.deniedHint}</Text>
-          <Pressable onPress={() => void Linking.openSettings().catch(() => setError("open"))} accessibilityRole="link" style={styles.link}>
-            <Text style={styles.linkLabel}>{t.push.openSettings}</Text>
-          </Pressable>
-        </>
+        <SettingsHelp id="notifications" text={t.push.deniedHint} label={t.push.openSettings} onPress={() => void Linking.openSettings().catch(() => setError("open"))} />
       ) : null}
-      {deviceOff ? (
-        <>
-          <Text style={styles.body}>{t.wishAlerts.devicePushOff}</Text>
-          <Pressable onPress={() => setExplaining("device")} accessibilityRole="button" style={styles.link}>
-            <Text style={styles.linkLabel}>{t.wishAlerts.devicePushTurnOn}</Text>
-          </Pressable>
-        </>
-      ) : null}
-      {error === "save" ? <ErrorMessage style={styles.body}>{t.wishAlerts.settingFailed}</ErrorMessage> : null}
-      {error === "open" ? <ErrorMessage style={styles.body}>{t.push.openSettingsFailed}</ErrorMessage> : null}
-      <View style={[styles.row, styles.helpRow]}>
-        <Text style={styles.title} maxFontSizeMultiplier={titleCap(t.wishAlerts.helpOthersTitle)}>
-          {t.wishAlerts.helpOthersTitle}
-        </Text>
-        <Switch
-          accessibilityLabel={t.wishAlerts.helpOthersSwitchLabel}
-          value={status.helpOthers}
-          disabled={savingHelp}
-          onValueChange={(on) => void toggleHelp(on)}
-          {...couleursInterrupteur(status.helpOthers)}
-          testID="interrupteur-aider-membres"
-        />
-      </View>
-      <Text style={styles.body}>{status.helpOthers ? t.wishAlerts.helpOthersOn : t.wishAlerts.helpOthersOff}</Text>
-      {error === "help" ? <ErrorMessage style={styles.body}>{t.wishAlerts.settingFailed}</ErrorMessage> : null}
       <PushOfferSheet
         kind="alerts"
         visible={explaining !== null}
@@ -169,13 +116,46 @@ export function WishAlertsSetting() {
           else void reloadDevice();
         }}
       />
-    </View>
+    </>
   );
 }
 
-// Carte de Réglages sans surtitre (components/settings-group.tsx) : la vue extérieure EST la carte
-// (marge du haut : suite du groupe au-dessus) ; jamais de marge du bas (40 pt entre deux cartes sinon).
-const styles = themedStyles(() => {
-  const g = settingsGroupValues();
-  return { section: { ...g.card, marginTop: space.sm }, row: g.row, helpRow: {}, title: g.rowTitle, body: g.hint, link: g.linkRow, linkLabel: g.link };
-});
+// Réglages, sous « Alertes prix et stock » (nouvelle version, 0041) : « Aider les autres membres », un réglage à part, allumé par
+// défaut — coupé, vos recherches et vos signalements « Plus disponible » ne servent qu'à vos propres envies (vos alertes
+// marchent toujours). Caché avec les alertes. Version 6 : une ligne, et sa phrase dessous ; ses deux textes sont dans « En savoir plus ».
+export function HelpOthersSetting() {
+  const status = useWishAlertsStatus();
+  const [savingHelp, setSavingHelp] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  async function toggleHelp(on: boolean) {
+    if (savingHelp) return;
+    setSavingHelp(true);
+    setFailed(false);
+    try {
+      await updateWishAlertsSettings({ helpOthers: on });
+    } catch (e) {
+      if (!isAlertsUnavailable(e)) setFailed(true);
+    } finally {
+      setSavingHelp(false);
+    }
+  }
+
+  if (!status.available) return null;
+  return (
+    <>
+      <SettingsRow
+        title={t.wishAlerts.helpOthersTitle}
+        detail={[t.wishAlerts.helpOthersOn, t.wishAlerts.helpOthersOff]}
+        // Allumé par défaut : ce qu'il fait se lit sans rien ouvrir (comme named-piece-setting.tsx).
+        footnote={status.helpOthers ? t.wishAlerts.helpOthersOn : t.wishAlerts.helpOthersOff}
+        switchLabel={t.wishAlerts.helpOthersSwitchLabel}
+        switchValue={status.helpOthers}
+        onSwitchChange={(on) => void toggleHelp(on)}
+        switchDisabled={savingHelp}
+        testID="interrupteur-aider-membres"
+      />
+      {failed ? <SettingsError>{t.wishAlerts.settingFailed}</SettingsError> : null}
+    </>
+  );
+}

@@ -18,6 +18,12 @@ import type { LayoutAnimationConfig } from "react-native";
  * `large` pour une partie de l'écran qui voyage loin (la recherche qui monte en haut). */
 export const duration = { quick: 180, standard: 240, large: 320 } as const;
 
+/** Version 6 : un bouton plein s'enfonce à peine sous le doigt (0,98), et le trait des onglets glisse d'un mot à
+ * l'autre ; deux gestes si courts qu'ils ont leur durée à eux. */
+export const PRESS_MS = 120;
+export const PRESSED_SCALE = 0.98;
+export const TAB_SLIDE_MS = 200;
+
 /** Une courbe d'animation (la forme attendue par `Animated.timing({ easing })`). */
 export type EasingCurve = (value: number) => number;
 
@@ -56,12 +62,33 @@ export const spring = {
   pop: { stiffness: 340, damping: 28, mass: 1 },
 } as const satisfies Record<"sheet" | "settle" | "pop", MotionSpring>;
 
+/** Un battement (version 6) : ce qui vient de s'allumer (le signet gardé, le cœur) grandit un peu et revient, UNE fois :
+ * 1 → 1,15 → 1 en 250 ms (components/pop.tsx). */
+export const beat = { scale: 1.15, up: 100, down: 150 } as const;
+
 /** La respiration des squelettes : un seul rythme (1,2 s par demi-souffle, de 1 à 0,6), qui ne commence qu'après
  * 0,6 s (un chargement rapide ne montre aucun mouvement). */
 export const breath = { delay: 600, half: 1200, low: 0.6 } as const;
 
 /** Deux touchers comptent pour un double toucher dans cette fenêtre (publications, messages, image en grand). */
 export const DOUBLE_TAP_MS = 300;
+
+/** « L'eau » (version 9, demandée par le fondateur le 23 décembre 2026 : « en jouant sur notre logo, et le fait qu'il
+ * sorte de l'eau ») : tout ce qui arrive monte, comme le « S » du logo, et se pose sans rebond.
+ * - `rise` : une ligne ou une bulle monte de `shift` points ; chacune part `step` après la précédente ;
+ * - `photo` : une photo monte de `photoShift` points DANS son cadre, qui ne bouge pas ;
+ * - `letter` : une capitale de SPOTTO sort de sa ligne ;
+ * - `ring` : l'onde qui quitte la pièce entourée, deux anneaux à `ringGap` d'écart, jusqu'à `ringScale` fois sa taille. */
+export const water = { rise: 460, shift: 16, step: 55, photo: 620, photoShift: 30, letter: 620, letterStep: 70, ring: 900, ringGap: 170, ringScale: 1.4 } as const;
+
+/** « Vérifiez votre boîte mail » (components/mail-wait.tsx) : l'enveloppe arrive une fois ; puis le halo de son point
+ * grandit et s'efface (`pulse`), et se repose (`rest`) avant de recommencer. */
+export const mailWait = { arrive: 420, pulse: 1600, rest: 500 } as const;
+
+/** L'ouverture : le film du logo (112 images à 60 par seconde ; l'app paraît quand les vagues se posent), puis son fondu
+ * vers l'app. */
+export const OPENING_MS = 1800;
+export const OPENING_FADE_MS = 360;
 
 /** « Réduire les animations » (R13, croquis 8 « Transparence et mouvements réduits ») : rien ne glisse, ne grandit ni
  * ne rebondit ; ce qui paraît ou s'en va passe par un fondu `quick`. */

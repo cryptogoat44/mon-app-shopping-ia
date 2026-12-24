@@ -1,22 +1,24 @@
-// Images de la marque (lot 3bis) : icône de l'app, écrans de démarrage,
-// icônes Android et icône du site. Toutes sont calculées à partir d'un TRACÉ
-// vectoriel — le « S » de Bodoni Moda Medium (la police du logo, choisie par
-// le fondateur le 2026-11-17), lu dans le fichier de police du dépôt et
-// converti en contours — et rendues DIRECTEMENT à leur taille finale : aucune
-// image n'est jamais agrandie, aucun filtre ni flou.
+// Images de la marque : icône de l'app (jour et nuit), écrans de démarrage,
+// icônes Android et icônes du site. Le « S » est un TRACÉ vectoriel — celui de
+// Bodoni Moda Medium (la police du logo, choisie par le fondateur le
+// 2026-11-17), lu dans le fichier de police du dépôt et converti en contours —
+// posé, net, sur une image de soie de 1024 pixels (assets/marque), jamais
+// agrandie.
 //
-// Dessin : « Émail de chevalière », validé par le fondateur le 2026-11-25
-// (lot « couleurs et logo ») : « S » en or poli (dégradé à huit arrêts,
-// lumière venue du haut à gauche) sur un émail vert anglais (dégradé
-// vertical), une lueur ovale très douce dans le tiers haut (le vernis) et,
-// sous le « S », une ombre à peine visible (le sertissage). Il remplace
-// l'aplat sans dégradé du 2026-10-04 (« S » or pâle #D9C48F).
+// Dessin : « Le sillage », choisi par le fondateur le 2026-12-23, en deux
+// versions. Le JOUR : un « S » noir sur une soie ivoire. La NUIT : un « S »
+// ivoire sur une soie noire. L'icône, elle, n'a qu'UNE couleur (`ICONE`) ;
+// l'ouverture de l'app suit le mode clair ou sombre. Dans les deux, le « S » file, et la soie se plisse
+// derrière lui, vers la droite. Il remplace « L'ombre qui file » (même « S »,
+// même place, simple ombre ; 2026-12-23) et, avant elle, « Émail de
+// chevalière » (or sur vert, 2026-11-25). Pour changer la soie elle-même :
+// scripts/soie-marque.py.
 //
 //   pnpm --filter backend images-marque
 //
 // Police Bodoni Moda : SIL Open Font License 1.1 (usage dans un logo permis) ;
 // fichier et licence dans assets/fonts/ (voir LISEZ-MOI.md, au même endroit).
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
 import { contourLettre } from "./lib/contour-police.js";
@@ -24,6 +26,8 @@ import { contourLettre } from "./lib/contour-police.js";
 const MOBILE = join(import.meta.dirname, "../../mobile");
 const IMAGES = join(MOBILE, "assets/images");
 const MARQUE_DIR = join(MOBILE, "assets/marque");
+/** Images servies par le site : icône de l'écran d'accueil et aperçu d'un lien partagé. */
+const SITE = join(MOBILE, "public");
 /** Images de l'écran de démarrage, aux noms attendus par Xcode : recopiées
  * telles quelles par apps/mobile/plugins/demarrage-exact.js. */
 const DEMARRAGE_DIR = join(MARQUE_DIR, "demarrage");
@@ -31,68 +35,54 @@ const DEMARRAGE_DIR = join(MARQUE_DIR, "demarrage");
 /** Fichier de la police du logo : Bodoni Moda Medium, droite. */
 export const POLICE_DU_LOGO = join(import.meta.dirname, "../assets/fonts/BodoniModa_500Medium.ttf");
 
-/** Couleurs unies de la marque : vert anglais (« British racing green »), fond
- * de l'icône Android et « S » de l'écran de démarrage clair ; blanc de l'icône
- * Android monochrome. */
-export const MARQUE = { vertAnglais: "#004225", blanc: "#FFFFFF" } as const;
+/** Une version du logo : la couleur de la soie au repos, et celle du « S ». */
+export interface Version {
+  fond: string;
+  s: string;
+}
 
-/** Un arrêt de dégradé : position (0 à 1), couleur, opacité. */
-type Arret = readonly [position: number, couleur: string, opacite?: number];
+/** Les deux versions choisies : le noir de l'une est le « S » de l'autre. */
+export const LOGO = {
+  jour: { fond: "#EFE4CB", s: "#0F0F0E" },
+  nuit: { fond: "#0F0F0E", s: "#EFE2C6" },
+} as const satisfies Record<"jour" | "nuit", Version>;
 
-/** L'émail : dégradé vertical du fond, de haut en bas (sans ombre sur les bords). */
-export const EMAIL: readonly Arret[] = [
-  [0, MARQUE.vertAnglais],
-  [0.55, "#003B21"],
-  [1, "#00301B"],
-];
+export type NomVersion = keyof typeof LOGO;
 
-/** Le vernis : une lueur ovale très douce, centrée dans le tiers haut de
- * l'icône (dessin de 1024 unités), loin des bords ; 15 % d'opacité au plus. */
-export const VERNIS = {
-  cx: 512,
-  cy: 215,
-  rayon: 640,
-  aplatissement: 0.42,
-  arrets: [
-    [0, "#7FCFA3", 0.15],
-    [0.4, "#7FCFA3", 0.1],
-    [0.75, "#7FCFA3", 0.035],
-    [1, "#7FCFA3", 0],
-  ] as readonly Arret[],
+/** La version de l'icône : une seule, partout, en mode clair comme en mode
+ * sombre (fondateur, 2026-12-24). Pour prendre l'autre : changer ce mot et
+ * `android.adaptiveIcon.backgroundColor` d'app.json, puis relancer le script. */
+export const ICONE = "nuit" as NomVersion;
+
+/** La soie de chaque version, sans le « S », 1024 × 1024 : faite par scripts/soie-marque.py. */
+export const SOIE = {
+  jour: join(import.meta.dirname, "../assets/marque/soie-jour.png"),
+  nuit: join(import.meta.dirname, "../assets/marque/soie-nuit.png"),
 } as const;
 
-/** L'or poli du « S » : huit arrêts, du clair (en haut à gauche) au plus
- * sombre (en bas à droite). Positions données en unités de la police, dans
- * le repère du tracé (axe vertical vers le haut), comme sur le dessin validé :
- * le reflet suit la lettre quelle que soit sa taille. */
-export const OR_POLI = {
-  x1: 66.5,
-  y1: 1582,
-  x2: 1226,
-  y2: -132,
-  arrets: [
-    [0, "#F6E096"],
-    [0.2, "#EBCB6A"],
-    [0.4, "#CFA640"],
-    [0.5, "#B8912F"],
-    [0.58, "#D9B44E"],
-    [0.7, "#F3DC8E"],
-    [0.82, "#D4AE45"],
-    [1, "#A8832A"],
-  ] as readonly Arret[],
-} as const;
+/** Icône Android monochrome : le système la teinte lui-même. */
+export const BLANC = "#FFFFFF";
 
-/** Le sertissage : sous le « S », une ombre à peine visible (décalée de 2
- * unités vers le bas, 12 % d'opacité). */
-export const SERTISSAGE = { couleur: "#001A0D", opacite: 0.12, decalage: 2 } as const;
+/** La place du « S » sur le dessin de 1024 unités : au centre exact (fondateur,
+ * 2026-12-24 ; il était 50 unités plus à gauche). La soie est cadrée de même
+ * (CADRE, scripts/soie-marque.py), les films de l'app aussi (assets/marque/eau). */
+export const S = { cx: 512, cy: 512, hauteur: 640 } as const;
 
-/** Part de la hauteur de l'icône occupée par le « S » : 60 %, comme sur
- * l'aperçu du logo « Maison » validé par le fondateur (2026-11-17). */
-export const S_DANS_ICONE = 0.6;
-/** Écran de démarrage : image CARRÉE de 111 points de côté (Expo n'accepte
- * que des images carrées : une autre forme serait réduite, donc adoucie),
- * fournie en @3x exact (333 × 333 px). */
-export const DEMARRAGE = { cotePoints: 111 } as const;
+/** Part du dessin où les plis s'effacent, avant le bord, quand la soie est posée
+ * sur un autre fond que le sien (démarrage, Android) : aucune coupure visible. */
+export const FONDU = 0.34;
+
+/** Écart avec le fond (de 0 à 1) sous lequel la soie est tenue pour lisse. */
+const CALME = 0.045;
+
+/** Écran de démarrage : le fond de l'ouverture, nu. L'ouverture commence sur une eau
+ * calme et vide, d'où sort le « S » (apps/mobile/src/components/opening.tsx) :
+ * un logo déjà posé ici disparaîtrait avant de renaître. Expo exige une image :
+ * elle est carrée et tout à fait transparente, 176 points de côté. */
+export const DEMARRAGE = { cotePoints: 176 } as const;
+
+/** Android : part du dessin gardée dans l'icône adaptative (zone sûre : 72 sur 108). */
+export const ANDROID = 72 / 108;
 
 // « S » de Bodoni Moda Medium (unités de la police, axe vertical vers le
 // haut) et ses bornes exactes, débordements compris.
@@ -106,75 +96,105 @@ export function lettre(couleur: string, cx: number, cy: number, hauteur: number)
   return `<path fill="${couleur}" transform="translate(${tx} ${ty}) scale(${k} ${-k})" d="${S_TRACE}"/>`;
 }
 
-function arrets(liste: readonly Arret[]): string {
-  return liste.map(([position, couleur, opacite]) => `<stop offset="${position}" stop-color="${couleur}"${opacite === undefined ? "" : ` stop-opacity="${opacite}"`}/>`).join("");
+const rvb = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+
+/** Document SVG carré : dessin de 1024 unités, rendu à `cote` pixels ;
+ * `echelle` réduit le dessin autour de son centre (icône Android). */
+export function document(contenu: string, cote = 1024, echelle = 1): string {
+  const cadre = echelle === 1 ? contenu : `<g transform="translate(512 512) scale(${echelle}) translate(-512 -512)">${contenu}</g>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${cote}" height="${cote}" viewBox="0 0 1024 1024">${cadre}</svg>`;
 }
 
-/** Les trois dégradés du logo, à placer dans un document : `url(#email)`, `url(#vernis)`, `url(#or)`. */
-export function degrades(): string {
-  const { cx, cy, rayon, aplatissement } = VERNIS;
-  return (
-    "<defs>" +
-    `<linearGradient id="email" x1="0" y1="0" x2="0" y2="1024" gradientUnits="userSpaceOnUse">${arrets(EMAIL)}</linearGradient>` +
-    `<radialGradient id="vernis" cx="${cx}" cy="${cy}" r="${rayon}" gradientUnits="userSpaceOnUse" gradientTransform="translate(${cx} ${cy}) scale(1 ${aplatissement}) translate(${-cx} ${-cy})">${arrets(VERNIS.arrets)}</radialGradient>` +
-    `<linearGradient id="or" x1="${OR_POLI.x1}" y1="${OR_POLI.y1}" x2="${OR_POLI.x2}" y2="${OR_POLI.y2}" gradientUnits="userSpaceOnUse">${arrets(OR_POLI.arrets)}</linearGradient>` +
-    "</defs>"
-  );
+/** Le « S » seul, sur fond transparent (1024 unités). */
+export function sSeul(version: Version, cote = 1024, echelle = 1): string {
+  return document(lettre(version.s, S.cx, S.cy, S.hauteur), cote, echelle);
 }
 
-/** Fond de l'icône (1024 unités) : l'émail et son vernis. */
-export function email(): string {
-  return `<rect width="1024" height="1024" fill="url(#email)"/><rect width="1024" height="1024" fill="url(#vernis)"/>`;
+/** Les plis seuls, sur fond transparent : ce qui, dans la soie, est plus sombre
+ * ou plus clair que la soie au repos (les nuances du calme, sous `CALME`, ne
+ * comptent pas). Reposés sur la couleur de la version, ils redonnent la soie ;
+ * sur un autre fond, seuls les plis se voient. Ils s'effacent en rond avant le
+ * bord ; la nuit, un pli qui s'éteint devient bronze, jamais gris. */
+async function plis(nom: NomVersion): Promise<Buffer> {
+  const { data, info } = await sharp(SOIE[nom]).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const cote = info.width;
+  const fond = rvb(LOGO[nom].fond);
+  const doux = (part: number) => {
+    const borne = Math.max(0, Math.min(1, part));
+    return borne * borne * (3 - 2 * borne);
+  };
+  const auCentre = (position: number) => Math.abs((position + 0.5) / cote - 0.5) * 2;
+  const image = Buffer.alloc(cote * cote * 4);
+  for (let i = 0; i < cote * cote; i++) {
+    const loin = (auCentre(i % cote) ** 4 + auCentre(Math.floor(i / cote)) ** 4) ** 0.25;
+    const reste = doux((1 - loin) / FONDU);
+    // L'écart avec la soie au repos ; la nuit, le bleu puis le vert s'éteignent avant le rouge.
+    const ecarts = fond.map((f, c) => (data[i * 3 + c]! - f) * (nom === "nuit" ? reste ** [1, 1.3, 1.6][c]! : reste));
+    // La plus petite opacité qui, posée sur le fond, redonne la couleur de la soie.
+    const opacite = Math.max(...ecarts.map((ecart, c) => (ecart > 0 ? ecart / (255 - fond[c]!) : -ecart / fond[c]!)));
+    if (opacite === 0) continue;
+    const couleur = ecarts.map((ecart, c) => Math.max(0, Math.min(255, fond[c]! + ecart / opacite)));
+    couleur.forEach((canal, c) => (image[i * 4 + c] = Math.round(canal)));
+    image[i * 4 + 3] = Math.round(opacite * doux((opacite - CALME) / CALME) * 255);
+  }
+  return sharp(image, { raw: { width: cote, height: cote, channels: 4 } }).png().toBuffer();
 }
 
-/** Le « S » en or poli posé au centre (cx, cy), haut de `hauteur` unités, sur son sertissage. */
-export function sOrPoli(cx: number, cy: number, hauteur: number): string {
-  const ombre = `<g transform="translate(0 ${SERTISSAGE.decalage})" opacity="${SERTISSAGE.opacite}">${lettre(SERTISSAGE.couleur, cx, cy, hauteur)}</g>`;
-  return `${ombre}${lettre("url(#or)", cx, cy, hauteur)}`;
+/** Ce qui peut changer d'une image à l'autre (voir `soie` et `plis`). */
+export interface Rendu {
+  cote?: number;
+  echelle?: number;
+  opaque: boolean;
 }
 
-/** Document SVG : dessin de `largeur × hauteur` unités, rendu à `sortieL × sortieH` pixels. */
-export function document(largeur: number, hauteur: number, contenu: string, sortieL = largeur, sortieH = hauteur): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${sortieL}" height="${sortieH}" viewBox="0 0 ${largeur} ${hauteur}">${contenu}</svg>`;
+/** La soie sans le « S », à sa taille exacte : pleine (`opaque`), ou ses plis
+ * seuls sur fond transparent ; `echelle` réduit le dessin autour du centre. */
+export async function soie(nom: NomVersion, { cote = 1024, echelle = 1, opaque }: Rendu): Promise<Buffer> {
+  const dessin = Math.round((cote * echelle) / 2) * 2;
+  const marge = (cote - dessin) / 2;
+  const image = sharp(opaque ? SOIE[nom] : await plis(nom)).resize(dessin, dessin, { kernel: "lanczos3" });
+  if (marge > 0) image.extend({ top: marge, bottom: marge, left: marge, right: marge, background: opaque ? LOGO[nom].fond : { r: 0, g: 0, b: 0, alpha: 0 } });
+  return (opaque ? image.removeAlpha() : image).png({ compressionLevel: 9 }).toBuffer();
 }
 
-/** Icône carrée (« S » or poli sur émail vert anglais verni), dessinée sur 1024 unités. */
-export function icone(): string {
-  return `${degrades()}${email()}${sOrPoli(512, 512, 1024 * S_DANS_ICONE)}`;
-}
-
-/** Les deux calques de l'icône iPhone (Icon Composer), chacun plein cadre : l'émail verni, et le « S » sur fond transparent. */
-export function calquesApple(): { email: string; s: string } {
-  return { email: document(1024, 1024, `${degrades()}${email()}`), s: document(1024, 1024, `${degrades()}${sOrPoli(512, 512, 1024 * S_DANS_ICONE)}`) };
+/** Le logo en PNG, à sa taille exacte ; `opaque` : avec son fond et sans couche de transparence (exigé par Apple). */
+export async function image(nom: NomVersion, options: Rendu): Promise<Buffer> {
+  const avecS = await sharp(await soie(nom, options))
+    .composite([{ input: Buffer.from(sSeul(LOGO[nom], options.cote, options.echelle)) }])
+    .png()
+    .toBuffer();
+  const finale = sharp(avecS);
+  return (options.opaque ? finale.removeAlpha() : finale).png({ compressionLevel: 9 }).toBuffer();
 }
 
 /** Couleur « #RRGGBB » au format d'Icon Composer (« srgb:r,g,b,a », de 0 à 1). */
-function srgb(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5));
-  return `srgb:${r},${g},${b},1.00000`;
+function srgb(couleur: string): string {
+  return `srgb:${rvb(couleur).map((c) => (c / 255).toFixed(5)).join(",")},1.00000`;
 }
 
-/** Icône iPhone au format d'Apple (Icon Composer, iOS 26) : deux calques
- * VECTORIELS, que l'iPhone dessine lui-même à chaque taille — le « S » en or
- * poli (en premier : le calque du dessus) et, dessous, l'émail verni plein
- * cadre (même mécanisme que le calque du « S » : aucune clé de dégradé
- * d'Icon Composer, seulement les clés déjà employées ici). Le fond uni vert
- * anglais reste derrière. Le verre (« Liquid Glass »), le reflet, l'ombre et
- * la transparence sont désactivés : avec une simple image, iOS 26 les ajoute
- * d'office (halo et reflet constatés sur le simulateur). Ne peut pas être
- * essayé ici (il faut Xcode) : voir BUILD-IPHONE.md. */
-function iconeApple(dossier: string): void {
-  mkdirSync(join(dossier, "Assets"), { recursive: true });
-  const calques = calquesApple();
-  writeFileSync(join(dossier, "Assets", "S.svg"), `${calques.s}\n`);
-  writeFileSync(join(dossier, "Assets", "Email.svg"), `${calques.email}\n`);
-  const description = {
-    fill: { solid: srgb(MARQUE.vertAnglais) },
+/** Une valeur par apparence, au format d'Icon Composer : d'abord celle de tous
+ * les jours (sans « appearance »), puis la MÊME en mode sombre, écrite en
+ * toutes lettres : sinon iOS assombrit l'icône à sa façon. Les icônes teintées,
+ * coloriées par iOS, prennent toujours la nuit (« S » clair sur fond noir). La
+ * clé SIMPLE du même nom (« fill », « image-name ») ne doit JAMAIS être écrite
+ * à côté : Xcode ne lirait qu'elle, sans rien dire. */
+function selonApparence<T>(valeur: (nom: NomVersion) => T) {
+  return [{ value: valeur(ICONE) }, { appearance: "dark", value: valeur(ICONE) }, { appearance: "tinted", value: valeur("nuit") }];
+}
+
+/** `icon.json` de l'icône iPhone (Icon Composer, iOS 26). Deux calques plein
+ * cadre : le « S », vectoriel, et dessous la soie, une image. Le verre (« Liquid Glass »),
+ * le reflet, l'ombre d'Apple et la transparence sont désactivés : avec une
+ * simple image, iOS 26 les ajoute d'office. Ne peut pas être essayé ici (il
+ * faut Xcode) : voir BUILD-IPHONE.md, section 10. */
+export function descriptionApple() {
+  return {
+    "fill-specializations": selonApparence((nom) => ({ solid: srgb(LOGO[nom].fond) })),
     groups: [
       {
         layers: [
-          { glass: false, "image-name": "S.svg", name: "S" },
-          { glass: false, "image-name": "Email.svg", name: "Email" },
+          { glass: false, "image-name-specializations": selonApparence((nom) => `S-${nom}.svg`), name: "S" },
+          { glass: false, "image-name-specializations": selonApparence((nom) => `Fond-${nom}.png`), name: "Fond" },
         ],
         shadow: { kind: "none", opacity: 0 },
         specular: false,
@@ -183,71 +203,52 @@ function iconeApple(dossier: string): void {
     ],
     "supported-platforms": { squares: "shared" },
   };
-  writeFileSync(join(dossier, "icon.json"), `${JSON.stringify(description, null, 2)}\n`);
 }
 
-/** Rendu PNG d'un SVG à sa taille exacte ; `opaque` retire la couche de transparence (exigé par Apple). */
-async function png(svg: string, fichier: string, opaque: boolean): Promise<void> {
-  const image = sharp(Buffer.from(svg));
-  await (opaque ? image.removeAlpha() : image).png({ compressionLevel: 9 }).toFile(fichier);
+async function iconeApple(dossier: string): Promise<void> {
+  // Dossier entièrement produit ici : vidé d'abord, pour qu'aucun ancien calque ne parte dans le build.
+  rmSync(join(dossier, "Assets"), { recursive: true, force: true });
+  mkdirSync(join(dossier, "Assets"), { recursive: true });
+  for (const nom of new Set([ICONE, "nuit" as const])) {
+    writeFileSync(join(dossier, "Assets", `S-${nom}.svg`), `${sSeul(LOGO[nom])}\n`);
+    writeFileSync(join(dossier, "Assets", `Fond-${nom}.png`), await soie(nom, { opaque: true }));
+  }
+  writeFileSync(join(dossier, "icon.json"), `${JSON.stringify(descriptionApple(), null, 2)}\n`);
 }
 
-/** Android : hauteur du « S » dans l'icône adaptative (zone sûre : 72 sur 108). */
-export const S_ANDROID = 1024 * S_DANS_ICONE * (72 / 108);
-
-/** Écran de démarrage clair (fond clair d'app.json) : « S » vert anglais en
- * aplat — un dégradé or ne se lirait pas sur un fond clair. Toute la hauteur
- * de l'image, à un point près en haut et en bas. */
-export function sDemarrageClair(): string {
-  const cote = DEMARRAGE.cotePoints;
-  return lettre(MARQUE.vertAnglais, cote / 2, cote / 2, cote - 2);
-}
-
-/** Écran de démarrage sombre : « S » en or poli, sans sertissage (l'ombre
- * vert profond n'a de sens que sur l'émail). */
-export function sDemarrageSombre(): string {
-  const cote = DEMARRAGE.cotePoints;
-  return `${degrades()}${lettre("url(#or)", cote / 2, cote / 2, cote - 2)}`;
-}
-
-function verifierAppJson(): { clair: string; sombre: string } {
+function verifierAppJson(): void {
   const app = JSON.parse(readFileSync(join(MOBILE, "app.json"), "utf8")) as {
     expo: { android: { adaptiveIcon: { backgroundColor: string } }; plugins: unknown[] };
   };
-  if (app.expo.android.adaptiveIcon.backgroundColor !== MARQUE.vertAnglais) {
-    throw new Error("app.json : le fond de l'icône Android doit être le vert anglais.");
+  if (app.expo.android.adaptiveIcon.backgroundColor !== LOGO[ICONE].fond) {
+    throw new Error(`app.json : le fond de l'icône Android doit être celui du logo (${LOGO[ICONE].fond}).`);
   }
-  const splash = app.expo.plugins.find((p): p is [string, { backgroundColor: string; imageWidth: number; dark: { backgroundColor: string } }] => Array.isArray(p) && p[0] === "expo-splash-screen");
+  const splash = app.expo.plugins.find((p): p is [string, { imageWidth: number }] => Array.isArray(p) && p[0] === "expo-splash-screen");
   if (!splash || splash[1].imageWidth !== DEMARRAGE.cotePoints) {
     throw new Error(`app.json : l'écran de démarrage doit avoir imageWidth = ${DEMARRAGE.cotePoints}.`);
   }
-  return { clair: splash[1].backgroundColor, sombre: splash[1].dark.backgroundColor };
 }
 
 async function main(): Promise<void> {
   verifierAppJson();
-  mkdirSync(MARQUE_DIR, { recursive: true });
-  // Source vectorielle de référence.
-  writeFileSync(join(MARQUE_DIR, "icone.svg"), `${document(1024, 1024, icone())}\n`);
-  // iPhone : format d'Apple, vectoriel (voir iconeApple).
-  iconeApple(join(MARQUE_DIR, "Spotto.icon"));
-  // Image 1024 × 1024 opaque : icône de secours (Android, aperçus), même dessin.
-  await png(document(1024, 1024, icone()), join(IMAGES, "icon.png"), true);
-  // Site : 48 × 48, rendu directement à cette taille.
-  await png(document(1024, 1024, icone(), 48, 48), join(IMAGES, "favicon.png"), true);
-  // Écrans de démarrage (fond transparent : la couleur de fond vient
-  // d'app.json), rendus directement à chaque échelle d'écran (×1, ×2, ×3).
   mkdirSync(DEMARRAGE_DIR, { recursive: true });
-  const cote = DEMARRAGE.cotePoints;
-  for (const [nom, dessin] of [["image", sDemarrageClair], ["dark_image", sDemarrageSombre]] as const) {
-    for (const [echelle, suffixe] of [[1, ""], [2, "@2x"], [3, "@3x"]] as const) {
-      await png(document(cote, cote, dessin(), cote * echelle, cote * echelle), join(DEMARRAGE_DIR, `${nom}${suffixe}.png`), false);
-    }
+  // iPhone : format d'Apple, la même icône en mode clair et en mode sombre.
+  await iconeApple(join(MARQUE_DIR, "Spotto.icon"));
+  // Partout ailleurs : la même.
+  writeFileSync(join(IMAGES, "icon.png"), await image(ICONE, { opaque: true }));
+  writeFileSync(join(IMAGES, "favicon.png"), await image(ICONE, { cote: 48, opaque: true }));
+  writeFileSync(join(SITE, "apple-touch-icon.png"), await image(ICONE, { cote: 180, opaque: true }));
+  writeFileSync(join(SITE, "apercu.png"), await image(ICONE, { cote: 600, opaque: true }));
+  // Écrans de démarrage : rien que le fond de l'ouverture (sa couleur vient d'app.json), à chaque échelle d'écran (×1, ×2, ×3).
+  for (const [fois, suffixe] of [[1, ""], [2, "@2x"], [3, "@3x"]] as const) {
+    const cote = DEMARRAGE.cotePoints * fois;
+    const vide = await sharp({ create: { width: cote, height: cote, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png({ compressionLevel: 9 }).toBuffer();
+    for (const fichier of ["image", "dark_image"]) writeFileSync(join(DEMARRAGE_DIR, `${fichier}${suffixe}.png`), vide);
   }
-  // Android (icône adaptative) : « S » en or poli dans la zone sûre, fond uni = couleur d'app.json.
-  await png(document(1024, 1024, `${degrades()}${sOrPoli(512, 512, S_ANDROID)}`), join(IMAGES, "android-icon-foreground.png"), false);
-  await png(document(1024, 1024, lettre(MARQUE.blanc, 512, 512, S_ANDROID)), join(IMAGES, "android-icon-monochrome.png"), false);
-  process.stdout.write("Images de la marque générées : marque/Spotto.icon, icon.png, favicon.png, android-icon-*.png, marque/icone.svg, marque/demarrage/*.png\n");
+  // Android (icône adaptative) : le dessin dans la zone sûre, fond uni = couleur d'app.json ; et le « S » blanc, centré.
+  writeFileSync(join(IMAGES, "android-icon-foreground.png"), await image(ICONE, { echelle: ANDROID, opaque: false }));
+  await sharp(Buffer.from(document(lettre(BLANC, 512, 512, S.hauteur * ANDROID)))).png({ compressionLevel: 9 }).toFile(join(IMAGES, "android-icon-monochrome.png"));
+  process.stdout.write("Images de la marque générées : marque/Spotto.icon, marque/demarrage/*.png, icon.png, favicon.png, android-icon-*.png, public/apple-touch-icon.png, public/apercu.png\n");
 }
 
 if (process.argv[1]?.endsWith("images-marque.ts")) {

@@ -276,11 +276,15 @@ describe("« Coller » sans la question d'iOS", () => {
 
   it("le bouton d'Apple : seulement sur l'app iPhone quand le module l'offre et que la constante l'autorise ; sinon le bouton d'aujourd'hui", () => {
     expect(PASTE_BUTTON_APPLE).toBe(true);
-    expect(showApplePasteButton("ios", true)).toBe(true);
-    expect(showApplePasteButton("ios", false)).toBe(false);
-    expect(showApplePasteButton("web", true)).toBe(false);
-    expect(showApplePasteButton("ios", true, false)).toBe(false);
-    expect(entry).toContain("const applePaste = showApplePasteButton(Platform.OS, Clipboard.isPasteButtonAvailable);");
+    expect(showApplePasteButton("ios", true, 1)).toBe(true);
+    expect(showApplePasteButton("ios", false, 1)).toBe(false);
+    expect(showApplePasteButton("web", true, 1)).toBe(false);
+    expect(showApplePasteButton("ios", true, 1, false)).toBe(false);
+    // Recette au simulateur du 24 décembre 2026 : jusqu'à XXXL (1,353), celui d'Apple ; dès AX1 (1,786), il devient un
+    // rectangle bleu vide qui ne répond pas : le nôtre prend sa place.
+    expect(showApplePasteButton("ios", true, 1.353)).toBe(true);
+    for (const scale of [1.786, 2.143, 2.643, 3.571]) expect(showApplePasteButton("ios", true, scale)).toBe(false);
+    expect(entry).toContain("const applePaste = showApplePasteButton(Platform.OS, Clipboard.isPasteButtonAvailable, deviceScale);");
     const apple = entry.slice(entry.indexOf("<Clipboard.ClipboardPasteButton"), entry.indexOf("/>", entry.indexOf("<Clipboard.ClipboardPasteButton")));
     expect(apple).toContain("acceptedContentTypes={APPLE_PASTE_TYPES}");
     expect(APPLE_PASTE_TYPES).toEqual(["plain-text", "url"]);

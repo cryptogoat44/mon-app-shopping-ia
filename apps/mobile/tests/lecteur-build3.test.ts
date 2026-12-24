@@ -107,7 +107,12 @@ describe("le bouton Lecture vaut accord (plus d'écran d'accord)", () => {
     expect(setting).toContain('state === "none" ? t.player.settings.none');
     // Refusé : rien sans accord (l'ancien comportement), ni le bouton « Retirer » sans accord.
     expect(setting).not.toContain('if (!isPlayerAvailable() || state === "none") return null;');
-    expect(setting).toContain('{state === "given" ? (');
+    // Version 6 : la ligne commune des Réglages ; « Retirer » n'est que dans celle d'un accord donné. Sans accord, la règle
+    // reste écrite sous la ligne.
+    expect(setting.match(/t\.player\.settings\.withdraw\b/g)).toHaveLength(1);
+    const given = setting.slice(setting.indexOf('if (state === "given") {'), setting.indexOf("return <SettingsRow title={t.player.settings.title}"));
+    expect(given).toContain("action={{ label: t.player.settings.withdraw, onPress: () => void withdraw() }}");
+    expect(setting).toContain('return <SettingsRow title={t.player.settings.title} detail={body} value={state === "withdrawn" ? t.player.settings.gone : t.player.settings.notYet} footnote={body} />;');
     // Refusé : « Accord retiré » pour qui n'a jamais donné d'accord.
     // Build 7 (lot juridique) : avec le relais du serveur, une vidéo TikTok peut être chargée par NOTRE serveur sans
     // Lecture ; la règle vraie est celle du téléphone (aucun contact du téléphone avec la plateforme avant Lecture).

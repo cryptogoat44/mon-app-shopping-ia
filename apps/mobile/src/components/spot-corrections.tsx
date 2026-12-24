@@ -160,7 +160,7 @@ const styles = themedStyles(() => ({
   linkLabelWrapped: { ...lienDansUnePhrase, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert },
   // Croquis 42 : les lignes portent leurs 16 pt de marge (SheetRow) ; l'air du bas sous la dernière.
   sheet: { paddingBottom: space.xl },
-  sheetExtra: { paddingHorizontal: space.md },
+  sheetExtra: { paddingHorizontal: space.page },
   // Ce que coûte la solution, à droite de la ligne (12 pt, acier, croquis 42).
   cost: { fontSize: font.label, lineHeight: lineHeight.label, color: color.acier },
 }));

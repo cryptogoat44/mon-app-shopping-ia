@@ -64,6 +64,20 @@ export const PHOTO_MIN_HEIGHT_NOTED = 80;
 export const SMALL_SCREEN_HEIGHT = 600;
 /** Petit écran (320 pt de large) : la consigne sous le titre passe sur deux lignes ; cette place est comptée en plus. */
 export const SMALL_SCREEN_EXTRA = 20;
+
+/** Où amener la page de « Entourez la pièce » pour que « Spotter cette pièce » soit entièrement visible ; null : ne pas la
+ * bouger. `overflow` : de combien le bas du bouton dépasse de l'écran (négatif : il est au-dessus du bas) ; `moved` : la
+ * page est déjà descendue d'elle-même pour lui.
+ * Recette au simulateur du 24 décembre 2026 (deux fois sur TikTok) : l'image du lecteur arrivait un instant après le tracé ;
+ * le cadre encore grand, la page descendait vers le bouton, puis le cadre rétrécissait et la page restait descendue de 14 à
+ * 19 points, le haut de l'image coupé. Quand tout tient de nouveau, la page descendue d'elle-même remonte en haut ; jamais
+ * celle que la personne a fait défiler. */
+export function pageForButton({ overflow, scrollY, moved }: { overflow: number; scrollY: number; moved: boolean }): number | null {
+  if (overflow > 1) return scrollY + overflow + BUTTON_AIR;
+  return moved && scrollY > 0 && overflow + scrollY <= 1 ? 0 : null;
+}
+/** Le vide laissé sous le bouton (points). */
+const BUTTON_AIR = 8;
 /** La barre du haut (« ‹ Retour », « Fermer ») : hors du défilement, comptée dans PHOTO_FIXED_HEIGHT. */
 export const NAV_HEIGHT = 44;
 /** La réserve du bas comptée dans PHOTO_FIXED_HEIGHT. */
@@ -108,6 +122,27 @@ export function photoFrameHeight(input: PhotoFrameInput): number {
   const small = input.available < SMALL_SCREEN_HEIGHT;
   const floor = input.level === "noted" ? PHOTO_MIN_HEIGHT_NOTED : small ? PHOTO_MIN_HEIGHT_SMALL : PHOTO_MIN_HEIGHT;
   return Math.min(Math.max(input.available - belowPhoto(input) - (small ? SMALL_SCREEN_EXTRA : 0) - input.context - input.hint, floor), PHOTO_MAX_HEIGHT);
+}
+
+/** Version 8 (retour du fondateur sur la version 7 : « pour entourer la pièce, ce n'est pas assez grand ») : le titre est
+ * dans la barre du haut, ce qui rend à la photo le titre 34, son écart 2 et 4 de l'écart au-dessus d'elle. */
+const TITLE_IN_BAR_GAIN = 40;
+/** Au plus : toute la hauteur d'un grand iPhone. */
+export const PHOTO_MAX_HEIGHT_LARGE = 720;
+
+/** La hauteur de la photo, version 8. `circling` (rien d'entouré encore, ou l'image agrandie d'un toucher) : seulement
+ * la consigne, l'image, ses deux liens et « Spotter cette pièce », toujours visible ; la vidéo associée, la question, le
+ * champ des mots et les recherches restantes (`waiting` : ceux déjà comptés dans `context`) arrivent quand la pièce est
+ * entourée, avant tout lancement, et l'image leur fait place d'un seul mouvement, comme dans le lecteur. */
+export function largePhotoHeight(input: PhotoFrameInput & { circling: boolean; waiting: number }): number {
+  const small = input.available < SMALL_SCREEN_HEIGHT;
+  const extra = small ? SMALL_SCREEN_EXTRA : 0;
+  if (input.circling) {
+    const below = PHOTO_FIXED_HEIGHT - WORDS_FIELD_HEIGHT - TITLE_IN_BAR_GAIN;
+    return Math.min(Math.max(input.available - below - extra - (input.context - input.waiting), PHOTO_MIN_HEIGHT), PHOTO_MAX_HEIGHT_LARGE);
+  }
+  const floor = input.level === "noted" ? PHOTO_MIN_HEIGHT_NOTED : small ? PHOTO_MIN_HEIGHT_SMALL : PHOTO_MIN_HEIGHT;
+  return Math.min(Math.max(input.available - belowPhoto(input) + TITLE_IN_BAR_GAIN - extra - input.context - input.hint, floor), PHOTO_MAX_HEIGHT_LARGE);
 }
 
 /** RÈGLE DURE du fondateur (2 décembre : « je ne veux pas que ça gâche la possibilité de voir le bouton pour

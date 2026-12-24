@@ -17,6 +17,7 @@
 //   du clavier ou du bord sûr), le menu s'ouvre AU-DESSUS de lui et le
 //   message reste à sa place (croquis 19 « le menu s'ouvre vers le haut »).
 // Imports relatifs : fichier testé par vitest.
+import { firstOfMonth } from "./format";
 import type { Locale } from "./preferences";
 import { recentDayLabel } from "./recent-searches";
 import { SMALLEST_TEXT_CAP } from "./text-fit";
@@ -63,7 +64,7 @@ export function clockTime(date: Date, locale: Locale): string {
  * « Hier · 21 h 10 », « Lundi 2 novembre · 9 h 05 » ; « Today · 2:28 pm ». */
 export function separatorLabel(iso: string, locale: Locale, now: Date = new Date()): string {
   const day = recentDayLabel(iso, locale, now);
-  return `${day.charAt(0).toUpperCase()}${day.slice(1)} · ${clockTime(new Date(iso), locale)}`;
+  return `${day.charAt(0).toUpperCase()}${day.slice(1)}, ${clockTime(new Date(iso), locale)}`;
 }
 
 /** Croquis 59 « Réactions comme Instagram » (validé par le fondateur le 18 décembre 2026) : la date en tête du menu
@@ -81,7 +82,7 @@ export function messageMenuDate(iso: string, locale: Locale, now: Date = new Dat
   if (days <= 1) return { day: recentDayLabel(iso, locale, now), time };
   if (days < 7) return { day: date.toLocaleDateString(INTL[locale], { weekday: "long" }), time };
   const sameYear = date.getFullYear() === now.getFullYear();
-  return { day: date.toLocaleDateString(INTL[locale], { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) }), time };
+  return { day: firstOfMonth(date.toLocaleDateString(INTL[locale], { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) }), locale), time };
 }
 
 /** L'heure du dernier message, dans la liste des conversations : « 14 h 32 »
@@ -97,7 +98,7 @@ export function conversationTime(iso: string, locale: Locale, now: Date = new Da
   if (days === 1) return recentDayLabel(iso, locale, now);
   if (days < 7) return date.toLocaleDateString(INTL[locale], { weekday: "short" });
   const sameYear = date.getFullYear() === now.getFullYear();
-  return date.toLocaleDateString(INTL[locale], { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+  return firstOfMonth(date.toLocaleDateString(INTL[locale], { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) }), locale);
 }
 
 /** La même heure, en mots entiers pour VoiceOver (analyse VoiceOver du 16 décembre 2026 : « lun. », « 2 nov. » se
@@ -111,7 +112,7 @@ export function conversationTimeSpoken(iso: string, locale: Locale, now: Date = 
   if (days === 1) return recentDayLabel(iso, locale, now);
   if (days < 7) return date.toLocaleDateString(INTL[locale], { weekday: "long" });
   const sameYear = date.getFullYear() === now.getFullYear();
-  return date.toLocaleDateString(INTL[locale], { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) });
+  return firstOfMonth(date.toLocaleDateString(INTL[locale], { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) }), locale);
 }
 
 /** Pour chaque message (du plus ancien au plus récent) : sa place dans son

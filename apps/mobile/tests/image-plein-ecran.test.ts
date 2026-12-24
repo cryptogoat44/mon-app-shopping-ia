@@ -62,9 +62,12 @@ describe("zoom et déplacement de l'image en grand", () => {
 describe("où l'image s'ouvre en grand (lecture du code)", () => {
   it("fiche d'une envie, pièce du Vault, grande carte d'un résultat", () => {
     expect(read("src/app/(app)/envie.tsx")).toMatch(/<ProductFrame [^>]*enlargeable \/>/);
+    // Version 6 : la fiche d'un achat montre la même photo que celle d'une envie (components/product-frame.tsx) : la photo
+    // seule du Résultat, enveloppée par le geste.
+    expect(read("src/app/(app)/vault-item/[id].tsx")).toMatch(/<ProductFrame\s+enlargeable\s/);
+    expect(read("src/components/product-frame.tsx")).toMatch(/return enlargeable \? \(\s*<EnlargeableImage hdUri=\{hdUri\} fallbackUri=\{fallbackUri\} label=\{accessibilityLabel \?\? ""\} style=\{frame\} onZoomStateChange=\{onZoomStateChange\}>\s*\{photo\}\s*<\/EnlargeableImage>/);
     // Lot « vitrine » : la grande tuile de pièce porte le geste (enlargeable → EnlargeableImage).
-    expect(read("src/app/(app)/vault-item/[id].tsx")).toMatch(/<PieceTile\s+variant="hero"\s+enlargeable\s/);
-    expect(read("src/app/(app)/spot/result.tsx").match(/<PieceTile\s+variant="hero"\s+enlargeable\s/g)).toHaveLength(1);
+    expect(read("src/app/(app)/spot/result.tsx").match(/<PieceTile\s+variant="hero"\s+framed\s+enlargeable\s/g)).toHaveLength(1);
     expect(read("src/components/piece-tile.tsx")).toMatch(/<EnlargeableImage\s/);
     expect(read("src/components/piece-tile.tsx")).toContain("enlargeable = false");
   });
@@ -94,11 +97,17 @@ describe("où l'image s'ouvre en grand (lecture du code)", () => {
     expect(spotImage.match(/allowDownscaling=\{!fullResolution\}/g)).toHaveLength(3);
     // Retours du build 3 (zoom sur place) : permis pour l'unique grande image de l'envie, du Vault et de la grande carte.
     expect(read("src/app/(app)/envie.tsx")).toMatch(/<ProductFrame [^>]*fullResolution[^>]*enlargeable \/>/);
-    for (const path of ["src/app/(app)/vault-item/[id].tsx", "src/app/(app)/spot/result.tsx"]) {
+    for (const [path, image] of [
+      ["src/app/(app)/vault-item/[id].tsx", /<ProductFrame\s+enlargeable\s[^>]*fullResolution/],
+      ["src/app/(app)/spot/result.tsx", /<PieceTile\s+variant="hero"\s+framed\s+enlargeable\s[^>]*fullResolution/],
+    ] as const) {
       const source = read(path);
       expect(source.match(/\bfullResolution\b/g), path).toHaveLength(1);
-      expect(source, path).toMatch(/<PieceTile\s+variant="hero"\s+enlargeable\s[^>]*fullResolution/);
+      expect(source, path).toMatch(image);
     }
+    // Version 6 : la photo d'une fiche (une place donnée au cadre) est toujours décodée en entier.
+    expect(read("src/components/product-frame.tsx")).toContain('const photo = <HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} />;');
+    expect(read("src/components/hero-photo.tsx")).toMatch(/<SpotImage\s+hdUri=\{hdUri\}\s+fallbackUri=\{fallbackUri\}\s+fullResolution\n/);
     // La tuile et le cadre ne décodent en entier que si on le leur demande.
     expect(read("src/components/piece-tile.tsx")).toContain("fullResolution = false");
     expect(read("src/components/product-frame.tsx")).toContain("fullResolution = false");
@@ -111,6 +120,7 @@ describe("où l'image s'ouvre en grand (lecture du code)", () => {
       "src/app/look.tsx",
     ]) {
       expect(read(path), path).not.toContain("fullResolution");
+      expect(read(path), path).not.toContain("HeroPhoto");
     }
   });
 

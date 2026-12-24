@@ -109,9 +109,11 @@ describe("la barre maison (components/tab-bar.tsx)", () => {
     expect(bar).toContain("accessibilityLabel={options.tabBarAccessibilityLabel}");
     expect(bar).toContain('accessibilityRole="tablist"');
     expect(layout.match(/tabBarAccessibilityLabel:/g)).toHaveLength(5);
-    // Croquis 30 (16 décembre 2026) : une baisse de prix pas encore vue se dit aussi (« Activité, avec des nouveautés »),
-    // comme une nouveauté sur Profil.
-    expect(layout).toContain("unread > 0 ? t.tabs.unread(t.notifications.title, unread) : news.hasUnseenDrops ? t.wishAlerts.newsTabLabel(t.notifications.title) : t.notifications.title,");
+    // Croquis 30 (16 décembre 2026) : une baisse de prix pas encore vue se dit aussi, comme une nouveauté sur Profil.
+    // Nouveau look (version 8) : elle est comptée dans le nombre, celui de la pastille (« Activité, 3 non lus »).
+    expect(layout).toContain("const activityCount = unread + news.unseenDropsCount;");
+    expect(layout).toContain("activityCount > 0 ? t.tabs.unread(t.notifications.title, activityCount) : t.notifications.title,");
+    expect(layout).toContain("tabBarBadge: unreadBadge(activityCount) ?? undefined,");
     expect(layout).toContain("tabBarAccessibilityLabel: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.tabs.profile) : t.tabs.profile,");
   });
 
@@ -430,14 +432,17 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
     const tab = layout.slice(layout.indexOf('name="messages"'), layout.indexOf('name="activite"'));
     expect(tab).toContain("<MessagesIcon size={TAB_ICON_SIZE} strokeWidth={TAB_ICON_STROKE} tint={String(tint)} filled={focused} />");
     expect(layout).toContain("const TAB_ICON_SIZE = 24;");
-    expect(layout).toContain("const TAB_ICON_STROKE = 1.4;");
-    // Le compteur : 20 pt, cerclé du fond de la barre, l'accent de l'app (comme le point des autres onglets).
+    // Nouveau look (version 6) : le trait de 1,5 de toute la famille d'icônes à 24 points.
+    expect(layout).toContain("const TAB_ICON_STROKE = 1.5;");
+    // Le compteur : 20 pt, cerclé du fond de la barre. Nouveau look (version 8) : l'ivoire qui tourne au bronze de tout ce
+    // qui signale du nouveau (components/notice-fill.tsx), le chiffre presque noir ; Activité et Profil ont la même pastille.
     const count = bar.slice(bar.indexOf("  count: {"), bar.indexOf("  countText:"));
     expect(count).toContain("minWidth: 20,");
     expect(count).toContain("height: 20,");
     expect(count).toContain("borderColor: color.surface,");
-    expect(count).toContain("backgroundColor: color.vert,");
-    expect(bar).toContain("countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.blanc },");
+    expect(count).toContain("backgroundColor: color.avisBronze,");
+    expect(bar).toMatch(/style=\{styles\.count\}>\s*<NoticeFill \/>\s*<Text style=\{styles\.countText\}/);
+    expect(bar).toContain("countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.surAvis },");
   });
 
   it("« Réduire la transparence » : lu et suivi en direct, iPhone seulement (le site n'a pas cette fonction)", () => {
@@ -449,32 +454,34 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
     expect(hook).toContain(".catch(() => {});");
   });
 
-  it("le jeton barre : la surface à 94 % dans les deux thèmes", () => {
-    expect(lightPalette.barre).toBe("rgba(255, 255, 255, 0.94)");
-    expect(darkPalette.barre).toBe("rgba(30, 28, 26, 0.94)");
+  it("le jeton barre : la surface à 95 % dans les deux thèmes", () => {
+    expect(lightPalette.barre).toBe("rgba(255, 255, 254, 0.95)");
+    expect(darkPalette.barre).toBe("rgba(26, 26, 25, 0.95)");
     for (const palette of [lightPalette, darkPalette]) {
       const [r, g, b, a] = palette.barre.match(/[\d.]+/g)!.map(Number);
       const hex = `#${[r, g, b].map((c) => c!.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
       expect(hex).toBe(palette.surface.toUpperCase());
-      expect(a).toBe(0.94);
+      expect(a).toBe(0.95);
     }
   });
 
   // Build 11 : la teinte posée sur le verre, son bord du haut plus clair, son ombre ; dans les deux thèmes.
   it("les jetons du verre : la surface à 80 % pour la teinte (refusé : moins de 0,79, une icône grise perdrait 3:1 sur une photo noire), un bord plus clair, une ombre", () => {
     expect(lightPalette.barreVerre).toBe("rgba(255, 255, 255, 0.8)");
-    expect(darkPalette.barreVerre).toBe("rgba(30, 28, 26, 0.8)");
+    expect(darkPalette.barreVerre).toBe("rgba(26, 26, 25, 0.8)");
     for (const palette of [lightPalette, darkPalette]) {
       const [r, g, b, a] = palette.barreVerre.match(/[\d.]+/g)!.map(Number);
-      const hex = `#${[r, g, b].map((c) => c!.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
-      expect(hex).toBe(palette.surface.toUpperCase());
+      // La surface, à un point près sur 255 (le blanc du verre et l'ivoire #FFFFFE de la surface).
+      const surface = [1, 3, 5].map((at) => parseInt(palette.surface.slice(at, at + 2), 16));
+      [r!, g!, b!].forEach((c, i) => expect(Math.abs(c - surface[i]!)).toBeLessThanOrEqual(1));
       expect(a).toBeGreaterThanOrEqual(0.79);
       expect(a).toBeLessThanOrEqual(0.94);
     }
     expect(lightPalette.barreReflet).toBe("rgba(255, 255, 255, 0.95)");
     expect(darkPalette.barreReflet).toBe("rgba(244, 242, 238, 0.2)");
-    expect(lightPalette.barreOmbre).toBe("rgba(20, 19, 18, 0.12)");
-    expect(darkPalette.barreOmbre).toBe("rgba(0, 0, 0, 0.45)");
+    // Nouveau look (version 6) : la barre flotte à peine.
+    expect(lightPalette.barreOmbre).toBe("rgba(20, 19, 18, 0.05)");
+    expect(darkPalette.barreOmbre).toBe("rgba(0, 0, 0, 0.25)");
   });
 
   it("les icônes restent lisibles sur la pilule, même avec une photo blanche ou noire dessous (3:1 au moins)", () => {
@@ -586,9 +593,10 @@ describe("le profil défile en entier (son propre profil)", () => {
     // Point 18 (retours sur le build 11) : les deux barres de défilement cachées, juste avant l'en-tête.
     expect(profile).toMatch(/refreshControl=\{<AppRefreshControl[^\n]*\/>\}\s*showsVerticalScrollIndicator=\{false\}\s*showsHorizontalScrollIndicator=\{false\}\s*>\s*\{profileHeader\(false\)\}/);
     // Envies : tout en haut de la liste, avant l'entrée d'Enregistrements (croquis 40, à la place de « Mes envies | Reçues »).
-    const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  return (\n    <>"));
+    const header = panel.slice(panel.indexOf("  const header = ("), panel.indexOf("  function wishCell("));
+    expect(panel.indexOf("  function wishCell(")).toBeGreaterThan(panel.indexOf("  const header = ("));
     expect(header.indexOf("{profileHeader ?")).toBeGreaterThan(-1);
-    expect(header.indexOf("{profileHeader ?")).toBeLessThan(header.indexOf('testID="entree-enregistrements"'));
+    expect(header.indexOf("{profileHeader ?")).toBeLessThan(header.indexOf('testID: "entree-enregistrements"'));
   });
 
   it("aucune fonction ne disparaît : tirer pour rafraîchir et le chargement par pages restent dans chaque onglet", () => {
@@ -606,8 +614,9 @@ describe("le profil défile en entier (son propre profil)", () => {
     }
   });
 
-  it("refusé : sous l'en-tête, un message vide ne remonte plus par-dessus les onglets ; permis : centré dans la place qui reste", () => {
-    expect(profile).toContain('emptyBelowHeader: { marginTop: 0, paddingVertical: space.xl },');
+  // Nouveau look (version 6) : posé tout de suite sous les onglets, comme Messages et Activité sous leur titre.
+  it("refusé : sous l'en-tête, un message vide ne remonte plus par-dessus les onglets ; permis : juste sous eux, avec de l'air autour", () => {
+    expect(profile).toContain('emptyBelowHeader: { marginTop: 0, paddingVertical: space.xl, justifyContent: "flex-start" },');
     // Charte d'homogénéité (R16) : Vault vide, Vault en échec, Lifestyle vide, Lifestyle en échec : l'écran vide commun.
     expect(profile.match(/<View style=\{\[styles\.empty, styles\.emptyBelowHeader\]\}>/g)).toHaveLength(4);
     expect(profile).not.toMatch(/<View style=\{styles\.empty\}>/);

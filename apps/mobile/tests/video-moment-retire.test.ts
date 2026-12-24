@@ -64,7 +64,10 @@ describe("plus aucune analyse automatique d'une vidéo dans l'app", () => {
     // L'écran où l'on entoure un moment prend ce bloc, avec le brouillon de l'image du moment.
     const ciblage = code("app/(app)/spot/ciblage.tsx");
     expect(ciblage).toContain("useState<SpotQuestionMedia>(() => ({ draft: getDraft() }))");
-    expect(ciblage).toContain("useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize })");
+    // Version 8 : `largePhoto`, l'image en grand tant que rien n'est entouré ; le bloc des mots revient dès qu'elle l'est.
+    expect(ciblage).toContain("useSpotQuestion({ media, params: NO_PARAMS, zone, imageSize, largePhoto: true })");
+    expect(question).toContain('mode: circling ? "none" : wordsMode,');
+    expect(question).toContain("const circling = largePhoto && (zone === null || enlarged);");
     expect(ciblage).toContain("<SpotQuestion question={question} photoShown />");
     // La question, sa phrase et le champ, mot pour mot.
     expect(fr.launch.wordsWideQuestion).toBe("Plusieurs pièces dans la zone\u00a0? Précisez laquelle.");

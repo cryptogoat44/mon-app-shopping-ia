@@ -60,8 +60,8 @@ export function ConfirmDialogHost() {
 
 const styles = themedStyles(() => ({
   backdrop: { flex: 1, backgroundColor: color.voile, alignItems: "center", justifyContent: "center", padding: space.lg },
-  dialog: { width: "100%", maxWidth: DIALOG_MAX_WIDTH, backgroundColor: color.surface, borderRadius: radius.card, borderCurve: "continuous", overflow: "hidden" },
-  texts: { paddingHorizontal: space.md, paddingTop: space.md + space.xs, paddingBottom: space.md, gap: space.xs },
+  dialog: { width: "100%", maxWidth: DIALOG_MAX_WIDTH, backgroundColor: color.surface, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
+  texts: { paddingHorizontal: space.md, paddingTop: space.page, paddingBottom: space.md, gap: space.xs },
   title: { fontSize: font.body, lineHeight: lineHeight.body, fontWeight: weight.semibold, color: color.encre, textAlign: "center" },
   message: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center" },
   actions: { flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: color.filet },

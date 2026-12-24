@@ -115,7 +115,7 @@ export default function PieceVideoScreen() {
   // de la page (l'image, le titre, le prix, le bouton : le squelette commun, jamais un rond qui tourne) ; l'échec et la
   // pièce plus montrée sont l'état commun (une phrase, UNE action).
   if (state.kind === "loading") {
-    const skeletonHero = Math.round(Math.min(width - 2 * space.md, size.contentMaxWidth) * 0.62);
+    const skeletonHero = Math.round(Math.min(width - 2 * space.page, size.contentMaxWidth) * 0.62);
     return (
       <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
@@ -150,7 +150,7 @@ export default function PieceVideoScreen() {
   const locale = getActiveLocale();
   const price = piece.priceMin !== null ? formatPrice(piece.priceMin, piece.currency, locale) : null;
   const shopName = piece.merchantName ?? piece.brand;
-  const heroHeight = Math.round(Math.min(width - 2 * space.md, size.contentMaxWidth) * 0.62);
+  const heroHeight = Math.round(Math.min(width - 2 * space.page, size.contentMaxWidth) * 0.62);
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {nav}
@@ -206,14 +206,14 @@ export default function PieceVideoScreen() {
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
-  content: { paddingHorizontal: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   center: { flex: 1, justifyContent: "center" },
   // Le squelette : les places de la ligne du haut, du titre, du prix et du bouton (mêmes hauteurs que la page).
   skeletonLine: { height: 14, borderRadius: radius.sm },
   skeletonTop: { width: "55%", marginTop: space.sm + space.xs, marginBottom: space.md },
   skeletonName: { width: "70%", height: 22, marginTop: space.lg },
   skeletonPrice: { width: "40%", height: 20, marginTop: space.sm },
-  skeletonButton: { height: size.button, borderRadius: radius.md, marginTop: space.md },
+  skeletonButton: { height: size.button, borderRadius: radius.button, marginTop: space.md },
   top: { minHeight: 36, marginBottom: space.xs, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, paddingTop: space.sm },
   hero: { borderRadius: radius.piece, borderCurve: "continuous", backgroundColor: color.plinthe, borderWidth: 0.5, borderColor: color.filet, overflow: "hidden", alignItems: "center", justifyContent: "center" },
   heroImage: { width: "100%", height: "100%" },

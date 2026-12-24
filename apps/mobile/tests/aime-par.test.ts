@@ -6,6 +6,7 @@ import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { privacyPolicy } from "../src/legal/confidentialite";
 import { privacyPolicyEn } from "../src/legal/confidentialite.en";
+import { space } from "../src/theme/tokens";
 import { isOwnMemberList, isPostGone, likeCountOpensList, likesListRoute, likesListTexts, memberListTitle, parseLikeCount, parseMemberListParams } from "../src/lib/member-lists";
 
 // Liste « Aimé par » (lot « vie sociale », sans migration), côté app : le
@@ -31,7 +32,8 @@ describe("le nombre de « j'aime » sous une publication", () => {
     expect(card.match(/likesListRoute\(/g)).toHaveLength(1);
     expect(card).toContain("onPress={() => router.push(likesListRoute(post.id, reactionCount))}");
     // À zéro : le nombre reste affiché, en simple texte, et rien d'autre à sa place.
-    expect(card).toContain("{likeCountOpensList(reactionCount) ? null : <Text style={styles.reactCount}>{reactionCount}</Text>}");
+    // Version 9 : le nombre roule quand il change (components/rolling-number.tsx), écrit à la façon de la langue.
+    expect(card).toContain("{likeCountOpensList(reactionCount) ? null : <RollingNumber value={reactionCount} text={reactionCount.toLocaleString(getActiveLocale())} style={styles.reactCount} />}");
     expect(card.slice(card.indexOf('testID="nombre-jaime"'), card.indexOf("onPress={onOpenComments}"))).toContain(") : null}");
   });
 
@@ -52,8 +54,8 @@ describe("le nombre de « j'aime » sous une publication", () => {
   it("à zéro, toucher le « 0 » aime comme avant : le nombre est DANS le bouton du cœur, et seulement à zéro", () => {
     const card = read("components/post-card.tsx");
     const heart = card.slice(card.indexOf("onPress={handleReactButton}"), card.indexOf("{likeCountOpensList(reactionCount) ? ("));
-    expect(heart.match(/\{reactionCount\}/g)).toHaveLength(1);
-    expect(heart).toContain("{likeCountOpensList(reactionCount) ? null : <Text style={styles.reactCount}>{reactionCount}</Text>}");
+    expect(heart.match(/value=\{reactionCount\}/g)).toHaveLength(1);
+    expect(heart).toContain("{likeCountOpensList(reactionCount) ? null : <RollingNumber value={reactionCount} text={reactionCount.toLocaleString(getActiveLocale())} style={styles.reactCount} />}");
     expect(heart.trimEnd().endsWith("</Pressable>")).toBe(true);
     // Plus de vue sans geste à côté du cœur.
     expect(card).not.toContain("likeCountPlain");
@@ -70,23 +72,29 @@ describe("le nombre de « j'aime » sous une publication", () => {
       const body = card.match(new RegExp(`\\n  ${name}: \\{([^}]*)\\}`))![1]!;
       return Object.fromEntries(body.split(",").map((pair) => pair.split(":").map((part) => part.trim())).map(([key, value]) => [key!, Number.isNaN(Number(value)) ? value!.replace(/"/g, "") : Number(value)]));
     };
-    // Croquis 24 : les icônes de la rangée font 26 pt (R31), chacune dans sa cible de 44 pt.
+    // Croquis 24 : les icônes de la rangée font 26 pt (R31), chacune dans sa cible de 44 pt ; version 6 : le cœur, plus
+    // large dans sa boîte, un point de moins.
     const ICON = 26;
+    const HEART = 25;
     const PAD = (44 - ICON) / 2;
     expect(card).toContain(`const ACTION_ICON = ${ICON};`);
+    expect(card).toContain(`const HEART_ICON = ${HEART};`);
     expect(card).toContain("const ICON_PAD = (44 - ACTION_ICON) / 2;");
     const button = style("likeButton");
     const beforeCount = style("likeButtonBeforeCount");
     const alone = style("likeButtonAlone");
     const count = style("likeCount");
-    expect(heart).toContain("<HeartIcon size={ACTION_ICON}");
+    expect(heart).toContain("<HeartIcon size={HEART_ICON}");
     expect(button).toMatchObject({ minHeight: 44, minWidth: 44, flexDirection: "row", alignItems: "center" });
-    // Suivi du nombre cliquable : 44 de large, tout en remplissage réel.
-    expect(Number(button.paddingLeft) + ICON + Number(beforeCount.paddingRight)).toBeGreaterThanOrEqual(44);
+    // Suivi du nombre cliquable : 44 de large, tout en remplissage réel (43, et `minWidth` donne le dernier point).
+    expect(Number(button.paddingLeft) + HEART + Number(beforeCount.paddingRight)).toBe(43);
+    expect(Math.max(Number(button.minWidth), Number(button.paddingLeft) + HEART + Number(beforeCount.paddingRight))).toBeGreaterThanOrEqual(44);
     // L'icône rejoint le bord du contenu : la rangée déborde dans la marge de la publication (16 pt, R19) d'autant
-    // que le remplissage du cœur.
+    // que le remplissage du cœur ; version 6 : son dessin (pas sa boîte) tombe sur la marge.
     expect(Number(button.paddingLeft)).toBe(PAD);
-    expect(card).toContain("post: { paddingHorizontal: space.md,");
+    expect(card).toContain("post: { paddingHorizontal: space.page,");
+    expect(space.page).toBe(16);
+    expect(card).toMatch(/likeGroup: \{[^}]*marginLeft: -iconEdge\("heart", HEART_ICON\)/);
     expect(card).toMatch(/actions: \{[^}]*marginHorizontal: -ICON_PAD/);
     // Le nombre reste à 6 points de l'icône, dans les deux cas : aucun point mort entre les deux.
     expect(Number(beforeCount.paddingRight) + Number(count.marginLeft ?? 0)).toBe(6);
@@ -99,10 +107,13 @@ describe("le nombre de « j'aime » sous une publication", () => {
     expect(link).toContain('accessibilityRole="link"');
     expect(link).toContain("accessibilityLabel={t.memberLists.openLikes(reactionCount)}");
     expect(link).toContain("style={withPressed(styles.likeCount)}");
-    expect(link).toContain("<Text style={styles.reactCount}>{reactionCount}</Text>");
-    expect(card).toMatch(/likeCount: \{ minHeight: 44, /);
-    // Le même style de texte qu'à zéro et que le nombre de commentaires : à l'encre, demi-gras (croquis 24).
-    expect(card.match(/reactCount: \{[^}]*\}/)![0]).toBe("reactCount: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre }");
+    expect(link).toContain("<RollingNumber value={reactionCount} text={reactionCount.toLocaleString(getActiveLocale())} style={styles.reactCount} />");
+    // Version 6 : 44 de large aussi.
+    expect(card).toMatch(/likeCount: \{ minHeight: 44, minWidth: 44, /);
+    // Le même style de texte qu'à zéro et que le nombre de commentaires : à l'encre, demi-gras (croquis 24) ; sa place
+    // est gardée (version 6 : la bulle et l'avion ne bougent pas quand il prend un chiffre).
+    expect(card.match(/reactCount: \{[^}]*\}/)![0]).toBe("reactCount: { minWidth: COUNT_ROOM, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre }");
+    expect(card).toContain("<Text style={styles.reactCount}>{(commentCount ?? post.commentCount).toLocaleString(getActiveLocale())}</Text>");
   });
 
   it("libellé lu par les lecteurs d'écran, au singulier et au pluriel, dans les deux langues", () => {
@@ -159,10 +170,12 @@ describe("adresse de l'écran « membres » : kind=likes", () => {
 
 describe("« Certains comptes n'apparaissent pas dans cette liste. »", () => {
   const PARTIAL = "Certains comptes n'apparaissent pas dans cette liste.";
-  const EMPTY = "Personne n'a encore aimé cette publication.";
+  // Version 6 : la même phrase en titre de la liste vide, sans point.
+  const PARTIAL_TITLE = "Certains comptes n'apparaissent pas dans cette liste";
+  const EMPTY = "Personne n'a encore aimé cette publication";
 
   it("montrée seulement sous une liste entièrement chargée et plus courte que le nombre de « j'aime »", () => {
-    expect(likesListTexts(3, false, 5)).toEqual({ emptyText: PARTIAL, note: PARTIAL });
+    expect(likesListTexts(3, false, 5)).toEqual({ emptyText: PARTIAL_TITLE, note: PARTIAL });
   });
 
   it("refusé : pendant le chargement (il reste des pages), quand tout le monde est là, ou quand le nombre est inconnu", () => {
@@ -178,15 +191,17 @@ describe("« Certains comptes n'apparaissent pas dans cette liste. »", () => {
     expect(likesListTexts(0, false, 0)).toEqual({ emptyText: EMPTY, note: null });
     expect(likesListTexts(0, false, null)).toEqual({ emptyText: EMPTY, note: null });
     // Deux « j'aime », aucun compte visible : on ne dit pas « personne », et la phrase n'est pas dite deux fois.
-    expect(likesListTexts(0, false, 2)).toEqual({ emptyText: PARTIAL, note: null });
+    expect(likesListTexts(0, false, 2)).toEqual({ emptyText: PARTIAL_TITLE, note: null });
   });
 
   it("jamais de nombre de comptes cachés : la phrase ne contient aucun chiffre, dans les deux langues", () => {
     expect(fr.memberLists.likesPartial).not.toMatch(/\d/);
     expect(en.memberLists.likesPartial).not.toMatch(/\d/);
+    expect(fr.memberLists.likesPartialTitle).not.toMatch(/\d/);
+    expect(en.memberLists.likesPartialTitle).not.toMatch(/\d/);
     setActiveLocale("en");
     expect(likesListTexts(3, false, 5).note).toBe("Some accounts don't appear in this list.");
-    expect(likesListTexts(0, false, 0).emptyText).toBe("No one has liked this post yet.");
+    expect(likesListTexts(0, false, 0).emptyText).toBe("No one has liked this post yet");
   });
 });
 
@@ -213,14 +228,16 @@ describe("l'écran « Aimé par »", () => {
     expect(read("components/member-list.tsx")).toContain("{footerNote ? <Text style={styles.footerNote}>{footerNote}</Text> : null}");
   });
 
-  it("publication indisponible (404) : l'état « Cette publication n'est pas disponible. », sans « Réessayer » ; toute autre erreur reste une erreur", () => {
+  it("publication indisponible (404) : l'état « Cette publication n'est pas disponible », sans « Réessayer » ; toute autre erreur reste une erreur", () => {
     expect(isPostGone(404, "post_not_found")).toBe(true);
     expect(isPostGone(404, "user_not_found")).toBe(false);
     expect(isPostGone(500, "post_not_found")).toBe(false);
     expect(isPostGone(429, "member_list_limit")).toBe(false);
     expect(likes).toContain("if (e instanceof ApiError && isPostGone(e.status, e.body.error)) setGone(true);");
-    expect(likes).toContain("<ErrorMessage style={styles.goneMessage}>{t.postDetail.notFound}</ErrorMessage>");
-    expect(fr.postDetail.notFound).toBe("Cette publication n'est pas disponible.");
+    // Version 6 : l'écran vide commun, sans action, dit aussi par VoiceOver sur l'iPhone.
+    expect(likes).toContain("if (gone) return <EmptyState title={t.postDetail.notFound} style={styles.gone} />;");
+    expect(likes).toContain("useAnnounce(gone && t.postDetail.notFound);");
+    expect(fr.postDetail.notFound).toBe("Cette publication n'est pas disponible");
     // Le retour, sans écran précédent (lien direct) : la publication.
     expect(screen).toContain('else if (target?.kind === "likes") router.replace({ pathname: "/publication", params: { id: target.postId } });');
   });
@@ -242,13 +259,15 @@ describe("textes", () => {
   it("les phrases validées, en français et en anglais, avec les mêmes clés", () => {
     expect(fr.memberLists).toMatchObject({
       likesTitle: "Aimé par",
-      likesEmpty: "Personne n'a encore aimé cette publication.",
+      likesEmpty: "Personne n'a encore aimé cette publication",
       likesPartial: "Certains comptes n'apparaissent pas dans cette liste.",
+      likesPartialTitle: "Certains comptes n'apparaissent pas dans cette liste",
     });
     expect(en.memberLists).toMatchObject({
       likesTitle: "Liked by",
-      likesEmpty: "No one has liked this post yet.",
+      likesEmpty: "No one has liked this post yet",
       likesPartial: "Some accounts don't appear in this list.",
+      likesPartialTitle: "Some accounts don't appear in this list",
     });
     expect(Object.keys(en.memberLists).sort()).toEqual(Object.keys(fr.memberLists).sort());
   });

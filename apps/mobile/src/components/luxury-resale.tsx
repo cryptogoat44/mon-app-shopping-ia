@@ -104,7 +104,7 @@ const styles = themedStyles(() => ({
   // Sur un grand écran (site), la feuille garde la largeur du contenu ; 16 pt de marge (croquis 27).
   sheet: { maxHeight: "80%", width: "100%", maxWidth: size.contentMaxWidth, alignSelf: "center" },
   scroll: { flexGrow: 0, flexShrink: 1 },
-  content: { paddingHorizontal: space.md, paddingBottom: space.xl },
+  content: { paddingHorizontal: space.page, paddingBottom: space.xl },
   body: { fontSize: font.secondary, color: color.acier, lineHeight: lineHeight.secondary, marginTop: space.sm },
   // L'encadré des mots (R27 : le rayon des encadrés), sur la plinthe : l'encre y garde son contraste.
   words: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: space.md, padding: space.md, borderRadius: radius.card, borderCurve: "continuous", backgroundColor: color.plinthe },

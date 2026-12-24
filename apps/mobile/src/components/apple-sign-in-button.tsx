@@ -13,7 +13,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // « Continuer avec Apple » (décision du fondateur du 16 décembre 2026 : prêt avant la version 1, rien d'allumé sans sa
 // phrase) : sous « Se connecter » et « Créer mon compte », app iPhone seulement, et seulement si l'option
 // EXPO_PUBLIC_FEATURE_APPLE_SIGN_IN est allumée (lib/features.ts, éteinte par défaut : rien ne s'affiche aujourd'hui).
-// Le bouton commun encadré (R9) avec le logo d'Apple : la forme « contour » que les règles d'Apple permettent pour ce
+// Le bouton gris commun (version 6) avec le logo d'Apple : une forme personnalisée que les règles d'Apple permettent pour ce
 // bouton, à la même hauteur que les autres. Le logo est le symbole d'Apple (SF Symbols « apple.logo »), le seul
 // dessin hors de la famille d'icônes (components/icons.tsx) : Apple l'exige sur ce bouton.
 // La place exacte (au-dessus du formulaire, comme Pinterest ? sous le bouton ?) reste à dessiner sur les croquis 9

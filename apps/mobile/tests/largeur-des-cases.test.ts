@@ -15,6 +15,8 @@ import {
   textButtonMaxWidth,
   twoColumnCellWidth,
 } from "../src/lib/cell-width";
+import { PIECE_GRID, PIECE_GRID_SMALL, pieceCellWidth, pieceSmallCellWidth, pieceSmallGap } from "../src/lib/piece-grid";
+import { space } from "../src/theme/tokens";
 import { appSources } from "./charte-sources";
 
 // Retours du build 12 dans le simulateur iPhone (point 41, IMPORTANT, 17 décembre 2026) : dans les cases de « Récemment
@@ -51,6 +53,25 @@ describe("les largeurs calculées (lib/cell-width.ts) : au point près, vers le 
     expect(WIDTHS.map((width) => fractionCellWidth(width, { fraction: 0.48 }))).toEqual([138, 164, 171, 173, 177, 191, 195, 215]);
   });
 
+  // Nouveau look (version 6) : les grilles de pièces ont les mêmes mesures partout (lib/piece-grid.ts). Les Envies passent
+  // à deux colonnes (le nom, le prix et l'état se lisent) ; le profil garde trois colonnes, 6 pt entre elles.
+  it("les grilles d'aujourd'hui : deux colonnes à 16 pt (Envies, Enregistrements), trois colonnes à 6 pt (profil, publications enregistrées), sur 640 au plus à marges de 16", () => {
+    expect(PIECE_GRID).toEqual({ columns: 2, gap: 16, rowGap: 28, margin: 16 });
+    expect(PIECE_GRID_SMALL).toEqual({ columns: 3, gap: 6, rowGap: 6, margin: 16 });
+    expect(WIDTHS.map((width) => pieceCellWidth(width, PROFILE_GRID_MAX_WIDTH))).toEqual([136, 163, 171, 172, 177, 191, 196, 296]);
+    expect(WIDTHS.map((width) => pieceSmallCellWidth(width, PROFILE_GRID_MAX_WIDTH))).toEqual([92, 110, 115, 116, 119, 128, 132, 198]);
+    for (let width = 280; width <= 1400; width += 0.5) {
+      const inner = Math.min(width, 640) - 32;
+      expect(pieceCellWidth(width, 640), `${width}`).toBeLessThanOrEqual((inner - 16) / 2);
+      expect(pieceSmallCellWidth(width, 640), `${width}`).toBeLessThanOrEqual((inner - 12) / 3);
+      // Trois cases et leurs deux écarts font exactement la rangée : la troisième ne passe jamais à la ligne.
+      const gap = pieceSmallGap(width, 640);
+      expect(3 * pieceSmallCellWidth(width, 640) + 2 * gap, `${width}`).toBeCloseTo(inner, 6);
+      expect(gap).toBeGreaterThanOrEqual(6);
+      expect(gap).toBeLessThan(7.5);
+    }
+  });
+
   it("jamais plus large que la vraie case (sinon le texte déborderait à nouveau), jamais un point de moins qu'elle", () => {
     for (let width = 280; width <= 1400; width += 0.5) {
       const inner = Math.min(width, 480) - 32;
@@ -79,7 +100,10 @@ describe("les largeurs calculées (lib/cell-width.ts) : au point près, vers le 
 
 describe("les écrans : leurs styles sont ceux d'où les largeurs sont calculées", () => {
   it("Spotter : marges de 16, 480 au plus ; deux cases de 50 % avec 4 pt de chaque côté (l'écart de 8)", () => {
-    expect(styleOf(read("app/(app)/(tabs)/index.tsx"), "content")).toContain("paddingHorizontal: space.md, paddingTop: space.md, maxWidth: size.contentMaxWidth");
+    expect(styleOf(read("app/(app)/(tabs)/index.tsx"), "content")).toContain("paddingHorizontal: space.page, maxWidth: size.contentMaxWidth");
+    // La marge des pages (`space.page`) : celle d'où les largeurs sont calculées.
+    expect(space.page).toBe(16);
+    expect(frameInnerWidth(375)).toBe(375 - 2 * space.page);
     const tiles = read("components/recent-searches.tsx");
     expect(styleOf(tiles, "cell")).toContain('width: "50%"');
     expect(tiles).toContain("cellLeft: { paddingRight: 4 }");
@@ -88,7 +112,7 @@ describe("les écrans : leurs styles sont ceux d'où les largeurs sont calculée
 
   it("la recherche dans l'historique : la liste a ses marges de 16 et 480 au plus ; vignette, écarts et flèche de HISTORY_ROW", () => {
     const mode = read("components/history-search-mode.tsx");
-    expect(styleOf(mode, "list")).toContain("paddingHorizontal: space.md, maxWidth: size.contentMaxWidth");
+    expect(styleOf(mode, "list")).toContain("paddingHorizontal: space.page, maxWidth: size.contentMaxWidth");
     expect(mode).toContain("row: { minHeight: 68, flexDirection: \"row\", alignItems: \"center\", gap: HISTORY_ROW.gap, paddingVertical: space.sm },");
     expect(mode).toContain("thumb: { width: HISTORY_ROW.thumb, flexShrink: 0 },");
     expect(mode).toContain('<ChevronIcon direction="right" size={HISTORY_ROW.chevron}');
@@ -111,7 +135,7 @@ describe("les écrans : leurs styles sont ceux d'où les largeurs sont calculée
   });
 
   it("l'écran Résultat (cartes de proposition) : marges de 16, 480 au plus ; la carte a sa largeur, son nom et sa boutique aussi", () => {
-    expect(styleOf(read("app/(app)/spot/result.tsx"), "content")).toContain("paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth");
+    expect(styleOf(read("app/(app)/spot/result.tsx"), "content")).toContain("paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth");
     const card = read("components/proposal-card.tsx");
     expect(card).toContain("const cardWidth = column === undefined ? fractionCellWidth(windowWidth, { fraction: 0.48 }) : twoColumnCellWidth(windowWidth);");
     expect(card).toContain("<ActionContextMenu actions={actions} width={cardWidth}>");
@@ -123,31 +147,52 @@ describe("les écrans : leurs styles sont ceux d'où les largeurs sont calculée
     expect(styleOf(card, "cardPrice")).toContain("flexShrink: 0");
   });
 
-  it("Envies, Mes achats, Lifestyle : 31 % d'une grille de 640 au plus à marges de 16 ; le nom a la largeur de la case", () => {
+  it("Envies : deux colonnes d'une grille de 640 au plus à marges de 16 ; la légende (nom, prix, boutique) a la largeur de la case", () => {
     const wishes = read("components/wishlist-panel.tsx");
-    expect(styleOf(wishes, "card")).toContain('width: "31%"');
-    expect(wishes).toMatch(/gridContent: \{\s+paddingHorizontal: space\.md,[^}]*maxWidth: 640,/);
-    expect(wishes).toContain("const wishCellWidth = profileGridCellWidth(windowWidth, 0.31);");
-    expect(wishes).toContain("<ActionContextMenu actions={wishActions(item)} width={wishCellWidth}>");
-    expect(wishes).toContain("<Text style={[styles.name, { maxWidth: wishCellWidth }]} numberOfLines={1}>");
-    const profile = read("app/(app)/(tabs)/profile/index.tsx");
-    expect(styleOf(profile, "piece")).toContain('width: "31%"');
-    expect(profile).toMatch(/gridContent: \{\s+paddingHorizontal: space\.md,[^}]*maxWidth: 640,/);
-    expect(profile).toMatch(/grid: \{\s+paddingHorizontal: space\.md,[^}]*maxWidth: 640,/);
-    expect(profile).toContain("const cellWidth = profileGridCellWidth(windowWidth, 0.31);");
-    expect(profile).toContain("<ActionContextMenu actions={vaultActions(item)} width={cellWidth}>");
-    expect(profile).toContain("<ActionContextMenu actions={postActions(post)} width={cellWidth}>");
-    expect(profile).toContain("<Text style={[styles.pname, { maxWidth: cellWidth }]} numberOfLines={1}>");
+    expect(styleOf(wishes, "gridContent")).toContain("paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: PROFILE_GRID_MAX_WIDTH");
+    expect(wishes).toContain("const cellWidth = pieceCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);");
+    expect(wishes).toContain("<ActionContextMenu actions={wishActions(item)} width={cellWidth}>");
+    expect(wishes).toContain("<PieceRow width={cellWidth} left={wishCell(left!, right)} right={right ? wishCell(right, left) : undefined} />");
+    expect(wishes).toContain("const layout = pieceCaptionLayout(text, neighbour ? captionOf(neighbour) : null, cellWidth, fontScale);");
+    expect(read("components/piece-grid.tsx")).toContain("<View style={{ width }}>{left}</View>");
+    const caption = read("components/piece-caption.tsx");
+    expect(caption).toContain("const { width } = layout;");
+    expect(caption).toContain("<View style={[styles.caption, { maxWidth: width }]}>");
+    // Le prix n'est jamais coupé d'un « … » : il n'a pas de nombre de lignes, et rien d'autre ne le pousse dehors.
+    expect(caption).toMatch(/<Text style=\{\[styles\.price, cappedType\([^)]*layout\.priceCap\)\]\} allowFontScaling=\{false\}>/);
   });
 
-  it("le profil d'un ami et les publications enregistrées : 32 % d'une grille de 640 au plus à marges de 16", () => {
-    for (const path of ["app/(app)/profil.tsx", "components/saved-posts-grid.tsx"]) {
+  it("Mes achats, Lifestyle : trois colonnes d'une grille de 640 au plus à marges de 16 ; le nom a la largeur de la case", () => {
+    const profile = read("app/(app)/(tabs)/profile/index.tsx");
+    expect(profile).toMatch(/gridContent: \{\s+paddingHorizontal: space\.page,[^}]*maxWidth: 640,/);
+    expect(profile).toMatch(/grid: \{\s+paddingHorizontal: space\.page,[^}]*maxWidth: 640,/);
+    expect(profile).toContain("const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);");
+    expect(profile).toContain("const cellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);");
+    // Mes achats aux tailles d'accessibilité : deux colonnes, le nom se lit.
+    expect(profile).toContain("const vaultCellWidth = largeText ? pieceCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH) : cellWidth;");
+    expect(profile).toContain("<View key={item.id} style={{ width: vaultCellWidth }}>");
+    expect(profile).toContain("<ActionContextMenu actions={vaultActions(item)} width={vaultCellWidth}>");
+    expect(profile).toContain("<View key={post.id} style={{ width: cellWidth }}>");
+    expect(profile).toContain("<ActionContextMenu actions={postActions(post)} width={cellWidth}>");
+    expect(profile).toContain("<Text style={[styles.pname, { maxWidth: vaultCellWidth }]} numberOfLines={largeText ? 3 : 2} maxFontSizeMultiplier={vaultNameCap}>");
+  });
+
+  it("le profil d'un ami et les publications enregistrées : trois colonnes d'une grille de 640 au plus à marges de 16", () => {
+    for (const [path, frame, box] of [
+      ["app/(app)/profil.tsx", "maxWidth: 640", "<View key={post.id} style={[styles.cellBox, { width: cellWidth }]}>"],
+      ["components/saved-posts-grid.tsx", "maxWidth: PROFILE_GRID_MAX_WIDTH", "<View key={post.id} style={{ width: cellWidth }}>"],
+    ] as const) {
       const screen = read(path);
-      expect(styleOf(screen, "cellBox"), path).toContain('width: "32%"');
-      expect(styleOf(screen, "content"), path).toContain("paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: 640");
-      expect(screen, path).toContain("const cellWidth = profileGridCellWidth(windowWidth, 0.32);");
+      expect(styleOf(screen, "content"), path).toContain(`paddingHorizontal: space.page, paddingBottom: space.xxl, ${frame}`);
+      expect(screen, path).toContain("const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);");
+      expect(screen, path).toContain("const cellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);");
+      expect(screen, path).toContain(box);
+      expect(screen, path).toContain("<ActionContextMenu actions={cellActions(post)} width={cellWidth}>");
     }
-    expect(styleOf(read("components/friend-shelf-grid.tsx"), "cell")).toContain('width: "32%"');
+    const shelf = read("components/friend-shelf-grid.tsx");
+    expect(shelf).toContain("const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);");
+    expect(shelf).toContain("<View style={{ width: cellWidth }}>");
+    expect(shelf).toContain("<ActionContextMenu actions={shelfCellActions(entry, onOpen)} width={cellWidth}>");
   });
 });
 

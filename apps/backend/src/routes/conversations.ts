@@ -30,6 +30,7 @@ import {
   type ConversationSummary,
   type ConversationThread,
   type ConversationsPage,
+  type ExchangedPiecesPage,
   type MessageReactionResponse,
   type MessagesStatus,
   type PostAuthor,
@@ -71,6 +72,8 @@ import {
   sendModeFor,
   viewerState,
   wishCard,
+  toChatMessages,
+  type ChatSource,
   type AttachedCard,
   type MessageRow,
   type SendPlan,
@@ -91,6 +94,8 @@ import { isDeleted, previewOf, reactionKindOf, toShownMessages, type MessageRead
 
 /** Messages par page d'une conversation. */
 const THREAD_PAGE_SIZE = 50;
+/** Pièces échangées par page (lot « pièces échangées ») : vingt rangées de deux. */
+const PIECES_PAGE_SIZE = 40;
 /** Nouveaux messages renvoyés au plus par une relecture (`after`). */
 const POLL_MAX = 100;
 /** Conversations par page de la liste ; invitations reçues montrées au plus. */
@@ -110,6 +115,8 @@ const threadQuerySchema = z
   .object({ after: TIMESTAMP_PARAM.optional(), before: TIMESTAMP_PARAM.optional(), changedSince: TIMESTAMP_PARAM.optional() })
   .refine((q) => !(q.after && q.before));
 type ThreadQuery = z.infer<typeof threadQuerySchema>;
+// Lot « pièces échangées » : toutes, ou seulement celles d'un des deux membres.
+const piecesQuerySchema = z.object({ before: TIMESTAMP_PARAM.optional(), from: z.enum(["me", "them"]).optional() });
 /** La date `syncedAt` recule d'autant sur l'horloge du serveur : une écriture
  * en cours au moment de la lecture n'est jamais manquée (la relire deux fois
  * est sans effet : l'app remplace le message par son identifiant). */
@@ -237,8 +244,69 @@ async function visibleSide(fastify: FastifyInstance, reply: FastifyReply, conver
   return side;
 }
 
-/** Messages d'une conversation montrés à `userId` : jamais ceux masqués par
- * la modération, ni ceux qu'il a signalés, ni ceux d'avant son refus. */
+/** Les messages d'une conversation montrés à la personne qui lit : jamais ceux
+ * masqués par la modération, ni ceux qu'elle a signalés, ni ceux d'avant son
+ * refus. Rend de quoi composer autant de lectures qu'il en faut. */
+async function shownMessagesOf(fastify: FastifyInstance, request: FastifyRequest, side: Side, actions: boolean) {
+  const reported = notInFilter(await reportedIdsFor(fastify, request.log, side.user_id, "message"));
+  return () => {
+    let builder = fastify.supabaseAdmin.from("messages").select(messageColumns(actions)).eq("conversation_id", side.conversation_id).is("hidden_at", null);
+    if (side.cleared_at) builder = builder.gt("created_at", side.cleared_at);
+    if (reported) builder = builder.not("id", "in", reported);
+    return builder;
+  };
+}
+
+const DIRECT_SEND_ROWS = z.array(
+  z.object({
+    id: z.guid(),
+    sender_id: z.guid(),
+    title: z.string(),
+    image_url: z.string().nullable(),
+    image_thumb_url: z.string().nullable(),
+    merchant_name: z.string().nullable(),
+    merchant_url: z.string().nullable(),
+    product_match_id: z.guid().nullable(),
+    price_min: z.union([z.string(), z.number()]).nullable(),
+    currency: z.string().nullable(),
+    created_at: z.string(),
+  })
+);
+
+/** Les pièces envoyées hors de la conversation entre ces deux membres (`piece_sends`), une page au plus, écrites comme des
+ * messages. Les règles des pièces reçues (routes/pieces.ts) : jamais une pièce masquée par la modération, ni signalée par la
+ * personne qui lit ; et, comme pour les messages, rien d'avant ce qu'elle a effacé ; sans image, elle n'est pas montrée (toChatMessages). */
+async function readDirectSends(fastify: FastifyInstance, request: FastifyRequest, side: Side, query: { before?: string; from?: "me" | "them" }): Promise<ChatSource[]> {
+  const both = [side.user_id, side.other_user_id];
+  const reported = notInFilter(await reportedIdsFor(fastify, request.log, side.user_id, "piece"));
+  let builder = fastify.supabaseAdmin
+    .from("piece_sends")
+    .select("id, sender_id, title, image_url, image_thumb_url, merchant_name, merchant_url, product_match_id, price_min, currency, created_at")
+    // On ne s'envoie jamais une pièce à soi-même : ces deux filtres désignent les deux sens de l'échange.
+    .in("sender_id", query.from === "me" ? [side.user_id] : query.from === "them" ? [side.other_user_id] : both)
+    .in("recipient_id", query.from === "me" ? [side.other_user_id] : query.from === "them" ? [side.user_id] : both)
+    .is("hidden_at", null);
+  if (side.cleared_at) builder = builder.gt("created_at", side.cleared_at);
+  if (reported) builder = builder.not("id", "in", reported);
+  if (query.before) builder = builder.lt("created_at", query.before);
+  const rows = parseDbRows(DIRECT_SEND_ROWS, await builder.order("created_at", { ascending: false }).limit(PIECES_PAGE_SIZE + 1), "Pièces envoyées directement");
+  return rows.map((row) => ({
+    id: row.id,
+    sender_id: row.sender_id,
+    body: null,
+    created_at: row.created_at,
+    wish_title: row.title,
+    wish_image_url: row.image_url,
+    wish_image_thumb_url: row.image_thumb_url,
+    wish_merchant_name: row.merchant_name,
+    wish_merchant_url: row.merchant_url,
+    wish_product_match_id: row.product_match_id,
+    wish_price_min: row.price_min,
+    wish_currency: row.currency,
+  }));
+}
+
+/** Messages d'une conversation montrés à `userId` (shownMessagesOf). */
 async function readThreadMessages(
   fastify: FastifyInstance,
   request: FastifyRequest,
@@ -247,14 +315,8 @@ async function readThreadMessages(
   /** Lot « messages, plus de confort » : lit aussi les messages changés depuis `changedSince`. */
   options: { actions: boolean; changed: boolean }
 ): Promise<{ rows: MessageRow[]; hasOlder: boolean; changed: MessageRow[] | null }> {
-  const reported = notInFilter(await reportedIdsFor(fastify, request.log, side.user_id, "message"));
   // Les mêmes filtres pour les messages de la page et pour ceux qui ont changé.
-  const shown = () => {
-    let builder = fastify.supabaseAdmin.from("messages").select(messageColumns(options.actions)).eq("conversation_id", side.conversation_id).is("hidden_at", null);
-    if (side.cleared_at) builder = builder.gt("created_at", side.cleared_at);
-    if (reported) builder = builder.not("id", "in", reported);
-    return builder;
-  };
+  const shown = await shownMessagesOf(fastify, request, side, options.actions);
   // Une seule lecture de plus, et seulement quand l'app envoie `changedSince`
   // (index messages_changed_idx) : aimés ou supprimés depuis, 100 au plus.
   const changed =
@@ -482,6 +544,48 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     const profiles = await readProfiles(fastify, [side.other_user_id], request.user!.id);
     reply.header("Cache-Control", "no-store");
     return reply.send(await buildThread(fastify, request, side, profiles.get(side.other_user_id), query));
+  });
+
+  // Lot « pièces échangées » (demande du fondateur, 23 décembre 2026 :
+  // « consulter toutes les pièces qu'on s'est déjà envoyé de manière très
+  // simple ») : les envies et les résultats joints aux messages de cette
+  // conversation, de la plus récente à la plus ancienne. Les mêmes règles que la
+  // conversation elle-même (visibleSide, shownMessagesOf), et jamais la pièce
+  // d'un message supprimé, même quand son contenu est conservé pour la
+  // modération. Lue avec l'index (conversation_id, created_at) : aucune
+  // migration. Ouvrir cette page ne marque rien comme lu.
+  // Recette au simulateur du 24 décembre 2026 : les pièces envoyées hors d'une
+  // conversation (l'ancien « Envoyer à quelqu'un », routes/pieces.ts) y sont
+  // aussi ; la page disait « Aucune pièce échangée » alors qu'Activité annonçait
+  // « … vous a envoyé une pièce ».
+  fastify.get("/api/conversations/:id/pieces", auth, async (request, reply) => {
+    if (!(await ensureReady(fastify, reply))) return;
+    const params = parseInput(idParamsSchema, request.params, reply, INVALID_ID);
+    if (!params) return;
+    const query = parseInput(piecesQuerySchema, request.query, reply, INVALID_QUERY);
+    if (!query) return;
+    const userId = request.user!.id;
+    const side = await visibleSide(fastify, reply, params.id, userId);
+    if (!side) return;
+    const actions = await messageActionsReady(fastify);
+    let builder = (await shownMessagesOf(fastify, request, side, actions))().not("wish_title", "is", null);
+    if (actions) builder = builder.is("deleted_at", null);
+    if (query.from === "me") builder = builder.eq("sender_id", userId);
+    if (query.from === "them") builder = builder.neq("sender_id", userId);
+    if (query.before) builder = builder.lt("created_at", query.before);
+    const [profiles, result, sends] = await Promise.all([
+      readProfiles(fastify, [side.other_user_id], userId),
+      builder.order("created_at", { ascending: false }).limit(PIECES_PAGE_SIZE + 1),
+      readDirectSends(fastify, request, side, query),
+    ]);
+    const rows = [...parseDbRows(MESSAGE_ROWS, result, "Pièces échangées"), ...sends].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
+    const messages = await toChatMessages(fastify, rows.slice(0, PIECES_PAGE_SIZE), userId);
+    reply.header("Cache-Control", "no-store");
+    return reply.send({
+      other: author(profiles.get(side.other_user_id), side.other_user_id),
+      pieces: messages.flatMap(({ id, mine, createdAt, wish }) => (wish ? [{ id, mine, createdAt, wish }] : [])),
+      hasOlder: rows.length > PIECES_PAGE_SIZE,
+    } satisfies ExchangedPiecesPage);
   });
 
   // Marquer comme lue (à l'ouverture, et à chaque nouveau message vu). La
