@@ -191,7 +191,9 @@ describe("RÈGLE DURE : « Chercher cette pièce » reste entièrement visible",
   it("à l'écran : la page descend au clavier, quand elle grandit clavier ouvert, et en secours après un changement de taille", () => {
     expect(question).toContain("keyboardShown.current = true;");
     expect(question).toContain("if (grew && keyboardShown.current) scrollRef.current?.scrollToEnd({ animated: !reduceMotionNow() });");
-    expect(question).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: !reduceMotionNow() });");
+    // Où aller (descendre, ou remonter quand tout tient de nouveau) : lib/words-outcome.ts, tests/retours-simulateur-look.test.ts.
+    expect(question).toContain("pageForButton({ overflow: y + height - screenBottom, scrollY: scrollY.current, moved: movedForButton.current })");
+    expect(question).toContain("scrollRef.current?.scrollTo({ y: next, animated: !reduceMotionNow() });");
     // Le bas du bouton est suivi : dès qu'il bouge (note, accord, grand texte), la page posée, l'écran descend jusqu'à lui.
     expect(question).toContain("launchButton.current?.measureInWindow(");
     // L'écran branche le suivi de sa page sur le bloc (sa position et sa hauteur).

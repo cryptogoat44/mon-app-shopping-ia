@@ -431,7 +431,9 @@ describe("la photo ne change pas de taille sous le doigt (photoFrameHeight, phot
     expect(launch).toContain("const PHOTO_RESIZE_MS = duration.standard;");
     expect(launch).toContain("Animated.timing(value, { toValue: target, duration: PHOTO_RESIZE_MS, easing: easing.standard, useNativeDriver: false }).start();");
     expect(launch).toContain("const smooth = lastKey.current !== smoothKey && !reduceMotionNow();");
-    expect(launch).toContain("if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: !reduceMotionNow() });");
+    // Où aller (descendre, ou remonter quand tout tient de nouveau) : lib/words-outcome.ts, tests/retours-simulateur-look.test.ts.
+    expect(launch).toContain("pageForButton({ overflow: y + height - screenBottom, scrollY: scrollY.current, moved: movedForButton.current })");
+    expect(launch).toContain("scrollRef.current?.scrollTo({ y: next, animated: !reduceMotionNow() });");
     // Les lignes, la note et l'accord sont mesurés d'avance, invisibles (jamais lus par VoiceOver).
     const views = code("src/components/spot-launch-views.tsx");
     expect(views).toContain("function PhotoWordsMeasure(");

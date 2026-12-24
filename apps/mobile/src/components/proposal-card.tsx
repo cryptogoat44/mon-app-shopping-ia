@@ -24,6 +24,7 @@ import { pressedStyle } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 import { fractionCellWidth, twoColumnCellWidth } from "@/lib/cell-width";
+import { cappedType } from "@/lib/capped-type";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, cardNameMaxScale, centeredSlack, oneLineMaxScale, shopPriceStacked, sideBySideMaxScale, wordSafeMaxScale, widestWord } from "@/lib/text-fit";
 
 // Carte d'une proposition dans les grilles de l'écran Résultat (« Autres
@@ -279,6 +280,8 @@ function ShopLink({ piece, placement, tight = false, width }: { piece: Piece; pl
     { text: widestWord(label), size: font.caption },
     { text: "\u00a0›", size: font.caption },
   ]);
+  // Le même « › » sous chaque carte, à des plafonds différents : la taille est écrite en clair (lib/capped-type.ts).
+  const linkType = cappedType(font.caption, lineHeight.caption, fontScale, linkCap);
   const isAffiliate = isAffiliateLink(piece);
 
   async function handlePress() {
@@ -305,10 +308,10 @@ function ShopLink({ piece, placement, tight = false, width }: { piece: Piece; pl
         {/* Une seule ligne (lot « finitions de l'œil ») : le libellé souligné se raccourcit (points de suspension),
             le « › », hors du soulignement et du texte raccourci, reste toujours visible. */}
         <View style={styles.shopLinkLine}>
-          <Text style={styles.shopLinkLabel} numberOfLines={1} maxFontSizeMultiplier={linkCap}>
+          <Text style={[styles.shopLinkLabel, linkType]} numberOfLines={1} allowFontScaling={false}>
             {label}
           </Text>
-          <Text style={styles.shopLinkChevron} maxFontSizeMultiplier={linkCap}>
+          <Text style={[styles.shopLinkChevron, linkType]} allowFontScaling={false}>
             {"\u00a0›"}
           </Text>
         </View>

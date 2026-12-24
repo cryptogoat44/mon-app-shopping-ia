@@ -168,8 +168,8 @@ describe("5 · le prix n'est jamais coupé ; 4 · le rythme d'« Autres proposit
   it("« Voir chez … › » sur une ligne : le libellé souligné raccourci, le chevron hors du texte raccourci et du soulignement", () => {
     const link = card.slice(card.indexOf("<View style={styles.shopLinkLine}>"), card.indexOf("</Pressable>", card.indexOf("<View style={styles.shopLinkLine}>")));
     // Plus grande taille du texte (retours du build 11, point 69) : le libellé et sa flèche au même plafond (linkCap).
-    expect(link).toContain("<Text style={styles.shopLinkLabel} numberOfLines={1} maxFontSizeMultiplier={linkCap}>");
-    expect(link).toMatch(/<\/Text>\s*<Text style=\{styles\.shopLinkChevron\} maxFontSizeMultiplier=\{linkCap\}>\s*\{"\\u00a0›"\}\s*<\/Text>/);
+    expect(link).toContain("<Text style={[styles.shopLinkLabel, linkType]} numberOfLines={1} allowFontScaling={false}>");
+    expect(link).toMatch(/<\/Text>\s*<Text style=\{\[styles\.shopLinkChevron, linkType\]\} allowFontScaling=\{false\}>\s*\{"\\u00a0›"\}\s*<\/Text>/);
     expect(card).not.toContain("<Text numberOfLines={2}>");
     expect(style("shopLinkLabel")).toContain("flexShrink: 1");
     expect(style("shopLinkChevron")).toContain("flexShrink: 0");

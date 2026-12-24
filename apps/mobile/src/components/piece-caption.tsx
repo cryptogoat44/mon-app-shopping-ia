@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, View, useWindowDimensions } from "react-native";
 import { BookmarkIcon } from "@/components/icons";
+import { cappedType } from "@/lib/capped-type";
 import { PIECE_CAPTION, type PieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
 import { TEXT_SIGN, wordSafeMaxScale } from "@/lib/text-fit";
 import { SignedText } from "@/components/text-signs";
@@ -15,11 +16,14 @@ import { themedStyles } from "@/theme/themed-styles";
 // voisins sont à la même hauteur, sans rien mesurer. À poser dans le Pressable de la case, qui porte seul le libellé de
 // VoiceOver ; la cloche (PieceCaptionAction) et le lien de la boutique (PieceShopLink) se posent À CÔTÉ de ce Pressable,
 // jamais dedans : VoiceOver ne verrait pas un bouton dans un bouton.
+// Les plafonds dépendent de la case voisine : les tailles sont écrites en clair (lib/capped-type.ts), sinon le même prix dans
+// deux rangées pourrait être coupé en très grand texte.
 
 export function PieceCaption({ text, layout, shop }: { text: PieceCaptionText; layout: PieceCaptionLayout; shop?: string | null }) {
   const { width } = layout;
+  const { fontScale } = useWindowDimensions();
   const detail = text.detail ? (
-    <Text style={styles.detail} maxFontSizeMultiplier={layout.detailCap}>
+    <Text style={[styles.detail, cappedType(font.caption, lineHeight.caption, fontScale, layout.detailCap)]} allowFontScaling={false}>
       {text.detail}
     </Text>
   ) : null;
@@ -27,7 +31,7 @@ export function PieceCaption({ text, layout, shop }: { text: PieceCaptionText; l
     <View style={[styles.caption, { maxWidth: width }]}>
       {/* Toujours deux lignes au plus ; `layout.nameLines` ne sert qu'à la hauteur réservée (jamais « … » après un nom
           estimé trop court d'un point). */}
-      <Text style={[styles.name, { minHeight: layout.nameHeight }]} numberOfLines={2} maxFontSizeMultiplier={layout.nameCap}>
+      <Text style={[styles.name, cappedType(font.secondary, lineHeight.secondary, fontScale, layout.nameCap), { minHeight: layout.nameHeight }]} numberOfLines={2} allowFontScaling={false}>
         {text.name}
       </Text>
       {text.price || text.state || text.kept || detail ? (
@@ -36,7 +40,7 @@ export function PieceCaption({ text, layout, shop }: { text: PieceCaptionText; l
             <View style={styles.lead}>
               {text.price ? (
                 // Sans `numberOfLines` : un prix ne se termine jamais par « … » ; le plafond le garde sur une ligne.
-                <Text style={styles.price} maxFontSizeMultiplier={layout.priceCap}>
+                <Text style={[styles.price, cappedType(font.secondary, lineHeight.secondary, fontScale, layout.priceCap)]} allowFontScaling={false}>
                   {text.price}
                 </Text>
               ) : null}

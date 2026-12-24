@@ -27,6 +27,9 @@ const SIZE_ALLOWED: Record<string, Record<string, string>> = {
   "components/link-entry.tsx": {
     INPUT_FONT_SIZE: "16 sur le site (Safari agrandit la page au toucher d'un champ de moins de 16 px), `font.secondary` ailleurs",
   },
+  "lib/capped-type.ts": {
+    "fontSize * scale": "le jeton reçu, à l'agrandissement plafonné écrit en clair (React Native confond deux plafonds d'un même texte)",
+  },
   "components/spot-launch-views.tsx": {
     BOXED_FONT_SIZE: "16 sur le site (Safari agrandit la page au toucher d'un champ de moins de 16 px), `font.secondary` ailleurs",
   },
@@ -40,6 +43,7 @@ const LINE_ALLOWED: Record<string, Record<string, string>> = {
     "lineHeight.body * labelScale": "les libellés du menu : le jeton, à l'agrandissement écrit ici (lot 11)",
     "SURTITRE_LINE * dateScale": "la date en tête du menu : la ligne du surtitre commun, même raison",
   },
+  "lib/capped-type.ts": { "lineHeight * scale": "la ligne du jeton reçu, même agrandissement que sa taille" },
   "components/avatar.tsx": { size: "les initiales d'une photo de profil, centrées sur la hauteur du rond (texte du téléphone non appliqué)" },
   "components/tab-bar.tsx": {
     "16": "le nombre de non lus dans la pastille de 20 pt cerclée de 2 de l'onglet Messages (croquis 53) : la hauteur du rond, texte non agrandi",

@@ -261,7 +261,7 @@ describe("point 55 : « Voir chez … » garde toujours son signe", () => {
 
   it("la même règle que le lien des cartes de propositions (components/proposal-card.tsx)", () => {
     const card = read("components/proposal-card.tsx");
-    expect(card).toMatch(/<Text style=\{styles\.shopLinkLabel\} numberOfLines=\{1\} maxFontSizeMultiplier=\{linkCap\}>\s+\{label\}\s+<\/Text>\s+<Text style=\{styles\.shopLinkChevron\} maxFontSizeMultiplier=\{linkCap\}>\s+\{"\\u00a0›"\}\s+<\/Text>/);
+    expect(card).toMatch(/<Text style=\{\[styles\.shopLinkLabel, linkType\]\} numberOfLines=\{1\} allowFontScaling=\{false\}>\s+\{label\}\s+<\/Text>\s+<Text style=\{\[styles\.shopLinkChevron, linkType\]\} allowFontScaling=\{false\}>\s+\{"\\u00a0›"\}\s+<\/Text>/);
     expect(card).toContain("shopLinkChevron: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, flexShrink: 0 },");
   });
 

@@ -27,7 +27,7 @@ import { zoneReady, type PieceZone } from "./piece-trace";
 import type { SpotDraft } from "./spot-draft";
 import { blocksLaunch } from "./search-limits";
 import { SPOT_WORDS_FIELD, SPOT_WORDS_WHEN_WIDE } from "./spot-flags";
-import { largePhotoHeight, photoFrameHeight, photoLevel, photoWordsMode, photoWordsNoteShown, SMALL_SCREEN_EXTRA, SMALL_SCREEN_HEIGHT, type PhotoWordsMode } from "./words-outcome";
+import { largePhotoHeight, pageForButton, photoFrameHeight, photoLevel, photoWordsMode, photoWordsNoteShown, SMALL_SCREEN_EXTRA, SMALL_SCREEN_HEIGHT, type PhotoWordsMode } from "./words-outcome";
 import { useSearchLimits } from "./use-search-limits";
 import { useNamedPieceAi } from "./use-named-piece-ai";
 import { namedPieceAiAsked, namedPieceConsentShown } from "./named-piece-ai";
@@ -308,6 +308,8 @@ export function useSpotQuestion({ media, params, zone, imageSize, largePhoto = f
   const scrollY = useRef(0);
   const screenBottom = windowHeight - insets.bottom;
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // La page descendue d'elle-même pour le bouton : elle remonte dès que tout tient de nouveau (lib/words-outcome.ts).
+  const movedForButton = useRef(false);
   const keepButtonInView = useCallback(() => {
     if (!wordsWhenWide) return;
     if (settleTimer.current) clearTimeout(settleTimer.current);
@@ -315,8 +317,11 @@ export function useSpotQuestion({ media, params, zone, imageSize, largePhoto = f
       if (keyboardShown.current) return;
       // Le bas du bouton dans la fenêtre, comparé au bas de la page (au-dessus de la marge du bas de l'écran).
       launchButton.current?.measureInWindow((_x, y, _width, height) => {
-        const overflow = y + height - screenBottom;
-        if (height > 0 && overflow > 1) scrollRef.current?.scrollTo({ y: scrollY.current + overflow + space.sm, animated: !reduceMotionNow() });
+        if (!(height > 0)) return;
+        const next = pageForButton({ overflow: y + height - screenBottom, scrollY: scrollY.current, moved: movedForButton.current });
+        if (next === null) return;
+        movedForButton.current = next > 0;
+        scrollRef.current?.scrollTo({ y: next, animated: !reduceMotionNow() });
       });
     }, PHOTO_RESIZE_MS + 60);
   }, [wordsWhenWide, screenBottom]);

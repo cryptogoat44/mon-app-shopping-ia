@@ -305,7 +305,7 @@ describe("5. « Baisse de prix » dans l'app", () => {
     // Plus grande taille du texte (retours du build 11, point 69) : le prix et la baisse ne grandissent que tant que leurs
     // mots tiennent dans la case.
     const caption = code("components/piece-caption.tsx");
-    expect(caption).toContain("<Text style={styles.price} maxFontSizeMultiplier={layout.priceCap}>");
+    expect(caption).toContain("<Text style={[styles.price, cappedType(font.secondary, lineHeight.secondary, fontScale, layout.priceCap)]} allowFontScaling={false}>");
     expect(caption).toContain("<Text style={styles.state} maxFontSizeMultiplier={wordSafeMaxScale(text.state, font.caption, width)}>");
     expect(caption.indexOf("{text.price}")).toBeLessThan(caption.indexOf("{text.state}"));
     // Analyse VoiceOver du 16 décembre 2026 : le nom, le prix affiché (avec sa devise), puis la baisse en mots.

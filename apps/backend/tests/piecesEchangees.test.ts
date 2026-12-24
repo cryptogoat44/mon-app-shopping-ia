@@ -88,6 +88,29 @@ function piece(fake: Fake, conversationId: string, sender: string, minute: numbe
   return id;
 }
 
+/** Une pièce envoyée hors de la conversation (l'ancien « Envoyer à quelqu'un »). */
+function directSend(fake: Fake, sender: string, recipient: string, minute: number, extra: Row = {}): string {
+  next += 1;
+  const id = `e0000000-0000-4000-8000-${String(next).padStart(12, "0")}`;
+  fake.table("piece_sends").push({
+    id,
+    sender_id: sender,
+    recipient_id: recipient,
+    title: `Envoi ${minute}`,
+    image_url: `https://stockage.example/${id}.jpg`,
+    image_thumb_url: `https://stockage.example/${id}-mini.jpg`,
+    merchant_name: "Atelier Lune",
+    merchant_url: "https://boutique.example/envoi",
+    product_match_id: null,
+    price_min: "120.00",
+    currency: "EUR",
+    hidden_at: null,
+    created_at: `2032-05-01T${String(10 + Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}:00+00:00`,
+    ...extra,
+  });
+  return id;
+}
+
 async function pieces(target: FastifyInstance, user: string, conversationId: string, query = ""): Promise<ExchangedPiecesPage> {
   const res = await get(target, user, `/api/conversations/${conversationId}/pieces?v=2${query}`);
   expect(res.statusCode, res.body).toBe(200);
@@ -170,6 +193,53 @@ describe("GET /api/conversations/:id/pieces", () => {
     const res = await target.inject({ method: "POST", url: "/api/reports", headers: { "x-test-user": ALICE }, payload: { targetType: "message", targetId: reported, reason: "harassment" } });
     expect(res.statusCode, res.body).toBe(204);
     expect((await pieces(target, ALICE, id)).pieces.map((one) => one.id)).toEqual([shown]);
+  });
+
+  it("les pièces envoyées hors de la conversation y sont aussi, à leur date, dans les deux sens ; jamais celles d'une autre personne", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake);
+    const id = await conversation(target);
+    const inside = piece(fake, id, BOB, 2);
+    const received = directSend(fake, BOB, ALICE, 3);
+    const sent = directSend(fake, ALICE, BOB, 1);
+    directSend(fake, CHLOE, ALICE, 4);
+    directSend(fake, ALICE, CHLOE, 5);
+    const page = await pieces(target, ALICE, id);
+    expect(page.pieces.map((one) => [one.id, one.mine])).toEqual([[received, false], [inside, false], [sent, true]]);
+    expect(page.pieces[0]!.wish).toMatchObject({ title: "Envoi 3", merchantName: "Atelier Lune", merchantUrl: "https://boutique.example/envoi", priceMin: 120, currency: "EUR" });
+    expect((await pieces(target, ALICE, id, "&from=me")).pieces.map((one) => one.id)).toEqual([sent]);
+    expect((await pieces(target, ALICE, id, "&from=them")).pieces.map((one) => one.id)).toEqual([received, inside]);
+    expect((await pieces(target, BOB, id)).pieces.map((one) => one.mine)).toEqual([true, true, false]);
+  });
+
+  it("une pièce envoyée hors de la conversation : jamais masquée, signalée, sans image, ni d'avant ce qui a été effacé", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake);
+    const id = await conversation(target);
+    directSend(fake, BOB, ALICE, 1);
+    fake.table("conversation_participants").find((row) => row.user_id === ALICE)!.cleared_at = "2032-05-01T10:01:30+00:00";
+    directSend(fake, BOB, ALICE, 2, { hidden_at: "2032-05-01T10:30:00+00:00" });
+    directSend(fake, BOB, ALICE, 3, { image_url: null, image_thumb_url: null });
+    const reported = directSend(fake, BOB, ALICE, 4);
+    fake.table("reports").push({ reporter_id: ALICE, target_type: "piece", target_id: reported, created_at: SINCE });
+    const shown = directSend(fake, BOB, ALICE, 5);
+    expect((await pieces(target, ALICE, id)).pieces.map((one) => one.id)).toEqual([shown]);
+  });
+
+  it("les deux sortes mêlées : 40 par page, la suite sans rien répéter ni sauter", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake);
+    const id = await conversation(target);
+    const all = Array.from({ length: 90 }, (_, minute) => (minute % 3 ? piece(fake, id, BOB, minute) : directSend(fake, ALICE, BOB, minute))).reverse();
+    const seen: string[] = [];
+    let before = "";
+    for (let page = 0; page < 3; page += 1) {
+      const got = await pieces(target, ALICE, id, before);
+      seen.push(...got.pieces.map((one) => one.id));
+      expect(got.hasOlder).toBe(page < 2);
+      before = `&before=${encodeURIComponent(got.pieces.at(-1)!.createdAt)}`;
+    }
+    expect(seen).toEqual(all);
   });
 
   it("404 uniforme : conversation d'un autre, inconnue, ou blocage dans un sens ou dans l'autre ; 401 sans compte", async () => {

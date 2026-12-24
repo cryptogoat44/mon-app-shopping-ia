@@ -511,8 +511,8 @@ describe("Résultat, « Autres propositions » (maquette 5)", () => {
     expect(styleOf(card, "cardName")).toContain("minHeight: 2 * lineHeight.secondary");
     expect(styleOf(card, "cardName")).not.toMatch(/[^n]height: /);
     // Lot « finitions de l'œil » : le libellé souligné sur une ligne (raccourci), le « › » dans son propre texte.
-    expect(card).toContain("<Text style={styles.shopLinkLabel} numberOfLines={1} maxFontSizeMultiplier={linkCap}>\n            {label}\n          </Text>");
-    expect(card).toContain("<Text style={styles.shopLinkChevron} maxFontSizeMultiplier={linkCap}>");
+    expect(card).toContain("<Text style={[styles.shopLinkLabel, linkType]} numberOfLines={1} allowFontScaling={false}>\n            {label}\n          </Text>");
+    expect(card).toContain("<Text style={[styles.shopLinkChevron, linkType]} allowFontScaling={false}>");
     expect(styleOf(card, "shopLinkChevron")).not.toContain("lienSouligne");
   });
 });

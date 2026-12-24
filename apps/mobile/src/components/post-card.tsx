@@ -39,6 +39,7 @@ import type { MenuAction } from "@/lib/native-menus";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
 import { rowWidth } from "@/lib/cell-width";
+import { cappedType } from "@/lib/capped-type";
 import { asOneWord, contentWidth, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
 import { pressedStyle, withPressed } from "@/theme/pressed";
 import { DOUBLE_TAP_MS, duration, easing, spring } from "@/theme/motion";
@@ -303,7 +304,8 @@ export function PostCard({
   // Recette à la plus grande taille du texte (point 69 : « Camille » coupé et posé sur « il y a 1 h »). Sur la ligne de
   // l'auteur, l'avatar (32), « ••• » (44) et leurs écarts (8) ne grandissent pas : le nom
   // et le temps ne grandissent que tant que le plus large mot du nom tient à côté du temps (lib/text-fit.ts ; le nom passe
-  // à la ligne entre ses mots ; aucun effet à la taille normale).
+  // à la ligne entre ses mots ; aucun effet à la taille normale). Ce plafond change avec la date : la taille est écrite en
+  // clair (lib/capped-type.ts), sinon le même nom, deux fois dans le Fil, était coupé.
   const ago = timeAgo(post.createdAt, getActiveLocale(), now);
   const verified = post.type !== "wish" && post.vaultItem?.verified === true;
   const authorCap = sideBySideMaxScale(rowWidth(windowWidth, { beside: 32 + 44 + 3 * space.sm }), [
@@ -327,12 +329,12 @@ export function PostCard({
           accessibilityLabel={onPressAuthor ? t.common.viewProfile(post.author.displayName) : undefined}
         >
           <Avatar uri={post.author.avatarUrl} userId={post.author.id} displayName={post.author.displayName} username={post.author.username} size={32} />
-          <Text style={styles.authorName} maxFontSizeMultiplier={authorCap} numberOfLines={nameLines}>
+          <Text style={[styles.authorName, cappedType(font.secondary, lineHeight.secondary, fontScale, authorCap)]} allowFontScaling={false} numberOfLines={nameLines}>
             {post.author.displayName}
           </Text>
         </Pressable>
         {/* VoiceOver lit le temps en mots entiers (« il y a 3 jours », pas « 3 j ») : analyse VoiceOver du 16 décembre 2026. */}
-        <Text style={styles.timestamp} accessibilityLabel={timeAgoSpoken(post.createdAt, getActiveLocale(), now)} maxFontSizeMultiplier={authorCap}>
+        <Text style={[styles.timestamp, cappedType(font.caption, lineHeight.caption, fontScale, authorCap)]} accessibilityLabel={timeAgoSpoken(post.createdAt, getActiveLocale(), now)} allowFontScaling={false}>
           {ago}
         </Text>
         {/* « ••• », seul au bord droit : le menu d'iOS accroché au bouton (R2), dans sa zone de 44 pt. */}

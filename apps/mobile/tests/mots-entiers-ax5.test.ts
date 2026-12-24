@@ -461,12 +461,13 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
       ["components/proposal-card.tsx", "<ShopPriceNote piece={piece} maxWidth={cardWidth} />"],
       // Version 6 : la légende commune d'une case (tests de lib/piece-caption.ts) ; le prix n'y est jamais coupé.
       ["components/wishlist-panel.tsx", "<PieceCaption text={text} layout={layout} />"],
-      ["components/piece-caption.tsx", "<Text style={styles.price} maxFontSizeMultiplier={layout.priceCap}>"],
+      ["components/piece-caption.tsx", "<Text style={[styles.price, cappedType(font.secondary, lineHeight.secondary, fontScale, layout.priceCap)]} allowFontScaling={false}>"],
       ["lib/piece-caption.ts", "oneLineMaxScale(one.price, font.secondary, priceRoom(one, width))"],
       ["components/most-spotted.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(price, font.secondary, TILE_WIDTH)}"],
       ["components/friend-collections.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(t.collections.itemCount(collection.itemCount), font.caption, width)}"],
       // « Voir chez … › » : le libellé et sa flèche au même plafond.
-      ["components/proposal-card.tsx", '<Text style={styles.shopLinkChevron} maxFontSizeMultiplier={linkCap}>'],
+      ["components/proposal-card.tsx", "const linkType = cappedType(font.caption, lineHeight.caption, fontScale, linkCap);"],
+      ["components/proposal-card.tsx", '<Text style={[styles.shopLinkChevron, linkType]} allowFontScaling={false}>'],
       ["components/merchant-link-button.tsx", "maxFontSizeMultiplier={compactCap}"],
       // Bandeau, menu d'un message, onglets, publications, membres, Activité.
       ["components/notice-banner.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(message, font.secondary, inner)}"],
@@ -474,7 +475,7 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
       // Lots 10 et 11 : la taille « mot entier », abaissée si besoin pour que le menu tienne (tests/recette-lot11.test.ts).
       ["components/message-actions-sheet.tsx", "const labelScale = Math.min(deviceScale, labelCap, fitCap ?? deviceScale);"],
       ["components/text-tabs.tsx", "numberOfLines={1} maxFontSizeMultiplier={labelCap}>"],
-      ["components/post-card.tsx", "<Text style={styles.authorName} maxFontSizeMultiplier={authorCap} numberOfLines={nameLines}>"],
+      ["components/post-card.tsx", "<Text style={[styles.authorName, cappedType(font.secondary, lineHeight.secondary, fontScale, authorCap)]} allowFontScaling={false} numberOfLines={nameLines}>"],
       ["components/post-card.tsx", "const nameLines = fontScale > 1.3 ? undefined : 1;"],
       ["app/(app)/membres.tsx", "maxFontSizeMultiplier={removeCap}"],
       ["app/(app)/(tabs)/activite.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(label, font.button, labelWidth)}"],

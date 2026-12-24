@@ -73,6 +73,7 @@ import {
   viewerState,
   wishCard,
   toChatMessages,
+  type ChatSource,
   type AttachedCard,
   type MessageRow,
   type SendPlan,
@@ -254,6 +255,55 @@ async function shownMessagesOf(fastify: FastifyInstance, request: FastifyRequest
     if (reported) builder = builder.not("id", "in", reported);
     return builder;
   };
+}
+
+const DIRECT_SEND_ROWS = z.array(
+  z.object({
+    id: z.guid(),
+    sender_id: z.guid(),
+    title: z.string(),
+    image_url: z.string().nullable(),
+    image_thumb_url: z.string().nullable(),
+    merchant_name: z.string().nullable(),
+    merchant_url: z.string().nullable(),
+    product_match_id: z.guid().nullable(),
+    price_min: z.union([z.string(), z.number()]).nullable(),
+    currency: z.string().nullable(),
+    created_at: z.string(),
+  })
+);
+
+/** Les pièces envoyées hors de la conversation entre ces deux membres (`piece_sends`), une page au plus, écrites comme des
+ * messages. Les règles des pièces reçues (routes/pieces.ts) : jamais une pièce masquée par la modération, ni signalée par la
+ * personne qui lit ; et, comme pour les messages, rien d'avant ce qu'elle a effacé ; sans image, elle n'est pas montrée (toChatMessages). */
+async function readDirectSends(fastify: FastifyInstance, request: FastifyRequest, side: Side, query: { before?: string; from?: "me" | "them" }): Promise<ChatSource[]> {
+  const both = [side.user_id, side.other_user_id];
+  const reported = notInFilter(await reportedIdsFor(fastify, request.log, side.user_id, "piece"));
+  let builder = fastify.supabaseAdmin
+    .from("piece_sends")
+    .select("id, sender_id, title, image_url, image_thumb_url, merchant_name, merchant_url, product_match_id, price_min, currency, created_at")
+    // On ne s'envoie jamais une pièce à soi-même : ces deux filtres désignent les deux sens de l'échange.
+    .in("sender_id", query.from === "me" ? [side.user_id] : query.from === "them" ? [side.other_user_id] : both)
+    .in("recipient_id", query.from === "me" ? [side.other_user_id] : query.from === "them" ? [side.user_id] : both)
+    .is("hidden_at", null);
+  if (side.cleared_at) builder = builder.gt("created_at", side.cleared_at);
+  if (reported) builder = builder.not("id", "in", reported);
+  if (query.before) builder = builder.lt("created_at", query.before);
+  const rows = parseDbRows(DIRECT_SEND_ROWS, await builder.order("created_at", { ascending: false }).limit(PIECES_PAGE_SIZE + 1), "Pièces envoyées directement");
+  return rows.map((row) => ({
+    id: row.id,
+    sender_id: row.sender_id,
+    body: null,
+    created_at: row.created_at,
+    wish_title: row.title,
+    wish_image_url: row.image_url,
+    wish_image_thumb_url: row.image_thumb_url,
+    wish_merchant_name: row.merchant_name,
+    wish_merchant_url: row.merchant_url,
+    wish_product_match_id: row.product_match_id,
+    wish_price_min: row.price_min,
+    wish_currency: row.currency,
+  }));
 }
 
 /** Messages d'une conversation montrés à `userId` (shownMessagesOf). */
@@ -504,6 +554,10 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
   // d'un message supprimé, même quand son contenu est conservé pour la
   // modération. Lue avec l'index (conversation_id, created_at) : aucune
   // migration. Ouvrir cette page ne marque rien comme lu.
+  // Recette au simulateur du 24 décembre 2026 : les pièces envoyées hors d'une
+  // conversation (l'ancien « Envoyer à quelqu'un », routes/pieces.ts) y sont
+  // aussi ; la page disait « Aucune pièce échangée » alors qu'Activité annonçait
+  // « … vous a envoyé une pièce ».
   fastify.get("/api/conversations/:id/pieces", auth, async (request, reply) => {
     if (!(await ensureReady(fastify, reply))) return;
     const params = parseInput(idParamsSchema, request.params, reply, INVALID_ID);
@@ -519,11 +573,12 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     if (query.from === "me") builder = builder.eq("sender_id", userId);
     if (query.from === "them") builder = builder.neq("sender_id", userId);
     if (query.before) builder = builder.lt("created_at", query.before);
-    const [profiles, result] = await Promise.all([
+    const [profiles, result, sends] = await Promise.all([
       readProfiles(fastify, [side.other_user_id], userId),
       builder.order("created_at", { ascending: false }).limit(PIECES_PAGE_SIZE + 1),
+      readDirectSends(fastify, request, side, query),
     ]);
-    const rows = parseDbRows(MESSAGE_ROWS, result, "Pièces échangées");
+    const rows = [...parseDbRows(MESSAGE_ROWS, result, "Pièces échangées"), ...sends].sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
     const messages = await toChatMessages(fastify, rows.slice(0, PIECES_PAGE_SIZE), userId);
     reply.header("Cache-Control", "no-store");
     return reply.send({

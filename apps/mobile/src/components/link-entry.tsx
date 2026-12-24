@@ -53,8 +53,9 @@ function DetectionCard({ detection }: { detection: LinkDetection }) {
 export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?: RefObject<TextInput | null> }) {
   const label = t.player.linkLabel;
   const { width: windowWidth, fontScale: deviceScale } = useWindowDimensions();
-  // iPhone (iOS 16 et suivants) : le bouton « Coller » d'Apple ; ailleurs, ou constante éteinte, celui d'aujourd'hui.
-  const applePaste = showApplePasteButton(Platform.OS, Clipboard.isPasteButtonAvailable);
+  // iPhone (iOS 16 et suivants) : le bouton « Coller » d'Apple ; ailleurs, en très grand texte (lib/paste-entry.ts), ou
+  // constante éteinte, celui d'aujourd'hui.
+  const applePaste = showApplePasteButton(Platform.OS, Clipboard.isPasteButtonAvailable, deviceScale);
   // Recette à la plus grande taille du texte (point 69) : « Lien » ne tenait plus dans le champ, réduit par « Coller »
   // qui grandissait aussi. Le champ (et ses mesures) et « Coller » grandissent ensemble jusqu'au plafond où le plus court
   // texte d'attente tient encore à côté de « Coller » (lib/text-fit.ts, d'après la largeur de l'écran ; jamais sous 1,4,

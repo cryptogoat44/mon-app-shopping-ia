@@ -35,13 +35,32 @@ describe("quand elle joue (lib/opening.ts)", () => {
   beforeEach(() => vi.resetModules());
 
   it("au vrai démarrage de l'app iPhone seulement ; jamais sur le site, ni ouverte par un lien ou un partage", async () => {
+    expect((await fresh()).openingAllowed()).toBe(true);
+    const shared = await fresh();
+    phone.url = "spotto://partage";
+    expect(shared.openingAllowed()).toBe(false);
+    const unreadable = await fresh();
+    phone.fails = true;
+    expect(unreadable.openingAllowed()).toBe(false);
+    expect((await fresh("web")).openingAllowed()).toBe(false);
+  });
+
+  it("une fois par lancement : jamais rejouée quand l'app est redessinée (apparence, langue ou taille du texte changée)", async () => {
+    // Recette au simulateur du 24 décembre 2026 : le « S » couvrait l'écran deux secondes en pleine utilisation.
     const opening = await fresh();
     expect(opening.openingAllowed()).toBe(true);
+    // Redessinée avant d'avoir paru (les réglages se lisent) : elle peut encore jouer.
+    expect(opening.openingAllowed()).toBe(true);
+    opening.openingStarted(() => {});
+    expect(opening.openingAllowed()).toBe(false);
+    opening.openingEnded();
+    expect(opening.openingAllowed()).toBe(false);
+    // Lancée par un partage : décidé au départ, même si l'adresse est oubliée ensuite.
+    const shared = await fresh();
     phone.url = "spotto://partage";
-    expect(opening.openingAllowed()).toBe(false);
-    phone.fails = true;
-    expect(opening.openingAllowed()).toBe(false);
-    expect((await fresh("web")).openingAllowed()).toBe(false);
+    expect(shared.openingAllowed()).toBe(false);
+    phone.url = null;
+    expect(shared.openingAllowed()).toBe(false);
   });
 
   it("sans ouverture, ce qui monte au premier écran part tout de suite ; pendant elle, il attend sa fin, une seule fois", async () => {

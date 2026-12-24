@@ -256,7 +256,7 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
     const caption = read("components/piece-caption.tsx");
     // Plus grande taille du texte (retours du build 11, point 69) : le prix ne grandit que tant qu'il tient dans la case,
     // jamais « … » à la fin.
-    expect(caption).toMatch(/<Text style=\{styles\.price\} maxFontSizeMultiplier=\{layout\.priceCap\}>\s*\{text\.price\}\s*<\/Text>/);
+    expect(caption).toMatch(/<Text style=\{\[styles\.price, cappedType\([^)]*layout\.priceCap\)\]\} allowFontScaling=\{false\}>\s*\{text\.price\}\s*<\/Text>/);
     expect(read("lib/piece-caption.ts")).toContain("oneLineMaxScale(one.price, font.secondary, priceRoom(one, width))");
   });
 

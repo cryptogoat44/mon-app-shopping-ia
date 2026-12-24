@@ -64,6 +64,20 @@ export const PHOTO_MIN_HEIGHT_NOTED = 80;
 export const SMALL_SCREEN_HEIGHT = 600;
 /** Petit écran (320 pt de large) : la consigne sous le titre passe sur deux lignes ; cette place est comptée en plus. */
 export const SMALL_SCREEN_EXTRA = 20;
+
+/** Où amener la page de « Entourez la pièce » pour que « Spotter cette pièce » soit entièrement visible ; null : ne pas la
+ * bouger. `overflow` : de combien le bas du bouton dépasse de l'écran (négatif : il est au-dessus du bas) ; `moved` : la
+ * page est déjà descendue d'elle-même pour lui.
+ * Recette au simulateur du 24 décembre 2026 (deux fois sur TikTok) : l'image du lecteur arrivait un instant après le tracé ;
+ * le cadre encore grand, la page descendait vers le bouton, puis le cadre rétrécissait et la page restait descendue de 14 à
+ * 19 points, le haut de l'image coupé. Quand tout tient de nouveau, la page descendue d'elle-même remonte en haut ; jamais
+ * celle que la personne a fait défiler. */
+export function pageForButton({ overflow, scrollY, moved }: { overflow: number; scrollY: number; moved: boolean }): number | null {
+  if (overflow > 1) return scrollY + overflow + BUTTON_AIR;
+  return moved && scrollY > 0 && overflow + scrollY <= 1 ? 0 : null;
+}
+/** Le vide laissé sous le bouton (points). */
+const BUTTON_AIR = 8;
 /** La barre du haut (« ‹ Retour », « Fermer ») : hors du défilement, comptée dans PHOTO_FIXED_HEIGHT. */
 export const NAV_HEIGHT = 44;
 /** La réserve du bas comptée dans PHOTO_FIXED_HEIGHT. */

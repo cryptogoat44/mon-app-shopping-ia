@@ -148,7 +148,8 @@ export function MerchantLinkButton({
 
 const styles = themedStyles(() => ({
   compact: { minHeight: 32, justifyContent: "center" },
-  tight: { marginVertical: -5 },
+  // 3 points de plus au-dessus qu'au-dessous : le prix ne touche plus le lien (recette au simulateur du 24 décembre 2026).
+  tight: { marginTop: -2, marginBottom: -5 },
   compactLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, fontWeight: weight.semibold },
   blocked: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, marginTop: space.xs, alignSelf: "flex-start" },
 }));

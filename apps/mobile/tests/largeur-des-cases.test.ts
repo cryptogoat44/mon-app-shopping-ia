@@ -159,7 +159,7 @@ describe("les écrans : leurs styles sont ceux d'où les largeurs sont calculée
     expect(caption).toContain("const { width } = layout;");
     expect(caption).toContain("<View style={[styles.caption, { maxWidth: width }]}>");
     // Le prix n'est jamais coupé d'un « … » : il n'a pas de nombre de lignes, et rien d'autre ne le pousse dehors.
-    expect(caption).toMatch(/<Text style=\{styles\.price\} maxFontSizeMultiplier=\{layout\.priceCap\}>/);
+    expect(caption).toMatch(/<Text style=\{\[styles\.price, cappedType\([^)]*layout\.priceCap\)\]\} allowFontScaling=\{false\}>/);
   });
 
   it("Mes achats, Lifestyle : trois colonnes d'une grille de 640 au plus à marges de 16 ; le nom a la largeur de la case", () => {

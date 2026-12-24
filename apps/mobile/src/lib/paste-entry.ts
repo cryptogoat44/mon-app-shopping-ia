@@ -5,6 +5,7 @@
 // colle sans cette question ; partout ailleurs, le bouton d'aujourd'hui.
 // Logique pure, testée. Imports relatifs : fichier testé par vitest.
 import { detectLink } from "./link-detection";
+import { ACCESSIBILITY_TEXT_SCALE_FROM } from "./text-fit";
 
 /** Le bouton « Coller » d'Apple sur iPhone. À `false` : le bouton d'aujourd'hui, partout
  * (à éteindre ici si le bouton d'Apple déçoit sur le téléphone du fondateur). */
@@ -14,9 +15,12 @@ export const PASTE_BUTTON_APPLE = true;
 export const APPLE_PASTE_TYPES: ("plain-text" | "url")[] = ["plain-text", "url"];
 
 /** Le bouton d'Apple seulement sur l'app iPhone, quand le module dit qu'il existe
- * (`Clipboard.isPasteButtonAvailable`) et que la constante l'autorise. */
-export function showApplePasteButton(os: string, available: boolean, enabled: boolean = PASTE_BUTTON_APPLE): boolean {
-  return enabled && os === "ios" && available === true;
+ * (`Clipboard.isPasteButtonAvailable`) et que la constante l'autorise.
+ * Jamais aux tailles d'accessibilité du texte (recette au simulateur du 24 décembre 2026, dès AX1 : un rectangle bleu
+ * vide, qui ne répond pas). Son mot grandit avec le texte de l'iPhone, sans plafond possible ; quand il ne tient plus dans
+ * ses 112 points, iOS vide le bouton et le bloque. Le nôtre prend sa place : iOS demande alors « Autoriser le collage ». */
+export function showApplePasteButton(os: string, available: boolean, fontScale: number, enabled: boolean = PASTE_BUTTON_APPLE): boolean {
+  return enabled && os === "ios" && available === true && !(fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM);
 }
 
 /** Ce que le bouton d'Apple a collé : le texte d'un événement « text » ; rien pour une image. */
