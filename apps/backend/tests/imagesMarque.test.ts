@@ -155,7 +155,8 @@ describe("le dessin validé : « Le sillage », de jour et de nuit (2026-12-23)"
   it("le jour : « S » noir sur soie ivoire ; la nuit : « S » ivoire sur soie noire", () => {
     expect(LOGO).toEqual({ jour: { fond: "#EFE4CB", s: "#0F0F0E" }, nuit: { fond: "#0F0F0E", s: "#EFE2C6" } });
     expect(LOGO.jour.s).toBe(LOGO.nuit.fond);
-    expect(S).toEqual({ cx: 462, cy: 506, hauteur: 640 });
+    // Au centre exact (fondateur, 24 décembre 2026 : « le s n'est pas centré »).
+    expect(S).toEqual({ cx: 512, cy: 512, hauteur: 640 });
     for (const nom of VERSIONS) {
       // Le « S » seul : aucun flou, une seule forme, celle de la police.
       expect(sSeul(LOGO[nom]), nom).not.toMatch(/<(filter|text|image|feGaussianBlur)\b/);
@@ -337,6 +338,23 @@ describe("images de la marque enregistrées (apps/mobile) : celles que le script
         let visibles = 0;
         for (let i = 3; i < data.length; i += 4) if (data[i] !== 0) visibles++;
         expect(visibles, fichier).toBe(0);
+      }
+    }
+  });
+
+  it("les films de l'app : le « S » posé est au centre exact de l'image, à l'ouverture comme pendant l'attente", async () => {
+    for (const nom of VERSIONS) {
+      // L'ouverture montre 1536 unités du dessin sur 800 pixels, l'attente 1152 sur 480.
+      for (const [film, cote, unites] of [[`sortie-${nom}`, 800, 1536], [`sillage-${nom}`, 480, 1152], [`fixe-${nom}`, 480, 1152]] as const) {
+        const fichier = join(ASSETS, "marque/eau", `${film}.webp`);
+        const { pages = 1 } = await sharp(fichier).metadata();
+        const posee = await pixels(await sharp(fichier, { page: pages - 1 }).ensureAlpha().png().toBuffer());
+        const seul = await pixels(await sharp(Buffer.from(sSeul(LOGO[nom], cote, 1024 / unites))).png().toBuffer());
+        const s = bornes(seul, (pixel) => pixel[3] === 255);
+        expect(Math.abs(s.centreX - cote / 2), film).toBeLessThanOrEqual(1);
+        let plein = 0;
+        for (let i = 3; i < seul.data.length; i += 4) if (seul.data[i] === 255) plein++;
+        expect(horsDuS(posee, seul) / plein, film).toBeLessThan(0.02);
       }
     }
   });

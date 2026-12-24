@@ -63,9 +63,10 @@ export const SOIE = {
 /** Icône Android monochrome : le système la teinte lui-même. */
 export const BLANC = "#FFFFFF";
 
-/** La place du « S » sur le dessin de 1024 unités : un peu à gauche du centre,
- * pour que le « S » et les plis de la soie, ensemble, soient équilibrés. */
-export const S = { cx: 462, cy: 506, hauteur: 640 } as const;
+/** La place du « S » sur le dessin de 1024 unités : au centre exact (fondateur,
+ * 2026-12-24 ; il était 50 unités plus à gauche). La soie est cadrée de même
+ * (CADRE, scripts/soie-marque.py), les films de l'app aussi (assets/marque/eau). */
+export const S = { cx: 512, cy: 512, hauteur: 640 } as const;
 
 /** Part du dessin où les plis s'effacent, avant le bord, quand la soie est posée
  * sur un autre fond que le sien (démarrage, Android) : aucune coupure visible. */

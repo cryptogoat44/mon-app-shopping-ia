@@ -42,6 +42,10 @@ ECHANTILLONS = int(OPTIONS.get("echantillons", 64))
 SORTIE = Path(OPTIONS.get("sortie", RACINE / f"backend/assets/marque/soie-{'nuit' if NUIT else 'jour'}.png"))
 N = 1024  # le dessin, comme dans images-marque.ts
 U = 0.01  # une unité du dessin dans la scène
+# Le « S » est au centre exact de l'image (fondateur, 2026-12-24). Les plis validés la veille ont été dessinés autour
+# d'un « S » posé 50 unités plus à gauche et 6 plus haut : ils sont calculés là, à l'identique, puis le cadre se décale.
+CADRE = (50, 6)
+RAB = 64  # l'étoffe dépasse le dessin d'autant, pour remplir le cadre décalé
 
 # Couleurs posées sur la lumière de l'étoffe, du plus sombre au plus clair. « repos » : la soie sans pli,
 # exactement le fond du logo (LOGO.jour.fond et LOGO.nuit.fond d'images-marque.ts).
@@ -53,7 +57,7 @@ TEINTES = {
 
 def contour_du_s(pas=14):
     """Le « S » exact du logo, lu dans l'icône : une suite de points, en unités du dessin."""
-    svg = (RACINE / "mobile/assets/marque/Spotto.icon/Assets/S-jour.svg").read_text()
+    svg = next((RACINE / "mobile/assets/marque/Spotto.icon/Assets").glob("S-*.svg")).read_text()
     tx, ty, kx, ky = map(float, re.search(r'translate\(([-\d.]+) ([-\d.]+)\) scale\(([-\d.]+) ([-\d.]+)\)', svg).groups())
     jetons = re.findall(r"[MLQZ]|-?\d+\.?\d*", re.search(r' d="([^"]+)"', svg).group(1))
     points, i, ici, commande = [], 0, None, ""
@@ -145,12 +149,12 @@ def scene(points, hauteur):
     camera = bpy.data.cameras.new("camera")
     camera.type, camera.ortho_scale, camera.clip_end = "ORTHO", N * U, 200
     s.camera = bpy.data.objects.new("camera", camera)
-    s.camera.location = (0, 0, 50)
+    s.camera.location = (-CADRE[0] * U, CADRE[1] * U, 50)
     pose(s.camera)
 
-    q = hauteur[::2, ::2]
+    q = np.pad(hauteur, RAB, mode="reflect")[::2, ::2]
     c = q.shape[0]
-    yy, xx = np.mgrid[0:N, 0:N][:, ::2, ::2]
+    yy, xx = np.mgrid[-RAB : N + RAB, -RAB : N + RAB][:, ::2, ::2]
     sommets = np.stack([(xx - N / 2) * U * 1.02, (N / 2 - yy) * U * 1.02, q], -1).reshape(-1, 3)
     i = np.arange(c * c).reshape(c, c)
     faces = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1).reshape(-1, 4)
@@ -210,7 +214,8 @@ def couleur(lumiere, s):
         hors = 1 - s
         large = flou(lumiere * hors, 0.17 * PIXELS) / (flou(hors, 0.17 * PIXELS) + 1e-3)
         lumiere = lumiere - (large - np.median(large)) * 0.85
-    repos = float(np.median(lumiere[int(PIXELS * 0.3) : int(PIXELS * 0.7), : int(PIXELS * 0.12)]))
+    gauche = CADRE[0] * PIXELS // N  # la même étoffe au repos qu'avant le recadrage : les couleurs ne bougent pas
+    repos = float(np.median(lumiere[int(PIXELS * 0.3) : int(PIXELS * 0.7), gauche : gauche + int(PIXELS * 0.12)]))
     arrets = TEINTES["nuit" if NUIT else "jour"](repos)
     reperes = [a for a, _ in arrets]
     lin = lambda v: np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
@@ -226,7 +231,8 @@ def couleur(lumiere, s):
 if PIXELS % N:
     sys.exit("--pixels : un multiple de 1024.")
 points = contour_du_s()
-scene(points, plis(points))
+dessin = [(x - CADRE[0], y - CADRE[1]) for x, y in points]
+scene(dessin, plis(dessin))
 SORTIE.parent.mkdir(parents=True, exist_ok=True)
 Image.fromarray(couleur(rendu(), masque(points, PIXELS))).save(SORTIE, optimize=True)
 print(f"Soie enregistrée : {SORTIE}")
