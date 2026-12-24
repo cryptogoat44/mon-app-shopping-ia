@@ -341,16 +341,15 @@ describe("images de la marque enregistrées (apps/mobile) : celles que le script
     }
   });
 
-  it("l'ouverture : l'eau du film a exactement la couleur de l'écran de démarrage, en clair comme en sombre, et ses bords s'effacent : aucun carré", async () => {
+  it("l'ouverture : l'eau du film a exactement la couleur de l'écran de démarrage, en clair comme en sombre, jusqu'au bord et sans transparence : aucun carré", async () => {
     const app = JSON.parse(readFileSync(join(ASSETS, "../app.json"), "utf8")) as { expo: { plugins: unknown[] } };
     const [, demarrage] = app.expo.plugins.find((p): p is [string, { backgroundColor: string; dark: { backgroundColor: string } }] => Array.isArray(p) && p[0] === "expo-splash-screen")!;
     for (const [film, couleur] of [["sortie-jour.webp", demarrage.backgroundColor], ["sortie-nuit.webp", demarrage.dark.backgroundColor]] as const) {
       const fichier = join(ASSETS, "marque/eau", film);
-      for (const page of [0, 60, 100]) {
+      for (const page of [0, 30, 60, 75, 100]) {
         const { data, info } = await sharp(fichier, { page }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
         const pixel = (x: number, y: number) => [...data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 4)];
-        for (const [x, y] of [[90, 90], [90, 700], [700, 90]] as const) expect(pixel(x, y), `${film} ${page}`).toEqual([...rgb(couleur), 255]);
-        for (const [x, y] of [[400, 0], [0, 400], [799, 400], [400, 799]] as const) expect(pixel(x, y)[3], `${film} ${page}`).toBe(0);
+        for (const [x, y] of [[0, 0], [400, 0], [0, 400], [799, 400], [400, 799], [90, 90], [90, 700], [700, 90]] as const) expect(pixel(x, y), `${film} ${page}`).toEqual([...rgb(couleur), 255]);
       }
     }
   });

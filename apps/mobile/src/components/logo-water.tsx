@@ -7,7 +7,7 @@ import { useReduceMotion } from "@/lib/use-reduce-motion";
 // Le « S » de Spotto et son sillage, dans l'eau (version 9). Deux films dessinés en trois dimensions à partir du logo
 // « Le sillage », un pour le jour et un pour la nuit (assets/marque/eau) :
 // - « rise » : le « S » sort de l'eau, une fois (l'ouverture de l'app, components/opening.tsx) ; peint sur le fond de
-//   la page (`eau`), bords fondus : à refaire si cette couleur change ;
+//   la page (`eau`), à la nuance près, sans transparence : à refaire si cette couleur change ;
 // - « flow » : le « S » posé, son sillage qui file doucement, en boucle (l'attente des résultats) ; peint sur le gris de la
 //   place de l'image (`plinthe`), bords fondus : à refaire si cette couleur change.
 // Fluidité (retour du fondateur, 24 décembre 2026) : 60 images par seconde, comme l'écran. Sur l'iPhone :
