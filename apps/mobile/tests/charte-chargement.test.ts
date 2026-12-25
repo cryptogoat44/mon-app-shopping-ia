@@ -31,7 +31,7 @@ const LOADING_SCREENS = [
 
 /** Les seules roues d'iOS posées à la main dans ces écrans, et pourquoi (une seule ligne chacune). */
 const ALLOWED_SPINNERS: Record<string, string> = {
-  "app/(app)/conversation.tsx:<ActivityIndicator size=\"small\" color={color.blanc} />":
+  "app/(app)/conversation.tsx:<ActivityIndicator size=\"small\" color={color.surAction} />":
     "le rond d'envoi occupé (R25 : un bouton occupé garde sa place, la roue dedans, blanche sur l'encre), pas un chargement de contenu",
 };
 

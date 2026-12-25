@@ -463,7 +463,7 @@ export function TabBarButton({
           </Pop>
         ) : badge ? (
           <Pop active atMount from={0.4} style={[styles.badge, badgeStyle]}>
-            <NoticeFill />
+            <NoticeFill alone />
           </Pop>
         ) : null}
       </View>
@@ -512,8 +512,8 @@ const styles = themedStyles(() => ({
   // Au moins 31 × 28 (la place d'une icône de 24 à 25).
   icon: { minWidth: 31, minHeight: 28, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", end: -3, top: -3, width: 9, height: 9, borderRadius: radius.full },
-  // Le compteur de Messages (croquis 53, la pastille du croquis 21) : en haut à droite de la bulle, l'accent de l'app
-  // (comme le point des autres onglets), le chiffre de la couleur posée sur l'accent, cerclé du fond de la barre pour se
+  // Le compteur de Messages (croquis 53, la pastille du croquis 21) : en haut à droite de la bulle, le bronze de
+  // Spotto (comme le point des autres onglets), le chiffre à l'encre posé dessus, cerclé du fond de la barre pour se
   // détacher du trait de l'icône, dans les deux thèmes. Il ne grandit pas avec le texte (la barre ne grandit pas) :
   // l'appui long montre le nom de l'onglet en grand, et VoiceOver lit le nombre dans le libellé.
   count: {
@@ -527,13 +527,13 @@ const styles = themedStyles(() => ({
     borderRadius: radius.full,
     borderWidth: 2,
     borderColor: color.surface,
-    backgroundColor: color.avisBronze,
+    backgroundColor: color.signe,
     alignItems: "center",
     justifyContent: "center",
   },
   // Charte (R21) : le petit libellé de 12 pt, demi-gras ; une hauteur de ligne de 16, celle du rond (20 moins son
   // cerclage).
-  countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.surAvis },
+  countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.surSigne },
   // La pastille de l'onglet ouvert (56 × 44 au repos, maquettes « Écrin » ; lib/tab-bar-motion.ts, PILL) : toujours là
   // hors glissé, elle suit le doigt pendant le glissé. Couleur du filet, pleine : discrète dans les deux thèmes, et les
   // morceaux qui se chevauchent ne se voient pas (une couleur translucide foncerait les chevauchements).

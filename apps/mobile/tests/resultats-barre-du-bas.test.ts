@@ -65,10 +65,10 @@ describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi au
     // Assemblage 5 : la pastille ronde est UN composant commun (components/tab-bar.tsx), plus deux copies. Refusé : une
     // pastille redessinée dans l'un des deux fichiers.
     const shared = readFileSync(join(__dirname, "..", "src/components/tab-bar.tsx"), "utf8");
-    // Nouveau look (version 8) : sa couleur est le dégradé commun de ce qui signale du nouveau (components/notice-fill.tsx) ;
+    // Nouveau look (version 8) : sa couleur est celle, commune, de ce qui signale du nouveau (components/notice-fill.tsx) ;
     // Activité et Profil ont le même nombre que Messages, sur les onglets comme ici.
     expect(shared).toContain('export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: "transparent", top: 2 });');
-    expect(shared).toMatch(/style=\{\[styles\.badge, badgeStyle\]\}>\s*<NoticeFill \/>/);
+    expect(shared).toMatch(/style=\{\[styles\.badge, badgeStyle\]\}>\s*<NoticeFill alone \/>/);
     expect(layout).toContain("tabBarBadge: unreadBadge(activityCount) ?? undefined,");
     expect(layout).toContain("tabBarBadge: unreadBadge(news.unseenCount) ?? undefined,");
     expect(resultBar).toContain("count: unreadBadge(unread) ?? undefined,");
@@ -86,9 +86,9 @@ describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi au
     expect(resultBar).toContain("badge: spotter.badge !== undefined");
     expect(resultBar).toContain("badge: unread > 0");
     // Couleurs des onglets : encre pour l'onglet ouvert, acier pour les autres ; aucune couleur en dur.
-    expect(layout).toContain("tabBarActiveTintColor: color.encre");
+    expect(layout).toContain("tabBarActiveTintColor: color.signeMot");
     expect(layout).toContain("tabBarInactiveTintColor: color.acier");
-    expect(resultBar).toContain("const tint = (focused: boolean) => (focused ? color.encre : color.acier);");
+    expect(resultBar).toContain("const tint = (focused: boolean) => (focused ? color.signeMot : color.acier);");
     expect(resultBar).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });
 });

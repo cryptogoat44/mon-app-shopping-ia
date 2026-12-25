@@ -378,7 +378,7 @@ export function CommentsSection({
                         aria-pressed={liked}
                         testID="aimer-commentaire"
                       >
-                        <HeartIcon size={15} filled={liked} tint={liked ? color.vert : color.acier} />
+                        <HeartIcon size={15} filled={liked} tint={liked ? color.signeMot : color.acier} />
                         {likeCount > 0 ? <Text style={styles.time}>{likeCount}</Text> : null}
                       </Pressable>
                       <Pressable

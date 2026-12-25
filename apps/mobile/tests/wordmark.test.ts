@@ -120,7 +120,9 @@ describe("affichage du mot-symbole (components/wordmark.tsx)", () => {
     expect(component).toContain("themedStyles(");
     expect(component).toContain('large: wordmarkMetrics("large", APP_WORDMARK.length)');
     expect(component).toContain('small: wordmarkMetrics("small", APP_WORDMARK.length)');
-    expect(component).toContain("style={[styles.mark, METRICS[size]]}");
+    expect(component).toContain("style={[styles.mark, METRICS[size], onWater ? styles.onWater : null]}");
+    // Sur l'ivoire de l'accueil (25 décembre 2026) : la couleur du « S » du logo.
+    expect(component).toContain("onWater: { color: color.eauMot }");
   });
 });
 
@@ -128,7 +130,7 @@ describe("écran Bienvenue", () => {
   const welcome = read("app/bienvenue.tsx");
 
   it("le mot-symbole en grand, titre de l'écran, à la place du nom en minuscules", () => {
-    expect(welcome).toContain("<Wordmark size=\"large\" heading rising />");
+    expect(welcome).toContain("<Wordmark size=\"large\" heading rising onWater />");
     expect(welcome.match(/accessibilityRole="header"/g)).toBeNull();
     expect(welcome).not.toMatch(/APP_NAME\b/);
     expect(welcome).not.toContain("toLowerCase");

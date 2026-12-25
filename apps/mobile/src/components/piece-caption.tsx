@@ -45,7 +45,7 @@ export function PieceCaption({ text, layout, shop }: { text: PieceCaptionText; l
                 </Text>
               ) : null}
               {text.kept ? (
-                <BookmarkIcon size={PIECE_CAPTION.kept} tint={color.bronze} filled />
+                <BookmarkIcon size={PIECE_CAPTION.kept} tint={color.signeMot} filled />
               ) : text.state ? (
                 <Text style={styles.state} maxFontSizeMultiplier={wordSafeMaxScale(text.state, font.caption, width)}>
                   {text.state}
@@ -108,7 +108,7 @@ const styles = themedStyles(() => ({
   beforeAction: { paddingRight: PIECE_CAPTION.action },
   lead: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: PIECE_CAPTION.beside, flexShrink: 1 },
   price: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  state: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  state: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.signeMot },
   detail: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // 13 à droite de la case : une icône de 18 au milieu de 44 arrive au ras du bord.
   action: { position: "absolute", right: -(size.touchTarget - 18) / 2, width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },

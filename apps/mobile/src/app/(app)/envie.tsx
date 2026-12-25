@@ -326,7 +326,7 @@ export default function WishlistItemScreen() {
                       ) : null}
                       {dropWord ? (
                         <Text testID="baisse-de-prix">
-                          <Text style={styles.first}>{after(bought, dropWord)}</Text>
+                          <Text style={[styles.first, styles.firstDrop]}>{after(bought, dropWord)}</Text>
                           {dropped && kept ? `, ${t.wishlistItem.keptPrice(kept)}${seen || stock ? "\n" : ""}` : null}
                         </Text>
                       ) : null}
@@ -462,6 +462,8 @@ const styles = themedStyles(() => ({
   fact: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Le premier fait, à l'encre.
   first: { color: color.encre },
+  // Une baisse de prix : la couleur de Spotto.
+  firstDrop: { color: color.signeMot },
   merchant: { marginTop: space.md, marginBottom: 0 },
   extraActions: { marginTop: space.sm },
   actions: { marginTop: space.sm },

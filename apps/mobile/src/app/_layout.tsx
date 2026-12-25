@@ -89,7 +89,10 @@ function RootNavigator() {
 
   // Version 9 : l'ouverture (components/opening.tsx), au vrai démarrage seulement. L'écran de démarrage du système
   // (le fond de l'ouverture, nu) attend alors sa première image, la même eau vide : rien ne saute de l'un à l'autre.
+  // L'accueil, lui, ouvre lui-même (choix du fondateur, 25 décembre 2026 ; app/bienvenue.tsx) : le « S » y sort de l'eau et y
+  // reste. L'écran de démarrage s'efface alors aussitôt, sur une page nue de la même couleur.
   const [opening, setOpening] = useState(openingAllowed);
+  if (opening && route === "welcome") setOpening(false);
   useEffect(() => {
     if (showUpdate || (route !== "splash" && !opening)) SplashScreen.hideAsync();
   }, [route, showUpdate, opening]);
@@ -115,7 +118,7 @@ function RootNavigator() {
 
   return (
     <ThemeProvider value={navigationTheme()}>
-      <OnAppBackground opacity={navigatorOpacity}>
+      <OnAppBackground opacity={navigatorOpacity} water={route === "welcome"}>
         {/* Charte d'homogénéité (R6), puis build 12, lot 6 (point 66) : le geste de retour de chaque écran selon son
             classement (lib/back-gesture.ts), comme dans l'app (app/(app)/_layout.tsx) : n'importe où sur les
             documents et l'aide à partir d'iOS 26 ; depuis le bord gauche sur la connexion, l'inscription, le mot de
@@ -138,7 +141,7 @@ function RootNavigator() {
           </Stack.Protected>
 
           <Stack.Protected guard={route === "welcome"}>
-            <Stack.Screen name="bienvenue" options={CONTEXT_CHANGE} />
+            <Stack.Screen name="bienvenue" options={{ ...CONTEXT_CHANGE, contentStyle: styles.water }} />
             <Stack.Screen name="sign-in" />
             <Stack.Screen name="sign-up" />
             <Stack.Screen name="mot-de-passe-oublie" />
@@ -168,10 +171,10 @@ function RootNavigator() {
 }
 
 /** La navigation, posée sur le fond de l'app (build 11, point 3) : pendant son fondu d'apparition, c'est ce fond qui
- * transparaît, jamais celui de la fenêtre d'iOS (noir en sombre). */
-function OnAppBackground({ opacity, children }: { opacity: Animated.Value; children: ReactNode }) {
+ * transparaît, jamais celui de la fenêtre d'iOS (noir en sombre). `water` : sous l'accueil, sa couleur à lui. */
+function OnAppBackground({ opacity, water, children }: { opacity: Animated.Value; water: boolean; children: ReactNode }) {
   return (
-    <View style={styles.appBackground}>
+    <View style={[styles.appBackground, water ? styles.water : null]}>
       <Animated.View style={[styles.fill, { opacity }]}>{children}</Animated.View>
     </View>
   );
@@ -214,4 +217,5 @@ const styles = themedStyles(() => ({
   fill: { flex: 1 },
   // Build 11 (point 3) : le fond de l'app, sous la navigation et pendant le chargement du profil après la connexion.
   appBackground: { flex: 1, backgroundColor: color.porcelaine },
+  water: { backgroundColor: color.eau },
 }));

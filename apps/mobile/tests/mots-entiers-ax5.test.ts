@@ -402,7 +402,7 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
     }
     const screen = read("app/bienvenue.tsx");
     expect(screen).toContain("const TOP_FRAMES = 6 + 28;");
-    expect(screen).toContain("const topCap = welcomeTopMaxScale(useWindowDimensions().width - TOP_FRAMES, LOCALES.map((value) => t.preferences.languageNames[value]), t.welcome.help);");
+    expect(screen).toContain("const topCap = welcomeTopMaxScale(width - TOP_FRAMES, LOCALES.map((value) => t.preferences.languageNames[value]), t.welcome.help);");
     expect(screen).toMatch(/<SegmentedChoice\n\s+compact\n\s+block\n[\s\S]*?maxFontSizeMultiplier=\{topCap\}/);
     expect(screen).toContain("<Text style={styles.helpLabel} maxFontSizeMultiplier={topCap}>");
     // Les places comptées ci-dessus sont celles des styles.

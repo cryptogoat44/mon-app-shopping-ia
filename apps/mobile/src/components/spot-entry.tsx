@@ -49,7 +49,7 @@ function Tile({
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ busy, disabled }}
     >
-      {busy ? <ActivityIndicator color={color.vert} /> : icon}
+      {busy ? <ActivityIndicator color={color.signeMot} /> : icon}
       {/* Aucune limite de lignes : au grand texte, le libellé passe à la ligne et la tuile grandit (minHeight). */}
       <Text style={[styles.tileLabel, stacked ? styles.tileLabelStacked : null]}>{label}</Text>
     </Pressable>
@@ -84,7 +84,7 @@ export function EntryTiles({
   return (
     <View style={[styles.tiles, stacked ? styles.tilesStacked : null]}>
       <Tile
-        icon={<VideoIcon size={24} tint={color.vert} />}
+        icon={<VideoIcon size={24} tint={color.signeMot} />}
         label={t.spotter.tileVideo}
         accessibilityLabel={`${t.spotter.tileVideo}, ${videoLabel}`}
         onPress={onVideo}
@@ -93,7 +93,7 @@ export function EntryTiles({
         stacked={stacked}
       />
       <Tile
-        icon={<CameraIcon size={24} tint={color.vert} />}
+        icon={<CameraIcon size={24} tint={color.signeMot} />}
         label={t.spotter.tilePhoto}
         accessibilityLabel={`${t.spotter.tilePhoto}, ${t.spotter.addPhoto}`}
         onPress={onPhoto}
@@ -103,7 +103,7 @@ export function EntryTiles({
       />
       {onCamera ? (
         <Tile
-          icon={<TakePhotoIcon size={24} tint={color.vert} />}
+          icon={<TakePhotoIcon size={24} tint={color.signeMot} />}
           label={t.spotter.tileCamera}
           accessibilityLabel={`${t.spotter.tileCamera}, ${t.cameraCapture.takePhoto}`}
           onPress={onCamera}

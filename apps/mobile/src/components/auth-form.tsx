@@ -4,6 +4,9 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { Button } from "@/components/button";
 import { HeaderHairline, PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { useSiteLayout } from "@/components/site-header";
+import { SmallWater } from "@/components/small-water";
+import { OnWater } from "@/lib/on-water";
+import { smallWaterPlace } from "@/lib/small-water";
 import { buttonLabelMaxScale, contentWidth } from "@/lib/text-fit";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -23,6 +26,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // pour VoiceOver, l'appui commun) ; sans retour, la même hauteur reste, pour que les titres tombent au même endroit.
 // Charte (R19, R24) : 16 pt de marge, comme tous les écrans (le contenu s'aligne sur la flèche de retour) ; glisser la
 // page range le clavier.
+// « Le petit S » (choix du fondateur, 25 décembre 2026) : la connexion et l'inscription (`water`) sont posées sur l'ivoire du
+// logo, le noir la nuit, comme l'accueil ; le « S » et ses vagues en haut au milieu (components/small-water.tsx), la page
+// descendue d'autant, sans bouger ensuite. Titre et phrase y sont centrés, sous lui.
 // Site, sur un ordinateur (revue « site web » du 16 décembre 2026 ; un seul cadre pour les pages publiques, avec les
 // documents et l'aide) : la barre s'aligne sur la colonne du contenu (« ‹ » au-dessus des champs, plus au bord de la
 // fenêtre), et le pied suit le formulaire, 32 px sous le bouton, au lieu d'être posé au bas de la fenêtre, 350 px plus
@@ -45,50 +51,58 @@ function useKeyboardShown(): boolean {
 
 /** La page commune : retour en haut à gauche s'il y en a un (sinon le titre commence en haut), le contenu accroché en haut,
  * et le pied en bas de l'écran. Le pied défile avec la page : il est en bas quand elle est courte, à la suite du bouton
- * (28 dessous) quand elle ne tient pas (petit iPhone, texte très grand) ; il ne passe jamais devant rien. */
-export function AuthScreen({ onBack, footer, children }: { onBack?: () => void; footer?: ReactNode; children: ReactNode }) {
+ * (28 dessous) quand elle ne tient pas (petit iPhone, texte très grand) ; il ne passe jamais devant rien.
+ * `water` : sur l'ivoire de l'accueil, avec le petit « S ». */
+export function AuthScreen({ onBack, footer, water = false, children }: { onBack?: () => void; footer?: ReactNode; water?: boolean; children: ReactNode }) {
   const keyboardShown = useKeyboardShown();
   const { scrolled, scrollProps } = useScrolledUnder();
   // Fenêtre d'ordinateur (lib/site-layout.ts) : le pied sous le formulaire, dans la colonne.
   const footerUnderForm = useSiteLayout() !== "phone";
   // Croquis 13 : le pied à 8 pt au-dessus de la barre d'accueil ; sans barre d'accueil (iPhone SE), à 16 pt du bord.
-  const footerBottom = useSafeAreaInsets().bottom > 0 ? space.sm : space.md;
+  const insets = useSafeAreaInsets();
+  const footerBottom = insets.bottom > 0 ? space.sm : space.md;
+  const { width, height, fontScale } = useWindowDimensions();
+  const place = water ? smallWaterPlace({ width, height, top: insets.top, fontScale }) : null;
   return (
-    <SafeAreaView style={styles.screen}>
-      {onBack ? (
-        <PushedHeader onBack={onBack} maxWidth={size.contentMaxWidth} scrolled={scrolled} />
-      ) : (
-        <View style={styles.edge}>
-          <HeaderHairline scrolled={scrolled} />
-        </View>
-      )}
-      <ScrollView
-        style={styles.flex}
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        automaticallyAdjustKeyboardInsets
-        {...scrollProps}
-        showsVerticalScrollIndicator={false}
-        showsHorizontalScrollIndicator={false}
-      >
-        <View style={[styles.content, onBack ? null : styles.contentAlone, footer ? { paddingBottom: footerBottom } : null]}>
-          {children}
-          {footer && footerUnderForm ? <View style={styles.footerUnderForm}>{footer}</View> : null}
-          {footer && !footerUnderForm ? (
-            // Sous le clavier quand il est ouvert : VoiceOver ne s'y arrête plus. Android redimensionne l'écran au lieu
-            // de passer dessus : le pied y est retiré tant que le clavier est ouvert.
-            <View
-              style={[styles.footer, keyboardShown && Platform.OS === "android" ? styles.footerHidden : null]}
-              accessibilityElementsHidden={keyboardShown}
-              importantForAccessibility={keyboardShown ? "no-hide-descendants" : "auto"}
-            >
-              {footer}
-            </View>
-          ) : null}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+    <OnWater.Provider value={water}>
+      <SafeAreaView style={[styles.screen, water ? styles.screenWater : null]}>
+        {/* Derrière la barre et la page. */}
+        {place ? <SmallWater place={place} scrolled={scrolled} /> : null}
+        {onBack ? (
+          <PushedHeader onBack={onBack} maxWidth={size.contentMaxWidth} scrolled={scrolled} />
+        ) : (
+          <View style={styles.edge}>
+            <HeaderHairline scrolled={scrolled} />
+          </View>
+        )}
+        <ScrollView
+          style={styles.flex}
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets
+          {...scrollProps}
+          showsVerticalScrollIndicator={false}
+          showsHorizontalScrollIndicator={false}
+        >
+          <View style={[styles.content, onBack ? null : styles.contentAlone, place ? { paddingTop: place.titleGap } : null, footer ? { paddingBottom: footerBottom } : null]}>
+            {children}
+            {footer && footerUnderForm ? <View style={styles.footerUnderForm}>{footer}</View> : null}
+            {footer && !footerUnderForm ? (
+              // Sous le clavier quand il est ouvert : VoiceOver ne s'y arrête plus. Android redimensionne l'écran au lieu
+              // de passer dessus : le pied y est retiré tant que le clavier est ouvert.
+              <View
+                style={[styles.footer, water ? styles.footerOnWater : null, keyboardShown && Platform.OS === "android" ? styles.footerHidden : null]}
+                accessibilityElementsHidden={keyboardShown}
+                importantForAccessibility={keyboardShown ? "no-hide-descendants" : "auto"}
+              >
+                {footer}
+              </View>
+            ) : null}
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </OnWater.Provider>
   );
 }
 
@@ -114,6 +128,7 @@ export const AUTH_BUTTON_HEIGHT = size.button;
 
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
+  screenWater: { backgroundColor: color.eau },
   flex: { flex: 1 },
   scroll: { flexGrow: 1 },
   // Sans retour : rien que le filet commun, quand la page passe sous le bord du haut.
@@ -121,6 +136,8 @@ const styles = themedStyles(() => ({
   contentAlone: { paddingTop: space.cell },
   content: { flexGrow: 1, paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.section, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   footer: { marginTop: "auto", paddingTop: space.section },
+  // Sous le petit « S », la page est plus haute : l'inscription tient sans défiler dès 812 points de haut.
+  footerOnWater: { paddingTop: space.sm },
   switch: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: space.cell },
   switchQuestion: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
   // Le bouton texte a 8 de marge intérieure : rendue au bord, ses lettres tombent sur la marge.

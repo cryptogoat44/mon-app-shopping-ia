@@ -170,6 +170,6 @@ describe("une seule entrée vers chaque chose gardée ; les anciennes adresses m
     expect(code("components/post-card.tsx")).toContain("<BookmarkIcon");
     // Version 6 : l'entrée d'Enregistrements est un titre (« Enregistrements › »), sans signet ; une pièce déjà gardée porte
     // le signet plein après son prix.
-    expect(code("components/piece-caption.tsx")).toContain("<BookmarkIcon size={PIECE_CAPTION.kept} tint={color.bronze} filled />");
+    expect(code("components/piece-caption.tsx")).toContain("<BookmarkIcon size={PIECE_CAPTION.kept} tint={color.signeMot} filled />");
   });
 });

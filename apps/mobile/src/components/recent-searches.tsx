@@ -332,7 +332,7 @@ const styles = themedStyles(() => ({
   },
   badgeDrop: { backgroundColor: "transparent" },
   badgeLabel: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.medium, color: color.surImage },
-  badgeDropLabel: { color: color.surAvis },
+  badgeDropLabel: { color: color.surSigne },
   metaRow: { flexDirection: "row", marginTop: 2 },
   meta: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption },
   // maxWidth : la boutique disparaît d'abord, puis la date se raccourcit DANS la case (grand texte, année affichée).

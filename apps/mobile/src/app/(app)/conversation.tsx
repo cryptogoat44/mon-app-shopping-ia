@@ -578,8 +578,8 @@ function Bubble({
                   ))
                 ) : (
                   <>
-                    <HeartIcon size={13} tint={color.encre} filled />
-                    {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.encre} filled /> : null}
+                    <HeartIcon size={13} tint={color.signeMot} filled />
+                    {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.signeMot} filled /> : null}
                   </>
                 )}
               </View>
@@ -1473,7 +1473,7 @@ export default function ConversationScreen() {
                           accessibilityState={{ disabled: !sendable, busy: sending }}
                           testID="envoyer-message"
                         >
-                          {sending ? <ActivityIndicator size="small" color={color.blanc} /> : <SendArrowIcon size={18} tint={color.blanc} />}
+                          {sending ? <ActivityIndicator size="small" color={color.surAction} /> : <SendArrowIcon size={18} tint={color.surAction} />}
                         </Pressable>
                       </SendRise>
                     </View>
@@ -1721,7 +1721,7 @@ const styles = themedStyles(() => ({
   },
   input: { flex: 1, minHeight: size.touchTarget, maxHeight: 132, paddingTop: 12, paddingBottom: 11, paddingHorizontal: 0, fontSize: font.body, color: color.encre },
   sendPlace: { marginBottom: SEND_SLOP },
-  send: { width: SEND_SIZE, height: SEND_SIZE, borderRadius: radius.full, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
+  send: { width: SEND_SIZE, height: SEND_SIZE, borderRadius: radius.full, backgroundColor: color.action, alignItems: "center", justifyContent: "center" },
   counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end" },
   // Ce qui part avec le message (une réponse, une envie), posé au-dessus du champ, sans cadre.
   attached: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: size.touchTarget },

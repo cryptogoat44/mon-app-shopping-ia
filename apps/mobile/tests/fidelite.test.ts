@@ -106,7 +106,10 @@ describe("Spotter (maquettes 1-accueil)", () => {
     expect(styleOf(entry, "fieldFocused")).toContain("borderColor: color.encre");
     expect(styleOf(entry, "field")).not.toMatch(/\bheight: /);
     expect(styleOf(entry, "pasteLabel")).not.toContain("lienSouligne");
-    expect(styleOf(entry, "pasteLabel")).toContain("color: color.encre");
+    // « Coller » est plein, de la couleur du bouton principal, comme le bouton d'Apple sur iPhone.
+    expect(styleOf(entry, "pasteLabel")).toContain("color: color.surAction");
+    expect(styleOf(entry, "pasteButton")).toContain("backgroundColor: color.action");
+    expect(entry).toMatch(/<Clipboard\.ClipboardPasteButton[\s\S]*?backgroundColor=\{color\.action\}\s+foregroundColor=\{color\.surAction\}/);
     expect(styleOf(entry, "pasteButton")).toContain("minHeight: 44");
     expect(styleOf(entry, "pasteButton")).not.toContain("minHeight: 40");
     // Safari sur iPhone zoome la page sous 16 px : 16 sur le site.
@@ -410,7 +413,7 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(row).toContain("export const ACTION_ROW_ICON_SIZE = ACTION_ICON_SIZE;");
     expect(styleOf(row, "label")).toContain("fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.regular, color: color.encre");
     // Croquis 39 : « Garder · Envoyer · Plus » (le signet, l'avion en papier, les trois points).
-    expect(screen).toContain("<BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} filled={kept.has(piece.id)} />");
+    expect(screen).toContain("<BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={kept.has(piece.id) ? color.signeMot : tint} strokeWidth={1.5} filled={kept.has(piece.id)} />");
     expect(screen).toContain("<SendIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />");
     expect(screen).toContain("<MoreIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />");
     // États gardés : signet plein et libellé d'état une fois gardée, case désactivée ; achetée : l'entrée grisée du menu

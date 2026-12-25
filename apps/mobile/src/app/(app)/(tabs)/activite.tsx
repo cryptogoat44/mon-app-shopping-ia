@@ -188,7 +188,7 @@ function PriceDropRow({ item, fresh, image, today, onPress }: { item: WishAlertN
           {item.title}
         </Text>
         <Text style={styles.rowLine} maxFontSizeMultiplier={wordSafeMaxScale(row.change, font.secondary, textWidth)}>
-          {priceFirst ? <Text style={styles.rowName}>{price}</Text> : null}
+          {priceFirst ? <Text style={[styles.rowName, styles.rowPriceDrop]}>{price}</Text> : null}
           {priceFirst ? row.change.slice(price.length) : row.change}
         </Text>
         <Text style={styles.rowTime} maxFontSizeMultiplier={wordSafeMaxScale(row.meta, font.caption, textWidth)}>
@@ -462,7 +462,7 @@ const styles = themedStyles(() => ({
   errorText: { fontSize: font.secondary, marginBottom: space.md },
   empty: { flexGrow: 1, justifyContent: "center", paddingBottom: space.xxl },
   loadMore: { alignSelf: "center", marginTop: space.md },
-  // Version 6 : une ligne posée sur la page ; « non lu » est le point vert, sans fond gris.
+  // Version 6 : une ligne posée sur la page ; « non lu » est le point bronze, sans fond gris.
   row: { flexDirection: "row", alignItems: "center", gap: ROW_GAP, paddingVertical: space.sm },
   rowTop: { alignItems: "flex-start" },
   // Sans auteur (modération) : la cloche nue, à la place d'une photo de profil.
@@ -471,6 +471,8 @@ const styles = themedStyles(() => ({
   rowLine: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   rowDetail: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: 2 },
   rowName: { fontWeight: weight.semibold },
+  // Le nouveau prix d'une Envie qui a baissé : la couleur de Spotto.
+  rowPriceDrop: { color: color.signeMot },
   rowTime: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2 },
   unreadDot: { alignSelf: "center" },
   entryWrap: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },

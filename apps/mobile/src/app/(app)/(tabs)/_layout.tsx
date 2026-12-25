@@ -114,7 +114,7 @@ export default function TabsLayout() {
         // « Réduire les animations » : un fondu (et non plus rien), comme la pastille de la barre et les feuilles
         // (croquis 8, analyse « mouvement » du 16 décembre 2026).
         animation: reduceMotion ? "fade" : "shift",
-        tabBarActiveTintColor: color.encre,
+        tabBarActiveTintColor: color.signeMot,
         tabBarInactiveTintColor: color.acier,
         // Retours du build 3 (point 5) : la barre flottante gère elle-même sa forme,
         // son fond et sa hauteur, site compris (components/tab-bar.tsx, lib/tab-bar-metrics.ts) ;

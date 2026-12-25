@@ -1,9 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { wallPosition } from "../src/lib/welcome-wall";
 
 // Build 11 (décision du fondateur du 14 décembre 2026, « Oui c'est validé pour le reste ») : croquis 9 et 13
 // « Connexion » (clavier ouvert, clavier fermé) et 16 « Premier écran ». Pas de rendu de composants ici
@@ -22,9 +21,6 @@ const signUp = read("app/sign-up.tsx");
 const forgot = read("app/mot-de-passe-oublie.tsx");
 const reset = read("app/nouveau-mot-de-passe.tsx");
 const welcome = read("app/bienvenue.tsx");
-// Croquis 55 « Écran d'accueil », piste C (validée par le fondateur le 16 décembre 2026, version simple) : le mur de
-// tuiles unies remplace les trois cartes illustrées (retour du build 11 n° 15, « très laides »).
-const wall = read("components/welcome-wall.tsx");
 
 const AUTH_SCREENS = { "sign-in": signIn, "sign-up": signUp, "mot-de-passe-oublie": forgot, "nouveau-mot-de-passe": reset };
 
@@ -83,7 +79,7 @@ describe("connexion : le contenu en haut dès la première image, rien ne bouge 
     expect(textField).toContain("fieldInvalid: { borderWidth: 1, borderColor: color.erreur },");
     // Le fond suit ce qu'il y a dessous (bloc, page des Réglages, feuille), puis le bord touché, puis celui de l'erreur.
     expect(textField).toContain(
-      'style={[styles.field, ground === "block" ? styles.fieldOnBlock : ground === "groups" ? styles.fieldOnGroups : inSheet ? styles.fieldInSheet : null, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null, bare ? styles.fieldBare : null]}'
+      'style={[styles.field, ground === "block" ? styles.fieldOnBlock : ground === "groups" ? styles.fieldOnGroups : onWater ? styles.fieldOnWater : inSheet ? styles.fieldInSheet : null, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null, bare ? styles.fieldBare : null]}'
     );
   });
 
@@ -134,8 +130,8 @@ describe("connexion : le contenu en haut dès la première image, rien ne bouge 
     }
     expect(signIn).toContain("const missing = !email || !password || !robot.ready;");
     expect(signIn).not.toMatch(/cta: \{[^\n]*alignSelf/);
-    // Le bouton plein commun : encre, une capsule (version 6), 50 pt au moins, 16 pt demi-gras.
-    expect(button).toContain("primary: { backgroundColor: color.vert },");
+    // Le bouton plein commun : noir le jour, ivoire la nuit, une capsule (version 6), 50 pt au moins, 16 pt demi-gras.
+    expect(button).toContain("primary: { backgroundColor: color.action },");
     expect(button).toMatch(/base: \{[^\n]*borderRadius: radius\.button,/);
     expect(button).toContain("regular: { minHeight: size.button,");
     expect(button).toMatch(/label: \{ fontSize: font\.button, lineHeight: lineHeight\.button, fontWeight: weight\.semibold,/);
@@ -190,9 +186,9 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
     // Le nom lu contient le mot affiché (« Aide » dans « Aide et contact ») : la commande vocale le retrouve.
     expect(fr.help.entry.startsWith(fr.welcome.help)).toBe(true);
     expect(en.help.entry.startsWith(en.welcome.help)).toBe(true);
-    // « Aide » est dans la barre du haut, avec la langue, avant le nom (croquis 55 : le mur est derrière tout l'écran).
+    // « Aide » est dans la barre du haut, avec la langue, avant le nom (l'eau est derrière tout l'écran).
     expect(welcome.indexOf("<SegmentedChoice")).toBeLessThan(welcome.indexOf("accessibilityLabel={t.help.entry}"));
-    expect(welcome.indexOf("accessibilityLabel={t.help.entry}")).toBeLessThan(welcome.indexOf('<Wordmark size="large" heading rising />'));
+    expect(welcome.indexOf("accessibilityLabel={t.help.entry}")).toBeLessThan(welcome.indexOf('<Wordmark size="large" heading rising onWater />'));
   });
 
   it("la langue en pastilles compactes : 32 pt dessinés, 44 pt sous le doigt", () => {
@@ -203,8 +199,8 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
     expect(choice).toContain("hitSlop={compact ? COMPACT_HIT_SLOP : undefined}");
   });
 
-  it("le mur derrière, puis le mot-symbole et la phrase ; en bas « Créer un compte » pleine, « J'ai déjà un compte » en gris plein, puis les documents", () => {
-    const order = ["<WelcomeWall", "<SegmentedChoice", "<View style={styles.wallSpace} />", '<Wordmark size="large" heading rising />', "{t.welcome.explain}", "{t.welcome.cta}", "{t.welcome.login}", "{t.welcome.terms}", "{t.welcome.privacy}"].map((part) => welcome.indexOf(part));
+  it("l'eau derrière, puis le mot-symbole et la phrase ; en bas « Créer un compte » pleine, « J'ai déjà un compte » en gris plein, puis les documents", () => {
+    const order = ["<WelcomeWater", "<SegmentedChoice", "<View style={styles.waterSpace} />", '<Wordmark size="large" heading rising onWater />', "{t.welcome.explain}", "{t.welcome.cta}", "{t.welcome.login}", "{t.welcome.terms}", "{t.welcome.privacy}"].map((part) => welcome.indexOf(part));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // Charte d'homogénéité (R9, 16 décembre 2026) : LE bouton commun, plein puis gris, à la hauteur de ceux de la
@@ -213,7 +209,7 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
     expect(welcome).toContain('<Button variant="secondary" fullWidth label={t.welcome.login} onPress={() => router.push("/sign-in")} />');
     expect(welcome).not.toMatch(/\n  (cta|secondary): \{/);
     // Une seule petite ligne pour les documents : deux liens, l'aide est en haut.
-    const legal = welcome.slice(welcome.indexOf("<View style={[styles.foot,"), welcome.indexOf("</View>", welcome.indexOf("<View style={[styles.foot,")));
+    const legal = welcome.slice(welcome.indexOf("<Animated.View style={[styles.foot,"), welcome.indexOf("</Animated.View>", welcome.indexOf("<Animated.View style={[styles.foot,")));
     expect(legal.match(/accessibilityRole="link"/g)).toHaveLength(2);
     // Chaque mot : 44 pt sous le doigt.
     expect(legal.match(/style=\{withPressed\(styles\.footPress\)\}/g)).toHaveLength(2);
@@ -223,64 +219,19 @@ describe("premier écran : langue et « Aide » en haut, l'image et le nom, puis
     expect([en.welcome.cta, en.welcome.login, en.welcome.help]).toEqual(["Create an account", "I already have an account", "Help"]);
   });
 
-  it("version 6 : le mur de photos noir et blanc, rangées dans l'app (aucun réseau, aucune couleur écrite en dur), sauté par VoiceOver ; refusé : les cartes illustrées", () => {
-    // Refusé : les trois cartes illustrées (components/welcome-visual.tsx, retirées) et une photo venue d'une adresse.
-    expect(welcome).not.toMatch(/WelcomeVisual|welcome-visual|welcome-layout/);
-    expect(wall).not.toMatch(/https?:|uri:|\.png|\.jpe?g/);
-    // Dix-huit photos, chacune une seule fois, et chacune présente dans l'app.
-    const photos = [...wall.matchAll(/require\("\.\.\/\.\.\/assets\/images\/mur\/(\d{2}\.webp)"\)/g)].map((match) => match[1]!);
-    expect(photos).toEqual(Array.from({ length: 18 }, (_, index) => `${String(index + 1).padStart(2, "0")}.webp`));
-    for (const photo of photos) expect(existsSync(join(__dirname, "../assets/images/mur", photo)), photo).toBe(true);
-    expect(wall.match(/require\(/g)).toHaveLength(18);
-    expect(wall).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);
-    expect(wall).toContain('pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" aria-hidden');
-    // Des photos aux coins des affiches, sur un fond neutre du thème le temps de paraître.
-    expect(wall).toContain('<Image source={PHOTOS[photo] ?? PHOTOS[0]} style={styles.photo} contentFit="cover" />');
-    expect(wall).toMatch(/tile: \{ borderRadius: radius\.tile,[^\n]*backgroundColor: color\.pose \}/);
-    // Sous un voile de la couleur du fond (react-native-svg) : le texte ne se pose jamais sur une photo visible.
-    expect(wall).toContain('from "react-native-svg"');
-    expect(wall).toContain("stopColor={color.porcelaine}");
-    // La langue et « Aide », posées en haut du mur, ont chacune leur fond plein.
+  it("posés sur l'eau, la langue et « Aide » ont chacune leur fond plein, de l'ivoire du logo ; 38 pt dessinés dans une zone de 44", () => {
     expect(welcome).toMatch(/<SegmentedChoice\s+compact\s+block\s/);
-    expect(read("components/segmented-choice.tsx")).toMatch(/rowBlock: \{[^\n]*backgroundColor: color\.surface,/);
-    expect(welcome).toMatch(/help: \{ minHeight: 38,[^\n]*backgroundColor: color\.surface,/);
-    // 38 pt dessinés dans une zone de 44, sur l'iPhone comme sur le site (qui ignore `hitSlop`).
+    expect(read("components/segmented-choice.tsx")).toMatch(/rowBlock: \{[^\n]*backgroundColor: color\.eauSurface,/);
+    expect(welcome).toMatch(/help: \{ minHeight: 38,[^\n]*backgroundColor: color\.eauSurface,/);
+    // Sur l'iPhone comme sur le site (qui ignore `hitSlop`).
     expect(welcome).toContain('helpZone: { minHeight: size.touchTarget, marginVertical: -3, justifyContent: "center" }');
-    expect(welcome).toContain("style={withPressed(styles.helpZone)}>\n              <View style={styles.help}>");
+    expect(welcome).toContain("style={withPressed(styles.helpZone)}>\n                <View style={styles.help}>");
   });
 
-  it("croquis 55 : toujours en mouvement, lent et sans fin, au fil de l'affichage ; immobile avec « Réduire les animations »", () => {
-    expect(wall).toContain('const useNativeDriver = Platform.OS !== "web";');
-    expect(wall).toContain("Animated.loop(Animated.timing(progress, { toValue: 1, duration: durationMs, easing: linear, useNativeDriver }))");
-    expect(wall).toContain("moving={focused && !reduceMotion}");
-    // Arrêté (Réduire les animations, écran recouvert) : il ne bouge plus, et reprend où il en était.
-    expect(wall).toContain("progress.stopAnimation();");
-    // La colonne est écrite deux fois : la boucle ne se voit pas.
-    expect(wall).toContain("{[...tiles, ...tiles].map((photo, index) => (");
-  });
-
-  it("retour du build 12 : changer la langue ne remet plus le mur à zéro ; il reprend où il se trouve à cet instant", () => {
-    // Jamais vu : le début. Arrêté : sa place. En mouvement : sa place, plus le chemin fait depuis ; un tour fini recommence.
-    expect(wallPosition(undefined, 5_000, 60_000)).toBe(0);
-    expect(wallPosition({ from: 0.4, at: 1_000, moving: false }, 31_000, 60_000)).toBeCloseTo(0.4);
-    expect(wallPosition({ from: 0.4, at: 1_000, moving: true }, 31_000, 60_000)).toBeCloseTo(0.9);
-    expect(wallPosition({ from: 0.9, at: 1_000, moving: true }, 31_000, 60_000)).toBeCloseTo(0.4);
-    // Une horloge reculée ou une durée nulle : sa place, jamais un nombre impossible.
-    expect(wallPosition({ from: 0.4, at: 9_000, moving: true }, 1_000, 60_000)).toBeCloseTo(0.4);
-    expect(wallPosition({ from: 0.4, at: 0, moving: true }, 1_000, 0)).toBeCloseTo(0.4);
-    // La place, la taille du mur et les mesures de l'écran sont gardées hors de l'écran, et lues dès la première image.
-    expect(wall).toContain("useState(() => new Animated.Value(wallPosition(columnMemory.get(columnIndex), Date.now(), durationMs)))");
-    expect(wall).toContain("useState(() => lastBox)");
-    expect(wall).not.toContain("new Animated.Value(0)");
-    for (const measure of ["viewport", "contentHeight", "textTop"]) expect(welcome, measure).toContain(`useState(() => lastMeasures.${measure})`);
-    expect(welcome).toContain("lastMeasures = { viewport, contentHeight, textTop };");
-  });
-
-  it("croquis 55, texte très grand : la page défile, le mur reste derrière et le voile s'épaissit", () => {
-    expect(welcome).toContain("dense={scrolls}");
+  it("texte très grand : la page défile, l'eau s'efface au lieu de passer sous les mots", () => {
     expect(welcome).toContain("const scrolls = viewport > 0 && contentHeight > viewport + 1;");
     expect(welcome).toContain("showsVerticalScrollIndicator={false}");
-    // Le mur est posé hors de la page qui défile : il ne bouge pas avec elle.
-    expect(welcome.indexOf("<WelcomeWall")).toBeLessThan(welcome.indexOf("<ScrollView"));
+    // Posée hors de la page qui défile, et avant elle.
+    expect(welcome.indexOf("<WelcomeWater")).toBeLessThan(welcome.indexOf("<ScrollView"));
   });
 });

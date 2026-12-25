@@ -144,16 +144,31 @@ describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
     expect(code(button)).not.toMatch(/[{ ,]height: /);
   });
 
-  it("plein à l'encre, gris plein, le texte seul ; destructif en rouge ; désactivé : il en a l'air ; refusé : un contour, hors de l'écran du lecteur", () => {
-    expect(button).toContain("primary: { backgroundColor: color.vert },");
+  it("la soie du logo au bout du grand bouton principal : jamais sous le libellé, jamais dans l'écran du lecteur ni sur un bouton désactivé", () => {
+    expect(button).toContain('const silk = variant === "primary" && !compact && !inPlayer && !(disabled && !busy);');
+    // Deux côtés égaux, pris sur la seule place que laisse le libellé : il reste au centre, et la soie se raccourcit (« Voir chez
+    // Maison Rivière »), jusqu'à disparaître.
+    expect(button).toContain("{silk ? <View style={styles.side} /> : null}");
+    expect(button).toContain("{silk ? <Silk /> : null}");
+    expect(button).toContain('side: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignSelf: "stretch" },');
+    expect(button).toContain('silk: { flexGrow: 1, width: "100%", maxWidth: SILK_WIDTH, overflow: "hidden" },');
+    // Décorative : ni VoiceOver, ni le doigt.
+    expect(button).toMatch(/<View style=\{styles\.side\} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">/);
+  });
+
+  it("plein noir ou ivoire, gris plein, le texte seul ; destructif en rouge ; désactivé : il en a l'air ; refusé : un contour, hors de l'écran du lecteur", () => {
+    expect(button).toContain("primary: { backgroundColor: color.action },");
     expect(button).toContain("primaryDisabled: { backgroundColor: color.inactif },");
     // Version 6 : plus aucun bouton au contour. Le gris prend un cran de plus dans un bloc ou une feuille (il s'y perdrait la nuit).
     expect(button).toContain("secondary: { backgroundColor: color.pose },");
     expect(button).toContain("secondaryOnBlock: { backgroundColor: color.poseBloc },");
-    expect(button).toContain('variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : ground === "block" || inSheet ? styles.secondaryOnBlock : styles.secondary) : null,');
+    // Sur l'ivoire de l'accueil et de la connexion (25 décembre 2026, lib/on-water.ts), ses gris sont chauds.
+    expect(button).toContain('variant === "primary" ? (disabled && !busy ? (onWater ? styles.grayOnWater : styles.primaryDisabled) : styles.primary) : null,');
+    expect(button).toContain("grayOnWater: { backgroundColor: color.eauPose },");
+    expect(button).toContain('variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : onWater ? styles.grayOnWater : ground === "block" || inSheet ? styles.secondaryOnBlock : styles.secondary) : null,');
     expect(button).toContain("secondaryPlayer: { borderWidth: 1, borderColor: color.filet },");
     expect(button.match(/borderWidth/g)).toHaveLength(1);
-    expect(button).toContain('if (variant === "primary") return disabled ? color.surInactif : color.blanc;');
+    expect(button).toContain('if (variant === "primary") return disabled ? color.surInactif : color.surAction;');
     expect(button).toContain("if (disabled) return color.acier;");
     expect(button).toContain('return variant === "destructive" ? color.danger : color.encre;');
     expect(code(button)).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);

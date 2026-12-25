@@ -1839,7 +1839,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 // sous « Réduire les animations ») ; une autre grande carte repart sans ressort (clé de la pièce).
                 icon={(tint) => (
                   <Pop key={piece.id} active={kept.has(piece.id)}>
-                    <BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} filled={kept.has(piece.id)} />
+                    <BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={kept.has(piece.id) ? color.signeMot : tint} strokeWidth={1.5} filled={kept.has(piece.id)} />
                   </Pop>
                 )}
                 label={kept.has(piece.id) ? t.result.kept : t.result.keep}

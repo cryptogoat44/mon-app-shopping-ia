@@ -13,6 +13,9 @@
 // est en demi-gras (`lienSouligne`, theme/accent.ts). Seule exception, le « + » de la barre du
 // bas, aux couleurs du logo (`vertAnglais` et `dorure`, identiques dans les
 // deux thèmes).
+//
+// Lot « noir, ivoire et bronze » (choix du fondateur, 25 décembre 2026) : ce qui agit est noir le jour, ivoire la nuit
+// (`action`) ; le bronze du logo dit ce qui est nouveau et ce qui est à vous (`signe`, `signeMot`). Aucune autre couleur.
 
 export interface Palette {
   porcelaine: string; // fond de toute l'app
@@ -50,6 +53,12 @@ export interface Palette {
   ombre: string; // couleur d'une ombre portée (shadowColor, avec son opacité) : l'encre en clair, le noir en sombre
   ombreDouce: string; // nouveau look : l'ombre légère sous une pastille posée sur une photo (la langue et « Aide » du premier écran)
   eau: string; // le fond de l'ouverture (et de l'écran de démarrage, app.json) : l'ivoire du logo en clair, le noir en sombre ; exactement la couleur que rend le film, pour qu'aucun carré ne se voie
+  // L'accueil, la connexion et l'inscription (choix du fondateur, 25 décembre 2026) se posent sur ce fond-là
+  // (lib/on-water.ts) ; leurs gris prennent la chaleur de l'ivoire.
+  eauMot: string; // le nom SPOTTO : la couleur du « S » du logo
+  eauAcier: string; // texte secondaire (AA sur eau)
+  eauSurface: string; // la langue et « Aide », un champ
+  eauPose: string; // le bouton gris, le bouton principal qui attend
   // Build 11 (point 4 des retours du build 10, décision du fondateur du 14 décembre 2026) : en thème sombre, un
   // interrupteur allumé paraissait parfois tout blanc (curseur blanc d'iOS sur la piste ivoire : 1,1:1).
   interrupteur: string; // piste d'un interrupteur allumé, sous un curseur toujours blanc (theme/accent.ts) : l'accent en clair, un gris moyen en sombre
@@ -62,14 +71,18 @@ export interface Palette {
   capsuleFilet: string; // le bord fin de la capsule
   pose: string;
   poseBloc: string; // version 6 : ce qui se pose SUR un bloc (bouton gris, champ, case sans image) : `pose` le jour ; la nuit, un cran plus clair, sinon il se perd dans le bloc
-  // Version 7 (demande du fondateur, 23 décembre 2026) : tout ce qui signale du nouveau (nombre de messages, points « non
-  // lu », baisse de prix) est ivoire et tourne au bronze, en dégradé (components/notice-fill.tsx), avec un bord bronze fin
-  // qui le tient sur un fond clair ; le nombre s'écrit à l'encre dans les deux thèmes.
-  avisIvoire: string;
-  avisBronze: string;
-  avisBord: string;
-  surAvis: string;
-  bronze: string;
+  // Ce qui agit (bouton principal, « Coller », envoyer) : le noir et l'ivoire du logo, exactement ceux de l'image de soie
+  // posée au bout des grands boutons (components/button.tsx).
+  action: string; // fond du bouton principal
+  surAction: string; // texte ou icône posé dessus
+  // Le bronze du logo : ce qui est nouveau et ce qui est à vous (gardé, aimé, une baisse, l'onglet ouvert) ; jamais pour
+  // une erreur. Ce qui signale du nouveau est ivoire et tourne au bronze (demande du fondateur, 23 décembre 2026).
+  signe: string; // fond d'une petite pastille (badge, cloche allumée) et le bout bronze du dégradé d'un avis
+  surSigne: string; // texte ou icône posé dessus, sur tout le dégradé
+  signeMot: string; // une icône, un mot ou un trait seul, posé sur le fond ; plus clair la nuit, pour s'y lire
+  avisIvoire: string; // le bout ivoire du dégradé d'un avis (components/notice-fill.tsx)
+  pointClair: string; // un point sans rien d'écrit dessus : le même dégradé, plus soutenu, sinon son bout ivoire se perd
+  pointFonce: string;
   disque: string;
   surDisque: string;
   bulle: string;
@@ -91,8 +104,8 @@ export const lightPalette: Palette = {
   vert: "#161615", // l'encre : 16,3:1 sur porcelaine
   blanc: "#FFFFFE", // 16,8:1 sur l'accent
   surImage: "#FFFFFF",
-  danger: "#B3432B", // 5,4:1
-  erreur: "#B3432B",
+  danger: "#A83C25", // 6,1:1 ; un cran plus sombre qu'avant (#B3432B), pour se lire aussi sur l'ivoire (eau : 5,0:1)
+  erreur: "#A83C25",
   nuit: "#0F0F0E",
   surNuit: "#F4F2EE", // 16,6:1 sur nuit
   brume: "#A7A6A1", // 7,6:1 sur nuit
@@ -114,6 +127,10 @@ export const lightPalette: Palette = {
   ombre: "#161615", // l'encre, comme avant
   ombreDouce: "rgba(15, 15, 14, 0.08)",
   eau: "#EEE4CA",
+  eauMot: "#0F0F0E", // 15,1:1 sur eau
+  eauAcier: "#5F5B50", // 5,4:1 sur eau
+  eauSurface: "#F7F0DF",
+  eauPose: "#DED5BC", // encre dessus : 12,4:1
   interrupteur: "#161615", // l'accent (encre) : 16,8:1 sous le curseur blanc, 12,4:1 sur la piste éteinte
   pisteEteinte: "#D6D5D0",
   pisteEteinteIos: "#E8E7E2", // sous les 16 % de gris d'iOS : #D6D5D3
@@ -121,11 +138,14 @@ export const lightPalette: Palette = {
   capsuleFilet: "rgba(244, 242, 238, 0.1)",
   pose: "#ECEBE7", // fond d'un bouton secondaire, d'une pastille au repos
   poseBloc: "#ECEBE7",
-  avisIvoire: "#EFE6D6",
-  avisBronze: "#A08360",
-  avisBord: "rgba(134, 105, 74, 0.6)",
-  surAvis: "#161615", // 5,1:1 au plus foncé du dégradé
-  bronze: "#86694A", // le marque-page d'une pièce gardée : la touche bronze
+  action: "#0F0F0E",
+  surAction: "#F3E8D0", // 15,8:1 sur action
+  signe: "#B98558",
+  surSigne: "#161615", // 5,7:1 sur signe, 13,6:1 sur avisIvoire
+  signeMot: "#8A5A34", // 5,6:1 sur porcelaine, 5,1:1 sur plinthe
+  avisIvoire: "#F0DDBD",
+  pointClair: "#B98558",
+  pointFonce: "#8A5A34",
   disque: "rgba(255, 255, 254, 0.94)", // petit disque clair posé sur une photo
   surDisque: "#161615",
   bulle: "#161615", // message envoyé
@@ -166,6 +186,10 @@ export const darkPalette: Palette = {
   ombre: "#000000", // une ombre, jamais un halo (le fond, lui, n'est jamais un noir pur)
   ombreDouce: "rgba(0, 0, 0, 0.30)",
   eau: "#0F0F0F",
+  eauMot: "#EFE2C6", // 14,9:1 sur eau
+  eauAcier: "#A7A6A1", // 7,9:1 sur eau
+  eauSurface: "#1B1B1A",
+  eauPose: "#242423", // encre dessus : 14:1
   interrupteur: "#8E8E8B", // gris neutre (version 6 : plus de brun) : 3,3:1 sous le curseur blanc, 3,4:1 sur la piste éteinte, au moins 3,2:1 sur celle d'iOS
   pisteEteinte: "#3B3B38",
   pisteEteinteIos: "#1E1E1B", // sous les 32 % de gris d'iOS : #3B3B3B
@@ -173,11 +197,14 @@ export const darkPalette: Palette = {
   capsuleFilet: "rgba(244, 242, 238, 0.12)",
   pose: "#262624",
   poseBloc: "#31312E", // 1,33:1 sur surface ; encre dessus 11,7:1, acier 5,3:1
-  avisIvoire: "#F2EADB",
-  avisBronze: "#A88A66",
-  avisBord: "rgba(168, 138, 102, 0.8)",
-  surAvis: "#161615",
-  bronze: "#B89C7A",
+  action: "#EEE4CA",
+  surAction: "#0F0F0E", // 15,2:1 sur action
+  signe: "#B98558",
+  surSigne: "#161615",
+  signeMot: "#C9986B", // 7,5:1 sur porcelaine
+  avisIvoire: "#F6E3C2",
+  pointClair: "#D9AF82",
+  pointFonce: "#B98558",
   disque: "rgba(20, 20, 19, 0.82)",
   surDisque: "#F4F3EF",
   bulle: "#3A3A37",

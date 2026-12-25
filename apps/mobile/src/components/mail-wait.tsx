@@ -7,7 +7,7 @@ import { themedStyles } from "@/theme/themed-styles";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { easing, mailWait } from "@/theme/motion";
 
-// Un e-mail est parti, on attend : l'enveloppe arrive une fois, puis un petit point, ivoire qui tourne au bronze, respire doucement :
+// Un e-mail est parti, on attend : l'enveloppe arrive une fois, puis un petit point bronze respire doucement :
 // un halo léger part de lui et s'efface ; au repos, plus rien autour. Rien ne bouge
 // sous « Réduire les animations ». Centrée : l'attente d'un e-mail est le seul écran centré (version 6). Dessin seul : caché à VoiceOver (le titre de l'écran dit déjà ce qui se passe).
 const useNativeDriver = Platform.OS !== "web";
@@ -54,7 +54,7 @@ export function MailWait() {
             ]}
           />
           <View style={styles.dot}>
-            <NoticeFill />
+            <NoticeFill alone />
           </View>
         </View>
       </Animated.View>
@@ -65,6 +65,6 @@ export function MailWait() {
 const styles = themedStyles(() => ({
   box: { alignSelf: "center", marginTop: space.section, marginBottom: space.md },
   dotPlace: { position: "absolute", top: 0, right: -3, width: 14, height: 14, alignItems: "center", justifyContent: "center" },
-  halo: { position: "absolute", width: 12, height: 12, borderRadius: radius.full, backgroundColor: color.avisBronze },
+  halo: { position: "absolute", width: 12, height: 12, borderRadius: radius.full, backgroundColor: color.pointFonce },
   dot: { width: 12, height: 12, borderRadius: radius.full, borderWidth: 2, borderColor: color.porcelaine },
 }));

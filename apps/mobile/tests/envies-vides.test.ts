@@ -34,7 +34,7 @@ describe("Envies vides (croquis 51)", () => {
     expect(ghost).toContain("tile: { aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.tile, ");
     // Version 6 : plus de pointillés ni de pastille posée sur la case : le signet plein, en bronze, de ce qu'on garde.
     expect(ghost).not.toContain("dashed");
-    expect(ghost).toContain("<BookmarkIcon size={28} tint={color.bronze} filled />");
+    expect(ghost).toContain("<BookmarkIcon size={28} tint={color.signeMot} filled />");
     // Le mot de la baisse, à l'encre, sur la ligne du prix (après son trait).
     expect(ghost).toMatch(/<View style=\{styles\.priceRow\}>\s*<View style=\{\[styles\.line, styles\.linePrice\]\} \/>\s*<Text style=\{styles\.drop\} maxFontSizeMultiplier=\{DROP_MAX_SCALE\}>/);
     expect(ghost).toContain("drop: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },");

@@ -409,7 +409,7 @@ export function PostCard({
             {/* Analyse « expérience » (n° 23) : le cœur du bouton prend un petit ressort quand on aime (rien sous « Réduire
                 les animations », aucune vibration de plus) ; une autre publication dans la même case repart sans ressort. */}
             <Pop key={post.id} active={reacted}>
-              <HeartIcon size={HEART_ICON} tint={color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
+              <HeartIcon size={HEART_ICON} tint={reacted ? color.signeMot : color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
             </Pop>
             {likeCountOpensList(reactionCount) ? null : <RollingNumber value={reactionCount} text={reactionCount.toLocaleString(getActiveLocale())} style={styles.reactCount} />}
           </Pressable>
@@ -473,7 +473,7 @@ export function PostCard({
             }}
             testID="bouton-enregistrer"
           >
-            <BookmarkIcon size={ACTION_ICON} tint={saveState.saved ? color.bronze : color.encre} filled={saveState.saved} strokeWidth={ACTION_STROKE} />
+            <BookmarkIcon size={ACTION_ICON} tint={saveState.saved ? color.signeMot : color.encre} filled={saveState.saved} strokeWidth={ACTION_STROKE} />
           </Pressable>
         ) : null}
       </View>

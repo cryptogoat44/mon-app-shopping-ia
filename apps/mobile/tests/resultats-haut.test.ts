@@ -245,11 +245,11 @@ describe("analyse « expérience » n° 10 et n° 23 : « Garder » et les pasti
   });
 
   it("le signet de « Garder » quand la pièce est gardée (une autre grande carte repart sans ressort) ; la pastille d'un onglet qui paraît", () => {
-    expect(screen).toMatch(/<Pop key=\{piece\.id\} active=\{kept\.has\(piece\.id\)\}>\s+<BookmarkIcon size=\{ACTION_ROW_ICON_SIZE\} tint=\{tint\} strokeWidth=\{1\.5\} filled=\{kept\.has\(piece\.id\)\} \/>/);
+    expect(screen).toMatch(/<Pop key=\{piece\.id\} active=\{kept\.has\(piece\.id\)\}>\s+<BookmarkIcon size=\{ACTION_ROW_ICON_SIZE\} tint=\{kept\.has\(piece\.id\) \? color\.signeMot : tint\} strokeWidth=\{1\.5\} filled=\{kept\.has\(piece\.id\)\} \/>/);
     // La pastille ronde, et le compteur de Messages (croquis 53) : le même petit ressort quand ils paraissent.
-    expect(read("src/components/tab-bar.tsx")).toMatch(/\) : badge \? \(\s*<Pop active atMount from=\{0\.4\} style=\{\[styles\.badge, badgeStyle\]\}>\s*<NoticeFill \/>\s*<\/Pop>\s*\) : null\}/);
+    expect(read("src/components/tab-bar.tsx")).toMatch(/\) : badge \? \(\s*<Pop active atMount from=\{0\.4\} style=\{\[styles\.badge, badgeStyle\]\}>\s*<NoticeFill alone \/>\s*<\/Pop>\s*\) : null\}/);
     expect(read("src/components/tab-bar.tsx")).toContain("<Pop active atMount from={0.4} style={styles.count}>");
     // Le cœur du bouton « J'aime » d'une publication (le cœur du double toucher avait déjà le sien).
-    expect(read("src/components/post-card.tsx")).toMatch(/<Pop key=\{post\.id\} active=\{reacted\}>\s+<HeartIcon size=\{HEART_ICON\} tint=\{color\.encre\} filled=\{reacted\}/);
+    expect(read("src/components/post-card.tsx")).toMatch(/<Pop key=\{post\.id\} active=\{reacted\}>\s+<HeartIcon size=\{HEART_ICON\} tint=\{reacted \? color\.signeMot : color\.encre\} filled=\{reacted\}/);
   });
 });

@@ -386,7 +386,7 @@ export default function ProfileScreen() {
         <Pressable style={withPressed(styles.avatar)} onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
           <Avatar uri={profile?.avatarUrl} userId={profile?.id ?? ""} displayName={profile?.displayName} username={profile?.username} size={72} />
           <View style={styles.avatarBadge}>
-            {profile?.avatarUrl ? <TakePhotoIcon size={14} tint={color.blanc} strokeWidth={BADGE_PHOTO_STROKE} /> : <PlusIcon size={12} tint={color.blanc} strokeWidth={BADGE_PLUS_STROKE} />}
+            {profile?.avatarUrl ? <TakePhotoIcon size={14} tint={color.surAction} strokeWidth={BADGE_PHOTO_STROKE} /> : <PlusIcon size={12} tint={color.surAction} strokeWidth={BADGE_PLUS_STROKE} />}
           </View>
         </Pressable>
         <View style={styles.who}>
@@ -677,7 +677,7 @@ const styles = themedStyles(() => ({
     width: 26,
     height: 26,
     borderRadius: radius.full,
-    backgroundColor: color.vert,
+    backgroundColor: color.action,
     borderWidth: 2,
     borderColor: color.porcelaine,
     alignItems: "center",

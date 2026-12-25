@@ -1,21 +1,25 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { Image } from "expo-image";
 import { useInSheet } from "@/lib/in-sheet";
+import { useOnWater } from "@/lib/on-water";
 import { pressOnce } from "@/lib/press-lock";
 import { usePlayerScreen } from "@/lib/use-player-screen";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { PRESSED_SCALE, PRESS_MS, easing } from "@/theme/motion";
 import { HOVERED_OPACITY, PRESSED_OPACITY } from "@/theme/pressed";
-import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // LE bouton de l'app (charte d'homogénéité, règle R9 ; décision du 16 décembre 2026 tirée des croquis 9, 13, 16 et 25
 // validés par le fondateur : « une application homogène, élégante… Je ne veux que tu rates aucun endroit »). Avant,
 // chaque écran dessinait les siens : six hauteurs (32 à 56 pt), quatre rayons, des libellés de 13 à 17 pt.
 // Version 6 : une capsule, un seul bouton noir par écran, aucun bouton au contour.
-// - « primary » : plein, à l'encre (l'accent), libellé blanc du thème : UN par écran ; « tertiary » : le texte seul,
+// - « primary » : plein, noir le jour, ivoire la nuit : UN par écran ; « tertiary » : le texte seul,
 //   l'action suivante (16 demi-gras, 44 pt sous le doigt) ; « secondary » : la même capsule, gris plein ;
 //   « destructive » : le texte seul, en rouge.
+// - La soie du logo au bout du grand bouton principal (choix du fondateur, 25 décembre 2026 : « ça donnait du
+//   caractère ») : jamais sous le libellé, jamais dans l'écran du lecteur (voir `Silk`).
 // - Taille « regular » : 50 pt de haut au moins, 16 pt demi-gras ; « compact » (les rangées : « Suivre »,
 //   « Message ») : 36 pt dessinés, 44 pt sous le doigt, 15 pt demi-gras.
 // - Hauteurs minimales : le texte agrandi (« Texte plus grand » d'iOS) fait grandir le bouton et passe à la ligne (R20).
@@ -46,7 +50,8 @@ export interface ButtonProps {
    * marge sur les côtés (le mot finit sur la marge de l'écran). */
   quiet?: boolean;
   /** `block` : posé dans un bloc blanc des Réglages ; la nuit, le bouton gris y prend un cran de plus (`poseBloc`), comme
-   * dans une feuille (lib/in-sheet.ts). */
+   * dans une feuille (lib/in-sheet.ts). Sur l'ivoire de l'accueil et de la connexion (lib/on-water.ts), ses gris en
+   * prennent la chaleur. */
   ground?: "page" | "block";
   /** Occupé : la roue à la place du libellé, même largeur, plus touchable. */
   loading?: boolean;
@@ -86,6 +91,8 @@ const PRESSED_SHAPE_OPACITY = Platform.OS === "web" ? 0.75 : 0.88;
 const PRESSED_STILL_OPACITY = 0.75;
 /** L'appui d'avant, gardé dans l'écran du lecteur. */
 const PRESSED_PLAYER_OPACITY = 0.8;
+/** La soie du bout du bouton : 92 × 50 pt (image de 276 × 150). */
+const SILK_WIDTH = 92;
 const useNativeDriver = Platform.OS !== "web";
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -114,11 +121,14 @@ export function Button({
   const [pending, setPending] = useState(false);
   const busy = loading || pending;
   const compact = buttonSize === "compact";
+  const inPlayer = usePlayerScreen();
+  // Le grand bouton principal qui peut servir : la soie du logo à son bout droit.
+  const silk = variant === "primary" && !compact && !inPlayer && !(disabled && !busy);
   const textOnly = variant === "tertiary" || variant === "destructive";
   const tint = labelColor(variant, disabled && !busy);
   const reduceMotion = useReduceMotion();
-  const inPlayer = usePlayerScreen();
   const inSheet = useInSheet();
+  const onWater = useOnWater();
   // L'appui : 0 au repos, 1 sous le doigt.
   const [press] = useState(() => new Animated.Value(0));
   const [hovered, setHovered] = useState(false);
@@ -151,8 +161,9 @@ export function Button({
       style={[
         styles.base,
         compact ? styles.compact : textOnly ? styles.textRegular : styles.regular,
-        variant === "primary" ? (disabled && !busy ? styles.primaryDisabled : styles.primary) : null,
-        variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : ground === "block" || inSheet ? styles.secondaryOnBlock : styles.secondary) : null,
+        variant === "primary" ? (disabled && !busy ? (onWater ? styles.grayOnWater : styles.primaryDisabled) : styles.primary) : null,
+        variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : onWater ? styles.grayOnWater : ground === "block" || inSheet ? styles.secondaryOnBlock : styles.secondary) : null,
+        silk ? styles.withSilk : null,
         fullWidth ? styles.fullWidth : null,
         quiet ? styles.quiet : null,
         style,
@@ -162,6 +173,7 @@ export function Button({
         },
       ]}
     >
+      {silk ? <View style={styles.side} /> : null}
       {/* Occupé : le libellé reste là, invisible, et tient la largeur ; la roue se pose par-dessus. */}
       <View style={[styles.content, compact ? styles.contentCompact : null, busy ? styles.hidden : null]}>
         {icon ? icon(tint) : null}
@@ -170,15 +182,37 @@ export function Button({
         </Text>
         {trailingIcon ? <View style={styles.trailing}>{trailingIcon(tint)}</View> : null}
       </View>
+      {silk ? <Silk /> : null}
       {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false)} /> : null}
     </AnimatedPressable>
+  );
+}
+
+const SILK = {
+  light: require("../../assets/marque/eau/soie-bouton-noir.webp") as number,
+  dark: require("../../assets/marque/eau/soie-bouton-ivoire.webp") as number,
+} as const;
+
+/** Les plis du logo, au bout droit du grand bouton, peints sur sa couleur exacte (`action`) : à refaire si elle change.
+ * Le libellé reste au centre, entre deux côtés égaux ; la soie n'a que la place qui reste à droite de lui (92 pt au plus) :
+ * un nom de boutique long, un petit bouton ou un très grand texte la raccourcissent, puis la font disparaître. Elle garde
+ * son bord gauche, qui se fond dans le bouton. Décorative. */
+function Silk() {
+  return (
+    <View style={styles.side} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={styles.silkRoom}>
+        <View style={styles.silk}>
+          <Image source={SILK[getActiveScheme() === "dark" ? "dark" : "light"]} style={styles.silkImage} contentFit="cover" contentPosition="left" transition={0} cachePolicy="memory" accessible={false} />
+        </View>
+      </View>
+    </View>
   );
 }
 
 /** La couleur du libellé (et de l'icône, et de la roue). Désactivé : `surInactif` sur le fond plein, acier ailleurs
  * (AA sur le fond de l'app dans les deux thèmes). */
 function labelColor(variant: ButtonVariant, disabled: boolean): string {
-  if (variant === "primary") return disabled ? color.surInactif : color.blanc;
+  if (variant === "primary") return disabled ? color.surInactif : color.surAction;
   if (disabled) return color.acier;
   return variant === "destructive" ? color.danger : color.encre;
 }
@@ -189,12 +223,20 @@ const styles = themedStyles(() => ({
   // Le texte seul : 44 pt sous le doigt, presque sans marge (il s'aligne sur le texte voisin).
   textRegular: { minHeight: size.touchTarget, paddingHorizontal: space.sm, paddingVertical: space.xs },
   compact: { minHeight: size.buttonCompact, paddingHorizontal: space.md, paddingVertical: space.xs },
-  primary: { backgroundColor: color.vert },
+  primary: { backgroundColor: color.action },
   primaryDisabled: { backgroundColor: color.inactif },
   secondary: { backgroundColor: color.pose },
   secondaryOnBlock: { backgroundColor: color.poseBloc },
+  grayOnWater: { backgroundColor: color.eauPose },
   secondaryPlayer: { borderWidth: 1, borderColor: color.filet },
   fullWidth: { alignSelf: "stretch" },
+  withSilk: { overflow: "hidden" },
+  // Les deux côtés du libellé : la même place, prise seulement sur ce qu'il laisse.
+  side: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignSelf: "stretch" },
+  // Jusqu'au bord du bouton (ses marges comprises), à 8 pt du libellé.
+  silkRoom: { position: "absolute", top: -space.sm, bottom: -space.sm, left: space.sm, right: -space.lg, alignItems: "flex-end" },
+  silk: { flexGrow: 1, width: "100%", maxWidth: SILK_WIDTH, overflow: "hidden" },
+  silkImage: { position: "absolute", top: 0, bottom: 0, left: 0, width: SILK_WIDTH },
   content: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, flexShrink: 1 },
   contentCompact: { gap: 6 },
   trailing: { flexShrink: 0 },

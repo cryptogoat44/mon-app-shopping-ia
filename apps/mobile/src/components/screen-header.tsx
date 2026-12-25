@@ -3,6 +3,7 @@ import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensi
 import { t } from "@/i18n";
 import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon, iconEdge, type EdgedIcon } from "@/components/icons";
+import { useOnWater } from "@/lib/on-water";
 import type { MenuAction } from "@/lib/native-menus";
 import { TITLES_BELOW_FROM } from "@/lib/text-fit";
 import { duration, easing } from "@/theme/motion";
@@ -97,8 +98,9 @@ export function useScrolledUnder(stickyAt?: RefObject<number | null>): { scrolle
 
 /** Le filet fin, posé au bas de la barre (ou d'une rangée d'onglets) ; son parent garde sa place. */
 export function HeaderHairline({ scrolled }: { scrolled: ScrolledUnder }) {
+  const onWater = useOnWater();
   if (scrolled === false) return null;
-  return <Animated.View pointerEvents="none" style={[styles.hairline, scrolled === true ? null : { opacity: scrolled }]} />;
+  return <Animated.View pointerEvents="none" style={[styles.hairline, onWater ? styles.hairlineOnWater : null, scrolled === true ? null : { opacity: scrolled }]} />;
 }
 
 /** Le grand titre (police éditoriale, 26 pt) : racine d'un onglet, ou haut du contenu d'un écran poussé.
@@ -262,6 +264,7 @@ export function PushedHeader({
   gutter?: number;
   ground?: "page" | "groups";
 }) {
+  const onWater = useOnWater();
   // Le titre au milieu de l'écran, quelle que soit la droite : la même place gardée des deux côtés.
   const [rightWidth, setRightWidth] = useState(0);
   const shift = gutter - space.page;
@@ -288,7 +291,7 @@ export function PushedHeader({
     </Text>
   ) : null;
   return (
-    <View style={[styles.pushedBar, twoLines > HEADER_HEIGHT ? { minHeight: twoLines } : null, ground === "groups" ? styles.groupsGround : null, maxWidth !== undefined ? [styles.column, { maxWidth }] : null, shift ? { paddingRight: BAR_RIGHT + shift } : null]}>
+    <View style={[styles.pushedBar, twoLines > HEADER_HEIGHT ? { minHeight: twoLines } : null, ground === "groups" ? styles.groupsGround : onWater ? styles.waterGround : null, maxWidth !== undefined ? [styles.column, { maxWidth }] : null, shift ? { paddingRight: BAR_RIGHT + shift } : null]}>
       <Pressable
         onPress={onBack}
         style={withPressed(shift ? [styles.back, { paddingLeft: BACK_ICON_LEFT + shift }] : styles.back)}
@@ -351,6 +354,7 @@ const styles = themedStyles(() => ({
   // La place du filet, toujours gardée (rien ne bouge quand il paraît, R32).
   rootBar: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", gap: space.sm, paddingLeft: space.page, paddingRight: BAR_RIGHT, paddingBottom: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
   hairline: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
+  hairlineOnWater: { backgroundColor: color.eauPose },
   // Site : la barre prend la largeur de la colonne du contenu, centrée comme elle.
   column: { width: "100%", alignSelf: "center" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
@@ -361,6 +365,8 @@ const styles = themedStyles(() => ({
   rootBarBelow: { flexWrap: "wrap", rowGap: 0 },
   rootTitlesAlone: { width: "100%" },
   pushedBar: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", paddingRight: BAR_RIGHT, paddingBottom: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
+  // Le petit « S » se voit derrière la barre (lib/on-water.ts) ; la page défile sous elle sans y passer.
+  waterGround: { backgroundColor: "transparent" },
   groupsGround: { backgroundColor: color.fondGroupes },
   back: { minWidth: size.touchTarget, minHeight: size.touchTarget, paddingLeft: BACK_ICON_LEFT, alignItems: "flex-start", justifyContent: "center" },
   side: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },

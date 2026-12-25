@@ -434,15 +434,15 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
     expect(layout).toContain("const TAB_ICON_SIZE = 24;");
     // Nouveau look (version 6) : le trait de 1,5 de toute la famille d'icônes à 24 points.
     expect(layout).toContain("const TAB_ICON_STROKE = 1.5;");
-    // Le compteur : 20 pt, cerclé du fond de la barre. Nouveau look (version 8) : l'ivoire qui tourne au bronze de tout ce
-    // qui signale du nouveau (components/notice-fill.tsx), le chiffre presque noir ; Activité et Profil ont la même pastille.
+    // Le compteur : 20 pt, cerclé du fond de la barre. L'ivoire qui tourne au bronze de tout ce
+    // qui signale du nouveau (components/notice-fill.tsx), le chiffre à l'encre ; Activité et Profil ont la même pastille.
     const count = bar.slice(bar.indexOf("  count: {"), bar.indexOf("  countText:"));
     expect(count).toContain("minWidth: 20,");
     expect(count).toContain("height: 20,");
     expect(count).toContain("borderColor: color.surface,");
-    expect(count).toContain("backgroundColor: color.avisBronze,");
+    expect(count).toContain("backgroundColor: color.signe,");
     expect(bar).toMatch(/style=\{styles\.count\}>\s*<NoticeFill \/>\s*<Text style=\{styles\.countText\}/);
-    expect(bar).toContain("countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.surAvis },");
+    expect(bar).toContain("countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.surSigne },");
   });
 
   it("« Réduire la transparence » : lu et suivi en direct, iPhone seulement (le site n'a pas cette fonction)", () => {

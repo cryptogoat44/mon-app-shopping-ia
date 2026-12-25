@@ -166,11 +166,11 @@ describe("après la connexion : le fond de l'app, puis les onglets en fondu (bui
     expect(layout).toContain('if (content === "app-background") navigatorOpacity.setValue(0);');
     // Le fondu court commun (theme/motion.ts).
     expect(layout).toMatch(/else if \(content === "navigator"\) \{\s+Animated\.timing\(navigatorOpacity, \{ toValue: 1, duration: duration\.quick,/);
-    // Pendant le fondu, c'est le fond de l'app qui transparaît (jamais celui de la fenêtre).
-    expect(layout).toMatch(/<View style=\{styles\.appBackground\}>\s+<Animated\.View style=\{\[styles\.fill, \{ opacity \}\]\}>\{children\}<\/Animated\.View>\s+<\/View>/);
-    expect(layout).toContain("<OnAppBackground opacity={navigatorOpacity}>");
+    // Pendant le fondu, c'est le fond de l'app qui transparaît (jamais celui de la fenêtre) ; sous l'accueil, l'ivoire du logo.
+    expect(layout).toMatch(/<View style=\{\[styles\.appBackground, water \? styles\.water : null\]\}>\s+<Animated\.View style=\{\[styles\.fill, \{ opacity \}\]\}>\{children\}<\/Animated\.View>\s+<\/View>/);
+    expect(layout).toContain("<OnAppBackground opacity={navigatorOpacity} water={route === \"welcome\"}>");
     // Tout le reste de la navigation est dedans (un seul retour de navigation).
-    expect(layout.indexOf("<OnAppBackground opacity={navigatorOpacity}>")).toBeLessThan(layout.indexOf("<NewVersionBanner />"));
+    expect(layout.indexOf("<OnAppBackground opacity={navigatorOpacity} water={route === \"welcome\"}>")).toBeLessThan(layout.indexOf("<NewVersionBanner />"));
     expect(layout.indexOf("</OnAppBackground>")).toBeGreaterThan(layout.indexOf('<Stack.Screen name="look" />'));
   });
 });

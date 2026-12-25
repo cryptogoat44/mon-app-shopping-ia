@@ -35,13 +35,14 @@ let alreadyRisen = false;
 
 // `rising` (version 9, écran Bienvenue) : les capitales sortent de leur ligne l'une après l'autre, une seule fois, comme
 // le « S » du logo sort de l'eau, puis redeviennent un seul mot ; « Réduire les animations » : le mot est là d'emblée.
-export function Wordmark({ size = "large", heading = false, rising = false }: { size?: WordmarkSize; heading?: boolean; rising?: boolean }) {
+// `onWater` : sur l'ivoire de l'accueil, la couleur du « S » du logo.
+export function Wordmark({ size = "large", heading = false, rising = false, onWater = false }: { size?: WordmarkSize; heading?: boolean; rising?: boolean; onWater?: boolean }) {
   const reduceMotion = useReduceMotion();
   const [risen, setRisen] = useState(() => alreadyRisen);
-  if (rising && !risen && !reduceMotion) return <RisingWordmark size={size} heading={heading} onRisen={() => setRisen(true)} />;
+  if (rising && !risen && !reduceMotion) return <RisingWordmark size={size} heading={heading} onWater={onWater} onRisen={() => setRisen(true)} />;
   return (
     <Text
-      style={[styles.mark, METRICS[size]]}
+      style={[styles.mark, METRICS[size], onWater ? styles.onWater : null]}
       maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
       accessibilityRole={heading ? "header" : "image"}
       accessibilityLabel={APP_NAME_DISPLAY}
@@ -53,7 +54,7 @@ export function Wordmark({ size = "large", heading = false, rising = false }: { 
 
 const useNativeDriver = Platform.OS !== "web";
 
-function RisingWordmark({ size, heading, onRisen }: { size: WordmarkSize; heading: boolean; onRisen: () => void }) {
+function RisingWordmark({ size, heading, onWater, onRisen }: { size: WordmarkSize; heading: boolean; onWater: boolean; onRisen: () => void }) {
   const letters = [...APP_WORDMARK];
   const { paddingLeft, ...metrics } = METRICS[size];
   const [rises] = useState(() => letters.map(() => new Animated.Value(0)));
@@ -76,7 +77,7 @@ function RisingWordmark({ size, heading, onRisen }: { size: WordmarkSize; headin
       {letters.map((letter, index) => (
         <View key={index} style={layout.letter}>
           <Animated.Text
-            style={[styles.mark, metrics, { opacity: rises[index], transform: [{ translateY: rises[index]!.interpolate({ inputRange: [0, 1], outputRange: [metrics.lineHeight * 0.8, 0] }) }] }]}
+            style={[styles.mark, metrics, onWater ? styles.onWater : null, { opacity: rises[index], transform: [{ translateY: rises[index]!.interpolate({ inputRange: [0, 1], outputRange: [metrics.lineHeight * 0.8, 0] }) }] }]}
             maxFontSizeMultiplier={MAX_FONT_SIZE_MULTIPLIER}
           >
             {letter}
@@ -95,4 +96,5 @@ const layout = StyleSheet.create({
 // Couleur du texte principal : clair sur sombre, sombre sur clair, selon le thème.
 const styles = themedStyles(() => ({
   mark: { fontFamily: serifFont, fontWeight: "500", color: color.encre, textAlign: "center" },
+  onWater: { color: color.eauMot },
 }));

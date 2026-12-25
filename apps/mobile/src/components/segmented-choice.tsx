@@ -35,7 +35,7 @@ export function SegmentedChoice<V extends string>({
   onChange: (value: V) => void;
   disabled?: boolean;
   compact?: boolean;
-  /** Les choix dans un seul bloc clair, sur une ligne (la langue, posée sur le mur du premier écran). */
+  /** Les choix dans un seul bloc clair, sur une ligne (la langue, posée sur l'eau du premier écran, dont il prend l'ivoire). */
   block?: boolean;
   /** Le plafond de taille des libellés (un écran qui sait la place de la rangée : le premier écran, recette AX5). */
   maxFontSizeMultiplier?: number;
@@ -67,7 +67,7 @@ export function SegmentedChoice<V extends string>({
               pressed && !selected ? pressedStyle : null,
             ]}
           >
-            <Text style={[styles.pillLabel, compact ? styles.pillLabelCompact : null, selected ? styles.pillLabelActive : null]} maxFontSizeMultiplier={maxFontSizeMultiplier}>
+            <Text style={[styles.pillLabel, compact ? styles.pillLabelCompact : null, selected ? styles.pillLabelActive : null, selected && block ? styles.pillLabelBlock : null]} maxFontSizeMultiplier={maxFontSizeMultiplier}>
               {option.label}
             </Text>
             {option.badge ? (
@@ -90,7 +90,7 @@ const PILL_RADIUS = { regular: size.touchTarget / 2, compact: 16 };
 
 const styles = themedStyles(() => ({
   row: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
-  rowBlock: { flexWrap: "nowrap", gap: 2, padding: 3, borderRadius: PILL_RADIUS.compact + 3, borderCurve: "continuous", backgroundColor: color.surface, boxShadow: "0 0 0 0.5px " + color.filet + ", 0 4px 14px " + color.ombreDouce },
+  rowBlock: { flexWrap: "nowrap", gap: 2, padding: 3, borderRadius: PILL_RADIUS.compact + 3, borderCurve: "continuous", backgroundColor: color.eauSurface, boxShadow: "0 0 0 0.5px " + color.filet + ", 0 4px 14px " + color.ombreDouce },
   pill: {
     minHeight: 44,
     minWidth: 44,
@@ -110,4 +110,5 @@ const styles = themedStyles(() => ({
   pillLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, textAlign: "center" },
   pillLabelCompact: { fontSize: font.caption, lineHeight: lineHeight.caption },
   pillLabelActive: { color: color.blanc, fontWeight: weight.semibold },
+  pillLabelBlock: { color: color.eau },
 }));

@@ -84,7 +84,7 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
     else closeSpotter(router, action.href);
   };
 
-  const tint = (focused: boolean) => (focused ? color.encre : color.acier);
+  const tint = (focused: boolean) => (focused ? color.signeMot : color.acier);
   const places: Record<ResultBarTab, { title: string; label: string; icon: ReactNode; badge: boolean; count?: string; hint?: string }> = {
     // La loupe annonce en plus « Revenir en haut » quand la page est descendue (et seulement alors : en haut, elle ferme).
     index: { title: t.spotter.title, label: spotter.accessibilityLabel, icon: <SearchIcon tint={tint(true)} filled />, badge: spotter.badge !== undefined, hint: scrolled ? t.result.backToTop : undefined },

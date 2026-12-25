@@ -4,6 +4,7 @@ import Svg, { Circle, Path } from "react-native-svg";
 import { t } from "@/i18n";
 import { ErrorMessage } from "@/components/error-message";
 import { useInSheet } from "@/lib/in-sheet";
+import { useOnWater } from "@/lib/on-water";
 import { contentWidth, textFieldMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -60,6 +61,7 @@ export type TextFieldProps = Omit<TextInputProps, "style" | "placeholder" | "pla
 export function TextField({ label, labelAbove = false, secure = false, inputRef, error, ground = "page", labelHidden = false, bare = false, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   const inSheet = useInSheet();
+  const onWater = useOnWater();
   // Lot « simplicité » : un seul champ de mot de passe, et l'œil pour le relire (caché par défaut).
   const [passwordShown, setPasswordShown] = useState(false);
   const invalid = !!error;
@@ -86,7 +88,7 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
         </View>
       ) : null}
       <View
-        style={[styles.field, ground === "block" ? styles.fieldOnBlock : ground === "groups" ? styles.fieldOnGroups : inSheet ? styles.fieldInSheet : null, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null, bare ? styles.fieldBare : null]}
+        style={[styles.field, ground === "block" ? styles.fieldOnBlock : ground === "groups" ? styles.fieldOnGroups : onWater ? styles.fieldOnWater : inSheet ? styles.fieldInSheet : null, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null, bare ? styles.fieldBare : null]}
         onLayout={multiline ? undefined : (event) => setFieldWidth(Math.floor(event.nativeEvent.layout.width))}
       >
         <TextInput
@@ -157,6 +159,8 @@ const styles = themedStyles(() => ({
   fieldOnBlock: { backgroundColor: color.poseBloc, borderColor: color.poseBloc },
   // La nuit seulement (lib/in-sheet.ts) ; le jour, le gris de la page.
   fieldInSheet: getActiveScheme() === "dark" ? { backgroundColor: color.poseBloc, borderColor: color.poseBloc } : {},
+  // Sur l'ivoire de la connexion (lib/on-water.ts).
+  fieldOnWater: { backgroundColor: color.eauSurface, borderColor: color.eauSurface },
   fieldOnGroups: { backgroundColor: color.surface, borderColor: color.surface },
   fieldFocused: { borderWidth: 1, borderColor: color.encre },
   // Après le bord touché : un champ en erreur garde son bord d'erreur, même touché.

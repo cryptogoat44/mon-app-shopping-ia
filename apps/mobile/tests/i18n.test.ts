@@ -38,7 +38,6 @@ describe("langues de l'interface (lot 3)", () => {
 
   it("aucun texte laissé identique à l'anglais dans le catalogue français, sauf noms propres", () => {
     const allowed = new Set(["Spotter", "TikTok", "Instagram", "Pinterest", "Vault", "Lifestyle", "Bio", "Spam", "OK", "Public", "English", "Français", "Documents", "Email", "Message", "Messages", "Invitations", "Conversations", "Collections", "Photo", "Moment TikTok", "Photo TikTok", "Photo TikTok/Example", "TikTok, Example"]);
-    // « TikTok, Example » : `photoCredits.photoBy` (« Sac, Camille ») appelé avec l'exemple : une pièce, puis un nom propre.
     // « Moment TikTok » : `player.moment.title` (« Moment 0:07,4 », lot 4b) appelé avec l'exemple ; « moment » est le même mot dans les deux langues.
     // « Photo TikTok » : `player.official.photoPositionUnknown` (« Photo 3 », build 9) appelé avec l'exemple ; « photo » aussi.
     // Build 11 (croquis 22) : `player.photos.counter` (« Photo 3/8 ») appelé avec l'exemple. Les capsules « −1 s » « +1 s »

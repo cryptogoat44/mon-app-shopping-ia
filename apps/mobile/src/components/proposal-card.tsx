@@ -378,9 +378,9 @@ const styles = themedStyles(() => ({
   shopLinkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, flexShrink: 1 },
   shopLinkChevron: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, flexShrink: 0 },
   blockedLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", marginBottom: space.xs + RETRAIT_DU_TRAIT, alignSelf: "flex-start" },
-  // Pastille pleine : blanc sur vert (contraste AA vérifié, tests/contrast.test.ts).
-  badge: { alignSelf: "flex-start", backgroundColor: color.vert, borderRadius: radius.full, paddingHorizontal: space.sm, paddingVertical: 2, marginTop: 4 },
-  badgeLabel: { fontSize: font.label, color: color.blanc, fontWeight: "600" },
+  // Pastille pleine : l'encre sur le bronze (contraste AA vérifié, tests/contrast.test.ts).
+  badge: { alignSelf: "flex-start", backgroundColor: color.signe, borderRadius: radius.full, paddingHorizontal: space.sm, paddingVertical: 2, marginTop: 4 },
+  badgeLabel: { fontSize: font.label, color: color.surSigne, fontWeight: "600" },
   badgeOnTileZone: { position: "absolute", top: space.sm, left: space.sm, right: space.sm, alignItems: "flex-start" },
   badgeOnTile: { marginTop: 0, maxWidth: "100%" },
   // Sur la rangée des mentions de la grande carte : centrée sur la ligne, sans marge.

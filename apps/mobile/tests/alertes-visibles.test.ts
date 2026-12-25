@@ -261,7 +261,7 @@ describe("4. Bandeau et pastille", () => {
     expect(banner).toContain("accessibilityHint={t.wishAlerts.newsOpenHint}");
     expect(banner.match(/numberOfLines/g)).toHaveLength(1);
     expect(banner).toMatch(/<Text style=\{styles\.name\} numberOfLines=\{fontScale > 1\.3 \? undefined : 1\}>\s*\{item\.title\}/);
-    expect(banner).toContain("<Text style={styles.change}>{change}</Text>");
+    expect(banner).toContain('<Text style={[styles.change, item.kind === "price_drop" ? styles.changeDrop : null]}>{change}</Text>');
     expect(banner).toContain("<Text style={styles.meta}>{meta}</Text>");
     expect(banner).toContain("if (items.length === 0) return null;");
   });

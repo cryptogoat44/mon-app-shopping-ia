@@ -90,6 +90,13 @@ export const mailWait = { arrive: 420, pulse: 1600, rest: 500 } as const;
 export const OPENING_MS = 1800;
 export const OPENING_FADE_MS = 360;
 
+/** L'accueil ouvre lui-même (choix du fondateur, 25 décembre 2026) : le « S » sort de l'eau, monte à sa place, les vagues
+ * gagnent tout le haut de l'écran, puis les mots se posent. Un seul mouvement, compté en millisecondes :
+ * - `words` : depuis le départ du film (image 94 sur 60 par seconde), le nom commence à sortir de sa ligne ;
+ * - puis, comptés de là, la phrase, la barre du haut, les deux boutons et le pied montent de `shift` points en `arrive` ;
+ * - `veil` : le voile au-dessus du nom ; `loop` : l'instant du film où les vagues tournent en rond (image 330). */
+export const welcomeWater = { words: 1567, sentence: 367, top: 467, cta: 500, login: 617, foot: 733, arrive: 600, shift: 12, veil: 500, loop: 5500 } as const;
+
 /** « Réduire les animations » (R13, croquis 8 « Transparence et mouvements réduits ») : rien ne glisse, ne grandit ni
  * ne rebondit ; ce qui paraît ou s'en va passe par un fondu `quick`. */
 export const REDUCED_FADE_MS = duration.quick;

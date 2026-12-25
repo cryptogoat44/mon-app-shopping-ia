@@ -49,9 +49,28 @@ const TEXT_PAIRS: [keyof Palette, keyof Palette][] = [
   ["encre", "fondGroupes"],
   ["acier", "fondGroupes"],
   ["surBulle", "bulle"],
-  // Version 7 : le nombre d'un avis, aux deux bouts de son dégradé.
-  ["surAvis", "avisIvoire"],
-  ["surAvis", "avisBronze"],
+  // Noir, ivoire et bronze (25 décembre 2026) : le bouton principal, la pastille, le nombre d'un avis aux deux bouts de son
+  // dégradé, le mot ou l'icône posé sur chaque fond.
+  ["surAction", "action"],
+  ["surSigne", "signe"],
+  ["surSigne", "avisIvoire"],
+  ["signeMot", "porcelaine"],
+  ["signeMot", "surface"],
+  ["signeMot", "plinthe"],
+  // L'accueil, sur l'ivoire du logo ou le noir (25 décembre 2026) : le nom, la phrase, la langue et « Aide », le second
+  // bouton ; la langue choisie est écrite de la couleur du fond, sur l'encre.
+  ["eauMot", "eau"],
+  ["eauAcier", "eau"],
+  ["encre", "eauSurface"],
+  ["encre", "eauPose"],
+  ["eau", "encre"],
+  // La connexion et l'inscription, sur le même ivoire : le texte gris sur la page et dans un champ, le bouton qui attend, une
+  // erreur (d'où un rouge un cran plus sombre).
+  ["acier", "eau"],
+  ["acier", "eauSurface"],
+  ["surInactif", "eauPose"],
+  ["erreur", "eau"],
+  ["encre", "eau"],
 ];
 
 describe("contrastes AA des deux palettes (lot 3)", () => {
@@ -134,6 +153,30 @@ describe("noir et ivoire : l'accent a la couleur du texte", () => {
     }
     // Refusé : sans le disque, le cercle doré seul ne se verrait pas assez sur le fond clair.
     expect(contrast(lightPalette.dorure, lightPalette.porcelaine)).toBeLessThan(3);
+  });
+});
+
+// Lot « noir, ivoire et bronze » (choix du fondateur, 25 décembre 2026 : « retire le vert ») : ce qui agit est noir ou ivoire,
+// le reste de la couleur est le bronze du logo, partout le même.
+describe("noir, ivoire et bronze", () => {
+  it("le bouton principal est noir le jour, ivoire la nuit : exactement le fond des deux images de soie", () => {
+    expect([lightPalette.action, darkPalette.action]).toEqual(["#0F0F0E", "#EEE4CA"]);
+  });
+
+  it("ce qui signale est toujours un bronze, jamais une autre couleur", () => {
+    for (const palette of [lightPalette, darkPalette]) {
+      for (const bronze of [palette.signe, palette.signeMot, palette.avisIvoire, palette.pointClair, palette.pointFonce]) {
+        expect(teinte(bronze), bronze).toBeGreaterThan(20);
+        expect(teinte(bronze), bronze).toBeLessThan(45);
+      }
+    }
+  });
+
+  it("l'icône de l'onglet ouvert et un point seul se voient (au moins 3:1) dans les deux thèmes", () => {
+    for (const palette of [lightPalette, darkPalette]) {
+      for (const fond of [palette.porcelaine, palette.surface, palette.filet]) expect(contrast(palette.signeMot, fond), fond).toBeGreaterThanOrEqual(3);
+      for (const fond of [palette.porcelaine, palette.surface]) expect(contrast(palette.pointFonce, fond), fond).toBeGreaterThanOrEqual(3);
+    }
   });
 });
 
