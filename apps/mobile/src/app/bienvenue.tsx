@@ -30,7 +30,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // compte » et les deux documents. « Aide » ouvre « Aide et contact », sans compte (l'adresse de contact n'est pas écrite ici).
 //
 // L'ouverture, un seul mouvement (au vrai démarrage de l'app, lib/opening.ts) : l'écran de démarrage, nu, a la couleur de la
-// première image du film ; le « S » sort de l'eau, monte à sa place, les vagues s'étendent, puis les mots se posent. Un toucher fait
+// première image du film ; le « S » sort de l'eau à sa place, les vagues s'étendent, puis les mots se posent. Un toucher fait
 // venir les mots tout de suite. Rien ne peut les retenir : film illisible ou en retard, « Réduire les animations »,
 // VoiceOver, un partage qui attend, ils sont là.
 //
