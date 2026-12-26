@@ -304,11 +304,22 @@ describe("l'ouverture des résultats depuis l'attente (source)", () => {
     expect(screen).not.toContain("gestureEnabled");
   });
 
-  it("résultat rouvert : les formes seules, sans pastilles ni phrase ; la barre du bas reste", () => {
+  it("résultat rouvert : les pastilles et la place de la grande image, sans phrase ; la barre du bas reste", () => {
     const loading = result.slice(result.indexOf('if (state.kind === "loading") {'), result.indexOf('if (state.kind === "error" || state.kind === "missing") {'));
-    expect(loading).toContain("<ResultsSkeleton shapesOnly heroPlace={fromPhoto ? landing.hero : undefined} />");
+    expect(loading).toContain("<ResultsSkeleton shapesOnly linksRow={linksRowExpected} heroPlace={fromPhoto ? landing.hero : undefined} />");
     expect(loading).toContain("{tabBar}");
-    expect(skeleton).toContain("if (shapesOnly) return heroPlace ? <>{above}{hero}</> : hero;");
+    expect(skeleton).toContain("if (shapesOnly) return <>{above}{hero}</>;");
+  });
+
+  // Simulateur du fondateur sur 2e5b8be (26 décembre 2026) : depuis le lecteur, le cadre gris était collé sous le titre, puis
+  // descendait de 93 points ; et « Une autre pièce de cette vidéo › » arrivait après les résultats, et poussait la page de 48.
+  it("résultat rouvert : la grande image a sa place dès l'attente, avec ou sans la rangée des liens ; refusé : une rangée qui arrive après", () => {
+    const loading = result.slice(result.indexOf('if (state.kind === "loading") {'), result.indexOf('if (state.kind === "error" || state.kind === "missing") {'));
+    expect(loading).toContain("const linksRowExpected = anotherPiece.pending || anotherPiece.target !== null || successCorrections(corrections.context).length > 0;");
+    expect(skeleton).toContain("{linksRow ? <View style={styles.contextRow} /> : null}");
+    expect(skeleton).toContain("linksRow = true,");
+    // Le lien pas encore relu : sa rangée est déjà là, vide.
+    expect(result).toContain("{videoLink || sheetActions.length > 0 || anotherPiece.pending ? (");
   });
 
   it("à l'arrivée depuis l'attente, VoiceOver dit le nombre de propositions (iPhone, en file d'attente)", () => {

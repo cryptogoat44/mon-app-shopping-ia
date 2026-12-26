@@ -161,6 +161,7 @@ export function ResultsSkeleton({
   onCancel,
   breathing = true,
   shapesOnly = false,
+  linksRow = true,
   heroPlace,
   sentenceRef,
   upload = "none",
@@ -178,8 +179,11 @@ export function ResultsSkeleton({
   onCancel?: () => void;
   /** La respiration (sinon tout est fixe, comme sur le calque d'entrée des résultats). */
   breathing?: boolean;
-  /** Résultat rouvert en chargement : les formes seules (la place de la grande image), sans pastilles ni phrase. */
+  /** Résultat rouvert en chargement : les pastilles et la place de la grande image, sans phrase (simulateur du fondateur sur
+   * 2e5b8be, 26 décembre 2026 : sans les pastilles, tout descendait de 93 points quand les résultats arrivaient). */
   shapesOnly?: boolean;
+  /** La page qui arrive aura-t-elle sa rangée des liens (« Une autre pièce de cette vidéo › ») ? Sinon, pas de place pour elle. */
+  linksRow?: boolean;
   /** Avec `shapesOnly`, quand une photo de « Récemment spottées » y grandit (lib/photo-flight.ts) : la place de la grande image,
    * mesurée, là où la page la mettra (sous les pastilles et la rangée des liens). */
   heroPlace?: RefObject<View | null>;
@@ -211,11 +215,11 @@ export function ResultsSkeleton({
         {/* « En stock » montré comme sur le croquis validé : il s'affiche avec la plupart des résultats. */}
         <ResultSortBar view={view} onChange={noop} summary={null} stockShown />
       </View>
-      <View style={styles.contextRow} />
+      {linksRow ? <View style={styles.contextRow} /> : null}
     </>
   );
 
-  if (shapesOnly) return heroPlace ? <>{above}{hero}</> : hero;
+  if (shapesOnly) return <>{above}{hero}</>;
 
   return (
     <>

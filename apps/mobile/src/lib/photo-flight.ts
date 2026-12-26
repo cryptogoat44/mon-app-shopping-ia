@@ -135,11 +135,12 @@ export function endFlight(id: number): void {
 }
 
 /** La grande image des résultats, enfin à l'écran, n'est pas là où la photo s'est posée (une ligne de plus au-dessus d'elle) :
- * la copie s'en va d'un coup, jamais deux photos décalées. */
+ * la photo posée la suit d'un coup, jusqu'à ce que la vraie soit prête dessous (simulateur du fondateur sur 2e5b8be, 26 décembre
+ * 2026 : retirée, elle laissait le cadre vide, puis revenait en fondu). Encore en route : elle s'en va. */
 export function checkLanding(frame: Place): void {
-  const aimed = flight?.frame;
-  if (!aimed) return;
-  if (Math.abs(aimed.x - frame.x) > 1 || Math.abs(aimed.y - frame.y) > 1 || Math.abs(aimed.width - frame.width) > 1 || Math.abs(aimed.height - frame.height) > 1) dropFlight();
+  if (!flight?.frame || samePlace(flight.frame, frame)) return;
+  if (flight.stage === "landed" || flight.stage === "leaving") set({ ...flight, frame });
+  else dropFlight();
 }
 
 /** Plus de copie, tout de suite : la page défile ou se ferme, la recherche ne se relit pas. */

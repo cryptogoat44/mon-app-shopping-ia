@@ -116,11 +116,26 @@ describe("les moments, dans l'ordre", () => {
     expect(currentFlight()?.stage).toBe("tile");
   });
 
-  it("la grande image est ailleurs que prévu : la copie s'en va, jamais deux photos décalées", () => {
+  // Simulateur du fondateur sur 2e5b8be (26 décembre 2026) : la photo posée disparaissait quand les résultats arrivaient, le cadre
+  // restait vide un instant, puis elle revenait en fondu.
+  it("la grande image est ailleurs que prévu : la photo posée la suit d'un coup ; refusé : retirée, le cadre vide", () => {
     takeOff(photo(900, 1200));
     aimFlight(FRAME);
+    landFlight(currentFlight()!.id);
+    const landed = currentFlight();
     checkLanding({ ...FRAME, y: FRAME.y + 0.4 });
-    expect(currentFlight()).not.toBeNull();
+    expect(currentFlight()).toBe(landed);
+    checkLanding({ ...FRAME, y: FRAME.y + 48 });
+    expect(currentFlight()).toMatchObject({ id: landed!.id, stage: "landed", frame: { ...FRAME, y: FRAME.y + 48 } });
+    // La vraie est prête : la copie s'efface, et suit encore.
+    photoArrived();
+    checkLanding(FRAME);
+    expect(currentFlight()).toMatchObject({ stage: "leaving", frame: FRAME });
+  });
+
+  it("encore en route, la grande image ailleurs : la copie s'en va, jamais deux photos décalées", () => {
+    takeOff(photo(900, 1200));
+    aimFlight(FRAME);
     checkLanding({ ...FRAME, y: FRAME.y + 30 });
     expect(currentFlight()).toBeNull();
   });
@@ -168,7 +183,10 @@ describe("à l'écran", () => {
 
   it("les résultats s'écrivent une fois la photo posée ; la place du chargement est celle de la page", () => {
     expect(result).toContain("Promise.all([loadSpotResult(pendingSearchId), flightLanded()])");
-    expect(result).toContain("<ResultsSkeleton shapesOnly heroPlace={fromPhoto ? landing.hero : undefined} />");
+    expect(result).toContain("<ResultsSkeleton shapesOnly linksRow={linksRowExpected} heroPlace={fromPhoto ? landing.hero : undefined} />");
+    // Elle ne part qu'une fois la place sûre : le lien vers la vidéo est relu sur le téléphone d'abord.
+    expect(result).toContain("const landing = useLanding(fromPhoto, page, !anotherPiece.pending);");
+    expect(component).toContain("if (!active || !placed) return;");
     expect(read("components/piece-tile.tsx")).toContain('if (variant === "hero" && !undecided) photoArrived();');
   });
 });

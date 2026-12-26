@@ -56,14 +56,14 @@ export function placeOf(view: View): Place | null {
 }
 
 /** Côté page des résultats (`page` : ce qu'elle montre, lib/result-tab-bar.ts). `bar` : sa barre du haut ; `hero` : la place de la
- * grande image pendant le chargement, puis la vraie. */
-export function useLanding(active: boolean, page: string): { bar: RefObject<View | null>; hero: RefObject<View | null> } {
+ * grande image pendant le chargement, puis la vraie ; `placed` : elle ne bougera plus (sinon, la photo attend sur sa case). */
+export function useLanding(active: boolean, page: string, placed: boolean): { bar: RefObject<View | null>; hero: RefObject<View | null> } {
   const bar = useRef<View>(null);
   const hero = useRef<View>(null);
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   useLayoutEffect(() => {
-    if (!active) return;
+    if (!active || !placed) return;
     const top = bar.current && placeOf(bar.current);
     const place = hero.current && placeOf(hero.current);
     // Rien trouvé, page en échec : aucune grande image où se poser.
@@ -72,7 +72,7 @@ export function useLanding(active: boolean, page: string): { bar: RefObject<View
     const frame = { ...place, y: insets.top + place.y - top.y };
     if (page === "loading") aimFlight(frame);
     else checkLanding(frame);
-  }, [active, page]);
+  }, [active, page, placed]);
   useFocusEffect(
     useCallback(() => {
       if (active) return dropFlight;

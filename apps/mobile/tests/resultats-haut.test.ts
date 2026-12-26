@@ -135,7 +135,7 @@ describe("« Votre pièce » en pastille sur la grande image", () => {
   });
 
   it("la rangée du haut ne garde que les liens ; refusé : « Votre pièce » au-dessus de l'image", () => {
-    const row = screen.slice(screen.indexOf("{videoLink || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
+    const row = screen.slice(screen.indexOf("{videoLink || sheetActions.length > 0 || anotherPiece.pending ? ("), screen.indexOf("<WordsOutcome"));
     expect(row).not.toContain("YourPiece");
     expect(row).toContain("{videoLink ? <AnotherPieceButton");
     expect(row).toContain("<CorrectionsLink trailing={Boolean(videoLink)}");

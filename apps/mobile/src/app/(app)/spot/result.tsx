@@ -428,8 +428,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const result = readyResult ? withOffers(withOffers(readyResult, appliedOffers, "price"), arrivedOffers, "attach") : null;
   const marksResult = readyResult ? withOffers(readyResult, arrivedOffers, "price") : null;
   // Build 9 : la recherche faite dans le lecteur officiel a laissé sa trace sur ce téléphone (app iPhone ; ailleurs,
-  // aucune lecture) : « Une autre pièce de cette vidéo › » sous « Votre pièce ».
-  const anotherPiece = useAnotherPieceLookup(result?.searchId ?? null, Platform.OS === "ios");
+  // aucune lecture) : « Une autre pièce de cette vidéo › » sous « Votre pièce ». Lue dès le chargement d'une pièce rouverte
+  // (simulateur du fondateur sur 2e5b8be, 26 décembre 2026 : le lien arrivait après les résultats et poussait toute la page).
+  const anotherPiece = useAnotherPieceLookup(result?.searchId ?? (state.kind === "loading" ? state.searchId : null), Platform.OS === "ios");
   // Voie C (lot c) : l'indice désigne toutes les propositions de l'écran —
   // recherche visuelle d'abord, puis les sections du complément. Prix
   // d'abord (lib/price-first.ts) : sans choix de la personne, la grande carte
@@ -566,7 +567,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   }, [page]);
   // Ouverte en touchant une photo de « Récemment spottées » : elle grandit jusqu'à la grande image (components/photo-flight.tsx).
   const fromPhoto = entree === PHOTO_ENTRY;
-  const landing = useLanding(fromPhoto, page);
+  const landing = useLanding(fromPhoto, page, !anotherPiece.pending);
   // Une autre proposition touchée : sa photo monte jusqu'à la grande image (components/photo-swap.tsx).
   const photoSwap = usePhotoSwap(landing.hero);
   const touchedTile = useRef<(() => Place | null) | null>(null);
@@ -1378,6 +1379,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const nav = renderNav(t.result.title);
 
   if (state.kind === "loading") {
+    // La rangée des liens des résultats qui arrivent, connue d'avance : la grande image a sa place dès maintenant.
+    const linksRowExpected = anotherPiece.pending || anotherPiece.target !== null || successCorrections(corrections.context).length > 0;
     return (
       <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
@@ -1386,7 +1389,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         <View style={styles.content} {...loadingAccessibility(t.result.loading)}>
           {/* Croquis 33 : rouverte depuis « Récemment spottées », la case grandit jusqu'ici (puis jusqu'à la vraie image). */}
           <ZoomTarget>
-            <ResultsSkeleton shapesOnly heroPlace={fromPhoto ? landing.hero : undefined} />
+            <ResultsSkeleton shapesOnly linksRow={linksRowExpected} heroPlace={fromPhoto ? landing.hero : undefined} />
           </ZoomTarget>
         </View>
         {tabBar}
@@ -1739,7 +1742,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             même place dans les trois tris, visible sans défilement. Croquis 29 : « Votre pièce » est passée sur la grande
             image ; la rangée ne garde que les liens : « Une autre pièce de cette vidéo › » à gauche s'il y a lieu (comme sur
             un résultat rouvert, retours du build 7), « Ce n'est pas la bonne pièce ? » à sa droite, ou seul à gauche. */}
-        {videoLink || sheetActions.length > 0 ? (
+        {videoLink || sheetActions.length > 0 || anotherPiece.pending ? (
           <View style={styles.contextRow}>
             {videoLink ? <AnotherPieceButton kind={videoLink.kind} onPress={videoLink.open} /> : null}
             {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(videoLink)} onPress={() => setCorrectionsOpen(true)} /> : null}
