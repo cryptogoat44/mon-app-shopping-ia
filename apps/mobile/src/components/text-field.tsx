@@ -3,6 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimens
 import Svg, { Circle, Path } from "react-native-svg";
 import { t } from "@/i18n";
 import { ErrorMessage } from "@/components/error-message";
+import { FieldSilk } from "@/components/silk";
 import { useInSheet } from "@/lib/in-sheet";
 import { useOnWater } from "@/lib/on-water";
 import { contentWidth, textFieldMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
@@ -76,6 +77,8 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
   // normale). La largeur du champ : celle du contenu de l'écran avant la première mise en page, puis la sienne.
   const { width: windowWidth } = useWindowDimensions();
   const [fieldWidth, setFieldWidth] = useState(0);
+  // La soie du logo au bout du champ vide, comme dans les champs de recherche ; elle s'efface dès qu'on écrit.
+  const silk = !multiline && !bare && !input.value;
   const textCap = multiline ? undefined : textFieldMaxScale(label, fieldWidth > 0 ? fieldWidth : contentWidth(windowWidth), secure);
   return (
     <View style={containerStyle}>
@@ -91,6 +94,7 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
         style={[styles.field, ground === "block" ? styles.fieldOnBlock : ground === "groups" ? styles.fieldOnGroups : onWater ? styles.fieldOnWater : inSheet ? styles.fieldInSheet : null, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null, bare ? styles.fieldBare : null]}
         onLayout={multiline ? undefined : (event) => setFieldWidth(Math.floor(event.nativeEvent.layout.width))}
       >
+        {silk ? <FieldSilk text={label} textStyle={styles.input} left={space.page - 1} maxFontSizeMultiplier={textCap} /> : null}
         <TextInput
           {...input}
           ref={inputRef}
@@ -122,7 +126,8 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
             onBlur?.(event);
           }}
         />
-        {secure ? (
+        {/* Un champ encore vide n'a rien à relire : l'œil vient avec la première lettre, à la place de la soie. */}
+        {secure && !silk ? (
           <Pressable
             onPress={() => setPasswordShown((shown) => !shown)}
             style={styles.eye}
@@ -153,6 +158,7 @@ const styles = themedStyles(() => ({
     borderColor: color.plinthe,
     flexDirection: "row",
     alignItems: "center",
+    overflow: "hidden",
     // Avec le bord : le texte à 20, comme l'aide et l'erreur dessous.
     paddingLeft: space.page - 1,
   },

@@ -16,9 +16,11 @@ import { themedStyles } from "@/theme/themed-styles";
 /** Largeur des plis, en points, quand la barre a la place. */
 export const SILK_WIDTH = 92;
 /** Dans un champ : la place qu'il faut après les mots pour que les plis se lisent. */
-const FIELD_ROOM = 64;
+const FIELD_ROOM = 40;
 /** Au bout d'un bouton : la même règle, à côté du libellé. « Suivre » et « Accepter » n'ont pas cette place : ce ne sont pas des barres longues. */
 export const EDGE_ROOM = 36;
+/** Au bout d'un bouton de toute la largeur : la place toujours gardée, même après un long nom de boutique. */
+export const SILK_KEPT = 44;
 
 const SOURCES = {
   bronze: {

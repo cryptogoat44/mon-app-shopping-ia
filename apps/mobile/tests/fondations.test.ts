@@ -144,17 +144,17 @@ describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
     expect(code(button)).not.toMatch(/[{ ,]height: /);
   });
 
-  it("la soie du logo au bout des barres longues (« garde la soie partout », 26 décembre 2026) : bronze sur la principale, ton sur ton sur les grises ; jamais sous le libellé, ni sur un petit bouton, un bouton désactivé, rouge ou en texte seul", () => {
+  it("la soie du logo au bout des barres longues (« garde la soie partout », 26 décembre 2026) : bronze sur la principale, ton sur ton sur les grises (la principale encore désactivée comprise) ; jamais sous le libellé, ni sur un petit bouton, un bouton rouge ou en texte seul", () => {
     expect(button).toContain("const long = !compact || fullWidth;");
-    expect(button).toContain('const silk = !long || (disabled && !busy) ? null : variant === "primary" ? "bronze" : variant === "secondary" ? "ton" : null;');
-    // Deux côtés égaux, pris sur la seule place que laisse le libellé : il reste au centre, et la soie se raccourcit (« Voir chez
-    // Maison Rivière »), jusqu'à disparaître.
+    expect(button).toContain('const silk = !long ? null : variant === "primary" ? (disabled && !busy ? "ton" : "bronze") : variant === "secondary" ? "ton" : null;');
+    // Deux côtés égaux, pris sur la seule place que laisse le libellé : il reste au centre et la soie se raccourcit (« Voir chez
+    // Maison Rivière ») ; sur toute la largeur, jamais sous 44 pt (tests/soie.test.ts).
     expect(button).toContain("{silk ? <View style={styles.side} /> : null}");
-    expect(button).toContain("{silk ? <SideSilk tone={silk} compact={compact} glint={glint} /> : null}");
+    expect(button).toContain("{silk ? <SideSilk tone={silk} compact={compact} kept={silkKept} glint={glint} /> : null}");
     expect(button).toContain('side: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignSelf: "stretch" },');
     expect(read("components/silk.tsx")).toContain('silk: { flexGrow: 1, width: "100%", maxWidth: SILK_WIDTH, overflow: "hidden" },');
     // Décorative : ni VoiceOver, ni le doigt.
-    expect(button).toMatch(/<View style=\{styles\.side\} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">/);
+    expect(button).toMatch(/<View style=\{\[styles\.side, kept \?[^\n]*\]\} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">/);
   });
 
   it("plein noir ou ivoire, gris plein, le texte seul ; destructif en rouge ; désactivé : il en a l'air ; refusé : un contour, hors de l'écran du lecteur", () => {

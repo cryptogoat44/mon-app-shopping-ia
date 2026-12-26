@@ -27,7 +27,7 @@ describe("la soie (components/silk.tsx)", () => {
   });
 
   it("dans un champ : après les mots, jamais dessous ; pas du tout s'il reste trop peu de place", () => {
-    expect(silk).toContain("const FIELD_ROOM = 64;");
+    expect(silk).toContain("const FIELD_ROOM = 40;");
     expect(silk).toContain('{room >= FIELD_ROOM ? <Silk tone="ton" /> : null}');
   });
 });
@@ -44,7 +44,50 @@ describe("au bout d'un bouton", () => {
   });
 });
 
+// Retour du fondateur, 26 décembre 2026 (« Voir chez Les Ateliers du Marais » était tout noir) : « j'ai l'impression que tu n'as
+// pas appliqué les vagues absolument partout […] qu'il y ait bien ça partout ».
+describe("sur toute la largeur, sa place est gardée", () => {
+  const button = code("src/components/button.tsx");
+
+  it("44 pt au moins au bout d'un bouton large, normal ou compact : le libellé se décale, les plis restent", () => {
+    expect(read("src/components/silk.tsx")).toContain("export const SILK_KEPT = 44;");
+    expect(button).toContain("sideKept: { minWidth: SILK_KEPT + space.sm - space.lg }");
+    expect(button).toContain("sideKeptCompact: { minWidth: SILK_KEPT + space.sm - space.md }");
+    // Les marges du bouton que ces deux largeurs retirent.
+    expect(button).toMatch(/regular: \{[^}]*paddingHorizontal: space\.lg/);
+    expect(button).toMatch(/compact: \{[^}]*paddingHorizontal: space\.md/);
+    expect(button).toContain("right: -space.lg");
+    expect(button).toContain("silkRoomCompact: { top: -space.xs, bottom: -space.xs, right: -space.md }");
+  });
+
+  it("pas aux tailles de texte d'accessibilité : les mots passent d'abord", () => {
+    expect(button).toContain("const SILK_KEPT_MAX_SCALE = 1.36;");
+    expect(button).toContain("const silkKept = fullWidth && fontScale <= SILK_KEPT_MAX_SCALE;");
+  });
+
+  it("encore gris, le bouton principal garde le filigrane ; le bronze vient quand il peut servir", () => {
+    expect(button).toContain('variant === "primary" ? (disabled && !busy ? "ton" : "bronze") : variant === "secondary" ? "ton" : null');
+  });
+
+  it("les boutons vers une boutique, dont le nom peut être long, prennent toute la largeur", () => {
+    for (const path of ["src/components/merchant-link-button.tsx", "src/app/look.tsx"]) expect(code(path), path).toContain("fullWidth");
+    const result = code("src/app/(app)/spot/result.tsx");
+    for (const at of [result.indexOf("buyPillText(heroPrice, buyLabel)"), result.indexOf("t.result.viewAt(piece.merchantName ?? \"\")}")]) {
+      expect(at).toBeGreaterThan(0);
+      expect(result.slice(at, at + 420)).toContain("fullWidth");
+    }
+  });
+});
+
 describe("où elle est, où elle n'est pas", () => {
+  it("les champs de saisie d'une ligne, vides ; l'œil du mot de passe vient à sa place, avec la première lettre", () => {
+    const field = code("src/components/text-field.tsx");
+    expect(field).toContain("const silk = !multiline && !bare && !input.value;");
+    expect(field).toContain("{silk ? <FieldSilk text={label} ");
+    expect(field).toContain("{secure && !silk ? (");
+    expect(field).toContain('overflow: "hidden"');
+  });
+
   it("les champs de recherche vides ; elle s'efface dès qu'on écrit", () => {
     for (const path of ["src/components/search-field.tsx", "src/components/recent-searches.tsx"]) {
       const field = read(path);

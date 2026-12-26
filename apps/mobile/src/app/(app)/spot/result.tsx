@@ -1609,7 +1609,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             un texte de barre, plafonné comme le titre et « Fermer » (BAR_TEXT_MAX_SCALE) : la pastille tient dans la barre
             de 44 points ; et si elle était plus haute, la barre la suivrait (pillHeight, mesurée), rien n'est tranché. */}
         <View onLayout={(event) => setPillHeight(Math.ceil(event.nativeEvent.layout.height))}>
-          <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} testID="pastille-acheter" />
+          <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} fullWidth testID="pastille-acheter" />
         </View>
       </Animated.View>
     ) : null;

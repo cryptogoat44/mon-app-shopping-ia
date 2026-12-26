@@ -1,9 +1,9 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { useInSheet } from "@/lib/in-sheet";
 import { useOnWater } from "@/lib/on-water";
 import { pressOnce } from "@/lib/press-lock";
-import { EdgeSilk } from "@/components/silk";
+import { EdgeSilk, SILK_KEPT } from "@/components/silk";
 import { usePlayerScreen } from "@/lib/use-player-screen";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { PRESSED_SCALE, PRESS_MS, easing } from "@/theme/motion";
@@ -19,7 +19,9 @@ import { themedStyles } from "@/theme/themed-styles";
 //   l'action suivante (16 demi-gras, 44 pt sous le doigt) ; « secondary » : la même capsule, gris plein ;
 //   « destructive » : le texte seul, en rouge.
 // - La soie du logo au bout du grand bouton principal (choix du fondateur, 25 décembre 2026 : « ça donnait du
-//   caractère ») : jamais sous le libellé, jamais dans l'écran du lecteur (voir `Silk`).
+//   caractère ») : jamais sous le libellé, jamais dans l'écran du lecteur (voir `Silk`). Sur toute la largeur
+//   (`fullWidth`), sa place est gardée : un nom de boutique long se décale un peu à gauche, encore gris il a son filigrane
+//   (fondateur, 26 décembre 2026 : « qu'il y ait bien ça partout »).
 // - Taille « regular » : 50 pt de haut au moins, 16 pt demi-gras ; « compact » (les rangées : « Suivre »,
 //   « Message ») : 36 pt dessinés, 44 pt sous le doigt, 15 pt demi-gras.
 // - Hauteurs minimales : le texte agrandi (« Texte plus grand » d'iOS) fait grandir le bouton et passe à la ligne (R20).
@@ -93,6 +95,8 @@ const PRESSED_SHAPE_OPACITY = Platform.OS === "web" ? 0.75 : 0.88;
 const PRESSED_STILL_OPACITY = 0.75;
 /** L'appui d'avant, gardé dans l'écran du lecteur. */
 const PRESSED_PLAYER_OPACITY = 0.8;
+/** Le dernier cran ordinaire du texte agrandi d'iOS (1,353) ; au-delà, ceux d'accessibilité. */
+const SILK_KEPT_MAX_SCALE = 1.36;
 const useNativeDriver = Platform.OS !== "web";
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -123,9 +127,12 @@ export function Button({
   const busy = loading || pending;
   const compact = buttonSize === "compact";
   const inPlayer = usePlayerScreen();
-  // La soie du logo au bout droit des barres longues qui peuvent servir : bronze sur le bouton principal, ton sur ton sur le gris.
+  // La soie du logo au bout droit des barres longues : bronze sur le bouton principal qui peut servir, ton sur ton sur le gris.
   const long = !compact || fullWidth;
-  const silk = !long || (disabled && !busy) ? null : variant === "primary" ? "bronze" : variant === "secondary" ? "ton" : null;
+  const silk = !long ? null : variant === "primary" ? (disabled && !busy ? "ton" : "bronze") : variant === "secondary" ? "ton" : null;
+  // Sa place est gardée sur toute la largeur, sauf quand le texte est très agrandi : les mots passent d'abord.
+  const { fontScale } = useWindowDimensions();
+  const silkKept = fullWidth && fontScale <= SILK_KEPT_MAX_SCALE;
   const textOnly = variant === "tertiary" || variant === "destructive";
   const tint = labelColor(variant, disabled && !busy);
   const reduceMotion = useReduceMotion();
@@ -184,18 +191,18 @@ export function Button({
         </Text>
         {trailingIcon ? <View style={styles.trailing}>{trailingIcon(tint)}</View> : null}
       </View>
-      {silk ? <SideSilk tone={silk} compact={compact} glint={glint} /> : null}
+      {silk ? <SideSilk tone={silk} compact={compact} kept={silkKept} glint={glint} /> : null}
       {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false)} /> : null}
     </AnimatedPressable>
   );
 }
 
-/** La soie du logo au bout droit d'une barre (components/silk.tsx). Le libellé reste au centre, entre deux côtés égaux ; elle n'a
- * que la place qui reste à droite de lui : un nom de boutique long, un petit bouton ou un très grand texte la raccourcissent,
- * puis la font disparaître. */
-function SideSilk({ tone, compact, glint }: { tone: "bronze" | "ton"; compact: boolean; glint?: number }) {
+/** La soie du logo au bout droit d'une barre (components/silk.tsx). Le libellé reste au centre, entre deux côtés égaux ; elle prend
+ * la place qui reste à droite de lui. `kept` : 44 pt au moins lui sont gardés, et c'est le libellé qui se décale ; sinon un petit
+ * bouton ou un très grand texte la raccourcissent, puis la font disparaître. */
+function SideSilk({ tone, compact, kept, glint }: { tone: "bronze" | "ton"; compact: boolean; kept: boolean; glint?: number }) {
   return (
-    <View style={styles.side} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+    <View style={[styles.side, kept ? (compact ? styles.sideKeptCompact : styles.sideKept) : null]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View style={[styles.silkRoom, compact ? styles.silkRoomCompact : null]}>
         <EdgeSilk tone={tone} glint={glint} />
       </View>
@@ -227,6 +234,9 @@ const styles = themedStyles(() => ({
   withSilk: { overflow: "hidden" },
   // Les deux côtés du libellé : la même place, prise seulement sur ce qu'il laisse.
   side: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignSelf: "stretch" },
+  // 44 pt de soie, bord compris : les 8 pt après le libellé en plus, la marge du bouton en moins.
+  sideKept: { minWidth: SILK_KEPT + space.sm - space.lg },
+  sideKeptCompact: { minWidth: SILK_KEPT + space.sm - space.md },
   // Jusqu'au bord du bouton (ses marges comprises), à 8 pt du libellé.
   silkRoom: { position: "absolute", top: -space.sm, bottom: -space.sm, left: space.sm, right: -space.lg, alignItems: "flex-end" },
   silkRoomCompact: { top: -space.xs, bottom: -space.xs, right: -space.md },

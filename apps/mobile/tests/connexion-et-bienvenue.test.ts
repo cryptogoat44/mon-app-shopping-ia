@@ -173,7 +173,7 @@ describe("connexion : le contenu en haut dès la première image, rien ne bouge 
     expect(signUp.match(/\n\s+secure\n/g)).toHaveLength(1);
     expect(reset.match(/\n\s+secure\n/g)).toHaveLength(2);
     expect(forgot).not.toMatch(/\n\s+secure\n/);
-    expect(textField).toContain("{secure ? (");
+    expect(textField).toContain("{secure && !silk ? (");
   });
 });
 
