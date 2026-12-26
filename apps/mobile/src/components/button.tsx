@@ -3,7 +3,7 @@ import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, Vie
 import { useInSheet } from "@/lib/in-sheet";
 import { useOnWater } from "@/lib/on-water";
 import { pressOnce } from "@/lib/press-lock";
-import { Silk } from "@/components/silk";
+import { EdgeSilk } from "@/components/silk";
 import { usePlayerScreen } from "@/lib/use-player-screen";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { PRESSED_SCALE, PRESS_MS, easing } from "@/theme/motion";
@@ -194,7 +194,7 @@ function SideSilk({ tone, compact }: { tone: "bronze" | "ton"; compact: boolean 
   return (
     <View style={styles.side} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View style={[styles.silkRoom, compact ? styles.silkRoomCompact : null]}>
-        <Silk tone={tone} />
+        <EdgeSilk tone={tone} />
       </View>
     </View>
   );

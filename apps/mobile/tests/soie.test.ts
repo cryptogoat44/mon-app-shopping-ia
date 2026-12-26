@@ -27,6 +27,18 @@ describe("la soie (components/silk.tsx)", () => {
   });
 });
 
+describe("au bout d'un bouton", () => {
+  it("seulement s'il reste la place des plis : jamais un bout écrasé sur « Suivre » ou « Accepter » ; sans mesure, donc sans apparition après coup", () => {
+    const silk = read("src/components/silk.tsx");
+    expect(silk).toContain("export const EDGE_ROOM = 36;");
+    expect(silk).toMatch(/edge: \{[^}]*flexWrap: "wrap"[^}]*overflow: "hidden" \}/);
+    expect(silk).toMatch(/edgeStart: \{ width: 0, height: "100%" \}/);
+    expect(silk).toMatch(/edgeFolds: \{[^}]*flexShrink: 0, flexBasis: EDGE_ROOM/);
+    expect(code("src/components/button.tsx")).toContain("<EdgeSilk tone={tone} />");
+    expect(code("src/components/button.tsx")).not.toMatch(/<Silk /);
+  });
+});
+
 describe("où elle est, où elle n'est pas", () => {
   it("les champs de recherche vides ; elle s'efface dès qu'on écrit", () => {
     for (const path of ["src/components/search-field.tsx", "src/components/recent-searches.tsx"]) {

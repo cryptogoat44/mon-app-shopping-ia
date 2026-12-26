@@ -14,6 +14,8 @@ import { themedStyles } from "@/theme/themed-styles";
 export const SILK_WIDTH = 92;
 /** Dans un champ : la place qu'il faut après les mots pour que les plis se lisent. */
 const FIELD_ROOM = 64;
+/** Au bout d'un bouton : la même règle, à côté du libellé. « Suivre » et « Accepter » n'ont pas cette place : ce ne sont pas des barres longues. */
+export const EDGE_ROOM = 36;
 
 const SOURCES = {
   bronze: {
@@ -31,6 +33,19 @@ export function Silk({ tone }: { tone: keyof typeof SOURCES }) {
   return (
     <View style={styles.silk} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Image source={SOURCES[tone][getActiveScheme() === "dark" ? "dark" : "light"]} style={styles.image} contentFit="cover" contentPosition="left" transition={0} cachePolicy="memory" accessible={false} />
+    </View>
+  );
+}
+
+/** Les plis au bout d'un bouton, s'il reste assez de place après le libellé. Tout se joue dans la mise en page, sans mesure ni second
+ * rendu (rien n'apparaît après coup) : trop à l'étroit, les plis passent à la ligne suivante, sous le bouton, qui les coupe. */
+export function EdgeSilk({ tone }: { tone: keyof typeof SOURCES }) {
+  return (
+    <View style={styles.edge} pointerEvents="none">
+      <View style={styles.edgeStart} />
+      <View style={styles.edgeFolds}>
+        <Silk tone={tone} />
+      </View>
     </View>
   );
 }
@@ -55,6 +70,9 @@ export function FieldSilk({ text, textStyle, left, maxFontSizeMultiplier }: { te
 const styles = themedStyles(() => ({
   silk: { flexGrow: 1, width: "100%", maxWidth: SILK_WIDTH, overflow: "hidden" },
   image: { position: "absolute", top: 0, bottom: 0, left: 0, width: SILK_WIDTH },
+  edge: { flexGrow: 1, alignSelf: "stretch", flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", alignContent: "flex-start", overflow: "hidden" },
+  edgeStart: { width: 0, height: "100%" },
+  edgeFolds: { flexGrow: 1, flexShrink: 0, flexBasis: EDGE_ROOM, maxWidth: SILK_WIDTH, height: "100%" },
   field: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center" },
   copy: { flexGrow: 0, flexShrink: 1, flexBasis: "auto", opacity: 0 },
   rest: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignSelf: "stretch", marginLeft: space.sm, alignItems: "flex-end" },
