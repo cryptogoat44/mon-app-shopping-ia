@@ -673,7 +673,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // fois les boutiques arrivées (et de nouveau après la recherche par les
   // mots), tant qu'une des 8 premières propositions « shopping » ou « words »
   // n'a pas de grande image, la recherche est relue sur notre serveur (route
-  // existante) à +6 s puis +16 s, seulement tant que l'écran est ouvert. Seules
+  // existante) à +6 s, +16 s puis +34 s, seulement tant que l'écran est ouvert
+  // (la dernière : une boutique lente répond après 16 s, et le serveur peut
+  // finir jusqu'à 32 s après la recherche ; la photo restait floue). Seules
   // les grandes images arrivées sont reprises (withHdImages) : ni l'ordre, ni
   // les filtres, ni la grande carte ne bougent. Erreur réseau : ignorée.
   const hdRereadSearchId = result && !shopsPending(result) && hdRereadDue(result) ? result.searchId : null;
@@ -695,7 +697,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         })
         .catch(() => {});
     };
-    const timers = [setTimeout(reread, 6000), setTimeout(reread, 16000)];
+    const timers = [setTimeout(reread, 6000), setTimeout(reread, 16000), setTimeout(reread, 34000)];
     return () => {
       timers.forEach(clearTimeout);
       controller.abort();
