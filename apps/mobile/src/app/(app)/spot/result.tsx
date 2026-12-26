@@ -10,7 +10,7 @@ import * as Haptics from "expo-haptics";
 import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, VaultCategory, VerdictLevel, WishAlertState } from "@monapp/shared-types";
 import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
-import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
+import { duration, easing, glint, keepFill, REDUCED_FADE_MS } from "@/theme/motion";
 import { buyPillShown, buyPillText, heroAspectRatio, pricesSeenDay, type BlockPlace } from "@/lib/result-hero";
 import { BAR_TEXT_MAX_SCALE, TITLE_FIT_MIN_SCALE } from "@/components/screen-header";
 import { contentWidth, overlineMaxScale, sectionTitleMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
@@ -65,11 +65,13 @@ import { ResultsSkeleton } from "@/components/results-skeleton";
 import { Rise } from "@/components/rise";
 import { loadingAccessibility } from "@/components/skeleton";
 import { currentWaitingLook, WaitingEntryOverlay } from "@/components/spot-waiting";
+import { flightLanded, dropFlight, PHOTO_ENTRY } from "@/lib/photo-flight";
+import { useLanding } from "@/components/photo-flight";
 import { OVERLAY_FADE_MS, OVERLAY_START_MS, restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PieceTile } from "@/components/piece-tile";
 import { GALLERY_DOTS_BAND, PieceGallery } from "@/components/piece-gallery";
 import { PIECE_GALLERY } from "@/lib/piece-gallery";
-import { BookmarkIcon, ChevronIcon, ExternalLinkIcon, MoreIcon, SendIcon } from "@/components/icons";
+import { ChevronIcon, ExternalLinkIcon, MoreIcon, SendIcon } from "@/components/icons";
 import type { ZoomState } from "@/components/image-viewer";
 import { ErrorMessage } from "@/components/error-message";
 import { NoPriceNotice } from "@/components/no-price-notice";
@@ -107,6 +109,7 @@ import { verdictToTrack } from "@/lib/verdict";
 import { LuxuryResaleEntry } from "@/components/luxury-resale";
 import { luxuryResaleToTrack } from "@/lib/luxury-resale";
 import { KeptNotice } from "@/components/kept-notice";
+import { KeepIcon } from "@/components/living-icons";
 import { WishAlertSheet } from "@/components/wish-alert-sheet";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
@@ -217,7 +220,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Build 11 (point 15) : le message flottant passe au-dessus de « Voir chez … » de la grande carte, jamais dessus.
   const keepToastClear = useToastKeepClear();
   // matchId : proposition de la vignette touchée dans « Récemment spottées » (lib/recent-searches.ts).
-  const { searchId, matchId } = useLocalSearchParams<{ searchId?: string; matchId?: string }>();
+  const { searchId, matchId, entree } = useLocalSearchParams<{ searchId?: string; matchId?: string; entree?: string }>();
   const [state, setState] = useState<ScreenState>(() => chooseInitialResult(getLastSpotResult(), searchId));
   // La copie en mémoire ne sert qu'au passage depuis l'écran Analyse : lue une
   // fois, elle est oubliée (ses mentions propres au lancement sont gardées à
@@ -533,6 +536,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   useEffect(() => () => offerWatcher.current?.stop(), []);
   const offerWatch = result?.shopOffers ? offerWatcher.current.watch : null;
   function onListScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    // La page défile sous le doigt : la photo venue de « Récemment spottées » ne reste pas au-dessus d'elle.
+    if (Math.abs(event.nativeEvent.contentOffset.y) > 2) dropFlight();
     heroReveal.onScroll(event);
     if (offerWatch) offerWatcher.current?.check();
   }
@@ -554,6 +559,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   useEffect(() => {
     heroReveal.resetPosition();
   }, [page]);
+  // Ouverte en touchant une photo de « Récemment spottées » : elle grandit jusqu'à la grande image (components/photo-flight.tsx).
+  const fromPhoto = entree === PHOTO_ENTRY;
+  const landing = useLanding(fromPhoto, page);
 
   // Résultat absent de la mémoire (rouvert depuis « Récemment spottées »,
   // page rechargée) : relu sur le serveur, sans relancer d'identification.
@@ -561,8 +569,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   useEffect(() => {
     if (!pendingSearchId) return;
     let cancelled = false;
-    loadSpotResult(pendingSearchId)
-      .then((loaded) => !cancelled && setState({ kind: "ready", result: withLaunchExtras(loaded) }))
+    // Une photo grandit encore jusqu'ici (lib/photo-flight.ts) : la page s'écrit quand elle est posée.
+    Promise.all([loadSpotResult(pendingSearchId), flightLanded()])
+      .then(([loaded]) => !cancelled && setState({ kind: "ready", result: withLaunchExtras(loaded) }))
       .catch(() => !cancelled && setState({ kind: "error", searchId: pendingSearchId }));
     return () => {
       cancelled = true;
@@ -1263,7 +1272,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // passe dessous (R32).
   const titleFade = pillProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const renderNav = (title: string, label?: string, pill?: ReactNode) => (
-    <View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null, pill && pillHeight > NAV_MIN_HEIGHT ? { minHeight: pillHeight } : null]}>
+    <View ref={landing.bar} collapsable={false} style={[styles.nav, pill && heroReveal.scrolled ? styles.navEdgeShown : null, pill && pillHeight > NAV_MIN_HEIGHT ? { minHeight: pillHeight } : null]}>
       <Pressable
         onPress={() => backOneStep(router)}
         style={withPressed(styles.navBack)}
@@ -1338,7 +1347,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         <View style={styles.content} {...loadingAccessibility(t.result.loading)}>
           {/* Croquis 33 : rouverte depuis « Récemment spottées », la case grandit jusqu'ici (puis jusqu'à la vraie image). */}
           <ZoomTarget>
-            <ResultsSkeleton shapesOnly />
+            <ResultsSkeleton shapesOnly heroPlace={fromPhoto ? landing.hero : undefined} />
           </ZoomTarget>
         </View>
         {tabBar}
@@ -1718,7 +1727,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* Point 21 : une vraie vue (collapsable={false}), jamais aplatie : la cible du zoom n'accepte qu'UN enfant natif,
                 et sans elle la galerie et la pastille « Votre pièce » lui arrivaient côte à côte (la seconde était laissée
                 de côté par expo-router, invisible). */}
-            <View collapsable={false} style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>
+            <View ref={landing.hero} collapsable={false} style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>
               {PIECE_GALLERY ? (
                 <PieceGallery
                   matchId={piece.real ? piece.id : null}
@@ -1817,6 +1826,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   icon={(tint) => <ExternalLinkIcon size={18} tint={tint} />}
                   numberOfLines={2}
                   maxFontSizeMultiplier={VIEW_AT_MAX_SCALE}
+                  glint={arriving ? ARRIVAL_RISE_MS + glint.wait : undefined}
                   fullWidth
                 />
               </Rise>
@@ -1852,14 +1862,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             <Rise active={arriving} order={3} delay={ARRIVAL_RISE_MS}>
             <ActionRow labels={actionLabels} style={styles.actions}>
               <ActionCell
-                // Analyse « expérience » (n° 10) : le signet se remplit avec un petit ressort quand la pièce est gardée (rien
-                // sous « Réduire les animations ») ; une autre grande carte repart sans ressort (clé de la pièce).
+                // Le signet se remplit de bronze comme de l'eau, puis bat une fois (components/living-icons.tsx ; rien sous
+                // « Réduire les animations ») ; une autre grande carte repart sans rien jouer (clé de la pièce).
                 icon={(tint) => (
-                  <Pop key={piece.id} active={kept.has(piece.id)}>
-                    <BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={kept.has(piece.id) ? color.signeMot : tint} strokeWidth={1.5} filled={kept.has(piece.id)} />
+                  <Pop key={piece.id} active={kept.has(piece.id)} delay={keepFill.fill}>
+                    <KeepIcon kept={kept.has(piece.id)} size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />
                   </Pop>
                 )}
                 label={kept.has(piece.id) ? t.result.kept : t.result.keep}
+                about={piece.id}
                 onPress={handleKeep}
                 // Point 7 (retours du fondateur sur le build 11) : « Gardée » n'est plus éteinte : touchée, elle retire la
                 // pièce des Envies (« Annuler » 4 s) ; occupée le temps de retrouver son Envie. VoiceOver : allumée, et ce
@@ -2238,7 +2249,8 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   // Au moins 44 pt, jamais une hauteur fixe : aux plus grandes tailles de texte, « Fermer » et le titre poussent la
   // barre au lieu de déborder sur le contenu (analyse VoiceOver du 16 décembre 2026, R20).
-  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
+  // Croquis 29 et R32 : le filet sous la barre, sa place réservée dès le chargement, visible quand la page passe dessous.
+  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   // Points 19 et 20 : le « ‹ » commun des écrans poussés (44 pt sous le doigt, le chevron au centre).
   navBack: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
@@ -2253,8 +2265,6 @@ const styles = themedStyles(() => ({
   navTitle: { textAlign: "center", fontSize: font.body, fontWeight: "500", color: color.encre },
   // Point 36 : la mesure du titre, hors de la vue, sur une seule ligne, à sa largeur naturelle.
   navTitleMeasure: { position: "absolute", top: 0, left: 0, opacity: 0 },
-  // Croquis 29 et R32 : le filet sous la barre, sa place toujours réservée, visible quand la page passe dessous.
-  navEdge: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine },
   navEdgeShown: { borderBottomColor: color.filet },
   // Croquis 29 : la pastille « prix · Voir chez … » à droite de la barre (16 points du bord), dans une zone de 44 points,
   // posée sur la case de « Fermer » : le bouton principal commun en taille compacte (R9) ; le libellé passe à la ligne

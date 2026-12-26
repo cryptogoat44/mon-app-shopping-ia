@@ -15,6 +15,7 @@ import { HowItWorksCard } from "@/components/how-it-works";
 import { LinkEntry } from "@/components/link-entry";
 import { MyVideosRow } from "@/components/my-videos-row";
 import { HistorySearchField, RecentSearchTile } from "@/components/recent-searches";
+import { PHOTO_ENTRY } from "@/lib/photo-flight";
 import { FirstWave } from "@/components/rise";
 import { HistorySearchMode, useHistorySearchMode } from "@/components/history-search-mode";
 import { homeFieldTop } from "@/lib/history-search-travel";
@@ -646,13 +647,13 @@ export default function SpotterScreen() {
     setRefreshing(false);
   }
 
-  function openEntry(entry: HistoryEntry) {
+  function openEntry(entry: HistoryEntry, flying = false) {
     // Rouverte depuis l'historique : toujours relue sur le serveur (gratuit), jamais
     // la copie en mémoire du dernier lancement, qui peut être périmée (voie B lancée
     // ou plus admissible, propositions de vos mots arrivées depuis). La pièce de la
     // ligne (avec une recherche : celle qui correspond) s'y affiche en grand (lib/recent-searches.ts).
     clearLastSpotResult();
-    router.push({ pathname: "/spot/result", params: reopenParams(entry) });
+    router.push({ pathname: "/spot/result", params: flying ? { ...reopenParams(entry), entree: PHOTO_ENTRY } : reopenParams(entry) });
   }
 
   // Croquis 33 « Transitions comme Instagram » (validé par le fondateur le 16 décembre 2026) : la même ouverture

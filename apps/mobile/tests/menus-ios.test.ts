@@ -125,15 +125,16 @@ describe("point 72 : menu d'iOS ou feuille de l'app, selon la version d'iOS et l
   it("la feuille de repli ne se rouvre jamais seule quand la taille du texte change, menu ouvert", () => {
     const action = source("components/action-menu.tsx");
     const menu = action.slice(action.indexOf("export function ActionMenu("), action.indexOf("export interface ContextMenuTriggerProps"));
-    expect(menu).toMatch(/const native = useSystemMenus\(\);\n(?:\s*\/\/[^\n]*\n)*\s*if \(native && open\) setOpen\(false\);\n\s*if \(actions\.length === 0\) return null;/);
+    expect(menu).toMatch(/const native = useSystemMenus\(\);\n\s*const second = useSecondChoice\(actions\);\n(?:\s*\/\/[^\n]*\n)*\s*if \(native && open\) setOpen\(false\);\n\s*if \(actions\.length === 0\) return null;/);
     const context = action.slice(action.indexOf("export function ActionContextMenu("), action.indexOf("export function ActionSheet("));
-    expect(context).toMatch(/const native = useSystemMenus\(\) && actions\.length > 0;\n(?:\s*\/\/[^\n]*\n)*\s*if \(native && open\) setOpen\(false\);\n\s*const trigger = children\(/);
+    expect(context).toMatch(/const native = useSystemMenus\(\) && actions\.length > 0;\n\s*const second = useSecondChoice\(actions\);\n(?:\s*\/\/[^\n]*\n)*\s*if \(native && open\) setOpen\(false\);\n\s*const trigger = children\(/);
     const sort = source("components/result-sort-bar.tsx");
     const button = sort.slice(sort.indexOf("function SortMenuButton("));
     expect(button).toMatch(/const native = useSystemMenus\(\);\n(?:\s*\/\/[^\n]*\n)*\s*if \(native && open\) setOpen\(false\);\n\s*const close = \(\) => setOpen\(false\);/);
     // La feuille elle-même n'est montrée que hors du menu d'iOS (jamais les deux à la fois).
     expect(menu.indexOf("if (native) {")).toBeLessThan(menu.indexOf("<ActionSheet visible={open}"));
-    expect(context).toContain("if (native) return <NativeActionContextMenu");
+    expect(context.indexOf("if (native) {")).toBeLessThan(context.indexOf("<NativeActionContextMenu"));
+    expect(context.indexOf("<NativeActionContextMenu")).toBeLessThan(context.indexOf("<ActionSheet visible={open}"));
     expect(button.indexOf("if (native) {")).toBeLessThan(button.indexOf("<Sheet ref={sheet} visible={open}"));
   });
 });
@@ -214,7 +215,7 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
       const file = source(path);
       expect(file, path).toContain(`<ActionContextMenu actions={actions} ${width}>`);
       expect(file, path).toContain("{...menu}");
-      expect(file, path).toMatch(/const actions = recentSearchMenuActions\(\{\s+open,/);
+      expect(file, path).toMatch(/const actions = recentSearchMenuActions\(\{\s+open(?:: \(\) => open\(false\))?,/);
       expect(file, path).toContain("keep: pieceActions.keep && !owned ? () => pieceActions.keep?.(entry) : undefined,");
       expect(file, path).not.toContain("NativeContextMenu");
     }
@@ -225,7 +226,7 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
     const tile = source("components/recent-searches.tsx");
     // Charte d'homogénéité (R23, 16 décembre 2026) : l'appui commun (theme/pressed.ts), plus une opacité à part.
     expect(tile).toContain("style={({ pressed }) => [pressed ? pressedStyle : null]}");
-    expect(tile).toMatch(/<View style=\{cellStyle\}>\s*<ActionContextMenu/);
+    expect(tile).toMatch(/<View ref=\{cell\} collapsable=\{false\} style=\{cellStyle\}>\s*<ActionContextMenu/);
     // Le menu prend la largeur donnée par l'écran (calculée : point 41) et la hauteur de la case.
     const ios = source("components/native-menu.ios.tsx");
     expect(ios).toContain("<Host matchContents={{ vertical: true }} ignoreSafeArea=\"all\">");

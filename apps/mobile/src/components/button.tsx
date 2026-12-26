@@ -61,6 +61,8 @@ export interface ButtonProps {
   /** Un signe APRÈS le libellé, de la même couleur : le carré fléché de « Voir chez … » (on quitte l'app). Il ne rétrécit
    * jamais : un nom trop long se coupe, le signe reste. Tailles : 16 (regular), 14 (compact). */
   trailingIcon?: (tint: string) => ReactNode;
+  /** Un reflet traverse sa soie, une fois, tant de millisecondes après son arrivée (« Voir chez … » d'un nouveau résultat). */
+  glint?: number;
   /** Toute la largeur de son parent (colonne). Dans une rangée, l'écran passe `style={{ flex: 1 }}`. */
   fullWidth?: boolean;
   accessibilityLabel?: string;
@@ -106,6 +108,7 @@ export function Button({
   disabled = false,
   icon,
   trailingIcon,
+  glint,
   fullWidth = false,
   accessibilityLabel,
   accessibilityHint,
@@ -181,7 +184,7 @@ export function Button({
         </Text>
         {trailingIcon ? <View style={styles.trailing}>{trailingIcon(tint)}</View> : null}
       </View>
-      {silk ? <SideSilk tone={silk} compact={compact} /> : null}
+      {silk ? <SideSilk tone={silk} compact={compact} glint={glint} /> : null}
       {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false)} /> : null}
     </AnimatedPressable>
   );
@@ -190,11 +193,11 @@ export function Button({
 /** La soie du logo au bout droit d'une barre (components/silk.tsx). Le libellé reste au centre, entre deux côtés égaux ; elle n'a
  * que la place qui reste à droite de lui : un nom de boutique long, un petit bouton ou un très grand texte la raccourcissent,
  * puis la font disparaître. */
-function SideSilk({ tone, compact }: { tone: "bronze" | "ton"; compact: boolean }) {
+function SideSilk({ tone, compact, glint }: { tone: "bronze" | "ton"; compact: boolean; glint?: number }) {
   return (
     <View style={styles.side} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <View style={[styles.silkRoom, compact ? styles.silkRoomCompact : null]}>
-        <EdgeSilk tone={tone} />
+        <EdgeSilk tone={tone} glint={glint} />
       </View>
     </View>
   );

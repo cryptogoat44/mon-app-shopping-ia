@@ -1,4 +1,4 @@
-import { memo, useContext, useState } from "react";
+import { memo, useContext, useRef, useState } from "react";
 import { Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { NoticeFill } from "@/components/notice-fill";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -21,8 +21,13 @@ import { recentSearchMenuActions } from "@/lib/native-menus";
 import { markSearchOpened } from "@/lib/background-search";
 import { recentTileBadge, recentTilePrice, recentTileSpoken, type RecentTileState } from "@/lib/recent-search-state";
 import { ZoomLink } from "@/components/zoom-transition";
+import { liftPhoto, placeOf } from "@/components/photo-flight";
+import { TILE_RATIO } from "@/lib/piece-image";
 import { twoColumnCellWidth } from "@/lib/cell-width";
 import type { Href } from "expo-router";
+
+/** La moitié de l'écart entre les deux colonnes. */
+const COLUMN_GAP = 4;
 
 /** Une recherche récente : sa meilleure proposition et son jour ; croquis 44 : `kept` / `bought` quand un serveur récent
  * dit que cette pièce est dans vos Envies / Mes achats. */
@@ -73,7 +78,8 @@ export const RecentSearchTile = memo(function RecentSearchTile({
 }: {
   entry: RecentSearch;
   column: "left" | "right";
-  onOpen: (entry: RecentSearch) => void;
+  /** `flying` : la photo de la case part vers la page qui s'ouvre (components/photo-flight.tsx). */
+  onOpen: (entry: RecentSearch, flying: boolean) => void;
   zoomOf?: (entry: RecentSearch) => { href: Href; onBeforeOpen?: () => void };
 }) {
   const { piece } = entry;
@@ -106,13 +112,29 @@ export const RecentSearchTile = memo(function RecentSearchTile({
   // Recette du lot 9 : de même, la boutique a sa propre ligne quand « date · boutique » ne tient plus sur la ligne de la
   // case (aux tailles d'accessibilité : jamais « Hier · M ») ; rien ne change à la taille normale (lib/text-fit.ts).
   const shopStacked = recentTileShopStacked(day, piece.merchantName, tileWidth, fontScale);
-  const open = () => {
+  const open = (flying: boolean) => {
     markSearchOpened(entry.searchId);
-    onOpen(entry);
+    onOpen(entry, flying);
+  };
+  // Animation validée par le fondateur (26 décembre 2026) : touchée, la photo grandit jusqu'à la grande image des résultats ; si
+  // elle n'est pas prête, l'ouverture habituelle. Sa place vient de la colonne, hors du menu d'iOS, qui fausse les mesures.
+  const cell = useRef<View>(null);
+  const opening = useRef(false);
+  const photoPlace = () => {
+    const place = cell.current ? placeOf(cell.current) : null;
+    return place && { x: place.x + (column === "right" ? COLUMN_GAP : 0), y: place.y, width: tileWidth, height: tileWidth / TILE_RATIO };
+  };
+  const press = () => {
+    if (opening.current) return;
+    opening.current = true;
+    void liftPhoto(photoPlace, piece).then((flying) => {
+      opening.current = false;
+      open(flying);
+    });
   };
   const owned = state?.kind === "kept" || state?.kind === "bought" || state?.kind === "drop";
   const actions = recentSearchMenuActions({
-    open,
+    open: () => open(false),
     keep: pieceActions.keep && !owned ? () => pieceActions.keep?.(entry) : undefined,
     // Point 7 (retours du fondateur sur le build 11) : une case gardée (« Gardée », ou sa baisse de prix) se retire d'ici.
     unkeep: pieceActions.unkeep && (state?.kind === "kept" || state?.kind === "drop") ? () => pieceActions.unkeep?.(entry) : undefined,
@@ -122,7 +144,7 @@ export const RecentSearchTile = memo(function RecentSearchTile({
   return (
     // La colonne (largeur, écart, marge) est portée par la vue autour du menu : sur l'iPhone, la case soulevée n'emporte
     // qu'elle-même, à la largeur calculée `tileWidth` (la même colonne, moins l'écart).
-    <View style={cellStyle}>
+    <View ref={cell} collapsable={false} style={cellStyle}>
       <ActionContextMenu actions={actions} width={tileWidth}>
         {(menu) => {
           const pressable = (
@@ -130,7 +152,7 @@ export const RecentSearchTile = memo(function RecentSearchTile({
               {...listRowPress}
               {...menu}
               style={({ pressed }) => [pressed ? pressedStyle : null]}
-              onPress={open}
+              onPress={press}
               accessibilityRole="button"
               accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, spoken].filter(Boolean).join(", ")}
             >
@@ -313,8 +335,8 @@ const styles = themedStyles(() => ({
   // ces 4 pt) ; et, quoi qu'il arrive, rien ne dépasse de la case : elle coupe ce qui déborderait, jamais sur la
   // colonne voisine.
   cell: { width: "50%", marginBottom: space.md, overflow: "hidden" },
-  cellLeft: { paddingRight: 4 },
-  cellRight: { paddingLeft: 4 },
+  cellLeft: { paddingRight: COLUMN_GAP },
+  cellRight: { paddingLeft: COLUMN_GAP },
   tileEmpty: { width: "100%", aspectRatio: 4 / 5, backgroundColor: color.plinthe, borderRadius: radius.thumb, borderCurve: "continuous", alignItems: "center", justifyContent: "center" },
   // Une ligne (le nom entier est dans l'étiquette VoiceOver de la case) : même hauteur pour toutes les cases. Croquis 44 :
   // le prix à droite du nom, sur la même ligne (il ne rétrécit pas ; le nom se coupe avant lui).

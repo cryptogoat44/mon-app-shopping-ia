@@ -112,7 +112,7 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     expect(home).toContain('maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%"');
     // La réouverture : toujours relue sur le serveur, la pièce de la ligne en grand.
     const open = home.slice(home.indexOf("function openEntry("), home.indexOf("const header = ("));
-    expect(open.indexOf("clearLastSpotResult();")).toBeLessThan(open.indexOf('router.push({ pathname: "/spot/result", params: reopenParams(entry) });'));
+    expect(open.indexOf("clearLastSpotResult();")).toBeLessThan(open.indexOf('router.push({ pathname: "/spot/result", params: '));
   });
 
   it("refusé : deux pages demandées à la fois, ou après la fin, un échec ou sans curseur ; permis : la suite avec `before`", () => {
@@ -237,8 +237,9 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
   it("deux cases de 50 %, 8 pt entre les colonnes, 16 entre les rangées ; même hauteur : nom sur une ligne, méta sur une", () => {
     // Retours du build 11 (16 décembre 2026, point 2) : rien ne dépasse de la case (jamais sur la colonne voisine).
     expect(tiles).toContain('cell: { width: "50%", marginBottom: space.md, overflow: "hidden" }');
-    expect(tiles).toContain("cellLeft: { paddingRight: 4 }");
-    expect(tiles).toContain("cellRight: { paddingLeft: 4 }");
+    expect(tiles).toContain("const COLUMN_GAP = 4;");
+    expect(tiles).toContain("cellLeft: { paddingRight: COLUMN_GAP }");
+    expect(tiles).toContain("cellRight: { paddingLeft: COLUMN_GAP }");
     expect(tiles).not.toContain("cellLeft: { paddingRight: 6 }");
     expect(tile).toContain('column === "left" ? styles.cellLeft : styles.cellRight');
     // Charte d'homogénéité (R21, 16 décembre 2026) : 15/21, par le jeton (lineHeight.secondary).

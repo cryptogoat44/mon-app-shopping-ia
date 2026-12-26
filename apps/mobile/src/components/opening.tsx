@@ -72,7 +72,7 @@ export function Opening({ onShown, onEnd }: { onShown: () => void; onEnd: () => 
       <Pressable style={styles.touch} onPress={() => leaveRef.current()} accessible={false}>
         {/* « Réduire les animations » ou VoiceOver : le fond seul, qui s'efface aussitôt. Le « S » fixe est peint sur le gris
             de l'attente des résultats : ici, il paraissait un instant dans un halo pâle (recette du 24 décembre 2026). */}
-        {skip ? null : <LogoWater film="rise" width={FILM_WIDTH} play={shown} onShown={onFilm} onFailed={() => leaveRef.current()} />}
+        {skip ? null : <LogoWater width={FILM_WIDTH} play={shown} onShown={onFilm} onFailed={() => leaveRef.current()} />}
       </Pressable>
     </Animated.View>
   );

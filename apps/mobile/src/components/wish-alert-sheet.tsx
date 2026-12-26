@@ -3,6 +3,7 @@ import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, Vie
 import * as Haptics from "expo-haptics";
 import { Switch } from "@/components/switch";
 import type { WishAlertState } from "@monapp/shared-types";
+import { bellSwing } from "@/theme/motion";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { couleursInterrupteur } from "@/theme/accent";
 import { withPressed } from "@/theme/pressed";
@@ -38,6 +39,7 @@ import {
   type AlertChoice,
 } from "@/lib/wish-alerts";
 import { BellIcon } from "@/components/icons";
+import { AlertBell } from "@/components/living-icons";
 import { ACTION_ROW_ICON_SIZE, ActionCell } from "@/components/action-row";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
@@ -99,9 +101,10 @@ export function WishAlertBell({ title, state, onPress }: { title: string; state:
  * suivi.
  * Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : l'alerte coupée ici ne montre plus
  * de message (« Alerte désactivée », trop gros, trop long) : la case le dit elle-même, cloche barrée et « Alerte
- * coupée », tant que la fiche reste ouverte (une envie jamais suivie garde « Alerte »). */
-export function WishAlertButton({ title, state, onPress }: { title: string; state: WishAlertState | null; onPress: () => void }) {
-  const on = bellOn(state);
+ * coupée », tant que la fiche reste ouverte (une envie jamais suivie garde « Alerte »).
+ * `covered` : une feuille est ouverte devant elle ; allumée de là, la cloche attend d'être vue pour balancer. */
+export function WishAlertButton({ title, state, covered, onPress }: { title: string; state: WishAlertState | null; covered: boolean; onPress: () => void }) {
+  const { on, ring } = useBellInSight(bellOn(state), covered);
   // Allumée puis coupée pendant que la fiche est ouverte : « coupée » (rallumée : « activée »).
   const [previous, setPrevious] = useState(on);
   const [cut, setCut] = useState(false);
@@ -111,14 +114,28 @@ export function WishAlertButton({ title, state, onPress }: { title: string; stat
   }
   return (
     <ActionCell
-      icon={(tint) => <BellIcon size={ACTION_ROW_ICON_SIZE} tint={on ? color.signeMot : tint} strokeWidth={1.5} filled={on} slashed={cut && !on} />}
+      icon={(tint) => <AlertBell on={on} ring={ring} size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} slashed={cut && !on} />}
       label={on ? t.wishAlerts.cellOn : cut ? t.wishAlerts.cellCut : t.wishAlerts.cellOff}
       onPress={onPress}
-      selected={on}
+      selected={bellOn(state)}
       accessibilityLabel={bellLabel(title, state)}
       testID="cloche-fiche-envie"
     />
   );
+}
+
+/** L'état de la cloche tel qu'on le montre. Changé derrière une feuille : l'ancien reste, puis le nouveau vient quand la feuille
+ * est descendue, et la cloche sonne si l'alerte s'allume (`ring`). Sinon (l'écran s'ouvre) : tout de suite, sans rien jouer. */
+function useBellInSight(on: boolean, covered: boolean): { on: boolean; ring: number } {
+  const [shown, setShown] = useState({ on, ring: 0, behind: covered });
+  if (covered && !shown.behind) setShown({ ...shown, behind: true });
+  else if (!shown.behind && shown.on !== on) setShown({ ...shown, on });
+  useEffect(() => {
+    if (covered || !shown.behind) return;
+    const settled = setTimeout(() => setShown((was) => ({ on, ring: on && !was.on ? was.ring + 1 : was.ring, behind: false })), bellSwing.wait);
+    return () => clearTimeout(settled);
+  }, [covered, on, shown.behind]);
+  return shown;
 }
 
 /** La feuille de la cloche. `onSaved` : la cloche enregistrée par le serveur. */

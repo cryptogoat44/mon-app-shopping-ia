@@ -258,7 +258,7 @@ describe("la cloche et sa feuille", () => {
   it("une cloche sur la fiche et sur chaque envie des listes (Envies et vos collections), zone à part", () => {
     // Lot « fidélité aux maquettes » : posée à côté de « Je l'ai achetée », la moitié de la rangée.
     // Charte d'homogénéité (R7, croquis 10) : une case de la rangée d'actions sous la pièce.
-    expect(envie).toContain("<WishAlertButton title={item.title} state={alertState} onPress={() => setAlertSheet(true)} />");
+    expect(envie).toContain("<WishAlertButton title={item.title} state={alertState} covered={alertSheet || purchase.question !== null} onPress={() => setAlertSheet(true)} />");
     expect(envie).toContain("<WishAlertSheet wish={{ id: item.id, title: item.title }} state={alertState} visible={alertSheet}");
     // Liste : la même grille sert à « Toutes » et aux collections (getCollectionWishlist).
     expect(panel).toContain("selectedKey ? getCollectionWishlist(selectedKey, cursor) : getWishlist(cursor)");

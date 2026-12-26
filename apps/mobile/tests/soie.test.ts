@@ -10,15 +10,20 @@ const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, "").repla
 describe("la soie (components/silk.tsx)", () => {
   const silk = read("src/components/silk.tsx");
 
-  it("deux forces seulement, une image de jour et une de nuit pour chacune ; légères", () => {
+  it("deux forces seulement, une image de jour et une de nuit pour chacune, et le reflet qui la traverse ; légères", () => {
     const files = [...silk.matchAll(/require\("\.\.\/\.\.\/(assets\/marque\/eau\/[a-z-]+\.webp)"\)/g)].map((found) => found[1]!);
-    expect(files).toEqual(["soie-bouton-noir", "soie-bouton-ivoire", "soie-voile-jour", "soie-voile-nuit"].map((name) => `assets/marque/eau/${name}.webp`));
-    for (const file of files) expect(statSync(join(__dirname, "..", file)).size).toBeLessThan(30_000);
+    expect(files).toEqual(["soie-bouton-noir", "soie-bouton-ivoire", "soie-voile-jour", "soie-voile-nuit", "reflet-noir", "reflet-ivoire"].map((name) => `assets/marque/eau/${name}.webp`));
+    for (const file of files) expect(statSync(join(__dirname, "..", file)).size).toBeLessThan(file.includes("reflet") ? 200_000 : 30_000);
   });
 
-  it("décorative : ni VoiceOver, ni le doigt, et rien ne bouge", () => {
+  it("décorative : ni VoiceOver, ni le doigt ; rien ne bouge, sauf le reflet, une fois, jamais sous « Réduire les animations »", () => {
     expect(silk.match(/pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"/g)).toHaveLength(2);
-    expect(code("src/components/silk.tsx")).not.toMatch(/Animated|useEffect|setInterval/);
+    const source = code("src/components/silk.tsx");
+    const glint = source.slice(source.indexOf("function Glint("), source.indexOf("export function EdgeSilk("));
+    expect(glint).toMatch(/useEffect\(\(\) => \{\s+if \(reduceMotionNow\(\)\) return;/);
+    expect(glint).toContain("if (!passing) return null;");
+    expect(source.replace(glint, "")).not.toMatch(/Animated|useEffect\(|setInterval|setTimeout/);
+    expect(source).not.toMatch(/Animated|setInterval/);
   });
 
   it("dans un champ : après les mots, jamais dessous ; pas du tout s'il reste trop peu de place", () => {
@@ -34,7 +39,7 @@ describe("au bout d'un bouton", () => {
     expect(silk).toMatch(/edge: \{[^}]*flexWrap: "wrap"[^}]*overflow: "hidden" \}/);
     expect(silk).toMatch(/edgeStart: \{ width: 0, height: "100%" \}/);
     expect(silk).toMatch(/edgeFolds: \{[^}]*flexShrink: 0, flexBasis: EDGE_ROOM/);
-    expect(code("src/components/button.tsx")).toContain("<EdgeSilk tone={tone} />");
+    expect(code("src/components/button.tsx")).toMatch(/<EdgeSilk tone=\{tone\}[^>]* \/>/);
     expect(code("src/components/button.tsx")).not.toMatch(/<Silk /);
   });
 });

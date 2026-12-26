@@ -163,7 +163,7 @@ describe("1. « Garder » allume l'alerte de baisse de prix", () => {
     // Charte d'homogénéité (16 décembre 2026) : la case commune de la rangée (components/action-row.tsx).
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 7) : « Gardée » n'est plus éteinte : touchée, elle
     // retire la pièce des Envies (« Annuler » 5 s, lib/use-unkeep-piece.ts) ; occupée le temps de retrouver son Envie.
-    expect(screen).toMatch(/label=\{kept\.has\(piece\.id\) \? t\.result\.kept : t\.result\.keep\}\s+onPress=\{handleKeep\}/);
+    expect(screen).toMatch(/label=\{kept\.has\(piece\.id\) \? t\.result\.kept : t\.result\.keep\}\s+about=\{piece\.id\}\s+onPress=\{handleKeep\}/);
     expect(screen).toContain("busy={unkeepBusy === piece.id}\n                selected={kept.has(piece.id)}\n                accessibilityHint={kept.has(piece.id) ? t.result.keptRemoveHint : undefined}");
     expect(screen).not.toContain("disabled={kept.has(piece.id)}");
     expect(keep).toContain("if (kept.has(piece.id)) return void handleUnkeep(piece);");

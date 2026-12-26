@@ -9,11 +9,12 @@ import { beat, easing, spring } from "@/theme/motion";
 // celui du menu des messages et du cœur du double toucher : vif, à peine un rebond), sur le fil de l'affichage. Avec
 // « Réduire les animations », rien ne grandit : l'état s'affiche tel quel. Aucune vibration de plus (R17).
 // Version 6 : ce qui s'allume sur place (le signet, le cœur) BAT une fois, 1 → 1,15 → 1 en 250 ms (theme/motion.ts,
-// `beat`) ; ce qui paraît (une pastille de la barre, avec `from`) garde le petit ressort.
+// `beat`) ; ce qui paraît (une pastille de la barre, avec `from`) garde le petit ressort. `delay` : le battement attend ce qui
+// joue avant lui (l'eau qui remplit le signet, components/living-icons.tsx).
 
 /** Quand `active` passe à vrai (ou dès l'apparition avec `atMount`) : un battement ; avec `from`, un ressort d'échelle,
  * de `from` à 1. */
-export function Pop({ active, from, atMount = false, style, children }: { active: boolean; from?: number; atMount?: boolean; style?: StyleProp<ViewStyle>; children?: ReactNode }) {
+export function Pop({ active, from, atMount = false, delay = 0, style, children }: { active: boolean; from?: number; atMount?: boolean; delay?: number; style?: StyleProp<ViewStyle>; children?: ReactNode }) {
   const reduceMotion = useReduceMotion();
   const scale = useRef(new Animated.Value(atMount && active && !reduceMotion ? (from ?? 1) : 1)).current;
   const wasActive = useRef(atMount ? false : active);
@@ -29,12 +30,13 @@ export function Pop({ active, from, atMount = false, style, children }: { active
     const animation =
       from === undefined
         ? Animated.sequence([
+            Animated.delay(delay),
             Animated.timing(scale, { toValue: beat.scale, duration: beat.up, easing: easing.standard, useNativeDriver }),
             Animated.timing(scale, { toValue: 1, duration: beat.down, easing: easing.standard, useNativeDriver }),
           ])
         : Animated.spring(scale, { toValue: 1, ...spring.pop, useNativeDriver: Platform.OS !== "web" });
     animation.start();
     return () => animation.stop();
-  }, [active, reduceMotion, from, scale]);
+  }, [active, reduceMotion, from, delay, scale]);
   return <Animated.View style={[style, { transform: [{ scale }] }]}>{children}</Animated.View>;
 }

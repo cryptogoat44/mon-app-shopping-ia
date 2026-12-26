@@ -98,6 +98,22 @@ export const OPENING_FADE_MS = 360;
  * - `loop` : l'instant du film où les vagues tournent en rond (image 330). */
 export const welcomeWater = { words: 1567, sentence: 367, top: 467, cta: 500, login: 617, foot: 733, arrive: 600, shift: 12, loop: 5500 } as const;
 
+/** Les petits gestes (validés par le fondateur le 26 décembre 2026, après la grande vague : « je valide toutes les animations »).
+ * Chacun joue UNE fois, quand la chose arrive ; ses courbes sont dans lib/gesture-curves.ts.
+ * - `keepFill` : « Garder », le signet se remplit de bronze comme de l'eau (`fill`), penche un peu d'un bord à l'autre (`tilt`,
+ *   degrés), son trait suit à partir de `outline` ; puis il bat (`beat`) ;
+ * - `bellSwing` : la cloche de l'alerte prend sa couleur (`fill`) et balance (`angle`, degrés ; `turns` allers-retours par
+ *   seconde ; `fade`, l'amortissement), le battant un peu en retard ; `wait` : la feuille finit d'abord de descendre ;
+ * - `priceRoll` : le prix descend jusqu'au nouveau (`roll`), après `wait` ; puis « Baisse de prix » monte à sa place ;
+ * - `glint` : un reflet traverse la soie du bouton principal quand les résultats arrivent (`cross`), après `wait` ;
+ * - `photoFlight` : la photo touchée grandit jusqu'à la grande image (`fly`) ; `read` : ce qu'on attend au plus sous le doigt pour
+ *   la lire ; `guard` : sans page au bout de ce temps, elle ne reste pas ; `pixels` : la taille à laquelle elle est lue. */
+export const keepFill = { fill: 560, tilt: 9, outline: 0.43 } as const;
+export const bellSwing = { swing: 1500, fill: 180, angle: 15, turns: 3.1, fade: 330, wait: 280 } as const;
+export const priceRoll = { wait: 500, roll: 900, note: 950, shift: 6 } as const;
+export const glint = { wait: 700, cross: 1200 } as const;
+export const photoFlight = { fly: 380, read: 120, guard: 1200, pixels: 1200 } as const;
+
 /** « Réduire les animations » (R13, croquis 8 « Transparence et mouvements réduits ») : rien ne glisse, ne grandit ni
  * ne rebondit ; ce qui paraît ou s'en va passe par un fondu `quick`. */
 export const REDUCED_FADE_MS = duration.quick;

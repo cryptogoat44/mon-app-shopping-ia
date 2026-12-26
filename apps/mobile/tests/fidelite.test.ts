@@ -208,8 +208,9 @@ describe("Spotter (maquettes 1-accueil)", () => {
   });
 
   it("grille : 8 pt entre les colonnes, nom sur une ligne ; refusé : deux lignes réservées", () => {
-    expect(recent).toContain("cellLeft: { paddingRight: 4 }");
-    expect(recent).toContain("cellRight: { paddingLeft: 4 }");
+    expect(recent).toContain("const COLUMN_GAP = 4;");
+    expect(recent).toContain("cellLeft: { paddingRight: COLUMN_GAP }");
+    expect(recent).toContain("cellRight: { paddingLeft: COLUMN_GAP }");
     expect(styleOf(recent, "name")).not.toContain("minHeight");
     // Point 41 (retours du build 12, 17 décembre 2026) : la largeur maximale calculée de la case (lib/cell-width.ts).
     expect(recent).toContain("<Text style={[styles.name, { maxWidth: tileWidth }]} numberOfLines={1}>");
@@ -291,8 +292,8 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     const skeleton = code("components/results-skeleton.tsx");
     expect(styleOf(skeleton, "hero")).toContain("aspectRatio: 1,");
     expect(skeleton).toContain("const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale);");
-    expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, shapesOnly ? { opacity: breath } : null]}");
-    expect(screen).toContain("<ResultsSkeleton shapesOnly />");
+    expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, shapesOnly && !heroPlace ? { opacity: breath } : null]}");
+    expect(screen).toContain("<ResultsSkeleton shapesOnly ");
     for (const path of ["components/product-frame.tsx", "app/(app)/envie.tsx", "app/(app)/vault-item/[id].tsx", "app/look.tsx"]) {
       expect(code(path), path).not.toContain("aspectRatio={1}");
     }
@@ -413,7 +414,7 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(row).toContain("export const ACTION_ROW_ICON_SIZE = ACTION_ICON_SIZE;");
     expect(styleOf(row, "label")).toContain("fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.regular, color: color.encre");
     // Croquis 39 : « Garder · Envoyer · Plus » (le signet, l'avion en papier, les trois points).
-    expect(screen).toContain("<BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={kept.has(piece.id) ? color.signeMot : tint} strokeWidth={1.5} filled={kept.has(piece.id)} />");
+    expect(screen).toContain("<KeepIcon kept={kept.has(piece.id)} size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />");
     expect(screen).toContain("<SendIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />");
     expect(screen).toContain("<MoreIcon size={ACTION_ROW_ICON_SIZE} tint={tint} />");
     // États gardés : signet plein et libellé d'état une fois gardée, case désactivée ; achetée : l'entrée grisée du menu

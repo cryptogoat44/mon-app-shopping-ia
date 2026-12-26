@@ -4,6 +4,7 @@ import { PhotoEdge } from "@/components/photo-edge";
 import { useEmerge } from "@/components/rise";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
+import { photoArrived } from "@/lib/photo-flight";
 import { gridFraming, heroFirstSight, heroPhotoBox, TILE_RATIO, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { color, radius } from "@/theme/tokens";
@@ -152,6 +153,10 @@ export function PieceTile({
     const timer = setTimeout(() => setRevealedKey(imageKey), HERO_REVEAL_FALLBACK_MS);
     return () => clearTimeout(timer);
   }, [undecided, imageKey]);
+  // La grande image est là : la photo venue de « Récemment spottées » peut s'effacer (sans effet partout ailleurs).
+  useEffect(() => {
+    if (variant === "hero" && !undecided) photoArrived();
+  }, [variant, undecided]);
   // Aucun fond sous la photo (transparent) : seul le fond de la tuile, ou sa couleur unie, peut se voir au bord.
   // Rien de décidé : cachée ; filet de secours (« contain », ou « whole-on-color » sans taille) : contenue en plein
   // cadre, pour toujours pour cette image.

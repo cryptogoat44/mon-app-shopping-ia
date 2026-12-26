@@ -279,7 +279,7 @@ describe("l'ouverture des résultats depuis l'attente (source)", () => {
   it("préchargement : plafonné, jamais bloquant (un échec ne retient rien)", () => {
     const wait = launch.slice(launch.indexOf("export async function waitBeforeResults("), launch.indexOf("function draftImage("));
     expect(wait).toContain('Image.prefetch(uri, "memory-disk").catch(() => false)');
-    expect(wait).toContain("Promise.race([prefetch, delay(HERO_PREFETCH_MS)])");
+    expect(wait).toContain("Promise.race([Promise.all([prefetch, settleSea()]), delay(HERO_PREFETCH_MS)])");
     expect(wait).toContain("delay(holdBeforeOpen(Date.now() - startedAt))");
   });
 
@@ -297,15 +297,18 @@ describe("l'ouverture des résultats depuis l'attente (source)", () => {
   });
 
   it("navigation : entrée sans animation seulement depuis l'attente ; le geste de retour n'est pas coupé sur les résultats", () => {
-    expect(layout).toContain('<Stack.Screen name="spot/result" options={({ route }) => (resultEntry(route.params) === WAITING_ENTRY ? { animation: "none" } : {})} />');
-    expect(layout).not.toMatch(/name="spot\/result"[^\n]*gestureEnabled/);
+    const screen = layout.slice(layout.indexOf('name="spot/result"'), layout.indexOf("</Stack>"));
+    // Une photo de « Récemment spottées » qui grandit arrive en fondu (tests/photo-qui-s-ouvre.test.ts) ; le reste, comme partout.
+    expect(screen).toContain('entry === WAITING_ENTRY ? { animation: "none" } : entry === PHOTO_ENTRY ?');
+    expect(screen).toContain(": {};");
+    expect(screen).not.toContain("gestureEnabled");
   });
 
   it("résultat rouvert : les formes seules, sans pastilles ni phrase ; la barre du bas reste", () => {
     const loading = result.slice(result.indexOf('if (state.kind === "loading") {'), result.indexOf('if (state.kind === "error" || state.kind === "missing") {'));
-    expect(loading).toContain("<ResultsSkeleton shapesOnly />");
+    expect(loading).toContain("<ResultsSkeleton shapesOnly heroPlace={fromPhoto ? landing.hero : undefined} />");
     expect(loading).toContain("{tabBar}");
-    expect(skeleton).toContain("if (shapesOnly) return hero;");
+    expect(skeleton).toContain("if (shapesOnly) return heroPlace ? <>{above}{hero}</> : hero;");
   });
 
   it("à l'arrivée depuis l'attente, VoiceOver dit le nombre de propositions (iPhone, en file d'attente)", () => {

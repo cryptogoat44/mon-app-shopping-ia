@@ -15,7 +15,7 @@ import { PIECE_GALLERY } from "@/lib/piece-gallery";
 import { GALLERY_DOTS_BAND } from "@/components/piece-gallery";
 import { ResultSortBar } from "@/components/result-sort-bar";
 import { YourPieceChip } from "@/components/your-piece";
-import { LogoWater } from "@/components/logo-water";
+import { WaitingSea } from "@/components/waiting-sea";
 import { FadeSwap } from "@/components/fade-swap";
 import { Button } from "@/components/button";
 import { themedStyles } from "@/theme/themed-styles";
@@ -161,6 +161,7 @@ export function ResultsSkeleton({
   onCancel,
   breathing = true,
   shapesOnly = false,
+  heroPlace,
   sentenceRef,
   upload = "none",
   onLeave,
@@ -179,6 +180,9 @@ export function ResultsSkeleton({
   breathing?: boolean;
   /** Résultat rouvert en chargement : les formes seules (la place de la grande image), sans pastilles ni phrase. */
   shapesOnly?: boolean;
+  /** Avec `shapesOnly`, quand une photo de « Récemment spottées » y grandit (lib/photo-flight.ts) : la place de la grande image,
+   * mesurée, là où la page la mettra (sous les pastilles et la rangée des liens). */
+  heroPlace?: RefObject<View | null>;
   /** La phrase, pour y porter le focus de VoiceOver à l'apparition. */
   sentenceRef?: RefObject<Text | null>;
   /** Build 8 (1 bis) : l'étape de l'envoi de la photo, sous la ligne de durée (« none » : rien). */
@@ -196,10 +200,22 @@ export function ResultsSkeleton({
   const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   // Point 51 (très grand texte) : la même forme que l'écran, taille du texte comprise (lib/result-hero.ts).
   const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale);
-  // Elle respire quand elle est seule ; avec l'eau du « S », seule l'eau bouge (son film est peint sur ce gris exact).
-  const hero = <Animated.View style={[styles.hero, { aspectRatio: heroRatio }, shapesOnly ? { opacity: breath } : null]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+  // Elle respire quand elle est seule ; pendant l'attente, les vagues la remplissent.
+  const hero = <Animated.View ref={heroPlace} collapsable={false} style={[styles.hero, { aspectRatio: heroRatio }, shapesOnly && !heroPlace ? { opacity: breath } : null]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
+  // Les pastilles du membre, telles qu'elles seront : inertes et cachées à VoiceOver (rien à trier encore). Puis la place de la
+  // rangée des liens (« Ce n'est pas la bonne pièce ? », que toute nouvelle recherche propose).
+  const above = (
+    <>
+      <View collapsable={false} style={styles.verdictPlace} />
+      <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {/* « En stock » montré comme sur le croquis validé : il s'affiche avec la plupart des résultats. */}
+        <ResultSortBar view={view} onChange={noop} summary={null} stockShown />
+      </View>
+      <View style={styles.contextRow} />
+    </>
+  );
 
-  if (shapesOnly) return hero;
+  if (shapesOnly) return heroPlace ? <>{above}{hero}</> : hero;
 
   return (
     <>
@@ -212,23 +228,14 @@ export function ResultsSkeleton({
         </View>
       ) : null}
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} scrollsToTop={false} showsHorizontalScrollIndicator={false}>
-        <View collapsable={false} style={styles.verdictPlace} />
-        {/* Les pastilles du membre, telles qu'elles seront : inertes et cachées à VoiceOver (rien à trier encore). */}
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {/* « En stock » montré comme sur le croquis validé : il s'affiche avec la plupart des résultats. */}
-          <ResultSortBar view={view} onChange={noop} summary={null} stockShown />
-        </View>
-        {/* La place de la rangée des liens (« Ce n'est pas la bonne pièce ? », que toute nouvelle recherche propose). */}
-        <View style={styles.contextRow} />
+        {above}
         {/* La place de la grande image, et « Votre pièce » posée dessus (vidéo : son rond vide tant que la zone n'est pas
             trouvée ; la vignette nette paraît ensuite en fondu par-dessus). */}
         <View>
           {hero}
-          {/* Version 9 : le « S » de Spotto et son sillage, au milieu de la place de l'image, pendant qu'il cherche ; fixe
-              sur le calque d'entrée des résultats, qui s'efface avec lui. */}
-          <View style={styles.water} pointerEvents="none" testID="attente-sillage">
-            <LogoWater film="flow" width={WATER_WIDTH} still={!breathing} />
-          </View>
+          {/* Les vagues de l'accueil autour du « S », dans toute la place de l'image, pendant que Spotto cherche (choix du
+              fondateur, 26 décembre 2026) ; posées sur le calque d'entrée des résultats, qui s'efface avec elles. */}
+          <WaitingSea still={!breathing} />
           {thumbnail === "pending" || (thumbnail && startedPending.current) ? <YourPieceChip image={null} /> : null}
           {thumbnail && thumbnail !== "pending" ? <ThumbnailFadeIn image={thumbnail} fade={startedPending.current} /> : null}
         </View>
@@ -263,19 +270,15 @@ export function ResultsSkeleton({
   );
 }
 
-/** Le « S » y fait 89 points de haut (640 sur 1152) : discret au milieu d'une image de toute la largeur. */
-const WATER_WIDTH = 160;
-
 // Mesures de spot/result.tsx (nav, navSide, close, content, verdictPlace, contextRow, heroSkeleton, rankLabel,
 // name) : les mêmes au point près, pour que le passage aux résultats ne fasse rien sauter.
 const styles = themedStyles(() => ({
   // Au moins 44 pt, jamais une hauteur fixe : aux plus grandes tailles de texte, « Fermer » et le titre poussent la
   // barre au lieu de déborder sur le contenu (analyse VoiceOver du 16 décembre 2026, R20).
-  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
+  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   close: { fontSize: font.body, fontWeight: "400", color: color.encre },
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  water: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, alignItems: "center", justifyContent: "center" },
   verdictPlace: { minHeight: 1 },
   contextRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.md, minHeight: 44, marginBottom: space.xs },
   // La place de la grande image : celle de la galerie pendant son chargement (piece-gallery.tsx, `waiting`), avec le

@@ -5,20 +5,28 @@ import { VideoView, useVideoPlayer } from "expo-video";
 import { quietFilm } from "@/lib/welcome-film";
 import { getActiveScheme } from "@/theme/tokens";
 
-// Le film du petit « S » sur l'iPhone : la boucle seule, écrite dans le fichier comme celle de l'accueil
+// Un petit film de vagues sur l'iPhone (le « S » de la connexion, l'attente d'une recherche) : la boucle seule, écrite dans le fichier comme celle de l'accueil
 // (lib/welcome-film.ts), donc sans à-coup. Il ne se montre qu'à sa première image, la même que l'image fixe dessous, et ne
 // part qu'ensuite. Écran recouvert (« Mot de passe oublié ? ») ou app quittée : il s'arrête, puis reprend où il en était. En
 // échec, l'image fixe reste.
 
 const FILMS = {
-  light: require("../../assets/marque/eau/petit-jour.mp4") as number,
-  dark: require("../../assets/marque/eau/petit-nuit.mp4") as number,
+  entree: {
+    light: require("../../assets/marque/eau/petit-jour.mp4") as number,
+    dark: require("../../assets/marque/eau/petit-nuit.mp4") as number,
+  },
+  attente: {
+    light: require("../../assets/marque/eau/attente-jour.mp4") as number,
+    dark: require("../../assets/marque/eau/attente-nuit.mp4") as number,
+  },
 } as const;
 
-export function SmallWaterFilm() {
+/** `place` : la connexion et l'inscription, ou l'attente d'une recherche (components/waiting-sea.tsx), qui le recadre comme son
+ * image fixe. */
+export function SmallWaterFilm({ place = "entree" }: { place?: keyof typeof FILMS }) {
   const focused = useIsFocused();
   const [ready, setReady] = useState(false);
-  const player = useVideoPlayer(FILMS[getActiveScheme()], (film) => {
+  const player = useVideoPlayer(FILMS[place][getActiveScheme()], (film) => {
     quietFilm(film);
     film.loop = true;
   });
@@ -43,7 +51,7 @@ export function SmallWaterFilm() {
     <VideoView
       player={player}
       style={[StyleSheet.absoluteFill, { opacity: ready ? 1 : 0 }]}
-      contentFit="fill"
+      contentFit={place === "attente" ? "cover" : "fill"}
       nativeControls={false}
       fullscreenOptions={{ enable: false }}
       allowsPictureInPicture={false}

@@ -1,6 +1,8 @@
 import { Image } from "expo-image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Text, View, type StyleProp, type TextStyle } from "react-native";
+import { reduceMotionNow } from "@/lib/use-reduce-motion";
+import { glint as glintMotion } from "@/theme/motion";
 import { getActiveScheme, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -8,7 +10,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // 26 décembre 2026 : « notre marque de fabrique sur toutes les barres longues, discret, élégant »). Deux forces, jamais plus :
 // - `bronze` : la barre principale, une par écran le plus souvent. Peinte sur sa couleur exacte (`action`) : à refaire si elle change ;
 // - `ton` : les autres barres longues. Un voile transparent, qui prend la couleur de la barre : un filigrane.
-// Rien ne bouge. Décorative : cachée à VoiceOver, elle ne reçoit jamais le doigt.
+// Rien ne bouge, sauf une fois : quand les résultats arrivent, un reflet traverse la soie du bouton principal (`glint` ; animation
+// validée par le fondateur, 26 décembre 2026). Décorative : cachée à VoiceOver, elle ne reçoit jamais le doigt.
 
 /** Largeur des plis, en points, quand la barre a la place. */
 export const SILK_WIDTH = 92;
@@ -28,23 +31,47 @@ const SOURCES = {
   },
 } as const;
 
+/** Le reflet : la soie éclairée, vue à travers une bande de lumière aux bords doux qui la traverse (73 images, une seule fois ;
+ * la première et la dernière sont vides). À refaire avec la soie. */
+const GLINTS = {
+  light: require("../../assets/marque/eau/reflet-noir.webp") as number,
+  dark: require("../../assets/marque/eau/reflet-ivoire.webp") as number,
+} as const;
+
 /** Les plis seuls, collés au bord droit de la place qu'on leur donne ; ils gardent leur bord gauche, qui se fond dans la barre. */
-export function Silk({ tone }: { tone: keyof typeof SOURCES }) {
+export function Silk({ tone, glint }: { tone: keyof typeof SOURCES; glint?: number }) {
   return (
     <View style={styles.silk} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <Image source={SOURCES[tone][getActiveScheme() === "dark" ? "dark" : "light"]} style={styles.image} contentFit="cover" contentPosition="left" transition={0} cachePolicy="memory" accessible={false} />
+      {glint === undefined ? null : <Glint after={glint} />}
     </View>
   );
 }
 
+/** `after` : combien de temps après l'arrivée du bouton. L'image n'est là que le temps de passer. */
+function Glint({ after }: { after: number }) {
+  const [passing, setPassing] = useState(false);
+  useEffect(() => {
+    if (reduceMotionNow()) return;
+    const start = setTimeout(() => setPassing(true), after);
+    const end = setTimeout(() => setPassing(false), after + 2 * glintMotion.cross);
+    return () => {
+      clearTimeout(start);
+      clearTimeout(end);
+    };
+  }, []);
+  if (!passing) return null;
+  return <Image source={GLINTS[getActiveScheme() === "dark" ? "dark" : "light"]} style={styles.image} contentFit="cover" contentPosition="left" transition={0} cachePolicy="memory" useAppleWebpCodec={false} allowDownscaling={false} accessible={false} />;
+}
+
 /** Les plis au bout d'un bouton, s'il reste assez de place après le libellé. Tout se joue dans la mise en page, sans mesure ni second
  * rendu (rien n'apparaît après coup) : trop à l'étroit, les plis passent à la ligne suivante, sous le bouton, qui les coupe. */
-export function EdgeSilk({ tone }: { tone: keyof typeof SOURCES }) {
+export function EdgeSilk({ tone, glint }: { tone: keyof typeof SOURCES; glint?: number }) {
   return (
     <View style={styles.edge} pointerEvents="none">
       <View style={styles.edgeStart} />
       <View style={styles.edgeFolds}>
-        <Silk tone={tone} />
+        <Silk tone={tone} glint={glint} />
       </View>
     </View>
   );
