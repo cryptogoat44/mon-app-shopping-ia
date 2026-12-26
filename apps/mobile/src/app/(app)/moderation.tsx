@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ModerationPage, ModerationStatus } from "@monapp/shared-types";
 import { color, font, radius, size, space } from "@/theme/tokens";

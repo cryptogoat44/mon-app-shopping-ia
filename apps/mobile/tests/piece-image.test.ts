@@ -162,15 +162,36 @@ describe("pas de flash quand l'originale remplace la vignette", () => {
     expect(twoStepLayers(state({ hd: "loaded", hdWidth: 1200, thumbFailed: true, hdFaded: false }))).toEqual({ showThumb: false, showHd: true });
   });
 
-  it("le fondu et le minuteur ont la même durée ; minuteur arrêté si la carte change ou disparaît", () => {
+  it("la vignette ne part jamais avant la fin du fondu ; minuteur arrêté si la carte change ou disparaît", () => {
     expect(HD_FADE_MS).toBe(180);
     const image = readFileSync(join(__dirname, "../src/components/spot-image.tsx"), "utf8");
-    expect(image).toContain("transition={HD_FADE_MS}");
+    expect(image).toContain("transition={ownFade ? 0 : HD_FADE_MS}");
     expect(image).not.toMatch(/transition=\{\d+\}/);
     expect(image).toContain("hdFaded: false, hdSize: null");
-    expect(image).toContain("const timer = setTimeout(() => update({ hdFaded: true }), HD_FADE_MS);");
+    expect(image).toContain("const timer = setTimeout(() => update({ hdFaded: true }), ownFade ? 2 * HD_FADE_MS : HD_FADE_MS);");
     expect(image).toContain("return () => clearTimeout(timer);");
     expect(image).toContain("}, [key, fading]);");
+  });
+});
+
+// Simulateur du fondateur sur 5e8f1b9 (26 décembre 2026) : « la grande photo paraît coupée en deux et décalée (0,15 s) ».
+describe("la grande image, dont le cadre dépend de la photo", () => {
+  const read = (path: string) => readFileSync(join(__dirname, "../src/components", path), "utf8");
+  const image = read("spot-image.tsx");
+
+  it("aucun fondu d'expo-image (il montrerait l'ancienne photo dans le nouveau cadre) : les nôtres, d'opacité seule", () => {
+    expect(image).toContain("const firstFade = ownFade ? 0 : fade;");
+    expect(image).toContain("return ownFade ? <Appear shown={placed} fade={fade}>{image}</Appear> : image;");
+    expect(image).toContain('ownFade ? <Appear shown={current.hd === "loaded"} fade={HD_FADE_MS}>{original}</Appear> : original');
+    const appear = image.slice(image.indexOf("function Appear("), image.indexOf("function naturalSize("));
+    expect(appear).toContain("if (!shown || fade === 0) return opacity.setValue(shown ? 1 : 0);");
+    expect(appear).toContain("style={[StyleSheet.absoluteFill, { opacity }]}");
+    expect(appear).not.toMatch(/transform|LayoutAnimation/);
+  });
+
+  it("toutes les photos qui changent de cadrage une fois lues s'en servent ; les grilles gardent le fondu d'avant", () => {
+    expect(read("piece-tile.tsx")).toContain('placed={variant === "hero" ? !undecided : undefined}');
+    expect(read("hero-photo.tsx")).toContain("placed={visible}");
   });
 });
 

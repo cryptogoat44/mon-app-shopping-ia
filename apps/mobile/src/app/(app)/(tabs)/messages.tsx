@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BackHandler, Keyboard, LayoutAnimation, Platform, ScrollView, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { ConversationSummary, ConversationsPage } from "@monapp/shared-types";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";

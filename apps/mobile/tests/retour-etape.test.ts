@@ -127,7 +127,8 @@ describe("« ‹ » et le geste : l'étape d'avant ; « Fermer » : tout le parc
     expect(nav).toContain("onPress={() => closeSpotter(router)}");
     expect(nav).toContain('testID="resultats-fermer"');
     expect(nav.indexOf("backOneStep")).toBeLessThan(nav.indexOf("closeSpotter"));
-    expect(screen).toContain("maxWidth: windowWidth - NAV_BACK_ZONE - space.sm");
+    expect(screen).toContain("const pillWidth = windowWidth - NAV_BACK_ZONE - space.sm;");
+    expect(screen).toContain("maxWidth: pillWidth }");
   });
 
   it("un retour d'un écran (le geste d'iOS retenu, « ‹ », le retour d'Android) ; tout autre départ repart tel quel", () => {

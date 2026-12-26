@@ -26,19 +26,33 @@ describe("l'autre proposition monte", () => {
     expect(card).toContain("lift?.(photoPlace);\n    onSelect();");
     expect(card).toContain("<Pressable onPress={select}");
     expect(swapFile).toContain("if (!tile || !piece.imageUrl || !flightAllowed()) return change(false);");
-    expect(swapFile).toContain("if (!photo || !target || !path) {");
-    expect(result).toContain("void photoSwap.run(next, tile, heroReveal.heroTrip(), (still) => showPiece(index, still));");
+    expect(swapFile).toContain("if (!photo || !target || !path) return changeNow();");
+    expect(result).toContain("void photoSwap.run(next, tile, heroReveal.heroTrip, (still) => showPiece(index, still));");
   });
 
   it("la page change sous le voile, et la grande image finit toujours visible", () => {
     expect(swapFile).toContain(".start(swapPage);");
-    expect(swapFile).toMatch(/stop\.current = \(\) => \{\s*swapPage\(\);\s*finish\(\);/);
-    expect(swapFile).toContain("guard.current = setTimeout(() => stop.current?.(), 2 * photoFlight.guard);");
+    expect(swapFile).toMatch(/mine\.settle = \(\) => \{\s*swapPage\(\);\s*finish\(\);/);
+    expect(swapFile).toContain("guard.current = setTimeout(mine.settle, 2 * photoFlight.guard);");
     // Le doigt fait défiler la page pendant qu'elle monte : la copie s'en va, la page est déjà la bonne.
     expect(result).toContain("onScrollBeginDrag={photoSwap.drop}");
     expect(swapFile).toMatch(/const finish = \(\) => \{[\s\S]*?heroShown\.setValue\(1\);/);
     expect(result).toContain("{ opacity: photoSwap.heroShown }");
     expect(swap.out + swap.in).toBeLessThan(photoFlight.fly + 200);
+  });
+
+  // Simulateur du fondateur sur 5e8f1b9 (26 décembre 2026) : « deux fois, toucher une proposition n'a rien fait ».
+  it("aucun toucher perdu : une autre carte pose la photo en route puis part ; seul un second toucher sur la même est ignoré", () => {
+    const run = swapFile.slice(swapFile.indexOf("async function run("), swapFile.indexOf("/** À poser au-dessus de la page"));
+    expect(run).not.toMatch(/busy/);
+    expect(run).toContain("if (underway.current?.id === piece.id) return;");
+    expect(run).toContain("if (underway.current && !underway.current.waiting) underway.current.settle();");
+    // La dernière touchée compte : une lecture d'image finie trop tard ne change plus la page.
+    expect(run.indexOf("if (underway.current !== mine) return;")).toBeGreaterThan(run.indexOf("await photoInTime("));
+    // Les places se mesurent après l'attente, la page d'avant déjà posée.
+    expect(run.indexOf("where()")).toBeGreaterThan(run.indexOf("if (underway.current !== mine) return;"));
+    // Le trajet posé d'un coup ne touche plus aux valeurs du suivant.
+    expect(run.match(/if \(done\) return;/g)).toHaveLength(3);
   });
 
   it("la photo passe sous la barre du bas et ne reçoit jamais le doigt", () => {

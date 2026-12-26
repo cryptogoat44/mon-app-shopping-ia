@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Dimensions, Linking, PixelRatio, Platform, Pressable, Text, View, useWindowDimensions, type FlatList, type TextInput, type ViewStyle } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useRouter } from "expo-router";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";

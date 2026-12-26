@@ -1,5 +1,5 @@
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useRouter } from "expo-router";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { WebTitle } from "@/components/web-title";

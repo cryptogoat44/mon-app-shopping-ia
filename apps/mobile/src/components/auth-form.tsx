@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Keyboard, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { Button } from "@/components/button";
 import { HeaderHairline, PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { useSiteLayout } from "@/components/site-header";

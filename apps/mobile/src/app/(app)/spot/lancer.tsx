@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import type { CropRect } from "@monapp/shared-types";
 import { color, size, space } from "@/theme/tokens";

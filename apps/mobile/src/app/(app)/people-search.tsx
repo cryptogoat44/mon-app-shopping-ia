@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useRouter } from "expo-router";
 import { color, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";

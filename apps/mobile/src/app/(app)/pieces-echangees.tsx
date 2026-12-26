@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { FlatList, Pressable, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { ExchangedPiece, PostAuthor } from "@monapp/shared-types";
 import { getActiveLocale, t } from "@/i18n";

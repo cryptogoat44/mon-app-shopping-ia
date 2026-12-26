@@ -446,6 +446,15 @@ describe("la capsule à l'écran (croquis 35)", () => {
     expect(elsewhere).toEqual([]);
   });
 
+  // Simulateur du fondateur sur 5e8f1b9 (26 décembre 2026) : elle couvrait les titres de la connexion et de l'inscription.
+  it("la même place partout ; connexion et inscription : dans la barre du haut, sans couvrir le titre ni « ‹ »", () => {
+    expect(capsule).toContain('const IN_BAR_ON = new Set(["/sign-in", "/sign-up", "/mot-de-passe-oublie", "/nouveau-mot-de-passe"]);');
+    for (const path of ["sign-in", "sign-up", "mot-de-passe-oublie", "nouveau-mot-de-passe"]) expect(read(`app/${path}.tsx`), path).toContain("onBack={");
+    expect(capsule).toContain("const inBar = IN_BAR_ON.has(pathname) && fontScale < ACCESSIBILITY_TEXT_SCALE_FROM;");
+    expect(capsule).toContain("inBar: { left: IN_BAR_SIDE, right: IN_BAR_SIDE },");
+    expect(capsule).toContain("const IN_BAR_SIDE = size.touchTarget + space.sm;");
+  });
+
   it("« Pas de connexion Réessayer » qui se touche ; « Spotto se réveille… » avec sa roue ; sans verre (R15), jetons seulement", () => {
     // Nouveau look : plus de « · » entre les deux ; une espace large, « Réessayer » en demi-gras.
     expect(capsule).toContain("{`${t.connectivity.offline}\\u2002`}");

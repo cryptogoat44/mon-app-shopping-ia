@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Keyboard, LayoutAnimation, Platform, View, useWindowDimensions } from "react-native";
 import { rowWidth } from "@/lib/cell-width";
 import { buttonLabelMaxScale, smallestCap } from "@/lib/text-fit";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, MemberPage, MemberRow } from "@monapp/shared-types";
 import { color, size, space } from "@/theme/tokens";

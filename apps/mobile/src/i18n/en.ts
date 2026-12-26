@@ -876,6 +876,7 @@ export const en: Catalog = {
     shownAbove: (name: string) => `Suggestion shown full size at the top of the screen: ${name}`,
     priceOnSite: "Check the price on the shop's site",
     viewAt: (merchant: string) => (merchant ? `View at ${merchant}` : "View the piece"),
+    viewShort: "View",
     affiliateDisclosure: "Affiliate link",
     affiliateExplanation:
       `If you buy through this link, ${BRAND} may in the future receive a commission from the shop, at no extra cost to you. No affiliate program is active at this time.`,

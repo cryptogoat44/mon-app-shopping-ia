@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View, useWindowDimensions, type FlatList, type ScrollView } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import * as Haptics from "expo-haptics";
 import { SpotImage } from "@/components/spot-image";
 import { PieceTile } from "@/components/piece-tile";

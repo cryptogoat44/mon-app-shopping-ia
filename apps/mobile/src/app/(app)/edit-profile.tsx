@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { BIO_LINK_MAX_LENGTH, BIO_MAX_LENGTH, BIO_MAX_LINES, normalizeBio } from "@monapp/shared-types";

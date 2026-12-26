@@ -101,6 +101,14 @@ setForeignScreenReturn(reaffirmStatusBar);
 /** Le temps laissé à iOS pour finir de passer l'app dans l'autre thème, avant de redessiner la barre d'état. */
 export const STATUS_BAR_SETTLE_MS = 400;
 
+/** Simulateur du fondateur sur 5e8f1b9 (26 décembre 2026, vu une fois : passé en sombre juste après avoir fermé une feuille, l'heure
+ * restait noire) : iOS finissait de retirer la fenêtre de la feuille. La barre est redessinée une seconde fois, un peu plus tard.
+ * Rend de quoi tout annuler. */
+export function settleStatusBar(): () => void {
+  const passes = [STATUS_BAR_SETTLE_MS, 3 * STATUS_BAR_SETTLE_MS].map((after) => setTimeout(refreshStatusBar, after));
+  return () => passes.forEach((pass) => clearTimeout(pass));
+}
+
 /** Redessine la barre d'état dans le style attendu, même si iOS croit l'avoir déjà (style inverse, puis le bon). */
 export function refreshStatusBar(): void {
   if (Platform.OS !== "ios") return;
@@ -199,22 +207,18 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   // que l'app n'est pas au premier plan à cet instant (le thème suivra au retour, et la barre avec lui).
   useEffect(() => {
     if (Platform.OS !== "ios") return;
-    const settle = setTimeout(refreshStatusBar, STATUS_BAR_SETTLE_MS);
-    return () => clearTimeout(settle);
+    return settleStatusBar();
   }, [scheme]);
   useEffect(() => {
     if (Platform.OS !== "ios") return;
-    let settle: ReturnType<typeof setTimeout> | null = null;
+    let cancel: (() => void) | null = null;
     const subscription = Appearance.addChangeListener(() => {
-      if (settle) clearTimeout(settle);
-      settle = setTimeout(() => {
-        settle = null;
-        refreshStatusBar();
-      }, STATUS_BAR_SETTLE_MS);
+      cancel?.();
+      cancel = settleStatusBar();
     });
     return () => {
       subscription.remove();
-      if (settle) clearTimeout(settle);
+      cancel?.();
     };
   }, []);
 

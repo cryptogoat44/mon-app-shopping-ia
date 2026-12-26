@@ -2,7 +2,8 @@ import { formatDayMonth, formatLongDate, formatPrice } from "@/lib/format";
 import { useClockText } from "@/lib/use-clock";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Keyboard, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
@@ -588,12 +589,17 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   // Relu sur le serveur : « Gardée » et « Ajoutée au Vault » sur ce que la
   // personne a déjà rangé (lot « Retrouver ses pièces », lib/owned-marks.ts).
+  // Simulateur du fondateur sur 5e8f1b9 (26 décembre 2026 : rouverte, une pièce gardée montrait d'abord « Garder », puis rejouait
+  // son remplissage) : su avant de dessiner, le signet est plein d'emblée ; `shelved`, su plus tard, il le devient sans rien jouer.
   const owned = result?.owned;
-  useEffect(() => {
-    if (!owned) return;
+  const [ownedRead, setOwnedRead] = useState<typeof owned>(undefined);
+  const [shelved, setShelved] = useState<Set<string>>(new Set());
+  if (owned && owned !== ownedRead) {
+    setOwnedRead(owned);
+    setShelved((previous) => withIds(previous, owned.kept.filter((id) => !kept.has(id))));
     setKept((previous) => withIds(previous, owned.kept));
     setBought((previous) => withIds(previous, owned.bought));
-  }, [owned]);
+  }
 
   // Charte d'homogénéité (R17, 16 décembre 2026) : plus de vibration à l'arrivée d'un résultat (iOS la garde pour ce
   // qui est enregistré : « Garder », « Je l'ai achetée »).
@@ -1220,7 +1226,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     touchedTile.current = null;
     const next = result ? allPieces(result)[index] : undefined;
     if (!next) return showPiece(index, false);
-    void photoSwap.run(next, tile, heroReveal.heroTrip(), (still) => showPiece(index, still));
+    void photoSwap.run(next, tile, heroReveal.heroTrip, (still) => showPiece(index, still));
   }
 
   function showPiece(index: number, still: boolean) {
@@ -1614,22 +1620,24 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const heroPriceCap = smallestCap(wordSafeMaxScale(heroPrice ?? "", font.title, pageWidth), wordSafeMaxScale(piece.merchantName ? ` ·\u00a0${piece.merchantName}` : "", font.secondary, pageWidth));
   // Croquis 29 : la pastille de la barre du haut, le même toucher et le même libellé que « Voir chez … », précédé du prix.
   const buyLabel = opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");
+  const pillWidth = windowWidth - NAV_BACK_ZONE - space.sm;
+  const pillText = buyPillText(heroPrice, buyLabel, { shop: opensOfferPage(piece) ? null : piece.merchantName, short: t.result.viewShort }, pillWidth, Math.min(fontScale, BAR_TEXT_MAX_SCALE));
   const buyPill =
     showBigCard && piece.merchantUrl ? (
       <Animated.View
-        style={[styles.pillZone, { opacity: pillProgress, maxWidth: windowWidth - NAV_BACK_ZONE - space.sm }, reduceMotion ? null : { transform: [{ translateY: pillProgress.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}
+        style={[styles.pillZone, { opacity: pillProgress, maxWidth: pillWidth }, reduceMotion ? null : { transform: [{ translateY: pillProgress.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}
         pointerEvents={pillShown ? "auto" : "none"}
         accessibilityElementsHidden={!pillShown}
         importantForAccessibility={pillShown ? "auto" : "no-hide-descendants"}
       >
         {/* Le bouton commun (R9), en taille compacte (44 points sous le doigt) : la flèche « hors de l'app » devant. */}
-        {/* Recette du build 12 (le libellé passait sur trois lignes, coupé en hauteur par la barre) : sur une ligne, la
-            boutique raccourcie par « … » quand la place manque (grand texte) ; VoiceOver lit le libellé entier. */}
+        {/* Recette du build 12 (le libellé passait sur trois lignes, coupé en hauteur par la barre) : sur une ligne ; un texte
+            plus court quand la place manque (lib/result-hero.ts), jamais un nom coupé ; VoiceOver lit le libellé entier. */}
         {/* Simulateur du fondateur sur 1e300bf (18 décembre 2026, de AX3 à AX5 : « 1250 € · Voir chez… » tranché en hauteur) :
             un texte de barre, plafonné comme le titre et « Fermer » (BAR_TEXT_MAX_SCALE) : la pastille tient dans la barre
             de 44 points ; et si elle était plus haute, la barre la suivrait (pillHeight, mesurée), rien n'est tranché. */}
         <View onLayout={(event) => setPillHeight(Math.ceil(event.nativeEvent.layout.height))}>
-          <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} fullWidth testID="pastille-acheter" />
+          <Button size="compact" label={pillText} accessibilityLabel={heroPrice ? `${heroPrice}, ${buyLabel}` : buyLabel} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} fullWidth testID="pastille-acheter" />
         </View>
       </Animated.View>
     ) : null;
@@ -1901,7 +1909,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 // Le signet se remplit de bronze comme de l'eau, puis bat une fois (components/living-icons.tsx ; rien sous
                 // « Réduire les animations ») ; une autre grande carte repart sans rien jouer (clé de la pièce).
                 icon={(tint) => (
-                  <Pop key={piece.id} active={kept.has(piece.id)} delay={keepFill.fill}>
+                  <Pop key={`${piece.id} ${shelved.has(piece.id)}`} active={kept.has(piece.id)} delay={keepFill.fill}>
                     <KeepIcon kept={kept.has(piece.id)} size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />
                   </Pop>
                 )}

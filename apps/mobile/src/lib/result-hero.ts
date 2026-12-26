@@ -8,6 +8,8 @@
 // Analyse « expérience » du 16 décembre 2026 (n° 14) : une recherche rouverte un autre jour dit quand ses prix ont été
 // vus (« Prix vus le 3 décembre »).
 // Logique pure, testée (tests/resultats-haut.test.ts). Imports relatifs : fichier lu par vitest.
+import { font, space } from "../theme/tokens";
+import { captionTextWidth } from "./piece-caption";
 
 /** Part de la hauteur de l'écran que la grande image peut prendre (croquis 29 : 270 points sur 844). */
 export const HERO_SCREEN_SHARE = 0.32;
@@ -42,9 +44,16 @@ export function buyPillShown(scrollY: number, button: BlockPlace | null, covered
   return scrollY + Math.max(0, covered) >= button.top + button.height;
 }
 
-/** Le texte de la pastille : le prix affiché puis le libellé du bouton ; sans prix, le libellé seul. */
-export function buyPillText(price: string | null, buttonLabel: string): string {
-  return price ? `${price} · ${buttonLabel}` : buttonLabel;
+/** Autour des mots de la pastille : ses deux marges, sa flèche et la place de la soie (components/button.tsx). */
+const PILL_AROUND = 2 * space.md + 16 + 6 + 36;
+
+/** Le texte de la pastille : le prix affiché puis le libellé du bouton ; sans prix, le libellé seul.
+ * Simulateur du fondateur sur 5e8f1b9 (26 décembre 2026 : « Voir chez Maison Riviè… » sur l'iPhone SE) : un nom n'est jamais
+ * coupé. Trop long pour `width` (points), le texte perd « Voir chez », puis le nom de la boutique (`short` : « Voir »). */
+export function buyPillText(price: string | null, buttonLabel: string, names: { shop: string | null; short: string }, width: number, scale: number): string {
+  const withPrice = (words: string) => (price ? `${price} ·\u00a0${words}` : words);
+  const texts = [buttonLabel, ...(names.shop ? [names.shop] : []), names.short].map(withPrice);
+  return texts.find((text) => captionTextWidth(text, font.secondary, scale, true) <= width - PILL_AROUND) ?? texts[texts.length - 1]!;
 }
 
 /** « Prix vus le … » : le jour de la recherche (« AAAA-MM-JJ »), seulement quand elle est rouverte (jamais juste après

@@ -72,7 +72,7 @@ describe("sur toute la largeur, sa place est gardée", () => {
   it("les boutons vers une boutique, dont le nom peut être long, prennent toute la largeur", () => {
     for (const path of ["src/components/merchant-link-button.tsx", "src/app/look.tsx"]) expect(code(path), path).toContain("fullWidth");
     const result = code("src/app/(app)/spot/result.tsx");
-    for (const at of [result.indexOf("buyPillText(heroPrice, buyLabel)"), result.indexOf("t.result.viewAt(piece.merchantName ?? \"\")}")]) {
+    for (const at of [result.indexOf("label={pillText}"), result.indexOf("t.result.viewAt(piece.merchantName ?? \"\")}")]) {
       expect(at).toBeGreaterThan(0);
       expect(result.slice(at, at + 420)).toContain("fullWidth");
     }
@@ -97,7 +97,17 @@ describe("où elle est, où elle n'est pas", () => {
     }
   });
 
-  it("jamais dans la barre des onglets, ni là où l'on écrit un message", () => {
-    for (const path of ["src/app/(app)/(tabs)/_layout.tsx", "src/app/(app)/conversation.tsx"]) expect(code(path), path).not.toMatch(/components\/silk/);
+  // Simulateur du fondateur sur 5e8f1b9 (26 décembre 2026) : elle manquait à deux champs. « Garde la soie partout. »
+  it("le champ « Facultatif », et celui où l'on écrit un message, vides ; elle s'efface dès qu'on écrit", () => {
+    const query = read("src/components/spot-launch-views.tsx");
+    expect(query).toMatch(/\{value \? null : \(\s*<View style=\{styles\.inputSilk\} pointerEvents="none">\s*<FieldSilk /);
+    expect(query).toMatch(/inputSilk: \{[^}]*overflow: "hidden" \}/);
+    const message = read("src/app/(app)/conversation.tsx");
+    expect(message).toMatch(/\{draft \|\| ready \|\| sending \? null : \(\s*<View style=\{styles\.capsuleSilk\} pointerEvents="none">\s*<FieldSilk /);
+    expect(message).toMatch(/capsuleSilk: \{[^}]*overflow: "hidden" \}/);
+  });
+
+  it("jamais dans la barre des onglets", () => {
+    expect(code("src/app/(app)/(tabs)/_layout.tsx")).not.toMatch(/components\/silk/);
   });
 });

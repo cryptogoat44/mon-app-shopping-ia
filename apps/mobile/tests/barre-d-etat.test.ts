@@ -32,7 +32,7 @@ vi.mock("@/lib/preferences", () => ({}));
 vi.mock("@/lib/use-foreground-return", () => ({ useForegroundReturn() {} }));
 vi.mock("@/lib/use-font-scale", () => ({ useTextSizeEpoch: () => 0 }));
 
-const { expectedBarStyle, holdLightStatusBar, reaffirmStatusBar, refreshStatusBar, STATUS_BAR_SETTLE_MS } = await import("../src/lib/preferences-context");
+const { expectedBarStyle, holdLightStatusBar, reaffirmStatusBar, refreshStatusBar, settleStatusBar, STATUS_BAR_SETTLE_MS } = await import("../src/lib/preferences-context");
 
 const read = (path: string) => readFileSync(join(__dirname, "..", path), "utf8");
 
@@ -117,13 +117,31 @@ describe("la barre d'état suit le thème en direct (point 52)", () => {
     release();
   });
 
+  it("deux passes : la bascule finie, puis plus tard, quand une feuille qui se ferme a rendu sa fenêtre ; tout s'annule", () => {
+    vi.useFakeTimers();
+    try {
+      settleStatusBar();
+      vi.advanceTimersByTime(STATUS_BAR_SETTLE_MS);
+      expect(setBarStyle).toHaveBeenCalledTimes(2);
+      vi.advanceTimersByTime(2 * STATUS_BAR_SETTLE_MS);
+      expect(setBarStyle).toHaveBeenCalledTimes(4);
+      expect(setBarStyle).toHaveBeenLastCalledWith("dark-content", false);
+      setBarStyle.mockClear();
+      settleStatusBar()();
+      vi.runAllTimers();
+      expect(setBarStyle).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("le fournisseur redessine la barre une fois la bascule finie : au changement de thème ET à chaque changement d'apparence d'iOS", () => {
     const provider = read("src/lib/preferences-context.tsx");
     expect(STATUS_BAR_SETTLE_MS).toBeGreaterThan(0);
     expect(STATUS_BAR_SETTLE_MS).toBeLessThanOrEqual(600);
-    expect(provider).toMatch(/useEffect\(\(\) => \{\s+if \(Platform\.OS !== "ios"\) return;\s+const settle = setTimeout\(refreshStatusBar, STATUS_BAR_SETTLE_MS\);\s+return \(\) => clearTimeout\(settle\);\s+\}, \[scheme\]\);/);
+    expect(provider).toMatch(/useEffect\(\(\) => \{\s+if \(Platform\.OS !== "ios"\) return;\s+return settleStatusBar\(\);\s+\}, \[scheme\]\);/);
     const live = provider.slice(provider.indexOf("const subscription = Appearance.addChangeListener("));
-    expect(live).toContain("refreshStatusBar();");
+    expect(live).toContain("cancel = settleStatusBar();");
     expect(live).toContain("subscription.remove();");
     // Les crochets passent avant le « return null » (ordre des crochets stable) ; jamais au chargement du fichier.
     expect(provider.indexOf("Appearance.addChangeListener(")).toBeGreaterThan(provider.indexOf("export function PreferencesProvider"));

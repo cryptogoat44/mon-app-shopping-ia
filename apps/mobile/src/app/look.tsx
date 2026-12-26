@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { AccessibilityInfo, Linking, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { Link, useLocalSearchParams, useRouter } from "expo-router";
 import { LinkPressable } from "@/components/link-pressable";
 import Head from "expo-router/head";

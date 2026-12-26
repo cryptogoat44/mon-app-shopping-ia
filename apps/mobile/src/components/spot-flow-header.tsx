@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { t } from "@/i18n";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { EmptyState } from "@/components/empty-state";

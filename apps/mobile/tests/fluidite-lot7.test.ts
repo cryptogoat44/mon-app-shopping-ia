@@ -142,7 +142,7 @@ describe("les listes et les cases", () => {
     // Elle attend la vignette, qui dit cette forme ; son échec ou le délai de garde la libèrent : jamais une case sans photo.
     expect(image).toContain("const waitsForShape = frameRatio !== undefined && !current.thumbLoaded && !current.thumbFailed && !current.hdAlone;");
     expect(image).toContain("const timer = setTimeout(() => update({ hdAlone: true }), HD_ALONE_MS);");
-    expect(image).toContain("{showHd && !waitsForShape ? (");
+    expect(image).toContain("{showHd && !waitsForShape ? ownFade ? <Appear");
   });
 
   it("le profil relu identique garde son objet (aucun écran ne se redessine pour rien)", () => {

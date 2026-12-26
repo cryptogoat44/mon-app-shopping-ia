@@ -113,6 +113,7 @@ import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/comp
 import { MESSAGE_MAX_SHARE, messageCardWidth, messagePhotoHeight } from "@/components/message-photo";
 import { MessagePostCard } from "@/components/message-post-card";
 import { MessageWishCard } from "@/components/message-wish-card";
+import { FieldSilk } from "@/components/silk";
 import { SwipeToReply } from "@/components/swipe-to-reply";
 import { ReportBlockMenu, useReportBlock } from "@/components/report-block-menu";
 import { SendSheet } from "@/components/send-sheet";
@@ -1449,6 +1450,12 @@ export default function ConversationScreen() {
                       <PlusIcon size={PLUS_SIZE} tint={color.encre} />
                     </Pressable>
                     <View style={styles.capsule}>
+                      {/* La soie du logo au bout du champ vide, comme dans tous les autres ; elle s'efface dès qu'on écrit. */}
+                      {draft || ready || sending ? null : (
+                        <View style={styles.capsuleSilk} pointerEvents="none">
+                          <FieldSilk text={t.messages.placeholder} textStyle={styles.inputWords} left={space.md} />
+                        </View>
+                      )}
                       <TextInput
                         ref={inputRef}
                         {...WEB_INPUT}
@@ -1719,6 +1726,8 @@ const styles = themedStyles(() => ({
     borderCurve: "continuous",
     backgroundColor: color.plinthe,
   },
+  capsuleSilk: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, borderRadius: size.touchTarget / 2, borderCurve: "continuous", overflow: "hidden" },
+  inputWords: { fontSize: font.body },
   input: { flex: 1, minHeight: size.touchTarget, maxHeight: 132, paddingTop: 12, paddingBottom: 11, paddingHorizontal: 0, fontSize: font.body, color: color.encre },
   sendPlace: { marginBottom: SEND_SLOP },
   send: { width: SEND_SIZE, height: SEND_SIZE, borderRadius: radius.full, backgroundColor: color.action, alignItems: "center", justifyContent: "center" },

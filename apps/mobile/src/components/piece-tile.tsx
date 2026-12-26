@@ -178,6 +178,8 @@ export function PieceTile({
       size={size}
       fullResolution={fullResolution}
       fadeIn
+      // Grande image : cachée tant que son cadre n'est pas décidé, puis elle paraît à sa place (components/spot-image.tsx).
+      placed={variant === "hero" ? !undecided : undefined}
       // Grille : le fond d'attente s'en va avec l'arrivée de la photo (la grande image le tient elle-même, styles.settled).
       ground={variant === "grid"}
       // Grille : la forme de la case, pour que l'originale arrive déjà à sa taille (fluidité, lib/piece-image.ts, coverBox).

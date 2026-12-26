@@ -8,7 +8,8 @@
 // chargement, pièce plus montrée, erreur, hors ligne. Barre du bas flottante, comme l'écran Résultat.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { VideoFoundPieceDetail, VideoPieceOffer } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space } from "@/theme/tokens";

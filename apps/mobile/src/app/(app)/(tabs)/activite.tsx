@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, useWindowDimensions, type FlatList } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { AppNotification, PostAuthor, WishAlertNews } from "@monapp/shared-types";
 import { NoticeDot } from "@/components/notice-fill";

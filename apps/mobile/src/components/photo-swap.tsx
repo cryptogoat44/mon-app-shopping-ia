@@ -12,6 +12,8 @@ import { color } from "@/theme/tokens";
 // de l'écran passe sur la page : dessous, elle change d'un coup, à sa place, sans qu'on voie rien sauter. Seule la grande image
 // attend la photo, qui se pose sur elle.
 // Le moindre imprévu (image pas prête, « Réduire les animations », site, geste) : la page change tout de suite, comme avant.
+// Aucun toucher perdu (simulateur du fondateur sur 5e8f1b9, 26 décembre 2026 : une carte touchée pendant que la photo d'avant
+// finissait de se poser ne faisait rien) : la photo d'avant se pose d'un coup, et celle-ci part.
 
 const useNativeDriver = Platform.OS !== "web";
 
@@ -23,6 +25,14 @@ interface Trip {
   top: number;
 }
 
+/** Le trajet en cours, pour la pièce `id` ; `waiting` : son image n'est pas encore lue, rien ne bouge. */
+interface Underway {
+  id: string;
+  waiting: boolean;
+  /** La page change et la grande image est là, tout de suite. */
+  settle: () => void;
+}
+
 /** `hero` : la place de la grande image. */
 export function usePhotoSwap(hero: RefObject<View | null>) {
   const page = useRef<View>(null);
@@ -32,28 +42,37 @@ export function usePhotoSwap(hero: RefObject<View | null>) {
   const [veil] = useState(() => new Animated.Value(0));
   const [heroShown] = useState(() => new Animated.Value(1));
   const count = useRef(0);
-  const busy = useRef(false);
   const guard = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stop = useRef<(() => void) | null>(null);
+  const underway = useRef<Underway | null>(null);
   useEffect(() => () => void (guard.current && clearTimeout(guard.current)), []);
 
-  /** `tile` : la photo de la carte touchée ; `rise` : de combien la page va remonter en changeant ; `change` : elle change. */
-  async function run(piece: { imageHdUrl?: string | null; imageUrl?: string | null; edgeColor?: string | null }, tile: (() => Place | null) | null, { top, rise }: { top: number; rise: number }, change: (still: boolean) => void) {
-    if (busy.current) return;
+  /** `tile` : la photo de la carte touchée ; `where` : ce que la rangée collée cache en haut, et de combien la page va remonter en
+   * changeant ; `change` : elle change. */
+  async function run(piece: { id: string; imageHdUrl?: string | null; imageUrl?: string | null; edgeColor?: string | null }, tile: (() => Place | null) | null, where: () => { top: number; rise: number }, change: (still: boolean) => void) {
+    // Deux touchers sur la même carte n'en font qu'un ; sur une autre, c'est la dernière touchée qui compte.
+    if (underway.current?.id === piece.id) return;
+    if (underway.current && !underway.current.waiting) underway.current.settle();
+    underway.current = null;
     if (!tile || !piece.imageUrl || !flightAllowed()) return change(false);
-    busy.current = true;
+    // Rien n'a encore bougé : la page change comme avant.
+    const changeNow = () => {
+      underway.current = null;
+      change(false);
+    };
+    const mine: Underway = { id: piece.id, waiting: true, settle: changeNow };
+    underway.current = mine;
     // Ce que la carte montre déjà : sa vignette, sinon l'originale. La grande image fait ensuite venir l'originale elle-même.
     const image = await photoInTime(imageSources("card", piece.imageHdUrl, piece.imageUrl));
+    // Pendant la lecture, une autre carte a été touchée, ou la page a défilé (elle a déjà changé).
+    if (underway.current !== mine) return;
+    const { top, rise } = where();
     const from = image && tile();
     const origin = page.current && placeOf(page.current);
     const frame = hero.current && placeOf(hero.current);
     const photo = from && origin ? { image: image!, tile: fromPlace(from, origin, top), hdUri: piece.imageHdUrl, fallbackUri: piece.imageUrl, edgeColor: piece.edgeColor } : null;
     const target = origin && frame ? fromPlace({ ...frame, y: frame.y + rise }, origin, top) : null;
     const path = photo && target ? flightTo(target, photo, PixelRatio.get()) : null;
-    if (!photo || !target || !path) {
-      busy.current = false;
-      return change(false);
-    }
+    if (!photo || !target || !path) return changeNow();
     const id = ++count.current;
     progress.setValue(0);
     shown.setValue(1);
@@ -76,27 +95,30 @@ export function usePhotoSwap(hero: RefObject<View | null>) {
       if (guard.current) clearTimeout(guard.current);
       heroShown.setValue(1);
       setTrip((current) => (current?.id === id ? null : current));
-      busy.current = false;
-      stop.current = null;
+      if (underway.current === mine) underway.current = null;
     };
-    stop.current = () => {
+    mine.waiting = false;
+    mine.settle = () => {
       swapPage();
       finish();
     };
     const land = () => {
+      // Déjà posée (une autre carte, un défilement) : le trajet suivant se sert des mêmes valeurs.
+      if (done) return;
       swapPage();
       const at = page.current && hero.current && placeOf(hero.current);
       const base = page.current && placeOf(page.current);
       // La grande image n'est pas là où la photo s'est posée (la page a bougé) : la copie s'en va d'un coup.
       if (!at || !base || !samePlace(fromPlace(at, base, top), target)) return finish();
-      Animated.timing(heroShown, { toValue: 1, duration: duration.quick, easing: easing.standard, useNativeDriver }).start(() =>
-        Animated.timing(shown, { toValue: 0, delay: HD_FADE_MS, duration: duration.quick, easing: easing.standard, useNativeDriver }).start(finish)
-      );
+      Animated.timing(heroShown, { toValue: 1, duration: duration.quick, easing: easing.standard, useNativeDriver }).start(() => {
+        if (!done) Animated.timing(shown, { toValue: 0, delay: HD_FADE_MS, duration: duration.quick, easing: easing.standard, useNativeDriver }).start(finish);
+      });
     };
     // Quoi qu'il arrive, la page et sa grande image finissent visibles.
-    guard.current = setTimeout(() => stop.current?.(), 2 * photoFlight.guard);
+    guard.current = setTimeout(mine.settle, 2 * photoFlight.guard);
     // Une image plus tard : la copie est posée sur la carte avant de partir.
     requestAnimationFrame(() => {
+      if (done) return;
       Animated.timing(veil, { toValue: 1, duration: swap.out, easing: easing.standard, useNativeDriver }).start(swapPage);
       Animated.timing(progress, { toValue: 1, duration: photoFlight.fly + swap.out / 2, easing: easing.standard, useNativeDriver }).start(land);
     });
@@ -114,7 +136,7 @@ export function usePhotoSwap(hero: RefObject<View | null>) {
     </View>
   );
   /** Le doigt fait défiler la page : la photo ne reste pas au-dessus. */
-  const drop = () => stop.current?.();
+  const drop = () => underway.current?.settle();
   return { run, drop, layer, heroShown };
 }
 

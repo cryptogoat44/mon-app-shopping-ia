@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { usePathname } from "expo-router";
 import { t } from "@/i18n";
 import { connectivity, type ConnectionState } from "@/lib/connectivity";
+import { ACCESSIBILITY_TEXT_SCALE_FROM } from "@/lib/text-fit";
 import { useConnectionChecking, useConnectionState, useConnectivityWatch } from "@/lib/use-connectivity";
 import { HEADER_HEIGHT } from "@/components/screen-header";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -22,10 +23,18 @@ import { themedStyles } from "@/theme/themed-styles";
 // navigation ; la logique : lib/connectivity.ts.
 
 /** La place de la capsule, sous la zone du haut : sous la barre de l'écran (la même hauteur partout,
- * components/screen-header.tsx), 8 pt plus bas. La même sur tous les écrans. */
+ * components/screen-header.tsx), 8 pt plus bas. La même sur tous les écrans, sauf ceux de `IN_BAR_ON`. */
 export const CAPSULE_TOP = HEADER_HEIGHT + space.sm;
 /** Le fondu court commun (theme/motion.ts), le même que les autres messages qui paraissent sur place. */
 const FADE_MS = duration.quick;
+
+/** La connexion et l'inscription : leur titre commence juste sous la barre, où la capsule le couvrait (simulateur du fondateur sur
+ * 5e8f1b9, 26 décembre 2026). Elle s'y pose dans la barre, à droite de « ‹ » et jamais sur lui : le titre se lit toujours. Aux tailles
+ * de texte d'accessibilité, trop haute pour la barre, elle garde sa place partout. */
+const IN_BAR_ON = new Set(["/sign-in", "/sign-up", "/mot-de-passe-oublie", "/nouveau-mot-de-passe"]);
+const IN_BAR_TOP = (HEADER_HEIGHT - size.buttonCompact) / 2;
+/** La place de « ‹ », gardée des deux côtés : la capsule reste au milieu. */
+const IN_BAR_SIDE = size.touchTarget + space.sm;
 
 /** Sur l'écran « Connexion à Spotto… » du démarrage, qui dit déjà ce qui se passe : rien de plus. */
 const HIDDEN_ON = new Set(["/connexion"]);
@@ -42,6 +51,8 @@ export function ConnectionCapsule() {
   const checking = useConnectionChecking();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const inBar = IN_BAR_ON.has(pathname) && fontScale < ACCESSIBILITY_TEXT_SCALE_FROM;
   const wanted: Exclude<ConnectionState, "online"> | null = state === "online" || HIDDEN_ON.has(pathname) ? null : state;
   // Ce qui est montré : la capsule voulue, ou la dernière pendant qu'elle part en fondu.
   const [shown, setShown] = useState(wanted);
@@ -62,7 +73,7 @@ export function ConnectionCapsule() {
   if (!shown) return null;
   const offline = shown === "offline";
   return (
-    <View pointerEvents="box-none" style={[styles.place, { top: insets.top + CAPSULE_TOP }]}>
+    <View pointerEvents="box-none" style={[styles.place, inBar ? styles.inBar : null, { top: insets.top + (inBar ? IN_BAR_TOP : CAPSULE_TOP) }]}>
       <Animated.View style={{ opacity }}>
         {offline ? (
           <Pressable
@@ -110,6 +121,7 @@ function useAnnouncements(state: ConnectionState): void {
 
 const styles = themedStyles(() => ({
   place: { position: "absolute", left: space.page, right: space.page, alignItems: "center", zIndex: 20 },
+  inBar: { left: IN_BAR_SIDE, right: IN_BAR_SIDE },
   capsule: {
     minHeight: size.buttonCompact,
     flexDirection: "row",

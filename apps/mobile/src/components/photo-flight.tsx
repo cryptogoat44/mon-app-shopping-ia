@@ -68,7 +68,7 @@ export function useLanding(active: boolean, page: string): { bar: RefObject<View
     const place = hero.current && placeOf(hero.current);
     // Rien trouvé, page en échec : aucune grande image où se poser.
     if (!top || !place) return dropFlight();
-    // La marge du haut de l'écran n'est pas encore posée au tout premier affichage : on la compte nous-mêmes.
+    // Compté depuis la barre du haut, qui commence sous l'heure : juste, que la page glisse encore ou soit déjà arrivée.
     const frame = { ...place, y: insets.top + place.y - top.y };
     if (page === "loading") aimFlight(frame);
     else checkLanding(frame);

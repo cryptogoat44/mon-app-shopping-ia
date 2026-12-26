@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Platform, StyleSheet, View, findNodeHandle, type Text } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useIsFocused } from "expo-router";
 import type { CropRect } from "@monapp/shared-types";
 import { color } from "@/theme/tokens";

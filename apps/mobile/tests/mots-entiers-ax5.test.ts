@@ -265,7 +265,7 @@ describe("B · la pastille collée « prix · Voir chez … » jamais tranchée"
   it("son texte est un texte de barre (1,4 au plus, R20) ; la barre suit sa hauteur mesurée (minHeight, jamais height)", () => {
     expect(read("components/screen-header.tsx")).toContain("export const BAR_TEXT_MAX_SCALE = 1.4;");
     expect(screen).toContain("<View onLayout={(event) => setPillHeight(Math.ceil(event.nativeEvent.layout.height))}>");
-    expect(screen).toMatch(/<Button size="compact" label=\{buyPillText\(heroPrice, buyLabel\)\}[^\n]*numberOfLines=\{1\} maxFontSizeMultiplier=\{BAR_TEXT_MAX_SCALE\} fullWidth testID="pastille-acheter" \/>/);
+    expect(screen).toMatch(/<Button size="compact" label=\{pillText\}[^\n]*numberOfLines=\{1\} maxFontSizeMultiplier=\{BAR_TEXT_MAX_SCALE\} fullWidth testID="pastille-acheter" \/>/);
     expect(screen).toContain("pill && pillHeight > NAV_MIN_HEIGHT ? { minHeight: pillHeight } : null]}>");
     expect(screen).toContain("const NAV_MIN_HEIGHT = 44;");
     expect(styleOf(screen, "nav")).toContain("minHeight: 44");
