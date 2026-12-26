@@ -348,7 +348,7 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
 
   it("carte de la grille : « Boutique connue » et « En stock » côte à côte quand ça tient", () => {
     const card = read("src/components/proposal-card.tsx");
-    expect(styleOf(card, "marks")).toContain('flexDirection: "row", flexWrap: "wrap", columnGap: space.sm');
+    expect(styleOf(card, "marks")).toContain('flexDirection: "row", flexWrap: "wrap", columnGap: space.md');
     // Retours du build 5 : la vignette de la ligne triée (rowImage) a disparu ; plus qu'une carte.
     expect(card).not.toContain("rowImage");
   });

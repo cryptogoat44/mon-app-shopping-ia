@@ -82,8 +82,9 @@ function OfferMarkSheet({ title, body, onClose }: { title: string; body: string;
 
 const styles = themedStyles(() => ({
   // Recette du build 12 (« Boutique officielle de la marque » débordait de sa colonne, sur « Épuisée » de la voisine et
-  // hors de l'écran) : jamais plus large que sa carte ; trop longue, la mention passe à la ligne (R20).
-  note: { flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start", flexShrink: 1, maxWidth: "100%", minHeight: 32 },
+  // hors de l'écran) : jamais plus large que sa carte ; trop longue, la mention passe à la ligne (R20), et garde alors un
+  // peu d'air avec la ligne du dessus (la marge ne change rien à une mention d'une ligne : 32 points de toute façon).
+  note: { flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start", flexShrink: 1, maxWidth: "100%", minHeight: 32, paddingVertical: space.xs },
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
   label: { fontSize: font.label, color: color.acier, flexShrink: 1 },
   known: { color: color.vert, fontWeight: weight.semibold },

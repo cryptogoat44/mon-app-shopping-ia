@@ -162,13 +162,16 @@ export function ProposalCard({
           {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas ». Croquis 47 (validé par le fondateur
               le 16 décembre 2026) : les mentions restent écrites, sans « ⓘ » ; leur explication est dans « À propos ». */}
           <OfferMarkNote piece={piece} maxWidth={cardWidth} />
-          {piece.offerMark && typeof piece.inStock === "boolean" ? (
-            <Text style={styles.markDot} accessible={false}>
-              ·
-            </Text>
-          ) : null}
-          {/* Stock affiché : « En stock » ou « Épuisée » d'après Google (components/stock-note.tsx). */}
-          <StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />
+          {/* Stock affiché : « En stock » ou « Épuisée » d'après Google (components/stock-note.tsx). Le « · » est posé dans
+              l'écart, à gauche de la mention : passée à la ligne, il sort de la rangée, qui le coupe (jamais un point seul). */}
+          <View style={styles.stock}>
+            {piece.offerMark && typeof piece.inStock === "boolean" ? (
+              <Text style={styles.markDot} accessible={false}>
+                ·
+              </Text>
+            ) : null}
+            <StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />
+          </View>
           {/* Retours du build 5 : « Prix lu sur le site » (components/shop-price-note.tsx). */}
           <ShopPriceNote piece={piece} maxWidth={cardWidth} />
         </View>
@@ -362,8 +365,9 @@ const styles = themedStyles(() => ({
   // l'espace vide de leurs voisines, sans les recouvrir.
   // Sous les mentions (32 points, texte de 12 centré : 8 points vides en bas), le lien commence où finit leur texte :
   // marginBottom -8 seul, jamais de marge négative du lien en plus (shopLinkTight). minHeight : rangée vide réservée.
-  marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, marginTop: -5, marginBottom: -8, alignItems: "center", minHeight: 32 },
-  markDot: { fontSize: font.label, color: color.acier },
+  marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.md, marginTop: -5, marginBottom: -8, alignItems: "center", minHeight: 32, overflow: "hidden" },
+  stock: { flexDirection: "row", alignItems: "center", flexShrink: 1, maxWidth: "100%" },
+  markDot: { position: "absolute", left: -space.md, width: space.md, textAlign: "center", fontSize: font.label, color: color.acier },
   // Deux lignes réservées : les rangées restent alignées (minHeight, jamais height).
   cardName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre, marginTop: 8, minHeight: 2 * lineHeight.secondary },
   cardMetaRow: { flexDirection: "row", marginTop: 2 },
