@@ -238,6 +238,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const [kept, setKept] = useState<Set<string>>(new Set());
   // Ajout aux Envies confirmé par le serveur : « Ajoutée à vos Envies · Voir mes Envies » (lot « premier essai »).
   const [keptSaved, setKeptSaved] = useState<Set<string>>(new Set());
+  // La pièce que « Garder » vient de garder : son message, encore à faire voir (onKeptNoticeLayout).
+  const noticeToShow = useRef<string | null>(null);
   // Parcours 3 : par proposition gardée pendant cette visite, son Envie et
   // l'état de son alerte de baisse de prix (lib/keep-alert.ts).
   const [keptWishes, setKeptWishes] = useState<ReadonlyMap<string, KeptWish>>(new Map());
@@ -795,7 +797,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setActionError(null);
     // Point 7 : « Gardée » touchée retire la pièce des Envies, avec « Annuler ».
     if (kept.has(piece.id)) return void handleUnkeep(piece);
+    noticeToShow.current = piece.id;
     if (!(await keepPiece(piece, "save"))) setActionError(t.result.keepError);
+  }
+
+  /** Le message de « Garder » vient d'arriver : le signet finit de se remplir, puis la page le fait voir s'il est derrière la
+   * barre du bas. Une seule fois par « Garder » : rien ne bouge quand on revient à une pièce déjà gardée. */
+  function onKeptNoticeLayout(event: LayoutChangeEvent) {
+    if (!piece || noticeToShow.current !== piece.id) return;
+    noticeToShow.current = null;
+    const { y, height } = event.nativeEvent.layout;
+    const below = resultBottomSpace(insets.bottom, barHeight);
+    setTimeout(() => heroReveal.revealNotice({ top: y, height }, below), reduceMotionNow() ? 0 : keepFill.fill);
   }
 
   /** Point 7 (retours du fondateur sur le build 11) : retirer une pièce gardée de vos Envies, depuis la page (sa case
@@ -1914,7 +1927,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             <LuxuryResaleEntry resale={result.luxuryResale} />
             {/* Sans clé (VoiceOver ne relit pas le message à chaque pièce). Jamais sous « Garder » (recette du build 12 : la ligne arrivée après un retrait rapide). */}
             {kept.has(piece.id) && keptSaved.has(piece.id) ? (
-              <KeptNotice pieceId={piece.id} onOpen={() => openWishlistFromSpotter(router)} alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))} below={ownTargetText(keptAlerts.get(piece.id), getActiveLocale())} onEdit={() => editAlertFor(piece)} />
+              <KeptNotice pieceId={piece.id} onOpen={() => openWishlistFromSpotter(router)} alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))} below={ownTargetText(keptAlerts.get(piece.id), getActiveLocale())} onEdit={() => editAlertFor(piece)} onLayout={onKeptNoticeLayout} />
             ) : null}
             {piece.real && reported ? <ReportedLine reason={reported} actions={reportActions(piece)} /> : null}
             {actionError ? <ErrorMessage style={styles.actionError}>{actionError}</ErrorMessage> : null}

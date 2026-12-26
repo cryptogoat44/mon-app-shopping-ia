@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { AccessibilityInfo, Platform, Pressable, Text, View } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, Text, View, type LayoutChangeEvent } from "react-native";
 import { color, font, space } from "@/theme/tokens";
 import { lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
@@ -15,9 +15,10 @@ import { themedStyles } from "@/theme/themed-styles";
  * Retour du fondateur sur le build 13 (26 décembre 2026 : « je peux pas régler l'alerte directement depuis mes résultats ») :
  * « Régler l'alerte » (`onEdit`) ouvre la feuille de la cloche, la même que dans les Envies, où elle se coupe aussi ;
  * `below` : le prix choisi par la personne, écrit dans la phrase.
+ * `onLayout` : l'écran le fait voir quand il arrive derrière la barre du bas (lib/result-scroll.ts, noticeScrollTarget).
  * `pieceId` : la pièce de la grande carte ; le message n'est pas relu quand elle passe d'une pièce gardée à une autre
  * (lib/kept-notice-state.ts). */
-export function KeptNotice({ pieceId, onOpen, alert = "none", below = null, onEdit }: { pieceId: string; onOpen: () => void; alert?: KeptAlert; below?: string | null; onEdit?: () => void }) {
+export function KeptNotice({ pieceId, onOpen, alert = "none", below = null, onEdit, onLayout }: { pieceId: string; onOpen: () => void; alert?: KeptAlert; below?: string | null; onEdit?: () => void; onLayout?: (event: LayoutChangeEvent) => void }) {
   const text = alert === "on" ? (below ? t.firstTry.keptWithAlertBelow(below) : t.firstTry.keptWithAlert) : alert === "off" ? t.firstTry.alertTurnedOff : t.firstTry.kept;
   const announced = useRef<AnnouncedNotice | null>(null);
   useEffect(() => {
@@ -27,7 +28,7 @@ export function KeptNotice({ pieceId, onOpen, alert = "none", below = null, onEd
   }, [pieceId, text]);
 
   return (
-    <View accessibilityLiveRegion="polite">
+    <View accessibilityLiveRegion="polite" onLayout={onLayout}>
       <View style={styles.row}>
         <Text style={styles.text}>{text}</Text>
         {alert !== "none" && onEdit ? (

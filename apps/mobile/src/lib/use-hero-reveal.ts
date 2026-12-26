@@ -5,7 +5,7 @@
 import { useRef, useState, type RefObject } from "react";
 import { AccessibilityInfo, Platform, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView } from "react-native";
 import { t } from "../i18n";
-import { returnToTopOnViewChange, sectionArrivedAbove, sectionScrollTarget, shouldRevealHero, type Area, type Viewport } from "./result-scroll";
+import { noticeScrollTarget, returnToTopOnViewChange, sectionArrivedAbove, sectionScrollTarget, shouldRevealHero, type Area, type Viewport } from "./result-scroll";
 import { pageScrolled, resetPagePosition } from "./result-tab-bar";
 // « Réduire les animations » : la page saute d'un coup au lieu de défiler (le réglage commun, suivi en direct).
 import { useReduceMotion } from "./use-reduce-motion";
@@ -78,6 +78,11 @@ export function useHeroReveal(scrollRef: RefObject<ScrollView | null>, onPositio
      * d'un coup avec « Réduire les animations ». Posée sous la rangée collée, jamais dessous. */
     scrollToSection: (y: number) => {
       scrollRef.current?.scrollTo({ y: sectionScrollTarget(y, covered.current), animated: !reduceMotion });
+    },
+    /** Le message de « Garder », quand il arrive derrière la barre du bas (`below`) : la page descend de ce qu'il manque. */
+    revealNotice: (notice: Area, below: number) => {
+      const target = noticeScrollTarget(viewport.current, notice, covered.current, below);
+      if (target !== null) scrollRef.current?.scrollTo({ y: target, animated: !reduceMotion });
     },
     /** Section apparue d'elle-même (« Résultats pour vos mots ») : amenée en
      * haut de l'écran seulement si elle est arrivée au-dessus de la partie

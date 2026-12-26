@@ -44,6 +44,16 @@ export function sectionArrivedAbove(viewport: Viewport, sectionTop: number, cove
   return sectionTop < viewport.scrollY + covered;
 }
 
+/** « Garder » vient de répondre : son message (« Régler l'alerte ») arrive sous les actions, souvent derrière la barre du
+ * bas (retour du fondateur sur le build 13 : « je peux pas régler l'alerte directement depuis mes résultats »). Où amener
+ * la page pour le voir en entier, au-dessus de `below` (ce que la barre recouvre) ; null : il se voit déjà, ou la personne
+ * est passée plus bas. Un message plus haut que l'écran garde son début visible, sous la rangée collée. */
+export function noticeScrollTarget(viewport: Viewport, notice: Area, covered: number, below: number): number | null {
+  if (viewport.height <= 0 || notice.height <= 0) return null;
+  const target = Math.min(notice.top + notice.height + below - viewport.height, sectionScrollTarget(notice.top, covered));
+  return target > viewport.scrollY ? target : null;
+}
+
 // ---- Retours du build 4 (lot « résultats ») ----
 
 /** Indices des premiers enfants de la page des résultats (spot/result.tsx),

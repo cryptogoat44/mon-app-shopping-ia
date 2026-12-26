@@ -214,7 +214,7 @@ describe("3. Un refus de l'alerte ne défait jamais « Garder »", () => {
     expect([fr.firstTry.editAlert, en.firstTry.editAlert]).toEqual(["Régler l'alerte", "Set alert"]);
     expect(fr.firstTry.keptWithAlertBelow("80 €")).toBe("Ajoutée à vos Envies. Alerte si le prix passe sous 80 €.");
     const screen = code("app/(app)/spot/result.tsx");
-    expect(screen).toContain("onEdit={() => editAlertFor(piece)} />");
+    expect(screen).toContain("onEdit={() => editAlertFor(piece)} onLayout={onKeptNoticeLayout} />");
     expect(screen).toMatch(/\{alerts\.available && alertTarget \? \(\s*<WishAlertSheet/);
     // L'état rendu par le serveur ouvre la feuille ; enregistrée, elle rallume ou coupe la ligne.
     expect(screen).toContain("if (alert) setKeptAlerts((prev) => new Map(prev).set(piece.id, alert));");
