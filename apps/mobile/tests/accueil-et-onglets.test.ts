@@ -253,8 +253,9 @@ describe("taper dans le champ accroché : il reste en haut", () => {
     // Redessiné seulement si l'en-tête change de hauteur (au point près).
     expect(home).toContain("setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));");
     expect(home).toContain('content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },');
-    // Suivi par la liste elle-même (components/pinned-title.tsx), sans rien redessiner.
-    expect(home).toMatch(/usePinnedTitle\(\s*\(\) => list\.current,\s*\(event\) => \{\s*scrollY\.current = event\.nativeEvent\.contentOffset\.y;\s*\}\s*\)/);
+    // Suivi par la liste elle-même (components/pinned-title.tsx), sans rien redessiner ; et la toute fin de l'élan
+    // (lib/glide-tail.ts, tests/fin-de-l-elan.test.ts).
+    expect(home).toMatch(/usePinnedTitle\(\s*\(\) => list\.current,\s*\(event\) => \{\s*scrollY\.current = event\.nativeEvent\.contentOffset\.y;\s*glideTail\.sample\(event\);\s*\}\s*\)/);
     expect(home).toContain("{...pinned.scrollProps}");
     expect(home).toContain("const markEdit = () => setPinnedAtEdit(historyPinnedAtEdit(holdingRef.current, scrollY.current, fieldY.current));");
     expect(home.match(/markEdit\(\);/g)).toHaveLength(2);

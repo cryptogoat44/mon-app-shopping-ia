@@ -323,7 +323,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   };
   const heroReveal = useHeroReveal(scrollRef, updatePill);
   // La fin de l'élan, si lente que la page paraît arrêtée, n'avale plus un toucher (lib/glide-tail.ts).
-  const glideTail = useGlideTail(scrollRef);
+  const glideTail = useGlideTail((y) => scrollRef.current?.scrollTo({ y, animated: false }));
   const measureBuyButton = (event: LayoutChangeEvent) => {
     buyButton.current = { top: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height };
   };

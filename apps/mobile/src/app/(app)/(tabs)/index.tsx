@@ -39,6 +39,7 @@ import { screenshotFileUri, type LatestScreenshot } from "@/lib/latest-screensho
 import { reopenParams } from "@/lib/recent-searches";
 import { refreshOutcome, type RefreshOutcome } from "@/lib/refresh-band";
 import { useSearchHistory, type HistoryEntry } from "@/lib/use-search-history";
+import { useGlideTail } from "@/lib/use-glide-tail";
 import { sharedRefusalMessage, type SharedItem } from "@/lib/shared-item";
 import { useImageDrop } from "@/lib/image-drop";
 import { beginPhotoSearch, type PhotoOrigin } from "@/lib/video-context";
@@ -642,11 +643,14 @@ export default function SpotterScreen() {
     }, [reloadHistory, refreshLatestVideo, refreshScreenshots])
   );
 
+  // Sur « Récemment spottées », un toucher à la toute fin de l'élan ouvre la pièce (lib/glide-tail.ts).
+  const glideTail = useGlideTail((y) => list.current?.scrollToOffset({ offset: y, animated: false }));
   // Tirer pour relire : le titre et sa phrase restent en haut, la bande s'ouvre dessous (components/pinned-title.tsx).
   const pinned = usePinnedTitle(
     () => list.current,
     (event) => {
       scrollY.current = event.nativeEvent.contentOffset.y;
+      glideTail.sample(event);
     }
   );
 
@@ -808,6 +812,9 @@ export default function SpotterScreen() {
         ListFooterComponent={<HistoryFooter history={history} />}
         onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
         {...pinned.scrollProps}
+        onScrollBeginDrag={glideTail.begin}
+        onScrollEndDrag={glideTail.release}
+        onMomentumScrollEnd={glideTail.end}
         onEndReached={history.loadMore}
         // Fluidité (26 décembre 2026) : la suite de l'historique est demandée 3 écrans avant la fin, au lieu d'un demi : on ne
         // bute plus sur le bas de la liste à chaque page. Dans une recherche (plus longue sur le serveur), comme avant.
