@@ -335,6 +335,9 @@ describe("le zoom sur place dans EnlargeableImage (lecture du code)", () => {
     expect(inPlace).toContain("(readerOn ? false : claimZoomHint(AsyncStorage, Platform.OS))");
     expect(inPlace).toContain('pointerEvents="none"');
     expect(inPlace).toContain("{t.common.zoomHint}");
+    // Au-dessus de la zone de « Votre pièce » (44 points, à 4 du bas) : les deux se touchaient sur l'iPhone SE (rapport sur 0edf068).
+    expect(viewer).toContain('hint: { position: "absolute", left: 0, right: 0, bottom: space.xs + 44 + space.xs, alignItems: "center" }');
+    expect(read("src/components/your-piece.tsx")).toContain('zone: { position: "absolute", left: space.xs, bottom: space.xs, minHeight: 44,');
     expect(inPlace).toContain("setTimeout(() => hideHintRef.current(), ZOOM_HINT_MS)");
     // Disparaît au premier pincement.
     expect(inPlace.slice(inPlace.indexOf("onPanResponderGrant"))).toMatch(/^onPanResponderGrant: \(\) => \{\s+changeStateRef\.current\("zooming"\);\s+hideHintRef\.current\(\);/);

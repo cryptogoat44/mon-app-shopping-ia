@@ -96,6 +96,7 @@ import { WordsOutcome } from "@/components/words-outcome";
 import { bottomWordsSectionHidden, pieceFoundByAiShown, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
 import { launchNotes, seenImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
+import { useGlideTail } from "@/lib/use-glide-tail";
 import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
 import { resultBarCover, resultBottomSpace, resultPage } from "@/lib/result-tab-bar";
 import { FLOATING_BAR } from "@/lib/tab-bar-metrics";
@@ -321,6 +322,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setPillShown(next);
   };
   const heroReveal = useHeroReveal(scrollRef, updatePill);
+  // La fin de l'élan, si lente que la page paraît arrêtée, n'avale plus un toucher (lib/glide-tail.ts).
+  const glideTail = useGlideTail(scrollRef);
   const measureBuyButton = (event: LayoutChangeEvent) => {
     buyButton.current = { top: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height };
   };
@@ -549,6 +552,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     // La page défile sous le doigt : la photo venue de « Récemment spottées » ne reste pas au-dessus d'elle.
     if (Math.abs(event.nativeEvent.contentOffset.y) > 2) dropFlight();
     heroReveal.onScroll(event);
+    glideTail.sample(event);
     if (offerWatch) offerWatcher.current?.check();
   }
 
@@ -1686,12 +1690,21 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
         automaticallyAdjustKeyboardInsets
         onScroll={onListScroll}
-        onScrollBeginDrag={photoSwap.drop}
+        onScrollBeginDrag={() => {
+          glideTail.begin();
+          photoSwap.drop();
+        }}
         // iPhone : le dernier onScroll peut arriver avant la fin d'un mouvement (toucher l'heure, doigt relâché, élan) ;
         // ces trois événements de fin donnent la vraie position, pour que la loupe ferme bien une fois en haut.
         onScrollToTop={heroReveal.onScroll}
-        onScrollEndDrag={heroReveal.onScroll}
-        onMomentumScrollEnd={heroReveal.onScroll}
+        onScrollEndDrag={(event) => {
+          heroReveal.onScroll(event);
+          glideTail.release(event);
+        }}
+        onMomentumScrollEnd={(event) => {
+          glideTail.end();
+          heroReveal.onScroll(event);
+        }}
         scrollEventThrottle={32}
         onLayout={heroReveal.onViewportLayout}
         // Trié par prix : la ligne regardée reste à sa place quand une boutique arrive au-dessus

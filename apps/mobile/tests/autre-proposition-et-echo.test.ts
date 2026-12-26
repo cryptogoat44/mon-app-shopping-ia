@@ -35,7 +35,7 @@ describe("l'autre proposition monte", () => {
     expect(swapFile).toMatch(/mine\.settle = \(\) => \{\s*swapPage\(\);\s*finish\(\);/);
     expect(swapFile).toContain("guard.current = setTimeout(mine.settle, 2 * photoFlight.guard);");
     // Le doigt fait défiler la page pendant qu'elle monte : la copie s'en va, la page est déjà la bonne.
-    expect(result).toContain("onScrollBeginDrag={photoSwap.drop}");
+    expect(result).toMatch(/onScrollBeginDrag=\{\(\) => \{[^}]*photoSwap\.drop\(\);/);
     expect(swapFile).toMatch(/const finish = \(\) => \{[\s\S]*?heroShown\.setValue\(1\);/);
     expect(result).toContain("{ opacity: photoSwap.heroShown }");
     expect(swap.out + swap.in).toBeLessThan(photoFlight.fly + 200);

@@ -163,8 +163,10 @@ describe("relecture du lot : la loupe lit la vraie position, et la pastille de l
     onScroll(0); // onScrollToTop, à la fin de la remontée
     expect(resultBarAction("index", viewport)).toEqual({ kind: "close", href: "/" });
     // Les trois événements de fin passent par la même fonction que onScroll.
-    for (const end of ["onScrollToTop", "onScrollEndDrag", "onMomentumScrollEnd"]) {
-      expect(screen, end).toContain(`${end}={heroReveal.onScroll}`);
+    // (Les deux derniers suivent aussi la fin de l'élan : tests/fin-de-l-elan.test.ts.)
+    expect(screen).toContain("onScrollToTop={heroReveal.onScroll}");
+    for (const end of ["onScrollEndDrag", "onMomentumScrollEnd"]) {
+      expect(screen, end).toMatch(new RegExp(`${end}=\\{\\(event\\) => \\{[^}]*heroReveal\\.onScroll\\(event\\);`));
     }
   });
 
