@@ -1,9 +1,9 @@
 import { Children, Fragment, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { Animated, Keyboard, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { Animated, Keyboard, Modal, PanResponder, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type AccessibilityRole, type KeyboardEvent, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { InSheet } from "@/lib/in-sheet";
-import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, startsSheetDrag } from "@/lib/sheet-motion";
+import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, sheetKeyboardSpace, startsSheetDrag } from "@/lib/sheet-motion";
 import { CheckIcon } from "@/components/icons";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -93,9 +93,9 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
   const style = [styles.panelNight, given];
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
-  const keyboardUp = useKeyboardUp(avoidKeyboard);
   // La fenêtre (Modal) elle-même : elle reste là pendant la descente, et part ensuite.
   const [shown, setShown] = useState(visible);
+  const keyboardSpace = useKeyboardSpace(avoidKeyboard && shown, windowHeight);
   const [backdrop] = useState(() => new Animated.Value(0));
   const [offset] = useState(() => new Animated.Value(windowHeight));
   const [fade] = useState(() => new Animated.Value(1));
@@ -270,10 +270,10 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
   }
 
   const label = closeLabel ?? t.common.close;
-  const bottomSpace = keyboardUp ? 0 : insets.bottom;
+  const bottomSpace = keyboardSpace > 0 ? 0 : insets.bottom;
   const panel = (
-    <Animated.View
-      style={[styles.panel, style, { opacity: fade, transform: [{ translateY: offset }] }]}
+    <View
+      style={[styles.panel, style]}
       onLayout={onPanelLayout}
       accessibilityViewIsModal
       testID={testID}
@@ -308,7 +308,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
       </InSheet.Provider>
       {/* La barre d'accueil de l'iPhone (rien au-dessus du clavier, qui la couvre). */}
       {bottomSpace > 0 ? <View style={{ height: bottomSpace }} /> : null}
-    </Animated.View>
+    </View>
   );
 
   return (
@@ -318,16 +318,18 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
           <Pressable style={styles.fill} onPress={dismissByMember} accessible={false} testID="feuille-voile" />
         </Animated.View>
-        {/* Jamais sous l'heure : la feuille s'arrête sous la barre d'état (le voile, lui, la couvre). */}
-        {avoidKeyboard ? (
-          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">
-            {panel}
-          </KeyboardAvoidingView>
-        ) : (
-          <View style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">
+        {/* Ce qui monte et descend, c'est ce cadre, grand comme la fenêtre, et jamais la feuille elle-même (retour du
+            fondateur du 26 décembre 2026 : le clavier de « Nouvelle collection » couvrait la feuille, invisible). Sur
+            l'iPhone, une vue animée dont la TAILLE change pendant son mouvement est remise par React Native à sa position
+            d'avant : ici, sous l'écran. Or la feuille change de hauteur dès que le clavier vient (la place de la barre
+            d'accueil s'en va). Le cadre, lui, garde toujours la même taille. */}
+        <Animated.View style={[styles.mover, { opacity: fade, transform: [{ translateY: offset }] }]} pointerEvents="box-none">
+          {/* Jamais sous l'heure : la feuille s'arrête sous la barre d'état (le voile, lui, la couvre). Au-dessus du
+              clavier quand elle porte un champ (`avoidKeyboard`). */}
+          <View style={[styles.dock, { paddingTop: insets.top, paddingBottom: keyboardSpace }]} pointerEvents="box-none">
             {panel}
           </View>
-        )}
+        </Animated.View>
         {nested}
       </View>
     </Modal>
@@ -435,26 +437,41 @@ export function SheetRow({
   );
 }
 
-/** Le clavier est-il ouvert ? (Seulement pour une feuille qui l'évite ; sinon toujours faux.) */
-function useKeyboardUp(enabled: boolean): boolean {
-  const [up, setUp] = useState(false);
+/** La place que prend le clavier de l'iPhone en bas de la fenêtre, tant que la feuille est ouverte (0 : pas de clavier).
+ * La feuille la suit dans le même mouvement que lui. Relue quand le clavier est arrivé (`keyboardDidShow`) : si son
+ * annonce s'est perdue pendant l'ouverture de la fenêtre, la feuille monte quand même. Fermée, elle n'écoute rien. */
+function useKeyboardSpace(listening: boolean, windowHeight: number): number {
+  const [space, setSpace] = useState(0);
+  const current = useRef(0);
   useEffect(() => {
-    if (!enabled || Platform.OS === "web") return;
-    const ios = Platform.OS === "ios";
-    const show = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", () => setUp(true));
-    const hide = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () => setUp(false));
-    return () => {
-      show.remove();
-      hide.remove();
+    if (!listening || Platform.OS !== "ios") return;
+    const follow = (next: number, event?: KeyboardEvent) => {
+      if (next === current.current) return;
+      current.current = next;
+      if (event) Keyboard.scheduleLayoutAnimation(event);
+      setSpace(next);
     };
-  }, [enabled]);
-  return enabled && up;
+    const place = (event: KeyboardEvent) => follow(sheetKeyboardSpace(windowHeight, event.endCoordinates), event);
+    const subscriptions = [
+      Keyboard.addListener("keyboardWillShow", place),
+      Keyboard.addListener("keyboardDidShow", place),
+      Keyboard.addListener("keyboardWillHide", (event) => follow(0, event)),
+    ];
+    // Déjà là quand la feuille s'ouvre.
+    follow(sheetKeyboardSpace(windowHeight, Keyboard.metrics()));
+    return () => {
+      for (const subscription of subscriptions) subscription.remove();
+      follow(0);
+    };
+  }, [listening, windowHeight]);
+  return listening ? space : 0;
 }
 
 const styles = themedStyles(() => ({
   root: { flex: 1, overflow: "hidden" },
   backdrop: { backgroundColor: color.voile },
   fill: { flex: 1 },
+  mover: { flex: 1 },
   dock: { flex: 1, justifyContent: "flex-end" },
   // Version 6 : la nuit, un cran au-dessus de la page (`surface`), un filet sur le bord du haut et une poignée qui s'y
   // voit : sur la page voilée, le bord et les coins disparaissaient. Le jour, la couleur de la page.

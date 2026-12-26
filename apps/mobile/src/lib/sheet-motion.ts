@@ -63,3 +63,10 @@ export function sheetCloseDuration(remaining: number, velocity: number): number 
   if (!(velocity > SHEET_DRAG.velocity)) return SHEET_TIMING.panelOut;
   return Math.round(Math.min(SHEET_TIMING.panelOut, Math.max(120, remaining / velocity)));
 }
+
+/** Ce que le clavier couvre en bas d'une fenêtre haute de `windowHeight` (0 : rien). `frame` : la place annoncée par iOS
+ * (`endCoordinates`) ; une hauteur nulle, ou un haut à 0 (« Préférer les transitions par fondu »), n'est pas un clavier. */
+export function sheetKeyboardSpace(windowHeight: number, frame: { screenY: number; height: number } | null | undefined): number {
+  if (!frame || !(frame.height > 0) || !(frame.screenY > 0) || !(windowHeight > 0)) return 0;
+  return Math.max(0, windowHeight - frame.screenY);
+}

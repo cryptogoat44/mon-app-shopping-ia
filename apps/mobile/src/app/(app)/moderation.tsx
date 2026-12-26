@@ -180,6 +180,8 @@ export default function ModerationScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        // Retour du build 14 : la précision d'une décision s'écrit au-dessus du clavier, jamais dessous.
+        automaticallyAdjustKeyboardInsets
         refreshControl={<AppRefreshControl onRefresh={reload} />}
         {...scrollProps}
         showsVerticalScrollIndicator={false}

@@ -293,8 +293,8 @@ describe("revue des champs (build 11) : un seul mouvement à l'ouverture du clav
     expect(sheet).toMatch(/avoidKeyboard\s+style=\{styles\.sheet\}/);
     expect(sheet).toMatch(/flexShrink: 1,\s+justifyContent: "flex-end",\s+overflow: "hidden",/);
     const shared = readFileSync(join(SRC, "components/sheet.tsx"), "utf8");
-    expect(shared).toContain('<View style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">');
-    expect(shared).toContain('style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">');
+    // Retour du build 14 : un seul cadre, avec la place du clavier en bas (0 sans lui).
+    expect(shared).toContain('<View style={[styles.dock, { paddingTop: insets.top, paddingBottom: keyboardSpace }]} pointerEvents="box-none">');
     expect(shared).toContain("<Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>");
     expect(shared).toContain("backdrop: { backgroundColor: color.voile },");
   });

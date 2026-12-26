@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, startsSheetDrag } from "../src/lib/sheet-motion";
+import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, sheetKeyboardSpace, startsSheetDrag } from "../src/lib/sheet-motion";
 import { duration, spring } from "../src/theme/motion";
 
 // Build 11, troisième vague (retours du fondateur du 15 décembre 2026 : « barre sombre… très moche… je veux quelque
@@ -88,7 +88,10 @@ describe("la feuille partagée (components/sheet.tsx)", () => {
     expect(backdropEnd).toBeLessThan(sheet.indexOf("{panel}", backdropAt));
     expect(sheet.slice(backdropAt, backdropEnd)).not.toContain("translateY");
     expect(sheet).toContain("backdrop: { backgroundColor: color.voile },");
-    expect(sheet).toContain("style={[styles.panel, style, { opacity: fade, transform: [{ translateY: offset }] }]}");
+    // Retour du build 14 : ce qui glisse est le cadre, de taille fixe ; la feuille, dont la hauteur change avec le
+    // clavier, est une vue ordinaire dedans.
+    expect(sheet).toContain('<Animated.View style={[styles.mover, { opacity: fade, transform: [{ translateY: offset }] }]} pointerEvents="box-none">');
+    expect(sheet).toMatch(/const panel = \(\s*<View\s+style=\{\[styles\.panel, style\]\}/);
     expect(sheet).toContain('const useNativeDriver = Platform.OS !== "web";');
     expect(sheet).toContain("Animated.timing(backdrop, { toValue: 1, duration: SHEET_TIMING.backdropIn");
     expect(sheet).toContain("Animated.spring(offset, { toValue: 0, ...SHEET_SPRING, useNativeDriver })");
@@ -146,10 +149,32 @@ describe("la feuille partagée (components/sheet.tsx)", () => {
   });
 
   it("la barre d'accueil en bas, jamais sous l'heure, le clavier évité sur demande", () => {
-    expect(sheet).toContain("const bottomSpace = keyboardUp ? 0 : insets.bottom;");
+    expect(sheet).toContain("const bottomSpace = keyboardSpace > 0 ? 0 : insets.bottom;");
     expect(sheet).toContain("{bottomSpace > 0 ? <View style={{ height: bottomSpace }} /> : null}");
-    expect(sheet.match(/style=\{\[styles\.dock, \{ paddingTop: insets\.top \}\]\}/g)).toHaveLength(2);
-    expect(sheet).toContain('<KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}');
+    expect(sheet).toContain("style={[styles.dock, { paddingTop: insets.top, paddingBottom: keyboardSpace }]}");
+  });
+
+  it("retour du build 14 (« Nouvelle collection » : le clavier couvrait la feuille) : la vue animée garde sa taille, et l'arrivée du clavier est relue", () => {
+    // React Native remet une vue animée dont la taille change à sa position d'avant (ici, sous l'écran) : la feuille,
+    // le clavier et la barre d'accueil ne changent que la taille de ce qui est DANS le cadre.
+    expect(sheet).toContain("mover: { flex: 1 },");
+    const mover = sheet.slice(sheet.indexOf("<Animated.View style={[styles.mover"), sheet.indexOf("{nested}"));
+    expect(mover).toContain("paddingBottom: keyboardSpace");
+    expect(mover).toContain("{panel}");
+    expect(code(sheet)).not.toContain("KeyboardAvoidingView");
+    // Annoncé, puis relu une fois arrivé : une annonce perdue pendant l'ouverture ne laisse pas la feuille dessous.
+    for (const event of ["keyboardWillShow", "keyboardDidShow", "keyboardWillHide"]) expect(sheet).toContain(`Keyboard.addListener("${event}"`);
+    expect(sheet).toContain("Keyboard.scheduleLayoutAnimation(event)");
+  });
+
+  it("la place du clavier : ce qu'il couvre, 0 sans lui ou sans place lisible", () => {
+    expect(sheetKeyboardSpace(844, { screenY: 508, height: 336 })).toBe(336);
+    expect(sheetKeyboardSpace(844, { screenY: 844, height: 336 })).toBe(0);
+    expect(sheetKeyboardSpace(844, { screenY: 900, height: 336 })).toBe(0);
+    expect(sheetKeyboardSpace(844, { screenY: 0, height: 0 })).toBe(0);
+    expect(sheetKeyboardSpace(844, { screenY: 0, height: 336 })).toBe(0);
+    expect(sheetKeyboardSpace(844, null)).toBe(0);
+    expect(sheetKeyboardSpace(0, { screenY: 508, height: 336 })).toBe(0);
   });
 });
 
