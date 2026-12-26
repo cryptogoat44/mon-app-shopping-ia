@@ -39,4 +39,21 @@ describe("lookupVideoLink garde le coupe-circuit du serveur `instagramControls`"
     // Interrupteurs illisibles : les lecteurs restent coupés, comme avant.
     expect(await playersFor(null)).toStrictEqual({ tiktok: false, instagram: false });
   });
+
+  it("« Réessayer » : l'ancienne réponse est oubliée avant de décider, le script coupé le reste", () => {
+    const gate = readFileSync(join(__dirname, "..", "src", "components", "official-gate.tsx"), "utf8");
+    const retry = gate.slice(gate.indexOf("const retry = useCallback("), gate.indexOf("const [busy, setBusy]"));
+    expect(retry).toMatch(/setLookup\(undefined\);\s+setStage\(\{ kind: "checking" \}\);\s+setAttempt\(/);
+  });
+
+  it("script coupé : l'app ne connaît ni l'instant ni la photo affichés dans la carte d'Instagram ; refusé : « 0:00 » ou « 1 » inventés", () => {
+    const spot = readFileSync(join(__dirname, "..", "src", "components", "official-spot.tsx"), "utf8");
+    expect(spot).toContain("const momentUnknown = stillPhoto || hook.card;");
+    // Les trois endroits : la recherche, la trace de « Mes vidéos et photos », la pastille de l'aperçu.
+    expect(spot).toContain("const seconds = momentUnknown ? null : momentOfFrame(shot.seconds);");
+    expect(spot).toContain("seconds: momentUnknown ? null : shot.seconds, kind:");
+    expect(spot).toContain("momentSeconds: momentUnknown ? null : momentOfFrame(tk.currentTime) }}");
+    expect(spot).toContain("t.player.photos.attachedPhotos(platformName, hook.card ? null : position)");
+    expect(spot).not.toMatch(/stillPhoto \? null : (momentOfFrame|shot\.seconds)/);
+  });
 });

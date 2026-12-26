@@ -183,6 +183,9 @@ const NAV_MIN_HEIGHT = 44;
 
 type ScreenState = InitialResultState | { kind: "error"; searchId: string };
 
+/** Les liens dessinés d'avance (rangée invisible du chargement) : jamais touchables. */
+const noop = () => {};
+
 /** Build 7 (l'attente, croquis 3) : venue de l'attente (`entree: "attente"`, ouverte sans animation), la page
  * reçoit par-dessus elle le même squelette que l'attente, qui s'efface (components/spot-waiting.tsx,
  * WaitingEntryOverlay) : un fondu enchaîné, rien ne saute. Le calque est indépendant de ce que montre la page
@@ -223,7 +226,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Build 11 (point 15) : le message flottant passe au-dessus de « Voir chez … » de la grande carte, jamais dessus.
   const keepToastClear = useToastKeepClear();
   // matchId : proposition de la vignette touchée dans « Récemment spottées » (lib/recent-searches.ts).
-  const { searchId, matchId, entree } = useLocalSearchParams<{ searchId?: string; matchId?: string; entree?: string }>();
+  // liens : « Ce n'est pas la bonne pièce ? » sera là (reopenParams).
+  const { searchId, matchId, entree, liens } = useLocalSearchParams<{ searchId?: string; matchId?: string; entree?: string; liens?: string }>();
   const [state, setState] = useState<ScreenState>(() => chooseInitialResult(getLastSpotResult(), searchId));
   // La copie en mémoire ne sert qu'au passage depuis l'écran Analyse : lue une
   // fois, elle est oubliée (ses mentions propres au lancement sont gardées à
@@ -1380,7 +1384,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   if (state.kind === "loading") {
     // La rangée des liens des résultats qui arrivent, connue d'avance : la grande image a sa place dès maintenant.
-    const linksRowExpected = anotherPiece.pending || anotherPiece.target !== null || successCorrections(corrections.context).length > 0;
+    const correctionsExpected = liens !== undefined || successCorrections(corrections.context).length > 0;
+    const linksRowExpected = anotherPiece.pending || anotherPiece.target !== null || correctionsExpected;
+    const linksExpected = (
+      <>
+        {anotherPiece.target ? <AnotherPieceButton kind={anotherPiece.target.kind} onPress={noop} /> : null}
+        {correctionsExpected ? <CorrectionsLink trailing={anotherPiece.target !== null} onPress={noop} /> : null}
+      </>
+    );
     return (
       <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
@@ -1389,7 +1400,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         <View style={styles.content} {...loadingAccessibility(t.result.loading)}>
           {/* Croquis 33 : rouverte depuis « Récemment spottées », la case grandit jusqu'ici (puis jusqu'à la vraie image). */}
           <ZoomTarget>
-            <ResultsSkeleton shapesOnly linksRow={linksRowExpected} heroPlace={fromPhoto ? landing.hero : undefined} />
+            <ResultsSkeleton shapesOnly linksRow={linksRowExpected} links={linksExpected} heroPlace={fromPhoto ? landing.hero : undefined} />
           </ZoomTarget>
         </View>
         {tabBar}

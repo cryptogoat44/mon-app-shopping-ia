@@ -342,10 +342,11 @@ describe("images de la marque enregistrées (apps/mobile) : celles que le script
     }
   });
 
-  it("les films de l'app : le « S » posé est au centre exact de l'image, à l'ouverture comme pendant l'attente", async () => {
+  it("les films de l'app : le « S » posé est au centre exact de l'image, à l'ouverture comme sur l'image fixe", async () => {
     for (const nom of VERSIONS) {
-      // L'ouverture montre 1536 unités du dessin sur 800 pixels, l'attente 1152 sur 480.
-      for (const [film, cote, unites] of [[`sortie-${nom}`, 800, 1536], [`sillage-${nom}`, 480, 1152], [`fixe-${nom}`, 480, 1152]] as const) {
+      // L'ouverture montre 1536 unités du dessin sur 800 pixels, l'image fixe 1152 sur 480. L'ancien film d'attente
+      // (sillage-*.webp) n'est plus dans l'app depuis les six animations du 26 décembre 2026.
+      for (const [film, cote, unites] of [[`sortie-${nom}`, 800, 1536], [`fixe-${nom}`, 480, 1152]] as const) {
         const fichier = join(ASSETS, "marque/eau", `${film}.webp`);
         const { pages = 1 } = await sharp(fichier).metadata();
         const posee = await pixels(await sharp(fichier, { page: pages - 1 }).ensureAlpha().png().toBuffer());

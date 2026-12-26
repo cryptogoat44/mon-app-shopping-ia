@@ -183,7 +183,7 @@ describe("à l'écran", () => {
 
   it("les résultats s'écrivent une fois la photo posée ; la place du chargement est celle de la page", () => {
     expect(result).toContain("Promise.all([loadSpotResult(pendingSearchId), flightLanded()])");
-    expect(result).toContain("<ResultsSkeleton shapesOnly linksRow={linksRowExpected} heroPlace={fromPhoto ? landing.hero : undefined} />");
+    expect(result).toContain("<ResultsSkeleton shapesOnly linksRow={linksRowExpected} links={linksExpected} heroPlace={fromPhoto ? landing.hero : undefined} />");
     // Elle ne part qu'une fois la place sûre : le lien vers la vidéo est relu sur le téléphone d'abord.
     expect(result).toContain("const landing = useLanding(fromPhoto, page, !anotherPiece.pending);");
     expect(component).toContain("if (!active || !placed) return;");

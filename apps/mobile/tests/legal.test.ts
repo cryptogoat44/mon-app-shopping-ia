@@ -1333,11 +1333,14 @@ describe("politique et conditions : les lecteurs officiels, sans aucun télécha
     expect(enAll).not.toContain("a single search is never visible to others");
     // Le code : « tout de suite » n'existe qu'à partir d'une date postérieure à la mise en ligne de ce texte (dans le code
     // depuis le 9 décembre 2026, en ligne avec certitude depuis le 22) et à la décision du fondateur (26 décembre 2026) ;
-    // la date ne fait rien sans l'interrupteur du serveur, éteint par défaut.
+    // la date ne fait rien sans le réglage du serveur, éteint par défaut, ni tant que les builds 6 à 8 (qui affichent
+    // l'ancienne promesse) sont encore admis.
     const found = code("../backend/src/lib/videoFoundPieces.ts");
     expect(found).toContain('export const CERTAIN_SOURCES = ["tiktok_player", "instagram_player"] as const;');
-    expect(found).toContain('export const CERTAIN_RULE: { since: string | null } = { since: "2026-12-27T00:00:00+01:00" };');
-    expect(found).toContain("return env.VIDEO_FIRST_MEMBER_ENABLED ? CERTAIN_RULE.since : null;");
+    expect(found).toContain('export const CERTAIN_RULE: { since: string | null } = { since: "2026-12-27T00:00:00.000Z" };');
+    expect(found).toContain("export const FIRST_MEMBER_MIN_BUILD = 9;");
+    expect(found).toContain("if (day === null || CERTAIN_RULE.since === null || (env.APP_MIN_IOS_BUILD ?? 0) < FIRST_MEMBER_MIN_BUILD) return null;");
+    expect(found).toContain("return Date.parse(day) > Date.parse(CERTAIN_RULE.since) ? day : CERTAIN_RULE.since;");
   });
 
   it("catégorie tirée des mots d'iOS — permis : une possibilité, une seule catégorie d'une liste fermée, toute l'image d'iOS et rien d'écrit, les mots restent sur le téléphone ; refusé : l'indicatif sans condition", () => {

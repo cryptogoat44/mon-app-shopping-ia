@@ -102,7 +102,7 @@ describe("ce que dit le serveur, sans rien changer pour une app ou un serveur pl
 
   it("l'historique : « Gardée » / « Achetée » seulement pour la proposition montrée, et seulement un vrai oui", () => {
     const client = read("api/client.ts");
-    expect(client).toContain("piece: matchToPiece(shown), ...shownOwnership(search, shown.id) }]");
+    expect(client).toContain("piece: matchToPiece(shown), ...shownOwnership(search, shown.id), ");
     expect(client).toContain("const has = (ids: unknown) => Array.isArray(ids) && ids.includes(shownId);");
     expect(client).toContain('...(has(search.wishlistMatchIds) ? { kept: true as const } : {}), ...(has(search.vaultMatchIds) ? { bought: true as const } : {})');
     expect(read("lib/use-search-history.ts")).toMatch(/export interface HistoryEntry \{[^}]*kept\?: true;\s+bought\?: true;/);

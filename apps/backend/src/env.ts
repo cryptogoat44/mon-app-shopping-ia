@@ -3,6 +3,7 @@ import { z } from "zod";
 import { SENTRY_EU_DSN_PATTERN } from "./lib/sentry.js";
 import { parseMinimumBuild, parseStoreUrl } from "./lib/appVersion.js";
 import { parseServedCommit } from "./lib/serverVersion.js";
+import { parseStartDay } from "./lib/startDay.js";
 
 const envSchema = z.object({
   SUPABASE_URL: z.string().url(),
@@ -281,7 +282,7 @@ const envSchema = z.object({
   // 0038 et 0039, aucune migration). Une pièce y est montrée aux autres
   // membres, sans aucun nom, quand deux membres l'ont trouvée ou que la
   // personne l'a confirmée ; dès le premier membre, depuis notre lecteur,
-  // seulement avec VIDEO_FIRST_MEMBER_ENABLED (ci-dessous).
+  // seulement avec VIDEO_FIRST_MEMBER_SINCE (ci-dessous).
   // ÉTEINT par défaut : seule la valeur exacte "true" l'allume ; éteint, les
   // trois routes répondent 404 « found_pieces_off » et l'app ne montre pas la
   // liste. Allumé par le fondateur, à la main, dans Render, avant l'envoi à
@@ -296,19 +297,20 @@ const envSchema = z.object({
   // lecteur est montrée aux autres membres sous la vidéo sans attendre un
   // deuxième membre, sans aucun nom (lib/videoFirstMember.ts pour GET
   // /api/video-links/lookup et « Garder » ; lib/videoFoundPieces.ts pour la
-  // carte « À voir dans Instagram »). Seulement pour les recherches faites
-  // depuis CERTAIN_RULE.since (lib/videoFoundPieces.ts) ; aucune migration.
-  // ÉTEINT par défaut : seule la valeur exacte "true" l'allume ; éteint, rien
-  // ne change (la règle des deux membres) et la date n'a aucun effet.
-  // N'allumer qu'à la main dans Render, par le fondateur, et seulement quand
-  // la politique de confidentialité qui l'annonce est en ligne ET que les
-  // builds 6 à 8 ne servent plus (ils affichent encore l'ancienne promesse
-  // « au moins deux membres » : APP_MIN_IOS_BUILD=9 au moins).
+  // carte « À voir dans Instagram »). Aucune migration.
+  // Un seul réglage : LE JOUR à partir duquel une recherche compte, écrit
+  // AAAA-MM-JJ. ÉTEINT par défaut : absent ou mal écrit, rien ne change (la
+  // règle des deux membres). Aucun effet non plus tant que APP_MIN_IOS_BUILD
+  // n'est pas à 9 au moins (certainSince, lib/videoFoundPieces.ts) : les
+  // builds 6 à 8 affichent encore l'ancienne promesse « au moins deux
+  // membres ». Écrire le LENDEMAIN du jour où APP_MIN_IOS_BUILD est réglé :
+  // une recherche faite avant, sous l'ancienne promesse, n'est jamais montrée
+  // seule. Réglé à la main dans Render, par le fondateur ; l'effacer coupe.
+  // Modération : une pièce retirée d'une vidéo revient si un membre la
+  // retrouve ; pour que le retrait dure, masquer aussi la boutique
+  // (src/listes/boutiquesMasquees.ts) ou suspendre le compte.
   // Hors de la liste des variables modifiables par les outils (render-guard).
-  VIDEO_FIRST_MEMBER_ENABLED: z
-    .string()
-    .optional()
-    .transform((value) => value === "true"),
+  VIDEO_FIRST_MEMBER_SINCE: z.string().optional().transform(parseStartDay),
   // Build 11, croquis 52 « Les plus spottées cette semaine » (validé par le
   // fondateur le 16 décembre 2026) : GET /api/video-links/most-spotted, le
   // classement des pièces confirmées par plusieurs membres pendant 7 jours,

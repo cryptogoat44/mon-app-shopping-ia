@@ -3,7 +3,7 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest }
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // « L'affichage dès le premier membre » (décision du fondateur du 26 décembre 2026) : GET /api/video-links/lookup et
-// « Garder » (POST /api/video-links/keep), derrière VIDEO_FIRST_MEMBER_ENABLED, éteint par défaut. Sans base ni réseau :
+// « Garder » (POST /api/video-links/keep), derrière VIDEO_FIRST_MEMBER_SINCE, éteint par défaut. Sans base ni réseau :
 // routes sur la fausse base (tables de 0038 et 0039 ; video_products refaite ici d'après la migration 0039). Les mêmes
 // règles sur de vraies tables : tests/memoireVideos.test.ts (base d'essai). Prénoms et boutiques inventés.
 vi.mock("../src/lib/safeFetch.js", () => ({ safeFetch: vi.fn() }));
@@ -15,6 +15,7 @@ vi.mock("../src/env.js", async (importOriginal) => {
 import type { VideoLookupResponse, VideoProduct } from "@monapp/shared-types";
 import { VIDEO_PRODUCTS_LIMIT } from "@monapp/shared-types";
 import { env } from "../src/env.js";
+import { parseStartDay } from "../src/lib/startDay.js";
 import { CERTAIN_RULE, certainSince } from "../src/lib/videoFoundPieces.js";
 import { FIRST_MEMBER_SPOTS_MAX } from "../src/lib/videoFirstMember.js";
 import { VIDEO_MEMORY_MIN_MEMBERS, productKeyOf, resetVideoMemoryProbe } from "../src/lib/videoMemory.js";
@@ -23,7 +24,10 @@ import videoLinksRoutes from "../src/routes/videoLinks.js";
 import { fakeSupabase, type Row } from "./fakeSupabase.js";
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-const RULE = "2026-12-27T00:00:00+01:00";
+const RULE = "2026-12-27T00:00:00.000Z";
+/** Le réglage allumé : un jour écrit par le fondateur, et les builds 6 à 8 refusés par le serveur. */
+const ON = { VIDEO_FIRST_MEMBER_SINCE: RULE, APP_MIN_IOS_BUILD: 9 };
+const OFF = { VIDEO_FIRST_MEMBER_SINCE: null };
 const NOW = Date.parse("2026-12-30T12:00:00.000Z");
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
 const ALICE = "a0000000-0000-4000-8000-000000000001";
@@ -177,7 +181,7 @@ beforeEach(async () => {
   broken = null;
   rpcBroken = false;
   resetVideoMemoryProbe();
-  Object.assign(env, { VIDEO_FIRST_MEMBER_ENABLED: true, VIDEO_FOUND_PIECES_ENABLED: false });
+  Object.assign(env, { ...ON, VIDEO_FOUND_PIECES_ENABLED: false });
   CERTAIN_RULE.since = RULE;
   await buildApp();
 });
@@ -188,20 +192,36 @@ afterEach(async () => {
   app = null;
 });
 
-describe("l'interrupteur VIDEO_FIRST_MEMBER_ENABLED et la date", () => {
-  it("refusé : éteint par défaut (seule la valeur exacte « true » l'allume) ; la date écrite ne fait rien à elle seule ; la règle des deux membres reste à 2", () => {
-    expect(readFileSync(new URL("../src/env.ts", import.meta.url), "utf8")).toMatch(/VIDEO_FIRST_MEMBER_ENABLED: z\s+\.string\(\)\s+\.optional\(\)\s+\.transform\(\(value\) => value === "true"\)/);
-    expect(readFileSync(new URL("../.env.example", import.meta.url), "utf8")).toContain("# VIDEO_FIRST_MEMBER_ENABLED=false");
+describe("le réglage VIDEO_FIRST_MEMBER_SINCE et la date", () => {
+  it("refusé : éteint par défaut ; seul un jour écrit AAAA-MM-JJ l'allume ; la règle des deux membres reste à 2", () => {
+    expect(readFileSync(new URL("../src/env.ts", import.meta.url), "utf8")).toContain("VIDEO_FIRST_MEMBER_SINCE: z.string().optional().transform(parseStartDay),");
+    expect(readFileSync(new URL("../.env.example", import.meta.url), "utf8")).toMatch(/^# VIDEO_FIRST_MEMBER_SINCE=\d{4}-\d{2}-\d{2}$/m);
+    expect(parseStartDay(" 2027-01-15 ")).toBe("2027-01-15T00:00:00.000Z");
+    for (const value of [undefined, "", "true", "15/01/2027", "2027-1-15", "2027-02-30", "2027-13-01", "2027-01-15T10:00:00Z"]) expect(parseStartDay(value), String(value)).toBeNull();
     expect(certainSince()).toBe(RULE);
-    Object.assign(env, { VIDEO_FIRST_MEMBER_ENABLED: false });
+    Object.assign(env, OFF);
     expect(certainSince()).toBeNull();
     expect(VIDEO_MEMORY_MIN_MEMBERS).toBe(2);
+  });
+
+  it("refusé : aucun effet tant que le serveur accepte les builds 6 à 8 ; jamais avant la date du code ; permis : un jour plus tardif", async () => {
+    spotted(ALICE, ["sac"], 0);
+    for (const build of [null, 6, 8]) {
+      Object.assign(env, { APP_MIN_IOS_BUILD: build });
+      expect(certainSince(), String(build)).toBeNull();
+      expect(await names(BOB), String(build)).toEqual([]);
+    }
+    Object.assign(env, { APP_MIN_IOS_BUILD: 14, VIDEO_FIRST_MEMBER_SINCE: "2026-01-01T00:00:00.000Z" });
+    expect(certainSince()).toBe(RULE);
+    expect(await names(BOB)).toEqual(["sac"]);
+    Object.assign(env, { VIDEO_FIRST_MEMBER_SINCE: "2026-12-31T00:00:00.000Z" });
+    expect(await names(BOB)).toEqual([]);
   });
 
   it("refusé : éteint, la même réponse et les mêmes lectures qu'avant (video_products seule, 12 pièces, deux membres)", async () => {
     spotted(ALICE, ["sac", "sac-voisin"], 2);
     spotted(BOB, ["chaussures", "sac-voisin"], 1);
-    Object.assign(env, { VIDEO_FIRST_MEMBER_ENABLED: false });
+    Object.assign(env, OFF);
     expect(await names(CAROL)).toEqual(["sac-voisin ×2"]);
     expect(rpcCalls.filter((call) => call.fn === "video_products").map((call) => call.args)).toEqual([{ p_platform: "instagram", p_video_key: "C8abcDEF123", p_viewer_id: CAROL, p_limit: 12, p_min_members: 2 }]);
     expect(reads).toEqual(["affiliate_links"]);
@@ -255,9 +275,9 @@ describe("ce que voit le membre suivant", () => {
     spotted(ALICE, ["sac-ici", "sac-ressemblant"], 5);
     spotted(BOB, ["sac-ailleurs", "sac-ressemblant"], 1);
     // Avant : la ressemblance seule, comme si elle était la pièce.
-    Object.assign(env, { VIDEO_FIRST_MEMBER_ENABLED: false });
+    Object.assign(env, OFF);
     expect(await names(CAROL)).toEqual(["sac-ressemblant ×2"]);
-    Object.assign(env, { VIDEO_FIRST_MEMBER_ENABLED: true });
+    Object.assign(env, ON);
     expect(await names(CAROL)).toEqual(["sac-ailleurs", "sac-ici", "sac-ressemblant ×2"]);
   });
 
@@ -279,15 +299,20 @@ describe("ce que voit le membre suivant", () => {
     expect((await names(CAROL)).sort()).toEqual(["ceinture ×2", "veste ×2"]);
   });
 
-  it("12 pièces au plus : les premières des recherches du lecteur d'abord, puis les autres pièces d'au moins deux membres", async () => {
+  it("12 pièces au plus : les pièces d'un seul membre d'abord, mais jamais plus de 6 à la place de celles d'au moins deux membres", async () => {
     for (let i = 0; i < 10; i++) spotted(uuid("e"), [`seul-${i}`], 30 + i);
+    // Sans autre pièce, toutes sont montrées.
+    expect(await names(DAVE)).toEqual(Array.from({ length: 10 }, (_, i) => `seul-${i}`));
     const communes = Array.from({ length: 9 }, (_, i) => `commune-${i}`);
     spotted(ALICE, communes, 90, "share");
     spotted(BOB, communes, 91, "app");
     const seen = await names(DAVE);
     expect(seen).toHaveLength(VIDEO_PRODUCTS_LIMIT);
-    expect(seen.slice(0, 10)).toEqual(Array.from({ length: 10 }, (_, i) => `seul-${i}`));
-    expect(seen.slice(10).every((name) => /^commune-\d ×2$/.test(name))).toBe(true);
+    expect(seen.slice(0, 6)).toEqual(Array.from({ length: 6 }, (_, i) => `seul-${i}`));
+    expect(seen.slice(6).every((name) => /^commune-\d ×2$/.test(name))).toBe(true);
+    // Confirmée par un autre membre : la pièce de deux membres passe devant toutes les pièces d'un seul.
+    await post(CAROL, "confirm", "commune-8");
+    expect((await names(DAVE)).slice(0, 2)).toEqual(["commune-8 ×2", "seul-0"]);
   });
 
   it("une pièce de deux membres rangée par la base au-delà des 12 premières n'est jamais montrée comme celle d'un seul", async () => {
@@ -314,9 +339,12 @@ describe("ce qui ne donne rien", () => {
   it("refusé : une recherche d'avant la date ; une capture d'écran associée ; un compte suspendu", async () => {
     const before = spotted(ALICE, ["sac"], 0);
     const spot = fake.table("video_spots").find((row) => row.id === before.spotId)!;
-    spot.created_at = "2026-12-26T22:59:59.000Z";
-    expect(await names(BOB)).toEqual([]);
-    spot.created_at = "2026-12-26T23:00:00.000Z";
+    // Minuit à Paris, puis une heure de marge : une recherche lancée le 26 au soir peut n'être notée que 30 minutes après.
+    for (const at of ["2026-12-26T23:00:00.000Z", "2026-12-26T23:59:59.000Z"]) {
+      spot.created_at = at;
+      expect(await names(BOB), at).toEqual([]);
+    }
+    spot.created_at = "2026-12-27T00:00:00.000Z";
     expect(await names(BOB)).toEqual(["sac"]);
     for (const source of ["share", "visual_intelligence", "app", "web"]) {
       spot.source = source;
@@ -334,6 +362,14 @@ describe("ce qui ne donne rien", () => {
     const res = await lookup(BOB);
     expect((res.json() as VideoLookupResponse).products.map((product) => product.productName)).toEqual(["Pièce sac"]);
     expect(res.body).not.toMatch(/mots|copie|cassee/);
+  });
+
+  it("refusé : une adresse qui imite une marque n'est jamais montrée sur la foi d'un seul membre, même sans prix pour la juger : la suivante prend la place", async () => {
+    const fake = "https://moncler-outlet.shop/veste";
+    spotted(ALICE, [{ page: "imitation", url: fake }, "veste", "veste-voisine"]);
+    expect(await names(BOB)).toEqual(["veste"]);
+    const kept = await app!.inject({ method: "POST", url: "/api/video-links/keep", headers: { "x-test-user": BOB }, payload: { url: REEL, productKey: productKeyOf(fake) } });
+    expect(kept.statusCode).toBe(404);
   });
 
   it("refusé : la première pièce retirée par la modération ne laisse pas sa place au résultat suivant", async () => {
@@ -408,6 +444,27 @@ describe("vie privée et pannes", () => {
       expect(logged[0]![1]).toBe("Liens vidéo : pièces d'un seul membre illisibles");
       expect(JSON.stringify(logged) + String((logged[0]![0] as { error: Error }).error)).not.toMatch(UUID);
     }
+  });
+
+  it("« Garder » : une panne n'est jamais dite « pas repérée dans cette vidéo » (500, à réessayer) ; une pièce de deux membres se garde quand même", async () => {
+    spotted(ALICE, ["sac", "commun"], 2);
+    spotted(BOB, ["chaussures", "commun"], 1);
+    for (const table of ["video_spots", "product_matches", "video_item_confirmations"]) {
+      broken = table;
+      expect((await post(CAROL, "keep", "sac")).statusCode, table).toBe(500);
+    }
+    expect(fake.table("wishlist_items")).toHaveLength(0);
+    broken = "video_spots";
+    expect((await post(CAROL, "keep", "commun")).statusCode).toBe(201);
+  });
+
+  it("tenue en charge : des centaines de confirmations, les suspensions lues par paquets de 50 membres au plus", async () => {
+    spotted(ALICE, ["sac"]);
+    for (let i = 0; i < 120; i++) fake.table("video_item_confirmations").push({ user_id: uuid("e"), video_source_id: SOURCE, product_key: keyOf("sac") });
+    reads = [];
+    expect((await seenBy(BOB)).map((product) => product.confirmations)).toEqual([120]);
+    // Le membre qui a trouvé la pièce, puis les 120 qui l'ont confirmée.
+    expect(reads.filter((table) => table === "suspensions")).toHaveLength(1 + 3);
   });
 
   it("la fonction video_products en panne : comme avant, mémoire indisponible, la vidéo se spotte toujours", async () => {

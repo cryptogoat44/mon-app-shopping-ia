@@ -224,6 +224,10 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
 
   const retry = useCallback(() => {
     track("player_fallback", { platform, choice: "retry", link_platform: platform });
+    // L'ancienne réponse du serveur est oubliée tout de suite : la décision attend la nouvelle. Sinon le lecteur s'ouvrait
+    // sans connaître les interrupteurs (script d'Instagram coupé, mais lancé), et après une coupure de réseau il fallait
+    // toucher deux fois.
+    setLookup(undefined);
     setStage({ kind: "checking" });
     setAttempt((value) => value + 1);
   }, [platform]);

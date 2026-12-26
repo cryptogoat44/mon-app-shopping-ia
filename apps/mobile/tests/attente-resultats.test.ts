@@ -306,7 +306,7 @@ describe("l'ouverture des résultats depuis l'attente (source)", () => {
 
   it("résultat rouvert : les pastilles et la place de la grande image, sans phrase ; la barre du bas reste", () => {
     const loading = result.slice(result.indexOf('if (state.kind === "loading") {'), result.indexOf('if (state.kind === "error" || state.kind === "missing") {'));
-    expect(loading).toContain("<ResultsSkeleton shapesOnly linksRow={linksRowExpected} heroPlace={fromPhoto ? landing.hero : undefined} />");
+    expect(loading).toContain("<ResultsSkeleton shapesOnly linksRow={linksRowExpected} links={linksExpected} heroPlace={fromPhoto ? landing.hero : undefined} />");
     expect(loading).toContain("{tabBar}");
     expect(skeleton).toContain("if (shapesOnly) return <>{above}{hero}</>;");
   });
@@ -315,8 +315,14 @@ describe("l'ouverture des résultats depuis l'attente (source)", () => {
   // descendait de 93 points ; et « Une autre pièce de cette vidéo › » arrivait après les résultats, et poussait la page de 48.
   it("résultat rouvert : la grande image a sa place dès l'attente, avec ou sans la rangée des liens ; refusé : une rangée qui arrive après", () => {
     const loading = result.slice(result.indexOf('if (state.kind === "loading") {'), result.indexOf('if (state.kind === "error" || state.kind === "missing") {'));
-    expect(loading).toContain("const linksRowExpected = anotherPiece.pending || anotherPiece.target !== null || successCorrections(corrections.context).length > 0;");
-    expect(skeleton).toContain("{linksRow ? <View style={styles.contextRow} /> : null}");
+    // « Ce n'est pas la bonne pièce ? » est annoncé par l'historique (reopenParams, `liens`) : le serveur le propose souvent.
+    expect(loading).toContain("const correctionsExpected = liens !== undefined || successCorrections(corrections.context).length > 0;");
+    expect(loading).toContain("const linksRowExpected = anotherPiece.pending || anotherPiece.target !== null || correctionsExpected;");
+    // Les mêmes liens, dessinés sans être vus ni touchables : en très grand texte, ils passent à deux lignes.
+    expect(loading).toContain("{anotherPiece.target ? <AnotherPieceButton kind={anotherPiece.target.kind} onPress={noop} /> : null}");
+    expect(loading).toContain("{correctionsExpected ? <CorrectionsLink trailing={anotherPiece.target !== null} onPress={noop} /> : null}");
+    expect(skeleton).toContain('<View style={[styles.contextRow, styles.unseen]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
+    expect(skeleton).toContain("unseen: { opacity: 0 },");
     expect(skeleton).toContain("linksRow = true,");
     // Le lien pas encore relu : sa rangée est déjà là, vide.
     expect(result).toContain("{videoLink || sheetActions.length > 0 || anotherPiece.pending ? (");

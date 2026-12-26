@@ -81,7 +81,8 @@ describe("« Une autre pièce de cette vidéo › » : retour à la vidéo, qui 
     const screen = source("app/(app)/spot/result.tsx");
     expect(screen).toContain("const videoBelow = videoStepBelow(resultNavigation.getState());");
     expect(screen).toContain('const galleryVideo = !anotherTarget && corrections.context.hasVideo && videoBelow?.step === "spot/video" ? videoBelow : null;');
-    expect(screen.match(/<AnotherPieceButton /g)).toHaveLength(1);
+    // (Celui de l'attente, invisible et intouchable, ne fait que garder sa place : onPress={noop}.)
+    expect(screen.match(/<AnotherPieceButton (?![^>]*onPress=\{noop\})/g)).toHaveLength(1);
     const link = source("components/another-piece-link.tsx");
     // Recette du build 12 (point 48) : la recherche de la page quittée part avec la demande (« ‹ » de la vidéo la rouvre).
     expect(link).toContain("if (target.playerBelow && target.backTo) return returnToVideo(router, target.backTo, target.searchId);");

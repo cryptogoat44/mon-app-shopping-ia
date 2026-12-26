@@ -76,7 +76,10 @@ describe("pages de l'historique : fusion, fin, curseur", () => {
   });
 
   it("une ligne trouvée par la recherche rouvre SA pièce en grand (celle que le serveur renvoie)", () => {
-    expect(reopenParams({ searchId: "s1", piece: { id: "piece-qui-correspond" } })).toEqual({ searchId: "s1", matchId: "piece-qui-correspond" });
+    expect(reopenParams({ searchId: "s1", piece: { id: "piece-qui-correspond" } })).toStrictEqual({ searchId: "s1", matchId: "piece-qui-correspond" });
+    // Le serveur propose encore de décrire la pièce (ou la recherche vient d'un lien) : la page garde la place de « Ce n'est pas la bonne pièce ? » dès l'attente.
+    expect(reopenParams({ searchId: "s1", piece: { id: "piece-qui-correspond" }, links: true })).toStrictEqual({ searchId: "s1", matchId: "piece-qui-correspond", liens: "1" });
+    expect(code("api/client.ts")).toContain("...(search.complement?.suggestText === true || search.sourceUrl ? { links: true as const } : {})");
     expect(code("lib/api.ts")).toContain("authorizedFetch(recentSearchesPath({ limit, ...options }))");
   });
 });

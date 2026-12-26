@@ -2629,8 +2629,9 @@ export interface VideoLookupResponse {
   memoryAvailable: boolean;
   /** Pièces déjà repérées par d'autres membres (vide si la vidéo est
    * inconnue), triées par confirmations, puis apparitions, puis récence
-   * (affichage dès le premier membre : les premières pièces des recherches
-   * parties de notre lecteur d'abord) — jamais par commission. */
+   * (affichage dès le premier membre : après les pièces confirmées, d'abord
+   * les premières pièces des recherches parties de notre lecteur) — jamais
+   * par commission. */
   products: VideoProduct[];
 }
 

@@ -121,8 +121,9 @@ describe("« Pertinence » : l'écran d'avant, dans le même ordre", () => {
     expect(screen).toContain("const bigIndex = priceSort && layout.bigCard !== null ? layout.bigCard : selectedIndex;");
     expect(screen).toContain("const piece = result ? (allPieces(result)[bigIndex] ?? null) : null;");
     // « Ce n'est pas la bonne pièce ? » : un seul lien, en haut, avant la grande carte, quelle que soit la vue.
-    expect(screen.match(/<CorrectionsLink/g)?.length).toBe(1);
-    expect(screen.indexOf("<CorrectionsLink")).toBeLessThan(screen.indexOf("{showBigCard ? ("));
+    // (Celui de l'attente, invisible et intouchable, ne fait que garder sa place : onPress={noop}.)
+    expect(screen.match(/<CorrectionsLink (?![^>]*onPress=\{noop\})/g)?.length).toBe(1);
+    expect(screen.indexOf("<CorrectionsLink trailing={Boolean(videoLink)}")).toBeLessThan(screen.indexOf("{showBigCard ? ("));
     expect(screen).not.toContain("{!showBigCard && sheetActions.length > 0 ? <CorrectionsLink");
   });
 

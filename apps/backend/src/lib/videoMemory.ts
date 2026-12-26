@@ -17,8 +17,8 @@
 // 30 minutes ; il ne peut pas confirmer une pièce qu'il a lui-même apportée ;
 // les spots et confirmations d'un compte suspendu ne comptent plus ; un
 // administrateur peut retirer une pièce d'une vidéo.
-// Seule exception à la règle des deux membres, derrière l'interrupteur
-// VIDEO_FIRST_MEMBER_ENABLED, éteint par défaut : la première pièce d'une
+// Seule exception à la règle des deux membres, derrière le réglage
+// VIDEO_FIRST_MEMBER_SINCE, éteint par défaut : la première pièce d'une
 // recherche partie de notre lecteur (lib/videoFirstMember.ts).
 //
 // Sonde video_memory_version : la mémoire n'est « disponible » qu'avec 0039

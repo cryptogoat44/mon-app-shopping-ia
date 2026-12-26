@@ -223,7 +223,7 @@ describe.skipIf(!migrated)("mémoire collective des vidéos sur la base (0038 et
 // certain (notre lecteur) montré dès le premier membre ; lien probable caché
 // jusqu'à l'attestation ; aucun identifiant ni pseudo ; « Effacer » une
 // recherche retire sa pièce ; lookup garde la règle des deux membres, sauf
-// l'affichage dès le premier membre (VIDEO_FIRST_MEMBER_ENABLED, allumé ici pour
+// l'affichage dès le premier membre (VIDEO_FIRST_MEMBER_SINCE, réglé ici pour
 // la règle du lien certain) : la première pièce d'une recherche du lecteur.
 const REEL_CODE = `Essai${Date.now().toString(36)}`;
 const REEL_URL = `https://www.instagram.com/reel/${REEL_CODE}/`;
@@ -235,7 +235,8 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
   let bob: TestUser;
   let carol: TestUser;
   const before = env.VIDEO_FOUND_PIECES_ENABLED;
-  const firstBefore = env.VIDEO_FIRST_MEMBER_ENABLED;
+  const firstBefore = { VIDEO_FIRST_MEMBER_SINCE: env.VIDEO_FIRST_MEMBER_SINCE, APP_MIN_IOS_BUILD: env.APP_MIN_IOS_BUILD };
+  const FIRST_MEMBER_ON = { VIDEO_FIRST_MEMBER_SINCE: "2026-01-01T00:00:00.000Z", APP_MIN_IOS_BUILD: 9 };
   const ruleBefore = CERTAIN_RULE.since;
 
   /** Une recherche terminée de `who` ; `words` : les pièces trouvées avec des mots tapés (origine « words ») ;
@@ -277,7 +278,7 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
 
   beforeAll(async () => {
     env.VIDEO_FOUND_PIECES_ENABLED = true;
-    env.VIDEO_FIRST_MEMBER_ENABLED = true;
+    Object.assign(env, FIRST_MEMBER_ON);
     // La nouvelle règle « lien certain » publiée il y a une minute : les spots de ce bloc sont postérieurs.
     CERTAIN_RULE.since = new Date(Date.now() - 60_000).toISOString();
     app = await buildTestApp();
@@ -288,7 +289,7 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
 
   afterAll(async () => {
     env.VIDEO_FOUND_PIECES_ENABLED = before;
-    env.VIDEO_FIRST_MEMBER_ENABLED = firstBefore;
+    Object.assign(env, firstBefore);
     CERTAIN_RULE.since = ruleBefore;
     for (const user of [alice, bob, carol]) await deleteTestUser(app, user.id);
     await app.supabaseAdmin.from("video_sources").delete().eq("platform", "instagram").eq("video_key", REEL_CODE);
@@ -307,12 +308,12 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
       return (res.json() as VideoLookupResponse).products.map((product) => [product.productName.split(" ")[0], product.appearances]);
     };
     // Éteint (le réglage par défaut) : une recherche isolée n'est pas montrée, la date écrite n'y change rien.
-    env.VIDEO_FIRST_MEMBER_ENABLED = false;
+    env.VIDEO_FIRST_MEMBER_SINCE = null;
     try {
       expect(await lookup(bob)).toEqual([]);
       expect(names(await pieces(bob))).toEqual([]);
     } finally {
-      env.VIDEO_FIRST_MEMBER_ENABLED = true;
+      Object.assign(env, FIRST_MEMBER_ON);
     }
     // Allumé : la première pièce seulement, jamais « sac-voisin » ; Alice ne se voit pas elle-même dans la communauté.
     expect(await lookup(bob)).toEqual([["sac", 1]]);

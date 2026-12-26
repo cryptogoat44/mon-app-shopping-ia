@@ -1,29 +1,42 @@
 // « L'affichage dès le premier membre » (décision du fondateur du 26 décembre 2026) : sous une vidéo, le membre suivant
 // voit aussi la pièce qu'UN SEUL membre a trouvée, quand sa recherche est partie de notre lecteur. Ce que rendent GET
-// /api/video-links/lookup et « Garder » (POST /api/video-links/keep), derrière l'interrupteur VIDEO_FIRST_MEMBER_ENABLED,
+// /api/video-links/lookup et « Garder » (POST /api/video-links/keep), derrière le réglage VIDEO_FIRST_MEMBER_SINCE,
 // ÉTEINT par défaut : éteint, la réponse et les lectures sont exactement celles d'avant (la règle des deux membres).
 // Lecture seule des tables de 0038 et 0039 : aucune migration, la fonction video_products n'est pas touchée.
 //
 // Allumé, la liste montrée est une ADDITION :
 // - toutes les pièces trouvées par au moins VIDEO_MEMORY_MIN_MEMBERS membres (video_products), comme avant ;
-// - plus UNE carte par lien certain (isCertainSpot : recherche partie de notre lecteur depuis CERTAIN_RULE.since) d'un
-//   AUTRE membre : le premier résultat de sa recherche que l'on peut montrer (jamais un résultat trouvé avec ses mots
-//   tapés, ni une boutique masquée). Ses autres résultats, qui se ressemblent seulement, attendent un deuxième membre.
+// - plus UNE carte par lien certain (isCertainSpot : recherche partie de notre lecteur depuis certainSince) d'un AUTRE
+//   membre : le premier résultat de sa recherche que l'on peut montrer (readFirstShown, la même règle que la carte
+//   « À voir dans Instagram »). Ses autres résultats, qui se ressemblent seulement, attendent un deuxième membre.
 //   Premier résultat retiré par la modération : cette recherche ne donne rien, jamais le suivant à sa place.
-// L'ordre : d'abord les pièces qu'une recherche partie du lecteur a placées en premier (la vraie pièce avant ses
-// ressemblances ; la recherche de la personne qui regarde compte ici, sans lui montrer sa propre pièce), puis les
-// autres ; dans chaque partie : confirmations, membres, récence — jamais d'après une commission.
+// L'ordre : d'abord les pièces que d'autres membres ont confirmées (« C'est bien cette pièce ») ; puis celles qu'une
+// recherche partie du lecteur a placées en premier (la vraie pièce avant ses ressemblances ; la recherche de la personne
+// qui regarde compte ici, sans lui montrer sa propre pièce) ; puis les autres ; à égalité : confirmations, membres,
+// récence — jamais d'après une commission. Les cartes d'un seul membre ne prennent jamais plus de LONE_CARDS_MAX places
+// à celles d'au moins deux membres.
 //
 // Comme video_products : comptes suspendus écartés, et jamais aucun identifiant de membre, de spot, de recherche ni de
 // résultat dans la réponse.
 import type { FastifyInstance } from "fastify";
-import { z } from "zod";
 import type { VideoLink, VideoProduct } from "@monapp/shared-types";
 import { VIDEO_PRODUCTS_LIMIT } from "@monapp/shared-types";
-import { keptMatchRows } from "./searchRows.js";
-import { DatabaseReadError, parseDbRows, webUrlOrNull } from "./validation.js";
-import { CERTAIN_SOURCES, CONFIRMATION_ROWS, CONFIRMATIONS_MAX, ITEM_ROWS, PRICE, SPOT_ROWS, USER_ROWS, certainSince, isCertainSpot, sourceIdOf } from "./videoFoundPieces.js";
-import { SPOT_ITEMS_MAX, readVideoProductRows, toVideoProducts, type VideoProductRow } from "./videoMemory.js";
+import { DatabaseReadError, parseDbRows } from "./validation.js";
+import {
+  CERTAIN_SOURCES,
+  CONFIRMATION_ROWS,
+  CONFIRMATIONS_MAX,
+  ITEM_ROWS,
+  SPOT_ROWS,
+  USER_ROWS,
+  certainSince,
+  chunks,
+  isCertainSpot,
+  readFirstShown,
+  sourceIdOf,
+  type FirstShown,
+} from "./videoFoundPieces.js";
+import { readVideoProductRows, toVideoProducts, type VideoProductRow } from "./videoMemory.js";
 
 /** Liens certains lus au plus par vidéo, les plus récents : 10 résultats chacun, sous les 1 000 lignes que la base rend
  * au plus en une lecture. */
@@ -31,25 +44,8 @@ export const FIRST_MEMBER_SPOTS_MAX = 50;
 /** Pièces d'au moins deux membres lues au plus avant la fusion (le maximum de video_products) : une pièce au-delà des
  * VIDEO_PRODUCTS_LIMIT premières ne doit pas passer pour celle d'un seul membre. */
 const MERGED_ROWS_MAX = 50;
-/** Les rangs qu'un spot peut rattacher (lib/videoMemory.ts). */
-const RANKS = Array.from({ length: SPOT_ITEMS_MAX }, (_, index) => index + 1);
-
-const FIRST_ROWS = z.array(
-  z.object({
-    id: z.guid(),
-    search_id: z.guid(),
-    origin: z.string().nullable(),
-    product_name: z.string(),
-    brand: z.string().nullable(),
-    image_url: z.string(),
-    image_hd_url: z.string().nullable(),
-    price_min: PRICE,
-    currency: z.string().nullable(),
-    merchant_name: z.string().nullable(),
-    merchant_url: z.string(),
-  })
-);
-const FIRST_COLUMNS = "id, search_id, origin, product_name, brand, image_url, image_hd_url, price_min, currency, merchant_name, merchant_url";
+/** Cartes d'un seul membre montrées au plus, tant que des pièces d'au moins deux membres attendent une place. */
+export const LONE_CARDS_MAX = 6;
 
 type Server = Pick<FastifyInstance, "supabaseAdmin" | "log">;
 
@@ -65,8 +61,10 @@ export interface FirstMembers {
 async function suspendedAmong(fastify: Server, userIds: readonly string[]): Promise<Set<string>> {
   const unique = [...new Set(userIds)];
   if (unique.length === 0) return new Set();
-  const rows = parseDbRows(USER_ROWS, await fastify.supabaseAdmin.from("suspensions").select("user_id").in("user_id", unique), "Premier membre : suspensions");
-  return new Set(rows.map((row) => row.user_id));
+  const parts = await Promise.all(
+    chunks(unique).map(async (part) => parseDbRows(USER_ROWS, await fastify.supabaseAdmin.from("suspensions").select("user_id").in("user_id", part), "Premier membre : suspensions"))
+  );
+  return new Set(parts.flat().map((row) => row.user_id));
 }
 
 /** Le premier résultat montrable de chaque lien certain de la vidéo. Lecture impossible : DatabaseReadError. */
@@ -92,7 +90,7 @@ async function readFirstMembers(fastify: Server, link: VideoLink, viewerId: stri
 
   // La personne attend la réponse : ces quatre lectures partent ensemble.
   const db = fastify.supabaseAdmin;
-  const [items, matches, suspended, confirmations] = await Promise.all([
+  const [items, firstOf, suspended, confirmations] = await Promise.all([
     (async () =>
       parseDbRows(
         ITEM_ROWS,
@@ -102,20 +100,10 @@ async function readFirstMembers(fastify: Server, link: VideoLink, viewerId: stri
         ),
         "Premier membre : éléments"
       ))(),
-    (async () =>
-      parseDbRows(
-        FIRST_ROWS,
-        await db
-          .from("product_matches")
-          .select(FIRST_COLUMNS)
-          .in(
-            "search_id",
-            spots.map((spot) => spot.search_id)
-          )
-          .in("rank", RANKS)
-          .order("rank", { ascending: true }),
-        "Premier membre : résultats"
-      ))(),
+    readFirstShown(
+      fastify,
+      spots.map((spot) => spot.search_id)
+    ),
     suspendedAmong(
       fastify,
       spots.map((spot) => spot.user_id)
@@ -129,15 +117,9 @@ async function readFirstMembers(fastify: Server, link: VideoLink, viewerId: stri
   ]);
 
   const attached = new Map(items.map((item) => [`${item.video_spot_id} ${item.product_match_id}`, item.product_key]));
-  // Rangés par rang : la première ligne montrable d'une recherche est son premier résultat.
-  const firstOf = new Map<string, (typeof matches)[number]>();
-  for (const match of matches) {
-    if (firstOf.has(match.search_id) || match.origin === "words" || webUrlOrNull(match.merchant_url) === null || keptMatchRows([match]).length === 0) continue;
-    firstOf.set(match.search_id, match);
-  }
 
   const top = new Set<string>();
-  const found = new Map<string, { match: (typeof matches)[number]; at: number; finders: Set<string> }>();
+  const found = new Map<string, { match: FirstShown; at: number; finders: Set<string> }>();
   for (const spot of spots) {
     if (suspended.has(spot.user_id)) continue;
     const match = firstOf.get(spot.search_id);
@@ -182,34 +164,42 @@ async function readFirstMembers(fastify: Server, link: VideoLink, viewerId: stri
 }
 
 /** Les pièces d'au moins deux membres (dans l'ordre de la base), et celles d'un seul qui n'y sont pas déjà. Logique
- * PURE ; le tri est stable : à égalité, l'ordre de la base, puis celui de `lone` (récence). */
+ * PURE ; le tri est stable : à égalité, l'ordre de la base, puis celui de `lone` (récence). Au-delà de
+ * VIDEO_PRODUCTS_LIMIT, les cartes d'un seul membre cèdent la place, sauf LONE_CARDS_MAX d'entre elles. */
 export function withFirstMembers(rows: readonly VideoProductRow[], first: FirstMembers): VideoProductRow[] {
   const known = new Set(rows.map((row) => row.product_key));
-  const part = (row: VideoProductRow) => (first.top.has(row.product_key) ? 0 : 1);
-  return [...rows, ...first.lone.filter((row) => !known.has(row.product_key))].sort(
-    (a, b) => part(a) - part(b) || b.confirmations - a.confirmations || b.appearances - a.appearances
-  );
+  const part = (row: VideoProductRow) => (row.confirmations > 0 ? 0 : first.top.has(row.product_key) ? 1 : 2);
+  let places = Math.max(LONE_CARDS_MAX, VIDEO_PRODUCTS_LIMIT - rows.length);
+  return [...rows, ...first.lone.filter((row) => !known.has(row.product_key))]
+    .sort((a, b) => part(a) - part(b) || b.confirmations - a.confirmations || b.appearances - a.appearances)
+    .filter((row) => known.has(row.product_key) || places-- > 0)
+    .slice(0, VIDEO_PRODUCTS_LIMIT);
 }
 
-/** Toutes les pièces d'une vidéo que la personne `viewerId` peut voir, sans coupe (usage interne : contient
- * l'identifiant des résultats) ; « Garder » y relit la pièce demandée. Interrupteur éteint : exactement
- * readVideoProductRows. Pièces d'un seul membre illisibles : noté au journal, et celles d'au moins deux membres
+/** Les pièces déjà repérées dans une vidéo, telles que l'app les reçoit : VIDEO_PRODUCTS_LIMIT au plus. Réglage absent :
+ * exactement readVideoProductRows. Pièces d'un seul membre illisibles : noté au journal, et celles d'au moins deux membres
  * restent. Mémoire illisible : DatabaseReadError. */
-export async function readShownRows(fastify: FastifyInstance, link: VideoLink, viewerId: string): Promise<VideoProductRow[]> {
+export async function readShownProducts(fastify: FastifyInstance, link: VideoLink, viewerId: string): Promise<VideoProduct[]> {
   const since = certainSince();
-  if (since === null) return readVideoProductRows(fastify, link, viewerId);
+  if (since === null) return toVideoProducts(fastify, await readVideoProductRows(fastify, link, viewerId));
   const [rows, first] = await Promise.all([
     readVideoProductRows(fastify, link, viewerId, MERGED_ROWS_MAX),
-    readFirstMembers(fastify, link, viewerId, since).catch((error: unknown) => {
+    readFirstMembers(fastify, link, viewerId, since).catch((error: unknown): FirstMembers => {
       if (!(error instanceof DatabaseReadError)) throw error;
       fastify.log.error({ error }, "Liens vidéo : pièces d'un seul membre illisibles");
-      return null;
+      return { lone: [], top: new Set() };
     }),
   ]);
-  return first ? withFirstMembers(rows, first) : rows;
+  return toVideoProducts(fastify, withFirstMembers(rows, first));
 }
 
-/** Les pièces déjà repérées dans une vidéo, telles que l'app les reçoit : VIDEO_PRODUCTS_LIMIT au plus. */
-export async function readShownProducts(fastify: FastifyInstance, link: VideoLink, viewerId: string): Promise<VideoProduct[]> {
-  return toVideoProducts(fastify, (await readShownRows(fastify, link, viewerId)).slice(0, VIDEO_PRODUCTS_LIMIT));
+/** « Garder » : la pièce `productKey` de cette vidéo, si la personne `viewerId` peut la voir, même au-delà des cartes
+ * montrées (usage interne : contient l'identifiant du résultat) ; sinon null. Lecture impossible : DatabaseReadError,
+ * jamais « pas repérée dans cette vidéo » alors qu'on n'a pas pu lire. */
+export async function readShownRow(fastify: FastifyInstance, link: VideoLink, viewerId: string, productKey: string): Promise<VideoProductRow | null> {
+  const since = certainSince();
+  const wanted = (row: VideoProductRow) => row.product_key === productKey;
+  const known = (await readVideoProductRows(fastify, link, viewerId, since === null ? undefined : MERGED_ROWS_MAX)).find(wanted);
+  if (known || since === null) return known ?? null;
+  return (await readFirstMembers(fastify, link, viewerId, since)).lone.find(wanted) ?? null;
 }

@@ -568,7 +568,8 @@ export const fr = {
       photoTitle: (platform: string) => `Photo ${platform}`,
       postBy: (platform: string, handle: string) => `Publication ${platform} de @${handle}`,
       postTitle: (platform: string) => `Publication ${platform}`,
-      attachedPhotos: (platform: string, position: string) => `Associée aux photos ${platform} · ${position}`,
+      // Position inconnue (la carte d'Instagram telle quelle) : null, rien n'est écrit.
+      attachedPhotos: (platform: string, position: string | null) => `Associée aux photos ${platform}${position === null ? "" : ` · ${position}`}`,
       attachedPhoto: (platform: string) => `Associée à la photo ${platform}`,
       attachedPost: (platform: string, position: string) => `Associée à la publication ${platform} · ${position}`,
       videoPosition: (i: number, n: number) => `Vidéo ${i} sur ${n}`,

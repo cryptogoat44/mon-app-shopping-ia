@@ -530,7 +530,7 @@ export const en: Catalog = {
       photoTitle: (platform: string) => `${platform} photo`,
       postBy: (platform: string, handle: string) => `${platform} post by @${handle}`,
       postTitle: (platform: string) => `${platform} post`,
-      attachedPhotos: (platform: string, position: string) => `Linked to the ${platform} photos · ${position}`,
+      attachedPhotos: (platform: string, position: string | null) => `Linked to the ${platform} photos${position === null ? "" : ` · ${position}`}`,
       attachedPhoto: (platform: string) => `Linked to the ${platform} photo`,
       attachedPost: (platform: string, position: string) => `Linked to the ${platform} post · ${position}`,
       videoPosition: (i: number, n: number) => `Video ${i} of ${n}`,

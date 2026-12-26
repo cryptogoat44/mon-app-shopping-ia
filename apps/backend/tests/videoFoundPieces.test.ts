@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../src/lib/safeFetch.js", () => ({ safeFetch: vi.fn() }));
 vi.mock("../src/env.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/env.js")>();
-  return { ...original, env: { ...original.env, VIDEO_FOUND_PIECES_ENABLED: true, VIDEO_FIRST_MEMBER_ENABLED: true } };
+  return { ...original, env: { ...original.env, VIDEO_FOUND_PIECES_ENABLED: true, VIDEO_FIRST_MEMBER_SINCE: "2026-01-01T00:00:00.000Z", APP_MIN_IOS_BUILD: 9 } };
 });
 
 import type { VideoFoundPieceDetail, VideoFoundPiecesResponse } from "@monapp/shared-types";
@@ -35,10 +35,12 @@ const RULE_SINCE = "2026-11-01T00:00:00.000+01:00";
 const WRITTEN_SINCE = CERTAIN_RULE.since;
 
 describe("foundPieces (logique pure) : les règles de certitude", () => {
-  const spot = (id: string, userId: string, source: string, minutesAgo = 0): FoundSpot => ({ id, userId, source, searchId: `search-${id}`, createdAt: at(minutesAgo) });
+  const spot = (id: string, userId: string, source: string, minutesAgo = 0): Omit<FoundSpot, "firstKey"> => ({ id, userId, source, searchId: `search-${id}`, createdAt: at(minutesAgo) });
   const item = (spotId: string, letter: string, rank = 1): FoundItem => ({ spotId, productKey: KEY(letter), productMatchId: `match-${spotId}-${letter}`, rank });
-  const run = (spots: FoundSpot[], items: FoundItem[], confirmations: FoundConfirmation[] = [], certainSince: string | null = RULE_SINCE) =>
-    foundPieces({ spots, items, confirmations, certainSince });
+  /** Le premier résultat montrable de chaque recherche : ici, toujours son élément de meilleur rang. */
+  const firstKeyOf = (id: string, items: FoundItem[]) => items.filter((entry) => entry.spotId === id).sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99))[0]?.productKey ?? null;
+  const run = (spots: Omit<FoundSpot, "firstKey">[], items: FoundItem[], confirmations: FoundConfirmation[] = [], certainSince: string | null = RULE_SINCE) =>
+    foundPieces({ spots: spots.map((entry) => ({ ...entry, firstKey: firstKeyOf(entry.id, items) })), items, confirmations, certainSince, viewerId: null });
 
   it("lien certain (notre lecteur) : montré dès le premier membre ; lien probable d'un seul membre : caché", () => {
     expect(run([spot("s1", "alice", "instagram_player")], [item("s1", "a")])).toEqual([
@@ -62,7 +64,7 @@ describe("foundPieces (logique pure) : les règles de certitude", () => {
     expect(two.map((group) => [group.productKey, group.finders, group.searchId])).toEqual([[KEY("a"), 2, "search-s2"]]);
     // La date écrite (décision du fondateur du 26 décembre 2026) : après la mise en ligne de la politique qui l'annonce et
     // après la décision, jamais plus tôt. Elle remplace `null` ; c'est l'interrupteur qui met la règle en vigueur.
-    expect(readFileSync(new URL("../src/lib/videoFoundPieces.ts", import.meta.url), "utf8")).toContain('export const CERTAIN_RULE: { since: string | null } = { since: "2026-12-27T00:00:00+01:00" };');
+    expect(readFileSync(new URL("../src/lib/videoFoundPieces.ts", import.meta.url), "utf8")).toContain('export const CERTAIN_RULE: { since: string | null } = { since: "2026-12-27T00:00:00.000Z" };');
   });
 
   it("lien probable : deux membres distincts sur la même page → montré (2 personnes) ; deux spots du même membre ne suffisent pas", () => {
@@ -247,7 +249,7 @@ beforeEach(() => {
   products = [];
   memoryVersion = 2;
   resetVideoMemoryProbe();
-  Object.assign(env, { VIDEO_FOUND_PIECES_ENABLED: true, VIDEO_FIRST_MEMBER_ENABLED: true });
+  Object.assign(env, { VIDEO_FOUND_PIECES_ENABLED: true, VIDEO_FIRST_MEMBER_SINCE: "2026-01-01T00:00:00.000Z", APP_MIN_IOS_BUILD: 9 });
   CERTAIN_RULE.since = RULE_SINCE;
 });
 
@@ -347,16 +349,36 @@ describe("GET /api/video-links/pieces", () => {
     expect((await piecesOf(target)).json().pieces).toHaveLength(1);
   });
 
-  it("refusé : VIDEO_FIRST_MEMBER_ENABLED éteint (par défaut), la date écrite ne montre aucune pièce d'un seul membre", async () => {
+  it("refusé : VIDEO_FIRST_MEMBER_SINCE absent (par défaut), la date écrite ne montre aucune pièce d'un seul membre", async () => {
     const target = await buildApp();
     spotted(ALICE, "instagram_player", ["sac"]);
     expect((await piecesOf(target)).json().pieces).toHaveLength(1);
-    Object.assign(env, { VIDEO_FIRST_MEMBER_ENABLED: false });
+    Object.assign(env, { VIDEO_FIRST_MEMBER_SINCE: null });
     expect(certainSince()).toBeNull();
     expect((await piecesOf(target)).json().pieces).toEqual([]);
     expect((await pieceOf(target, productKeyOf(shopUrl("sac")))).statusCode).toBe(404);
     spotted(CAROL, "instagram_player", ["sac"]);
     expect((await piecesOf(target)).json().pieces).toHaveLength(1);
+  });
+
+  it("refusé : la première pièce retirée par la modération ne laisse pas sa place à une ressemblance, ni dans la liste ni sur sa page", async () => {
+    const target = await buildApp();
+    spotted(ALICE, "instagram_player", ["sac", "sac-voisin"]);
+    const items = fake.table("video_spot_items");
+    items.splice(items.findIndex((item) => item.product_key === productKeyOf(shopUrl("sac"))), 1);
+    expect((await piecesOf(target)).json().pieces).toEqual([]);
+    expect((await pieceOf(target, productKeyOf(shopUrl("sac-voisin")))).statusCode).toBe(404);
+    // Un deuxième membre trouve la même ressemblance : la règle des deux membres vaut, comme avant.
+    spotted(CAROL, "share", ["sac-voisin"]);
+    expect((await piecesOf(target)).json().pieces.map((piece: { productName: string; finders: number }) => [piece.productName, piece.finders])).toEqual([["Pièce sac-voisin", 2]]);
+  });
+
+  it("refusé : sa propre pièce, qu'on est seul à avoir trouvée, n'est pas présentée comme celle d'un autre membre ; ni une adresse qui imite une marque", async () => {
+    const target = await buildApp();
+    spotted(ALICE, "instagram_player", [{ page: "imitation", origin: "lens", url: "https://moncler-outlet.shop/veste" }, "veste"]);
+    expect((await piecesOf(target)).json().pieces.map((piece: { productName: string }) => piece.productName)).toEqual(["Pièce veste"]);
+    expect((await piecesOf(target, ALICE)).json().pieces).toEqual([]);
+    expect((await pieceOf(target, productKeyOf(shopUrl("veste")), ALICE)).statusCode).toBe(404);
   });
 
   it("lien probable : caché tant qu'un seul membre l'a trouvée ; montré quand un deuxième trouve la même page", async () => {
@@ -416,9 +438,9 @@ describe("GET /api/video-links/pieces", () => {
     expect(res.json().error).toBe("internal_error");
   });
 
-  it("GET /api/video-links/lookup rend exactement la même chose, VIDEO_FOUND_PIECES_ENABLED allumé ou éteint (règle des deux membres inchangée sans VIDEO_FIRST_MEMBER_ENABLED)", async () => {
+  it("GET /api/video-links/lookup rend exactement la même chose, VIDEO_FOUND_PIECES_ENABLED allumé ou éteint (règle des deux membres inchangée sans VIDEO_FIRST_MEMBER_SINCE)", async () => {
     const target = await buildApp();
-    Object.assign(env, { VIDEO_FIRST_MEMBER_ENABLED: false });
+    Object.assign(env, { VIDEO_FIRST_MEMBER_SINCE: null });
     spotted(ALICE, "instagram_player", ["sac"]);
     products = [];
     const on = await as(target).get(`/api/video-links/lookup?url=${encodeURIComponent(REEL)}`);

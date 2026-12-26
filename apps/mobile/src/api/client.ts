@@ -73,7 +73,7 @@ export class HistorySearchUnavailableError extends Error {}
  * correspond, et c'est CETTE pièce qui est renvoyée (rouverte en grand). Un
  * serveur qui renverrait une pièce qui ne correspond pas ignore `q` :
  * HistorySearchUnavailableError, jamais un résultat faux à l'écran. */
-export async function getHistoryPage(options: { before?: string | null; q?: string | null }): Promise<{ searchId: string; createdAt: string; piece: Piece; kept?: true; bought?: true }[]> {
+export async function getHistoryPage(options: { before?: string | null; q?: string | null }): Promise<{ searchId: string; createdAt: string; piece: Piece; kept?: true; bought?: true; links?: true }[]> {
   const searches = await listRecentSearches(HISTORY_PAGE_SIZE, options);
   const q = options.q;
   if (q && searches.some((search) => search.matches[0] !== undefined && !matchesHistoryQuery(search.matches[0], q))) throw new HistorySearchUnavailableError();
@@ -81,7 +81,7 @@ export async function getHistoryPage(options: { before?: string | null; q?: stri
     const shown = search.matches[0];
     // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la pièce de la case est-elle
     // gardée ou achetée ? Dit par un serveur récent (lib/recent-search-state.ts) ; sinon rien, la case d'avant.
-    return shown ? [{ searchId: search.id, createdAt: search.createdAt, piece: matchToPiece(shown), ...shownOwnership(search, shown.id) }] : [];
+    return shown ? [{ searchId: search.id, createdAt: search.createdAt, piece: matchToPiece(shown), ...shownOwnership(search, shown.id), ...(search.complement?.suggestText === true || search.sourceUrl ? { links: true as const } : {}) }] : [];
   });
 }
 

@@ -229,7 +229,7 @@ describe("corrections après relecture", () => {
     // Le cadre, la rangée « ‹ 3 / 8 › », le toucher et le contexte de la recherche suivent isPhotos.
     // Relecture finale : une photo n'a pas d'instant ; l'élément vidéo d'un carrousel garde le sien.
     expect(SCREEN).toContain("const stillPhoto = isPhotos && !canPlay;");
-    expect(SCREEN).toContain("const seconds = stillPhoto ? null : momentOfFrame(shot.seconds);");
+    expect(SCREEN).toContain("const seconds = momentUnknown ? null : momentOfFrame(shot.seconds);");
     expect(SCREEN).toContain(") : isPhotos ? (\n");
   });
 });

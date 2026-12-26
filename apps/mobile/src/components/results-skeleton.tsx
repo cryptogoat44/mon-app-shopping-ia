@@ -162,6 +162,7 @@ export function ResultsSkeleton({
   breathing = true,
   shapesOnly = false,
   linksRow = true,
+  links = null,
   heroPlace,
   sentenceRef,
   upload = "none",
@@ -184,6 +185,8 @@ export function ResultsSkeleton({
   shapesOnly?: boolean;
   /** La page qui arrive aura-t-elle sa rangée des liens (« Une autre pièce de cette vidéo › ») ? Sinon, pas de place pour elle. */
   linksRow?: boolean;
+  /** Les liens de cette rangée, déjà connus : dessinés sans être vus, pour sa vraie hauteur (très grand texte : deux lignes). */
+  links?: ReactNode;
   /** Avec `shapesOnly`, quand une photo de « Récemment spottées » y grandit (lib/photo-flight.ts) : la place de la grande image,
    * mesurée, là où la page la mettra (sous les pastilles et la rangée des liens). */
   heroPlace?: RefObject<View | null>;
@@ -215,7 +218,11 @@ export function ResultsSkeleton({
         {/* « En stock » montré comme sur le croquis validé : il s'affiche avec la plupart des résultats. */}
         <ResultSortBar view={view} onChange={noop} summary={null} stockShown />
       </View>
-      {linksRow ? <View style={styles.contextRow} /> : null}
+      {linksRow ? (
+        <View style={[styles.contextRow, styles.unseen]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {links}
+        </View>
+      ) : null}
     </>
   );
 
@@ -285,6 +292,7 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   verdictPlace: { minHeight: 1 },
   contextRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", columnGap: space.md, minHeight: 44, marginBottom: space.xs },
+  unseen: { opacity: 0 },
   // La place de la grande image : celle de la galerie pendant son chargement (piece-gallery.tsx, `waiting`), avec le
   // filet très fin de la tuile en thème clair (piece-tile.tsx). Le carré par défaut ; sa forme vraie au rendu (heroRatio).
   hero: {

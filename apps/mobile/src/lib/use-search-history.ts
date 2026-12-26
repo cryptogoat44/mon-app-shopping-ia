@@ -15,6 +15,9 @@ export interface HistoryEntry {
   piece: Piece;
   kept?: true;
   bought?: true;
+  /** La page aura « Ce n'est pas la bonne pièce ? » (reopenParams) : le serveur propose encore de décrire la pièce avec des
+   * mots, ou la recherche vient d'un lien (successCorrections, « ajouter la vidéo »). */
+  links?: true;
 }
 
 /** `loading` : première page en cours ; `more` : la suite ; `failed` :

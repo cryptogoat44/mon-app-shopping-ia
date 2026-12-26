@@ -337,6 +337,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // Une photo est montrée (diaporama TikTok, photo d'un carrousel) : ni instant, ni barre. L'élément vidéo d'un carrousel
   // garde notre barre et son instant, comme au build 8.
   const stillPhoto = isPhotos && !canPlay;
+  // La carte d'Instagram telle quelle (script coupé par le serveur, ou en échec) : la personne lit la vidéo dans la carte,
+  // l'app n'en connaît ni l'instant ni l'élément. Jamais « 0:00 » ni « 1 » inventés : rien n'est écrit, envoyé ni gardé.
+  const momentUnknown = stillPhoto || hook.card;
 
   const [state, dispatch] = useReducer(viewerReducer, openKind === "photos" ? "photo" : "video", viewerStart);
   useEffect(() => {
@@ -708,7 +711,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     // L'image passe au brouillon de la recherche : c'est lui qui l'efface (« Fermer », brouillon suivant).
     capturer.searched(shot.uri);
     ownImages.current.add(shot.uri);
-    const seconds = stillPhoto ? null : momentOfFrame(shot.seconds);
+    const seconds = momentUnknown ? null : momentOfFrame(shot.seconds);
     const draft = beginFromPhoto(
       shot.uri,
       { width: shot.width, height: shot.height },
@@ -717,9 +720,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
         discardImageAfterSearch: true,
       }
     );
-    onShotRef.current?.({ itemIndex: shot.photoIndex, seconds: stillPhoto ? null : shot.seconds, kind: isPhotos ? "photos" : "video" });
+    onShotRef.current?.({ itemIndex: shot.photoIndex, seconds: momentUnknown ? null : shot.seconds, kind: isPhotos ? "photos" : "video" });
     setFrame({ status: "ready", draft, key: token, size: { width: shot.width, height: shot.height } });
-  }, [captureNow, capturer, url, platform, creatorHandle, isPhotos, stillPhoto]);
+  }, [captureNow, capturer, url, platform, creatorHandle, isPhotos, momentUnknown]);
 
   // ---- Les gestes ----
   // Un toucher reçu pendant qu'une image se fige : la relance attend la fin de la prise (plus bas). Retenu avec la phase
@@ -1097,7 +1100,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       ? t.player.videoBy(platformName, shownHandle)
       : t.player.frameTitle(platformName);
   const position = photoPositionText(tk.photoIndex, tk.photoCount);
-  const contextLabel = isPhotos ? t.player.photos.attachedPhotos(platformName, position) : undefined;
+  const contextLabel = isPhotos ? t.player.photos.attachedPhotos(platformName, hook.card ? null : position) : undefined;
   const zoomEnabled = paused && revealed && layersShown && posed !== null && !scrubbing;
   // VoiceOver : des photos sont « réglables » (balayer haut/bas = photo suivante/précédente).
   const adjustable = isPhotos && hook.revealed && !hook.card && Platform.OS !== "web";
@@ -1346,7 +1349,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                   <View onLayout={(event) => question.measureAsk("context", event.nativeEvent.layout.height)}>
                     <VideoContextLabel
                       label={contextLabel}
-                      preview={{ url, platform, creatorHandle, source: platform === "tiktok" ? "tiktok_player" : "instagram_player", momentSeconds: stillPhoto ? null : momentOfFrame(tk.currentTime) }}
+                      preview={{ url, platform, creatorHandle, source: platform === "tiktok" ? "tiktok_player" : "instagram_player", momentSeconds: momentUnknown ? null : momentOfFrame(tk.currentTime) }}
                     />
                   </View>
                   <SpotQuestion key="pending" question={{ ...question, ask: { ...question.ask, canLaunch: false, frameHint: !isAdjustedCrop(state.zone?.crop ?? null) } }} photoShown={false} />
