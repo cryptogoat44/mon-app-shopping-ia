@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { en } from "../src/i18n/en";
 import { fr } from "../src/i18n/fr";
 import { ApiError } from "../src/lib/api-error";
+import { emptyTraceIndex, libraryKey, ownPiecesApart, ownPiecesOf, type TraceMoment } from "../src/lib/media-library-rules";
 import { MOST_SPOTTED_SHOWN_MAX, mostSpottedOff, mostSpottedPieceRoute, readMostSpotted, readMostSpottedPiece } from "../src/lib/most-spotted";
 
 // Build 11 : croquis 46 « Déjà trouvée » (la réponse de la communauté d'abord : l'aperçu sous le lecteur, sa feuille,
@@ -43,16 +44,16 @@ describe("croquis 46 : l'aperçu « Déjà trouvée » et sa feuille", () => {
 
   it("l'aperçu (trois vignettes, le nombre, la flèche de la famille) ouvre la feuille commune, titrée comme la liste d'avant", () => {
     expect(products).toContain("const PEEK_THUMBS = 3;");
-    expect(products).toContain("products.slice(0, PEEK_THUMBS)");
-    expect(products).toContain("<PiecesPeek products={products} onOpen={() => setOpen(true)} />");
-    expect(products).toContain('accessibilityLabel={t.videoLink.peekLabel(products.length)}');
+    expect(products).toContain("thumbs.slice(0, PEEK_THUMBS)");
+    expect(products).toContain("<PiecesPeek thumbs={thumbs} count={thumbs.length} lead={lead} onOpen={() => setOpen(true)} />");
+    expect(products).toContain('accessibilityLabel={t.videoLink.peekLabel(count, lead)}');
     expect(products).toContain("<ChevronIcon direction=\"right\" size={18} tint={color.acier} />");
     expect(products).not.toContain("›");
     // R1 : la feuille commune, jamais une Modal.
-    expect(products).toMatch(/<Sheet visible=\{open\} onClose=\{\(\) => setOpen\(false\)\} title=\{post \? t\.videoLink\.productsTitlePost : t\.videoLink\.productsTitle\}/);
+    expect(products).toMatch(/<Sheet ref=\{sheet\} visible=\{open\} onClose=\{\(\) => setOpen\(false\)\} title=\{post \? t\.videoLink\.productsTitlePost : t\.videoLink\.productsTitle\}/);
     expect(products).not.toContain("<Modal");
     // Toujours sous le lecteur, à la place de la liste d'avant (le même composant, les mêmes appels).
-    expect(read("src", "components", "official-gate.tsx")).toContain("const belowFold = lookup ? <VideoProducts products={products} videoUrl={canonicalUrl}");
+    expect(read("src", "components", "official-gate.tsx")).toMatch(/const belowFold =\s*lookup \|\| own\.length > 0 \? \(\s*<VideoProducts products=\{products\} own=\{own\} onOpenOwn=\{openOwn\} videoUrl=\{canonicalUrl\}/);
   });
 
   it("« Garder » sur chaque carte : gardée tout de suite (R26), la vibration après la réponse (R17), une phrase si le serveur refuse", () => {
@@ -93,6 +94,58 @@ describe("croquis 46 : l'aperçu « Déjà trouvée » et sa feuille", () => {
     expect(keep).toContain("if (!olderServer || product.isAffiliate) throw error;");
     // Jamais la proposition d'un autre membre dans une envie.
     expect(keep).not.toContain("productMatchId");
+  });
+});
+
+describe("retour du build 13 : ses propres pièces, sous le lecteur où elles ont été spottées", () => {
+  const POST = "https://www.tiktok.com/@compte/photo/7300000000000000000";
+  const NOW = Date.UTC(2026, 11, 26, 12);
+  const moment = (searchId: string, daysAgo: number, image: string | null): TraceMoment => ({
+    searchId,
+    itemIndex: 0,
+    seconds: null,
+    searchedAt: NOW - daysAgo * 24 * 60 * 60 * 1000,
+    image: null,
+    pieceImage: image ? { url: image, hdUrl: null } : null,
+  });
+  const indexOf = (moments: TraceMoment[]) => ({
+    ...emptyTraceIndex("o"),
+    entries: [{ key: libraryKey(POST)!.key, url: libraryKey(POST)!.url, platform: "tiktok" as const, creatorHandle: "compte", kind: "photos" as const, addedAt: NOW, lastOpenedAt: NOW, moments }],
+  });
+
+  it("permis : toutes ses recherches de cette publication qui ont trouvé une pièce, la plus récente d'abord", () => {
+    const index = indexOf([moment("a", 3, "https://img.example/a.jpg"), moment("b", 1, "https://img.example/b.jpg"), moment("vide", 0, null)]);
+    expect(ownPiecesOf(index, POST, NOW).map((one) => one.searchId)).toEqual(["b", "a"]);
+    // Le même lien partagé avec ses paramètres de suivi : la même publication.
+    expect(ownPiecesOf(index, `${POST}?_r=1&_t=abc`, NOW)).toHaveLength(2);
+  });
+
+  it("refusé : une autre publication, un lien court pas encore résolu, plus de 30 jours, la même pièce deux fois", () => {
+    const index = indexOf([moment("vieux", 31, "https://img.example/a.jpg"), moment("hier", 1, "https://img.example/b.jpg"), moment("avant", 2, "https://img.example/b.jpg")]);
+    expect(ownPiecesOf(index, POST, NOW).map((one) => one.searchId)).toEqual(["hier"]);
+    expect(ownPiecesOf(index, "https://www.tiktok.com/@compte/photo/7300000000000000001", NOW)).toEqual([]);
+    expect(ownPiecesOf(index, "https://vm.tiktok.com/ZM12345/", NOW)).toEqual([]);
+  });
+
+  it("une pièce déjà montrée par la communauté n'est pas montrée deux fois", () => {
+    const own = ownPiecesOf(indexOf([moment("a", 3, "https://img.example/a.jpg"), moment("b", 1, "https://img.example/b.jpg")]), POST, NOW);
+    expect(ownPiecesApart(own, [{ imageUrl: "https://img.example/b.jpg" }]).map((one) => one.searchId)).toEqual(["a"]);
+    expect(ownPiecesApart(own, [])).toHaveLength(2);
+  });
+
+  it("dans le même aperçu et la même feuille ; « Aucune pièce… » jamais quand on en a une ; toucher rouvre les résultats une fois la feuille descendue", () => {
+    const products = read("src", "components", "video-products.tsx");
+    expect(products).toContain("if (products.length === 0 && mine.length === 0) return showEmpty");
+    expect(products).toMatch(/sheet\.current\?\.close\(\(\) => \{\s*setOpen\(false\);\s*onOpenOwn\?\.\(searchId\);/);
+    const gate = read("src", "components", "official-gate.tsx");
+    expect(gate).toContain("const own = useOwnPieces(canonicalUrl);");
+    expect(gate).toContain('router.push({ pathname: "/spot/result", params: { searchId } });');
+    // Relues quand une recherche s'ajoute ou s'efface ; rien n'est demandé au serveur.
+    const hook = read("src", "lib", "use-own-pieces.ts");
+    expect(hook).toContain("const stop = subscribeLibrary(read);");
+    expect(hook).not.toMatch(/api"|fetch\(/);
+    expect([fr.videoLink.peekLeadOwn, en.videoLink.peekLeadOwn]).toEqual(["par vous, sans nouvelle recherche", "by you, no new search"]);
+    expect(fr.videoLink.peekLabel(2, fr.videoLink.peekLeadOwn)).toBe("Déjà trouvée, 2 pièces, par vous, sans nouvelle recherche");
   });
 });
 

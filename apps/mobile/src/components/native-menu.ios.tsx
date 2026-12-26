@@ -91,17 +91,10 @@ export function NativeContextMenu<T extends string>({ actions, onAction, childre
 // commun des écrans est components/action-menu.tsx (ActionMenu, ActionContextMenu), qui choisit iPhone ou repli. ———
 
 /** Les lignes d'un menu d'actions : un bouton par action (rouge si destructrice, grisé si désactivé), la coche d'iOS
- * pour un choix (`checked`), et un menu imbriqué pour un sous-menu (« Signaler › », puis ses motifs). */
+ * pour un choix (`checked`). Un seul niveau : un second choix monte en feuille (lib/native-menus.ts, flatMenuActions). */
 function actionItems(actions: readonly MenuAction[]): ReactNode[] {
   return actions.map((action) => {
     const modifiers = action.disabled ? [disabled(true)] : undefined;
-    if (action.submenu) {
-      return (
-        <Menu key={action.key} label={action.label} systemImage={action.systemImage} modifiers={modifiers}>
-          {actionItems(action.submenu)}
-        </Menu>
-      );
-    }
     if (action.checked !== undefined) {
       return <Toggle key={action.key} label={action.label} systemImage={action.systemImage} isOn={action.checked} onIsOnChange={() => action.onPress?.()} modifiers={modifiers} />;
     }

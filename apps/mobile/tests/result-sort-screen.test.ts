@@ -101,16 +101,15 @@ describe("« Pertinence » : l'écran d'avant, dans le même ordre", () => {
   it("la grande carte : en « Pertinence », toujours celle de l'écran, jamais retirée par un filtre (resultLayout)", () => {
     expect(screen).toContain("const showBigCard = layout.bigCard !== null;");
     expect(screen).toContain("{showBigCard ? (");
-    // Build 11 (point 7a) : « Avec prix » ou « En stock » qui ne la retient pas : à sa place, image estompée,
-    // ce qui lui manque à la suite du surtitre (« Meilleure proposition · Sans prix affiché ») ; ses boutons restent.
+    // Build 11 (point 7a) : « Avec prix » ou « En stock » qui ne la retient pas : à sa place, ce qui lui manque à la suite
+    // du surtitre (« Meilleure proposition · Sans prix affiché ») ; ses boutons restent. Build 13 (26 décembre 2026) :
+    // plus jamais grisée, ni sa photo ni son nom (« la pièce n'apparaît pas correctement, elle est grisée »).
     expect(screen).toContain("const bigOutside = layout.bigCardOutside;");
-    expect(screen).toContain("dimmed={bigOutside !== null}");
-    expect(screen).toContain('style={bigOutside !== null && zoomState === "idle" ? styles.dimmed : undefined}');
+    expect(screen).not.toMatch(/dimmed|nameOutside/);
+    expect(read("components/piece-gallery.tsx")).not.toMatch(/dimmed|opacity: 0\.5/);
     expect(screen).toContain("{bigOutside ? <Text style={styles.outsideNote}>{` ·\\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}");
     expect(screen).not.toMatch(/bigOutside[^\n]*disabled/);
-    // Croquis 11 (build 11) : son titre passe au gris lui aussi ; il reste le titre lu (accessibilityRole « header »).
-    expect(screen).toContain('<Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>');
-    expect(screen).toMatch(/\n  nameOutside: \{ color: color\.acier \}/);
+    expect(screen).toContain('<Text style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>');
     // Après la revue : tout est épuisé et « En stock » est choisi (emptyWithStockFilter avec bigCardOutside « stock »,
     // stock-visible.test.ts). La carte gardée est juste sous l'encart : il ne dit plus « Aucune proposition… »
     // (contredit par la carte), mais « Aucune autre proposition… ».

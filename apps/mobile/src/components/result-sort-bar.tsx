@@ -289,7 +289,7 @@ export function InStockOnlyToggle({ view, onChange }: { view: ResultView; onChan
  * ou sans « Avec prix seulement ») : le dire, et proposer de retirer les
  * filtres, plutôt qu'une page vide. Build 11 (point 7a, après la revue) :
  * `others`, la grande carte que les filtres ne retiennent pas reste juste
- * dessous, estompée : « Aucune autre proposition… », pas « Aucune ». */
+ * dessous : « Aucune autre proposition… », pas « Aucune ». */
 export function FiltersEmpty({ onShowAll, others = false }: { onShowAll: () => void; others?: boolean }) {
   return (
     <View style={styles.empty} testID="filters-empty">

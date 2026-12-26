@@ -20,7 +20,7 @@ import { setActiveLocale } from "../src/i18n";
 import { font, lineHeight, radius, size, space, weight } from "../src/theme/tokens";
 import { PRESS_LOCK_MS, pressOnce } from "../src/lib/press-lock";
 import { confirmDestructive, setWebConfirmListener } from "../src/lib/confirm";
-import { menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "../src/lib/native-menus";
+import { flatMenuActions, menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "../src/lib/native-menus";
 
 const SRC = join(__dirname, "../src");
 const read = (path: string) => readFileSync(join(SRC, path), "utf8");
@@ -313,11 +313,24 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
     expect(en.common.menuPath("Report", "Spam")).toBe("Report: Spam");
   });
 
-  it("iPhone : les menus de SwiftUI — rouge pour détruire, coche pour un choix, menu imbriqué pour un sous-menu", () => {
+  it("jamais un menu par-dessus un autre : le second choix demande sa feuille, une fois le menu refermé (retour du build 13)", () => {
+    const list = actions();
+    const open = vi.fn();
+    const flat = flatMenuActions(list, open);
+    expect(flat.map((action) => action.key)).toEqual(list.map((action) => action.key));
+    expect(flat.some((action) => action.submenu)).toBe(false);
+    expect(flat[0]).toBe(list[0]);
+    flat[2]!.onPress?.();
+    expect(open).toHaveBeenCalledWith("report");
+    const menu = read("components/action-menu.tsx");
+    expect(menu.match(/actions=\{flatMenuActions\(actions, second\.open\)\}/g)?.length).toBe(2);
+    expect(menu).toMatch(/open: \(chosen\) =>\s*afterMenuCloses\(/);
+  });
+
+  it("iPhone : les menus de SwiftUI — rouge pour détruire, coche pour un choix, un seul niveau", () => {
     const ios = read("components/native-menu.ios.tsx");
     const items = ios.slice(ios.indexOf("function actionItems("), ios.indexOf("export function NativeActionMenu("));
-    expect(items).toContain("<Menu key={action.key} label={action.label} systemImage={action.systemImage} modifiers={modifiers}>");
-    expect(items).toContain("{actionItems(action.submenu)}");
+    expect(items).not.toMatch(/<Menu|submenu/);
     expect(items).toContain("isOn={action.checked}");
     expect(items).toContain('role={action.destructive ? "destructive" : undefined}');
     expect(items).toContain("const modifiers = action.disabled ? [disabled(true)] : undefined;");
@@ -339,7 +352,8 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
     // Point 72 des retours du build 12 : le menu d'iOS quand useSystemMenus le permet (sinon la feuille, iPhone compris).
     expect(menu).toContain("const native = useSystemMenus();");
     const ios = menu.slice(menu.indexOf("if (native) {"), menu.indexOf("  return (\n    <>"));
-    expect(ios).toContain("<NativeActionMenu label={label} title={title} actions={actions} testID={testID}>");
+    expect(ios).toContain("<NativeActionMenu label={label} title={title} actions={flatMenuActions(actions, second.open)} testID={testID}>");
+    expect(ios).toContain("{second.sheet}");
     expect(ios).toContain('<View style={[styles.zone, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
     expect(menu).toContain('zone: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },');
     expect(menu).toContain("<ActionSheet visible={open} onClose={() => setOpen(false)} title={title} actions={actions} />");
@@ -351,7 +365,7 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
     expect(menu).toContain("onLongPress: native ? holdForNativeMenu : () => setOpen(actions.length > 0),");
     expect(menu).toContain("accessibilityActions: menuAccessibilityActions(actions),");
     expect(menu).toContain("onAccessibilityAction: (event) => menuActionByName(actions, event.nativeEvent.actionName)?.onPress?.(),");
-    expect(menu).toContain("if (native) return <NativeActionContextMenu actions={actions} title={title} hug={hug} width={width}>{trigger}</NativeActionContextMenu>;");
+    expect(menu).toContain("<NativeActionContextMenu actions={flatMenuActions(actions, second.open)} title={title} hug={hug} width={width}>");
     // Groupe « envies » (16 décembre 2026) : `hug`, une pastille dans une rangée qui défile prend la largeur de son contenu
     // (sans lui, la largeur calculée `width`).
     const ios = read("components/native-menu.ios.tsx");

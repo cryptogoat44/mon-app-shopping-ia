@@ -404,6 +404,10 @@ export const fr = {
     // baisse de prix de la pièce ; la baisse se voit dans les Envies, même
     // interrupteur « Alertes prix et stock » coupé.
     keptWithAlert: "Ajoutée à vos Envies. Si son prix baisse, vous le verrez dans vos Envies.",
+    // Retour du fondateur sur le build 13 (26 décembre 2026) : l'alerte se règle depuis les résultats ; une fois un prix à
+    // soi choisi, la ligne le dit.
+    keptWithAlertBelow: (price: string) => `Ajoutée à vos Envies. Alerte si le prix passe sous ${price}.`,
+    editAlert: "Régler l'alerte",
     turnOffAlert: "Désactiver l'alerte",
     alertTurnedOff: "Alerte désactivée",
   },
@@ -619,8 +623,15 @@ export const fr = {
     // lecteur, qui ouvre la feuille des pièces déjà repérées (« Garder » sur chacune), sans nouvelle recherche.
     peekTitle: (count: number) => (count === 1 ? "Déjà trouvée · 1 pièce" : `Déjà trouvée · ${count} pièces`),
     peekLead: "par la communauté, sans nouvelle recherche",
+    // Retour du build 13 : ses propres pièces (gardées sur ce téléphone), seules ou avec celles de la communauté.
+    peekLeadOwn: "par vous, sans nouvelle recherche",
+    peekLeadBoth: "par vous et la communauté, sans nouvelle recherche",
+    ownTitle: "Par vous",
+    communityTitle: "Par la communauté",
+    ownLabel: (day: string) => `Pièce spottée par vous, ${day}`,
+    ownHint: "Rouvre ses résultats.",
     // Lu par VoiceOver : des virgules, jamais « · » (analyse VoiceOver du 16 décembre 2026).
-    peekLabel: (count: number) => `Déjà trouvée, ${count === 1 ? "1 pièce" : `${count} pièces`}, par la communauté, sans nouvelle recherche`,
+    peekLabel: (count: number, lead = "par la communauté, sans nouvelle recherche") => `Déjà trouvée, ${count === 1 ? "1 pièce" : `${count} pièces`}, ${lead}`,
     peekHint: "Affiche les pièces et leurs boutiques.",
     confirm: "C'est bien cette pièce",
     thanks: "Merci",
@@ -1138,10 +1149,10 @@ export const fr = {
     inStockOnlyHint: "Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.",
     // « En stock seulement » choisi et plus rien à montrer : retirer les filtres.
     filtersEmpty: "Aucune proposition ne correspond à ces filtres pour l'instant.",
-    // Build 11 (point 7a, après la revue) : la grande carte estompée reste juste dessous ; « aucune » la contredisait.
+    // Build 11 (point 7a, après la revue) : la grande carte reste juste dessous ; « aucune » la contredisait.
     filtersEmptyOthers: "Aucune autre proposition ne correspond à ces filtres pour l'instant.",
     showAllWithoutFilters: "Afficher toutes les propositions",
-    // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas reste à sa place, estompée ;
+    // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas reste à sa place ;
     // à la suite de son surtitre, ce qui lui manque (« Meilleure proposition · Sans prix affiché »).
     bigCardOutside: { price: "Sans prix affiché", stock: "Épuisée" },
     // Le verdict (lot « verdict », serveur lib/verdict.ts) : une phrase en tête
@@ -1598,7 +1609,13 @@ export const fr = {
     // Nouvelle version (0041) : « Prévenez-moi si le prix passe sous [ ] € ».
     targetLabel: "Prévenez-moi si le prix passe sous",
     targetFieldLabel: (currency: string) => `Seuil de prix, en ${currency}`,
-    targetHintLast: "Pré-rempli avec le dernier prix vu. Vous pouvez le baisser.",
+    // Retour du fondateur sur le build 13 (26 décembre 2026) : « l'alerte est pour un prix égal à celui affiché en
+    // boutique » ; l'indication dit ce que ce prix veut dire, et trois choix évitent de taper un montant.
+    targetAnyDrop: "Dès qu'il baisse",
+    targetPercent: (percent: number) => `−${percent}\u00a0%`,
+    targetChoiceLabel: (percent: number, price: string) => `Sous ${price}, ${percent} % de moins que le prix de la boutique`,
+    targetAnyDropLabel: (price: string) => `Dès que le prix passe sous ${price}, le prix de la boutique`,
+    targetHintLast: "C'est le prix de la boutique : l'alerte part dès qu'il baisse.",
     targetHintNone: "Sans prix indiqué, le premier prix vu servira de seuil.",
     // Revue : chaque indication dit d'où vient le prix affiché.
     targetHintSaved: "Votre seuil enregistré.",

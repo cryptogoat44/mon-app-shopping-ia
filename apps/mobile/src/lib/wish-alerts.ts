@@ -181,6 +181,20 @@ export function parseTargetPrice(text: string): number | null | "invalid" {
   return value > 0 && value <= MAX_TARGET_PRICE ? value : "invalid";
 }
 
+/** Les choix tout prêts du seuil (retour du fondateur sur le build 13) : dès que le prix de la boutique baisse, ou 10 % et
+ * 20 % de moins. */
+export const TARGET_DISCOUNTS = [0, 10, 20] as const;
+/** À partir de ce prix, le seuil d'un choix est un montant rond. */
+const ROUND_TARGET_FROM = 20;
+
+/** Le seuil d'un choix tout prêt, depuis le dernier prix vu : ce prix lui-même (0 %), sinon un montant rond (au centime
+ * pour un petit prix), toujours sous le prix de la boutique. */
+export function discountedTarget(lastPrice: number, percent: number): number {
+  if (percent === 0) return lastPrice;
+  const cut = lastPrice * (1 - percent / 100);
+  return lastPrice >= ROUND_TARGET_FROM ? Math.floor(cut) : Math.max(0.01, Math.floor(cut * 100) / 100);
+}
+
 /** Un seuil écrit pour le champ de saisie (« 89,9 » en français, « 89.9 » en anglais). */
 export function targetPriceText(value: number | null, locale: string): string {
   if (value === null) return "";
@@ -194,8 +208,8 @@ function lastSeenText(state: Pick<WishAlertState, "lastPrice" | "lastCurrency"> 
 }
 
 /** L'indication sous le seuil, selon d'où vient le prix du champ : le seuil
- * enregistré (inchangé), le dernier prix vu qui le pré-remplit (inchangé),
- * un prix tapé par la personne (aucun « pré-rempli »), ou un champ vide (le
+ * enregistré (inchangé), le prix de la boutique (l'alerte part dès qu'il baisse),
+ * un prix tapé par la personne, ou un champ vide (le
  * dernier prix vu servira de seuil, ou le premier prix vu s'il n'y en a pas). */
 export function targetHint(
   state: Pick<WishAlertState, "targetPrice" | "lastPrice" | "lastCurrency"> | null,
@@ -205,9 +219,17 @@ export function targetHint(
 ): string | null {
   const last = lastSeenText(state, locale);
   if (text.trim() === "") return last ? t.wishAlerts.targetHintEmptyLast(last) : t.wishAlerts.targetHintNone;
+  // Le prix de la boutique, enregistré ou proposé : l'alerte part dès qu'il baisse (retour du fondateur sur le build 13).
+  if (state?.lastPrice != null && parseTargetPrice(text) === state.lastPrice) return t.wishAlerts.targetHintLast;
   if (text === initialText && state?.targetPrice != null) return last ? t.wishAlerts.targetHintSavedWithLast(last) : t.wishAlerts.targetHintSaved;
-  if (text === initialText && state?.lastPrice != null) return t.wishAlerts.targetHintLast;
   return last ? `${t.wishAlerts.lastSeenPrice(last)}.` : null;
+}
+
+/** Le prix choisi par la personne (« 80 € »), quand il est sous le prix de la boutique ; null sinon : l'alerte part dès que le
+ * prix baisse (components/kept-notice.tsx). */
+export function ownTargetText(state: Pick<WishAlertState, "priceDrop" | "targetPrice" | "targetCurrency" | "lastPrice"> | null | undefined, locale: Locale): string | null {
+  if (!state?.priceDrop || state.targetPrice === null || !state.targetCurrency || state.lastPrice === null || state.targetPrice >= state.lastPrice) return null;
+  return formatPrice(state.targetPrice, state.targetCurrency, locale);
 }
 
 /** Ce que la fiche d'une envie montre de son suivi, chargé depuis le serveur

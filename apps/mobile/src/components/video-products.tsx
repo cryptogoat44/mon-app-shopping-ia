@@ -12,7 +12,7 @@
 // avec une phrase sous la carte si le serveur refuse ; la vibration « enregistré » d'iOS une fois gardée (R17). Ce qui
 // est gardé le reste à l'écran, feuille fermée puis rouverte. Les mêmes écrans qu'avant le montrent (le lecteur de
 // l'iPhone, components/official-gate.tsx ; celui du site et d'Android, app/(app)/spot/lecteur.tsx).
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import * as Haptics from "expo-haptics";
 import type { VideoProduct } from "@monapp/shared-types";
@@ -22,17 +22,22 @@ import { getActiveLocale, t } from "@/i18n";
 import { confirmVideoProduct, keepVideoProduct } from "@/lib/api";
 import { ApiError } from "@/lib/api-error";
 import { formatPrice } from "@/lib/format";
+import { ownPiecesApart, type OwnPiece } from "@/lib/media-library-rules";
+import { recentDayCompact, recentDayLabel } from "@/lib/recent-searches";
+import { useDayStart } from "@/lib/use-clock";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { BookmarkIcon, ChevronIcon } from "@/components/icons";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
-import { Sheet } from "@/components/sheet";
+import { PieceTile } from "@/components/piece-tile";
+import { Sheet, type SheetHandle } from "@/components/sheet";
 import { SpotImage } from "@/components/spot-image";
 import { withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Vignettes montrées dans l'aperçu (croquis 46 : trois, l'une sur l'autre). */
 const PEEK_THUMBS = 3;
+const NO_OWN: readonly OwnPiece[] = [];
 
 /** « Garder » d'une carte : gardée (tout de suite, R26), ou refusée par le serveur (la phrase sous la carte). */
 type KeepState = { kind: "kept" } | { kind: "failed"; message: string };
@@ -99,27 +104,57 @@ function ProductCard({
   );
 }
 
+/** Ses propres pièces (retour du build 13) : la photo de boutique et le jour, trois par rangée ; toucher rouvre les
+ * résultats. Le téléphone ne garde ni le nom ni le prix : ils sont relus sur la page des résultats. */
+function OwnPieces({ pieces, onOpen }: { pieces: readonly OwnPiece[]; onOpen: (searchId: string) => void }) {
+  const today = new Date(useDayStart());
+  const locale = getActiveLocale();
+  return (
+    <View style={styles.own}>
+      {pieces.map((piece) => {
+        const day = new Date(piece.searchedAt).toISOString();
+        return (
+          <Pressable
+            key={piece.searchId}
+            onPress={() => onOpen(piece.searchId)}
+            style={withPressed(styles.ownPiece)}
+            accessibilityRole="button"
+            accessibilityLabel={t.videoLink.ownLabel(recentDayLabel(day, locale, today))}
+            accessibilityHint={t.videoLink.ownHint}
+            testID={`ma-piece-${piece.searchId}`}
+          >
+            <PieceTile variant="grid" corner="tileSmall" size="card" fallbackUri={piece.image.url} hdUri={piece.image.hdUrl} />
+            <Text style={styles.ownDay} numberOfLines={1}>
+              {recentDayCompact(day, locale, today)}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** L'aperçu juste sous le lecteur (croquis 46) : les trois premières vignettes, le nombre de pièces, la flèche. */
-function PiecesPeek({ products, onOpen }: { products: readonly VideoProduct[]; onOpen: () => void }) {
+function PiecesPeek({ thumbs, count, lead, onOpen }: { thumbs: readonly { key: string; uri: string }[]; count: number; lead: string; onOpen: () => void }) {
   return (
     <Pressable
       onPress={onOpen}
       style={withPressed(styles.peek)}
       accessibilityRole="button"
-      accessibilityLabel={t.videoLink.peekLabel(products.length)}
+      accessibilityLabel={t.videoLink.peekLabel(count, lead)}
       accessibilityHint={t.videoLink.peekHint}
       testID="deja-trouvee"
     >
       <View style={styles.stack} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        {products.slice(0, PEEK_THUMBS).map((product, index) => (
-          <View key={product.productKey} style={[styles.stackThumb, index > 0 ? styles.stackOverlap : null]}>
-            <SpotImage fallbackUri={product.imageUrl} style={styles.fill} fit="cover" size="small" />
+        {thumbs.slice(0, PEEK_THUMBS).map((thumb, index) => (
+          <View key={thumb.key} style={[styles.stackThumb, index > 0 ? styles.stackOverlap : null]}>
+            <SpotImage fallbackUri={thumb.uri} style={styles.fill} fit="cover" size="small" />
           </View>
         ))}
       </View>
       <View style={styles.peekText}>
-        <Text style={styles.peekTitle}>{t.videoLink.peekTitle(products.length)}</Text>
-        <Text style={styles.peekLead}>{t.videoLink.peekLead}</Text>
+        <Text style={styles.peekTitle}>{t.videoLink.peekTitle(count)}</Text>
+        <Text style={styles.peekLead}>{lead}</Text>
       </View>
       {/* La flèche des lignes (R31 : une icône de la famille, jamais un caractère). */}
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -131,9 +166,26 @@ function PiecesPeek({ products, onOpen }: { products: readonly VideoProduct[]; o
 
 /** L'aperçu et sa feuille, ou rien. `showEmpty` : vidéo encore inconnue, une phrase discrète invite à la spotter la
  * première. `post` (build 10, textes FR + EN) : une publication de photos ou une publication Instagram, pas « cette
- * vidéo ». */
-export function VideoProducts({ products, videoUrl, showEmpty, post = false }: { products: readonly VideoProduct[]; videoUrl: string; showEmpty: boolean; post?: boolean }) {
+ * vidéo ».
+ * `own` (retour du fondateur sur le build 13) : ses propres pièces spottées ici, gardées sur ce téléphone ; elles
+ * passent d'abord, dans le même aperçu et la même feuille, et la phrase « Aucune pièce… » ne s'affiche plus. */
+export function VideoProducts({
+  products,
+  own = NO_OWN,
+  onOpenOwn,
+  videoUrl,
+  showEmpty,
+  post = false,
+}: {
+  products: readonly VideoProduct[];
+  own?: readonly OwnPiece[];
+  onOpenOwn?: (searchId: string) => void;
+  videoUrl: string;
+  showEmpty: boolean;
+  post?: boolean;
+}) {
   const [open, setOpen] = useState(false);
+  const sheet = useRef<SheetHandle>(null);
   const [keeps, setKeeps] = useState<ReadonlyMap<string, KeepState>>(() => new Map());
   // Relecture finale du build 11 : la feuille démonte ses cartes quand elle se ferme ; « Merci » (comme « Gardée ») est
   // donc gardé ici, sinon « C'est bien cette pièce » reviendrait à la réouverture et se laisserait renvoyer.
@@ -166,13 +218,26 @@ export function VideoProducts({ products, videoUrl, showEmpty, post = false }: {
     }
   }
 
-  if (products.length === 0) return showEmpty ? <Text style={styles.empty}>{post ? t.videoLink.firstToSpotPost : t.videoLink.firstToSpot}</Text> : null;
+  const mine = ownPiecesApart(own, products);
+  // La feuille descend d'abord, puis la page des résultats arrive (jamais une page sous une feuille ouverte).
+  const openMine = (searchId: string) =>
+    sheet.current?.close(() => {
+      setOpen(false);
+      onOpenOwn?.(searchId);
+    });
+  if (products.length === 0 && mine.length === 0) return showEmpty ? <Text style={styles.empty}>{post ? t.videoLink.firstToSpotPost : t.videoLink.firstToSpot}</Text> : null;
+  const lead = mine.length === 0 ? t.videoLink.peekLead : products.length === 0 ? t.videoLink.peekLeadOwn : t.videoLink.peekLeadBoth;
+  const both = mine.length > 0 && products.length > 0;
+  const thumbs = [...mine.map((piece) => ({ key: piece.searchId, uri: piece.image.url })), ...products.map((product) => ({ key: product.productKey, uri: product.imageUrl }))];
   return (
     <View style={styles.section}>
-      <PiecesPeek products={products} onOpen={() => setOpen(true)} />
-      <Sheet visible={open} onClose={() => setOpen(false)} title={post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle} style={styles.sheet} testID="feuille-deja-trouvee">
-        <Text style={styles.sheetLead}>{t.videoLink.peekLead}</Text>
+      <PiecesPeek thumbs={thumbs} count={thumbs.length} lead={lead} onOpen={() => setOpen(true)} />
+      <Sheet ref={sheet} visible={open} onClose={() => setOpen(false)} title={post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle} style={styles.sheet} testID="feuille-deja-trouvee">
+        <Text style={styles.sheetLead}>{lead}</Text>
         <ScrollView style={styles.list} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+          {both ? <Text style={styles.group} accessibilityRole="header">{t.videoLink.ownTitle}</Text> : null}
+          {mine.length > 0 ? <OwnPieces pieces={mine} onOpen={openMine} /> : null}
+          {both ? <Text style={styles.group} accessibilityRole="header">{t.videoLink.communityTitle}</Text> : null}
           {products.map((product) => (
             <ProductCard
               key={product.productKey}
@@ -218,6 +283,11 @@ const styles = themedStyles(() => ({
   sheetLead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, textAlign: "center", paddingHorizontal: space.md, marginBottom: space.sm },
   list: { flexGrow: 0 },
   listContent: { paddingHorizontal: space.md, paddingBottom: space.md, gap: space.md },
+  group: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  // Trois par rangée, comme les grilles du profil ; à une seule pièce, la même case, au début de la rangée.
+  own: { flexDirection: "row", flexWrap: "wrap", columnGap: "3.5%", rowGap: space.md },
+  ownPiece: { width: "31%", gap: 6 },
+  ownDay: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Charte (R27) : UN rayon pour les cartes et encadrés (radius.card, 12 ; croquis 28).
   card: { borderWidth: 1, borderColor: color.filet, borderRadius: radius.card, borderCurve: "continuous", padding: space.md, gap: space.sm },
   row: { flexDirection: "row", gap: space.md, alignItems: "center" },

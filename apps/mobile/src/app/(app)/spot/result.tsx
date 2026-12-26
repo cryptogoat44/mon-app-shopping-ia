@@ -7,7 +7,7 @@ import { useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal,
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
-import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, VaultCategory, VerdictLevel } from "@monapp/shared-types";
+import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, VaultCategory, VerdictLevel, WishAlertState } from "@monapp/shared-types";
 import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
@@ -60,7 +60,7 @@ import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { messagesStatus } from "@/lib/conversations";
 import type { SendToFriendFrom } from "@/lib/send-to-friend";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
-import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
+import { bellOn, canReportResult, ownTargetText, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
 import { ResultsSkeleton } from "@/components/results-skeleton";
 import { Rise } from "@/components/rise";
 import { loadingAccessibility } from "@/components/skeleton";
@@ -107,6 +107,7 @@ import { verdictToTrack } from "@/lib/verdict";
 import { LuxuryResaleEntry } from "@/components/luxury-resale";
 import { luxuryResaleToTrack } from "@/lib/luxury-resale";
 import { KeptNotice } from "@/components/kept-notice";
+import { WishAlertSheet } from "@/components/wish-alert-sheet";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { useAuth } from "@/lib/auth-context";
@@ -237,6 +238,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Parcours 3 : par proposition gardée pendant cette visite, son Envie et
   // l'état de son alerte de baisse de prix (lib/keep-alert.ts).
   const [keptWishes, setKeptWishes] = useState<ReadonlyMap<string, KeptWish>>(new Map());
+  // Retour du fondateur sur le build 13 : l'alerte d'une pièce gardée se règle d'ici, avec la feuille de la cloche ; son état
+  // tel que le serveur l'a rendu, et la pièce dont la feuille est ouverte (gardée affichée pendant qu'elle redescend).
+  const [keptAlerts, setKeptAlerts] = useState<ReadonlyMap<string, WishAlertState>>(new Map());
+  const [alertTarget, setAlertTarget] = useState<{ pieceId: string; wish: { id: string; title: string } } | null>(null);
+  const [alertSheetOpen, setAlertSheetOpen] = useState(false);
   const [bought, setBought] = useState<Set<string>>(new Set());
   // Retours du fondateur sur le build 11 (16 décembre 2026, point 5) : « Je l'ai achetée » ouvre la feuille commune
   // « Dans quelle catégorie ? » (components/category-sheet.tsx) pour CETTE pièce, une fois son menu refermé ; plus de
@@ -866,6 +872,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       const alert = wish ? await turnOnKeepAlert(wish.id, piece, { country: keepAlertCountry, bought: bought.has(piece.id) }, origin).catch(() => null) : null;
       const saved: KeptWish = { wishId: wish?.id ?? null, alert: alert ? "on" : "none" };
       setKeptWishes((prev) => new Map(prev).set(piece.id, saved));
+      if (alert) setKeptAlerts((prev) => new Map(prev).set(piece.id, alert));
       setKeptSaved((prev) => new Set(prev).add(piece.id));
       // Croquis 30 : « Garder » touché (pas la question « Vous l'avez achetée ? », déjà une feuille), alerte allumée : le
       // seuil que le serveur a fixé dit sous quel prix la notification partira.
@@ -929,11 +936,22 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     const wishId = keptWishes.get(target.id)?.wishId;
     if (!wishId) return false;
     const on = await turnOnKeepAlert(wishId, target, { country: keepAlertCountry, bought: bought.has(target.id) }, "question");
-    if (on) setKeptWishes((prev) => new Map(prev).set(target.id, { wishId, alert: "on" }));
+    if (on) {
+      setKeptWishes((prev) => new Map(prev).set(target.id, { wishId, alert: "on" }));
+      setKeptAlerts((prev) => new Map(prev).set(target.id, on));
+    }
     return on !== null;
   }
 
-  /** Parcours 3 : « Couper l'alerte », sous la grande carte ou dans la question. */
+  /** « Régler l'alerte », sous la grande carte : la feuille de la cloche, la même que dans les Envies. */
+  function editAlertFor(target: Piece) {
+    const wishId = keptWishes.get(target.id)?.wishId;
+    if (!wishId) return;
+    setAlertTarget({ pieceId: target.id, wish: { id: wishId, title: target.name } });
+    setAlertSheetOpen(true);
+  }
+
+  /** Parcours 3 : « Couper l'alerte », dans la question. */
   async function turnOffAlertFor(target: Piece): Promise<boolean> {
     const wishId = keptWishes.get(target.id)?.wishId;
     if (!wishId) return false;
@@ -1450,7 +1468,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       : undefined;
   const showBigCard = layout.bigCard !== null;
   // Build 11 (point 7a) : « Avec prix » ou « En stock » ne retient pas la grande carte de « Pertinence » : elle reste à
-  // sa place (la page ne saute plus), estompée, son surtitre dit ce qui lui manque ; ses boutons restent utilisables.
+  // sa place (la page ne saute plus), son surtitre dit ce qui lui manque ; ses boutons restent utilisables. Plus jamais
+  // grisée (retour du fondateur sur le build 13, 26 décembre 2026 : « la pièce n'apparaît pas correctement, elle est
+  // grisée ») : l'estompe du croquis 11 se lisait comme une panne.
   const bigOutside = layout.bigCardOutside;
   const cheapest = priceMarks.cheapest;
   const priceList = layout.priceList ?? [];
@@ -1656,7 +1676,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         {showBigCard ? <View collapsable={false} testID="info-line-top" /> : <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />}
         {layout.emptyWithFilter ? <WithPriceOnlyEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false })} /> : null}
         {/* Stock affiché : « En stock seulement » ne laisse plus rien ; un seul geste retire les deux filtres. La grande carte
-            restée juste dessous, estompée (point 7a) : « Aucune autre proposition… ». */}
+            restée juste dessous (point 7a) : « Aucune autre proposition… ». */}
         {layout.emptyWithStockFilter ? (
           <FiltersEmpty others={bigOutside !== null} onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} />
         ) : null}
@@ -1710,7 +1730,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   aspectRatio={heroRatio}
                   onZoomStateChange={setZoomState}
                   onOffer={receiveOffer}
-                  dimmed={bigOutside !== null}
                 />
               ) : (
                 <PieceTile
@@ -1722,7 +1741,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   fallbackUri={piece.imageUrl}
                   edgeColor={piece.edgeColor}
                   accessibilityLabel={t.result.heroPhotoLabel}
-                  style={bigOutside !== null && zoomState === "idle" ? styles.dimmed : undefined}
                   fullResolution
                   onZoomStateChange={setZoomState}
                 />
@@ -1740,8 +1758,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               {bigLabel}
               {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
             </Text>
-            {/* Croquis 11 (build 11) : hors du filtre, le titre passe au gris lui aussi (l'image est estompée). */}
-            <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
+            <Text style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
               {piece.name}
             </Text>
             </Rise>
@@ -1884,9 +1901,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             ) : null}
             {/* Seconde main de luxe : sous « Plus disponible ? », seulement quand le serveur a retenu une seule maison (components/luxury-resale.tsx). */}
             <LuxuryResaleEntry resale={result.luxuryResale} />
-            {/* Sans clé (VoiceOver ne relit pas le message à chaque pièce) : « Couper l'alerte » en cours ou en échec reste à sa pièce par `pieceId`. Jamais sous « Garder » (recette du build 12 : la ligne arrivée après un retrait rapide). */}
+            {/* Sans clé (VoiceOver ne relit pas le message à chaque pièce). Jamais sous « Garder » (recette du build 12 : la ligne arrivée après un retrait rapide). */}
             {kept.has(piece.id) && keptSaved.has(piece.id) ? (
-              <KeptNotice pieceId={piece.id} onOpen={() => openWishlistFromSpotter(router)} alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))} onTurnOff={() => turnOffAlertFor(piece)} />
+              <KeptNotice pieceId={piece.id} onOpen={() => openWishlistFromSpotter(router)} alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))} below={ownTargetText(keptAlerts.get(piece.id), getActiveLocale())} onEdit={() => editAlertFor(piece)} />
             ) : null}
             {piece.real && reported ? <ReportedLine reason={reported} actions={reportActions(piece)} /> : null}
             {actionError ? <ErrorMessage style={styles.actionError}>{actionError}</ErrorMessage> : null}
@@ -2040,6 +2057,19 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       />
 
       {alerts.available ? <StockReportSheet target={stockReport} onClose={() => setStockReport(null)} /> : null}
+
+      {alerts.available && alertTarget ? (
+        <WishAlertSheet
+          wish={alertTarget.wish}
+          state={keptAlerts.get(alertTarget.pieceId) ?? null}
+          visible={alertSheetOpen}
+          onClose={() => setAlertSheetOpen(false)}
+          onSaved={(saved) => {
+            setKeptAlerts((prev) => new Map(prev).set(alertTarget.pieceId, saved));
+            setKeptWishes((prev) => new Map(prev).set(alertTarget.pieceId, { wishId: alertTarget.wish.id, alert: bellOn(saved) ? "on" : "off" }));
+          }}
+        />
+      ) : null}
 
       {/* Point 5 (retours du fondateur sur le build 11) : « Je l'ai achetée » → « Dans quelle catégorie ? », la feuille
           commune, pour la pièce du menu qui l'a ouverte (gardée affichée pendant qu'elle redescend). */}
@@ -2269,11 +2299,8 @@ const styles = themedStyles(() => ({
   heroLifted: { zIndex: 10 },
   // Charte d'homogénéité (R9, 16 décembre 2026) : la place du bouton principal commun (components/button.tsx).
   primary: { marginTop: 12 },
-  // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas (image estompée, ce qui lui manque à l'encre).
-  dimmed: { opacity: 0.5 },
+  // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas : ce qui lui manque, à l'encre.
   outsideNote: { color: color.encre },
-  // Croquis 11 (décision du fondateur du 14 décembre 2026) : son titre en gris, comme le surtitre (contraste AA gardé).
-  nameOutside: { color: color.acier },
   secondary: { marginTop: space.sm },
   textButton: { alignSelf: "center", marginTop: space.sm },
   blockedLink: { ...lienSouligne, textAlign: "center", fontSize: font.caption, color: color.vert, fontWeight: "600", marginTop: 10, alignSelf: "center" },

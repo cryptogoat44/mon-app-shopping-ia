@@ -584,6 +584,36 @@ export function findTrace(index: TraceIndex, searchId: string, now: number): { e
   return null;
 }
 
+/** Une de ses pièces, sous le lecteur de la publication où elle a été spottée (lib/use-own-pieces.ts) : la photo de
+ * boutique et la recherche à rouvrir. */
+export interface OwnPiece {
+  searchId: string;
+  searchedAt: number;
+  image: TracePieceImage;
+}
+
+/** Ses pièces spottées dans cette publication, la plus récente d'abord : les recherches de moins de 30 jours qui ont
+ * trouvé quelque chose ; la même pièce spottée deux fois compte une fois. Lien court ou inconnu : rien. */
+export function ownPiecesOf(index: TraceIndex, url: string, now: number): OwnPiece[] {
+  const key = libraryKey(url)?.key;
+  const entry = key ? index.entries.find((other) => other.key === key) : undefined;
+  if (!entry) return [];
+  const seen = new Set<string>();
+  const pieces: OwnPiece[] = [];
+  for (const moment of [...entry.moments].sort((a, b) => b.searchedAt - a.searchedAt)) {
+    if (!moment.pieceImage || traceMomentExpired(moment, now) || seen.has(moment.pieceImage.url)) continue;
+    seen.add(moment.pieceImage.url);
+    pieces.push({ searchId: moment.searchId, searchedAt: moment.searchedAt, image: moment.pieceImage });
+  }
+  return pieces;
+}
+
+/** Celles que la communauté ne montre pas déjà (la même photo de boutique) : jamais deux fois la même pièce. */
+export function ownPiecesApart(own: readonly OwnPiece[], shown: readonly { imageUrl: string }[]): OwnPiece[] {
+  const known = new Set(shown.map((product) => product.imageUrl));
+  return own.filter((piece) => !known.has(piece.image.url) && !(piece.image.hdUrl && known.has(piece.image.hdUrl)));
+}
+
 /** La publication vient d'être rouverte : la plus récemment ouverte de « Mes vidéos ». */
 export function touchTrace(index: TraceIndex, key: string, now: number): TraceIndex {
   return { ...index, entries: index.entries.map((entry) => (entry.key === key ? { ...entry, lastOpenedAt: now } : entry)) };

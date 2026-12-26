@@ -371,6 +371,10 @@ export const en: Catalog = {
     // alert; the drop shows in the Wishlist, even with the "Price and stock
     // alerts" switch off.
     keptWithAlert: "Added to your Wishlist. If its price drops, you'll see it in your Wishlist.",
+    // Founder's feedback on build 13 (26 December 2026): the alert is set from the results; once a price of their own is
+    // chosen, the line says it.
+    keptWithAlertBelow: (price: string) => `Added to your Wishlist. Alert if the price drops below ${price}.`,
+    editAlert: "Set alert",
     turnOffAlert: "Turn off alert",
     alertTurnedOff: "Alert turned off",
   },
@@ -576,8 +580,14 @@ export const en: Catalog = {
     // lecteur, qui ouvre la feuille des pièces déjà repérées (« Garder » sur chacune), sans nouvelle recherche.
     peekTitle: (count: number) => (count === 1 ? "Already found · 1 piece" : `Already found · ${count} pieces`),
     peekLead: "by the community, no new search",
+    peekLeadOwn: "by you, no new search",
+    peekLeadBoth: "by you and the community, no new search",
+    ownTitle: "By you",
+    communityTitle: "By the community",
+    ownLabel: (day: string) => `Piece you spotted, ${day}`,
+    ownHint: "Reopens its results.",
     // Lu par VoiceOver : des virgules, jamais « · » (analyse VoiceOver du 16 décembre 2026).
-    peekLabel: (count: number) => `Already found, ${count === 1 ? "1 piece" : `${count} pieces`}, by the community, no new search`,
+    peekLabel: (count: number, lead = "by the community, no new search") => `Already found, ${count === 1 ? "1 piece" : `${count} pieces`}, ${lead}`,
     peekHint: "Shows the pieces and their shops.",
     confirm: "That's the piece",
     thanks: "Thank you",
@@ -1386,7 +1396,13 @@ export const en: Catalog = {
     sheetPrivacy: "Nobody knows who searched for it, or who follows it.",
     targetLabel: "Notify me if the price drops below",
     targetFieldLabel: (currency: string) => `Price threshold, in ${currency}`,
-    targetHintLast: "Prefilled with the last price seen. You can lower it.",
+    // Founder's feedback on build 13 (26 December 2026): the hint says what this price means, and three choices save typing
+    // an amount.
+    targetAnyDrop: "As soon as it drops",
+    targetPercent: (percent: number) => `−${percent}%`,
+    targetChoiceLabel: (percent: number, price: string) => `Below ${price}, ${percent}% less than the shop's price`,
+    targetAnyDropLabel: (price: string) => `As soon as the price drops below ${price}, the shop's price`,
+    targetHintLast: "This is the shop's price: the alert goes out as soon as it drops.",
     targetHintNone: "Without a price, the first price seen will be the threshold.",
     targetHintSaved: "Your saved threshold.",
     targetHintSavedWithLast: (price: string) => `Your saved threshold. Last price seen: ${price}.`,

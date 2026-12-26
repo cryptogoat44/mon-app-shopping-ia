@@ -27,6 +27,7 @@ import {
   findTrace,
   forgetTraceSearch,
   momentExtension,
+  ownPiecesOf,
   parseTraceIndex,
   planTraceSweep,
   removeTraceEntry,
@@ -39,6 +40,7 @@ import {
   mergeTraces,
   visibleTraceEntries,
   type MomentTrace,
+  type OwnPiece,
   type TraceImage,
   type TraceIndex,
   type TraceInput,
@@ -431,6 +433,20 @@ export async function traceForSearch(userId: string, searchId: string, options: 
     });
   } catch {
     return null;
+  }
+}
+
+/** Ses pièces déjà spottées dans cette publication (lib/use-own-pieces.ts) : lues sur ce téléphone, pour ce compte. */
+export async function ownPieces(userId: string, url: string): Promise<OwnPiece[]> {
+  const owner = ownerFolder(userId);
+  if (!enabled || !owner) return [];
+  try {
+    return await serial(async () => {
+      migrateLegacy(owner);
+      return ownPiecesOf(readTraceIndex(owner), url, Date.now());
+    });
+  } catch {
+    return [];
   }
 }
 

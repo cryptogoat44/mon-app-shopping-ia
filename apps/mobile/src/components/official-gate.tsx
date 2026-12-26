@@ -29,6 +29,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimens
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import type { VideoLookupResponse } from "@monapp/shared-types";
+import { clearLastSpotResult } from "@/api/spotSession";
 import { color, font, lineHeight, radius, size as sizes, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
@@ -48,6 +49,7 @@ import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { officialFrame, OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, type OfficialKind } from "@/lib/official-layout";
 import { officialTikTokTarget } from "@/lib/tiktok-official";
+import { useOwnPieces } from "@/lib/use-own-pieces";
 import { useMomentTraceRecorder, useTraceStart, type TraceShot } from "@/lib/use-moment-trace";
 import { beginPhotoSearch, pendingVideoLinks } from "@/lib/video-context";
 import type { IgCardReason } from "@/lib/instagram-playability";
@@ -260,6 +262,16 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   const opening = lastStart.current;
 
   const products = lookup?.products ?? [];
+  // Retour du build 13 : ses propres pièces spottées ici, gardées sur ce téléphone (lib/use-own-pieces.ts), même quand
+  // le serveur ne répond pas ; en toucher une rouvre ses résultats (gratuit), et « ‹ » revient à ce lecteur.
+  const own = useOwnPieces(canonicalUrl);
+  const openOwn = useCallback(
+    (searchId: string) => {
+      clearLastSpotResult();
+      router.push({ pathname: "/spot/result", params: { searchId } });
+    },
+    [router]
+  );
   // Build 10 : Instagram « /p/ » (des photos le plus souvent) : la mise en page des photos dès la toute première attente,
   // comme le lecteur qui prendra sa place (rien ne saute ; une vidéo « /p/ » est corrigée par la page d'Instagram).
   const playerKind: OfficialKind =
@@ -272,7 +284,10 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     (kind: OfficialKind) => setShownKind((current) => (current?.url === canonicalUrl && current.kind === kind ? current : { url: canonicalUrl, kind })),
     [canonicalUrl]
   );
-  const belowFold = lookup ? <VideoProducts products={products} videoUrl={canonicalUrl} showEmpty={Boolean(lookup.memoryAvailable && link)} post={post} /> : null;
+  const belowFold =
+    lookup || own.length > 0 ? (
+      <VideoProducts products={products} own={own} onOpenOwn={openOwn} videoUrl={canonicalUrl} showEmpty={Boolean(lookup?.memoryAvailable && link)} post={post} />
+    ) : null;
 
   if (stage.kind === "tiktok") {
     return (
