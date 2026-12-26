@@ -144,14 +144,15 @@ describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
     expect(code(button)).not.toMatch(/[{ ,]height: /);
   });
 
-  it("la soie du logo au bout du grand bouton principal : jamais sous le libellé, jamais dans l'écran du lecteur ni sur un bouton désactivé", () => {
-    expect(button).toContain('const silk = variant === "primary" && !compact && !inPlayer && !(disabled && !busy);');
+  it("la soie du logo au bout des barres longues (« garde la soie partout », 26 décembre 2026) : bronze sur la principale, ton sur ton sur les grises ; jamais sous le libellé, ni sur un petit bouton, un bouton désactivé, rouge ou en texte seul", () => {
+    expect(button).toContain("const long = !compact || fullWidth;");
+    expect(button).toContain('const silk = !long || (disabled && !busy) ? null : variant === "primary" ? "bronze" : variant === "secondary" ? "ton" : null;');
     // Deux côtés égaux, pris sur la seule place que laisse le libellé : il reste au centre, et la soie se raccourcit (« Voir chez
     // Maison Rivière »), jusqu'à disparaître.
     expect(button).toContain("{silk ? <View style={styles.side} /> : null}");
-    expect(button).toContain("{silk ? <Silk /> : null}");
+    expect(button).toContain("{silk ? <SideSilk tone={silk} compact={compact} /> : null}");
     expect(button).toContain('side: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignSelf: "stretch" },');
-    expect(button).toContain('silk: { flexGrow: 1, width: "100%", maxWidth: SILK_WIDTH, overflow: "hidden" },');
+    expect(read("components/silk.tsx")).toContain('silk: { flexGrow: 1, width: "100%", maxWidth: SILK_WIDTH, overflow: "hidden" },');
     // Décorative : ni VoiceOver, ni le doigt.
     expect(button).toMatch(/<View style=\{styles\.side\} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">/);
   });

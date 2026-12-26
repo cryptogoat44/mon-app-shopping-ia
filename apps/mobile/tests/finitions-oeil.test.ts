@@ -364,7 +364,8 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     expect(link).toContain("onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}");
     const history = read("src/components/recent-searches.tsx");
     // Recette du build 12 : la largeur réelle du texte long, mesurée dans le bloc du champ, décide quand elle est connue.
-    expect(history).toContain("placeholder={placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth)}");
+    expect(history).toContain("const waiting = placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth);");
+    expect(history).toContain("placeholder={waiting}");
     expect(history).toContain("<PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />");
     expect(history).toContain("accessibilityLabel={t.retrouverPieces.historySearchLabel}");
     const views = read("src/components/spot-launch-views.tsx");

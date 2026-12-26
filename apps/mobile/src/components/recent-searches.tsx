@@ -10,6 +10,7 @@ import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { useDayStart } from "@/lib/use-clock";
 import { oneLineMaxScale, placeholderFor, RECENT_TILE_PRICE, recentTilePriceBeside, recentTileShopStacked } from "@/lib/text-fit";
 import { PlaceholderMeasure } from "@/components/placeholder-measure";
+import { FieldSilk } from "@/components/silk";
 import { themedStyles } from "@/theme/themed-styles";
 // Charte (R23) : l'appui commun (0,6), plus une opacité à part (0,7).
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -243,6 +244,7 @@ export function HistorySearchField({
   const [inputWidth, setInputWidth] = useState(0);
   // Recette du build 12 : la largeur réelle du texte d'attente long (components/placeholder-measure.tsx).
   const [longWidth, setLongWidth] = useState<number | null>(null);
+  const waiting = placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth);
   if (onActivate) {
     return (
       <Pressable
@@ -253,19 +255,21 @@ export function HistorySearchField({
         accessibilityHint={t.retrouverPieces.historySearchOpenHint}
         testID="recherche-historique-ouvrir"
       >
+        {value ? null : <FieldSilk text={waiting} textStyle={styles.searchInput} left={14 + 18 + 10} />}
         <PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />
         <View style={styles.searchIcon}>
           <SearchIcon size={18} tint={color.acier} strokeWidth={1.6} />
         </View>
         <Text style={[styles.searchInput, value ? null : styles.searchPlaceholder]} numberOfLines={1} onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}>
-          {value || placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth)}
+          {value || waiting}
         </Text>
       </Pressable>
     );
   }
   return (
     <View style={[styles.searchBar, inHeader ? styles.searchBarHeader : null]}>
-      <PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />
+      {value ? null : <FieldSilk text={waiting} textStyle={styles.searchInput} left={14 + 18 + 10} />}
+        <PlaceholderMeasure text={t.retrouverPieces.historySearchPlaceholder} style={styles.searchInput} onWidth={setLongWidth} />
       <View style={styles.searchIcon}>
         <SearchIcon size={18} tint={inHeader ? color.acierSurPlinthe : color.acier} strokeWidth={1.6} />
       </View>
@@ -273,7 +277,7 @@ export function HistorySearchField({
         style={[styles.searchInput, inHeader ? styles.searchInputHeader : null]}
         value={value}
         onChangeText={onChangeText}
-        placeholder={placeholderFor(t.retrouverPieces.historySearchPlaceholder, t.retrouverPieces.historySearchPlaceholderShort, inputWidth, font.secondary, fontScale, longWidth)}
+        placeholder={waiting}
         onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}
         placeholderTextColor={inHeader ? color.acierSurPlinthe : color.acier}
         accessibilityLabel={t.retrouverPieces.historySearchLabel}
@@ -339,6 +343,7 @@ const styles = themedStyles(() => ({
   metaDay: { flexShrink: 0, maxWidth: "100%" },
   metaShop: { flexShrink: 1 },
   searchBar: {
+    overflow: "hidden",
     flexDirection: "row",
     alignItems: "center",
     gap: 10,

@@ -1,14 +1,14 @@
 import { useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, Platform, Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { Image } from "expo-image";
 import { useInSheet } from "@/lib/in-sheet";
 import { useOnWater } from "@/lib/on-water";
 import { pressOnce } from "@/lib/press-lock";
+import { Silk } from "@/components/silk";
 import { usePlayerScreen } from "@/lib/use-player-screen";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { PRESSED_SCALE, PRESS_MS, easing } from "@/theme/motion";
 import { HOVERED_OPACITY, PRESSED_OPACITY } from "@/theme/pressed";
-import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // LE bouton de l'app (charte d'homogénéité, règle R9 ; décision du 16 décembre 2026 tirée des croquis 9, 13, 16 et 25
@@ -91,8 +91,6 @@ const PRESSED_SHAPE_OPACITY = Platform.OS === "web" ? 0.75 : 0.88;
 const PRESSED_STILL_OPACITY = 0.75;
 /** L'appui d'avant, gardé dans l'écran du lecteur. */
 const PRESSED_PLAYER_OPACITY = 0.8;
-/** La soie du bout du bouton : 92 × 50 pt (image de 276 × 150). */
-const SILK_WIDTH = 92;
 const useNativeDriver = Platform.OS !== "web";
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -122,8 +120,9 @@ export function Button({
   const busy = loading || pending;
   const compact = buttonSize === "compact";
   const inPlayer = usePlayerScreen();
-  // Le grand bouton principal qui peut servir : la soie du logo à son bout droit.
-  const silk = variant === "primary" && !compact && !inPlayer && !(disabled && !busy);
+  // La soie du logo au bout droit des barres longues qui peuvent servir : bronze sur le bouton principal, ton sur ton sur le gris.
+  const long = !compact || fullWidth;
+  const silk = !long || (disabled && !busy) ? null : variant === "primary" ? "bronze" : variant === "secondary" ? "ton" : null;
   const textOnly = variant === "tertiary" || variant === "destructive";
   const tint = labelColor(variant, disabled && !busy);
   const reduceMotion = useReduceMotion();
@@ -182,28 +181,20 @@ export function Button({
         </Text>
         {trailingIcon ? <View style={styles.trailing}>{trailingIcon(tint)}</View> : null}
       </View>
-      {silk ? <Silk /> : null}
+      {silk ? <SideSilk tone={silk} compact={compact} /> : null}
       {busy ? <ActivityIndicator style={StyleSheet.absoluteFill} color={labelColor(variant, false)} /> : null}
     </AnimatedPressable>
   );
 }
 
-const SILK = {
-  light: require("../../assets/marque/eau/soie-bouton-noir.webp") as number,
-  dark: require("../../assets/marque/eau/soie-bouton-ivoire.webp") as number,
-} as const;
-
-/** Les plis du logo, au bout droit du grand bouton, peints sur sa couleur exacte (`action`) : à refaire si elle change.
- * Le libellé reste au centre, entre deux côtés égaux ; la soie n'a que la place qui reste à droite de lui (92 pt au plus) :
- * un nom de boutique long, un petit bouton ou un très grand texte la raccourcissent, puis la font disparaître. Elle garde
- * son bord gauche, qui se fond dans le bouton. Décorative. */
-function Silk() {
+/** La soie du logo au bout droit d'une barre (components/silk.tsx). Le libellé reste au centre, entre deux côtés égaux ; elle n'a
+ * que la place qui reste à droite de lui : un nom de boutique long, un petit bouton ou un très grand texte la raccourcissent,
+ * puis la font disparaître. */
+function SideSilk({ tone, compact }: { tone: "bronze" | "ton"; compact: boolean }) {
   return (
     <View style={styles.side} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={styles.silkRoom}>
-        <View style={styles.silk}>
-          <Image source={SILK[getActiveScheme() === "dark" ? "dark" : "light"]} style={styles.silkImage} contentFit="cover" contentPosition="left" transition={0} cachePolicy="memory" accessible={false} />
-        </View>
+      <View style={[styles.silkRoom, compact ? styles.silkRoomCompact : null]}>
+        <Silk tone={tone} />
       </View>
     </View>
   );
@@ -235,8 +226,7 @@ const styles = themedStyles(() => ({
   side: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignSelf: "stretch" },
   // Jusqu'au bord du bouton (ses marges comprises), à 8 pt du libellé.
   silkRoom: { position: "absolute", top: -space.sm, bottom: -space.sm, left: space.sm, right: -space.lg, alignItems: "flex-end" },
-  silk: { flexGrow: 1, width: "100%", maxWidth: SILK_WIDTH, overflow: "hidden" },
-  silkImage: { position: "absolute", top: 0, bottom: 0, left: 0, width: SILK_WIDTH },
+  silkRoomCompact: { top: -space.xs, bottom: -space.xs, right: -space.md },
   content: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space.sm, flexShrink: 1 },
   contentCompact: { gap: 6 },
   trailing: { flexShrink: 0 },
