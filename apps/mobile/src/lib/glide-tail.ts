@@ -12,6 +12,9 @@
 // La cadence ne compte pas non plus : une rangée collée en haut (`stickyHeaderIndices`) fait envoyer la position à chaque
 // image (60 ou 120 par seconde), quel que soit `scrollEventThrottle`.
 //
+// Un élan qui finit en haut ou en bas de la page est laissé à l'iPhone (rapport sur ff6c1b1) : posée un peu avant l'arrivée,
+// la page restait 6 à 14 points trop tôt et le titre « Spotter » était rogné ; posée d'un coup sur le bord, elle sauterait.
+//
 // La vitesse mesurée ne sert que de garde, sur plusieurs images : un défilement demandé par l'app (retour en haut) passe
 // bien plus vite au même endroit, et n'est jamais arrêté. Logique pure, testée : l'heure est passée en paramètre.
 
@@ -40,7 +43,8 @@ export interface GlideSample {
 
 export interface GlideTail {
   /** Le doigt se lève en `y` ; l'élan s'arrêtera en `target` (absent hors de l'iPhone : rien n'est suivi) ; `max` : la page
-   * tout en bas. Une page tirée au-delà d'un bord (recharger) revient toute seule : jamais suivie, elle resterait décalée. */
+   * tout en bas. Une arrivée en haut ou en bas de la page (à moins de GLIDE_STILL_REST) n'est jamais suivie : la page doit
+   * aller jusqu'au bord. Une page tirée au-delà d'un bord (recharger) non plus : elle revient toute seule. */
   release(y: number, target: number | undefined, max: number): void;
   /** Un doigt se pose, ou l'élan est fini : plus rien à suivre. */
   stop(): void;
@@ -67,7 +71,7 @@ export function createGlideTail(pixel: number): GlideTail {
     release(y, next, max) {
       stop();
       if (next === undefined || Math.abs(next - y) < 1) return;
-      if (Math.min(y, next) < -pixel || Math.max(y, next) > max + pixel) return;
+      if (y < -pixel || y > max + pixel || next < GLIDE_STILL_REST || next > max - GLIDE_STILL_REST) return;
       target = next;
       way = Math.sign(next - y);
     },

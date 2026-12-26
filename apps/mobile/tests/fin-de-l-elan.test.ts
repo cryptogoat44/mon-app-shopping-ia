@@ -146,19 +146,41 @@ describe("la fin de l'élan", () => {
       // Le retour ralentit doucement jusqu'à sa place, comme la fin d'un élan.
       for (let ms = 0; ms < 1500; ms += 16.7) expect(tail.sample({ y: to + (from - to) * Math.exp(-ms / 250), at: ms, now: ms }), `${from}`).toBeNull();
     }
-    // L'élan qui s'arrête tout en haut ou tout en bas, sans dépasser, est suivi comme les autres.
-    for (const [from, to] of [[400, 0], [3600, 4000]]) {
-      const tail = createGlideTail(1 / 3);
-      tail.release(from, to, 4000);
-      const placed: number[] = [];
-      for (let ms = 0; ms < 2500 && placed.length === 0; ms += 16.7) {
-        const y = tail.sample({ y: to + (from - to) * Math.exp((-K * ms) / 1000), at: ms, now: ms });
-        if (y !== null) placed.push(y);
+  });
+
+  it("élan qui finit tout juste en haut ou en bas : la page va jusqu'au bord ; refusé : arrêtée 6 à 14 points trop tôt, le titre « Spotter » rogné", () => {
+    const MAX = 4000;
+    for (const { every, scale } of SCREENS) {
+      const px = (y: number) => Math.round(y * scale) / scale;
+      const orders = (from: number, to: number) => {
+        const tail = createGlideTail(1 / scale);
+        tail.release(px(from), px(to), MAX);
+        const placed: number[] = [];
+        for (let ms = 0; ms < 3000; ms += every) {
+          const y = tail.sample({ y: px(to + (from - to) * Math.exp((-K * ms) / 1000)), at: ms, now: ms });
+          if (y !== null) placed.push(y);
+        }
+        return placed;
+      };
+      for (const start of [30, 120, 400, 1500]) {
+        // Pile au bord, puis si près de lui que s'arrêter plus tôt se verrait.
+        for (const short of [0, 0.5, 4, 14]) {
+          expect(orders(start + short, short), `haut, ${start}, ${short}`).toEqual([]);
+          expect(orders(MAX - start - short, MAX - short), `bas, ${start}, ${short}`).toEqual([]);
+        }
+        // Plus loin du bord : suivi comme partout, et posé entre le départ et l'arrivée.
+        const [top] = orders(start + 40, 40);
+        expect(top).toBeGreaterThanOrEqual(40);
+        expect(top).toBeLessThan(40 + GLIDE_STILL_REST);
+        const [bottom] = orders(MAX - start - 40, MAX - 40);
+        expect(bottom).toBeLessThanOrEqual(MAX - 40);
+        expect(bottom).toBeGreaterThan(MAX - 40 - GLIDE_STILL_REST);
       }
-      expect(placed).toHaveLength(1);
-      expect(placed[0]).toBeGreaterThanOrEqual(0);
-      expect(placed[0]).toBeLessThanOrEqual(4000);
     }
+    // Page à peine plus haute que l'écran : tout est près d'un bord, rien n'est suivi.
+    const short = createGlideTail(0.5);
+    short.release(22, 2, 25);
+    for (let ms = 0; ms < 2000; ms += 16.7) expect(short.sample({ y: 2 + 20 * Math.exp((-K * ms) / 1000), at: ms, now: ms })).toBeNull();
   });
 
   it("le rebond au bout de la page est laissé à l'iPhone", () => {
