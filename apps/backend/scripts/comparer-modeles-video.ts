@@ -1,5 +1,5 @@
 // Comparaison des modèles pour l'analyse automatique (lot 4, temps 1 bis) :
-// Claude Sonnet 5.5 (retenu : réglages du serveur) et Claude Haiku 4.5, sur
+// Claude Sonnet 5.6 (réglages du serveur), Claude Sonnet 5.5 et Claude Haiku 4.5, sur
 // les MÊMES images de quelques vidéos d'essai fournies par le fondateur.
 //
 //   pnpm --filter backend comparer-modeles-video <dossier>               estimation seule (aucun appel)
@@ -42,13 +42,15 @@ import {
   type FrameForAi,
   type VideoMomentsResult,
 } from "../src/services/videoMoments.js";
+import { PREVIOUS_AI_MODEL } from "../src/services/anthropicModel.js";
 import { lireCleEssai } from "./lib/anthropic-essai.js";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const SORTIE_PAR_DEFAUT = "lot-4-auto-comparaison";
 
 const MODELES = [
-  { nom: "Claude Sonnet 5.5", ...VIDEO_AI_SETTINGS, prixEntree: 2, prixSortie: 10 },
+  { nom: "Claude Sonnet 5.6", ...VIDEO_AI_SETTINGS, prixEntree: 2, prixSortie: 10 },
+  { nom: "Claude Sonnet 5.5", model: PREVIOUS_AI_MODEL, lowEffort: true, prixEntree: 2, prixSortie: 10 },
   { nom: "Claude Haiku 4.5", model: "claude-haiku-4-5-20251001", lowEffort: false, prixEntree: 1, prixSortie: 5 },
 ] as const;
 type Modele = (typeof MODELES)[number];

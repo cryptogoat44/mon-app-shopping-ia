@@ -95,7 +95,7 @@ describe("garde-fou : un seul secret, ANTHROPIC_API_KEY, sur spotto-api", () => 
 
 describe("validation auprès d'Anthropic (gratuite : liste des modèles)", () => {
   it("clé acceptée et modèle du serveur accessible : un seul appel, à la liste des modèles", async () => {
-    const { fetchImpl, appels } = fauxFetch(() => json(200, { data: [{ id: "claude-haiku-4-5-20251001" }, { id: "claude-sonnet-5-5" }] }));
+    const { fetchImpl, appels } = fauxFetch(() => json(200, { data: [{ id: "claude-haiku-4-5-20251001" }, { id: "claude-sonnet-5-6" }] }));
     await validateAnthropicKey(CLE, fetchImpl);
     expect(appels).toHaveLength(1);
     expect(appels[0]!.url).toBe("https://api.anthropic.com/v1/models?limit=100");
@@ -119,7 +119,7 @@ describe("validation auprès d'Anthropic (gratuite : liste des modèles)", () =>
 
   it("modèle du serveur absent de la liste : refus", async () => {
     const { fetchImpl } = fauxFetch(() => json(200, { data: [{ id: "claude-haiku-4-5-20251001" }] }));
-    expect(await messageDErreur(validateAnthropicKey(CLE, fetchImpl))).toContain("claude-sonnet-5-5");
+    expect(await messageDErreur(validateAnthropicKey(CLE, fetchImpl))).toContain("claude-sonnet-5-6");
   });
 });
 

@@ -28,13 +28,14 @@ import { z } from "zod";
 import { SEARCH_QUERY_MAX_LENGTH, VIDEO_AI, VIDEO_PIECES, pieceLabel, pieceLabelKey, type CropRect, type VideoMoment } from "@monapp/shared-types";
 import type { Locale } from "../lib/locale.js";
 import { safeFetch } from "../lib/safeFetch.js";
+import { maxTokensFor, SERVER_AI_MODEL, thinkingFor, withQuickAnswer, type ThinkingSetting } from "./anthropicModel.js";
 
-/** Modèle retenu (décision du fondateur, 2026-10-06, après comparaison sur
- * ses vidéos : cadrage nettement meilleur que Claude Haiku 4.5) : Claude
- * Sonnet 5.5, 2 $ / 10 $ le million de jetons lus / écrits. Actif ; retrait
- * « pas avant le 28 septembre 2027 ». Effort bas et pas de réflexion préalable
- * (`between_tools`) : tâche simple, réponse en quelques secondes. */
-export const VIDEO_AI_SETTINGS = { model: "claude-sonnet-5-5", lowEffort: true } as const;
+/** Modèle du serveur : Claude Sonnet 5.6 (demande du fondateur, 26 décembre
+ * 2026), à la place de Claude Sonnet 5.5 retenu le 6 octobre après comparaison
+ * sur ses vidéos (cadrage nettement meilleur que Claude Haiku 4.5). Mêmes
+ * prix : 2 $ / 10 $ le million de jetons lus / écrits. Effort bas : tâche
+ * simple. La réflexion dépend du modèle (services/anthropicModel.ts). */
+export const VIDEO_AI_SETTINGS = { model: SERVER_AI_MODEL, lowEffort: true } as const;
 
 /** Seuil de confiance : un moment dont le modèle se dit moins sûr est écarté ;
  * s'il n'en reste aucun, la réponse est « aucun moment » (pièce non repérée,
@@ -46,8 +47,8 @@ const ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_HOSTS = ["api.anthropic.com"];
 const ANTHROPIC_VERSION = "2023-06-01";
 const REQUEST_TIMEOUT_MS = 30_000;
-/** Réponse courte (3 moments en JSON) ; la réflexion éventuelle compte dedans. */
-const MAX_OUTPUT_TOKENS = 1024;
+/** Réponse courte (3 moments en JSON) ; la place de la réflexion s'ajoute (maxTokensFor). */
+const ANSWER_TOKENS = 1024;
 /** Le cadre garde un peu de contexte autour de la pièce (8 % de chaque côté)… */
 const BOX_MARGIN = 0.08;
 /** … et couvre au moins 10 % de l'image dans chaque sens (le serveur refuse
@@ -171,9 +172,11 @@ export interface FrameForAi {
 
 export interface MomentsRequestOptions {
   model: string;
-  /** Modèles récents (ex. Sonnet 5.5) : effort réduit et pas de réflexion
-   * préalable — tâche simple. Haiku 4.5 (comparaison) n'accepte pas ces réglages. */
+  /** Modèles récents (Sonnet 5.5, Sonnet 5.6) : effort réduit et réglage de
+   * réflexion du modèle — tâche simple. Haiku 4.5 (comparaison) n'accepte pas ces réglages. */
   lowEffort?: boolean;
+  /** Phrase « réponse immédiate » à la fin des consignes : comparaison seulement. */
+  quickAnswer?: boolean;
   /** Lot 7B : la consigne pour une seule image entourée (absent : images d'une vidéo, comme avant). */
   singleImage?: boolean;
 }
@@ -197,7 +200,7 @@ interface MessagesRequestBody<Schema> {
   system: string;
   messages: { role: "user"; content: ContentBlock[] }[];
   output_config: { format: { type: "json_schema"; schema: Schema }; effort?: "low" };
-  thinking?: { type: "between_tools" };
+  thinking?: ThinkingSetting;
 }
 
 /** Corps envoyé à l'API Messages. */
@@ -269,18 +272,18 @@ function numberedImages(frames: readonly FrameForAi[]): ContentBlock[] {
 }
 
 /** Mêmes réglages pour les deux modes : modèle, plafond de la réponse,
- * effort bas et pas de réflexion préalable (modèles récents). */
+ * effort bas et réflexion selon le modèle (modèles récents). */
 function messagesRequest<Schema>(system: string, content: ContentBlock[], schema: Schema, options: MomentsRequestOptions): MessagesRequestBody<Schema> {
   const body: MessagesRequestBody<Schema> = {
     model: options.model,
-    max_tokens: MAX_OUTPUT_TOKENS,
-    system,
+    max_tokens: options.lowEffort ? maxTokensFor(options.model, ANSWER_TOKENS) : ANSWER_TOKENS,
+    system: withQuickAnswer(system, options.quickAnswer),
     messages: [{ role: "user", content }],
     output_config: { format: { type: "json_schema", schema } },
   };
   if (options.lowEffort) {
     body.output_config.effort = "low";
-    body.thinking = { type: "between_tools" };
+    body.thinking = thinkingFor(options.model);
   }
   return body;
 }

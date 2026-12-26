@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { THINKING_RESERVE_TOKENS } from "../src/services/anthropicModel.js";
 import {
   aiInputKey,
   askShoppingQuery,
@@ -52,13 +53,14 @@ const mathBold = (text: string) =>
   Array.from(text, (char) => (/[a-z]/.test(char) ? String.fromCodePoint(0x1d41a + char.charCodeAt(0) - 97) : /[A-Z]/.test(char) ? String.fromCodePoint(0x1d400 + char.charCodeAt(0) - 65) : char)).join("");
 
 describe("requête Shopping — corps envoyé à l'IA", () => {
-  it("Sonnet 5.5, 256 jetons, consignes du fichier à relire ; effort bas sans réflexion ; ni température, ni top_p, ni tool_choice ; JSON strict", () => {
+  it("Sonnet 5.6, 256 jetons et la place de la réflexion, consignes du fichier à relire ; effort bas ; ni température, ni top_p, ni tool_choice ; JSON strict", () => {
     const body = buildShoppingQueryRequest(ITEMS, FR);
-    expect(body.model).toBe("claude-sonnet-5-5");
-    expect(SHOPPING_QUERY_AI_SETTINGS).toEqual({ model: "claude-sonnet-5-5", effort: "low", thinking: "between_tools" });
-    expect(body.max_tokens).toBe(256);
+    expect(body.model).toBe("claude-sonnet-5-6");
+    expect(SHOPPING_QUERY_AI_SETTINGS).toEqual({ model: "claude-sonnet-5-6", effort: "low" });
+    expect(body.max_tokens).toBe(256 + THINKING_RESERVE_TOKENS);
     expect(body.system).toBe(SHOPPING_QUERY_INSTRUCTIONS.system);
-    expect(body.thinking).toEqual({ type: "between_tools" });
+    // « between_tools » est refusé (400) par Sonnet 5.6 (services/anthropicModel.ts).
+    expect(body.thinking).toEqual({ type: "adaptive" });
     expect(body.output_config).toEqual({
       effort: "low",
       format: {

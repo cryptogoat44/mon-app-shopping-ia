@@ -434,7 +434,7 @@ describe("cas nominal", () => {
       [288, 512],
     ]);
     expect(query).toBe(QUERY);
-    expect(settings).toEqual({ apiKey: "cle-factice-des-tests", model: "claude-sonnet-5-5", lowEffort: true });
+    expect(settings).toEqual({ apiKey: "cle-factice-des-tests", model: "claude-sonnet-5-6", lowEffort: true });
     // Effacées dès la réponse.
     expect(aiFramesSeen.every((frame) => frame.data.every((byte) => byte === 0))).toBe(true);
 
@@ -848,7 +848,7 @@ describe("propositions de l'IA (mode « pièces »)", () => {
       [288, 512],
     ]);
     expect(locale).toBe("fr");
-    expect(settings).toEqual({ apiKey: "cle-factice-des-tests", model: "claude-sonnet-5-5", lowEffort: true });
+    expect(settings).toEqual({ apiKey: "cle-factice-des-tests", model: "claude-sonnet-5-6", lowEffort: true });
     expect(piecesMock.mock.calls[0]!).toHaveLength(3);
     expect(askMock).not.toHaveBeenCalled();
     // Le service vidéo reçoit la même demande qu'avec des mots ; les images sont effacées dès la réponse.

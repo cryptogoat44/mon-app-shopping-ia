@@ -2,7 +2,7 @@
 // la clé d'ESSAI d'Anthropic — espace de travail « essais », limite de dépense
 // très basse — dans apps/backend/.anthropic-essai-key (ignoré par Git, lisible
 // par le seul utilisateur du Mac). Elle sert UNIQUEMENT à comparer les modèles
-// (comparer-modeles-video), jamais au serveur ; la clé de production, elle,
+// (comparer-ia, comparer-modeles-video), jamais au serveur ; la clé de production, elle,
 // est saisie par le fondateur dans Render.
 //
 //   pnpm --filter backend configurer-anthropic-essai
@@ -11,10 +11,11 @@
 // modèles (gratuite : aucune image, aucun texte envoyé) ; jamais affichée.
 import { chmodSync, writeFileSync } from "node:fs";
 import { z } from "zod";
+import { PREVIOUS_AI_MODEL, SERVER_AI_MODEL } from "../src/services/anthropicModel.js";
 import { askHidden } from "./lib/prompt.js";
 import { ANTHROPIC_ESSAI_KEY_PATH } from "./lib/anthropic-essai.js";
 
-const MODELES = ["claude-haiku-4-5-20251001", "claude-sonnet-5-5"];
+const MODELES = [SERVER_AI_MODEL, PREVIOUS_AI_MODEL, "claude-haiku-4-5-20251001"];
 
 async function main(): Promise<void> {
   const key = await askHidden("Clé d'API Anthropic d'ESSAI (ne s'affiche pas) : ");

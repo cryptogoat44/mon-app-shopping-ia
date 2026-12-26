@@ -136,7 +136,7 @@ describe("analyse automatique d'une vidéo (POST /api/video-moments)", () => {
     expect(askMock).toHaveBeenCalledTimes(1);
     const [frames, query, options] = askMock.mock.calls[0]!;
     expect(query).toBe(QUERY);
-    expect(options).toEqual({ apiKey: "cle-factice-des-tests", model: "claude-sonnet-5-5", lowEffort: true });
+    expect(options).toEqual({ apiKey: "cle-factice-des-tests", model: "claude-sonnet-5-6", lowEffort: true });
     expect(frames.map((frame) => [frame.width, frame.height])).toEqual([
       [288, 512],
       [288, 512],

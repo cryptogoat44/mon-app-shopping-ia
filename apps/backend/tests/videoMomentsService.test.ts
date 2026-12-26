@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import sharp from "sharp";
 import { VIDEO_PIECES, pieceLabel, pieceLabelKey } from "@monapp/shared-types";
+import { THINKING_RESERVE_TOKENS } from "../src/services/anthropicModel.js";
 import {
   askVideoMoments,
   askVideoPieces,
@@ -49,10 +50,11 @@ const OUTPUT = JSON.stringify({
 });
 
 describe("analyse automatique — requête envoyée à l'IA", () => {
-  it("Sonnet 5.5, effort bas, sans réflexion préalable ; images numérotées avec leur taille ; texte dans sa balise ; JSON strict avec confiance", () => {
+  it("Sonnet 5.6, effort bas, réflexion laissée au modèle ; images numérotées avec leur taille ; texte dans sa balise ; JSON strict avec confiance", () => {
     const body = buildMomentsRequest(FRAMES, "  veste en daim marron ", VIDEO_AI_SETTINGS);
-    expect(body.model).toBe("claude-sonnet-5-5");
-    expect(body.thinking).toEqual({ type: "between_tools" });
+    expect(body.model).toBe("claude-sonnet-5-6");
+    // « between_tools » est refusé (400) par Sonnet 5.6 (services/anthropicModel.ts).
+    expect(body.thinking).toEqual({ type: "adaptive" });
     expect(body.output_config).toMatchObject({ effort: "low", format: { type: "json_schema", schema: { additionalProperties: false } } });
     expect(body).not.toHaveProperty("temperature");
     const content = body.messages[0]!.content;
@@ -200,7 +202,7 @@ describe("analyse automatique — appel HTTP (fetch simulé)", () => {
     expect(url).toBe("https://api.anthropic.com/v1/messages");
     expect(init.redirect).toBe("manual");
     expect(init.headers).toMatchObject({ "x-api-key": "cle-factice", "anthropic-version": "2023-06-01" });
-    expect(JSON.parse(String(init.body))).toMatchObject({ model: "claude-sonnet-5-5", thinking: { type: "between_tools" } });
+    expect(JSON.parse(String(init.body))).toMatchObject({ model: "claude-sonnet-5-6", thinking: { type: "adaptive" } });
   });
 
   it.each([
@@ -280,9 +282,9 @@ describe("propositions de l'IA — requête du mode « pièces »", () => {
   it("mêmes modèle, effort, réflexion et plafond que le mode « avec vos mots » ; Haiku (comparaison) sans ces réglages", () => {
     const pieces = buildPiecesRequest(FRAMES, "fr", VIDEO_AI_SETTINGS);
     const words = buildMomentsRequest(FRAMES, "veste", VIDEO_AI_SETTINGS);
-    expect(pieces.model).toBe("claude-sonnet-5-5");
+    expect(pieces.model).toBe("claude-sonnet-5-6");
     expect([pieces.model, pieces.max_tokens, pieces.thinking, pieces.output_config.effort]).toEqual([words.model, words.max_tokens, words.thinking, words.output_config.effort]);
-    expect(pieces.max_tokens).toBe(1024);
+    expect(pieces.max_tokens).toBe(1024 + THINKING_RESERVE_TOKENS);
     const haiku = buildPiecesRequest(FRAMES, "fr", { model: "claude-haiku-4-5-20251001" });
     expect(haiku).not.toHaveProperty("thinking");
     expect(haiku.output_config).not.toHaveProperty("effort");
@@ -461,7 +463,7 @@ describe("propositions de l'IA — appel HTTP (fetch simulé)", () => {
     expect(init.redirect).toBe("manual");
     expect(init.headers).toMatchObject({ "x-api-key": "cle-factice", "anthropic-version": "2023-06-01" });
     const sent = JSON.parse(String(init.body)) as { model: string; messages: { content: { type: string; text?: string }[] }[] };
-    expect(sent.model).toBe("claude-sonnet-5-5");
+    expect(sent.model).toBe("claude-sonnet-5-6");
     expect(sent.messages[0]!.content.filter((block) => block.type === "text").every((block) => /^Image \d+ \(\d+×\d+ px\):$/.test(block.text ?? ""))).toBe(true);
   });
 

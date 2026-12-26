@@ -23,10 +23,8 @@
 //
 // Même façon de faire que services/videoMoments.ts : appel HTTP direct par
 // safeFetch (liste blanche d'hôtes), sortie JSON imposée, erreurs typées
-// sans contenu. Documentation vérifiée le 2026-11-02 (référence claude-api du
-// 2026-10-06) : avec le modèle de SHOPPING_QUERY_AI_SETTINGS,
-// `thinking: {type: "between_tools"}` coupe la réflexion préalable (accepté à
-// l'effort « high » ou moins, sans autre champ) ; ni température ni
+// sans contenu. La réflexion dépend du modèle (services/anthropicModel.ts,
+// documentation vérifiée le 26 décembre 2026) ; ni température ni
 // `tool_choice` forcé (400 sur ce modèle).
 // Pas de modèle de repli en cas de refus (`fallbacks`) : un refus donne les
 // résultats Lens seuls, dans un budget de 3 s (un repli n'y tiendrait pas).
@@ -39,22 +37,30 @@ import { allTokensPresent, referenceTokens, sameToken } from "../lib/lightSort.j
 import { safeFetch } from "../lib/safeFetch.js";
 import { cacheKey } from "../lib/searchCache.js";
 import { wordsOf } from "../lib/wordSort.js";
+import { maxTokensFor, SERVER_AI_MODEL, thinkingFor, withQuickAnswer, type ThinkingSetting } from "./anthropicModel.js";
 import type { SearchLocale } from "./lensSettings.js";
 import { SHOPPING_QUERY_INSTRUCTIONS } from "./shoppingQueryInstructions.js";
 
-/** Modèle proposé (à confirmer par le fondateur) : celui déjà utilisé pour
- * l'analyse des vidéos (VIDEO_AI_SETTINGS), 2 $ / 10 $ le million de jetons
- * lus / écrits (≈ 0,25 centime par photo, à vérifier sur la facture). Effort
- * bas, pas de réflexion préalable. Tous les modèles n'acceptent pas
- * `between_tools` : certains demandent `thinking: {type: "disabled"}`.
- * Changer de modèle impose donc de revoir la requête construite ici. */
-export const SHOPPING_QUERY_AI_SETTINGS = { model: "claude-sonnet-5-5", effort: "low", thinking: "between_tools" } as const;
+/** Modèle du serveur : Claude Sonnet 5.6, le même que pour les images
+ * (VIDEO_AI_SETTINGS), 2 $ / 10 $ le million de jetons lus / écrits (≈ 0,25
+ * centime par photo avec Claude Sonnet 5.5, à vérifier sur la facture).
+ * Effort bas ; la réflexion dépend du modèle (services/anthropicModel.ts).
+ * ⚠️ 3 s au plus pour cet appel (VOIE_C_BUDGET.aiMaxMs) : le modèle doit être
+ * mesuré (scripts/comparer-ia.ts) avant d'arriver en ligne ; trop lent, la
+ * recherche garde les résultats Lens seuls. */
+export const SHOPPING_QUERY_AI_SETTINGS = { model: SERVER_AI_MODEL, effort: "low" } as const;
+
+/** Le modèle et la phrase « réponse immédiate » : changés par la comparaison seulement. */
+export interface ShoppingQueryModel {
+  model: string;
+  quickAnswer?: boolean;
+}
 
 const ANTHROPIC_MESSAGES_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_HOSTS = ["api.anthropic.com"];
 const ANTHROPIC_VERSION = "2023-06-01";
-/** Réponse de trois chaînes courtes, sans réflexion. */
-const MAX_OUTPUT_TOKENS = 256;
+/** Réponse de trois chaînes courtes ; la place de la réflexion s'ajoute (maxTokensFor). */
+const ANSWER_TOKENS = 256;
 
 /** Bornes de la requête (règle 7 des consignes, contrôlées ici aussi). */
 export const SHOPPING_QUERY_MIN_WORDS = 2;
@@ -135,7 +141,7 @@ export interface ShoppingQueryRequestBody {
   system: string;
   messages: { role: "user"; content: TextBlock[] }[];
   output_config: { format: { type: "json_schema"; schema: typeof OUTPUT_SCHEMA }; effort: "low" };
-  thinking: { type: "between_tools" };
+  thinking: ThinkingSetting;
 }
 
 export interface AskShoppingQueryOptions {
@@ -146,6 +152,8 @@ export interface AskShoppingQueryOptions {
    * envoi. Le branchement passe aiSwitches.assertNoUserImage ; par défaut,
    * assertTextOnly (plus stricte : tout bloc autre que du texte). */
   assertNoImage?(body: ShoppingQueryRequestBody): void;
+  /** Un autre modèle que celui du serveur : la comparaison seulement. */
+  settings?: ShoppingQueryModel;
 }
 
 /** Caractères de contrôle (y compris les caractères invisibles de mise en
@@ -205,15 +213,15 @@ function userMessage(items: readonly ShoppingQueryItem[], locale: SearchLocale):
 export function buildShoppingQueryRequest(
   items: readonly ShoppingQueryItem[],
   locale: SearchLocale,
-  settings: { model: string } = SHOPPING_QUERY_AI_SETTINGS
+  settings: ShoppingQueryModel = SHOPPING_QUERY_AI_SETTINGS
 ): ShoppingQueryRequestBody {
   return {
     model: settings.model,
-    max_tokens: MAX_OUTPUT_TOKENS,
-    system: SHOPPING_QUERY_INSTRUCTIONS.system,
+    max_tokens: maxTokensFor(settings.model, ANSWER_TOKENS),
+    system: withQuickAnswer(SHOPPING_QUERY_INSTRUCTIONS.system, settings.quickAnswer),
     messages: [{ role: "user", content: [{ type: "text", text: userMessage(preparedItems(items), locale) }] }],
     output_config: { format: { type: "json_schema", schema: OUTPUT_SCHEMA }, effort: SHOPPING_QUERY_AI_SETTINGS.effort },
-    thinking: { type: SHOPPING_QUERY_AI_SETTINGS.thinking },
+    thinking: thinkingFor(settings.model),
   };
 }
 
@@ -420,7 +428,7 @@ export async function askShoppingQuery(
   options: AskShoppingQueryOptions
 ): Promise<ShoppingQueryResult> {
   if (preparedItems(items).length === 0) return { kind: "no_query", reason: "empty", usage: { inputTokens: 0, outputTokens: 0 } };
-  const body = buildShoppingQueryRequest(items, locale);
+  const body = buildShoppingQueryRequest(items, locale, options.settings);
   if (options.assertNoImage) options.assertNoImage(body);
   else assertTextOnly(body);
   let response: Response;
