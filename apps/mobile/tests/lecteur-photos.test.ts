@@ -197,7 +197,7 @@ describe("l'image cherchée = l'image de la photo affichée, prise sur le télé
   it("source : une photo d'abord par l'instantané de la vue (une photo est une image ordinaire de la page), effacée après ; jamais d'image demandée au serveur ; pas d'instant", () => {
     expect(spot).toContain('kind: isPhotos && !canPlay ? "photo" : "video"');
     expect(spot).toContain("const stillPhoto = isPhotos && !canPlay;");
-    expect(spot).toContain("const seconds = stillPhoto ? null : momentOfFrame(shot.seconds);");
+    expect(spot).toContain("const seconds = momentUnknown ? null : momentOfFrame(shot.seconds);");
     expect(spot).toContain("discardImageAfterSearch: true,");
     expect(spot).not.toMatch(/fetchVideoLinkFrame|downloadFileAsync|from "@\/lib\/api"/);
     expect(strip).not.toMatch(/fetchVideoLinkFrame|downloadFileAsync|from "@\/lib\/api"|\btrack\(|https?:\/\//);
@@ -224,7 +224,7 @@ describe("état « entourée » et textes", () => {
     expect(circledBranch).toContain("<VideoContextLabel key={frameReady.key} label={contextLabel} />");
     expect(circledBranch).toContain("<SpotQuestion key={frameReady.key} question={question} photoShown={false} />");
     expect(circledBranch).not.toContain("<PhotoStepper");
-    expect(spot).toContain("const contextLabel = isPhotos ? t.player.photos.attachedPhotos(platformName, position) : undefined;");
+    expect(spot).toContain("const contextLabel = isPhotos ? t.player.photos.attachedPhotos(platformName, hook.card ? null : position) : undefined;");
     expect(label).toContain("{override ?? label}");
     // La phrase dessous ne parle pas de « vidéo » pour des photos.
     expect(label).toContain("{override !== undefined ? t.player.photos.sharedAnonymously : <>{t.videoLink.sharedAnonymously}</>}");
@@ -267,6 +267,7 @@ describe("état « entourée » et textes", () => {
     expect(f.postBy("Instagram", "exemple")).toBe("Publication Instagram de @exemple");
     expect(f.postTitle("Instagram")).toBe("Publication Instagram");
     expect(f.attachedPhotos("Instagram", "3 / 8")).toBe("Associée aux photos Instagram · 3 / 8");
+    expect(f.attachedPhotos("Instagram", null)).toBe("Associée aux photos Instagram");
     expect(f.attachedPhoto("Instagram")).toBe("Associée à la photo Instagram");
     expect(f.attachedPost("Instagram", "2 / 4")).toBe("Associée à la publication Instagram · 2 / 4");
     expect(f.videoPosition(2, 4)).toBe("Vidéo 2 sur 4");
@@ -276,6 +277,7 @@ describe("état « entourée » et textes", () => {
     expect(e.photoBy("TikTok", "exemple")).toBe("TikTok photo by @exemple");
     expect(e.postBy("Instagram", "exemple")).toBe("Instagram post by @exemple");
     expect(e.attachedPhotos("Instagram", "3 / 8")).toBe("Linked to the Instagram photos · 3 / 8");
+    expect(e.attachedPhotos("Instagram", null)).toBe("Linked to the Instagram photos");
     expect(e.attachedPhoto("Instagram")).toBe("Linked to the Instagram photo");
     expect(e.attachedPost("Instagram", "2 / 4")).toBe("Linked to the Instagram post · 2 / 4");
     expect(e.videoPosition(2, 4)).toBe("Video 2 of 4");

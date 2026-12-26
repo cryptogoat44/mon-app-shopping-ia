@@ -326,7 +326,7 @@ describe("envoyer une publication", () => {
     // Croquis 24 (charte d'homogénéité, 16 décembre 2026) : après les commentaires, avant le signet ; « Partager » est
     // passé dans le menu de la publication.
     expect(card.indexOf("<CommentIcon size={ACTION_ICON}")).toBeLessThan(card.indexOf("<SendIcon size={ACTION_ICON}"));
-    expect(card.indexOf("<SendIcon size={ACTION_ICON}")).toBeLessThan(card.indexOf("<BookmarkIcon size={ACTION_ICON}"));
+    expect(card.indexOf("<SendIcon size={ACTION_ICON}")).toBeLessThan(card.indexOf("<KeepIcon kept={saveState.saved} size={ACTION_ICON}"));
   });
 
   it("la carte reçue : « Publication indisponible » sans rien d'autre quand le serveur ne transmet rien", () => {

@@ -1485,7 +1485,9 @@ export async function recordNamedPieceChoice(granted: boolean): Promise<void> {
 // d'Instagram n'est jamais téléchargé par l'app.
 
 /** Vidéo reconnue, interrupteurs des lecteurs et pièces déjà repérées.
- * Interrupteurs illisibles : coupés (ils ne peuvent que couper). */
+ * Interrupteurs illisibles : coupés (ils ne peuvent que couper). Le
+ * coupe-circuit du script d'Instagram (`instagramControls`) : gardé seulement
+ * quand le serveur dit exactement `false` ; absent, le script reste permis. */
 export async function lookupVideoLink(url: string, signal?: AbortSignal): Promise<VideoLookupResponse> {
   const response = await authorizedFetch(`/api/video-links/lookup?url=${encodeURIComponent(url)}`, signal ? { signal } : undefined);
   const body = (await response.json()) as Partial<VideoLookupResponse> | null;
@@ -1493,7 +1495,7 @@ export async function lookupVideoLink(url: string, signal?: AbortSignal): Promis
   return {
     link: body?.link ?? null,
     linkIssue: body?.linkIssue ?? null,
-    players: { tiktok: players?.tiktok === true, instagram: players?.instagram === true },
+    players: { tiktok: players?.tiktok === true, instagram: players?.instagram === true, ...(players?.instagramControls === false ? { instagramControls: false } : {}) },
     memoryAvailable: body?.memoryAvailable === true,
     products: Array.isArray(body?.products) ? body.products : [],
   };

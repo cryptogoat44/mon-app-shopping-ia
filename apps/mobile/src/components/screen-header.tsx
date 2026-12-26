@@ -3,6 +3,7 @@ import { Animated, Platform, Pressable, StyleSheet, Text, View, useWindowDimensi
 import { t } from "@/i18n";
 import { ActionMenu } from "@/components/action-menu";
 import { ChevronIcon, iconEdge, type EdgedIcon } from "@/components/icons";
+import { useOnWater } from "@/lib/on-water";
 import type { MenuAction } from "@/lib/native-menus";
 import { TITLES_BELOW_FROM } from "@/lib/text-fit";
 import { duration, easing } from "@/theme/motion";
@@ -97,8 +98,9 @@ export function useScrolledUnder(stickyAt?: RefObject<number | null>): { scrolle
 
 /** Le filet fin, posé au bas de la barre (ou d'une rangée d'onglets) ; son parent garde sa place. */
 export function HeaderHairline({ scrolled }: { scrolled: ScrolledUnder }) {
+  const onWater = useOnWater();
   if (scrolled === false) return null;
-  return <Animated.View pointerEvents="none" style={[styles.hairline, scrolled === true ? null : { opacity: scrolled }]} />;
+  return <Animated.View pointerEvents="none" style={[styles.hairline, onWater ? styles.hairlineOnWater : null, scrolled === true ? null : { opacity: scrolled }]} />;
 }
 
 /** Le grand titre (police éditoriale, 26 pt) : racine d'un onglet, ou haut du contenu d'un écran poussé.
@@ -177,10 +179,9 @@ export const RootTitlesRoom = createContext<number | null>(null);
 
 /** La barre d'une racine d'onglet : le grand titre à gauche (`title` ; ou, pour le Fil, ses deux titres : `titles`),
  * `right` à droite (le crayon de Messages…).
- * Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue de chargement « au-dessus des écritures »,
- * exactement comme sur Spotter) : une racine d'onglet la pose EN TÊTE de sa liste (ListHeaderComponent, ou premier
- * enfant de sa ScrollView), pas au-dessus : la roue de « tirer pour rafraîchir » tourne alors au-dessus du titre, qui
- * défile avec le contenu, comme celui de Spotter. Rien de fixe au-dessus de la liste : `scrolled` n'est plus passé (pas
+ * Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : une racine d'onglet la pose EN TÊTE de sa liste
+ * (ListHeaderComponent, ou premier enfant de sa ScrollView), pas au-dessus : elle défile avec le contenu, comme le titre de
+ * Spotter ; quand on tire la liste, elle reste en place (components/pinned-title.tsx). Rien de fixe au-dessus de la liste : `scrolled` n'est plus passé (pas
  * de filet), et la barre garde toute la largeur (une liste à marges l'en fait sortir).
  * Avec `titles`, `rightIcons` dit combien d'icônes sont à droite (la place qu'il leur reste) ; aux tailles
  * d'accessibilité du texte, ces icônes passent sur leur propre ligne, dessous, et les titres ont toute la largeur. */
@@ -262,6 +263,7 @@ export function PushedHeader({
   gutter?: number;
   ground?: "page" | "groups";
 }) {
+  const onWater = useOnWater();
   // Le titre au milieu de l'écran, quelle que soit la droite : la même place gardée des deux côtés.
   const [rightWidth, setRightWidth] = useState(0);
   const shift = gutter - space.page;
@@ -288,7 +290,7 @@ export function PushedHeader({
     </Text>
   ) : null;
   return (
-    <View style={[styles.pushedBar, twoLines > HEADER_HEIGHT ? { minHeight: twoLines } : null, ground === "groups" ? styles.groupsGround : null, maxWidth !== undefined ? [styles.column, { maxWidth }] : null, shift ? { paddingRight: BAR_RIGHT + shift } : null]}>
+    <View style={[styles.pushedBar, twoLines > HEADER_HEIGHT ? { minHeight: twoLines } : null, ground === "groups" ? styles.groupsGround : onWater ? styles.waterGround : null, maxWidth !== undefined ? [styles.column, { maxWidth }] : null, shift ? { paddingRight: BAR_RIGHT + shift } : null]}>
       <Pressable
         onPress={onBack}
         style={withPressed(shift ? [styles.back, { paddingLeft: BACK_ICON_LEFT + shift }] : styles.back)}
@@ -351,6 +353,7 @@ const styles = themedStyles(() => ({
   // La place du filet, toujours gardée (rien ne bouge quand il paraît, R32).
   rootBar: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", gap: space.sm, paddingLeft: space.page, paddingRight: BAR_RIGHT, paddingBottom: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
   hairline: { position: "absolute", left: 0, right: 0, bottom: 0, height: StyleSheet.hairlineWidth, backgroundColor: color.filet },
+  hairlineOnWater: { backgroundColor: color.eauPose },
   // Site : la barre prend la largeur de la colonne du contenu, centrée comme elle.
   column: { width: "100%", alignSelf: "center" },
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.display, lineHeight: serifLineHeight.display, letterSpacing: serifDisplayLetterSpacing, color: color.encre },
@@ -361,6 +364,8 @@ const styles = themedStyles(() => ({
   rootBarBelow: { flexWrap: "wrap", rowGap: 0 },
   rootTitlesAlone: { width: "100%" },
   pushedBar: { minHeight: HEADER_HEIGHT + StyleSheet.hairlineWidth, flexDirection: "row", alignItems: "center", paddingRight: BAR_RIGHT, paddingBottom: StyleSheet.hairlineWidth, backgroundColor: color.porcelaine },
+  // Le petit « S » se voit derrière la barre (lib/on-water.ts) ; la page défile sous elle sans y passer.
+  waterGround: { backgroundColor: "transparent" },
   groupsGround: { backgroundColor: color.fondGroupes },
   back: { minWidth: size.touchTarget, minHeight: size.touchTarget, paddingLeft: BACK_ICON_LEFT, alignItems: "flex-start", justifyContent: "center" },
   side: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },

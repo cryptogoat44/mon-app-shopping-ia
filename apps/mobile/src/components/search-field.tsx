@@ -8,6 +8,7 @@ import { useInSheet } from "@/lib/in-sheet";
 import { contentWidth, PLACEHOLDER_AIR, placeholderFor, SEARCH_FIELD, wordSafeMaxScale } from "@/lib/text-fit";
 import { withPressed } from "@/theme/pressed";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
+import { FieldSilk } from "@/components/silk";
 import { themedStyles } from "@/theme/themed-styles";
 
 // LE champ de recherche de l'app (version 6) : Spotter, le Fil, Messages, les Envies, les listes de membres, « Envoyer
@@ -76,6 +77,7 @@ export function SearchField({
   if (onActivate) {
     return (
       <Pressable style={[styles.field, inSheet ? styles.fieldInSheet : null, style]} onLayout={measureField} onPress={onActivate} accessibilityRole="search" accessibilityLabel={accessibilityLabel} accessibilityHint={accessibilityHint} testID={testID}>
+        {value ? null : <FieldSilk text={waiting} textStyle={styles.input} left={SEARCH_FIELD.paddingLeft + SEARCH_FIELD.icon + SEARCH_FIELD.gap} maxFontSizeMultiplier={cap} />}
         {measure}
         {loupe}
         <Text style={[styles.input, value ? null : styles.waiting]} numberOfLines={1} maxFontSizeMultiplier={cap} onLayout={(event) => setInputWidth(event.nativeEvent.layout.width)}>
@@ -86,6 +88,7 @@ export function SearchField({
   }
   return (
     <View style={[styles.field, inSheet ? styles.fieldInSheet : null, style]} onLayout={measureField}>
+      {value ? null : <FieldSilk text={waiting} textStyle={styles.input} left={SEARCH_FIELD.paddingLeft + SEARCH_FIELD.icon + SEARCH_FIELD.gap} maxFontSizeMultiplier={cap} />}
       {measure}
       {loupe}
       <TextInput
@@ -146,6 +149,7 @@ export const SEARCH_FIELD_HEIGHT = size.touchTarget;
 const styles = themedStyles(() => ({
   // Au moins 44, jamais une hauteur fixe : le champ grandit avec le texte.
   field: {
+    overflow: "hidden",
     minHeight: SEARCH_FIELD_HEIGHT,
     minWidth: 0,
     flexDirection: "row",

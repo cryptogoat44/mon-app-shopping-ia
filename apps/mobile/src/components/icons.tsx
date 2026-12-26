@@ -263,6 +263,15 @@ export function ChevronIcon({ size = 24, tint = color.encre, strokeWidth = iconS
   );
 }
 
+/** « Remonter » : une flèche qui va jusqu'en haut (components/found-floor.tsx). */
+export function ArrowUpIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 19.5V5M5.5 11.5 12 5l6.5 6.5" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
 /** Croix (build 11, croquis des recherches validés le 14 décembre 2026) : retirer un profil des « Récents » ;
  * `filled` : dans un rond plein (`tint`), la croix de la couleur `cross`, pour effacer un champ de recherche. */
 export function CloseIcon({ size = 14, tint = color.acier, strokeWidth = iconStroke(size), filled = false, cross }: IconProps & { filled?: boolean; cross?: string }) {
@@ -284,25 +293,29 @@ export function CloseIcon({ size = 14, tint = color.acier, strokeWidth = iconStr
 /** `filled` : cloche pleine (alerte allumée sur une envie, lot alertes prix). */
 /** `slashed` : la cloche barrée d'une alerte coupée (croquis 56 « Le petit message », validé par le fondateur le
  * 16 décembre 2026 : l'icône change, sans message). */
-export function BellIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size), filled = false, slashed = false }: IconProps & { filled?: boolean; slashed?: boolean }) {
+export function BellIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size), filled = false, slashed = false, part }: IconProps & { filled?: boolean; slashed?: boolean; part?: "dome" | "clapper" }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Path
-        d="M12 3.6a5.9 5.9 0 0 0-5.9 5.9v3.2c0 .6-.15 1.15-.45 1.65l-1.1 1.8c-.25.4.05.95.55.95h13.8c.5 0 .8-.55.55-.95l-1.1-1.8c-.3-.5-.45-1.05-.45-1.65V9.5A5.9 5.9 0 0 0 12 3.6z"
-        stroke={tint}
-        fill={filled ? tint : "none"}
-        strokeWidth={strokeWidth}
-        strokeLinejoin="round"
-      />
+      {part === "clapper" ? null : (
+        <Path
+          d="M12 3.6a5.9 5.9 0 0 0-5.9 5.9v3.2c0 .6-.15 1.15-.45 1.65l-1.1 1.8c-.25.4.05.95.55.95h13.8c.5 0 .8-.55.55-.95l-1.1-1.8c-.3-.5-.45-1.05-.45-1.65V9.5A5.9 5.9 0 0 0 12 3.6z"
+          stroke={tint}
+          fill={filled ? tint : "none"}
+          strokeWidth={strokeWidth}
+          strokeLinejoin="round"
+        />
+      )}
       {/* Le battant : une demi-lune, pleine avec la cloche pleine. */}
-      <Path
-        d={filled ? "M9.9 19.7h4.2a2.1 2.1 0 0 1-4.2 0z" : "M9.7 19.6a2.4 2.4 0 0 0 4.6 0"}
-        stroke={tint}
-        fill={filled ? tint : "none"}
-        strokeWidth={filled ? strokeWidth / 2 : strokeWidth}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
+      {part === "dome" ? null : (
+        <Path
+          d={filled ? "M9.9 19.7h4.2a2.1 2.1 0 0 1-4.2 0z" : "M9.7 19.6a2.4 2.4 0 0 0 4.6 0"}
+          stroke={tint}
+          fill={filled ? tint : "none"}
+          strokeWidth={filled ? strokeWidth / 2 : strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
       {slashed ? <Path d="M4 4l16 16" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" /> : null}
     </Svg>
   );

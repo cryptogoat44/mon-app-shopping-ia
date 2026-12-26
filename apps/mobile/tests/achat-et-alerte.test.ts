@@ -27,7 +27,7 @@ import type { LegalDocument } from "../src/legal/types";
 import { afterSheetClose, SHEET_CLOSE_FALLBACK_MS } from "../src/lib/after-sheet-close";
 import { ANALYTICS_EVENTS, DURATION_MAX_MS, sanitizeProps } from "../src/lib/analytics-events";
 import { ApiError } from "../src/lib/api-error";
-import { keptNoticeAnnounces, TURN_OFF_IDLE, turnOffFinished, turnOffStarted, turnOffStateFor } from "../src/lib/kept-notice-state";
+import { keptNoticeAnnounces } from "../src/lib/kept-notice-state";
 import { keepAlertAllowed, keepAlertOffRequest, keepAlertOnRequest, keepAlertPossible, keptNoticeAlert, turnOffKeepAlert, turnOnKeepAlert } from "../src/lib/keep-alert";
 import {
   addToVaultFromQuestion,
@@ -163,7 +163,7 @@ describe("1. « Garder » allume l'alerte de baisse de prix", () => {
     // Charte d'homogénéité (16 décembre 2026) : la case commune de la rangée (components/action-row.tsx).
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 7) : « Gardée » n'est plus éteinte : touchée, elle
     // retire la pièce des Envies (« Annuler » 5 s, lib/use-unkeep-piece.ts) ; occupée le temps de retrouver son Envie.
-    expect(screen).toMatch(/label=\{kept\.has\(piece\.id\) \? t\.result\.kept : t\.result\.keep\}\s+onPress=\{handleKeep\}/);
+    expect(screen).toMatch(/label=\{kept\.has\(piece\.id\) \? t\.result\.kept : t\.result\.keep\}\s+about=\{piece\.id\}\s+onPress=\{handleKeep\}/);
     expect(screen).toContain("busy={unkeepBusy === piece.id}\n                selected={kept.has(piece.id)}\n                accessibilityHint={kept.has(piece.id) ? t.result.keptRemoveHint : undefined}");
     expect(screen).not.toContain("disabled={kept.has(piece.id)}");
     expect(keep).toContain("if (kept.has(piece.id)) return void handleUnkeep(piece);");
@@ -203,13 +203,22 @@ describe("2. L'interrupteur « Alertes prix et stock » (décision A1)", () => {
 });
 
 describe("3. Un refus de l'alerte ne défait jamais « Garder »", () => {
-  it("permis : alerte enregistrée → le message dit la baisse, avec « Couper l'alerte »", async () => {
+  it("permis : alerte enregistrée → le message dit la baisse (ou le prix choisi), avec « Régler l'alerte »", async () => {
     updateWishAlert.mockResolvedValueOnce(state());
     expect(await turnOnKeepAlert(WISH, piece(), FR_CONTEXT, "save")).not.toBeNull();
     const notice = code("components/kept-notice.tsx");
-    expect(notice).toContain('const text = alert === "on" ? t.firstTry.keptWithAlert : alert === "off" ? t.firstTry.alertTurnedOff : t.firstTry.kept;');
-    expect(notice).toContain('{alert === "on" && onTurnOff ? (');
-    expect(notice).toContain("{t.firstTry.turnOffAlert}");
+    expect(notice).toContain('const text = alert === "on" ? (below ? t.firstTry.keptWithAlertBelow(below) : t.firstTry.keptWithAlert) : alert === "off" ? t.firstTry.alertTurnedOff : t.firstTry.kept;');
+    // Retour du fondateur sur le build 13 (26 décembre 2026) : « je peux pas régler l'alerte directement depuis mes résultats ».
+    expect(notice).toContain('{alert !== "none" && onEdit ? (');
+    expect(notice).toContain("{t.firstTry.editAlert}");
+    expect([fr.firstTry.editAlert, en.firstTry.editAlert]).toEqual(["Régler l'alerte", "Set alert"]);
+    expect(fr.firstTry.keptWithAlertBelow("80 €")).toBe("Ajoutée à vos Envies. Alerte si le prix passe sous 80 €.");
+    const screen = code("app/(app)/spot/result.tsx");
+    expect(screen).toContain("onEdit={() => editAlertFor(piece)} onLayout={onKeptNoticeLayout} />");
+    expect(screen).toMatch(/\{alerts\.available && alertTarget \? \(\s*<WishAlertSheet/);
+    // L'état rendu par le serveur ouvre la feuille ; enregistrée, elle rallume ou coupe la ligne.
+    expect(screen).toContain("if (alert) setKeptAlerts((prev) => new Map(prev).set(piece.id, alert));");
+    expect(screen).toContain('alert: bellOn(saved) ? "on" : "off" }));');
     expect(fr.firstTry.keptWithAlert).toBe("Ajoutée à vos Envies. Si son prix baisse, vous le verrez dans vos Envies.");
   });
 
@@ -250,12 +259,10 @@ describe("4. « Couper l'alerte »", () => {
     expect(code("app/(app)/spot/result.tsx")).toContain('if (off) setKeptWishes((prev) => new Map(prev).set(target.id, { wishId, alert: "off" }));');
   });
 
-  it("refusé : en échec, t.wishAlerts.saveError, et la ligne reste", async () => {
+  it("refusé : en échec, la question le dit, et l'alerte reste", async () => {
     updateWishAlert.mockRejectedValueOnce(new TypeError("réseau"));
     expect(await turnOffKeepAlert(WISH)).toBe(false);
     expect(track).not.toHaveBeenCalled();
-    const notice = code("components/kept-notice.tsx");
-    expect(notice).toContain('{failed && alert === "on" ? <ErrorMessage style={styles.error}>{t.wishAlerts.saveError}</ErrorMessage> : null}');
     // L'écran ne passe à « off » qu'une fois l'alerte coupée.
     const off = body(code("app/(app)/spot/result.tsx"), "async function turnOffAlertFor(", "function questionActionsFor(");
     expect(off).toContain("const off = await turnOffKeepAlert(wishId);\n    if (off) setKeptWishes(");
@@ -792,14 +799,8 @@ describe("18. Relecture : le message sous la grande carte", () => {
   });
 });
 
-describe("19. Relecture : l'état de « Couper l'alerte » reste à sa pièce, sans relire le message", () => {
-  it("permis : « en cours » et « en échec » de la pièce A sous la pièce A ; annonce à l'apparition et quand l'alerte est coupée", () => {
-    let state = turnOffStarted("A");
-    expect(turnOffStateFor(state, "A")).toEqual({ busy: true, failed: false });
-    state = turnOffFinished(state, "A", false);
-    expect(turnOffStateFor(state, "A")).toEqual({ busy: false, failed: true });
-    expect(turnOffStateFor(turnOffFinished(turnOffStarted("A"), "A", true), "A")).toEqual({ busy: false, failed: false });
-    expect(turnOffStateFor(TURN_OFF_IDLE, "A")).toEqual({ busy: false, failed: false });
+describe("19. Relecture : le message sous la grande carte ne se relit pas", () => {
+  it("permis : annonce à l'apparition, puis quand l'alerte est réglée ou coupée", () => {
     // Première annonce quand la pièce est gardée, puis « Alerte coupée. » pour la même pièce.
     expect(keptNoticeAnnounces(null, { pieceId: "A", text: fr.firstTry.keptWithAlert })).toBe(true);
     expect(keptNoticeAnnounces({ pieceId: "A", text: fr.firstTry.keptWithAlert }, { pieceId: "A", text: fr.firstTry.alertTurnedOff })).toBe(true);
@@ -807,17 +808,10 @@ describe("19. Relecture : l'état de « Couper l'alerte » reste à sa pièce, s
     const screen = code("app/(app)/spot/result.tsx");
     expect(screen).toContain("<KeptNotice pieceId={piece.id} onOpen=");
     const notice = code("components/kept-notice.tsx");
-    expect(notice).toContain("const { busy, failed } = turnOffStateFor(turnOffState, pieceId);");
     expect(notice).toContain('if (keptNoticeAnnounces(announced.current, next) && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(text);');
-    expect(notice).toContain("setTurnOffState((prev) => turnOffFinished(prev, piece, off));");
   });
 
-  it("refusé : l'état de A sous la pièce B ; la réponse de A qui écrase celle de B ; le message relu quand la grande carte passe de A à B", () => {
-    expect(turnOffStateFor(turnOffStarted("A"), "B")).toEqual({ busy: false, failed: false });
-    expect(turnOffStateFor(turnOffFinished(turnOffStarted("A"), "A", false), "B")).toEqual({ busy: false, failed: false });
-    // B a lancé « Couper l'alerte » pendant que A attendait : la réponse de A ne touche pas B.
-    const b = turnOffStarted("B");
-    expect(turnOffFinished(b, "A", false)).toBe(b);
+  it("refusé : le message relu quand la grande carte passe de A à B", () => {
     // Passage d'une pièce gardée à une autre, même texte ou non : pas d'annonce.
     expect(keptNoticeAnnounces({ pieceId: "A", text: fr.firstTry.keptWithAlert }, { pieceId: "B", text: fr.firstTry.keptWithAlert })).toBe(false);
     expect(keptNoticeAnnounces({ pieceId: "A", text: fr.firstTry.keptWithAlert }, { pieceId: "B", text: fr.firstTry.alertTurnedOff })).toBe(false);

@@ -183,8 +183,8 @@ describe("les écrans, lus comme du texte", () => {
     expect(forYouAt).toBeGreaterThan(-1);
     expect(followingAt).toBeGreaterThan(forYouAt);
     const forYouBody = feed.slice(forYouAt, followingAt);
-    expect(forYouBody).toMatch(/\{feedTop\}\s*\{how\}\s*<LoadFailure message=\{forYouError\}/);
-    expect(forYouBody).toMatch(/\{feedTop\}\s*\{forYouPosts === null \? null : <AccountSuggestions [^\n]*\}\s*\{how\}\s*\{forYouPosts === null \? <FirstLoadPlaceholder \/> : null\}/);
+    expect(forYouBody).toMatch(/<View style=\{styles\.top\}>\{titleRow\}<\/View>\s*\{how\}\s*<LoadFailure message=\{forYouError\}/);
+    expect(forYouBody).toMatch(/\{titleRow\}\s*<\/PinnedTitle>\s*\{forYouPosts === null \? null : <AccountSuggestions [^\n]*\}\s*\{how\}\s*\{forYouPosts === null \? <FirstLoadPlaceholder \/> : null\}/);
     expect(feed.match(/\{how\}/g)).toHaveLength(2);
     // Le choix est gardé pour la session ; l'ouverture est comptée, sans rien de ce qui est vu.
     expect(feed).toContain("useState<FeedSegment>(() => rememberedSegment(profile?.followingCount))");

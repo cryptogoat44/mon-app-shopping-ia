@@ -67,7 +67,7 @@ export function WishAlertNewsBanner({
                 <Text style={styles.name} numberOfLines={fontScale > 1.3 ? undefined : 1}>
                   {item.title}
                 </Text>
-                <Text style={styles.change}>{change}</Text>
+                <Text style={[styles.change, item.kind === "price_drop" ? styles.changeDrop : null]}>{change}</Text>
                 <Text style={styles.meta}>{meta}</Text>
               </View>
               <View style={styles.next}>
@@ -90,6 +90,8 @@ const styles = themedStyles(() => ({
   text: { flex: 1, minWidth: 0 },
   name: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   change: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
+  // Une baisse de prix : la couleur de Spotto.
+  changeDrop: { color: color.signeMot },
   meta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   next: { marginRight: -iconEdge("next", 16) },
 }));

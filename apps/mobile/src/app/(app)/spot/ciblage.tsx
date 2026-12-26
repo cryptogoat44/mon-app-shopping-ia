@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { color, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";

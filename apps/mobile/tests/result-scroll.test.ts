@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { sectionArrivedAbove, shouldRevealHero } from "../src/lib/result-scroll";
+import { noticeScrollTarget, sectionArrivedAbove, shouldRevealHero } from "../src/lib/result-scroll";
 
 // Lot résultats lisibles : choisir une proposition ne ramène plus la page en
 // haut d'office ; elle ne remonte que si la grande image n'est plus assez
@@ -63,5 +63,41 @@ describe("« Résultats pour vos mots » arrivés : la page bouge seulement s'il
     const body = source.slice(source.indexOf("function onWordsLayout("), source.indexOf("function scrollToWithoutPrice("));
     expect(body).toContain("heroReveal.revealArrivedSection(y)");
     expect(body).not.toContain("scrollToSection(");
+  });
+});
+
+// Retour du fondateur sur le build 13 (26 décembre 2026) : « Régler l'alerte » est dans le message de « Garder », qui
+// arrivait derrière la barre du bas, page en haut.
+describe("le message de « Garder » : jamais derrière la barre du bas", () => {
+  const BELOW = 102;
+  const notice = { top: 735, height: 84 };
+
+  it("page en haut, message derrière la barre : la page descend de ce qu'il manque, pas plus", () => {
+    const target = noticeScrollTarget({ scrollY: 0, height: PHONE }, notice, 56, BELOW);
+    expect(target).toBe(notice.top + notice.height + BELOW - PHONE);
+    expect(noticeScrollTarget({ scrollY: target!, height: PHONE }, notice, 56, BELOW)).toBeNull();
+  });
+
+  it("déjà visible, ou la personne est passée plus bas : la page ne bouge pas", () => {
+    expect(noticeScrollTarget({ scrollY: 0, height: PHONE }, { top: 300, height: 84 }, 56, BELOW)).toBeNull();
+    expect(noticeScrollTarget({ scrollY: 2000, height: PHONE }, notice, 56, BELOW)).toBeNull();
+  });
+
+  it("très grands textes, message plus haut que la place : son début reste sous la rangée collée", () => {
+    const tall = { top: 1200, height: 900 };
+    expect(noticeScrollTarget({ scrollY: 700, height: PHONE }, tall, 56, BELOW)).toBe(tall.top - 56);
+  });
+
+  it("place pas encore connue : la page ne bouge pas", () => {
+    expect(noticeScrollTarget({ scrollY: 0, height: 0 }, notice, 56, BELOW)).toBeNull();
+    expect(noticeScrollTarget({ scrollY: 0, height: PHONE }, { top: 0, height: 0 }, 56, BELOW)).toBeNull();
+  });
+
+  it("l'écran Résultat le fait voir une seule fois, après « Garder »", () => {
+    const source = readFileSync(join(__dirname, "../src/app/(app)/spot/result.tsx"), "utf8");
+    const body = source.slice(source.indexOf("function onKeptNoticeLayout("), source.indexOf("/** Point 7 (retours du fondateur sur le build 11) : retirer une pièce"));
+    expect(body).toContain("if (!piece || noticeToShow.current !== piece.id) return;\n    noticeToShow.current = null;");
+    expect(body).toContain("heroReveal.revealNotice(");
+    expect(source).toContain("onLayout={onKeptNoticeLayout}");
   });
 });

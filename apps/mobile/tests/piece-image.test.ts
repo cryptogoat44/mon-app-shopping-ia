@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  coverBox,
   edgeBackground,
   edgeColorApplies,
   gridFraming,
@@ -23,7 +24,10 @@ import {
   keepHdImage,
   TILE_RATIO,
   twoStepLayers,
+  HD_ALONE_MS,
   HD_FADE_MS,
+  hdShape,
+  sameShape,
   twoStepSources,
   type TwoStepState,
 } from "../src/lib/piece-image";
@@ -158,15 +162,85 @@ describe("pas de flash quand l'originale remplace la vignette", () => {
     expect(twoStepLayers(state({ hd: "loaded", hdWidth: 1200, thumbFailed: true, hdFaded: false }))).toEqual({ showThumb: false, showHd: true });
   });
 
-  it("le fondu et le minuteur ont la même durée ; minuteur arrêté si la carte change ou disparaît", () => {
+  it("la vignette ne part jamais avant la fin du fondu ; minuteur arrêté si la carte change ou disparaît", () => {
     expect(HD_FADE_MS).toBe(180);
     const image = readFileSync(join(__dirname, "../src/components/spot-image.tsx"), "utf8");
-    expect(image).toContain("transition={HD_FADE_MS}");
+    expect(image).toContain("transition={ownFade ? 0 : HD_FADE_MS}");
     expect(image).not.toMatch(/transition=\{\d+\}/);
     expect(image).toContain("hdFaded: false, hdSize: null");
-    expect(image).toContain("const timer = setTimeout(() => update({ hdFaded: true }), HD_FADE_MS);");
+    expect(image).toContain("const timer = setTimeout(() => update({ hdFaded: true }), ownFade ? 2 * HD_FADE_MS : HD_FADE_MS);");
     expect(image).toContain("return () => clearTimeout(timer);");
     expect(image).toContain("}, [key, fading]);");
+  });
+});
+
+// Simulateur du fondateur sur 5e8f1b9 (26 décembre 2026) : « la grande photo paraît coupée en deux et décalée (0,15 s) ».
+describe("la grande image, dont le cadre dépend de la photo", () => {
+  const read = (path: string) => readFileSync(join(__dirname, "../src/components", path), "utf8");
+  const image = read("spot-image.tsx");
+
+  it("aucun fondu d'expo-image (il montrerait l'ancienne photo dans le nouveau cadre) : les nôtres, d'opacité seule", () => {
+    expect(image).toContain("const firstFade = ownFade ? 0 : fade;");
+    expect(image).toContain("return ownFade ? <Appear shown={placed} fade={fade}>{image}</Appear> : image;");
+    expect(image).toContain('ownFade ? <Appear shown={current.hd === "loaded"} fade={HD_FADE_MS}>{original}</Appear> : original');
+    const appear = image.slice(image.indexOf("function Appear("), image.indexOf("function naturalSize("));
+    expect(appear).toContain("if (!shown || fade === 0) return opacity.setValue(shown ? 1 : 0);");
+    expect(appear).toContain("style={[StyleSheet.absoluteFill, { opacity }]}");
+    expect(appear).not.toMatch(/transform|LayoutAnimation/);
+  });
+
+  it("toutes les photos qui changent de cadrage une fois lues s'en servent ; les grilles gardent le fondu d'avant", () => {
+    expect(read("piece-tile.tsx")).toContain('placed={variant === "hero" ? !undecided : undefined}');
+    expect(read("hero-photo.tsx")).toContain("placed={visible}");
+  });
+});
+
+// Fluidité de Spotter (26 décembre 2026) : l'originale lue à sa taille à l'écran, sans rien perdre ni recadrer autrement.
+describe("la place de l'originale dans une case de grille (coverBox)", () => {
+  const TILE = { width: 171, height: 171 / TILE_RATIO };
+  const part = (value: `${number}%`) => Number(value.slice(0, -1)) / 100;
+  /** La place en points, dans une case de 171 points de large. */
+  const place = (photo: { width: number; height: number }) => {
+    const box = coverBox(photo, TILE_RATIO);
+    return { left: part(box.left) * TILE.width, top: part(box.top) * TILE.height, width: part(box.width) * TILE.width, height: part(box.height) * TILE.height };
+  };
+
+  it.each([
+    ["carrée", 2000, 2000],
+    ["en hauteur", 1600, 2400],
+    ["à la forme de la case", 2000, 2500],
+    ["en largeur", 2400, 1600],
+    ["très haute", 900, 2700],
+  ])("photo %s : même forme que la photo, couvre toute la case, juste assez, centrée", (_name, width, height) => {
+    const box = place({ width, height });
+    expect(box.width / box.height).toBeCloseTo(width / height, 6);
+    expect(box.width).toBeGreaterThanOrEqual(TILE.width - 1e-6);
+    expect(box.height).toBeGreaterThanOrEqual(TILE.height - 1e-6);
+    // Juste assez : un des deux côtés est exactement celui de la case (le recadrage « cover » d'avant).
+    expect(Math.min(box.width - TILE.width, box.height - TILE.height)).toBeCloseTo(0, 6);
+    expect(box.left + box.width / 2).toBeCloseTo(TILE.width / 2, 6);
+    expect(box.top + box.height / 2).toBeCloseTo(TILE.height / 2, 6);
+  });
+
+  it("refusé : réduite pour tenir dans la case, une photo carrée y perdrait un cinquième de sa netteté ; permis : dans sa place, elle garde tous les pixels de l'écran", () => {
+    const fitIn = (frame: { width: number; height: number }, photo: { width: number; height: number }) => Math.min(frame.width / photo.width, frame.height / photo.height) * photo.height;
+    const square = { width: 2000, height: 2000 };
+    expect(fitIn(TILE, square) / TILE.height).toBeCloseTo(0.8, 6);
+    expect(fitIn(place(square), square) / TILE.height).toBeCloseTo(1, 6);
+  });
+
+  it("la forme de la vignette décide ; l'originale ne la change que si elle est vraiment autre, jamais pour un pixel d'arrondi", () => {
+    const thumb = { width: 280, height: 420 };
+    expect(sameShape(thumb, { width: 513, height: 769 })).toBe(true);
+    expect(hdShape(thumb, { width: 513, height: 769 })).toBe(thumb);
+    const other = { width: 641, height: 641 };
+    expect(hdShape(thumb, other)).toBe(other);
+    // Relue dans sa nouvelle place, à un pixel près : plus rien ne change (pas de lecture sans fin).
+    expect(hdShape(other, { width: 641, height: 640 })).toBe(other);
+    // Forme inconnue : aucune, l'originale remplit la case comme avant.
+    expect(hdShape(null, other)).toBeNull();
+    expect(hdShape(thumb, null)).toBe(thumb);
+    expect(HD_ALONE_MS).toBe(1500);
   });
 });
 

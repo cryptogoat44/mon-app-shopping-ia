@@ -7,6 +7,7 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { loadsWithoutTap, nextEmptyStreak } from "@/lib/member-lists";
 import { hasSeveralPhotos } from "@/lib/post-extras";
 import { appendSavedPage, savedListEmptyText } from "@/lib/saved-posts";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { sharePost } from "@/lib/share-post";
 import { useToast } from "@/lib/toast-context";
 import { useRemovalHidden, useRemovalSent, useUndoableRemoval } from "@/lib/use-undo-removal";
@@ -49,7 +50,6 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
   const [error, setError] = useState<string | null>(null);
   const [moreError, setMoreError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [emptyStreak, setEmptyStreak] = useState(0);
   const [collectionName, setCollectionName] = useState<string | null>(null);
   // Une réponse arrivée après un rechargement est ignorée.
@@ -63,22 +63,24 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
   const dropSent = useCallback((id: string) => setPosts((current) => (current ? current.filter((other) => other.id !== id) : current)), []);
   useRemovalSent("savedPost", dropSent);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<RefreshOutcome> => {
     const current = ++generation.current;
     setError(null);
     setMoreError(null);
     try {
       const page = await fetchSavedPosts(null, collectionId);
-      if (current !== generation.current) return;
+      if (current !== generation.current) return "failed";
       shown.current = true;
       setPosts(page.posts);
       setCursor(page.nextCursor);
       setEmptyStreak(nextEmptyStreak(0, page.posts.length, page.nextCursor !== null, false));
+      return "done";
     } catch (e) {
-      if (current !== generation.current) return;
+      if (current !== generation.current) return "failed";
       // Un rafraîchissement raté garde la grille déjà affichée.
       if (shown.current) setMoreError(loadErrorMessage(e, t.savedPosts.listLoadError));
       else setError(loadErrorMessage(e, t.savedPosts.listLoadError));
+      return "failed";
     }
   }, [collectionId]);
 
@@ -131,12 +133,6 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
   useEffect(() => {
     if (emptyStreak > 0 && autoLoad && !loadingMore) void loadMore(false);
   }, [autoLoad, emptyStreak, loadMore, loadingMore]);
-
-  async function refresh() {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }
 
   /** « Retirer des enregistrées » (R26, croquis 41) : la case part tout de suite, « Annuler » pendant 4 s ; le serveur
    * n'est appelé qu'à la fin du message. « Annuler », ou un refus du serveur (avec sa phrase) : la case revient à sa
@@ -254,7 +250,7 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
           if (autoLoad) void loadMore(false);
         }}
         onEndReachedThreshold={0.4}
-        refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={() => void refresh()} />}
+        refreshControl={<AppRefreshControl onRefresh={load} />}
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       />

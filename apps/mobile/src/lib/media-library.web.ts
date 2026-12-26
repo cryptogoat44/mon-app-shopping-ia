@@ -3,7 +3,7 @@
 // fonction répond « rien », et le site garde l'écran du build 6. Version app
 // iPhone : media-library.ts.
 import type { VideoPlatform } from "@monapp/shared-types";
-import type { KeptMedia, LibraryKind, MomentTrace, TraceInput } from "./media-library-rules";
+import type { KeptMedia, LibraryKind, MomentTrace, OwnPiece, TraceInput } from "./media-library-rules";
 
 export type { KeptMedia, MomentTrace, TraceInput } from "./media-library-rules";
 
@@ -29,6 +29,10 @@ export async function recordTrace(_userId: string, _input: TraceInput): Promise<
 
 export async function traceForSearch(_userId: string, _searchId: string, _options: { opened?: boolean } = {}): Promise<MomentTrace | null> {
   return null;
+}
+
+export async function ownPieces(_userId: string, _url: string): Promise<OwnPiece[]> {
+  return [];
 }
 
 export async function anotherPieceFor(_userId: string, _searchId: string): Promise<{ url: string; platform: VideoPlatform; kind: LibraryKind } | null> {

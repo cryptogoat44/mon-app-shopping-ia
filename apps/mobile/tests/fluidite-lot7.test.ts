@@ -85,11 +85,11 @@ describe("l'historique relu au retour sur Spotter (cause 8)", () => {
 });
 
 describe("les listes et les cases", () => {
-  it("Spotter : la grille cachée sous la recherche reste figée ; la liste rend 6 lignes d'abord, puis 4 par lot, sur 5 écrans", () => {
+  it("Spotter : la grille cachée sous la recherche reste figée ; la liste rend 6 lignes d'abord, puis 2 par lot, sur 5 écrans", () => {
     const home = source("app/(app)/(tabs)/index.tsx");
     expect(home).toContain("const rows = searchMode.isOpen && history.query !== null && rowsAtOpen !== null ? rowsAtOpen : liveRows;");
     expect(home).toContain("initialNumToRender={6}");
-    expect(home).toContain("maxToRenderPerBatch={4}");
+    expect(home).toContain("maxToRenderPerBatch={2}");
     expect(home).toContain("windowSize={5}");
   });
 
@@ -126,6 +126,23 @@ describe("les listes et les cases", () => {
     expect(image).toContain("priority={hdPriority}");
     // Une seule image en reçoit : l'originale (la vignette garde l'ordre par défaut).
     expect(image.match(/priority=\{/g)).toHaveLength(1);
+  });
+
+  // 26 décembre 2026, « l'application manque de fluidité sur l'onglet spotter […] quand on descend ».
+  it("l'originale d'une case de grille est réduite pendant sa lecture, jamais sur le fil d'affichage ; ailleurs, comme avant", () => {
+    const image = source("components/spot-image.tsx");
+    // Seulement une case (« card ») que la photo remplit : fiches, plein écran et photos entières ne changent pas.
+    expect(image).toContain('frameRatio={size === "card" && fit === "cover" ? frameRatio : undefined}');
+    expect(source("components/piece-tile.tsx")).toContain('frameRatio={variant === "grid" ? (aspectRatio ?? TILE_RATIO) : undefined}');
+    // Une seule image réduite tôt, l'originale, et seulement quand sa place a la forme de la photo (sinon elle serait floue).
+    expect(image.match(/enforceEarlyResizing=\{/g)).toHaveLength(1);
+    expect(image).toContain("enforceEarlyResizing={box !== null}");
+    expect(image).toContain("style={box ? [styles.hd, box] : StyleSheet.absoluteFill}");
+    expect(image).toContain("const box = frameRatio !== undefined && current.shape && !current.hdAlone ? coverBox(current.shape, frameRatio) : null;");
+    // Elle attend la vignette, qui dit cette forme ; son échec ou le délai de garde la libèrent : jamais une case sans photo.
+    expect(image).toContain("const waitsForShape = frameRatio !== undefined && !current.thumbLoaded && !current.thumbFailed && !current.hdAlone;");
+    expect(image).toContain("const timer = setTimeout(() => update({ hdAlone: true }), HD_ALONE_MS);");
+    expect(image).toContain("{showHd && !waitsForShape ? ownFade ? <Appear");
   });
 
   it("le profil relu identique garde son objet (aucun écran ne se redessine pour rien)", () => {

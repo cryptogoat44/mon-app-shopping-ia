@@ -220,7 +220,7 @@ describe("l'écran « Aimé par »", () => {
   it("chargement : défilement, tirer pour rafraîchir, « Voir la suite », échec avec « Réessayer »", () => {
     expect(likes).toContain("useMemberPages(fetchPage, t.memberLists.loadError)");
     expect(likes).toContain("if (pages.autoLoad) void pages.loadMore(false);");
-    expect(likes).toContain("onRefresh={() => void pages.refresh()}");
+    expect(likes).toContain("onRefresh={load}");
     expect(likes).toContain("onRetry={() => void load()}");
     expect(likes).toContain("loadMoreLabel={t.memberLists.loadMore}");
     // La phrase sous la liste : jamais avant le premier chargement.

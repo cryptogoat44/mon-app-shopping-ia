@@ -279,7 +279,7 @@ describe("l'ouverture des résultats depuis l'attente (source)", () => {
   it("préchargement : plafonné, jamais bloquant (un échec ne retient rien)", () => {
     const wait = launch.slice(launch.indexOf("export async function waitBeforeResults("), launch.indexOf("function draftImage("));
     expect(wait).toContain('Image.prefetch(uri, "memory-disk").catch(() => false)');
-    expect(wait).toContain("Promise.race([prefetch, delay(HERO_PREFETCH_MS)])");
+    expect(wait).toContain("Promise.race([Promise.all([prefetch, settleSea()]), delay(HERO_PREFETCH_MS)])");
     expect(wait).toContain("delay(holdBeforeOpen(Date.now() - startedAt))");
   });
 
@@ -297,15 +297,35 @@ describe("l'ouverture des résultats depuis l'attente (source)", () => {
   });
 
   it("navigation : entrée sans animation seulement depuis l'attente ; le geste de retour n'est pas coupé sur les résultats", () => {
-    expect(layout).toContain('<Stack.Screen name="spot/result" options={({ route }) => (resultEntry(route.params) === WAITING_ENTRY ? { animation: "none" } : {})} />');
-    expect(layout).not.toMatch(/name="spot\/result"[^\n]*gestureEnabled/);
+    const screen = layout.slice(layout.indexOf('name="spot/result"'), layout.indexOf("</Stack>"));
+    // Une photo de « Récemment spottées » qui grandit arrive en fondu (tests/photo-qui-s-ouvre.test.ts) ; le reste, comme partout.
+    expect(screen).toContain('entry === WAITING_ENTRY ? { animation: "none" } : entry === PHOTO_ENTRY ?');
+    expect(screen).toContain(": {};");
+    expect(screen).not.toContain("gestureEnabled");
   });
 
-  it("résultat rouvert : les formes seules, sans pastilles ni phrase ; la barre du bas reste", () => {
+  it("résultat rouvert : les pastilles et la place de la grande image, sans phrase ; la barre du bas reste", () => {
     const loading = result.slice(result.indexOf('if (state.kind === "loading") {'), result.indexOf('if (state.kind === "error" || state.kind === "missing") {'));
-    expect(loading).toContain("<ResultsSkeleton shapesOnly />");
+    expect(loading).toContain("<ResultsSkeleton shapesOnly linksRow={linksRowExpected} links={linksExpected} heroPlace={fromPhoto ? landing.hero : undefined} />");
     expect(loading).toContain("{tabBar}");
-    expect(skeleton).toContain("if (shapesOnly) return hero;");
+    expect(skeleton).toContain("if (shapesOnly) return <>{above}{hero}</>;");
+  });
+
+  // Simulateur du fondateur sur 2e5b8be (26 décembre 2026) : depuis le lecteur, le cadre gris était collé sous le titre, puis
+  // descendait de 93 points ; et « Une autre pièce de cette vidéo › » arrivait après les résultats, et poussait la page de 48.
+  it("résultat rouvert : la grande image a sa place dès l'attente, avec ou sans la rangée des liens ; refusé : une rangée qui arrive après", () => {
+    const loading = result.slice(result.indexOf('if (state.kind === "loading") {'), result.indexOf('if (state.kind === "error" || state.kind === "missing") {'));
+    // « Ce n'est pas la bonne pièce ? » est annoncé par l'historique (reopenParams, `liens`) : le serveur le propose souvent.
+    expect(loading).toContain("const correctionsExpected = liens !== undefined || successCorrections(corrections.context).length > 0;");
+    expect(loading).toContain("const linksRowExpected = anotherPiece.pending || anotherPiece.target !== null || correctionsExpected;");
+    // Les mêmes liens, dessinés sans être vus ni touchables : en très grand texte, ils passent à deux lignes.
+    expect(loading).toContain("{anotherPiece.target ? <AnotherPieceButton kind={anotherPiece.target.kind} onPress={noop} /> : null}");
+    expect(loading).toContain("{correctionsExpected ? <CorrectionsLink trailing={anotherPiece.target !== null} onPress={noop} /> : null}");
+    expect(skeleton).toContain('<View style={[styles.contextRow, styles.unseen]} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
+    expect(skeleton).toContain("unseen: { opacity: 0 },");
+    expect(skeleton).toContain("linksRow = true,");
+    // Le lien pas encore relu : sa rangée est déjà là, vide.
+    expect(result).toContain("{videoLink || sheetActions.length > 0 || anotherPiece.pending ? (");
   });
 
   it("à l'arrivée depuis l'attente, VoiceOver dit le nombre de propositions (iPhone, en file d'attente)", () => {

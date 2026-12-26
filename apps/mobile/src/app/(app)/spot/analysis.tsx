@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useRouter } from "expo-router";
 import { color, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";

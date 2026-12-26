@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { FlatList, Pressable, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { ExchangedPiece, PostAuthor } from "@monapp/shared-types";
 import { getActiveLocale, t } from "@/i18n";
@@ -12,6 +12,7 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { pieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
 import { pieceCellWidth, pieceRows } from "@/lib/piece-grid";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { wordSafeMaxScale } from "@/lib/text-fit";
 import { useNow } from "@/lib/use-clock";
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
@@ -59,27 +60,28 @@ function ExchangedPieces({ conversationId }: { conversationId: string }) {
   const [pages, setPages] = useState<Partial<Record<Section, Page>>>({});
   const [error, setError] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   // La lecture en cours : une réponse arrivée après un changement d'onglet ne remplace rien.
   const run = useRef(0);
 
   const load = useCallback(
-    async (which: Section) => {
+    async (which: Section): Promise<RefreshOutcome> => {
       const mine = ++run.current;
       setError(null);
       setMoreError(null);
       try {
         const page = await fetchExchangedPieces(conversationId, { from: FROM[which] });
-        if (mine !== run.current) return;
+        if (mine !== run.current) return "failed";
         setOther(page.other);
         setPages((current) => ({ ...current, [which]: { pieces: page.pieces, hasOlder: page.hasOlder } }));
+        return "done";
       } catch (e) {
-        if (mine !== run.current) return;
+        if (mine !== run.current) return "failed";
         // La conversation n'est plus visible (compte bloqué, supprimé) : l'écran le dit, il ne propose pas de réessayer.
         if (e instanceof ApiError && e.body.error === "conversation_not_found") setGone(true);
         else setError(loadErrorMessage(e, t.exchanged.loadError));
+        return "failed";
       }
     },
     [conversationId]
@@ -99,12 +101,6 @@ function ExchangedPieces({ conversationId }: { conversationId: string }) {
     if (next === section) return;
     hideHairline();
     setSection(next);
-  }
-
-  async function refresh() {
-    setRefreshing(true);
-    await load(section);
-    setRefreshing(false);
   }
 
   async function loadMore() {
@@ -140,7 +136,7 @@ function ExchangedPieces({ conversationId }: { conversationId: string }) {
           data={page ? pieceRows(page.pieces, 2) : []}
           keyExtractor={(row) => row[0]!.id}
           contentContainerStyle={styles.content}
-          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+          refreshControl={<AppRefreshControl onRefresh={() => load(section)} />}
           showsVerticalScrollIndicator={false}
           showsHorizontalScrollIndicator={false}
           onEndReached={() => void loadMore()}

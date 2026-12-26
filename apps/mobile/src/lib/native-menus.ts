@@ -95,7 +95,8 @@ export interface MenuAction {
   checked?: boolean;
   /** Ce que fait l'action, une fois le menu refermé. */
   onPress?: () => void;
-  /** Un sous-menu (« Signaler › » et ses motifs) : il s'ouvre à la place de l'action. */
+  /** Un second choix (« Signaler », puis ses motifs) : jamais un menu par-dessus le menu ; le premier se referme, puis la
+   * feuille commune monte avec ces lignes (flatMenuActions, components/action-menu.tsx). */
   submenu?: MenuAction[];
 }
 
@@ -126,6 +127,18 @@ export function menuActionByName(actions: readonly MenuAction[], name: string): 
   if (childKey === undefined) return action.submenu ? undefined : action;
   const child = action.submenu?.find((candidate) => candidate.key === childKey);
   return child && !child.disabled ? child : undefined;
+}
+
+/** Les actions telles que les montre le menu d'iOS : un seul niveau. Une action qui ouvre un second choix (`submenu`) y est
+ * une ligne comme les autres ; touchée, elle le demande (`open`, sa clé). Retour du fondateur sur le build 13 (26 décembre
+ * 2026) : « Signaler un résultat incohérent » ouvrait ses motifs PAR-DESSUS le premier menu, encore visible dessous ; le
+ * défaut de « Je l'ai achetée » (build 11, point 5), réparé de la même manière, cette fois pour tous les menus. */
+export function flatMenuActions(actions: readonly MenuAction[], open: (key: string) => void): MenuAction[] {
+  return actions.map((action) => {
+    if (!action.submenu) return action;
+    const { submenu: _submenu, ...line } = action;
+    return { ...line, onPress: () => open(action.key) };
+  });
 }
 
 /** Le niveau affiché par la feuille de repli (site, Android) : la liste du haut, ou le sous-menu ouvert (son titre :

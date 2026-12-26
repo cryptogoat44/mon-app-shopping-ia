@@ -89,6 +89,7 @@ export function HeroPhoto({
           fallbackUri={fallbackUri}
           fullResolution
           fadeIn
+          placed={visible}
           fit={size === null ? "contain" : "cover"}
           style={[ground === null ? StyleSheet.absoluteFill : [styles.absolute, box], small ? styles.small : null, visible ? null : styles.hidden]}
           onImageSize={(measured) => {

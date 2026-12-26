@@ -63,16 +63,17 @@ describe("les grilles et les grandes images", () => {
     const tile = read("src/components/recent-searches.tsx");
     // Croquis 45 (validé par le fondateur le 16 décembre 2026) : ouvrir la case lui retire aussi « Nouveau ».
     expect(tile).toMatch(/<ZoomLink\s+href=\{zoom\.href\}\s+onBeforeOpen=\{\(\) => \{\s+markSearchOpened\(entry\.searchId\);\s+zoom\.onBeforeOpen\?\.\(\);/);
-    expect(tile).toContain("onPress={open}");
+    // La photo s'ouvre par notre propre copie (26 décembre 2026, tests/photo-qui-s-ouvre.test.ts).
+    expect(tile).toContain("onPress={press}");
     // Lot 7 (fluidité, 18 décembre 2026) : la case mémorisée appelle la fonction de l'accueil avec son entrée.
-    expect(tile).toMatch(/const open = \(\) => \{\s+markSearchOpened\(entry\.searchId\);\s+onOpen\(entry\);\s+\};/);
+    expect(tile).toMatch(/const open = \(flying: boolean\) => \{\s+markSearchOpened\(entry\.searchId\);\s+onOpen\(entry, flying\);\s+\};/);
     const home = read("src/app/(app)/(tabs)/index.tsx");
     // La même page qu'openEntry : la copie du dernier lancement oubliée avant d'ouvrir.
     expect(home).toContain('const reopenZoom = (entry: HistoryEntry) => ({ href: { pathname: "/spot/result" as const, params: reopenParams(entry) }, onBeforeOpen: clearLastSpotResult });');
     const result = read("src/app/(app)/spot/result.tsx");
-    expect(result).toMatch(/<ZoomTarget>\s+<ResultsSkeleton shapesOnly \/>\s+<\/ZoomTarget>/);
+    expect(result).toMatch(/<ZoomTarget>\s+<ResultsSkeleton shapesOnly [^\n]*\/>\s+<\/ZoomTarget>/);
     // Retours du fondateur sur le build 11 (point 21) : une vraie vue, jamais aplatie (la cible n'accepte qu'UN enfant natif).
-    expect(result).toMatch(/<ZoomTarget>\s+\{\/\*[^]*?\*\/\}\s+<View collapsable=\{false\} style=\{zoomState !== "idle" \? styles\.heroLifted : null\} onLayout=\{heroReveal\.onHeroLayout\}>/);
+    expect(result).toMatch(/<ZoomTarget>\s+\{\/\*[^]*?\*\/\}\s+<Animated\.View ref=\{landing\.hero\} collapsable=\{false\} style=\{\[zoomState !== "idle" \? styles\.heroLifted : null, \{ opacity: photoSwap\.heroShown \}\]\} onLayout=\{heroReveal\.onHeroLayout\}>/);
     // La page rouverte par l'effet « zoom » ne se referme plus que depuis le bord gauche (le pincement revient à l'image).
     expect(result).toContain("usePreventZoomTransitionDismissal({ unstable_dismissalBoundsRect: ZOOM_DISMISS_EDGE });");
     expect(result).toContain("const ZOOM_DISMISS_EDGE = { maxX: 32 } as const;");

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { t } from "@/i18n";
 import { WAKING_NOTICE_AFTER_MS } from "@/lib/root-route";
 import { useAnnounce } from "@/lib/accessibility";

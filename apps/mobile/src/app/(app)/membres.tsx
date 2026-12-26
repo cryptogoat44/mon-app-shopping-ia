@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { BackHandler, Keyboard, LayoutAnimation, Platform, View, useWindowDimensions } from "react-native";
 import { rowWidth } from "@/lib/cell-width";
 import { buttonLabelMaxScale, smallestCap } from "@/lib/text-fit";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { Redirect, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, MemberPage, MemberRow } from "@monapp/shared-types";
 import { color, size, space } from "@/theme/tokens";
@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/auth-context";
 import { followActionFor, followButton, followStateOf } from "@/lib/follow-state";
 import { loadErrorMessage } from "@/lib/load-error";
 import { useAnnounce } from "@/lib/accessibility";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { filtersMembers, isOwnMemberList, isPostGone, likesListTexts, loadsWithoutTap, memberListEmptyText, memberListTitle, membersMatching, nextEmptyStreak, parseLikeCount, parseMemberListParams, searchLoadsMore, showsFindPeople, showsRemoveFollower, withFollowState, type FollowListKind } from "@/lib/member-lists";
 import { useToast } from "@/lib/toast-context";
 import { EmptyState } from "@/components/empty-state";
@@ -59,7 +60,6 @@ function useMemberPages(fetchPage: (cursor?: string) => Promise<MemberPage>, loa
   const [error, setError] = useState<string | null>(null);
   const [moreError, setMoreError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [emptyStreak, setEmptyStreak] = useState(0);
   // Une réponse arrivée après un rechargement est ignorée.
   const generation = useRef(0);
@@ -67,22 +67,24 @@ function useMemberPages(fetchPage: (cursor?: string) => Promise<MemberPage>, loa
   // Deux demandes de suite au même instant (défilement et page vide) n'en font qu'une.
   const fetchingMore = useRef(false);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<RefreshOutcome> => {
     const current = ++generation.current;
     setError(null);
     setMoreError(null);
     try {
       const page = await fetchPage();
-      if (current !== generation.current) return;
+      if (current !== generation.current) return "failed";
       shown.current = true;
       setMembers(page.members);
       setCursor(page.nextCursor);
       setEmptyStreak(nextEmptyStreak(0, page.members.length, page.nextCursor !== null, false));
+      return "done";
     } catch (e) {
-      if (current !== generation.current) return;
+      if (current !== generation.current) return "failed";
       // Un rafraîchissement raté garde la liste déjà affichée.
       if (shown.current) setMoreError(loadErrorMessage(e, loadError));
       else setError(loadErrorMessage(e, loadError));
+      return "failed";
     }
   }, [fetchPage, loadError]);
 
@@ -112,12 +114,6 @@ function useMemberPages(fetchPage: (cursor?: string) => Promise<MemberPage>, loa
     [cursor, fetchPage, loadError]
   );
 
-  const refresh = useCallback(async () => {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }, [load]);
-
   const remove = useCallback((id: string) => setMembers((previous) => (previous ? previous.filter((member) => member.id !== id) : previous)), []);
 
   const setFollowState = useCallback((id: string, followState: FollowState) => setMembers((previous) => (previous ? withFollowState(previous, id, followState) : previous)), []);
@@ -129,7 +125,7 @@ function useMemberPages(fetchPage: (cursor?: string) => Promise<MemberPage>, loa
     if (emptyStreak > 0 && autoLoad && !loadingMore) void loadMore(false);
   }, [autoLoad, emptyStreak, loadMore, loadingMore]);
 
-  return { members, error, moreError, loadingMore, refreshing, hasMore: cursor !== null, autoLoad, load, loadMore, refresh, remove, setFollowState };
+  return { members, error, moreError, loadingMore, hasMore: cursor !== null, autoLoad, load, loadMore, remove, setFollowState };
 }
 
 /** Recette à la plus grande taille du texte (point 69 : « Refuser », « Retirer » hors de l'écran). Les boutons d'une ligne
@@ -208,8 +204,7 @@ function RequestsList({ scrollProps }: { scrollProps: ScrollProps }) {
       renderActions={(member) => <RequestActions member={member} onDone={handled} />}
       rowActions={(member) => reportBlock.actionsFor({ userId: member.id }, { name: member.displayName, onBlocked: handled })}
       scrollProps={scrollProps}
-      refreshing={pages.refreshing}
-      onRefresh={() => void pages.refresh()}
+      onRefresh={load}
     />
   );
 }
@@ -424,9 +419,8 @@ function FollowList({
         onEndReached={() => {
           if (pages.autoLoad) void pages.loadMore(false);
         }}
-        refreshing={pages.refreshing}
         // Pendant la recherche, la liste ne se relit pas en tirant (comme Messages).
-        onRefresh={searching ? undefined : () => void pages.refresh()}
+        onRefresh={searching ? undefined : load}
         onOpenProfile={(member) => router.push({ pathname: "/profil", params: { id: member.id } })}
         rowActions={rowActions}
         scrollProps={scrollProps}
@@ -497,8 +491,7 @@ function LikesList({ postId, reactionCount, scrollProps }: { postId: string; rea
       onEndReached={() => {
         if (pages.autoLoad) void pages.loadMore(false);
       }}
-      refreshing={pages.refreshing}
-      onRefresh={() => void pages.refresh()}
+      onRefresh={load}
       onOpenProfile={(member) => router.push({ pathname: "/profil", params: { id: member.id } })}
       renderActions={(member) => (member.isMe ? null : <RowFollowButton member={member} onState={pages.setFollowState} onChanged={countsChanged} />)}
       rowActions={(member) => (member.isMe ? [] : reportBlock.actionsFor({ userId: member.id }, { name: member.displayName, onBlocked: remove }))}

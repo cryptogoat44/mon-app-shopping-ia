@@ -1,0 +1,203 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { t } from "@/i18n";
+import { moveAccessibilityFocus } from "@/lib/accessibility";
+import { foldLocked, pulledUp } from "@/lib/found-floor";
+import { reduceMotionNow } from "@/lib/use-reduce-motion";
+import { useScreenReader } from "@/lib/use-screen-reader";
+import { ArrowUpIcon, ChevronIcon } from "@/components/icons";
+import { Rise } from "@/components/rise";
+import { SpotImage } from "@/components/spot-image";
+import { FoundList, type FoundPieces } from "@/components/video-products";
+import { easing, floors, water } from "@/theme/motion";
+import { withPressed } from "@/theme/pressed";
+import { themedStyles } from "@/theme/themed-styles";
+import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
+
+// Sous le lecteur, les pièces déjà repérées (idée du fondateur, validée le 26 décembre 2026 : « un petit onglet en bas à droite […]
+// que la personne ne puisse pas descendre sans cliquer ce bouton », « que ça nous envoie en dessous, délicatement, pour qu'on
+// puisse regarder librement, avec la possibilité de remonter directement tout en haut »). Deux étages de la hauteur de l'écran :
+// - le lecteur, qui ne bouge plus sous le doigt (tant que tout tient à l'écran : sinon il défile comme avant) ;
+// - dessous, les pièces, dans leur propre page : elle défile librement et n'emmène jamais le lecteur.
+// L'onglet, à droite de l'attribution, loin des commandes de la vidéo, fait glisser d'un étage à l'autre ; « Remonter », ou tirer
+// la page du dessous vers le bas, ramène en haut. Aucune pièce : aucun onglet. Le lecteur lui-même n'est ni touché ni arrêté.
+
+const useNativeDriver = Platform.OS !== "web";
+const THUMBS = 3;
+const MAX_SCALE = 1.4;
+
+/** Où l'on est, et ce qu'il faut pour savoir si le haut tient à l'écran. `below` : il y a des pièces ; `moment` : change quand ce
+ * lecteur est rouvert à un autre moment (« Une autre pièce de cette vidéo ») : il se montre aussitôt. */
+export function useFloors(below: boolean, circled: boolean, moment: string | undefined) {
+  const screenReader = useScreenReader();
+  const [slide] = useState(() => new Animated.Value(0));
+  const [floor, setFloor] = useState<"player" | "pieces">("player");
+  const [height, setHeight] = useState(0);
+  const [fold, setFold] = useState(0);
+  const [atTop, setAtTop] = useState(true);
+  const title = useRef<View>(null);
+  const list = useRef<ScrollView>(null);
+
+  const go = (to: "player" | "pieces", glide = true) => {
+    setFloor(to);
+    const end = to === "pieces" ? 1 : 0;
+    const arrived = () => {
+      if (to === "pieces") moveAccessibilityFocus(title);
+      // Remonté : la page du dessous se rouvrira à son début.
+      else list.current?.scrollTo({ y: 0, animated: false });
+    };
+    if (!glide || reduceMotionNow()) {
+      slide.setValue(end);
+      return arrived();
+    }
+    Animated.timing(slide, { toValue: end, duration: floors.glide, easing: easing.loop, useNativeDriver }).start(({ finished }) => finished && arrived());
+  };
+  // Plus rien dessous : on ne reste pas devant une page vide.
+  const lost = floor === "pieces" && !below;
+  useEffect(() => {
+    if (lost) go("player", false);
+  }, [lost]);
+  const shownMoment = useRef(moment);
+  useEffect(() => {
+    if (shownMoment.current !== moment) go("player", false);
+    shownMoment.current = moment;
+  }, [moment]);
+
+  return {
+    floor,
+    height,
+    slide,
+    title,
+    list,
+    /** Le lecteur ne défile plus : tout tient, il est à sa place, rien n'est entouré. VoiceOver garde le défilement. */
+    locked: foldLocked({ height, fold, atTop, circled, screenReader }),
+    /** Ce qui reste libre sous l'attribution. */
+    room: height > 0 && fold > 0 ? height - fold : 0,
+    goDown: () => go("pieces"),
+    goUp: () => go("player"),
+    onLayout: (event: LayoutChangeEvent) => setHeight(event.nativeEvent.layout.height),
+    onFoldLayout: (event: LayoutChangeEvent) => setFold(event.nativeEvent.layout.y + event.nativeEvent.layout.height),
+    onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => setAtTop(event.nativeEvent.contentOffset.y <= 0.5),
+  };
+}
+
+export type Floors = ReturnType<typeof useFloors>;
+
+/** Les deux étages. `children` : celui du lecteur. */
+export function FloorStack({ floors: at, found, onOpenOwn, children }: { floors: Floors; found: FoundPieces | null; onOpenOwn: (searchId: string) => void; children: ReactNode }) {
+  const { height, slide } = at;
+  const below = at.floor === "pieces";
+  // Les pièces ne sont montées qu'à la première descente, puis restent : elles ne montent à leur place qu'une fois.
+  const [visited, setVisited] = useState(false);
+  if (below && !visited) setVisited(true);
+  const move = { transform: [{ translateY: slide.interpolate({ inputRange: [0, 1], outputRange: [0, -height] }) }] };
+  return (
+    <View style={styles.stack} onLayout={at.onLayout}>
+      <Animated.View style={[StyleSheet.absoluteFill, move]} pointerEvents={below ? "none" : "auto"} accessibilityElementsHidden={below} importantForAccessibility={below ? "no-hide-descendants" : "auto"}>
+        {children}
+      </Animated.View>
+      {found && visited && height > 0 ? (
+        <Animated.View
+          style={[styles.floor, { top: height, height }, move]}
+          pointerEvents={below ? "auto" : "none"}
+          accessibilityElementsHidden={!below}
+          importantForAccessibility={below ? "auto" : "no-hide-descendants"}
+          testID="pieces-reperees"
+        >
+          <ScrollView
+            ref={at.list}
+            contentContainerStyle={styles.content}
+            onScrollEndDrag={(event) => pulledUp(event.nativeEvent.contentOffset.y) && at.goUp()}
+            alwaysBounceVertical
+            showsVerticalScrollIndicator={false}
+            showsHorizontalScrollIndicator={false}
+          >
+            <View ref={at.title} accessible accessibilityRole="header" accessibilityLabel={`${t.videoLink.hereTitle}, ${found.lead}`}>
+              <Text style={styles.title}>{t.videoLink.hereTitle}</Text>
+              <Text style={styles.lead}>{found.lead}</Text>
+            </View>
+            <FoundList found={found} onOpenOwn={onOpenOwn} rise={floors.tiles} />
+          </ScrollView>
+          {/* Posé sur un fond plein : touché, il pâlit sans laisser voir les pièces au travers. */}
+          <View style={styles.upPlace}>
+            <Pressable onPress={at.goUp} style={withPressed(styles.up)} accessibilityRole="button" accessibilityHint={t.videoLink.backUpHint} testID="remonter">
+              <ArrowUpIcon size={17} tint={color.encre} />
+              <Text style={styles.upLabel} maxFontSizeMultiplier={MAX_SCALE}>
+                {t.videoLink.backUp}
+              </Text>
+            </Pressable>
+          </View>
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+/** L'onglet : trois vignettes, le nombre, la flèche vers le bas. Il paraît une fois, doucement (`arriving`). */
+export function FoundTab({ found, arriving, onPress }: { found: FoundPieces; arriving: boolean; onPress: () => void }) {
+  const count = found.thumbs.length;
+  return (
+    <Rise active={arriving} style={styles.tabPlace}>
+      <Pressable onPress={onPress} style={withPressed(styles.tab)} hitSlop={TAB_SLOP} accessibilityRole="button" accessibilityLabel={t.videoLink.peekLabel(count, found.lead)} accessibilityHint={t.videoLink.tabHint} testID="onglet-pieces">
+        <View style={styles.thumbs} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {found.thumbs.slice(0, THUMBS).map((thumb, index) => (
+            <Rise key={thumb.key} active={arriving} order={index} delay={water.step} shift={space.sm} style={[styles.thumb, index > 0 ? styles.thumbOverlap : null, { zIndex: THUMBS - index }]}>
+              <SpotImage fallbackUri={thumb.uri} style={styles.fill} fit="cover" size="small" />
+            </Rise>
+          ))}
+        </View>
+        <Text style={styles.count} maxFontSizeMultiplier={MAX_SCALE}>
+          {count}
+        </Text>
+        <ChevronIcon direction="down" size={15} tint={color.acier} />
+      </Pressable>
+    </Rise>
+  );
+}
+
+const TAB_HEIGHT = 38;
+/** 44 pt à toucher. */
+const TAB_SLOP = (size.touchTarget - TAB_HEIGHT) / 2;
+const THUMB = 26;
+
+const styles = themedStyles(() => ({
+  stack: { flex: 1, overflow: "hidden" },
+  floor: { position: "absolute", left: 0, right: 0, backgroundColor: color.porcelaine },
+  // La place de « Remonter » sous la dernière pièce : il n'en cache jamais une.
+  content: { paddingHorizontal: space.md, paddingTop: space.lg, paddingBottom: space.lg + size.touchTarget + space.lg, gap: space.md, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },
+  lead: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  upPlace: { position: "absolute", right: space.md, bottom: space.lg, borderRadius: size.touchTarget / 2, borderCurve: "continuous", backgroundColor: color.porcelaine },
+  up: {
+    minHeight: size.touchTarget,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingLeft: 13,
+    paddingRight: 18,
+    borderRadius: size.touchTarget / 2,
+    borderCurve: "continuous",
+    backgroundColor: color.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.filet,
+  },
+  upLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
+  tabPlace: { marginLeft: "auto", flexShrink: 0 },
+  tab: {
+    minHeight: TAB_HEIGHT,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingLeft: 6,
+    paddingRight: 11,
+    borderRadius: TAB_HEIGHT / 2,
+    borderCurve: "continuous",
+    backgroundColor: color.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: color.filet,
+  },
+  thumbs: { flexDirection: "row" },
+  thumb: { width: THUMB, height: THUMB, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe, borderWidth: 1.5, borderColor: color.surface },
+  thumbOverlap: { marginLeft: -11 },
+  fill: { width: "100%", height: "100%" },
+  count: { marginLeft: space.sm, marginRight: 5, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, fontVariant: ["tabular-nums"] },
+}));

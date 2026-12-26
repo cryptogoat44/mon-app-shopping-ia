@@ -47,16 +47,17 @@ describe("toucher l'icône de l'onglet ouvert remonte tout en haut", () => {
     expect(code(tabs.accueil)).toContain("ref={list}");
     expect(code(tabs.activite)).toContain("useTabScrollToTop(() => list.current);");
     // Analyse « fluidité » du 16 décembre 2026 : l'Activité est une liste qui ne monte que les lignes à l'écran.
-    expect(code(tabs.activite)).toMatch(/<FlatList\s+ref=\{list\}/);
+    expect(code(tabs.activite)).toMatch(/<Pinned\.FlatList\s+ref=\{list\}/);
     // Le Fil : deux listes montées, l'aiguillage choisit celle qui est affichée.
     const feed = code(tabs.fil);
     expect(feed).toContain('useTabScrollToTop(() => (withForYou && segment === "forYou" ? forYouList.current : followingList.current));');
     expect(feed).toContain("ref={forYouList}");
     expect(feed).toContain("ref={followingList}");
     // Le Profil : une référence par cas (Envies, Vault, Lifestyle). Retours du build 11 (point 9) : plus de liste à part
-    // pendant le chargement, chaque onglet a la sienne dès le début (sa roue tourne en haut).
+    // pendant le chargement, chaque onglet a la sienne dès le début.
     const profile = code(tabs.profil);
-    expect(profile).toContain('useTabScrollToTop(() => (segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current));');
+    expect(profile).toContain('const shownList = () => (segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current);');
+    expect(profile).toContain("useTabScrollToTop(shownList);");
     for (const ref of ["vaultList", "lifestyleList"]) expect(profile).toContain(`ref={${ref}}`);
     expect(profile).not.toContain("loadingList");
     expect(profile).toContain("scrollRef={wishlistList}");
@@ -252,7 +253,10 @@ describe("taper dans le champ accroché : il reste en haut", () => {
     // Redessiné seulement si l'en-tête change de hauteur (au point près).
     expect(home).toContain("setFieldTop((previous) => (previous !== null && Math.abs(previous - top) < 1 ? previous : top));");
     expect(home).toContain('content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },');
-    expect(home).toContain("onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}");
+    // Suivi par la liste elle-même (components/pinned-title.tsx), sans rien redessiner ; et la toute fin de l'élan
+    // (lib/glide-tail.ts, tests/fin-de-l-elan.test.ts).
+    expect(home).toMatch(/usePinnedTitle\(\s*\(\) => list\.current,\s*\(event\) => \{\s*scrollY\.current = event\.nativeEvent\.contentOffset\.y;\s*glideTail\.sample\(event\);\s*\}\s*\)/);
+    expect(home).toContain("{...pinned.scrollProps}");
     expect(home).toContain("const markEdit = () => setPinnedAtEdit(historyPinnedAtEdit(holdingRef.current, scrollY.current, fieldY.current));");
     expect(home.match(/markEdit\(\);/g)).toHaveLength(2);
     expect(home).toContain("history.onChangeText(value);");

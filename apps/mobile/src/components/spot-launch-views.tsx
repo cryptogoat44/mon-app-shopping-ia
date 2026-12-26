@@ -7,6 +7,7 @@ import { t } from "@/i18n";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { SearchLimitsNotice } from "@/components/search-limits-notice";
+import { FieldSilk } from "@/components/silk";
 import { PieceTracer } from "@/components/piece-tracer";
 import { zoneLooksWide, type Size } from "@/lib/crop-geometry";
 import { placeholderFor } from "@/lib/text-fit";
@@ -192,8 +193,8 @@ export function QueryInput({
   const [inputWidth, setInputWidth] = useState(0);
   // Bloc plein : 14 points de marge intérieure de chaque côté.
   const shownPlaceholder =
-    placeholder && shortPlaceholder ? placeholderFor(placeholder, shortPlaceholder, inputWidth - (boxed ? 28 : 0), boxed ? BOXED_FONT_SIZE : font.body, fontScale) : placeholder;
-  return (
+    placeholder && shortPlaceholder ? placeholderFor(placeholder, shortPlaceholder, inputWidth - (boxed ? 2 * INPUT_PADDING : 0), boxed ? BOXED_FONT_SIZE : font.body, fontScale) : placeholder;
+  const field = (
     <TextInput
       style={[styles.input, boxed ? styles.inputBoxed : null, focused ? styles.inputFocused : null, style]}
       value={value}
@@ -226,6 +227,17 @@ export function QueryInput({
       accessibilityLabel={label}
       testID={testID}
     />
+  );
+  // La soie du logo au bout du champ vide, comme dans tous les autres (components/silk.tsx) ; elle s'efface dès qu'on écrit.
+  return (
+    <View>
+      {field}
+      {value ? null : (
+        <View style={styles.inputSilk} pointerEvents="none">
+          <FieldSilk text={shownPlaceholder ?? ""} textStyle={[styles.inputWords, boxed ? styles.inputBoxed : null]} left={INPUT_PADDING} />
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -466,6 +478,8 @@ export function FallbackView({ title, text, failure, actions }: { title: string;
 
 /** Taille du texte du champ en bloc plein (16 sur le site : en dessous, Safari agrandit la page au toucher). */
 const BOXED_FONT_SIZE = Platform.OS === "web" ? 16 : font.secondary;
+/** La marge des mots dans le champ, de chaque côté. */
+const INPUT_PADDING = 14;
 
 const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: space.lg },
@@ -489,7 +503,7 @@ const styles = themedStyles(() => ({
     borderRadius: radius.field,
     borderCurve: "continuous",
     backgroundColor: color.surface,
-    paddingHorizontal: 14,
+    paddingHorizontal: INPUT_PADDING,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.filet,
     marginTop: space.sm,
@@ -499,6 +513,9 @@ const styles = themedStyles(() => ({
     outlineWidth: 0,
   },
   inputFocused: { borderWidth: 1, borderColor: color.encre },
+  inputWords: { fontSize: font.body },
+  // Exactement le champ (sa marge du haut ôtée), dans son bord et sous ses coins ronds.
+  inputSilk: { position: "absolute", top: space.sm + 1, bottom: 1, left: 0, right: 1, borderRadius: radius.field - 1, borderCurve: "continuous", overflow: "hidden" },
   // Photo : 16 sur le site (Safari sur iPhone zoome toute la page sous 16 px), 15 sur l'iPhone, comme avant.
   inputBoxed: { fontSize: BOXED_FONT_SIZE },
   photoNote: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: space.xs },

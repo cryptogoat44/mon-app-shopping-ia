@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { t } from "@/i18n";
 import { color } from "@/theme/tokens";
@@ -136,7 +136,7 @@ function OpenedCollection({ collectionId, onBack }: { collectionId: string; onBa
 function ReceivedSection({ scrollProps }: { scrollProps: HeaderScrollProps }) {
   const received = useReceivedPieces();
   return (
-    <ScrollView {...scrollProps} contentContainerStyle={styles.grow} refreshControl={<AppRefreshControl refreshing={received.refreshing} onRefresh={() => void received.refresh()} />} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+    <ScrollView {...scrollProps} contentContainerStyle={styles.grow} refreshControl={<AppRefreshControl onRefresh={received.load} />} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
       <ReceivedPieces list={received} />
     </ScrollView>
   );

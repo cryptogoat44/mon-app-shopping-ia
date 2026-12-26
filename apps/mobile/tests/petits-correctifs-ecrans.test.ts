@@ -101,7 +101,7 @@ describe("Fil : la loupe « Rechercher un profil » à la place du lien « Profi
   // Nouveau look (version 6) : « Abonnements » et « Pour vous » sont les titres de cette ligne ; la loupe est à leur droite,
   // un bouton de barre commun (components/screen-header.tsx, HeaderButton).
   it("dans la ligne du titre, à droite des deux choix : la loupe de 44 pt, nommée et expliquée pour VoiceOver", () => {
-    const header = feed.slice(feed.indexOf("<TabRootHeader"), feed.indexOf("/>\n    </View>", feed.indexOf("<TabRootHeader")));
+    const header = feed.slice(feed.indexOf("<TabRootHeader"), feed.indexOf("/>\n    </>", feed.indexOf("<TabRootHeader")));
     // Retours du fondateur sur le build 11 (point 9) : la loupe remonte d'abord la liste en haut, puis ouvre la recherche.
     expect(header).toContain("onPress={openProfileSearch}");
     expect(feed).toContain("profileSearch.start();");

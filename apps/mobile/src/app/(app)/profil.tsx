@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import type { FollowState, Post, UserProfile } from "@monapp/shared-types";
 import { ApiError, fetchUserPosts, fetchUserProfile, followUser, unfollowUser } from "@/lib/api";
@@ -9,6 +9,7 @@ import { getActiveLocale, t } from "@/i18n";
 import { FeedIcon, LockIcon, MoreIcon, PhotosIcon, PinIcon } from "@/components/icons";
 import { hasSeveralPhotos } from "@/lib/post-extras";
 import { appendGridPage, gridCellLabel, profileGrid } from "@/lib/profile-pins";
+import { refreshOutcome, type RefreshOutcome } from "@/lib/refresh-band";
 import { ProfileStats } from "@/components/profile-count";
 import { ProfileLink } from "@/components/profile-link";
 import { useReportBlock } from "@/components/report-block-menu";
@@ -74,7 +75,7 @@ function chunk<T>(items: T[], size: number): T[][] {
 // l'écran tout de suite et revient en arrière avec un message si le serveur refuse (R26), sans vibrer (R17) ; les
 // onglets d'un ami sont ceux de son propre profil (croquis 34, vague 6 : components/text-tabs.tsx), une seule
 // rangée, qui ne défile sur le côté que si elle ne tient pas ; l'appui long sur une case de la grille
-// ouvre le menu de la publication (R4) ; chargement par la roue commune (retours du build 11, point 9), échec avec
+// ouvre le menu de la publication (R4) ; chargement par la bande commune (retours du build 11, point 9), échec avec
 // « Réessayer », vides communs (R16) ;
 // tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
 export default function UserProfileScreen() {
@@ -96,7 +97,6 @@ export default function UserProfileScreen() {
   const [moreError, setMoreError] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
   const followBusy = useRef(false);
-  const [refreshing, setRefreshing] = useState(false);
   const reportBlock = useReportBlock();
   const { scrolled, scrollProps } = useScrolledUnder();
   // Lot messages : bouton « Message », seulement si la messagerie est disponible.
@@ -111,16 +111,17 @@ export default function UserProfileScreen() {
   const vaultShelf = useFriendShelf(id ?? "", "vault", Boolean(id) && activeTab === "vault", refreshKey);
   const shelf = activeTab === "wishes" ? wishesShelf : activeTab === "vault" ? vaultShelf : null;
 
-  const load = useCallback(async (quiet = false) => {
-    if (!id) return;
-    // Tirer pour rafraîchir garde l'écran affiché (seule la roue du haut tourne).
+  /** Vrai : le profil et ses publications ont été relus. */
+  const load = useCallback(async (quiet = false): Promise<boolean> => {
+    if (!id) return false;
+    // Tirer pour rafraîchir garde l'écran affiché (seule la bande du haut travaille).
     if (!quiet) setState("loading");
     try {
       const [loadedProfile, page] = await Promise.all([fetchUserProfile(id), fetchUserPosts(id)]);
       // Son propre profil : l'onglet Profil, qui montre aussi le Vault.
       if (loadedProfile.isMe) {
         router.replace("/profile");
-        return;
+        return false;
       }
       setProfile(loadedProfile);
       const grid = profileGrid(page);
@@ -128,8 +129,10 @@ export default function UserProfileScreen() {
       setPinnedIds(grid.pinnedIds);
       setNextCursor(page.nextCursor);
       setState("ready");
+      return true;
     } catch (e) {
       if (!quiet) setState(e instanceof ApiError && e.status === 404 ? "not_found" : "error");
+      return false;
     }
   }, [id, router]);
 
@@ -137,10 +140,10 @@ export default function UserProfileScreen() {
     load();
   }, [load]);
 
-  async function handleRefresh() {
-    setRefreshing(true);
-    await load(true);
-    setRefreshing(false);
+  /** Le profil, et l'étagère ouverte (Envies, Vault) quand c'est elle qu'on regarde. */
+  async function handleRefresh(): Promise<RefreshOutcome> {
+    const [read, shelfRead] = await Promise.all([load(true), shelf ? shelf.refresh() : "done"]);
+    return refreshOutcome(read && shelfRead !== "failed");
   }
 
   /** `retry` : « Réessayer » sous la grille ; sinon, la fin de la grille atteinte (pas de relance après un échec). */
@@ -219,11 +222,10 @@ export default function UserProfileScreen() {
       <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
         {state === "loading" ? (
-          // Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement,
-          // celui de Spotter) : la roue de « tirer pour rafraîchir » tourne en haut, sous la barre
-          // (components/refresh-control.tsx), plus la silhouette grise du profil.
-          <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={false} loading />} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-            <FirstLoadPlaceholder />
+          // Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement) :
+          // la bande commune, en haut, sous la barre (components/refresh-control.tsx), plus la silhouette grise du profil.
+          <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+            <FirstLoadPlaceholder maxWidth={PROFILE_GRID_MAX_WIDTH} />
           </ScrollView>
         ) : state === "not_found" ? (
           <EmptyState title={t.userProfile.notFound} style={styles.centered} />
@@ -389,7 +391,7 @@ export default function UserProfileScreen() {
         keyExtractor={(item) => (item.kind === "posts" ? item.row.map((post) => post.id).join("-") : item.row.map((entry) => `${entry.kind}-${entry.item.id}`).join("-"))}
         contentContainerStyle={styles.content}
         ListHeaderComponent={header}
-        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />}
+        refreshControl={<AppRefreshControl onRefresh={handleRefresh} />}
         {...scrollProps}
         renderItem={({ item }) =>
           item.kind === "shelf" ? (

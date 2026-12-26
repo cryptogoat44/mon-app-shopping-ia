@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Pressable, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, Text, View, useWindowDimensions, type FlatList } from "react-native";
+import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { AppNotification, PostAuthor, WishAlertNews } from "@monapp/shared-types";
 import { NoticeDot } from "@/components/notice-fill";
@@ -14,6 +14,7 @@ import { knownNotifications, notificationActionText, notificationTarget, pending
 import { loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { systemNotificationLines } from "@/lib/moderation-labels";
+import { refreshOutcome, type RefreshOutcome } from "@/lib/refresh-band";
 import { showsActivity } from "@/lib/push-state";
 import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
 import { useClockText, useNow } from "@/lib/use-clock";
@@ -25,6 +26,7 @@ import { LoadFailure } from "@/components/load-failure";
 import { EmptyState, EMPTY_ICON_SIZE } from "@/components/empty-state";
 import { AccountSuggestions } from "@/components/account-suggestions";
 import { Button } from "@/components/button";
+import { Pinned, PinnedTitle, usePinnedTitle } from "@/components/pinned-title";
 import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
 import { TabRootHeader } from "@/components/screen-header";
 import { SectionTitle } from "@/components/section-title";
@@ -49,7 +51,7 @@ const actionText = (notification: AppNotification): string => notificationAction
 // (R22 : un point, et « Non lu » pour VoiceOver), son texte secondaire reste lisible sur la plinthe ; la liste vide
 // est l'écran vide commun (R16, croquis 26 : « Rien de nouveau », une phrase, « Rechercher des profils ») ;
 // « Afficher l'activité plus ancienne » est le bouton encadré commun, sa roue pendant le chargement (R9, R25) ; tirer
-// pour rafraîchir a la roue du thème (R24) ; toute ligne touchée pâlit (R23).
+// pour rafraîchir a la bande commune (R24) ; toute ligne touchée pâlit (R23).
 
 /** « Non lu » : le point à droite de la ligne (jamais la couleur du fond seule, R22). */
 function UnreadDot() {
@@ -188,7 +190,7 @@ function PriceDropRow({ item, fresh, image, today, onPress }: { item: WishAlertN
           {item.title}
         </Text>
         <Text style={styles.rowLine} maxFontSizeMultiplier={wordSafeMaxScale(row.change, font.secondary, textWidth)}>
-          {priceFirst ? <Text style={styles.rowName}>{price}</Text> : null}
+          {priceFirst ? <Text style={[styles.rowName, styles.rowPriceDrop]}>{price}</Text> : null}
           {priceFirst ? row.change.slice(price.length) : row.change}
         </Text>
         <Text style={styles.rowTime} maxFontSizeMultiplier={wordSafeMaxScale(row.meta, font.caption, textWidth)}>
@@ -210,8 +212,9 @@ function useNotifications() {
   // retour sur l'onglet quand la relecture échoue ; hors ligne, la capsule le dit.
   const shown = useRef(false);
 
+  /** Vrai : l'activité a été relue. */
   const load = useCallback(
-    () =>
+    (): Promise<boolean> =>
       fetchNotifications()
         .then((data) => {
           // Un type que cette version ne connaît pas n'est pas affiché (lib/follow-state.ts).
@@ -220,9 +223,11 @@ function useNotifications() {
           setHasMore(data.length === NOTIFICATIONS_PAGE_SIZE);
           setError(null);
           setMoreError(null);
+          return true;
         })
         .catch((e) => {
           if (!shown.current) setError(loadErrorMessage(e, t.notifications.loadError));
+          return false;
         }),
     []
   );
@@ -249,7 +254,6 @@ function useNotifications() {
 export default function NotificationsScreen() {
   const router = useRouter();
   const { notifications, error, hasMore, loadingMore, moreError, load, loadMore } = useNotifications();
-  const [refreshing, setRefreshing] = useState(false);
   // Compte privé : nombre de demandes d'abonnement en attente, relu à chaque retour sur l'onglet.
   const { profile, refreshProfile, session } = useAuth();
   // Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : les baisses de prix des
@@ -322,10 +326,9 @@ export default function NotificationsScreen() {
   // Build 11 (erreurs, point 14) : retour dans l'app après un long moment, ou connexion revenue : relue sans bruit.
   useResumeRefresh(() => void load());
 
-  async function handleRefresh() {
-    setRefreshing(true);
-    await Promise.all([load(), fetchMessagesStatus().catch(() => {}), refreshProfile().catch(() => {})]);
-    setRefreshing(false);
+  async function handleRefresh(): Promise<RefreshOutcome> {
+    const [read] = await Promise.all([load(), fetchMessagesStatus().catch(() => {}), refreshProfile().catch(() => {})]);
+    return refreshOutcome(read);
   }
 
   function renderNotification(notification: AppNotification) {
@@ -356,49 +359,51 @@ export default function NotificationsScreen() {
   // Retours du build 4 (point 2) : toucher « Activité » quand on y est déjà remonte la liste.
   const list = useRef<FlatList<AppNotification>>(null);
   useTabScrollToTop(() => list.current);
+  const pinned = usePinnedTitle(() => list.current);
 
   // Onglet « Activité » de la barre (Lot F, barre A) : j'aime, commentaires et abonnements ; décisions de la
   // modération (lot 5). Croquis 21 (validé le 15 décembre 2026) : les notifications seulement ; les messages ont leur
   // onglet, au milieu de la barre (croquis 53).
-  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue « au-dessus des écritures », exactement
-  // comme sur Spotter) : le grand titre et l'entrée des demandes sont en tête de la liste, comme le titre de Spotter ;
-  // la roue de « tirer pour rafraîchir » (et du premier chargement) tourne donc AU-DESSUS du titre, et le titre défile
-  // avec la liste. Plus rien de fixe au-dessus de la liste : plus de filet (R32 ne s'applique qu'à une barre fixe).
-  const top = (
-    <>
-      <TabRootHeader title={t.notifications.title} />
-      {requestsCount > 0 ? (
-        <View style={styles.entryWrap}>
-          <RequestsEntry count={requestsCount} onPress={() => router.push({ pathname: "/membres", params: { kind: "requests" } })} />
-        </View>
-      ) : null}
-    </>
-  );
+  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : le grand titre et l'entrée des demandes sont en tête
+  // de la liste et défilent avec elle, comme le titre de Spotter. Quand on tire la liste, le titre reste en place et la bande
+  // de rechargement s'ouvre dessous (26 décembre 2026, components/pinned-title.tsx). Rien de fixe au-dessus de la liste : plus de filet (R32 ne s'applique qu'à une barre fixe).
+  const title = <TabRootHeader title={t.notifications.title} />;
+  const requests =
+    requestsCount > 0 ? (
+      <View style={styles.entryWrap}>
+        <RequestsEntry count={requestsCount} onPress={() => router.push({ pathname: "/membres", params: { kind: "requests" } })} />
+      </View>
+    ) : null;
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       {notifications === null && error ? (
         <View>
-          {top}
+          {title}
+          {requests}
           <LoadFailure message={error} onRetry={() => void load()} />
         </View>
       ) : (
         // Analyse « fluidité » du 16 décembre 2026 : une liste qui ne monte que les lignes à l'écran (et un peu autour),
         // au lieu des 50 lignes avec leur photo, toutes à l'ouverture de l'onglet. Même rendu, même ordre.
-        // Retours du build 11 (point 9) : le premier chargement est la roue de « tirer pour rafraîchir », en haut de la
-        // liste déjà posée (components/refresh-control.tsx), plus des silhouettes au milieu.
-        <FlatList
+        // Retours du build 11 (point 9) : le premier chargement est la bande commune, en haut de la liste déjà posée
+        // (components/refresh-control.tsx), plus des silhouettes au milieu.
+        <Pinned.FlatList
           ref={list}
+          {...pinned.scrollProps}
           data={notifications ?? []}
           keyExtractor={(notification) => notification.id}
           renderItem={({ item }) => renderNotification(item)}
           contentContainerStyle={[isEmpty ? styles.emptyContent : styles.content, { paddingBottom: tabBarSpace }]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
-          refreshControl={<AppRefreshControl refreshing={refreshing} loading={notifications === null} onRefresh={handleRefresh} />}
+          refreshControl={<AppRefreshControl pinned={pinned} onRefresh={handleRefresh} />}
           ListHeaderComponent={
             <>
               {/* Point 9 : le haut de l'écran, en tête de la liste ; il garde toute la largeur (la liste a ses marges). */}
-              <View style={isEmpty ? null : styles.topBleed}>{top}</View>
+              <View style={isEmpty ? null : styles.topBleed}>
+                <PinnedTitle pinned={pinned}>{title}</PinnedTitle>
+                {requests}
+              </View>
               {drops.length > 0 ? (
                 <View style={styles.drops} testID="section-baisses">
                   <SectionTitle title={t.wishAlerts.activityDropsTitle} first style={styles.sectionLabel} />
@@ -462,7 +467,7 @@ const styles = themedStyles(() => ({
   errorText: { fontSize: font.secondary, marginBottom: space.md },
   empty: { flexGrow: 1, justifyContent: "center", paddingBottom: space.xxl },
   loadMore: { alignSelf: "center", marginTop: space.md },
-  // Version 6 : une ligne posée sur la page ; « non lu » est le point vert, sans fond gris.
+  // Version 6 : une ligne posée sur la page ; « non lu » est le point bronze, sans fond gris.
   row: { flexDirection: "row", alignItems: "center", gap: ROW_GAP, paddingVertical: space.sm },
   rowTop: { alignItems: "flex-start" },
   // Sans auteur (modération) : la cloche nue, à la place d'une photo de profil.
@@ -471,6 +476,8 @@ const styles = themedStyles(() => ({
   rowLine: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary },
   rowDetail: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginTop: 2 },
   rowName: { fontWeight: weight.semibold },
+  // Le nouveau prix d'une Envie qui a baissé : la couleur de Spotto.
+  rowPriceDrop: { color: color.signeMot },
   rowTime: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, marginTop: 2 },
   unreadDot: { alignSelf: "center" },
   entryWrap: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },

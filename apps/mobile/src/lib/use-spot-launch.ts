@@ -18,6 +18,7 @@ import { notifyAppForeground, recheckOnReturn, type UnsettledState } from "./spo
 import { searchCountryFrom } from "./foreign-shop";
 import { handOverSearch, settleHandedOver, type HandedIssue } from "./background-search";
 import { HERO_PREFETCH_MS, heroPrefetchUri, holdBeforeOpen, WAITING_ENTRY } from "./waiting-timeline";
+import { settleSea } from "./waiting-sea";
 import { useForegroundReturn } from "./use-foreground-return";
 import type { CropRect } from "@monapp/shared-types";
 import type { WaitingImage } from "../components/spot-waiting";
@@ -33,11 +34,12 @@ export type LaunchPhase =
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Avant d'ouvrir les résultats depuis l'attente (build 7) : au moins 500 ms de squelette depuis le toucher, et la
- * grande image préchargée (500 ms au plus ; un échec ne retient rien). Les deux en même temps. */
+ * grande image préchargée (500 ms au plus ; un échec ne retient rien) ; pendant ce temps, les vagues se posent sur l'image
+ * que les résultats reprennent. Tout en même temps. */
 export async function waitBeforeResults(startedAt: number): Promise<void> {
   const uri = heroPrefetchUri(getLastSpotResult(), searchCountryFrom(acceptLanguage()));
   const prefetch = uri ? Image.prefetch(uri, "memory-disk").catch(() => false) : Promise.resolve(false);
-  await Promise.all([delay(holdBeforeOpen(Date.now() - startedAt)), Promise.race([prefetch, delay(HERO_PREFETCH_MS)])]);
+  await Promise.all([delay(holdBeforeOpen(Date.now() - startedAt)), Promise.race([Promise.all([prefetch, settleSea()]), delay(HERO_PREFETCH_MS)])]);
 }
 
 function draftImage(draft: SpotDraft, crop = draft.crop): WaitingImage | null {

@@ -4,7 +4,8 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { color } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { BellIcon, FeedIcon, PersonIcon, SearchIcon } from "@/components/icons";
+import { BellIcon, FeedIcon, SearchIcon } from "@/components/icons";
+import { EchoIcon } from "@/components/living-icons";
 import { FloatingBarShell, TabBarButton, TabBarPill, tabBadgeDot } from "@/components/tab-bar";
 import { MessagesIcon } from "@/components/message-icons";
 import { fetchUnreadNotificationCount } from "@/lib/api";
@@ -84,7 +85,7 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
     else closeSpotter(router, action.href);
   };
 
-  const tint = (focused: boolean) => (focused ? color.encre : color.acier);
+  const tint = (focused: boolean) => (focused ? color.signeMot : color.acier);
   const places: Record<ResultBarTab, { title: string; label: string; icon: ReactNode; badge: boolean; count?: string; hint?: string }> = {
     // La loupe annonce en plus « Revenir en haut » quand la page est descendue (et seulement alors : en haut, elle ferme).
     index: { title: t.spotter.title, label: spotter.accessibilityLabel, icon: <SearchIcon tint={tint(true)} filled />, badge: spotter.badge !== undefined, hint: scrolled ? t.result.backToTop : undefined },
@@ -106,7 +107,8 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
     profile: {
       title: t.tabs.profile,
       label: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.tabs.profile) : t.tabs.profile,
-      icon: <PersonIcon tint={tint(false)} />,
+      // La pièce gardée : elle prend le bronze un instant (c'est là qu'elle est rangée).
+      icon: <EchoIcon tint={tint(false)} />,
       badge: news.hasUnseen,
       count: unreadBadge(news.unseenCount) ?? undefined,
     },

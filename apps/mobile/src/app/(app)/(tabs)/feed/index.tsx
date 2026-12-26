@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Platform, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Platform, Text, View, type FlatList } from "react-native";
+import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useRouter } from "expo-router";
 import type { Post } from "@monapp/shared-types";
 import { fetchFeed, fetchForYou } from "@/lib/api";
@@ -14,8 +14,9 @@ import { ProfileSearchCancel, ProfileSearchInput, ProfileSearchPanel, useProfile
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { useReportBlock } from "@/components/report-block-menu";
 import { EmptyState, EMPTY_ICON_SIZE, EMPTY_ICON_STROKE } from "@/components/empty-state";
+import { Pinned, PinnedTitle, usePinnedTitle } from "@/components/pinned-title";
 import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
-import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderButton, TabRootHeader, type HeaderScrollProps } from "@/components/screen-header";
+import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderButton, TabRootHeader } from "@/components/screen-header";
 import { PostCard } from "@/components/post-card";
 import { useAuth } from "@/lib/auth-context";
 import { t } from "@/i18n";
@@ -25,6 +26,7 @@ import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import { errorKind, loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { mergeFeedOnFocus } from "@/lib/feed-focus-merge";
+import { freshCount, type RefreshOutcome } from "@/lib/refresh-band";
 import { useToast } from "@/lib/toast-context";
 import type { MenuAction } from "@/lib/native-menus";
 
@@ -51,7 +53,7 @@ const FeedPost = memo(function FeedPost({
 // profils sur place (croquis 15 : le champ arrondi de 12, « Annuler »), puis le « + » de la publication (croquis 54,
 // 16 décembre 2026 ; avant, l'icône des messages, devenus un onglet) ; « Abonnements | Pour vous » en pastilles compactes (R14) ; « ••• » et l'appui long d'une publication
 // ouvrent le menu d'iOS (R2, R4 ; croquis 24) ; 28 pt de vide entre deux publications, sans filet (version 6) ; un fil vide est l'écran vide commun (R16, croquis 26 : une phrase,
-// UNE action) ; tirer pour rafraîchir a la roue du thème (R24).
+// UNE action) ; tirer pour rafraîchir a la bande commune (R24), qui dit combien de publications sont nouvelles.
 export default function FeedScreen() {
   const router = useRouter();
   // Retours du build 3 (point 5) : la barre flotte au-dessus des deux listes ; la dernière publication remonte au-dessus d'elle.
@@ -61,7 +63,6 @@ export default function FeedScreen() {
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const reportBlock = useReportBlock();
   // Lot « découverte » : « Abonnements | Pour vous ». Chaque fil garde sa
@@ -73,7 +74,6 @@ export default function FeedScreen() {
   const [forYouPosts, setForYouPosts] = useState<Post[] | null>(null);
   const [forYouNext, setForYouNext] = useState<number | null>(null);
   const [forYouError, setForYouError] = useState<string | null>(null);
-  const [forYouRefreshing, setForYouRefreshing] = useState(false);
   const [forYouLoadingMore, setForYouLoadingMore] = useState(false);
   // Build 11 (erreurs, points 9 et 10 ; « dire, garder, proposer ») : la suite qui n'a pas pu venir le dit, avec
   // « Réessayer » ; une relecture ratée garde les publications affichées, sans ligne rouge au-dessus (un message court
@@ -86,13 +86,6 @@ export default function FeedScreen() {
   // abonnements est-elle tout en haut ? » (les nouvelles publications n'arrivent qu'alors).
   const postsRef = useRef<Post[] | null>(null);
   const followingAtTop = useRef(true);
-  // Noté par la liste elle-même, sans rien redessiner.
-  const followingScroll: HeaderScrollProps = {
-    onScroll: (event) => {
-      followingAtTop.current = event.nativeEvent.contentOffset.y <= 0;
-    },
-    scrollEventThrottle: 16,
-  };
   useEffect(() => {
     postsRef.current = posts;
   }, [posts]);
@@ -104,6 +97,17 @@ export default function FeedScreen() {
   // (les deux restent montées : l'aiguillage choisit au moment du toucher).
   const forYouList = useRef<FlatList<Post>>(null);
   const followingList = useRef<FlatList<Post>>(null);
+  // Tirer pour relire : le titre reste en haut, la bande s'ouvre dessous (chaque liste a le sien).
+  const forYouTitle = usePinnedTitle(() => forYouList.current);
+  const followingTitle = usePinnedTitle(
+    () => followingList.current,
+    // Noté par la liste elle-même, sans rien redessiner.
+    (event) => {
+      followingAtTop.current = event.nativeEvent.contentOffset.y <= 0;
+    }
+  );
+  // Une liste qu'on relit n'appelle pas sa suite.
+  const rereading = useRef({ following: false, forYou: false });
   // Build 11 : la recherche de profils ouverte sur place, et le haut de son panneau (bas de la ligne du titre).
   const profileSearch = useProfileSearch();
   // VoiceOver : la recherche de profils ouverte couvre le fil ; les choix et les publications dessous sortent de son
@@ -160,7 +164,8 @@ export default function FeedScreen() {
     else if (errorKind(e) !== "offline") showToast(message);
   }
 
-  const loadForYou = useCallback(async () => {
+  /** Les publications relues ; `null` : échec. */
+  const loadForYou = useCallback(async (): Promise<Post[] | null> => {
     try {
       const page = await fetchUntilShown(fetchForYou);
       forYouShownRef.current = true;
@@ -168,8 +173,10 @@ export default function FeedScreen() {
       setForYouNext(page.nextOffset);
       setForYouError(null);
       setForYouMoreError(null);
+      return page.posts;
     } catch (e) {
       forYouFailed(e);
+      return null;
     }
     // Lot 7 (fluidité) : ce dont elle dépend vraiment (stable : des réglages d'état et le message court), pour que le
     // compilateur React garde l'écran.
@@ -188,15 +195,16 @@ export default function FeedScreen() {
     if (next === "forYou") track("for_you_opened");
   }
 
-  async function handleForYouRefresh() {
-    setForYouRefreshing(true);
-    await loadForYou();
-    setForYouRefreshing(false);
+  async function handleForYouRefresh(): Promise<RefreshOutcome> {
+    rereading.current.forYou = true;
+    const read = await loadForYou();
+    rereading.current.forYou = false;
+    return read ? { fresh: freshCount(forYouPosts, read) } : "failed";
   }
 
   /** `retry` : « Réessayer » sous la liste ; sinon, la fin de la liste atteinte (pas de relance après un échec). */
   async function handleForYouMore(retry = false) {
-    if (forYouNext === null || forYouLoadingMore || forYouRefreshing || (forYouMoreError && !retry)) return;
+    if (forYouNext === null || forYouLoadingMore || rereading.current.forYou || (forYouMoreError && !retry)) return;
     setForYouLoadingMore(true);
     setForYouMoreError(null);
     // Lot 7 (fluidité) : plus de `finally` (le compilateur React ne sait pas le lire) ; rendu aux mêmes moments.
@@ -216,8 +224,9 @@ export default function FeedScreen() {
     setForYouPosts(null);
   }
 
-  /** `manual` : « tirer pour relire » ; un échec, publications déjà affichées, le dit alors une fois. */
-  const load = useCallback(async (manual = false) => {
+  /** `manual` : « tirer pour relire » ; un échec, publications déjà affichées, le dit alors une fois. Rend les publications relues, ou
+   * `null` en échec. */
+  const load = useCallback(async (manual = false): Promise<Post[] | null> => {
     try {
       const page = await fetchFeed();
       followingShown.current = true;
@@ -225,10 +234,12 @@ export default function FeedScreen() {
       setNextCursor(page.nextCursor);
       setError(null);
       setMoreError(null);
+      return page.posts;
     } catch (e) {
       const message = loadErrorMessage(e, t.feed.loadError);
       if (!followingShown.current) setError(message);
       else if (manual && errorKind(e) !== "offline") showToast(message);
+      return null;
     }
     // Lot 7 (fluidité) : le message court, stable, nommé (même raison que plus haut).
   }, [showToast]);
@@ -266,15 +277,16 @@ export default function FeedScreen() {
     if (forYouShownRef.current) void loadForYou();
   });
 
-  async function handleRefresh() {
-    setRefreshing(true);
-    await load(true);
-    setRefreshing(false);
+  async function handleRefresh(): Promise<RefreshOutcome> {
+    rereading.current.following = true;
+    const read = await load(true);
+    rereading.current.following = false;
+    return read ? { fresh: freshCount(posts, read) } : "failed";
   }
 
   /** `retry` : « Réessayer » sous la liste ; sinon, la fin de la liste atteinte (pas de relance après un échec). */
   async function handleLoadMore(retry = false) {
-    if (!nextCursor || loadingMore || refreshing || (moreError && !retry)) return;
+    if (!nextCursor || loadingMore || rereading.current.following || (moreError && !retry)) return;
     setLoadingMore(true);
     setMoreError(null);
     // Lot 7 (fluidité) : plus de `finally`, comme plus haut.
@@ -301,13 +313,13 @@ export default function FeedScreen() {
     profileSearch.start();
   }
 
-  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue « au-dessus des écritures », exactement
-  // comme sur Spotter) : la ligne du titre (« Fil », la loupe, le « + ») et le choix « Abonnements | Pour vous » sont en
-  // tête de chacune des deux listes, comme le titre de Spotter ; la roue de « tirer pour rafraîchir » (et du premier
-  // chargement) tourne donc AU-DESSUS du titre, et le haut défile avec le fil. Plus rien de fixe au-dessus du fil : plus
+  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : la ligne du titre (« Fil », la loupe, le « + ») et le
+  // choix « Abonnements | Pour vous » sont en tête de chacune des deux listes et défilent avec elles, comme le titre de
+  // Spotter. Quand on tire la liste, cette ligne reste en place et la bande de rechargement s'ouvre entre elle et la première
+  // publication (26 décembre 2026, components/pinned-title.tsx). Rien de fixe au-dessus du fil : plus
   // de filet (R32 ne s'applique qu'à une barre fixe). Chaque liste a le sien (une seule est montrée à la fois).
-  const feedTop = (
-    <View style={styles.top}>
+  const titleRow = (
+    <>
       {/* Version 6 : « Abonnements » et « Pour vous » à la place du titre, dans la police des titres ; sans « Pour vous »
           (serveur d'avant), le titre de l'écran. À droite, nues, la loupe puis le « + » (croquis 54). Build 11 (croquis
           15 « Rechercher un profil, sur place ») : la loupe ouvre la recherche sur place, sur cette ligne, clavier ouvert
@@ -350,7 +362,7 @@ export default function FeedScreen() {
           </>
         }
       />
-    </View>
+    </>
   );
 
   // Comment « Pour vous » est classé : toujours affiché, jamais derrière un geste. Sous les comptes à découvrir, juste
@@ -366,15 +378,16 @@ export default function FeedScreen() {
         <View style={[styles.segmentBody, segment === "forYou" ? null : styles.hiddenSegment]} {...hiddenBehindSearch}>
           {forYouPosts === null && forYouError ? (
             <View style={styles.content}>
-              {feedTop}
+              <View style={styles.top}>{titleRow}</View>
               {how}
               <LoadFailure message={forYouError} onRetry={retryForYou} />
             </View>
           ) : (
-            // Retours du build 11 (point 9) : le premier chargement est la roue de « tirer pour rafraîchir », en haut de
-            // la liste déjà posée (components/refresh-control.tsx), plus des silhouettes au milieu.
-            <FlatList
+            // Retours du build 11 (point 9) : le premier chargement est la bande commune, en haut de la liste déjà posée
+            // (components/refresh-control.tsx), plus des silhouettes au milieu.
+            <Pinned.FlatList
               ref={forYouList}
+              {...forYouTitle.scrollProps}
               data={forYouPosts ?? []}
               keyExtractor={(post) => post.id}
               initialNumToRender={3}
@@ -383,14 +396,16 @@ export default function FeedScreen() {
               removeClippedSubviews={Platform.OS !== "web"}
               contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
               scrollIndicatorInsets={{ bottom: tabBarSpace }}
-              refreshControl={<AppRefreshControl refreshing={forYouRefreshing} loading={forYouPosts === null} onRefresh={handleForYouRefresh} />}
+              refreshControl={<AppRefreshControl pinned={forYouTitle} onRefresh={handleForYouRefresh} />}
               renderItem={({ item: post }) => (
                 // Publications de membres que l'on ne suit pas : toujours « signaler / bloquer » (règle 1.2 d'Apple).
                 <FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />
               )}
               ListHeaderComponent={
                 <>
-                  {feedTop}
+                  <PinnedTitle pinned={forYouTitle} style={styles.top}>
+                    {titleRow}
+                  </PinnedTitle>
                   {forYouPosts === null ? null : <AccountSuggestions hiddenIds={blockedIds} onFollowed={() => void load()} />}
                   {how}
                   {forYouPosts === null ? <FirstLoadPlaceholder /> : null}
@@ -426,13 +441,13 @@ export default function FeedScreen() {
       <View style={[styles.segmentBody, withForYou && segment === "forYou" ? styles.hiddenSegment : null]} {...hiddenBehindSearch}>
         {posts === null && error ? (
           <View style={styles.content}>
-            {feedTop}
+            <View style={styles.top}>{titleRow}</View>
             <LoadFailure message={error} onRetry={retryFollowing} />
           </View>
         ) : (
-          // Retours du build 11 (point 9) : le premier chargement est la roue de « tirer pour rafraîchir », en haut de la
-          // liste déjà posée (components/refresh-control.tsx), plus des silhouettes au milieu.
-          <FlatList
+          // Retours du build 11 (point 9) : le premier chargement est la bande commune, en haut de la liste déjà posée
+          // (components/refresh-control.tsx), plus des silhouettes au milieu.
+          <Pinned.FlatList
             ref={followingList}
             data={posts ?? []}
             keyExtractor={(post) => post.id}
@@ -445,13 +460,17 @@ export default function FeedScreen() {
             removeClippedSubviews={Platform.OS !== "web"}
             contentContainerStyle={[styles.content, { paddingBottom: tabBarSpace }]}
             scrollIndicatorInsets={{ bottom: tabBarSpace }}
-            refreshControl={<AppRefreshControl refreshing={refreshing} loading={posts === null} onRefresh={handleRefresh} />}
-            {...followingScroll}
+            refreshControl={<AppRefreshControl pinned={followingTitle} onRefresh={handleRefresh} />}
+            {...followingTitle.scrollProps}
             renderItem={({ item: post }) => (
               // Ses propres publications (Lot F) : pas de « signaler / bloquer ».
               <FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />
             )}
-            ListHeaderComponent={feedTop}
+            ListHeaderComponent={
+              <PinnedTitle pinned={followingTitle} style={styles.top}>
+                {titleRow}
+              </PinnedTitle>
+            }
             ListEmptyComponent={
               posts !== null && !error ? (
                 // Fil vide (Lot F) : lot « découverte », des comptes à découvrir ; puis l'écran vide commun

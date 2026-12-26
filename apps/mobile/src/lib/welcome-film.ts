@@ -1,0 +1,87 @@
+import { createVideoPlayer, type VideoPlayer, type VideoThumbnail } from "expo-video";
+import { welcomeWater } from "../theme/motion";
+
+// Le lecteur du film de l'accueil (components/welcome-film.tsx), gardé hors de l'écran : changer de langue remonte toute
+// l'app (lib/preferences-context.tsx), et les vagues ne doivent ni recommencer ni clignoter (retour du fondateur sur le
+// build 12 : « dès que je change de langue, ça se remet à 0 »).
+// Le film : le « S » sort de l'eau et prend sa place, puis les vagues tournent en rond (`welcomeWater.loop`). La boucle est
+// écrite DANS le fichier (sa liste de lecture la répète une heure) : l'iPhone l'enchaîne sans aucun à-coup, là où revenir
+// en arrière à la fin se verrait. Au bout d'une heure, on y revient quand même.
+
+const LOOP_S = welcomeWater.loop / 1000;
+/** Le temps laissé à l'image arrêtée (`holdFilm`) : au-delà, la langue change quand même. */
+const HOLD_MS = 300;
+/** L'écran quitté pour de bon : le lecteur est rendu. Remonté (langue, thème, taille du texte), il est repris bien avant. */
+const KEEP_MS = 1000;
+
+export interface HeldFilm {
+  source: number;
+  player: VideoPlayer;
+  /** L'image exacte où le film s'est arrêté, le temps que l'écran soit remonté. */
+  frame: VideoThumbnail | null;
+  /** Le départ prévu : annulé si l'écran remonté le reprend. */
+  leaving: ReturnType<typeof setTimeout> | null;
+}
+
+/** Un film de décor (l'accueil, le petit « S » de la connexion) : muet, la musique de la personne continue, l'écran s'éteint
+ * comme d'habitude, rien ne part vers une télévision. */
+export function quietFilm(player: VideoPlayer): void {
+  player.muted = true;
+  player.audioMixingMode = "mixWithOthers";
+  player.keepScreenOnWhilePlaying = false;
+  player.allowsExternalPlayback = false;
+}
+
+let held: HeldFilm | null = null;
+
+/** Le film en cours, ou un nouveau : du début (l'ouverture) ou déjà posé. */
+export function takeFilm(source: number, fromStart: boolean): HeldFilm {
+  if (held?.source === source) {
+    if (held.leaving) clearTimeout(held.leaving);
+    held.leaving = null;
+    return held;
+  }
+  // L'autre thème : l'ancien film se retire après l'écran qui le montre encore, jamais sous lui.
+  if (held) leaveFilm(held);
+  const player = createVideoPlayer(source);
+  quietFilm(player);
+  player.currentTime = fromStart ? 0 : LOOP_S;
+  player.addListener("playToEnd", () => {
+    player.currentTime = LOOP_S;
+    player.play();
+  });
+  held = { source, player, frame: null, leaving: null };
+  return held;
+}
+
+/** L'écran s'en va : le lecteur est rendu, sauf s'il est repris aussitôt. */
+export function leaveFilm(film: HeldFilm): void {
+  if (film.leaving) return;
+  film.leaving = setTimeout(() => {
+    if (held === film) held = null;
+    freeFrame(film);
+    film.player.release();
+  }, KEEP_MS);
+}
+
+/** Avant de changer de langue : le film s'arrête et garde l'image qu'on voit, montrée telle quelle par l'écran remonté. */
+export async function holdFilm(): Promise<void> {
+  const film = held;
+  if (!film) return;
+  freeFrame(film);
+  film.player.pause();
+  const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), HOLD_MS));
+  const image = (async () => (await film.player.generateThumbnailsAsync(film.player.currentTime))[0] ?? null)();
+  film.frame = await Promise.race([image, late]).catch(() => null);
+}
+
+/** Les vagues ont repris : l'image arrêtée n'a plus d'usage. */
+export function freeFrame(film: HeldFilm): void {
+  film.frame?.release();
+  film.frame = null;
+}
+
+/** Le film a-t-il dépassé l'image qui le couvre (celle où il s'est arrêté, ou l'image fixe, prise au début de la boucle) ? */
+export function filmResumed(film: HeldFilm, seconds: number): boolean {
+  return seconds > (film.frame?.requestedTime ?? LOOP_S);
+}

@@ -52,10 +52,14 @@ describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi au
   it("mêmes icônes, mêmes libellés, mêmes pastilles, même Messages que les onglets ((tabs)/_layout.tsx)", () => {
     // Croquis 53 (validé par le fondateur le 16 décembre 2026) : Messages au milieu, à la place du « + ».
     expect(RESULT_BAR_TABS).toEqual(["index", "feed", "messages", "activite", "profile"]);
-    for (const icon of ["<SearchIcon", "<FeedIcon", "<MessagesIcon size={TAB_ICON_SIZE} strokeWidth={TAB_ICON_STROKE}", "<BellIcon", "<PersonIcon"]) {
+    for (const icon of ["<SearchIcon", "<FeedIcon", "<MessagesIcon size={TAB_ICON_SIZE} strokeWidth={TAB_ICON_STROKE}", "<BellIcon"]) {
       expect(layout, icon).toContain(icon);
       expect(resultBar, icon).toContain(icon);
     }
+    // Profil : la même silhouette, qui prend le bronze un instant quand une pièce vient d'être gardée (tests/autre-proposition-et-echo.test.ts).
+    expect(layout).toContain("<PersonIcon");
+    expect(resultBar).toContain("<EchoIcon tint={tint(false)} />");
+    expect(readFileSync(join(__dirname, "../src/components/living-icons.tsx"), "utf8")).toContain("<PersonIcon tint={tint} />");
     for (const source of [layout, resultBar]) expect(source).not.toMatch(/PublishDisk|PlusMenuButton/);
     // Messages : le même libellé (« Messages, 3 non lus ») et le même compteur que sur les onglets, et la même règle
     // pour le cacher (lib/messages-tab.ts).
@@ -65,10 +69,10 @@ describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi au
     // Assemblage 5 : la pastille ronde est UN composant commun (components/tab-bar.tsx), plus deux copies. Refusé : une
     // pastille redessinée dans l'un des deux fichiers.
     const shared = readFileSync(join(__dirname, "..", "src/components/tab-bar.tsx"), "utf8");
-    // Nouveau look (version 8) : sa couleur est le dégradé commun de ce qui signale du nouveau (components/notice-fill.tsx) ;
+    // Nouveau look (version 8) : sa couleur est celle, commune, de ce qui signale du nouveau (components/notice-fill.tsx) ;
     // Activité et Profil ont le même nombre que Messages, sur les onglets comme ici.
     expect(shared).toContain('export const tabBadgeDot = () => ({ minWidth: 9, maxHeight: 9, borderRadius: 5, backgroundColor: "transparent", top: 2 });');
-    expect(shared).toMatch(/style=\{\[styles\.badge, badgeStyle\]\}>\s*<NoticeFill \/>/);
+    expect(shared).toMatch(/style=\{\[styles\.badge, badgeStyle\]\}>\s*<NoticeFill alone \/>/);
     expect(layout).toContain("tabBarBadge: unreadBadge(activityCount) ?? undefined,");
     expect(layout).toContain("tabBarBadge: unreadBadge(news.unseenCount) ?? undefined,");
     expect(resultBar).toContain("count: unreadBadge(unread) ?? undefined,");
@@ -86,9 +90,9 @@ describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi au
     expect(resultBar).toContain("badge: spotter.badge !== undefined");
     expect(resultBar).toContain("badge: unread > 0");
     // Couleurs des onglets : encre pour l'onglet ouvert, acier pour les autres ; aucune couleur en dur.
-    expect(layout).toContain("tabBarActiveTintColor: color.encre");
+    expect(layout).toContain("tabBarActiveTintColor: color.signeMot");
     expect(layout).toContain("tabBarInactiveTintColor: color.acier");
-    expect(resultBar).toContain("const tint = (focused: boolean) => (focused ? color.encre : color.acier);");
+    expect(resultBar).toContain("const tint = (focused: boolean) => (focused ? color.signeMot : color.acier);");
     expect(resultBar).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
   });
 });
@@ -159,8 +163,10 @@ describe("relecture du lot : la loupe lit la vraie position, et la pastille de l
     onScroll(0); // onScrollToTop, à la fin de la remontée
     expect(resultBarAction("index", viewport)).toEqual({ kind: "close", href: "/" });
     // Les trois événements de fin passent par la même fonction que onScroll.
-    for (const end of ["onScrollToTop", "onScrollEndDrag", "onMomentumScrollEnd"]) {
-      expect(screen, end).toContain(`${end}={heroReveal.onScroll}`);
+    // (Les deux derniers suivent aussi la fin de l'élan : tests/fin-de-l-elan.test.ts.)
+    expect(screen).toContain("onScrollToTop={heroReveal.onScroll}");
+    for (const end of ["onScrollEndDrag", "onMomentumScrollEnd"]) {
+      expect(screen, end).toMatch(new RegExp(`${end}=\\{\\(event\\) => \\{[^}]*heroReveal\\.onScroll\\(event\\);`));
     }
   });
 

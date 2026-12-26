@@ -173,6 +173,7 @@ export default function SignUpScreen() {
 
   return (
     <AuthScreen
+      water
       onBack={() => (router.canGoBack() ? router.back() : router.replace("/bienvenue"))}
       footer={
         // Analyse « parcours » (16 décembre 2026) : remplace l'écran, la pile reste « Bienvenue → un écran ». Un compte
@@ -180,8 +181,8 @@ export default function SignUpScreen() {
         existingAccount ? undefined : <AuthSwitch question={t.auth.signUp.hasAccount} action={t.auth.signIn.cta} onPress={() => router.replace("/sign-in")} />
       }
     >
-      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.signUp.title}</Text>
-      <Text style={styles.subtitle}>{t.auth.signUp.subtitle}</Text>
+      <Text style={[styles.title, styles.centered]} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.signUp.title}</Text>
+      <Text style={[styles.subtitle, styles.centered]}>{t.auth.signUp.subtitle}</Text>
 
       <AuthField
         label={t.auth.email}

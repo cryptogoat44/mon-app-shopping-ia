@@ -99,7 +99,7 @@ describe("la grande image plafonnée (lib/result-hero.ts)", () => {
     expect(screen).toContain(formula);
     expect(skeleton).toContain(formula);
     expect(screen).toMatch(/<PieceGallery[^/]*aspectRatio=\{heroRatio\}/);
-    expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, shapesOnly ? { opacity: breath } : null]}");
+    expect(skeleton).toContain("style={[styles.hero, { aspectRatio: heroRatio }, shapesOnly && !heroPlace ? { opacity: breath } : null]}");
   });
 });
 
@@ -122,7 +122,7 @@ describe("« Votre pièce » en pastille sur la grande image", () => {
     // L'enveloppe porte la mesure de la grande image (révéler la grande carte) et passe devant ce qui suit pendant un zoom.
     // Retours du fondateur sur le build 11 (point 21) : une vraie vue (collapsable={false}) : sous la cible du zoom (un seul
     // enfant natif), la pastille n'est plus laissée de côté.
-    expect(screen).toContain('<View collapsable={false} style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>');
+    expect(screen).toContain('<Animated.View ref={landing.hero} collapsable={false} style={[zoomState !== "idle" ? styles.heroLifted : null, { opacity: photoSwap.heroShown }]} onLayout={heroReveal.onHeroLayout}>');
     expect(styleOf(chip, "zone")).toContain('position: "absolute", left: space.xs, bottom: space.xs, minHeight: 44');
     const chipStyle = chip.slice(chip.indexOf("\n  chip: {"), chip.indexOf("\n  },", chip.indexOf("\n  chip: {")));
     expect(chipStyle).toContain("backgroundColor: color.voileImage,");
@@ -135,7 +135,7 @@ describe("« Votre pièce » en pastille sur la grande image", () => {
   });
 
   it("la rangée du haut ne garde que les liens ; refusé : « Votre pièce » au-dessus de l'image", () => {
-    const row = screen.slice(screen.indexOf("{videoLink || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
+    const row = screen.slice(screen.indexOf("{videoLink || sheetActions.length > 0 || anotherPiece.pending ? ("), screen.indexOf("<WordsOutcome"));
     expect(row).not.toContain("YourPiece");
     expect(row).toContain("{videoLink ? <AnotherPieceButton");
     expect(row).toContain("<CorrectionsLink trailing={Boolean(videoLink)}");
@@ -192,14 +192,31 @@ describe("la pastille « prix · Voir chez … » de la barre du haut", () => {
   });
 
   it("le prix puis le libellé du bouton (espace insécable après le point) ; sans prix, le libellé seul", () => {
-    expect(buyPillText("375 €", "Voir chez Miu Miu")).toBe("375 € · Voir chez Miu Miu");
-    expect(buyPillText(null, "Voir l'offre")).toBe("Voir l'offre");
+    const wide = 390 - 68;
+    expect(buyPillText("375 €", "Voir chez Miu Miu", { shop: "Miu Miu", short: "Voir" }, wide, 1)).toBe("375 € ·\u00a0Voir chez Miu Miu");
+    expect(buyPillText(null, "Voir l'offre", { shop: null, short: "Voir" }, wide, 1)).toBe("Voir l'offre");
+  });
+
+  // Simulateur du fondateur sur 5e8f1b9 (26 décembre 2026) : le nom d'une boutique coupé par « … » (iPhone SE et 17e).
+  it("le nom de la boutique n'est jamais coupé : sans la place, « Voir chez » part, puis le nom", () => {
+    const pill = (shop: string, screenWidth: number, scale = 1) => buyPillText("1 250 €", `Voir chez ${shop}`, { shop, short: "Voir" }, screenWidth - 68, scale);
+    expect(pill("Maison Exemple", 375)).toBe("1 250 € ·\u00a0Maison Exemple");
+    expect(pill("Comptoir Exemple", 390)).toBe("1 250 € ·\u00a0Comptoir Exemple");
+    expect(pill("Comptoir Exemple Paris Rive Gauche", 390)).toBe("1 250 € ·\u00a0Voir");
+    // Texte agrandi (la barre s'arrête à 1,4) : toujours un texte entier.
+    for (const width of [375, 390, 402, 430]) {
+      for (const scale of [1, 1.118, 1.235, 1.353, 1.4]) {
+        const text = pill("Maison Exemple", width, scale);
+        expect(text.endsWith("Maison Exemple") || text.endsWith("Voir"), text).toBe(true);
+      }
+    }
   });
 
   it("le même toucher et le même libellé que « Voir chez … » ; cachée, elle ne prend aucun toucher et n'est pas lue", () => {
     const pill = screen.slice(screen.indexOf("const buyPill ="), screen.indexOf("const seenDay ="));
     expect(pill).toContain("showBigCard && piece.merchantUrl ? (");
-    expect(pill).toContain('<Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant}');
+    expect(pill).toContain('<Button size="compact" label={pillText} accessibilityLabel={heroPrice ? `${heroPrice}, ${buyLabel}` : buyLabel} onPress={handleOpenMerchant}');
+    expect(screen).toContain("{ shop: opensOfferPage(piece) ? null : piece.merchantName, short: t.result.viewShort }, pillWidth,");
     expect(pill).toContain('pointerEvents={pillShown ? "auto" : "none"}');
     expect(pill).toContain("accessibilityElementsHidden={!pillShown}");
     expect(screen).toContain('const buyLabel = opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");');
@@ -229,8 +246,9 @@ describe("la pastille « prix · Voir chez … » de la barre du haut", () => {
     expect(screen).toContain('pointerEvents={pill && pillShown ? "none" : "auto"}');
     expect(screen).toContain("style={pill ? { opacity: titleFade } : null}");
     // Simulateur du fondateur sur 1e300bf (point B) : la pastille n'est jamais tranchée ; plus haute que la barre, la barre la suit.
-    expect(screen).toContain("<View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null, pill && pillHeight > NAV_MIN_HEIGHT ? { minHeight: pillHeight } : null]}>");
-    expect(styleOf(screen, "navEdge")).toContain("borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine");
+    // 26 décembre 2026 : sa place dès le chargement (et dans l'attente), pour que la page ne bouge pas quand les résultats arrivent.
+    expect(screen).toContain("style={[styles.nav, pill && heroReveal.scrolled ? styles.navEdgeShown : null, pill && pillHeight > NAV_MIN_HEIGHT ? { minHeight: pillHeight } : null]}>");
+    expect(styleOf(screen, "nav")).toContain("borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine");
     expect(styleOf(screen, "navEdgeShown")).toContain("borderBottomColor: color.filet");
   });
 });
@@ -245,11 +263,12 @@ describe("analyse « expérience » n° 10 et n° 23 : « Garder » et les pasti
   });
 
   it("le signet de « Garder » quand la pièce est gardée (une autre grande carte repart sans ressort) ; la pastille d'un onglet qui paraît", () => {
-    expect(screen).toMatch(/<Pop key=\{piece\.id\} active=\{kept\.has\(piece\.id\)\}>\s+<BookmarkIcon size=\{ACTION_ROW_ICON_SIZE\} tint=\{tint\} strokeWidth=\{1\.5\} filled=\{kept\.has\(piece\.id\)\} \/>/);
+    // Elle est d'abord remplie de bronze, comme par de l'eau (components/living-icons.tsx) ; elle bat ensuite.
+    expect(screen).toMatch(/<Pop key=\{`\$\{piece\.id\} \$\{shelved\.has\(piece\.id\)\}`\} active=\{kept\.has\(piece\.id\)\} delay=\{keepFill\.fill\}>\s+<KeepIcon kept=\{kept\.has\(piece\.id\)\} size=\{ACTION_ROW_ICON_SIZE\} tint=\{tint\} strokeWidth=\{1\.5\} \/>/);
     // La pastille ronde, et le compteur de Messages (croquis 53) : le même petit ressort quand ils paraissent.
-    expect(read("src/components/tab-bar.tsx")).toMatch(/\) : badge \? \(\s*<Pop active atMount from=\{0\.4\} style=\{\[styles\.badge, badgeStyle\]\}>\s*<NoticeFill \/>\s*<\/Pop>\s*\) : null\}/);
+    expect(read("src/components/tab-bar.tsx")).toMatch(/\) : badge \? \(\s*<Pop active atMount from=\{0\.4\} style=\{\[styles\.badge, badgeStyle\]\}>\s*<NoticeFill alone \/>\s*<\/Pop>\s*\) : null\}/);
     expect(read("src/components/tab-bar.tsx")).toContain("<Pop active atMount from={0.4} style={styles.count}>");
     // Le cœur du bouton « J'aime » d'une publication (le cœur du double toucher avait déjà le sien).
-    expect(read("src/components/post-card.tsx")).toMatch(/<Pop key=\{post\.id\} active=\{reacted\}>\s+<HeartIcon size=\{HEART_ICON\} tint=\{color\.encre\} filled=\{reacted\}/);
+    expect(read("src/components/post-card.tsx")).toMatch(/<Pop key=\{post\.id\} active=\{reacted\}>\s+<HeartIcon size=\{HEART_ICON\} tint=\{reacted \? color\.signeMot : color\.encre\} filled=\{reacted\}/);
   });
 });

@@ -1,8 +1,11 @@
 import { Children, createContext, useContext, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
 import { ActionMenu } from "@/components/action-menu";
+import { FadeSwap } from "@/components/fade-swap";
 import type { MenuAction } from "@/lib/native-menus";
+import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { ACTION_CELL_PADDING, ACTION_ICON_SIZE, actionLabelsMaxScale, actionsInTwoRows } from "@/lib/text-fit";
+import { duration, REDUCED_FADE_MS } from "@/theme/motion";
 import { pressedStyle } from "@/theme/pressed";
 import { color, font, lineHeight, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -43,8 +46,9 @@ export function ActionRow({ labels, children, style }: { labels: readonly string
   );
 }
 
-function CellContent({ icon, label, disabled, busy }: { icon: ActionIcon; label: string; disabled: boolean; busy: boolean }) {
+function CellContent({ icon, label, about, disabled, busy }: { icon: ActionIcon; label: string; about?: string; disabled: boolean; busy: boolean }) {
   const { labelCap } = useContext(Layout);
+  const reduceMotion = useReduceMotion();
   const tint = disabled ? color.acier : color.encre;
   return (
     <>
@@ -52,17 +56,22 @@ function CellContent({ icon, label, disabled, busy }: { icon: ActionIcon; label:
       <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {busy ? <ActivityIndicator color={color.encre} /> : icon(tint)}
       </View>
-      <Text style={[styles.label, disabled ? styles.labelDisabled : null]} maxFontSizeMultiplier={labelCap}>
-        {label}
-      </Text>
+      {/* L'action change d'état (« Garder », « Gardée ») : son mot passe en fondu ; autre pièce (`about`) : il change tout de suite. */}
+      <FadeSwap key={about} swapKey={label} durationMs={reduceMotion ? REDUCED_FADE_MS : duration.large}>
+        <Text style={[styles.label, disabled ? styles.labelDisabled : null]} maxFontSizeMultiplier={labelCap}>
+          {label}
+        </Text>
+      </FadeSwap>
     </>
   );
 }
 
-/** Une case qui agit d'un toucher. `selected` : un état allumé (la cloche), dit à VoiceOver. */
+/** Une case qui agit d'un toucher. `selected` : un état allumé (la cloche), dit à VoiceOver ; `about` : ce dont elle parle,
+ * quand l'écran passe d'une pièce à une autre. */
 export function ActionCell({
   icon,
   label,
+  about,
   onPress,
   disabled = false,
   busy = false,
@@ -73,6 +82,7 @@ export function ActionCell({
 }: {
   icon: ActionIcon;
   label: string;
+  about?: string;
   onPress: () => void;
   disabled?: boolean;
   busy?: boolean;
@@ -96,7 +106,7 @@ export function ActionCell({
     >
       {/* La marge intérieure est sur une vue à part : posée sur la case elle-même, elle fausserait les parts égales. */}
       <View style={styles.inner}>
-        <CellContent icon={icon} label={label} disabled={disabled} busy={busy} />
+        <CellContent icon={icon} label={label} about={about} disabled={disabled} busy={busy} />
       </View>
     </Pressable>
   );

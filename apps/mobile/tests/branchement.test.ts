@@ -221,7 +221,7 @@ describe("l'écran commun : la trace et l'image cherchée", () => {
   });
 
   it("l'image cherchée dit son élément et son instant exact (onShot) ; la source dit le lecteur de la plateforme", () => {
-    expect(spot).toContain('onShotRef.current?.({ itemIndex: shot.photoIndex, seconds: stillPhoto ? null : shot.seconds, kind: isPhotos ? "photos" : "video" });');
+    expect(spot).toContain('onShotRef.current?.({ itemIndex: shot.photoIndex, seconds: momentUnknown ? null : shot.seconds, kind: isPhotos ? "photos" : "video" });');
     expect(spot).toContain('source: platform === "tiktok" ? "tiktok_player" : "instagram_player"');
   });
 
@@ -263,11 +263,12 @@ describe("statistiques (les apps installées des builds 7-8 les envoient encore 
 
 describe("retours du build 7 : « Une autre pièce de cette vidéo › » aussi sur un résultat rouvert depuis l'historique", () => {
   const screen = read("src/app/(app)/spot/result.tsx");
-  const row = screen.slice(screen.indexOf("{videoLink || sheetActions.length > 0 ? ("), screen.indexOf("<WordsOutcome"));
+  const row = screen.slice(screen.indexOf("{videoLink || sheetActions.length > 0 || anotherPiece.pending ? ("), screen.indexOf("<WordsOutcome"));
   const link = read("src/components/another-piece-link.tsx");
 
   it("permis : le lien lit la trace, dans l'app iPhone (plus de constante du lecteur des builds 7-8)", () => {
-    expect(screen).toContain('const anotherPiece = useAnotherPieceLookup(result?.searchId ?? null, Platform.OS === "ios");');
+    // Lue dès le chargement d'une pièce rouverte (simulateur du fondateur sur 2e5b8be, 26 décembre 2026).
+    expect(screen).toContain('const anotherPiece = useAnotherPieceLookup(result?.searchId ?? (state.kind === "loading" ? state.searchId : null), Platform.OS === "ios");');
   });
 
   it("permis : le lien est posé seul à gauche de la rangée (croquis 29 : « Votre pièce » est sur la grande image) ; jamais deux lignes", () => {

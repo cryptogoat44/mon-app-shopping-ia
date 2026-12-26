@@ -8,7 +8,7 @@ import { RollingNumber } from "@/components/rolling-number";
 import { likeCountOpensList, likesListRoute } from "@/lib/member-lists";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { BookmarkIcon, CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon, iconEdge, iconStroke } from "@/components/icons";
+import { CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon, iconEdge, iconStroke } from "@/components/icons";
 import { copyPostLink, sharePost } from "@/lib/share-post";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { FadeInImage } from "@/components/fade-in-image";
@@ -42,7 +42,8 @@ import { rowWidth } from "@/lib/cell-width";
 import { cappedType } from "@/lib/capped-type";
 import { asOneWord, contentWidth, sideBySideMaxScale, widestWord, wordSafeMaxScale } from "@/lib/text-fit";
 import { pressedStyle, withPressed } from "@/theme/pressed";
-import { DOUBLE_TAP_MS, duration, easing, spring } from "@/theme/motion";
+import { DOUBLE_TAP_MS, duration, easing, keepFill, spring } from "@/theme/motion";
+import { KeepIcon } from "@/components/living-icons";
 import { Pop } from "@/components/pop";
 
 /** Deux touchers dans cette fenêtre font un double toucher (la même partout : publications, messages ; theme/motion.ts). */
@@ -409,7 +410,7 @@ export function PostCard({
             {/* Analyse « expérience » (n° 23) : le cœur du bouton prend un petit ressort quand on aime (rien sous « Réduire
                 les animations », aucune vibration de plus) ; une autre publication dans la même case repart sans ressort. */}
             <Pop key={post.id} active={reacted}>
-              <HeartIcon size={HEART_ICON} tint={color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
+              <HeartIcon size={HEART_ICON} tint={reacted ? color.signeMot : color.encre} filled={reacted} strokeWidth={HEART_STROKE} />
             </Pop>
             {likeCountOpensList(reactionCount) ? null : <RollingNumber value={reactionCount} text={reactionCount.toLocaleString(getActiveLocale())} style={styles.reactCount} />}
           </Pressable>
@@ -473,7 +474,9 @@ export function PostCard({
             }}
             testID="bouton-enregistrer"
           >
-            <BookmarkIcon size={ACTION_ICON} tint={saveState.saved ? color.bronze : color.encre} filled={saveState.saved} strokeWidth={ACTION_STROKE} />
+            <Pop key={post.id} active={saveState.saved} delay={keepFill.fill}>
+              <KeepIcon kept={saveState.saved} size={ACTION_ICON} tint={color.encre} strokeWidth={ACTION_STROKE} />
+            </Pop>
           </Pressable>
         ) : null}
       </View>

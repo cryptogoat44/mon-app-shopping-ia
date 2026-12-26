@@ -152,11 +152,11 @@ describe("Fil : « Rechercher un profil » s'ouvre sur place (croquis 15)", () =
   const screen = code("app/(app)/people-search.tsx");
 
   it("la recherche s'ouvre sur la ligne du titre (le titre s'efface), « Annuler » à sa droite ; refusé : un changement d'écran", () => {
-    // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : la ligne du titre est en tête de la liste (la roue
-    // de « tirer pour rafraîchir » au-dessus du titre, comme sur Spotter). La loupe remonte la liste affichée tout en haut,
+    // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : la ligne du titre est en tête de la liste,
+    // comme sur Spotter. La loupe remonte la liste affichée tout en haut,
     // puis la ligne de la recherche se pose PAR-DESSUS la ligne du titre (même place, même hauteur) : rien ne bouge.
     // Version 6 : la ligne du titre est la barre commune (TabRootHeader), les deux onglets à la place du titre.
-    const header = feed.slice(feed.indexOf("const feedTop = ("), feed.indexOf("return (", feed.indexOf("const feedTop = (")));
+    const header = feed.slice(feed.indexOf("const titleRow = ("), feed.indexOf("return (", feed.indexOf("const titleRow = (")));
     expect(header).toMatch(/<TabRootHeader\s+title=\{t\.feed\.title\}\s+titles=\{\s*withForYou \? \(\s*<TextTabs\s+variant="titles"/);
     // Recette du build 12 (point 51) : le titre tient sur une ligne et rétrécit au très grand texte (components/screen-header.tsx).
     expect(code("components/screen-header.tsx")).toMatch(/<ScreenTitle style=\{styles\.rootTitle\} lines=\{1\}>\s*\{title\}\s*<\/ScreenTitle>/);

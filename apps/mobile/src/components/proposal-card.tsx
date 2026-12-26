@@ -11,6 +11,9 @@ import { useShopWatch } from "@/lib/use-purchase-question";
 import { hasMarks, merchantContextFor, merchantMarkFor, opensOfferPage } from "@/lib/result-sections";
 import type { ClickPlacement } from "@/lib/price-first";
 import { PieceTile } from "@/components/piece-tile";
+import { placeOf } from "@/components/photo-flight";
+import type { Place } from "@/lib/photo-flight";
+import { TILE_RATIO } from "@/lib/piece-image";
 import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { OfferMarkNote } from "@/components/offer-mark";
 import { StockNote } from "@/components/stock-note";
@@ -53,6 +56,10 @@ export const OfferWatchContext = createContext<((matchId: string, node: View | n
  * de la grande carte (« Garder », « Je l'ai achetée › », « Partager », « Signaler un résultat incohérent › »), données
  * par l'écran Résultat ; VoiceOver les garde (ses actions). Sans écran qui les donne : aucun menu, rien ne change. */
 export const ProposalMenuContext = createContext<((piece: Piece) => MenuAction[]) | null>(null);
+
+/** « L'autre proposition monte » (26 décembre 2026) : la carte touchée dit d'abord où est sa photo ; l'écran Résultat la fait
+ * grandir jusqu'à la grande image (components/photo-swap.tsx). Sans écran qui la prend : rien. */
+export const ProposalLiftContext = createContext<((tile: () => Place | null) => void) | null>(null);
 
 /** Le prix d'une carte, tel qu'affiché : celui de Google, ou celui lu sur le site (« à partir de » s'il y en a plusieurs). */
 export function cardPriceText(piece: Pick<Piece, "priceFrom" | "currency" | "shopOffer" | "priceReadOnSite">): string | null {
@@ -122,6 +129,16 @@ export function ProposalCard({
     cardShopPriceStacked(piece, cardWidth, fontScale) ||
     (fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM && neighbour !== undefined && cardShopPriceStacked(neighbour, cardWidth, fontScale));
   const root = useRef<View>(null);
+  // La photo, en haut de la carte : mesurée sur la carte, hors du menu d'iOS (dedans, la fenêtre n'est pas la bonne).
+  const lift = useContext(ProposalLiftContext);
+  const photoPlace = (): Place | null => {
+    const card = root.current && placeOf(root.current);
+    return card ? { x: card.x + (column === "right" ? COLUMN_GAP : 0), y: card.y, width: cardWidth, height: cardWidth / TILE_RATIO } : null;
+  };
+  const select = () => {
+    lift?.(photoPlace);
+    onSelect();
+  };
   useEffect(() => {
     if (!wanted || !watch) return;
     watch(piece.id, root.current);
@@ -133,7 +150,7 @@ export function ProposalCard({
       {/* La carte soulevée (iPhone) a la largeur calculée `cardWidth` (la colonne de la carte, moins l'écart). */}
       <ActionContextMenu actions={actions} width={cardWidth}>
         {(menu) => (
-          <Pressable onPress={onSelect} {...menu} style={({ pressed }) => (pressed ? pressedStyle : null)} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t.result.showLargeHint}>
+          <Pressable onPress={select} {...menu} style={({ pressed }) => (pressed ? pressedStyle : null)} accessibilityRole="button" accessibilityLabel={label} accessibilityHint={t.result.showLargeHint}>
             {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) ; le libellé est celui du bouton. */}
             <View>
               <PieceTile variant="grid" size="card" hdUri={piece.imageHdUrl} fallbackUri={piece.imageUrl} edgeColor={piece.edgeColor} />
@@ -162,13 +179,16 @@ export function ProposalCard({
           {/* Boutiques douteuses : « Boutique connue » ou « Prix inhabituellement bas ». Croquis 47 (validé par le fondateur
               le 16 décembre 2026) : les mentions restent écrites, sans « ⓘ » ; leur explication est dans « À propos ». */}
           <OfferMarkNote piece={piece} maxWidth={cardWidth} />
-          {piece.offerMark && typeof piece.inStock === "boolean" ? (
-            <Text style={styles.markDot} accessible={false}>
-              ·
-            </Text>
-          ) : null}
-          {/* Stock affiché : « En stock » ou « Épuisée » d'après Google (components/stock-note.tsx). */}
-          <StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />
+          {/* Stock affiché : « En stock » ou « Épuisée » d'après Google (components/stock-note.tsx). Le « · » est posé dans
+              l'écart, à gauche de la mention : passée à la ligne, il sort de la rangée, qui le coupe (jamais un point seul). */}
+          <View style={styles.stock}>
+            {piece.offerMark && typeof piece.inStock === "boolean" ? (
+              <Text style={styles.markDot} accessible={false}>
+                ·
+              </Text>
+            ) : null}
+            <StockNote piece={piece} withReadStock={false} maxWidth={cardWidth} />
+          </View>
           {/* Retours du build 5 : « Prix lu sur le site » (components/shop-price-note.tsx). */}
           <ShopPriceNote piece={piece} maxWidth={cardWidth} />
         </View>
@@ -352,18 +372,22 @@ function linkPull(fontScale: number) {
 
 // Mêmes mesures que l'ancienne carte de la grille ; le lien a la zone
 // tactile minimale (44 points).
+/** L'écart des deux colonnes, porté par moitié par chaque carte. */
+const COLUMN_GAP = 4;
+
 const styles = themedStyles(() => ({
   card: { width: "48%" },
   cardColumn: { width: "50%" },
-  cardLeft: { paddingRight: 4 },
-  cardRight: { paddingLeft: 4 },
+  cardLeft: { paddingRight: COLUMN_GAP },
+  cardRight: { paddingLeft: COLUMN_GAP },
   // Rythme de la maquette 5 (lot « finitions de l'œil ») : environ 21 points d'axe à axe entre le prix et la
   // mention, 24 entre la mention et « Voir chez … » ; les zones touchables (32 et 44 points) débordent sur
   // l'espace vide de leurs voisines, sans les recouvrir.
   // Sous les mentions (32 points, texte de 12 centré : 8 points vides en bas), le lien commence où finit leur texte :
   // marginBottom -8 seul, jamais de marge négative du lien en plus (shopLinkTight). minHeight : rangée vide réservée.
-  marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm, marginTop: -5, marginBottom: -8, alignItems: "center", minHeight: 32 },
-  markDot: { fontSize: font.label, color: color.acier },
+  marks: { flexDirection: "row", flexWrap: "wrap", columnGap: space.md, marginTop: -5, marginBottom: -8, alignItems: "center", minHeight: 32, overflow: "hidden" },
+  stock: { flexDirection: "row", alignItems: "center", flexShrink: 1, maxWidth: "100%" },
+  markDot: { position: "absolute", left: -space.md, width: space.md, textAlign: "center", fontSize: font.label, color: color.acier },
   // Deux lignes réservées : les rangées restent alignées (minHeight, jamais height).
   cardName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: "500", color: color.encre, marginTop: 8, minHeight: 2 * lineHeight.secondary },
   cardMetaRow: { flexDirection: "row", marginTop: 2 },
@@ -378,9 +402,9 @@ const styles = themedStyles(() => ({
   shopLinkLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.vert, flexShrink: 1 },
   shopLinkChevron: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre, flexShrink: 0 },
   blockedLink: { ...lienSouligne, fontSize: font.caption, color: color.vert, fontWeight: "600", marginBottom: space.xs + RETRAIT_DU_TRAIT, alignSelf: "flex-start" },
-  // Pastille pleine : blanc sur vert (contraste AA vérifié, tests/contrast.test.ts).
-  badge: { alignSelf: "flex-start", backgroundColor: color.vert, borderRadius: radius.full, paddingHorizontal: space.sm, paddingVertical: 2, marginTop: 4 },
-  badgeLabel: { fontSize: font.label, color: color.blanc, fontWeight: "600" },
+  // Pastille pleine : l'encre sur le bronze (contraste AA vérifié, tests/contrast.test.ts).
+  badge: { alignSelf: "flex-start", backgroundColor: color.signe, borderRadius: radius.full, paddingHorizontal: space.sm, paddingVertical: 2, marginTop: 4 },
+  badgeLabel: { fontSize: font.label, color: color.surSigne, fontWeight: "600" },
   badgeOnTileZone: { position: "absolute", top: space.sm, left: space.sm, right: space.sm, alignItems: "flex-start" },
   badgeOnTile: { marginTop: 0, maxWidth: "100%" },
   // Sur la rangée des mentions de la grande carte : centrée sur la ligne, sans marge.

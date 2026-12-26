@@ -106,8 +106,9 @@ describe("les écrans : leurs styles sont ceux d'où les largeurs sont calculée
     expect(frameInnerWidth(375)).toBe(375 - 2 * space.page);
     const tiles = read("components/recent-searches.tsx");
     expect(styleOf(tiles, "cell")).toContain('width: "50%"');
-    expect(tiles).toContain("cellLeft: { paddingRight: 4 }");
-    expect(tiles).toContain("cellRight: { paddingLeft: 4 }");
+    expect(tiles).toContain("const COLUMN_GAP = 4;");
+    expect(tiles).toContain("cellLeft: { paddingRight: COLUMN_GAP }");
+    expect(tiles).toContain("cellRight: { paddingLeft: COLUMN_GAP }");
   });
 
   it("la recherche dans l'historique : la liste a ses marges de 16 et 480 au plus ; vignette, écarts et flèche de HISTORY_ROW", () => {

@@ -4,7 +4,8 @@ import { t } from "@/i18n";
 import { ChevronIcon } from "@/components/icons";
 import { NativeActionContextMenu, NativeActionMenu } from "@/components/native-menu";
 import { Sheet, SheetRow, SheetRows, type SheetHandle } from "@/components/sheet";
-import { holdForNativeMenu, menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "@/lib/native-menus";
+import { afterMenuCloses } from "@/components/category-sheet";
+import { flatMenuActions, holdForNativeMenu, menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "@/lib/native-menus";
 import { useSystemMenus } from "@/lib/use-system-menus";
 import { pressedStyle } from "@/theme/pressed";
 import { color, size } from "@/theme/tokens";
@@ -15,7 +16,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // (le même partout : profils, commentaires, pièces reçues). Bloquer → alerte au centre. »).
 // - ActionMenu : le bouton « ••• » (ou tout autre bouton qui ouvre des actions) et son menu. Sur l'iPhone, le menu
 //   déroulant d'iOS accroché au bouton (components/native-menu.ios.tsx) : actions en rouge si elles détruisent,
-//   sous-menu (« Signaler › »), coche pour un choix. Ailleurs (site, Android), la feuille commune avec ses lignes.
+//   coche pour un choix. Un second choix (« Signaler », puis ses motifs) : le menu se referme, puis la feuille commune
+//   monte ; jamais un menu par-dessus l'autre (retour du fondateur sur le build 13). Ailleurs (site, Android), la feuille
+//   commune avec ses lignes.
 // - ActionContextMenu : l'appui long sur une case ou une ligne, avec LA MÊME liste ; elle donne aussi ses actions à
 //   VoiceOver (balayer vers le haut ou le bas), sous-menus compris.
 // Une action qui détruit ne détruit rien ici : elle demande l'alerte au centre (lib/confirm.ts, R3).
@@ -41,6 +44,7 @@ export interface ActionMenuProps {
 export function ActionMenu({ label, title, actions, children, style, testID }: ActionMenuProps) {
   const [open, setOpen] = useState(false);
   const native = useSystemMenus();
+  const second = useSecondChoice(actions);
   // Relecture finale du lot 9 : feuille de repli ouverte (iOS 18, taille d'accessibilité) quand la taille du texte
   // redescend et que le menu d'iOS reprend la place : elle est fermée pour de bon, jamais rouverte seule au retour de la
   // grande taille.
@@ -48,12 +52,15 @@ export function ActionMenu({ label, title, actions, children, style, testID }: A
   if (actions.length === 0) return null;
   if (native) {
     return (
-      <NativeActionMenu label={label} title={title} actions={actions} testID={testID}>
-        {/* La zone de 44 pt ouvre le menu ; VoiceOver lit le menu d'iOS (son nom : `label`), pas le dessin. */}
-        <View style={[styles.zone, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {children}
-        </View>
-      </NativeActionMenu>
+      <>
+        <NativeActionMenu label={label} title={title} actions={flatMenuActions(actions, second.open)} testID={testID}>
+          {/* La zone de 44 pt ouvre le menu ; VoiceOver lit le menu d'iOS (son nom : `label`), pas le dessin. */}
+          <View style={[styles.zone, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {children}
+          </View>
+        </NativeActionMenu>
+        {second.sheet}
+      </>
     );
   }
   return (
@@ -105,6 +112,7 @@ export function ActionContextMenu({
 }: { actions: readonly MenuAction[]; title?: string; children: (menu: ContextMenuTriggerProps) => ReactElement } & ContextMenuWidth) {
   const [open, setOpen] = useState(false);
   const native = useSystemMenus() && actions.length > 0;
+  const second = useSecondChoice(actions);
   // Relecture finale du lot 9 : comme ActionMenu, la feuille de repli ne se rouvre jamais seule après le menu d'iOS.
   if (native && open) setOpen(false);
   const trigger = children({
@@ -114,13 +122,39 @@ export function ActionContextMenu({
     accessibilityActions: menuAccessibilityActions(actions),
     onAccessibilityAction: (event) => menuActionByName(actions, event.nativeEvent.actionName)?.onPress?.(),
   });
-  if (native) return <NativeActionContextMenu actions={actions} title={title} hug={hug} width={width}>{trigger}</NativeActionContextMenu>;
+  if (native) {
+    return (
+      <>
+        <NativeActionContextMenu actions={flatMenuActions(actions, second.open)} title={title} hug={hug} width={width}>
+          {trigger}
+        </NativeActionContextMenu>
+        {second.sheet}
+      </>
+    );
+  }
   return (
     <>
       {trigger}
       <ActionSheet visible={open} onClose={() => setOpen(false)} title={title} actions={actions} />
     </>
   );
+}
+
+/** Le second choix d'un menu d'iOS (« Signaler », puis ses motifs) : le menu se referme, puis la feuille commune monte, avec
+ * le libellé touché pour titre (comme « Je l'ai achetée », components/category-sheet.tsx). */
+function useSecondChoice(actions: readonly MenuAction[]): { open: (key: string) => void; sheet: ReactElement | null } {
+  const [visible, setVisible] = useState(false);
+  const [key, setKey] = useState<string | null>(null);
+  const level = menuLevel(actions, key);
+  return {
+    open: (chosen) =>
+      afterMenuCloses(() => {
+        setKey(chosen);
+        setVisible(true);
+      }),
+    // La clé reste après la fermeture : les lignes ne changent pas pendant que la feuille redescend.
+    sheet: key === null ? null : <ActionSheet visible={visible && level.title !== null} onClose={() => setVisible(false)} title={level.title ?? undefined} actions={level.actions} />,
+  };
 }
 
 /** La feuille de repli (site, Android ; croquis 27) : une ligne par action, rouge si elle détruit, la coche pour un

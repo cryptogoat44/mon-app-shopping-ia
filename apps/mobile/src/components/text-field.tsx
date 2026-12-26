@@ -3,7 +3,9 @@ import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimens
 import Svg, { Circle, Path } from "react-native-svg";
 import { t } from "@/i18n";
 import { ErrorMessage } from "@/components/error-message";
+import { FieldSilk } from "@/components/silk";
 import { useInSheet } from "@/lib/in-sheet";
+import { useOnWater } from "@/lib/on-water";
 import { contentWidth, textFieldMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { color, font, getActiveScheme, lineHeight, radius, size, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -60,6 +62,7 @@ export type TextFieldProps = Omit<TextInputProps, "style" | "placeholder" | "pla
 export function TextField({ label, labelAbove = false, secure = false, inputRef, error, ground = "page", labelHidden = false, bare = false, containerStyle, onFocus, onBlur, multiline, ...input }: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   const inSheet = useInSheet();
+  const onWater = useOnWater();
   // Lot « simplicité » : un seul champ de mot de passe, et l'œil pour le relire (caché par défaut).
   const [passwordShown, setPasswordShown] = useState(false);
   const invalid = !!error;
@@ -74,6 +77,8 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
   // normale). La largeur du champ : celle du contenu de l'écran avant la première mise en page, puis la sienne.
   const { width: windowWidth } = useWindowDimensions();
   const [fieldWidth, setFieldWidth] = useState(0);
+  // La soie du logo au bout du champ vide, comme dans les champs de recherche ; elle s'efface dès qu'on écrit.
+  const silk = !multiline && !bare && !input.value;
   const textCap = multiline ? undefined : textFieldMaxScale(label, fieldWidth > 0 ? fieldWidth : contentWidth(windowWidth), secure);
   return (
     <View style={containerStyle}>
@@ -86,9 +91,10 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
         </View>
       ) : null}
       <View
-        style={[styles.field, ground === "block" ? styles.fieldOnBlock : ground === "groups" ? styles.fieldOnGroups : inSheet ? styles.fieldInSheet : null, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null, bare ? styles.fieldBare : null]}
+        style={[styles.field, ground === "block" ? styles.fieldOnBlock : ground === "groups" ? styles.fieldOnGroups : onWater ? styles.fieldOnWater : inSheet ? styles.fieldInSheet : null, focused ? styles.fieldFocused : null, invalid ? styles.fieldInvalid : null, multiline ? styles.fieldMultiline : null, bare ? styles.fieldBare : null]}
         onLayout={multiline ? undefined : (event) => setFieldWidth(Math.floor(event.nativeEvent.layout.width))}
       >
+        {silk ? <FieldSilk text={label} textStyle={styles.input} left={space.page - 1} maxFontSizeMultiplier={textCap} /> : null}
         <TextInput
           {...input}
           ref={inputRef}
@@ -120,7 +126,8 @@ export function TextField({ label, labelAbove = false, secure = false, inputRef,
             onBlur?.(event);
           }}
         />
-        {secure ? (
+        {/* Un champ encore vide n'a rien à relire : l'œil vient avec la première lettre, à la place de la soie. */}
+        {secure && !silk ? (
           <Pressable
             onPress={() => setPasswordShown((shown) => !shown)}
             style={styles.eye}
@@ -151,12 +158,15 @@ const styles = themedStyles(() => ({
     borderColor: color.plinthe,
     flexDirection: "row",
     alignItems: "center",
+    overflow: "hidden",
     // Avec le bord : le texte à 20, comme l'aide et l'erreur dessous.
     paddingLeft: space.page - 1,
   },
   fieldOnBlock: { backgroundColor: color.poseBloc, borderColor: color.poseBloc },
   // La nuit seulement (lib/in-sheet.ts) ; le jour, le gris de la page.
   fieldInSheet: getActiveScheme() === "dark" ? { backgroundColor: color.poseBloc, borderColor: color.poseBloc } : {},
+  // Sur l'ivoire de la connexion (lib/on-water.ts).
+  fieldOnWater: { backgroundColor: color.eauSurface, borderColor: color.eauSurface },
   fieldOnGroups: { backgroundColor: color.surface, borderColor: color.surface },
   fieldFocused: { borderWidth: 1, borderColor: color.encre },
   // Après le bord touché : un champ en erreur garde son bord d'erreur, même touché.

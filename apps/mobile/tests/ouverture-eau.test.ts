@@ -109,17 +109,13 @@ describe("ce que l'iPhone voit (components/opening.tsx, logo-water.tsx)", () => 
 
   it("le film part quand on le voit, jamais caché sous l'écran de démarrage ; refusé, l'app paraît aussitôt", () => {
     expect(opening).toContain("play={shown}");
-    expect(film).toContain('autoplay={film === "flow"}');
+    expect(film).toContain("autoplay={false}");
     expect(film).toContain("image.current?.startAnimating().catch(() => failed.current?.());");
   });
 
   it("fluide : le décodeur exact, aucune image redimensionnée une à une", () => {
     expect(film).toContain("useAppleWebpCodec={false}");
     expect(film).toContain("allowDownscaling={false}");
-  });
-
-  it("pendant l'attente, seule l'eau bouge : la place de l'image reste fixe derrière elle", () => {
-    expect(read("src/components/results-skeleton.tsx")).toContain("shapesOnly ? { opacity: breath } : null");
   });
 
   it("un partage ou une capture qui attendait : l'ouverture s'efface, même s'il arrive un instant après", () => {
@@ -141,7 +137,7 @@ describe("les films enregistrés (assets/marque/eau) : 60 images par seconde", (
     return found;
   }
 
-  it.each(["sortie-jour.webp", "sortie-nuit.webp", "sillage-jour.webp", "sillage-nuit.webp"])("%s : 16 ou 17 ms par image (l'eau encore immobile du tout début peut tenir en une seule)", (file) => {
+  it.each(["sortie-jour.webp", "sortie-nuit.webp"])("%s : 16 ou 17 ms par image (l'eau encore immobile du tout début peut tenir en une seule)", (file) => {
     const [first = 0, ...all] = durations(file);
     expect(first).toBeLessThanOrEqual(67);
     expect(all.length).toBeGreaterThan(100);

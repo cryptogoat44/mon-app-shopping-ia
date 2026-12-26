@@ -20,7 +20,7 @@ export function WishGhostCard() {
   return (
     <View style={styles.ghost} testID="envie-fantome">
       <View style={styles.tile}>
-        <BookmarkIcon size={28} tint={color.bronze} filled />
+        <BookmarkIcon size={28} tint={color.signeMot} filled />
       </View>
       <View style={[styles.line, styles.lineName]} />
       <View style={styles.priceRow}>

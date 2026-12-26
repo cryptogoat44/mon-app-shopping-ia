@@ -114,9 +114,12 @@ describe("les changements d'écran", () => {
   it("entrer dans l'app ou en sortir : un fondu court (jamais un glissement de côté) ; l'écran de démarrage fond aussi", () => {
     const root = code("app/_layout.tsx");
     expect(root).toContain('const CONTEXT_CHANGE = { animation: "fade", animationDuration: duration.quick } as const;');
-    for (const name of ["(app)", "complete-profile", "connexion", "bienvenue"]) {
+    for (const name of ["(app)", "complete-profile", "connexion"]) {
       expect(root, name).toContain(`<Stack.Screen name="${name}" options={CONTEXT_CHANGE} />`);
     }
+    // L'accueil a son propre fond (l'ivoire du logo, 25 décembre 2026) : aucun éclair d'une autre couleur pendant le fondu.
+    expect(root).toContain('<Stack.Screen name="bienvenue" options={{ ...CONTEXT_CHANGE, contentStyle: styles.water }} />');
+    expect(root).toContain("water: { backgroundColor: color.eau },");
     // Connexion, inscription, mot de passe oublié : poussés depuis l'accueil, ils glissent comme partout.
     for (const name of ["sign-in", "sign-up", "mot-de-passe-oublie"]) expect(root, name).toContain(`<Stack.Screen name="${name}" />`);
     expect(root).toContain("SplashScreen.setOptions({ fade: true, duration: duration.quick });");
@@ -235,9 +238,9 @@ describe("le Fil garde la place du membre (lib/feed-focus-merge.ts)", () => {
     expect(feed).toContain("const merged = mergeFeedOnFocus(postsRef.current, page.posts, followingAtTop.current);");
     expect(feed).toContain("if (merged.resetCursor) setNextCursor(page.nextCursor);");
     // Version 6 : noté par la liste des abonnements elle-même (jamais par « Pour vous »), sans rien redessiner.
-    expect(feed).toMatch(/const followingScroll: HeaderScrollProps = \{\s*onScroll: \(event\) => \{\s*followingAtTop\.current = event\.nativeEvent\.contentOffset\.y <= 0;\s*\},/);
+    expect(feed).toMatch(/const followingTitle = usePinnedTitle\(\s*\(\) => followingList\.current,\s*\(event\) => \{\s*followingAtTop\.current = event\.nativeEvent\.contentOffset\.y <= 0;\s*\}\s*\)/);
     expect(feed.match(/followingAtTop\.current = /g)).toHaveLength(1);
-    expect(feed.match(/\{\.\.\.followingScroll\}/g)).toHaveLength(1);
-    expect(feed.slice(feed.indexOf("ref={followingList}"), feed.indexOf("ListHeaderComponent={feedTop}"))).toContain("{...followingScroll}");
+    expect(feed.match(/\{\.\.\.followingTitle\.scrollProps\}/g)).toHaveLength(1);
+    expect(feed.slice(feed.indexOf("ref={followingList}"), feed.indexOf("<PinnedTitle pinned={followingTitle}"))).toContain("{...followingTitle.scrollProps}");
   });
 });

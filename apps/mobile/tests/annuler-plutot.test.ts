@@ -297,7 +297,8 @@ describe("croquis 42 : « Ce n'est pas la bonne pièce ? », un seul endroit, de
 
   it("l'écran du résultat : un seul lien en haut ; la feuille aux lignes communes ; « Que cherchez-vous ? » plus affiché d'office", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
-    expect(screen.match(/<CorrectionsLink/g)).toHaveLength(1);
+    // (Celui de l'attente, invisible et intouchable, ne fait que garder sa place : onPress={noop}.)
+    expect(screen.match(/<CorrectionsLink (?![^>]*onPress=\{noop\})/g)).toHaveLength(1);
     expect(screen).toContain("const sheetActions = successSheetActions(successList, priceSort ? 0 : withoutPriceCount, describeOffered);");
     expect(screen).toContain("const describeOffered = Boolean(result.searchId && result.complement?.suggestText) && !autoTextRunning;");
     expect(screen).toContain("{describeOpen || autoTextRunning || textSearchUsed ? textSearch(!describeOpen) : null}");

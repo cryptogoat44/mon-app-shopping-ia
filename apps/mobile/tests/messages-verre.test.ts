@@ -305,7 +305,7 @@ describe("les écrans, lus comme du texte", () => {
     expect(conversation).toContain("const SEND_SIZE = 32;");
     expect(conversation).toContain("const SEND_SLOP = (size.touchTarget - SEND_SIZE) / 2;");
     expect(conversation).toContain("send: { width: SEND_SIZE, height: SEND_SIZE,");
-    expect(composer).toContain("{sending ? <ActivityIndicator size=\"small\" color={color.blanc} /> : <SendArrowIcon size={18} tint={color.blanc} />}");
+    expect(composer).toContain("{sending ? <ActivityIndicator size=\"small\" color={color.surAction} /> : <SendArrowIcon size={18} tint={color.surAction} />}");
     // Version 6 : rien à envoyer, pas de rond (avant, un rond pâle) : ni vu, ni touché, ni lu par VoiceOver ; il paraît avec
     // le premier caractère ou la première carte jointe, et reste là pendant l'envoi. « Réduire les animations » : un fondu.
     expect(composer).toContain("<SendRise shown={ready || sending}>");

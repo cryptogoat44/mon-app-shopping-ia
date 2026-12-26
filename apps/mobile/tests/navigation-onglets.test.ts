@@ -434,15 +434,15 @@ describe("la barre flottante : la pilule (components/tab-bar.tsx)", () => {
     expect(layout).toContain("const TAB_ICON_SIZE = 24;");
     // Nouveau look (version 6) : le trait de 1,5 de toute la famille d'icônes à 24 points.
     expect(layout).toContain("const TAB_ICON_STROKE = 1.5;");
-    // Le compteur : 20 pt, cerclé du fond de la barre. Nouveau look (version 8) : l'ivoire qui tourne au bronze de tout ce
-    // qui signale du nouveau (components/notice-fill.tsx), le chiffre presque noir ; Activité et Profil ont la même pastille.
+    // Le compteur : 20 pt, cerclé du fond de la barre. L'ivoire qui tourne au bronze de tout ce
+    // qui signale du nouveau (components/notice-fill.tsx), le chiffre à l'encre ; Activité et Profil ont la même pastille.
     const count = bar.slice(bar.indexOf("  count: {"), bar.indexOf("  countText:"));
     expect(count).toContain("minWidth: 20,");
     expect(count).toContain("height: 20,");
     expect(count).toContain("borderColor: color.surface,");
-    expect(count).toContain("backgroundColor: color.avisBronze,");
+    expect(count).toContain("backgroundColor: color.signe,");
     expect(bar).toMatch(/style=\{styles\.count\}>\s*<NoticeFill \/>\s*<Text style=\{styles\.countText\}/);
-    expect(bar).toContain("countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.surAvis },");
+    expect(bar).toContain("countText: { fontSize: font.label, lineHeight: 16, fontWeight: weight.semibold, color: color.surSigne },");
   });
 
   it("« Réduire la transparence » : lu et suivi en direct, iPhone seulement (le site n'a pas cette fonction)", () => {
@@ -531,7 +531,7 @@ describe("la barre flottante : le contenu passe dessous et garde la place en bas
   });
 
   it("chaque liste qui défile garde l'espace de la barre en bas, barre de défilement comprise ; refusé : l'ancien space.xxl seul", () => {
-    const lists = (source: string) => source.split(/\n\s*<(?:FlatList|ScrollView)\b/).slice(1).map((part) => part.slice(0, part.indexOf(">\n") + 1));
+    const lists = (source: string) => source.split(/\n\s*<(?:Pinned\.)?(?:FlatList|ScrollView)\b/).slice(1).map((part) => part.slice(0, part.indexOf(">\n") + 1));
     const counts: Record<string, number> = {};
     for (const [name, source] of Object.entries(tabs)) {
       const found = lists(source);
@@ -544,7 +544,7 @@ describe("la barre flottante : le contenu passe dessous et garde la place en bas
     // Spotter (la grille), Fil (abonnements et « Pour vous »), Messages (la liste), Profil (Vault, Lifestyle ; retours du
     // build 11, point 9 : plus de liste à part pendant le chargement), Activité.
     expect(counts).toEqual({ spotter: 1, fil: 2, messages: 1, profil: 2, activite: 1 });
-    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />");
+    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} pinned={pinned} />");
     // Envies : la grille (croquis 40, 16 décembre 2026 : « Reçues » est la puce d'Enregistrements, un écran de la pile).
     expect(panel).toContain("bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null]}");
     expect(panel.match(/scrollIndicatorInsets=\{bottomSpace !== undefined \? \{ bottom: bottomSpace \} : undefined\}/g)).toHaveLength(1);
@@ -573,9 +573,8 @@ describe("le profil défile en entier (son propre profil)", () => {
   const fixedPart = profile.slice(profile.indexOf('<SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>'), profile.indexOf("{segment === \"wishlist\" ? ("));
 
   it("rien de fixe au-dessus des listes : la barre du haut (@pseudo, réglages) défile aussi, en tête de l'en-tête du profil", () => {
-    // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue « au-dessus des écritures », comme sur
-    // Spotter) : la barre commune des racines d'onglet (R11) est la première chose de l'en-tête qui défile ; refusé :
-    // une barre fixe au-dessus de la liste (la roue de « tirer pour rafraîchir » tournait sous le @pseudo).
+    // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : la barre commune des racines d'onglet (R11) est la
+    // première chose de l'en-tête qui défile ; refusé : une barre fixe au-dessus de la liste.
     expect(fixedPart).not.toContain("<TabRootHeader");
     for (const part of ["styles.head", "styles.stats", "styles.seg", "<Avatar"]) expect(fixedPart).not.toContain(part);
     const header = profile.slice(profile.indexOf("const profileHeader = (inset: boolean) => ("), profile.indexOf("<View style={styles.head}>"));
@@ -588,7 +587,7 @@ describe("le profil défile en entier (son propre profil)", () => {
     expect(profile).toContain("const profileHeader = (inset: boolean) => (");
     // Envies, Vault, Lifestyle (retours du build 11, point 9 : le chargement se fait dans la liste de l'onglet ouvert).
     expect(profile.match(/profileHeader\(/g)).toHaveLength(3);
-    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />");
+    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} pinned={pinned} />");
     expect(profile).toMatch(/ListHeaderComponent=\{\s*<>\s*\{profileHeader\(!\(vaultError \|\| isEmptyVault\)\)\}/);
     // Point 18 (retours sur le build 11) : les deux barres de défilement cachées, juste avant l'en-tête.
     expect(profile).toMatch(/refreshControl=\{<AppRefreshControl[^\n]*\/>\}\s*showsVerticalScrollIndicator=\{false\}\s*showsHorizontalScrollIndicator=\{false\}\s*>\s*\{profileHeader\(false\)\}/);
@@ -601,12 +600,11 @@ describe("le profil défile en entier (son propre profil)", () => {
 
   it("aucune fonction ne disparaît : tirer pour rafraîchir et le chargement par pages restent dans chaque onglet", () => {
     // Charte d'homogénéité (R24) : le « tirer pour rafraîchir » commun, aux couleurs du thème.
-    // Retours du build 11 (point 9) : la même roue tourne aussi pendant le premier chargement (`loading`).
-    expect(profile.match(/<AppRefreshControl refreshing=\{refreshing\} loading=\{loading\} onRefresh=\{handleRefresh\} \/>/g)).toHaveLength(2);
+    expect(profile.match(/<AppRefreshControl pinned=\{pinned\} onRefresh=\{handleRefresh\} \/>/g)).toHaveLength(2);
     // Build 11 (erreurs) : la suite d'un échec ne se relance qu'avec « Réessayer » (handleLoadMoreVault(true)).
     expect(profile).toContain("onEndReached={() => void handleLoadMoreVault()}");
     // Charte d'homogénéité (R24) : le « tirer pour rafraîchir » commun, aux couleurs du thème.
-    expect(panel).toContain("refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}");
+    expect(panel).toContain("refreshControl={<AppRefreshControl pinned={pinned} onRefresh={handleRefresh} />}");
     expect(panel).toContain("onEndReached={handleLoadMore}");
     // Charte d'homogénéité (R14) : les trois onglets sont les options des pastilles compactes communes.
     for (const part of ['router.push("/edit-profile")', "setPhotoOpen(true)", 'memberListRoute("followers"', 'memberListRoute("following"', '{ value: "vault", label: t.profile.vault }', '{ value: "lifestyle", label: t.profile.lifestyle }', 'value: "wishlist",', "onChange={chooseSegment}", 'testID="pastille-envies"']) {

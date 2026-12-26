@@ -29,6 +29,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimens
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import type { VideoLookupResponse } from "@monapp/shared-types";
+import { clearLastSpotResult } from "@/api/spotSession";
 import { color, font, lineHeight, radius, size as sizes, space } from "@/theme/tokens";
 import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
@@ -48,6 +49,7 @@ import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { closeSpotter } from "@/lib/spot-navigation";
 import { officialFrame, OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, type OfficialKind } from "@/lib/official-layout";
 import { officialTikTokTarget } from "@/lib/tiktok-official";
+import { useOwnPieces } from "@/lib/use-own-pieces";
 import { useMomentTraceRecorder, useTraceStart, type TraceShot } from "@/lib/use-moment-trace";
 import { beginPhotoSearch, pendingVideoLinks } from "@/lib/video-context";
 import type { IgCardReason } from "@/lib/instagram-playability";
@@ -58,7 +60,7 @@ import { OfficialInstagramSpot, OfficialSpot, type OfficialShot, type OfficialSt
 import { IgKnownKindContext, IgPreReadContext, InstagramPrecheckGate } from "@/components/instagram-precheck-gate";
 import { PlayIcon, PlayerControls } from "@/components/player-controls";
 import { VideoFallback } from "@/components/video-fallback";
-import { VideoProducts } from "@/components/video-products";
+import { NothingFound, VideoProducts, useFoundPieces } from "@/components/video-products";
 import { themedStyles } from "@/theme/themed-styles";
 
 export interface OfficialGateProps {
@@ -222,6 +224,10 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
 
   const retry = useCallback(() => {
     track("player_fallback", { platform, choice: "retry", link_platform: platform });
+    // L'ancienne réponse du serveur est oubliée tout de suite : la décision attend la nouvelle. Sinon le lecteur s'ouvrait
+    // sans connaître les interrupteurs (script d'Instagram coupé, mais lancé), et après une coupure de réseau il fallait
+    // toucher deux fois.
+    setLookup(undefined);
     setStage({ kind: "checking" });
     setAttempt((value) => value + 1);
   }, [platform]);
@@ -260,6 +266,16 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   const opening = lastStart.current;
 
   const products = lookup?.products ?? [];
+  // Retour du build 13 : ses propres pièces spottées ici, gardées sur ce téléphone (lib/use-own-pieces.ts), même quand
+  // le serveur ne répond pas ; en toucher une rouvre ses résultats (gratuit), et « ‹ » revient à ce lecteur.
+  const own = useOwnPieces(canonicalUrl);
+  const openOwn = useCallback(
+    (searchId: string) => {
+      clearLastSpotResult();
+      router.push({ pathname: "/spot/result", params: { searchId } });
+    },
+    [router]
+  );
   // Build 10 : Instagram « /p/ » (des photos le plus souvent) : la mise en page des photos dès la toute première attente,
   // comme le lecteur qui prendra sa place (rien ne saute ; une vidéo « /p/ » est corrigée par la page d'Instagram).
   const playerKind: OfficialKind =
@@ -272,7 +288,10 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     (kind: OfficialKind) => setShownKind((current) => (current?.url === canonicalUrl && current.kind === kind ? current : { url: canonicalUrl, kind })),
     [canonicalUrl]
   );
-  const belowFold = lookup ? <VideoProducts products={products} videoUrl={canonicalUrl} showEmpty={Boolean(lookup.memoryAvailable && link)} post={post} /> : null;
+  // Sous le lecteur : l'onglet et la page du dessous (components/found-floor.tsx) ; sur la page de secours : l'aperçu et sa feuille.
+  const found = useFoundPieces({ products, own, videoUrl: canonicalUrl });
+  const showEmpty = Boolean(lookup?.memoryAvailable && link);
+  const below = { found, onOpenOwn: openOwn, nothingFound: showEmpty ? <NothingFound post={post} /> : null };
 
   if (stage.kind === "tiktok") {
     return (
@@ -287,7 +306,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         onFallback={(reason) => toFallback(reason ?? "player_error")}
         onShot={onShot}
         onKind={onKind}
-        belowFold={belowFold}
+        {...below}
         waitingSince={openedAt}
       />
     );
@@ -317,7 +336,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
                 )
               }
               onShot={onShot}
-              belowFold={belowFold}
+              {...below}
               waitingSince={openedAt}
             />
           ) : null}
@@ -336,7 +355,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
           {TRANSIENT.includes(stage.reason) ? (
             <Button variant="secondary" label={t.videoLink.retry} onPress={retry} fullWidth style={styles.secondary} />
           ) : null}
-          {belowFold}
+          {lookup || own.length > 0 ? <VideoProducts products={products} own={own} onOpenOwn={openOwn} videoUrl={canonicalUrl} showEmpty={showEmpty} post={post} /> : null}
         </View>
       </GatePage>
     );

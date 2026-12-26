@@ -1,7 +1,7 @@
 import { WebTitle } from "@/components/web-title";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, Text, View, useWindowDimensions, type StyleProp, type TextStyle } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, isProfileComplete, type ConsentStatus, type VersionedConsentType } from "@monapp/shared-types";
 import { acceptConsents, fetchConsentStatus } from "@/lib/api";

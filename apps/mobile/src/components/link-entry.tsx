@@ -203,8 +203,8 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
           <Clipboard.ClipboardPasteButton
             onPress={(data) => void handleApplePaste(data)}
             acceptedContentTypes={APPLE_PASTE_TYPES}
-            backgroundColor={color.porcelaine}
-            foregroundColor={color.encre}
+            backgroundColor={color.action}
+            foregroundColor={color.surAction}
             cornerStyle="medium"
             displayMode="iconAndLabel"
             style={styles.applePasteButton}
@@ -212,7 +212,7 @@ export function LinkEntry({ onHelp, inputRef }: { onHelp: () => void; inputRef?:
           />
         ) : (
           <Pressable onPress={handlePaste} style={({ pressed }) => [styles.pasteButton, pressed ? pressedStyle : null]} accessibilityRole="button">
-            <ClipboardIcon size={15} tint={color.encre} />
+            <ClipboardIcon size={15} tint={color.surAction} />
             <Text style={styles.pasteLabel} maxFontSizeMultiplier={fieldCap}>
               {t.spotter.paste}
             </Text>
@@ -272,13 +272,11 @@ const styles = themedStyles(() => ({
     paddingHorizontal: 14,
     borderRadius: radius.md,
     borderCurve: "continuous",
-    backgroundColor: color.porcelaine,
-    borderWidth: 1,
-    borderColor: color.filet,
+    backgroundColor: color.action,
   },
   // Le bouton d'Apple : taille fixe obligatoire ; 44 de haut (la cible), assez large pour l'icône et « Coller ».
   applePasteButton: { width: 112, height: 44 },
-  pasteLabel: { fontSize: font.secondary, fontWeight: weight.medium, color: color.encre },
+  pasteLabel: { fontSize: font.secondary, fontWeight: weight.medium, color: color.surAction },
   detected: { flexDirection: "row", alignItems: "center", gap: space.sm, marginTop: space.md },
   platformChip: { backgroundColor: color.encre, borderRadius: radius.full, paddingHorizontal: 11, height: 26, justifyContent: "center" },
   platformChipLabel: { color: color.blanc, fontSize: font.caption, fontWeight: "600" },

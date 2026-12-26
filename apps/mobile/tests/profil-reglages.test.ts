@@ -106,7 +106,7 @@ describe("avatar partagé partout où une personne apparaît", () => {
     expect(leftovers).toEqual([]);
     const silhouettes = files(ROOT)
       // L'icône du Profil dans la barre du bas : celle des onglets, et la même posée sur l'écran des résultats (lot 2b).
-      .filter((file) => !/components\/(avatar|icons|result-tab-bar)\.tsx$/.test(file) && !file.endsWith("(tabs)/_layout.tsx"))
+      .filter((file) => !/components\/(avatar|icons|living-icons)\.tsx$/.test(file) && !file.endsWith("(tabs)/_layout.tsx"))
       .filter((file) => readFileSync(file, "utf8").includes("<PersonIcon"))
       .map((file) => relative(ROOT, file));
     expect(silhouettes).toEqual([]);

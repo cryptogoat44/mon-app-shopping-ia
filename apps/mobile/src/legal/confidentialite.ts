@@ -127,7 +127,8 @@
 //   (lib/media-library.ts, media-library-rules.ts : 30 jours, 40 publications) ;
 // - les pièces déjà trouvées depuis une vidéo (apps/backend/src/lib/videoFoundPieces.ts) :
 //   tout de suite pour une recherche partie du lecteur depuis la mise en ligne de
-//   ce texte (CERTAIN_RULE.since, à écrire ce jour-là), sinon deux membres ou
+//   ce texte (certainSince, avec le réglage du serveur
+//   VIDEO_FIRST_MEMBER_SINCE, éteint par défaut), sinon deux membres ou
 //   « C'est bien cette pièce » ; les résultats trouvés avec des mots jamais montrés ;
 // - la catégorie tirée des mots d'iOS (lib/capture-category.ts), écrite comme une
 //   possibilité (« peut ») : CAPTURE_CATEGORY_SENT et LENS_CATEGORY_ENABLED éteints ;

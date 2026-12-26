@@ -230,17 +230,17 @@ describe("chargement de la suite", () => {
     expect(screen).toContain("if (pages.autoLoad) void pages.loadMore(false);");
     expect(screen).toContain("onLoadMore={() => void pages.loadMore(true)}");
     expect(screen).toContain("loadMoreLabel={t.memberLists.loadMore}");
-    expect(screen).toContain("onRefresh={() => void pages.refresh()}");
+    expect(screen).toContain("onRefresh={load}");
     // Abonnés, Abonnements (retours du build 11, point 12) : pendant la recherche dans la liste, elle ne se relit pas en
     // tirant (comme Messages).
-    expect(screen).toContain("onRefresh={searching ? undefined : () => void pages.refresh()}");
+    expect(screen).toContain("onRefresh={searching ? undefined : load}");
     // La suite se décide sur le curseur seul, jamais sur le nombre de lignes reçues.
     expect(screen).toContain("hasMore: cursor !== null");
     const list = read("components/member-list.tsx");
     expect(list).toContain("<FlatList");
-    // Pendant le premier chargement (la roue commune en haut, retours du build 11, point 9), pas de suite à demander.
+    // Pendant le premier chargement (la bande commune en haut, retours du build 11, point 9), pas de suite à demander.
     expect(list).toContain("onEndReached={loading ? undefined : onEndReached}");
-    // Charte (R24) : la roue du thème (components/refresh-control.tsx).
+    // Charte (R24) : la bande commune (components/refresh-control.tsx).
     expect(list).toContain("<AppRefreshControl");
     // Jamais de date dans une ligne.
     expect(list).not.toMatch(/createdAt|timeAgo|formatLongDate/);

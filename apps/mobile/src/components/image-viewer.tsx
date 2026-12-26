@@ -667,8 +667,9 @@ const styles = themedStyles(() => ({
   roundDisabled: { opacity: 0.4 },
   // Zoom sur place : le cadre passe devant ses frères suivants (titre, prix, boutons) et peut sortir de sa place.
   lifted: { zIndex: 10, overflow: "visible" },
-  // « Pincez pour zoomer » : pastille centrée en bas de l'image, fond sombre à 72 %, texte ivoire.
-  hint: { position: "absolute", left: 0, right: 0, bottom: space.md, alignItems: "center" },
+  // « Pincez pour zoomer » : pastille centrée en bas de l'image, fond sombre à 72 %, texte ivoire ; au-dessus de la zone de
+  // « Votre pièce » (components/your-piece.tsx, 44 points à 4 du bas), qu'elle recouvrait sur l'iPhone SE.
+  hint: { position: "absolute", left: 0, right: 0, bottom: space.xs + 44 + space.xs, alignItems: "center" },
   hintPill: { borderRadius: radius.full, overflow: "hidden", paddingHorizontal: space.md, paddingVertical: space.sm },
   hintBackdrop: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: color.nuit, opacity: 0.72 },
   hintLabel: { fontSize: font.caption, color: color.surNuit, fontWeight: "600" },

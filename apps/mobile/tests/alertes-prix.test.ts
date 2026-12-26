@@ -23,7 +23,10 @@ import {
   choiceChanged,
   choiceOf,
   currencySymbol,
+  discountedTarget,
   initialTarget,
+  ownTargetText,
+  TARGET_DISCOUNTS,
   isAlertsUnavailable,
   onWishAlertsStatus,
   parseTargetPrice,
@@ -255,7 +258,7 @@ describe("la cloche et sa feuille", () => {
   it("une cloche sur la fiche et sur chaque envie des listes (Envies et vos collections), zone à part", () => {
     // Lot « fidélité aux maquettes » : posée à côté de « Je l'ai achetée », la moitié de la rangée.
     // Charte d'homogénéité (R7, croquis 10) : une case de la rangée d'actions sous la pièce.
-    expect(envie).toContain("<WishAlertButton title={item.title} state={alertState} onPress={() => setAlertSheet(true)} />");
+    expect(envie).toContain("<WishAlertButton title={item.title} state={alertState} covered={alertSheet || purchase.question !== null} onPress={() => setAlertSheet(true)} />");
     expect(envie).toContain("<WishAlertSheet wish={{ id: item.id, title: item.title }} state={alertState} visible={alertSheet}");
     // Liste : la même grille sert à « Toutes » et aux collections (getCollectionWishlist).
     expect(panel).toContain("selectedKey ? getCollectionWishlist(selectedKey, cursor) : getWishlist(cursor)");
@@ -678,6 +681,32 @@ describe("nouvelle version (0041) : le seuil de la baisse de prix", () => {
   });
 });
 
+describe("retour du build 13 : trois choix tout prêts pour le seuil", () => {
+  it("dès qu'il baisse (le prix de la boutique), −10 % et −20 % : un montant rond, au centime pour un petit prix, jamais au-dessus", () => {
+    expect(TARGET_DISCOUNTS).toEqual([0, 10, 20]);
+    expect(TARGET_DISCOUNTS.map((percent) => discountedTarget(89.9, percent))).toEqual([89.9, 80, 71]);
+    expect(TARGET_DISCOUNTS.map((percent) => discountedTarget(9.99, percent))).toEqual([9.99, 8.99, 7.99]);
+    expect(discountedTarget(0.01, 20)).toBe(0.01);
+    expect([fr.wishAlerts.targetAnyDrop, en.wishAlerts.targetAnyDrop]).toEqual(["Dès qu'il baisse", "As soon as it drops"]);
+    expect([fr.wishAlerts.targetPercent(10), en.wishAlerts.targetPercent(10)]).toEqual(["−10\u00a0%", "−10%"]);
+  });
+
+  it("chaque choix écrit son montant dans le champ (qui reste modifiable), 44 pt sous le doigt, lu par VoiceOver ; rien sans prix connu", () => {
+    expect(sheet).toContain("{lastPrice !== null && targetCurrency !== null ? (");
+    expect(sheet).toContain("setTargetText(targetPriceText(price, locale));");
+    expect(sheet).toContain("accessibilityState={{ selected: chosen, disabled: saving }}");
+    expect(sheet).toContain("choiceZone: { minHeight: size.touchTarget,");
+  });
+
+  it("sous la grande carte : le prix choisi est écrit seulement s'il est sous le prix de la boutique", () => {
+    const own = (text: string | null) => (text ?? "").replace(/[\u00a0\u202f]/g, " ");
+    expect(own(ownTargetText(state({ priceDrop: true, targetPrice: 80, targetCurrency: "EUR", lastPrice: 89.9, lastCurrency: "EUR" }), "fr"))).toBe("80 €");
+    expect(ownTargetText(state({ priceDrop: true, targetPrice: 89.9, targetCurrency: "EUR", lastPrice: 89.9, lastCurrency: "EUR" }), "fr")).toBeNull();
+    expect(ownTargetText(state({ priceDrop: false, targetPrice: 80, targetCurrency: "EUR", lastPrice: 89.9, lastCurrency: "EUR" }), "fr")).toBeNull();
+    expect(ownTargetText(undefined, "fr")).toBeNull();
+  });
+});
+
 describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vient le prix, le clavier se ferme", () => {
   /** Espaces insécables d'Intl ramenées à des espaces. */
   const plain = (text: string | null) => (text ?? "").replace(/[\u00a0\u202f]/g, " ");
@@ -705,7 +734,9 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
     expect(plain(targetHint(saved, "120", "120", "fr"))).toBe("Votre seuil enregistré. Dernier prix vu : 89 €.");
     expect(targetHint(state({ targetPrice: 120 }), "120", "120", "fr")).toBe("Votre seuil enregistré.");
     const prefilled = state({ lastPrice: 89, lastCurrency: "EUR" });
-    expect(targetHint(prefilled, "89", "89", "fr")).toBe("Pré-rempli avec le dernier prix vu. Vous pouvez le baisser.");
+    // Retour du fondateur sur le build 13 : le prix de la boutique dit ce qu'il veut dire, enregistré ou seulement proposé.
+    expect(targetHint(prefilled, "89", "89", "fr")).toBe("C'est le prix de la boutique : l'alerte part dès qu'il baisse.");
+    expect(targetHint(state({ targetPrice: 89, lastPrice: 89, lastCurrency: "EUR" }), "89", "89", "fr")).toBe("C'est le prix de la boutique : l'alerte part dès qu'il baisse.");
     // Tapé par la personne : jamais « pré-rempli ».
     expect(plain(targetHint(prefilled, "75", "89", "fr"))).toBe("Dernier prix vu : 89 €.");
     expect(targetHint(state(), "75", "", "fr")).toBeNull();

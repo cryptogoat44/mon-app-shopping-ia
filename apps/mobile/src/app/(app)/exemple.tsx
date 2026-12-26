@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Animated, Platform, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useRouter } from "expo-router";
 import { getActiveLocale, t } from "@/i18n";
 import { Button } from "@/components/button";

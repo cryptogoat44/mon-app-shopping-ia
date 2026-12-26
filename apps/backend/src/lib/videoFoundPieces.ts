@@ -6,17 +6,20 @@
 // Lecture seule des tables des migrations 0038 et 0039 (aucune migration) ;
 // l'attestation passe par la fonction video_confirm de 0038, qui l'accepte
 // déjà. Routes additives (routes/videoLinks.ts), derrière l'interrupteur
-// VIDEO_FOUND_PIECES_ENABLED, ÉTEINT par défaut. GET /api/video-links/lookup
-// garde sa règle des deux membres (videoMemory.ts), pour les apps installées.
+// VIDEO_FOUND_PIECES_ENABLED, ÉTEINT par défaut. GET /api/video-links/lookup a
+// sa propre liste (videoMemory.ts ; videoFirstMember.ts dès le premier membre).
 //
 // Règles de certitude (décision du fondateur, plan du build 9, partie 9.1,
 // point 6) :
 // - lien CERTAIN : la recherche est partie de notre lecteur (sources
 //   « tiktok_player », « instagram_player ») ET le spot date d'après la
-//   publication de la politique qui l'annonce (CERTAIN_RULE.since) : la pièce
-//   est montrée dès le premier membre. Un spot plus ancien (les apps des
-//   builds 6 à 8 notent déjà ces sources, sous la promesse « au moins deux
-//   membres ») reste pour toujours sous la règle des deux membres ;
+//   publication de la politique qui l'annonce (certainSince : seulement avec
+//   le réglage VIDEO_FIRST_MEMBER_SINCE) : la pièce est montrée dès le premier
+//   membre, et c'est toujours le PREMIER résultat montrable de sa recherche
+//   (readFirstShown) ; retiré par la modération, jamais le suivant à sa place.
+//   Un spot plus ancien (les apps des builds 6 à 8 notent déjà ces sources,
+//   sous la promesse « au moins deux membres ») reste pour toujours sous la
+//   règle des deux membres ;
 // - lien PROBABLE : capture d'écran associée à la vidéo dans les 10 minutes
 //   (« share », « visual_intelligence », « app », « web ») : montrée
 //   seulement quand VIDEO_MEMORY_MIN_MEMBERS membres distincts l'ont trouvée,
@@ -38,8 +41,9 @@ import { env } from "../env.js";
 import { fetchAffiliateUrls, isAffiliateLink } from "./affiliateLinks.js";
 import { parisDayOf } from "./lookPages.js";
 import { displayedSection, keptMatchRows, trustOfferOf } from "./searchRows.js";
+import { looksLikeFakeShop } from "./shopTrust.js";
 import { DatabaseReadError, parseDbRows, webUrlOrNull } from "./validation.js";
-import { VIDEO_MEMORY_MIN_MEMBERS, confirmVideoProduct, productKeyOf } from "./videoMemory.js";
+import { SPOT_ITEMS_MAX, VIDEO_MEMORY_MIN_MEMBERS, confirmVideoProduct, productKeyOf } from "./videoMemory.js";
 
 /** Spots lus au plus par vidéo, les plus récents (tenue en charge). */
 export const FOUND_PIECES_SPOTS_MAX = 200;
@@ -48,7 +52,7 @@ export const FOUND_PIECES_SPOTS_MAX = 200;
  * prix se comparent sur toute la recherche ; les boutiques, rangées après la recherche visuelle, ne sont jamais coupées). */
 export const FOUND_PIECE_ROWS_MAX = 100;
 /** Confirmations lues au plus par vidéo. */
-const CONFIRMATIONS_MAX = 1_000;
+export const CONFIRMATIONS_MAX = 1_000;
 /** Taille des paquets d'identifiants d'un filtre « in » (adresse de la requête bornée). */
 const CHUNK = 50;
 /** Sources d'un lien certain : la recherche est partie de notre lecteur. */
@@ -57,10 +61,25 @@ export const CERTAIN_SOURCES = ["tiktok_player", "instagram_player"] as const;
  * de confidentialité en ligne depuis le build 6 promet : « une pièce n'est montrée qu'une fois trouvée par au moins deux
  * membres différents : une recherche isolée n'est jamais visible des autres », alors que les apps des builds 6 à 8
  * notent déjà les sources « tiktok_player » et « instagram_player ». Un spot créé AVANT `since` reste donc sous la règle
- * des deux membres, pour toujours. `null` : la règle n'est pas encore en vigueur (aucun spot n'est certain). Le lot
- * « branchement » y écrit l'instant (ISO 8601 avec fuseau, ex. "2026-12-15T00:00:00+01:00") où la nouvelle politique
- * est publiée, jamais plus tôt. Un objet, et non une simple constante, pour que les tests puissent la poser (comme env). */
-export const CERTAIN_RULE: { since: string | null } = { since: null };
+ * des deux membres, pour toujours. La politique qui annonce l'affichage dès la première personne est dans le code depuis
+ * le 9 décembre 2026 et en ligne, avec certitude, depuis le 22 ; la date écrite est plus tardive, pour qu'aucune
+ * recherche faite avant la décision du fondateur (26 décembre 2026) ne soit jamais montrée seule. Jamais plus tôt : 1 h
+ * du matin à Paris, pour la marge des recherches de la veille au soir (lib/startDay.ts).
+ * Cette date ne fait RIEN à elle seule : lire `certainSince`. `null` : aucun spot n'est certain. Un objet, et non une
+ * simple constante, pour que les tests puissent la poser (comme env). */
+export const CERTAIN_RULE: { since: string | null } = { since: "2026-12-27T00:00:00.000Z" };
+
+/** Premier build de l'app iPhone dont la politique annonce l'affichage dès le premier membre. */
+export const FIRST_MEMBER_MIN_BUILD = 9;
+
+/** La date en vigueur : le jour écrit par le fondateur (VIDEO_FIRST_MEMBER_SINCE, env.ts), jamais avant CERTAIN_RULE.
+ * `null` (aucun lien n'est certain, la règle des deux membres vaut partout) : réglage absent, ou builds 6 à 8 encore
+ * admis par le serveur (APP_MIN_IOS_BUILD), qui affichent l'ancienne promesse à leurs membres. */
+export function certainSince(): string | null {
+  const day = env.VIDEO_FIRST_MEMBER_SINCE;
+  if (day === null || CERTAIN_RULE.since === null || (env.APP_MIN_IOS_BUILD ?? 0) < FIRST_MEMBER_MIN_BUILD) return null;
+  return Date.parse(day) > Date.parse(CERTAIN_RULE.since) ? day : CERTAIN_RULE.since;
+}
 
 type Server = Pick<FastifyInstance, "supabaseAdmin" | "log">;
 
@@ -73,7 +92,7 @@ export function isCertainSource(source: string): boolean {
   return (CERTAIN_SOURCES as readonly string[]).includes(source);
 }
 
-/** Lien certain : source de notre lecteur ET spot créé depuis `since` (CERTAIN_RULE). `since` null ou illisible, date
+/** Lien certain : source de notre lecteur ET spot créé depuis `since` (certainSince). `since` null ou illisible, date
  * du spot illisible : jamais certain (la règle des deux membres s'applique). */
 export function isCertainSpot(spot: Pick<FoundSpot, "source" | "createdAt">, since: string | null): boolean {
   if (since === null || !isCertainSource(spot.source)) return false;
@@ -88,6 +107,9 @@ export interface FoundSpot {
   source: string;
   searchId: string;
   createdAt: string;
+  /** Lien certain : la clé du premier résultat montrable de sa recherche (readFirstShown), s'il est encore rattaché au
+   * spot. `null` : retiré par la modération, ou aucun ; ce spot ne montre alors rien à lui seul. */
+  firstKey: string | null;
 }
 export interface FoundItem {
   spotId: string;
@@ -102,7 +124,8 @@ export interface FoundConfirmation {
 }
 /** Une pièce montrée (usage interne : contient des identifiants, jamais rendus tels quels). */
 export interface FoundGroup {
-  /** La clé représentante : trouvée par le plus de membres, puis meilleur rang, puis la plus récente. */
+  /** La clé représentante : trouvée par le plus de membres, puis meilleur rang, puis la plus récente ; montrée par un seul
+   * lien certain : le premier résultat de sa recherche. */
   productKey: string;
   /** Sa ligne de résultat la plus récente. */
   productMatchId: string;
@@ -124,12 +147,15 @@ const byRecent = (a: FoundSpot, b: FoundSpot) => time(b.createdAt) - time(a.crea
 
 /** Les pièces montrées d'une vidéo, d'après ses spots (comptes suspendus déjà retirés par l'appelant), leurs éléments
  * et les confirmations. Logique PURE : triées par confirmations, puis membres, puis récence ; VIDEO_PRODUCTS_LIMIT au
- * plus ; seuls les FOUND_PIECES_SPOTS_MAX spots les plus récents comptent. `certainSince` : CERTAIN_RULE.since. */
+ * plus ; seuls les FOUND_PIECES_SPOTS_MAX spots les plus récents comptent. `certainSince` : la date en vigueur, ou null.
+ * `viewerId` : la personne qui regarde ; sa propre pièce, qu'elle est seule à avoir trouvée, ne lui est pas présentée comme
+ * celle d'autres membres. */
 export function foundPieces(input: {
   spots: readonly FoundSpot[];
   items: readonly FoundItem[];
   confirmations: readonly FoundConfirmation[];
   certainSince: string | null;
+  viewerId: string | null;
 }): FoundGroup[] {
   const spots = [...input.spots].sort(byRecent).slice(0, FOUND_PIECES_SPOTS_MAX);
   const spotById = new Map(spots.map((spot) => [spot.id, spot]));
@@ -185,10 +211,11 @@ export function foundPieces(input: {
     // `members` garde l'ordre du plus récent au plus ancien (spots triés plus haut).
     const users = new Set(members.map((spot) => spot.userId));
     // Un spot de notre lecteur plus ancien que la règle n'est ni certain ni attestable : deux membres, comme avant.
-    const certain = members.filter((spot) => isCertainSpot(spot, input.certainSince));
+    const certain = members.filter((spot) => spot.firstKey !== null && isCertainSpot(spot, input.certainSince));
     // Attestation : le membre qui a apporté la pièce par une source probable a confirmé une clé de SON spot.
     const attested = members.filter((spot) => !isCertainSource(spot.source) && input.confirmations.some((c) => c.userId === spot.userId && keysOf(spot.id).has(c.productKey)));
-    if (certain.length === 0 && users.size < VIDEO_MEMORY_MIN_MEMBERS && attested.length === 0) continue;
+    const alone = users.size < VIDEO_MEMORY_MIN_MEMBERS && attested.length === 0;
+    if (alone && (certain.length === 0 || users.has(input.viewerId ?? ""))) continue;
 
     const perKey = new Map<string, { users: Set<string>; bestRank: number | null; latest: number; matchId: string }>();
     for (const spot of members) {
@@ -209,7 +236,10 @@ export function foundPieces(input: {
       }
     }
     const keys = [...perKey.keys()].sort();
-    const representative = [...perKey.entries()].sort(([keyA, a], [keyB, b]) => {
+    // Montrée par le seul lien certain : le premier résultat de la recherche, jamais une de ses ressemblances.
+    const candidates = alone ? [...perKey.entries()].filter(([key]) => key === certain[0]!.firstKey) : [...perKey.entries()];
+    if (candidates.length === 0) continue;
+    const representative = candidates.sort(([keyA, a], [keyB, b]) => {
       if (b.users.size !== a.users.size) return b.users.size - a.users.size;
       if (a.bestRank !== b.bestRank) return a.bestRank === null ? 1 : b.bestRank === null ? -1 : a.bestRank - b.bestRank;
       if (b.latest !== a.latest) return b.latest - a.latest;
@@ -239,13 +269,13 @@ export function foundPieces(input: {
 }
 
 const ID_ROWS = z.array(z.object({ id: z.guid() }));
-const SPOT_ROWS = z.array(z.object({ id: z.guid(), user_id: z.guid(), source: z.string(), search_id: z.guid(), created_at: z.string() }));
-const ITEM_ROWS = z.array(z.object({ video_spot_id: z.guid(), product_match_id: z.guid(), product_key: z.string().regex(/^[0-9a-f]{64}$/) }));
-const CONFIRMATION_ROWS = z.array(z.object({ user_id: z.guid(), product_key: z.string().regex(/^[0-9a-f]{64}$/) }));
-const USER_ROWS = z.array(z.object({ user_id: z.guid() }));
+export const SPOT_ROWS = z.array(z.object({ id: z.guid(), user_id: z.guid(), source: z.string(), search_id: z.guid(), created_at: z.string() }));
+export const ITEM_ROWS = z.array(z.object({ video_spot_id: z.guid(), product_match_id: z.guid(), product_key: z.string().regex(/^[0-9a-f]{64}$/) }));
+export const CONFIRMATION_ROWS = z.array(z.object({ user_id: z.guid(), product_key: z.string().regex(/^[0-9a-f]{64}$/) }));
+export const USER_ROWS = z.array(z.object({ user_id: z.guid() }));
 const RANK_ROWS = z.array(z.object({ id: z.guid(), rank: z.number().int().nullable(), origin: z.string().nullable().optional() }));
 // numeric : un nombre, ou un texte selon le pilote de la base.
-const PRICE = z.union([z.string(), z.number()]).nullable();
+export const PRICE = z.union([z.string(), z.number()]).nullable();
 const MATCH_ROWS = z.array(
   z.object({
     id: z.guid(),
@@ -278,8 +308,28 @@ const OFFER_ROWS = z.array(
 );
 const SEARCH_DAY_ROWS = z.array(z.object({ created_at: z.string() }));
 const PIECE_COLUMNS = "id, product_name, brand, image_url, image_hd_url, price_min, currency, merchant_name, merchant_url";
+const FIRST_ROWS = z.array(
+  z.object({
+    id: z.guid(),
+    search_id: z.guid(),
+    origin: z.string().nullable(),
+    product_name: z.string(),
+    brand: z.string().nullable(),
+    image_url: z.string(),
+    image_hd_url: z.string().nullable(),
+    price_min: PRICE,
+    currency: z.string().nullable(),
+    merchant_name: z.string().nullable(),
+    merchant_url: z.string(),
+  })
+);
+const FIRST_COLUMNS = "id, search_id, origin, product_name, brand, image_url, image_hd_url, price_min, currency, merchant_name, merchant_url";
+export type FirstShown = z.infer<typeof FIRST_ROWS>[number];
+/** Les rangs qu'un spot peut rattacher (lib/videoMemory.ts). */
+const RANKS = Array.from({ length: SPOT_ITEMS_MAX }, (_, index) => index + 1);
 
-function chunks<T>(values: readonly T[]): T[][] {
+/** Des paquets de CHUNK valeurs, pour un filtre « in ». */
+export function chunks<T>(values: readonly T[]): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < values.length; i += CHUNK) out.push(values.slice(i, i + CHUNK));
   return out;
@@ -292,7 +342,7 @@ const priceOf = (value: string | number | null): number | null => {
 };
 
 /** L'identifiant de la vidéo dans la mémoire, ou null (jamais spottée). */
-async function sourceIdOf(fastify: Server, link: VideoLink): Promise<string | null> {
+export async function sourceIdOf(fastify: Server, link: VideoLink): Promise<string | null> {
   const rows = parseDbRows(
     ID_ROWS,
     await fastify.supabaseAdmin.from("video_sources").select("id").eq("platform", link.platform).eq("video_key", link.videoKey).limit(1),
@@ -312,8 +362,31 @@ async function ranksOf(fastify: Server, matchIds: readonly string[]): Promise<Ma
   return ranks;
 }
 
-/** Les pièces montrées d'une vidéo (identifiants internes compris), ou [] pour une vidéo inconnue. */
-async function readGroups(fastify: Server, link: VideoLink): Promise<FoundGroup[]> {
+/** Le premier résultat que l'on peut montrer aux autres sur la foi d'UNE SEULE recherche, par recherche : jamais un résultat
+ * trouvé avec les mots tapés, ni une boutique masquée, ni une adresse qui imite une marque (looksLikeFakeShop : le prix
+ * suspect se juge parmi toutes les offres, qu'on ne relit pas ici ; dans le doute, la suivante). Les lignes d'une recherche
+ * tiennent dans CHUNK × SPOT_ITEMS_MAX, sous les 1 000 que la base rend en une lecture. */
+export async function readFirstShown(fastify: Server, searchIds: readonly string[]): Promise<Map<string, FirstShown>> {
+  const parts = await Promise.all(
+    chunks([...new Set(searchIds)]).map(async (part) =>
+      parseDbRows(
+        FIRST_ROWS,
+        await fastify.supabaseAdmin.from("product_matches").select(FIRST_COLUMNS).in("search_id", part).in("rank", RANKS).order("rank", { ascending: true }),
+        "Premier membre : résultats"
+      )
+    )
+  );
+  const first = new Map<string, FirstShown>();
+  for (const match of parts.flat()) {
+    if (first.has(match.search_id) || match.origin === "words" || webUrlOrNull(match.merchant_url) === null) continue;
+    if (looksLikeFakeShop(match.merchant_url) || keptMatchRows([match]).length === 0) continue;
+    first.set(match.search_id, match);
+  }
+  return first;
+}
+
+/** Les pièces montrées d'une vidéo à `viewerId` (identifiants internes compris), ou [] pour une vidéo inconnue. */
+async function readGroups(fastify: Server, link: VideoLink, viewerId: string): Promise<FoundGroup[]> {
   const sourceId = await sourceIdOf(fastify, link);
   if (!sourceId) return [];
   const spots = parseDbRows(
@@ -347,12 +420,21 @@ async function readGroups(fastify: Server, link: VideoLink): Promise<FoundGroup[
     fastify,
     items.map((item) => item.product_match_id)
   );
+  // Liens certains seulement (aucun quand le réglage est absent : aucune lecture de plus).
+  const since = certainSince();
+  const first = await readFirstShown(
+    fastify,
+    kept.filter((spot) => isCertainSpot({ source: spot.source, createdAt: spot.created_at }, since)).map((spot) => spot.search_id)
+  );
+  const attached = new Map(items.map((item) => [`${item.video_spot_id} ${item.product_match_id}`, item.product_key]));
+  const firstKeyOf = (spot: (typeof kept)[number]) => attached.get(`${spot.id} ${first.get(spot.search_id)?.id}`) ?? null;
   return foundPieces({
-    spots: kept.map((spot) => ({ id: spot.id, userId: spot.user_id, source: spot.source, searchId: spot.search_id, createdAt: spot.created_at })),
+    spots: kept.map((spot) => ({ id: spot.id, userId: spot.user_id, source: spot.source, searchId: spot.search_id, createdAt: spot.created_at, firstKey: firstKeyOf(spot) })),
     // Un résultat trouvé avec des mots tapés (ou disparu) ne compte pas.
     items: items.filter((item) => ranks.has(item.product_match_id)).map((item) => ({ spotId: item.video_spot_id, productKey: item.product_key, productMatchId: item.product_match_id, rank: ranks.get(item.product_match_id) ?? null })),
     confirmations: confirmations.filter((row) => !suspended.has(row.user_id)).map((row) => ({ userId: row.user_id, productKey: row.product_key })),
-    certainSince: CERTAIN_RULE.since,
+    certainSince: since,
+    viewerId,
   });
 }
 
@@ -375,7 +457,8 @@ async function piecesOf(fastify: FastifyInstance, groups: readonly FoundGroup[])
   const affiliateUrls = await fetchAffiliateUrls(fastify, [...byId.keys()]);
   return groups.flatMap((group) => {
     const row = byId.get(group.productMatchId);
-    if (!row) return [];
+    // Une seule personne, une adresse qui imite une marque : pas montrée (comme readFirstShown).
+    if (!row || (group.finders < VIDEO_MEMORY_MIN_MEMBERS && looksLikeFakeShop(row.merchant_url))) return [];
     const affiliateUrl = affiliateUrls.get(row.id) ?? null;
     const piece: VideoFoundPiece = {
       productKey: group.productKey,
@@ -396,8 +479,8 @@ async function piecesOf(fastify: FastifyInstance, groups: readonly FoundGroup[])
 
 /** Les pièces déjà trouvées depuis une vidéo, sans aucun identifiant. Vidéo inconnue : []. Lecture impossible :
  * DatabaseReadError. */
-export async function readFoundPieces(fastify: FastifyInstance, link: VideoLink): Promise<VideoFoundPiece[]> {
-  return (await piecesOf(fastify, await readGroups(fastify, link))).map(({ piece }) => piece);
+export async function readFoundPieces(fastify: FastifyInstance, link: VideoLink, viewerId: string): Promise<VideoFoundPiece[]> {
+  return (await piecesOf(fastify, await readGroups(fastify, link, viewerId))).map(({ piece }) => piece);
 }
 
 /** La page d'une pièce : la pièce montrée qui contient cette clé, et « Cette pièce dans d'autres boutiques » de la
@@ -407,8 +490,8 @@ export async function readFoundPieces(fastify: FastifyInstance, link: VideoLink)
  * identifiée (une de ces boutiques, ou la première proposition visuelle) ; les autres propositions visuelles sont des
  * pièces qui se ressemblent seulement : jamais présentées comme la même pièce. Jamais les résultats trouvés avec les
  * mots tapés d'une personne. Pièce non montrée : null. */
-export async function readFoundPiece(fastify: FastifyInstance, link: VideoLink, productKey: string): Promise<VideoFoundPieceDetail | null> {
-  const groups = await readGroups(fastify, link);
+export async function readFoundPiece(fastify: FastifyInstance, link: VideoLink, viewerId: string, productKey: string): Promise<VideoFoundPieceDetail | null> {
+  const groups = await readGroups(fastify, link, viewerId);
   const group = groups.find((candidate) => candidate.keys.includes(productKey));
   if (!group) return null;
   const [shown] = await piecesOf(fastify, [group]);

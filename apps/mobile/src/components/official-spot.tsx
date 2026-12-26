@@ -103,6 +103,9 @@ import { playerBack, resultBehindOnFocus, takeVideoReturnFrom } from "@/lib/spot
 import { VideoContextLabel } from "@/components/video-context-label";
 import { Button } from "@/components/button";
 import { SpotFlowHeader } from "@/components/spot-flow-header";
+import { ACCESSIBILITY_TEXT_SCALE_FROM } from "@/lib/text-fit";
+import { FloorStack, FoundTab, useFloors } from "@/components/found-floor";
+import type { FoundPieces } from "@/components/video-products";
 import { themedStyles } from "@/theme/themed-styles";
 
 /** Le changement d'état « entourée » : un seul mouvement doux. */
@@ -149,8 +152,13 @@ interface CommonProps {
   onBack?: () => void;
   /** L'image cherchée, à chaque recherche lancée (la trace de « Mes vidéos »). */
   onShot?: (shot: OfficialShot) => void;
-  /** Sous la ligne de l'attribution, tant que rien n'est entouré (les pièces déjà repérées). */
-  belowFold?: ReactNode;
+  /** Les pièces déjà repérées ici (components/found-floor.tsx) : l'onglet à droite de l'attribution, et la page du dessous.
+   * null : aucune, pas d'onglet. */
+  found?: FoundPieces | null;
+  /** Une de ses propres pièces est touchée : ses résultats. */
+  onOpenOwn?: (searchId: string) => void;
+  /** Aucune pièce encore : la phrase qui invite à spotter la première, seulement s'il reste la place de la lire. */
+  nothingFound?: ReactNode;
   /** La sorte réellement montrée, à chaque changement (relecture du build 10 : un lien « /video/ » qui se révèle être
    * des photos ; la liste des pièces dit alors « cette publication »). */
   onKind?: (kind: OfficialKind) => void;
@@ -294,9 +302,9 @@ interface ViewProps extends CommonProps {
   openKind: OfficialKind;
 }
 
-function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, onKind, belowFold, waitingSince }: ViewProps) {
+function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momentImage, playWhenReady, onFallback, onBack, onShot, onKind, found = null, onOpenOwn = noop, nothingFound, waitingSince }: ViewProps) {
   const router = useRouter();
-  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReduceMotion();
   // Build 10 (décision du fondateur) : « Toute l'image » n'est plus montrée dans le lecteur ; VoiceOver, qui ne peut pas
@@ -329,6 +337,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // Une photo est montrée (diaporama TikTok, photo d'un carrousel) : ni instant, ni barre. L'élément vidéo d'un carrousel
   // garde notre barre et son instant, comme au build 8.
   const stillPhoto = isPhotos && !canPlay;
+  // La carte d'Instagram telle quelle (script coupé par le serveur, ou en échec) : la personne lit la vidéo dans la carte,
+  // l'app n'en connaît ni l'instant ni l'élément. Jamais « 0:00 » ni « 1 » inventés : rien n'est écrit, envoyé ni gardé.
+  const momentUnknown = stillPhoto || hook.card;
 
   const [state, dispatch] = useReducer(viewerReducer, openKind === "photos" ? "photo" : "video", viewerStart);
   useEffect(() => {
@@ -700,7 +711,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     // L'image passe au brouillon de la recherche : c'est lui qui l'efface (« Fermer », brouillon suivant).
     capturer.searched(shot.uri);
     ownImages.current.add(shot.uri);
-    const seconds = stillPhoto ? null : momentOfFrame(shot.seconds);
+    const seconds = momentUnknown ? null : momentOfFrame(shot.seconds);
     const draft = beginFromPhoto(
       shot.uri,
       { width: shot.width, height: shot.height },
@@ -709,9 +720,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
         discardImageAfterSearch: true,
       }
     );
-    onShotRef.current?.({ itemIndex: shot.photoIndex, seconds: stillPhoto ? null : shot.seconds, kind: isPhotos ? "photos" : "video" });
+    onShotRef.current?.({ itemIndex: shot.photoIndex, seconds: momentUnknown ? null : shot.seconds, kind: isPhotos ? "photos" : "video" });
     setFrame({ status: "ready", draft, key: token, size: { width: shot.width, height: shot.height } });
-  }, [captureNow, capturer, url, platform, creatorHandle, isPhotos, stillPhoto]);
+  }, [captureNow, capturer, url, platform, creatorHandle, isPhotos, momentUnknown]);
 
   // ---- Les gestes ----
   // Un toucher reçu pendant qu'une image se fige : la relance attend la fin de la prise (plus bas). Retenu avec la phase
@@ -988,6 +999,13 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [circled]);
 
+  // Les pièces déjà repérées ici, un étage plus bas (components/found-floor.tsx). « Une autre pièce » revient à ce lecteur :
+  // il se montre, à son nouveau moment.
+  const floors = useFloors(found !== null, circled, startKey);
+  // L'onglet ne paraît en douceur qu'une fois : revenu de « entourée », il est là d'emblée.
+  const [tabSeen, setTabSeen] = useState(false);
+  if (circled && found !== null && !tabSeen) setTabSeen(true);
+
   // Le bas d'écran « entourée » apparaît en fondu (les fondus restent sous « Réduire les animations »).
   // Recette du build 12 (point 40) : remis à 0 en quittant « entourée », pendant que sa vue native est encore attachée
   // à cette valeur ; sans conséquence désormais, cette vue-là est démontée (clé `below`, lib/viewer-state.ts belowFrame).
@@ -1082,7 +1100,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       ? t.player.videoBy(platformName, shownHandle)
       : t.player.frameTitle(platformName);
   const position = photoPositionText(tk.photoIndex, tk.photoCount);
-  const contextLabel = isPhotos ? t.player.photos.attachedPhotos(platformName, position) : undefined;
+  const contextLabel = isPhotos ? t.player.photos.attachedPhotos(platformName, hook.card ? null : position) : undefined;
   const zoomEnabled = paused && revealed && layersShown && posed !== null && !scrubbing;
   // VoiceOver : des photos sont « réglables » (balayer haut/bas = photo suivante/précédente).
   const adjustable = isPhotos && hook.revealed && !hook.card && Platform.OS !== "web";
@@ -1144,14 +1162,18 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       >
         {/* Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter. */}
         <SpotFlowHeader onBack={goBack} onClose={question.flow.close} />
+        <FloorStack floors={floors} found={found} onOpenOwn={onOpenOwn}>
         <ScrollView
           ref={question.scrollRef}
           contentContainerStyle={styles.content}
-          scrollEnabled={!scrubbing && !tracing}
+          scrollEnabled={!scrubbing && !tracing && !floors.locked}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
           automaticallyAdjustKeyboardInsets
-          onScroll={question.onScroll}
+          onScroll={(event) => {
+            question.onScroll(event);
+            floors.onScroll(event);
+          }}
           scrollEventThrottle={32}
           onContentSizeChange={question.onContentSizeChange}
           showsVerticalScrollIndicator={false}
@@ -1327,7 +1349,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                   <View onLayout={(event) => question.measureAsk("context", event.nativeEvent.layout.height)}>
                     <VideoContextLabel
                       label={contextLabel}
-                      preview={{ url, platform, creatorHandle, source: platform === "tiktok" ? "tiktok_player" : "instagram_player", momentSeconds: stillPhoto ? null : momentOfFrame(tk.currentTime) }}
+                      preview={{ url, platform, creatorHandle, source: platform === "tiktok" ? "tiktok_player" : "instagram_player", momentSeconds: momentUnknown ? null : momentOfFrame(tk.currentTime) }}
                     />
                   </View>
                   <SpotQuestion key="pending" question={{ ...question, ask: { ...question.ask, canLaunch: false, frameHint: !isAdjustedCrop(state.zone?.crop ?? null) } }} photoShown={false} />
@@ -1337,7 +1359,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
           ) : (
             // Collé sous le cadre quand il glisse (la mise en page est déjà à l'arrivée). Sa propre vue (clé `below`), sans
             // opacité animée : toujours visible au retour de « entourée » (point 40).
-            <Animated.View key={below} style={{ transform: [{ translateY: glide.shift }] }}>
+            <Animated.View key={below} style={{ transform: [{ translateY: glide.shift }] }} onLayout={floors.onFoldLayout}>
               {notice ? (
                 // À la place de la barre, à la même hauteur (rien ne saute) : le message de la plateforme et son action.
                 <View style={[styles.noticeBlock, { minHeight: controlsHeight }]} accessibilityLiveRegion="polite">
@@ -1402,8 +1424,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                 <View style={styles.controls}>{playerControls}</View>
               )}
               {/* La ligne de 44 pt : l'attribution (le compte, « Ouvrir dans … ») et « Toute l'image », en pause
-                  seulement (sa place reste en lecture : rien ne saute). */}
-              <View style={styles.line}>
+                  seulement, avec VoiceOver (sa place reste en lecture : rien ne saute). À droite, l'onglet des pièces déjà
+                  repérées, loin des commandes de la vidéo (validé par le fondateur le 26 décembre 2026). */}
+              <View style={[styles.line, found && fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM ? styles.lineWrapped : null]}>
                 <View style={styles.attribution}>
                   <Text style={styles.caption} numberOfLines={1}>
                     {caption}
@@ -1416,16 +1439,19 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                     </Pressable>
                   ) : null}
                 </View>
-                <View
-                  style={[styles.wholeSlot, wholeShown ? null : styles.hidden]}
-                  pointerEvents={wholeShown ? "auto" : "none"}
-                  accessibilityElementsHidden={!wholeShown}
-                  importantForAccessibility={wholeShown ? "auto" : "no-hide-descendants"}
-                >
-                  <Pressable onPress={chooseWhole} disabled={!wholeShown} style={styles.wholeButton} accessibilityRole="button" accessibilityLabel={t.targeting.wholeImage}>
-                    <Text style={styles.link}>{t.player.official.wholeImageShort}</Text>
-                  </Pressable>
-                </View>
+                {screenReader ? (
+                  <View
+                    style={[styles.wholeSlot, wholeShown ? null : styles.hidden]}
+                    pointerEvents={wholeShown ? "auto" : "none"}
+                    accessibilityElementsHidden={!wholeShown}
+                    importantForAccessibility={wholeShown ? "auto" : "no-hide-descendants"}
+                  >
+                    <Pressable onPress={chooseWhole} disabled={!wholeShown} style={styles.wholeButton} accessibilityRole="button" accessibilityLabel={t.targeting.wholeImage}>
+                      <Text style={styles.link}>{t.player.official.wholeImageShort}</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+                {found ? <FoundTab found={found} arriving={!tabSeen} onPress={floors.goDown} /> : null}
               </View>
               {/* Instagram : un saut pas encore suivi par l'image ; on ne peut pas entourer tant qu'elle n'est pas là. */}
               {hook.loadingFrame && paused && !card ? (
@@ -1445,10 +1471,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                   </Pressable>
                 </View>
               ) : null}
-              {belowFold}
             </Animated.View>
           )}
+          {!circled && !found && nothingFound && floors.room >= NOTHING_FOUND_ROOM * fontScale ? nothingFound : null}
         </ScrollView>
+        </FloorStack>
       </View>
       {working ? (
         <View style={StyleSheet.absoluteFill}>
@@ -1460,6 +1487,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
 }
 
 const noop = () => {};
+/** « Pas encore de pièce à montrer… » : sa marge et ses deux lignes. */
+const NOTHING_FOUND_ROOM = space.lg + 2 * lineHeight.caption;
 const NO_PARAMS = {};
 const HIT_SLOP = { top: 6, bottom: 10, left: 8, right: 8 };
 
@@ -1474,9 +1503,11 @@ const styles = themedStyles(() => ({
   // Posé sur la rangée des points, à gauche (les points restent au centre) : 44 pt à toucher, centré dans les 52 pt.
   musicButton: { position: "absolute", left: 0, top: (STEPPER_HEIGHT - 44) / 2, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
-  attribution: { flexShrink: 1, minWidth: 0 },
+  // Tailles d'accessibilité : l'onglet passe sous l'attribution plutôt que de la couper.
+  lineWrapped: { flexWrap: "wrap", rowGap: space.sm },
+  attribution: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },
   caption: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  openLink: { alignSelf: "flex-start" },
+  openLink: { alignSelf: "flex-start", maxWidth: "100%" },
   link: { ...lienSouligne, fontSize: font.caption, color: color.vert },
   wholeSlot: { flexShrink: 0 },
   wholeButton: { minHeight: sizes.touchTarget, justifyContent: "center", alignItems: "flex-end" },

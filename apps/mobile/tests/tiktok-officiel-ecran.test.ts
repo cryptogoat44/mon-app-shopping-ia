@@ -88,7 +88,7 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
   });
 
   it("la ligne de 44 pt : l'attribution (rôle lien, libellé « Ouvrir dans TikTok ») et « Toute l'image » (libellé « Utiliser toute l'image »)", () => {
-    const line = between(SCREEN, "<View style={styles.line}>", "{belowFold}");
+    const line = between(SCREEN, "<View style={[styles.line,", "{/* Instagram : un saut");
     expect(line).toContain('accessibilityRole="link" accessibilityLabel={t.player.openIn(platformName)}');
     expect(line).toContain("{t.player.official.wholeImageShort}");
     expect(line).toContain("accessibilityLabel={t.targeting.wholeImage}");
@@ -229,7 +229,7 @@ describe("corrections après relecture", () => {
     // Le cadre, la rangée « ‹ 3 / 8 › », le toucher et le contexte de la recherche suivent isPhotos.
     // Relecture finale : une photo n'a pas d'instant ; l'élément vidéo d'un carrousel garde le sien.
     expect(SCREEN).toContain("const stillPhoto = isPhotos && !canPlay;");
-    expect(SCREEN).toContain("const seconds = stillPhoto ? null : momentOfFrame(shot.seconds);");
+    expect(SCREEN).toContain("const seconds = momentUnknown ? null : momentOfFrame(shot.seconds);");
     expect(SCREEN).toContain(") : isPhotos ? (\n");
   });
 });

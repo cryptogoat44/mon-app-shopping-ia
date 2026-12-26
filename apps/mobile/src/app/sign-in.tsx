@@ -70,6 +70,7 @@ export default function SignInScreen() {
 
   return (
     <AuthScreen
+      water
       onBack={() => (router.canGoBack() ? router.back() : router.replace("/bienvenue"))}
       footer={
         // Analyse « parcours » (16 décembre 2026) : l'un REMPLACE l'autre ; la pile reste « Bienvenue → un écran » (avant,
@@ -77,8 +78,8 @@ export default function SignInScreen() {
         <AuthSwitch question={t.auth.signIn.noAccount} action={t.auth.signIn.createAccount} onPress={() => router.replace("/sign-up")} />
       }
     >
-      <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.signIn.title}</Text>
-      <Text style={styles.subtitle}>{t.auth.signIn.subtitle}</Text>
+      <Text style={[styles.title, styles.centered]} accessibilityRole="header" maxFontSizeMultiplier={LARGE_TITLE_MAX_SCALE}>{t.auth.signIn.title}</Text>
+      <Text style={[styles.subtitle, styles.centered]}>{t.auth.signIn.subtitle}</Text>
 
       {sessionEnded && !error ? (
         <Text style={styles.notice} accessibilityLiveRegion="polite">
@@ -161,4 +162,6 @@ const styles = themedStyles(() => ({
   forgotLabel: { ...lienSouligne, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.encre },
   cta: { marginTop: space.cell },
   apple: { marginTop: space.sm },
+  // Sous le petit « S » (components/auth-form.tsx).
+  centered: { textAlign: "center" },
 }));

@@ -132,7 +132,9 @@ describe("F0-3 : l'élément vidéo d'un carrousel garde notre barre, son pas de
     expect(SCREEN).not.toContain("minHeight: isPhotos ? STEPPER_HEIGHT : CONTROLS_HEIGHT");
     // L'instant part avec la recherche pour un élément vidéo ; jamais pour une photo.
     expect(SCREEN).toContain("const stillPhoto = isPhotos && !canPlay;");
-    expect(SCREEN).toContain("const seconds = stillPhoto ? null : momentOfFrame(shot.seconds);");
+    // La carte d'Instagram telle quelle (script coupé) : l'instant n'est pas connu, il ne part pas non plus.
+    expect(SCREEN).toContain("const momentUnknown = stillPhoto || hook.card;");
+    expect(SCREEN).toContain("const seconds = momentUnknown ? null : momentOfFrame(shot.seconds);");
     expect(SCREEN).not.toContain("const seconds = isPhotos ? null : momentOfFrame(shot.seconds);");
     // Le pilote : un carrousel dont un élément est une vidéo (oui/non, ou premier élément vidéo sous le voile).
     expect(DRIVER).toContain('if (photosSeen.current && (ig.media === "video" || (flags !== null && flags.items > 1 && flags.itemKinds.includes("video")))) mixedSeen.current = true;');

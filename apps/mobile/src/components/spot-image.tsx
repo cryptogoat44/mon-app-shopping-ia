@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { StyleSheet, View, type ImageStyle, type StyleProp, type ViewStyle } from "react-native";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, Platform, StyleSheet, View, type ImageStyle, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { easing } from "@/theme/motion";
 import { color } from "@/theme/tokens";
-import { HD_FADE_MS, imageAfterErrors, imageSources, twoStepLayers, twoStepSources, type PieceImageSize, type TwoStepState } from "@/lib/piece-image";
+import { coverBox, HD_FADE_MS, HD_ALONE_MS, hdShape, imageAfterErrors, imageSources, twoStepLayers, twoStepSources, type PieceImageSize, type TwoStepState } from "@/lib/piece-image";
 
 // Image d'une proposition. Grande carte et fiches (« large », par défaut) :
 // l'originale du marchand (haute définition) en priorité, et la petite
@@ -19,6 +20,10 @@ import { HD_FADE_MS, imageAfterErrors, imageSources, twoStepLayers, twoStepSourc
 // (plinthe) suffit : une vignette d'attente restait superposée à l'image
 // finale sur le web. Carte des résultats (« card ») : deux temps, voir
 // TwoStepImage (« large » aussi, et les grilles des Envies et du Vault).
+// Grande image (`placed`), simulateur du fondateur sur 5e8f1b9 (26 décembre 2026 : « la grande photo paraît coupée en deux et
+// décalée, 0,15 s, puis se met en place ») : son cadre n'est connu qu'une fois la photo lue. Or le fondu d'expo-image, sur iPhone,
+// repart à chaque changement de cadre ou de cadrage, et montre alors l'ancienne photo dans le nouveau cadre. Ses fondus sont donc
+// les nôtres, d'opacité seule : l'image, elle, prend sa place d'un coup, encore invisible.
 export function SpotImage({
   hdUri,
   fallbackUri,
@@ -29,7 +34,9 @@ export function SpotImage({
   size = "large",
   fullResolution = false,
   fadeIn = false,
+  placed,
   ground = false,
+  frameRatio,
   onImageSize,
   onImageLoadedWithoutSize,
   onImageFailed,
@@ -53,9 +60,15 @@ export function SpotImage({
   /** La première image arrive en fondu court (version 6 ; toutes les tuiles de pièce) ; d'un coup avec « Réduire les
    * animations ». Absent : d'un coup. */
   fadeIn?: boolean;
+  /** Grande image seulement, dont le cadre dépend de la photo : faux, elle est cachée ; vrai, son cadre est décidé et elle
+   * paraît. `style` la place alors dans la tuile. */
+  placed?: boolean;
   /** Version 6 : le fond neutre (plinthe) derrière l'image seulement tant qu'elle n'est pas là (ou en erreur) ; une fois
    * chargée, plus rien derrière elle : aucun gris autour d'une photo ni derrière une image détourée. */
   ground?: boolean;
+  /** Cases des grilles : leur forme (largeur / hauteur). L'originale du marchand, plus grande, est alors réduite pendant sa
+   * lecture, jamais sur le fil qui dessine l'écran (lib/piece-image.ts, coverBox) ; le cadre coupe ce qui dépasse. */
+  frameRatio?: number;
   /** Taille naturelle (pixels) de l'image réellement affichée : la vignette,
    * puis l'originale si elle la remplace (tuile de pièce, piece-tile.tsx : son cadrage), avec son adresse
    * (la tuile n'en garde que la taille depuis le retrait des bords prolongés, lot « photos sans bandes »). */
@@ -67,15 +80,35 @@ export function SpotImage({
   onImageFailed?: () => void;
 }) {
   const reduceMotion = useReduceMotion();
-  const firstFade = fadeIn && !reduceMotion ? HD_FADE_MS : 0;
+  const ownFade = placed !== undefined;
+  const fade = fadeIn && !reduceMotion ? HD_FADE_MS : 0;
+  const firstFade = ownFade ? 0 : fade;
   const twoStep = twoStepSources(size, hdUri, fallbackUri);
   // Lot 7 (fluidité, audit du 18 décembre 2026) : dans les grilles et les listes (« card »), l'originale du marchand,
   // souvent très grande, passe après les vignettes à l'écran ; la grande image d'une fiche (« large ») garde sa place.
-  if (twoStep) return <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} firstFade={firstFade} ground={ground} hdPriority={size === "card" ? "low" : "normal"} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />;
-  return <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} firstFade={firstFade} ground={ground} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />;
+  const image = twoStep ? (
+    <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} firstFade={firstFade} ownFade={ownFade} ground={ground} hdPriority={size === "card" ? "low" : "normal"} frameRatio={size === "card" && fit === "cover" ? frameRatio : undefined} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />
+  ) : (
+    <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} firstFade={firstFade} ground={ground} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />
+  );
+  return ownFade ? <Appear shown={placed} fade={fade}>{image}</Appear> : image;
 }
 
 export type ImageNaturalSize = { width: number; height: number };
+
+const useNativeDriver = Platform.OS !== "web";
+
+/** Grande image : paraît en `fade` ms (0 : d'un coup) quand `shown` devient vrai, d'opacité seule. Aussi grande que la tuile. */
+function Appear({ shown, fade, children }: { shown: boolean; fade: number; children: ReactNode }) {
+  const [opacity] = useState(() => new Animated.Value(0));
+  useLayoutEffect(() => {
+    if (!shown || fade === 0) return opacity.setValue(shown ? 1 : 0);
+    const play = Animated.timing(opacity, { toValue: 1, duration: fade, easing: easing.standard, useNativeDriver });
+    play.start();
+    return () => play.stop();
+  }, [shown, fade]);
+  return <Animated.View style={[StyleSheet.absoluteFill, { opacity }]}>{children}</Animated.View>;
+}
 
 /** Taille naturelle lue dans l'événement onLoad d'expo-image (null si absente). */
 function naturalSize(source: { width?: number; height?: number } | undefined): ImageNaturalSize | null {
@@ -124,8 +157,10 @@ function TwoStepImage({
   recyclingKey,
   fullResolution,
   firstFade,
+  ownFade,
   ground,
   hdPriority,
+  frameRatio,
   onImageSize,
   onImageLoadedWithoutSize,
   onImageFailed,
@@ -139,17 +174,21 @@ function TwoStepImage({
   fullResolution: boolean;
   /** Le fondu de la vignette à son arrivée (ms ; 0 : aucun). */
   firstFade: number;
+  /** Grande image : l'originale paraît par notre fondu, pas celui d'expo-image (SpotImage, `placed`). */
+  ownFade: boolean;
   /** Le fond neutre pendant l'attente (SpotImage, `ground`). */
   ground: boolean;
   /** Ordre de chargement de l'originale (`priority` d'expo-image, sans effet sur le site). */
   hdPriority: "low" | "normal";
+  /** La forme de la case d'une grille (SpotImage, `frameRatio`) ; absent : l'originale est réduite à son arrivée. */
+  frameRatio?: number;
   onImageSize?: (size: ImageNaturalSize, uri: string) => void;
   onImageLoadedWithoutSize?: (uri: string) => void;
   onImageFailed?: () => void;
 }) {
   const key = `${thumb}\n${hd}`;
-  type Local = TwoStepState & { key: string; hdSize: ImageNaturalSize | null; thumbSize: ImageNaturalSize | null };
-  const fresh: Local = { key, hd: "loading", hdWidth: null, thumbLoaded: false, thumbWidth: null, thumbFailed: false, hdFaded: false, hdSize: null, thumbSize: null };
+  type Local = TwoStepState & { key: string; hdSize: ImageNaturalSize | null; thumbSize: ImageNaturalSize | null; shape: ImageNaturalSize | null; hdAlone: boolean };
+  const fresh: Local = { key, hd: "loading", hdWidth: null, thumbLoaded: false, thumbWidth: null, thumbFailed: false, hdFaded: false, hdSize: null, thumbSize: null, shape: null, hdAlone: false };
   const [state, setState] = useState(fresh);
   // Une autre carte (liste qui réutilise ses éléments) repart de zéro.
   const current = state.key === key ? state : fresh;
@@ -160,16 +199,45 @@ function TwoStepImage({
   const fading = current.hd === "loaded" && !current.hdFaded;
   useEffect(() => {
     if (!fading) return;
-    const timer = setTimeout(() => update({ hdFaded: true }), HD_FADE_MS);
+    // Notre fondu part une ou deux images après l'arrivée de l'originale : la vignette l'attend un peu plus.
+    const timer = setTimeout(() => update({ hdFaded: true }), ownFade ? 2 * HD_FADE_MS : HD_FADE_MS);
     return () => clearTimeout(timer);
     // Seulement pour une autre image ou un autre fondu (`update` change à chaque rendu : le minuteur repartirait).
     // Lot 7 (fluidité) : sans consigne pour l'outil de relecture, que le compilateur React refuse (il laissait la case
     // de côté) ; le comportement ne change pas.
   }, [key, fading]);
+  // Case d'une grille (`frameRatio`) : l'originale attend la forme de la photo, donnée par la vignette (ou son échec, ou le
+  // délai de garde) ; elle est alors lue à sa taille à l'écran, hors du fil d'affichage (lib/piece-image.ts, coverBox).
+  const waitsForShape = frameRatio !== undefined && !current.thumbLoaded && !current.thumbFailed && !current.hdAlone;
+  useEffect(() => {
+    if (!waitsForShape) return;
+    const timer = setTimeout(() => update({ hdAlone: true }), HD_ALONE_MS);
+    return () => clearTimeout(timer);
+  }, [key, waitsForShape]);
+  const box = frameRatio !== undefined && current.shape && !current.hdAlone ? coverBox(current.shape, frameRatio) : null;
   // L'image du dessus : l'originale arrivée et gardée, sinon la vignette.
   const hdOnTop = showHd && current.hd === "loaded";
   useReportSize(hdOnTop ? current.hdSize : showThumb ? current.thumbSize : null, hdOnTop ? hd : showThumb ? thumb : null, onImageSize);
   useReportFailure(current.thumbFailed && current.hd === "failed", key, onImageFailed);
+  const original = (
+    <Image
+      source={{ uri: hd }}
+      style={box ? [styles.hd, box] : StyleSheet.absoluteFill}
+      enforceEarlyResizing={box !== null}
+      contentFit={fit}
+      cachePolicy="memory-disk"
+      recyclingKey={recyclingKey}
+      transition={ownFade ? 0 : HD_FADE_MS}
+      priority={hdPriority}
+      allowDownscaling={!fullResolution}
+      onLoad={(event) => {
+        update({ hd: "loaded", hdWidth: event.source?.width ?? null, hdSize: naturalSize(event.source) });
+        update({ shape: hdShape(current.shape, naturalSize(event.source)) });
+        if (!naturalSize(event.source)) onImageLoadedWithoutSize?.(hd);
+      }}
+      onError={() => update({ hd: "failed" })}
+    />
+  );
   return (
     <View style={[style as StyleProp<ViewStyle>, ground && !current.thumbLoaded && !hdOnTop ? { backgroundColor: color.plinthe } : null]} accessible={Boolean(accessibilityLabel)} accessibilityRole={accessibilityLabel ? "image" : undefined} accessibilityLabel={accessibilityLabel}>
       {showThumb ? (
@@ -183,28 +251,13 @@ function TwoStepImage({
           allowDownscaling={!fullResolution}
           onLoad={(event) => {
             update({ thumbLoaded: true, thumbWidth: event.source?.width ?? null, thumbSize: naturalSize(event.source) });
+            update({ shape: naturalSize(event.source) });
             if (!naturalSize(event.source)) onImageLoadedWithoutSize?.(thumb);
           }}
           onError={() => update({ thumbFailed: true })}
         />
       ) : null}
-      {showHd ? (
-        <Image
-          source={{ uri: hd }}
-          style={StyleSheet.absoluteFill}
-          contentFit={fit}
-          cachePolicy="memory-disk"
-          recyclingKey={recyclingKey}
-          transition={HD_FADE_MS}
-          priority={hdPriority}
-          allowDownscaling={!fullResolution}
-          onLoad={(event) => {
-            update({ hd: "loaded", hdWidth: event.source?.width ?? null, hdSize: naturalSize(event.source) });
-            if (!naturalSize(event.source)) onImageLoadedWithoutSize?.(hd);
-          }}
-          onError={() => update({ hd: "failed" })}
-        />
-      ) : null}
+      {showHd && !waitsForShape ? ownFade ? <Appear shown={current.hd === "loaded"} fade={HD_FADE_MS}>{original}</Appear> : original : null}
     </View>
   );
 }
@@ -274,3 +327,8 @@ function OneImage({
     />
   );
 }
+
+const styles = StyleSheet.create({
+  // L'originale d'une case : à la forme de la photo (coverBox), le cadre de la case coupe ce qui dépasse.
+  hd: { position: "absolute" },
+});

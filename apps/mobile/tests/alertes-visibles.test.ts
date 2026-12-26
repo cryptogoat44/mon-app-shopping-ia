@@ -229,7 +229,7 @@ describe("4. Bandeau et pastille", () => {
     expect(profile).toContain("accessibilityLabel: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.wishlist.title) : t.wishlist.title,");
     expect(profile).toContain("refreshNews();");
     // Lot « navigation » : l'en-tête du profil défile avec les Envies.
-    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />");
+    expect(profile).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} pinned={pinned} />");
   });
 
   it("refusé : rien du compte précédent après un changement de compte ; « vu » jamais envoyé au serveur", () => {
@@ -261,7 +261,7 @@ describe("4. Bandeau et pastille", () => {
     expect(banner).toContain("accessibilityHint={t.wishAlerts.newsOpenHint}");
     expect(banner.match(/numberOfLines/g)).toHaveLength(1);
     expect(banner).toMatch(/<Text style=\{styles\.name\} numberOfLines=\{fontScale > 1\.3 \? undefined : 1\}>\s*\{item\.title\}/);
-    expect(banner).toContain("<Text style={styles.change}>{change}</Text>");
+    expect(banner).toContain('<Text style={[styles.change, item.kind === "price_drop" ? styles.changeDrop : null]}>{change}</Text>');
     expect(banner).toContain("<Text style={styles.meta}>{meta}</Text>");
     expect(banner).toContain("if (items.length === 0) return null;");
   });

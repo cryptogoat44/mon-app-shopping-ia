@@ -20,7 +20,7 @@ import { setActiveLocale } from "../src/i18n";
 import { font, lineHeight, radius, size, space, weight } from "../src/theme/tokens";
 import { PRESS_LOCK_MS, pressOnce } from "../src/lib/press-lock";
 import { confirmDestructive, setWebConfirmListener } from "../src/lib/confirm";
-import { menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "../src/lib/native-menus";
+import { flatMenuActions, menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "../src/lib/native-menus";
 
 const SRC = join(__dirname, "../src");
 const read = (path: string) => readFileSync(join(SRC, path), "utf8");
@@ -144,16 +144,32 @@ describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
     expect(code(button)).not.toMatch(/[{ ,]height: /);
   });
 
-  it("plein à l'encre, gris plein, le texte seul ; destructif en rouge ; désactivé : il en a l'air ; refusé : un contour, hors de l'écran du lecteur", () => {
-    expect(button).toContain("primary: { backgroundColor: color.vert },");
+  it("la soie du logo au bout des barres longues (« garde la soie partout », 26 décembre 2026) : bronze sur la principale, ton sur ton sur les grises (la principale encore désactivée comprise) ; jamais sous le libellé, ni sur un petit bouton, un bouton rouge ou en texte seul", () => {
+    expect(button).toContain("const long = !compact || fullWidth;");
+    expect(button).toContain('const silk = !long ? null : variant === "primary" ? (disabled && !busy ? "ton" : "bronze") : variant === "secondary" ? "ton" : null;');
+    // Deux côtés égaux, pris sur la seule place que laisse le libellé : il reste au centre et la soie se raccourcit (« Voir chez
+    // Maison Rivière ») ; sur toute la largeur, jamais sous 44 pt (tests/soie.test.ts).
+    expect(button).toContain("{silk ? <View style={styles.side} /> : null}");
+    expect(button).toContain("{silk ? <SideSilk tone={silk} compact={compact} kept={silkKept} glint={glint} /> : null}");
+    expect(button).toContain('side: { flexGrow: 1, flexShrink: 1, flexBasis: 0, alignSelf: "stretch" },');
+    expect(read("components/silk.tsx")).toContain('silk: { flexGrow: 1, width: "100%", maxWidth: SILK_WIDTH, overflow: "hidden" },');
+    // Décorative : ni VoiceOver, ni le doigt.
+    expect(button).toMatch(/<View style=\{\[styles\.side, kept \?[^\n]*\]\} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">/);
+  });
+
+  it("plein noir ou ivoire, gris plein, le texte seul ; destructif en rouge ; désactivé : il en a l'air ; refusé : un contour, hors de l'écran du lecteur", () => {
+    expect(button).toContain("primary: { backgroundColor: color.action },");
     expect(button).toContain("primaryDisabled: { backgroundColor: color.inactif },");
     // Version 6 : plus aucun bouton au contour. Le gris prend un cran de plus dans un bloc ou une feuille (il s'y perdrait la nuit).
     expect(button).toContain("secondary: { backgroundColor: color.pose },");
     expect(button).toContain("secondaryOnBlock: { backgroundColor: color.poseBloc },");
-    expect(button).toContain('variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : ground === "block" || inSheet ? styles.secondaryOnBlock : styles.secondary) : null,');
+    // Sur l'ivoire de l'accueil et de la connexion (25 décembre 2026, lib/on-water.ts), ses gris sont chauds.
+    expect(button).toContain('variant === "primary" ? (disabled && !busy ? (onWater ? styles.grayOnWater : styles.primaryDisabled) : styles.primary) : null,');
+    expect(button).toContain("grayOnWater: { backgroundColor: color.eauPose },");
+    expect(button).toContain('variant === "secondary" ? (inPlayer ? styles.secondaryPlayer : onWater ? styles.grayOnWater : ground === "block" || inSheet ? styles.secondaryOnBlock : styles.secondary) : null,');
     expect(button).toContain("secondaryPlayer: { borderWidth: 1, borderColor: color.filet },");
     expect(button.match(/borderWidth/g)).toHaveLength(1);
-    expect(button).toContain('if (variant === "primary") return disabled ? color.surInactif : color.blanc;');
+    expect(button).toContain('if (variant === "primary") return disabled ? color.surInactif : color.surAction;');
     expect(button).toContain("if (disabled) return color.acier;");
     expect(button).toContain('return variant === "destructive" ? color.danger : color.encre;');
     expect(code(button)).not.toMatch(/#[0-9A-Fa-f]{3,8}\b|rgba?\(/);
@@ -297,11 +313,24 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
     expect(en.common.menuPath("Report", "Spam")).toBe("Report: Spam");
   });
 
-  it("iPhone : les menus de SwiftUI — rouge pour détruire, coche pour un choix, menu imbriqué pour un sous-menu", () => {
+  it("jamais un menu par-dessus un autre : le second choix demande sa feuille, une fois le menu refermé (retour du build 13)", () => {
+    const list = actions();
+    const open = vi.fn();
+    const flat = flatMenuActions(list, open);
+    expect(flat.map((action) => action.key)).toEqual(list.map((action) => action.key));
+    expect(flat.some((action) => action.submenu)).toBe(false);
+    expect(flat[0]).toBe(list[0]);
+    flat[2]!.onPress?.();
+    expect(open).toHaveBeenCalledWith("report");
+    const menu = read("components/action-menu.tsx");
+    expect(menu.match(/actions=\{flatMenuActions\(actions, second\.open\)\}/g)?.length).toBe(2);
+    expect(menu).toMatch(/open: \(chosen\) =>\s*afterMenuCloses\(/);
+  });
+
+  it("iPhone : les menus de SwiftUI — rouge pour détruire, coche pour un choix, un seul niveau", () => {
     const ios = read("components/native-menu.ios.tsx");
     const items = ios.slice(ios.indexOf("function actionItems("), ios.indexOf("export function NativeActionMenu("));
-    expect(items).toContain("<Menu key={action.key} label={action.label} systemImage={action.systemImage} modifiers={modifiers}>");
-    expect(items).toContain("{actionItems(action.submenu)}");
+    expect(items).not.toMatch(/<Menu|submenu/);
     expect(items).toContain("isOn={action.checked}");
     expect(items).toContain('role={action.destructive ? "destructive" : undefined}');
     expect(items).toContain("const modifiers = action.disabled ? [disabled(true)] : undefined;");
@@ -323,7 +352,8 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
     // Point 72 des retours du build 12 : le menu d'iOS quand useSystemMenus le permet (sinon la feuille, iPhone compris).
     expect(menu).toContain("const native = useSystemMenus();");
     const ios = menu.slice(menu.indexOf("if (native) {"), menu.indexOf("  return (\n    <>"));
-    expect(ios).toContain("<NativeActionMenu label={label} title={title} actions={actions} testID={testID}>");
+    expect(ios).toContain("<NativeActionMenu label={label} title={title} actions={flatMenuActions(actions, second.open)} testID={testID}>");
+    expect(ios).toContain("{second.sheet}");
     expect(ios).toContain('<View style={[styles.zone, style]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">');
     expect(menu).toContain('zone: { minWidth: size.touchTarget, minHeight: size.touchTarget, alignItems: "center", justifyContent: "center" },');
     expect(menu).toContain("<ActionSheet visible={open} onClose={() => setOpen(false)} title={title} actions={actions} />");
@@ -335,7 +365,7 @@ describe("les menus d'actions : une liste pour « ••• », l'appui long et 
     expect(menu).toContain("onLongPress: native ? holdForNativeMenu : () => setOpen(actions.length > 0),");
     expect(menu).toContain("accessibilityActions: menuAccessibilityActions(actions),");
     expect(menu).toContain("onAccessibilityAction: (event) => menuActionByName(actions, event.nativeEvent.actionName)?.onPress?.(),");
-    expect(menu).toContain("if (native) return <NativeActionContextMenu actions={actions} title={title} hug={hug} width={width}>{trigger}</NativeActionContextMenu>;");
+    expect(menu).toContain("<NativeActionContextMenu actions={flatMenuActions(actions, second.open)} title={title} hug={hug} width={width}>");
     // Groupe « envies » (16 décembre 2026) : `hug`, une pastille dans une rangée qui défile prend la largeur de son contenu
     // (sans lui, la largeur calculée `width`).
     const ios = read("components/native-menu.ios.tsx");
@@ -502,11 +532,11 @@ describe("petites pièces communes : appui, rafraîchissement, images (R23, R24,
     expect(pressed).toContain("export const HOVERED_OPACITY = 0.85;");
   });
 
-  it("tirer pour rafraîchir : la roue à l'encre du thème, jamais une couleur passée par l'écran", () => {
+  it("tirer pour rafraîchir : la bande commune à la place de la roue d'iOS ; ni couleur ni état passés par l'écran", () => {
     const refresh = read("components/refresh-control.tsx");
-    expect(refresh).toContain('Omit<RefreshControlProps, "tintColor" | "colors" | "progressBackgroundColor" | "titleColor">');
-    // Retours du build 11 (point 9) : la même roue tourne aussi au premier chargement (`loading`), avant qu'on la tire.
-    expect(refresh).toContain("<RefreshControl {...props} refreshing={refreshing || loading} tintColor={color.encre} titleColor={color.acier} colors={[color.encre]} progressBackgroundColor={color.surface} />");
+    expect(refresh).toContain('Omit<RefreshControlProps, "refreshing" | "onRefresh" | "tintColor" | "colors" | "progressBackgroundColor" | "titleColor" | "title">');
+    // 26 décembre 2026 (idée validée) : le geste d'iOS reste, sa roue est transparente, la bande est dessinée à côté.
+    expect(refresh).toContain('<RefreshControl {...props} refreshing={refreshing} onRefresh={() => void refresh()} tintColor="transparent" />');
   });
 
   it("les images : fond neutre puis fondu (aucun sous « Réduire les animations »), un rayon par rôle, muettes sans nom", () => {

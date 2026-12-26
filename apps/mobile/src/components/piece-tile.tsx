@@ -4,7 +4,8 @@ import { PhotoEdge } from "@/components/photo-edge";
 import { useEmerge } from "@/components/rise";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
-import { gridFraming, heroFirstSight, heroPhotoBox, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
+import { photoArrived } from "@/lib/photo-flight";
+import { gridFraming, heroFirstSight, heroPhotoBox, TILE_RATIO, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { color, radius } from "@/theme/tokens";
 import { duration } from "@/theme/motion";
@@ -152,6 +153,10 @@ export function PieceTile({
     const timer = setTimeout(() => setRevealedKey(imageKey), HERO_REVEAL_FALLBACK_MS);
     return () => clearTimeout(timer);
   }, [undecided, imageKey]);
+  // La grande image est là : la photo venue de « Récemment spottées » peut s'effacer (sans effet partout ailleurs).
+  useEffect(() => {
+    if (variant === "hero" && !undecided) photoArrived();
+  }, [variant, undecided]);
   // Aucun fond sous la photo (transparent) : seul le fond de la tuile, ou sa couleur unie, peut se voir au bord.
   // Rien de décidé : cachée ; filet de secours (« contain », ou « whole-on-color » sans taille) : contenue en plein
   // cadre, pour toujours pour cette image.
@@ -173,8 +178,12 @@ export function PieceTile({
       size={size}
       fullResolution={fullResolution}
       fadeIn
+      // Grande image : cachée tant que son cadre n'est pas décidé, puis elle paraît à sa place (components/spot-image.tsx).
+      placed={variant === "hero" ? !undecided : undefined}
       // Grille : le fond d'attente s'en va avec l'arrivée de la photo (la grande image le tient elle-même, styles.settled).
       ground={variant === "grid"}
+      // Grille : la forme de la case, pour que l'originale arrive déjà à sa taille (fluidité, lib/piece-image.ts, coverBox).
+      frameRatio={variant === "grid" ? (aspectRatio ?? TILE_RATIO) : undefined}
       fit={foreground.fit}
       style={foreground.style}
       // Agrandissable : le libellé est porté par le bouton qui l'entoure (lu une seule fois).

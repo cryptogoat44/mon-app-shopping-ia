@@ -9,6 +9,8 @@ import { useSharedItemArrival } from "@/lib/use-shared-item";
 import { usePushNotifications } from "@/lib/use-push-notifications";
 import { useStatusesLoaded } from "@/lib/use-statuses-loaded";
 import { WAITING_ENTRY } from "@/lib/waiting-timeline";
+import { PHOTO_ENTRY } from "@/lib/photo-flight";
+import { PhotoFlight } from "@/components/photo-flight";
 import { themedStyles } from "@/theme/themed-styles";
 // Le fondu court commun (theme/motion.ts) pour le lecteur ouvert par un partage.
 import { duration } from "@/theme/motion";
@@ -72,9 +74,18 @@ export default function AppLayout() {
           options={({ route }) => (resultEntry(route.params) === SHARED_LINK_ENTRY ? { gestureEnabled: false, animation: "fade", animationDuration: duration.quick } : EDGE_BACK_GESTURE)}
         />
         {/* Build 7 (l'attente) : venue de l'attente, la page de résultats s'ouvre sans animation, par-dessus le
-            même squelette, qui s'efface ensuite (calque d'entrée de spot/result.tsx). Toute autre ouverture : inchangée. */}
-        <Stack.Screen name="spot/result" options={({ route }) => (resultEntry(route.params) === WAITING_ENTRY ? { animation: "none" } : {})} />
+            même squelette, qui s'efface ensuite (calque d'entrée de spot/result.tsx). Depuis une photo de « Récemment
+            spottées » qui grandit (26 décembre 2026, lib/photo-flight.ts) : en fondu. Toute autre ouverture : inchangée. */}
+        <Stack.Screen
+          name="spot/result"
+          options={({ route }) => {
+            const entry = resultEntry(route.params);
+            return entry === WAITING_ENTRY ? { animation: "none" } : entry === PHOTO_ENTRY ? { animation: "fade", animationDuration: duration.standard } : {};
+          }}
+        />
       </Stack>
+      {/* La photo touchée, le temps qu'elle grandisse ; au-dessus des écrans, sous les messages. */}
+      <PhotoFlight />
       {/* Messages discrets (information de mise à jour, demande « statistiques ») et réglage de la collecte. */}
       <View pointerEvents="box-none" style={[styles.notices, onTabRoot ? null : styles.hidden]}>
         <AppNotices />

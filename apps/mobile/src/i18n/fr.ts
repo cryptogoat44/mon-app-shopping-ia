@@ -52,6 +52,13 @@ export const fr = {
     undo: "Annuler",
     undoHint: "Remet ce qui vient d'être retiré.",
   },
+  // La bande de rechargement (26 décembre 2026, components/refresh-band.tsx) : ce qu'elle dit pendant qu'on tire, pendant le travail, à la fin.
+  refresh: {
+    pull: "Tirez pour actualiser",
+    busy: "Actualisation…",
+    upToDate: "Vous êtes à jour",
+    fresh: (count: number) => (count === 1 ? "1 nouvelle publication" : `${count} nouvelles publications`),
+  },
   tabs: {
     feed: "Fil",
     profile: "Profil",
@@ -404,6 +411,10 @@ export const fr = {
     // baisse de prix de la pièce ; la baisse se voit dans les Envies, même
     // interrupteur « Alertes prix et stock » coupé.
     keptWithAlert: "Ajoutée à vos Envies. Si son prix baisse, vous le verrez dans vos Envies.",
+    // Retour du fondateur sur le build 13 (26 décembre 2026) : l'alerte se règle depuis les résultats ; une fois un prix à
+    // soi choisi, la ligne le dit.
+    keptWithAlertBelow: (price: string) => `Ajoutée à vos Envies. Alerte si le prix passe sous ${price}.`,
+    editAlert: "Régler l'alerte",
     turnOffAlert: "Désactiver l'alerte",
     alertTurnedOff: "Alerte désactivée",
   },
@@ -557,7 +568,8 @@ export const fr = {
       photoTitle: (platform: string) => `Photo ${platform}`,
       postBy: (platform: string, handle: string) => `Publication ${platform} de @${handle}`,
       postTitle: (platform: string) => `Publication ${platform}`,
-      attachedPhotos: (platform: string, position: string) => `Associée aux photos ${platform} · ${position}`,
+      // Position inconnue (la carte d'Instagram telle quelle) : null, rien n'est écrit.
+      attachedPhotos: (platform: string, position: string | null) => `Associée aux photos ${platform}${position === null ? "" : ` · ${position}`}`,
       attachedPhoto: (platform: string) => `Associée à la photo ${platform}`,
       attachedPost: (platform: string, position: string) => `Associée à la publication ${platform} · ${position}`,
       videoPosition: (i: number, n: number) => `Vidéo ${i} sur ${n}`,
@@ -619,14 +631,26 @@ export const fr = {
     // lecteur, qui ouvre la feuille des pièces déjà repérées (« Garder » sur chacune), sans nouvelle recherche.
     peekTitle: (count: number) => (count === 1 ? "Déjà trouvée · 1 pièce" : `Déjà trouvée · ${count} pièces`),
     peekLead: "par la communauté, sans nouvelle recherche",
+    // Retour du build 13 : ses propres pièces (gardées sur ce téléphone), seules ou avec celles de la communauté.
+    peekLeadOwn: "par vous, sans nouvelle recherche",
+    peekLeadBoth: "par vous et la communauté, sans nouvelle recherche",
+    ownTitle: "Par vous",
+    communityTitle: "Par la communauté",
+    ownLabel: (day: string) => `Pièce spottée par vous, ${day}`,
+    ownHint: "Rouvre ses résultats.",
     // Lu par VoiceOver : des virgules, jamais « · » (analyse VoiceOver du 16 décembre 2026).
-    peekLabel: (count: number) => `Déjà trouvée, ${count === 1 ? "1 pièce" : `${count} pièces`}, par la communauté, sans nouvelle recherche`,
+    peekLabel: (count: number, lead = "par la communauté, sans nouvelle recherche") => `Déjà trouvée, ${count === 1 ? "1 pièce" : `${count} pièces`}, ${lead}`,
     peekHint: "Affiche les pièces et leurs boutiques.",
+    // 26 décembre 2026 (idée validée : « Garde les 4 ») : l'onglet sous le lecteur, la page d'en dessous, et le retour en haut.
+    tabHint: "Descend jusqu'aux pièces.",
+    hereTitle: "Déjà repérées ici",
+    backUp: "Remonter",
+    backUpHint: "Revient au lecteur.",
     confirm: "C'est bien cette pièce",
     thanks: "Merci",
     confirmFailed: "Votre confirmation n'a pas pu être envoyée. Réessayez dans un instant.",
-    firstToSpot: "Aucune pièce n'a encore été repérée dans cette vidéo : à vous de commencer.",
-    firstToSpotPost: "Aucune pièce n'a encore été repérée dans cette publication : à vous de commencer.",
+    firstToSpot: "Pas encore de pièce à montrer pour cette vidéo : à vous de spotter.",
+    firstToSpotPost: "Pas encore de pièce à montrer pour cette publication : à vous de spotter.",
     attached: (handle: string) => `Associée à la vidéo de @${handle}`,
     attachedPlatform: (platform: string) => `Associée à la vidéo ${platform}`,
     detach: "Ne plus associer cette recherche à la vidéo",
@@ -658,7 +682,7 @@ export const fr = {
       reasonRefused: "Instagram ne permet pas de l'afficher ici (compte privé, publication retirée ou partage désactivé).",
       piecesTitle: "Pièces déjà trouvées depuis cette vidéo",
       foundBy: (n: number) => (n === 1 ? "Trouvée par 1 personne depuis cette vidéo" : `Trouvée par ${n} personnes depuis cette vidéo`),
-      piecesEmpty: "Aucune pièce n'a encore été trouvée depuis cette vidéo.",
+      piecesEmpty: "Pas encore de pièce à montrer pour cette vidéo.",
       piecesFailed: "Les pièces de cette vidéo n'ont pas pu être chargées.",
       notThereLead: "Votre pièce n'y est pas ?",
       notThereLink: "Ouvrir dans Instagram ›",
@@ -943,6 +967,8 @@ export const fr = {
     // Texte du fondateur (2026-10-25) : ne promet pas un prix que le site n'affiche peut-être pas.
     priceOnSite: "Prix à vérifier sur le site de la boutique",
     viewAt: (merchant: string) => (merchant ? `Voir chez ${merchant}` : "Voir la pièce"),
+    // La pastille du haut des résultats, quand le nom de la boutique n'y tient pas.
+    viewShort: "Voir",
     affiliateDisclosure: "Lien affilié",
     // Aligné sur les conditions d'utilisation (projet, bloc 5 du Lot Q) —
     // à revoir le jour où un programme d'affiliation sera actif.
@@ -1138,10 +1164,10 @@ export const fr = {
     inStockOnlyHint: "Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.",
     // « En stock seulement » choisi et plus rien à montrer : retirer les filtres.
     filtersEmpty: "Aucune proposition ne correspond à ces filtres pour l'instant.",
-    // Build 11 (point 7a, après la revue) : la grande carte estompée reste juste dessous ; « aucune » la contredisait.
+    // Build 11 (point 7a, après la revue) : la grande carte reste juste dessous ; « aucune » la contredisait.
     filtersEmptyOthers: "Aucune autre proposition ne correspond à ces filtres pour l'instant.",
     showAllWithoutFilters: "Afficher toutes les propositions",
-    // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas reste à sa place, estompée ;
+    // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas reste à sa place ;
     // à la suite de son surtitre, ce qui lui manque (« Meilleure proposition · Sans prix affiché »).
     bigCardOutside: { price: "Sans prix affiché", stock: "Épuisée" },
     // Le verdict (lot « verdict », serveur lib/verdict.ts) : une phrase en tête
@@ -1598,7 +1624,13 @@ export const fr = {
     // Nouvelle version (0041) : « Prévenez-moi si le prix passe sous [ ] € ».
     targetLabel: "Prévenez-moi si le prix passe sous",
     targetFieldLabel: (currency: string) => `Seuil de prix, en ${currency}`,
-    targetHintLast: "Pré-rempli avec le dernier prix vu. Vous pouvez le baisser.",
+    // Retour du fondateur sur le build 13 (26 décembre 2026) : « l'alerte est pour un prix égal à celui affiché en
+    // boutique » ; l'indication dit ce que ce prix veut dire, et trois choix évitent de taper un montant.
+    targetAnyDrop: "Dès qu'il baisse",
+    targetPercent: (percent: number) => `−${percent}\u00a0%`,
+    targetChoiceLabel: (percent: number, price: string) => `Sous ${price}, ${percent} % de moins que le prix de la boutique`,
+    targetAnyDropLabel: (price: string) => `Dès que le prix passe sous ${price}, le prix de la boutique`,
+    targetHintLast: "C'est le prix de la boutique : l'alerte part dès qu'il baisse.",
     targetHintNone: "Sans prix indiqué, le premier prix vu servira de seuil.",
     // Revue : chaque indication dit d'où vient le prix affiché.
     targetHintSaved: "Votre seuil enregistré.",
@@ -2085,33 +2117,6 @@ export const fr = {
     discardTitle: "Abandonner cette publication ?",
     discardLine: "Les photos et le texte ne seront pas gardés.",
     discard: "Abandonner",
-  },
-  // Les auteurs des photos de l'accueil (lib/photo-credits.ts) : leur licence demande de les nommer.
-  photoCredits: {
-    title: "Crédits photos",
-    note: "Les photos de l'accueil ont été recadrées et passées en noir et blanc. Touchez une ligne pour voir la photo d'origine.",
-    license: "Licence CC BY 2.0",
-    photoBy: (piece: string, author: string) => `${piece}, ${author}`,
-    pieces: {
-      jacket: "Blouson",
-      ankleBoots: "Bottines",
-      tote: "Cabas",
-      camisole: "Caraco",
-      satchel: "Cartable",
-      hat: "Chapeau",
-      necklace: "Collier",
-      scarf: "Écharpe",
-      tartanDress: "Robe écossaise",
-      pumps: "Escarpins",
-      sunglasses: "Lunettes de soleil",
-      coat: "Manteau",
-      loafers: "Mocassins",
-      watch: "Montre",
-      clutch: "Pochette",
-      brogues: "Richelieus",
-      handbag: "Sac à main",
-      travelBag: "Sac de voyage",
-    },
   },
   settings: {
     title: "Réglages",

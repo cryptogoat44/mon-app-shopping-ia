@@ -131,7 +131,9 @@ function dayLabel(iso: string, locale: Locale, now: Date, form: "long" | "short"
  * « Récemment spottées » (accueil et « Tout voir ») : la recherche, et la
  * proposition de sa vignette, que l'écran met en grand — sinon « prix
  * d'abord » pouvait en montrer une autre et replier celle-ci tout en bas
- * (relecture, F2 ; lib/price-first.ts, startProposalIndex). */
-export function reopenParams(entry: { searchId: string; piece: { id: string } }): { searchId: string; matchId: string } {
-  return { searchId: entry.searchId, matchId: entry.piece.id };
+ * (relecture, F2 ; lib/price-first.ts, startProposalIndex). `liens` : la page aura « Ce n'est pas la bonne pièce ? »
+ * au-dessus de la grande image (HistoryEntry, `links`) ; dit d'avance, elle garde sa place pendant le chargement et rien
+ * ne descend (simulateur du fondateur sur 2e5b8be, 26 décembre 2026). */
+export function reopenParams(entry: { searchId: string; piece: { id: string }; links?: true }): { searchId: string; matchId: string; liens?: "1" } {
+  return { searchId: entry.searchId, matchId: entry.piece.id, ...(entry.links ? { liens: "1" as const } : {}) };
 }

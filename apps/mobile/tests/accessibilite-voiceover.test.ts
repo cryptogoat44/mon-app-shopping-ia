@@ -34,10 +34,10 @@ describe("les chargements disent « Chargement… » (silhouettes, R25)", () => 
 
   it("sur chaque liste chargée du serveur, jamais une silhouette muette", () => {
     // Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui de
-    // Spotter) : ces écrans n'ont plus de silhouettes ; leur chargement est la roue commune, et l'élément « Chargement… »
+    // Spotter) : ces écrans n'ont plus de silhouettes ; leur chargement est la bande commune, et l'élément « Chargement… »
     // de components/refresh-control.tsx (FirstLoadPlaceholder dans la liste, LoadingIndicator à sa place).
     const refresh = read("components/refresh-control.tsx");
-    expect(refresh).toContain("<View style={[styles.placeholder, style]} {...loadingAccessibility(label)} testID=\"premier-chargement\">");
+    expect(refresh).toContain("<View style={style} {...loadingAccessibility(label)} testID=\"premier-chargement\">");
     expect(refresh).toContain("<View style={style} {...loadingAccessibility(label ?? t.common.loading)}>");
     for (const file of [
       "app/(app)/(tabs)/activite.tsx",
@@ -51,7 +51,7 @@ describe("les chargements disent « Chargement… » (silhouettes, R25)", () => 
       expect(read(file), file).toContain("<FirstLoadPlaceholder");
     }
     expect(read("components/wishlist-panel.tsx")).toContain("<LoadingIndicator style={styles.firstLoader} />");
-    expect(read("app/(app)/conversation.tsx")).toContain("<FirstLoadPlaceholder label={t.messages.loadingConversation} />");
+    expect(read("app/(app)/conversation.tsx")).toContain("<FirstLoadPlaceholder label={t.messages.loadingConversation} maxWidth={640} />");
     for (const file of [
       "app/(app)/looks-partages.tsx",
       "app/(app)/blocked-users.tsx",

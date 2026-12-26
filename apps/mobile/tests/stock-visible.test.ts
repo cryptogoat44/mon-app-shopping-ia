@@ -318,9 +318,12 @@ describe("les textes et l'accessibilité", () => {
   it("sur la grande carte, les cartes des sections et la liste triée, juste après la mention de la boutique", () => {
     const card = read("src/components/proposal-card.tsx");
     // Lot « fidélité aux maquettes » : sur la carte de la grille, un « · » (non lu) sépare les deux mentions quand les deux sont là.
-    const dot = String.raw`(\s*\{piece\.offerMark && typeof piece\.inStock === "boolean" \? \(\n\s*<Text style=\{styles\.markDot\} accessible=\{false\}>\n\s*·\n\s*<\/Text>\n\s*\) : null\}\n)?`;
+    // 26 décembre 2026 : posé dans l'écart (absolu), dans la même case que « En stock » ; passé à la ligne, la rangée le coupe.
+    const dot = String.raw`\s*\{\/\*[^*]*\*\/\}\n\s*<View style=\{styles\.stock\}>\n\s*\{piece\.offerMark && typeof piece\.inStock === "boolean" \? \(\n\s*<Text style=\{styles\.markDot\} accessible=\{false\}>\n\s*·\n\s*<\/Text>\n\s*\) : null\}\n`;
     // Retours du build 5 : la ligne de la liste triée a disparu ; la liste triée montre les mêmes cartes de grille.
-    expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} maxWidth=\{cardWidth\} \/>\n` + dot + String.raw`\s*\{\/\*[^\n]*\*\/\}\n\s*<StockNote piece=\{piece\} withReadStock=\{false\} maxWidth=\{cardWidth\} \/>`, "g"))).toHaveLength(1);
+    expect(card.match(new RegExp(String.raw`<OfferMarkNote piece=\{piece\} maxWidth=\{cardWidth\} \/>\n` + dot + String.raw`\s*<StockNote piece=\{piece\} withReadStock=\{false\} maxWidth=\{cardWidth\} \/>`, "g"))).toHaveLength(1);
+    expect(card).toMatch(/  marks: \{[^}]*columnGap: space\.md[^}]*overflow: "hidden" \}/);
+    expect(card).toMatch(/  markDot: \{ position: "absolute", left: -space\.md, width: space\.md/);
     expect(read("src/components/price-sorted-list.tsx")).toContain("<ProposalCard");
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen.indexOf("<OfferMarkNote piece={piece} maxWidth={pageWidth} />")).toBeGreaterThan(-1);

@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { VideoLookupResponse } from "@monapp/shared-types";
 import { env } from "../src/env.js";
 import { CERTAIN_RULE } from "../src/lib/videoFoundPieces.js";
+import { productKeyOf } from "../src/lib/videoMemory.js";
 import { authHeaders, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
 
 // Mémoire collective des vidéos (mission « liens vidéo », migrations 0038 et
@@ -221,7 +222,9 @@ describe.skipIf(!migrated)("mémoire collective des vidéos sur la base (0038 et
 // VIDEO_FOUND_PIECES_ENABLED allumé pour ce bloc seulement. Règles : lien
 // certain (notre lecteur) montré dès le premier membre ; lien probable caché
 // jusqu'à l'attestation ; aucun identifiant ni pseudo ; « Effacer » une
-// recherche retire sa pièce ; lookup garde la règle des deux membres.
+// recherche retire sa pièce ; lookup garde la règle des deux membres, sauf
+// l'affichage dès le premier membre (VIDEO_FIRST_MEMBER_SINCE, réglé ici pour
+// la règle du lien certain) : la première pièce d'une recherche du lecteur.
 const REEL_CODE = `Essai${Date.now().toString(36)}`;
 const REEL_URL = `https://www.instagram.com/reel/${REEL_CODE}/`;
 const reelShop = (piece: string) => `https://boutique-pieces-${REEL_CODE.toLowerCase()}.example/${piece}`;
@@ -232,6 +235,8 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
   let bob: TestUser;
   let carol: TestUser;
   const before = env.VIDEO_FOUND_PIECES_ENABLED;
+  const firstBefore = { VIDEO_FIRST_MEMBER_SINCE: env.VIDEO_FIRST_MEMBER_SINCE, APP_MIN_IOS_BUILD: env.APP_MIN_IOS_BUILD };
+  const FIRST_MEMBER_ON = { VIDEO_FIRST_MEMBER_SINCE: "2026-01-01T00:00:00.000Z", APP_MIN_IOS_BUILD: 9 };
   const ruleBefore = CERTAIN_RULE.since;
 
   /** Une recherche terminée de `who` ; `words` : les pièces trouvées avec des mots tapés (origine « words ») ;
@@ -273,6 +278,7 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
 
   beforeAll(async () => {
     env.VIDEO_FOUND_PIECES_ENABLED = true;
+    Object.assign(env, FIRST_MEMBER_ON);
     // La nouvelle règle « lien certain » publiée il y a une minute : les spots de ce bloc sont postérieurs.
     CERTAIN_RULE.since = new Date(Date.now() - 60_000).toISOString();
     app = await buildTestApp();
@@ -283,20 +289,41 @@ describe.skipIf(!migrated)("pièces trouvées depuis une vidéo sur la base (bui
 
   afterAll(async () => {
     env.VIDEO_FOUND_PIECES_ENABLED = before;
+    Object.assign(env, firstBefore);
     CERTAIN_RULE.since = ruleBefore;
     for (const user of [alice, bob, carol]) await deleteTestUser(app, user.id);
     await app.supabaseAdmin.from("video_sources").delete().eq("platform", "instagram").eq("video_key", REEL_CODE);
     await app.close();
   });
 
-  it("lien certain : la pièce d'Alice (notre lecteur) est montrée à Bob dès le premier membre ; lookup garde la règle des deux membres", async () => {
+  it("lien certain : la pièce d'Alice (notre lecteur) est montrée à Bob dès le premier membre ; lookup aussi, sauf interrupteur éteint (règle des deux membres)", async () => {
     aliceSearch = await searchOf(alice, ["sac", "sac-voisin"], ["mots"], ["sac-bis"]);
     expect((await post(alice, "/api/video-links/spots", { url: REEL_URL, searchId: aliceSearch, source: "instagram_player", momentSeconds: 4 })).statusCode).toBe(200);
     const body = await pieces(bob);
     expect(names(body)).toEqual(["sac"]);
     expect(body.pieces[0]).toMatchObject({ finders: 1, confirmations: 0 });
-    const lookup = await get(bob, `/api/video-links/lookup?url=${encodeURIComponent(REEL_URL)}`);
-    expect((lookup.json() as VideoLookupResponse).products).toEqual([]);
+    const lookup = async (who: TestUser) => {
+      const res = await get(who, `/api/video-links/lookup?url=${encodeURIComponent(REEL_URL)}`);
+      expect(res.statusCode).toBe(200);
+      return (res.json() as VideoLookupResponse).products.map((product) => [product.productName.split(" ")[0], product.appearances]);
+    };
+    // Éteint (le réglage par défaut) : une recherche isolée n'est pas montrée, la date écrite n'y change rien.
+    env.VIDEO_FIRST_MEMBER_SINCE = null;
+    try {
+      expect(await lookup(bob)).toEqual([]);
+      expect(names(await pieces(bob))).toEqual([]);
+    } finally {
+      Object.assign(env, FIRST_MEMBER_ON);
+    }
+    // Allumé : la première pièce seulement, jamais « sac-voisin » ; Alice ne se voit pas elle-même dans la communauté.
+    expect(await lookup(bob)).toEqual([["sac", 1]]);
+    expect(await lookup(alice)).toEqual([]);
+    // « Garder » la pièce d'un seul membre : relue dans la même liste, sans la rattacher à la recherche d'Alice.
+    const key = productKeyOf(reelShop("sac"));
+    const kept = await post(bob, "/api/video-links/keep", { url: REEL_URL, productKey: key });
+    expect(kept.statusCode).toBe(201);
+    expect(kept.json()).toMatchObject({ alreadyKept: false, item: { merchantUrl: reelShop("sac"), productMatchId: null } });
+    expect((await post(bob, "/api/video-links/keep", { url: REEL_URL, productKey: productKeyOf(reelShop("sac-voisin")) })).statusCode).toBe(404);
   });
 
   it("la page de la pièce : « Cette pièce dans d'autres boutiques » de la recherche, jamais une proposition visuelle ni un résultat trouvé avec des mots ; « prix relevés le » = jour (Paris) de la recherche", async () => {

@@ -3,12 +3,14 @@ import { AccessibilityInfo, Keyboard, Platform, Pressable, ScrollView, Text, Vie
 import * as Haptics from "expo-haptics";
 import { Switch } from "@/components/switch";
 import type { WishAlertState } from "@monapp/shared-types";
+import { bellSwing } from "@/theme/motion";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
 import { couleursInterrupteur } from "@/theme/accent";
 import { withPressed } from "@/theme/pressed";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, asOneWord } from "@/lib/text-fit";
 import { getActiveLocale, t } from "@/i18n";
 import { updateWishAlert } from "@/lib/api";
+import { formatPrice } from "@/lib/format";
 import { useAuth } from "@/lib/auth-context";
 import { loadPushDecision, pushPermission, pushSupported, savePushDecision, syncPushDevice } from "@/lib/push";
 import { alertsPushStep } from "@/lib/push-state";
@@ -21,12 +23,14 @@ import {
   choiceChanged,
   choiceOf,
   currencySymbol,
+  discountedTarget,
   initialTarget,
   isAlertsUnavailable,
   parseTargetPrice,
   pushNote,
   pushNoteText,
   switchTurnsOn,
+  TARGET_DISCOUNTS,
   targetHint,
   targetPriceText,
   visibleAlertKinds,
@@ -35,6 +39,7 @@ import {
   type AlertChoice,
 } from "@/lib/wish-alerts";
 import { BellIcon } from "@/components/icons";
+import { AlertBell } from "@/components/living-icons";
 import { ACTION_ROW_ICON_SIZE, ActionCell } from "@/components/action-row";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
@@ -85,7 +90,7 @@ export function WishAlertBell({ title, state, onPress }: { title: string; state:
       testID="cloche-envie"
     >
       <View style={[styles.bell, on ? styles.bellOn : null]}>
-        <BellIcon size={17} tint={on ? color.porcelaine : color.encre} strokeWidth={1.5} filled={on} />
+        <BellIcon size={17} tint={on ? color.surSigne : color.encre} strokeWidth={1.5} filled={on} />
       </View>
     </Pressable>
   );
@@ -96,9 +101,10 @@ export function WishAlertBell({ title, state, onPress }: { title: string; state:
  * suivi.
  * Croquis 56 « Le petit message » (validé par le fondateur le 16 décembre 2026) : l'alerte coupée ici ne montre plus
  * de message (« Alerte désactivée », trop gros, trop long) : la case le dit elle-même, cloche barrée et « Alerte
- * coupée », tant que la fiche reste ouverte (une envie jamais suivie garde « Alerte »). */
-export function WishAlertButton({ title, state, onPress }: { title: string; state: WishAlertState | null; onPress: () => void }) {
-  const on = bellOn(state);
+ * coupée », tant que la fiche reste ouverte (une envie jamais suivie garde « Alerte »).
+ * `covered` : une feuille est ouverte devant elle ; allumée de là, la cloche attend d'être vue pour balancer. */
+export function WishAlertButton({ title, state, covered, onPress }: { title: string; state: WishAlertState | null; covered: boolean; onPress: () => void }) {
+  const { on, ring } = useBellInSight(bellOn(state), covered);
   // Allumée puis coupée pendant que la fiche est ouverte : « coupée » (rallumée : « activée »).
   const [previous, setPrevious] = useState(on);
   const [cut, setCut] = useState(false);
@@ -108,14 +114,28 @@ export function WishAlertButton({ title, state, onPress }: { title: string; stat
   }
   return (
     <ActionCell
-      icon={(tint) => <BellIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} filled={on} slashed={cut && !on} />}
+      icon={(tint) => <AlertBell on={on} ring={ring} size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} slashed={cut && !on} />}
       label={on ? t.wishAlerts.cellOn : cut ? t.wishAlerts.cellCut : t.wishAlerts.cellOff}
       onPress={onPress}
-      selected={on}
+      selected={bellOn(state)}
       accessibilityLabel={bellLabel(title, state)}
       testID="cloche-fiche-envie"
     />
   );
+}
+
+/** L'état de la cloche tel qu'on le montre. Changé derrière une feuille : l'ancien reste, puis le nouveau vient quand la feuille
+ * est descendue, et la cloche sonne si l'alerte s'allume (`ring`). Sinon (l'écran s'ouvre) : tout de suite, sans rien jouer. */
+function useBellInSight(on: boolean, covered: boolean): { on: boolean; ring: number } {
+  const [shown, setShown] = useState({ on, ring: 0, behind: covered });
+  if (covered && !shown.behind) setShown({ ...shown, behind: true });
+  else if (!shown.behind && shown.on !== on) setShown({ ...shown, on });
+  useEffect(() => {
+    if (covered || !shown.behind) return;
+    const settled = setTimeout(() => setShown((was) => ({ on, ring: on && !was.on ? was.ring + 1 : was.ring, behind: false })), bellSwing.wait);
+    return () => clearTimeout(settled);
+  }, [covered, on, shown.behind]);
+  return shown;
 }
 
 /** La feuille de la cloche. `onSaved` : la cloche enregistrée par le serveur. */
@@ -241,6 +261,8 @@ export function WishAlertSheet({
   const turnsOn = switchTurnsOn(choice, status);
   const targetCurrency = state?.targetCurrency ?? state?.lastCurrency ?? null;
   const targetFieldShown = targetCurrency !== null;
+  // Le prix de la boutique, dans la devise du seuil : sans lui, pas de choix tout prêt.
+  const lastPrice = state?.lastCurrency === targetCurrency ? (state?.lastPrice ?? null) : null;
   const targetChanged = choice.price_drop && targetFieldShown && targetText !== initialTargetText.current;
   const targetInvalid = choice.price_drop && targetFieldShown && parseTargetPrice(targetText) === "invalid";
   const hint = targetHint(state, targetText, initialTargetText.current, locale);
@@ -347,6 +369,36 @@ export function WishAlertSheet({
                       </Text>
                     </View>
                   </View>
+                  {/* Retour du fondateur sur le build 13 : trois choix tout prêts, depuis le prix de la boutique ; chacun écrit
+                      son montant dans le champ, qui se modifie toujours. */}
+                  {lastPrice !== null && targetCurrency !== null ? (
+                    <View style={styles.choices}>
+                      {TARGET_DISCOUNTS.map((percent) => {
+                        const price = discountedTarget(lastPrice, percent);
+                        const chosen = parseTargetPrice(targetText) === price;
+                        const written = formatPrice(price, targetCurrency, locale);
+                        return (
+                          <Pressable
+                            key={percent}
+                            disabled={saving}
+                            onPress={() => {
+                              setTargetText(targetPriceText(price, locale));
+                              setError(null);
+                            }}
+                            style={withPressed(styles.choiceZone)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: chosen, disabled: saving }}
+                            accessibilityLabel={percent === 0 ? t.wishAlerts.targetAnyDropLabel(written) : t.wishAlerts.targetChoiceLabel(percent, written)}
+                            testID={`seuil-${percent}`}
+                          >
+                            <View style={[styles.choice, chosen ? styles.choiceOn : null]}>
+                              <Text style={[styles.choiceLabel, chosen ? styles.choiceLabelOn : null]}>{percent === 0 ? t.wishAlerts.targetAnyDrop : t.wishAlerts.targetPercent(percent)}</Text>
+                            </View>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : null}
                   {hint ? <Text style={styles.optionHint}>{hint}</Text> : null}
                 </View>
               ) : kind === "price_drop" && choice.price_drop ? (
@@ -374,7 +426,7 @@ const styles = themedStyles(() => ({
   // Le rond de 32 à 8 du coin de la photo, au milieu de ses 44 pt.
   bellZone: { position: "absolute", top: 2, right: 2, width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
   bell: { width: 32, height: 32, borderRadius: radius.full, backgroundColor: color.surface, boxShadow: `0 0 0 0.5px ${color.filet}`, alignItems: "center", justifyContent: "center" },
-  bellOn: { backgroundColor: color.encre, boxShadow: "none" },
+  bellOn: { backgroundColor: color.signe, boxShadow: "none" },
   sheet: {
     width: "100%",
     maxWidth: size.contentMaxWidth,
@@ -402,6 +454,14 @@ const styles = themedStyles(() => ({
   // Le symbole de la devise, dans le champ (52 pt), à 20 de son bord.
   currency: { position: "absolute", top: 0, right: space.page, height: size.field, justifyContent: "center" },
   currencyText: { fontSize: font.button, lineHeight: lineHeight.button, color: color.acier },
+  // Les choix du seuil : les pastilles des filtres (components/result-sort-bar.tsx), 44 pt sous le doigt ; elles passent à
+  // la ligne au grand texte.
+  choices: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm },
+  choiceZone: { minHeight: size.touchTarget, justifyContent: "center" },
+  choice: { minHeight: 32, paddingVertical: 4, paddingHorizontal: 12, borderRadius: radius.full, borderWidth: 1, borderColor: color.filet, justifyContent: "center" },
+  choiceOn: { backgroundColor: color.vert, borderColor: color.vert },
+  choiceLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: "500", color: color.encre },
+  choiceLabelOn: { color: color.blanc },
   explain: { marginTop: space.cell },
   more: { color: color.encre },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption },

@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { appSources, fakeSource, lineOf, type Source } from "./charte-sources";
 
 // Garde de la charte d'homogénéité : UN SEUL indicateur de chargement (retours du fondateur sur le build 11, point 9,
-// 16 décembre 2026 au soir : celui de Spotter, « au-dessus des textes, qui finit en spirale, très stylé », voulu PARTOUT
-// à l'identique ; avant, le Fil avait une roue différente au milieu du contenu). La roue de « tirer pour rafraîchir »
-// (components/refresh-control.tsx) sert au geste ET au premier chargement (`loading`, elle tourne en haut de la liste) ;
-// la même roue, posée à sa place (`LoadingIndicator`), pour la suite d'une liste ou une partie qui se charge sous un
-// contenu déjà là. Dans les écrans ci-dessous, aucune autre roue (autre taille, autre couleur, posée au milieu) et plus
-// de silhouettes grises : un nouvel indicateur fait échouer ce test.
+// 16 décembre 2026 au soir : voulu PARTOUT à l'identique ; avant, le Fil avait une roue différente au milieu du contenu).
+// Depuis le 26 décembre 2026 (idée validée : « on n'a pas l'impression de recharger du tout »), c'est la bande de
+// components/refresh-band.tsx, posée par components/refresh-control.tsx : elle sert au geste « tirer pour rafraîchir » ET au
+// premier chargement (`FirstLoadPlaceholder`, en haut du contenu) ; une petite roue à l'encre (`LoadingIndicator`) pour la suite
+// d'une liste ou une partie qui se charge sous un contenu déjà là. Dans les écrans ci-dessous, aucune autre roue (autre taille,
+// autre couleur, posée au milieu) et plus de silhouettes grises : un nouvel indicateur fait échouer ce test.
+// Ce que fait la bande elle-même : tests/bande-de-rechargement.test.ts.
 
 /** Les écrans du point 9 (Fil, Activité, Messages, une conversation, les onglets du profil, les Envies, l'historique),
  * et les listes qu'ils montrent. */
@@ -31,7 +32,7 @@ const LOADING_SCREENS = [
 
 /** Les seules roues d'iOS posées à la main dans ces écrans, et pourquoi (une seule ligne chacune). */
 const ALLOWED_SPINNERS: Record<string, string> = {
-  "app/(app)/conversation.tsx:<ActivityIndicator size=\"small\" color={color.blanc} />":
+  "app/(app)/conversation.tsx:<ActivityIndicator size=\"small\" color={color.surAction} />":
     "le rond d'envoi occupé (R25 : un bouton occupé garde sa place, la roue dedans, blanche sur l'encre), pas un chargement de contenu",
 };
 
@@ -49,7 +50,7 @@ function loadingFindings(sources: Source[]): string[] {
     );
 }
 
-describe("un seul indicateur de chargement : la roue de Spotter (retours du build 11, point 9)", () => {
+describe("un seul indicateur de chargement (retours du build 11, point 9)", () => {
   const sources = appSources();
   const read = (name: string) => sources.find((source) => source.name === name)?.code ?? "";
 
@@ -66,58 +67,56 @@ describe("un seul indicateur de chargement : la roue de Spotter (retours du buil
     expect(loadingFindings(sources)).toEqual([]);
   });
 
-  it("la roue commune : celle du geste, qui tourne aussi au premier chargement ; posée à sa place, la même, à l'encre", () => {
+  it("la bande commune : au geste et au premier chargement ; à sa place, une petite roue à l'encre", () => {
     const refresh = read("components/refresh-control.tsx");
-    expect(refresh).toContain("refreshing={refreshing || loading}");
-    expect(refresh).toContain("tintColor={color.encre}");
-    // La même roue à sa place : celle d'iOS de la taille par défaut (celle du geste), à l'encre ; jamais une autre taille.
+    expect(refresh).toContain("<RefreshBand phase={phase} />");
+    expect(refresh).toContain("<LoadingBand maxWidth={maxWidth} />");
+    // Une partie d'écran : la roue d'iOS de la taille par défaut, à l'encre ; jamais une autre taille.
     expect(refresh).toContain("<ActivityIndicator color={color.encre} />");
     expect(refresh).not.toMatch(/size=["{]/);
     // VoiceOver : un seul élément « Chargement… », occupé, pour les deux.
     expect(refresh.match(/\{\.\.\.loadingAccessibility\(/g)).toHaveLength(2);
   });
 
-  it("premier chargement : la liste est posée et SA roue tourne en haut, au-dessus des textes", () => {
+  it("premier chargement : la liste est posée et la bande est dans son contenu", () => {
     const feed = read("app/(app)/(tabs)/feed/index.tsx");
-    expect(feed).toContain("<AppRefreshControl refreshing={forYouRefreshing} loading={forYouPosts === null} onRefresh={handleForYouRefresh} />");
-    expect(feed).toContain("<AppRefreshControl refreshing={refreshing} loading={posts === null} onRefresh={handleRefresh} />");
-    expect(read("app/(app)/(tabs)/activite.tsx")).toContain("<AppRefreshControl refreshing={refreshing} loading={notifications === null} onRefresh={handleRefresh} />");
-    expect(read("app/(app)/(tabs)/messages.tsx")).toContain("<AppRefreshControl refreshing={refreshing} loading={page === null} onRefresh={handleRefresh} />");
-    expect(read("components/member-list.tsx")).toContain("<AppRefreshControl refreshing={refreshing === true} loading={loading} onRefresh={onRefresh} />");
-    expect(read("components/saved-posts-grid.tsx")).toContain("<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={() => void refresh()} />");
-    // Le profil : la liste de l'onglet ouvert (Mes achats, Lifestyle) est posée dès le début, sa roue tourne en haut.
-    expect(read("app/(app)/(tabs)/profile/index.tsx").match(/<AppRefreshControl refreshing=\{refreshing\} loading=\{loading\} onRefresh=\{handleRefresh\} \/>/g)).toHaveLength(2);
-    // Un écran poussé encore vide (une conversation, le profil d'un ami) : la roue tourne en haut, sous sa barre.
-    for (const name of ["app/(app)/conversation.tsx", "app/(app)/profil.tsx"]) {
-      expect(read(name), name).toContain("refreshControl={<AppRefreshControl refreshing={false} loading />}");
-    }
+    expect(feed).toContain("{forYouPosts === null ? <FirstLoadPlaceholder /> : null}");
+    expect(feed).toMatch(/posts === null \? \(\s*<FirstLoadPlaceholder \/>/);
+    expect(read("app/(app)/(tabs)/activite.tsx")).toMatch(/notifications === null \? \(\s*<FirstLoadPlaceholder \/>/);
+    expect(read("app/(app)/(tabs)/messages.tsx")).toMatch(/page === null \? \(\s*<FirstLoadPlaceholder \/>/);
+    for (const name of ["components/member-list.tsx", "components/saved-posts-grid.tsx"]) expect(read(name), name).toMatch(/loading \? \(\s*<FirstLoadPlaceholder \/>/);
+    // Le profil : la liste de l'onglet ouvert (Mes achats, Lifestyle) est posée dès le début, la bande sous les onglets.
+    expect(read("app/(app)/(tabs)/profile/index.tsx").match(/loading \? \(\s*<FirstLoadPlaceholder maxWidth=\{PROFILE_GRID_MAX_WIDTH\} \/>/g)).toHaveLength(2);
+    // Un écran poussé encore vide (une conversation, le profil d'un ami) : la bande en haut, sous sa barre.
+    expect(read("app/(app)/conversation.tsx")).toMatch(/<ScrollView contentContainerStyle=\{styles\.thread\}[^\n]*>\s*<FirstLoadPlaceholder label=/);
+    expect(read("app/(app)/profil.tsx")).toMatch(/<ScrollView contentContainerStyle=\{styles\.content\}[^\n]*>\s*<FirstLoadPlaceholder /);
   });
 
-  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : « au-dessus des écritures ») : la roue de Spotter
-  // tourne au-dessus de son titre parce que le titre est EN TÊTE de la liste. Le Fil, l'Activité et le Profil font de
-  // même ; refusé : un titre (ou une barre) fixe au-dessus de la liste, sous lequel la roue tournait.
-  it("la roue au-dessus des écritures : le titre de l'onglet est en tête de sa liste, jamais fixe au-dessus (Spotter, Fil, Activité, Profil)", () => {
+  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : le titre d'un onglet est EN TÊTE de sa liste et défile
+  // avec elle ; refusé : un titre (ou une barre) fixe au-dessus de la liste. Il ne reste en place que quand on tire la liste, et
+  // la bande s'ouvre dessous (PinnedTitle, components/pinned-title.tsx).
+  it("le titre de l'onglet est en tête de sa liste, jamais fixe au-dessus (Spotter, Fil, Activité, Profil)", () => {
     // Du haut de l'écran jusqu'à la première liste (jamais vide : l'écran a les deux).
     const fixedPart = (code: string) => {
       const screen = code.slice(code.indexOf("<SafeAreaView"));
-      const part = screen.slice(0, screen.search(/\n\s*<(FlatList|ScrollView|WishlistPanel)\b/));
+      const part = screen.slice(0, screen.search(/\n\s*<((Pinned\.)?(FlatList|ScrollView)|WishlistPanel)\b/));
       expect(part.length).toBeGreaterThan("<SafeAreaView".length);
       return part;
     };
     expect(read("app/(app)/(tabs)/index.tsx")).toContain("ListHeaderComponent={header}");
     const feed = read("app/(app)/(tabs)/feed/index.tsx");
-    expect(feed).toContain("ListHeaderComponent={feedTop}");
-    expect(feed).toMatch(/ListHeaderComponent=\{\s*<>\s*\{feedTop\}/);
+    expect(feed).toMatch(/ListHeaderComponent=\{\s*<PinnedTitle pinned=\{followingTitle\} style=\{styles\.top\}>\s*\{titleRow\}/);
+    expect(feed).toMatch(/ListHeaderComponent=\{\s*<>\s*<PinnedTitle pinned=\{forYouTitle\} style=\{styles\.top\}>\s*\{titleRow\}/);
     expect(fixedPart(feed)).not.toMatch(/styles\.title|<TabRootHeader|<SegmentedChoice/);
     const activity = read("app/(app)/(tabs)/activite.tsx");
-    expect(activity).toContain("<View style={isEmpty ? null : styles.topBleed}>{top}</View>");
+    expect(activity).toMatch(/<View style=\{isEmpty \? null : styles\.topBleed\}>\s*<PinnedTitle pinned=\{pinned\}>\{title\}<\/PinnedTitle>\s*\{requests\}/);
     expect(fixedPart(activity)).not.toContain("<TabRootHeader");
     const profile = read("app/(app)/(tabs)/profile/index.tsx");
     expect(fixedPart(profile)).not.toContain("<TabRootHeader");
     expect(profile.slice(profile.indexOf("const profileHeader = (inset: boolean) => ("), profile.indexOf("<View style={styles.head}>"))).toContain("<TabRootHeader");
   });
 
-  it("sous un contenu déjà là (les Envies sous le profil, l'étagère d'un ami, la suite d'une liste, de l'historique) : la même roue, à sa place", () => {
+  it("sous un contenu déjà là (les Envies sous le profil, l'étagère d'un ami, la suite d'une liste, de l'historique) : la petite roue commune, à sa place", () => {
     expect(read("components/wishlist-panel.tsx")).toContain("<LoadingIndicator style={styles.firstLoader} />");
     expect(read("app/(app)/profil.tsx").match(/<LoadingIndicator style=\{styles\.footer\} \/>/g)).toHaveLength(3);
     expect(read("app/(app)/(tabs)/index.tsx")).toContain("<LoadingIndicator style={styles.historyLoading} label={t.retrouverPieces.historyLoading} />");

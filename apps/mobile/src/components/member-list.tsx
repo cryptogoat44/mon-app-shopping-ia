@@ -13,6 +13,7 @@ import { ActionContextMenu } from "@/components/action-menu";
 import { MEMBER_NAME_MIN_WIDTH, MEMBER_ROW_GAP } from "@/lib/member-lists";
 import { rowWidth } from "@/lib/cell-width";
 import type { MenuAction } from "@/lib/native-menus";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { listRowPress, withPressed } from "@/theme/pressed";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -24,9 +25,9 @@ import { themedStyles } from "@/theme/themed-styles";
 // Charte d'homogénéité (16 décembre 2026) : 16 pt de marge (R19) ; l'appui long sur une ligne ouvre le menu d'iOS
 // avec ses actions (R4, `rowActions`), que VoiceOver garde ; la liste vide est l'écran vide commun (R16, croquis 26 :
 // une icône fine, une phrase, au plus une action) ; « Afficher la suite » est le bouton encadré commun (R9) ; tirer
-// pour rafraîchir a la roue aux couleurs du thème (R24).
-// Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui de
-// Spotter) : le premier chargement est cette même roue, en haut de la liste déjà posée (components/refresh-control.tsx),
+// pour rafraîchir a la bande commune (R24).
+// Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de
+// chargement) : le premier chargement est cette même bande, en haut de la liste déjà posée (components/refresh-control.tsx),
 // plus des lignes grisées. Point 12 : la liste se laisse filtrer par le champ « Rechercher » de l'écran (le clavier se
 // range en faisant défiler, un toucher sur une ligne passe).
 
@@ -54,8 +55,7 @@ export interface MemberListProps {
   /** La fin de la liste est atteinte en défilant : charger la suite, si l'écran le veut. */
   onEndReached?: () => void;
   /** Tirer pour rafraîchir. */
-  refreshing?: boolean;
-  onRefresh?: () => void;
+  onRefresh?: () => Promise<RefreshOutcome>;
   /** Une phrase sous la liste (« Aimé par » : certains comptes n'apparaissent pas). */
   footerNote?: string | null;
   /** Le défilement suivi par la barre de l'écran (R32 : son filet quand la liste passe dessous). */
@@ -77,7 +77,6 @@ export function MemberList({
   rowActions,
   emptyAction,
   onEndReached,
-  refreshing,
   onRefresh,
   footerNote,
   scrollProps,
@@ -148,7 +147,7 @@ export function MemberList({
       onEndReachedThreshold={0.4}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
-      refreshControl={onRefresh || loading ? <AppRefreshControl refreshing={refreshing === true} loading={loading} onRefresh={onRefresh} /> : undefined}
+      refreshControl={onRefresh ? <AppRefreshControl onRefresh={onRefresh} /> : undefined}
       {...scrollProps}
       showsVerticalScrollIndicator={false}
       showsHorizontalScrollIndicator={false}

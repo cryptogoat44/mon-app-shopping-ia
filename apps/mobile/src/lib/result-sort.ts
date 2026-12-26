@@ -18,7 +18,7 @@
 //   dont le stock est inconnu restent.
 // - Build 11 (point 7a) : en « Pertinence », la grande carte n'est jamais
 //   retirée par ces deux filtres (la page sautait) ; elle reste à sa place,
-//   estompée, avec ce qui lui manque (« Sans prix affiché », « Épuisée »).
+//   avec ce qui lui manque (« Sans prix affiché », « Épuisée »).
 // - Les indices restent ceux de la liste complète de l'écran (allPieces) :
 //   chaque carte et ses boutons visent toujours sa propre pièce.
 // Logique pure, testée. Imports relatifs : fichier testé par vitest.
@@ -305,7 +305,7 @@ export function bigCardFilterMiss(view: ResultView, bigCard: Pick<Piece, "priceF
  * seulement », ni pour une carte épuisée avec « En stock seulement ».
  * Build 11 (point 7a, décision du fondateur du 14 décembre 2026) : elle n'est
  * plus retirée de l'écran pour autant (la page sautait) ; elle reste à sa
- * place, estompée, avec ce qui lui manque (resultLayout, bigCardOutside).
+ * place, avec ce qui lui manque (resultLayout, bigCardOutside).
  * En tri par prix, la grande carte vient de la liste triée (sortedBigCardIndex),
  * qui respecte déjà les filtres. */
 export function bigCardShown(view: ResultView, bigCard: Pick<Piece, "priceFrom" | "inStock">): boolean {

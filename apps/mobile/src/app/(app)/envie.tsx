@@ -1,7 +1,7 @@
 import { formatPrice } from "@/lib/format";
 import { useCallback, useState } from "react";
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { alertCurrency, type WishAlertState, type WishlistItemDetail } from "@monapp/shared-types";
@@ -22,6 +22,7 @@ import { FROM_ALERT } from "@/lib/push-state";
 import { confirmDestructive } from "@/lib/confirm";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { piecePhotoPlace } from "@/lib/piece-photo";
+import { dropShown } from "@/lib/price-roll";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { acceptLanguage, getActiveLocale, t } from "@/i18n";
 import { CheckIcon, PlusIcon, SendIcon } from "@/components/icons";
@@ -41,10 +42,13 @@ import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/component
 import { ACTION_ROW_ICON_SIZE, ActionCell, ActionRow } from "@/components/action-row";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
+import { Rise } from "@/components/rise";
+import { RollingPrice } from "@/components/rolling-price";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { Skeleton } from "@/components/skeleton";
 import { useWishSendSheet } from "@/components/send-sheet";
 import { isAffiliateLink } from "@/lib/affiliate-link";
+import { priceRoll } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 
 function displayPrice(item: WishlistItemDetail): string | null {
@@ -286,6 +290,8 @@ export default function WishlistItemScreen() {
             // Même devise : le prix vu passe devant, le prix gardé est écrit dessous ; sinon, l'inverse.
             const dropped = drop && alertState && alertState.lastPrice !== null && kept !== null && alertCurrency(item.currency, country) === alertState.lastCurrency ? formatPrice(alertState.lastPrice, alertState.lastCurrency, getActiveLocale()) : null;
             const price = dropped ?? kept;
+            // La baisse se montre une fois : le prix descend, puis « Baisse de prix » monte à sa place.
+            const dropId = `${item.id} ${kept} ${dropped}`;
             const shop = item.merchantName ? t.wishlistItem.atShop(item.merchantName) : null;
             const beside = (text: string) => wordSafeMaxScale(text, font.secondary, contentWidth(windowWidth));
             // Le dernier prix vu : écrit seulement s'il n'est pas déjà le prix du dessus.
@@ -304,9 +310,7 @@ export default function WishlistItemScreen() {
                   // Trois blocs : au très grand texte, « chez … » passe entier à la ligne.
                   <View style={styles.priceRow} accessible accessibilityLabel={[dropped ? t.wishAlerts.lastSeenPrice(dropped) : kept, dropped ? t.wishlistItem.keptPrice(kept!) : null, drop ? t.wishAlerts.priceDrop : null, shop].filter(Boolean).join(", ")}>
                     {price ? (
-                      <Text style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(price, font.part, contentWidth(windowWidth))}>
-                        {price}
-                      </Text>
+                      <RollingPrice text={price} from={dropped ? kept : null} id={dropId} style={styles.price} maxFontSizeMultiplier={wordSafeMaxScale(price, font.part, contentWidth(windowWidth))} />
                     ) : null}
                     {shop ? (
                       <Text style={styles.beside} maxFontSizeMultiplier={beside(shop)}>
@@ -316,24 +320,26 @@ export default function WishlistItemScreen() {
                   </View>
                 ) : null}
                 {bought || dropWord || seen || stock ? (
-                  <View style={styles.facts} accessible={spoken !== ""} accessibilityElementsHidden={spoken === ""} importantForAccessibility={spoken === "" ? "no-hide-descendants" : "auto"} accessibilityLabel={spoken}>
-                    {bought ? <CheckIcon size={16} tint={color.encre} /> : null}
-                    <Text style={styles.fact}>
-                      {bought ? (
-                        <Text style={styles.first} testID="envie-achetee">
-                          {t.result.bought}
-                        </Text>
-                      ) : null}
-                      {dropWord ? (
-                        <Text testID="baisse-de-prix">
-                          <Text style={styles.first}>{after(bought, dropWord)}</Text>
-                          {dropped && kept ? `, ${t.wishlistItem.keptPrice(kept)}${seen || stock ? "\n" : ""}` : null}
-                        </Text>
-                      ) : null}
-                      {seen ? <Text testID="dernier-prix-vu">{after(bought || (dropWord !== null && !dropped), seen)}</Text> : null}
-                      {stock ? <Text testID="etat-du-stock">{after(bought || (dropWord !== null && !dropped) || seen !== null, stock)}</Text> : null}
-                    </Text>
-                  </View>
+                  <Rise key={dropped ? "baisse" : "faits"} active={dropped !== null && !dropShown(dropId)} delay={priceRoll.note} shift={priceRoll.shift}>
+                    <View style={styles.facts} accessible={spoken !== ""} accessibilityElementsHidden={spoken === ""} importantForAccessibility={spoken === "" ? "no-hide-descendants" : "auto"} accessibilityLabel={spoken}>
+                      {bought ? <CheckIcon size={16} tint={color.encre} /> : null}
+                      <Text style={styles.fact}>
+                        {bought ? (
+                          <Text style={styles.first} testID="envie-achetee">
+                            {t.result.bought}
+                          </Text>
+                        ) : null}
+                        {dropWord ? (
+                          <Text testID="baisse-de-prix">
+                            <Text style={[styles.first, styles.firstDrop]}>{after(bought, dropWord)}</Text>
+                            {dropped && kept ? `, ${t.wishlistItem.keptPrice(kept)}${seen || stock ? "\n" : ""}` : null}
+                          </Text>
+                        ) : null}
+                        {seen ? <Text testID="dernier-prix-vu">{after(bought || (dropWord !== null && !dropped), seen)}</Text> : null}
+                        {stock ? <Text testID="etat-du-stock">{after(bought || (dropWord !== null && !dropped) || seen !== null, stock)}</Text> : null}
+                      </Text>
+                    </View>
+                  </Rise>
                 ) : null}
               </>
             );
@@ -374,7 +380,7 @@ export default function WishlistItemScreen() {
             style={styles.actions}
           >
             {item.productMatchId && item.inVault !== true ? <WishBoughtButton item={item} onAdded={() => setItem((current) => (current ? { ...current, inVault: true } : current))} /> : null}
-            {bellVisible(alerts, alertState, item.inVault) ? <WishAlertButton title={item.title} state={alertState} onPress={() => setAlertSheet(true)} /> : null}
+            {bellVisible(alerts, alertState, item.inVault) ? <WishAlertButton title={item.title} state={alertState} covered={alertSheet || purchase.question !== null} onPress={() => setAlertSheet(true)} /> : null}
             {collections.enabled ? (
               <ActionCell
                 icon={(tint) => <PlusIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />}
@@ -462,6 +468,8 @@ const styles = themedStyles(() => ({
   fact: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Le premier fait, à l'encre.
   first: { color: color.encre },
+  // Une baisse de prix : la couleur de Spotto.
+  firstDrop: { color: color.signeMot },
   merchant: { marginTop: space.md, marginBottom: 0 },
   extraActions: { marginTop: space.sm },
   actions: { marginTop: space.sm },

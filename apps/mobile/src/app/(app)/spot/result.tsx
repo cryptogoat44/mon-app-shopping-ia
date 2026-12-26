@@ -2,15 +2,16 @@ import { formatDayMonth, formatLongDate, formatPrice } from "@/lib/format";
 import { useClockText } from "@/lib/use-clock";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AccessibilityInfo, Animated, Keyboard, Platform, Pressable, ScrollView, Share, StyleSheet, Text, useWindowDimensions, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal, useRouter } from "expo-router";
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
-import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, VaultCategory, VerdictLevel } from "@monapp/shared-types";
+import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, VaultCategory, VerdictLevel, WishAlertState } from "@monapp/shared-types";
 import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
-import { duration, easing, REDUCED_FADE_MS } from "@/theme/motion";
+import { duration, easing, glint, keepFill, REDUCED_FADE_MS } from "@/theme/motion";
 import { buyPillShown, buyPillText, heroAspectRatio, pricesSeenDay, type BlockPlace } from "@/lib/result-hero";
 import { BAR_TEXT_MAX_SCALE, TITLE_FIT_MIN_SCALE } from "@/components/screen-header";
 import { contentWidth, overlineMaxScale, sectionTitleMaxScale, smallestCap, wordSafeMaxScale } from "@/lib/text-fit";
@@ -60,16 +61,20 @@ import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { messagesStatus } from "@/lib/conversations";
 import type { SendToFriendFrom } from "@/lib/send-to-friend";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
-import { canReportResult, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
+import { bellOn, canReportResult, ownTargetText, wishAlertsStatus, type StockReportTarget } from "@/lib/wish-alerts";
 import { ResultsSkeleton } from "@/components/results-skeleton";
 import { Rise } from "@/components/rise";
 import { loadingAccessibility } from "@/components/skeleton";
 import { currentWaitingLook, WaitingEntryOverlay } from "@/components/spot-waiting";
+import { flightLanded, dropFlight, PHOTO_ENTRY, type Place } from "@/lib/photo-flight";
+import { useLanding } from "@/components/photo-flight";
+import { usePhotoSwap } from "@/components/photo-swap";
+import { echoKept } from "@/lib/keep-echo";
 import { OVERLAY_FADE_MS, OVERLAY_START_MS, restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PieceTile } from "@/components/piece-tile";
 import { GALLERY_DOTS_BAND, PieceGallery } from "@/components/piece-gallery";
 import { PIECE_GALLERY } from "@/lib/piece-gallery";
-import { BookmarkIcon, ChevronIcon, ExternalLinkIcon, MoreIcon, SendIcon } from "@/components/icons";
+import { ChevronIcon, ExternalLinkIcon, MoreIcon, SendIcon } from "@/components/icons";
 import type { ZoomState } from "@/components/image-viewer";
 import { ErrorMessage } from "@/components/error-message";
 import { NoPriceNotice } from "@/components/no-price-notice";
@@ -78,7 +83,7 @@ import type { Action } from "@/components/spot-launch-views";
 import { ReportedLine, useResultFeedback } from "@/components/result-feedback-sheet";
 import { ResultComplement, ShopsPending, textSearchStatusNote } from "@/components/result-complement";
 import { TextSearchAlreadyUsed, TextSearchPrompt } from "@/components/text-search-prompt";
-import { cardPriceText, CheapestBadge, OfferWatchContext, ProposalCard, ProposalMenuContext } from "@/components/proposal-card";
+import { cardPriceText, CheapestBadge, OfferWatchContext, ProposalCard, ProposalLiftContext, ProposalMenuContext } from "@/components/proposal-card";
 import { ShopPriceNote } from "@/components/shop-price-note";
 import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
 import { PriceSortedList } from "@/components/price-sorted-list";
@@ -91,6 +96,7 @@ import { WordsOutcome } from "@/components/words-outcome";
 import { bottomWordsSectionHidden, pieceFoundByAiShown, wordsOutcome, wordsShopPieces } from "@/lib/words-outcome";
 import { launchNotes, seenImage } from "@/lib/your-piece";
 import { useHeroReveal } from "@/lib/use-hero-reveal";
+import { useGlideTail } from "@/lib/use-glide-tail";
 import { PRICE_SORT_ANCHOR_FROM, RESULT_ROWS } from "@/lib/result-scroll";
 import { resultBarCover, resultBottomSpace, resultPage } from "@/lib/result-tab-bar";
 import { FLOATING_BAR } from "@/lib/tab-bar-metrics";
@@ -107,6 +113,8 @@ import { verdictToTrack } from "@/lib/verdict";
 import { LuxuryResaleEntry } from "@/components/luxury-resale";
 import { luxuryResaleToTrack } from "@/lib/luxury-resale";
 import { KeptNotice } from "@/components/kept-notice";
+import { KeepIcon } from "@/components/living-icons";
+import { WishAlertSheet } from "@/components/wish-alert-sheet";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { useAuth } from "@/lib/auth-context";
@@ -176,6 +184,9 @@ const NAV_MIN_HEIGHT = 44;
 
 type ScreenState = InitialResultState | { kind: "error"; searchId: string };
 
+/** Les liens dessinés d'avance (rangée invisible du chargement) : jamais touchables. */
+const noop = () => {};
+
 /** Build 7 (l'attente, croquis 3) : venue de l'attente (`entree: "attente"`, ouverte sans animation), la page
  * reçoit par-dessus elle le même squelette que l'attente, qui s'efface (components/spot-waiting.tsx,
  * WaitingEntryOverlay) : un fondu enchaîné, rien ne saute. Le calque est indépendant de ce que montre la page
@@ -216,7 +227,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Build 11 (point 15) : le message flottant passe au-dessus de « Voir chez … » de la grande carte, jamais dessus.
   const keepToastClear = useToastKeepClear();
   // matchId : proposition de la vignette touchée dans « Récemment spottées » (lib/recent-searches.ts).
-  const { searchId, matchId } = useLocalSearchParams<{ searchId?: string; matchId?: string }>();
+  // liens : « Ce n'est pas la bonne pièce ? » sera là (reopenParams).
+  const { searchId, matchId, entree, liens } = useLocalSearchParams<{ searchId?: string; matchId?: string; entree?: string; liens?: string }>();
   const [state, setState] = useState<ScreenState>(() => chooseInitialResult(getLastSpotResult(), searchId));
   // La copie en mémoire ne sert qu'au passage depuis l'écran Analyse : lue une
   // fois, elle est oubliée (ses mentions propres au lancement sont gardées à
@@ -234,9 +246,16 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const [kept, setKept] = useState<Set<string>>(new Set());
   // Ajout aux Envies confirmé par le serveur : « Ajoutée à vos Envies · Voir mes Envies » (lot « premier essai »).
   const [keptSaved, setKeptSaved] = useState<Set<string>>(new Set());
+  // La pièce que « Garder » vient de garder : son message, encore à faire voir (onKeptNoticeLayout).
+  const noticeToShow = useRef<string | null>(null);
   // Parcours 3 : par proposition gardée pendant cette visite, son Envie et
   // l'état de son alerte de baisse de prix (lib/keep-alert.ts).
   const [keptWishes, setKeptWishes] = useState<ReadonlyMap<string, KeptWish>>(new Map());
+  // Retour du fondateur sur le build 13 : l'alerte d'une pièce gardée se règle d'ici, avec la feuille de la cloche ; son état
+  // tel que le serveur l'a rendu, et la pièce dont la feuille est ouverte (gardée affichée pendant qu'elle redescend).
+  const [keptAlerts, setKeptAlerts] = useState<ReadonlyMap<string, WishAlertState>>(new Map());
+  const [alertTarget, setAlertTarget] = useState<{ pieceId: string; wish: { id: string; title: string } } | null>(null);
+  const [alertSheetOpen, setAlertSheetOpen] = useState(false);
   const [bought, setBought] = useState<Set<string>>(new Set());
   // Retours du fondateur sur le build 11 (16 décembre 2026, point 5) : « Je l'ai achetée » ouvre la feuille commune
   // « Dans quelle catégorie ? » (components/category-sheet.tsx) pour CETTE pièce, une fois son menu refermé ; plus de
@@ -303,6 +322,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setPillShown(next);
   };
   const heroReveal = useHeroReveal(scrollRef, updatePill);
+  // La fin de l'élan, si lente que la page paraît arrêtée, n'avale plus un toucher (lib/glide-tail.ts).
+  const glideTail = useGlideTail((y) => scrollRef.current?.scrollTo({ y, animated: false }));
   const measureBuyButton = (event: LayoutChangeEvent) => {
     buyButton.current = { top: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height };
   };
@@ -414,8 +435,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const result = readyResult ? withOffers(withOffers(readyResult, appliedOffers, "price"), arrivedOffers, "attach") : null;
   const marksResult = readyResult ? withOffers(readyResult, arrivedOffers, "price") : null;
   // Build 9 : la recherche faite dans le lecteur officiel a laissé sa trace sur ce téléphone (app iPhone ; ailleurs,
-  // aucune lecture) : « Une autre pièce de cette vidéo › » sous « Votre pièce ».
-  const anotherPiece = useAnotherPieceLookup(result?.searchId ?? null, Platform.OS === "ios");
+  // aucune lecture) : « Une autre pièce de cette vidéo › » sous « Votre pièce ». Lue dès le chargement d'une pièce rouverte
+  // (simulateur du fondateur sur 2e5b8be, 26 décembre 2026 : le lien arrivait après les résultats et poussait toute la page).
+  const anotherPiece = useAnotherPieceLookup(result?.searchId ?? (state.kind === "loading" ? state.searchId : null), Platform.OS === "ios");
   // Voie C (lot c) : l'indice désigne toutes les propositions de l'écran —
   // recherche visuelle d'abord, puis les sections du complément. Prix
   // d'abord (lib/price-first.ts) : sans choix de la personne, la grande carte
@@ -527,7 +549,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   useEffect(() => () => offerWatcher.current?.stop(), []);
   const offerWatch = result?.shopOffers ? offerWatcher.current.watch : null;
   function onListScroll(event: NativeSyntheticEvent<NativeScrollEvent>) {
+    // La page défile sous le doigt : la photo venue de « Récemment spottées » ne reste pas au-dessus d'elle.
+    if (Math.abs(event.nativeEvent.contentOffset.y) > 2) dropFlight();
     heroReveal.onScroll(event);
+    glideTail.sample(event);
     if (offerWatch) offerWatcher.current?.check();
   }
 
@@ -548,6 +573,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   useEffect(() => {
     heroReveal.resetPosition();
   }, [page]);
+  // Ouverte en touchant une photo de « Récemment spottées » : elle grandit jusqu'à la grande image (components/photo-flight.tsx).
+  const fromPhoto = entree === PHOTO_ENTRY;
+  const landing = useLanding(fromPhoto, page, !anotherPiece.pending);
+  // Une autre proposition touchée : sa photo monte jusqu'à la grande image (components/photo-swap.tsx).
+  const photoSwap = usePhotoSwap(landing.hero);
+  const touchedTile = useRef<(() => Place | null) | null>(null);
+  const [liftTile] = useState(() => (tile: () => Place | null) => void (touchedTile.current = tile));
 
   // Résultat absent de la mémoire (rouvert depuis « Récemment spottées »,
   // page rechargée) : relu sur le serveur, sans relancer d'identification.
@@ -555,8 +587,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   useEffect(() => {
     if (!pendingSearchId) return;
     let cancelled = false;
-    loadSpotResult(pendingSearchId)
-      .then((loaded) => !cancelled && setState({ kind: "ready", result: withLaunchExtras(loaded) }))
+    // Une photo grandit encore jusqu'ici (lib/photo-flight.ts) : la page s'écrit quand elle est posée.
+    Promise.all([loadSpotResult(pendingSearchId), flightLanded()])
+      .then(([loaded]) => !cancelled && setState({ kind: "ready", result: withLaunchExtras(loaded) }))
       .catch(() => !cancelled && setState({ kind: "error", searchId: pendingSearchId }));
     return () => {
       cancelled = true;
@@ -565,12 +598,17 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   // Relu sur le serveur : « Gardée » et « Ajoutée au Vault » sur ce que la
   // personne a déjà rangé (lot « Retrouver ses pièces », lib/owned-marks.ts).
+  // Simulateur du fondateur sur 5e8f1b9 (26 décembre 2026 : rouverte, une pièce gardée montrait d'abord « Garder », puis rejouait
+  // son remplissage) : su avant de dessiner, le signet est plein d'emblée ; `shelved`, su plus tard, il le devient sans rien jouer.
   const owned = result?.owned;
-  useEffect(() => {
-    if (!owned) return;
+  const [ownedRead, setOwnedRead] = useState<typeof owned>(undefined);
+  const [shelved, setShelved] = useState<Set<string>>(new Set());
+  if (owned && owned !== ownedRead) {
+    setOwnedRead(owned);
+    setShelved((previous) => withIds(previous, owned.kept.filter((id) => !kept.has(id))));
     setKept((previous) => withIds(previous, owned.kept));
     setBought((previous) => withIds(previous, owned.bought));
-  }, [owned]);
+  }
 
   // Charte d'homogénéité (R17, 16 décembre 2026) : plus de vibration à l'arrivée d'un résultat (iOS la garde pour ce
   // qui est enregistré : « Garder », « Je l'ai achetée »).
@@ -650,7 +688,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // fois les boutiques arrivées (et de nouveau après la recherche par les
   // mots), tant qu'une des 8 premières propositions « shopping » ou « words »
   // n'a pas de grande image, la recherche est relue sur notre serveur (route
-  // existante) à +6 s puis +16 s, seulement tant que l'écran est ouvert. Seules
+  // existante) à +6 s, +16 s puis +34 s, seulement tant que l'écran est ouvert
+  // (la dernière : une boutique lente répond après 16 s, et le serveur peut
+  // finir jusqu'à 32 s après la recherche ; la photo restait floue). Seules
   // les grandes images arrivées sont reprises (withHdImages) : ni l'ordre, ni
   // les filtres, ni la grande carte ne bougent. Erreur réseau : ignorée.
   const hdRereadSearchId = result && !shopsPending(result) && hdRereadDue(result) ? result.searchId : null;
@@ -672,7 +712,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         })
         .catch(() => {});
     };
-    const timers = [setTimeout(reread, 6000), setTimeout(reread, 16000)];
+    const timers = [setTimeout(reread, 6000), setTimeout(reread, 16000), setTimeout(reread, 34000)];
     return () => {
       timers.forEach(clearTimeout);
       controller.abort();
@@ -780,7 +820,18 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setActionError(null);
     // Point 7 : « Gardée » touchée retire la pièce des Envies, avec « Annuler ».
     if (kept.has(piece.id)) return void handleUnkeep(piece);
+    noticeToShow.current = piece.id;
     if (!(await keepPiece(piece, "save"))) setActionError(t.result.keepError);
+  }
+
+  /** Le message de « Garder » vient d'arriver : le signet finit de se remplir, puis la page le fait voir s'il est derrière la
+   * barre du bas. Une seule fois par « Garder » : rien ne bouge quand on revient à une pièce déjà gardée. */
+  function onKeptNoticeLayout(event: LayoutChangeEvent) {
+    if (!piece || noticeToShow.current !== piece.id) return;
+    noticeToShow.current = null;
+    const { y, height } = event.nativeEvent.layout;
+    const below = resultBottomSpace(insets.bottom, barHeight);
+    setTimeout(() => heroReveal.revealNotice({ top: y, height }, below), reduceMotionNow() ? 0 : keepFill.fill);
   }
 
   /** Point 7 (retours du fondateur sur le build 11) : retirer une pièce gardée de vos Envies, depuis la page (sa case
@@ -855,6 +906,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     const pendingWish = pendingUnkeep.current.get(shown.id);
     if (pendingWish && removals.cancel("wish", pendingWish)) return keptWishes.get(shown.id) ?? { wishId: pendingWish, alert: "none" };
     const settle = startKeep(shown.id);
+    const touchedAt = Date.now();
     // Retours du build 5 : le prix lu par nous n'est pas recopié dans l'Envie (ni dans son alerte) : la pièce telle que Google l'a donnée.
     const piece = withoutReadPrice(shown);
     setKept((prev) => new Set(prev).add(piece.id));
@@ -866,6 +918,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       const alert = wish ? await turnOnKeepAlert(wish.id, piece, { country: keepAlertCountry, bought: bought.has(piece.id) }, origin).catch(() => null) : null;
       const saved: KeptWish = { wishId: wish?.id ?? null, alert: alert ? "on" : "none" };
       setKeptWishes((prev) => new Map(prev).set(piece.id, saved));
+      if (alert) setKeptAlerts((prev) => new Map(prev).set(piece.id, alert));
       setKeptSaved((prev) => new Set(prev).add(piece.id));
       // Croquis 30 : « Garder » touché (pas la question « Vous l'avez achetée ? », déjà une feuille), alerte allumée : le
       // seuil que le serveur a fixé dit sous quel prix la notification partira.
@@ -875,6 +928,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         alertsPushOffer.offer({ title: t.wishAlerts.keepPushOfferTitle, body: t.wishAlerts.keepPushOfferBody(below), hint: null });
       }
       settle(saved);
+      // L'écho : le signet finit de se remplir, puis l'icône Profil prend le bronze un instant (c'est là que la pièce est rangée).
+      if (origin === "save" && !unkeepAfterKeep.current.has(piece.id)) setTimeout(echoKept, reduceMotionNow() ? 0 : Math.max(0, keepFill.fill - (Date.now() - touchedAt)));
       return saved;
     } catch {
       setKept((prev) => {
@@ -929,11 +984,22 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     const wishId = keptWishes.get(target.id)?.wishId;
     if (!wishId) return false;
     const on = await turnOnKeepAlert(wishId, target, { country: keepAlertCountry, bought: bought.has(target.id) }, "question");
-    if (on) setKeptWishes((prev) => new Map(prev).set(target.id, { wishId, alert: "on" }));
+    if (on) {
+      setKeptWishes((prev) => new Map(prev).set(target.id, { wishId, alert: "on" }));
+      setKeptAlerts((prev) => new Map(prev).set(target.id, on));
+    }
     return on !== null;
   }
 
-  /** Parcours 3 : « Couper l'alerte », sous la grande carte ou dans la question. */
+  /** « Régler l'alerte », sous la grande carte : la feuille de la cloche, la même que dans les Envies. */
+  function editAlertFor(target: Piece) {
+    const wishId = keptWishes.get(target.id)?.wishId;
+    if (!wishId) return;
+    setAlertTarget({ pieceId: target.id, wish: { id: wishId, title: target.name } });
+    setAlertSheetOpen(true);
+  }
+
+  /** Parcours 3 : « Couper l'alerte », dans la question. */
   async function turnOffAlertFor(target: Piece): Promise<boolean> {
     const wishId = keptWishes.get(target.id)?.wishId;
     if (!wishId) return false;
@@ -1163,7 +1229,16 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setTextSearchUsed(alreadyUsed);
   }
 
+  /** Une proposition touchée passe en grand : sa photo monte jusque-là quand elle le peut, sinon la page change d'un coup. */
   function selectPiece(index: number) {
+    const tile = touchedTile.current;
+    touchedTile.current = null;
+    const next = result ? allPieces(result)[index] : undefined;
+    if (!next) return showPiece(index, false);
+    void photoSwap.run(next, tile, heroReveal.heroTrip, (still) => showPiece(index, still));
+  }
+
+  function showPiece(index: number, still: boolean) {
     // Elle garde la place où la personne l'a trouvée, pour les statistiques du clic.
     updateChoice((current) => chooseCard(current, index, startIndex, placements.get(index)));
     // Tri par prix : la carte touchée passe en grand et y reste (elle quitte la grille), comme en « Pertinence ».
@@ -1172,7 +1247,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setActionError(null);
     // Comparer sans remonter : la page reste où elle est, sauf si la grande
     // image n'est plus assez visible pour voir le changement.
-    heroReveal.revealHero(result ? (allPieces(result)[index]?.name ?? null) : null);
+    heroReveal.revealHero(result ? (allPieces(result)[index]?.name ?? null) : null, still);
   }
 
   /** Nouveau tri (pour cette recherche seulement) ou filtre (gardé pour les recherches suivantes). Changer de
@@ -1245,7 +1320,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // passe dessous (R32).
   const titleFade = pillProgress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const renderNav = (title: string, label?: string, pill?: ReactNode) => (
-    <View style={[styles.nav, pill ? styles.navEdge : null, pill && heroReveal.scrolled ? styles.navEdgeShown : null, pill && pillHeight > NAV_MIN_HEIGHT ? { minHeight: pillHeight } : null]}>
+    <View ref={landing.bar} collapsable={false} style={[styles.nav, pill && heroReveal.scrolled ? styles.navEdgeShown : null, pill && pillHeight > NAV_MIN_HEIGHT ? { minHeight: pillHeight } : null]}>
       <Pressable
         onPress={() => backOneStep(router)}
         style={withPressed(styles.navBack)}
@@ -1312,6 +1387,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const nav = renderNav(t.result.title);
 
   if (state.kind === "loading") {
+    // La rangée des liens des résultats qui arrivent, connue d'avance : la grande image a sa place dès maintenant.
+    const correctionsExpected = liens !== undefined || successCorrections(corrections.context).length > 0;
+    const linksRowExpected = anotherPiece.pending || anotherPiece.target !== null || correctionsExpected;
+    const linksExpected = (
+      <>
+        {anotherPiece.target ? <AnotherPieceButton kind={anotherPiece.target.kind} onPress={noop} /> : null}
+        {correctionsExpected ? <CorrectionsLink trailing={anotherPiece.target !== null} onPress={noop} /> : null}
+      </>
+    );
     return (
       <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
         {nav}
@@ -1320,7 +1404,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         <View style={styles.content} {...loadingAccessibility(t.result.loading)}>
           {/* Croquis 33 : rouverte depuis « Récemment spottées », la case grandit jusqu'ici (puis jusqu'à la vraie image). */}
           <ZoomTarget>
-            <ResultsSkeleton shapesOnly />
+            <ResultsSkeleton shapesOnly linksRow={linksRowExpected} links={linksExpected} heroPlace={fromPhoto ? landing.hero : undefined} />
           </ZoomTarget>
         </View>
         {tabBar}
@@ -1450,7 +1534,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       : undefined;
   const showBigCard = layout.bigCard !== null;
   // Build 11 (point 7a) : « Avec prix » ou « En stock » ne retient pas la grande carte de « Pertinence » : elle reste à
-  // sa place (la page ne saute plus), estompée, son surtitre dit ce qui lui manque ; ses boutons restent utilisables.
+  // sa place (la page ne saute plus), son surtitre dit ce qui lui manque ; ses boutons restent utilisables. Plus jamais
+  // grisée (retour du fondateur sur le build 13, 26 décembre 2026 : « la pièce n'apparaît pas correctement, elle est
+  // grisée ») : l'estompe du croquis 11 se lisait comme une panne.
   const bigOutside = layout.bigCardOutside;
   const cheapest = priceMarks.cheapest;
   const priceList = layout.priceList ?? [];
@@ -1552,22 +1638,24 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const heroPriceCap = smallestCap(wordSafeMaxScale(heroPrice ?? "", font.title, pageWidth), wordSafeMaxScale(piece.merchantName ? ` ·\u00a0${piece.merchantName}` : "", font.secondary, pageWidth));
   // Croquis 29 : la pastille de la barre du haut, le même toucher et le même libellé que « Voir chez … », précédé du prix.
   const buyLabel = opensOfferPage(piece) ? t.result.viewOffer : t.result.viewAt(piece.merchantName ?? "");
+  const pillWidth = windowWidth - NAV_BACK_ZONE - space.sm;
+  const pillText = buyPillText(heroPrice, buyLabel, { shop: opensOfferPage(piece) ? null : piece.merchantName, short: t.result.viewShort }, pillWidth, Math.min(fontScale, BAR_TEXT_MAX_SCALE));
   const buyPill =
     showBigCard && piece.merchantUrl ? (
       <Animated.View
-        style={[styles.pillZone, { opacity: pillProgress, maxWidth: windowWidth - NAV_BACK_ZONE - space.sm }, reduceMotion ? null : { transform: [{ translateY: pillProgress.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}
+        style={[styles.pillZone, { opacity: pillProgress, maxWidth: pillWidth }, reduceMotion ? null : { transform: [{ translateY: pillProgress.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) }] }]}
         pointerEvents={pillShown ? "auto" : "none"}
         accessibilityElementsHidden={!pillShown}
         importantForAccessibility={pillShown ? "auto" : "no-hide-descendants"}
       >
         {/* Le bouton commun (R9), en taille compacte (44 points sous le doigt) : la flèche « hors de l'app » devant. */}
-        {/* Recette du build 12 (le libellé passait sur trois lignes, coupé en hauteur par la barre) : sur une ligne, la
-            boutique raccourcie par « … » quand la place manque (grand texte) ; VoiceOver lit le libellé entier. */}
+        {/* Recette du build 12 (le libellé passait sur trois lignes, coupé en hauteur par la barre) : sur une ligne ; un texte
+            plus court quand la place manque (lib/result-hero.ts), jamais un nom coupé ; VoiceOver lit le libellé entier. */}
         {/* Simulateur du fondateur sur 1e300bf (18 décembre 2026, de AX3 à AX5 : « 1250 € · Voir chez… » tranché en hauteur) :
             un texte de barre, plafonné comme le titre et « Fermer » (BAR_TEXT_MAX_SCALE) : la pastille tient dans la barre
             de 44 points ; et si elle était plus haute, la barre la suivrait (pillHeight, mesurée), rien n'est tranché. */}
         <View onLayout={(event) => setPillHeight(Math.ceil(event.nativeEvent.layout.height))}>
-          <Button size="compact" label={buyPillText(heroPrice, buyLabel)} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} testID="pastille-acheter" />
+          <Button size="compact" label={pillText} accessibilityLabel={heroPrice ? `${heroPrice}, ${buyLabel}` : buyLabel} onPress={handleOpenMerchant} icon={(tint) => <ExternalLinkIcon size={16} tint={tint} />} numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE} fullWidth testID="pastille-acheter" />
         </View>
       </Animated.View>
     ) : null;
@@ -1587,9 +1675,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       {/* Voie B : le champ « Que cherchez-vous ? » est en bas de la liste. */}
       <OfferWatchContext.Provider value={offerWatch}>
       <ProposalMenuContext.Provider value={cardMenu}>
+      <ProposalLiftContext.Provider value={liftTile}>
       {/* Croquis 47 : sur cet écran, les mentions courtes (boutique, stock, prix lu) restent écrites, sans « ⓘ » ni feuille à
           elles ; leur explication est dans « À propos » (components/about-results.tsx). */}
       <AboutResultsContext.Provider value>
+      <View style={styles.page}>
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}
@@ -1600,11 +1690,21 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
         automaticallyAdjustKeyboardInsets
         onScroll={onListScroll}
+        onScrollBeginDrag={() => {
+          glideTail.begin();
+          photoSwap.drop();
+        }}
         // iPhone : le dernier onScroll peut arriver avant la fin d'un mouvement (toucher l'heure, doigt relâché, élan) ;
         // ces trois événements de fin donnent la vraie position, pour que la loupe ferme bien une fois en haut.
         onScrollToTop={heroReveal.onScroll}
-        onScrollEndDrag={heroReveal.onScroll}
-        onMomentumScrollEnd={heroReveal.onScroll}
+        onScrollEndDrag={(event) => {
+          heroReveal.onScroll(event);
+          glideTail.release(event);
+        }}
+        onMomentumScrollEnd={(event) => {
+          glideTail.end();
+          heroReveal.onScroll(event);
+        }}
         scrollEventThrottle={32}
         onLayout={heroReveal.onViewportLayout}
         // Trié par prix : la ligne regardée reste à sa place quand une boutique arrive au-dessus
@@ -1656,7 +1756,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         {showBigCard ? <View collapsable={false} testID="info-line-top" /> : <ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />}
         {layout.emptyWithFilter ? <WithPriceOnlyEmpty onShowAll={() => changeView({ ...view, withPriceOnly: false })} /> : null}
         {/* Stock affiché : « En stock seulement » ne laisse plus rien ; un seul geste retire les deux filtres. La grande carte
-            restée juste dessous, estompée (point 7a) : « Aucune autre proposition… ». */}
+            restée juste dessous (point 7a) : « Aucune autre proposition… ». */}
         {layout.emptyWithStockFilter ? (
           <FiltersEmpty others={bigOutside !== null} onShowAll={() => changeView({ ...view, withPriceOnly: false, inStockOnly: false })} />
         ) : null}
@@ -1666,7 +1766,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             même place dans les trois tris, visible sans défilement. Croquis 29 : « Votre pièce » est passée sur la grande
             image ; la rangée ne garde que les liens : « Une autre pièce de cette vidéo › » à gauche s'il y a lieu (comme sur
             un résultat rouvert, retours du build 7), « Ce n'est pas la bonne pièce ? » à sa droite, ou seul à gauche. */}
-        {videoLink || sheetActions.length > 0 ? (
+        {videoLink || sheetActions.length > 0 || anotherPiece.pending ? (
           <View style={styles.contextRow}>
             {videoLink ? <AnotherPieceButton kind={videoLink.kind} onPress={videoLink.open} /> : null}
             {sheetActions.length > 0 ? <CorrectionsLink trailing={Boolean(videoLink)} onPress={() => setCorrectionsOpen(true)} /> : null}
@@ -1698,7 +1798,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* Point 21 : une vraie vue (collapsable={false}), jamais aplatie : la cible du zoom n'accepte qu'UN enfant natif,
                 et sans elle la galerie et la pastille « Votre pièce » lui arrivaient côte à côte (la seconde était laissée
                 de côté par expo-router, invisible). */}
-            <View collapsable={false} style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>
+            <Animated.View ref={landing.hero} collapsable={false} style={[zoomState !== "idle" ? styles.heroLifted : null, { opacity: photoSwap.heroShown }]} onLayout={heroReveal.onHeroLayout}>
               {PIECE_GALLERY ? (
                 <PieceGallery
                   matchId={piece.real ? piece.id : null}
@@ -1710,7 +1810,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   aspectRatio={heroRatio}
                   onZoomStateChange={setZoomState}
                   onOffer={receiveOffer}
-                  dimmed={bigOutside !== null}
                 />
               ) : (
                 <PieceTile
@@ -1722,13 +1821,12 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   fallbackUri={piece.imageUrl}
                   edgeColor={piece.edgeColor}
                   accessibilityLabel={t.result.heroPhotoLabel}
-                  style={bigOutside !== null && zoomState === "idle" ? styles.dimmed : undefined}
                   fullResolution
                   onZoomStateChange={setZoomState}
                 />
               )}
               {yourPiece && zoomState === "idle" ? <YourPieceChip image={yourPiece} action={yourPieceAction} /> : null}
-            </View>
+            </Animated.View>
             </ZoomTarget>
 
             {/* Plus grande taille du texte (recette du build 12, point 69 : « Escar / pins ») : le surtitre et le nom de la pièce
@@ -1740,8 +1838,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               {bigLabel}
               {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
             </Text>
-            {/* Croquis 11 (build 11) : hors du filtre, le titre passe au gris lui aussi (l'image est estompée). */}
-            <Text style={[styles.name, bigOutside ? styles.nameOutside : null]} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
+            <Text style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
               {piece.name}
             </Text>
             </Rise>
@@ -1800,6 +1897,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   icon={(tint) => <ExternalLinkIcon size={18} tint={tint} />}
                   numberOfLines={2}
                   maxFontSizeMultiplier={VIEW_AT_MAX_SCALE}
+                  glint={arriving ? ARRIVAL_RISE_MS + glint.wait : undefined}
                   fullWidth
                 />
               </Rise>
@@ -1835,14 +1933,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             <Rise active={arriving} order={3} delay={ARRIVAL_RISE_MS}>
             <ActionRow labels={actionLabels} style={styles.actions}>
               <ActionCell
-                // Analyse « expérience » (n° 10) : le signet se remplit avec un petit ressort quand la pièce est gardée (rien
-                // sous « Réduire les animations ») ; une autre grande carte repart sans ressort (clé de la pièce).
+                // Le signet se remplit de bronze comme de l'eau, puis bat une fois (components/living-icons.tsx ; rien sous
+                // « Réduire les animations ») ; une autre grande carte repart sans rien jouer (clé de la pièce).
                 icon={(tint) => (
-                  <Pop key={piece.id} active={kept.has(piece.id)}>
-                    <BookmarkIcon size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} filled={kept.has(piece.id)} />
+                  <Pop key={`${piece.id} ${shelved.has(piece.id)}`} active={kept.has(piece.id)} delay={keepFill.fill}>
+                    <KeepIcon kept={kept.has(piece.id)} size={ACTION_ROW_ICON_SIZE} tint={tint} strokeWidth={1.5} />
                   </Pop>
                 )}
                 label={kept.has(piece.id) ? t.result.kept : t.result.keep}
+                about={piece.id}
                 onPress={handleKeep}
                 // Point 7 (retours du fondateur sur le build 11) : « Gardée » n'est plus éteinte : touchée, elle retire la
                 // pièce des Envies (« Annuler » 4 s) ; occupée le temps de retrouver son Envie. VoiceOver : allumée, et ce
@@ -1884,9 +1983,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             ) : null}
             {/* Seconde main de luxe : sous « Plus disponible ? », seulement quand le serveur a retenu une seule maison (components/luxury-resale.tsx). */}
             <LuxuryResaleEntry resale={result.luxuryResale} />
-            {/* Sans clé (VoiceOver ne relit pas le message à chaque pièce) : « Couper l'alerte » en cours ou en échec reste à sa pièce par `pieceId`. Jamais sous « Garder » (recette du build 12 : la ligne arrivée après un retrait rapide). */}
+            {/* Sans clé (VoiceOver ne relit pas le message à chaque pièce). Jamais sous « Garder » (recette du build 12 : la ligne arrivée après un retrait rapide). */}
             {kept.has(piece.id) && keptSaved.has(piece.id) ? (
-              <KeptNotice pieceId={piece.id} onOpen={() => openWishlistFromSpotter(router)} alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))} onTurnOff={() => turnOffAlertFor(piece)} />
+              <KeptNotice pieceId={piece.id} onOpen={() => openWishlistFromSpotter(router)} alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))} below={ownTargetText(keptAlerts.get(piece.id), getActiveLocale())} onEdit={() => editAlertFor(piece)} onLayout={onKeptNoticeLayout} />
             ) : null}
             {piece.real && reported ? <ReportedLine reason={reported} actions={reportActions(piece)} /> : null}
             {actionError ? <ErrorMessage style={styles.actionError}>{actionError}</ErrorMessage> : null}
@@ -2002,7 +2101,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         {/* Lot « effacer l'historique » : « Supprimer cette recherche » (caché tant que le serveur n'annonce pas la fonction, donc sans la migration 0059). */}
         {result.searchId ? <EraseThisSearchLink searchId={result.searchId} onErased={() => closeSpotter(router)} /> : null}
       </ScrollView>
+      {photoSwap.layer}
+      </View>
       </AboutResultsContext.Provider>
+      </ProposalLiftContext.Provider>
       </ProposalMenuContext.Provider>
       </OfferWatchContext.Provider>
 
@@ -2040,6 +2142,19 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       />
 
       {alerts.available ? <StockReportSheet target={stockReport} onClose={() => setStockReport(null)} /> : null}
+
+      {alerts.available && alertTarget ? (
+        <WishAlertSheet
+          wish={alertTarget.wish}
+          state={keptAlerts.get(alertTarget.pieceId) ?? null}
+          visible={alertSheetOpen}
+          onClose={() => setAlertSheetOpen(false)}
+          onSaved={(saved) => {
+            setKeptAlerts((prev) => new Map(prev).set(alertTarget.pieceId, saved));
+            setKeptWishes((prev) => new Map(prev).set(alertTarget.pieceId, { wishId: alertTarget.wish.id, alert: bellOn(saved) ? "on" : "off" }));
+          }}
+        />
+      ) : null}
 
       {/* Point 5 (retours du fondateur sur le build 11) : « Je l'ai achetée » → « Dans quelle catégorie ? », la feuille
           commune, pour la pièce du menu qui l'a ouverte (gardée affichée pendant qu'elle redescend). */}
@@ -2206,9 +2321,11 @@ const NAV_BACK_ICON = 28;
 const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: color.porcelaine },
   screen: { flex: 1, backgroundColor: color.porcelaine },
+  page: { flex: 1 },
   // Au moins 44 pt, jamais une hauteur fixe : aux plus grandes tailles de texte, « Fermer » et le titre poussent la
   // barre au lieu de déborder sur le contenu (analyse VoiceOver du 16 décembre 2026, R20).
-  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8 },
+  // Croquis 29 et R32 : le filet sous la barre, sa place réservée dès le chargement, visible quand la page passe dessous.
+  nav: { minHeight: 44, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine },
   navSide: { minHeight: 44, minWidth: 44, paddingHorizontal: 8, justifyContent: "center" },
   // Points 19 et 20 : le « ‹ » commun des écrans poussés (44 pt sous le doigt, le chevron au centre).
   navBack: { minHeight: 44, minWidth: 44, alignItems: "center", justifyContent: "center" },
@@ -2223,8 +2340,6 @@ const styles = themedStyles(() => ({
   navTitle: { textAlign: "center", fontSize: font.body, fontWeight: "500", color: color.encre },
   // Point 36 : la mesure du titre, hors de la vue, sur une seule ligne, à sa largeur naturelle.
   navTitleMeasure: { position: "absolute", top: 0, left: 0, opacity: 0 },
-  // Croquis 29 et R32 : le filet sous la barre, sa place toujours réservée, visible quand la page passe dessous.
-  navEdge: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: color.porcelaine },
   navEdgeShown: { borderBottomColor: color.filet },
   // Croquis 29 : la pastille « prix · Voir chez … » à droite de la barre (16 points du bord), dans une zone de 44 points,
   // posée sur la case de « Fermer » : le bouton principal commun en taille compacte (R9) ; le libellé passe à la ligne
@@ -2269,11 +2384,8 @@ const styles = themedStyles(() => ({
   heroLifted: { zIndex: 10 },
   // Charte d'homogénéité (R9, 16 décembre 2026) : la place du bouton principal commun (components/button.tsx).
   primary: { marginTop: 12 },
-  // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas (image estompée, ce qui lui manque à l'encre).
-  dimmed: { opacity: 0.5 },
+  // Build 11 (point 7a) : la grande carte que le filtre choisi ne retient pas : ce qui lui manque, à l'encre.
   outsideNote: { color: color.encre },
-  // Croquis 11 (décision du fondateur du 14 décembre 2026) : son titre en gris, comme le surtitre (contraste AA gardé).
-  nameOutside: { color: color.acier },
   secondary: { marginTop: space.sm },
   textButton: { alignSelf: "center", marginTop: space.sm },
   blockedLink: { ...lienSouligne, textAlign: "center", fontSize: font.caption, color: color.vert, fontWeight: "600", marginTop: 10, alignSelf: "center" },

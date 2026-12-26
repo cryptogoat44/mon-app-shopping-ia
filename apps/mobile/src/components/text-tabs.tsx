@@ -256,5 +256,5 @@ const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: "500", fontSize: font.part, lineHeight: serifLineHeight.part, color: color.acier },
   words: { flexDirection: "row", alignItems: "baseline", gap: space.xs },
   count: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, fontVariant: ["tabular-nums"] },
-  underline: { position: "absolute", left: 0, bottom: 4, width: UNDERLINE_BASE, height: UNDERLINE_HEIGHT, transformOrigin: "left center", backgroundColor: color.encre },
+  underline: { position: "absolute", left: 0, bottom: 4, width: UNDERLINE_BASE, height: UNDERLINE_HEIGHT, transformOrigin: "left center", backgroundColor: color.signeMot },
 }));

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Pressable, Text, View, useWindowDimensions, type FlatList, type ScrollView } from "react-native";
+import { SafeAreaView } from "@/components/safe-area";
 import * as Haptics from "expo-haptics";
 import { SpotImage } from "@/components/spot-image";
 import { PieceTile } from "@/components/piece-tile";
@@ -23,6 +23,7 @@ import { gridCellLabel, pinActionOf, pinEntryShown, pinnedFirst } from "@/lib/pr
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
 import { confirmDestructive } from "@/lib/confirm";
 import { loadErrorMessage } from "@/lib/load-error";
+import { refreshOutcome, type RefreshOutcome } from "@/lib/refresh-band";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import type { MenuAction } from "@/lib/native-menus";
 import { ProfileStats } from "@/components/profile-count";
@@ -44,6 +45,7 @@ import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/com
 import { ProfileTabs } from "@/components/profile-tabs";
 import { ProfileCompletionRow } from "@/components/profile-completion-row";
 import { Button } from "@/components/button";
+import { Pinned, PinnedTitle, usePinnedTitle } from "@/components/pinned-title";
 import { HeaderButton, TabRootHeader } from "@/components/screen-header";
 import { FriendShelvesNotice } from "@/components/friend-shelves-notice";
 import { themedStyles } from "@/theme/themed-styles";
@@ -106,7 +108,6 @@ export default function ProfileScreen() {
   const [segment, setSegment] = useState<ProfileSegment>(() => requestedProfileSegment(segmentParam) ?? "lifestyle");
   // Lot « profil et icône des réglages » : choix, cadrage ou suppression de la photo.
   const [photoOpen, setPhotoOpen] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [loading, setLoading] = useState(true);
   // Un geste du menu d'une publication à la fois (épingle, visibilité, suppression) : deux réponses croisées
   // remettraient à l'écran l'ancien état (même règle que l'écran de la publication).
@@ -132,14 +133,20 @@ export default function ProfileScreen() {
   }, [profileFocused, newsUnseen]);
   // Retours du build 4 (point 2) : toucher « Profil » quand on y est déjà remonte la liste
   // affichée — une référence par cas (Envies, Vault, Lifestyle), choisie au toucher. Retours du build 11 (point 9) : plus
-  // de liste à part pendant le chargement (chaque onglet a la sienne dès le début, sa roue tournant en haut).
+  // de liste à part pendant le chargement (chaque onglet a la sienne dès le début).
   const wishlistList = useRef<ScrollTopTarget | null>(null);
   const vaultList = useRef<FlatList<VaultItem[]>>(null);
   const lifestyleList = useRef<ScrollView>(null);
-  useTabScrollToTop(() => (segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current));
+  const shownList = () => (segment === "wishlist" ? wishlistList.current : segment === "vault" ? vaultList.current : lifestyleList.current);
+  useTabScrollToTop(shownList);
+  // Tirer pour relire : la barre du haut (@pseudo, réglages) reste en place, la bande s'ouvre dessous, quel que soit l'onglet.
+  const pinned = usePinnedTitle(shownList);
+  // Une liste qu'on relit n'appelle pas sa suite.
+  const rereading = useRef(false);
 
+  /** Vrai : Mes achats et Lifestyle ont été relus. */
   const load = useCallback(
-    () =>
+    (): Promise<boolean> =>
       Promise.all([
         fetchVault()
           .then((page) => {
@@ -147,15 +154,25 @@ export default function ProfileScreen() {
             setVaultNextCursor(page.nextCursor);
             setVaultTotal(page.totalCount ?? page.items.length);
             setVaultError(null);
+            return true;
           })
-          .catch((e) => setVaultError(loadErrorMessage(e, t.profile.loadError))),
+          .catch((e) => {
+            setVaultError(loadErrorMessage(e, t.profile.loadError));
+            return false;
+          }),
         fetchMyLifestylePosts()
           .then((data) => {
             setLifestylePosts(data);
             setLifestyleError(null);
+            return true;
           })
-          .catch((e) => setLifestyleError(loadErrorMessage(e, t.profile.loadError))),
-      ]).finally(() => setLoading(false)),
+          .catch((e) => {
+            setLifestyleError(loadErrorMessage(e, t.profile.loadError));
+            return false;
+          }),
+      ])
+        .then(([vaultRead, lifestyleRead]) => vaultRead && lifestyleRead)
+        .finally(() => setLoading(false)),
     []
   );
 
@@ -198,15 +215,16 @@ export default function ProfileScreen() {
     [load, navigation]
   );
 
-  async function handleRefresh() {
-    setRefreshing(true);
-    await Promise.all([load(), refreshProfile()]);
-    setRefreshing(false);
+  async function handleRefresh(): Promise<RefreshOutcome> {
+    rereading.current = true;
+    const [read] = await Promise.all([load(), refreshProfile()]);
+    rereading.current = false;
+    return refreshOutcome(read);
   }
 
   /** `retry` : « Réessayer » sous la grille ; sinon, la fin de la grille atteinte (pas de relance après un échec). */
   async function handleLoadMoreVault(retry = false) {
-    if (!vaultNextCursor || vaultLoadingMore || refreshing || (vaultMoreError && !retry)) return;
+    if (!vaultNextCursor || vaultLoadingMore || rereading.current || (vaultMoreError && !retry)) return;
     setVaultLoadingMore(true);
     setVaultMoreError(null);
     // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : plus de `finally` (le compilateur React ne sait pas le
@@ -233,7 +251,7 @@ export default function ProfileScreen() {
   // changent (avant, à chaque rendu du Profil : toutes les rangées de la grille se redessinaient).
   const vaultRows = useMemo(() => pieceRows(items, vaultColumns), [items, vaultColumns]);
   const vaultNameCap = useMemo(() => smallestCap(...items.map((item) => wordSafeMaxScale(item.title, font.caption, vaultCellWidth))), [items, vaultCellWidth]);
-  // Pendant le premier chargement, rien n'est « vide » : la roue tourne en haut de la liste (retours du build 11, point 9).
+  // Pendant le premier chargement, rien n'est « vide » : la bande « Chargement… » est dans la liste.
   const isEmptyVault = segment === "vault" && !loading && !vaultError && items.length === 0;
   const isEmptyLifestyle = segment === "lifestyle" && !loading && !lifestyleError && lifestylePosts.length === 0;
 
@@ -370,23 +388,24 @@ export default function ProfileScreen() {
   // de chaque onglet, comme sur les réseaux sociaux. En tête de chaque liste
   // (`inset` : la liste a ses propres marges, que l'en-tête annule pour garder
   // toute la largeur). Aucun champ de saisie ici : recréé à chaque affichage, sans risque.
-  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue « au-dessus des écritures », exactement
-  // comme sur Spotter) : la barre du haut (@pseudo, réglages) défile aussi, en tête de l'en-tête ; la roue de « tirer
-  // pour rafraîchir » (et du premier chargement) tourne donc AU-DESSUS du @pseudo, comme au-dessus du titre de Spotter.
-  // Plus rien de fixe au-dessus des listes : plus de filet (R32 ne s'applique qu'à une barre fixe). La recherche des
+  // Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : la barre du haut (@pseudo, réglages) défile aussi, en tête
+  // de l'en-tête. Quand on tire la liste, elle reste en place et la bande de rechargement s'ouvre dessous (26 décembre 2026,
+  // components/pinned-title.tsx). Rien de fixe au-dessus des listes : plus de filet (R32 ne s'applique qu'à une barre fixe). La recherche des
   // Envies (règle « Instagram » du 15 décembre 2026) efface cet en-tête, barre comprise : son champ monte en haut.
   const profileHeader = (inset: boolean) => (
     <View style={inset ? styles.headerInset : styles.headerFull}>
       {/* La roue nue ; l'appui long montre son nom en grand, comme la barre du bas (analyse VoiceOver du 16 décembre 2026). */}
-      <TabRootHeader
-        title={profile?.username ?? ""}
-        right={<HeaderButton label={t.settings.title} icon={<SettingsIcon tint={color.encre} />} edge="settings" onPress={() => router.push("/settings")} />}
-      />
+      <PinnedTitle pinned={pinned}>
+        <TabRootHeader
+          title={profile?.username ?? ""}
+          right={<HeaderButton label={t.settings.title} icon={<SettingsIcon tint={color.encre} />} edge="settings" onPress={() => router.push("/settings")} />}
+        />
+      </PinnedTitle>
       <View style={styles.head}>
         <Pressable style={withPressed(styles.avatar)} onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t.profile.changeAvatar}>
           <Avatar uri={profile?.avatarUrl} userId={profile?.id ?? ""} displayName={profile?.displayName} username={profile?.username} size={72} />
           <View style={styles.avatarBadge}>
-            {profile?.avatarUrl ? <TakePhotoIcon size={14} tint={color.blanc} strokeWidth={BADGE_PHOTO_STROKE} /> : <PlusIcon size={12} tint={color.blanc} strokeWidth={BADGE_PLUS_STROKE} />}
+            {profile?.avatarUrl ? <TakePhotoIcon size={14} tint={color.surAction} strokeWidth={BADGE_PHOTO_STROKE} /> : <PlusIcon size={12} tint={color.surAction} strokeWidth={BADGE_PLUS_STROKE} />}
           </View>
         </Pressable>
         <View style={styles.who}>
@@ -466,21 +485,21 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
-      {/* Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement, celui
-          de Spotter) : la liste de l'onglet ouvert est posée dès le début ; pendant le premier chargement, sa roue de
-          « tirer pour rafraîchir » tourne en haut, au-dessus du profil (components/refresh-control.tsx), plus des cases
-          grisées sous les onglets ; quand les pièces arrivent, iOS referme la roue et rien ne saute. */}
+      {/* Retours du build 11 (point 9, décision du fondateur du 16 décembre 2026 : un seul indicateur de chargement) :
+          la liste de l'onglet ouvert est posée dès le début ; pendant le premier chargement, la bande commune est sous les
+          onglets (components/refresh-control.tsx), plus des cases grisées. */}
       {segment === "wishlist" ? (
-        <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />
+        <WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} pinned={pinned} />
       ) : segment === "vault" ? (
         <FirstWave>
-        <FlatList
+        <Pinned.FlatList
           ref={vaultList}
+          {...pinned.scrollProps}
           data={vaultRows}
           keyExtractor={(row) => row.map((item) => item.id).join("-")}
           contentContainerStyle={[vaultError || isEmptyVault ? styles.emptyContent : styles.gridContent, bottomSpace]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
-          refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={handleRefresh} />}
+          refreshControl={<AppRefreshControl pinned={pinned} onRefresh={handleRefresh} />}
           renderItem={({ item: row }) => (
             <View style={[styles.gridRow, { gap: vaultGap }]}>
               {row.map((item) => (
@@ -538,7 +557,7 @@ export default function ProfileScreen() {
           }
           ListEmptyComponent={
             loading ? (
-              <FirstLoadPlaceholder />
+              <FirstLoadPlaceholder maxWidth={PROFILE_GRID_MAX_WIDTH} />
             ) : vaultError ? (
               <View style={[styles.empty, styles.emptyBelowHeader]}>
                 <LoadFailure message={vaultError} onRetry={() => void load()} />
@@ -569,17 +588,18 @@ export default function ProfileScreen() {
         />
         </FirstWave>
       ) : (
-        <ScrollView
+        <Pinned.ScrollView
           ref={lifestyleList}
+          {...pinned.scrollProps}
           contentContainerStyle={[isEmptyLifestyle || lifestyleError ? styles.emptyContent : null, bottomSpace]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
-          refreshControl={<AppRefreshControl refreshing={refreshing} loading={loading} onRefresh={handleRefresh} />}
+          refreshControl={<AppRefreshControl pinned={pinned} onRefresh={handleRefresh} />}
           showsVerticalScrollIndicator={false}
           showsHorizontalScrollIndicator={false}
         >
           {profileHeader(false)}
           {loading ? (
-            <FirstLoadPlaceholder />
+            <FirstLoadPlaceholder maxWidth={PROFILE_GRID_MAX_WIDTH} />
           ) : lifestyleError ? (
             <View style={[styles.empty, styles.emptyBelowHeader]}>
               <LoadFailure message={lifestyleError} onRetry={() => void load()} />
@@ -647,7 +667,7 @@ export default function ProfileScreen() {
               ))}
             </View>
           )}
-        </ScrollView>
+        </Pinned.ScrollView>
       )}
       <AvatarPhotoFlow open={photoOpen} onClose={() => setPhotoOpen(false)} />
     </SafeAreaView>
@@ -677,7 +697,7 @@ const styles = themedStyles(() => ({
     width: 26,
     height: 26,
     borderRadius: radius.full,
-    backgroundColor: color.vert,
+    backgroundColor: color.action,
     borderWidth: 2,
     borderColor: color.porcelaine,
     alignItems: "center",

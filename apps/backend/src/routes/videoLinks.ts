@@ -17,6 +17,10 @@
 // Build 9 (lot « Instagram prévisible ») : les pièces déjà trouvées depuis une
 // vidéo, la page d'une pièce et l'attestation (lib/videoFoundPieces.ts),
 // derrière VIDEO_FOUND_PIECES_ENABLED, éteint par défaut.
+// Décision du fondateur du 26 décembre 2026 : lookup et « Garder » montrent
+// aussi la première pièce d'une recherche partie de notre lecteur dès le
+// premier membre (lib/videoFirstMember.ts), derrière VIDEO_FIRST_MEMBER_SINCE,
+// éteint par défaut (éteint : la règle des deux membres, comme avant).
 // Build 11 (croquis 46 et 52, validés par le fondateur le 16 décembre 2026) :
 // « Garder » une pièce déjà repérée (POST /api/video-links/keep, relue dans la
 // mémoire de la vidéo, jamais dans la requête) et « Les plus spottées cette
@@ -46,7 +50,8 @@ import { GENERIC_SERVER_ERROR } from "../lib/messages.js";
 import { RATE_LIMITED_MESSAGE } from "../plugins/rateLimit.js";
 import { DatabaseReadError, parseInput, webUrlOrNull } from "../lib/validation.js";
 import { resolveVideoLink, type ResolvedVideoLink } from "../lib/videoLinks.js";
-import { confirmVideoProduct, readVideoProductRows, readVideoProducts, recordVideoSpot, removeVideoProduct, videoMemoryReady } from "../lib/videoMemory.js";
+import { confirmVideoProduct, recordVideoSpot, removeVideoProduct, videoMemoryReady } from "../lib/videoMemory.js";
+import { readShownProducts, readShownRow } from "../lib/videoFirstMember.js";
 import { MOST_SPOTTED_DAYS, mostSpottedEnabled, readMostSpotted } from "../lib/mostSpotted.js";
 import { searchLocaleFor } from "../lib/locale.js";
 import { trackNewWish } from "../lib/wishAlerts.js";
@@ -112,9 +117,10 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
   });
 
   // Un lien partagé ou collé : la vidéo reconnue, et les pièces déjà repérées
-  // par d'autres membres (sans jamais dire lesquels ; une pièce n'est montrée
-  // qu'une fois trouvée par plusieurs membres : VIDEO_MEMORY_MIN_MEMBERS). Un lien non reconnu
-  // n'est pas une erreur : `link` est null, l'app propose la capture.
+  // par d'autres membres, sans jamais dire lesquels (une pièce n'est montrée
+  // qu'une fois trouvée par VIDEO_MEMORY_MIN_MEMBERS membres, ou dès le premier
+  // selon lib/videoFirstMember.ts). Un lien non reconnu n'est pas une erreur :
+  // `link` est null, l'app propose la capture.
   fastify.get(
     "/api/video-links/lookup",
     { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("videoLookup")], config: { rateLimitName: "videoLookup" as const } },
@@ -128,7 +134,7 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
       let memoryAvailable = memory;
       if (resolved.link && memory) {
         try {
-          products = await readVideoProducts(fastify, resolved.link, request.user!.id);
+          products = await readShownProducts(fastify, resolved.link, request.user!.id);
         } catch (error) {
           if (!(error instanceof DatabaseReadError)) throw error;
           // La mémoire illisible ne doit jamais empêcher de spotter la vidéo.
@@ -238,7 +244,7 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
   // Build 9, lot « Instagram prévisible » : les pièces déjà trouvées depuis
   // une vidéo (carte « À voir dans Instagram »), sans aucun identifiant ni
   // nom, selon les règles de certitude de lib/videoFoundPieces.ts. Trois
-  // routes ADDITIVES (lookup ne change pas), derrière VIDEO_FOUND_PIECES_ENABLED,
+  // routes ADDITIVES (sans effet sur lookup), derrière VIDEO_FOUND_PIECES_ENABLED,
   // éteint par défaut : 404 « found_pieces_off », rien n'est lu.
   // Un lien non reconnu n'est pas une erreur : `link` null, liste vide.
   fastify.get(
@@ -252,7 +258,7 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
       const resolved = await resolve(request, query.url);
       if (!resolved.link) return reply.send({ link: null, pieces: [] } satisfies VideoFoundPiecesResponse);
       try {
-        const response: VideoFoundPiecesResponse = { link: resolved.link, pieces: await readFoundPieces(fastify, resolved.link) };
+        const response: VideoFoundPiecesResponse = { link: resolved.link, pieces: await readFoundPieces(fastify, resolved.link, request.user!.id) };
         return reply.send(response);
       } catch (error) {
         if (!(error instanceof DatabaseReadError)) throw error;
@@ -275,7 +281,7 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
       const link = await videoOf(request, reply, query.url);
       if (!link) return;
       try {
-        const detail: VideoFoundPieceDetail | null = await readFoundPiece(fastify, link, query.key);
+        const detail: VideoFoundPieceDetail | null = await readFoundPiece(fastify, link, request.user!.id, query.key);
         if (!detail) return reply.code(404).send(PRODUCT_NOT_FOUND);
         return reply.send(detail);
       } catch (error) {
@@ -334,7 +340,7 @@ export default async function videoLinksRoutes(fastify: FastifyInstance) {
       if (!link) return;
       const userId = request.user!.id;
       try {
-        const row = (await readVideoProductRows(fastify, link, userId)).find((candidate) => candidate.product_key === body.productKey);
+        const row = await readShownRow(fastify, link, userId, body.productKey);
         const merchantUrl = row ? webUrlOrNull(row.merchant_url) : null;
         const imageUrl = row ? (webUrlOrNull(row.image_hd_url) ?? webUrlOrNull(row.image_url)) : null;
         if (!row || !merchantUrl || !imageUrl) return reply.code(404).send(PRODUCT_NOT_FOUND);

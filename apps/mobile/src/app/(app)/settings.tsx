@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, type ConsentStatus } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -15,7 +16,6 @@ import { hasAnalyticsConsent } from "@/lib/policy-notice";
 import { Avatar } from "@/components/avatar";
 import { LatestVideoSetting } from "@/components/latest-video-setting";
 import { LatestScreenshotsSetting } from "@/components/latest-screenshots-setting";
-import { PhotoCreditsSetting } from "@/components/photo-credits";
 import { PlayerConsentSetting } from "@/components/player-consent-setting";
 import { ExtraDataSettings, extraDataTitles } from "@/components/extra-data-settings";
 import { NamedPieceSetting } from "@/components/named-piece-setting";
@@ -455,7 +455,6 @@ export default function SettingsScreen() {
         <SettingsGroup label={t.settings.documents} note={documentsNote}>
           <SettingsRow title={t.settings.terms} footnote={documentsNote ? undefined : termsLine} onPress={() => router.push("/conditions")} />
           <SettingsRow title={t.settings.privacyPolicy} footnote={documentsNote ? undefined : policyLine} onPress={() => router.push("/confidentialite")} />
-          <PhotoCreditsSetting />
         </SettingsGroup>
 
         {/* Aide : « Aide et contact » toujours (chantier 3) ; « Nous contacter » seulement avec une adresse réelle.

@@ -113,6 +113,7 @@ import { MessageActionsSheet, actionLabel, type MessageMenuAnchor } from "@/comp
 import { MESSAGE_MAX_SHARE, messageCardWidth, messagePhotoHeight } from "@/components/message-photo";
 import { MessagePostCard } from "@/components/message-post-card";
 import { MessageWishCard } from "@/components/message-wish-card";
+import { FieldSilk } from "@/components/silk";
 import { SwipeToReply } from "@/components/swipe-to-reply";
 import { ReportBlockMenu, useReportBlock } from "@/components/report-block-menu";
 import { SendSheet } from "@/components/send-sheet";
@@ -121,7 +122,7 @@ import { ActionMenu } from "@/components/action-menu";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
-import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
+import { FirstLoadPlaceholder } from "@/components/refresh-control";
 import { FadeInImage } from "@/components/fade-in-image";
 import { WishPicker, type PickedWish } from "@/components/wish-picker";
 import { usePushOffer } from "@/components/push-offer-sheet";
@@ -578,8 +579,8 @@ function Bubble({
                   ))
                 ) : (
                   <>
-                    <HeartIcon size={13} tint={color.encre} filled />
-                    {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.encre} filled /> : null}
+                    <HeartIcon size={13} tint={color.signeMot} filled />
+                    {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.signeMot} filled /> : null}
                   </>
                 )}
               </View>
@@ -1269,14 +1270,14 @@ export default function ConversationScreen() {
   if (state !== "ready" || !thread || !other) {
     // Charte d'homogénéité (R16 ; croquis 26) : l'échec, l'état d'erreur commun et « Réessayer » ; une conversation
     // introuvable, l'écran vide commun avec UNE action, « Retour ». Retours du build 11 (point 9, décision du fondateur
-    // du 16 décembre 2026 : un seul indicateur de chargement, celui de Spotter) : le chargement est la roue de « tirer
-    // pour rafraîchir », en haut, sous l'en-tête (components/refresh-control.tsx), plus des bulles grisées.
+    // du 16 décembre 2026 : un seul indicateur de chargement) : le chargement est la bande commune, en haut, sous
+    // l'en-tête (components/refresh-control.tsx), plus des bulles grisées.
     return (
       <View style={styles.screen}>
         {header(false)}
         {state === "loading" ? (
-          <ScrollView contentContainerStyle={styles.thread} refreshControl={<AppRefreshControl refreshing={false} loading />} testID="conversation-chargement" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-            <FirstLoadPlaceholder label={t.messages.loadingConversation} />
+          <ScrollView contentContainerStyle={styles.thread} testID="conversation-chargement" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+            <FirstLoadPlaceholder label={t.messages.loadingConversation} maxWidth={640} />
           </ScrollView>
         ) : state === "error" ? (
           <LoadFailure message={t.messages.loadConversationError} onRetry={() => void load()} />
@@ -1449,6 +1450,12 @@ export default function ConversationScreen() {
                       <PlusIcon size={PLUS_SIZE} tint={color.encre} />
                     </Pressable>
                     <View style={styles.capsule}>
+                      {/* La soie du logo au bout du champ vide, comme dans tous les autres ; elle s'efface dès qu'on écrit. */}
+                      {draft || ready || sending ? null : (
+                        <View style={styles.capsuleSilk} pointerEvents="none">
+                          <FieldSilk text={t.messages.placeholder} textStyle={styles.inputWords} left={space.md} />
+                        </View>
+                      )}
                       <TextInput
                         ref={inputRef}
                         {...WEB_INPUT}
@@ -1473,7 +1480,7 @@ export default function ConversationScreen() {
                           accessibilityState={{ disabled: !sendable, busy: sending }}
                           testID="envoyer-message"
                         >
-                          {sending ? <ActivityIndicator size="small" color={color.blanc} /> : <SendArrowIcon size={18} tint={color.blanc} />}
+                          {sending ? <ActivityIndicator size="small" color={color.surAction} /> : <SendArrowIcon size={18} tint={color.surAction} />}
                         </Pressable>
                       </SendRise>
                     </View>
@@ -1719,9 +1726,11 @@ const styles = themedStyles(() => ({
     borderCurve: "continuous",
     backgroundColor: color.plinthe,
   },
+  capsuleSilk: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, borderRadius: size.touchTarget / 2, borderCurve: "continuous", overflow: "hidden" },
+  inputWords: { fontSize: font.body },
   input: { flex: 1, minHeight: size.touchTarget, maxHeight: 132, paddingTop: 12, paddingBottom: 11, paddingHorizontal: 0, fontSize: font.body, color: color.encre },
   sendPlace: { marginBottom: SEND_SLOP },
-  send: { width: SEND_SIZE, height: SEND_SIZE, borderRadius: radius.full, backgroundColor: color.vert, alignItems: "center", justifyContent: "center" },
+  send: { width: SEND_SIZE, height: SEND_SIZE, borderRadius: radius.full, backgroundColor: color.action, alignItems: "center", justifyContent: "center" },
   counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end" },
   // Ce qui part avec le message (une réponse, une envie), posé au-dessus du champ, sans cadre.
   attached: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: size.touchTarget },

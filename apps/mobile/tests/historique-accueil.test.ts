@@ -76,7 +76,10 @@ describe("pages de l'historique : fusion, fin, curseur", () => {
   });
 
   it("une ligne trouvée par la recherche rouvre SA pièce en grand (celle que le serveur renvoie)", () => {
-    expect(reopenParams({ searchId: "s1", piece: { id: "piece-qui-correspond" } })).toEqual({ searchId: "s1", matchId: "piece-qui-correspond" });
+    expect(reopenParams({ searchId: "s1", piece: { id: "piece-qui-correspond" } })).toStrictEqual({ searchId: "s1", matchId: "piece-qui-correspond" });
+    // Le serveur propose encore de décrire la pièce (ou la recherche vient d'un lien) : la page garde la place de « Ce n'est pas la bonne pièce ? » dès l'attente.
+    expect(reopenParams({ searchId: "s1", piece: { id: "piece-qui-correspond" }, links: true })).toStrictEqual({ searchId: "s1", matchId: "piece-qui-correspond", liens: "1" });
+    expect(code("api/client.ts")).toContain("...(search.complement?.suggestText === true || search.sourceUrl ? { links: true as const } : {})");
     expect(code("lib/api.ts")).toContain("authorizedFetch(recentSearchesPath({ limit, ...options }))");
   });
 });
@@ -98,7 +101,9 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     expect(home).toContain('{row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={openEntry} zoomOf={reopenZoom} /> : <View style={styles.pairEmpty} />}');
     expect(home).toContain('const reopenZoom = (entry: HistoryEntry) => ({ href: { pathname: "/spot/result" as const, params: reopenParams(entry) }, onBeforeOpen: clearLastSpotResult });');
     expect(home).toContain("onEndReached={history.loadMore}");
-    expect(home).toContain("onEndReachedThreshold={0.5}");
+    // Fluidité (26 décembre 2026) : la suite demandée 3 écrans avant la fin (0,5 : on butait sur le bas à chaque page) ;
+    // dans une recherche, plus longue sur le serveur, toujours au bas de la liste.
+    expect(home).toContain("onEndReachedThreshold={history.query === null ? 3 : 0.5}");
     expect(home).toContain('keyboardShouldPersistTaps="handled"');
     expect(home).toContain("automaticallyAdjustKeyboardInsets");
     expect(home).toContain("list.current?.scrollToOffset({ offset: 0, animated: !reduceMotionNow() })");
@@ -110,7 +115,7 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     expect(home).toContain('maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%"');
     // La réouverture : toujours relue sur le serveur, la pièce de la ligne en grand.
     const open = home.slice(home.indexOf("function openEntry("), home.indexOf("const header = ("));
-    expect(open.indexOf("clearLastSpotResult();")).toBeLessThan(open.indexOf('router.push({ pathname: "/spot/result", params: reopenParams(entry) });'));
+    expect(open.indexOf("clearLastSpotResult();")).toBeLessThan(open.indexOf('router.push({ pathname: "/spot/result", params: '));
   });
 
   it("refusé : deux pages demandées à la fois, ou après la fin, un échec ou sans curseur ; permis : la suite avec `before`", () => {
@@ -119,7 +124,7 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     expect(more).toContain("getHistoryPage({ before, q: current.query })");
     expect(more).toContain("} else if (merged.added === 0) setEnded(true);");
     // Seule la réponse de la dernière demande compte.
-    expect(hook.match(/if \(request !== requestRef\.current\) return;/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(hook.match(/if \(request !== requestRef\.current\) return(?: false)?;/g)?.length).toBeGreaterThanOrEqual(4);
   });
 
   it("« Fin de votre historique » : refusé quand la page ne rapporte que des lignes déjà là (serveur plus ancien qui ignore `before`) ; permis après une page vide", () => {
@@ -210,7 +215,7 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
     expect(list).not.toContain("columnWrapperStyle");
     expect(list).not.toMatch(/\bkey=/);
     expect(home).not.toContain("<ScrollView");
-    expect(home.match(/^\s*<FlatList$/gm)).toHaveLength(1);
+    expect(home.match(/^\s*<Pinned\.FlatList$/gm)).toHaveLength(1);
     expect(list).toContain("<View style={styles.pairRow}>");
     expect(list).toContain(": <View style={styles.pairEmpty} />}");
     expect(home).toContain('pairRow: { flexDirection: "row" }');
@@ -235,8 +240,9 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
   it("deux cases de 50 %, 8 pt entre les colonnes, 16 entre les rangées ; même hauteur : nom sur une ligne, méta sur une", () => {
     // Retours du build 11 (16 décembre 2026, point 2) : rien ne dépasse de la case (jamais sur la colonne voisine).
     expect(tiles).toContain('cell: { width: "50%", marginBottom: space.md, overflow: "hidden" }');
-    expect(tiles).toContain("cellLeft: { paddingRight: 4 }");
-    expect(tiles).toContain("cellRight: { paddingLeft: 4 }");
+    expect(tiles).toContain("const COLUMN_GAP = 4;");
+    expect(tiles).toContain("cellLeft: { paddingRight: COLUMN_GAP }");
+    expect(tiles).toContain("cellRight: { paddingLeft: COLUMN_GAP }");
     expect(tiles).not.toContain("cellLeft: { paddingRight: 6 }");
     expect(tile).toContain('column === "left" ? styles.cellLeft : styles.cellRight');
     // Charte d'homogénéité (R21, 16 décembre 2026) : 15/21, par le jeton (lineHeight.secondary).

@@ -69,6 +69,10 @@ const KEPT: Record<string, string[]> = {
   "src/components/piece-tile.tsx": ["PieceTile"],
   "src/components/spot-image.tsx": ["SpotImage", "useReportSize", "TwoStepImage", "OneImage"],
   "src/lib/use-search-history.ts": ["useSearchHistory"],
+  // Le titre retenu et la bande de rechargement (26 décembre 2026) : sur chaque racine d'onglet, en tête de liste.
+  "src/components/pinned-title.tsx": ["usePinnedTitle", "PinnedTitle"],
+  "src/components/refresh-band.tsx": ["BandSilk", "ReachingSilk", "DrawnCheck", "RefreshBand", "LoadingBand"],
+  "src/components/refresh-control.tsx": ["AppRefreshControl", "FirstLoadPlaceholder"],
   "src/lib/auth-context.tsx": ["AuthProvider", "useAuth"],
 };
 

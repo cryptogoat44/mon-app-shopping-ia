@@ -245,9 +245,9 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
 describe("relecture des résultats pour les grandes images", () => {
   const screen = read("src/app/(app)/spot/result.tsx");
 
-  it("fetchSearch à +6 s et +16 s, minuteurs et requête arrêtés quand l'écran se ferme", () => {
+  it("fetchSearch à +6 s, +16 s et +34 s, minuteurs et requête arrêtés quand l'écran se ferme", () => {
     expect(screen).toContain("fetchSearch(hdRereadSearchId, controller.signal)");
-    expect(screen).toContain("const timers = [setTimeout(reread, 6000), setTimeout(reread, 16000)];");
+    expect(screen).toContain("const timers = [setTimeout(reread, 6000), setTimeout(reread, 16000), setTimeout(reread, 34000)];");
     expect(screen).toContain("timers.forEach(clearTimeout);");
     expect(screen).toContain("controller.abort();");
     expect(screen).toContain("const next = withHdImages(current.result, search);");
@@ -348,7 +348,7 @@ describe("la grande carte et l'écran des résultats, resserrés", () => {
 
   it("carte de la grille : « Boutique connue » et « En stock » côte à côte quand ça tient", () => {
     const card = read("src/components/proposal-card.tsx");
-    expect(styleOf(card, "marks")).toContain('flexDirection: "row", flexWrap: "wrap", columnGap: space.sm');
+    expect(styleOf(card, "marks")).toContain('flexDirection: "row", flexWrap: "wrap", columnGap: space.md');
     // Retours du build 5 : la vignette de la ligne triée (rowImage) a disparu ; plus qu'une carte.
     expect(card).not.toContain("rowImage");
   });
