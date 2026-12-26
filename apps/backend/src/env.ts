@@ -278,14 +278,34 @@ const envSchema = z.object({
   // une vidéo, pour la carte « À voir dans Instagram » et la page d'une pièce
   // (GET /api/video-links/pieces, GET /api/video-links/piece, POST
   // /api/video-links/attest, lib/videoFoundPieces.ts : lecture des tables de
-  // 0038 et 0039, aucune migration). Une pièce trouvée depuis notre lecteur
-  // y est montrée aux autres membres dès le premier membre, sans son nom.
+  // 0038 et 0039, aucune migration). Une pièce y est montrée aux autres
+  // membres, sans aucun nom, quand deux membres l'ont trouvée ou que la
+  // personne l'a confirmée ; dès le premier membre, depuis notre lecteur,
+  // seulement avec VIDEO_FIRST_MEMBER_ENABLED (ci-dessous).
   // ÉTEINT par défaut : seule la valeur exacte "true" l'allume ; éteint, les
   // trois routes répondent 404 « found_pieces_off » et l'app ne montre pas la
   // liste. Allumé par le fondateur, à la main, dans Render, avant l'envoi à
   // Apple, quand le build 9 est assemblé ; ensuite, il ne sert qu'à couper.
   // Hors de la liste des variables modifiables par les outils (render-guard).
   VIDEO_FOUND_PIECES_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // « L'affichage dès le premier membre » (décision du fondateur du
+  // 26 décembre 2026) : la première pièce d'une recherche partie de notre
+  // lecteur est montrée aux autres membres sous la vidéo sans attendre un
+  // deuxième membre, sans aucun nom (lib/videoFirstMember.ts pour GET
+  // /api/video-links/lookup et « Garder » ; lib/videoFoundPieces.ts pour la
+  // carte « À voir dans Instagram »). Seulement pour les recherches faites
+  // depuis CERTAIN_RULE.since (lib/videoFoundPieces.ts) ; aucune migration.
+  // ÉTEINT par défaut : seule la valeur exacte "true" l'allume ; éteint, rien
+  // ne change (la règle des deux membres) et la date n'a aucun effet.
+  // N'allumer qu'à la main dans Render, par le fondateur, et seulement quand
+  // la politique de confidentialité qui l'annonce est en ligne ET que les
+  // builds 6 à 8 ne servent plus (ils affichent encore l'ancienne promesse
+  // « au moins deux membres » : APP_MIN_IOS_BUILD=9 au moins).
+  // Hors de la liste des variables modifiables par les outils (render-guard).
+  VIDEO_FIRST_MEMBER_ENABLED: z
     .string()
     .optional()
     .transform((value) => value === "true"),

@@ -1331,10 +1331,13 @@ describe("politique et conditions : les lecteurs officiels, sans aucun télécha
     expect(frAll).not.toContain("une fois trouvées par au moins deux membres, et jamais avec le nom");
     expect(frAll).not.toContain("une recherche isolée n'est jamais visible des autres");
     expect(enAll).not.toContain("a single search is never visible to others");
-    // Le code : « tout de suite » n'existe qu'à partir de la date de mise en ligne de ce texte (null tant qu'elle n'est pas écrite).
+    // Le code : « tout de suite » n'existe qu'à partir d'une date postérieure à la mise en ligne de ce texte (dans le code
+    // depuis le 9 décembre 2026, en ligne avec certitude depuis le 22) et à la décision du fondateur (26 décembre 2026) ;
+    // la date ne fait rien sans l'interrupteur du serveur, éteint par défaut.
     const found = code("../backend/src/lib/videoFoundPieces.ts");
     expect(found).toContain('export const CERTAIN_SOURCES = ["tiktok_player", "instagram_player"] as const;');
-    expect(found).toContain("export const CERTAIN_RULE: { since: string | null } = { since: null };");
+    expect(found).toContain('export const CERTAIN_RULE: { since: string | null } = { since: "2026-12-27T00:00:00+01:00" };');
+    expect(found).toContain("return env.VIDEO_FIRST_MEMBER_ENABLED ? CERTAIN_RULE.since : null;");
   });
 
   it("catégorie tirée des mots d'iOS — permis : une possibilité, une seule catégorie d'une liste fermée, toute l'image d'iOS et rien d'écrit, les mots restent sur le téléphone ; refusé : l'indicatif sans condition", () => {

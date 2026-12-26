@@ -92,7 +92,8 @@
 // else the script's canvas, else a screenshot), one posed image at a time; the copy of the
 // spotted moment and the "My videos and photos" trace (30 days, 40 posts); pieces already found from
 // a video (at once for a search from the player since this text went online,
-// CERTAIN_RULE.since, otherwise two members or "That's the piece"); the category inferred
+// CERTAIN_RULE.since, with VIDEO_FIRST_MEMBER_ENABLED on, otherwise two members or
+// "That's the piece"); the category inferred
 // from the iOS words, written as a possibility ("may": CAPTURE_CATEGORY_SENT and
 // LENS_CATEGORY_ENABLED off); the players' trackers (private web view, nothing written).
 // Build 10 (2026-12-14), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS: "My videos" becomes "My videos and

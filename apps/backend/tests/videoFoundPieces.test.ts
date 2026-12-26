@@ -12,13 +12,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../src/lib/safeFetch.js", () => ({ safeFetch: vi.fn() }));
 vi.mock("../src/env.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/env.js")>();
-  return { ...original, env: { ...original.env, VIDEO_FOUND_PIECES_ENABLED: true } };
+  return { ...original, env: { ...original.env, VIDEO_FOUND_PIECES_ENABLED: true, VIDEO_FIRST_MEMBER_ENABLED: true } };
 });
 
 import type { VideoFoundPieceDetail, VideoFoundPiecesResponse } from "@monapp/shared-types";
 import { VIDEO_PRODUCTS_LIMIT } from "@monapp/shared-types";
 import { env } from "../src/env.js";
-import { CERTAIN_RULE, FOUND_PIECES_SPOTS_MAX, foundPieces, type FoundConfirmation, type FoundItem, type FoundSpot } from "../src/lib/videoFoundPieces.js";
+import { CERTAIN_RULE, FOUND_PIECES_SPOTS_MAX, certainSince, foundPieces, type FoundConfirmation, type FoundItem, type FoundSpot } from "../src/lib/videoFoundPieces.js";
 import { productKeyOf, resetVideoMemoryProbe } from "../src/lib/videoMemory.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
 import rateLimitPlugin from "../src/plugins/rateLimit.js";
@@ -31,6 +31,8 @@ const NOW = Date.parse("2026-12-08T12:00:00.000Z");
 const at = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
 /** Publication (fictive) de la politique qui annonce le lien certain : bien avant les spots des essais. */
 const RULE_SINCE = "2026-11-01T00:00:00.000+01:00";
+/** La date écrite dans le code, remise après chaque essai. */
+const WRITTEN_SINCE = CERTAIN_RULE.since;
 
 describe("foundPieces (logique pure) : les règles de certitude", () => {
   const spot = (id: string, userId: string, source: string, minutesAgo = 0): FoundSpot => ({ id, userId, source, searchId: `search-${id}`, createdAt: at(minutesAgo) });
@@ -58,8 +60,9 @@ describe("foundPieces (logique pure) : les règles de certitude", () => {
     // L'ancien spot garde la règle des deux membres : montré dès qu'un deuxième membre trouve la même page.
     const two = run([spot("s1", "alice", "instagram_player", 90), spot("s2", "bob", "share", 80)], [item("s1", "a"), item("s2", "a")], [], since);
     expect(two.map((group) => [group.productKey, group.finders, group.searchId])).toEqual([[KEY("a"), 2, "search-s2"]]);
-    // Par défaut, la règle n'est pas en vigueur : le lot « branchement » pose la date de la nouvelle politique.
-    expect(readFileSync(new URL("../src/lib/videoFoundPieces.ts", import.meta.url), "utf8")).toContain("export const CERTAIN_RULE: { since: string | null } = { since: null };");
+    // La date écrite (décision du fondateur du 26 décembre 2026) : après la mise en ligne de la politique qui l'annonce et
+    // après la décision, jamais plus tôt. Elle remplace `null` ; c'est l'interrupteur qui met la règle en vigueur.
+    expect(readFileSync(new URL("../src/lib/videoFoundPieces.ts", import.meta.url), "utf8")).toContain('export const CERTAIN_RULE: { since: string | null } = { since: "2026-12-27T00:00:00+01:00" };');
   });
 
   it("lien probable : deux membres distincts sur la même page → montré (2 personnes) ; deux spots du même membre ne suffisent pas", () => {
@@ -244,12 +247,12 @@ beforeEach(() => {
   products = [];
   memoryVersion = 2;
   resetVideoMemoryProbe();
-  Object.assign(env, { VIDEO_FOUND_PIECES_ENABLED: true });
+  Object.assign(env, { VIDEO_FOUND_PIECES_ENABLED: true, VIDEO_FIRST_MEMBER_ENABLED: true });
   CERTAIN_RULE.since = RULE_SINCE;
 });
 
 afterEach(async () => {
-  CERTAIN_RULE.since = null;
+  CERTAIN_RULE.since = WRITTEN_SINCE;
   vi.unstubAllEnvs();
   await app?.close();
   app = null;
@@ -344,6 +347,18 @@ describe("GET /api/video-links/pieces", () => {
     expect((await piecesOf(target)).json().pieces).toHaveLength(1);
   });
 
+  it("refusé : VIDEO_FIRST_MEMBER_ENABLED éteint (par défaut), la date écrite ne montre aucune pièce d'un seul membre", async () => {
+    const target = await buildApp();
+    spotted(ALICE, "instagram_player", ["sac"]);
+    expect((await piecesOf(target)).json().pieces).toHaveLength(1);
+    Object.assign(env, { VIDEO_FIRST_MEMBER_ENABLED: false });
+    expect(certainSince()).toBeNull();
+    expect((await piecesOf(target)).json().pieces).toEqual([]);
+    expect((await pieceOf(target, productKeyOf(shopUrl("sac")))).statusCode).toBe(404);
+    spotted(CAROL, "instagram_player", ["sac"]);
+    expect((await piecesOf(target)).json().pieces).toHaveLength(1);
+  });
+
   it("lien probable : caché tant qu'un seul membre l'a trouvée ; montré quand un deuxième trouve la même page", async () => {
     const target = await buildApp();
     spotted(ALICE, "share", ["sac"], 10);
@@ -401,8 +416,9 @@ describe("GET /api/video-links/pieces", () => {
     expect(res.json().error).toBe("internal_error");
   });
 
-  it("GET /api/video-links/lookup rend exactement la même chose, interrupteur allumé ou éteint (règle des deux membres inchangée)", async () => {
+  it("GET /api/video-links/lookup rend exactement la même chose, VIDEO_FOUND_PIECES_ENABLED allumé ou éteint (règle des deux membres inchangée sans VIDEO_FIRST_MEMBER_ENABLED)", async () => {
     const target = await buildApp();
+    Object.assign(env, { VIDEO_FIRST_MEMBER_ENABLED: false });
     spotted(ALICE, "instagram_player", ["sac"]);
     products = [];
     const on = await as(target).get(`/api/video-links/lookup?url=${encodeURIComponent(REEL)}`);

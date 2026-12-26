@@ -2590,7 +2590,9 @@ export interface VideoProduct {
    * apporté cette pièce (comptes suspendus écartés). */
   confirmations: number;
   /** Nombre de membres distincts qui ont trouvé cette pièce dans cette vidéo
-   * (2 au moins pour qu'elle soit montrée : migration 0039). */
+   * (2 au moins, migration 0039 ; 1 pour la première pièce d'une recherche
+   * partie de notre lecteur, quand le serveur allume l'affichage dès le premier
+   * membre). Jamais affiché par l'app. */
   appearances: number;
   /** La personne qui regarde a déjà confirmé cette pièce. */
   confirmedByMe: boolean;
@@ -2625,9 +2627,10 @@ export interface VideoLookupResponse {
   linkIssue: VideoLinkIssue | null;
   players: VideoPlayersStatus;
   memoryAvailable: boolean;
-  /** Pièces déjà repérées par plusieurs membres (vide si la vidéo est
-   * inconnue), triées par confirmations, puis apparitions, puis récence —
-   * jamais par commission. */
+  /** Pièces déjà repérées par d'autres membres (vide si la vidéo est
+   * inconnue), triées par confirmations, puis apparitions, puis récence
+   * (affichage dès le premier membre : les premières pièces des recherches
+   * parties de notre lecteur d'abord) — jamais par commission. */
   products: VideoProduct[];
 }
 

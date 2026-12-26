@@ -17,6 +17,9 @@
 // 30 minutes ; il ne peut pas confirmer une pièce qu'il a lui-même apportée ;
 // les spots et confirmations d'un compte suspendu ne comptent plus ; un
 // administrateur peut retirer une pièce d'une vidéo.
+// Seule exception à la règle des deux membres, derrière l'interrupteur
+// VIDEO_FIRST_MEMBER_ENABLED, éteint par défaut : la première pièce d'une
+// recherche partie de notre lecteur (lib/videoFirstMember.ts).
 //
 // Sonde video_memory_version : la mémoire n'est « disponible » qu'avec 0039
 // (version 2). Avec 0038 seule (version 1), elle reste « indisponible » (rien
@@ -41,7 +44,8 @@ export const SPOT_ITEMS_MAX = 10;
  * apparaît dès le premier membre (la mémoire se remplit plus vite), mais un
  * seul compte peut alors placer ses produits sous n'importe quelle vidéo, et
  * celui qui a envoyé un lien confidentiel peut deviner qui l'a spotté. À 2,
- * il faut deux membres qui trouvent la même page de boutique. */
+ * il faut deux membres qui trouvent la même page de boutique. Reste à 2 :
+ * lib/videoFirstMember.ts AJOUTE ses pièces, sans changer cette règle. */
 export const VIDEO_MEMORY_MIN_MEMBERS = 2;
 /** Version de la mémoire exigée : 2 = migration 0039 (garde-fous). */
 export const VIDEO_MEMORY_REQUIRED_VERSION = 2;
@@ -152,21 +156,15 @@ export async function readVideoProductRows(fastify: FastifyInstance, link: Video
   return rows.filter((row) => webUrlOrNull(row.merchant_url) !== null && keptMatchRows([row]).length === 1);
 }
 
-/** Les pièces déjà repérées dans une vidéo, pour la personne `viewerId` :
- * celles trouvées par au moins VIDEO_MEMORY_MIN_MEMBERS membres distincts
- * (comptes suspendus écartés), triées par la base (confirmations d'autres
- * membres que ceux qui l'ont apportée, puis nombre de membres, puis récence —
- * jamais d'après une commission), sans aucun identifiant de membre. Vidéo
- * inconnue : liste vide. Lecture impossible : DatabaseReadError. */
-export async function readVideoProducts(fastify: FastifyInstance, link: VideoLink, viewerId: string, limit: number = VIDEO_PRODUCTS_LIMIT): Promise<VideoProduct[]> {
-  // Une pièce sans lien web ordinaire n'est pas montrée (rien à ouvrir), ni une boutique masquée.
-  const shown = await readVideoProductRows(fastify, link, viewerId, limit);
-  // Lien affilié, s'il existe : le même que partout ailleurs, avec sa mention. L'ordre n'en dépend pas.
+/** Les pièces déjà repérées, telles que l'app les reçoit, dans l'ordre de `rows` (celui de la base : confirmations
+ * d'autres membres que ceux qui l'ont apportée, puis nombre de membres, puis récence — jamais d'après une commission),
+ * sans aucun identifiant. Lien affilié, s'il existe : le même que partout ailleurs, avec sa mention. */
+export async function toVideoProducts(fastify: FastifyInstance, rows: readonly VideoProductRow[]): Promise<VideoProduct[]> {
   const affiliateUrls = await fetchAffiliateUrls(
     fastify,
-    shown.map((row) => row.product_match_id)
+    rows.map((row) => row.product_match_id)
   );
-  return shown.map((row) => {
+  return rows.map((row) => {
     const affiliateUrl = affiliateUrls.get(row.product_match_id) ?? null;
     const price = row.price_min === null ? null : Number(row.price_min);
     return {

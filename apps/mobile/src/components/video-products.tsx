@@ -251,13 +251,14 @@ export function FoundList({ found, onOpenOwn, rise }: { found: FoundPieces; onOp
   );
 }
 
-/** Rien encore : une phrase discrète invite à spotter la première. `post` (build 10, textes FR + EN) : une publication de
- * photos ou une publication Instagram, pas « cette vidéo ». */
+/** Rien à montrer (jamais spottée, ou des pièces qui attendent un deuxième membre) : une phrase discrète invite à
+ * spotter, sans dire que personne ne l'a fait. `post` (build 10, textes FR + EN) : une publication de photos ou une
+ * publication Instagram, pas « cette vidéo ». */
 export function NothingFound({ post }: { post: boolean }) {
   return <Text style={styles.empty}>{post ? t.videoLink.firstToSpotPost : t.videoLink.firstToSpot}</Text>;
 }
 
-/** L'aperçu et sa feuille, ou rien. `showEmpty` : vidéo encore inconnue, la phrase qui invite à la spotter la première
+/** L'aperçu et sa feuille, ou rien. `showEmpty` : rien à montrer encore, la phrase qui invite à spotter
  * (jamais quand la personne y a déjà ses propres pièces). */
 export function VideoProducts({
   products,

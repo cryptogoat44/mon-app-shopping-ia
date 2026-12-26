@@ -32,7 +32,14 @@ describe("textes : « cette publication » pour des photos", () => {
       ];
       for (const text of post) expect(text).not.toMatch(/vidéo|video/i);
     }
-    expect(fr.videoLink.firstToSpotPost).toBe("Aucune pièce n'a encore été repérée dans cette publication : à vous de commencer.");
+    // 26 décembre 2026 : vraies aussi quand quelqu'un a déjà spotté sans que ses pièces soient montrées (deux membres, ou
+    // l'affichage dès le premier) : jamais « aucune pièce n'a été repérée », ni « soyez le premier ».
+    expect(fr.videoLink.firstToSpot).toBe("Pas encore de pièce à montrer pour cette vidéo : à vous de spotter.");
+    expect(fr.videoLink.firstToSpotPost).toBe("Pas encore de pièce à montrer pour cette publication : à vous de spotter.");
+    expect(en.videoLink.firstToSpot).toBe("No pieces to show for this video yet: yours can be next.");
+    expect(en.videoLink.firstToSpotPost).toBe("No pieces to show for this post yet: yours can be next.");
+    expect(fr.videoLink.elsewhere.piecesEmpty).toBe("Pas encore de pièce à montrer pour cette vidéo.");
+    expect(en.videoLink.elsewhere.piecesEmpty).toBe("No pieces to show for this video yet.");
     expect(en.videoLink.productsTitlePost).toBe("Pieces already spotted in this post");
   });
 

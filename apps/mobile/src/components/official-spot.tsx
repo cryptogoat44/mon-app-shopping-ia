@@ -1484,7 +1484,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
 }
 
 const noop = () => {};
-/** « Aucune pièce n'a encore été repérée… » : sa marge et ses deux lignes. */
+/** « Pas encore de pièce à montrer… » : sa marge et ses deux lignes. */
 const NOTHING_FOUND_ROOM = space.lg + 2 * lineHeight.caption;
 const NO_PARAMS = {};
 const HIT_SLOP = { top: 6, bottom: 10, left: 8, right: 8 };
