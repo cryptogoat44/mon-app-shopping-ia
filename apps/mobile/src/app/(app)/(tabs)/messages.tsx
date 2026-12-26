@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import { fetchConversations, fetchMessagesStatus } from "@/lib/api";
 import { conversationsMatching, isBlankConversationSearch } from "@/lib/conversation-search";
 import { errorKind, loadErrorMessage } from "@/lib/load-error";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { useToast } from "@/lib/toast-context";
 import { usePolling } from "@/lib/use-polling";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
@@ -75,7 +76,6 @@ export default function MessagesScreen() {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [moreError, setMoreError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -134,13 +134,15 @@ export default function MessagesScreen() {
   // Build 11 (erreurs) : la connexion revenue, la liste se relit aussitôt (sans attendre la relecture ralentie).
   useResumeRefresh(() => void load().catch(() => {}));
 
-  async function handleRefresh() {
-    setRefreshing(true);
+  function handleRefresh(): Promise<RefreshOutcome> {
     // Tirer pour relire, liste déjà là : un échec le dit une fois (hors ligne : la capsule s'en charge).
-    await load().catch((e: unknown) => {
-      if (shownRef.current && errorKind(e) !== "offline") showToast(loadErrorMessage(e, t.messages.loadError));
-    });
-    setRefreshing(false);
+    return load().then(
+      () => "done" as const,
+      (e: unknown) => {
+        if (shownRef.current && errorKind(e) !== "offline") showToast(loadErrorMessage(e, t.messages.loadError));
+        return "failed" as const;
+      }
+    );
   }
 
   async function loadMore() {
@@ -288,9 +290,9 @@ export default function MessagesScreen() {
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          // Retours du build 11 (point 9) : le premier chargement est cette même roue, en haut de la liste déjà posée
+          // Retours du build 11 (point 9) : le premier chargement est la même bande, en haut de la liste déjà posée
           // (components/refresh-control.tsx), plus des silhouettes au milieu.
-          refreshControl={searching ? undefined : <AppRefreshControl refreshing={refreshing} loading={page === null} onRefresh={handleRefresh} />}
+          refreshControl={searching ? undefined : <AppRefreshControl onRefresh={handleRefresh} />}
           {...scrollProps}
           showsVerticalScrollIndicator={false}
           showsHorizontalScrollIndicator={false}

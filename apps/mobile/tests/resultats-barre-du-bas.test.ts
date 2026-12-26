@@ -52,10 +52,14 @@ describe("la barre des onglets est inchangée ; sa partie visuelle sert aussi au
   it("mêmes icônes, mêmes libellés, mêmes pastilles, même Messages que les onglets ((tabs)/_layout.tsx)", () => {
     // Croquis 53 (validé par le fondateur le 16 décembre 2026) : Messages au milieu, à la place du « + ».
     expect(RESULT_BAR_TABS).toEqual(["index", "feed", "messages", "activite", "profile"]);
-    for (const icon of ["<SearchIcon", "<FeedIcon", "<MessagesIcon size={TAB_ICON_SIZE} strokeWidth={TAB_ICON_STROKE}", "<BellIcon", "<PersonIcon"]) {
+    for (const icon of ["<SearchIcon", "<FeedIcon", "<MessagesIcon size={TAB_ICON_SIZE} strokeWidth={TAB_ICON_STROKE}", "<BellIcon"]) {
       expect(layout, icon).toContain(icon);
       expect(resultBar, icon).toContain(icon);
     }
+    // Profil : la même silhouette, qui prend le bronze un instant quand une pièce vient d'être gardée (tests/autre-proposition-et-echo.test.ts).
+    expect(layout).toContain("<PersonIcon");
+    expect(resultBar).toContain("<EchoIcon tint={tint(false)} />");
+    expect(readFileSync(join(__dirname, "../src/components/living-icons.tsx"), "utf8")).toContain("<PersonIcon tint={tint} />");
     for (const source of [layout, resultBar]) expect(source).not.toMatch(/PublishDisk|PlusMenuButton/);
     // Messages : le même libellé (« Messages, 3 non lus ») et le même compteur que sur les onglets, et la même règle
     // pour le cacher (lib/messages-tab.ts).

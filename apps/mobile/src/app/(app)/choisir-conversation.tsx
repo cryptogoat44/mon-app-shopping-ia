@@ -9,6 +9,7 @@ import { t } from "@/i18n";
 import { fetchConversations, searchUsers } from "@/lib/api";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { CONVERSATION_AVATAR, CONVERSATION_ROW_PADDING, ConversationRow } from "@/components/conversation-row";
 import { EmptyState } from "@/components/empty-state";
@@ -54,7 +55,6 @@ export default function ChooseConversationScreen() {
   const reduceMotion = useReduceMotion();
   const [conversations, setConversations] = useState<ConversationSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const people = usePeopleSearch();
   const { scrolled, scrollProps } = useScrolledUnder();
@@ -72,13 +72,17 @@ export default function ChooseConversationScreen() {
   const rowLabel = (name: string) => (compose ? t.messages.messageButtonLabel(name) : t.messages.chooseLabel(name));
 
   const loadConversations = useCallback(
-    () =>
+    (): Promise<RefreshOutcome> =>
       fetchConversations()
         .then((page) => {
           setConversations(page.conversations.filter((summary) => summary.state === "open"));
           setError(null);
+          return "done" as const;
         })
-        .catch((e) => setError(loadErrorMessage(e, t.messages.loadError))),
+        .catch((e) => {
+          setError(loadErrorMessage(e, t.messages.loadError));
+          return "failed" as const;
+        }),
     []
   );
 
@@ -87,12 +91,6 @@ export default function ChooseConversationScreen() {
       void loadConversations();
     }, [loadConversations])
   );
-
-  async function refresh() {
-    setRefreshing(true);
-    await loadConversations();
-    setRefreshing(false);
-  }
 
   function goBack() {
     if (router.canGoBack()) router.back();
@@ -164,7 +162,7 @@ export default function ChooseConversationScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         automaticallyAdjustKeyboardInsets
-        refreshControl={searching ? undefined : <AppRefreshControl refreshing={refreshing} onRefresh={() => void refresh()} />}
+        refreshControl={searching ? undefined : <AppRefreshControl onRefresh={loadConversations} />}
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       >

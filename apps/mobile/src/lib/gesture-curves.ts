@@ -1,6 +1,6 @@
-import { bellSwing, keepFill } from "../theme/motion";
+import { bellSwing, keepEcho, keepFill } from "../theme/motion";
 
-// Les courbes des petits gestes (theme/motion.ts, `keepFill`, `bellSwing`) : une seule horloge, de 0 à 1, sur le fil de
+// Les courbes des petits gestes (theme/motion.ts, `keepFill`, `bellSwing`, `keepEcho`) : une seule horloge, de 0 à 1, sur le fil de
 // l'affichage ; chaque mouvement en est une suite de points. Logique pure, testée (tests/petits-gestes.test.ts).
 
 /** Une image toutes les 30 ms environ : entre deux points, l'iPhone relie. */
@@ -39,6 +39,18 @@ export function bellAngle(ms: number): number {
 export function clapperShift(ms: number): number {
   const late = Math.sin((ms / 1000) * Math.PI * 2 * bellSwing.turns - 1.1);
   return -0.045 * Math.exp((-ms / bellSwing.fade) * 0.9) * late * smooth(0, 120, ms) * rest(ms);
+}
+
+/** L'écho de « Garder » : le bronze vient, reste un instant et s'en va (0 à 1). */
+export function echoGlow(ms: number): number {
+  const leaves = keepEcho.up + keepEcho.hold;
+  return smooth(0, keepEcho.up, ms) * (1 - smooth(leaves, leaves + keepEcho.down, ms));
+}
+
+/** Et l'icône saute à peine, de moins en moins (part de sa hauteur). */
+export function echoBounce(ms: number): number {
+  const { turns, fade } = keepEcho.bounce;
+  return Math.exp(-ms / fade) * Math.sin((ms / 1000) * Math.PI * 2 * turns);
 }
 
 /** Les deux cents dernières millisecondes ramènent tout à zéro. */

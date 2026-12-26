@@ -60,7 +60,7 @@ import { OfficialInstagramSpot, OfficialSpot, type OfficialShot, type OfficialSt
 import { IgKnownKindContext, IgPreReadContext, InstagramPrecheckGate } from "@/components/instagram-precheck-gate";
 import { PlayIcon, PlayerControls } from "@/components/player-controls";
 import { VideoFallback } from "@/components/video-fallback";
-import { VideoProducts } from "@/components/video-products";
+import { NothingFound, VideoProducts, useFoundPieces } from "@/components/video-products";
 import { themedStyles } from "@/theme/themed-styles";
 
 export interface OfficialGateProps {
@@ -284,10 +284,10 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     (kind: OfficialKind) => setShownKind((current) => (current?.url === canonicalUrl && current.kind === kind ? current : { url: canonicalUrl, kind })),
     [canonicalUrl]
   );
-  const belowFold =
-    lookup || own.length > 0 ? (
-      <VideoProducts products={products} own={own} onOpenOwn={openOwn} videoUrl={canonicalUrl} showEmpty={Boolean(lookup?.memoryAvailable && link)} post={post} />
-    ) : null;
+  // Sous le lecteur : l'onglet et la page du dessous (components/found-floor.tsx) ; sur la page de secours : l'aperçu et sa feuille.
+  const found = useFoundPieces({ products, own, videoUrl: canonicalUrl });
+  const showEmpty = Boolean(lookup?.memoryAvailable && link);
+  const below = { found, onOpenOwn: openOwn, nothingFound: showEmpty ? <NothingFound post={post} /> : null };
 
   if (stage.kind === "tiktok") {
     return (
@@ -302,7 +302,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         onFallback={(reason) => toFallback(reason ?? "player_error")}
         onShot={onShot}
         onKind={onKind}
-        belowFold={belowFold}
+        {...below}
         waitingSince={openedAt}
       />
     );
@@ -332,7 +332,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
                 )
               }
               onShot={onShot}
-              belowFold={belowFold}
+              {...below}
               waitingSince={openedAt}
             />
           ) : null}
@@ -351,7 +351,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
           {TRANSIENT.includes(stage.reason) ? (
             <Button variant="secondary" label={t.videoLink.retry} onPress={retry} fullWidth style={styles.secondary} />
           ) : null}
-          {belowFold}
+          {lookup || own.length > 0 ? <VideoProducts products={products} own={own} onOpenOwn={openOwn} videoUrl={canonicalUrl} showEmpty={showEmpty} post={post} /> : null}
         </View>
       </GatePage>
     );

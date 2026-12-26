@@ -24,6 +24,7 @@ import { collectionCount, collectionNote, collectionState } from "@/lib/collecti
 import type { MenuAction } from "@/lib/native-menus";
 import { pieceCaptionLayout, type PieceCaptionText } from "@/lib/piece-caption";
 import { pieceCellWidth, pieceRows } from "@/lib/piece-grid";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { savedCollectionRoute } from "@/lib/saved-hub";
 import { savedListRoute } from "@/lib/saved-posts";
 import { useToast } from "@/lib/toast-context";
@@ -48,7 +49,6 @@ export function CollectionsGrid({ scrollProps }: { scrollProps: HeaderScrollProp
   const cellWidth = pieceCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const [collections, setCollections] = useState<CollectionSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
   const [creating, setCreating] = useState(false);
   const [managing, setManaging] = useState<CollectionSummary | null>(null);
   // Les couvertures sont lues par groupes, à mesure que la liste descend (jamais des dizaines d'appels d'un coup).
@@ -56,14 +56,18 @@ export function CollectionsGrid({ scrollProps }: { scrollProps: HeaderScrollProp
   const covers = useCollectionCovers(userId, collections ?? [], coversRead);
 
   const load = useCallback(
-    () =>
+    (): Promise<RefreshOutcome> =>
       fetchCollections()
         .then((loaded) => {
           setCollections(loaded);
           setFailed(false);
+          return "done" as const;
         })
         // En échec : les collections déjà là restent.
-        .catch(() => setFailed(true)),
+        .catch(() => {
+          setFailed(true);
+          return "failed" as const;
+        }),
     []
   );
   useFocusEffect(
@@ -80,12 +84,6 @@ export function CollectionsGrid({ scrollProps }: { scrollProps: HeaderScrollProp
     if (known.current !== null && total !== null && total > known.current) list.current?.scrollToEnd({ animated: true });
     known.current = total;
   }, [total]);
-
-  async function handleRefresh() {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }
 
   /** L'appui long : ses publications rangées (seulement quand le serveur les connaît) et « Gérer ». */
   function actionsOf(collection: CollectionSummary): MenuAction[] {
@@ -153,7 +151,7 @@ export function CollectionsGrid({ scrollProps }: { scrollProps: HeaderScrollProp
         data={pieceRows(collections ?? [])}
         keyExtractor={(row) => row.map((collection) => collection.id).join("-")}
         contentContainerStyle={[styles.content, collections && collections.length > 0 ? null : styles.emptyContent]}
-        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />}
+        refreshControl={<AppRefreshControl onRefresh={load} />}
         {...scrollProps}
         renderItem={({ item: [left, right] }) => <PieceRow width={cellWidth} left={cell(left!, right)} right={right ? cell(right, left) : undefined} />}
         ListHeaderComponent={

@@ -238,9 +238,9 @@ describe("le Fil garde la place du membre (lib/feed-focus-merge.ts)", () => {
     expect(feed).toContain("const merged = mergeFeedOnFocus(postsRef.current, page.posts, followingAtTop.current);");
     expect(feed).toContain("if (merged.resetCursor) setNextCursor(page.nextCursor);");
     // Version 6 : noté par la liste des abonnements elle-même (jamais par « Pour vous »), sans rien redessiner.
-    expect(feed).toMatch(/const followingScroll: HeaderScrollProps = \{\s*onScroll: \(event\) => \{\s*followingAtTop\.current = event\.nativeEvent\.contentOffset\.y <= 0;\s*\},/);
+    expect(feed).toMatch(/const followingTitle = usePinnedTitle\(\s*\(\) => followingList\.current,\s*\(event\) => \{\s*followingAtTop\.current = event\.nativeEvent\.contentOffset\.y <= 0;\s*\}\s*\)/);
     expect(feed.match(/followingAtTop\.current = /g)).toHaveLength(1);
-    expect(feed.match(/\{\.\.\.followingScroll\}/g)).toHaveLength(1);
-    expect(feed.slice(feed.indexOf("ref={followingList}"), feed.indexOf("ListHeaderComponent={feedTop}"))).toContain("{...followingScroll}");
+    expect(feed.match(/\{\.\.\.followingTitle\.scrollProps\}/g)).toHaveLength(1);
+    expect(feed.slice(feed.indexOf("ref={followingList}"), feed.indexOf("<PinnedTitle pinned={followingTitle}"))).toContain("{...followingTitle.scrollProps}");
   });
 });

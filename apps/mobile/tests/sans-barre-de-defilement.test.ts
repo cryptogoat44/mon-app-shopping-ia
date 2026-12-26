@@ -30,9 +30,9 @@ function sourceFiles(dir: string): string[] {
 
 type Finding = { where: string; name: string; problem: string | null };
 
-/** Le nom de la balise sans « Animated. » (Animated.FlatList défile comme FlatList). */
+/** Le nom de la balise sans « Animated. » ni « Pinned. » (components/pinned-title.tsx) : Animated.FlatList défile comme FlatList. */
 function scrollableName(tag: string): string | null {
-  const bare = tag.startsWith("Animated.") ? tag.slice("Animated.".length) : tag;
+  const bare = tag.replace(/^(Animated|Pinned)\./, "");
   return SCROLLABLES.has(bare) ? bare : null;
 }
 
@@ -117,7 +117,7 @@ describe("aucune barre de défilement, nulle part (point 18 des retours sur le b
       check(`<FlatList
         data={rows}
         // un commentaire avec un > et une apostrophe : l'heure
-        refreshControl={<AppRefreshControl refreshing={false} onRefresh={() => load()} />}
+        refreshControl={<AppRefreshControl onRefresh={() => load()} />}
         {...scrollProps}
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}

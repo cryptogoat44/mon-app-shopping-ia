@@ -52,8 +52,8 @@ describe("croquis 46 : l'aperçu « Déjà trouvée » et sa feuille", () => {
     // R1 : la feuille commune, jamais une Modal.
     expect(products).toMatch(/<Sheet ref=\{sheet\} visible=\{open\} onClose=\{\(\) => setOpen\(false\)\} title=\{post \? t\.videoLink\.productsTitlePost : t\.videoLink\.productsTitle\}/);
     expect(products).not.toContain("<Modal");
-    // Toujours sous le lecteur, à la place de la liste d'avant (le même composant, les mêmes appels).
-    expect(read("src", "components", "official-gate.tsx")).toMatch(/const belowFold =\s*lookup \|\| own\.length > 0 \? \(\s*<VideoProducts products=\{products\} own=\{own\} onOpenOwn=\{openOwn\} videoUrl=\{canonicalUrl\}/);
+    // Sur la page de secours seulement : sous le lecteur, l'onglet et sa page (26 décembre 2026, tests/onglet-sous-le-lecteur.test.ts).
+    expect(read("src", "components", "official-gate.tsx")).toContain("{lookup || own.length > 0 ? <VideoProducts products={products} own={own} onOpenOwn={openOwn} videoUrl={canonicalUrl} showEmpty={showEmpty} post={post} /> : null}");
   });
 
   it("« Garder » sur chaque carte : gardée tout de suite (R26), la vibration après la réponse (R17), une phrase si le serveur refuse", () => {
@@ -82,7 +82,7 @@ describe("croquis 46 : l'aperçu « Déjà trouvée » et sa feuille", () => {
     const confirm = products.slice(products.indexOf("async function confirm(product: VideoProduct)"), products.indexOf("async function keep(product: VideoProduct)"));
     expect(confirm).toContain('if (current === "done" || current === "sending") return;');
     expect(confirm).toContain("await confirmVideoProduct({ url: videoUrl, productKey: product.productKey });");
-    expect(products).toContain("state={confirmState(product)}");
+    expect(products).toContain("state={found.confirmState(product)}");
   });
 
   it("la requête ne porte que le lien et la clé (le serveur relit tout) ; repli d'un serveur plus ancien seulement sans lien affilié", () => {
@@ -135,7 +135,10 @@ describe("retour du build 13 : ses propres pièces, sous le lecteur où elles on
 
   it("dans le même aperçu et la même feuille ; « Aucune pièce… » jamais quand on en a une ; toucher rouvre les résultats une fois la feuille descendue", () => {
     const products = read("src", "components", "video-products.tsx");
-    expect(products).toContain("if (products.length === 0 && mine.length === 0) return showEmpty");
+    expect(products).toContain("if (products.length === 0 && mine.length === 0) return null;");
+    expect(products).toContain("if (!found) return showEmpty ? <NothingFound post={post} /> : null;");
+    expect(read("src", "components", "official-gate.tsx")).toContain("nothingFound: showEmpty ? <NothingFound post={post} /> : null");
+    expect(read("src", "components", "official-spot.tsx")).toContain("{!circled && !found && nothingFound &&");
     expect(products).toMatch(/sheet\.current\?\.close\(\(\) => \{\s*setOpen\(false\);\s*onOpenOwn\?\.\(searchId\);/);
     const gate = read("src", "components", "official-gate.tsx");
     expect(gate).toContain("const own = useOwnPieces(canonicalUrl);");

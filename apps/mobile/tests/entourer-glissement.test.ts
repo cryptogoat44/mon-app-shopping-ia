@@ -31,7 +31,7 @@ describe("entourer : le cadre rétrécit d'un seul mouvement fluide", () => {
     // Le bas « entourée » et la barre du lecteur : le même décalage. Recette du build 12 (point 40) : chacun dans SA vue
     // (clé `below`), jamais la même vue native (tests/retour-commandes-video.test.ts).
     expect(SPOT).toContain("<Animated.View key={below} style={{ opacity: panel, transform: [{ translateY: glide.shift }] }}");
-    expect(SPOT).toContain("<Animated.View key={below} style={{ transform: [{ translateY: glide.shift }] }}>");
+    expect(SPOT).toContain("<Animated.View key={below} style={{ transform: [{ translateY: glide.shift }] }} onLayout={floors.onFoldLayout}>");
   });
 
   it("un seul mouvement : le bas est mesuré avant que le cadre rétrécisse, vers sa hauteur définitive", () => {

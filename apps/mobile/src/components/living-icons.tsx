@@ -1,14 +1,16 @@
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Platform, StyleSheet, View } from "react-native";
-import { BellIcon, BookmarkIcon } from "@/components/icons";
-import { bellAngle, clapperShift, curve, waterTilt } from "@/lib/gesture-curves";
+import { BellIcon, BookmarkIcon, PersonIcon } from "@/components/icons";
+import { bellAngle, clapperShift, curve, echoBounce, echoGlow, waterTilt } from "@/lib/gesture-curves";
+import { useKeepEcho } from "@/lib/keep-echo";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
-import { bellSwing, easing, keepFill } from "@/theme/motion";
+import { bellSwing, easing, keepEcho, keepFill } from "@/theme/motion";
 import { color } from "@/theme/tokens";
 
-// Deux signes qui prennent vie (animations validées par le fondateur, 26 décembre 2026), UNE fois, quand la personne agit :
+// Trois signes qui prennent vie (animations validées par le fondateur, 26 décembre 2026), UNE fois, quand la personne agit :
 // - `KeepIcon` : gardée, le signet se remplit de bronze par le bas, comme de l'eau ;
-// - `AlertBell` : l'alerte allumée, la cloche prend sa couleur et balance, son battant un peu en retard.
+// - `AlertBell` : l'alerte allumée, la cloche prend sa couleur et balance, son battant un peu en retard ;
+// - `EchoIcon` : la pièce gardée, l'icône Profil de la barre du bas prend le bronze un instant.
 // Sur le fil de l'affichage (transform et opacité seulement). Avant et après, l'icône simple, celle de toujours. Déjà gardée
 // ou déjà allumée à l'ouverture de l'écran, et sous « Réduire les animations » : rien ne joue.
 
@@ -17,6 +19,9 @@ const { inputRange: FILL_AT, outputRange: TILT } = curve(keepFill.fill, waterTil
 const LEVEL = FILL_AT.map((at) => easing.loop(at));
 const SWING = curve(bellSwing.swing, bellAngle);
 const CLAPPER = curve(bellSwing.swing, clapperShift);
+const ECHO_MS = keepEcho.up + keepEcho.hold + keepEcho.down;
+const GLOW = curve(ECHO_MS, echoGlow);
+const BOUNCE = curve(ECHO_MS, echoBounce);
 /** La cloche tourne autour de son anneau (3,2 sur 24), pas de son milieu. */
 const RING_FROM_CENTER = (3.2 - 12) / 24;
 /** Le niveau de l'eau dans le signet : juste sous sa pointe, puis juste au-dessus de son bord haut (sur 24). */
@@ -81,6 +86,31 @@ export function KeepIcon({ kept, size, tint, strokeWidth }: { kept: boolean; siz
         <BookmarkIcon size={size} tint={color.signeMot} strokeWidth={strokeWidth} />
       </Layer>
     </View>
+  );
+}
+
+/** L'icône Profil de la barre du bas, sur les résultats. Sous « Réduire les animations », elle prend le bronze sans sauter. */
+export function EchoIcon({ tint }: { tint: string }) {
+  const echo = useKeepEcho();
+  const heard = useRef(echo);
+  const [clock] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (heard.current === echo) return;
+    heard.current = echo;
+    clock.setValue(0);
+    const play = Animated.timing(clock, { toValue: 1, duration: ECHO_MS, easing: linear, useNativeDriver });
+    play.start();
+    return () => play.stop();
+  }, [echo]);
+  const jump = reduceMotionNow() ? 0 : 1;
+  const bounce = (size: number, rest: number) => clock.interpolate({ inputRange: BOUNCE.inputRange, outputRange: BOUNCE.outputRange.map((part) => rest + jump * size * part) });
+  return (
+    <Animated.View style={{ transform: [{ translateY: bounce(-keepEcho.bounce.lift, 0) }, { scale: bounce(keepEcho.bounce.scale, 1) }] }}>
+      <PersonIcon tint={tint} />
+      <Layer opacity={clock.interpolate(GLOW)}>
+        <PersonIcon tint={color.signeMot} filled />
+      </Layer>
+    </Animated.View>
   );
 }
 

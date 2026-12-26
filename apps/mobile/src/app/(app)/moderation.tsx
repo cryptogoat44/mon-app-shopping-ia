@@ -9,6 +9,7 @@ import { fetchModerationQueue } from "@/lib/api";
 import { loadErrorMessage } from "@/lib/load-error";
 import { confirmDestructive } from "@/lib/confirm";
 import { useToast } from "@/lib/toast-context";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { TextTabs } from "@/components/text-tabs";
 import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { LoadFailure } from "@/components/load-failure";
@@ -45,15 +46,18 @@ function useModerationQueue(status: ModerationStatus) {
   // Une réponse arrivée après un changement d'onglet est ignorée.
   const generation = useRef(0);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (): Promise<RefreshOutcome> => {
     const current = ++generation.current;
     setError(null);
     setMoreError(null);
     try {
       const page = await fetchModerationQueue(status);
-      if (current === generation.current) setQueue(page);
+      if (current !== generation.current) return "failed";
+      setQueue(page);
+      return "done";
     } catch (e) {
       if (current === generation.current) setError(loadErrorMessage(e, t.moderationQueue.loadError));
+      return "failed";
     }
   }, [status]);
 
@@ -166,14 +170,7 @@ export default function ModerationScreen() {
     }, [reload])
   );
 
-  const [refreshing, setRefreshing] = useState(false);
   const { scrolled, scrollProps } = useScrolledUnder();
-
-  async function handleRefresh() {
-    setRefreshing(true);
-    await reload();
-    setRefreshing(false);
-  }
 
   const items = queue?.items ?? [];
   return (
@@ -183,7 +180,7 @@ export default function ModerationScreen() {
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />}
+        refreshControl={<AppRefreshControl onRefresh={reload} />}
         {...scrollProps}
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}

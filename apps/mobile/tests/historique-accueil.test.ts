@@ -121,7 +121,7 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     expect(more).toContain("getHistoryPage({ before, q: current.query })");
     expect(more).toContain("} else if (merged.added === 0) setEnded(true);");
     // Seule la réponse de la dernière demande compte.
-    expect(hook.match(/if \(request !== requestRef\.current\) return;/g)?.length).toBeGreaterThanOrEqual(4);
+    expect(hook.match(/if \(request !== requestRef\.current\) return(?: false)?;/g)?.length).toBeGreaterThanOrEqual(4);
   });
 
   it("« Fin de votre historique » : refusé quand la page ne rapporte que des lignes déjà là (serveur plus ancien qui ignore `before`) ; permis après une page vide", () => {
@@ -212,7 +212,7 @@ describe("l'historique en grille de deux colonnes (retours du build 3, point 7)"
     expect(list).not.toContain("columnWrapperStyle");
     expect(list).not.toMatch(/\bkey=/);
     expect(home).not.toContain("<ScrollView");
-    expect(home.match(/^\s*<FlatList$/gm)).toHaveLength(1);
+    expect(home.match(/^\s*<Pinned\.FlatList$/gm)).toHaveLength(1);
     expect(list).toContain("<View style={styles.pairRow}>");
     expect(list).toContain(": <View style={styles.pairEmpty} />}");
     expect(home).toContain('pairRow: { flexDirection: "row" }');

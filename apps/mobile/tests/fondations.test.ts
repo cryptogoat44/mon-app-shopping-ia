@@ -532,11 +532,11 @@ describe("petites pièces communes : appui, rafraîchissement, images (R23, R24,
     expect(pressed).toContain("export const HOVERED_OPACITY = 0.85;");
   });
 
-  it("tirer pour rafraîchir : la roue à l'encre du thème, jamais une couleur passée par l'écran", () => {
+  it("tirer pour rafraîchir : la bande commune à la place de la roue d'iOS ; ni couleur ni état passés par l'écran", () => {
     const refresh = read("components/refresh-control.tsx");
-    expect(refresh).toContain('Omit<RefreshControlProps, "tintColor" | "colors" | "progressBackgroundColor" | "titleColor">');
-    // Retours du build 11 (point 9) : la même roue tourne aussi au premier chargement (`loading`), avant qu'on la tire.
-    expect(refresh).toContain("<RefreshControl {...props} refreshing={refreshing || loading} tintColor={color.encre} titleColor={color.acier} colors={[color.encre]} progressBackgroundColor={color.surface} />");
+    expect(refresh).toContain('Omit<RefreshControlProps, "refreshing" | "onRefresh" | "tintColor" | "colors" | "progressBackgroundColor" | "titleColor" | "title">');
+    // 26 décembre 2026 (idée validée) : le geste d'iOS reste, sa roue est transparente, la bande est dessinée à côté.
+    expect(refresh).toContain('<RefreshControl {...props} refreshing={refreshing} onRefresh={() => void refresh()} tintColor="transparent" />');
   });
 
   it("les images : fond neutre puis fondu (aucun sous « Réduire les animations »), un rayon par rôle, muettes sans nom", () => {

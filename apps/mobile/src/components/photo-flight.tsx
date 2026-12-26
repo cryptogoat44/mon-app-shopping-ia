@@ -3,7 +3,7 @@ import { Animated, PixelRatio, Platform, StyleSheet, View } from "react-native";
 import { useFocusEffect, useNavigation } from "expo-router";
 import { Image, type ImageRef } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { aimFlight, checkLanding, currentFlight, dropFlight, endFlight, flightLanded, flightPath, flightTo, landFlight, subscribeFlight, takeOff, type Flight, type Place } from "@/lib/photo-flight";
+import { aimFlight, checkLanding, currentFlight, dropFlight, endFlight, flightLanded, flightPath, flightTo, landFlight, subscribeFlight, takeOff, type Flight, type FlightPath, type Place } from "@/lib/photo-flight";
 import { HD_FADE_MS, imageSources } from "@/lib/piece-image";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
 import { duration, easing, photoFlight } from "@/theme/motion";
@@ -17,7 +17,7 @@ export const PHOTO_FLIGHT_ENABLED: boolean = true;
 
 const useNativeDriver = Platform.OS !== "web";
 
-function flightAllowed(): boolean {
+export function flightAllowed(): boolean {
   return PHOTO_FLIGHT_ENABLED && Platform.OS === "ios" && !reduceMotionNow();
 }
 
@@ -26,11 +26,16 @@ function flightAllowed(): boolean {
  * `photoFlight.read` d'attente sous le doigt. */
 export async function liftPhoto(tile: () => Place | null, piece: { imageHdUrl?: string | null; imageUrl?: string | null; edgeColor?: string | null }): Promise<boolean> {
   if (!piece.imageUrl || !flightAllowed()) return false;
-  const image = await Promise.race([readPhoto(imageSources("large", piece.imageHdUrl, piece.imageUrl)), new Promise<null>((resolve) => setTimeout(() => resolve(null), photoFlight.read))]);
+  const image = await photoInTime(imageSources("large", piece.imageHdUrl, piece.imageUrl));
   const place = image && tile();
   if (!place) return false;
   takeOff({ image, tile: place, hdUri: piece.imageHdUrl, fallbackUri: piece.imageUrl, edgeColor: piece.edgeColor });
   return true;
+}
+
+/** L'image d'une de ces adresses, si elle vient en `photoFlight.read` ; sinon null : on n'attend pas sous le doigt. */
+export function photoInTime(uris: string[]): Promise<ImageRef | null> {
+  return Promise.race([readPhoto(uris), new Promise<null>((resolve) => setTimeout(() => resolve(null), photoFlight.read))]);
 }
 
 async function readPhoto(uris: string[]): Promise<ImageRef | null> {
@@ -126,29 +131,36 @@ function Copy({ flight }: { flight: Flight }) {
     Animated.timing(shown, { toValue: 0, delay: HD_FADE_MS, duration: duration.quick, easing: easing.standard, useNativeDriver }).start(() => endFlight(id));
   }, [leaving]);
 
+  return (
+    <View style={styles.sky} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <FlyingPhoto image={photo.image} path={path} aimed={aimed !== null} progress={progress} shown={shown} />
+    </View>
+  );
+}
+
+/** La photo en route, de sa case (`progress` 0) à sa place (1), découpée et arrondie en chemin. */
+export function FlyingPhoto({ image, path, aimed, progress, shown }: { image: ImageRef; path: FlightPath; aimed: boolean; progress: Animated.Value; shown: Animated.Value }) {
   const from = (value: number) => progress.interpolate({ inputRange: [0, 1], outputRange: [value, 0] });
   // Deux cadres qui s'écartent en sens inverse découvrent ce que la case coupait, et gardent les coins ronds.
   const move = (part: number) => ({ transform: [{ translateX: from(part * path.crop.x) }, { translateY: from(part * path.crop.y) }] });
   const box = { width: path.photo.width, height: path.photo.height };
   const rounded = { borderRadius: !aimed ? radius.tile : path.fills ? radius.photo : radius.tileSmall };
   return (
-    <View style={styles.sky} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <Animated.View
-        style={[
-          styles.place,
-          { left: path.photo.x, top: path.photo.y, opacity: shown },
-          { transform: [{ translateX: from(path.shift.x) }, { translateY: from(path.shift.y) }, { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [path.scale, 1] }) }] },
-        ]}
-      >
-        <Animated.View style={[styles.photo, box, rounded, move(1)]}>
-          <Animated.View style={[styles.photo, box, rounded, move(-2)]}>
-            <Animated.View style={[box, move(1)]}>
-              <Image source={photo.image} style={box} contentFit="cover" transition={0} accessible={false} />
-            </Animated.View>
+    <Animated.View
+      style={[
+        styles.place,
+        { left: path.photo.x, top: path.photo.y, opacity: shown },
+        { transform: [{ translateX: from(path.shift.x) }, { translateY: from(path.shift.y) }, { scale: progress.interpolate({ inputRange: [0, 1], outputRange: [path.scale, 1] }) }] },
+      ]}
+    >
+      <Animated.View style={[styles.photo, box, rounded, move(1)]}>
+        <Animated.View style={[styles.photo, box, rounded, move(-2)]}>
+          <Animated.View style={[box, move(1)]}>
+            <Image source={image} style={box} contentFit="cover" transition={0} accessible={false} />
           </Animated.View>
         </Animated.View>
       </Animated.View>
-    </View>
+    </Animated.View>
   );
 }
 

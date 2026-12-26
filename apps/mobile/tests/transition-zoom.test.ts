@@ -73,7 +73,7 @@ describe("les grilles et les grandes images", () => {
     const result = read("src/app/(app)/spot/result.tsx");
     expect(result).toMatch(/<ZoomTarget>\s+<ResultsSkeleton shapesOnly [^\n]*\/>\s+<\/ZoomTarget>/);
     // Retours du fondateur sur le build 11 (point 21) : une vraie vue, jamais aplatie (la cible n'accepte qu'UN enfant natif).
-    expect(result).toMatch(/<ZoomTarget>\s+\{\/\*[^]*?\*\/\}\s+<View ref=\{landing\.hero\} collapsable=\{false\} style=\{zoomState !== "idle" \? styles\.heroLifted : null\} onLayout=\{heroReveal\.onHeroLayout\}>/);
+    expect(result).toMatch(/<ZoomTarget>\s+\{\/\*[^]*?\*\/\}\s+<Animated\.View ref=\{landing\.hero\} collapsable=\{false\} style=\{\[zoomState !== "idle" \? styles\.heroLifted : null, \{ opacity: photoSwap\.heroShown \}\]\} onLayout=\{heroReveal\.onHeroLayout\}>/);
     // La page rouverte par l'effet « zoom » ne se referme plus que depuis le bord gauche (le pincement revient à l'image).
     expect(result).toContain("usePreventZoomTransitionDismissal({ unstable_dismissalBoundsRect: ZOOM_DISMISS_EDGE });");
     expect(result).toContain("const ZOOM_DISMISS_EDGE = { maxX: 32 } as const;");

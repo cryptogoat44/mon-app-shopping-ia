@@ -179,10 +179,9 @@ export const RootTitlesRoom = createContext<number | null>(null);
 
 /** La barre d'une racine d'onglet : le grand titre à gauche (`title` ; ou, pour le Fil, ses deux titres : `titles`),
  * `right` à droite (le crayon de Messages…).
- * Retours du fondateur sur le build 11 (point 9, 17 décembre 2026 : la roue de chargement « au-dessus des écritures »,
- * exactement comme sur Spotter) : une racine d'onglet la pose EN TÊTE de sa liste (ListHeaderComponent, ou premier
- * enfant de sa ScrollView), pas au-dessus : la roue de « tirer pour rafraîchir » tourne alors au-dessus du titre, qui
- * défile avec le contenu, comme celui de Spotter. Rien de fixe au-dessus de la liste : `scrolled` n'est plus passé (pas
+ * Retours du fondateur sur le build 11 (point 9, 17 décembre 2026) : une racine d'onglet la pose EN TÊTE de sa liste
+ * (ListHeaderComponent, ou premier enfant de sa ScrollView), pas au-dessus : elle défile avec le contenu, comme le titre de
+ * Spotter ; quand on tire la liste, elle reste en place (components/pinned-title.tsx). Rien de fixe au-dessus de la liste : `scrolled` n'est plus passé (pas
  * de filet), et la barre garde toute la largeur (une liste à marges l'en fait sortir).
  * Avec `titles`, `rightIcons` dit combien d'icônes sont à droite (la place qu'il leur reste) ; aux tailles
  * d'accessibilité du texte, ces icônes passent sur leur propre ligne, dessous, et les titres ont toute la largeur. */

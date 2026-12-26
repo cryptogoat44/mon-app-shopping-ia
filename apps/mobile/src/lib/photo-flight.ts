@@ -64,6 +64,16 @@ export function flightTo(frame: Place, flying: FlyingPhoto, pixelRatio: number):
   return flightPath(flying.tile, { x: frame.x + box.left, y: frame.y + box.top, width: box.width, height: box.height });
 }
 
+/** `place`, vue depuis le coin haut gauche d'`origin`, `top` points plus bas. */
+export function fromPlace(place: Place, origin: Place, top = 0): Place {
+  return { ...place, x: place.x - origin.x, y: place.y - origin.y - top };
+}
+
+/** La même place, à un point près. */
+export function samePlace(a: Place, b: Place): boolean {
+  return Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1 && Math.abs(a.width - b.width) <= 1 && Math.abs(a.height - b.height) <= 1;
+}
+
 /** Les moments : posée sur sa case, en vol, posée à sa place, puis qui s'efface sur la vraie grande image. */
 export type FlightStage = "tile" | "flying" | "landed" | "leaving";
 

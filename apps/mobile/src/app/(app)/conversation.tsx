@@ -121,7 +121,7 @@ import { ActionMenu } from "@/components/action-menu";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
-import { AppRefreshControl, FirstLoadPlaceholder } from "@/components/refresh-control";
+import { FirstLoadPlaceholder } from "@/components/refresh-control";
 import { FadeInImage } from "@/components/fade-in-image";
 import { WishPicker, type PickedWish } from "@/components/wish-picker";
 import { usePushOffer } from "@/components/push-offer-sheet";
@@ -1269,14 +1269,14 @@ export default function ConversationScreen() {
   if (state !== "ready" || !thread || !other) {
     // Charte d'homogénéité (R16 ; croquis 26) : l'échec, l'état d'erreur commun et « Réessayer » ; une conversation
     // introuvable, l'écran vide commun avec UNE action, « Retour ». Retours du build 11 (point 9, décision du fondateur
-    // du 16 décembre 2026 : un seul indicateur de chargement, celui de Spotter) : le chargement est la roue de « tirer
-    // pour rafraîchir », en haut, sous l'en-tête (components/refresh-control.tsx), plus des bulles grisées.
+    // du 16 décembre 2026 : un seul indicateur de chargement) : le chargement est la bande commune, en haut, sous
+    // l'en-tête (components/refresh-control.tsx), plus des bulles grisées.
     return (
       <View style={styles.screen}>
         {header(false)}
         {state === "loading" ? (
-          <ScrollView contentContainerStyle={styles.thread} refreshControl={<AppRefreshControl refreshing={false} loading />} testID="conversation-chargement" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
-            <FirstLoadPlaceholder label={t.messages.loadingConversation} />
+          <ScrollView contentContainerStyle={styles.thread} testID="conversation-chargement" showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+            <FirstLoadPlaceholder label={t.messages.loadingConversation} maxWidth={640} />
           </ScrollView>
         ) : state === "error" ? (
           <LoadFailure message={t.messages.loadConversationError} onRetry={() => void load()} />

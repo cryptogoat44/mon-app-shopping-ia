@@ -1,6 +1,6 @@
 import { formatPrice } from "@/lib/format";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { FlatList, Pressable, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Pressable, View, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
 import { color, font, lineHeight, radius, size, space } from "@/theme/tokens";
@@ -24,6 +24,7 @@ import { useRemovalHidden, useUndoableRemoval } from "@/lib/use-undo-removal";
 import type { MenuAction } from "@/lib/native-menus";
 import { useWishSendSheet } from "@/components/send-sheet";
 import { BookmarkIcon, ClockIcon, LockIcon, MoreIcon, SearchIcon } from "@/components/icons";
+import { refreshOutcome, type RefreshOutcome } from "@/lib/refresh-band";
 import { savedListRoute } from "@/lib/saved-posts";
 import { savedCollectionRoute, savedHubRoute } from "@/lib/saved-hub";
 import { ActionContextMenu, ActionMenu } from "@/components/action-menu";
@@ -33,6 +34,7 @@ import { CollectionSettingsSheet } from "@/components/collection-settings-sheet"
 import { EMPTY_ICON_SIZE, EMPTY_ICON_STROKE, EmptyState } from "@/components/empty-state";
 import { WishGhostCard } from "@/components/wish-ghost-card";
 import { LoadFailure } from "@/components/load-failure";
+import { Pinned, type PinnedTitleState } from "@/components/pinned-title";
 import { AppRefreshControl, LoadingIndicator } from "@/components/refresh-control";
 import { ErrorMessage } from "@/components/error-message";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
@@ -99,6 +101,8 @@ export interface WishlistPanelProps {
   onSearchChange?: (open: boolean) => void;
   place?: WishlistPlace;
   scrollProps?: WishlistScrollProps;
+  /** Le Profil : sa barre du haut, qui reste en place quand on tire la liste (components/pinned-title.tsx). */
+  pinned?: PinnedTitleState;
   /** La liste passe sous la barre (une collection ouverte : la barre est ici). */
   scrolled?: ScrolledUnder;
   /** Une collection ouverte : celle-ci (inconnue : la première). */
@@ -121,6 +125,7 @@ export function WishlistPanel({
   onSearchChange,
   place = "profile",
   scrollProps,
+  pinned,
   scrolled,
   initialCollectionId = null,
   onBack,
@@ -148,7 +153,6 @@ export function WishlistPanel({
     inOneCollection ? (initialCollectionId ? cachedWishlist<WishlistItem>(userId, initialCollectionId) : null) : cachedWishlist<WishlistItem>(userId, null)
   );
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [loadingAll, setLoadingAll] = useState(false);
   // Numéro de la lecture en cours : une plus récente (autre collection, retour sur
@@ -199,15 +203,16 @@ export function WishlistPanel({
   // pour rafraîchir) : la liste affichée reste en place jusqu'à la fin.
   // Build 11 (point 8) : chaque lecture complète est gardée (lib/wishlist-cache.ts) ; une relecture
   // en échec laisse en place les envies affichées (le message d'erreur s'ajoute au-dessus).
-  const load = useCallback(async () => {
+  // Vrai : tout a été lu (faux : en échec, ou abandonnée pour une autre lecture).
+  const load = useCallback(async (): Promise<boolean> => {
     // Aucune collection encore connue (ou aucune) : rien à lire (jamais toutes les envies).
-    if (inOneCollection && selectedKey === null) return;
+    if (inOneCollection && selectedKey === null) return true;
     const run = ++loadRun.current;
     const active = () => run === loadRun.current;
     setLoadingAll(true);
     // Lot 7 (fluidité, audit du 18 décembre 2026) : le `finally` passe par lib/attempt (withFinally), que le compilateur
     // React accepte ; mêmes moments (fin de lecture, réussie, en échec ou abandonnée).
-    await withFinally(
+    return withFinally(
       async () => {
         try {
           const all = await loadAllPages(fetchPage, {
@@ -215,14 +220,16 @@ export function WishlistPanel({
             active,
             onFirstPage: (page) => setList((current) => current ?? page),
           });
-          if (!all) return;
+          if (!all) return false;
           keepWishlist(userId, selectedKey, all);
           setList(all);
           setError(null);
+          return true;
         } catch (e) {
-          if (!active()) return;
+          if (!active()) return false;
           setList((current) => current ?? { items: [], nextCursor: null });
           setError(e instanceof ApiError ? e.message : t.wishlist.loadError);
+          return false;
         }
       },
       () => {
@@ -241,18 +248,22 @@ export function WishlistPanel({
 
   // Les collections : relues à chaque retour sur l'écran (une envie a pu être rangée depuis sa fiche), pour la rangée
   // « Mes collections » et pour la collection ouverte. En échec : pas de rangée, les envies restent affichées.
-  const loadCollections = useCallback(() => {
+  const loadCollections = useCallback((): Promise<boolean> => {
     if (!collectionsAvailable.enabled) {
       setCollections(null);
-      return;
+      return Promise.resolve(true);
     }
-    fetchCollections()
+    return fetchCollections()
       .then((loaded) => {
         setCollections(loaded);
         setCollectionsFailed(false);
+        return true;
       })
       // En échec : les collections déjà là restent (une relecture ratée ne vide rien) ; aucune encore : « Réessayer ».
-      .catch(() => setCollectionsFailed(true));
+      .catch(() => {
+        setCollectionsFailed(true);
+        return false;
+      });
   }, [collectionsAvailable.enabled]);
 
   useFocusEffect(
@@ -298,19 +309,17 @@ export function WishlistPanel({
     trackNewsShown(fresh.length);
   }, [gridShown, newsItems, newsSeen, markNewsSeen, inOneCollection]);
 
-  async function handleRefresh() {
-    setRefreshing(true);
-    loadCollections();
+  async function handleRefresh(): Promise<RefreshOutcome> {
     loadAlerts();
     news.refresh();
-    await load();
-    setRefreshing(false);
+    const [collectionsRead, read] = await Promise.all([loadCollections(), load()]);
+    return refreshOutcome(collectionsRead && read);
   }
 
   // Au-delà de 500 envies, ou après une page en échec : la suite au défilement.
   async function handleLoadMore() {
     const cursor = list?.nextCursor;
-    if (!cursor || loadingMore || loadingAll || refreshing) return;
+    if (!cursor || loadingMore || loadingAll) return;
     const run = loadRun.current;
     setLoadingMore(true);
     try {
@@ -702,7 +711,7 @@ export function WishlistPanel({
       ) : null}
       {/* Une seule liste, chargement compris : le haut (la recherche) n'est jamais recréé. */}
       <FirstWave>
-      <FlatList
+      <Pinned.FlatList
           ref={attachScroll}
           data={loading ? [] : pieceRows(view.visible)}
           keyExtractor={(row) => row.map((item) => item.id).join("-")}
@@ -710,9 +719,9 @@ export function WishlistPanel({
           scrollIndicatorInsets={bottomSpace !== undefined ? { bottom: bottomSpace } : undefined}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          refreshControl={<AppRefreshControl pinned={pinned} onRefresh={handleRefresh} />}
           // Enregistrements : le filet sous sa barre quand la grille passe dessous (R32).
-          {...scrollProps}
+          {...(pinned?.scrollProps ?? scrollProps)}
           renderItem={({ item: [left, right] }) => (
             <PieceRow width={cellWidth} left={wishCell(left!, right)} right={right ? wishCell(right, left) : undefined} />
           )}

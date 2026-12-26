@@ -39,7 +39,9 @@ describe("textes : « cette publication » pour des photos", () => {
   it("la liste des pièces et l'écran de secours les prennent pour des photos ou une publication Instagram", () => {
     const gate = read("src", "components", "official-gate.tsx");
     expect(gate).toContain('const post = playerKind === "photos" ||');
-    expect(gate).toContain("showEmpty={Boolean(lookup?.memoryAvailable && link)} post={post} />");
+    expect(gate).toContain("const showEmpty = Boolean(lookup?.memoryAvailable && link);");
+    expect(gate).toContain("showEmpty={showEmpty} post={post} />");
+    expect(gate).toContain("<NothingFound post={post} />");
     expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post, stage.waitMinutes ?? null)}");
     expect(read("src", "components", "video-products.tsx")).toContain("{post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle}");
     const fallback = read("src", "components", "video-fallback.tsx");

@@ -65,8 +65,10 @@ import { ResultsSkeleton } from "@/components/results-skeleton";
 import { Rise } from "@/components/rise";
 import { loadingAccessibility } from "@/components/skeleton";
 import { currentWaitingLook, WaitingEntryOverlay } from "@/components/spot-waiting";
-import { flightLanded, dropFlight, PHOTO_ENTRY } from "@/lib/photo-flight";
+import { flightLanded, dropFlight, PHOTO_ENTRY, type Place } from "@/lib/photo-flight";
 import { useLanding } from "@/components/photo-flight";
+import { usePhotoSwap } from "@/components/photo-swap";
+import { echoKept } from "@/lib/keep-echo";
 import { OVERLAY_FADE_MS, OVERLAY_START_MS, restoreResultAnimation, WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PieceTile } from "@/components/piece-tile";
 import { GALLERY_DOTS_BAND, PieceGallery } from "@/components/piece-gallery";
@@ -80,7 +82,7 @@ import type { Action } from "@/components/spot-launch-views";
 import { ReportedLine, useResultFeedback } from "@/components/result-feedback-sheet";
 import { ResultComplement, ShopsPending, textSearchStatusNote } from "@/components/result-complement";
 import { TextSearchAlreadyUsed, TextSearchPrompt } from "@/components/text-search-prompt";
-import { cardPriceText, CheapestBadge, OfferWatchContext, ProposalCard, ProposalMenuContext } from "@/components/proposal-card";
+import { cardPriceText, CheapestBadge, OfferWatchContext, ProposalCard, ProposalLiftContext, ProposalMenuContext } from "@/components/proposal-card";
 import { ShopPriceNote } from "@/components/shop-price-note";
 import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
 import { PriceSortedList } from "@/components/price-sorted-list";
@@ -564,6 +566,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Ouverte en touchant une photo de « Récemment spottées » : elle grandit jusqu'à la grande image (components/photo-flight.tsx).
   const fromPhoto = entree === PHOTO_ENTRY;
   const landing = useLanding(fromPhoto, page);
+  // Une autre proposition touchée : sa photo monte jusqu'à la grande image (components/photo-swap.tsx).
+  const photoSwap = usePhotoSwap(landing.hero);
+  const touchedTile = useRef<(() => Place | null) | null>(null);
+  const [liftTile] = useState(() => (tile: () => Place | null) => void (touchedTile.current = tile));
 
   // Résultat absent de la mémoire (rouvert depuis « Récemment spottées »,
   // page rechargée) : relu sur le serveur, sans relancer d'identification.
@@ -883,6 +889,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     const pendingWish = pendingUnkeep.current.get(shown.id);
     if (pendingWish && removals.cancel("wish", pendingWish)) return keptWishes.get(shown.id) ?? { wishId: pendingWish, alert: "none" };
     const settle = startKeep(shown.id);
+    const touchedAt = Date.now();
     // Retours du build 5 : le prix lu par nous n'est pas recopié dans l'Envie (ni dans son alerte) : la pièce telle que Google l'a donnée.
     const piece = withoutReadPrice(shown);
     setKept((prev) => new Set(prev).add(piece.id));
@@ -904,6 +911,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         alertsPushOffer.offer({ title: t.wishAlerts.keepPushOfferTitle, body: t.wishAlerts.keepPushOfferBody(below), hint: null });
       }
       settle(saved);
+      // L'écho : le signet finit de se remplir, puis l'icône Profil prend le bronze un instant (c'est là que la pièce est rangée).
+      if (origin === "save" && !unkeepAfterKeep.current.has(piece.id)) setTimeout(echoKept, reduceMotionNow() ? 0 : Math.max(0, keepFill.fill - (Date.now() - touchedAt)));
       return saved;
     } catch {
       setKept((prev) => {
@@ -1203,7 +1212,16 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setTextSearchUsed(alreadyUsed);
   }
 
+  /** Une proposition touchée passe en grand : sa photo monte jusque-là quand elle le peut, sinon la page change d'un coup. */
   function selectPiece(index: number) {
+    const tile = touchedTile.current;
+    touchedTile.current = null;
+    const next = result ? allPieces(result)[index] : undefined;
+    if (!next) return showPiece(index, false);
+    void photoSwap.run(next, tile, heroReveal.heroTrip(), (still) => showPiece(index, still));
+  }
+
+  function showPiece(index: number, still: boolean) {
     // Elle garde la place où la personne l'a trouvée, pour les statistiques du clic.
     updateChoice((current) => chooseCard(current, index, startIndex, placements.get(index)));
     // Tri par prix : la carte touchée passe en grand et y reste (elle quitte la grille), comme en « Pertinence ».
@@ -1212,7 +1230,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setActionError(null);
     // Comparer sans remonter : la page reste où elle est, sauf si la grande
     // image n'est plus assez visible pour voir le changement.
-    heroReveal.revealHero(result ? (allPieces(result)[index]?.name ?? null) : null);
+    heroReveal.revealHero(result ? (allPieces(result)[index]?.name ?? null) : null, still);
   }
 
   /** Nouveau tri (pour cette recherche seulement) ou filtre (gardé pour les recherches suivantes). Changer de
@@ -1629,9 +1647,11 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       {/* Voie B : le champ « Que cherchez-vous ? » est en bas de la liste. */}
       <OfferWatchContext.Provider value={offerWatch}>
       <ProposalMenuContext.Provider value={cardMenu}>
+      <ProposalLiftContext.Provider value={liftTile}>
       {/* Croquis 47 : sur cet écran, les mentions courtes (boutique, stock, prix lu) restent écrites, sans « ⓘ » ni feuille à
           elles ; leur explication est dans « À propos » (components/about-results.tsx). */}
       <AboutResultsContext.Provider value>
+      <View style={styles.page}>
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[styles.content, { paddingBottom: resultBottomSpace(insets.bottom, barHeight) }]}
@@ -1642,6 +1662,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
         automaticallyAdjustKeyboardInsets
         onScroll={onListScroll}
+        onScrollBeginDrag={photoSwap.drop}
         // iPhone : le dernier onScroll peut arriver avant la fin d'un mouvement (toucher l'heure, doigt relâché, élan) ;
         // ces trois événements de fin donnent la vraie position, pour que la loupe ferme bien une fois en haut.
         onScrollToTop={heroReveal.onScroll}
@@ -1740,7 +1761,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* Point 21 : une vraie vue (collapsable={false}), jamais aplatie : la cible du zoom n'accepte qu'UN enfant natif,
                 et sans elle la galerie et la pastille « Votre pièce » lui arrivaient côte à côte (la seconde était laissée
                 de côté par expo-router, invisible). */}
-            <View ref={landing.hero} collapsable={false} style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>
+            <Animated.View ref={landing.hero} collapsable={false} style={[zoomState !== "idle" ? styles.heroLifted : null, { opacity: photoSwap.heroShown }]} onLayout={heroReveal.onHeroLayout}>
               {PIECE_GALLERY ? (
                 <PieceGallery
                   matchId={piece.real ? piece.id : null}
@@ -1768,7 +1789,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                 />
               )}
               {yourPiece && zoomState === "idle" ? <YourPieceChip image={yourPiece} action={yourPieceAction} /> : null}
-            </View>
+            </Animated.View>
             </ZoomTarget>
 
             {/* Plus grande taille du texte (recette du build 12, point 69 : « Escar / pins ») : le surtitre et le nom de la pièce
@@ -2043,7 +2064,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         {/* Lot « effacer l'historique » : « Supprimer cette recherche » (caché tant que le serveur n'annonce pas la fonction, donc sans la migration 0059). */}
         {result.searchId ? <EraseThisSearchLink searchId={result.searchId} onErased={() => closeSpotter(router)} /> : null}
       </ScrollView>
+      {photoSwap.layer}
+      </View>
       </AboutResultsContext.Provider>
+      </ProposalLiftContext.Provider>
       </ProposalMenuContext.Provider>
       </OfferWatchContext.Provider>
 
@@ -2260,6 +2284,7 @@ const NAV_BACK_ICON = 28;
 const styles = themedStyles(() => ({
   root: { flex: 1, backgroundColor: color.porcelaine },
   screen: { flex: 1, backgroundColor: color.porcelaine },
+  page: { flex: 1 },
   // Au moins 44 pt, jamais une hauteur fixe : aux plus grandes tailles de texte, « Fermer » et le titre poussent la
   // barre au lieu de déborder sur le contenu (analyse VoiceOver du 16 décembre 2026, R20).
   // Croquis 29 et R32 : le filet sous la barre, sa place réservée dès le chargement, visible quand la page passe dessous.

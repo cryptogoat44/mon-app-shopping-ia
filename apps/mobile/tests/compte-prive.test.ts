@@ -184,7 +184,7 @@ describe("onglet Activité", () => {
     expect(fr.privateAccount.requestsEntry(3)).toBe("Demandes d'abonnement (3)");
     expect(en.privateAccount.requestsEntry(1)).toBe("Follow requests (1)");
     const screen = read("app/(app)/(tabs)/activite.tsx");
-    expect(screen).toContain("{requestsCount > 0 ? (");
+    expect(screen).toMatch(/const requests =\s*requestsCount > 0 \? \(/);
     expect(screen).toContain('router.push({ pathname: "/membres", params: { kind: "requests" } })');
   });
 });

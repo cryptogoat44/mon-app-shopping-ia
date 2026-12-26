@@ -503,8 +503,9 @@ describe("Résultat, « Autres propositions » (maquette 5)", () => {
   it("deux colonnes à 8 pt portés par chaque carte ; refusé : space-between et 48 % dans ces grilles", () => {
     expect(styleOf(screen, "grid")).not.toContain("space-between");
     expect(screen).toContain('column={i % 2 === 0 ? "left" : "right"}');
-    expect(styleOf(card, "cardLeft")).toContain("paddingRight: 4");
-    expect(styleOf(card, "cardRight")).toContain("paddingLeft: 4");
+    expect(card).toContain("const COLUMN_GAP = 4;");
+    expect(styleOf(card, "cardLeft")).toContain("paddingRight: COLUMN_GAP");
+    expect(styleOf(card, "cardRight")).toContain("paddingLeft: COLUMN_GAP");
     expect(styleOf(card, "cardColumn")).toContain('width: "50%"');
     expect(card).not.toMatch(/cardColumn: \{[^}]*flexGrow/);
   });

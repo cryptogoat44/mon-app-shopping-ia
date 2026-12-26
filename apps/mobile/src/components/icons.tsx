@@ -263,6 +263,15 @@ export function ChevronIcon({ size = 24, tint = color.encre, strokeWidth = iconS
   );
 }
 
+/** « Remonter » : une flèche qui va jusqu'en haut (components/found-floor.tsx). */
+export function ArrowUpIcon({ size = 24, tint = color.encre, strokeWidth = iconStroke(size) }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M12 19.5V5M5.5 11.5 12 5l6.5 6.5" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
 /** Croix (build 11, croquis des recherches validés le 14 décembre 2026) : retirer un profil des « Récents » ;
  * `filled` : dans un rond plein (`tint`), la croix de la couleur `cross`, pour effacer un champ de recherche. */
 export function CloseIcon({ size = 14, tint = color.acier, strokeWidth = iconStroke(size), filled = false, cross }: IconProps & { filled?: boolean; cross?: string }) {

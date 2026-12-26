@@ -11,6 +11,7 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { formatPrice, timeAgoSpoken } from "@/lib/format";
 import type { Locale } from "@/lib/preferences";
 import { recentDayCompact } from "@/lib/recent-searches";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { useNow } from "@/lib/use-clock";
 import { useToast } from "@/lib/toast-context";
 import { confirmDestructive } from "@/lib/confirm";
@@ -151,7 +152,7 @@ export function sentDay(iso: string, locale: Locale, now: Date, onDate: (date: s
 }
 
 /** Les pièces reçues, lues depuis le serveur : l'écran qui les montre pose la liste (ScrollView) et son « tirer pour
- * rafraîchir » (R24) avec `refreshing` / `refresh`, puis `<ReceivedPieces list={…} />` dedans. Relues à chaque retour
+ * rafraîchir » (R24) avec `load`, puis `<ReceivedPieces list={…} />` dedans. Relues à chaque retour
  * sur l'écran. */
 export function useReceivedPieces() {
   const [pieces, setPieces] = useState<ReceivedPiece[] | null>(null);
@@ -159,18 +160,21 @@ export function useReceivedPieces() {
   const [error, setError] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(
-    () =>
+    (): Promise<RefreshOutcome> =>
       fetchReceivedPieces()
         .then((page) => {
           setPieces(page.pieces);
           setNextCursor(page.nextCursor);
           setError(null);
           setMoreError(null);
+          return "done" as const;
         })
-        .catch((e) => setError(loadErrorMessage(e, t.received.loadError))),
+        .catch((e) => {
+          setError(loadErrorMessage(e, t.received.loadError));
+          return "failed" as const;
+        }),
     []
   );
 
@@ -179,12 +183,6 @@ export function useReceivedPieces() {
       load();
     }, [load])
   );
-
-  async function refresh() {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }
 
   async function loadMore() {
     if (!nextCursor || loadingMore) return;
@@ -201,7 +199,7 @@ export function useReceivedPieces() {
     }
   }
 
-  return { pieces, setPieces, nextCursor, error, loadingMore, moreError, load, loadMore, refreshing, refresh };
+  return { pieces, setPieces, nextCursor, error, loadingMore, moreError, load, loadMore };
 }
 
 export type ReceivedPiecesList = ReturnType<typeof useReceivedPieces>;

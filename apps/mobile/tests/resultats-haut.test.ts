@@ -122,7 +122,7 @@ describe("« Votre pièce » en pastille sur la grande image", () => {
     // L'enveloppe porte la mesure de la grande image (révéler la grande carte) et passe devant ce qui suit pendant un zoom.
     // Retours du fondateur sur le build 11 (point 21) : une vraie vue (collapsable={false}) : sous la cible du zoom (un seul
     // enfant natif), la pastille n'est plus laissée de côté.
-    expect(screen).toContain('<View ref={landing.hero} collapsable={false} style={zoomState !== "idle" ? styles.heroLifted : null} onLayout={heroReveal.onHeroLayout}>');
+    expect(screen).toContain('<Animated.View ref={landing.hero} collapsable={false} style={[zoomState !== "idle" ? styles.heroLifted : null, { opacity: photoSwap.heroShown }]} onLayout={heroReveal.onHeroLayout}>');
     expect(styleOf(chip, "zone")).toContain('position: "absolute", left: space.xs, bottom: space.xs, minHeight: 44');
     const chipStyle = chip.slice(chip.indexOf("\n  chip: {"), chip.indexOf("\n  },", chip.indexOf("\n  chip: {")));
     expect(chipStyle).toContain("backgroundColor: color.voileImage,");

@@ -12,6 +12,7 @@ import { listLooks, stopLook } from "@/lib/look-pages";
 import { loadErrorMessage } from "@/lib/load-error";
 import { confirmDestructive } from "@/lib/confirm";
 import type { MenuAction } from "@/lib/native-menus";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { useToast } from "@/lib/toast-context";
 import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { Button } from "@/components/button";
@@ -92,17 +93,20 @@ export default function SharedLooksScreen() {
   const router = useRouter();
   const [looks, setLooks] = useState<SharedLookSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const { scrolled, scrollProps } = useScrolledUnder();
 
   const load = useCallback(
-    () =>
+    (): Promise<RefreshOutcome> =>
       listLooks()
         .then((data) => {
           setLooks(data.looks);
           setError(null);
+          return "done" as const;
         })
-        .catch((e) => setError(loadErrorMessage(e, t.common.genericError))),
+        .catch((e) => {
+          setError(loadErrorMessage(e, t.common.genericError));
+          return "failed" as const;
+        }),
     []
   );
 
@@ -112,16 +116,10 @@ export default function SharedLooksScreen() {
     }, [load])
   );
 
-  async function handleRefresh() {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }
-
   return (
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.look.settingsEntry} scrolled={scrolled} />
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl onRefresh={load} />} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {looks === null && !error ? (
           // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
           <View {...loadingAccessibility()}>

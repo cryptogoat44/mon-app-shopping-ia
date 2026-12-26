@@ -52,6 +52,13 @@ export const fr = {
     undo: "Annuler",
     undoHint: "Remet ce qui vient d'être retiré.",
   },
+  // La bande de rechargement (26 décembre 2026, components/refresh-band.tsx) : ce qu'elle dit pendant qu'on tire, pendant le travail, à la fin.
+  refresh: {
+    pull: "Tirez pour actualiser",
+    busy: "Actualisation…",
+    upToDate: "Vous êtes à jour",
+    fresh: (count: number) => (count === 1 ? "1 nouvelle publication" : `${count} nouvelles publications`),
+  },
   tabs: {
     feed: "Fil",
     profile: "Profil",
@@ -633,6 +640,11 @@ export const fr = {
     // Lu par VoiceOver : des virgules, jamais « · » (analyse VoiceOver du 16 décembre 2026).
     peekLabel: (count: number, lead = "par la communauté, sans nouvelle recherche") => `Déjà trouvée, ${count === 1 ? "1 pièce" : `${count} pièces`}, ${lead}`,
     peekHint: "Affiche les pièces et leurs boutiques.",
+    // 26 décembre 2026 (idée validée : « Garde les 4 ») : l'onglet sous le lecteur, la page d'en dessous, et le retour en haut.
+    tabHint: "Descend jusqu'aux pièces.",
+    hereTitle: "Déjà repérées ici",
+    backUp: "Remonter",
+    backUpHint: "Revient au lecteur.",
     confirm: "C'est bien cette pièce",
     thanks: "Merci",
     confirmFailed: "Votre confirmation n'a pas pu être envoyée. Réessayez dans un instant.",

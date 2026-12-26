@@ -8,6 +8,7 @@ import { sharedItemImage, sharedItemPrice } from "@/lib/collections";
 import { loadErrorMessage } from "@/lib/load-error";
 import { openMerchantLink } from "@/lib/merchant-links";
 import type { MenuAction } from "@/lib/native-menus";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { friendShelfDetails, shelfCellImageSize, shelfCellLabel, type ShelfItem, type ShelfKind } from "@/lib/friend-shelves";
 
 export type { ShelfItem } from "@/lib/friend-shelves";
@@ -43,6 +44,8 @@ export interface FriendShelfState {
   loadingMore: boolean;
   moreError: string | null;
   reload: () => void;
+  /** Tirer pour rafraîchir : relue sans rien effacer de ce qui est affiché, même en échec. */
+  refresh: () => Promise<RefreshOutcome>;
   loadMore: () => void;
   retryMore: () => void;
 }
@@ -90,6 +93,22 @@ export function useFriendShelf(userId: string, kind: ShelfKind, active: boolean,
       });
   }, [fetchPage]);
 
+  const refresh = useCallback((): Promise<RefreshOutcome> => {
+    const mine = ++generation.current;
+    setLoadingMore(false);
+    return fetchPage(null)
+      .then((page) => {
+        if (mine !== generation.current) return "failed" as const;
+        setItems(page.items);
+        setCursor(page.nextCursor);
+        setError(null);
+        setMoreError(null);
+        setStatus("ready");
+        return "done" as const;
+      })
+      .catch(() => "failed" as const);
+  }, [fetchPage]);
+
   useEffect(() => {
     if (!active) {
       generation.current += 1;
@@ -126,7 +145,7 @@ export function useFriendShelf(userId: string, kind: ShelfKind, active: boolean,
   const loadMore = useCallback(() => fetchMore(false), [fetchMore]);
   const retryMore = useCallback(() => fetchMore(true), [fetchMore]);
 
-  return { items, status, error, loadingMore, moreError, reload, loadMore, retryMore };
+  return { items, status, error, loadingMore, moreError, reload, refresh, loadMore, retryMore };
 }
 
 /** Une case de la grille (3 par rangée) : la tuile de grille seule ; le nom est dans le libellé.

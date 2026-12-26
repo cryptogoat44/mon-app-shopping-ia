@@ -43,7 +43,7 @@ beforeEach(() => {
 /** Les clés des deux blocs posés sous le cadre, telles que l'écran les écrit (branche « entourée », puis l'autre). */
 function blockKeys(): { circled: string; controls: string } {
   const circled = SPOT.match(/\{circled \? \(\s*<Animated\.View key=\{(\w+)\} style=\{\{ opacity: panel,/);
-  const controls = SPOT.match(/\) : \(\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*<Animated\.View key=\{(\w+)\} style=\{\{ transform: \[\{ translateY: glide\.shift \}\] \}\}>/);
+  const controls = SPOT.match(/\) : \(\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*<Animated\.View key=\{(\w+)\} style=\{\{ transform: \[\{ translateY: glide\.shift \}\] \}\} onLayout=\{floors\.onFoldLayout\}>/);
   expect(circled?.[1], "clé du bas « entourée »").toBeTruthy();
   expect(controls?.[1], "clé des commandes").toBeTruthy();
   return { circled: circled![1]!, controls: controls![1]! };

@@ -107,12 +107,26 @@ export const welcomeWater = { words: 1567, sentence: 367, top: 467, cta: 500, lo
  * - `priceRoll` : le prix descend jusqu'au nouveau (`roll`), après `wait` ; puis « Baisse de prix » monte à sa place ;
  * - `glint` : un reflet traverse la soie du bouton principal quand les résultats arrivent (`cross`), après `wait` ;
  * - `photoFlight` : la photo touchée grandit jusqu'à la grande image (`fly`) ; `read` : ce qu'on attend au plus sous le doigt pour
- *   la lire ; `guard` : sans page au bout de ce temps, elle ne reste pas ; `pixels` : la taille à laquelle elle est lue. */
+ *   la lire ; `guard` : sans page au bout de ce temps, elle ne reste pas ; `pixels` : la taille à laquelle elle est lue ;
+ * - `floors` : du lecteur aux pièces déjà repérées dessous, la page descend d'un étage (`glide`) ; elles montent à partir de `tiles` ;
+ * - `swap` : dans les résultats, l'autre proposition monte jusqu'à la grande image : la page d'avant s'efface (`out`), la nouvelle
+ *   paraît (`in`) ; la photo voyage au-dessus (`photoFlight.fly`) ;
+ * - `keepEcho` : « Garder » réussi, l'icône Profil prend le bronze (`up`), le garde un instant (`hold`) et le rend (`down`) ;
+ *   elle saute à peine (`bounce` : hauteur en points, part de sa taille, allers-retours par seconde, amortissement). */
 export const keepFill = { fill: 560, tilt: 9, outline: 0.43 } as const;
 export const bellSwing = { swing: 1500, fill: 180, angle: 15, turns: 3.1, fade: 330, wait: 280 } as const;
 export const priceRoll = { wait: 500, roll: 900, note: 950, shift: 6 } as const;
 export const glint = { wait: 700, cross: 1200 } as const;
 export const photoFlight = { fly: 380, read: 120, guard: 1200, pixels: 1200 } as const;
+export const floors = { glide: 700, tiles: 260 } as const;
+export const swap = { out: 180, in: 330 } as const;
+export const keepEcho = { up: 230, hold: 680, down: 600, bounce: { lift: 2.2, scale: 0.16, turns: 2.1, fade: 200 } } as const;
+
+/** La bande de rechargement (validée par le fondateur le 26 décembre 2026 : on doit SENTIR que l'app recharge ; components/refresh-band.tsx).
+ * - `busy` : « Actualisation… » reste au moins ce temps, même quand la réponse arrive aussitôt ; `result` : le temps de lire le résultat ;
+ * - `extend` : la soie gagne la moitié de la bande, de `reach` points ; `retract` : elle se retire ; `check` : la coche se dessine ;
+ * - `close` : le temps que la bande se referme ; `settle` : le titre retenu est déjà à sa place, rien ne doit se voir. */
+export const refreshBand = { busy: 700, result: 1000, extend: 620, retract: 480, reach: 62, check: 360, close: 480, settle: 0 } as const;
 
 /** « Réduire les animations » (R13, croquis 8 « Transparence et mouvements réduits ») : rien ne glisse, ne grandit ni
  * ne rebondit ; ce qui paraît ou s'en va passe par un fondu `quick`. */

@@ -10,6 +10,7 @@ import { loadErrorMessage } from "@/lib/load-error";
 import type { MenuAction } from "@/lib/native-menus";
 import { Skeleton, loadingAccessibility } from "@/components/skeleton";
 import { useToast } from "@/lib/toast-context";
+import type { RefreshOutcome } from "@/lib/refresh-band";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { LoadFailure } from "@/components/load-failure";
@@ -90,17 +91,20 @@ export default function BlockedUsersScreen() {
   const router = useRouter();
   const [users, setUsers] = useState<BlockedUser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const { scrolled, scrollProps } = useScrolledUnder();
 
   const load = useCallback(
-    () =>
+    (): Promise<RefreshOutcome> =>
       fetchBlockedUsers()
         .then((data) => {
           setUsers(data);
           setError(null);
+          return "done" as const;
         })
-        .catch((e) => setError(loadErrorMessage(e, t.blockedUsers.loadError))),
+        .catch((e) => {
+          setError(loadErrorMessage(e, t.blockedUsers.loadError));
+          return "failed" as const;
+        }),
     []
   );
 
@@ -109,12 +113,6 @@ export default function BlockedUsersScreen() {
       void load();
     }, [load])
   );
-
-  async function handleRefresh() {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }
 
   function handleUnblocked(id: string) {
     setUsers((prev) => (prev ? prev.filter((u) => u.id !== id) : prev));
@@ -126,7 +124,7 @@ export default function BlockedUsersScreen() {
     <SafeAreaView style={styles.screen} edges={["top", "left", "right"]}>
       <PushedHeader onBack={() => (router.canGoBack() ? router.back() : router.replace("/settings"))} title={t.blockedUsers.title} scrolled={scrolled} ground="groups" />
 
-      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={() => void handleRefresh()} />} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} refreshControl={<AppRefreshControl onRefresh={load} />} {...scrollProps} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {users === null && !error ? (
           // VoiceOver : un seul élément « Chargement… », occupé (analyse VoiceOver du 16 décembre 2026).
           <View {...loadingAccessibility()} style={styles.loading}>

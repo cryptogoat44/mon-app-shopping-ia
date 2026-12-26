@@ -4,7 +4,8 @@ import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { color } from "@/theme/tokens";
 import { t } from "@/i18n";
-import { BellIcon, FeedIcon, PersonIcon, SearchIcon } from "@/components/icons";
+import { BellIcon, FeedIcon, SearchIcon } from "@/components/icons";
+import { EchoIcon } from "@/components/living-icons";
 import { FloatingBarShell, TabBarButton, TabBarPill, tabBadgeDot } from "@/components/tab-bar";
 import { MessagesIcon } from "@/components/message-icons";
 import { fetchUnreadNotificationCount } from "@/lib/api";
@@ -106,7 +107,8 @@ export function ResultTabBar({ viewport, scrolled, scrollToTop }: { viewport: ()
     profile: {
       title: t.tabs.profile,
       label: news.hasUnseen ? t.wishAlerts.newsTabLabel(t.tabs.profile) : t.tabs.profile,
-      icon: <PersonIcon tint={tint(false)} />,
+      // La pièce gardée : elle prend le bronze un instant (c'est là qu'elle est rangée).
+      icon: <EchoIcon tint={tint(false)} />,
       badge: news.hasUnseen,
       count: unreadBadge(news.unseenCount) ?? undefined,
     },

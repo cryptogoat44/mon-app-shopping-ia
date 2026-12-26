@@ -65,12 +65,16 @@ export function useHeroReveal(scrollRef: RefObject<ScrollView | null>, onPositio
     onHeroLayout: (event: LayoutChangeEvent) => {
       hero.current = { top: event.nativeEvent.layout.y, height: event.nativeEvent.layout.height };
     },
+    /** Pour la photo qui monte jusqu'à la grande image (components/photo-swap.tsx) : ce que la rangée collée cache en haut, et
+     * de combien la page va remonter. */
+    heroTrip: () => ({ top: covered.current, rise: shouldRevealHero(viewport.current, hero.current, covered.current) ? viewport.current.scrollY : 0 }),
     /** Après le choix d'une proposition : la page remonte en haut (« Votre
      * pièce » et la grande image ensemble) seulement si besoin. VoiceOver ne
      * suit pas ce changement (la carte touchée quitte la grille) : il est
-     * dit, en file d'attente pour ne rien couper. */
-    revealHero: (name: string | null) => {
-      if (shouldRevealHero(viewport.current, hero.current, covered.current)) scrollRef.current?.scrollTo({ y: 0, animated: !reduceMotion });
+     * dit, en file d'attente pour ne rien couper. `still` : d'un coup, sous le
+     * voile de la photo qui monte. */
+    revealHero: (name: string | null, still = false) => {
+      if (shouldRevealHero(viewport.current, hero.current, covered.current)) scrollRef.current?.scrollTo({ y: 0, animated: !still && !reduceMotion });
       if (name && Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(t.result.shownAbove(name), { queue: true });
     },
     /** Amener une section en haut de l'écran à la demande de la personne (prix

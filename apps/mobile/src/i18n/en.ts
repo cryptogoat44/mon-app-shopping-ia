@@ -40,6 +40,12 @@ export const en: Catalog = {
     undo: "Undo",
     undoHint: "Puts back what was just removed.",
   },
+  refresh: {
+    pull: "Pull to refresh",
+    busy: "Refreshing…",
+    upToDate: "You're up to date",
+    fresh: (count: number) => (count === 1 ? "1 new post" : `${count} new posts`),
+  },
   tabs: {
     feed: "Feed",
     profile: "Profile",
@@ -589,6 +595,10 @@ export const en: Catalog = {
     // Lu par VoiceOver : des virgules, jamais « · » (analyse VoiceOver du 16 décembre 2026).
     peekLabel: (count: number, lead = "by the community, no new search") => `Already found, ${count === 1 ? "1 piece" : `${count} pieces`}, ${lead}`,
     peekHint: "Shows the pieces and their shops.",
+    tabHint: "Goes down to the pieces.",
+    hereTitle: "Already spotted here",
+    backUp: "Back to top",
+    backUpHint: "Goes back to the player.",
     confirm: "That's the piece",
     thanks: "Thank you",
     confirmFailed: "Your confirmation couldn't be sent. Try again in a moment.",

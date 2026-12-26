@@ -182,9 +182,9 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
     // Croquis 57 (validé par le fondateur le 16 décembre 2026) : la collection à ouvrir, et le passage sur place à l'onglet
     // Collections depuis « Tout voir » de la rangée « Mes collections » d'Enregistrements.
     // Version 6 : un seul composant, WishlistPanel, tenu par ses écrans.
-    expect(read("app/(app)/(tabs)/profile/index.tsx")).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} />");
+    expect(read("app/(app)/(tabs)/profile/index.tsx")).toContain("<WishlistPanel news={news} header={profileHeader(false)} bottomSpace={tabBarSpace} scrollRef={wishlistList} pinned={pinned} />");
     expect(panel).toContain("{profileHeader ? <View style={styles.profileHeader}>{profileHeader}</View> : null}");
-    expect(panel.slice(panel.indexOf("<FlatList"))).toMatch(/^<FlatList\s+ref=\{attachScroll\}/);
+    expect(panel.slice(panel.indexOf("<Pinned.FlatList"))).toMatch(/^<Pinned\.FlatList\s+ref=\{attachScroll\}/);
     expect(panel).toContain("bottomSpace !== undefined ? { paddingBottom: bottomSpace } : null]}");
     expect(panel).toContain("useWishlistSearch({ available: hasItems, query, setQuery, list: grid, onSearchChange });");
     expect(panel).not.toContain("<ReceivedPieces");
@@ -193,9 +193,9 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
       /<WishlistPanel\s+place="pieces"\s+news=\{news\}\s+onSearchChange=\{setSearching\}\s+scrollProps=\{scrollProps\}\s+onSeeAllCollections=\{\(\) => choose\("collections"\)\}\s+controls=\{wishlist\}\s+onSearchable=\{setSearchable\}\s+\/>/
     );
     expect(hub).toContain('<WishlistPanel place="collection" initialCollectionId={collectionId} news={news} onBack={onBack} onSearchChange={setSearching} scrollProps={scrollProps} scrolled={scrolled} />');
-    expect(hub).toMatch(/<ScrollView \{\.\.\.scrollProps\} contentContainerStyle=\{styles\.grow\} refreshControl=\{<AppRefreshControl refreshing=\{received\.refreshing\} onRefresh=\{\(\) => void received\.refresh\(\)\} \/>\} showsVerticalScrollIndicator=\{false\} showsHorizontalScrollIndicator=\{false\}>\s*<ReceivedPieces list=\{received\} \/>/);
+    expect(hub).toMatch(/<ScrollView \{\.\.\.scrollProps\} contentContainerStyle=\{styles\.grow\} refreshControl=\{<AppRefreshControl onRefresh=\{received\.load\} \/>\} showsVerticalScrollIndicator=\{false\} showsHorizontalScrollIndicator=\{false\}>\s*<ReceivedPieces list=\{received\} \/>/);
     // Chargement compris : une seule liste, l'en-tête n'est jamais recréé quand une puce est choisie.
-    expect(panel.match(/<FlatList/g)).toHaveLength(1);
+    expect(panel.match(/<(Pinned\.)?FlatList/g)).toHaveLength(1);
     expect(panel).not.toContain("{loading ? (\n        <View");
   });
 

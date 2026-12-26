@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Dimensions, FlatList, Linking, PixelRatio, Platform, Pressable, Text, View, useWindowDimensions, type TextInput, type ViewStyle } from "react-native";
+import { AccessibilityInfo, Animated, Dimensions, Linking, PixelRatio, Platform, Pressable, Text, View, useWindowDimensions, type FlatList, type TextInput, type ViewStyle } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
@@ -9,6 +9,7 @@ import { clearLastSpotResult } from "@/api/spotSession";
 import { ErrorMessage } from "@/components/error-message";
 import { Button } from "@/components/button";
 import { LoadFailure } from "@/components/load-failure";
+import { Pinned, PinnedTitle, usePinnedTitle } from "@/components/pinned-title";
 import { AppRefreshControl, LoadingIndicator } from "@/components/refresh-control";
 import { FirstRunGuide } from "@/components/first-run-guide";
 import { HowItWorksCard } from "@/components/how-it-works";
@@ -36,6 +37,7 @@ import { latestVideoUri, loadLatestVideo, loadLatestVideoReduced, saveLatestVide
 import type { LatestVideo, LatestVideoChoice, LatestVideoState } from "@/lib/latest-video-state";
 import { screenshotFileUri, type LatestScreenshot } from "@/lib/latest-screenshots";
 import { reopenParams } from "@/lib/recent-searches";
+import { refreshOutcome, type RefreshOutcome } from "@/lib/refresh-band";
 import { useSearchHistory, type HistoryEntry } from "@/lib/use-search-history";
 import { sharedRefusalMessage, type SharedItem } from "@/lib/shared-item";
 import { useImageDrop } from "@/lib/image-drop";
@@ -463,7 +465,7 @@ function HistoryFooter({ history }: { history: ReturnType<typeof useSearchHistor
     // Une relecture avec des lignes déjà là (retour sur Spotter) : pas de roue en plus.
     if (status === "loading" && entries.length > 0) return null;
     if (status === "loading" && query === null && !history.loaded) return null;
-    // Retours du build 11 (point 9) : la roue commune (components/refresh-control.tsx), celle du geste de Spotter.
+    // Retours du build 11 (point 9) : la petite roue commune des parties d'écran (components/refresh-control.tsx).
     return <LoadingIndicator style={styles.historyLoading} label={t.retrouverPieces.historyLoading} />;
   }
   if (status === "failed" || status === "moreFailed") {
@@ -507,7 +509,6 @@ export default function SpotterScreen() {
   const pieceActions = useRecentSearchActions(history);
   // Historique relu au moins une fois : « Comment ça marche » ne s'affiche pas avant.
   const recentLoaded = history.loaded;
-  const [refreshing, setRefreshing] = useState(false);
   const list = useRef<FlatList<HistoryRow<HistoryEntry>>>(null);
   // « Réduire les animations » (le réglage commun, lu à cet instant) : la liste saute en haut au lieu de défiler.
   const entries = useSpotterEntries(() => list.current?.scrollToOffset({ offset: 0, animated: !reduceMotionNow() }));
@@ -641,10 +642,17 @@ export default function SpotterScreen() {
     }, [reloadHistory, refreshLatestVideo, refreshScreenshots])
   );
 
-  async function handleRefresh() {
-    setRefreshing(true);
-    await Promise.all([history.reload(), latestVideo.refresh(), screenshots.refresh(), limits.refresh(), mostSpotted.refresh()]);
-    setRefreshing(false);
+  // Tirer pour relire : le titre et sa phrase restent en haut, la bande s'ouvre dessous (components/pinned-title.tsx).
+  const pinned = usePinnedTitle(
+    () => list.current,
+    (event) => {
+      scrollY.current = event.nativeEvent.contentOffset.y;
+    }
+  );
+
+  async function handleRefresh(): Promise<RefreshOutcome> {
+    const [read] = await Promise.all([history.reload(), latestVideo.refresh(), screenshots.refresh(), limits.refresh(), mostSpotted.refresh()]);
+    return refreshOutcome(read);
   }
 
   function openEntry(entry: HistoryEntry, flying = false) {
@@ -670,6 +678,7 @@ export default function SpotterScreen() {
     >
       {/* Croquis 53 (validé par le fondateur le 16 décembre 2026) : plus d'icône des messages en haut à droite (elle
           ferait doublon avec l'onglet Messages, au milieu de la barre du bas) ; le titre seul, la ligne garde sa hauteur. */}
+      <PinnedTitle pinned={pinned} style={styles.top}>
       <View style={styles.titleRow}>
         {/* Recette du build 12 (point 51) : au très grand texte, une ligne qui rétrécit, plafonnée comme le grand titre
             d'iOS (components/screen-header.tsx) ; avant, le titre grandissait sans fin et était tranché en haut. */}
@@ -678,6 +687,7 @@ export default function SpotterScreen() {
         </Text>
       </View>
       <Text style={styles.lead}>{t.spotter.lead}</Text>
+      </PinnedTitle>
       <SearchLimitsNotice notice={limits.notice} />
       {entries.linkHelp ? (
         <View style={styles.sharedHelp}>
@@ -764,7 +774,7 @@ export default function SpotterScreen() {
       >
       {/* Version 9 : les photos du premier écran montent dans leur cadre (components/rise.tsx). */}
       <FirstWave>
-      <FlatList
+      <Pinned.FlatList
         ref={list}
         style={[holdingField ? WEB_NO_SCROLL_ANCHOR : null, hiddenForShare ? HIDDEN_FOR_SHARE : null]}
         data={rows}
@@ -797,8 +807,7 @@ export default function SpotterScreen() {
         ListHeaderComponent={header}
         ListFooterComponent={<HistoryFooter history={history} />}
         onLayout={(event) => setListHeight(event.nativeEvent.layout.height)}
-        onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}
-        scrollEventThrottle={16}
+        {...pinned.scrollProps}
         onEndReached={history.loadMore}
         // Fluidité (26 décembre 2026) : la suite de l'historique est demandée 3 écrans avant la fin, au lieu d'un demi : on ne
         // bute plus sur le bas de la liste à chaque page. Dans une recherche (plus longue sur le serveur), comme avant.
@@ -814,7 +823,7 @@ export default function SpotterScreen() {
         // pas sur le site, où react-native-web le fermerait à tout défilement.
         keyboardDismissMode={Platform.OS === "web" ? "none" : "on-drag"}
         automaticallyAdjustKeyboardInsets
-        refreshControl={<AppRefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+        refreshControl={<AppRefreshControl pinned={pinned} onRefresh={handleRefresh} />}
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
       />
@@ -841,6 +850,8 @@ export default function SpotterScreen() {
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   content: { paddingHorizontal: space.page, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
+  // Le titre et sa phrase, sur toute la largeur : leur fond plein cache la bande de rechargement au repos.
+  top: { marginHorizontal: -space.page, paddingHorizontal: space.page },
   // La ligne du titre (croquis 53 : l'icône des messages en est partie) : en très grand texte, le titre rétrécit sur sa
   // ligne (point 51, ONE_LINE_LARGE_TITLE).
   // La hauteur de la barre des autres onglets (components/screen-header.tsx) : le titre ne saute pas d'un onglet à l'autre.

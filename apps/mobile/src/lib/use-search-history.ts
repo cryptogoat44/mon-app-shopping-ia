@@ -58,8 +58,8 @@ export function useSearchHistory() {
     []
   );
 
-  /** Première page du mode en cours (tout l'historique, ou la recherche). Sans argument : le mode en cours. */
-  const load = useCallback(async (asked?: string | null) => {
+  /** Première page du mode en cours (tout l'historique, ou la recherche). Sans argument : le mode en cours. Vrai : elle a été lue. */
+  const load = useCallback(async (asked?: string | null): Promise<boolean> => {
     const q = asked === undefined ? stateRef.current.query : asked;
     const request = ++requestRef.current;
     busyRef.current = true;
@@ -96,19 +96,21 @@ export function useSearchHistory() {
     // Lot 7 : plus de `finally` (le compilateur React ne sait pas le lire) ; la demande libérée aux mêmes moments.
     try {
       const page = await getHistoryPage({ q });
-      if (request !== requestRef.current) return;
+      if (request !== requestRef.current) return false;
       showPage(page);
       busyRef.current = false;
+      return true;
     } catch (error) {
-      if (request !== requestRef.current) return;
+      if (request !== requestRef.current) return false;
       busyRef.current = false;
       if (error instanceof HistorySearchUnavailableError) {
         setEntries([]);
         setStatus("unavailable");
-        return;
+        return false;
       }
       // Relecture en échec avec des lignes déjà affichées : on les garde, sans message (comme avant).
       setStatus(stateRef.current.entries.length > 0 && stateRef.current.query === q ? "idle" : "failed");
+      return false;
     }
   }, []);
 

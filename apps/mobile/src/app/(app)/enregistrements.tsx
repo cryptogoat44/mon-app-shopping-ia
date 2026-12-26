@@ -136,7 +136,7 @@ function OpenedCollection({ collectionId, onBack }: { collectionId: string; onBa
 function ReceivedSection({ scrollProps }: { scrollProps: HeaderScrollProps }) {
   const received = useReceivedPieces();
   return (
-    <ScrollView {...scrollProps} contentContainerStyle={styles.grow} refreshControl={<AppRefreshControl refreshing={received.refreshing} onRefresh={() => void received.refresh()} />} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+    <ScrollView {...scrollProps} contentContainerStyle={styles.grow} refreshControl={<AppRefreshControl onRefresh={received.load} />} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
       <ReceivedPieces list={received} />
     </ScrollView>
   );
