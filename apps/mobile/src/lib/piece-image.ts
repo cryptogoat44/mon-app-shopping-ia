@@ -85,6 +85,40 @@ export function twoStepLayers(state: TwoStepState): { showThumb: boolean; showHd
   return { showThumb, showHd };
 }
 
+// Fluidité de Spotter (26 décembre 2026, « l'application manque de fluidité sur l'onglet spotter […] quand on descend dans
+// les récemment spotté ») : sur l'iPhone, expo-image réduit une image plus grande que sa case sur le fil qui dessine
+// l'écran (ImageView.swift, processImage), au moment où elle arrive, donc en plein défilement ; l'originale d'une boutique
+// fait souvent plusieurs milliers de pixels. `enforceEarlyResizing` la fait réduire pendant sa lecture, hors de ce fil, mais
+// en la faisant TENIR dans la vue : dans une case 4:5 qu'elle doit remplir, une photo carrée y perdrait de sa netteté. La vue
+// de l'originale prend donc la forme de la photo, assez grande pour couvrir la case, qui coupe ce qui dépasse : mêmes
+// pixels à l'écran, même recadrage au centre.
+
+/** Deux formes assez proches pour que rien ne se voie (2 %). */
+export function sameShape(a: { width: number; height: number } | null, b: { width: number; height: number } | null): boolean {
+  if (!a || !b) return false;
+  const ratio = (a.width * b.height) / (a.height * b.width);
+  return ratio > 0.98 && ratio < 1.02;
+}
+
+/** La forme qui donne sa place à l'originale : celle de la vignette, connue la première ; l'originale arrivée ne la change
+ * que si elle est vraiment d'une autre forme (jamais pour un pixel d'arrondi : elle serait relue sans fin). Sans forme
+ * connue au départ, aucune : l'originale remplit la case comme avant. */
+export function hdShape(current: { width: number; height: number } | null, arrived: { width: number; height: number } | null): { width: number; height: number } | null {
+  return current && arrived && !sameShape(current, arrived) ? arrived : current;
+}
+
+/** Une vignette qui n'arrive pas : l'originale est demandée quand même, au bout de ce délai (millisecondes). */
+export const HD_ALONE_MS = 1500;
+
+/** La place d'une photo de cette forme qui couvre une case de forme `frameRatio` (largeur / hauteur), en parts de la case,
+ * centrée ; rien n'est mesuré. */
+export function coverBox(photo: { width: number; height: number }, frameRatio: number): { left: `${number}%`; top: `${number}%`; width: `${number}%`; height: `${number}%` } {
+  const wider = photo.width / photo.height / frameRatio;
+  const width = Math.max(1, wider) * 100;
+  const height = Math.max(1, 1 / wider) * 100;
+  return { left: `${(100 - width) / 2}%`, top: `${(100 - height) / 2}%`, width: `${width}%`, height: `${height}%` };
+}
+
 // Tuile de pièce « Écrin » (retours du build 3, 26 novembre 2026,
 // components/piece-tile.tsx) : la même tuile 4:5 partout.
 // Retours du build 4 (29 novembre 2026, lot « photos sans bandes ») : plus

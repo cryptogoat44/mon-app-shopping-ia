@@ -4,7 +4,7 @@ import { PhotoEdge } from "@/components/photo-edge";
 import { useEmerge } from "@/components/rise";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
-import { gridFraming, heroFirstSight, heroPhotoBox, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
+import { gridFraming, heroFirstSight, heroPhotoBox, TILE_RATIO, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { color, radius } from "@/theme/tokens";
 import { duration } from "@/theme/motion";
@@ -175,6 +175,8 @@ export function PieceTile({
       fadeIn
       // Grille : le fond d'attente s'en va avec l'arrivée de la photo (la grande image le tient elle-même, styles.settled).
       ground={variant === "grid"}
+      // Grille : la forme de la case, pour que l'originale arrive déjà à sa taille (fluidité, lib/piece-image.ts, coverBox).
+      frameRatio={variant === "grid" ? (aspectRatio ?? TILE_RATIO) : undefined}
       fit={foreground.fit}
       style={foreground.style}
       // Agrandissable : le libellé est porté par le bouton qui l'entoure (lu une seule fois).

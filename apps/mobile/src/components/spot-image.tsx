@@ -3,7 +3,7 @@ import { StyleSheet, View, type ImageStyle, type StyleProp, type ViewStyle } fro
 import { Image } from "expo-image";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { color } from "@/theme/tokens";
-import { HD_FADE_MS, imageAfterErrors, imageSources, twoStepLayers, twoStepSources, type PieceImageSize, type TwoStepState } from "@/lib/piece-image";
+import { coverBox, HD_FADE_MS, HD_ALONE_MS, hdShape, imageAfterErrors, imageSources, twoStepLayers, twoStepSources, type PieceImageSize, type TwoStepState } from "@/lib/piece-image";
 
 // Image d'une proposition. Grande carte et fiches (« large », par défaut) :
 // l'originale du marchand (haute définition) en priorité, et la petite
@@ -30,6 +30,7 @@ export function SpotImage({
   fullResolution = false,
   fadeIn = false,
   ground = false,
+  frameRatio,
   onImageSize,
   onImageLoadedWithoutSize,
   onImageFailed,
@@ -56,6 +57,9 @@ export function SpotImage({
   /** Version 6 : le fond neutre (plinthe) derrière l'image seulement tant qu'elle n'est pas là (ou en erreur) ; une fois
    * chargée, plus rien derrière elle : aucun gris autour d'une photo ni derrière une image détourée. */
   ground?: boolean;
+  /** Cases des grilles : leur forme (largeur / hauteur). L'originale du marchand, plus grande, est alors réduite pendant sa
+   * lecture, jamais sur le fil qui dessine l'écran (lib/piece-image.ts, coverBox) ; le cadre coupe ce qui dépasse. */
+  frameRatio?: number;
   /** Taille naturelle (pixels) de l'image réellement affichée : la vignette,
    * puis l'originale si elle la remplace (tuile de pièce, piece-tile.tsx : son cadrage), avec son adresse
    * (la tuile n'en garde que la taille depuis le retrait des bords prolongés, lot « photos sans bandes »). */
@@ -71,7 +75,7 @@ export function SpotImage({
   const twoStep = twoStepSources(size, hdUri, fallbackUri);
   // Lot 7 (fluidité, audit du 18 décembre 2026) : dans les grilles et les listes (« card »), l'originale du marchand,
   // souvent très grande, passe après les vignettes à l'écran ; la grande image d'une fiche (« large ») garde sa place.
-  if (twoStep) return <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} firstFade={firstFade} ground={ground} hdPriority={size === "card" ? "low" : "normal"} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />;
+  if (twoStep) return <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} firstFade={firstFade} ground={ground} hdPriority={size === "card" ? "low" : "normal"} frameRatio={size === "card" && fit === "cover" ? frameRatio : undefined} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />;
   return <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} firstFade={firstFade} ground={ground} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />;
 }
 
@@ -126,6 +130,7 @@ function TwoStepImage({
   firstFade,
   ground,
   hdPriority,
+  frameRatio,
   onImageSize,
   onImageLoadedWithoutSize,
   onImageFailed,
@@ -143,13 +148,15 @@ function TwoStepImage({
   ground: boolean;
   /** Ordre de chargement de l'originale (`priority` d'expo-image, sans effet sur le site). */
   hdPriority: "low" | "normal";
+  /** La forme de la case d'une grille (SpotImage, `frameRatio`) ; absent : l'originale est réduite à son arrivée. */
+  frameRatio?: number;
   onImageSize?: (size: ImageNaturalSize, uri: string) => void;
   onImageLoadedWithoutSize?: (uri: string) => void;
   onImageFailed?: () => void;
 }) {
   const key = `${thumb}\n${hd}`;
-  type Local = TwoStepState & { key: string; hdSize: ImageNaturalSize | null; thumbSize: ImageNaturalSize | null };
-  const fresh: Local = { key, hd: "loading", hdWidth: null, thumbLoaded: false, thumbWidth: null, thumbFailed: false, hdFaded: false, hdSize: null, thumbSize: null };
+  type Local = TwoStepState & { key: string; hdSize: ImageNaturalSize | null; thumbSize: ImageNaturalSize | null; shape: ImageNaturalSize | null; hdAlone: boolean };
+  const fresh: Local = { key, hd: "loading", hdWidth: null, thumbLoaded: false, thumbWidth: null, thumbFailed: false, hdFaded: false, hdSize: null, thumbSize: null, shape: null, hdAlone: false };
   const [state, setState] = useState(fresh);
   // Une autre carte (liste qui réutilise ses éléments) repart de zéro.
   const current = state.key === key ? state : fresh;
@@ -166,6 +173,15 @@ function TwoStepImage({
     // Lot 7 (fluidité) : sans consigne pour l'outil de relecture, que le compilateur React refuse (il laissait la case
     // de côté) ; le comportement ne change pas.
   }, [key, fading]);
+  // Case d'une grille (`frameRatio`) : l'originale attend la forme de la photo, donnée par la vignette (ou son échec, ou le
+  // délai de garde) ; elle est alors lue à sa taille à l'écran, hors du fil d'affichage (lib/piece-image.ts, coverBox).
+  const waitsForShape = frameRatio !== undefined && !current.thumbLoaded && !current.thumbFailed && !current.hdAlone;
+  useEffect(() => {
+    if (!waitsForShape) return;
+    const timer = setTimeout(() => update({ hdAlone: true }), HD_ALONE_MS);
+    return () => clearTimeout(timer);
+  }, [key, waitsForShape]);
+  const box = frameRatio !== undefined && current.shape && !current.hdAlone ? coverBox(current.shape, frameRatio) : null;
   // L'image du dessus : l'originale arrivée et gardée, sinon la vignette.
   const hdOnTop = showHd && current.hd === "loaded";
   useReportSize(hdOnTop ? current.hdSize : showThumb ? current.thumbSize : null, hdOnTop ? hd : showThumb ? thumb : null, onImageSize);
@@ -183,15 +199,17 @@ function TwoStepImage({
           allowDownscaling={!fullResolution}
           onLoad={(event) => {
             update({ thumbLoaded: true, thumbWidth: event.source?.width ?? null, thumbSize: naturalSize(event.source) });
+            update({ shape: naturalSize(event.source) });
             if (!naturalSize(event.source)) onImageLoadedWithoutSize?.(thumb);
           }}
           onError={() => update({ thumbFailed: true })}
         />
       ) : null}
-      {showHd ? (
+      {showHd && !waitsForShape ? (
         <Image
           source={{ uri: hd }}
-          style={StyleSheet.absoluteFill}
+          style={box ? [styles.hd, box] : StyleSheet.absoluteFill}
+          enforceEarlyResizing={box !== null}
           contentFit={fit}
           cachePolicy="memory-disk"
           recyclingKey={recyclingKey}
@@ -200,6 +218,7 @@ function TwoStepImage({
           allowDownscaling={!fullResolution}
           onLoad={(event) => {
             update({ hd: "loaded", hdWidth: event.source?.width ?? null, hdSize: naturalSize(event.source) });
+            update({ shape: hdShape(current.shape, naturalSize(event.source)) });
             if (!naturalSize(event.source)) onImageLoadedWithoutSize?.(hd);
           }}
           onError={() => update({ hd: "failed" })}
@@ -274,3 +293,8 @@ function OneImage({
     />
   );
 }
+
+const styles = StyleSheet.create({
+  // L'originale d'une case : à la forme de la photo (coverBox), le cadre de la case coupe ce qui dépasse.
+  hd: { position: "absolute" },
+});

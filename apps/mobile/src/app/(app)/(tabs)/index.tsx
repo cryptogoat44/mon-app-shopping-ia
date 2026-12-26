@@ -799,11 +799,14 @@ export default function SpotterScreen() {
         onScroll={(event) => (scrollY.current = event.nativeEvent.contentOffset.y)}
         scrollEventThrottle={16}
         onEndReached={history.loadMore}
-        onEndReachedThreshold={0.5}
+        // Fluidité (26 décembre 2026) : la suite de l'historique est demandée 3 écrans avant la fin, au lieu d'un demi : on ne
+        // bute plus sur le bas de la liste à chaque page. Dans une recherche (plus longue sur le serveur), comme avant.
+        onEndReachedThreshold={history.query === null ? 3 : 0.5}
         // Build 12, lot 7 (fluidité, cause 9) : moins de cases montées d'avance (5 hauteurs d'écran, comme le Fil, au lieu
-        // de 21 par défaut) ; les lignes du haut (champ, phrase, premières cases) sont rendues dès l'ouverture.
+        // de 21 par défaut) ; les lignes du haut (champ, phrase, premières cases) sont rendues dès l'ouverture. Puis 2 lignes
+        // par lot, et non 4 : chaque case porte un menu d'iOS, long à créer ; deux petits à-coups se voient moins qu'un grand.
         initialNumToRender={6}
-        maxToRenderPerBatch={4}
+        maxToRenderPerBatch={2}
         windowSize={5}
         keyboardShouldPersistTaps="handled"
         // Charte d'homogénéité (R24, 16 décembre 2026) : glisser la liste range le clavier (champ du lien, recherche) ;

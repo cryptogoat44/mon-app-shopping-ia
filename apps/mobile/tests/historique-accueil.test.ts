@@ -98,7 +98,9 @@ describe("l'accueil de Spotter : une liste, l'historique en descendant", () => {
     expect(home).toContain('{row.right ? <RecentSearchTile entry={row.right} column="right" onOpen={openEntry} zoomOf={reopenZoom} /> : <View style={styles.pairEmpty} />}');
     expect(home).toContain('const reopenZoom = (entry: HistoryEntry) => ({ href: { pathname: "/spot/result" as const, params: reopenParams(entry) }, onBeforeOpen: clearLastSpotResult });');
     expect(home).toContain("onEndReached={history.loadMore}");
-    expect(home).toContain("onEndReachedThreshold={0.5}");
+    // Fluidité (26 décembre 2026) : la suite demandée 3 écrans avant la fin (0,5 : on butait sur le bas à chaque page) ;
+    // dans une recherche, plus longue sur le serveur, toujours au bas de la liste.
+    expect(home).toContain("onEndReachedThreshold={history.query === null ? 3 : 0.5}");
     expect(home).toContain('keyboardShouldPersistTaps="handled"');
     expect(home).toContain("automaticallyAdjustKeyboardInsets");
     expect(home).toContain("list.current?.scrollToOffset({ offset: 0, animated: !reduceMotionNow() })");
