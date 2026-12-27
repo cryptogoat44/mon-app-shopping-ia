@@ -661,7 +661,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // Et le moment gardé dans une vidéo qui n'est pas le premier élément d'une publication : le script d'Instagram ne prend
   // l'instant de départ que pour le premier ; il lui est demandé une fois la vidéo rejointe (plus bas). null : aucun.
   const keptMoment = (start: typeof startAt) =>
-    platform === "instagram" && start?.photoIndex !== undefined && start.photoIndex > 0 && start.seconds !== undefined && start.seconds > 0 ? { item: start.photoIndex, seconds: start.seconds } : null;
+    platform === "instagram" && start?.photoIndex !== undefined && start.photoIndex > 0 && start.seconds !== undefined && start.seconds > 0 ? { item: start.photoIndex, seconds: start.seconds, sent: false } : null;
   const [momentToSeek, setMomentToSeek] = useState(() => keptMoment(startAt));
   const lastItem = useRef(tk.photoIndex);
   useEffect(() => {
@@ -851,16 +851,22 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // téléphone sans le module du build 10) : la vidéo, prête et en pause, est lancée. Jamais sous un doigt qui trace ou
   // glisse la barre, ni écran recouvert ; une pièce déjà entourée (sur la copie du moment) y fait renoncer, une lecture
   // lancée autrement (le toucher du membre) en tient lieu : sa première pause n'est jamais suivie d'une relance.
-  // D'abord, la vidéo d'une publication rouverte à son moment : le saut part avant toute lecture (la sienne ou celle du
-  // membre) ; en pause, la copie du moment reste devant (aucune prise tant qu'elle est là).
+  // D'abord, la vidéo d'une publication rouverte à son moment : le saut part en pause, la copie du moment devant (aucune
+  // prise tant qu'elle est là), et la lecture d'arrivée attend que SON image soit là : lancée avec un saut encore en route
+  // (réseau lent), la vidéo finissait arrêtée, sans rien à entourer. Une lecture demandée par le membre n'attend pas.
   const seekMoment = hook.seek;
   useEffect(() => {
-    if (momentToSeek === null || !hook.revealed || !canPlay || tk.pendingPhoto !== null || tk.photoIndex !== momentToSeek.item) return;
-    setMomentToSeek(null);
+    if (momentToSeek === null || !hook.revealed || !hook.layersShown || !canPlay || tk.pendingPhoto !== null || tk.photoIndex !== momentToSeek.item) return;
+    if (momentToSeek.sent) {
+      if (hook.frameConfirmed || tk.playing) setMomentToSeek(null);
+      return;
+    }
+    setMomentToSeek({ ...momentToSeek, sent: true });
     seekMoment(momentToSeek.seconds);
-  }, [momentToSeek, hook.revealed, canPlay, tk.pendingPhoto, tk.photoIndex, seekMoment]);
+  }, [momentToSeek, hook.revealed, hook.layersShown, hook.frameConfirmed, canPlay, tk.playing, tk.pendingPhoto, tk.photoIndex, seekMoment]);
   useEffect(() => {
     if ((state.phase === "playing" && focused) || state.phase === "circled") playedItem.current = tk.photoIndex;
+    if (momentToSeek !== null) return;
     if (playedItem.current === tk.photoIndex || awaitedItem.current !== null || tk.pendingPhoto !== null) return;
     if (wantedPhoto.current !== null && wantedPhoto.current !== tk.photoIndex) return;
     // La photo quittée (le pont) part d'abord, une fois la vidéo peinte : jamais le fond entre les deux.
@@ -868,7 +874,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     if (!hook.revealed || !hook.layersShown || !canPlay || state.phase !== "paused" || busy || tracing || scrubbing || !appActive || !focused) return;
     playedItem.current = tk.photoIndex;
     play();
-  }, [hook.revealed, hook.layersShown, canPlay, state.phase, tk.photoIndex, tk.pendingPhoto, bridge, busy, tracing, scrubbing, appActive, focused, play]);
+  }, [momentToSeek, hook.revealed, hook.layersShown, canPlay, state.phase, tk.photoIndex, tk.pendingPhoto, bridge, busy, tracing, scrubbing, appActive, focused, play]);
 
   const chooseZone = useCallback(
     (zone: PieceZone) => {

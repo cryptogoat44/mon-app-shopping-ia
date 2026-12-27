@@ -170,7 +170,7 @@ export interface TikTokState {
    * choisie pendant que la musique joue RESTE montrée et la musique continue. TikTok n'a qu'une lecture pour les deux :
    * il avance donc quand même, et chaque avance est défaite aussitôt, sous l'image posée (elle ne se voit pas ; essai sur
    * le vrai lecteur : le retour part 10 ms après l'annonce, la musique ne s'interrompt pas). Le bouton du son, éteint
-   * puis rallumé, rend le défilement. */
+   * puis rallumé, cesse de la garder (à TikTok de reprendre, ou non, son défilement). */
   pinned: boolean;
   /** Build 10 : la pause tenue est possible (module natif du build 10). */
   hold: boolean;
@@ -965,9 +965,10 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       if (state.photoCount === null && index > state.photoIndex && !canGoForward(state)) return stay(state);
       // Retours du fondateur : build 11 (16 décembre 2026, point 26), une photo choisie reste figée, le temps d'entourer ;
       // build 14 (26 décembre 2026), et la musique ne se coupe plus. Le lecteur de TikTok n'a qu'une commande pour la
-      // musique et le défilement (lecture, pause) : la musique continue donc, et la photo choisie est GARDÉE (`pinned`).
+      // musique et le défilement (lecture, pause) : la musique continue donc, et la photo choisie est GARDÉE (`pinned`),
+      // y compris quand la musique est arrêtée à ce moment-là (par l'app ou par son bouton) et revient ensuite.
       return {
-        state: { ...state, previousPhoto: state.photoIndex, photoIndex: index, pendingPhoto: index, pinned: state.music },
+        state: { ...state, previousPhoto: state.photoIndex, photoIndex: index, pendingPhoto: index, pinned: true },
         commands: [cancel("still"), { kind: "navigate", index }, timer("navigate", PHOTO_PROBE_MS)],
       };
     }

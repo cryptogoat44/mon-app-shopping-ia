@@ -824,6 +824,10 @@ describe("photos TikTok : la musique du diaporama, à la demande du membre", () 
     const covered = tiktokStep(shown.state, { type: "pause", now: 15_000 });
     expect(covered.state).toMatchObject({ music: false, pinned: true });
     expect(tiktokStep(covered.state, { type: "music" }).state).toMatchObject({ music: true, pinned: true, photoIndex: 2 });
+    // Et une photo choisie pendant qu'elle est arrêtée est gardée elle aussi quand le son revient.
+    const other = run(covered.state, [{ type: "photo", index: 1, now: 16_000 }, message({ kind: "image", index: 1 }, 16_300), { type: "music" }]).state;
+    expect(other).toMatchObject({ music: true, pinned: true, photoIndex: 1 });
+    expect(tiktokStep(other, message({ kind: "image", index: 2 }, 20_000)).commands).toEqual([{ kind: "navigate", index: 1 }]);
     // Une recherche rouverte sur sa photo : gardée dès l'ouverture ; un lien partagé, non.
     expect(tiktokStart({ kind: "photos", photoIndex: 2, autoplay: true }).state).toMatchObject({ pinned: true, musicAtStart: true });
     expect(tiktokStart({ kind: "photos", autoplay: true }).state.pinned).toBe(false);

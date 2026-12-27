@@ -401,7 +401,9 @@ describe("corrections après relecture", () => {
     // Build 9 : le lecteur officiel ne télécharge rien — aucun avancement exact, la ligne dérive depuis le début de
     // l'écran (`since` = l'heure du montage), jamais à 0 quand l'attente revient (rechargement).
     expect(stage).toContain("<MediaPreparing key={p.preparingSince} kind={p.preparingKind} progress={null} since={p.preparingSince}");
-    expect(spot).toContain("preparingSince={mountedAt}");
+    // Retours du build 14 : seule la vidéo d'une publication qui tarde à venir compte depuis sa demande.
+    expect(spot).toContain("const [veil, setVeil] = useState({ since: mountedAt, late: false });");
+    expect(spot).toContain("preparingSince={veil.since}");
   });
 
   it("entourée : le bloc « question » est là dès la zone choisie, « Chercher cette pièce » grisé tant que l'image n'est pas prise", () => {

@@ -65,6 +65,11 @@ describe("la lecture toute seule ne gêne jamais", () => {
     expect(seek).toBeGreaterThan(-1);
     expect(seek).toBeLessThan(SCREEN.indexOf("if (playedItem.current === tk.photoIndex || awaitedItem.current !== null || tk.pendingPhoto !== null) return;"));
     expect(SCREEN).toContain("const seekMoment = hook.seek;");
+    // La lecture attend l'image du moment (lancée pendant un saut lent, la vidéo finissait arrêtée, sans rien à entourer) ;
+    // et le moment attend le toucher demandé par iOS en mode économie d'énergie.
+    expect(SCREEN).toContain("if (hook.frameConfirmed || tk.playing) setMomentToSeek(null);");
+    expect(SCREEN).toContain("if (momentToSeek === null || !hook.revealed || !hook.layersShown || !canPlay || tk.pendingPhoto !== null || tk.photoIndex !== momentToSeek.item) return;");
+    expect(SCREEN).toMatch(/if \(momentToSeek !== null\) return;\s*if \(playedItem\.current === tk\.photoIndex/);
     expect(between(SCREEN, "const goTo = useCallback(", "dispatch({ type: \"item\", kind: \"photo\" });").match(/setMomentToSeek\(null\);/g)).toHaveLength(2);
     // Revenu à un lecteur déjà ouvert : après la demande de l'élément (qui l'aurait oublié).
     expect(SCREEN).toMatch(/goTo\(startAt\.photoIndex\);\s*setMomentToSeek\(keptMoment\(startAt\)\);/);

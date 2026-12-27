@@ -313,6 +313,23 @@ describe("carrousel : élément par élément, le script presse les flèches", (
     expect(back.last.commands).toEqual([igCommand("unMute"), igCommand("play")]);
   });
 
+  it("réseau lent : la lecture lancée pendant un saut puis arrêtée → l'image du saut, arrivée après, est entourable (elle ne l'était plus jamais)", () => {
+    const landed = message({ kind: "igFrame", time: 7, target: 7, exact: true, queued: false });
+    const stopped = run([...READY, { type: "seek", seconds: 7 }, { type: "play" }, message({ kind: "state", state: "paused" })]);
+    expect(igCanTrace(stopped.state)).toBe(false);
+    expect(igCanTrace(igStep(stopped.state, landed).state)).toBe(true);
+    expect(igStep(stopped.state, landed).state).toMatchObject({ shownTime: 7, requested: 7 });
+    // Refusé : l'image d'un ancien saut quand un autre attend, ou une image encore en file.
+    const asked = run([...READY, { type: "seek", seconds: 3 }, { type: "seek", seconds: 7 }]);
+    expect(igCanTrace(igStep(asked.state, message({ kind: "igFrame", time: 3, target: 3, exact: true, queued: false })).state)).toBe(false);
+    expect(igCanTrace(igStep(stopped.state, message({ kind: "igFrame", time: 3, target: 3, exact: true, queued: true })).state)).toBe(false);
+  });
+
+  it("l'app en retrait pendant une pause : l'image montrée reste entourable au retour ; une vraie pause attend la sienne", () => {
+    expect(igCanTrace(run([...READY, { type: "pause" }]).state)).toBe(true);
+    expect(igCanTrace(run([...READY, { type: "play" }, { type: "pause" }]).state)).toBe(false);
+  });
+
   it("refusé : « en lecture » annoncé par la vidéo quittée, après la demande de la suivante (elle ne se serait plus lue toute seule)", () => {
     const VIDEO_ITEM: IgEvent[] = [...PHOTO_READY, { type: "goToItem", index: 1 }, message({ kind: "igItem", index: 1, media: "video" }), message({ kind: "igPrimed", time: 0 }), { type: "play" }];
     const leaving = run([...VIDEO_ITEM, { type: "goToItem", index: 2 }, message({ kind: "state", state: "playing" })]);

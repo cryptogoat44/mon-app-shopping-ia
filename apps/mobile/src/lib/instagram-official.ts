@@ -231,7 +231,8 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
     case "pause":
       if (!videoReady) return out;
       out.commands.push(igCommand("pause"));
-      set({ playing: false, frameReady: false });
+      // Déjà en pause (app en retrait) : l'image montrée ne change pas, et le script n'en annoncera pas d'autre.
+      set({ playing: false, frameReady: s.playing ? false : s.frameReady });
       return out;
 
     case "toggle":
@@ -354,12 +355,14 @@ function onMessage(
         return out;
       }
       // Image d'une pause (`target` nul) : seulement si aucun saut n'attend ; image d'un saut : seulement celle du dernier.
-      const matches = message.target === null ? !s.seeking : s.requested !== null && Math.abs(message.target - s.requested) < 0.001;
+      // Une lecture lancée puis arrêtée avant que le saut arrive (réseau lent) a oublié la demande : son image est bien
+      // celle que l'on voit, et aucune autre ne viendra ; sans elle, rien n'était entourable jusqu'à la lecture suivante.
+      const matches = message.target === null || s.requested === null ? !s.seeking : Math.abs(message.target - s.requested) < 0.001;
       if (message.queued || !matches) {
         set({ shownTime: message.time });
         return out;
       }
-      set({ shownTime: message.time, requested: message.target === null ? message.time : s.requested, seeking: false, frameReady: true, loadingFrame: false });
+      set({ shownTime: message.time, requested: message.target === null || s.requested === null ? message.time : s.requested, seeking: false, frameReady: true, loadingFrame: false });
       return out;
     }
 
