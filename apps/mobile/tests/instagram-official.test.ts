@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { IG_PRIME_TIMEOUT_MS, igArriving, igCanTrace, igInitialState, igStep, type IgEvent, type IgOutput, type IgState } from "../src/lib/instagram-official";
+import { IG_PRIME_TIMEOUT_MS, IG_STILL_TIMEOUT_MS, igArriving, igCanTrace, igInitialState, igStep, type IgEvent, type IgOutput, type IgState } from "../src/lib/instagram-official";
 import { igCommand, type IgFrameFlags } from "../src/lib/instagram-frame-script";
 import { PLAYER_TIMINGS, type HostMessage } from "../src/lib/player-state";
 
@@ -377,6 +377,47 @@ describe("textes du lot (FR et EN), lus par l'écran au branchement", () => {
     expect(fr.player.tapToPlay).toBe("Touchez la vidéo pour la lancer.");
     expect(fr.player.videoBy("Instagram", "compte")).toBe("Vidéo Instagram de @compte");
     expect(fr.player.openIn("Instagram")).toBe("Ouvrir dans Instagram");
+  });
+});
+
+describe("retours du build 14 : réseau lent", () => {
+  const PLAYING: IgEvent[] = [...READY, { type: "play" }, message({ kind: "state", state: "playing" }), message({ kind: "time", currentTime: 5, duration: 14 })];
+
+  it("l'image d'une pause jamais annoncée est redemandée après 1 s : rien ne reste impossible à entourer", () => {
+    const paused = run([...PLAYING, { type: "pause" }]);
+    expect(paused.last.timers).toEqual([{ id: "still", ms: IG_STILL_TIMEOUT_MS }]);
+    const asked = igStep(paused.state, { type: "timer", id: "still" });
+    expect(asked.commands).toEqual([igCommand("seekTo", 5)]);
+    expect(igCanTrace(igStep(asked.state, message({ kind: "igFrame", time: 5, target: 5, exact: true, queued: false })).state)).toBe(true);
+  });
+
+  it("refusé : image déjà là, vidéo repartie, saut en route, saut qui bute, déjà en pause", () => {
+    const still: IgEvent = { type: "timer", id: "still" };
+    const landed = message({ kind: "igFrame", time: 5.02, target: null, exact: true, queued: false });
+    const cases: IgEvent[][] = [
+      [...PLAYING, { type: "pause" }, landed],
+      [...PLAYING, { type: "pause" }, { type: "play" }],
+      [...PLAYING, { type: "pause" }, { type: "seek", seconds: 8 }],
+      [...PLAYING, { type: "pause" }, message({ kind: "igTrouble", code: "seek_stuck" })],
+    ];
+    for (const events of cases) {
+      const before = run(events).state;
+      const after = igStep(before, still);
+      expect(after.commands).toEqual([]);
+      expect(after.state).toEqual(before);
+    }
+    expect(run([...READY, { type: "pause" }]).last.timers).toEqual([]);
+  });
+
+  it("la durée est celle de la vidéo montrée : jamais celle de la vidéo d'avant (un moment gardé plus loin y était ramené)", () => {
+    const next = run([...READY, message({ kind: "igItem", index: 1, media: "video" })]).state;
+    expect(next.duration).toBeNull();
+    const primed = igStep(next, message({ kind: "igPrimed", time: 0 })).state;
+    expect(igStep(primed, { type: "seek", seconds: 20 }).commands).toEqual([igCommand("seekTo", 20)]);
+    // Elle arrive avec la première annonce de temps, même en pause ; l'instant montré, lui, ne bouge pas.
+    expect(igStep(primed, message({ kind: "time", currentTime: 3, duration: 30 })).state).toMatchObject({ duration: 30, shownTime: 0 });
+    // Une durée connue n'est pas remplacée en pause.
+    expect(run([...READY, message({ kind: "time", currentTime: 9, duration: 99 })]).state.duration).toBe(14);
   });
 });
 

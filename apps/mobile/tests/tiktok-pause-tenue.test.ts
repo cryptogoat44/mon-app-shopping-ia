@@ -700,13 +700,14 @@ describe("pause tenue : jamais d'image figée sur les vidéos suggérées", () =
     expect(driver).toContain("busy: hook.busy,");
     expect(driver).toContain("busy: false,");
     expect(screen).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
-    expect(screen).toMatch(/const tapPaused = useCallback\(\(\) => \{[\s\S]{0,200}if \(!busy\) return play\(\);\s*resumeWanted\.current = resumeWanted\.current === null \? phaseRef\.current : null;/);
+    // Retours du build 14 : le moment gardé d'une vidéo Instagram encore en route passe avant (jamais le cas de TikTok).
+    expect(screen).toMatch(/const tapPaused = useCallback\(\(\) => \{[\s\S]{0,200}if \(landing\) return playOnceLanded\(\);\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = resumeWanted\.current === null \? phaseRef\.current : null;/);
     expect(screen).toMatch(/if \(busy \|\| wanted === null\) return;\s*resumeWanted\.current = null;\s*if \(\(wanted === "paused" \|\| wanted === "circled"\) && phaseRef\.current === wanted\) play\(\);/);
     // Une pause demandée entre-temps oublie la relance en attente.
     expect(screen).toMatch(/const pause = useCallback\(\(\) => \{\s*resumeWanted\.current = null;\s*hook\.pause\(\);/);
     // Relecture du build 10 : le bouton Lecture de la barre et « Reprendre la vidéo » attendent aussi la fin de l'image en
     // cours ; un appui demande la reprise, il ne l'annule jamais (pas de double toucher sur un bouton).
-    expect(screen).toMatch(/const playWhenFree = useCallback\(\(\) => \{\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = phaseRef\.current;/);
+    expect(screen).toMatch(/const playWhenFree = useCallback\(\(\) => \{\s*if \(landing\) return playOnceLanded\(\);\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = phaseRef\.current;/);
     // Le rechargement n'efface que l'image tenue d'une pause non entourée (la copie du moment et une pièce entourée restent).
     expect(screen).toContain('if (posedRef.current?.held === true && phaseRef.current !== "circled") dropPosed();');
     expect(screen).toContain("onPlay={playWhenFree}");

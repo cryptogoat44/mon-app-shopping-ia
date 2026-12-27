@@ -14,6 +14,11 @@ import { PLAYER_TIMINGS, type HostMessage } from "./player-state";
  * telle quelle (le script fait au pire : 1,5 s pour la première image, 0,8 s de garde, une relance, 0,8 s). */
 export const IG_PRIME_TIMEOUT_MS = 6_000;
 
+/** Relecture des retours du build 14. Après une pause, le script annonce l'image montrée en 0,25 s au plus. Sur un réseau
+ * lent, une vidéo rejointe pendant qu'un saut bute ne l'annonçait plus jamais : passé ce délai, l'image est redemandée
+ * (sinon la vidéo restait en pause sans que rien n'y soit entourable). */
+export const IG_STILL_TIMEOUT_MS = 1_000;
+
 export type IgPhase =
   /** Page hôte chargée : le script cherche la vidéo (ou lit qu'il s'agit de photos). */
   | "loading"
@@ -46,7 +51,7 @@ export type IgCardReason =
   /** Les oui/non de la page disent que la vidéo ne se lit pas ici (filet du script). */
   | "not_playable";
 
-export type IgTimer = "found" | "adopt" | "prime";
+export type IgTimer = "found" | "adopt" | "prime" | "still";
 
 export interface IgState {
   phase: IgPhase;
@@ -218,6 +223,9 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
       if (event.id === "found" && s.phase === "loading") toCard("not_found");
       else if (event.id === "adopt" && s.phase === "adopting") toCard("not_adopted");
       else if (event.id === "prime" && s.phase === "priming") toCard("not_primed");
+      // L'image de la pause n'a pas été annoncée : elle est redemandée à l'instant montré (un saut l'annonce toujours).
+      else if (event.id === "still" && videoReady && !s.playing && !s.seeking && !s.frameReady && !s.loadingFrame && !s.navigating && s.shownTime !== null)
+        return igStep(state, { type: "seek", seconds: s.shownTime });
       return out;
 
     case "play":
@@ -233,6 +241,7 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
       out.commands.push(igCommand("pause"));
       // Déjà en pause (app en retrait) : l'image montrée ne change pas, et le script n'en annoncera pas d'autre.
       set({ playing: false, frameReady: s.playing ? false : s.frameReady });
+      if (s.playing) out.timers.push({ id: "still", ms: IG_STILL_TIMEOUT_MS });
       return out;
 
     case "toggle":
@@ -329,7 +338,7 @@ function onMessage(
       set({ navigating: false, announced: s.navigating || message.index !== s.item.index ? 1 : s.announced === 0 ? 0 : s.announced + 1 });
       if (message.media === "video") {
         out.timers.push({ id: "prime", ms: IG_PRIME_TIMEOUT_MS });
-        set({ item, media: "video", phase: "priming", playing: false, ended: false, seeking: false, frameReady: false, loadingFrame: false, shownTime: null, requested: null, needsTap: null, unmuteOnPlay: !s.silenced, muted: true });
+        set({ item, media: "video", phase: "priming", duration: null, playing: false, ended: false, seeking: false, frameReady: false, loadingFrame: false, shownTime: null, requested: null, needsTap: null, unmuteOnPlay: !s.silenced, muted: true });
       } else {
         out.clearTimers.push("prime");
         set({ item, media: "photo", phase: "ready", playing: false, seeking: false, frameReady: true, loadingFrame: false, needsTap: null, duration: null, size: null });
@@ -399,7 +408,11 @@ function onMessage(
       return out;
 
     case "time":
-      if (s.phase !== "ready" || s.media !== "video" || !s.playing) return out;
+      if (s.media !== "video" || s.navigating) return out;
+      // La durée d'une vidéo rejointe avant d'être chargée n'arrive que par là : jamais celle de la vidéo d'avant (un
+      // moment gardé plus loin que sa fin y était ramené).
+      if (s.duration === null) set({ duration: message.duration });
+      if (s.phase !== "ready" || !s.playing) return out;
       set({ shownTime: message.currentTime, duration: message.duration });
       return out;
 

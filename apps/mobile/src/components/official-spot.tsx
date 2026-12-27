@@ -812,6 +812,12 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       // Toujours : même sans image posée (prise refusée), ce saut n'est pas encore peint.
       dropPosed();
       dispatch({ type: "seek" });
+      // La barre ou un pas, avant la lecture d'arrivée (le moment gardé est encore en route) : le membre a pris la main ;
+      // la vidéo ne part pas toute seule de l'image qu'il vient de choisir.
+      if (hook.layersShown) {
+        playedItem.current = tkRef.current.photoIndex;
+        setMomentToSeek(null);
+      }
       hook.seek(seconds);
     },
     [hook, invalidateFrame, dropPosed]
@@ -821,19 +827,31 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // se fige n'est plus perdu ; la vidéo repart dès que l'image est là. Un second toucher l'annule (c'était un double
   // toucher : la vidéo ne doit pas repartir).
   const busy = hook.busy;
+  // Le moment gardé d'une vidéo de publication est en route (plus bas) : une lecture demandée ici attend son image, comme
+  // celle d'arrivée ; lancée tout de suite, sur un réseau lent, elle finissait arrêtée. S'il bute (« Image en
+  // chargement… »), la lecture part sans l'attendre.
+  const landing = momentToSeek !== null && momentToSeek.sent && !hook.frameConfirmed && !hook.loadingFrame;
+  const playOnceLanded = useCallback(() => {
+    Keyboard.dismiss();
+    invalidateFrame();
+    dispatch({ type: "clear" });
+    playedItem.current = null;
+  }, [invalidateFrame]);
   const tapPaused = useCallback(() => {
     // Touchée avant que le lecteur soit prêt (sur la copie du moment) : la vidéo partira dès qu'il l'est.
     if (!hook.revealed) playedItem.current = null;
+    if (landing) return playOnceLanded();
     if (!busy) return play();
     resumeWanted.current = resumeWanted.current === null ? phaseRef.current : null;
-  }, [busy, play, hook.revealed]);
+  }, [busy, play, hook.revealed, landing, playOnceLanded]);
   // Relecture du build 10 : le bouton Lecture et « Reprendre la vidéo » attendent eux aussi la fin de l'image en cours
   // (sinon la vue figée restait jusqu'à 1,2 s pendant que la vidéo repartait dessous, sans le son) ; un appui ici
   // demande la reprise, il ne l'annule jamais.
   const playWhenFree = useCallback(() => {
+    if (landing) return playOnceLanded();
     if (!busy) return play();
     resumeWanted.current = phaseRef.current;
-  }, [busy, play]);
+  }, [busy, play, landing, playOnceLanded]);
   // La relance part si l'écran est toujours dans la phase de la demande (en pause, ou entourée pour « Reprendre la
   // vidéo ») : une pièce entourée après un toucher sur la vidéo l'annule.
   useEffect(() => {
@@ -853,7 +871,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // lancée autrement (le toucher du membre) en tient lieu : sa première pause n'est jamais suivie d'une relance.
   // D'abord, la vidéo d'une publication rouverte à son moment : le saut part en pause, la copie du moment devant (aucune
   // prise tant qu'elle est là), et la lecture d'arrivée attend que SON image soit là : lancée avec un saut encore en route
-  // (réseau lent), la vidéo finissait arrêtée, sans rien à entourer. Une lecture demandée par le membre n'attend pas.
+  // (réseau lent), la vidéo finissait arrêtée, sans rien à entourer. Une lecture demandée par le membre l'attend aussi.
   const seekMoment = hook.seek;
   useEffect(() => {
     if (momentToSeek === null || !hook.revealed || !hook.layersShown || !canPlay || tk.pendingPhoto !== null || tk.photoIndex !== momentToSeek.item) return;

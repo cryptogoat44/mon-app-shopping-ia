@@ -35,7 +35,16 @@ describe("toute vidéo se lit toute seule dès qu'elle est chargée", () => {
 
   it("une pièce entourée sur la copie du moment, ou un doigt posé dessus, retient la lecture ; un simple toucher la demande", () => {
     expect(SCREEN).toContain("if (dragging && posedRef.current?.early) playedItem.current = tkRef.current.photoIndex;");
-    expect(between(SCREEN, "const tapPaused = useCallback(", "}, [busy, play, hook.revealed]);")).toContain("if (!hook.revealed) playedItem.current = null;");
+    expect(between(SCREEN, "const tapPaused = useCallback(", "}, [busy, play, hook.revealed, landing, playOnceLanded]);")).toContain("if (!hook.revealed) playedItem.current = null;");
+    // Réseau lent, moment gardé encore en route : Lecture attend son image (lancée tout de suite, elle finissait arrêtée) ;
+    // s'il bute, elle part sans l'attendre.
+    expect(SCREEN).toContain("const landing = momentToSeek !== null && momentToSeek.sent && !hook.frameConfirmed && !hook.loadingFrame;");
+    expect(between(SCREEN, "const playOnceLanded = useCallback(", "}, [invalidateFrame]);")).toMatch(/dispatch\(\{ type: "clear" \}\);\s*playedItem\.current = null;/);
+  });
+
+  it("la barre ou un pas pendant que le moment gardé arrive : le membre a pris la main, la vidéo ne part pas de l'image choisie", () => {
+    const seek = between(SCREEN, "const seek = useCallback(", "[hook, invalidateFrame, dropPosed]");
+    expect(seek).toMatch(/if \(hook\.layersShown\) \{\s*playedItem\.current = tkRef\.current\.photoIndex;\s*setMomentToSeek\(null\);\s*\}\s*hook\.seek\(seconds\);/);
   });
 
   it("revenu à un lecteur déjà ouvert pour une autre pièce, ou rouvert après un arrêt de sa vue web : en pause à son moment", () => {
