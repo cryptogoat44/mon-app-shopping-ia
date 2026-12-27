@@ -191,8 +191,9 @@ describe("les points : la rangée et l'écran", () => {
 
   it("l'écran : une photo demandée pendant qu'une autre est en route attend son tour ; la dernière demandée gagne", () => {
     const go = screen.slice(screen.indexOf("const wantedPhoto = useRef<number | null>(null);"), screen.indexOf("/** « Effacer » (build 11"));
-    expect(go).toMatch(/if \(hook\.revealed && current\.pendingPhoto !== null && next >= 0\) \{\s*wantedPhoto\.current = next;\s*return;\s*\}/);
-    expect(go).toMatch(/if \(tk\.pendingPhoto !== null \|\| wantedPhoto\.current === null\) return;\s*const wanted = wantedPhoto\.current;\s*wantedPhoto\.current = null;\s*if \(wanted !== tk\.photoIndex\) goTo\(wanted\);/);
+    // Retour du build 14 (26 décembre 2026) : pendant l'amorçage de la vidéo rejointe (voile revenu), elle attend aussi.
+    expect(go).toMatch(/if \(next >= 0 && \(hook\.revealed \? current\.pendingPhoto !== null : openedOnce\.current\)\) \{\s*wantedPhoto\.current = next;\s*awaitedItem\.current = null;\s*return;\s*\}/);
+    expect(go).toMatch(/if \(!hook\.revealed \|\| tk\.pendingPhoto !== null \|\| wantedPhoto\.current === null\) return;\s*const wanted = wantedPhoto\.current;\s*wantedPhoto\.current = null;\s*if \(wanted !== tk\.photoIndex\) goTo\(wanted\);/);
   });
 
   it("« Toute l'image » n'est plus montrée dans le lecteur (décision du fondateur) ; VoiceOver, qui ne peut pas entourer, la garde", () => {

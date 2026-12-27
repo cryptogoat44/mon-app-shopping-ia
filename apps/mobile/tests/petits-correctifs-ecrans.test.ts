@@ -15,7 +15,6 @@ import { darkPalette, lightPalette, size } from "../src/theme/tokens";
 // texte, sans rendu.
 
 const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
-const IOS_PADDING = 'behavior={Platform.OS === "ios" ? "padding" : undefined}';
 
 /** Le contraste de deux couleurs « #RRGGBB » (WCAG), comme tests/contrast.test.ts. */
 function contrast(a: string, b: string): number {
@@ -40,7 +39,7 @@ describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", ()
   const nameSheet = read("components/collection-name-sheet.tsx");
   const settingsSheet = read("components/collection-settings-sheet.tsx");
 
-  it("« Identifier des personnes » : la feuille, son champ et la liste sont dans un KeyboardAvoidingView", () => {
+  it("« Identifier des personnes » : la feuille, son champ et la liste montent au-dessus du clavier", () => {
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte le
     // KeyboardAvoidingView (avoidKeyboard) ; le champ et la liste sont dans la feuille.
     const people = sheetBlock(post, "<Sheet visible={peopleOpen}");
@@ -49,8 +48,10 @@ describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", ()
     expect(people.indexOf("placeholder={t.carousel.searchPeople}")).toBeGreaterThan(-1);
     expect(people.lastIndexOf("</ScrollView>")).toBeLessThan(people.indexOf("</Sheet>"));
     const shared = read("components/sheet.tsx");
-    expect(shared).toContain(`<KeyboardAvoidingView ${IOS_PADDING} style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">`);
-    expect(shared.indexOf("<KeyboardAvoidingView")).toBeLessThan(shared.indexOf("{panel}"));
+    // Retour du build 14 (26 décembre 2026, « Nouvelle collection » cachée par le clavier) : la feuille se pose elle-même
+    // au-dessus du clavier (tests/feuille-partagee.test.ts) ; le KeyboardAvoidingView perdait la course à l'ouverture.
+    expect(shared).toContain('<View style={[styles.dock, { paddingTop: insets.top, paddingBottom: keyboardSpace }]} pointerEvents="box-none">');
+    expect(shared.indexOf("<View style={[styles.dock,")).toBeLessThan(shared.indexOf("{panel}"));
     // Sur un petit iPhone, la liste rétrécit et défile : le titre et le champ restent visibles.
     expect(shared).toContain('dock: { flex: 1, justifyContent: "flex-end" },');
     expect(post).toMatch(/modalSheet: \{[^}]*maxHeight: "70%", flexShrink: 1 \}/);
@@ -82,9 +83,11 @@ describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", ()
       expect(sheet.indexOf(inside), name).toBeGreaterThan(-1);
     }
     const shared = read("components/sheet.tsx");
-    expect(shared).toContain(`<KeyboardAvoidingView ${IOS_PADDING} style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">`);
+    // Retour du build 14 (26 décembre 2026, « Nouvelle collection » cachée par le clavier) : la feuille se pose elle-même
+    // au-dessus du clavier (tests/feuille-partagee.test.ts) ; le KeyboardAvoidingView perdait la course à l'ouverture.
+    expect(shared).toContain('<View style={[styles.dock, { paddingTop: insets.top, paddingBottom: keyboardSpace }]} pointerEvents="box-none">');
     expect(shared).toContain('dock: { flex: 1, justifyContent: "flex-end" },');
-    expect(shared.indexOf("<KeyboardAvoidingView")).toBeGreaterThan(shared.indexOf("styles.backdrop, { opacity: backdrop }"));
+    expect(shared.indexOf("<View style={[styles.dock,")).toBeGreaterThan(shared.indexOf("styles.backdrop, { opacity: backdrop }"));
     // « Gérer » : la feuille rétrécit, son contenu défile au-dessus du clavier.
     expect(settingsSheet).toMatch(/sheet: \{ maxHeight: "85%", flexShrink: 1\b/);
   });
