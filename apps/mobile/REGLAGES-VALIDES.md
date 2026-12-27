@@ -15,7 +15,7 @@ Ils doivent tous être présents dans le build 10, tels quels.
 | La reprise au premier toucher sur une vidéo en pause | `tapAtOnce` | 3c8c57e |
 | La reprise repart exactement de l'image arrêtée, sans recul | aucun saut avant `play` | a27665e |
 | L'image arrêtée s'efface dès que la vidéo repart | 30 ms après « lecture », fondu de 70 ms | 496a2b6 |
-| Le son revient sans coupure ni grésillement à la reprise | coupé 200 ms après la pause, sous l'image arrêtée, et plus à l'instant de la reprise (sauf reprise plus rapide) ; rendu 150 ms après « lecture ». Essayé par le fondateur le 27 décembre 2026, avec son accord | c7fa0dd, 496a2b6, 20931cc |
+| Le son revient sans coupure ni grésillement à la reprise | coupé 200 ms après la pause, sous l'image arrêtée, et plus à l'instant de la reprise (sauf reprise plus rapide) ; rendu 30 ms après « lecture », avec l'image (150 ms après une reprise plus rapide). Avec l'accord du fondateur, le 27 décembre 2026 ; le grésillement essayé sur son iPhone, le retour du son à 30 ms à confirmer sur le build 15 | c7fa0dd, 496a2b6, 20931cc, 7978190 |
 | La boucle : la vidéo repart de 0 sans arrêt | saut à 0 à 0,3 s de la fin | 710086c |
 | L'image de TikTok en pause est grossie de 5 % (zone tracée rapportée) | facteur 1,05 | 836462f |
 
