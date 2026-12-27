@@ -1,4 +1,9 @@
-"""La soie du logo « Le sillage » : produit assets/marque/soie-jour.png et soie-nuit.png.
+"""La soie du logo « Le sillage » : produit assets/marque/soie-jour.png (et l'ancienne soie de nuit).
+
+⚠️ Depuis le 2026-12-27, soie-nuit.png n'est PLUS cette soie : c'est l'eau de l'accueil, tout autour du « S » (fondateur :
+« Icône 1 »). Elle vient d'une image du film de nuit (apps/mobile/assets/marque/eau, l'accueil une fois calme), agrandie pour
+que son « S » prenne exactement la place de celui du logo ; ses couleurs sont celles de « nuit » ci-dessous, et la place de la
+lettre est remplie avec l'eau qui l'entoure. Ce script ne l'écrase donc plus : la nuit, il demande où écrire (--sortie).
 
 Dessin validé par le fondateur le 2026-12-23 : le « S » file sur une soie, et la
 soie se plisse derrière lui. L'étoffe est une vraie surface, éclairée par un
@@ -13,7 +18,7 @@ part, hors du dépôt (Python 3.13) :
     uv venv --python 3.13 blender
     uv pip install --python blender/bin/python bpy==5.2.6 scipy pillow
     blender/bin/python <dépôt>/apps/backend/scripts/soie-marque.py jour
-    blender/bin/python <dépôt>/apps/backend/scripts/soie-marque.py nuit
+    blender/bin/python <dépôt>/apps/backend/scripts/soie-marque.py nuit --sortie=ancienne-nuit.png
 
 puis `pnpm --filter backend images-marque`. Compter quelques minutes par image.
 Options : --pixels=2048 --echantillons=64 --sortie=chemin.png
@@ -37,6 +42,8 @@ NUIT = sys.argv[1:2] == ["nuit"]
 if sys.argv[1:2] not in (["jour"], ["nuit"]):
     sys.exit("Préciser « jour » ou « nuit ».")
 OPTIONS = dict(a[2:].split("=", 1) for a in sys.argv[2:])
+if NUIT and "sortie" not in OPTIONS:
+    sys.exit("La nuit, préciser --sortie=chemin.png : soie-nuit.png est maintenant l'eau de l'icône.")
 PIXELS = int(OPTIONS.get("pixels", 2048))
 ECHANTILLONS = int(OPTIONS.get("echantillons", 64))
 SORTIE = Path(OPTIONS.get("sortie", RACINE / f"backend/assets/marque/soie-{'nuit' if NUIT else 'jour'}.png"))

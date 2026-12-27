@@ -272,7 +272,7 @@ export default function WishlistItemScreen() {
           </View>
         )
       ) : (
-        <ScrollView {...scrollProps} contentContainerStyle={styles.content} scrollEnabled={zoomState !== "zooming"} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
+        <ScrollView {...scrollProps} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} scrollEnabled={zoomState !== "zooming"} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {/* Croquis 33 « Transitions comme Instagram » : la case touchée dans les Envies grandit jusqu'ici (iPhone). */}
           <ZoomTarget>
             <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} place={photoPlace} enlargeable />

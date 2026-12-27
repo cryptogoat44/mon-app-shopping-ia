@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
-import { LayoutAnimation, PixelRatio, Platform, StyleSheet, View, type ImageStyle, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { PixelRatio, StyleSheet, View, type ImageStyle, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { PhotoEdge } from "@/components/photo-edge";
 import { useEmerge } from "@/components/rise";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { photoArrived } from "@/lib/photo-flight";
 import { gridFraming, heroFirstSight, heroPhotoBox, TILE_RATIO, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
-import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { color, radius } from "@/theme/tokens";
-import { duration } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 
 export type { PieceTileVariant } from "@/lib/piece-image";
@@ -97,7 +95,6 @@ export function PieceTile({
    * l'attente ; « Votre pièce » et les flèches y sont posées. */
   framed?: boolean;
 }) {
-  const reduceMotion = useReduceMotion();
   // Version 9 : dans une grille qui s'ouvre, la photo monte dans son cadre à son arrivée (components/rise.tsx).
   const emerge = useEmerge();
   const [frame, setFrame] = useState({ width: 0, height: 0 });
@@ -122,11 +119,9 @@ export function PieceTile({
   const [firstSight, setFirstSight] = useState<HeroFirstSight | null>(null);
   const sight = variant === "hero" ? heroFirstSight(firstSight, imageKey, naturalSize, frame, edgeColor, sharperComing, timedOut) : null;
   if (sight !== firstSight && sight !== null) {
-    // Retours du build 5 (HERO_SHARPER_REFRAME) : l'image plus grande arrivée après coup prend sa vraie place une fois,
-    // en douceur (iPhone ; aucun mouvement avec « Réduire les animations » ; le site la pose d'un coup).
-    if (sight.reframed && firstSight !== null && !firstSight.reframed && !reduceMotion && Platform.OS !== "web") {
-      LayoutAnimation.configureNext(LayoutAnimation.create(REFRAME_MS, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
-    }
+    // Retours du build 5 (HERO_SHARPER_REFRAME) : l'image plus grande arrivée après coup prend sa vraie place une fois, et
+    // paraît en fondu (components/spot-image.tsx). Sans LayoutAnimation depuis le rapport du simulateur sur 5780d0f : elle
+    // laissait la photo invisible (components/product-frame.tsx, ClosingRoom).
     setFirstSight(sight);
   }
 
@@ -236,10 +231,6 @@ export function PieceTile({
  * couleur de ses bords) si aucune image n'a signalé ni sa taille ni son chargement (onLoad jamais reçu). Une image
  * lente qui arrive avant reçoit son cadrage normal ; une image chargée sans taille paraît dès son chargement. */
 const HERO_REVEAL_FALLBACK_MS = 15000;
-
-/** Durée du passage en douceur de la photo à sa vraie place (HERO_SHARPER_REFRAME) : ce qui change de taille sur
- * place, la durée commune (theme/motion.ts, 240 ms ; 260 avant). */
-const REFRAME_MS = duration.standard;
 
 const tile = (rounded: number, ground: string): ViewStyle => ({
   width: "100%",

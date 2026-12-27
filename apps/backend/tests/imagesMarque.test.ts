@@ -13,7 +13,8 @@ import { ANDROID, BLANC, DEMARRAGE, ICONE, LOGO, POLICE_DU_LOGO, S, SOIE, descri
 // apps/mobile/assets sont bien celles que le script produit. Depuis le
 // 2026-12-23 : le dessin « Le sillage », en deux versions, « S » noir sur une
 // soie ivoire le jour et « S » ivoire sur une soie noire la nuit. Depuis le
-// 2026-12-24, l'icône n'a plus qu'une couleur : `ICONE`.
+// 2026-12-24, l'icône n'a plus qu'une couleur : `ICONE`. Depuis le
+// 2026-12-27 (« Icône 1 »), elle a l'eau de l'accueil tout autour du « S ».
 // Pas besoin de la base : il tourne aussi dans « Tests serveur hors base ».
 // Aucun module du serveur n'est importé ici : le serveur interdit à sharp de
 // lire les SVG (lib/imageSafety.ts), le script en a besoin.
@@ -186,6 +187,23 @@ describe("le dessin validé : « Le sillage », de jour et de nuit (2026-12-23)"
       };
       expect(relief(740, 960), nom).toBeGreaterThan(relief(20, 220) * 4);
     }
+  });
+
+  it("l'icône : l'eau est tout autour du « S » (fondateur, 27 décembre 2026 : « Icône 1 »), et rien de la lettre n'est resté dans son image", async () => {
+    const { image: { data }, dansLeS } = await etoffe("nuit");
+    const vifs = (x0: number, x1: number, y0: number, y1: number) => {
+      let compte = 0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (clarte(data, (y * 1024 + x) * 3) > 90) compte++;
+      return compte / ((x1 - x0) * (y1 - y0));
+    };
+    // Des reflets à droite, à gauche et en bas à gauche : l'ancienne soie n'en avait qu'à droite.
+    expect(vifs(740, 1024, 0, 1024)).toBeGreaterThan(0.08);
+    expect(vifs(0, 260, 550, 1024)).toBeGreaterThan(0.04);
+    expect(vifs(120, 260, 250, 550)).toBeGreaterThan(0.01);
+    // Sous le « S » : de l'eau sombre, sans contour ni reste de la lettre (elle est posée par-dessus, nette).
+    let clairs = 0;
+    for (let i = 0; i < 1024 * 1024; i++) if (dansLeS(i) && clarte(data, i * 3) > 40) clairs++;
+    expect(clairs).toBe(0);
   });
 
   it("le « S » reste net et bien visible : tout autour de lui, la soie s'en détache", async () => {
