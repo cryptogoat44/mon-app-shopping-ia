@@ -11,6 +11,7 @@ import {
   HOLD_RELEASE_BACKSTOP_MS,
   HOLD_RELEASE_FADE_MS,
   HOLD_SOUND_AFTER_MS,
+  HOLD_SOUND_AWAKE_MS,
   HOLD_STEP_BACKSTOP_MS,
   HOLD_STEP_SETTLE_MS,
   TIKTOK_PAUSED_PICTURE_SCALE,
@@ -254,7 +255,9 @@ describe("pause tenue : la reprise", () => {
       { kind: "timer", name: "holdRelease", ms: HOLD_RELEASE_BACKSTOP_MS },
     ]);
     const announced = tiktokStep(resumed.state, message({ kind: "state", state: "playing" }, 12_080));
-    expect(kinds(announced.commands)).toEqual(["release", "timer:resumeSound"]);
+    // Le moteur du son tourne déjà : le son revient avec l'image, pas 0,15 s après elle.
+    expect(sent(announced.commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }, { kind: "timer", name: "resumeSound", ms: HOLD_SOUND_AWAKE_MS }]);
+    expect(HOLD_SOUND_AWAKE_MS).toBe(HOLD_RELEASE_AFTER_MS);
     expect(sent(tiktokStep(announced.state, timerEvent("resumeSound", 12_230)).commands)).toEqual([{ kind: "send", command: "unMute" }]);
   });
 
@@ -265,6 +268,8 @@ describe("pause tenue : la reprise", () => {
     const resumed = tiktokStep(paused, { type: "play", now: 10_500 });
     expect(kinds(resumed.commands)).toEqual(["mute", "play", "timer:holdRelease"]);
     expect(tiktokStep(resumed.state, late).commands).toEqual([]);
+    // Et le son revient alors au délai d'avant.
+    expect(sent(tiktokStep(resumed.state, message({ kind: "state", state: "playing" }, 10_560)).commands)).toContainEqual({ kind: "timer", name: "resumeSound", ms: HOLD_SOUND_AFTER_MS });
     const playing = run(resumed.state, [message({ kind: "state", state: "playing" }, 10_560), timerEvent("resumeSound", 10_710)]).state;
     expect(tiktokStep(playing, late).commands).toEqual([]);
     // Un pas en cours : rien ; son image figée, la minuterie repart.
