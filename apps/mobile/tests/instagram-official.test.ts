@@ -410,6 +410,8 @@ describe("retours du build 14 : réseau lent", () => {
   });
 
   it("la durée est celle de la vidéo montrée : jamais celle de la vidéo d'avant (un moment gardé plus loin y était ramené)", () => {
+    // À l'ouverture, l'annonce de la vidéo adoptée (ordre réel du script : « adopted » puis « item ») garde la sienne.
+    expect(run([...OPENING, message({ kind: "igItem", index: 0, media: "video" }), message({ kind: "igPrimed", time: 3.2 })]).state).toMatchObject({ duration: 14, shownTime: 3.2 });
     const next = run([...READY, message({ kind: "igItem", index: 1, media: "video" })]).state;
     expect(next.duration).toBeNull();
     const primed = igStep(next, message({ kind: "igPrimed", time: 0 })).state;

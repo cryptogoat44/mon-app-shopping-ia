@@ -335,10 +335,12 @@ function onMessage(
         return out;
       }
       const item = { index: message.index, count: s.item.count };
-      set({ navigating: false, announced: s.navigating || message.index !== s.item.index ? 1 : s.announced === 0 ? 0 : s.announced + 1 });
+      const joined = s.navigating || message.index !== s.item.index;
+      set({ navigating: false, announced: joined ? 1 : s.announced === 0 ? 0 : s.announced + 1 });
       if (message.media === "video") {
         out.timers.push({ id: "prime", ms: IG_PRIME_TIMEOUT_MS });
-        set({ item, media: "video", phase: "priming", duration: null, playing: false, ended: false, seeking: false, frameReady: false, loadingFrame: false, shownTime: null, requested: null, needsTap: null, unmuteOnPlay: !s.silenced, muted: true });
+        // À l'ouverture, le script annonce aussi l'élément qu'il vient d'adopter : sa durée, déjà connue, est gardée.
+        set({ item, media: "video", phase: "priming", duration: joined ? null : s.duration, playing: false, ended: false, seeking: false, frameReady: false, loadingFrame: false, shownTime: null, requested: null, needsTap: null, unmuteOnPlay: !s.silenced, muted: true });
       } else {
         out.clearTimers.push("prime");
         set({ item, media: "photo", phase: "ready", playing: false, seeking: false, frameReady: true, loadingFrame: false, needsTap: null, duration: null, size: null });
