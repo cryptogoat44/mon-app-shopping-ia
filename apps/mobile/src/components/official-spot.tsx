@@ -79,7 +79,7 @@ import { playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-l
 import type { FallbackReason } from "@/lib/player-decision";
 import { captureFrame, createPlayerCapturer, freezeFrame, holdFrame, releaseHeldFrame } from "@/lib/player-capture";
 import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
-import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
+import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, OFFICIAL_LINE_LIFT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
 import { TIKTOK_PAUSED_PICTURE_SCALE, type TikTokKind } from "@/lib/tiktok-official";
 import { IG_ARRIVAL_WAIT_MS, IG_ITEM_VEIL_AFTER_MS, IG_STILL_AFTER_MS, useInstagramDriver, useTikTokDriver, type OfficialDriver } from "@/lib/use-official-driver";
 import { CONTROLS_HEIGHT, isInstagramPost } from "@/lib/player-state";
@@ -1557,7 +1557,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               {/* La ligne de 44 pt : l'attribution (le compte, « Ouvrir dans … ») et « Toute l'image », en pause
                   seulement, avec VoiceOver (sa place reste en lecture : rien ne saute). À droite, l'onglet des pièces déjà
                   repérées, loin des commandes de la vidéo (validé par le fondateur le 26 décembre 2026). */}
-              <View style={[styles.line, tabWrapped ? styles.lineWrapped : null]}>
+              <View style={[styles.line, insets.bottom > 0 ? null : styles.lineAtEdge, tabWrapped ? styles.lineWrapped : null]}>
                 <View style={styles.attribution}>
                   {/* À côté de l'onglet, le compte seul : « Ouvrir dans … » dit déjà la plateforme. VoiceOver garde la phrase. */}
                   <Text style={styles.caption} numberOfLines={1} accessibilityLabel={caption}>
@@ -1583,7 +1583,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                     </Pressable>
                   </View>
                 ) : null}
-                {found ? <FoundTab found={found} arriving={!tabSeen} wrapped={tabWrapped} onPress={floors.goDown} /> : null}
+                {found ? <FoundTab found={found} arriving={!tabSeen} wrapped={tabWrapped} atEdge={insets.bottom === 0} onPress={floors.goDown} /> : null}
               </View>
               {/* Instagram : un saut pas encore suivi par l'image ; on ne peut pas entourer tant qu'elle n'est pas là. */}
               {hook.loadingFrame && paused && !card ? (
@@ -1635,6 +1635,7 @@ const styles = themedStyles(() => ({
   // Posé sur la rangée des points, à gauche (les points restent au centre) : 44 pt à toucher, centré dans les 52 pt.
   musicButton: { position: "absolute", left: 0, top: (STEPPER_HEIGHT - 44) / 2, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
+  lineAtEdge: { marginTop: -OFFICIAL_LINE_LIFT },
   // Tailles d'accessibilité : l'onglet passe sous l'attribution plutôt que de la couper.
   lineWrapped: { flexWrap: "wrap", rowGap: space.sm },
   attribution: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },

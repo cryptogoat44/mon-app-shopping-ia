@@ -3,6 +3,7 @@ import { Animated, Keyboard, Modal, PanResponder, Platform, Pressable, StyleShee
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { InSheet } from "@/lib/in-sheet";
+import { SCROLL_STAYS_INSIDE } from "@/lib/scroll-stays-inside";
 import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, sheetKeyboardSpace, startsSheetDrag } from "@/lib/sheet-motion";
 import { CheckIcon } from "@/components/icons";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -313,7 +314,8 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
 
   return (
     <Modal visible={shown} transparent animationType="none" onRequestClose={dismissByMember} onDismiss={onDismiss}>
-      <View style={styles.root} onAccessibilityEscape={dismissByMember}>
+      {/* Le défilement s'arrête ici : la page qui porte la feuille ne prend plus le doigt, ni ne ferme le clavier. */}
+      <View style={styles.root} onAccessibilityEscape={dismissByMember} {...SCROLL_STAYS_INSIDE}>
         {/* Le voile, à part de la feuille : il apparaît et s'efface en fondu, sur place (jamais il ne monte avec elle). */}
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
           <Pressable style={styles.fill} onPress={dismissByMember} accessible={false} testID="feuille-voile" />

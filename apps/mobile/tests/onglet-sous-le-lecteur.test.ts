@@ -41,7 +41,7 @@ describe("le lecteur ne descend plus sous le doigt", () => {
 describe("l'onglet", () => {
   it("est dans la ligne de l'attribution, à droite, et seulement quand il y a des pièces", () => {
     const line = screen.slice(screen.indexOf("<View style={[styles.line,"), screen.indexOf("{/* Instagram : un saut"));
-    expect(line).toContain("{found ? <FoundTab found={found} arriving={!tabSeen} wrapped={tabWrapped} onPress={floors.goDown} /> : null}");
+    expect(line).toContain("{found ? <FoundTab found={found} arriving={!tabSeen} wrapped={tabWrapped} atEdge={insets.bottom === 0} onPress={floors.goDown} /> : null}");
     expect(floor).toMatch(/tabPlace: \{ marginLeft: "auto"/);
     expect(gate).toContain("const found = useFoundPieces({ products, own, videoUrl: canonicalUrl });");
     expect(gate.match(/\{\.\.\.below\}/g)).toHaveLength(2);

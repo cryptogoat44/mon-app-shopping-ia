@@ -47,7 +47,7 @@ import { CONTROLS_HEIGHT, isInstagramPost } from "@/lib/player-state";
 import { snapshotAvailable } from "@/lib/player-snapshot";
 import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { closeSpotter } from "@/lib/spot-navigation";
-import { officialFrame, OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, type OfficialKind } from "@/lib/official-layout";
+import { officialFrame, OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, OFFICIAL_LINE_LIFT, type OfficialKind } from "@/lib/official-layout";
 import { officialTikTokTarget } from "@/lib/tiktok-official";
 import { useOwnPieces } from "@/lib/use-own-pieces";
 import { useMomentTraceRecorder, useTraceStart, type TraceShot } from "@/lib/use-moment-trace";
@@ -381,6 +381,7 @@ function GatePage({ children }: { children: ReactNode }) {
 
 /** La ligne de l'attribution, comme sous le lecteur (croquis v3). */
 function AttributionLine({ platform, kind, handle, openUrl, url }: { platform: PlayerPlatform; kind: OfficialKind; handle: string | null; openUrl: string | null; url: string }) {
+  const insets = useSafeAreaInsets();
   const name = t.spotter.platformName[platform];
   const post = platform === "instagram" && isInstagramPost(url);
   const caption =
@@ -396,7 +397,7 @@ function AttributionLine({ platform, kind, handle, openUrl, url }: { platform: P
           ? t.player.videoBy(name, handle)
           : t.player.frameTitle(name);
   return (
-    <View style={styles.line}>
+    <View style={[styles.line, insets.bottom > 0 ? null : styles.lineAtEdge]}>
       <View style={styles.attribution}>
         <Text style={styles.caption} numberOfLines={1}>
           {caption}
@@ -560,6 +561,7 @@ const styles = themedStyles(() => ({
   // La place de la barre d'un élément vidéo, sous les points d'une publication mêlée (comme dans le lecteur).
   reserved: { height: CONTROLS_HEIGHT },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
+  lineAtEdge: { marginTop: -OFFICIAL_LINE_LIFT },
   attribution: { flexShrink: 1, minWidth: 0 },
   caption: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   openLink: { alignSelf: "flex-start" },

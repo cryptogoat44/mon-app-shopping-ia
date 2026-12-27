@@ -471,6 +471,9 @@ export function TabBarButton({
   );
 }
 
+/** La place d'une icône ; la pastille se pose d'après elle (`count`). */
+const ICON_BOX = { width: 31, height: 28 };
+
 const styles = themedStyles(() => ({
   // La pilule : position absolue (left, width, bottom et hauteur calculés au rendu), bouts
   // entièrement arrondis, filet fin tout autour, fond très légèrement translucide (jeton `barre`).
@@ -510,7 +513,7 @@ const styles = themedStyles(() => ({
   // Toute la hauteur de la pilule (60) et au moins 57 de large : bien plus que 44 × 44.
   item: { flex: 1, alignItems: "center", justifyContent: "center" },
   // Au moins 31 × 28 (la place d'une icône de 24 à 25).
-  icon: { minWidth: 31, minHeight: 28, alignItems: "center", justifyContent: "center" },
+  icon: { minWidth: ICON_BOX.width, minHeight: ICON_BOX.height, alignItems: "center", justifyContent: "center" },
   badge: { position: "absolute", end: -3, top: -3, width: 9, height: 9, borderRadius: radius.full },
   // Le compteur de Messages (croquis 53, la pastille du croquis 21) : en haut à droite de la bulle, le bronze de
   // Spotto (comme le point des autres onglets), le chiffre à l'encre posé dessus, cerclé du fond de la barre pour se
@@ -519,9 +522,11 @@ const styles = themedStyles(() => ({
   count: {
     position: "absolute",
     // Retour du fondateur sur le build 14 (croquis validé le 27 décembre 2026) : 3 points plus près de l'icône, 2 points plus bas.
+    // En points, jamais « 50 % » : sur iPhone, React Native prend ce pourcentage sur la largeur de l'onglet et non sur celle de
+    // l'icône ; la pastille tombait 6 points après elle, celle de Profil contre le bord de la barre (rapport du simulateur sur
+    // d55147f). Elle part d'un point avant le milieu de l'icône, comme sur le croquis.
     top: -5,
-    left: "50%",
-    marginLeft: -1,
+    left: ICON_BOX.width / 2 - 1,
     minWidth: 20,
     height: 20,
     paddingHorizontal: 3,

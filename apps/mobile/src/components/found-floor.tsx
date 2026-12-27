@@ -136,15 +136,17 @@ export function FloorStack({ floors: at, found, onOpenOwn, children }: { floors:
 
 /** L'onglet : deux vignettes, « 9 pièces » sur « déjà trouvées », la flèche vers le bas (retour du fondateur sur le build 14 : « il
  * faudrait que les gens comprennent ce que cela signifie » ; croquis validé le 27 décembre 2026). Il paraît une fois, doucement
- * (`arriving`). `wrapped` : très grand texte, il est seul sur sa ligne. */
-export function FoundTab({ found, arriving, wrapped, onPress }: { found: FoundPieces; arriving: boolean; wrapped: boolean; onPress: () => void }) {
+ * (`arriving`). `wrapped` : très grand texte, il est seul sur sa ligne. `atEdge` : sa ligne finit près du bord de l'écran (iPhone
+ * sans barre d'accueil) ; un peu moins haut, il s'en détache. */
+export function FoundTab({ found, arriving, wrapped, atEdge, onPress }: { found: FoundPieces; arriving: boolean; wrapped: boolean; atEdge: boolean; onPress: () => void }) {
   const screen = useWindowDimensions();
   const count = found.thumbs.length;
   const thumbs = found.thumbs.slice(0, tabThumbs(screen, wrapped));
-  const cap = wrapped ? MAX_SCALE : TAB_MAX_SCALE;
+  const low = atEdge && !wrapped;
+  const cap = wrapped ? MAX_SCALE : low ? TAB_LOW_MAX_SCALE : TAB_MAX_SCALE;
   return (
-    <Rise active={arriving} style={styles.tabPlace}>
-      <Pressable onPress={onPress} style={withPressed(styles.tab)} accessibilityRole="button" accessibilityLabel={t.videoLink.peekLabel(count, found.lead)} accessibilityHint={t.videoLink.tabHint} testID="onglet-pieces">
+    <Rise active={arriving} style={low ? styles.tabPlaceLow : styles.tabPlace}>
+      <Pressable onPress={onPress} hitSlop={low ? LOW_HIT_SLOP : undefined} style={withPressed(low ? [styles.tab, styles.tabLow] : styles.tab)} accessibilityRole="button" accessibilityLabel={t.videoLink.peekLabel(count, found.lead)} accessibilityHint={t.videoLink.tabHint} testID="onglet-pieces">
         <View style={styles.thumbs} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           {thumbs.map((thumb, index) => (
             <Rise key={thumb.key} active={arriving} order={index} delay={water.step} shift={space.sm} style={[styles.thumb, index > 0 ? styles.thumbOverlap : null, { zIndex: thumbs.length - index }]}>
@@ -167,6 +169,11 @@ export function FoundTab({ found, arriving, wrapped, onPress }: { found: FoundPi
 }
 
 const TAB_HEIGHT = 46;
+/** Près du bord de l'écran : 40, et toujours 44 sous le doigt, vers le bas (au-dessus, c'est « Lecture »). */
+const TAB_LOW_HEIGHT = 40;
+/** Là, ses mots grandissent jusqu'où ils y tiennent encore. */
+const TAB_LOW_MAX_SCALE = 1.1;
+const LOW_HIT_SLOP = { bottom: 4 };
 const THUMB = 26;
 
 const styles = themedStyles(() => ({
@@ -193,6 +200,8 @@ const styles = themedStyles(() => ({
   upLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
   // Deux points de plus que la ligne (44) : il déborde d'un point en haut et en bas, rien ne bouge autour.
   tabPlace: { marginLeft: "auto", flexShrink: 0, marginVertical: (size.touchTarget - TAB_HEIGHT) / 2 },
+  tabPlaceLow: { marginLeft: "auto", flexShrink: 0 },
+  tabLow: { minHeight: TAB_LOW_HEIGHT },
   tab: {
     minHeight: TAB_HEIGHT,
     flexDirection: "row",

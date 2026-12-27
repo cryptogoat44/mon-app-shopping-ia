@@ -16,6 +16,9 @@ export const OFFICIAL_NAV_HEIGHT = 44;
 export const OFFICIAL_GAP = 4;
 /** La ligne sous la rangée : l'attribution sur deux lignes, « Toute l'image ». */
 export const OFFICIAL_LINE_HEIGHT = 44;
+/** Sans barre d'accueil (iPhone SE), cette ligne finit au bord même de l'écran, et l'onglet des pièces y était coupé (rapport du
+ * simulateur sur d55147f, 27 décembre 2026) : elle remonte de ces points, sans toucher « Lecture ». La vidéo ne change pas. */
+export const OFFICIAL_LINE_LIFT = 3;
 /** Sous la vidéo : 4 + 108 + 44 = 156. */
 export const OFFICIAL_BELOW_VIDEO = OFFICIAL_GAP + CONTROLS_HEIGHT + OFFICIAL_LINE_HEIGHT;
 /** Des photos : le cadre prend aussi la place de la barre (la rangée « ‹ 3 / 8 › » reste). */
