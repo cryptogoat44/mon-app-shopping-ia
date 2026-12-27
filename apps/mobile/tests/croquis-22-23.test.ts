@@ -306,7 +306,8 @@ describe("croquis 23 : une vidéo, un autre moment sans relancer", () => {
     expect(place.indexOf("host.addSubview(replica)")).toBeLessThan(place.indexOf("previous.forEach { $0.removeFromSuperview() }"));
     // L'écran : le saut efface la zone et l'image posée, puis la machine fait le pas (rien d'autre à faire ici).
     const seek = between(SPOT, "const seek = useCallback(", "const chooseZone = useCallback(");
-    expect(seek).toMatch(/invalidateFrame\(\);[\s\S]*dropPosed\(\);\s*dispatch\(\{ type: "seek" \}\);\s*hook\.seek\(seconds\);/);
+    // Retours du build 14 : entre les deux, la lecture d'arrivée est seulement notée comme faite (le membre a pris la main).
+    expect(seek).toMatch(/invalidateFrame\(\);[\s\S]*dropPosed\(\);\s*dispatch\(\{ type: "seek" \}\);\s*(\/\/[^\n]*\s*)*if \(hook\.layersShown\) \{\s*playedItem\.current = tkRef\.current\.photoIndex;\s*setMomentToSeek\(null\);\s*\}\s*hook\.seek\(seconds\);/);
   });
 
   it("une vidéo de la galerie : « Choisir un autre moment » revient au choix du moment (jamais après « Recadrer »)", () => {
