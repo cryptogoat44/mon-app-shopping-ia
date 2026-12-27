@@ -677,9 +677,10 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     dispatch({ type: "ready" });
     // Build 10, lecture d'arrivée : le voile se lève sur la vidéo qui joue déjà (lib/tiktok-official.ts) ; l'écran passe
     // droit à « lecture », sans montrer la pause, et ne relancera pas la vidéo à la première pause.
-    // Prête alors que l'écran est recouvert : elle est arrêtée (plus bas), et sa lecture d'arrivée a lieu au retour.
+    // Prête alors que l'écran est recouvert, ou l'app au second plan : elle est arrêtée (plus bas), et sa lecture d'arrivée
+    // a lieu au retour.
     if (tkRef.current.playing) {
-      if (focusedRef.current) playedItem.current = tkRef.current.photoIndex;
+      if (focusedRef.current && appActive) playedItem.current = tkRef.current.photoIndex;
       dispatch({ type: "play" });
     }
   }, [revealed]);
@@ -721,15 +722,27 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // Relecture des retours du build 14. Écran quitté pendant « Préparation… » (une pièce déjà trouvée ici, touchée) : la
   // pause d'au-dessus tombe sur un lecteur qui n'écoute pas encore, et TikTok, dont la lecture d'arrivée est dans sa
   // machine, partait ensuite, avec le son, derrière l'autre écran : il est arrêté dès qu'il part. (Instagram n'est lancé
-  // que par cet écran, visible.) De même, la musique d'une recherche rouverte ne part pas toute seule sous une pièce déjà
-  // entourée sur la copie du moment.
+  // que par cet écran, visible.) Pareil quand l'app n'est plus au premier plan (relecture du build 15 : Centre de contrôle
+  // ouvert pendant « Préparation… », la vidéo partait dessous avec le son). De même, la musique d'une recherche rouverte ne
+  // part pas toute seule sous une pièce déjà entourée sur la copie du moment.
+  // `musicOwed` : la musique d'un diaporama, partie puis arrêtée pendant que la personne n'était pas devant ; elle part à
+  // son retour, une fois, comme la lecture d'arrivée d'une vidéo.
   const musicStarted = useRef(false);
+  const musicOwed = useRef(false);
+  const toggleMusic = hook.toggleMusic;
   useEffect(() => {
     if (platform !== "tiktok") return;
+    const away = !focused || !appActive;
     const first = tk.music === true && !musicStarted.current;
-    if (first) musicStarted.current = true;
-    if ((!focused && (tk.playing || tk.music === true)) || (first && phaseRef.current === "circled")) pauseRef.current();
-  }, [platform, tk.playing, tk.music, focused]);
+    if (first) {
+      musicStarted.current = true;
+      musicOwed.current = away;
+    }
+    if ((away && (tk.playing || tk.music === true)) || (first && phaseRef.current === "circled")) pauseRef.current();
+    if (away || !musicOwed.current) return;
+    musicOwed.current = false;
+    if (tk.music === false && phaseRef.current !== "circled") toggleMusic();
+  }, [platform, tk.playing, tk.music, focused, appActive, toggleMusic]);
 
   // ---- L'image cherchée (le brouillon de la recherche) ----
   const [frame, setFrame] = useState<FrameState>({ status: "idle" });
@@ -834,24 +847,27 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const playOnceLanded = useCallback(() => {
     Keyboard.dismiss();
     invalidateFrame();
+    // La page rechargée sous une pièce entourée : l'image d'une pause tenue ne vaut plus une fois la zone effacée (cachée,
+    // elle laissait un cadre vide) ; « Préparation… » revient, comme pour un rechargement sans pièce entourée (plus haut).
+    if (posedRef.current?.held === true) dropPosed();
     dispatch({ type: "clear" });
     playedItem.current = null;
-  }, [invalidateFrame]);
+  }, [invalidateFrame, dropPosed]);
   const tapPaused = useCallback(() => {
-    // Touchée avant que le lecteur soit prêt (sur la copie du moment) : la vidéo partira dès qu'il l'est.
-    if (!hook.revealed) playedItem.current = null;
-    if (landing) return playOnceLanded();
+    // Touchée avant que le lecteur soit prêt (sur la copie du moment) : la vidéo partira dès qu'il l'est. Une pièce déjà
+    // entourée est effacée tout de suite (relecture du build 15) : elle retenait la lecture, et la demande était perdue.
+    if (!hook.revealed || landing) return playOnceLanded();
     if (!busy) return play();
     resumeWanted.current = resumeWanted.current === null ? phaseRef.current : null;
   }, [busy, play, hook.revealed, landing, playOnceLanded]);
   // Relecture du build 10 : le bouton Lecture et « Reprendre la vidéo » attendent eux aussi la fin de l'image en cours
   // (sinon la vue figée restait jusqu'à 1,2 s pendant que la vidéo repartait dessous, sans le son) ; un appui ici
-  // demande la reprise, il ne l'annule jamais.
+  // demande la reprise, il ne l'annule jamais. Avant que le lecteur soit prêt, la demande est retenue comme plus haut.
   const playWhenFree = useCallback(() => {
-    if (landing) return playOnceLanded();
+    if (!hook.revealed || landing) return playOnceLanded();
     if (!busy) return play();
     resumeWanted.current = phaseRef.current;
-  }, [busy, play, landing, playOnceLanded]);
+  }, [busy, play, hook.revealed, landing, playOnceLanded]);
   // La relance part si l'écran est toujours dans la phase de la demande (en pause, ou entourée pour « Reprendre la
   // vidéo ») : une pièce entourée après un toucher sur la vidéo l'annule.
   useEffect(() => {
@@ -883,7 +899,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     seekMoment(momentToSeek.seconds);
   }, [momentToSeek, hook.revealed, hook.layersShown, hook.frameConfirmed, canPlay, tk.playing, tk.pendingPhoto, tk.photoIndex, seekMoment]);
   useEffect(() => {
-    if ((state.phase === "playing" && focused) || state.phase === "circled") playedItem.current = tk.photoIndex;
+    if ((state.phase === "playing" && focused && appActive) || state.phase === "circled") playedItem.current = tk.photoIndex;
     if (momentToSeek !== null) return;
     if (playedItem.current === tk.photoIndex || awaitedItem.current !== null || tk.pendingPhoto !== null) return;
     if (wantedPhoto.current !== null && wantedPhoto.current !== tk.photoIndex) return;
@@ -1123,7 +1139,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   }, [circled]);
 
   // Les pièces déjà repérées ici, un étage plus bas (components/found-floor.tsx). « Une autre pièce » revient à ce lecteur :
-  // il se montre, à son nouveau moment.
+  // il se montre, à son nouveau moment (`startKey`), ou au même (`resumeFromResults`, plus bas).
   const floors = useFloors(found !== null, circled, startKey);
   // L'onglet ne paraît en douceur qu'une fois : revenu de « entourée », il est là d'emblée.
   const [tabSeen, setTabSeen] = useState(false);
@@ -1190,6 +1206,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // posée par-dessus vient d'être quittée), elle est oubliée : « ‹ » quitte alors le lecteur, sans aller-retour sans fin.
   const resumeFromResults = useRef(() => {});
   resumeFromResults.current = () => {
+    // Relecture du build 15 : parti d'une de ses pièces, à l'étage du dessous, on y revenait, la vidéo jouant hors de vue.
+    floors.show();
     if (hook.card) return unfreeze();
     if (canPlay) return playWhenFree();
     clearZone();
@@ -1238,7 +1256,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const terminal = hook.notice?.terminal === true;
   // Une photo, la carte figée : un toucher court ne fait rien (le tracé seul compte, deux touchers agrandissent) ; la
   // carte figée revient à la carte d'Instagram.
-  const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;
+  // Une vidéo d'Instagram n'est connue pour telle qu'une fois sa page chargée : touchée avant, elle partira dès qu'elle est
+  // prête, comme une vidéo TikTok (relecture du build 15 : le doigt posé la retenait, et rien ne la relançait).
+  const onTapPaused = hook.card ? unfreeze : canPlay || (!hook.revealed && !isPhotos) ? tapPaused : noop;
   // Sous le cadre, à la même hauteur quoi qu'il s'affiche (rien ne saute) : notre barre (vidéo), la rangée (photos), ou
   // la rangée puis notre barre (carrousel dont un élément est une vidéo).
   const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;

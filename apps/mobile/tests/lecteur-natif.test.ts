@@ -257,7 +257,7 @@ describe("l'écran du lecteur officiel : les mêmes pièces, rien de télécharg
     expect(code("src/components/zoom-trace.tsx")).toContain("if (!latest.current.zoomEnabled || (latest.current.tapAtOnce === true && !isZoomed(transform.current))) {");
     expect(code("src/components/player-controls.tsx")).toContain("const playPause = usePressAtOnce(() => (p.playing ? p.onPause : p.onPlay)(), !p.idle);");
     expect(spot).toContain("onTapPlaying={pause}");
-    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
+    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay || (!hook.revealed && !isPhotos) ? tapPaused : noop;");
     expect(spot).toContain("seekSpacingMs={hook.seekSpacingMs}");
   });
 

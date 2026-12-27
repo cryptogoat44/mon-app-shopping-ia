@@ -76,6 +76,8 @@ export function useFloors(below: boolean, circled: boolean, moment: string | und
     room: height > 0 && fold > 0 ? height - fold : 0,
     goDown: () => go("pieces"),
     goUp: () => go("player"),
+    /** Le lecteur, tout de suite, sans glisser (revenu par « Une autre pièce de cette vidéo »). */
+    show: () => go("player", false),
     onLayout: (event: LayoutChangeEvent) => setHeight(event.nativeEvent.layout.height),
     onFoldLayout: (event: LayoutChangeEvent) => setFold(event.nativeEvent.layout.y + event.nativeEvent.layout.height),
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => setAtTop(event.nativeEvent.contentOffset.y <= 0.5),

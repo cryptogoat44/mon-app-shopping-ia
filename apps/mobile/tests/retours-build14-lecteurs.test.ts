@@ -21,7 +21,7 @@ describe("toute vidéo se lit toute seule dès qu'elle est chargée", () => {
   const arrival = between(SCREEN, "// La lecture d'arrivée, quand la machine du lecteur ne l'a pas faite elle-même", "const chooseZone = useCallback(");
 
   it("chaque vidéo rejointe, une seule fois : la première pause du membre n'est jamais suivie d'une relance", () => {
-    expect(arrival).toContain('if ((state.phase === "playing" && focused) || state.phase === "circled") playedItem.current = tk.photoIndex;');
+    expect(arrival).toContain('if ((state.phase === "playing" && focused && appActive) || state.phase === "circled") playedItem.current = tk.photoIndex;');
     expect(arrival).toContain("if (playedItem.current === tk.photoIndex || awaitedItem.current !== null || tk.pendingPhoto !== null) return;");
     expect(arrival).toMatch(/playedItem\.current = tk\.photoIndex;\s*play\(\);\s*\}, \[/);
     // L'élément suivant d'une publication mêlée a droit à la sienne.
@@ -35,11 +35,13 @@ describe("toute vidéo se lit toute seule dès qu'elle est chargée", () => {
 
   it("une pièce entourée sur la copie du moment, ou un doigt posé dessus, retient la lecture ; un simple toucher la demande", () => {
     expect(SCREEN).toContain("if (dragging && posedRef.current?.early) playedItem.current = tkRef.current.photoIndex;");
-    expect(between(SCREEN, "const tapPaused = useCallback(", "}, [busy, play, hook.revealed, landing, playOnceLanded]);")).toContain("if (!hook.revealed) playedItem.current = null;");
+    expect(between(SCREEN, "const tapPaused = useCallback(", "}, [busy, play, hook.revealed, landing, playOnceLanded]);")).toContain("if (!hook.revealed || landing) return playOnceLanded();");
+    // Relecture du build 15 : « Reprendre la vidéo », touché avant que le lecteur soit prêt, ne faisait rien.
+    expect(between(SCREEN, "const playWhenFree = useCallback(", "}, [busy, play, hook.revealed, landing, playOnceLanded]);")).toContain("if (!hook.revealed || landing) return playOnceLanded();");
     // Réseau lent, moment gardé encore en route : Lecture attend son image (lancée tout de suite, elle finissait arrêtée) ;
     // s'il bute, elle part sans l'attendre.
     expect(SCREEN).toContain("const landing = momentToSeek !== null && momentToSeek.sent && !hook.frameConfirmed && !hook.loadingFrame;");
-    expect(between(SCREEN, "const playOnceLanded = useCallback(", "}, [invalidateFrame]);")).toMatch(/dispatch\(\{ type: "clear" \}\);\s*playedItem\.current = null;/);
+    expect(between(SCREEN, "const playOnceLanded = useCallback(", "}, [invalidateFrame, dropPosed]);")).toMatch(/if \(posedRef\.current\?\.held === true\) dropPosed\(\);\s*dispatch\(\{ type: "clear" \}\);\s*playedItem\.current = null;/);
   });
 
   it("la barre ou un pas pendant que le moment gardé arrive : le membre a pris la main, la vidéo ne part pas de l'image choisie", () => {
@@ -62,11 +64,16 @@ describe("toute vidéo se lit toute seule dès qu'elle est chargée", () => {
 // Relecture de ces changements (27 décembre 2026) : les cas trouvés et corrigés avant l'envoi.
 describe("la lecture toute seule ne gêne jamais", () => {
   it("écran quitté pendant « Préparation… » : TikTok est arrêté dès qu'il part, et se lit au retour", () => {
-    const covered = between(SCREEN, "const musicStarted = useRef(false);", "}, [platform, tk.playing, tk.music, focused]);");
+    const covered = between(SCREEN, "const musicStarted = useRef(false);", "}, [platform, tk.playing, tk.music, focused, appActive, toggleMusic]);");
     expect(covered).toContain('if (platform !== "tiktok") return;');
-    expect(covered).toContain('if ((!focused && (tk.playing || tk.music === true)) || (first && phaseRef.current === "circled")) pauseRef.current();');
+    expect(covered).toContain('if ((away && (tk.playing || tk.music === true)) || (first && phaseRef.current === "circled")) pauseRef.current();');
+    // Relecture du build 15 : l'app au second plan (Centre de contrôle) compte comme un écran recouvert ; la musique d'un
+    // diaporama arrêtée ainsi avant qu'on l'ait entendue part au retour, une fois, jamais sous une pièce entourée.
+    expect(covered).toContain("const away = !focused || !appActive;");
+    expect(covered).toMatch(/if \(first\) \{\s*musicStarted\.current = true;\s*musicOwed\.current = away;\s*\}/);
+    expect(covered).toMatch(/if \(away \|\| !musicOwed\.current\) return;\s*musicOwed\.current = false;\s*if \(tk\.music === false && phaseRef\.current !== "circled"\) toggleMusic\(\);/);
     // La lecture d'arrivée n'est tenue pour faite que devant la personne.
-    expect(SCREEN).toContain("if (focusedRef.current) playedItem.current = tkRef.current.photoIndex;");
+    expect(SCREEN).toContain("if (focusedRef.current && appActive) playedItem.current = tkRef.current.photoIndex;");
   });
 
   it("une recherche rouverte sur une vidéo d'une publication : le saut à son moment part avant la lecture ; un autre élément demandé l'oublie", () => {

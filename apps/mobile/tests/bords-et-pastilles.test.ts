@@ -195,10 +195,14 @@ describe("tirer la feuille vers le bas", () => {
     const start = sheet.slice(sheet.indexOf("onStartShouldSetPanResponderCapture:"), sheet.indexOf("onMoveShouldSetPanResponder:"));
     expect(start).toContain("listHasTouch.current = listKeepsTouch(event.target as TouchedView, panelRef.current as TouchedView | null, typed.current);");
     // Rapport sur 1a47958 : le clavier rangé, un geste de plus fermait la feuille et perdait le prix. « On a écrit ici » reste
-    // vrai jusqu'à la prochaine ouverture.
-    expect(start).toContain("if (Keyboard.isVisible()) typed.current = true;");
-    expect(sheet.match(/typed\.current = false;/g)).toHaveLength(1);
-    expect(sheet.slice(sheet.indexOf("function open()"), sheet.indexOf("function hideWindow()"))).toContain("typed.current = false;");
+    // vrai jusqu'à la prochaine ouverture. Relecture du build 15 : dit par le champ où l'on entre, jamais lu sur le clavier quand
+    // on touche la feuille (« OK », au-dessus du pavé des prix, n'est pas dans la feuille ; le clavier d'une page derrière
+    // n'est pas le sien).
+    expect(sheet).toMatch(/ref=\{panelRef\}\s+onFocus=\{fieldEntered\}/);
+    expect(sheet).toMatch(/Platform\.OS === "web"\s*\? undefined\s*: \(\) => \{\s*typed\.current = true;/);
+    expect(sheet.match(/typed\.current = /g)).toHaveLength(2);
+    expect(sheet.slice(sheet.indexOf("function open()"), sheet.indexOf("function hideWindow()"))).toContain("typed.current = keyboardSpace > 0;");
+    expect(sheet).not.toContain("Keyboard.isVisible()");
     expect(sheet).toMatch(/const panel = \(\s*<View\s+style=\{\[styles\.panel, style\]\}\s+ref=\{panelRef\}/);
     expect(start).toContain("return false;");
     expect(sheet).toMatch(/onMoveShouldSetPanResponder: [^\n]*\n\s*!listHasTouch\.current &&/);

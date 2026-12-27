@@ -639,7 +639,7 @@ describe("lecture d'arrivée : le voile se lève sur la vidéo qui joue", () => 
     expect(hook).toContain("autoplay: input.autoplay === true });");
     // L'écran : le voile levé sur une vidéo qui joue → droit à « lecture », et jamais de relance à la première pause.
     const ready = screen.slice(screen.indexOf("// ---- L'état de l'écran suit le lecteur ----"), screen.indexOf("// Arrière-plan, appel, Centre de contrôle"));
-    expect(ready).toMatch(/dispatch\(\{ type: "ready" \}\);[\s\S]{0,500}if \(tkRef\.current\.playing\) \{\s*if \(focusedRef\.current\) playedItem\.current = tkRef\.current\.photoIndex;\s*dispatch\(\{ type: "play" \}\);/);
+    expect(ready).toMatch(/dispatch\(\{ type: "ready" \}\);[\s\S]{0,600}if \(tkRef\.current\.playing\) \{\s*if \(focusedRef\.current && appActive\) playedItem\.current = tkRef\.current\.photoIndex;\s*dispatch\(\{ type: "play" \}\);/);
   });
 });
 
@@ -699,15 +699,15 @@ describe("pause tenue : jamais d'image figée sur les vidéos suggérées", () =
     expect(hook).toContain("busy: state.freezing !== null || state.stepping,");
     expect(driver).toContain("busy: hook.busy,");
     expect(driver).toContain("busy: false,");
-    expect(screen).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
+    expect(screen).toContain("const onTapPaused = hook.card ? unfreeze : canPlay || (!hook.revealed && !isPhotos) ? tapPaused : noop;");
     // Retours du build 14 : le moment gardé d'une vidéo Instagram encore en route passe avant (jamais le cas de TikTok).
-    expect(screen).toMatch(/const tapPaused = useCallback\(\(\) => \{[\s\S]{0,200}if \(landing\) return playOnceLanded\(\);\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = resumeWanted\.current === null \? phaseRef\.current : null;/);
+    expect(screen).toMatch(/const tapPaused = useCallback\(\(\) => \{[\s\S]{0,400}if \(!hook\.revealed \|\| landing\) return playOnceLanded\(\);\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = resumeWanted\.current === null \? phaseRef\.current : null;/);
     expect(screen).toMatch(/if \(busy \|\| wanted === null\) return;\s*resumeWanted\.current = null;\s*if \(\(wanted === "paused" \|\| wanted === "circled"\) && phaseRef\.current === wanted\) play\(\);/);
     // Une pause demandée entre-temps oublie la relance en attente.
     expect(screen).toMatch(/const pause = useCallback\(\(\) => \{\s*resumeWanted\.current = null;\s*hook\.pause\(\);/);
     // Relecture du build 10 : le bouton Lecture de la barre et « Reprendre la vidéo » attendent aussi la fin de l'image en
     // cours ; un appui demande la reprise, il ne l'annule jamais (pas de double toucher sur un bouton).
-    expect(screen).toMatch(/const playWhenFree = useCallback\(\(\) => \{\s*if \(landing\) return playOnceLanded\(\);\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = phaseRef\.current;/);
+    expect(screen).toMatch(/const playWhenFree = useCallback\(\(\) => \{\s*if \(!hook\.revealed \|\| landing\) return playOnceLanded\(\);\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = phaseRef\.current;/);
     // Le rechargement n'efface que l'image tenue d'une pause non entourée (la copie du moment et une pièce entourée restent).
     expect(screen).toContain('if (posedRef.current?.held === true && phaseRef.current !== "circled") dropPosed();');
     expect(screen).toContain("onPlay={playWhenFree}");

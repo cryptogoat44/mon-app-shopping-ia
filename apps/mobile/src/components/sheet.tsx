@@ -108,7 +108,9 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
   const dragged = useRef(0);
   // Le doigt s'est posé sur une liste défilée (ou d'une feuille où l'on écrit) : ce geste est à elle (lib/sheet-motion.ts).
   const listHasTouch = useRef(false);
-  // On a écrit dans cette feuille (touchée clavier ouvert) : vrai jusqu'à sa prochaine ouverture.
+  // On est entré dans un champ de cette feuille : vrai jusqu'à sa prochaine ouverture. Dit par le champ lui-même (le
+  // panneau, plus bas), et non lu sur le clavier quand la feuille est touchée (relecture du build 15) : « OK », au-dessus du
+  // pavé des prix, ferme le clavier sans la toucher ; et le clavier d'une page derrière n'est pas le sien.
   const typed = useRef(false);
   const panelRef = useRef<View>(null);
   const titleRef = useRef<Text>(null);
@@ -144,7 +146,8 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
 
   function open() {
     setHandedBack(0);
-    typed.current = false;
+    // Rouverte avant d'être partie, son clavier encore là : ce qu'on y écrivait est toujours à l'écran.
+    typed.current = keyboardSpace > 0;
     phase.current = "opening";
     setShown(true);
     Animated.timing(backdrop, { toValue: 1, duration: SHEET_TIMING.backdropIn, easing: easing.standard, useNativeDriver }).start();
@@ -231,7 +234,6 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
         // Seulement regarder, jamais prendre : la feuille qui tiendrait le doigt d'avance empêcherait ses listes de défiler.
         // (`panelRef`, et non `event.currentTarget` : React Native ne le remplit pas pour cette question.)
         onStartShouldSetPanResponderCapture: (event) => {
-          if (Keyboard.isVisible()) typed.current = true;
           if (event.nativeEvent.touches.length === 1) listHasTouch.current = listKeepsTouch(event.target as TouchedView, panelRef.current as TouchedView | null, typed.current);
           return false;
         },
@@ -284,12 +286,22 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
     rise();
   }
 
+  // Un champ de la feuille le dit à ceux qui le portent (« focus » remonte). Pas dans la version web, où un bouton touché le
+  // dit aussi : une liste défilée y garde déjà le geste.
+  const fieldEntered =
+    Platform.OS === "web"
+      ? undefined
+      : () => {
+          typed.current = true;
+        };
+
   const label = closeLabel ?? t.common.close;
   const bottomSpace = keyboardSpace > 0 ? 0 : insets.bottom;
   const panel = (
     <View
       style={[styles.panel, style]}
       ref={panelRef}
+      onFocus={fieldEntered}
       onLayout={onPanelLayout}
       accessibilityViewIsModal
       testID={testID}

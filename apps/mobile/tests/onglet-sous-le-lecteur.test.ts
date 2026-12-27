@@ -111,4 +111,11 @@ describe("la page du dessous", () => {
     expect(floor).toContain('if (shownMoment.current !== moment) go("player", false);');
     expect(floor).not.toMatch(/pause|toggle|webRef/);
   });
+
+  it("parti d'une de ses pièces, à l'étage du dessous, « Une autre pièce de cette vidéo » ramène devant le lecteur", () => {
+    // Relecture du build 15 : même moment, donc `startKey` ne change pas ; la vidéo repartait hors de vue.
+    expect(floor).toContain('show: () => go("player", false),');
+    const resume = screen.slice(screen.indexOf("resumeFromResults.current = () => {"));
+    expect(resume.slice(0, resume.indexOf("};"))).toMatch(/floors\.show\(\);\s*if \(hook\.card\) return unfreeze\(\);/);
+  });
 });

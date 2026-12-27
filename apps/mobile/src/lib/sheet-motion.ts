@@ -48,8 +48,8 @@ export interface TouchedView {
  * dans l'alerte de prix, défilée, un geste vif vers le bas pour remonter fermait la feuille, et le prix saisi était perdu.
  * - Une liste déjà défilée (`scrollTop`) garde le geste : on la remonte. Même arrivée en haut sous le doigt, elle ne rend
  *   pas la feuille ; il faut reposer le doigt.
- * - Dès qu'on a écrit dans la feuille (`typing`), toute liste le garde, même en haut : un geste de trop ne perd pas ce
- *   qu'on écrit. Le clavier rangé n'y change rien (rapport sur 1a47958 : tirer la liste en haut rangeait le clavier, et le
+ * - Dès qu'on est entré dans un champ de la feuille (`typing`), toute liste le garde, même en haut : un geste de trop ne
+ *   perd pas ce qu'on écrit. Le clavier rangé n'y change rien (rapport sur 1a47958 : tirer la liste en haut rangeait le clavier, et le
  *   geste suivant fermait la feuille, prix perdu).
  * Tout le reste (la poignée, le titre, le bas de la feuille, une liste en haut) tire la feuille. */
 export function listKeepsTouch(target: TouchedView | null | undefined, panel: TouchedView | null | undefined, typing: boolean): boolean {
