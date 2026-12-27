@@ -193,7 +193,12 @@ describe("tirer la feuille vers le bas", () => {
   it("la feuille regarde le doigt se poser, sans le prendre : le tenir d'avance bloquerait ses listes (React Native, iPhone)", () => {
     const sheet = read("components/sheet.tsx");
     const start = sheet.slice(sheet.indexOf("onStartShouldSetPanResponderCapture:"), sheet.indexOf("onMoveShouldSetPanResponder:"));
-    expect(start).toContain("listHasTouch.current = listKeepsTouch(event.target as TouchedView, panelRef.current as TouchedView | null, Keyboard.isVisible());");
+    expect(start).toContain("listHasTouch.current = listKeepsTouch(event.target as TouchedView, panelRef.current as TouchedView | null, typed.current);");
+    // Rapport sur 1a47958 : le clavier rangé, un geste de plus fermait la feuille et perdait le prix. « On a écrit ici » reste
+    // vrai jusqu'à la prochaine ouverture.
+    expect(start).toContain("if (Keyboard.isVisible()) typed.current = true;");
+    expect(sheet.match(/typed\.current = false;/g)).toHaveLength(1);
+    expect(sheet.slice(sheet.indexOf("function open()"), sheet.indexOf("function hideWindow()"))).toContain("typed.current = false;");
     expect(sheet).toMatch(/const panel = \(\s*<View\s+style=\{\[styles\.panel, style\]\}\s+ref=\{panelRef\}/);
     expect(start).toContain("return false;");
     expect(sheet).toMatch(/onMoveShouldSetPanResponder: [^\n]*\n\s*!listHasTouch\.current &&/);

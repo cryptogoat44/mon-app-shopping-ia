@@ -106,8 +106,10 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
   const laidOut = useRef(false);
   const waitingForLayout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragged = useRef(0);
-  // Le doigt s'est posé sur une liste défilée (ou clavier ouvert) : ce geste est à elle (lib/sheet-motion.ts).
+  // Le doigt s'est posé sur une liste défilée (ou d'une feuille où l'on écrit) : ce geste est à elle (lib/sheet-motion.ts).
   const listHasTouch = useRef(false);
+  // On a écrit dans cette feuille (touchée clavier ouvert) : vrai jusqu'à sa prochaine ouverture.
+  const typed = useRef(false);
   const panelRef = useRef<View>(null);
   const titleRef = useRef<Text>(null);
   // Les gestes sont créés une fois ; ils lisent les valeurs à jour ici.
@@ -142,6 +144,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
 
   function open() {
     setHandedBack(0);
+    typed.current = false;
     phase.current = "opening";
     setShown(true);
     Animated.timing(backdrop, { toValue: 1, duration: SHEET_TIMING.backdropIn, easing: easing.standard, useNativeDriver }).start();
@@ -228,7 +231,8 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
         // Seulement regarder, jamais prendre : la feuille qui tiendrait le doigt d'avance empêcherait ses listes de défiler.
         // (`panelRef`, et non `event.currentTarget` : React Native ne le remplit pas pour cette question.)
         onStartShouldSetPanResponderCapture: (event) => {
-          if (event.nativeEvent.touches.length === 1) listHasTouch.current = listKeepsTouch(event.target as TouchedView, panelRef.current as TouchedView | null, Keyboard.isVisible());
+          if (Keyboard.isVisible()) typed.current = true;
+          if (event.nativeEvent.touches.length === 1) listHasTouch.current = listKeepsTouch(event.target as TouchedView, panelRef.current as TouchedView | null, typed.current);
           return false;
         },
         onMoveShouldSetPanResponder: (_event, gesture) =>
