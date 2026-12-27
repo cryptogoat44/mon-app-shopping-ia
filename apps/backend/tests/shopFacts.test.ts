@@ -314,6 +314,33 @@ describe("GET /api/product-matches/:id/photos avec les faits", () => {
     await server.close();
   });
 
+  it("tailles disponibles : prises dans le fichier Shopify déjà lu, aucune requête de plus ; interrupteur éteint ou rien de sûr : absentes", async () => {
+    switches.facts = true;
+    const plain = await app(seeded({ merchant_url: SHOP }));
+    expect((await ask(plain, "photos")).json()).not.toHaveProperty("sizes");
+    const before = requested().length;
+    await plain.close();
+    resetMerchantImageMemory();
+    httpsRequest.mockClear();
+    const sized = { options: [{ name: "Taille" }], variants: [{ id: 1, option1: "S", available: true }, { id: 2, option1: "M", available: false }, { id: 3, option1: "L" }], images: [] };
+    answer = (url) => (url.endsWith(".js") ? { status: 200, headers: { "content-type": "application/json" }, body: Buffer.from(JSON.stringify(sized)) } : shopAnswers(url));
+    const server = await app(seeded({ merchant_url: SHOP }));
+    const body = (await ask(server, "photos")).json();
+    expect(body.sizes.list).toEqual([{ label: "S", inStock: true }, { label: "M", inStock: false }, { label: "L" }]);
+    expect(Date.parse(body.sizes.readAt)).not.toBeNaN();
+    expect(requested().length).toBeLessThanOrEqual(before);
+    // Une seconde demande : la même réponse, servie par la mémoire.
+    const again = requested().length;
+    expect((await ask(server, "photos")).json().sizes).toEqual(body.sizes);
+    expect(requested().length).toBe(again);
+    await server.close();
+    resetMerchantImageMemory();
+    switches.facts = false;
+    const off = await app(seeded({ merchant_url: SHOP }));
+    expect((await ask(off, "photos")).json()).not.toHaveProperty("sizes");
+    await off.close();
+  });
+
   it("refusé : page qui n'est pas Shopify → aucune requête au fichier .js ; redirection du .js vers un autre hôte → refusée", async () => {
     switches.facts = true;
     const plain = await app(seeded());

@@ -893,6 +893,24 @@ export interface ProductMatchPhotosResponse {
    * sinon la plus grande d'au moins 400 px). Absente : aucune assez grande,
    * page illisible, interrupteur éteint. */
   image?: ShopImage;
+  /** Même interrupteur (27 décembre 2026) : les tailles de la pièce et leur
+   * disponibilité, quand la page les dit sans aucun doute. Absent sinon. Une
+   * app plus ancienne l'ignore. */
+  sizes?: ShopSizes;
+}
+
+/** Une taille lue sur la page de la boutique, écrite comme la boutique. */
+export interface ShopSize {
+  label: string;
+  /** En vente (true) ou épuisée (false) ; absente : la boutique ne dit rien. */
+  inStock?: boolean;
+}
+
+/** Les tailles d'une pièce, dans l'ordre de la boutique (40 au plus). */
+export interface ShopSizes {
+  list: ShopSize[];
+  /** Heure de la lecture de la page (ISO 8601). */
+  readAt: string;
 }
 
 // ---- Page de la boutique : prix et image lus par notre serveur (retours du build 5) ----

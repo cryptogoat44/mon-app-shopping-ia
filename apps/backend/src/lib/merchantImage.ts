@@ -79,6 +79,7 @@ import {
   type ShopPage,
   type ShopPageOffer,
 } from "./shopPage.js";
+import type { SizeRead } from "./shopSizes.js";
 
 export const MERCHANT_PAGE_MAX_BYTES = 512 * 1024;
 export const MERCHANT_PAGE_TIMEOUT_MS = 6_000;
@@ -165,6 +166,8 @@ export interface PageFacts {
   image?: VerifiedImage | null;
   /** Le fichier public de Shopify a déjà été lu pour cette page. */
   shopifyRead?: boolean;
+  /** Tailles de la pièce et leur disponibilité (lib/shopSizes.ts) ; absente ou null : rien de sûr. */
+  sizes?: SizeRead[] | null;
 }
 
 /** Une image téléchargée et mesurée par notre serveur. */
@@ -230,7 +233,7 @@ export function rememberedGallery(pageUrl: string, now = Date.now()): GalleryPag
 
 function sizeOfPage(pageUrl: string, page: GalleryPage): number {
   const chars = (list: readonly string[]) => list.reduce((sum, value) => sum + value.length, 0);
-  const facts = page.facts ? 100 + chars(page.facts.mainCandidates) + (page.facts.image?.url.length ?? 0) + (page.facts.shopifyJsUrl?.length ?? 0) : 0;
+  const facts = page.facts ? 100 + chars(page.facts.mainCandidates) + (page.facts.image?.url.length ?? 0) + (page.facts.shopifyJsUrl?.length ?? 0) + (page.facts.sizes ?? []).reduce((sum, size) => sum + size.label.length + 8, 0) : 0;
   return pageUrl.length + chars(page.photos) + chars(page.pageHosts) + facts;
 }
 
@@ -272,6 +275,7 @@ export function factsOfShopPage(shop: ShopPage, finalUrl: string, now = Date.now
     mainCandidates: shop.mainCandidates,
     platform: shop.platform,
     shopifyJsUrl: shop.shopifyHandle ? shopifyProductJsonUrl(finalUrl, shop.shopifyHandle) : null,
+    ...(shop.sizes ? { sizes: shop.sizes } : {}),
   };
 }
 

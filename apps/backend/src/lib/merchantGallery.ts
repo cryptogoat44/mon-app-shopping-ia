@@ -48,7 +48,7 @@ import {
   usableRememberedGallery,
 } from "./merchantImage.js";
 import type { Resolver } from "./publicImage.js";
-import { completeHeroFacts, shopImageOf, shopOfferFor } from "./shopFacts.js";
+import { completeHeroFacts, shopImageOf, shopOfferFor, shopSizesOf } from "./shopFacts.js";
 import { photoKey, sameImageFamily, shopifySized } from "./shopPage.js";
 import { singleFlight } from "./singleFlight.js";
 
@@ -264,9 +264,11 @@ export async function productMatchGallery(
   log.info(counts, "Galerie d'une pièce : photos trouvées, gardées, refusées par le garde-fou");
   const checked = PRODUCT_MATCH_PHOTOS_RESPONSE.safeParse({ photos });
   const offer = facts && country ? shopOfferFor(page, country, { priceMin: match.priceMin ?? null }) : null;
+  const sizes = facts ? shopSizesOf(page) : null;
   return {
     photos: checked.success ? checked.data.photos : [],
     ...(offer ? { offer } : {}),
     ...(image && PHOTO_ADDRESS.safeParse(image.url).success ? { image } : {}),
+    ...(sizes ? { sizes } : {}),
   };
 }

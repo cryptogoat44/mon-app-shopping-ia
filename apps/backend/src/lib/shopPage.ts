@@ -27,6 +27,7 @@
 // lecture, les parcours sont bornés en nombre de nœuds.
 import { isIP } from "node:net";
 import { checkImageUrl } from "./publicImage.js";
+import { type SizeRead, type SizedVariant, isSizeName, sizeLabel, sizesOfVariants } from "./shopSizes.js";
 
 /** Adresses d'images gardées au plus par page (avant le garde-fou d'hôte). */
 export const SHOP_PAGE_PHOTOS_MAX = 12;
@@ -78,6 +79,9 @@ export interface ShopPage {
   platform: "shopify" | null;
   /** Boutique Shopify et adresse en /products/<nom> : ce nom ; sinon null. */
   shopifyHandle: string | null;
+  /** Les tailles de la pièce et leur disponibilité, lues dans les variantes
+   * du produit retenu (lib/shopSizes.ts) ; null : rien de sûr. */
+  sizes: SizeRead[] | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -575,6 +579,32 @@ function productEntries(product: Node, pageUrl: string, resolve: (value: unknown
   return entries;
 }
 
+/** La taille d'une variante : `size` (texte, nombre, SizeSpecification), sinon
+ * une propriété en plus nommée « taille ». */
+function variantSize(variant: Node, resolve: (value: unknown) => unknown): string | null {
+  const sizes = listOf(variant.size, resolve, 5).map((value) => sizeLabel(isNode(value) ? value.name : value));
+  // Plusieurs tailles sur une même variante : on ne sait pas laquelle est en vente.
+  if (sizes.length > 0) return sizes.length === 1 ? sizes[0]! : null;
+  const extra = listOf(variant.additionalProperty, resolve, 50).filter(isNode).find((property) => isSizeName(property.name));
+  return extra ? sizeLabel(extra.value) : null;
+}
+
+/** Les tailles du produit retenu : un groupe dont les variantes disent leur
+ * taille et leur disponibilité. Un produit simple n'en donne pas. */
+function productSizes(product: Node, pageUrl: string, resolve: (value: unknown) => unknown): SizeRead[] | null {
+  if (!isGroup(product)) return null;
+  const designated = designatedVariant(product, pageUrl, resolve);
+  const variants: SizedVariant[] = [];
+  for (const variant of variantsOf(product, resolve)) {
+    const label = variantSize(variant, resolve);
+    if (!label) continue;
+    const stock = stockOf(offersOf(variant, resolve).map((offer) => ({ stock: availabilityOf(offer.availability) })));
+    const other = [variant.color, variant.material, variant.pattern].map((value) => stringsOf(value).join("/").toLowerCase()).join("\n");
+    variants.push({ label, inStock: stock === "in" ? true : stock === "out" ? false : null, other, designated: variant === designated });
+  }
+  return sizesOfVariants(variants);
+}
+
 function stockOf(entries: readonly { stock: ShopPageStock | null }[]): ShopPageStock {
   const said = entries.map((entry) => entry.stock).filter((stock): stock is ShopPageStock => stock !== null);
   if (said.includes("in")) return "in";
@@ -1020,5 +1050,6 @@ export function extractShopPage(html: string, pageUrl: string): ShopPage {
     source,
     platform,
     shopifyHandle,
+    sizes: product ? productSizes(product, pageUrl, resolve) : null,
   };
 }
