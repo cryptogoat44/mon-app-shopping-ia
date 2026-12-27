@@ -67,6 +67,9 @@ export interface IgState {
   muted: boolean;
   /** Le premier Lecture ouvre le son (l'amorçage l'a coupé). */
   unmuteOnPlay: boolean;
+  /** Relecture des retours du build 14 : le membre a coupé le son lui-même. Chaque vidéo d'une publication se lit toute
+   * seule : sans cela, la vidéo suivante repartait avec le son qu'il venait de couper. */
+  silenced: boolean;
   /** L'instant de l'image MONTRÉE (jamais l'instant demandé). */
   shownTime: number | null;
   /** Le dernier saut demandé, base de ‹ › ; en pause, l'instant de l'image confirmée ; nul pendant la lecture tant
@@ -89,7 +92,8 @@ export interface IgState {
   navigating: boolean;
   /** Retour du build 14 : les annonces de suite de l'élément montré depuis la dernière demande. Une photo rejointe est
    * annoncée deux fois par le script : par sa copie (aussitôt), puis une fois calée dans le carrousel ; entre les deux,
-   * dans une publication mêlée, la vidéo d'avant se voit encore autour de la copie. 0 : aucune (l'ouverture). */
+   * dans une publication mêlée, la vidéo d'avant se voit encore autour de la copie. 0 : aucune demande encore
+   * (l'ouverture : le script annonce aussi la photo adoptée, une seule fois ; elle est déjà en place). */
   announced: number;
 }
 
@@ -130,6 +134,7 @@ export function igInitialState(input: { startAt?: number; scripted: boolean }): 
     ended: false,
     muted: true,
     unmuteOnPlay: true,
+    silenced: false,
     shownTime: null,
     requested: null,
     seeking: false,
@@ -250,7 +255,7 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
     case "mute":
       if (s.phase !== "ready" || s.media !== "video") return out;
       out.commands.push(igCommand(event.muted ? "mute" : "unMute"));
-      set({ muted: event.muted, unmuteOnPlay: false });
+      set({ muted: event.muted, unmuteOnPlay: false, silenced: event.muted });
       return out;
 
     case "goToItem": {
@@ -320,10 +325,10 @@ function onMessage(
         return out;
       }
       const item = { index: message.index, count: s.item.count };
-      set({ navigating: false, announced: message.index === s.item.index ? s.announced + 1 : 1 });
+      set({ navigating: false, announced: s.navigating || message.index !== s.item.index ? 1 : s.announced === 0 ? 0 : s.announced + 1 });
       if (message.media === "video") {
         out.timers.push({ id: "prime", ms: IG_PRIME_TIMEOUT_MS });
-        set({ item, media: "video", phase: "priming", playing: false, ended: false, seeking: false, frameReady: false, loadingFrame: false, shownTime: null, requested: null, needsTap: null, unmuteOnPlay: true, muted: true });
+        set({ item, media: "video", phase: "priming", playing: false, ended: false, seeking: false, frameReady: false, loadingFrame: false, shownTime: null, requested: null, needsTap: null, unmuteOnPlay: !s.silenced, muted: true });
       } else {
         out.clearTimers.push("prime");
         set({ item, media: "photo", phase: "ready", playing: false, seeking: false, frameReady: true, loadingFrame: false, needsTap: null, duration: null, size: null });
@@ -335,7 +340,7 @@ function onMessage(
       // Après un refus, le toucher du membre dans la page a fait l'amorçage : « primed » arrive alors en « needsTap ».
       if (s.phase !== "priming" && s.phase !== "needsTap") return out;
       out.clearTimers.push("prime");
-      set({ phase: "ready", needsTap: null, shownTime: message.time, requested: message.time, seeking: false, frameReady: true, loadingFrame: false, playing: false, muted: true, unmuteOnPlay: true });
+      set({ phase: "ready", needsTap: null, shownTime: message.time, requested: message.time, seeking: false, frameReady: true, loadingFrame: false, playing: false, muted: true, unmuteOnPlay: !s.silenced });
       return out;
 
     case "igFrame": {
@@ -381,6 +386,8 @@ function onMessage(
 
     case "state":
       if (s.media !== "video" || (s.phase !== "ready" && s.phase !== "needsTap")) return out;
+      // Une annonce de la vidéo quittée, arrivée après la demande d'un autre élément : elle ne vaut plus.
+      if (s.navigating) return out;
       // Lecture lancée par le toucher du membre (après un refus) : comme « play », ‹ › repartent de l'image montrée,
       // sauf si un saut attend encore son image.
       if (message.state === "playing") set({ phase: "ready", playing: true, ended: false, frameReady: false, needsTap: null, requested: s.seeking ? s.requested : null });

@@ -279,6 +279,12 @@ describe("carrousel : élément par élément, le script presse les flèches", (
   it("publication mêlée, retour à une photo : « en arrivée » jusqu'à la seconde annonce ; jamais pour des photos seules, une vidéo, l'ouverture", () => {
     const VIDEO_ITEM: IgEvent[] = [...PHOTO_READY, { type: "goToItem", index: 1 }, message({ kind: "igItem", index: 1, media: "video" }), message({ kind: "igPrimed", time: 0 })];
     expect(igArriving(run(PHOTO_READY).state, true)).toBe(false);
+    // Le vrai script annonce aussi la photo adoptée, une seule fois : ce n'est pas une arrivée (l'image de l'ouverture
+    // attendait deux secondes au lieu d'un cinquième).
+    const opened = run([...PHOTO_READY, message({ kind: "igItem", index: 0, media: "photo" })]).state;
+    expect(opened).toMatchObject({ phase: "ready", announced: 0 });
+    expect(igArriving(opened, true)).toBe(false);
+    expect(run([...PHOTO_READY, message({ kind: "igItem", index: 0, media: "photo" }), { type: "goToItem", index: 2 }, message({ kind: "igItem", index: 2, media: "photo" })]).state.announced).toBe(1);
     expect(igArriving(run(VIDEO_ITEM).state, true)).toBe(false);
     const back = run([...VIDEO_ITEM, { type: "goToItem", index: 0 }]).state;
     expect(back.announced).toBe(0);
@@ -291,6 +297,28 @@ describe("carrousel : élément par élément, le script presse les flèches", (
     expect(igArriving(settled, true)).toBe(false);
     // La photo suivante repart de zéro.
     expect(igArriving(run([...VIDEO_ITEM, { type: "goToItem", index: 0 }, message({ kind: "igItem", index: 0, media: "photo" }), message({ kind: "igItem", index: 0, media: "photo" }), { type: "goToItem", index: 2 }, message({ kind: "igItem", index: 2, media: "photo" })]).state, true)).toBe(true);
+  });
+
+  // Relecture des retours du build 14 : chaque vidéo d'une publication se lit désormais toute seule.
+  it("le son coupé par le membre le reste d'une vidéo à l'autre ; sans son choix, la vidéo rejointe s'ouvre avec le son", () => {
+    const toVideo: IgEvent[] = [{ type: "goToItem", index: 1 }, message({ kind: "igItem", index: 1, media: "video" }), message({ kind: "igPrimed", time: 0 })];
+    const toPhoto: IgEvent[] = [{ type: "goToItem", index: 0 }, message({ kind: "igItem", index: 0, media: "photo" })];
+    const heard = run([...PHOTO_READY, ...toVideo, { type: "play" }, ...toPhoto, ...toVideo, { type: "play" }]);
+    expect(heard.last.commands).toEqual([igCommand("unMute"), igCommand("play")]);
+    const cut = run([...PHOTO_READY, ...toVideo, { type: "play" }, { type: "mute", muted: true }, ...toPhoto, ...toVideo, { type: "play" }]);
+    expect(cut.last.commands).toEqual([igCommand("play")]);
+    expect(cut.state).toMatchObject({ playing: true, muted: true });
+    // Il le rouvre : les suivantes repartent avec le son.
+    const back = run([{ type: "mute", muted: false }, ...toPhoto, ...toVideo, { type: "play" }], cut.state);
+    expect(back.last.commands).toEqual([igCommand("unMute"), igCommand("play")]);
+  });
+
+  it("refusé : « en lecture » annoncé par la vidéo quittée, après la demande de la suivante (elle ne se serait plus lue toute seule)", () => {
+    const VIDEO_ITEM: IgEvent[] = [...PHOTO_READY, { type: "goToItem", index: 1 }, message({ kind: "igItem", index: 1, media: "video" }), message({ kind: "igPrimed", time: 0 }), { type: "play" }];
+    const leaving = run([...VIDEO_ITEM, { type: "goToItem", index: 2 }, message({ kind: "state", state: "playing" })]);
+    expect(leaving.state).toMatchObject({ navigating: true, playing: false });
+    // Sans demande en cours, l'annonce compte toujours.
+    expect(run([...VIDEO_ITEM, { type: "pause" }, message({ kind: "state", state: "playing" })]).state.playing).toBe(true);
   });
 
   it("refusé : pendant une flèche, l'image de la pause de la vidéo quittée ne réactive pas la couche", () => {

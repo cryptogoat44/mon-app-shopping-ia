@@ -44,7 +44,11 @@ describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", ()
     // KeyboardAvoidingView (avoidKeyboard) ; le champ et la liste sont dans la feuille.
     const people = sheetBlock(post, "<Sheet visible={peopleOpen}");
     // Charte d'homogénéité (croquis 27, 16 décembre 2026) : son titre centré, passé à la feuille commune.
-    expect(people).toContain("<Sheet visible={peopleOpen} onClose={() => setPeopleOpen(false)} avoidKeyboard style={styles.modalSheet} title={t.carousel.tagPeople}>");
+    expect(people).toContain("<Sheet visible={peopleOpen} onClose={() => setPeopleOpen(false)} avoidKeyboard style={vaultLarge ? styles.peopleSheetLarge : styles.modalSheet} title={t.carousel.tagPeople}>");
+    // Relecture des retours du build 14 : en très grand texte sur un petit iPhone, le titre prend trois lignes et le champ
+    // passait en partie derrière le clavier ; la feuille prend alors toute la place au-dessus de lui.
+    expect(post).toMatch(/peopleSheetLarge: \{[^}]*maxHeight: "100%", flexShrink: 1 \}/);
+    expect(post).toContain("const vaultLarge = fontScale > 1.6;");
     expect(people.indexOf("placeholder={t.carousel.searchPeople}")).toBeGreaterThan(-1);
     expect(people.lastIndexOf("</ScrollView>")).toBeLessThan(people.indexOf("</Sheet>"));
     const shared = read("components/sheet.tsx");
@@ -66,6 +70,9 @@ describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", ()
     expect(post).not.toContain("modalBackdrop");
     // La feuille « Ajouter une pièce » n'a pas de champ : elle ne demande pas à éviter le clavier.
     expect(sheetBlock(post, "<Sheet visible={pickerOpen}")).not.toContain("avoidKeyboard");
+    // … mais la légende peut être en cours d'écriture : son clavier est rangé avant, sinon il couvrirait la feuille.
+    expect(post).toMatch(/function openPicker\(\) \{[^}]*Keyboard\.dismiss\(\);\s*setPickerOpen\(true\);/);
+    expect(read("components/wish-alert-sheet.tsx")).toMatch(/Keyboard\.dismiss\(\);\s*setExplained\(true\);/);
   });
 
   it("« Nouvelle collection » et « Gérer » une collection : même protection", () => {

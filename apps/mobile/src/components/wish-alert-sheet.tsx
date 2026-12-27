@@ -408,7 +408,19 @@ export function WishAlertSheet({
           ))}
           {/* La phrase qui protège, toujours visible ; toute l'explication derrière « En savoir plus » (la phrase entière se
               touche). Pas pendant l'enregistrement : la feuille se fermerait sous l'explication. */}
-          <Pressable disabled={saving} onPress={() => setExplained(true)} style={withPressed(styles.explain)} hitSlop={EXPLAIN_HIT_SLOP} accessibilityRole="button" accessibilityLabel={`${t.wishAlerts.sheetPrivacy} ${t.common.learnMore}`} testID="alerte-en-savoir-plus">
+          <Pressable
+            disabled={saving}
+            onPress={() => {
+              // Le clavier du prix couvrirait l'explication (elle n'a pas de champ, elle se pose en bas).
+              Keyboard.dismiss();
+              setExplained(true);
+            }}
+            style={withPressed(styles.explain)}
+            hitSlop={EXPLAIN_HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel={`${t.wishAlerts.sheetPrivacy} ${t.common.learnMore}`}
+            testID="alerte-en-savoir-plus"
+          >
             <Text style={styles.note}>
               {t.wishAlerts.sheetPrivacy} <Text style={styles.more}>{largeText ? t.common.learnMore : asOneWord(t.common.learnMore)}</Text>
             </Text>

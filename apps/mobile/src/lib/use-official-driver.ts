@@ -246,6 +246,9 @@ export const IG_STILL_AFTER_MS = 180;
 /** Publication mêlée, retour à une photo : la seconde annonce du script (la photo calée) manque ; l'image est prise quand
  * même après ce délai (elle arrive 0,3 à 0,4 s après la première, mesuré sur une vraie publication). */
 export const IG_ARRIVAL_WAIT_MS = 900;
+/** Publication Instagram, d'une vidéo à une autre : l'attente (« Préparation… ») n'est montrée que si la vidéo rejointe
+ * n'est pas prête après ce délai ; d'ici là, le script garde l'élément quitté à l'écran. */
+export const IG_ITEM_VEIL_AFTER_MS = 600;
 
 export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver {
   const webRef = useRef<WebView>(null);

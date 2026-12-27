@@ -21,7 +21,7 @@ describe("toute vidéo se lit toute seule dès qu'elle est chargée", () => {
   const arrival = between(SCREEN, "// La lecture d'arrivée, quand la machine du lecteur ne l'a pas faite elle-même", "const chooseZone = useCallback(");
 
   it("chaque vidéo rejointe, une seule fois : la première pause du membre n'est jamais suivie d'une relance", () => {
-    expect(arrival).toContain('if (state.phase === "playing" || state.phase === "circled") playedItem.current = tk.photoIndex;');
+    expect(arrival).toContain('if ((state.phase === "playing" && focused) || state.phase === "circled") playedItem.current = tk.photoIndex;');
     expect(arrival).toContain("if (playedItem.current === tk.photoIndex || awaitedItem.current !== null || tk.pendingPhoto !== null) return;");
     expect(arrival).toMatch(/playedItem\.current = tk\.photoIndex;\s*play\(\);\s*\}, \[/);
     // L'élément suivant d'une publication mêlée a droit à la sienne.
@@ -50,10 +50,44 @@ describe("toute vidéo se lit toute seule dès qu'elle est chargée", () => {
   });
 });
 
+// Relecture de ces changements (27 décembre 2026) : les cas trouvés et corrigés avant l'envoi.
+describe("la lecture toute seule ne gêne jamais", () => {
+  it("écran quitté pendant « Préparation… » : TikTok est arrêté dès qu'il part, et se lit au retour", () => {
+    const covered = between(SCREEN, "const musicStarted = useRef(false);", "}, [platform, tk.playing, tk.music, focused]);");
+    expect(covered).toContain('if (platform !== "tiktok") return;');
+    expect(covered).toContain('if ((!focused && (tk.playing || tk.music === true)) || (first && phaseRef.current === "circled")) pauseRef.current();');
+    // La lecture d'arrivée n'est tenue pour faite que devant la personne.
+    expect(SCREEN).toContain("if (focusedRef.current) playedItem.current = tkRef.current.photoIndex;");
+  });
+
+  it("une recherche rouverte sur une vidéo d'une publication : le saut à son moment part avant la lecture ; un autre élément demandé l'oublie", () => {
+    const seek = SCREEN.indexOf("seekMoment(momentToSeek.seconds);");
+    expect(seek).toBeGreaterThan(-1);
+    expect(seek).toBeLessThan(SCREEN.indexOf("if (playedItem.current === tk.photoIndex || awaitedItem.current !== null || tk.pendingPhoto !== null) return;"));
+    expect(SCREEN).toContain("const seekMoment = hook.seek;");
+    expect(between(SCREEN, "const goTo = useCallback(", "dispatch({ type: \"item\", kind: \"photo\" });").match(/setMomentToSeek\(null\);/g)).toHaveLength(2);
+    // Revenu à un lecteur déjà ouvert : après la demande de l'élément (qui l'aurait oublié).
+    expect(SCREEN).toMatch(/goTo\(startAt\.photoIndex\);\s*setMomentToSeek\(keptMoment\(startAt\)\);/);
+  });
+
+  it("d'une vidéo à une autre : pas de voile « Préparation… » avant un vrai retard, et rien d'entourable entre-temps", () => {
+    expect(SCREEN).toContain('const rejoining = platform === "instagram" && isPhotos && !revealed && openedOnce.current;');
+    expect(SCREEN).toContain("revealed={revealed || (rejoining && !veil.late)}");
+    expect(SCREEN).toContain("traceAllowed={hook.frameConfirmed || posed !== null}");
+    expect(read("src", "lib", "use-official-driver.ts")).toContain("export const IG_ITEM_VEIL_AFTER_MS = 600;");
+  });
+
+  it("la musique d'un diaporama : la photo entourée par VoiceOver est gardée ; elle s'arrête quand la recherche part", () => {
+    expect(between(SCREEN, "const chooseZone = useCallback(", "[ensureFrame, hook]")).toContain("if (tkRef.current.music === true) hook.keepPhoto();");
+    expect(between(SCREEN, "const holdShown = useCallback(", "}, [hook]);")).toContain("if (tkRef.current.music === true) hook.keepPhoto();");
+    expect(SCREEN).toMatch(/if \(!working\) return;\s*Keyboard\.dismiss\(\);\s*if \(tkRef\.current\.music === true\) pauseRef\.current\(\);\s*\}, \[working\]\);/);
+  });
+});
+
 describe("publication Instagram mêlée : revenir à une photo montre cette photo", () => {
   it("une pièce entourée pendant l'arrivée attend que la photo soit calée ; l'image n'est jamais prise avant", () => {
     const capture = between(SCREEN, "const captureNow = useCallback(", "const result = await captureFrame(");
-    expect(capture).toMatch(/if \(arrivingRef\.current\) \{\s*for \(let waited = 0; waited < IG_ARRIVAL_WAIT_MS && arrivingRef\.current; waited \+= 40\)/);
+    expect(capture).toMatch(/if \(arrivingRef\.current && at\.still === droppedStill\.current\) \{\s*for \(let waited = 0; waited < IG_ARRIVAL_WAIT_MS && arrivingRef\.current; waited \+= 40\)/);
     expect(capture).toContain("await new Promise<void>((resolve) => setTimeout(resolve, IG_STILL_AFTER_MS));");
     expect(capture).toContain("if (!alive.current || token !== captureToken.current) return null;");
   });

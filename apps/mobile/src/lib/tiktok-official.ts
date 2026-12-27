@@ -936,8 +936,9 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       return onFrozen(state, event.ok, event.held, event.now);
     case "music": {
       if (state.phase !== "ready" || state.kind !== "photos") return stay(state);
-      // Lancée : le son d'abord, puis la lecture ; arrêtée : la pause, puis le son coupé (comme à l'ouverture).
-      if (!state.music) return { state: { ...state, music: true, pinned: false, muted: false, mutedByUs: false, soundTouched: true }, commands: [send("unMute"), send("play")] };
+      // Lancée : le son d'abord, puis la lecture ; arrêtée : la pause, puis le son coupé (comme à l'ouverture). Une photo
+      // gardée le reste si l'app a arrêté la musique elle-même (écran recouvert, recherche lancée) ; le bouton, lui, la rend.
+      if (!state.music) return { state: { ...state, music: true, muted: false, mutedByUs: false, soundTouched: true }, commands: [send("unMute"), send("play")] };
       return { state: { ...state, music: false, pinned: false, muted: true }, commands: [send("pause"), send("mute")] };
     }
     case "pin":

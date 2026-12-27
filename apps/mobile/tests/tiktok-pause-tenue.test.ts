@@ -639,7 +639,7 @@ describe("lecture d'arrivée : le voile se lève sur la vidéo qui joue", () => 
     expect(hook).toContain("autoplay: input.autoplay === true });");
     // L'écran : le voile levé sur une vidéo qui joue → droit à « lecture », et jamais de relance à la première pause.
     const ready = screen.slice(screen.indexOf("// ---- L'état de l'écran suit le lecteur ----"), screen.indexOf("// Arrière-plan, appel, Centre de contrôle"));
-    expect(ready).toMatch(/dispatch\(\{ type: "ready" \}\);[\s\S]{0,400}if \(tkRef\.current\.playing\) \{\s*playedItem\.current = tkRef\.current\.photoIndex;\s*dispatch\(\{ type: "play" \}\);/);
+    expect(ready).toMatch(/dispatch\(\{ type: "ready" \}\);[\s\S]{0,500}if \(tkRef\.current\.playing\) \{\s*if \(focusedRef\.current\) playedItem\.current = tkRef\.current\.photoIndex;\s*dispatch\(\{ type: "play" \}\);/);
   });
 });
 
@@ -819,6 +819,11 @@ describe("photos TikTok : la musique du diaporama, à la demande du membre", () 
     const again = tiktokStep(cut.state, { type: "music" });
     expect(kinds(again.commands)).toEqual(["unMute", "play"]);
     expect(again.state).toMatchObject({ music: true, pinned: false });
+    // Relecture : arrêtée par l'app (écran recouvert, recherche lancée) et non par le bouton, elle revient avec la photo
+    // toujours gardée ; avant, le premier appui sur le son la faisait défiler.
+    const covered = tiktokStep(shown.state, { type: "pause", now: 15_000 });
+    expect(covered.state).toMatchObject({ music: false, pinned: true });
+    expect(tiktokStep(covered.state, { type: "music" }).state).toMatchObject({ music: true, pinned: true, photoIndex: 2 });
     // Une recherche rouverte sur sa photo : gardée dès l'ouverture ; un lien partagé, non.
     expect(tiktokStart({ kind: "photos", photoIndex: 2, autoplay: true }).state).toMatchObject({ pinned: true, musicAtStart: true });
     expect(tiktokStart({ kind: "photos", autoplay: true }).state.pinned).toBe(false);

@@ -163,7 +163,8 @@ describe("la feuille partagée (components/sheet.tsx)", () => {
     expect(mover).toContain("{panel}");
     expect(code(sheet)).not.toContain("KeyboardAvoidingView");
     // Annoncé, puis relu une fois arrivé : une annonce perdue pendant l'ouverture ne laisse pas la feuille dessous.
-    for (const event of ["keyboardWillShow", "keyboardDidShow", "keyboardWillHide"]) expect(sheet).toContain(`Keyboard.addListener("${event}"`);
+    // Et une feuille ouverte pendant qu'un clavier descend (son départ déjà annoncé) ne reste pas suspendue au-dessus de rien.
+    for (const event of ["keyboardWillShow", "keyboardDidShow", "keyboardWillHide", "keyboardDidHide"]) expect(sheet).toContain(`Keyboard.addListener("${event}"`);
     expect(sheet).toContain("Keyboard.scheduleLayoutAnimation(event)");
   });
 

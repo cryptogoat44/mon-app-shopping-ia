@@ -456,6 +456,8 @@ function useKeyboardSpace(listening: boolean, windowHeight: number): number {
       Keyboard.addListener("keyboardWillShow", place),
       Keyboard.addListener("keyboardDidShow", place),
       Keyboard.addListener("keyboardWillHide", (event) => follow(0, event)),
+      // Une feuille ouverte pendant qu'un clavier descend : son départ a déjà été annoncé, seule son arrivée en bas reste.
+      Keyboard.addListener("keyboardDidHide", () => follow(0)),
     ];
     // Déjà là quand la feuille s'ouvre.
     follow(sheetKeyboardSpace(windowHeight, Keyboard.metrics()));

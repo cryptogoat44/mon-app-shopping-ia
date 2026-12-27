@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ActivityIndicator, BackHandler, Image, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, BackHandler, Image, Keyboard, Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
@@ -234,6 +234,8 @@ export default function NewPostScreen() {
   }
 
   function openPicker() {
+    // La légende en cours d'écriture : son clavier couvrirait la feuille (elle n'a pas de champ, elle se pose en bas).
+    Keyboard.dismiss();
     setPickerOpen(true);
     if (recentPieces === null) loadRecentPieces();
   }
@@ -601,7 +603,7 @@ export default function NewPostScreen() {
       {/* Retours du build 2 : la feuille remonte au-dessus du clavier de l'iPhone (comme wish-alert-sheet.tsx) ;
           sans cela, le champ et ce qu'on y tape restaient cachés dessous (avoidKeyboard). Sur le site, une simple vue.
           Charte (R5) : le champ des recherches de l'app (components/search-field.tsx). */}
-      <Sheet visible={peopleOpen} onClose={() => setPeopleOpen(false)} avoidKeyboard style={styles.modalSheet} title={t.carousel.tagPeople}>
+      <Sheet visible={peopleOpen} onClose={() => setPeopleOpen(false)} avoidKeyboard style={vaultLarge ? styles.peopleSheetLarge : styles.modalSheet} title={t.carousel.tagPeople}>
         <SearchField
           value={peopleQuery}
           onChangeText={setPeopleQuery}
@@ -729,6 +731,8 @@ const styles = themedStyles(() => ({
   publish: { marginTop: space.lg },
   // Feuille « Identifier des personnes » : posée au-dessus du clavier ; sur un petit iPhone, la liste rétrécit et défile.
   modalSheet: { paddingBottom: space.md, maxHeight: "70%", flexShrink: 1 },
+  // Très grand texte : le titre prend trois lignes ; toute la place au-dessus du clavier, pour que le champ reste visible.
+  peopleSheetLarge: { paddingBottom: space.md, maxHeight: "100%", flexShrink: 1 },
   peopleList: { flexShrink: 1 },
   emptyPicker: { fontSize: font.secondary, color: color.acier, textAlign: "center", padding: space.xl, lineHeight: lineHeight.secondary },
   skeletonRow: { minHeight: size.sheetRow, flexDirection: "row", alignItems: "center", gap: space.cell, paddingHorizontal: space.page },

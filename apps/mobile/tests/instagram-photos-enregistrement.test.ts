@@ -185,7 +185,9 @@ describe("vidéos Instagram (troisième enregistrement d'écran du fondateur) : 
     expect(GATE).toContain("const openedAt = useRef(Date.now()).current;");
     expect(GATE.match(/waitingSince=\{openedAt\}/g)).toHaveLength(2);
     expect(SCREEN).toContain("const mountedAt = useRef(waitingSince ?? Date.now()).current;");
-    expect(SCREEN).toContain("preparingSince={mountedAt}");
+    // Retours du build 14 : la même ; seule la vidéo d'une publication qui tarde à venir compte depuis sa demande.
+    expect(SCREEN).toContain("const [veil, setVeil] = useState({ since: mountedAt, late: false });");
+    expect(SCREEN).toContain("preparingSince={veil.since}");
   });
 });
 

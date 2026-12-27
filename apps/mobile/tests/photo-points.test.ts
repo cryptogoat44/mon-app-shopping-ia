@@ -118,6 +118,8 @@ describe("les points : la rangée et l'écran", () => {
     expect(strip).toContain("Haptics.selectionAsync().catch(() => {});");
     expect(strip).toContain("latest.current.onGo(target);");
     expect(strip).toMatch(/onPanResponderGrant: \(event\) => \{\s*row\.current = latest\.current\.dots;\s*setFrozen\(row\.current\);\s*last\.current = latest\.current\.centre;\s*follow\(event\);/);
+    // Retours du build 14, relecture : le point de la photo montrée ne demande rien (`choose` l'ignore) ; il le dit.
+    expect(strip).toContain("if (photoDotAt(event.nativeEvent.locationX, width.current, row.current) === latest.current.centre) latest.current.onHold?.();");
     // Une seule photo : aucun point à dessiner.
     expect(strip).toContain("{drawn.length > 1 ? (");
   });
@@ -192,7 +194,7 @@ describe("les points : la rangée et l'écran", () => {
   it("l'écran : une photo demandée pendant qu'une autre est en route attend son tour ; la dernière demandée gagne", () => {
     const go = screen.slice(screen.indexOf("const wantedPhoto = useRef<number | null>(null);"), screen.indexOf("/** « Effacer » (build 11"));
     // Retour du build 14 (26 décembre 2026) : pendant l'amorçage de la vidéo rejointe (voile revenu), elle attend aussi.
-    expect(go).toMatch(/if \(next >= 0 && \(hook\.revealed \? current\.pendingPhoto !== null : openedOnce\.current\)\) \{\s*wantedPhoto\.current = next;\s*awaitedItem\.current = null;\s*return;\s*\}/);
+    expect(go).toMatch(/if \(next >= 0 && \(hook\.revealed \? current\.pendingPhoto !== null : openedOnce\.current\)\) \{\s*wantedPhoto\.current = next;\s*awaitedItem\.current = null;\s*setMomentToSeek\(null\);\s*return;\s*\}/);
     expect(go).toMatch(/if \(!hook\.revealed \|\| tk\.pendingPhoto !== null \|\| wantedPhoto\.current === null\) return;\s*const wanted = wantedPhoto\.current;\s*wantedPhoto\.current = null;\s*if \(wanted !== tk\.photoIndex\) goTo\(wanted\);/);
   });
 
