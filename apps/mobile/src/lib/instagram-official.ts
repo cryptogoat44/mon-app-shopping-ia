@@ -80,6 +80,9 @@ export interface IgState {
   /** Le dernier saut demandé, base de ‹ › ; en pause, l'instant de l'image confirmée ; nul pendant la lecture tant
    * qu'aucun saut n'attend (‹ › partent alors de l'image montrée). */
   requested: number | null;
+  /** Le dernier saut demandé dont l'image n'est pas encore arrivée, gardé même si une lecture part entre-temps : l'image
+   * redemandée après une pause (« still ») est la sienne, jamais celle d'avant le saut. */
+  aim: number | null;
   /** Un saut demandé n'a pas encore son image confirmée. */
   seeking: boolean;
   /** L'image montrée est confirmée et c'est celle du dernier saut demandé : on peut entourer et photographier. */
@@ -142,6 +145,7 @@ export function igInitialState(input: { startAt?: number; scripted: boolean }): 
     silenced: false,
     shownTime: null,
     requested: null,
+    aim: null,
     seeking: false,
     frameReady: false,
     loadingFrame: false,
@@ -223,9 +227,10 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
       if (event.id === "found" && s.phase === "loading") toCard("not_found");
       else if (event.id === "adopt" && s.phase === "adopting") toCard("not_adopted");
       else if (event.id === "prime" && s.phase === "priming") toCard("not_primed");
-      // L'image de la pause n'a pas été annoncée : elle est redemandée à l'instant montré (un saut l'annonce toujours).
+      // L'image de la pause n'a pas été annoncée : elle est redemandée à l'instant montré, ou à celui du saut encore en
+      // route (un saut l'annonce toujours).
       else if (event.id === "still" && videoReady && !s.playing && !s.seeking && !s.frameReady && !s.loadingFrame && !s.navigating && s.shownTime !== null)
-        return igStep(state, { type: "seek", seconds: s.shownTime });
+        return igStep(state, { type: "seek", seconds: s.aim ?? s.shownTime });
       return out;
 
     case "play":
@@ -252,7 +257,7 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
       const max = s.duration ?? Number.POSITIVE_INFINITY;
       const seconds = Math.round(Math.min(Math.max(0, event.seconds), max) * 1000) / 1000;
       out.commands.push(igCommand("seekTo", seconds));
-      set({ requested: seconds, seeking: true, frameReady: false, loadingFrame: false, ended: false });
+      set({ requested: seconds, aim: seconds, seeking: true, frameReady: false, loadingFrame: false, ended: false });
       return out;
     }
 
@@ -340,7 +345,7 @@ function onMessage(
       if (message.media === "video") {
         out.timers.push({ id: "prime", ms: IG_PRIME_TIMEOUT_MS });
         // À l'ouverture, le script annonce aussi l'élément qu'il vient d'adopter : sa durée, déjà connue, est gardée.
-        set({ item, media: "video", phase: "priming", duration: joined ? null : s.duration, playing: false, ended: false, seeking: false, frameReady: false, loadingFrame: false, shownTime: null, requested: null, needsTap: null, unmuteOnPlay: !s.silenced, muted: true });
+        set({ item, media: "video", phase: "priming", duration: joined ? null : s.duration, playing: false, ended: false, seeking: false, frameReady: false, loadingFrame: false, shownTime: null, requested: null, aim: null, needsTap: null, unmuteOnPlay: !s.silenced, muted: true });
       } else {
         out.clearTimers.push("prime");
         set({ item, media: "photo", phase: "ready", playing: false, seeking: false, frameReady: true, loadingFrame: false, needsTap: null, duration: null, size: null });
@@ -358,6 +363,7 @@ function onMessage(
     case "igFrame": {
       if (s.phase !== "ready" || s.media !== "video") return out;
       if (s.navigating) return out;
+      if (!message.queued && message.target !== null && s.aim !== null && Math.abs(message.target - s.aim) < 0.001) set({ aim: null });
       if (s.playing) {
         // Saut fait pendant la lecture (‹ › ou la barre), confirmé : plus de saut en attente (l'image de la pause sera
         // acceptée), et le pas suivant repart de l'image montrée. Rien à entourer : la vidéo joue.
@@ -415,7 +421,7 @@ function onMessage(
       // moment gardé plus loin que sa fin y était ramené).
       if (s.duration === null) set({ duration: message.duration });
       if (s.phase !== "ready" || !s.playing) return out;
-      set({ shownTime: message.currentTime, duration: message.duration });
+      set({ shownTime: message.currentTime, aim: null, duration: message.duration });
       return out;
 
     case "muted":

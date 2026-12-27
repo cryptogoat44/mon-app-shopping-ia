@@ -391,6 +391,17 @@ describe("retours du build 14 : réseau lent", () => {
     expect(igCanTrace(igStep(asked.state, message({ kind: "igFrame", time: 5, target: 5, exact: true, queued: false })).state)).toBe(true);
   });
 
+  it("réseau très lent : un saut encore en route, Lecture puis Pause → c'est l'image de CE saut qui est redemandée, jamais celle d'avant", () => {
+    const paused = run([...PLAYING, { type: "pause" }, { type: "seek", seconds: 9 }, { type: "play" }, { type: "pause" }]);
+    expect(igStep(paused.state, { type: "timer", id: "still" }).commands).toEqual([igCommand("seekTo", 9)]);
+    // Son image arrivée, ou la vidéo repartie de là : l'instant montré fait foi à nouveau.
+    expect(igStep(paused.state, message({ kind: "igFrame", time: 9, target: 9, exact: true, queued: false })).state).toMatchObject({ aim: null, frameReady: true, shownTime: 9 });
+    const later = run([{ type: "play" }, message({ kind: "time", currentTime: 9.6, duration: 14 }), { type: "pause" }], paused.state);
+    expect(igStep(later.state, { type: "timer", id: "still" }).commands).toEqual([igCommand("seekTo", 9.6)]);
+    // Un autre élément : rien à retrouver de la vidéo quittée.
+    expect(run([{ type: "goToItem", index: 1 }, message({ kind: "igItem", index: 1, media: "video" })], { ...paused.state, item: { index: 0, count: 3 } }).state.aim).toBeNull();
+  });
+
   it("refusé : image déjà là, vidéo repartie, saut en route, saut qui bute, déjà en pause", () => {
     const still: IgEvent = { type: "timer", id: "still" };
     const landed = message({ kind: "igFrame", time: 5.02, target: null, exact: true, queued: false });
