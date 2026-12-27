@@ -22,7 +22,7 @@ import { TIKTOK_SEEK_SPACING_MS, type TikTokKind } from "@/lib/tiktok-official";
 import { useTikTokOfficial, type PlayerHolder } from "@/lib/use-tiktok-official";
 import { freezeAvailable } from "@/lib/player-capture";
 import { useInstagramPlayer } from "@/lib/use-instagram-player";
-import { igCanGoForward, igForwardEndAfter, igLayersShown, igRevealed, type IgCardReason } from "@/lib/instagram-official";
+import { igArriving, igCanGoForward, igForwardEndAfter, igLayersShown, igRevealed, type IgCardReason } from "@/lib/instagram-official";
 
 /** L'état que l'écran lit (mêmes noms que la machine de TikTok, que l'écran lisait déjà). */
 export interface OfficialDriverState {
@@ -84,6 +84,8 @@ export interface OfficialDriver {
   canGoForward: boolean;
   /** L'image montrée est confirmée (Instagram : saut suivi, image affichée) : on peut l'entourer et la photographier. */
   frameConfirmed: boolean;
+  /** Instagram, publication mêlée : la photo demandée n'est encore montrée que par sa copie ; aucune image n'est prise. */
+  arriving: boolean;
   /** Instagram seulement : la carte d'Instagram telle quelle (script coupé par le serveur ou en échec). */
   card: boolean;
   /** Instagram seulement : la raison de la carte, pour savoir si Instagram ne laisse pas lire la vidéo ici. */
@@ -104,6 +106,8 @@ export interface OfficialDriver {
   toggleSound: () => void;
   /** Build 10, photos TikTok : lance ou arrête la musique du diaporama. Sans effet pour Instagram. */
   toggleMusic: () => void;
+  /** Photos TikTok, musique en route : la photo montrée est gardée, la musique continue. Sans effet pour Instagram. */
+  keepPhoto: () => void;
   goToPhoto: (index: number) => void;
   retry: () => void;
   /** Build 10, TikTok seulement : la vidéo est arrêtée par la vue figée (lib/tiktok-official.ts, « pause tenue »). */
@@ -186,6 +190,7 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     layersShown: hook.layersShown,
     canGoForward: hook.canGoForward,
     frameConfirmed: true,
+    arriving: false,
     card: false,
     cardReason: null,
     loadingFrame: false,
@@ -201,6 +206,7 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     settle: hook.settle,
     toggleSound: hook.toggleSound,
     toggleMusic: hook.toggleMusic,
+    keepPhoto: hook.keepPhoto,
     goToPhoto: hook.goToPhoto,
     retry: hook.retry,
     holds: hook.holds,
@@ -237,6 +243,9 @@ export interface InstagramDriverInput {
 
 /** Instagram : une image entourable depuis ce temps (sans autre photo demandée) compte comme un arrêt confirmé. */
 export const IG_STILL_AFTER_MS = 180;
+/** Publication mêlée, retour à une photo : la seconde annonce du script (la photo calée) manque ; l'image est prise quand
+ * même après ce délai (elle arrive 0,3 à 0,4 s après la première, mesuré sur une vraie publication). */
+export const IG_ARRIVAL_WAIT_MS = 900;
 
 export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver {
   const webRef = useRef<WebView>(null);
@@ -272,12 +281,16 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
   // Les arrêts confirmés : chaque fois que l'image montrée devient entourable (pause, saut suivi, photo montrée), et
   // qu'elle le reste un instant (`IG_STILL_AFTER_MS`) : un doigt qui glisse sur les points ne déclenche pas une prise
   // d'image à chaque photo traversée.
+  // Publication mêlée : une photo rejointe n'est photographiée qu'une fois calée (seconde annonce du script). Avant, la
+  // vidéo d'avant se voit encore autour de sa copie, et cette mauvaise image restait à l'écran.
   const [still, setStill] = useState(0);
+  const arriving = igArriving(ig, mixed);
+  const stillAfter = arriving ? IG_ARRIVAL_WAIT_MS : IG_STILL_AFTER_MS;
   useEffect(() => {
     if (!ig.canTrace) return;
-    const timer = setTimeout(() => setStill((value) => value + 1), IG_STILL_AFTER_MS);
+    const timer = setTimeout(() => setStill((value) => value + 1), stillAfter);
     return () => clearTimeout(timer);
-  }, [ig.canTrace, ig.item.index]);
+  }, [ig.canTrace, ig.item.index, stillAfter]);
 
   // La photo demandée, jusqu'à la réponse du script, quel que soit l'élément qu'il montre (flèche d'Instagram
   // introuvable, élément inchangé), jusqu'au refus de la machine, ou jusqu'à la carte. Resté avant l'élément demandé
@@ -375,6 +388,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     layersShown: igLayersShown(ig),
     canGoForward: igCanGoForward(ig.item, forwardEnd),
     frameConfirmed: ig.canTrace,
+    arriving,
     card,
     cardReason: ig.cardReason,
     loadingFrame: ig.loadingFrame,
@@ -391,6 +405,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     settle: noop,
     toggleSound: useCallback(() => ig.mute(!ig.muted), [ig.mute, ig.muted]),
     toggleMusic: noop,
+    keepPhoto: noop,
     goToPhoto: useCallback(
       (index: number) => {
         setPending(index);

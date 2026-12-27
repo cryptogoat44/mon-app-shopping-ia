@@ -162,11 +162,13 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
 
   useEffect(() => {
     if (stage.kind !== "checking" || lookup === undefined || consent === null || start.pending) return;
-    // Build 10 (décision du fondateur du 12 décembre 2026) : un lien partagé se lit tout seul à l'arrivée ; une
-    // recherche rouverte (« Une autre pièce de cette vidéo », « Mes vidéos ») s'ouvre en pause à son moment. L'accord
-    // de la toute première fois (règle CNIL) n'est pas touché : sans lui, rien n'est chargé chez la plateforme.
-    decide(lookup, consent, start.trace === null);
-  }, [stage.kind, lookup, consent, start.pending, start.trace, decide]);
+    // Décision du fondateur du 26 décembre 2026 (retour sur le build 14 : « pour toutes les vidéos, je veux qu'elle se
+    // lise par défaut dès qu'elle est chargée ») : un lien partagé comme une recherche rouverte (« Une autre pièce de
+    // cette vidéo », « Mes vidéos », à partir de son moment) se lisent tout seuls. Avant (12 décembre), une recherche
+    // rouverte s'ouvrait en pause. L'accord de la toute première fois (règle CNIL) n'est pas touché : sans lui, rien
+    // n'est chargé chez la plateforme.
+    decide(lookup, consent, true);
+  }, [stage.kind, lookup, consent, start.pending, decide]);
 
   // Instagram : le code d'intégration officiel, demandé à notre serveur (oEmbed de Meta), comme au build 6.
   const igCanonical = stage.kind === "instagram" ? stage.canonicalUrl : null;

@@ -163,8 +163,15 @@ export interface TikTokState {
    * lui-même : l'écran le suit (au lieu de défaire chaque changement). */
   music: boolean;
   /** Build 10 (le fondateur, 14 décembre 2026 : « je veux que la musique soit mise par défaut ») : des photos ouvertes
-   * par un lien partagé lancent leur musique dès qu'elles sont prêtes (une fois) ; pas une recherche rouverte. */
+   * par un lien partagé lancent leur musique dès qu'elles sont prêtes (une fois) ; depuis le retour du build 14, une
+   * recherche rouverte aussi, sur SA photo, gardée (`pinned`). */
   musicAtStart: boolean;
+  /** Retour du fondateur sur le build 14 (26 décembre 2026 : « dès que je change de photo, le son se coupe ») : une photo
+   * choisie pendant que la musique joue RESTE montrée et la musique continue. TikTok n'a qu'une lecture pour les deux :
+   * il avance donc quand même, et chaque avance est défaite aussitôt, sous l'image posée (elle ne se voit pas ; essai sur
+   * le vrai lecteur : le retour part 10 ms après l'annonce, la musique ne s'interrompt pas). Le bouton du son, éteint
+   * puis rallumé, rend le défilement. */
+  pinned: boolean;
   /** Build 10 : la pause tenue est possible (module natif du build 10). */
   hold: boolean;
   /** Build 10, lecture d'arrivée (décision du fondateur du 12 décembre 2026) : le voile se lève sur la vidéo qui JOUE
@@ -209,6 +216,8 @@ export type TikTokEvent =
   | { type: "unfreeze" }
   /** Des photos : le membre lance ou arrête la musique du diaporama. */
   | { type: "music" }
+  /** Des photos : la photo montrée est gardée (son point touché, un zoom, une pièce entourée) ; la musique continue. */
+  | { type: "pin" }
   /** La vue web a été arrêtée par iOS. */
   | { type: "crash" }
   /** La page hôte n'a pas pu se charger : le repli. */
@@ -275,6 +284,8 @@ export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIn
     still: 0,
     music: false,
     musicAtStart: input.autoplay === true,
+    // Une recherche rouverte sur sa photo : gardée, la musique ne la fait pas défiler.
+    pinned: typeof input.photoIndex === "number" && input.kind === "photos",
     hold: input.hold === true && input.kind === "video",
     autoplay: input.autoplay === true && input.hold === true && input.kind === "video" && startAt <= TIKTOK_PRIME_NEAR_S,
     freezing: null,
@@ -763,10 +774,11 @@ function onPhotosReady(state: TikTokState, message: HostMessage, now: number): T
     if (index === state.pendingPhoto) return { state: { ...state, photoCount: count, photoIndex: index, pendingPhoto: null }, commands: [cancel("navigate"), timer("still", TIKTOK_STILL_AFTER_PHOTO_MS)] };
     return stay(state);
   }
-  // Un changement de photo que nous n'avons pas demandé (défilement de TikTok). La musique joue : c'est le diaporama,
-  // l'écran le suit (les points, l'image posée). Sinon : défait.
+  // Un changement de photo que nous n'avons pas demandé (défilement de TikTok). La musique joue et personne n'a choisi de
+  // photo : c'est le diaporama, l'écran le suit (les points, l'image posée). Sinon : défait.
   if (index !== state.photoIndex) {
-    if (state.music) return { state: { ...state, photoCount: count, photoIndex: index, previousPhoto: index }, commands: [timer("still", TIKTOK_STILL_AFTER_PHOTO_MS)] };
+    // Une photo gardée (choisie, touchée, entourée) : défait aussi, musique en route.
+    if (state.music && !state.pinned) return { state: { ...state, photoCount: count, photoIndex: index, previousPhoto: index }, commands: [timer("still", TIKTOK_STILL_AFTER_PHOTO_MS)] };
     return { state: { ...state, photoCount: count }, commands: [{ kind: "navigate", index: state.photoIndex }] };
   }
   return stay(state);
@@ -925,9 +937,11 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
     case "music": {
       if (state.phase !== "ready" || state.kind !== "photos") return stay(state);
       // Lancée : le son d'abord, puis la lecture ; arrêtée : la pause, puis le son coupé (comme à l'ouverture).
-      if (!state.music) return { state: { ...state, music: true, muted: false, mutedByUs: false, soundTouched: true }, commands: [send("unMute"), send("play")] };
-      return { state: { ...state, music: false, muted: true }, commands: [send("pause"), send("mute")] };
+      if (!state.music) return { state: { ...state, music: true, pinned: false, muted: false, mutedByUs: false, soundTouched: true }, commands: [send("unMute"), send("play")] };
+      return { state: { ...state, music: false, pinned: false, muted: true }, commands: [send("pause"), send("mute")] };
     }
+    case "pin":
+      return state.phase === "ready" && state.kind === "photos" && state.music && !state.pinned ? stay({ ...state, pinned: true }) : stay(state);
     case "unfreeze":
       // Rien n'a changé sur le lecteur : la vidéo joue, et la vue figée d'avant (si elle est encore là) partira avec
       // l'annonce de la lecture, comme pour toute reprise.
@@ -948,16 +962,12 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       if (!Number.isFinite(index) || index < 0 || index === state.photoIndex || index > PHOTO_PROBE_INDEX) return stay(state);
       if (state.photoCount !== null && index >= state.photoCount) return stay(state);
       if (state.photoCount === null && index > state.photoIndex && !canGoForward(state)) return stay(state);
-      // Retours du fondateur sur le build 11 (16 décembre 2026, point 26 : « les photos défilent toutes seules ; voulu :
-      // quand on choisit une photo, elle reste figée pour avoir le temps d'entourer ») : c'est la musique qui fait
-      // défiler le diaporama, et le lecteur de TikTok n'a aucune commande pour garder l'une sans l'autre (lecture et
-      // pause seulement). Une photo choisie par le membre (points, « ‹ » « › », VoiceOver) arrête donc d'abord la
-      // musique, comme son bouton (la pause, puis le son coupé), puis elle est demandée, lecteur arrêté (le chemin des
-      // photos sans musique) ; le bouton du son relance la musique, et le défilement avec elle.
-      const stopMusic: TikTokCommand[] = state.music ? [send("pause"), send("mute")] : [];
+      // Retours du fondateur : build 11 (16 décembre 2026, point 26), une photo choisie reste figée, le temps d'entourer ;
+      // build 14 (26 décembre 2026), et la musique ne se coupe plus. Le lecteur de TikTok n'a qu'une commande pour la
+      // musique et le défilement (lecture, pause) : la musique continue donc, et la photo choisie est GARDÉE (`pinned`).
       return {
-        state: { ...state, previousPhoto: state.photoIndex, photoIndex: index, pendingPhoto: index, ...(state.music ? { music: false, muted: true } : {}) },
-        commands: [cancel("still"), ...stopMusic, { kind: "navigate", index }, timer("navigate", PHOTO_PROBE_MS)],
+        state: { ...state, previousPhoto: state.photoIndex, photoIndex: index, pendingPhoto: index, pinned: state.music },
+        commands: [cancel("still"), { kind: "navigate", index }, timer("navigate", PHOTO_PROBE_MS)],
       };
     }
   }

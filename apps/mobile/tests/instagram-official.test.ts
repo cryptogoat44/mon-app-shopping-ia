@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { IG_PRIME_TIMEOUT_MS, igCanTrace, igInitialState, igStep, type IgEvent, type IgOutput, type IgState } from "../src/lib/instagram-official";
+import { IG_PRIME_TIMEOUT_MS, igArriving, igCanTrace, igInitialState, igStep, type IgEvent, type IgOutput, type IgState } from "../src/lib/instagram-official";
 import { igCommand, type IgFrameFlags } from "../src/lib/instagram-frame-script";
 import { PLAYER_TIMINGS, type HostMessage } from "../src/lib/player-state";
 
@@ -271,6 +271,26 @@ describe("carrousel : élément par élément, le script presse les flèches", (
     expect(igStep(video.state, message({ kind: "igPrimed", time: 0 })).state).toMatchObject({ phase: "ready", frameReady: true });
     const photo = run([...PHOTO_READY, { type: "goToItem", index: 2 }, message({ kind: "igItem", index: 2, media: "photo" })]);
     expect(photo.state).toMatchObject({ phase: "ready", media: "photo", frameReady: true, item: { index: 2, count: 3 } });
+  });
+
+  // Retour du fondateur sur le build 14 (26 décembre 2026) : « lorsque je reviens à la première photo qui n'est pas une
+  // vidéo dans la publication, j'ai un bug et ce n'est pas la première photo ». La photo rejointe est annoncée deux fois :
+  // par sa copie (la vidéo d'avant se voit encore autour), puis une fois calée ; l'image n'est prise qu'à la seconde.
+  it("publication mêlée, retour à une photo : « en arrivée » jusqu'à la seconde annonce ; jamais pour des photos seules, une vidéo, l'ouverture", () => {
+    const VIDEO_ITEM: IgEvent[] = [...PHOTO_READY, { type: "goToItem", index: 1 }, message({ kind: "igItem", index: 1, media: "video" }), message({ kind: "igPrimed", time: 0 })];
+    expect(igArriving(run(PHOTO_READY).state, true)).toBe(false);
+    expect(igArriving(run(VIDEO_ITEM).state, true)).toBe(false);
+    const back = run([...VIDEO_ITEM, { type: "goToItem", index: 0 }]).state;
+    expect(back.announced).toBe(0);
+    const preview = igStep(back, message({ kind: "igItem", index: 0, media: "photo" })).state;
+    expect(igCanTrace(preview)).toBe(true);
+    expect(igArriving(preview, true)).toBe(true);
+    expect(igArriving(preview, false)).toBe(false);
+    const settled = igStep(preview, message({ kind: "igItem", index: 0, media: "photo" })).state;
+    expect(settled.announced).toBe(2);
+    expect(igArriving(settled, true)).toBe(false);
+    // La photo suivante repart de zéro.
+    expect(igArriving(run([...VIDEO_ITEM, { type: "goToItem", index: 0 }, message({ kind: "igItem", index: 0, media: "photo" }), message({ kind: "igItem", index: 0, media: "photo" }), { type: "goToItem", index: 2 }, message({ kind: "igItem", index: 2, media: "photo" })]).state, true)).toBe(true);
   });
 
   it("refusé : pendant une flèche, l'image de la pause de la vidéo quittée ne réactive pas la couche", () => {

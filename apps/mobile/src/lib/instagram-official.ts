@@ -87,6 +87,10 @@ export interface IgState {
   item: { index: number; count: number | null };
   /** Une flèche du carrousel est en cours (« item » envoyé, pas encore de réponse) : aucune image n'est confirmée. */
   navigating: boolean;
+  /** Retour du build 14 : les annonces de suite de l'élément montré depuis la dernière demande. Une photo rejointe est
+   * annoncée deux fois par le script : par sa copie (aussitôt), puis une fois calée dans le carrousel ; entre les deux,
+   * dans une publication mêlée, la vidéo d'avant se voit encore autour de la copie. 0 : aucune (l'ouverture). */
+  announced: number;
 }
 
 export type IgEvent =
@@ -136,7 +140,15 @@ export function igInitialState(input: { startAt?: number; scripted: boolean }): 
     author: null,
     item: { index: 0, count: null },
     navigating: false,
+    announced: 0,
   };
+}
+
+/** Une photo d'une publication MÊLÉE vient d'être annoncée par sa seule copie : le carrousel n'est pas encore calé sur
+ * elle, l'image de l'écran contient encore la vidéo d'avant (retour du fondateur sur le build 14 : « lorsque je reviens
+ * à la première photo […] ce n'est pas la première photo »). Aucune image n'en est prise tant que cela dure. */
+export function igArriving(state: Pick<IgState, "phase" | "media" | "announced">, mixed: boolean): boolean {
+  return mixed && state.phase === "ready" && state.media === "photo" && state.announced === 1;
 }
 
 /** L'image montrée peut-elle être entourée (et photographiée) ? Seulement prête, en pause, image confirmée. */
@@ -246,7 +258,7 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
       if (s.item.count !== null && event.index >= s.item.count) return out;
       if (event.index === s.item.index) return out;
       out.commands.push(igCommand("item", event.index));
-      set({ playing: false, seeking: false, frameReady: false, loadingFrame: false, needsTap: null, navigating: true });
+      set({ playing: false, seeking: false, frameReady: false, loadingFrame: false, needsTap: null, navigating: true, announced: 0 });
       return out;
     }
 
@@ -308,7 +320,7 @@ function onMessage(
         return out;
       }
       const item = { index: message.index, count: s.item.count };
-      set({ navigating: false });
+      set({ navigating: false, announced: message.index === s.item.index ? s.announced + 1 : 1 });
       if (message.media === "video") {
         out.timers.push({ id: "prime", ms: IG_PRIME_TIMEOUT_MS });
         set({ item, media: "video", phase: "priming", playing: false, ended: false, seeking: false, frameReady: false, loadingFrame: false, shownTime: null, requested: null, needsTap: null, unmuteOnPlay: true, muted: true });
