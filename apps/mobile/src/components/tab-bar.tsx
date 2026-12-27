@@ -518,9 +518,10 @@ const styles = themedStyles(() => ({
   // l'appui long montre le nom de l'onglet en grand, et VoiceOver lit le nombre dans le libellé.
   count: {
     position: "absolute",
-    top: -7,
+    // Retour du fondateur sur le build 14 (croquis validé le 27 décembre 2026) : 3 points plus près de l'icône, 2 points plus bas.
+    top: -5,
     left: "50%",
-    marginLeft: 2,
+    marginLeft: -1,
     minWidth: 20,
     height: 20,
     paddingHorizontal: 3,

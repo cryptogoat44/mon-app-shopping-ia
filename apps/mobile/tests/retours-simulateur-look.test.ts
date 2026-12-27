@@ -54,6 +54,6 @@ describe("« Entourez la pièce » : la page ne reste pas descendue (deux fois s
 
 describe("« Réduire les animations » : l'ouverture ne montre que son fond", () => {
   it("pas de « S » fixe, peint pour le gris de l'attente : il paraissait dans un halo", () => {
-    expect(read("components/opening.tsx")).toContain("{skip ? null : <LogoWater ");
+    expect(read("components/opening.tsx")).toMatch(/\{skip \? null : \(\s*<View [^>]*>\s*<View [^>]*>\s*<WaterFilm /);
   });
 });

@@ -643,7 +643,11 @@ export const fr = {
     peekHint: "Affiche les pièces et leurs boutiques.",
     // 26 décembre 2026 (idée validée : « Garde les 4 ») : l'onglet sous le lecteur, la page d'en dessous, et le retour en haut.
     tabHint: "Descend jusqu'aux pièces.",
-    hereTitle: "Déjà repérées ici",
+    // Retour du build 14 (27 décembre 2026) : l'onglet se comprend tout seul, « 9 pièces » sur « déjà trouvées », et la page
+    // d'en dessous reprend ses mots.
+    tabCount: (count: number) => (count === 1 ? "1 pièce" : `${count} pièces`),
+    tabFound: (count: number) => (count === 1 ? "déjà trouvée" : "déjà trouvées"),
+    hereTitle: (count: number) => (count === 1 ? "Déjà trouvée ici" : "Déjà trouvées ici"),
     backUp: "Remonter",
     backUpHint: "Revient au lecteur.",
     confirm: "C'est bien cette pièce",

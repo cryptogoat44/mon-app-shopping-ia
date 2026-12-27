@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { WATER, openingPlace } from "../src/lib/welcome-water";
+import { OPENING_FADE_MS, OPENING_MS, OPENING_NAME_MS, water, welcomeWater } from "../src/theme/motion";
 
 // L'ouverture : le « S » sort de l'eau, puis l'app paraît. Ce qui ne doit jamais arriver (retour du fondateur du 24 décembre
 // 2026, « je voulais juste qu'elle soit plus fluide », et relecture « iPhone » du même jour) : un film qui joue caché sous
@@ -92,9 +94,9 @@ describe("quand elle joue (lib/opening.ts)", () => {
   });
 });
 
-describe("ce que l'iPhone voit (components/opening.tsx, logo-water.tsx)", () => {
+describe("ce que l'iPhone voit (components/opening.tsx)", () => {
   const opening = read("src/components/opening.tsx");
-  const film = read("src/components/logo-water.tsx");
+  const film = read("src/components/welcome-film.tsx");
 
   it("sur l'ivoire du logo en clair, sur le noir en sombre : la même couleur que l'écran de démarrage, donc rien ne saute", () => {
     expect(opening).toContain("page: { backgroundColor: color.eau }");
@@ -107,15 +109,22 @@ describe("ce que l'iPhone voit (components/opening.tsx, logo-water.tsx)", () => 
     expect(opening).toMatch(/useLayoutEffect\(\(\) => \{\s*openingStarted\(/);
   });
 
-  it("le film part quand on le voit, jamais caché sous l'écran de démarrage ; refusé, l'app paraît aussitôt", () => {
-    expect(opening).toContain("play={shown}");
-    expect(film).toContain("autoplay={false}");
-    expect(film).toContain("image.current?.startAnimating().catch(() => failed.current?.());");
+  // Choix du fondateur, 27 décembre 2026 (« B ») : « j'ai l'impression que le logo et l'entrée ne correspondent pas au travail
+  // qu'on a fait avec les nouvelles animations ». L'ancien petit film du logo (logo-water.tsx, sortie-*.webp) n'est plus dans l'app.
+  it("le même film que l'accueil, depuis son début ; refusé, l'app paraît aussitôt", () => {
+    expect(opening).toContain("<WaterFilm still={null} fromStart focused onStarted={() => setStarted(true)} onFailed={() => leaveRef.current()} />");
+    expect(film).toContain("return <WaterFilm {...props} focused={useIsFocused()} />;");
+    expect(read("src/components/welcome-film.web.tsx")).toMatch(/export function WaterFilm\([^)]*\)[^{]*\{\s*return null;/);
   });
 
-  it("fluide : le décodeur exact, aucune image redimensionnée une à une", () => {
-    expect(film).toContain("useAppleWebpCodec={false}");
-    expect(film).toContain("allowDownscaling={false}");
+  it("l'écran de démarrage s'efface sur la page nue, et le temps se compte du départ du film : rien ne joue caché", () => {
+    expect(opening).toContain("useEffect(() => onShown(), []);");
+    expect(opening).toContain("skip ? 0 : started ? OPENING_MS : GIVE_UP_MS");
+  });
+
+  it("SPOTTO sort dessous une fois le « S » posé, et ne compte pas pour celui de l'accueil", () => {
+    expect(opening).toContain("if (!started) return;");
+    expect(opening).toContain("<OpeningWordmark play={named} />");
   });
 
   it("un partage ou une capture qui attendait : l'ouverture s'efface, même s'il arrive un instant après", () => {
@@ -124,32 +133,29 @@ describe("ce que l'iPhone voit (components/opening.tsx, logo-water.tsx)", () => 
   });
 });
 
-describe("les films enregistrés (assets/marque/eau) : 60 images par seconde", () => {
-  /** Les durées (ms) des images d'un WebP animé, lues dans ses blocs « ANMF ». */
-  function durations(file: string): number[] {
-    const data = readFileSync(join(__dirname, "../assets/marque/eau", file));
-    const found: number[] = [];
-    for (let at = 12; at + 8 <= data.length; ) {
-      const size = data.readUInt32LE(at + 4);
-      if (data.toString("latin1", at, at + 4) === "ANMF") found.push(data.readUIntLE(at + 8 + 12, 3));
-      at += 8 + size + (size % 2);
-    }
-    return found;
-  }
-
-  it.each(["sortie-jour.webp", "sortie-nuit.webp"])("%s : 16 ou 17 ms par image (l'eau encore immobile du tout début peut tenir en une seule)", (file) => {
-    const [first = 0, ...all] = durations(file);
-    expect(first).toBeLessThanOrEqual(67);
-    expect(all.length).toBeGreaterThan(100);
-    for (const one of all) expect([16, 17]).toContain(one);
+describe("son temps et sa place, sur chaque iPhone", () => {
+  it("le nom est entier avant que l'app paraisse, et le film n'a pas encore bouclé", () => {
+    const letters = "SPOTTO".length;
+    expect(OPENING_NAME_MS + (letters - 1) * water.letterStep + water.letter).toBeLessThan(OPENING_MS);
+    expect(OPENING_MS + OPENING_FADE_MS).toBeLessThan(welcomeWater.loop);
+    // Assez courte pour quelqu'un qui ouvre l'app dix fois par jour ; un toucher la passe.
+    expect(OPENING_MS).toBeLessThanOrEqual(3000);
   });
 
-  it("l'ouverture dure le temps de son film", () => {
-    const length = (file: string) => durations(file).reduce((sum, one) => sum + one, 0);
-    const total = length("sortie-nuit.webp");
-    const shown = Number(/OPENING_MS = (\d+)/.exec(read("src/theme/motion.ts"))![1]);
-    expect(length("sortie-jour.webp")).toBe(total);
-    expect(shown).toBeLessThanOrEqual(total);
-    expect(total - shown).toBeLessThanOrEqual(360);
+  /** Largeur et hauteur : iPhone SE (petit et grand), 13 mini, 15, 17 Pro, 17 Pro Max. */
+  it.each([
+    [320, 568],
+    [375, 667],
+    [375, 812],
+    [390, 844],
+    [402, 874],
+    [440, 956],
+  ])("%i × %i : le film couvre l'écran jusqu'en bas ; SPOTTO est sous les vagues, entier dans l'écran", (width, height) => {
+    const place = openingPlace(width);
+    const scale = width / WATER.width;
+    expect(place.height).toBeGreaterThanOrEqual(height);
+    expect(place.nameTop).toBeGreaterThan((WATER.letterY + WATER.reach) * scale);
+    // La ligne du nom : 49 points, la même sur tous les iPhone.
+    expect(place.nameTop + 49).toBeLessThan(height - 20);
   });
 });

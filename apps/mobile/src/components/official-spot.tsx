@@ -1226,6 +1226,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     : shownHandle
       ? t.player.videoBy(platformName, shownHandle)
       : t.player.frameTitle(platformName);
+  // Tailles d'accessibilité : l'onglet des pièces déjà trouvées a sa propre ligne.
+  const tabWrapped = found !== null && fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   const position = photoPositionText(tk.photoIndex, tk.photoCount);
   const contextLabel = isPhotos ? t.player.photos.attachedPhotos(platformName, hook.card ? null : position) : undefined;
   const zoomEnabled = paused && revealed && layersShown && posed !== null && !scrubbing;
@@ -1555,10 +1557,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               {/* La ligne de 44 pt : l'attribution (le compte, « Ouvrir dans … ») et « Toute l'image », en pause
                   seulement, avec VoiceOver (sa place reste en lecture : rien ne saute). À droite, l'onglet des pièces déjà
                   repérées, loin des commandes de la vidéo (validé par le fondateur le 26 décembre 2026). */}
-              <View style={[styles.line, found && fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM ? styles.lineWrapped : null]}>
+              <View style={[styles.line, tabWrapped ? styles.lineWrapped : null]}>
                 <View style={styles.attribution}>
-                  <Text style={styles.caption} numberOfLines={1}>
-                    {caption}
+                  {/* À côté de l'onglet, le compte seul : « Ouvrir dans … » dit déjà la plateforme. VoiceOver garde la phrase. */}
+                  <Text style={styles.caption} numberOfLines={1} accessibilityLabel={caption}>
+                    {found && shownHandle ? `@${shownHandle}` : caption}
                   </Text>
                   {openUrl ? (
                     <Pressable onPress={openInApp} hitSlop={HIT_SLOP} style={styles.openLink} accessibilityRole="link" accessibilityLabel={t.player.openIn(platformName)}>
@@ -1580,7 +1583,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                     </Pressable>
                   </View>
                 ) : null}
-                {found ? <FoundTab found={found} arriving={!tabSeen} onPress={floors.goDown} /> : null}
+                {found ? <FoundTab found={found} arriving={!tabSeen} wrapped={tabWrapped} onPress={floors.goDown} /> : null}
               </View>
               {/* Instagram : un saut pas encore suivi par l'image ; on ne peut pas entourer tant qu'elle n'est pas là. */}
               {hook.loadingFrame && paused && !card ? (

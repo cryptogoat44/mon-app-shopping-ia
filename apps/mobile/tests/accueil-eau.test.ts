@@ -109,6 +109,18 @@ describe("le film, gardé quand l'écran est remonté (lib/welcome-film.ts)", ()
     expect(player!.calls).toEqual(["play"]);
   });
 
+  it("l'ouverture d'un membre a son lecteur à elle : finie, elle ne retire jamais son film à l'accueil paru dessous", async () => {
+    const { openingFilm, takeFilm, leaveFilm } = await load();
+    const opening = openingFilm(1);
+    expect(video.players[0]!.currentTime).toBe(0);
+    const welcome = takeFilm(1, false);
+    expect(welcome.player).not.toBe(opening.player);
+    leaveFilm(opening);
+    vi.advanceTimersByTime(5000);
+    expect(video.players.map((player) => player.released)).toEqual([true, false]);
+    expect(takeFilm(1, false).player).toBe(welcome.player);
+  });
+
   it("langue changée : il s'arrête, garde l'image qu'on voit, et l'écran remonté reprend le même film au même endroit", async () => {
     const { takeFilm, leaveFilm, holdFilm, filmResumed, freeFrame } = await load();
     const film = takeFilm(1, false);
