@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, OFFICIAL_LINE_LIFT, officialFrame } from "../src/lib/official-layout";
 import { CONTROLS_HEIGHT } from "../src/lib/player-state";
-import { SCROLL_STAYS_INSIDE } from "../src/lib/scroll-stays-inside";
+import { GESTURES_STAY_INSIDE } from "../src/lib/gestures-stay-inside";
+import { listKeepsTouch, startsSheetDrag, type TouchedView } from "../src/lib/sheet-motion";
 import { appSources } from "./charte-sources";
 
 // Rapport du simulateur sur d55147f (27 décembre 2026), quatre points :
@@ -89,16 +90,124 @@ describe("faire défiler une feuille ne ferme plus le clavier", () => {
   });
 
   it("avec la racine de la feuille, le doigt reste à sa liste et le clavier reste ouvert", () => {
-    expect(scrollInSheet(SCROLL_STAYS_INSIDE)).toEqual({ during: "la feuille", keyboard: "ouvert" });
+    expect(scrollInSheet(GESTURES_STAY_INSIDE)).toEqual({ during: "la feuille", keyboard: "ouvert" });
   });
 
   it("toutes les feuilles de l'app l'ont : elle est à la racine de la feuille commune", () => {
-    expect(read("components/sheet.tsx")).toContain("<View style={styles.root} onAccessibilityEscape={dismissByMember} {...SCROLL_STAYS_INSIDE}>");
+    expect(read("components/sheet.tsx")).toContain("<View style={styles.root} onAccessibilityEscape={dismissByMember} {...GESTURES_STAY_INSIDE}>");
     const list = module("react-native/Libraries/Components/ScrollView/ScrollView.js");
     const body = (name: string) => list.slice(list.indexOf(`  ${name}: (`), list.indexOf("\n  };", list.indexOf(`  ${name}: (`)));
     expect(body("_handleScrollShouldSetResponder")).toContain("return this._isTouching;");
     expect(body("_handleResponderTerminationRequest")).toContain("return !this._observedScrollSinceBecomingResponder;");
     expect(body("_handleResponderRelease")).toContain("!this._observedScrollSinceBecomingResponder");
+  });
+});
+
+// ---------------------------------------------------------------- 1 bis. tirer la feuille pour la fermer
+
+// Rapport du simulateur sur 81e8694 (27 décembre 2026) : « seule la petite barre du haut marche. Tirer le titre ne fait
+// rien » ; et, dans l'alerte défilée, un geste vif vers le bas fermait la feuille : le prix saisi était perdu.
+
+/** Ce que la racine de la feuille arrêtait sur 81e8694 : le défilement seulement. */
+const SCROLL_ONLY = { onScrollShouldSetResponder: GESTURES_STAY_INSIDE.onScrollShouldSetResponder };
+
+/** Le doigt se pose dans une feuille (dans une fenêtre, dans une page) et descend : qui le tient ? */
+function pullDown(root: object, on: "la poignée" | "le titre" | "une ligne" | "le texte", { scrolled = 0, typing = false, up = false } = {}) {
+  const { send, holder } = gestures();
+  type View = { props: Handlers } & TouchedView;
+  const fiber = (name: string, props: object, parent: Fiber | null, view: TouchedView = {}): Fiber => ({
+    name,
+    tag: 5,
+    stateNode: { props: props as Handlers, scrollTop: 0, tagName: "RN:View", ...view, parentElement: parent?.stateNode ?? null } as View,
+    return: parent,
+    alternate: null,
+  });
+  // La page derrière est défilée, elle aussi : elle ne compte pas.
+  const page = fiber("la page", { onMoveShouldSetResponder: () => true }, null, { scrollTop: 500, tagName: "RN:ScrollView" });
+  const modal = fiber("la fenêtre", { onStartShouldSetResponder: () => true }, page);
+  let held = false;
+  let dy = 0;
+  const panel: Fiber = fiber(
+    "la feuille",
+    {
+      onStartShouldSetResponderCapture: (event: { target: TouchedView; currentTarget: unknown }) => {
+        // React Native ne dit pas ici qui est interrogé : la feuille se désigne par sa propre référence.
+        expect(event.currentTarget ?? null).toBeNull();
+        held = listKeepsTouch(event.target, panel.stateNode as TouchedView, typing);
+        return false;
+      },
+      onMoveShouldSetResponder: () => !held && startsSheetDrag(0, dy),
+    },
+    fiber("la racine", root, modal)
+  );
+  const button = { onStartShouldSetResponder: () => true };
+  // Une ScrollView prend le doigt d'avance quand le clavier est ouvert (« handled »).
+  const list = fiber("la liste", { onStartShouldSetResponder: () => typing }, panel, { scrollTop: scrolled, tagName: "RN:ScrollView" });
+  const target = {
+    "la poignée": () => fiber("la poignée", button, panel),
+    "le titre": () => fiber("le titre", {}, panel),
+    "une ligne": () => fiber("une ligne", button, list),
+    "le texte": () => fiber("le texte", {}, list),
+  }[on]();
+  const at = (pageY: number, timestamp: number) => {
+    const touch = { identifier: 1, target: 1, pageX: 10, pageY, timestamp };
+    return { touches: [touch], changedTouches: [touch], timestamp, target: 1 };
+  };
+  send(target, "topTouchStart", at(300, 1));
+  dy = up ? -40 : 40;
+  send(target, "topTouchMove", at(300 + dy, 2));
+  return holder()?.name ?? "personne";
+}
+
+describe("tirer la feuille vers le bas", () => {
+  it("le défaut du simulateur, rejoué avec le vrai code de React Native : la fenêtre prend le doigt, seule la poignée tire", () => {
+    expect(module("react-native/Libraries/Modal/Modal.js")).toMatch(/onStartShouldSetResponder=\{this\._shouldSetResponder\}/);
+    expect(pullDown(SCROLL_ONLY, "la poignée")).toBe("la feuille");
+    // (La page, elle, était interrogée, et pouvait prendre le doigt.)
+    expect(pullDown(SCROLL_ONLY, "le titre")).toBe("la page");
+    expect(pullDown(SCROLL_ONLY, "le texte")).toBe("la page");
+  });
+
+  it("la poignée, le titre et le contenu en haut de sa liste tirent la feuille", () => {
+    for (const on of ["la poignée", "le titre", "une ligne", "le texte"] as const) expect(pullDown(GESTURES_STAY_INSIDE, on), on).toBe("la feuille");
+  });
+
+  it("une liste défilée garde le doigt : la remonter, même vite, ne ferme plus la feuille ; son titre la tire toujours", () => {
+    expect(pullDown(GESTURES_STAY_INSIDE, "une ligne", { scrolled: 120 })).toBe("une ligne");
+    expect(pullDown(GESTURES_STAY_INSIDE, "le texte", { scrolled: 120 })).toBe("personne");
+    expect(pullDown(GESTURES_STAY_INSIDE, "le texte", { scrolled: 120, typing: true })).toBe("la liste");
+    expect(pullDown(GESTURES_STAY_INSIDE, "le titre", { scrolled: 120 })).toBe("la feuille");
+  });
+
+  it("clavier ouvert, la liste ne tire jamais la feuille, même en haut : ce qu'on écrit n'est pas perdu ; la poignée et le titre, si", () => {
+    expect(pullDown(GESTURES_STAY_INSIDE, "le texte", { typing: true })).toBe("la liste");
+    expect(pullDown(GESTURES_STAY_INSIDE, "une ligne", { typing: true })).toBe("une ligne");
+    expect(pullDown(GESTURES_STAY_INSIDE, "le titre", { typing: true })).toBe("la feuille");
+    expect(pullDown(GESTURES_STAY_INSIDE, "la poignée", { typing: true })).toBe("la feuille");
+  });
+
+  it("un geste vers le haut ne tire rien, et la page derrière ne le reçoit jamais", () => {
+    for (const on of ["la poignée", "le titre", "une ligne", "le texte"] as const) expect(["personne", on], on).toContain(pullDown(GESTURES_STAY_INSIDE, on, { up: true }));
+  });
+
+  it("la feuille regarde le doigt se poser, sans le prendre : le tenir d'avance bloquerait ses listes (React Native, iPhone)", () => {
+    const sheet = read("components/sheet.tsx");
+    const start = sheet.slice(sheet.indexOf("onStartShouldSetPanResponderCapture:"), sheet.indexOf("onMoveShouldSetPanResponder:"));
+    expect(start).toContain("listHasTouch.current = listKeepsTouch(event.target as TouchedView, panelRef.current as TouchedView | null, Keyboard.isVisible());");
+    expect(sheet).toMatch(/const panel = \(\s*<View\s+style=\{\[styles\.panel, style\]\}\s+ref=\{panelRef\}/);
+    expect(start).toContain("return false;");
+    expect(sheet).toMatch(/onMoveShouldSetPanResponder: [^\n]*\n\s*!listHasTouch\.current &&/);
+    expect(sheet).not.toContain("onStartShouldSetPanResponder:");
+    expect(module("react-native/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm")).toMatch(/_shouldDisableScrollInteraction\s*\{\s*UIView \*ancestorView = self\.superview;/);
+  });
+
+  it("les noms lus sur une vue existent bien dans React Native", () => {
+    const element = module("react-native/src/private/webapis/dom/nodes/ReadOnlyElement.js");
+    expect(element).toContain("get scrollTop(): number {");
+    expect(element).toContain("get tagName(): string {");
+    expect(module("react-native/src/private/webapis/dom/nodes/ReadOnlyNode.js")).toContain("get parentElement(): ReadOnlyElement | null {");
+    expect(module("react-native/ReactCommon/react/renderer/dom/DOM.cpp")).toContain('canonicalComponentName.insert(0, "RN:");');
+    expect(module("react-native/ReactCommon/react/renderer/components/scrollview/ScrollViewShadowNode.cpp")).toContain('ScrollViewComponentName[] = "ScrollView";');
   });
 });
 

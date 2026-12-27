@@ -3,8 +3,8 @@ import { Animated, Keyboard, Modal, PanResponder, Platform, Pressable, StyleShee
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { InSheet } from "@/lib/in-sheet";
-import { SCROLL_STAYS_INSIDE } from "@/lib/scroll-stays-inside";
-import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, sheetKeyboardSpace, startsSheetDrag } from "@/lib/sheet-motion";
+import { GESTURES_STAY_INSIDE } from "@/lib/gestures-stay-inside";
+import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, listKeepsTouch, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, sheetKeyboardSpace, startsSheetDrag, type TouchedView } from "@/lib/sheet-motion";
 import { CheckIcon } from "@/components/icons";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
@@ -106,6 +106,9 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
   const laidOut = useRef(false);
   const waitingForLayout = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragged = useRef(0);
+  // Le doigt s'est posé sur une liste défilée (ou clavier ouvert) : ce geste est à elle (lib/sheet-motion.ts).
+  const listHasTouch = useRef(false);
+  const panelRef = useRef<View>(null);
   const titleRef = useRef<Text>(null);
   // Les gestes sont créés une fois ; ils lisent les valeurs à jour ici.
   const latest = useRef({ visible, onClose, dismissible, closeViaVisible, windowHeight });
@@ -217,12 +220,19 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
   useEffect(() => stopWaiting, []);
 
   // Glisser vers le bas : la feuille suit le doigt (jamais plus haut que sa place), le voile s'éclaircit ; lâchée assez
-  // bas ou d'un geste vif, elle se ferme, sinon elle revient. Un défilement ou un toucher dans la feuille restent à elle.
+  // bas ou d'un geste vif, elle se ferme, sinon elle revient. Un défilement ou un toucher dans la feuille restent à elle :
+  // une liste défilée se remonte sans jamais tirer la feuille (listKeepsTouch, lu quand le doigt se pose).
   const drag = useMemo(
     () =>
       PanResponder.create({
+        // Seulement regarder, jamais prendre : la feuille qui tiendrait le doigt d'avance empêcherait ses listes de défiler.
+        // (`panelRef`, et non `event.currentTarget` : React Native ne le remplit pas pour cette question.)
+        onStartShouldSetPanResponderCapture: (event) => {
+          if (event.nativeEvent.touches.length === 1) listHasTouch.current = listKeepsTouch(event.target as TouchedView, panelRef.current as TouchedView | null, Keyboard.isVisible());
+          return false;
+        },
         onMoveShouldSetPanResponder: (_event, gesture) =>
-          latest.current.dismissible && (phase.current === "open" || phase.current === "opening") && startsSheetDrag(gesture.dx, gesture.dy),
+          !listHasTouch.current && latest.current.dismissible && (phase.current === "open" || phase.current === "opening") && startsSheetDrag(gesture.dx, gesture.dy),
         onPanResponderGrant: () => {
           offset.stopAnimation();
           backdrop.stopAnimation();
@@ -275,6 +285,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
   const panel = (
     <View
       style={[styles.panel, style]}
+      ref={panelRef}
       onLayout={onPanelLayout}
       accessibilityViewIsModal
       testID={testID}
@@ -314,8 +325,9 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
 
   return (
     <Modal visible={shown} transparent animationType="none" onRequestClose={dismissByMember} onDismiss={onDismiss}>
-      {/* Le défilement s'arrête ici : la page qui porte la feuille ne prend plus le doigt, ni ne ferme le clavier. */}
-      <View style={styles.root} onAccessibilityEscape={dismissByMember} {...SCROLL_STAYS_INSIDE}>
+      {/* Les gestes s'arrêtent ici : ni la fenêtre ni la page qui porte la feuille ne prennent le doigt (on tire la feuille
+          par son titre, et la page ne ferme plus le clavier). */}
+      <View style={styles.root} onAccessibilityEscape={dismissByMember} {...GESTURES_STAY_INSIDE}>
         {/* Le voile, à part de la feuille : il apparaît et s'efface en fondu, sur place (jamais il ne monte avec elle). */}
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
           <Pressable style={styles.fill} onPress={dismissByMember} accessible={false} testID="feuille-voile" />

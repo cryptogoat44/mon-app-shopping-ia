@@ -36,6 +36,29 @@ export function startsSheetDrag(dx: number, dy: number): boolean {
   return dy > SHEET_DRAG.start && Math.abs(dy) > Math.abs(dx) * 1.2;
 }
 
+/** Ce qu'on lit d'une vue sous le doigt : React Native et le site ont les mêmes noms (`event.target`). */
+export interface TouchedView {
+  readonly scrollTop?: number;
+  readonly tagName?: string;
+  readonly parentElement?: TouchedView | null;
+}
+
+/** Le doigt se pose sur `target`, dans la feuille `panel` : le geste est-il à la liste, et jamais à la feuille ? Décidé une
+ * fois, quand le doigt se pose, et tenu jusqu'à ce qu'il se lève. Rapport du simulateur sur 81e8694 (27 décembre 2026) :
+ * dans l'alerte de prix, défilée, un geste vif vers le bas pour remonter fermait la feuille, et le prix saisi était perdu.
+ * - Une liste déjà défilée (`scrollTop`) garde le geste : on la remonte. Même arrivée en haut sous le doigt, elle ne rend
+ *   pas la feuille ; il faut reposer le doigt.
+ * - Clavier ouvert (`typing`), toute liste le garde, même en haut : un geste de trop ne perd pas ce qu'on écrit.
+ * Tout le reste (la poignée, le titre, le bas de la feuille, une liste en haut) tire la feuille. */
+export function listKeepsTouch(target: TouchedView | null | undefined, panel: TouchedView | null | undefined, typing: boolean): boolean {
+  for (let view = target; view && view !== panel; view = view.parentElement) {
+    // Un point de marge : une liste au repos peut être à une fraction de point du haut.
+    if ((view.scrollTop ?? 0) > 1) return true;
+    if (typing && view.tagName === "RN:ScrollView") return true;
+  }
+  return false;
+}
+
 /** Où suit la feuille quand le doigt est descendu de `dy` points : jamais plus haut que sa place. */
 export function sheetDragOffset(dy: number): number {
   return Number.isFinite(dy) && dy > 0 ? dy : 0;
