@@ -65,14 +65,6 @@ export const HOLD_RELEASE_FADE_MS = 70;
 /** Pause tenue, reprise : le son coupé sous la vue figée revient ce délai après « lecture » annoncée (la vidéo a
  * démarré sans le son : l'iPhone ne coupe plus la lecture un quart de seconde, enregistrement du 13 décembre, 23:42). */
 export const HOLD_SOUND_AFTER_MS = 150;
-/** Pause tenue, reprise : le même délai quand le son était déjà coupé pendant la pause (HOLD_QUIET_AFTER_MS) : le moteur
- * du son tourne déjà, le son revient avec l'image (retour du fondateur du 27 décembre 2026 : « un léger décalage
- * lorsque je reprends la vidéo, 2 dixièmes de seconde »). Reprise plus rapide : HOLD_SOUND_AFTER_MS, comme avant. */
-export const HOLD_SOUND_AWAKE_MS = 30;
-/** Pause tenue : le son est coupé ce délai APRÈS l'arrêt, sous la vue figée, au lieu de l'être à l'instant de la reprise
- * (retour du fondateur sur le build 14 : « lorsque je mets pause et que je refais la lecture, les grésillements
- * apparaissent »). La reprise n'envoie alors plus que « lecture ». Le délai laisse finir la pause du téléphone. */
-export const HOLD_QUIET_AFTER_MS = 200;
 /** Pause tenue : après une reprise, TikTok garde un court instant ses vidéos suggérées à l'écran ; aucune image n'est
  * figée avant ce délai après « lecture » annoncée (ou le second, plus long, après la commande, si l'annonce manque).
  * 0,2 s : à chaque reprise, la vue figée commence à partir 150 ms après l'annonce — le fondateur n'y a jamais vu les
@@ -120,10 +112,8 @@ export type TikTokTimer =
   | "holdRelease"
   | "end"
   /** Pause tenue, reprise : le son revient quand la vue figée s'en va. */
-  | "resumeSound"
-  /** Pause tenue : le son se coupe une fois la vidéo arrêtée, prêt pour la reprise. */
-  | "quietPause";
-const ALL_TIMERS: readonly TikTokTimer[] = ["noAnswer", "primeBackstop", "primePause", "primeSeek", "probe", "navigate", "tapPlay", "still", "stepFreeze", "stepBackstop", "holdRelease", "end", "resumeSound", "quietPause"];
+  | "resumeSound";
+const ALL_TIMERS: readonly TikTokTimer[] = ["noAnswer", "primeBackstop", "primePause", "primeSeek", "probe", "navigate", "tapPlay", "still", "stepFreeze", "stepBackstop", "holdRelease", "end", "resumeSound"];
 
 export interface TikTokState {
   phase: TikTokPhase;
@@ -198,8 +188,6 @@ export interface TikTokState {
   stepPlaying: boolean;
   /** Pause tenue : le son coupé le temps d'un pas, rouvert après l'image. */
   stepMuted: boolean;
-  /** Reprise d'une pause tenue : le son était déjà coupé avant « Lecture » ; il revient avec l'image. */
-  soundAwake: boolean;
   /** Pause tenue : un saut demandé pendant qu'une image se figeait, rejoué dès sa réponse. */
   stepAgain: number | null;
   /** L'heure (ms) du dernier temps reçu en lecture : l'instant montré est estimé entre deux temps (toutes les 0,5 s). */
@@ -305,7 +293,6 @@ export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIn
     stepping: false,
     stepPlaying: false,
     stepMuted: false,
-    soundAwake: false,
     stepAgain: null,
     timeAt: null,
   };
@@ -349,7 +336,6 @@ function reload(state: TikTokState, params: TikTokParams, extra: Partial<TikTokS
     stepping: false,
     stepPlaying: false,
     stepMuted: false,
-    soundAwake: false,
     stepAgain: null,
     timeAt: null,
   };
@@ -518,7 +504,6 @@ function onFrozen(state: TikTokState, ok: boolean, held: boolean, now: number): 
   }
   // Le téléphone n'a pas pu figer (app en retrait) : la pause du build 9, et son arrêt confirmé.
   if (!ok) return { state: next, commands: [...commands, send("pause"), timer("still", why === "pause" ? TIKTOK_STILL_AFTER_PAUSE_MS : TIKTOK_STILL_AFTER_SEEK_MS)] };
-  if (next.held && !next.muted) commands.push(timer("quietPause", HOLD_QUIET_AFTER_MS));
   return { state: next, commands };
 }
 
@@ -697,7 +682,7 @@ function onVideoReady(state: TikTokState, message: HostMessage, now: number): Ti
         if (!state.playing && state.stepping) return state.freezing === null ? { state: { ...state, stepPlaying: true }, commands: [timer("stepFreeze", HOLD_STEP_SETTLE_MS)] } : stay(state);
         // La reprise : la vidéo joue, la vue figée peut partir.
         if (state.playing && state.held) {
-          return { state: { ...state, held: false }, commands: [cancel("holdRelease"), release(), ...(state.stepMuted ? [timer("resumeSound", state.soundAwake ? HOLD_SOUND_AWAKE_MS : HOLD_SOUND_AFTER_MS)] : [])] };
+          return { state: { ...state, held: false }, commands: [cancel("holdRelease"), release(), ...(state.stepMuted ? [timer("resumeSound", HOLD_SOUND_AFTER_MS)] : [])] };
         }
         // Une image se fige : rien à défaire.
         if (!state.playing && state.freezing !== null) return stay(state);
@@ -848,12 +833,6 @@ function onTimer(state: TikTokState, name: TikTokTimer, now: number): TikTokStep
         : stay(state);
     case "end":
       return loopHeld(state, now);
-    case "quietPause":
-      // La vidéo est toujours arrêtée sous sa vue figée : son coupé maintenant, la reprise n'aura plus qu'à lire. Déjà
-      // relancée, ou coupée par le membre : rien (la reprise coupe alors le son elle-même, comme avant).
-      return state.phase === "ready" && holds(state) && state.held && !state.playing && !state.stepping && state.freezing === null && !state.muted && !state.stepMuted
-        ? { state: { ...state, stepMuted: true }, commands: [send("mute")] }
-        : stay(state);
     case "resumeSound":
       // La vue figée s'en va : le son coupé le temps de la reprise revient (sauf si la vidéo n'est plus en lecture : il
       // reviendra avec son image figée ; ou si le membre l'a coupé entre-temps).
@@ -902,7 +881,6 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       // le son part avec la lecture (aucune coupure mesurée).
       const opening = state.mutedByUs && !state.soundTouched;
       const quiet = tenu && state.held && !opening && next.currentTime > 0;
-      next = { ...next, soundAwake: quiet && state.stepMuted };
       if (state.mutedByUs && !state.soundTouched) {
         // Le son coupé par l'amorçage s'ouvre au premier Lecture, sauf si le membre a déjà choisi.
         if (!quiet) commands.push(send("unMute"));

@@ -6,12 +6,10 @@ import {
   HOLD_CLEAR_AFTER_PLAY_MS,
   HOLD_END_GAP_S,
   HOLD_PRIME_FIRST_MS,
-  HOLD_QUIET_AFTER_MS,
   HOLD_RELEASE_AFTER_MS,
   HOLD_RELEASE_BACKSTOP_MS,
   HOLD_RELEASE_FADE_MS,
   HOLD_SOUND_AFTER_MS,
-  HOLD_SOUND_AWAKE_MS,
   HOLD_STEP_BACKSTOP_MS,
   HOLD_STEP_SETTLE_MS,
   TIKTOK_PAUSED_PICTURE_SCALE,
@@ -160,8 +158,7 @@ describe("pause tenue : la pause", () => {
     expect(step.state.currentTime).toBeCloseTo(3.3, 5);
     const done = tiktokStep(step.state, frozen(true, true, 10_400));
     expect(done.state).toMatchObject({ held: true, freezing: null, playing: false, still: state.still });
-    // Retour du build 14 (grésillement à la reprise) : le son se coupera un instant après l'arrêt, sous la vue figée.
-    expect(sent(done.commands)).toEqual([{ kind: "timer", name: "quietPause", ms: HOLD_QUIET_AFTER_MS }]);
+    expect(sent(done.commands)).toEqual([]);
     // Le lecteur annonce ensuite son arrêt : rien à faire, aucun arrêt confirmé par minuterie.
     expect(tiktokStep(done.state, message({ kind: "state", state: "paused" }, 10_410)).commands).toEqual([]);
   });
@@ -239,51 +236,7 @@ describe("pause tenue : la reprise", () => {
     const again = run(paused, [{ type: "play", now: 12_000 }, message({ kind: "state", state: "playing" }, 12_080), { type: "pause", now: 12_120 }]);
     expect(again.state).toMatchObject({ playing: false, freezing: "pause", stepMuted: true });
     expect(tiktokStep(again.state, timerEvent("resumeSound", 12_370)).commands).toEqual([]);
-    expect(sent(tiktokStep(again.state, frozen(true, true, 12_800)).commands)).toEqual([{ kind: "send", command: "unMute" }, { kind: "timer", name: "quietPause", ms: HOLD_QUIET_AFTER_MS }]);
-  });
-
-  it("retour du build 14 (grésillement) : le son se coupe 200 ms après l'arrêt ; la reprise n'envoie plus que « lecture », et le son revient 150 ms après", () => {
-    expect(HOLD_QUIET_AFTER_MS).toBe(200);
-    const paused = run(playingAt(3, 10_000), [{ type: "pause", now: 10_300 }, frozen(true, true, 10_400)]).state;
-    const quiet = tiktokStep(paused, timerEvent("quietPause", 10_600));
-    expect(sent(quiet.commands)).toEqual([{ kind: "send", command: "mute" }]);
-    // Le bouton du son ne bouge pas : le son du membre est toujours voulu, même quand le lecteur annonce « coupé ».
-    expect(tiktokStep(quiet.state, message({ kind: "muted", muted: true }, 10_610)).state.muted).toBe(false);
-    const resumed = tiktokStep(quiet.state, { type: "play", now: 12_000 });
-    expect(sent(resumed.commands)).toEqual([
-      { kind: "send", command: "play" },
-      { kind: "timer", name: "holdRelease", ms: HOLD_RELEASE_BACKSTOP_MS },
-    ]);
-    const announced = tiktokStep(resumed.state, message({ kind: "state", state: "playing" }, 12_080));
-    // Le moteur du son tourne déjà : le son revient avec l'image, pas 0,15 s après elle.
-    expect(sent(announced.commands)).toEqual([{ kind: "release", afterMs: HOLD_RELEASE_AFTER_MS, fadeMs: HOLD_RELEASE_FADE_MS }, { kind: "timer", name: "resumeSound", ms: HOLD_SOUND_AWAKE_MS }]);
-    expect(HOLD_SOUND_AWAKE_MS).toBe(HOLD_RELEASE_AFTER_MS);
-    expect(sent(tiktokStep(announced.state, timerEvent("resumeSound", 12_230)).commands)).toEqual([{ kind: "send", command: "unMute" }]);
-  });
-
-  it("le son n'est jamais coupé en retard : vidéo déjà relancée, pas en cours, son coupé par le membre, son rouvert en pause", () => {
-    const paused = run(playingAt(3, 10_000), [{ type: "pause", now: 10_300 }, frozen(true, true, 10_400)]).state;
-    const late = timerEvent("quietPause", 10_600);
-    // Relancée avant : la reprise a coupé le son elle-même, comme avant ; la minuterie n'ajoute rien.
-    const resumed = tiktokStep(paused, { type: "play", now: 10_500 });
-    expect(kinds(resumed.commands)).toEqual(["mute", "play", "timer:holdRelease"]);
-    expect(tiktokStep(resumed.state, late).commands).toEqual([]);
-    // Et le son revient alors au délai d'avant.
-    expect(sent(tiktokStep(resumed.state, message({ kind: "state", state: "playing" }, 10_560)).commands)).toContainEqual({ kind: "timer", name: "resumeSound", ms: HOLD_SOUND_AFTER_MS });
-    const playing = run(resumed.state, [message({ kind: "state", state: "playing" }, 10_560), timerEvent("resumeSound", 10_710)]).state;
-    expect(tiktokStep(playing, late).commands).toEqual([]);
-    // Un pas en cours : rien ; son image figée, la minuterie repart.
-    const stepping = tiktokStep(paused, { type: "seek", seconds: 3.4, now: 10_500 });
-    expect(tiktokStep(stepping.state, late).commands).toEqual([]);
-    // Coupé par le membre : jamais de minuterie ; coupé puis rouvert pendant la pause : la reprise fait comme avant.
-    const silent = run(playingAt(3, 10_000), [{ type: "sound" }, { type: "pause", now: 10_300 }]).state;
-    expect(sent(tiktokStep(silent, frozen(true, true, 10_400)).commands)).toEqual([]);
-    const quiet = tiktokStep(paused, late).state;
-    const cut = tiktokStep(quiet, { type: "sound" });
-    expect(cut.state).toMatchObject({ muted: true, stepMuted: false });
-    const back = tiktokStep(cut.state, { type: "sound" });
-    expect(sent(back.commands)).toEqual([{ kind: "send", command: "unMute" }]);
-    expect(kinds(tiktokStep(back.state, { type: "play", now: 12_000 }).commands)).toEqual(["mute", "play", "timer:holdRelease"]);
+    expect(sent(tiktokStep(again.state, frozen(true, true, 12_800)).commands)).toEqual([{ kind: "send", command: "unMute" }]);
   });
 
   it("sans annonce du lecteur, la vue figée part quand même après le délai", () => {
@@ -345,7 +298,7 @@ describe("pause tenue : un pas ou un glissé en pause", () => {
     const freezing = tiktokStep(announced.state, timerEvent("stepFreeze", 11_180));
     expect(sent(freezing.commands)).toEqual([{ kind: "freeze" }]);
     const done = tiktokStep(freezing.state, frozen(true, true, 11_280));
-    expect(sent(done.commands)).toEqual([{ kind: "send", command: "unMute" }, { kind: "timer", name: "quietPause", ms: HOLD_QUIET_AFTER_MS }]);
+    expect(sent(done.commands)).toEqual([{ kind: "send", command: "unMute" }]);
     expect(done.state).toMatchObject({ stepping: false, stepMuted: false, held: true, playing: false, currentTime: 3.4 });
   });
 

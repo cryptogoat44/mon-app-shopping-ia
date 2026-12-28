@@ -14,6 +14,7 @@ import type { WebView } from "react-native-webview";
 import type { CropRect } from "@monapp/shared-types";
 import { t } from "@/i18n";
 import { canvasFrameScript, createCanvasChannel, joinFrameScripts, type CanvasChannel } from "@/lib/player-canvas";
+import { TIKTOK_SOUND_SCRIPT } from "@/lib/tiktok-sound-script";
 import { hostOrigin } from "@/lib/player-host-page";
 import type { PlayerPlatform } from "@/lib/player-link";
 import type { HostMessage } from "@/lib/player-state";
@@ -70,6 +71,8 @@ export interface OfficialDriver {
   /** Les scripts des cadres (Instagram : son pilote puis le canevas ; TikTok : le canevas seul). */
   frameScript: string | undefined;
   frameScriptAtStart: boolean;
+  /** TikTok : le son sort de la vidéo elle-même (lib/tiktok-sound-script.ts) ; Instagram : aucun. */
+  startScript: string | undefined;
   /** Le canal du canevas, seulement si la vue web porte son script. */
   captureChannel: CanvasChannel | null;
   /** L'échelle du lecteur de TikTok dans la page (1 pour Instagram). */
@@ -183,6 +186,7 @@ export function useTikTokDriver(input: TikTokDriverInput): OfficialDriver {
     generation: hook.generation,
     frameScript: joinFrameScripts(canvas.script),
     frameScriptAtStart: false,
+    startScript: TIKTOK_SOUND_SCRIPT,
     captureChannel: canvas.channel,
     scale: hook.scale,
     wholeCrop: tiktokWholeCrop(hook.scale),
@@ -382,6 +386,7 @@ export function useInstagramDriver(input: InstagramDriverInput): OfficialDriver 
     generation: ig.generation,
     frameScript: scripted ? joinFrameScripts(ig.frameScript, canvas.script) : joinFrameScripts(canvas.script),
     frameScriptAtStart: scripted,
+    startScript: undefined,
     captureChannel: canvas.channel,
     scale: 1,
     wholeCrop: card ? { x: 0, y: 0, width: 1, height: 1 } : instagramWholeCrop(frame, ig.headerHeight, ig.videoRect),

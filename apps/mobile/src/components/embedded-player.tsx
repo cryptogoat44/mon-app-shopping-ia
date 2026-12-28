@@ -6,8 +6,8 @@
 // `scrollable` à faux, sa carte ne défile plus. Lot 4c : `frameScript`
 // (Instagram seulement) est injecté par la vue web dans tous ses cadres, dont
 // celui d'Instagram, où il montre la vidéo seule et la pilote ; il ne fait
-// rien ailleurs (instagramFrameScript). Sans lui (TikTok, repli Instagram),
-// aucun script n'est injecté. Le pont vers l'app reste réservé au cadre
+// rien ailleurs (instagramFrameScript). Sans lui, aucun script n'est injecté,
+// sauf `startScript` (TikTok seulement, build 15 : lib/tiktok-sound-script.ts). Le pont vers l'app reste réservé au cadre
 // principal (react-native-webview) et filtré ici (sameDocument).
 // Réglages vérifiés dans react-native-webview 13.16.1. Seul fichier
 // de l'app qui importe la vue web ; version site : embedded-player.web.tsx
@@ -55,6 +55,9 @@ export interface EmbeddedPlayerProps {
    * de la fin, pour lire les oui/non de la carte d'Instagram dès qu'ils sont là (lib/instagram-frame-script.ts).
    * Absent : l'injection d'aujourd'hui. */
   frameScriptAtStart?: boolean;
+  /** Build 15, TikTok seulement (lib/tiktok-sound-script.ts) : script injecté au tout début de chaque page, à part de
+   * `frameScript`, qui garde son moment. Jamais avec `frameScriptAtStart` (Instagram). */
+  startScript?: string;
 }
 
 export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
@@ -116,6 +119,9 @@ export function EmbeddedPlayer(p: EmbeddedPlayerProps) {
           ? p.frameScriptAtStart
             ? { injectedJavaScriptBeforeContentLoaded: p.frameScript, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false }
             : { injectedJavaScript: p.frameScript, injectedJavaScriptForMainFrameOnly: false }
+          : null)}
+        {...(p.startScript && !p.frameScriptAtStart
+          ? { injectedJavaScriptBeforeContentLoaded: p.startScript, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false }
           : null)}
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}

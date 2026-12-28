@@ -293,8 +293,7 @@ describe("croquis 23 : une vidéo, un autre moment sans relancer", () => {
     const sent = moved.commands.filter((command) => command.kind !== "cancel");
     expect(sent.slice(0, 3)).toEqual([{ kind: "send", command: "mute" }, { kind: "seekNow", seconds: 7 }, { kind: "send", command: "play" }]);
     expect(sent).toContainEqual({ kind: "freeze" });
-    // Le son est rendu avec la nouvelle image ; la minuterie d'après ne fait que préparer la reprise (retour du build 14).
-    expect(sent.slice(-2)).toEqual([{ kind: "send", command: "unMute" }, { kind: "timer", name: "quietPause", ms: 200 }]);
+    expect(sent.at(-1)).toEqual({ kind: "send", command: "unMute" });
     // Jamais le message « pause » (TikTok montrerait ses vidéos suggérées), jamais la vue figée retirée pendant le pas.
     expect(sent.some((command) => command.kind === "send" && command.command === "pause")).toBe(false);
     expect(sent.some((command) => command.kind === "release")).toBe(false);

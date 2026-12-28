@@ -71,6 +71,8 @@ export interface OfficialStageProps {
   /** Les scripts des cadres (pilote d'Instagram, canevas de l'image posée : lib/player-canvas.ts). */
   frameScript?: string;
   frameScriptAtStart?: boolean;
+  /** TikTok seulement : le son sort de la vidéo elle-même (lib/tiktok-sound-script.ts). */
+  startScript?: string;
   /** Le canal du canevas (lib/player-canvas.ts), seulement si la vue web porte son script. */
   captureChannel?: { receive(raw: string): boolean };
   /** La carte d'Instagram telle quelle défile dans le cadre (ses propres commandes). */
@@ -175,6 +177,7 @@ export function OfficialStage(p: OfficialStageProps) {
             frameRef={p.frameRef}
             frameScript={p.frameScript}
             frameScriptAtStart={p.frameScriptAtStart}
+            startScript={p.startScript}
             captureChannel={p.captureChannel}
             onMessage={p.onMessage}
             onLeave={p.onLeave}

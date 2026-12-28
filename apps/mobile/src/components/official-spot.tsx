@@ -1351,6 +1351,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               frameRef={hook.frameRef}
               frameScript={hook.frameScript}
               frameScriptAtStart={hook.frameScriptAtStart}
+              startScript={hook.startScript}
               captureChannel={hook.captureChannel ?? undefined}
               scrollable={card}
               onMessage={hook.onMessage}

@@ -516,8 +516,10 @@ describe("lot 4c — consentement : rien d'Instagram avant le premier appui sur 
       "{...(p.frameScript\n          ? p.frameScriptAtStart\n            ? { injectedJavaScriptBeforeContentLoaded: p.frameScript, injectedJavaScriptBeforeContentLoadedForMainFrameOnly: false }\n            : { injectedJavaScript: p.frameScript, injectedJavaScriptForMainFrameOnly: false }\n          : null)}"
     );
     expect(player.match(/injectedJavaScriptForMainFrameOnly/g)).toHaveLength(1);
-    expect(player.match(/injectedJavaScriptBeforeContentLoadedForMainFrameOnly/g)).toHaveLength(1);
-    expect(player.match(/injectedJavaScriptBeforeContentLoaded\b/g)).toHaveLength(1);
+    // Build 15 : deux fois au début de la page, le script d'Instagram, ou celui du son de TikTok (`startScript`,
+    // lib/tiktok-sound-script.ts, tests/tiktok-son-direct.test.ts).
+    expect(player.match(/injectedJavaScriptBeforeContentLoadedForMainFrameOnly/g)).toHaveLength(2);
+    expect(player.match(/injectedJavaScriptBeforeContentLoaded\b/g)).toHaveLength(2);
     expect(player.match(/injectedJavaScript\b/g)).toHaveLength(1);
     // Le filtre du pont reste.
     expect(player).toContain("if (!sameDocument(event.nativeEvent.url, p.baseUrl)) return;");
