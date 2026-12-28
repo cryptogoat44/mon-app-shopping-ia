@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { t } from "@/i18n";
 import { InSheet } from "@/lib/in-sheet";
 import { GESTURES_STAY_INSIDE } from "@/lib/gestures-stay-inside";
+import { SHEET_TITLE_MAX_SCALE } from "@/lib/text-fit";
 import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, listKeepsTouch, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, sheetKeyboardSpace, startsSheetDrag, type TouchedView } from "@/lib/sheet-motion";
 import { CheckIcon } from "@/components/icons";
 import { listRowPress, pressedStyle } from "@/theme/pressed";
@@ -325,7 +326,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
         <View style={styles.grabber} />
       </Pressable>
       {title ? (
-        <Text ref={titleRef} style={styles.title} accessibilityRole="header">
+        <Text ref={titleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={SHEET_TITLE_MAX_SCALE}>
           {title}
         </Text>
       ) : null}

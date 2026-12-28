@@ -11,6 +11,7 @@ import { useUndoableRemoval } from "@/lib/use-undo-removal";
 import { useAuth } from "@/lib/auth-context";
 import { wishShareHint } from "@/lib/friend-shelves";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
+import { useLineReveal } from "@/lib/use-line-reveal";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import { alertDetails, bellOn, bellVisible, canReportWish, priceDropNow, watchErrorMessage, type StockReportTarget } from "@/lib/wish-alerts";
 import { searchCountryFrom } from "@/lib/foreign-shop";
@@ -136,7 +137,10 @@ export default function WishlistItemScreen() {
   // Relecture finale du lot 6 (point 66 : revenir en glissant n'importe où, à partir d'iOS 26) : sauf tant que l'image
   // est pincée ou tenue agrandie (le doigt resté posé la déplace, de côté aussi), jusqu'à son retour en place.
   useBackGesture(zoomState === "idle");
-  const { scrolled, scrollProps } = useScrolledUnder();
+  const { scrolled, scrollProps: underHeader } = useScrolledUnder();
+  // La ligne de l'alerte repliée sur le choix enregistré reste en vue (texte très agrandi).
+  const { scrollRef, onScroll, revealFoldedLine } = useLineReveal(underHeader.onScroll);
+  const scrollProps = { ...underHeader, onScroll, ref: scrollRef };
   // Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique, depuis le
   // bouton principal d'une Envie qui a sa proposition d'origine
   // (lib/use-purchase-question.ts) ; jamais pour une pièce déjà au Vault
@@ -423,6 +427,7 @@ export default function WishlistItemScreen() {
               soldOut={alertState.stock === "sold_out"}
               state={alertLineState(alertState, alertState.lastPrice, alertState.stock === "sold_out")}
               onChoose={(choice) => setAlertFromPage(item.id, choice)}
+              onFolded={revealFoldedLine}
               style={styles.alertCard}
             />
           ) : null}

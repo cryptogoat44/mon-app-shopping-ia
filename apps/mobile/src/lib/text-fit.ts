@@ -355,6 +355,10 @@ export function emptyStateCaps(
 /** Entre la plus grande taille ordinaire du texte d'iOS (React Native : 1,353) et la première taille d'accessibilité
  * (1,786) : à partir de là, l'appareil est à une taille d'accessibilité (Android compris, dont les tailles varient). */
 export const ACCESSIBILITY_TEXT_SCALE_FROM = 1.5;
+/** Plafond du titre d'une feuille (components/sheet.tsx) : celui du grand titre d'iOS (60 / 34). Au plus grand texte, il
+ * prenait à lui seul la moitié d'un petit iPhone, et la liste des collections ne montrait plus qu'une ligne (essai dans
+ * le simulateur du 28 décembre 2026) ; ce qu'on lit et touche dans la feuille, lui, grandit toujours en entier. */
+export const SHEET_TITLE_MAX_SCALE = 1.76;
 
 /** Point 59 (relecture finale de la recette du build 12, 18 décembre 2026) : la rangée collée du résultat. Jusqu'à la plus
  * grande taille ordinaire, « À propos ⓘ » reste posé à droite, hors de la partie qui défile (croquis 29 et 47 : la page de

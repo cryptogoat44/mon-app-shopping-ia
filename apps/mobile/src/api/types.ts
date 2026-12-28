@@ -1,4 +1,4 @@
-import type { ComplementStatus, LuxuryResale, MatchFeedbackReason, MatchOrigin, OfferMark, SearchVerdict, ShopOffer, TextSearchStatus } from "@monapp/shared-types";
+import type { ComplementStatus, KeptMatchAlert, LuxuryResale, MatchFeedbackReason, MatchOrigin, OfferMark, SearchVerdict, ShopOffer, TextSearchStatus } from "@monapp/shared-types";
 import type { CapacityFailReason } from "../lib/spot-capacity";
 
 export interface Piece {
@@ -109,7 +109,7 @@ export interface SpotResult {
   complement?: SpotComplement;
   /** Résultat relu sur le serveur seulement : propositions déjà gardées
    * (Envies) ou achetées (Vault) par la personne (lib/owned-marks.ts). */
-  owned?: { kept: string[]; bought: string[] };
+  owned?: { kept: string[]; bought: string[]; alerts?: KeptMatchAlert[] };
   /** Date de la recherche (réponse du serveur) : la page look ne se crée que
    * pour une recherche de moins de 30 jours (lib/look-page.ts). Absente :
    * bouton « Partager le look » caché. */

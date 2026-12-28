@@ -218,7 +218,8 @@ describe("la feuille", () => {
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
     // confiné dans la feuille et « Réduire les animations » (un fondu).
     for (const part of ["<Sheet ref={sheet} visible onClose={onClose} closeLabel={texts.close} style={styles.sheet} title={texts.sheetTitle}>", "selectable", '"80%"', "<ScrollView"]) expect(component, part).toContain(part);
-    expect(read("src/components/sheet.tsx")).toContain('<Text ref={titleRef} style={styles.title} accessibilityRole="header">');
+    // Depuis le 28 décembre 2026, plafonné au texte très agrandi (lib/text-fit.ts, SHEET_TITLE_MAX_SCALE).
+    expect(read("src/components/sheet.tsx")).toContain('<Text ref={titleRef} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={SHEET_TITLE_MAX_SCALE}>');
     for (const part of ["accessibilityViewIsModal", "if (reduceMotionNow()) {"]) expect(read("src/components/sheet.tsx"), part).toContain(part);
     // Ni hauteur fixe ni nombre de lignes : tout passe à la ligne (320 points, grand texte).
     expect(component).not.toMatch(/numberOfLines|adjustsFontSizeToFit/);

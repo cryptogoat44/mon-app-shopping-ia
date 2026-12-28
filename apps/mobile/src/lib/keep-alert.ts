@@ -11,11 +11,11 @@
 // personne, sinon le premier prix vu ensuite). Un refus de l'alerte (422,
 // 404, 429, réseau) ne défait jamais « Garder » : rien n'est levé ici.
 // Imports relatifs : fichier testé par vitest.
-import { SEARCH_COUNTRIES, isCountryCurrency, type UpdateWishAlertRequest, type WishAlertState, type WishAlertsStatus } from "@monapp/shared-types";
+import { SEARCH_COUNTRIES, isCountryCurrency, type KeptMatchAlert, type UpdateWishAlertRequest, type WishAlertState, type WishAlertsStatus } from "@monapp/shared-types";
 import type { Piece } from "../api/types";
 import { track } from "./analytics";
 import { fetchWishAlertsStatus, updateWishAlert } from "./api";
-import { choiceOf, watchRequest, wishAlertsStatus } from "./wish-alerts";
+import { bellOn, choiceOf, watchRequest, wishAlertsStatus } from "./wish-alerts";
 
 /** D'où vient l'alerte allumée : « Garder » (save), ou la question « Vous
  * l'avez achetée ? » (question : « Garder » ou « Activer l'alerte »). */
@@ -31,6 +31,13 @@ export type KeptAlert = "on" | "off" | "none";
 export interface KeptWish {
   wishId: string | null;
   alert: KeptAlert;
+}
+
+/** Une pièce gardée AVANT cette visite (résultat rouvert), d'après la cloche que le serveur rend avec la recherche : son
+ * alerte se lit et se règle comme si elle venait d'être gardée (essai dans le simulateur du 28 décembre 2026 : la ligne
+ * reproposait « Fixez votre prix », comme si l'alerte avait disparu). */
+export function keptEarlier(state: KeptMatchAlert): KeptWish {
+  return { wishId: state.wishlistItemId, alert: bellOn(state) ? "on" : "none" };
 }
 
 /** Ce que dit le message sous la grande carte. Une pièce achetée pendant la

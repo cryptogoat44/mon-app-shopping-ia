@@ -408,6 +408,12 @@ export interface ProductSearch {
    * compatible, sans migration. Absents d'un ancien serveur (aucune mention). */
   wishlistMatchIds?: string[];
   vaultMatchIds?: string[];
+  /** Relecture d'une recherche (GET /api/searches/:id) : l'alerte de chacune de ces propositions gardées, pour que la
+   * ligne de l'alerte, sous la pièce, dise encore « On vous prévient sous … » quand le résultat est rouvert (essai dans
+   * le simulateur du 28 décembre 2026 : elle reproposait « Fixez votre prix », comme si l'alerte avait disparu). Ajout
+   * compatible, sans migration ; absent sans pièce gardée, sans les alertes, ou d'un ancien serveur (la ligne se
+   * propose alors comme avant). */
+  wishlistAlerts?: KeptMatchAlert[];
   /** Le verdict (lot « verdict », migration facultative 0055) : la phrase de
    * tête de l'écran Résultat, calculée par le serveur à chaque relecture à
    * partir des propositions réellement montrées (apps/backend/src/lib/verdict.ts).
@@ -2293,6 +2299,11 @@ export interface WishAlertState {
   targetCurrency: string | null;
   lastPrice: number | null;
   lastCurrency: string | null;
+}
+
+/** La cloche d'une proposition gardée d'une recherche relue (`wishlistAlerts`). */
+export interface KeptMatchAlert extends WishAlertState {
+  productMatchId: string;
 }
 
 /** GET /api/alerts/wishes : la cloche de chacune de vos envies suivies. */

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Pressable, Text, View, useWindowDimensions, type StyleProp, type ViewStyle } from "react-native";
+import { useRef, useState } from "react";
+import { Pressable, Text, View, useWindowDimensions, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { formatPrice } from "@/lib/format";
 import type { AlertLineChoice, AlertLineState } from "@/lib/keep-alert";
 import { firstPrice, rulerPrices } from "@/lib/price-ruler";
@@ -23,6 +23,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // - ouverte, sa première ligne la referme d'un toucher, sans rien enregistrer ;
 // - une alerte allumée se refuse d'ici (« Ne plus me prévenir », « Arrêter »).
 // `onChoose` rend null une fois le choix enregistré (la ligne se replie), ou la phrase de l'erreur (elle reste ouverte).
+// `onFolded` : la ligne vient de se replier sur ce choix, à sa nouvelle place (la page la ramène en vue si besoin).
 
 export function PriceAlertCard({
   price,
@@ -30,6 +31,7 @@ export function PriceAlertCard({
   soldOut,
   state,
   onChoose,
+  onFolded,
   style,
 }: {
   price: number;
@@ -37,6 +39,7 @@ export function PriceAlertCard({
   soldOut: boolean;
   state: AlertLineState;
   onChoose: (choice: AlertLineChoice) => Promise<string | null>;
+  onFolded: (event: LayoutChangeEvent) => void;
   style?: StyleProp<ViewStyle>;
 }) {
   const locale = getActiveLocale();
@@ -47,6 +50,7 @@ export function PriceAlertCard({
   const [target, setTarget] = useState(() => firstPrice(prices, price, below));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const folding = useRef(false);
 
   function toggle() {
     if (busy) return;
@@ -61,12 +65,21 @@ export function PriceAlertCard({
     setBusy(true);
     setError(null);
     const failed = await onChoose(choice);
+    folding.current = failed === null && open;
     setBusy(false);
     setError(failed);
     if (failed === null) setOpen(false);
   }
 
-  if (!open || soldOut) {
+  const folded = !open || soldOut;
+  // Posé aussi sur la ligne ouverte, où il ne dit rien : le site ne suit que ce qui l'avait dès le départ.
+  function onLineLayout(event: LayoutChangeEvent) {
+    if (!folded || !folding.current) return;
+    folding.current = false;
+    onFolded(event);
+  }
+
+  if (folded) {
     const on = state.kind !== "off";
     const text =
       state.kind === "restock" ? t.alertCard.restockOn : soldOut ? t.alertCard.soldOut : state.kind === "price" ? (state.below !== null ? t.alertCard.priceOn(formatPrice(state.below, currency, locale)) : t.alertCard.dropOn) : t.alertCard.title;
@@ -74,7 +87,7 @@ export function PriceAlertCard({
     // En stock, sans alerte : toute la ligne s'ouvre.
     if (!on && !soldOut) {
       return (
-        <Pressable onPress={toggle} style={withPressed([styles.card, styles.line, style])} accessibilityRole="button" accessibilityState={{ expanded: false }} testID="carte-alerte-ouvrir">
+        <Pressable onPress={toggle} onLayout={onLineLayout} style={withPressed([styles.card, styles.line, style])} accessibilityRole="button" accessibilityState={{ expanded: false }} testID="carte-alerte-ouvrir">
           {bell}
           <Text style={[styles.lineText, styles.strong]}>{text}</Text>
           <ChevronIcon size={18} tint={color.acier} direction="down" />
@@ -88,7 +101,7 @@ export function PriceAlertCard({
           ? { label: t.alertCard.restockShort, spoken: t.alertCard.restock, run: () => void choose("restock"), testID: "carte-alerte-prevenir" }
           : { label: below === null ? t.alertCard.choose : t.alertCard.edit, spoken: below === null ? t.alertCard.choose : t.alertCard.editLabel, run: toggle, testID: "carte-alerte-modifier" };
     return (
-      <View style={[styles.card, style]} testID={on ? "carte-alerte-allumee" : "carte-alerte-retour"}>
+      <View style={[styles.card, style]} onLayout={onLineLayout} testID={on ? "carte-alerte-allumee" : "carte-alerte-retour"}>
         <View style={[styles.line, largeText ? styles.lineLarge : null]}>
           <View style={[styles.lineLead, largeText ? null : styles.lineLeadBeside]}>
             {bell}
@@ -104,7 +117,7 @@ export function PriceAlertCard({
   }
 
   return (
-    <View style={[styles.card, style]} testID="carte-alerte">
+    <View style={[styles.card, style]} onLayout={onLineLayout} testID="carte-alerte">
       <Pressable onPress={toggle} style={withPressed(styles.line)} accessibilityRole="button" accessibilityState={{ expanded: true }} accessibilityHint={t.alertCard.closeHint} testID="carte-alerte-fermer">
         <BellIcon size={20} tint={color.encre} strokeWidth={1.5} />
         <Text style={[styles.lineText, styles.strong]}>{t.alertCard.title}</Text>

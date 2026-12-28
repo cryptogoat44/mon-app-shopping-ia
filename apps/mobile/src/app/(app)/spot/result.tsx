@@ -119,7 +119,7 @@ import { PriceAlertCard } from "@/components/price-alert-card";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { useAuth } from "@/lib/auth-context";
-import { alertLineState, keepAlertAllowed, keptNoticeAlert, turnOffKeepAlert, turnOnKeepAlert, type AlertLineChoice, type AlertLineState, type KeepAlertOrigin, type KeptWish } from "@/lib/keep-alert";
+import { alertLineState, keepAlertAllowed, keptEarlier, keptNoticeAlert, turnOffKeepAlert, turnOnKeepAlert, type AlertLineChoice, type AlertLineState, type KeepAlertOrigin, type KeptWish } from "@/lib/keep-alert";
 import { useAlertLine } from "@/lib/use-alert-line";
 import { addToVaultFromQuestion, noStepFor, type QuestionTarget } from "@/lib/purchase-question";
 import { ShopWatchContext, usePurchaseQuestion } from "@/lib/use-purchase-question";
@@ -250,8 +250,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const [keptSaved, setKeptSaved] = useState<Set<string>>(new Set());
   // La pièce que « Garder » vient de garder : son message, encore à faire voir (onKeptNoticeLayout).
   const noticeToShow = useRef<string | null>(null);
-  // Parcours 3 : par proposition gardée pendant cette visite, son Envie et
-  // l'état de son alerte de baisse de prix (lib/keep-alert.ts).
+  // Parcours 3 : par proposition gardée, pendant cette visite ou avant (résultat rouvert : le serveur le dit, plus bas),
+  // son Envie et l'état de son alerte de baisse de prix (lib/keep-alert.ts).
   const [keptWishes, setKeptWishes] = useState<ReadonlyMap<string, KeptWish>>(new Map());
   // Retour du fondateur sur le build 13 : l'alerte d'une pièce gardée se règle d'ici, avec la feuille de la cloche ; son état
   // tel que le serveur l'a rendu, et la pièce dont la feuille est ouverte (gardée affichée pendant qu'elle redescend).
@@ -611,6 +611,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     setShelved((previous) => withIds(previous, owned.kept.filter((id) => !kept.has(id))));
     setKept((previous) => withIds(previous, owned.kept));
     setBought((previous) => withIds(previous, owned.bought));
+    // Essai dans le simulateur du 28 décembre 2026 : l'alerte réglée avant de fermer l'app est su avant de dessiner, elle
+    // aussi ; ce que la personne a changé pendant cette visite reste devant.
+    const alertsRead = owned.alerts ?? [];
+    if (alertsRead.length > 0) {
+      setKeptWishes((previous) => new Map([...alertsRead.map((read) => [read.productMatchId, keptEarlier(read)] as const), ...previous]));
+      setKeptAlerts((previous) => new Map([...alertsRead.map((read) => [read.productMatchId, read] as const), ...previous]));
+    }
   }
 
   // Charte d'homogénéité (R17, 16 décembre 2026) : plus de vibration à l'arrivée d'un résultat (iOS la garde pour ce
@@ -995,7 +1002,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     return on !== null;
   }
 
-  /** L'alerte allumée d'une pièce gardée pendant cette visite (null : aucune, coupée, ou pièce retirée). */
+  /** L'alerte allumée d'une pièce gardée (null : aucune, coupée, ou pièce retirée). */
   function knownAlert(id: string): WishAlertState | null {
     return keptWishes.get(id)?.alert === "on" ? (keptAlerts.get(id) ?? null) : null;
   }
@@ -1024,7 +1031,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       }
       if (!wishId) {
         if (!kept.has(target.id)) return (await keepPiece(target, "save", choice))?.alert === "on" ? null : t.wishAlerts.saveError;
-        // Gardée avant cette visite : le serveur rend la même Envie (comme `publishPiece`), et son alerte d'aujourd'hui.
+        // Gardée avant cette visite, sur un serveur qui n'en dit pas l'Envie : il rend la même Envie (comme `publishPiece`), et son alerte d'aujourd'hui.
         wishId = (await addToWishlist(withoutReadPrice(target)))?.id ?? null;
         if (!wishId) return t.wishAlerts.saveError;
         before = await fetchWishAlert(wishId);
@@ -2024,7 +2031,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             />
             {/* Retour du fondateur sur le build 15 (point 10 ; croquis validé le 28 décembre 2026) : l'alerte, sur une ligne qui ne
                 s'ouvre que si on la touche (« il doit pouvoir l'ignorer »). */}
-            {alertLine ? <PriceAlertCard key={piece.id} price={alertLine.price} currency={piece.currency} soldOut={alertLine.soldOut} state={alertLine.state} onChoose={(choice) => setAlertFromPage(piece, choice)} style={styles.alertCard} /> : null}
+            {alertLine ? <PriceAlertCard key={piece.id} price={alertLine.price} currency={piece.currency} soldOut={alertLine.soldOut} state={alertLine.state} onChoose={(choice) => setAlertFromPage(piece, choice)} onFolded={heroReveal.revealFoldedLine} style={styles.alertCard} /> : null}
             {/* Le lien visible, à sa place (jamais sous « … » : décision du fondateur du 26 novembre). Croquis 39 : « Envoyer
                 à un ami » est parti dans la case « Envoyer » ; « Plus disponible ? » reste seul. */}
             {canReportResult(alerts, piece) ? (

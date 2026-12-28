@@ -56,6 +56,7 @@ import {
 } from "../lib/searchMeasure.js";
 import { fetchFeedbackReasons } from "../lib/matchFeedback.js";
 import { keptMatchIds } from "../lib/keptPieces.js";
+import { readKeptMatchAlerts } from "../lib/wishAlerts.js";
 import { isFileTooLargeError } from "../lib/multipartErrors.js";
 import { purgeExpiredSearches } from "../lib/searchRetention.js";
 import { launchDating } from "../lib/launchDating.js";
@@ -2229,9 +2230,15 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       keptMatchIds(fastify, "wishlist_items", userId, matchIds),
       keptMatchIds(fastify, "vault_items", userId, matchIds),
     ]);
+    // L'alerte de ces propositions gardées, pour la ligne sous la pièce. Un repère, comme « Gardée » : illisible, le
+    // résultat s'affiche sans elle (la ligne se propose alors comme avant), jamais une erreur.
+    const wishlistAlerts = await readKeptMatchAlerts(fastify, userId, wishlistMatchIds, vaultMatchIds, searchLocaleFor(request).country).catch((alertsError: unknown) => {
+      request.log.error({ error: alertsError }, "Alertes prix : cloches d'une recherche relue illisibles");
+      return [];
+    });
     // Le verdict (lib/verdict.ts), seulement sur une base qui a 0055 ; la seconde main de luxe (lib/luxuryResale.ts), toujours.
     const verdict = await verdictColumnReady(fastify);
-    const reread: ProductSearch = { ...toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, textSearchOn, { verdict, luxuryResale: true, shopOffers: searchLocaleFor(request).country, brandShopFirst: brandShopFirstEnabled() }), wishlistMatchIds, vaultMatchIds };
+    const reread: ProductSearch = { ...toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, textSearchOn, { verdict, luxuryResale: true, shopOffers: searchLocaleFor(request).country, brandShopFirst: brandShopFirstEnabled() }), wishlistMatchIds, vaultMatchIds, ...(wishlistAlerts.length > 0 ? { wishlistAlerts } : {}) };
 
     // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
     // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.

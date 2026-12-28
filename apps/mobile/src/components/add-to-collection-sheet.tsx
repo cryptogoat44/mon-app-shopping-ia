@@ -116,7 +116,7 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
       closeLabel={creating ? t.common.back : t.collections.close}
       dismissible={!saving}
       avoidKeyboard
-      style={styles.sheet}
+      style={largeText ? styles.sheetTall : styles.sheet}
       title={creating ? t.collections.newCollection : t.collections.sheetTitle}
       footer={
         creating ? undefined : (
@@ -198,6 +198,8 @@ export function AddToCollectionSheet({ wishId, visible, onClose }: { wishId: str
 
 const styles = themedStyles(() => ({
   sheet: { maxHeight: "80%" },
+  // Texte très agrandi : la feuille monte plus haut, la liste montre plusieurs collections.
+  sheetTall: { maxHeight: "90%" },
   hint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, paddingHorizontal: space.page, marginTop: space.sm },
   list: { flexGrow: 0 },
   // Le « + » commence sur la marge par son dessin, comme les noms du dessus.

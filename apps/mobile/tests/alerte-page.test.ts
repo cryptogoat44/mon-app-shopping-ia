@@ -8,8 +8,11 @@ vi.mock("../src/lib/analytics", () => ({ track: vi.fn(), isAnalyticsActive: () =
 import type { WishAlertState } from "@monapp/shared-types";
 import { en } from "../src/i18n/en";
 import { fr } from "../src/i18n/fr";
-import { alertLineRequest, alertLineState } from "../src/lib/keep-alert";
+import { alertLineRequest, alertLineState, keptEarlier } from "../src/lib/keep-alert";
 import { firstPrice, priceAt, priceIndex, rulerPrices, shareBelow } from "../src/lib/price-ruler";
+import { foldedLineTarget } from "../src/lib/result-scroll";
+import { SHEET_TITLE_MAX_SCALE } from "../src/lib/text-fit";
+import { readKeptMatchAlerts } from "../src/lib/wish-alerts";
 
 // Retour du fondateur sur le build 15 (point 10 : « on voit pas directement la possibilité de fixer un prix […] proposer de
 // manière plus claire les alertes de prix ou de restock » ; croquis validé le 28 décembre 2026 : « c'est très bien, après je
@@ -137,6 +140,65 @@ describe("ce que dit la ligne, et ce qu'elle enregistre", () => {
     expect(wish).toContain("state={alertLineState(alertState, alertState.lastPrice, alertState.stock === \"sold_out\")}");
     expect(wish).toContain("onChoose={(choice) => setAlertFromPage(item.id, choice)}");
     expect(wish).toContain("<WishAlertSheet");
+  });
+});
+
+// Essai dans le simulateur du 28 décembre 2026, sur 2b10c8c : « j'ai allumé une alerte à 170 € depuis un résultat, puis fermé
+// et rouvert l'app. Le même résultat affichait de nouveau « Fixez votre prix, on vous prévient », comme si rien n'était réglé. »
+describe("un résultat rouvert montre l'alerte déjà réglée", () => {
+  const WISH = "e0000000-0000-4000-8000-000000000001";
+  const sent = (extra: object = {}) => ({ wishlistItemId: WISH, trackable: true, bought: false, priceDrop: true, restock: false, soldOut: false, stock: "in_stock", targetPrice: 170, targetCurrency: "EUR", lastPrice: 200, lastCurrency: "EUR", productMatchId: "m1", ...extra });
+
+  it("l'alerte rendue avec la recherche redonne la même ligne : « On vous prévient sous 170 € »", () => {
+    const [read] = readKeptMatchAlerts([sent()]);
+    expect(read).toMatchObject({ productMatchId: "m1", wishlistItemId: WISH, targetPrice: 170 });
+    expect(keptEarlier(read!)).toEqual({ wishId: WISH, alert: "on" });
+    expect(alertLineState(read, 200, false)).toEqual({ kind: "price", below: 170 });
+  });
+
+  it("gardée sans alerte : son Envie est connue, la ligne se propose ; un retour en stock est une alerte allumée", () => {
+    const [none, restock] = readKeptMatchAlerts([sent({ priceDrop: false, targetPrice: null }), sent({ priceDrop: false, restock: true })]);
+    expect(keptEarlier(none!)).toEqual({ wishId: WISH, alert: "none" });
+    expect(alertLineState(none, 200, false)).toEqual({ kind: "off" });
+    expect(keptEarlier(restock!).alert).toBe("on");
+  });
+
+  it("ancien serveur, ou réponse illisible : aucune alerte, la ligne se propose comme avant", () => {
+    for (const body of [undefined, null, {}, "x"]) expect(readKeptMatchAlerts(body)).toEqual([]);
+    expect(readKeptMatchAlerts([null, 3, sent({ productMatchId: undefined }), sent({ wishlistItemId: "pas-un-identifiant" })])).toEqual([]);
+  });
+
+  it("su avant de dessiner, et jamais par-dessus ce que la personne vient de changer", () => {
+    expect(read("api/client.ts")).toContain("alerts: readKeptMatchAlerts(search.wishlistAlerts)");
+    const reading = result.slice(result.indexOf("if (owned && owned !== ownedRead) {"), result.indexOf("const arrivalAnnounced"));
+    expect(reading).toMatch(/setKeptWishes\(\(previous\) => new Map\(\[[^\n]*, \.\.\.previous\]\)\);/);
+    expect(reading).toMatch(/setKeptAlerts\(\(previous\) => new Map\(\[[^\n]*, \.\.\.previous\]\)\);/);
+    expect(reading).not.toContain("useEffect(() => {\n    if (!owned");
+  });
+});
+
+// Même essai, petit iPhone et texte le plus grand : « Après « Me prévenir », la confirmation se retrouve plus haut, hors de
+// l'écran. La liste des collections ne montre qu'environ une ligne à la fois. »
+describe("texte le plus grand, petit iPhone", () => {
+  it("la ligne repliée sur le choix enregistré revient en vue ; déjà en vue, la page ne bouge pas", () => {
+    expect(foldedLineTarget(900, 500)).toBe(488);
+    expect(foldedLineTarget(900, 500, 60)).toBe(428);
+    expect(foldedLineTarget(300, 500, 60)).toBeNull();
+    expect(foldedLineTarget(20, 5, 60)).toBe(0);
+    // Seulement après un choix enregistré : ni en la refermant, ni à l'arrivée sur la page.
+    expect(card.match(/folding\.current = [^;]+;/g)).toEqual(["folding.current = failed === null && open;", "folding.current = false;"]);
+    expect(card).toContain("if (!folded || !folding.current) return;");
+    // La même oreille sur la ligne ouverte et repliée : sans elle, le site n'entendait pas le repli d'une première alerte.
+    expect(card.match(/onLayout=\{onLineLayout\}/g)).toHaveLength(3);
+    expect(result).toContain("onFolded={heroReveal.revealFoldedLine}");
+    expect(wish).toContain("onFolded={revealFoldedLine}");
+  });
+
+  it("le titre d'une feuille s'arrête de grandir comme le grand titre d'iOS, et la liste des collections prend la place", () => {
+    expect(SHEET_TITLE_MAX_SCALE).toBe(1.76);
+    const sheet = read("components/add-to-collection-sheet.tsx");
+    expect(sheet).toContain("style={largeText ? styles.sheetTall : styles.sheet}");
+    expect(sheet).toContain('sheetTall: { maxHeight: "90%" }');
   });
 });
 

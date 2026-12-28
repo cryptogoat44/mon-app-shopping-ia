@@ -54,6 +54,17 @@ export function noticeScrollTarget(viewport: Viewport, notice: Area, covered: nu
   return target > viewport.scrollY ? target : null;
 }
 
+/** L'air laissé au-dessus de la ligne de l'alerte quand la page remonte jusqu'à elle. */
+const FOLDED_LINE_AIR = 12;
+
+/** « Me prévenir » touché : la réglette se replie en une ligne, qui dit l'alerte enregistrée. Au texte très agrandi, elle
+ * se retrouvait au-dessus de l'écran, la confirmation hors de vue (essai dans le simulateur du 28 décembre 2026). Où
+ * remonter la page pour la voir ; null : elle se voit déjà, rien ne bouge. */
+export function foldedLineTarget(scrollY: number, lineTop: number, covered = 0): number | null {
+  const target = sectionScrollTarget(lineTop - FOLDED_LINE_AIR, covered);
+  return target < scrollY ? target : null;
+}
+
 // ---- Retours du build 4 (lot « résultats ») ----
 
 /** Indices des premiers enfants de la page des résultats (spot/result.tsx),

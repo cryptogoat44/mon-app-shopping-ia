@@ -2,6 +2,7 @@ import type { WishlistItem as RemoteWishlistItem } from "@monapp/shared-types";
 import { addWishlistItem, fetchCollectionWishlist, fetchSearch, fetchWishlist, listRecentSearches } from "@/lib/api";
 import { matchToPiece, pieceTitle, toSpotResult } from "@/lib/spot-result";
 import { ownedMarks } from "@/lib/owned-marks";
+import { readKeptMatchAlerts } from "@/lib/wish-alerts";
 import { HISTORY_PAGE_SIZE, matchesHistoryQuery } from "@/lib/recent-searches";
 import * as mock from "./mock";
 import type { Piece, Profile, SpotResult, VaultItem, WishlistItem } from "./types";
@@ -42,10 +43,10 @@ function wishlistRowToItem(row: RemoteWishlistItem): WishlistItem {
 
 // Relit une recherche déjà faite (écran Résultat rouvert ou rechargé) —
 // aucun nouvel appel SerpApi, seulement la lecture de ce qui est en base.
-// Avec ce que la personne en a déjà gardé ou acheté.
+// Avec ce que la personne en a déjà gardé ou acheté, et l'alerte de ce qu'elle garde.
 export async function loadSpotResult(searchId: string): Promise<SpotResult> {
   const search = await fetchSearch(searchId);
-  return { ...toSpotResult(search), owned: ownedMarks(search) };
+  return { ...toSpotResult(search), owned: { ...ownedMarks(search), alerts: readKeptMatchAlerts(search.wishlistAlerts) } };
 }
 
 // Branché sur le vrai historique de recherches (table product_searches) —

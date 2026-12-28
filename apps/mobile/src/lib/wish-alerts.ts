@@ -27,6 +27,7 @@ import {
   SOLD_OUT_ALERTS_VISIBLE,
   STOCK_STATES,
   WISH_ALERT_ERRORS,
+  type KeptMatchAlert,
   type StockReportRequest,
   type StockState,
   type UpdateWishAlertRequest,
@@ -100,6 +101,17 @@ export function readWishAlertStates(body: unknown): Map<string, WishAlertState> 
     if (state) states.set(state.wishlistItemId, state);
   }
   return states;
+}
+
+/** GET /api/searches/:id (`wishlistAlerts`) : la cloche de chaque proposition gardée d'un résultat rouvert. Un ancien
+ * serveur n'en envoie pas : aucune, la ligne de l'alerte se propose comme avant. */
+export function readKeptMatchAlerts(items: unknown): KeptMatchAlert[] {
+  if (!Array.isArray(items)) return [];
+  return items.flatMap((item: unknown) => {
+    const state = readWishAlertState(item);
+    const productMatchId = (item as { productMatchId?: unknown } | null)?.productMatchId;
+    return state && typeof productMatchId === "string" ? [{ ...state, productMatchId }] : [];
+  });
 }
 
 /** Le serveur dit les alertes indisponibles (404 « alerts_unavailable ») :
