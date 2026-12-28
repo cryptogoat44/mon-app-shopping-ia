@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { LayoutAnimation, Platform } from "react-native";
+import { useEffect, useState } from "react";
+import { Animated, Platform } from "react-native";
 import { HeroPhoto } from "@/components/hero-photo";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { PieceTile } from "@/components/piece-tile";
@@ -7,7 +7,7 @@ import type { Size } from "@/lib/crop-geometry";
 import { twoStepSources } from "@/lib/piece-image";
 import { piecePhotoFrame, samePhotoShape, type PiecePhotoPlace } from "@/lib/piece-photo";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
-import { duration } from "@/theme/motion";
+import { duration, easing } from "@/theme/motion";
 import { size } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -20,7 +20,7 @@ import { themedStyles } from "@/theme/themed-styles";
 //   version 6, la photo seule du Résultat (components/hero-photo.tsx). Sa
 //   taille connue, le cadre prend sa forme, calé sur la marge gauche, sans
 //   retrait. La grande photo de la boutique a une autre forme que sa
-//   vignette : le cadre la prend, en douceur, elle reste entière.
+//   vignette : le cadre la prend, elle reste entière, et la page suit.
 // `enlargeable` (les fiches seulement) : depuis les retours du
 // build 3, on pince l'image sur place à deux doigts sur iPhone, elle revient
 // au relâché ; plein écran au clic sur le site et par VoiceOver
@@ -53,6 +53,8 @@ export function ProductFrame({
 }) {
   const reduceMotion = useReduceMotion();
   const [natural, setNatural] = useState<{ uri: string; size: Size } | null>(null);
+  // La hauteur que la photo vient de rendre, à refermer sous elle (ClosingRoom).
+  const [room, setRoom] = useState<{ id: number; height: number } | null>(null);
   if (!place) {
     return (
       <PieceTile
@@ -74,22 +76,43 @@ export function ProductFrame({
   const frame = piecePhotoFrame(known, place, honest);
   function measured(next: Size) {
     if (!place || (known && samePhotoShape(known, next))) return;
-    // Une autre place que celle d'avant (habituelle, ou celle de la vignette) : la page se règle en douceur (comme
-    // components/piece-gallery.tsx).
-    const wanted = piecePhotoFrame(next, place, honest);
-    if ((wanted.width !== frame.width || wanted.height !== frame.height) && !reduceMotion && Platform.OS !== "web") {
-      LayoutAnimation.configureNext(LayoutAnimation.create(duration.standard, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
-    }
+    // Une autre place que celle d'avant (habituelle, ou celle de la vignette) : la photo la prend d'un coup ; ce qui la suit
+    // remonte en douceur.
+    const given = frame.height - piecePhotoFrame(next, place, honest).height;
+    if (given > 0 && !reduceMotion && Platform.OS !== "web") setRoom((previous) => ({ id: (previous?.id ?? 0) + 1, height: given }));
+    else setRoom(null);
     setNatural({ uri: fallbackUri, size: next });
   }
   const photo = <HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} />;
-  return enlargeable ? (
-    <EnlargeableImage hdUri={hdUri} fallbackUri={fallbackUri} label={accessibilityLabel ?? ""} style={frame} onZoomStateChange={onZoomStateChange}>
-      {photo}
-    </EnlargeableImage>
-  ) : (
-    photo
+  return (
+    <>
+      {enlargeable ? (
+        <EnlargeableImage hdUri={hdUri} fallbackUri={fallbackUri} label={accessibilityLabel ?? ""} style={frame} onZoomStateChange={onZoomStateChange}>
+          {photo}
+        </EnlargeableImage>
+      ) : (
+        photo
+      )}
+      {room ? <ClosingRoom key={room.id} height={room.height} /> : null}
+    </>
   );
+}
+
+/** Le vide laissé sous une photo moins haute que sa place : il se referme en douceur, et la page remonte.
+ * Rapport du simulateur sur 5780d0f (27 décembre 2026, iPhone 17e : « la grande photo est vide, vue apparaître puis
+ * disparaître ») : la page entière se réglait par LayoutAnimation, la photo comprise. Or, sur iPhone, une vue dont la
+ * taille change reprend l'opacité que React lui connaît (RCTViewComponentView, invalidateLayer) : 0 pour une photo dont le
+ * fondu, piloté par le téléphone, n'est pas encore rendu à React. Elle restait donc invisible. Désormais rien ne bouge
+ * autour de la photo : seul ce vide, sous elle, change de hauteur. */
+function ClosingRoom({ height }: { height: number }) {
+  const [shown] = useState(() => new Animated.Value(height));
+  useEffect(() => {
+    // Une hauteur : jamais pilotée par le téléphone.
+    const close = Animated.timing(shown, { toValue: 0, duration: duration.standard, easing: easing.standard, useNativeDriver: false });
+    close.start();
+    return () => close.stop();
+  }, [shown]);
+  return <Animated.View pointerEvents="none" style={{ height: shown }} />;
 }
 
 const styles = themedStyles(() => ({

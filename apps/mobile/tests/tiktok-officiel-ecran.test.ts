@@ -113,8 +113,9 @@ describe("l'écran : la géométrie, les gestes et les textes des croquis v3", (
     expect(SCREEN).toContain("seekSpacingMs={hook.seekSpacingMs}");
     expect(DRIVER).toContain("seekSpacingMs: TIKTOK_SEEK_SPACING_MS,");
     // Build 10 : des points à la place de « ‹ 3 / 8 › » (nombre inconnu : un petit point pour la photo suivante).
-    expect(SCREEN).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
-    expect(SCREEN).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
+    // Retours du build 14 : le point de la photo montrée, touché, la garde pendant que la musique joue (onHold).
+    expect(SCREEN).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} onHold={holdShown} forwardDisabled={!hook.canGoForward} />");
+    expect(SCREEN).toContain("const onTapPaused = hook.card ? unfreeze : canPlay || (!hook.revealed && !isPhotos) ? tapPaused : noop;");
     const dots = read("src/components/photo-strip.tsx");
     expect(dots).toContain("const dots = photoDots({ index: centre, count, canForward: !forwardDisabled });");
   });

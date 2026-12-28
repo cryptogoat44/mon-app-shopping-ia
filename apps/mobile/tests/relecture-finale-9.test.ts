@@ -119,7 +119,8 @@ describe("F0-3 : l'élément vidéo d'un carrousel garde notre barre, son pas de
 
   it("l'écran : sous « ‹ 3 / 8 › », notre barre (saut, réglage, son) pour l'élément vidéo, sa place réservée sous une photo ; la recherche garde l'instant", () => {
     const photos = between(SCREEN, ") : isPhotos ? (\n", "{/* La ligne de 44 pt");
-    expect(photos).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />");
+    // Retours du build 14 : le point de la photo montrée, touché, la garde pendant que la musique joue (onHold).
+    expect(photos).toContain("<PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} onHold={holdShown} forwardDisabled={!hook.canGoForward} />");
     expect(photos).toContain("{canPlay ? playerControls : tk.mixed ? <View style={styles.reserved} /> : null}");
     const controls = between(SCREEN, "const playerControls = (", "  );\n");
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 16) : les pas sont « ‹ » « › » de 0,05 s (avant, les

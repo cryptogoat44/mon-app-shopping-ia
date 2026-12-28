@@ -54,6 +54,8 @@ export interface InstagramPlayer {
   item: { index: number; count: number | null };
   /** Une flèche du carrousel est en cours (pas encore de réponse du script). */
   navigating: boolean;
+  /** Les annonces de suite de l'élément montré (lib/instagram-official.ts, igArriving). */
+  announced: number;
   play: () => void;
   pause: () => void;
   toggle: () => void;
@@ -144,6 +146,7 @@ export function useInstagramPlayer(options: InstagramPlayerOptions): InstagramPl
     author: state.author,
     item: state.item,
     navigating: state.navigating,
+    announced: state.announced,
     play,
     pause,
     toggle,

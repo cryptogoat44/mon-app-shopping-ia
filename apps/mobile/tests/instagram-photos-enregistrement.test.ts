@@ -102,7 +102,11 @@ describe("photos Instagram, doigt qui glisse vite sur les points : chaque photo 
 
   it("la prise d'image attend que la photo reste un instant (pas une prise par photo traversée)", () => {
     expect(DRIVER).toContain("export const IG_STILL_AFTER_MS = 180;");
-    expect(DRIVER).toMatch(/if \(!ig\.canTrace\) return;\s*const timer = setTimeout\(\(\) => setStill\(\(value\) => value \+ 1\), IG_STILL_AFTER_MS\);\s*return \(\) => clearTimeout\(timer\);\s*\}, \[ig\.canTrace, ig\.item\.index\]\);/);
+    expect(DRIVER).toMatch(/if \(!ig\.canTrace\) return;\s*const timer = setTimeout\(\(\) => setStill\(\(value\) => value \+ 1\), stillAfter\);\s*return \(\) => clearTimeout\(timer\);\s*\}, \[ig\.canTrace, ig\.item\.index, stillAfter\]\);/);
+    // Retour du build 14 (26 décembre 2026) : dans une publication MÊLÉE seulement, une photo rejointe attend d'être calée.
+    expect(DRIVER).toContain("const arriving = igArriving(ig, mixed);");
+    expect(DRIVER).toContain("const stillAfter = arriving ? IG_ARRIVAL_WAIT_MS : IG_STILL_AFTER_MS;");
+    expect(DRIVER).toContain("export const IG_ARRIVAL_WAIT_MS = 900;");
   });
 });
 
@@ -181,7 +185,9 @@ describe("vidéos Instagram (troisième enregistrement d'écran du fondateur) : 
     expect(GATE).toContain("const openedAt = useRef(Date.now()).current;");
     expect(GATE.match(/waitingSince=\{openedAt\}/g)).toHaveLength(2);
     expect(SCREEN).toContain("const mountedAt = useRef(waitingSince ?? Date.now()).current;");
-    expect(SCREEN).toContain("preparingSince={mountedAt}");
+    // Retours du build 14 : la même ; seule la vidéo d'une publication qui tarde à venir compte depuis sa demande.
+    expect(SCREEN).toContain("const [veil, setVeil] = useState({ since: mountedAt, late: false });");
+    expect(SCREEN).toContain("preparingSince={veil.since}");
   });
 });
 

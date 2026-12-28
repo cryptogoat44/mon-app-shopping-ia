@@ -3,18 +3,19 @@ import { Animated, AppState, Platform, StyleSheet } from "react-native";
 import { Image } from "expo-image";
 import { useIsFocused } from "expo-router";
 import { VideoView } from "expo-video";
-import { filmResumed, freeFrame, leaveFilm, takeFilm } from "@/lib/welcome-film";
+import { filmResumed, freeFrame, leaveFilm, openingFilm, takeFilm } from "@/lib/welcome-film";
 import { duration, easing } from "@/theme/motion";
 import { getActiveScheme } from "@/theme/tokens";
 
 // Le film de l'accueil sur l'iPhone (le site montre l'image fixe : welcome-film.web.tsx). Une vidéo, et non une image
-// animée comme les autres eaux du logo (components/logo-water.tsx) : elle couvre tout l'écran, et la puce vidéo de l'iPhone
+// animée comme les autres eaux du logo (components/refresh-band.tsx) : elle couvre tout l'écran, et la puce vidéo de l'iPhone
 // la lit à 60 images par seconde sans effort.
 // - L'ouverture (`fromStart`) : la première image est la page nue, celle de l'écran de démarrage ; le film ne part que
 //   lorsqu'on la voit.
 // - Sinon (retour à l'accueil, langue changée) : l'image fixe, ou celle où le film s'est arrêté, couvre le film jusqu'à ce
 //   que ses vagues bougent, puis s'efface. Rien ne clignote.
 // - Écran recouvert (connexion ouverte par-dessus) ou app quittée : le film s'arrête ; il reprend où il en était.
+// `WaterFilm` : le même film pour l'ouverture d'un membre connecté (components/opening.tsx), posée au-dessus de la navigation.
 
 const FILMS = {
   light: require("../../assets/marque/eau/accueil-jour.mp4") as number,
@@ -24,9 +25,20 @@ const FILMS = {
 const WATCH_S = 0.1;
 const useNativeDriver = Platform.OS !== "web";
 
-export function WelcomeFilm({ still, fromStart, onStarted, onFailed }: { still: number; fromStart: boolean; onStarted: () => void; onFailed: () => void }) {
-  const focused = useIsFocused();
-  const [film] = useState(() => takeFilm(FILMS[getActiveScheme()], fromStart));
+interface FilmProps {
+  still: number;
+  fromStart: boolean;
+  onStarted: () => void;
+  onFailed: () => void;
+}
+
+export function WelcomeFilm(props: FilmProps) {
+  return <WaterFilm {...props} focused={useIsFocused()} />;
+}
+
+/** `still` : null, l'ouverture ; rien ne couvre le film (illisible, il laisse la page nue). */
+export function WaterFilm({ still, fromStart, focused, onStarted, onFailed }: Omit<FilmProps, "still"> & { still: number | null; focused: boolean }) {
+  const [film] = useState(() => (still === null ? openingFilm(FILMS[getActiveScheme()]) : takeFilm(FILMS[getActiveScheme()], fromStart)));
   const [ready, setReady] = useState(false);
   const [covered, setCovered] = useState(!fromStart);
   const [cover] = useState(() => new Animated.Value(1));
@@ -98,7 +110,7 @@ export function WelcomeFilm({ still, fromStart, onStarted, onFailed }: { still: 
         allowsVideoFrameAnalysis={false}
         onFirstFrameRender={() => setReady(true)}
       />
-      {covered ? (
+      {covered && (film.frame ?? still) !== null ? (
         <Animated.View style={[StyleSheet.absoluteFill, { opacity: cover }]}>
           <Image source={film.frame ?? still} style={StyleSheet.absoluteFill} contentFit="fill" transition={0} cachePolicy="memory" allowDownscaling={false} accessible={false} />
         </Animated.View>

@@ -97,7 +97,10 @@ describe("A. la réponse entière de /photos (photos, prix lu, image vérifiée)
     expect(gallery).toContain("const requestKey = galleryRequestKey(matchId, hdUri);");
     expect(gallery).toContain("if (facts.offer) onOfferRef.current?.(matchId, facts.offer);");
     const tile = read("src/components/piece-tile.tsx");
-    expect(tile).toContain("if (sight.reframed && firstSight !== null && !firstSight.reframed && !reduceMotion");
+    // La vraie place de l'image nette est prise une fois, d'un coup, et l'image paraît en fondu : la mise en page animée la
+    // laissait invisible (rapport du simulateur sur 5780d0f, tests/touchers-et-photos-perdus.test.ts).
+    expect(tile).toContain("if (sight !== firstSight && sight !== null) {");
+    expect(tile).not.toContain("LayoutAnimation.");
   });
 });
 

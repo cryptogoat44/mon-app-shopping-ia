@@ -619,23 +619,27 @@ describe("lecture d'arrivée : le voile se lève sur la vidéo qui joue", () => 
     expect(reloaded.state.autoplay).toBe(false);
   });
 
-  it("le branchement : l'aiguillage lance la lecture pour un lien partagé, jamais pour une recherche rouverte ; l'accord reste", () => {
+  // Retour du fondateur sur le build 14 (26 décembre 2026) : « pour toutes les vidéos (Instagram et TikTok compris), je
+  // veux qu'elle se lise par défaut dès qu'elle est chargée, ensuite la personne met pause ». Avant : une recherche
+  // rouverte s'ouvrait en pause (`start.trace === null`), et seule la première vidéo d'une publication mêlée partait.
+  it("le branchement : l'aiguillage lance la lecture pour un lien partagé comme pour une recherche rouverte ; l'accord reste", () => {
     const gate = read("src", "components", "official-gate.tsx");
     const screen = read("src", "components", "official-spot.tsx");
     const driver = read("src", "lib", "use-official-driver.ts");
     const hook = read("src", "lib", "use-tiktok-official.ts");
-    expect(gate).toContain("decide(lookup, consent, start.trace === null);");
+    expect(gate).toContain("decide(lookup, consent, true);");
     // L'accord de la toute première fois : rien n'est chargé chez la plateforme avant le toucher du membre.
     expect(gate).toContain('if (decision.kind === "consent") return setStage({ kind: "consent" });');
     expect(gate).toContain("decide(lookup ?? null, true, true);");
     expect(gate).toContain("playWhenReady={stage.playNow}");
     expect(gate).toContain("playWhenReady={stage.playNow && stage.mount === 0}");
-    expect(screen).toContain("const autoplay = useRef(rest.playWhenReady === true).current;");
+    // Une vidéo rouverte avec la copie de son moment : l'écran la lance une fois prête (jamais sous une pièce entourée).
+    expect(screen).toContain('const autoplay = useRef(rest.playWhenReady === true && (kind === "photos" || !rest.momentImage)).current;');
     expect(driver).toContain("autoplay: input.autoplay === true });");
     expect(hook).toContain("autoplay: input.autoplay === true });");
     // L'écran : le voile levé sur une vidéo qui joue → droit à « lecture », et jamais de relance à la première pause.
     const ready = screen.slice(screen.indexOf("// ---- L'état de l'écran suit le lecteur ----"), screen.indexOf("// Arrière-plan, appel, Centre de contrôle"));
-    expect(ready).toMatch(/dispatch\(\{ type: "ready" \}\);[\s\S]{0,400}if \(tkRef\.current\.playing\) \{\s*playedOnReady\.current = true;\s*dispatch\(\{ type: "play" \}\);/);
+    expect(ready).toMatch(/dispatch\(\{ type: "ready" \}\);[\s\S]{0,600}if \(tkRef\.current\.playing\) \{\s*if \(focusedRef\.current && appActive\) playedItem\.current = tkRef\.current\.photoIndex;\s*dispatch\(\{ type: "play" \}\);/);
   });
 });
 
@@ -695,14 +699,15 @@ describe("pause tenue : jamais d'image figée sur les vidéos suggérées", () =
     expect(hook).toContain("busy: state.freezing !== null || state.stepping,");
     expect(driver).toContain("busy: hook.busy,");
     expect(driver).toContain("busy: false,");
-    expect(screen).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
-    expect(screen).toMatch(/const tapPaused = useCallback\(\(\) => \{\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = resumeWanted\.current === null \? phaseRef\.current : null;/);
+    expect(screen).toContain("const onTapPaused = hook.card ? unfreeze : canPlay || (!hook.revealed && !isPhotos) ? tapPaused : noop;");
+    // Retours du build 14 : le moment gardé d'une vidéo Instagram encore en route passe avant (jamais le cas de TikTok).
+    expect(screen).toMatch(/const tapPaused = useCallback\(\(\) => \{[\s\S]{0,400}if \(!hook\.revealed \|\| landing\) return playOnceLanded\(\);\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = resumeWanted\.current === null \? phaseRef\.current : null;/);
     expect(screen).toMatch(/if \(busy \|\| wanted === null\) return;\s*resumeWanted\.current = null;\s*if \(\(wanted === "paused" \|\| wanted === "circled"\) && phaseRef\.current === wanted\) play\(\);/);
     // Une pause demandée entre-temps oublie la relance en attente.
     expect(screen).toMatch(/const pause = useCallback\(\(\) => \{\s*resumeWanted\.current = null;\s*hook\.pause\(\);/);
     // Relecture du build 10 : le bouton Lecture de la barre et « Reprendre la vidéo » attendent aussi la fin de l'image en
     // cours ; un appui demande la reprise, il ne l'annule jamais (pas de double toucher sur un bouton).
-    expect(screen).toMatch(/const playWhenFree = useCallback\(\(\) => \{\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = phaseRef\.current;/);
+    expect(screen).toMatch(/const playWhenFree = useCallback\(\(\) => \{\s*if \(!hook\.revealed \|\| landing\) return playOnceLanded\(\);\s*if \(!busy\) return play\(\);\s*resumeWanted\.current = phaseRef\.current;/);
     // Le rechargement n'efface que l'image tenue d'une pause non entourée (la copie du moment et une pièce entourée restent).
     expect(screen).toContain('if (posedRef.current?.held === true && phaseRef.current !== "circled") dropPosed();');
     expect(screen).toContain("onPlay={playWhenFree}");
@@ -779,28 +784,57 @@ describe("photos TikTok : la musique du diaporama, à la demande du membre", () 
 
   // Retours du fondateur sur le build 11 (16 décembre 2026, point 26) : « les photos défilent toutes seules ; voulu : quand
   // on choisit une photo, elle reste figée pour avoir le temps d'entourer ». Le lecteur de TikTok n'a que lecture et pause :
-  // la musique (qui fait défiler) s'arrête quand le membre choisit une photo ; son bouton la relance.
-  it("une photo choisie pendant la musique : la musique s'arrête (la pause, puis le son coupé), puis la photo est demandée ; elle ne défile plus", () => {
+  // la musique (qui fait défiler) s'arrêtait quand le membre choisissait une photo. Retour du build 14 (26 décembre 2026) :
+  // « dès que je change de photo, le son se coupe, je ne comprends pas pourquoi » : la musique continue, et la photo
+  // choisie est gardée (chaque avance de TikTok est défaite) ; le bouton du son, éteint puis rallumé, rend le défilement.
+  it("une photo choisie pendant la musique : la musique continue (ni pause, ni son coupé), la photo est demandée puis gardée ; elle ne défile plus", () => {
     const ready = { ...photos(), phase: "ready" as const, kind: "photos" as const, music: false, pendingPhoto: null, photoIndex: 0, photoCount: 4 };
     const playing = tiktokStep(ready, { type: "music" }).state;
     expect(playing.music).toBe(true);
     const chosen = tiktokStep(playing, { type: "photo", index: 2, now: 10_000 });
-    expect(kinds(chosen.commands)).toEqual(["pause", "mute", "navigate", "timer:navigate"]);
+    expect(kinds(chosen.commands)).toEqual(["navigate", "timer:navigate"]);
     expect(sent(chosen.commands)).toContainEqual({ kind: "navigate", index: 2 });
-    expect(chosen.state).toMatchObject({ music: false, muted: true, photoIndex: 2, pendingPhoto: 2 });
-    // La photo demandée arrive : arrêt confirmé ; un défilement de TikTok arrivé ensuite est défait (plus de musique).
+    expect(chosen.state).toMatchObject({ music: true, muted: false, photoIndex: 2, pendingPhoto: 2, pinned: true });
+    // La photo demandée arrive : arrêt confirmé ; un défilement de TikTok arrivé ensuite est défait, musique en route.
     const shown = tiktokStep(chosen.state, message({ kind: "image", index: 2 }, 10_300));
-    expect(shown.state).toMatchObject({ photoIndex: 2, pendingPhoto: null });
+    expect(shown.state).toMatchObject({ photoIndex: 2, pendingPhoto: null, music: true });
     const drifted = tiktokStep(shown.state, message({ kind: "image", index: 3 }, 14_000));
-    expect(drifted.state.photoIndex).toBe(2);
-    expect(sent(drifted.commands)).toEqual([{ kind: "navigate", index: 2 }]);
+    expect(drifted.state).toMatchObject({ photoIndex: 2, music: true, pinned: true });
+    expect(drifted.commands).toEqual([{ kind: "navigate", index: 2 }]);
+    // Revenue à la photo gardée : rien à refaire (son image est déjà posée).
+    expect(tiktokStep(drifted.state, message({ kind: "image", index: 2 }, 14_020)).commands).toEqual([]);
+    // La musique arrivée à sa fin repart, la photo toujours gardée.
+    expect(tiktokStep(drifted.state, message({ kind: "state", state: "ended" }, 20_000)).state).toMatchObject({ music: true, pinned: true });
+    // Refusé : sans photo choisie, le diaporama défile (l'écran le suit) ; la photo montrée, gardée par son point, non.
+    expect(tiktokStep(playing, message({ kind: "image", index: 1 })).state.photoIndex).toBe(1);
+    const kept = tiktokStep(playing, { type: "pin" });
+    expect(kept.commands).toEqual([]);
+    expect(tiktokStep(kept.state, message({ kind: "image", index: 1 })).commands).toEqual([{ kind: "navigate", index: 0 }]);
+    // Sans musique, garder ne change rien.
+    expect(tiktokStep(ready, { type: "pin" }).state.pinned).toBe(false);
     // Sans musique, rien ne change : la photo demandée seule, ni pause ni son coupé.
     expect(kinds(tiktokStep(ready, { type: "photo", index: 2, now: 10_000 }).commands)).toEqual(["navigate", "timer:navigate"]);
-    // Le bouton relance la musique (et le défilement avec elle).
-    expect(kinds(tiktokStep(shown.state, { type: "music" }).commands)).toEqual(["unMute", "play"]);
-    // L'écran : le point de la photo montrée, touché pendant la musique, la garde aussi (la musique s'arrête).
+    // Le bouton coupe la musique, puis la relance (et le défilement avec elle).
+    const cut = tiktokStep(shown.state, { type: "music" });
+    expect(kinds(cut.commands)).toEqual(["pause", "mute"]);
+    const again = tiktokStep(cut.state, { type: "music" });
+    expect(kinds(again.commands)).toEqual(["unMute", "play"]);
+    expect(again.state).toMatchObject({ music: true, pinned: false });
+    // Relecture : arrêtée par l'app (écran recouvert, recherche lancée) et non par le bouton, elle revient avec la photo
+    // toujours gardée ; avant, le premier appui sur le son la faisait défiler.
+    const covered = tiktokStep(shown.state, { type: "pause", now: 15_000 });
+    expect(covered.state).toMatchObject({ music: false, pinned: true });
+    expect(tiktokStep(covered.state, { type: "music" }).state).toMatchObject({ music: true, pinned: true, photoIndex: 2 });
+    // Et une photo choisie pendant qu'elle est arrêtée est gardée elle aussi quand le son revient.
+    const other = run(covered.state, [{ type: "photo", index: 1, now: 16_000 }, message({ kind: "image", index: 1 }, 16_300), { type: "music" }]).state;
+    expect(other).toMatchObject({ music: true, pinned: true, photoIndex: 1 });
+    expect(tiktokStep(other, message({ kind: "image", index: 2 }, 20_000)).commands).toEqual([{ kind: "navigate", index: 1 }]);
+    // Une recherche rouverte sur sa photo : gardée dès l'ouverture ; un lien partagé, non.
+    expect(tiktokStart({ kind: "photos", photoIndex: 2, autoplay: true }).state).toMatchObject({ pinned: true, musicAtStart: true });
+    expect(tiktokStart({ kind: "photos", autoplay: true }).state.pinned).toBe(false);
+    // L'écran : le point de la photo montrée, touché pendant la musique, la garde aussi (la musique continue).
     const screen = read("src", "components", "official-spot.tsx");
-    expect(screen).toMatch(/if \(next === current\.photoIndex\) \{\s*if \(current\.music === true\) hook\.toggleMusic\(\);\s*return;\s*\}/);
+    expect(screen).toMatch(/if \(next === current\.photoIndex\) \{\s*if \(current\.music === true\) hook\.keepPhoto\(\);\s*return;\s*\}/);
   });
 
   it("la musique tourne en boucle (demande du fondateur du 13 décembre 2026) : arrivée à sa fin, elle est relancée ; arrêtée par l'écran (app en retrait, écran recouvert) : le bouton le montre ; rien pour une vidéo", () => {
@@ -874,9 +908,9 @@ describe("photos TikTok : la musique par défaut, la photo sous le doigt", () =>
     expect(kinds(tiktokStep(refused.state, message({ kind: "state", state: "playing" })).commands)).toEqual(["pause"]);
   });
 
-  it("le doigt posé pour entourer ou agrandir arrête la musique (le diaporama ne change plus la photo sous le doigt)", () => {
+  it("le doigt posé pour entourer ou agrandir garde la photo (le diaporama ne la change plus sous le doigt), la musique continue", () => {
     const screen = read("src", "components", "official-spot.tsx");
-    expect(screen).toMatch(/onDragChange=\{\(dragging\) => \{\s*setTracing\(dragging\);[\s\S]{0,330}if \(dragging && tkRef\.current\.music === true\) hook\.toggleMusic\(\);/);
+    expect(screen).toMatch(/onDragChange=\{\(dragging\) => \{\s*setTracing\(dragging\);[\s\S]{0,330}if \(dragging && tkRef\.current\.music === true\) hook\.keepPhoto\(\);/);
   });
 });
 

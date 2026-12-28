@@ -43,6 +43,17 @@ export function takeFilm(source: number, fromStart: boolean): HeldFilm {
   }
   // L'autre thème : l'ancien film se retire après l'écran qui le montre encore, jamais sous lui.
   if (held) leaveFilm(held);
+  held = newFilm(source, fromStart);
+  return held;
+}
+
+/** L'ouverture d'un membre connecté a son lecteur à elle : s'il est déconnecté pendant qu'elle joue (compte supprimé, session
+ * finie), l'accueil paraît dessous avec le sien, et l'ouverture en partant ne lui retire rien. */
+export function openingFilm(source: number): HeldFilm {
+  return newFilm(source, true);
+}
+
+function newFilm(source: number, fromStart: boolean): HeldFilm {
   const player = createVideoPlayer(source);
   quietFilm(player);
   player.currentTime = fromStart ? 0 : LOOP_S;
@@ -50,8 +61,7 @@ export function takeFilm(source: number, fromStart: boolean): HeldFilm {
     player.currentTime = LOOP_S;
     player.play();
   });
-  held = { source, player, frame: null, leaving: null };
-  return held;
+  return { source, player, frame: null, leaving: null };
 }
 
 /** L'écran s'en va : le lecteur est rendu, sauf s'il est repris aussitôt. */

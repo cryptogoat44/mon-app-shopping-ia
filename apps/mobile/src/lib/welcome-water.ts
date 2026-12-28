@@ -37,3 +37,12 @@ export function waterPlace({ width, maxWidth = width, barBottom, nameTop }: { wi
   const veilFrom = Math.min(veilTo - VEIL.short, Math.max(veilTo - fade, letterY + WATER.letterHalf * scale));
   return { left: (width - filmWidth) / 2, top, width: filmWidth, height: WATER.height * scale, veilFrom, veilTo };
 }
+
+/** L'ouverture d'un membre connecté (« B », choisie par le fondateur le 27 décembre 2026) : le même film, posé en haut de l'écran,
+ * d'un bord à l'autre ; il descend toujours plus bas que l'écran. Le nom se pose sous les vagues, à cette hauteur pour 390 de large. */
+const OPENING_NAME_TOP = 588;
+
+export function openingPlace(width: number): { height: number; nameTop: number } {
+  const scale = width / WATER.width;
+  return { height: WATER.height * scale, nameTop: OPENING_NAME_TOP * scale };
+}

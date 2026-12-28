@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { t } from "@/i18n";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
-import { foldLocked, pulledUp } from "@/lib/found-floor";
+import { foldLocked, pulledUp, tabThumbs } from "@/lib/found-floor";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
 import { useScreenReader } from "@/lib/use-screen-reader";
 import { ArrowUpIcon, ChevronIcon } from "@/components/icons";
@@ -23,8 +23,9 @@ import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, spac
 // la page du dessous vers le bas, ramène en haut. Aucune pièce : aucun onglet. Le lecteur lui-même n'est ni touché ni arrêté.
 
 const useNativeDriver = Platform.OS !== "web";
-const THUMBS = 3;
 const MAX_SCALE = 1.4;
+/** Dans la ligne de 44 pt, l'onglet garde sa hauteur : ses deux lignes grandissent un peu moins que le reste. */
+const TAB_MAX_SCALE = 1.2;
 
 /** Où l'on est, et ce qu'il faut pour savoir si le haut tient à l'écran. `below` : il y a des pièces ; `moment` : change quand ce
  * lecteur est rouvert à un autre moment (« Une autre pièce de cette vidéo ») : il se montre aussitôt. */
@@ -75,6 +76,8 @@ export function useFloors(below: boolean, circled: boolean, moment: string | und
     room: height > 0 && fold > 0 ? height - fold : 0,
     goDown: () => go("pieces"),
     goUp: () => go("player"),
+    /** Le lecteur, tout de suite, sans glisser (revenu par « Une autre pièce de cette vidéo »). */
+    show: () => go("player", false),
     onLayout: (event: LayoutChangeEvent) => setHeight(event.nativeEvent.layout.height),
     onFoldLayout: (event: LayoutChangeEvent) => setFold(event.nativeEvent.layout.y + event.nativeEvent.layout.height),
     onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => setAtTop(event.nativeEvent.contentOffset.y <= 0.5),
@@ -112,8 +115,8 @@ export function FloorStack({ floors: at, found, onOpenOwn, children }: { floors:
             showsVerticalScrollIndicator={false}
             showsHorizontalScrollIndicator={false}
           >
-            <View ref={at.title} accessible accessibilityRole="header" accessibilityLabel={`${t.videoLink.hereTitle}, ${found.lead}`}>
-              <Text style={styles.title}>{t.videoLink.hereTitle}</Text>
+            <View ref={at.title} accessible accessibilityRole="header" accessibilityLabel={`${t.videoLink.hereTitle(found.thumbs.length)}, ${found.lead}`}>
+              <Text style={styles.title}>{t.videoLink.hereTitle(found.thumbs.length)}</Text>
               <Text style={styles.lead}>{found.lead}</Text>
             </View>
             <FoundList found={found} onOpenOwn={onOpenOwn} rise={floors.tiles} />
@@ -133,31 +136,46 @@ export function FloorStack({ floors: at, found, onOpenOwn, children }: { floors:
   );
 }
 
-/** L'onglet : trois vignettes, le nombre, la flèche vers le bas. Il paraît une fois, doucement (`arriving`). */
-export function FoundTab({ found, arriving, onPress }: { found: FoundPieces; arriving: boolean; onPress: () => void }) {
+/** L'onglet : deux vignettes, « 9 pièces » sur « déjà trouvées », la flèche vers le bas (retour du fondateur sur le build 14 : « il
+ * faudrait que les gens comprennent ce que cela signifie » ; croquis validé le 27 décembre 2026). Il paraît une fois, doucement
+ * (`arriving`). `wrapped` : très grand texte, il est seul sur sa ligne. `atEdge` : sa ligne finit près du bord de l'écran (iPhone
+ * sans barre d'accueil) ; un peu moins haut, il s'en détache. */
+export function FoundTab({ found, arriving, wrapped, atEdge, onPress }: { found: FoundPieces; arriving: boolean; wrapped: boolean; atEdge: boolean; onPress: () => void }) {
+  const screen = useWindowDimensions();
   const count = found.thumbs.length;
+  const thumbs = found.thumbs.slice(0, tabThumbs(screen, wrapped));
+  const low = atEdge && !wrapped;
+  const cap = wrapped ? MAX_SCALE : low ? TAB_LOW_MAX_SCALE : TAB_MAX_SCALE;
   return (
-    <Rise active={arriving} style={styles.tabPlace}>
-      <Pressable onPress={onPress} style={withPressed(styles.tab)} hitSlop={TAB_SLOP} accessibilityRole="button" accessibilityLabel={t.videoLink.peekLabel(count, found.lead)} accessibilityHint={t.videoLink.tabHint} testID="onglet-pieces">
+    <Rise active={arriving} style={low ? styles.tabPlaceLow : styles.tabPlace}>
+      <Pressable onPress={onPress} hitSlop={low ? LOW_HIT_SLOP : undefined} style={withPressed(low ? [styles.tab, styles.tabLow] : styles.tab)} accessibilityRole="button" accessibilityLabel={t.videoLink.peekLabel(count, found.lead)} accessibilityHint={t.videoLink.tabHint} testID="onglet-pieces">
         <View style={styles.thumbs} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-          {found.thumbs.slice(0, THUMBS).map((thumb, index) => (
-            <Rise key={thumb.key} active={arriving} order={index} delay={water.step} shift={space.sm} style={[styles.thumb, index > 0 ? styles.thumbOverlap : null, { zIndex: THUMBS - index }]}>
+          {thumbs.map((thumb, index) => (
+            <Rise key={thumb.key} active={arriving} order={index} delay={water.step} shift={space.sm} style={[styles.thumb, index > 0 ? styles.thumbOverlap : null, { zIndex: thumbs.length - index }]}>
               <SpotImage fallbackUri={thumb.uri} style={styles.fill} fit="cover" size="small" />
             </Rise>
           ))}
         </View>
-        <Text style={styles.count} maxFontSizeMultiplier={MAX_SCALE}>
-          {count}
-        </Text>
+        <View style={styles.words}>
+          <Text style={styles.count} maxFontSizeMultiplier={cap} numberOfLines={1}>
+            {t.videoLink.tabCount(count)}
+          </Text>
+          <Text style={styles.already} maxFontSizeMultiplier={cap} numberOfLines={1}>
+            {t.videoLink.tabFound(count)}
+          </Text>
+        </View>
         <ChevronIcon direction="down" size={15} tint={color.acier} />
       </Pressable>
     </Rise>
   );
 }
 
-const TAB_HEIGHT = 38;
-/** 44 pt à toucher. */
-const TAB_SLOP = (size.touchTarget - TAB_HEIGHT) / 2;
+const TAB_HEIGHT = 46;
+/** Près du bord de l'écran : 40, et toujours 44 sous le doigt, vers le bas (au-dessus, c'est « Lecture »). */
+const TAB_LOW_HEIGHT = 40;
+/** Là, ses mots grandissent jusqu'où ils y tiennent encore. */
+const TAB_LOW_MAX_SCALE = 1.1;
+const LOW_HIT_SLOP = { bottom: 4 };
 const THUMB = 26;
 
 const styles = themedStyles(() => ({
@@ -182,22 +200,27 @@ const styles = themedStyles(() => ({
     borderColor: color.filet,
   },
   upLabel: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  tabPlace: { marginLeft: "auto", flexShrink: 0 },
+  // Deux points de plus que la ligne (44) : il déborde d'un point en haut et en bas, rien ne bouge autour.
+  tabPlace: { marginLeft: "auto", flexShrink: 0, marginVertical: (size.touchTarget - TAB_HEIGHT) / 2 },
+  tabPlaceLow: { marginLeft: "auto", flexShrink: 0 },
+  tabLow: { minHeight: TAB_LOW_HEIGHT },
   tab: {
     minHeight: TAB_HEIGHT,
     flexDirection: "row",
     alignItems: "center",
-    paddingLeft: 6,
-    paddingRight: 11,
+    paddingLeft: 9,
+    paddingRight: 13,
     borderRadius: TAB_HEIGHT / 2,
     borderCurve: "continuous",
     backgroundColor: color.surface,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: color.filet,
   },
+  words: { marginLeft: space.sm, marginRight: 5 },
   thumbs: { flexDirection: "row" },
   thumb: { width: THUMB, height: THUMB, borderRadius: radius.thumb, borderCurve: "continuous", overflow: "hidden", backgroundColor: color.plinthe, borderWidth: 1.5, borderColor: color.surface },
   thumbOverlap: { marginLeft: -11 },
   fill: { width: "100%", height: "100%" },
-  count: { marginLeft: space.sm, marginRight: 5, fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre, fontVariant: ["tabular-nums"] },
+  count: { fontSize: font.secondary, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.encre, fontVariant: ["tabular-nums"] },
+  already: { fontSize: font.label, lineHeight: lineHeight.label, color: color.acier },
 }));

@@ -2,8 +2,8 @@
 // icônes Android et icônes du site. Le « S » est un TRACÉ vectoriel — celui de
 // Bodoni Moda Medium (la police du logo, choisie par le fondateur le
 // 2026-11-17), lu dans le fichier de police du dépôt et converti en contours —
-// posé, net, sur une image de soie de 1024 pixels (assets/marque), jamais
-// agrandie.
+// posé, net, sur une image de soie ou d'eau de 1024 pixels (assets/marque),
+// jamais agrandie.
 //
 // Dessin : « Le sillage », choisi par le fondateur le 2026-12-23, en deux
 // versions. Le JOUR : un « S » noir sur une soie ivoire. La NUIT : un « S »
@@ -11,8 +11,10 @@
 // l'ouverture de l'app suit le mode clair ou sombre. Dans les deux, le « S » file, et la soie se plisse
 // derrière lui, vers la droite. Il remplace « L'ombre qui file » (même « S »,
 // même place, simple ombre ; 2026-12-23) et, avant elle, « Émail de
-// chevalière » (or sur vert, 2026-11-25). Pour changer la soie elle-même :
-// scripts/soie-marque.py.
+// chevalière » (or sur vert, 2026-11-25). Depuis le 2026-12-27, l'icône a
+// l'eau de l'accueil TOUT AUTOUR du « S » (fondateur : « Icône 1 ») : seule
+// l'image de la nuit a changé, le « S » et sa place restent les mêmes. Pour
+// changer ces images : scripts/soie-marque.py, en tête du fichier.
 //
 //   pnpm --filter backend images-marque
 //
@@ -54,7 +56,8 @@ export type NomVersion = keyof typeof LOGO;
  * `android.adaptiveIcon.backgroundColor` d'app.json, puis relancer le script. */
 export const ICONE = "nuit" as NomVersion;
 
-/** La soie de chaque version, sans le « S », 1024 × 1024 : faite par scripts/soie-marque.py. */
+/** Ce qu'il y a sous le « S », 1024 × 1024, sans lui : le jour, une soie (scripts/soie-marque.py) ; la nuit, l'eau noire du
+ * film de l'accueil (apps/mobile/assets/marque/eau), ses reflets bronze et ivoire tout autour du « S ». */
 export const SOIE = {
   jour: join(import.meta.dirname, "../assets/marque/soie-jour.png"),
   nuit: join(import.meta.dirname, "../assets/marque/soie-nuit.png"),

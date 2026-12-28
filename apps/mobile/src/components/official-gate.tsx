@@ -47,7 +47,7 @@ import { CONTROLS_HEIGHT, isInstagramPost } from "@/lib/player-state";
 import { snapshotAvailable } from "@/lib/player-snapshot";
 import { PLAYER_CONSENT_GATE } from "@/lib/spot-flags";
 import { closeSpotter } from "@/lib/spot-navigation";
-import { officialFrame, OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, type OfficialKind } from "@/lib/official-layout";
+import { officialFrame, OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, OFFICIAL_LINE_LIFT, type OfficialKind } from "@/lib/official-layout";
 import { officialTikTokTarget } from "@/lib/tiktok-official";
 import { useOwnPieces } from "@/lib/use-own-pieces";
 import { useMomentTraceRecorder, useTraceStart, type TraceShot } from "@/lib/use-moment-trace";
@@ -162,11 +162,13 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
 
   useEffect(() => {
     if (stage.kind !== "checking" || lookup === undefined || consent === null || start.pending) return;
-    // Build 10 (décision du fondateur du 12 décembre 2026) : un lien partagé se lit tout seul à l'arrivée ; une
-    // recherche rouverte (« Une autre pièce de cette vidéo », « Mes vidéos ») s'ouvre en pause à son moment. L'accord
-    // de la toute première fois (règle CNIL) n'est pas touché : sans lui, rien n'est chargé chez la plateforme.
-    decide(lookup, consent, start.trace === null);
-  }, [stage.kind, lookup, consent, start.pending, start.trace, decide]);
+    // Décision du fondateur du 26 décembre 2026 (retour sur le build 14 : « pour toutes les vidéos, je veux qu'elle se
+    // lise par défaut dès qu'elle est chargée ») : un lien partagé comme une recherche rouverte (« Une autre pièce de
+    // cette vidéo », « Mes vidéos », à partir de son moment) se lisent tout seuls. Avant (12 décembre), une recherche
+    // rouverte s'ouvrait en pause. L'accord de la toute première fois (règle CNIL) n'est pas touché : sans lui, rien
+    // n'est chargé chez la plateforme.
+    decide(lookup, consent, true);
+  }, [stage.kind, lookup, consent, start.pending, decide]);
 
   // Instagram : le code d'intégration officiel, demandé à notre serveur (oEmbed de Meta), comme au build 6.
   const igCanonical = stage.kind === "instagram" ? stage.canonicalUrl : null;
@@ -379,6 +381,7 @@ function GatePage({ children }: { children: ReactNode }) {
 
 /** La ligne de l'attribution, comme sous le lecteur (croquis v3). */
 function AttributionLine({ platform, kind, handle, openUrl, url }: { platform: PlayerPlatform; kind: OfficialKind; handle: string | null; openUrl: string | null; url: string }) {
+  const insets = useSafeAreaInsets();
   const name = t.spotter.platformName[platform];
   const post = platform === "instagram" && isInstagramPost(url);
   const caption =
@@ -394,7 +397,7 @@ function AttributionLine({ platform, kind, handle, openUrl, url }: { platform: P
           ? t.player.videoBy(name, handle)
           : t.player.frameTitle(name);
   return (
-    <View style={styles.line}>
+    <View style={[styles.line, insets.bottom > 0 ? null : styles.lineAtEdge]}>
       <View style={styles.attribution}>
         <Text style={styles.caption} numberOfLines={1}>
           {caption}
@@ -558,6 +561,7 @@ const styles = themedStyles(() => ({
   // La place de la barre d'un élément vidéo, sous les points d'une publication mêlée (comme dans le lecteur).
   reserved: { height: CONTROLS_HEIGHT },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
+  lineAtEdge: { marginTop: -OFFICIAL_LINE_LIFT },
   attribution: { flexShrink: 1, minWidth: 0 },
   caption: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   openLink: { alignSelf: "flex-start" },

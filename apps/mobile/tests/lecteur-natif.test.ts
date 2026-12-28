@@ -257,7 +257,7 @@ describe("l'écran du lecteur officiel : les mêmes pièces, rien de télécharg
     expect(code("src/components/zoom-trace.tsx")).toContain("if (!latest.current.zoomEnabled || (latest.current.tapAtOnce === true && !isZoomed(transform.current))) {");
     expect(code("src/components/player-controls.tsx")).toContain("const playPause = usePressAtOnce(() => (p.playing ? p.onPause : p.onPlay)(), !p.idle);");
     expect(spot).toContain("onTapPlaying={pause}");
-    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;");
+    expect(spot).toContain("const onTapPaused = hook.card ? unfreeze : canPlay || (!hook.revealed && !isPhotos) ? tapPaused : noop;");
     expect(spot).toContain("seekSpacingMs={hook.seekSpacingMs}");
   });
 
@@ -401,7 +401,9 @@ describe("corrections après relecture", () => {
     // Build 9 : le lecteur officiel ne télécharge rien — aucun avancement exact, la ligne dérive depuis le début de
     // l'écran (`since` = l'heure du montage), jamais à 0 quand l'attente revient (rechargement).
     expect(stage).toContain("<MediaPreparing key={p.preparingSince} kind={p.preparingKind} progress={null} since={p.preparingSince}");
-    expect(spot).toContain("preparingSince={mountedAt}");
+    // Retours du build 14 : seule la vidéo d'une publication qui tarde à venir compte depuis sa demande.
+    expect(spot).toContain("const [veil, setVeil] = useState({ since: mountedAt, late: false });");
+    expect(spot).toContain("preparingSince={veil.since}");
   });
 
   it("entourée : le bloc « question » est là dès la zone choisie, « Chercher cette pièce » grisé tant que l'image n'est pas prise", () => {

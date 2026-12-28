@@ -93,6 +93,7 @@ import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
 import { afterSpotFailure, decidePlayer, embedFailureReason, retryOffered, type FallbackReason } from "@/lib/player-decision";
 import { INSTAGRAM_OUR_CONTROLS, PAUSED_SEEK_NUDGE, PLAYER_OPEN_PAUSED, PLAYER_STEP_SECONDS, VIDEO_TAP_TOGGLES } from "@/lib/player-flags";
 import { hostOrigin, instagramFrameScript, instagramHostPage, tiktokHostPage } from "@/lib/player-host-page";
+import { TIKTOK_SOUND_SCRIPT } from "@/lib/tiktok-sound-script";
 import { TIKTOK_PLAYER_PARAMS_NATIVE, isPlayerPlatform, playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import { snapshotAvailable, snapshotPlayer, type PlayerSnapshot } from "@/lib/player-snapshot";
 import {
@@ -1362,6 +1363,7 @@ function SharedVideo({ url, platform: linkPlatform }: { url: string; platform: P
             frameRef={frameRef}
             onMessage={onHostMessage}
             onLeave={() => setNotice("leave")}
+            startScript={isEmbed ? undefined : TIKTOK_SOUND_SCRIPT}
             onLoadFailure={() => fallback("webview_error")}
             onCrash={onCrash}
             frameScript={isEmbed && igScripted && IG_FRAME_SCRIPT ? IG_FRAME_SCRIPT : undefined}

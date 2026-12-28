@@ -32,6 +32,8 @@ export interface PhotoDotsProps {
   count: number | null;
   /** La photo d'un point est demandée (l'appelant garde la dernière demandée si une autre est en route). */
   onGo: (index: number) => void;
+  /** Le doigt se pose sur le point de la photo déjà montrée : rien à demander, mais l'appelant peut la garder. */
+  onHold?: () => void;
   /** Nombre inconnu : pas de point « suivante » (la photo suivante n'a pas répondu). */
   forwardDisabled?: boolean;
 }
@@ -56,7 +58,7 @@ function Dot({ index, position }: { index: number; position: Animated.Value }) {
   );
 }
 
-export function PhotoDots({ index, count, onGo, forwardDisabled = false }: PhotoDotsProps) {
+export function PhotoDots({ index, count, onGo, onHold, forwardDisabled = false }: PhotoDotsProps) {
   const reduceMotion = useReduceMotion();
   // Pendant le geste : la rangée telle qu'elle était au toucher (la fenêtre ne glisse pas sous le doigt).
   const [frozen, setFrozen] = useState<PhotoDot[] | null>(null);
@@ -69,8 +71,8 @@ export function PhotoDots({ index, count, onGo, forwardDisabled = false }: Photo
   const view = photoDotsWindow({ index: centre, count, canForward: !forwardDisabled });
   const width = useRef(0);
   const last = useRef<number | null>(null);
-  const latest = useRef({ dots, centre, total: view.total, onGo });
-  latest.current = { dots, centre, total: view.total, onGo };
+  const latest = useRef({ dots, centre, total: view.total, onGo, onHold });
+  latest.current = { dots, centre, total: view.total, onGo, onHold };
   const row = useRef<PhotoDot[]>(dots);
   // Le doigt tenu au bout de la rangée : elle avance d'un point à la fois (PHOTO_DOTS_EDGE).
   const edge = useRef<{ direction: -1 | 0 | 1; timer: ReturnType<typeof setTimeout> | null }>({ direction: 0, timer: null });
@@ -137,6 +139,7 @@ export function PhotoDots({ index, count, onGo, forwardDisabled = false }: Photo
         setFrozen(row.current);
         last.current = latest.current.centre;
         follow(event);
+        if (photoDotAt(event.nativeEvent.locationX, width.current, row.current) === latest.current.centre) latest.current.onHold?.();
       },
       onPanResponderMove: follow,
       onPanResponderRelease: end,

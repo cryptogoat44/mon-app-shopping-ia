@@ -10,12 +10,12 @@
 //
 // 1. Ouverture : la page déjà dessinée (barre du haut, cadre 316 × 563 sur un iPhone de 390 × 844, barre au repos,
 //    la ligne de l'attribution) ; l'attente (MediaPreparing) pendant que le pilote amorce le lecteur sous le voile.
-//    Build 10 (décision du fondateur du 12 décembre 2026) : un lien partagé SE LIT TOUT SEUL à l'arrivée (`playWhenReady`,
-//    components/official-gate.tsx) ; avec la pause tenue de TikTok, le voile se lève sur la vidéo qui joue déjà.
-//    Une recherche rouverte (« Une autre pièce », « Mes vidéos ») : la
-//    vidéo s'ouvre EN PAUSE à l'instant voulu, son coupé ; des photos, sur la photo voulue, avec leur nombre quand il
-//    est connu. « Une autre pièce de cette vidéo » : la copie du moment spotté est posée AUSSITÔT (entourable tout de
-//    suite) pendant que le lecteur se remet à l'instant dessous.
+//    Décisions du fondateur des 12 et 26 décembre 2026 : toute vidéo SE LIT TOUTE SEULE dès qu'elle est prête
+//    (`playWhenReady`, components/official-gate.tsx), chaque vidéo d'une publication mêlée comprise ; avec la pause
+//    tenue de TikTok, le voile se lève sur la vidéo qui joue déjà. Une recherche rouverte (« Une autre pièce », « Mes
+//    vidéos ») part de l'instant voulu ; des photos, sur la photo voulue, avec leur nombre quand il est connu. « Une
+//    autre pièce de cette vidéo » : la copie du moment spotté est posée AUSSITÔT (entourable tout de suite : une pièce
+//    entourée retient la lecture) pendant que le lecteur se remet à l'instant dessous.
 // 2. Vidéo : toucher = lecture/pause ; notre barre (sauts espacés, le dernier gagne) et ‹ › ; le son au premier
 //    Lecture. Photos (build 10) : des POINTS sous la photo (components/photo-strip.tsx : glisser le doigt dessus ou
 //    toucher un point ; la dernière photo demandée gagne), un toucher court sur la photo ne fait rien, jamais de glissé
@@ -79,9 +79,9 @@ import { playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-l
 import type { FallbackReason } from "@/lib/player-decision";
 import { captureFrame, createPlayerCapturer, freezeFrame, holdFrame, releaseHeldFrame } from "@/lib/player-capture";
 import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
-import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
+import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, OFFICIAL_LINE_LIFT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
 import { TIKTOK_PAUSED_PICTURE_SCALE, type TikTokKind } from "@/lib/tiktok-official";
-import { useInstagramDriver, useTikTokDriver, type OfficialDriver } from "@/lib/use-official-driver";
+import { IG_ARRIVAL_WAIT_MS, IG_ITEM_VEIL_AFTER_MS, IG_STILL_AFTER_MS, useInstagramDriver, useTikTokDriver, type OfficialDriver } from "@/lib/use-official-driver";
 import { CONTROLS_HEIGHT, isInstagramPost } from "@/lib/player-state";
 import { STEPPER_HEIGHT, belowFrame, circledHeight, frameStillCurrent, heldRetake, momentOfFrame, viewerReducer, viewerStart } from "@/lib/viewer-state";
 import { zoneAboutCentre } from "@/lib/zoom-view";
@@ -142,8 +142,8 @@ interface CommonProps {
   startAt?: OfficialStart;
   /** La copie du moment spotté, posée aussitôt (entourable tout de suite) pendant que le lecteur se charge. */
   momentImage?: OfficialMomentImage | null;
-  /** La vidéo joue dès qu'elle est prête : l'accord vient d'être donné par « Lecture », ou (build 10) un lien partagé
-   * vient d'arriver. Faux pour une recherche rouverte, qui s'ouvre en pause à son moment. */
+  /** La vidéo joue dès qu'elle est prête (toujours, depuis le retour du build 14), sauf un lecteur rouvert après l'arrêt
+   * de sa vue web par iOS : il revient en pause à l'instant montré. */
   playWhenReady?: boolean;
   /** Appelé une seule fois, sans rien afficher : l'appelant rend le guide de capture (avec la raison, si elle est
    * connue : l'image n'a pas pu être prise, le lecteur ne répond pas). */
@@ -254,8 +254,10 @@ type FrameState = { status: "idle" | "capturing" | "failed" } | { status: "ready
 
 /** Le lecteur officiel de TikTok (player/v1) dans l'écran commun. */
 export function OfficialSpot({ videoId, kind, startAt, onFallback, ...rest }: OfficialSpotProps) {
-  // Lu une fois, à l'ouverture : la lecture d'arrivée est une affaire de premier chargement.
-  const autoplay = useRef(rest.playWhenReady === true).current;
+  // Lu une fois, à l'ouverture : la lecture d'arrivée est une affaire de premier chargement. Une vidéo rouverte avec la
+  // copie de son moment (entourable tout de suite) n'est pas lancée sous elle : l'écran la lance une fois prête, sauf si
+  // une pièce est déjà entourée sur la copie (plus bas, « La lecture d'arrivée »).
+  const autoplay = useRef(rest.playWhenReady === true && (kind === "photos" || !rest.momentImage)).current;
   const fallback = useOnce(onFallback);
   const platformName = t.spotter.platformName.tiktok;
   const driver = useTikTokDriver({
@@ -370,6 +372,20 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // d'Instagram, carte d'Instagram telle quelle non figée) ; le voile ne le cache pas.
   const layersShown = hook.layersShown || frozen;
   const revealed = hook.revealed || !hook.layersShown;
+  // Publication Instagram, d'une vidéo à une autre (~0,3 s d'amorçage) : le script garde l'élément quitté à l'écran. Le
+  // voile « Préparation… » ne se repose que si la vidéo rejointe tarde ; il clignotait à chaque changement, depuis que
+  // chaque vidéo se lit toute seule (plus d'image de pause à garder en pont). Rien n'est entourable pendant ce temps.
+  const openedOnce = useRef(false);
+  if (hook.revealed) openedOnce.current = true;
+  const rejoining = platform === "instagram" && isPhotos && !revealed && openedOnce.current;
+  // `since` : l'attente dite par le voile part de l'ouverture du lien, puis de la demande de l'élément qui tarde.
+  const [veil, setVeil] = useState({ since: mountedAt, late: false });
+  useEffect(() => {
+    if (!rejoining) return setVeil((current) => (current.late ? { ...current, late: false } : current));
+    const since = Date.now();
+    const timer = setTimeout(() => setVeil({ since, late: true }), IG_ITEM_VEIL_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [rejoining]);
 
   // ---- L'image posée ----
   // Un preneur d'images par écran (lib/player-capture.ts) : redessin, puis script (si la vue web le porte), puis le
@@ -383,6 +399,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const inflight = useRef<Promise<Posed | null> | null>(null);
   const captureToken = useRef(0);
   const [captureFailed, setCaptureFailed] = useState(false);
+  const arrivingRef = useRef(hook.arriving);
+  arrivingRef.current = hook.arriving;
   // Instagram : l'arrêt pour lequel une seconde prise a déjà été tentée.
   const retriedStill = useRef<number | null>(null);
   // L'arrêt pendant lequel l'image a été jetée : pas de prise avant l'arrêt suivant (rien avant le premier arrêt).
@@ -531,6 +549,17 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     const at = tkRef.current;
     const holder: { task: Promise<Posed | null> | null } = { task: null };
     holder.task = (async () => {
+      // Publication Instagram mêlée : la photo rejointe n'est encore montrée que par sa copie, la vidéo d'avant autour
+      // d'elle. Une pièce entourée aussitôt attend que la photo soit calée (et sa copie partie), au lieu de garder cette
+      // mauvaise image. Pas une seconde fois quand l'arrêt est déjà confirmé (l'attente a eu lieu avant lui).
+      if (arrivingRef.current && at.still === droppedStill.current) {
+        for (let waited = 0; waited < IG_ARRIVAL_WAIT_MS && arrivingRef.current; waited += 40) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 40));
+          if (!alive.current || token !== captureToken.current) return null;
+        }
+        await new Promise<void>((resolve) => setTimeout(resolve, IG_STILL_AFTER_MS));
+        if (!alive.current || token !== captureToken.current) return null;
+      }
       // La musique d'un diaporama joue (lancée par le membre) : la photo est prise sans l'arrêter. Photos TikTok : il
       // les fait GLISSER et annonce la nouvelle dès le départ ; l'image n'est gardée que lorsqu'il ne bouge plus.
       const result = await captureFrame(
@@ -621,16 +650,37 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   );
 
   // ---- L'état de l'écran suit le lecteur ----
-  // L'accord vient d'être donné, ou le lien vient d'arriver : la vidéo joue dès qu'elle est prête (une fois).
-  const playedOnReady = useRef(false);
+  // La lecture d'arrivée. Retour du fondateur sur le build 14 (26 décembre 2026 : « pour toutes les vidéos (Instagram et
+  // TikTok compris), je veux qu'elle se lise par défaut dès qu'elle est chargée, ensuite la personne met pause ») : la
+  // vidéo joue dès qu'elle est prête, une fois par élément rejoint (chaque vidéo d'une publication mêlée).
+  // `playedItem` : l'élément dont la lecture d'arrivée a eu lieu, ou à laquelle on renonce (null : à faire).
+  const arrivalStart = platform === "instagram" ? (startAt?.photoIndex ?? 0) : 0;
+  const playedItem = useRef<number | null>(playWhenReady ? null : arrivalStart);
+  // Une recherche rouverte sur un élément précis : rien ne joue avant lui.
+  const awaitedItem = useRef<number | null>(arrivalStart > 0 ? arrivalStart : null);
+  // Et le moment gardé dans une vidéo qui n'est pas le premier élément d'une publication : le script d'Instagram ne prend
+  // l'instant de départ que pour le premier ; il lui est demandé une fois la vidéo rejointe (plus bas). null : aucun.
+  const keptMoment = (start: typeof startAt) =>
+    platform === "instagram" && start?.photoIndex !== undefined && start.photoIndex > 0 && start.seconds !== undefined && start.seconds > 0 ? { item: start.photoIndex, seconds: start.seconds, sent: false } : null;
+  const [momentToSeek, setMomentToSeek] = useState(() => keptMoment(startAt));
+  const lastItem = useRef(tk.photoIndex);
+  useEffect(() => {
+    if (lastItem.current === tk.photoIndex) return;
+    lastItem.current = tk.photoIndex;
+    if (awaitedItem.current === tk.photoIndex) awaitedItem.current = null;
+    // Un autre élément est montré : sa lecture d'arrivée est à faire (sauf celui où l'on revient sans rien charger).
+    if (playedItem.current !== tk.photoIndex) playedItem.current = null;
+  }, [tk.photoIndex]);
   useEffect(() => {
     // La copie du moment spotté est entourable tout de suite, avant que le lecteur soit prêt.
     if (!(revealed || posedRef.current?.early) || phaseRef.current !== "opening") return;
     dispatch({ type: "ready" });
     // Build 10, lecture d'arrivée : le voile se lève sur la vidéo qui joue déjà (lib/tiktok-official.ts) ; l'écran passe
     // droit à « lecture », sans montrer la pause, et ne relancera pas la vidéo à la première pause.
+    // Prête alors que l'écran est recouvert, ou l'app au second plan : elle est arrêtée (plus bas), et sa lecture d'arrivée
+    // a lieu au retour.
     if (tkRef.current.playing) {
-      playedOnReady.current = true;
+      if (focusedRef.current && appActive) playedItem.current = tkRef.current.photoIndex;
       dispatch({ type: "play" });
     }
   }, [revealed]);
@@ -669,6 +719,30 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   }, []);
   // Écran recouvert (résultats, « Fermer ») : la vidéo s'arrête.
   useFocusEffect(useCallback(() => () => pauseRef.current(), []));
+  // Relecture des retours du build 14. Écran quitté pendant « Préparation… » (une pièce déjà trouvée ici, touchée) : la
+  // pause d'au-dessus tombe sur un lecteur qui n'écoute pas encore, et TikTok, dont la lecture d'arrivée est dans sa
+  // machine, partait ensuite, avec le son, derrière l'autre écran : il est arrêté dès qu'il part. (Instagram n'est lancé
+  // que par cet écran, visible.) Pareil quand l'app n'est plus au premier plan (relecture du build 15 : Centre de contrôle
+  // ouvert pendant « Préparation… », la vidéo partait dessous avec le son). De même, la musique d'une recherche rouverte ne
+  // part pas toute seule sous une pièce déjà entourée sur la copie du moment.
+  // `musicOwed` : la musique d'un diaporama, partie puis arrêtée pendant que la personne n'était pas devant ; elle part à
+  // son retour, une fois, comme la lecture d'arrivée d'une vidéo.
+  const musicStarted = useRef(false);
+  const musicOwed = useRef(false);
+  const toggleMusic = hook.toggleMusic;
+  useEffect(() => {
+    if (platform !== "tiktok") return;
+    const away = !focused || !appActive;
+    const first = tk.music === true && !musicStarted.current;
+    if (first) {
+      musicStarted.current = true;
+      musicOwed.current = away;
+    }
+    if ((away && (tk.playing || tk.music === true)) || (first && phaseRef.current === "circled")) pauseRef.current();
+    if (away || !musicOwed.current) return;
+    musicOwed.current = false;
+    if (tk.music === false && phaseRef.current !== "circled") toggleMusic();
+  }, [platform, tk.playing, tk.music, focused, appActive, toggleMusic]);
 
   // ---- L'image cherchée (le brouillon de la recherche) ----
   const [frame, setFrame] = useState<FrameState>({ status: "idle" });
@@ -751,6 +825,12 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
       // Toujours : même sans image posée (prise refusée), ce saut n'est pas encore peint.
       dropPosed();
       dispatch({ type: "seek" });
+      // La barre ou un pas, avant la lecture d'arrivée (le moment gardé est encore en route) : le membre a pris la main ;
+      // la vidéo ne part pas toute seule de l'image qu'il vient de choisir.
+      if (hook.layersShown) {
+        playedItem.current = tkRef.current.photoIndex;
+        setMomentToSeek(null);
+      }
       hook.seek(seconds);
     },
     [hook, invalidateFrame, dropPosed]
@@ -760,17 +840,34 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // se fige n'est plus perdu ; la vidéo repart dès que l'image est là. Un second toucher l'annule (c'était un double
   // toucher : la vidéo ne doit pas repartir).
   const busy = hook.busy;
+  // Le moment gardé d'une vidéo de publication est en route (plus bas) : une lecture demandée ici attend son image, comme
+  // celle d'arrivée ; lancée tout de suite, sur un réseau lent, elle finissait arrêtée. S'il bute (« Image en
+  // chargement… »), la lecture part sans l'attendre.
+  const landing = momentToSeek !== null && momentToSeek.sent && !hook.frameConfirmed && !hook.loadingFrame;
+  const playOnceLanded = useCallback(() => {
+    Keyboard.dismiss();
+    invalidateFrame();
+    // La page rechargée sous une pièce entourée : l'image d'une pause tenue ne vaut plus une fois la zone effacée (cachée,
+    // elle laissait un cadre vide) ; « Préparation… » revient, comme pour un rechargement sans pièce entourée (plus haut).
+    if (posedRef.current?.held === true) dropPosed();
+    dispatch({ type: "clear" });
+    playedItem.current = null;
+  }, [invalidateFrame, dropPosed]);
   const tapPaused = useCallback(() => {
+    // Touchée avant que le lecteur soit prêt (sur la copie du moment) : la vidéo partira dès qu'il l'est. Une pièce déjà
+    // entourée est effacée tout de suite (relecture du build 15) : elle retenait la lecture, et la demande était perdue.
+    if (!hook.revealed || landing) return playOnceLanded();
     if (!busy) return play();
     resumeWanted.current = resumeWanted.current === null ? phaseRef.current : null;
-  }, [busy, play]);
+  }, [busy, play, hook.revealed, landing, playOnceLanded]);
   // Relecture du build 10 : le bouton Lecture et « Reprendre la vidéo » attendent eux aussi la fin de l'image en cours
   // (sinon la vue figée restait jusqu'à 1,2 s pendant que la vidéo repartait dessous, sans le son) ; un appui ici
-  // demande la reprise, il ne l'annule jamais.
+  // demande la reprise, il ne l'annule jamais. Avant que le lecteur soit prêt, la demande est retenue comme plus haut.
   const playWhenFree = useCallback(() => {
+    if (!hook.revealed || landing) return playOnceLanded();
     if (!busy) return play();
     resumeWanted.current = phaseRef.current;
-  }, [busy, play]);
+  }, [busy, play, hook.revealed, landing, playOnceLanded]);
   // La relance part si l'écran est toujours dans la phase de la demande (en pause, ou entourée pour « Reprendre la
   // vidéo ») : une pièce entourée après un toucher sur la vidéo l'annule.
   useEffect(() => {
@@ -780,48 +877,78 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     if ((wanted === "paused" || wanted === "circled") && phaseRef.current === wanted) play();
   }, [busy, play]);
 
-  // Lecture d'arrivée sans la pause tenue (Instagram, téléphone sans le module du build 10) : la vidéo, ouverte en
-  // pause, est lancée dès qu'elle est prête (une fois).
+  // Build 10, les points : une photo demandée pendant qu'une autre est en route (le doigt glisse le long des points)
+  // attend son tour ; la dernière demandée gagne.
+  const wantedPhoto = useRef<number | null>(null);
+
+  // La lecture d'arrivée, quand la machine du lecteur ne l'a pas faite elle-même (Instagram, vidéo rouverte à son moment,
+  // téléphone sans le module du build 10) : la vidéo, prête et en pause, est lancée. Jamais sous un doigt qui trace ou
+  // glisse la barre, ni écran recouvert ; une pièce déjà entourée (sur la copie du moment) y fait renoncer, une lecture
+  // lancée autrement (le toucher du membre) en tient lieu : sa première pause n'est jamais suivie d'une relance.
+  // D'abord, la vidéo d'une publication rouverte à son moment : le saut part en pause, la copie du moment devant (aucune
+  // prise tant qu'elle est là), et la lecture d'arrivée attend que SON image soit là : lancée avec un saut encore en route
+  // (réseau lent), la vidéo finissait arrêtée, sans rien à entourer. Une lecture demandée par le membre l'attend aussi.
+  const seekMoment = hook.seek;
   useEffect(() => {
-    if (!playWhenReady || playedOnReady.current || !hook.revealed || !hook.layersShown || !canPlay || state.phase !== "paused") return;
-    playedOnReady.current = true;
+    if (momentToSeek === null || !hook.revealed || !hook.layersShown || !canPlay || tk.pendingPhoto !== null || tk.photoIndex !== momentToSeek.item) return;
+    if (momentToSeek.sent) {
+      if (hook.frameConfirmed || tk.playing) setMomentToSeek(null);
+      return;
+    }
+    setMomentToSeek({ ...momentToSeek, sent: true });
+    seekMoment(momentToSeek.seconds);
+  }, [momentToSeek, hook.revealed, hook.layersShown, hook.frameConfirmed, canPlay, tk.playing, tk.pendingPhoto, tk.photoIndex, seekMoment]);
+  useEffect(() => {
+    if ((state.phase === "playing" && focused && appActive) || state.phase === "circled") playedItem.current = tk.photoIndex;
+    if (momentToSeek !== null) return;
+    if (playedItem.current === tk.photoIndex || awaitedItem.current !== null || tk.pendingPhoto !== null) return;
+    if (wantedPhoto.current !== null && wantedPhoto.current !== tk.photoIndex) return;
+    // La photo quittée (le pont) part d'abord, une fois la vidéo peinte : jamais le fond entre les deux.
+    if (bridge) return;
+    if (!hook.revealed || !hook.layersShown || !canPlay || state.phase !== "paused" || busy || tracing || scrubbing || !appActive || !focused) return;
+    playedItem.current = tk.photoIndex;
     play();
-  }, [playWhenReady, hook.revealed, hook.layersShown, canPlay, state.phase, play]);
+  }, [momentToSeek, hook.revealed, hook.layersShown, canPlay, state.phase, tk.photoIndex, tk.pendingPhoto, bridge, busy, tracing, scrubbing, appActive, focused, play]);
 
   const chooseZone = useCallback(
     (zone: PieceZone) => {
       if (phaseRef.current !== "paused" && phaseRef.current !== "circled") return;
+      // « Toute l'image » (VoiceOver) ne passe pas par le doigt : la photo entourée est gardée elle aussi.
+      if (tkRef.current.music === true) hook.keepPhoto();
       setMomentHint(false);
       dispatch({ type: "zone", zone });
       if (Platform.OS !== "web") AccessibilityInfo.announceForAccessibility(t.player.native.zoneChosen);
       void ensureFrame();
     },
-    [ensureFrame]
+    [ensureFrame, hook]
   );
 
   /** « Toute l'image » : TikTok, la zone sans la colonne ni l'en-tête qu'il dessine sur l'image (à l'échelle du lecteur) ;
    * Instagram, l'image sous son en-tête. */
   const chooseWhole = useCallback(() => chooseZone(zoneFromCrop(hook.wholeCrop)), [chooseZone, hook.wholeCrop]);
 
-  // Build 10, les points : une photo demandée pendant qu'une autre est en route (le doigt glisse le long des points)
-  // attend son tour ; la dernière demandée gagne.
-  const wantedPhoto = useRef<number | null>(null);
-
   /** Photos : une autre photo (la zone s'efface, l'image posée aussi). */
   const goTo = useCallback(
     (next: number) => {
       const current = tkRef.current;
-      if (hook.revealed && current.pendingPhoto !== null && next >= 0) {
+      // Build 14 : demandée pendant l'amorçage de la vidéo que l'on vient de rejoindre, une photo était perdue (la vidéo
+      // restait) ; elle attend elle aussi son tour.
+      if (next >= 0 && (hook.revealed ? current.pendingPhoto !== null : openedOnce.current)) {
         wantedPhoto.current = next;
+        awaitedItem.current = null;
+        setMomentToSeek(null);
         return;
       }
       wantedPhoto.current = null;
       if (!hook.revealed || next < 0) return;
-      // Retours du build 11 (point 26 : « quand on choisit une photo, elle reste figée ») : le point de la photo montrée,
-      // touché pendant que la musique fait défiler le diaporama TikTok, la garde : la musique s'arrête (son bouton la
-      // relance). Une autre photo choisie l'arrête aussi (lib/tiktok-official.ts, événement « photo »).
+      awaitedItem.current = null;
+      setMomentToSeek(null);
+      // Retours du build 11 (point 26 : « quand on choisit une photo, elle reste figée ») et du build 14 (« dès que je
+      // change de photo, le son se coupe ») : le point de la photo montrée, touché pendant que la musique fait défiler le
+      // diaporama TikTok, la garde, et la musique continue. Une autre photo choisie est gardée de même
+      // (lib/tiktok-official.ts, `pinned`).
       if (next === current.photoIndex) {
-        if (current.music === true) hook.toggleMusic();
+        if (current.music === true) hook.keepPhoto();
         return;
       }
       if (current.photoCount !== null ? next >= current.photoCount : next > current.photoIndex && !hook.canGoForward) return;
@@ -839,6 +966,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     },
     [hook, invalidateFrame, dropPosed, bridgePosed, platform]
   );
+
+  /** Le point de la photo montrée, touché pendant que la musique fait défiler le diaporama : cette photo est gardée. */
+  const holdShown = useCallback(() => {
+    if (tkRef.current.music === true) hook.keepPhoto();
+  }, [hook]);
 
   // La musique joue : TikTok fait défiler les photos lui-même. L'image posée de la photo d'avant s'efface dès qu'il en
   // annonce une autre (on voit sa photo glisser, comme les points) ; la nouvelle est prise à l'arrêt.
@@ -874,11 +1006,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
 
   // La photo en route est arrivée : la dernière demandée entre-temps part à son tour.
   useEffect(() => {
-    if (tk.pendingPhoto !== null || wantedPhoto.current === null) return;
+    if (!hook.revealed || tk.pendingPhoto !== null || wantedPhoto.current === null) return;
     const wanted = wantedPhoto.current;
     wantedPhoto.current = null;
     if (wanted !== tk.photoIndex) goTo(wanted);
-  }, [tk.pendingPhoto, tk.photoIndex, goTo]);
+  }, [hook.revealed, tk.pendingPhoto, tk.photoIndex, goTo]);
 
   /** « Effacer » (build 11, croquis 22 : l'ancien « ‹ Changer de photo », qui ne changeait pas de photo) : la zone
    * s'efface, la photo reste, la rangée revient. */
@@ -928,7 +1060,14 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     // Point 48 : revenu ici depuis la page des résultats de cette recherche (retirée par router.dismissTo) : « ‹ » la
     // rouvrira.
     if (startKey) setResultBehind(startKey);
-    if (isPhotos && startAt?.photoIndex !== undefined) goTo(startAt.photoIndex);
+    // Revenu ici avec une AUTRE recherche (router.dismissTo) : l'élément gardé reste en pause à son moment (rien ne se
+    // charge, la copie du moment est posée dessus) ; la personne relance quand elle veut. « Une autre pièce » depuis les
+    // résultats de cette recherche-ci ne passe pas par là : la vidéo reprend où elle était (resumeFromResults, plus bas).
+    playedItem.current = startAt?.photoIndex ?? tkRef.current.photoIndex;
+    if (isPhotos && startAt?.photoIndex !== undefined) {
+      goTo(startAt.photoIndex);
+      setMomentToSeek(keptMoment(startAt));
+    }
     else if (!isPhotos && startAt?.seconds !== undefined) seek(startAt.seconds);
     const image = momentRef.current;
     if (image) {
@@ -1000,7 +1139,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   }, [circled]);
 
   // Les pièces déjà repérées ici, un étage plus bas (components/found-floor.tsx). « Une autre pièce » revient à ce lecteur :
-  // il se montre, à son nouveau moment.
+  // il se montre, à son nouveau moment (`startKey`), ou au même (`resumeFromResults`, plus bas).
   const floors = useFloors(found !== null, circled, startKey);
   // L'onglet ne paraît en douceur qu'une fois : revenu de « entourée », il est là d'emblée.
   const [tabSeen, setTabSeen] = useState(false);
@@ -1021,8 +1160,12 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // résultats ») : au retour, la vidéo est toujours en pause au moment spotté ; aucun rechargement chez la plateforme.
   const working = question.flow.phase.kind === "working";
   // Le champ reste monté sous l'attente : le clavier ne doit pas rester ouvert par-dessus elle.
+  // La musique d'un diaporama non plus : elle continue pendant qu'on entoure, et s'arrête quand la recherche part (l'attente
+  // couvre son bouton).
   useEffect(() => {
-    if (working) Keyboard.dismiss();
+    if (!working) return;
+    Keyboard.dismiss();
+    if (tkRef.current.music === true) pauseRef.current();
   }, [working]);
   // Build 11, troisième vague (lib/back-gesture.ts) : glisser depuis le bord gauche revient en arrière, comme « Retour »
   // (la barre de lecture et le tracé, plus à l'intérieur, gardent leurs gestes) ; coupé pendant la recherche et son
@@ -1063,6 +1206,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   // posée par-dessus vient d'être quittée), elle est oubliée : « ‹ » quitte alors le lecteur, sans aller-retour sans fin.
   const resumeFromResults = useRef(() => {});
   resumeFromResults.current = () => {
+    // Relecture du build 15 : parti d'une de ses pièces, à l'étage du dessous, on y revenait, la vidéo jouant hors de vue.
+    floors.show();
     if (hook.card) return unfreeze();
     if (canPlay) return playWhenFree();
     clearZone();
@@ -1099,6 +1244,8 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
     : shownHandle
       ? t.player.videoBy(platformName, shownHandle)
       : t.player.frameTitle(platformName);
+  // Tailles d'accessibilité : l'onglet des pièces déjà trouvées a sa propre ligne.
+  const tabWrapped = found !== null && fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   const position = photoPositionText(tk.photoIndex, tk.photoCount);
   const contextLabel = isPhotos ? t.player.photos.attachedPhotos(platformName, hook.card ? null : position) : undefined;
   const zoomEnabled = paused && revealed && layersShown && posed !== null && !scrubbing;
@@ -1109,7 +1256,9 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
   const terminal = hook.notice?.terminal === true;
   // Une photo, la carte figée : un toucher court ne fait rien (le tracé seul compte, deux touchers agrandissent) ; la
   // carte figée revient à la carte d'Instagram.
-  const onTapPaused = hook.card ? unfreeze : canPlay ? tapPaused : noop;
+  // Une vidéo d'Instagram n'est connue pour telle qu'une fois sa page chargée : touchée avant, elle partira dès qu'elle est
+  // prête, comme une vidéo TikTok (relecture du build 15 : le doigt posé la retenait, et rien ne la relançait).
+  const onTapPaused = hook.card ? unfreeze : canPlay || (!hook.revealed && !isPhotos) ? tapPaused : noop;
   // Sous le cadre, à la même hauteur quoi qu'il s'affiche (rien ne saute) : notre barre (vidéo), la rangée (photos), ou
   // la rangée puis notre barre (carrousel dont un élément est une vidéo).
   const controlsHeight = isPhotos ? STEPPER_HEIGHT + (tk.mixed ? CONTROLS_HEIGHT : 0) : CONTROLS_HEIGHT;
@@ -1202,6 +1351,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               frameRef={hook.frameRef}
               frameScript={hook.frameScript}
               frameScriptAtStart={hook.frameScriptAtStart}
+              startScript={hook.startScript}
               captureChannel={hook.captureChannel ?? undefined}
               scrollable={card}
               onMessage={hook.onMessage}
@@ -1210,7 +1360,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               onCrash={hook.onCrash}
               phase={state.phase}
               zone={state.zone}
-              revealed={revealed}
+              revealed={revealed || (rejoining && !veil.late)}
               layersShown={layersShown}
               traceAllowed={hook.frameConfirmed || posed !== null}
               posed={posed ?? bridge}
@@ -1220,7 +1370,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               // (dès son premier rendu : jamais un instant à l'écran), et la zone tracée dessus lui est rapportée.
               heldVisual={tenu && posed?.held === true}
               restZone={tenu && posed?.screen !== true ? heldZone : undefined}
-              preparingSince={mountedAt}
+              preparingSince={veil.since}
               preparingKind={stillPhoto ? "photos" : "video"}
               currentTime={tk.currentTime}
               isPhoto={!canPlay}
@@ -1232,9 +1382,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               onTapPlaying={pause}
               onDragChange={(dragging) => {
                 setTracing(dragging);
-                // La musique d'un diaporama joue : TikTok fait défiler les photos ; elle s'arrête dès que le membre pose
-                // le doigt pour entourer ou agrandir (la photo ne change pas sous son doigt). Le bouton la relance.
-                if (dragging && tkRef.current.music === true) hook.toggleMusic();
+                // La musique d'un diaporama joue : TikTok fait défiler les photos ; celle que le membre touche, pour
+                // entourer ou agrandir, est gardée (elle ne change pas sous son doigt) et la musique continue.
+                if (dragging && tkRef.current.music === true) hook.keepPhoto();
+                // Le doigt posé sur la copie du moment, avant que la vidéo soit prête : elle ne partira pas sous lui.
+                if (dragging && posedRef.current?.early) playedItem.current = tkRef.current.photoIndex;
               }}
               onZoom={(gesture) => track("player_zoom", { gesture })}
               // Build 11 (croquis 23) : « Glissez la barre, puis entourez la pièce », en bas au centre du cadre (annoncée à
@@ -1400,7 +1552,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               ) : isPhotos ? (
                 <View style={styles.controls}>
                   <View>
-                    <PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} forwardDisabled={!hook.canGoForward} />
+                    <PhotoDots index={tk.photoIndex} count={tk.photoCount} onGo={goTo} onHold={holdShown} forwardDisabled={!hook.canGoForward} />
                     {/* La musique d'un diaporama TikTok, à la demande du membre : dans la rangée des points, à gauche, là
                         où se trouve le son sous une vidéo (retour du fondateur : la rangée ajoutée rétrécissait les photos). */}
                     {tk.music !== null ? (
@@ -1426,10 +1578,11 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
               {/* La ligne de 44 pt : l'attribution (le compte, « Ouvrir dans … ») et « Toute l'image », en pause
                   seulement, avec VoiceOver (sa place reste en lecture : rien ne saute). À droite, l'onglet des pièces déjà
                   repérées, loin des commandes de la vidéo (validé par le fondateur le 26 décembre 2026). */}
-              <View style={[styles.line, found && fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM ? styles.lineWrapped : null]}>
+              <View style={[styles.line, insets.bottom > 0 ? null : styles.lineAtEdge, tabWrapped ? styles.lineWrapped : null]}>
                 <View style={styles.attribution}>
-                  <Text style={styles.caption} numberOfLines={1}>
-                    {caption}
+                  {/* À côté de l'onglet, le compte seul : « Ouvrir dans … » dit déjà la plateforme. VoiceOver garde la phrase. */}
+                  <Text style={styles.caption} numberOfLines={1} accessibilityLabel={caption}>
+                    {found && shownHandle ? `@${shownHandle}` : caption}
                   </Text>
                   {openUrl ? (
                     <Pressable onPress={openInApp} hitSlop={HIT_SLOP} style={styles.openLink} accessibilityRole="link" accessibilityLabel={t.player.openIn(platformName)}>
@@ -1451,7 +1604,7 @@ function OfficialSpotView({ driver, openKind, url, creatorHandle, startAt, momen
                     </Pressable>
                   </View>
                 ) : null}
-                {found ? <FoundTab found={found} arriving={!tabSeen} onPress={floors.goDown} /> : null}
+                {found ? <FoundTab found={found} arriving={!tabSeen} wrapped={tabWrapped} atEdge={insets.bottom === 0} onPress={floors.goDown} /> : null}
               </View>
               {/* Instagram : un saut pas encore suivi par l'image ; on ne peut pas entourer tant qu'elle n'est pas là. */}
               {hook.loadingFrame && paused && !card ? (
@@ -1503,6 +1656,7 @@ const styles = themedStyles(() => ({
   // Posé sur la rangée des points, à gauche (les points restent au centre) : 44 pt à toucher, centré dans les 52 pt.
   musicButton: { position: "absolute", left: 0, top: (STEPPER_HEIGHT - 44) / 2, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   line: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space.sm, minHeight: OFFICIAL_LINE_HEIGHT },
+  lineAtEdge: { marginTop: -OFFICIAL_LINE_LIFT },
   // Tailles d'accessibilité : l'onglet passe sous l'attribution plutôt que de la couper.
   lineWrapped: { flexWrap: "wrap", rowGap: space.sm },
   attribution: { flexShrink: 1, minWidth: 0, maxWidth: "100%" },

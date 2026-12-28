@@ -14,6 +14,11 @@ import { PLAYER_TIMINGS, type HostMessage } from "./player-state";
  * telle quelle (le script fait au pire : 1,5 s pour la première image, 0,8 s de garde, une relance, 0,8 s). */
 export const IG_PRIME_TIMEOUT_MS = 6_000;
 
+/** Relecture des retours du build 14. Après une pause, le script annonce l'image montrée en 0,25 s au plus. Sur un réseau
+ * lent, une vidéo rejointe pendant qu'un saut bute ne l'annonçait plus jamais : passé ce délai, l'image est redemandée
+ * (sinon la vidéo restait en pause sans que rien n'y soit entourable). */
+export const IG_STILL_TIMEOUT_MS = 1_000;
+
 export type IgPhase =
   /** Page hôte chargée : le script cherche la vidéo (ou lit qu'il s'agit de photos). */
   | "loading"
@@ -46,7 +51,7 @@ export type IgCardReason =
   /** Les oui/non de la page disent que la vidéo ne se lit pas ici (filet du script). */
   | "not_playable";
 
-export type IgTimer = "found" | "adopt" | "prime";
+export type IgTimer = "found" | "adopt" | "prime" | "still";
 
 export interface IgState {
   phase: IgPhase;
@@ -67,11 +72,17 @@ export interface IgState {
   muted: boolean;
   /** Le premier Lecture ouvre le son (l'amorçage l'a coupé). */
   unmuteOnPlay: boolean;
+  /** Relecture des retours du build 14 : le membre a coupé le son lui-même. Chaque vidéo d'une publication se lit toute
+   * seule : sans cela, la vidéo suivante repartait avec le son qu'il venait de couper. */
+  silenced: boolean;
   /** L'instant de l'image MONTRÉE (jamais l'instant demandé). */
   shownTime: number | null;
   /** Le dernier saut demandé, base de ‹ › ; en pause, l'instant de l'image confirmée ; nul pendant la lecture tant
    * qu'aucun saut n'attend (‹ › partent alors de l'image montrée). */
   requested: number | null;
+  /** Le dernier saut demandé dont l'image n'est pas encore arrivée, gardé même si une lecture part entre-temps : l'image
+   * redemandée après une pause (« still ») est la sienne, jamais celle d'avant le saut. */
+  aim: number | null;
   /** Un saut demandé n'a pas encore son image confirmée. */
   seeking: boolean;
   /** L'image montrée est confirmée et c'est celle du dernier saut demandé : on peut entourer et photographier. */
@@ -87,6 +98,11 @@ export interface IgState {
   item: { index: number; count: number | null };
   /** Une flèche du carrousel est en cours (« item » envoyé, pas encore de réponse) : aucune image n'est confirmée. */
   navigating: boolean;
+  /** Retour du build 14 : les annonces de suite de l'élément montré depuis la dernière demande. Une photo rejointe est
+   * annoncée deux fois par le script : par sa copie (aussitôt), puis une fois calée dans le carrousel ; entre les deux,
+   * dans une publication mêlée, la vidéo d'avant se voit encore autour de la copie. 0 : aucune demande encore
+   * (l'ouverture : le script annonce aussi la photo adoptée, une seule fois ; elle est déjà en place). */
+  announced: number;
 }
 
 export type IgEvent =
@@ -126,8 +142,10 @@ export function igInitialState(input: { startAt?: number; scripted: boolean }): 
     ended: false,
     muted: true,
     unmuteOnPlay: true,
+    silenced: false,
     shownTime: null,
     requested: null,
+    aim: null,
     seeking: false,
     frameReady: false,
     loadingFrame: false,
@@ -136,7 +154,15 @@ export function igInitialState(input: { startAt?: number; scripted: boolean }): 
     author: null,
     item: { index: 0, count: null },
     navigating: false,
+    announced: 0,
   };
+}
+
+/** Une photo d'une publication MÊLÉE vient d'être annoncée par sa seule copie : le carrousel n'est pas encore calé sur
+ * elle, l'image de l'écran contient encore la vidéo d'avant (retour du fondateur sur le build 14 : « lorsque je reviens
+ * à la première photo […] ce n'est pas la première photo »). Aucune image n'en est prise tant que cela dure. */
+export function igArriving(state: Pick<IgState, "phase" | "media" | "announced">, mixed: boolean): boolean {
+  return mixed && state.phase === "ready" && state.media === "photo" && state.announced === 1;
 }
 
 /** L'image montrée peut-elle être entourée (et photographiée) ? Seulement prête, en pause, image confirmée. */
@@ -201,6 +227,10 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
       if (event.id === "found" && s.phase === "loading") toCard("not_found");
       else if (event.id === "adopt" && s.phase === "adopting") toCard("not_adopted");
       else if (event.id === "prime" && s.phase === "priming") toCard("not_primed");
+      // L'image de la pause n'a pas été annoncée : elle est redemandée à l'instant montré, ou à celui du saut encore en
+      // route (un saut l'annonce toujours).
+      else if (event.id === "still" && videoReady && !s.playing && !s.seeking && !s.frameReady && !s.loadingFrame && !s.navigating && s.shownTime !== null)
+        return igStep(state, { type: "seek", seconds: s.aim ?? s.shownTime });
       return out;
 
     case "play":
@@ -214,7 +244,9 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
     case "pause":
       if (!videoReady) return out;
       out.commands.push(igCommand("pause"));
-      set({ playing: false, frameReady: false });
+      // Déjà en pause (app en retrait) : l'image montrée ne change pas, et le script n'en annoncera pas d'autre.
+      set({ playing: false, frameReady: s.playing ? false : s.frameReady });
+      if (s.playing) out.timers.push({ id: "still", ms: IG_STILL_TIMEOUT_MS });
       return out;
 
     case "toggle":
@@ -225,7 +257,7 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
       const max = s.duration ?? Number.POSITIVE_INFINITY;
       const seconds = Math.round(Math.min(Math.max(0, event.seconds), max) * 1000) / 1000;
       out.commands.push(igCommand("seekTo", seconds));
-      set({ requested: seconds, seeking: true, frameReady: false, loadingFrame: false, ended: false });
+      set({ requested: seconds, aim: seconds, seeking: true, frameReady: false, loadingFrame: false, ended: false });
       return out;
     }
 
@@ -238,7 +270,7 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
     case "mute":
       if (s.phase !== "ready" || s.media !== "video") return out;
       out.commands.push(igCommand(event.muted ? "mute" : "unMute"));
-      set({ muted: event.muted, unmuteOnPlay: false });
+      set({ muted: event.muted, unmuteOnPlay: false, silenced: event.muted });
       return out;
 
     case "goToItem": {
@@ -246,7 +278,7 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
       if (s.item.count !== null && event.index >= s.item.count) return out;
       if (event.index === s.item.index) return out;
       out.commands.push(igCommand("item", event.index));
-      set({ playing: false, seeking: false, frameReady: false, loadingFrame: false, needsTap: null, navigating: true });
+      set({ playing: false, seeking: false, frameReady: false, loadingFrame: false, needsTap: null, navigating: true, announced: 0 });
       return out;
     }
 
@@ -308,10 +340,12 @@ function onMessage(
         return out;
       }
       const item = { index: message.index, count: s.item.count };
-      set({ navigating: false });
+      const joined = s.navigating || message.index !== s.item.index;
+      set({ navigating: false, announced: joined ? 1 : s.announced === 0 ? 0 : s.announced + 1 });
       if (message.media === "video") {
         out.timers.push({ id: "prime", ms: IG_PRIME_TIMEOUT_MS });
-        set({ item, media: "video", phase: "priming", playing: false, ended: false, seeking: false, frameReady: false, loadingFrame: false, shownTime: null, requested: null, needsTap: null, unmuteOnPlay: true, muted: true });
+        // À l'ouverture, le script annonce aussi l'élément qu'il vient d'adopter : sa durée, déjà connue, est gardée.
+        set({ item, media: "video", phase: "priming", duration: joined ? null : s.duration, playing: false, ended: false, seeking: false, frameReady: false, loadingFrame: false, shownTime: null, requested: null, aim: null, needsTap: null, unmuteOnPlay: !s.silenced, muted: true });
       } else {
         out.clearTimers.push("prime");
         set({ item, media: "photo", phase: "ready", playing: false, seeking: false, frameReady: true, loadingFrame: false, needsTap: null, duration: null, size: null });
@@ -323,12 +357,13 @@ function onMessage(
       // Après un refus, le toucher du membre dans la page a fait l'amorçage : « primed » arrive alors en « needsTap ».
       if (s.phase !== "priming" && s.phase !== "needsTap") return out;
       out.clearTimers.push("prime");
-      set({ phase: "ready", needsTap: null, shownTime: message.time, requested: message.time, seeking: false, frameReady: true, loadingFrame: false, playing: false, muted: true, unmuteOnPlay: true });
+      set({ phase: "ready", needsTap: null, shownTime: message.time, requested: message.time, seeking: false, frameReady: true, loadingFrame: false, playing: false, muted: true, unmuteOnPlay: !s.silenced });
       return out;
 
     case "igFrame": {
       if (s.phase !== "ready" || s.media !== "video") return out;
       if (s.navigating) return out;
+      if (!message.queued && message.target !== null && s.aim !== null && Math.abs(message.target - s.aim) < 0.001) set({ aim: null });
       if (s.playing) {
         // Saut fait pendant la lecture (‹ › ou la barre), confirmé : plus de saut en attente (l'image de la pause sera
         // acceptée), et le pas suivant repart de l'image montrée. Rien à entourer : la vidéo joue.
@@ -337,12 +372,14 @@ function onMessage(
         return out;
       }
       // Image d'une pause (`target` nul) : seulement si aucun saut n'attend ; image d'un saut : seulement celle du dernier.
-      const matches = message.target === null ? !s.seeking : s.requested !== null && Math.abs(message.target - s.requested) < 0.001;
+      // Une lecture lancée puis arrêtée avant que le saut arrive (réseau lent) a oublié la demande : son image est bien
+      // celle que l'on voit, et aucune autre ne viendra ; sans elle, rien n'était entourable jusqu'à la lecture suivante.
+      const matches = message.target === null || s.requested === null ? !s.seeking : Math.abs(message.target - s.requested) < 0.001;
       if (message.queued || !matches) {
         set({ shownTime: message.time });
         return out;
       }
-      set({ shownTime: message.time, requested: message.target === null ? message.time : s.requested, seeking: false, frameReady: true, loadingFrame: false });
+      set({ shownTime: message.time, requested: message.target === null || s.requested === null ? message.time : s.requested, seeking: false, frameReady: true, loadingFrame: false });
       return out;
     }
 
@@ -369,6 +406,8 @@ function onMessage(
 
     case "state":
       if (s.media !== "video" || (s.phase !== "ready" && s.phase !== "needsTap")) return out;
+      // Une annonce de la vidéo quittée, arrivée après la demande d'un autre élément : elle ne vaut plus.
+      if (s.navigating) return out;
       // Lecture lancée par le toucher du membre (après un refus) : comme « play », ‹ › repartent de l'image montrée,
       // sauf si un saut attend encore son image.
       if (message.state === "playing") set({ phase: "ready", playing: true, ended: false, frameReady: false, needsTap: null, requested: s.seeking ? s.requested : null });
@@ -377,8 +416,12 @@ function onMessage(
       return out;
 
     case "time":
-      if (s.phase !== "ready" || s.media !== "video" || !s.playing) return out;
-      set({ shownTime: message.currentTime, duration: message.duration });
+      if (s.media !== "video" || s.navigating) return out;
+      // La durée d'une vidéo rejointe avant d'être chargée n'arrive que par là : jamais celle de la vidéo d'avant (un
+      // moment gardé plus loin que sa fin y était ramené).
+      if (s.duration === null) set({ duration: message.duration });
+      if (s.phase !== "ready" || !s.playing) return out;
+      set({ shownTime: message.currentTime, aim: null, duration: message.duration });
       return out;
 
     case "muted":

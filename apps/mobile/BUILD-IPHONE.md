@@ -342,12 +342,13 @@ pas). Revoir alors les notes pour Apple et les réponses « App Privacy »
 ## 10. L'icône de l'iPhone : à regarder sur le Mac avant un build
 
 Depuis le 23 décembre 2026, l'icône est le logo validé « Le sillage » : le
-« S » file sur une soie, et la soie se plisse derrière lui. Depuis le
+« S » file, et l'eau ondule autour de lui (tout autour depuis le
+27 décembre 2026, comme à l'accueil). Depuis le
 24 décembre 2026, il n'a qu'une couleur sur l'écran d'accueil : **noir avec un
 « S » ivoire**, en mode clair comme en mode sombre. L'iPhone le lit
 dans `apps/mobile/assets/marque/Spotto.icon`, un dossier au format d'Apple
 (« Icon Composer ») : `icon.json` et deux dessins dans `Assets`, le « S » et
-la soie. Ce format ne peut pas être essayé sans Xcode :
+l'eau. Ce format ne peut pas être essayé sans Xcode :
 regardez-le une fois sur le Mac avant le prochain build.
 
 1. Dans le Finder, double-cliquez sur `Spotto.icon` : l'app Icon Composer
@@ -363,10 +364,10 @@ regardez-le une fois sur le Mac avant le prochain build.
 6. Fermez sans enregistrer.
 
 ⚠️ Si l'icône change en apparence sombre, ou s'il manque le « S » ou
-les plis de la soie : ne lancez pas le build, dites-le à Claude. Le dessin est bon, seule
+les reflets de l'eau : ne lancez pas le build, dites-le à Claude. Le dessin est bon, seule
 l'écriture de `icon.json` serait à corriger.
 
 Pour refaire toutes les images du logo (après un changement du dessin
-seulement) : `pnpm --filter backend images-marque`. Pour changer la soie
-elle-même, il faut d'abord la refaire : `apps/backend/scripts/soie-marque.py`
-explique comment.
+seulement) : `pnpm --filter backend images-marque`. Pour changer l'eau
+elle-même : le début de `apps/backend/scripts/soie-marque.py` explique d'où
+elle vient.

@@ -767,8 +767,9 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
     expect(sheet.indexOf("<Sheet visible")).toBeLessThan(sheet.indexOf('testID="enregistrer-alerte"'));
     expect(sheet.indexOf("</Sheet>")).toBeGreaterThan(sheet.indexOf('testID="enregistrer-alerte"'));
     const shared = read("components/sheet.tsx");
-    expect(shared).toContain('<KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={[styles.dock, { paddingTop: insets.top }]} pointerEvents="box-none">');
-    expect(shared.indexOf("{avoidKeyboard ? (")).toBeLessThan(shared.indexOf("<KeyboardAvoidingView"));
+    // Retour du build 14 (« Nouvelle collection » : le clavier couvrait la feuille) : la feuille mesure elle-même la place du clavier.
+    expect(shared).toContain("const keyboardSpace = useKeyboardSpace(avoidKeyboard && shown, windowHeight);");
+    expect(shared).toContain('<View style={[styles.dock, { paddingTop: insets.top, paddingBottom: keyboardSpace }]} pointerEvents="box-none">');
     expect(fr.wishAlerts.keyboardDone).toBe("OK");
     expect(en.wishAlerts.keyboardDone).toBe("Done");
   });

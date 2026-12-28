@@ -193,7 +193,8 @@ describe("ce qui est affiché : la puce, puis la recherche, puis le tri", () => 
       /<WishlistPanel\s+place="pieces"\s+news=\{news\}\s+onSearchChange=\{setSearching\}\s+scrollProps=\{scrollProps\}\s+onSeeAllCollections=\{\(\) => choose\("collections"\)\}\s+controls=\{wishlist\}\s+onSearchable=\{setSearchable\}\s+\/>/
     );
     expect(hub).toContain('<WishlistPanel place="collection" initialCollectionId={collectionId} news={news} onBack={onBack} onSearchChange={setSearching} scrollProps={scrollProps} scrolled={scrolled} />');
-    expect(hub).toMatch(/<ScrollView \{\.\.\.scrollProps\} contentContainerStyle=\{styles\.grow\} refreshControl=\{<AppRefreshControl onRefresh=\{received\.load\} \/>\} showsVerticalScrollIndicator=\{false\} showsHorizontalScrollIndicator=\{false\}>\s*<ReceivedPieces list=\{received\} \/>/);
+    // Le premier toucher compte, clavier ouvert (tests/touchers-et-photos-perdus.test.ts).
+    expect(hub).toMatch(/<ScrollView \{\.\.\.scrollProps\} keyboardShouldPersistTaps="handled" contentContainerStyle=\{styles\.grow\} refreshControl=\{<AppRefreshControl onRefresh=\{received\.load\} \/>\} showsVerticalScrollIndicator=\{false\} showsHorizontalScrollIndicator=\{false\}>\s*<ReceivedPieces list=\{received\} \/>/);
     // Chargement compris : une seule liste, l'en-tête n'est jamais recréé quand une puce est choisie.
     expect(panel.match(/<(Pinned\.)?FlatList/g)).toHaveLength(1);
     expect(panel).not.toContain("{loading ? (\n        <View");

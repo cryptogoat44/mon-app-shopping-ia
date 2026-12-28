@@ -98,13 +98,18 @@ export type ImageNaturalSize = { width: number; height: number };
 
 const useNativeDriver = Platform.OS !== "web";
 
-/** Grande image : paraît en `fade` ms (0 : d'un coup) quand `shown` devient vrai, d'opacité seule. Aussi grande que la tuile. */
+/** Grande image : paraît en `fade` ms (0 : d'un coup) quand `shown` devient vrai, d'opacité seule. Aussi grande que la tuile.
+ * Le fondu fini, sa valeur est redite au téléphone : sur iPhone, une tuile qui change de taille à cet instant précis
+ * remettrait la photo à l'opacité que React lui connaît encore (0), et elle resterait invisible (rapport du simulateur sur
+ * 5780d0f ; components/product-frame.tsx, ClosingRoom). */
 function Appear({ shown, fade, children }: { shown: boolean; fade: number; children: ReactNode }) {
   const [opacity] = useState(() => new Animated.Value(0));
   useLayoutEffect(() => {
     if (!shown || fade === 0) return opacity.setValue(shown ? 1 : 0);
     const play = Animated.timing(opacity, { toValue: 1, duration: fade, easing: easing.standard, useNativeDriver });
-    play.start();
+    play.start(({ finished }) => {
+      if (finished) opacity.setValue(1);
+    });
     return () => play.stop();
   }, [shown, fade]);
   return <Animated.View style={[StyleSheet.absoluteFill, { opacity }]}>{children}</Animated.View>;

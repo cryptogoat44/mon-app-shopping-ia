@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { IG_PRIME_TIMEOUT_MS, igCanTrace, igInitialState, igStep, type IgEvent, type IgOutput, type IgState } from "../src/lib/instagram-official";
+import { IG_PRIME_TIMEOUT_MS, IG_STILL_TIMEOUT_MS, igArriving, igCanTrace, igInitialState, igStep, type IgEvent, type IgOutput, type IgState } from "../src/lib/instagram-official";
 import { igCommand, type IgFrameFlags } from "../src/lib/instagram-frame-script";
 import { PLAYER_TIMINGS, type HostMessage } from "../src/lib/player-state";
 
@@ -273,6 +273,71 @@ describe("carrousel : élément par élément, le script presse les flèches", (
     expect(photo.state).toMatchObject({ phase: "ready", media: "photo", frameReady: true, item: { index: 2, count: 3 } });
   });
 
+  // Retour du fondateur sur le build 14 (26 décembre 2026) : « lorsque je reviens à la première photo qui n'est pas une
+  // vidéo dans la publication, j'ai un bug et ce n'est pas la première photo ». La photo rejointe est annoncée deux fois :
+  // par sa copie (la vidéo d'avant se voit encore autour), puis une fois calée ; l'image n'est prise qu'à la seconde.
+  it("publication mêlée, retour à une photo : « en arrivée » jusqu'à la seconde annonce ; jamais pour des photos seules, une vidéo, l'ouverture", () => {
+    const VIDEO_ITEM: IgEvent[] = [...PHOTO_READY, { type: "goToItem", index: 1 }, message({ kind: "igItem", index: 1, media: "video" }), message({ kind: "igPrimed", time: 0 })];
+    expect(igArriving(run(PHOTO_READY).state, true)).toBe(false);
+    // Le vrai script annonce aussi la photo adoptée, une seule fois : ce n'est pas une arrivée (l'image de l'ouverture
+    // attendait deux secondes au lieu d'un cinquième).
+    const opened = run([...PHOTO_READY, message({ kind: "igItem", index: 0, media: "photo" })]).state;
+    expect(opened).toMatchObject({ phase: "ready", announced: 0 });
+    expect(igArriving(opened, true)).toBe(false);
+    expect(run([...PHOTO_READY, message({ kind: "igItem", index: 0, media: "photo" }), { type: "goToItem", index: 2 }, message({ kind: "igItem", index: 2, media: "photo" })]).state.announced).toBe(1);
+    expect(igArriving(run(VIDEO_ITEM).state, true)).toBe(false);
+    const back = run([...VIDEO_ITEM, { type: "goToItem", index: 0 }]).state;
+    expect(back.announced).toBe(0);
+    const preview = igStep(back, message({ kind: "igItem", index: 0, media: "photo" })).state;
+    expect(igCanTrace(preview)).toBe(true);
+    expect(igArriving(preview, true)).toBe(true);
+    expect(igArriving(preview, false)).toBe(false);
+    const settled = igStep(preview, message({ kind: "igItem", index: 0, media: "photo" })).state;
+    expect(settled.announced).toBe(2);
+    expect(igArriving(settled, true)).toBe(false);
+    // La photo suivante repart de zéro.
+    expect(igArriving(run([...VIDEO_ITEM, { type: "goToItem", index: 0 }, message({ kind: "igItem", index: 0, media: "photo" }), message({ kind: "igItem", index: 0, media: "photo" }), { type: "goToItem", index: 2 }, message({ kind: "igItem", index: 2, media: "photo" })]).state, true)).toBe(true);
+  });
+
+  // Relecture des retours du build 14 : chaque vidéo d'une publication se lit désormais toute seule.
+  it("le son coupé par le membre le reste d'une vidéo à l'autre ; sans son choix, la vidéo rejointe s'ouvre avec le son", () => {
+    const toVideo: IgEvent[] = [{ type: "goToItem", index: 1 }, message({ kind: "igItem", index: 1, media: "video" }), message({ kind: "igPrimed", time: 0 })];
+    const toPhoto: IgEvent[] = [{ type: "goToItem", index: 0 }, message({ kind: "igItem", index: 0, media: "photo" })];
+    const heard = run([...PHOTO_READY, ...toVideo, { type: "play" }, ...toPhoto, ...toVideo, { type: "play" }]);
+    expect(heard.last.commands).toEqual([igCommand("unMute"), igCommand("play")]);
+    const cut = run([...PHOTO_READY, ...toVideo, { type: "play" }, { type: "mute", muted: true }, ...toPhoto, ...toVideo, { type: "play" }]);
+    expect(cut.last.commands).toEqual([igCommand("play")]);
+    expect(cut.state).toMatchObject({ playing: true, muted: true });
+    // Il le rouvre : les suivantes repartent avec le son.
+    const back = run([{ type: "mute", muted: false }, ...toPhoto, ...toVideo, { type: "play" }], cut.state);
+    expect(back.last.commands).toEqual([igCommand("unMute"), igCommand("play")]);
+  });
+
+  it("réseau lent : la lecture lancée pendant un saut puis arrêtée → l'image du saut, arrivée après, est entourable (elle ne l'était plus jamais)", () => {
+    const landed = message({ kind: "igFrame", time: 7, target: 7, exact: true, queued: false });
+    const stopped = run([...READY, { type: "seek", seconds: 7 }, { type: "play" }, message({ kind: "state", state: "paused" })]);
+    expect(igCanTrace(stopped.state)).toBe(false);
+    expect(igCanTrace(igStep(stopped.state, landed).state)).toBe(true);
+    expect(igStep(stopped.state, landed).state).toMatchObject({ shownTime: 7, requested: 7 });
+    // Refusé : l'image d'un ancien saut quand un autre attend, ou une image encore en file.
+    const asked = run([...READY, { type: "seek", seconds: 3 }, { type: "seek", seconds: 7 }]);
+    expect(igCanTrace(igStep(asked.state, message({ kind: "igFrame", time: 3, target: 3, exact: true, queued: false })).state)).toBe(false);
+    expect(igCanTrace(igStep(stopped.state, message({ kind: "igFrame", time: 3, target: 3, exact: true, queued: true })).state)).toBe(false);
+  });
+
+  it("l'app en retrait pendant une pause : l'image montrée reste entourable au retour ; une vraie pause attend la sienne", () => {
+    expect(igCanTrace(run([...READY, { type: "pause" }]).state)).toBe(true);
+    expect(igCanTrace(run([...READY, { type: "play" }, { type: "pause" }]).state)).toBe(false);
+  });
+
+  it("refusé : « en lecture » annoncé par la vidéo quittée, après la demande de la suivante (elle ne se serait plus lue toute seule)", () => {
+    const VIDEO_ITEM: IgEvent[] = [...PHOTO_READY, { type: "goToItem", index: 1 }, message({ kind: "igItem", index: 1, media: "video" }), message({ kind: "igPrimed", time: 0 }), { type: "play" }];
+    const leaving = run([...VIDEO_ITEM, { type: "goToItem", index: 2 }, message({ kind: "state", state: "playing" })]);
+    expect(leaving.state).toMatchObject({ navigating: true, playing: false });
+    // Sans demande en cours, l'annonce compte toujours.
+    expect(run([...VIDEO_ITEM, { type: "pause" }, message({ kind: "state", state: "playing" })]).state.playing).toBe(true);
+  });
+
   it("refusé : pendant une flèche, l'image de la pause de la vidéo quittée ne réactive pas la couche", () => {
     const VIDEO_ITEM: IgEvent[] = [...PHOTO_READY, { type: "goToItem", index: 1 }, message({ kind: "igItem", index: 1, media: "video" }), message({ kind: "igPrimed", time: 0 })];
     const leaving = run([...VIDEO_ITEM, { type: "goToItem", index: 2 }, message({ kind: "igFrame", time: 0, target: null, exact: false, queued: false })]);
@@ -312,6 +377,60 @@ describe("textes du lot (FR et EN), lus par l'écran au branchement", () => {
     expect(fr.player.tapToPlay).toBe("Touchez la vidéo pour la lancer.");
     expect(fr.player.videoBy("Instagram", "compte")).toBe("Vidéo Instagram de @compte");
     expect(fr.player.openIn("Instagram")).toBe("Ouvrir dans Instagram");
+  });
+});
+
+describe("retours du build 14 : réseau lent", () => {
+  const PLAYING: IgEvent[] = [...READY, { type: "play" }, message({ kind: "state", state: "playing" }), message({ kind: "time", currentTime: 5, duration: 14 })];
+
+  it("l'image d'une pause jamais annoncée est redemandée après 1 s : rien ne reste impossible à entourer", () => {
+    const paused = run([...PLAYING, { type: "pause" }]);
+    expect(paused.last.timers).toEqual([{ id: "still", ms: IG_STILL_TIMEOUT_MS }]);
+    const asked = igStep(paused.state, { type: "timer", id: "still" });
+    expect(asked.commands).toEqual([igCommand("seekTo", 5)]);
+    expect(igCanTrace(igStep(asked.state, message({ kind: "igFrame", time: 5, target: 5, exact: true, queued: false })).state)).toBe(true);
+  });
+
+  it("réseau très lent : un saut encore en route, Lecture puis Pause → c'est l'image de CE saut qui est redemandée, jamais celle d'avant", () => {
+    const paused = run([...PLAYING, { type: "pause" }, { type: "seek", seconds: 9 }, { type: "play" }, { type: "pause" }]);
+    expect(igStep(paused.state, { type: "timer", id: "still" }).commands).toEqual([igCommand("seekTo", 9)]);
+    // Son image arrivée, ou la vidéo repartie de là : l'instant montré fait foi à nouveau.
+    expect(igStep(paused.state, message({ kind: "igFrame", time: 9, target: 9, exact: true, queued: false })).state).toMatchObject({ aim: null, frameReady: true, shownTime: 9 });
+    const later = run([{ type: "play" }, message({ kind: "time", currentTime: 9.6, duration: 14 }), { type: "pause" }], paused.state);
+    expect(igStep(later.state, { type: "timer", id: "still" }).commands).toEqual([igCommand("seekTo", 9.6)]);
+    // Un autre élément : rien à retrouver de la vidéo quittée.
+    expect(run([{ type: "goToItem", index: 1 }, message({ kind: "igItem", index: 1, media: "video" })], { ...paused.state, item: { index: 0, count: 3 } }).state.aim).toBeNull();
+  });
+
+  it("refusé : image déjà là, vidéo repartie, saut en route, saut qui bute, déjà en pause", () => {
+    const still: IgEvent = { type: "timer", id: "still" };
+    const landed = message({ kind: "igFrame", time: 5.02, target: null, exact: true, queued: false });
+    const cases: IgEvent[][] = [
+      [...PLAYING, { type: "pause" }, landed],
+      [...PLAYING, { type: "pause" }, { type: "play" }],
+      [...PLAYING, { type: "pause" }, { type: "seek", seconds: 8 }],
+      [...PLAYING, { type: "pause" }, message({ kind: "igTrouble", code: "seek_stuck" })],
+    ];
+    for (const events of cases) {
+      const before = run(events).state;
+      const after = igStep(before, still);
+      expect(after.commands).toEqual([]);
+      expect(after.state).toEqual(before);
+    }
+    expect(run([...READY, { type: "pause" }]).last.timers).toEqual([]);
+  });
+
+  it("la durée est celle de la vidéo montrée : jamais celle de la vidéo d'avant (un moment gardé plus loin y était ramené)", () => {
+    // À l'ouverture, l'annonce de la vidéo adoptée (ordre réel du script : « adopted » puis « item ») garde la sienne.
+    expect(run([...OPENING, message({ kind: "igItem", index: 0, media: "video" }), message({ kind: "igPrimed", time: 3.2 })]).state).toMatchObject({ duration: 14, shownTime: 3.2 });
+    const next = run([...READY, message({ kind: "igItem", index: 1, media: "video" })]).state;
+    expect(next.duration).toBeNull();
+    const primed = igStep(next, message({ kind: "igPrimed", time: 0 })).state;
+    expect(igStep(primed, { type: "seek", seconds: 20 }).commands).toEqual([igCommand("seekTo", 20)]);
+    // Elle arrive avec la première annonce de temps, même en pause ; l'instant montré, lui, ne bouge pas.
+    expect(igStep(primed, message({ kind: "time", currentTime: 3, duration: 30 })).state).toMatchObject({ duration: 30, shownTime: 0 });
+    // Une durée connue n'est pas remplacée en pause.
+    expect(run([...READY, message({ kind: "time", currentTime: 9, duration: 99 })]).state.duration).toBe(14);
   });
 });
 

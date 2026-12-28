@@ -13,7 +13,8 @@ import { ANDROID, BLANC, DEMARRAGE, ICONE, LOGO, POLICE_DU_LOGO, S, SOIE, descri
 // apps/mobile/assets sont bien celles que le script produit. Depuis le
 // 2026-12-23 : le dessin « Le sillage », en deux versions, « S » noir sur une
 // soie ivoire le jour et « S » ivoire sur une soie noire la nuit. Depuis le
-// 2026-12-24, l'icône n'a plus qu'une couleur : `ICONE`.
+// 2026-12-24, l'icône n'a plus qu'une couleur : `ICONE`. Depuis le
+// 2026-12-27 (« Icône 1 »), elle a l'eau de l'accueil tout autour du « S ».
 // Pas besoin de la base : il tourne aussi dans « Tests serveur hors base ».
 // Aucun module du serveur n'est importé ici : le serveur interdit à sharp de
 // lire les SVG (lib/imageSafety.ts), le script en a besoin.
@@ -188,6 +189,23 @@ describe("le dessin validé : « Le sillage », de jour et de nuit (2026-12-23)"
     }
   });
 
+  it("l'icône : l'eau est tout autour du « S » (fondateur, 27 décembre 2026 : « Icône 1 »), et rien de la lettre n'est resté dans son image", async () => {
+    const { image: { data }, dansLeS } = await etoffe("nuit");
+    const vifs = (x0: number, x1: number, y0: number, y1: number) => {
+      let compte = 0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (clarte(data, (y * 1024 + x) * 3) > 90) compte++;
+      return compte / ((x1 - x0) * (y1 - y0));
+    };
+    // Des reflets à droite, à gauche et en bas à gauche : l'ancienne soie n'en avait qu'à droite.
+    expect(vifs(740, 1024, 0, 1024)).toBeGreaterThan(0.08);
+    expect(vifs(0, 260, 550, 1024)).toBeGreaterThan(0.04);
+    expect(vifs(120, 260, 250, 550)).toBeGreaterThan(0.01);
+    // Sous le « S » : de l'eau sombre, sans contour ni reste de la lettre (elle est posée par-dessus, nette).
+    let clairs = 0;
+    for (let i = 0; i < 1024 * 1024; i++) if (dansLeS(i) && clarte(data, i * 3) > 40) clairs++;
+    expect(clairs).toBe(0);
+  });
+
   it("le « S » reste net et bien visible : tout autour de lui, la soie s'en détache", async () => {
     for (const nom of VERSIONS) {
       const { image: { data }, auBord } = await etoffe(nom);
@@ -342,34 +360,6 @@ describe("images de la marque enregistrées (apps/mobile) : celles que le script
     }
   });
 
-  it("les films de l'app : le « S » posé est au centre exact de l'image, à l'ouverture comme sur l'image fixe", async () => {
-    for (const nom of VERSIONS) {
-      // L'ouverture montre 1536 unités du dessin sur 800 pixels, l'image fixe 1152 sur 480. L'ancien film d'attente
-      // (sillage-*.webp) n'est plus dans l'app depuis les six animations du 26 décembre 2026.
-      for (const [film, cote, unites] of [[`sortie-${nom}`, 800, 1536], [`fixe-${nom}`, 480, 1152]] as const) {
-        const fichier = join(ASSETS, "marque/eau", `${film}.webp`);
-        const { pages = 1 } = await sharp(fichier).metadata();
-        const posee = await pixels(await sharp(fichier, { page: pages - 1 }).ensureAlpha().png().toBuffer());
-        const seul = await pixels(await sharp(Buffer.from(sSeul(LOGO[nom], cote, 1024 / unites))).png().toBuffer());
-        const s = bornes(seul, (pixel) => pixel[3] === 255);
-        expect(Math.abs(s.centreX - cote / 2), film).toBeLessThanOrEqual(1);
-        let plein = 0;
-        for (let i = 3; i < seul.data.length; i += 4) if (seul.data[i] === 255) plein++;
-        expect(horsDuS(posee, seul) / plein, film).toBeLessThan(0.02);
-      }
-    }
-  });
-
-  it("l'ouverture : l'eau du film a exactement la couleur de l'écran de démarrage, en clair comme en sombre, jusqu'au bord et sans transparence : aucun carré", async () => {
-    const app = JSON.parse(readFileSync(join(ASSETS, "../app.json"), "utf8")) as { expo: { plugins: unknown[] } };
-    const [, demarrage] = app.expo.plugins.find((p): p is [string, { backgroundColor: string; dark: { backgroundColor: string } }] => Array.isArray(p) && p[0] === "expo-splash-screen")!;
-    for (const [film, couleur] of [["sortie-jour.webp", demarrage.backgroundColor], ["sortie-nuit.webp", demarrage.dark.backgroundColor]] as const) {
-      const fichier = join(ASSETS, "marque/eau", film);
-      for (const page of [0, 30, 60, 75, 100]) {
-        const { data, info } = await sharp(fichier, { page }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-        const pixel = (x: number, y: number) => [...data.subarray((y * info.width + x) * 4, (y * info.width + x) * 4 + 4)];
-        for (const [x, y] of [[0, 0], [400, 0], [0, 400], [799, 400], [400, 799], [90, 90], [90, 700], [700, 90]] as const) expect(pixel(x, y), `${film} ${page}`).toEqual([...rgb(couleur), 255]);
-      }
-    }
-  });
+  // L'ouverture montre le film de l'accueil depuis le 27 décembre 2026 : les petits films du logo (sortie-*, fixe-*) ne sont plus
+  // dans l'app. Ses mesures sont gardées par apps/mobile/tests/accueil-eau.test.ts et ouverture-eau.test.ts.
 });

@@ -53,25 +53,38 @@ export function Wordmark({ size = "large", heading = false, rising = false, onWa
 }
 
 const useNativeDriver = Platform.OS !== "web";
+const nothing = () => {};
 
-function RisingWordmark({ size, heading, onWater, onRisen }: { size: WordmarkSize; heading: boolean; onWater: boolean; onRisen: () => void }) {
+/** Le nom sous le « S », dans l'ouverture d'un membre connecté (components/opening.tsx) : le même mouvement qu'à l'accueil, quand
+ * le film le dit (`play`). Il ne compte pas comme joué : l'accueil, après une déconnexion, garde le sien. */
+export function OpeningWordmark({ play }: { play: boolean }) {
+  return <RisingWordmark size="large" heading={false} onWater onRisen={nothing} play={play} />;
+}
+
+/** `play` absent : il part à la fin de l'ouverture, ou tout de suite si aucune ne joue. */
+function RisingWordmark({ size, heading, onWater, onRisen, play }: { size: WordmarkSize; heading: boolean; onWater: boolean; onRisen: () => void; play?: boolean }) {
   const letters = [...APP_WORDMARK];
   const { paddingLeft, ...metrics } = METRICS[size];
   const [rises] = useState(() => letters.map(() => new Animated.Value(0)));
   useEffect(() => {
+    if (play === false) return;
     const rise = Animated.stagger(
       water.letterStep,
       rises.map((value) => Animated.timing(value, { toValue: 1, duration: water.letter, easing: easing.standard, useNativeDriver }))
     );
-    const cancel = afterOpening(() => {
-      alreadyRisen = true;
-      rise.start(({ finished }) => finished && onRisen());
-    });
+    const start = () => rise.start(({ finished }) => finished && onRisen());
+    const cancel = play
+      ? nothing
+      : afterOpening(() => {
+          alreadyRisen = true;
+          start();
+        });
+    if (play) start();
     return () => {
       cancel();
       rise.stop();
     };
-  }, []);
+  }, [play]);
   return (
     <View accessible accessibilityRole={heading ? "header" : "image"} accessibilityLabel={APP_NAME_DISPLAY} style={[layout.letters, { paddingLeft }]}>
       {letters.map((letter, index) => (

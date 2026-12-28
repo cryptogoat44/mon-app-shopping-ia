@@ -85,9 +85,11 @@ export const water = { rise: 460, shift: 16, step: 55, photo: 620, photoShift: 3
  * grandit et s'efface (`pulse`), et se repose (`rest`) avant de recommencer. */
 export const mailWait = { arrive: 420, pulse: 1600, rest: 500 } as const;
 
-/** L'ouverture : le film du logo (112 images à 60 par seconde ; l'app paraît quand les vagues se posent), puis son fondu
- * vers l'app. */
-export const OPENING_MS = 1800;
+/** L'ouverture d'un membre connecté (« B », choisie par le fondateur le 27 décembre 2026), comptée du départ du film de l'accueil :
+ * le « S » sort de l'eau, les vagues gagnent l'écran ; SPOTTO commence à sortir de sa ligne (`OPENING_NAME_MS`) et se lit un
+ * instant ; puis l'app paraît en fondu. */
+export const OPENING_NAME_MS = 1300;
+export const OPENING_MS = 2700;
 export const OPENING_FADE_MS = 360;
 
 /** L'accueil ouvre lui-même (choix du fondateur, 25 décembre 2026) : le « S » sort de l'eau à sa place, sans

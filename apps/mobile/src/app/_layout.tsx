@@ -88,7 +88,7 @@ function RootNavigator() {
   if (!nativeSplashHidden && (route !== "splash" || showUpdate)) setNativeSplashHidden(true);
 
   // Version 9 : l'ouverture (components/opening.tsx), au vrai démarrage seulement. L'écran de démarrage du système
-  // (le fond de l'ouverture, nu) attend alors sa première image, la même eau vide : rien ne saute de l'un à l'autre.
+  // (le fond de l'ouverture, nu) s'efface dès qu'elle est posée, sur une page nue de la même couleur : rien ne saute.
   // L'accueil, lui, ouvre lui-même (choix du fondateur, 25 décembre 2026 ; app/bienvenue.tsx) : le « S » y sort de l'eau et y
   // reste. L'écran de démarrage s'efface alors aussitôt, sur une page nue de la même couleur.
   const [opening, setOpening] = useState(openingAllowed);
