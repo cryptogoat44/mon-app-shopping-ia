@@ -1782,6 +1782,8 @@ export interface MessagesStatus {
   actions?: boolean;
   /** Lot réactions (migration 0060) : les six réactions sont possibles. Absent chez un serveur plus ancien, ou faux sans 0060 : l'app ne propose que le cœur (« Aimer »). */
   reactions?: boolean;
+  /** Le petit « + » (migration 0061) : les autres émojis de la grille sont possibles. Absent chez un serveur plus ancien, ou faux sans 0061 : l'app garde les six réactions, sans « + ». */
+  reactionEmojis?: boolean;
   /** Lot « découverte » (migration 0051) : les notifications d'activité sur le téléphone sont possibles (PUSH_ENABLED et 0051), même sans la messagerie. Absent chez un serveur plus ancien (lu comme faux) : l'app cache leurs quatre interrupteurs. */
   activityPush?: boolean;
 }
@@ -3234,10 +3236,58 @@ export function isMessageReactionKind(value: unknown): value is MessageReactionK
   return typeof value === "string" && (MESSAGE_REACTION_KINDS as readonly string[]).includes(value);
 }
 
+// ---- Le petit « + » (migration 0061) ----
+// Retour du fondateur sur le build 15 (28 décembre 2026) : « je ne vois pas la
+// possibilité de choisir d'autres smileys comme sur Instagram […] avec le
+// petit (+) ». Les six réactions restent à portée du doigt ; le « + » ouvre
+// cette grille. Les émojis sont ceux du téléphone (du texte) : ni image, ni
+// bibliothèque. Une liste fermée : le serveur refuse tout autre texte.
+
+/** L'émoji de chacune des six réactions. */
+export const MESSAGE_REACTION_GLYPHS: Readonly<Record<MessageReactionKind, string>> = {
+  heart: "❤️",
+  laugh: "😂",
+  wow: "😮",
+  sad: "😢",
+  angry: "😡",
+  thumbs: "👍",
+};
+
+/** La grille du « + », par thème, dans l'ordre affiché (les six y sont aussi, à leur place). */
+export const MESSAGE_REACTION_EMOJI_GROUPS = [
+  { group: "faces", emojis: "😀 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😜 🤪 🤗 🤭 🤫 🤔 😐 😏 🙄 😌 😴 🥳 😎 🤓 🧐 🙁 😮 😲 😳 🥺 🥹 😢 😭 😱 😤 😡 🤯".split(" ") },
+  { group: "hands", emojis: "👍 👎 👌 ✌️ 🤞 🫶 🙌 👏 🤝 🙏 💪 👋 🤙 👀".split(" ") },
+  { group: "hearts", emojis: "❤️ 🧡 💛 💚 💙 💜 🤎 🖤 🤍 💔 💕 💖 💘 💋".split(" ") },
+  { group: "style", emojis: "👗 👚 👕 👖 🧥 👔 👠 👡 👢 👞 👟 👜 👛 👝 🎒 🕶️ 👓 🧣 🧤 👒 🎩 💍 💎 ⌚ 💄".split(" ") },
+  { group: "party", emojis: "✨ 🔥 🎉 🎁 🎂 🥂 ⭐ 🌟 💫 🌹 🌸 🌷 💐 🌈 ☀️ 🌙 ❄️ 🦋 💯 ✅".split(" ") },
+] as const satisfies readonly { group: string; emojis: readonly string[] }[];
+export type MessageReactionEmojiGroup = (typeof MESSAGE_REACTION_EMOJI_GROUPS)[number]["group"];
+
+/** Un émoji de la grille qui n'est pas l'une des six réactions : lui-même est sa clé. */
+export type MessageReactionEmoji = string & { readonly __emoji: true };
+/** Une réaction : l'une des six (sa clé), ou un autre émoji de la grille. */
+export type MessageReaction = MessageReactionKind | MessageReactionEmoji;
+
+const SIX_GLYPHS = new Map<string, MessageReactionKind>(MESSAGE_REACTION_KINDS.map((kind) => [MESSAGE_REACTION_GLYPHS[kind], kind]));
+const OTHER_EMOJIS: ReadonlySet<string> = new Set(MESSAGE_REACTION_EMOJI_GROUPS.flatMap(({ emojis }) => emojis).filter((emoji) => !SIX_GLYPHS.has(emoji)));
+
+export function isMessageReactionEmoji(value: unknown): value is MessageReactionEmoji {
+  return typeof value === "string" && OTHER_EMOJIS.has(value);
+}
+
+export function isMessageReaction(value: unknown): value is MessageReaction {
+  return isMessageReactionKind(value) || isMessageReactionEmoji(value);
+}
+
+/** La réaction d'un émoji touché dans la grille (😂 est « laugh ») ; null : pas dans la grille. */
+export function reactionOfEmoji(emoji: string): MessageReaction | null {
+  return SIX_GLYPHS.get(emoji) ?? (isMessageReactionEmoji(emoji) ? emoji : null);
+}
+
 /** La réaction de chacun des deux membres sur un message ; null : aucune. */
 export interface MessageReactions {
-  mine: MessageReactionKind | null;
-  theirs: MessageReactionKind | null;
+  mine: MessageReaction | null;
+  theirs: MessageReaction | null;
 }
 
 /** Le message auquel un message répond, tel que la personne qui lit peut le
@@ -3269,11 +3319,13 @@ export type MessagePostCard =
  *   n'aviez pas encore réagi, sinon votre réaction ne change pas ;
  * - `liked: false` : votre réaction est retirée, quelle qu'elle soit
  *   (`kind` est vérifié, puis ignoré).
- * Une clé hors de MESSAGE_REACTION_KINDS : 400. Une autre réaction que le
- * cœur sur un serveur sans 0060 : 404 `message_reactions_unavailable`. */
+ * `kind` : l'une des six clés, ou un émoji de la grille du « + » (0061).
+ * Toute autre valeur : 400. Une autre réaction que le cœur sur un serveur
+ * sans 0060, ou un émoji de la grille sans 0061 : 404
+ * `message_reactions_unavailable`. */
 export interface MessageReactionRequest {
   liked: boolean;
-  kind?: MessageReactionKind;
+  kind?: MessageReaction;
 }
 
 /** Réponse : le message, tel que la personne qui lit le voit maintenant. */

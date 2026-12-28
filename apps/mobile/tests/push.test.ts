@@ -83,7 +83,7 @@ describe("quand proposer les notifications", () => {
     expect(readMessagesStatus({ enabled: true, unreadCount: 2 }).push).toBe(false);
     expect(readMessagesStatus({ enabled: true, unreadCount: 2, push: "true" }).push).toBe(false);
     expect(readMessagesStatus({ enabled: false, unreadCount: 0, push: true }).push).toBe(false);
-    expect(readMessagesStatus({ enabled: true, unreadCount: 2, push: true })).toEqual({ enabled: true, unreadCount: 2, push: true, actions: false, reactions: false, activityPush: false });
+    expect(readMessagesStatus({ enabled: true, unreadCount: 2, push: true })).toEqual({ enabled: true, unreadCount: 2, push: true, actions: false, reactions: false, reactionEmojis: false, activityPush: false });
   });
 
   it("la feuille d'explication : une seule fois (aucune réponse encore), et pas si iOS les a déjà refusées", () => {
@@ -173,7 +173,8 @@ describe("jamais d'autorisation demandée au lancement", () => {
   it("la feuille est proposée après votre premier message envoyé, jamais à l'arrivée dans une conversation ni quand un message arrive", () => {
     // Lot « découverte » : celle de l'activité, dans l'onglet Activité (voir « notifications d'activité », plus bas).
     // Croquis 30 (16 décembre 2026) : celle des alertes, sur l'écran Résultat, après le premier « Garder » (plus bas).
-    expect(using(/usePushOffer\(/)).toEqual(["app/(app)/(tabs)/activite.tsx", "app/(app)/conversation.tsx", "app/(app)/spot/result.tsx", "components/push-offer-sheet.tsx"]);
+    // Retour du build 15 (point 10) : la même des alertes sur la fiche d'une envie, une fois son alerte choisie dans la page.
+    expect(using(/usePushOffer\(/)).toEqual(["app/(app)/(tabs)/activite.tsx", "app/(app)/conversation.tsx", "app/(app)/envie.tsx", "app/(app)/spot/result.tsx", "components/push-offer-sheet.tsx"]);
     const screen = read("app/(app)/conversation.tsx");
     // Une seule proposition, une fois le message parti (usePushOffer ne la montre qu'une fois par visite).
     expect(screen.match(/offerPush\(\);/g)?.length).toBe(1);
@@ -537,7 +538,7 @@ describe("notifications d'activité : quand les proposer", () => {
     // la messagerie absente ne cache pas l'activité.
     expect(readMessagesStatus({ enabled: true, unreadCount: 0, push: true }).activityPush).toBe(false);
     expect(readMessagesStatus({ enabled: true, unreadCount: 0, activityPush: "true" }).activityPush).toBe(false);
-    expect(readMessagesStatus({ enabled: false, unreadCount: 0, activityPush: true })).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: true });
+    expect(readMessagesStatus({ enabled: false, unreadCount: 0, activityPush: true })).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: true });
     expect(readMessagesStatus(null).activityPush).toBe(false);
   });
 

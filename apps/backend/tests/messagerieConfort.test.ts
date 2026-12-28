@@ -4,8 +4,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_MESSAGE_REACTION,
+  MESSAGE_REACTION_EMOJI_GROUPS,
+  MESSAGE_REACTION_GLYPHS,
   MESSAGE_REACTION_KINDS,
+  isMessageReaction,
+  isMessageReactionEmoji,
   isMessageReactionKind,
+  reactionOfEmoji,
   type ChatMessage,
   type ConversationThread,
   type ConversationsPage,
@@ -20,8 +25,8 @@ import reportsRoutes from "../src/routes/reports.js";
 import { speaksV2 } from "../src/lib/clientLevel.js";
 import { collectExport, messagesForExport } from "../src/lib/exportData.js";
 import { EN_MESSAGES } from "../src/lib/messages.js";
-import { FALLBACK_TEXT, reactionKindOf } from "../src/lib/messageActions.js";
-import { messageActionsReady, messageReactionKindsReady, resetMessageActionsProbe, resetMessageReactionKindsProbe, resetMessagesProbe } from "../src/lib/messaging.js";
+import { FALLBACK_TEXT, reactionKindOf, reactionOfRow } from "../src/lib/messageActions.js";
+import { messageActionsReady, messageReactionEmojisReady, messageReactionKindsReady, resetMessageActionsProbe, resetMessageReactionKindsProbe, resetMessagesProbe } from "../src/lib/messaging.js";
 import { buildModerationItems, type QueueRow } from "../src/lib/moderationQueue.js";
 import { pushBody } from "../src/lib/push.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
@@ -221,7 +226,7 @@ describe("sans la migration 0044", () => {
     const fake = seeded({ posts: [post(POST, ALICE)] }, WITHOUT_0044);
     const target = await messagesApp(fake.db);
     expect(await messageActionsReady(target)).toBe(false);
-    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false } satisfies MessagesStatus);
+    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false } satisfies MessagesStatus);
     // Un message ordinaire part et se lit, avec ou sans « v=2 » : aucune colonne de 0044 n'est demandée.
     const sent = await send(target, ALICE, BOB, { text: "Bonjour" });
     expect(sent.message).toEqual({ id: sent.message.id, mine: true, text: "Bonjour", wish: null, createdAt: sent.message.createdAt });
@@ -661,7 +666,9 @@ describe("aimer un message", () => {
 // base de développement : messagerieConfortBase.test.ts (sauté sans 0060).
 
 /** Une base avec 0044 mais sans 0060 : les « j'aime », sans leur réaction. */
-const WITHOUT_0060: FakeDbOptions = { missingColumns: { message_reactions: ["kind"] } };
+const WITHOUT_0060: FakeDbOptions = { missingColumns: { message_reactions: ["kind", "emoji"] } };
+/** Une base avec 0060 mais sans 0061 : les six réactions, sans l'émoji du « + ». */
+const WITHOUT_0061: FakeDbOptions = { missingColumns: { message_reactions: ["emoji"] } };
 
 describe("réagir à un message (migration 0060)", () => {
   it("la liste fermée des six réactions, partagée avec l'app ; un cœur par défaut ; une ligne sans réaction lisible est un cœur", () => {
@@ -682,7 +689,7 @@ describe("réagir à un message (migration 0060)", () => {
   it("choisir une réaction, puis une autre : elle remplace la première (une seule ligne) ; chacun voit la sienne et celle de l'autre ; « liked » reste vrai pour les apps plus anciennes", async () => {
     const fake = seeded();
     const target = await messagesApp(fake.db);
-    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: true, reactions: true, activityPush: false } satisfies MessagesStatus);
+    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: true, reactions: true, reactionEmojis: true, activityPush: false } satisfies MessagesStatus);
     const sent = await send(target, ALICE, BOB, { text: "Regarde ce manteau" });
     const first = await like(target, BOB, sent.message.id, true, "laugh");
     expect(first.statusCode).toBe(200);
@@ -802,7 +809,7 @@ describe("réagir à un message (migration 0060)", () => {
     const fake = seeded({}, WITHOUT_0060);
     const target = await messagesApp(fake.db);
     expect(await messageReactionKindsReady(target)).toBe(false);
-    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: true, reactions: false, activityPush: false } satisfies MessagesStatus);
+    expect((await as(target, ALICE).get("/api/messages/status")).json()).toEqual({ enabled: true, unreadCount: 0, push: false, actions: true, reactions: false, reactionEmojis: false, activityPush: false } satisfies MessagesStatus);
     const sent = await send(target, ALICE, BOB, { text: "Bonjour" });
     const unavailable = { error: "message_reactions_unavailable", message: "Cette réaction n'est pas encore disponible : vous pouvez aimer ce message." };
     for (const kind of MESSAGE_REACTION_KINDS.filter((kind) => kind !== DEFAULT_MESSAGE_REACTION)) {
@@ -827,7 +834,7 @@ describe("réagir à un message (migration 0060)", () => {
   });
 
   it("la sonde de 0060 est refaite au bout de 5 minutes, puis mémorisée une fois la colonne vue", async () => {
-    const options: FakeDbOptions = { missingColumns: { message_reactions: ["kind"] } };
+    const options: FakeDbOptions = { missingColumns: { message_reactions: ["kind", "emoji"] } };
     const fake = seeded({}, options);
     const target = await messagesApp(fake.db);
     expect(await messageReactionKindsReady(target)).toBe(false);
@@ -850,6 +857,86 @@ describe("réagir à un message (migration 0060)", () => {
     expect(JSON.stringify(forAlice.messageReactions)).not.toContain("laugh");
     const forBob = (await collectExport(target, BOB, "bob@example.com")).data;
     expect(forBob.messageReactions).toEqual([{ message_id: sent.message.id, conversation_id: sent.conversationId, other_user_id: ALICE, kind: "laugh", created_at: expect.any(String) }]);
+  });
+});
+
+// Le petit « + » (migration 0061, retour du fondateur sur le build 15, 28
+// décembre 2026) : un autre émoji de la grille partagée avec l'app. Le passage
+// de la migration elle-même : reactionsEmojisMigration.test.ts.
+describe("réagir avec un autre émoji (migration 0061)", () => {
+  const FIRE = reactionOfEmoji("🔥")!;
+  const DRESS = reactionOfEmoji("👗")!;
+
+  it("la grille : aucun doublon, les six à leur place (leur clé, jamais leur émoji), tout le reste est lui-même sa clé", () => {
+    const all: string[] = MESSAGE_REACTION_EMOJI_GROUPS.flatMap(({ emojis }) => emojis);
+    expect(new Set(all).size).toBe(all.length);
+    expect(all.length).toBeGreaterThan(100);
+    for (const kind of MESSAGE_REACTION_KINDS) {
+      const glyph = MESSAGE_REACTION_GLYPHS[kind];
+      expect(isMessageReactionEmoji(glyph), kind).toBe(false);
+      if (all.includes(glyph)) expect(reactionOfEmoji(glyph), kind).toBe(kind);
+    }
+    for (const emoji of all) {
+      const reaction = reactionOfEmoji(emoji);
+      expect(reaction, emoji).not.toBeNull();
+      expect(isMessageReaction(reaction), emoji).toBe(true);
+      // La règle de la base (0061) les accepte tous : courts, sans lettre, chiffre ni espace.
+      expect([...emoji].length, emoji).toBeLessThanOrEqual(16);
+      expect(emoji).not.toMatch(/[A-Za-z0-9<>&\s]/);
+    }
+    for (const value of ["", "fire", "🔥🔥", " 🔥", "🏴‍☠️", null, undefined, 1, ["🔥"]]) expect(isMessageReaction(value), JSON.stringify(value)).toBe(false);
+    expect(reactionOfEmoji("🏴‍☠️")).toBeNull();
+  });
+
+  it("un émoji remplace la réaction d'avant et l'inverse, sur la même ligne ; « kind » reste un cœur à côté de lui ; l'autre membre le voit ; le retirer efface la ligne", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake.db);
+    const sent = await send(target, ALICE, BOB, { text: "Regarde ce manteau" });
+    const reactions = async (kind: string) => (await like(target, BOB, sent.message.id, true, kind)).json().message.reactions;
+    expect(await reactions("laugh")).toEqual({ mine: "laugh", theirs: null });
+    expect(await reactions(FIRE)).toEqual({ mine: "🔥", theirs: null });
+    expect(fake.table("message_reactions")).toEqual([expect.objectContaining({ user_id: BOB, kind: "heart", emoji: "🔥" })]);
+    // La même : rien n'est réécrit. Un cœur, lui, est une autre réaction : l'émoji s'en va.
+    const touched = messageRow(fake, sent.message.id).updated_at;
+    later();
+    expect(await reactions(FIRE)).toEqual({ mine: "🔥", theirs: null });
+    expect(messageRow(fake, sent.message.id).updated_at).toBe(touched);
+    expect(await reactions("heart")).toEqual({ mine: "heart", theirs: null });
+    expect(fake.table("message_reactions")).toEqual([expect.objectContaining({ user_id: BOB, kind: "heart", emoji: null })]);
+    expect(await reactions(DRESS)).toEqual({ mine: "👗", theirs: null });
+    expect(byId((await thread(target, ALICE, sent.conversationId)).messages, sent.message.id)).toMatchObject({ liked: { mine: false, theirs: true }, reactions: { mine: null, theirs: "👗" } });
+    // Une app plus ancienne qui « aime » déjà ne change pas l'émoji.
+    expect((await like(target, BOB, sent.message.id)).json().message.reactions).toEqual({ mine: "👗", theirs: null });
+    // L'export : l'émoji tel quel.
+    expect((await collectExport(target, BOB, "bob@example.com")).data.messageReactions).toEqual([expect.objectContaining({ message_id: sent.message.id, kind: "👗" })]);
+    expect((await like(target, BOB, sent.message.id, false)).json().message.reactions).toEqual({ mine: null, theirs: null });
+    expect(fake.table("message_reactions")).toHaveLength(0);
+  });
+
+  it("un émoji hors de la grille, deux émojis, un mot : 400, rien n'est écrit ; un émoji retiré de la grille depuis se lit comme un cœur", async () => {
+    const fake = seeded();
+    const target = await messagesApp(fake.db);
+    const sent = await send(target, ALICE, BOB, { text: "Bonjour" });
+    for (const kind of ["🏴‍☠️", "🔥🔥", "🔥 ", "fire", "<b>", "😂"]) expect((await like(target, BOB, sent.message.id, true, kind)).statusCode, kind).toBe(400);
+    expect(fake.table("message_reactions")).toHaveLength(0);
+    expect(reactionOfRow({ kind: "heart", emoji: "🏴‍☠️" })).toBe("heart");
+    expect(reactionOfRow({ kind: "wow", emoji: null })).toBe("wow");
+    expect(reactionOfRow({ kind: "heart", emoji: "🔥" })).toBe("🔥");
+  });
+
+  it("sans la migration 0061 : les six réactions comme avant, un autre émoji répond « indisponible » sans rien écrire, et l'app est prévenue (reactionEmojis: false)", async () => {
+    const fake = seeded({}, WITHOUT_0061);
+    const target = await messagesApp(fake.db);
+    expect(await messageReactionEmojisReady(target)).toBe(false);
+    expect((await as(target, ALICE).get("/api/messages/status")).json()).toMatchObject({ reactions: true, reactionEmojis: false });
+    const sent = await send(target, ALICE, BOB, { text: "Bonjour" });
+    const refused = await like(target, BOB, sent.message.id, true, FIRE);
+    expect(refused.statusCode).toBe(404);
+    expect(refused.json().error).toBe("message_reactions_unavailable");
+    expect(fake.table("message_reactions")).toHaveLength(0);
+    for (const kind of MESSAGE_REACTION_KINDS) expect((await like(target, BOB, sent.message.id, true, kind)).json().message.reactions.mine, kind).toBe(kind);
+    expect(byId((await thread(target, ALICE, sent.conversationId)).messages, sent.message.id)).toMatchObject({ reactions: { mine: null, theirs: "thumbs" } });
+    expect((await collectExport(target, BOB, "bob@example.com")).data.messageReactions).toEqual([expect.objectContaining({ kind: "thumbs" })]);
   });
 });
 

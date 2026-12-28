@@ -229,11 +229,17 @@ describe("toutes les feuilles de l'app passent par elle", () => {
     // Charte d'homogénéité (16 décembre 2026, R2 et R3) : « Signaler / Bloquer » est la feuille commune des menus
     // (components/action-menu.tsx, ActionSheet, une feuille partagée) ; « Bloquer » y est confirmé par l'alerte au centre.
     expect(read("components/report-block-menu.tsx")).toContain("<ActionSheet visible={visible && !asking} onClose={onClose}");
-    // « Nouvelle collection » s'ouvre par-dessus « Ajouter à une collection », dans la même fenêtre.
-    expect(read("components/add-to-collection-sheet.tsx")).toMatch(/nested=\{\s*<CollectionNameSheet/);
+    // Retour du build 15 (point 9 ; croquis validé le 28 décembre 2026) : « Nouvelle collection » n'ouvre plus une seconde
+    // feuille ; « Ajouter à une collection » devient la barre où l'on écrit, et la quitter ramène à la liste.
+    const adding = read("components/add-to-collection-sheet.tsx");
+    expect(adding).not.toContain("nested=");
+    expect(adding).toMatch(/\{creating \? \(\s*<CollectionWriteBar/);
+    expect(adding).toContain("onClose={creating ? () => setCreating(false) : onClose}");
+    expect(adding).toContain("closeViaVisible={creating}");
     // Croquis 27 : les deux feuilles des collections, leur titre centré et UN bouton principal en bas, sans « Fermer ».
-    expect(read("components/add-to-collection-sheet.tsx")).toMatch(/title=\{t\.collections\.sheetTitle\}\s+footer=\{/);
-    expect(read("components/collection-name-sheet.tsx")).toMatch(/title=\{t\.collections\.newCollection\}\s+footer=\{<Button label=\{t\.collections\.create\}/);
+    expect(adding).toMatch(/title=\{creating \? t\.collections\.newCollection : t\.collections\.sheetTitle\}\s+footer=\{\s*creating \? undefined : \(/);
+    // … et « Nouvelle collection » : une seule barre, sans bouton en bas.
+    expect(read("components/collection-name-sheet.tsx")).toMatch(/title=\{t\.collections\.newCollection\}>\s*<CollectionWriteBar/);
     expect(existsSync(join(__dirname, "../src/components/collection-options-sheet.tsx"))).toBe(false);
     expect(sheet).toMatch(/\{nested\}\s*<\/View>\s*<\/Modal>/);
   });

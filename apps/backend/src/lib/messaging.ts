@@ -530,8 +530,47 @@ export async function messageReactionKindsReady(fastify: Pick<FastifyInstance, "
   return kindsProbe;
 }
 
-/** Tests seulement : oublie la sonde. */
+// ---- Schéma de la base (migration 0061, le petit « + ») ----
+
+let emojisReadyAt: number | null = null;
+let emojisMissingAt: number | null = null;
+let emojisProbe: Promise<boolean> | null = null;
+
+async function probeReactionEmojis(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+  try {
+    const check = await fastify.supabaseAdmin.from("message_reactions").select("message_id, user_id, kind, emoji").limit(0);
+    if (!check.error) return true;
+    fastify.log.warn({ code: check.error.code ?? null }, "Réactions aux messages : seulement les six, migration 0061 absente");
+  } catch {
+    fastify.log.warn({ code: null }, "Réactions aux messages : seulement les six, schéma illisible");
+  }
+  return false;
+}
+
+/** La base a-t-elle la migration 0061 (les autres émojis) ? Même sonde que
+ * pour 0060 (messageReactionKindsReady). Sans elle : les six réactions
+ * fonctionnent comme avant, un autre émoji répond « indisponible », et l'app
+ * ne montre pas le « + ». */
+export async function messageReactionEmojisReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
+  if (emojisReadyAt !== null) return true;
+  if (emojisMissingAt !== null && now() - emojisMissingAt < SCHEMA_RETRY_MS) return false;
+  emojisProbe ??= probeReactionEmojis(fastify)
+    .then((ready) => {
+      if (ready) emojisReadyAt = now();
+      else emojisMissingAt = now();
+      return ready;
+    })
+    .finally(() => {
+      emojisProbe = null;
+    });
+  return emojisProbe;
+}
+
+/** Tests seulement : oublie la sonde (et celle des autres émojis, 0061). */
 export function resetMessageReactionKindsProbe(): void {
+  emojisReadyAt = null;
+  emojisMissingAt = null;
+  emojisProbe = null;
   kindsReadyAt = null;
   kindsMissingAt = null;
   kindsProbe = null;

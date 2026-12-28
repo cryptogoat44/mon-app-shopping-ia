@@ -1384,6 +1384,28 @@ export const en: Catalog = {
     settingLoading: "Loading your choice…",
     settingFailed: "Your choice couldn't be saved. Try again.",
   },
+  // The alert written in the page, on one line under the item (founder's feedback on build 15, point 10; sketch approved on
+  // 28 December 2026): components/price-alert-card.tsx.
+  alertCard: {
+    title: "Set your price, we'll let you know",
+    closeHint: "Closes without changing anything.",
+    shopPrice: "Today's price",
+    below: (share: number, price: string) => `${share}% less than ${price} today`,
+    priceCta: (price: string) => `Notify me under ${price}`,
+    dropCta: "Notify me when it drops",
+    priceOn: (price: string) => `We'll notify you under ${price}`,
+    dropOn: "We'll notify you if it drops",
+    choose: "Set a price",
+    edit: "Edit",
+    editLabel: "Edit alert",
+    stop: "Stop notifying me",
+    stopShort: "Stop",
+    soldOut: "Sold out for now",
+    restock: "Notify me when it's back",
+    restockShort: "Notify me",
+    restockOn: "We'll notify you when it's back",
+    rulerLabel: "Your price",
+  },
   // Lot 2: price and stock alerts (bell on wishes, Settings, "No longer
   // available"). "Sold out" is built but hidden (SOLD_OUT_ALERTS_VISIBLE).
   wishAlerts: {
@@ -1411,10 +1433,6 @@ export const en: Catalog = {
     targetFieldLabel: (currency: string) => `Price threshold, in ${currency}`,
     // Founder's feedback on build 13 (26 December 2026): the hint says what this price means, and three choices save typing
     // an amount.
-    targetAnyDrop: "As soon as it drops",
-    targetPercent: (percent: number) => `−${percent}%`,
-    targetChoiceLabel: (percent: number, price: string) => `Below ${price}, ${percent}% less than the shop's price`,
-    targetAnyDropLabel: (price: string) => `As soon as the price drops below ${price}, the shop's price`,
     targetHintLast: "This is the shop's price: the alert goes out as soon as it drops.",
     targetHintNone: "Without a price, the first price seen will be the threshold.",
     targetHintSaved: "Your saved threshold.",
@@ -2461,6 +2479,11 @@ export const en: Catalog = {
     reactionByYou: (reaction: string) => `You reacted: ${reaction}`,
     reactionBy: (name: string, reaction: string) => `${name} reacted: ${reaction}`,
     reactionError: "Your reaction couldn't be saved. Try again.",
+    // The capsule's small “+” (build 15, sketch approved by the founder on 28 December 2026): the grid of other emoji, by
+    // theme; VoiceOver reads their names, given by the phone.
+    moreReactions: "More emoji",
+    pickTitle: "React",
+    pickGroups: { faces: "Faces", hands: "Gestures", hearts: "Hearts", style: "Fashion", party: "Party and nature" },
   },
   monthlyQuota: {
     remaining: (n: number) => (n === 1 ? "You have 1 search left this month." : `You have ${n} searches left this month.`),

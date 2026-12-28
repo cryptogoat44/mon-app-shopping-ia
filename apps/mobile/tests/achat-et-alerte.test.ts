@@ -792,7 +792,8 @@ describe("18. Relecture : le message sous la grande carte", () => {
     expect(keptNoticeAlert({ wishId: WISH, alert: "off" }, true)).toBe("none");
     // L'écran passe par cette décision, avec les pièces achetées pendant la visite (les deux chemins remplissent `bought`).
     const screen = code("app/(app)/spot/result.tsx");
-    expect(screen).toContain("alert={keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))}");
+    // Retour du build 15 (point 10) : en stock, l'alerte se lit sur sa ligne, juste dessous ; « Ajoutée à vos Envies » ne la redit pas.
+    expect(screen).toContain('alert={alertLine && !alertLine.soldOut ? "none" : keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))}');
     expect(screen).not.toContain('alert={keptWishes.get(piece.id)?.alert ?? "none"}');
     expect(body(screen, "async function handleBought(", "async function turnOnAlertFor(")).toContain("setBought((prev) => new Set(prev).add(target.id));");
     expect(body(screen, "addToVault: async (category) => {", "noStep: () =>")).toContain('if (outcome.kind === "added") {\n          setBought((prev) => new Set(prev).add(touched.id));');

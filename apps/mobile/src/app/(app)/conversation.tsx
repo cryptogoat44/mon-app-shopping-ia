@@ -27,11 +27,10 @@ import {
   MESSAGE_ACTIONS_ERRORS,
   MESSAGE_COUNTER_FROM,
   MESSAGE_MAX_LENGTH,
-  MESSAGE_REACTION_KINDS,
   type ChatMessage,
   type ConversationThread,
   type MessageQuote,
-  type MessageReactionKind,
+  type MessageReaction,
 } from "@monapp/shared-types";
 import { color, font, getActiveScheme, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { pressedStyle } from "@/theme/pressed";
@@ -58,6 +57,7 @@ import {
   attachedLabels,
   attachmentFor,
   canReact,
+  capsuleReactions,
   canSend,
   canWrite,
   composerNotice,
@@ -404,7 +404,7 @@ function Bubble({
   /** Lot réactions : le serveur a les six réactions (migration 0060) ; la pastille montre leurs émojis. */
   reactionKinds?: boolean;
   /** Une réaction choisie par VoiceOver sur la bulle ; absent : pas de réaction possible (le cœur d'avant, ou rien). */
-  onReact?: (kind: MessageReactionKind) => void;
+  onReact?: (kind: MessageReaction) => void;
   /** Croquis 43 : la bulle glissée vers la droite au-delà du seuil ; absent : elle ne glisse pas (pas de réponse
    * possible, le site, la copie soulevée au-dessus du menu). */
   onSwipeReply?: () => void;
@@ -483,7 +483,7 @@ function Bubble({
   const longPress = actions.length > 0 && !lifted ? handleLongPress : undefined;
 
   // Lot réactions : une action de VoiceOver par réaction, avant celles du menu (la capsule est au-dessus de lui).
-  const reactionActions = onReact ? MESSAGE_REACTION_KINDS.map((kind) => ({ name: reactionActionName(kind), label: reactionActionLabel(kind, mineReaction) })) : [];
+  const reactionActions = onReact ? capsuleReactions(mineReaction).map((kind) => ({ name: reactionActionName(kind), label: reactionActionLabel(kind, mineReaction) })) : [];
 
   function handleAccessibilityAction(event: AccessibilityActionEvent) {
     const action = actions.find((entry) => entry === event.nativeEvent.actionName);
@@ -695,6 +695,8 @@ export default function ConversationScreen() {
   const actionsEnabled = useMessagesStatus().actions === true;
   // Lot réactions (migration 0060) : les six réactions ; absentes, « Aimer » comme avant.
   const reactionsEnabled = useMessagesStatus().reactions === true;
+  // Le « + » de la capsule (migration 0061) : les autres émojis.
+  const emojisEnabled = useMessagesStatus().reactionEmojis === true;
   // Lot 7 (fluidité) : le jour de cet affichage (« Aujourd'hui », « Hier » des lignes de date, lib/message-thread.ts) ;
   // point 74 : celui de l'horloge commune (lib/use-clock.ts), qui prévient l'écran à minuit et au retour.
   const dayStart = useDayStart();
@@ -977,7 +979,7 @@ export default function ConversationScreen() {
   /** Lot réactions : votre réaction est montrée tout de suite (la même une
    * seconde fois la retire, une autre la remplace) ; si le serveur refuse,
    * l'ancienne revient, avec un message. */
-  async function react(message: ChatMessage, chosen: MessageReactionKind) {
+  async function react(message: ChatMessage, chosen: MessageReaction) {
     // Le message tel qu'il est à l'écran (le menu a pu s'ouvrir sur une version plus ancienne).
     const shown = messagesRef.current.find((entry) => entry.id === message.id) ?? message;
     const before = reactionsOf(shown).mine;
@@ -992,7 +994,8 @@ export default function ConversationScreen() {
     } catch (e) {
       setMessages((current) => current.map((entry) => (entry.id === message.id ? withReaction(entry, before) : entry)));
       showToast(e instanceof ApiError ? e.message : t.messageActions.reactionError);
-      // Le serveur n'a plus les six réactions (0060) : l'état est relu ; la capsule disparaît, « Aimer » revient.
+      // Le serveur n'a plus les six réactions (0060), ou les autres émojis (0061) : l'état est relu ; la capsule disparaît
+      // et « Aimer » revient, ou le « + » s'en va.
       if (e instanceof ApiError && e.body.error === MESSAGE_ACTIONS_ERRORS.reactionsUnavailable) fetchMessagesStatus().catch(() => {});
     }
   }
@@ -1556,7 +1559,7 @@ export default function ConversationScreen() {
               )
             : null
         }
-        reactions={menuView?.reacting ? { mine: reactionsOf(menuView.message).mine } : null}
+        reactions={menuView?.reacting ? { mine: reactionsOf(menuView.message).mine, more: emojisEnabled } : null}
         onReact={(kind) => {
           if (sheetFor) void react(sheetFor, kind);
         }}

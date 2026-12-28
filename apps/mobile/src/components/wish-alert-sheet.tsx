@@ -14,6 +14,7 @@ import { formatPrice } from "@/lib/format";
 import { useAuth } from "@/lib/auth-context";
 import { loadPushDecision, pushPermission, pushSupported, savePushDecision, syncPushDevice } from "@/lib/push";
 import { alertsPushStep } from "@/lib/push-state";
+import { rulerPrices } from "@/lib/price-ruler";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
 import {
   activeKinds,
@@ -23,14 +24,12 @@ import {
   choiceChanged,
   choiceOf,
   currencySymbol,
-  discountedTarget,
   initialTarget,
   isAlertsUnavailable,
   parseTargetPrice,
   pushNote,
   pushNoteText,
   switchTurnsOn,
-  TARGET_DISCOUNTS,
   targetHint,
   targetPriceText,
   visibleAlertKinds,
@@ -43,6 +42,7 @@ import { AlertBell } from "@/components/living-icons";
 import { ACTION_ROW_ICON_SIZE, ActionCell } from "@/components/action-row";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
+import { PriceChoice } from "@/components/price-ruler";
 import { TextField } from "@/components/text-field";
 import { TextSheet } from "@/components/text-sheet";
 import { PushOfferPanel, usePushOfferAnswer } from "@/components/push-offer-sheet";
@@ -68,6 +68,10 @@ import { Sheet } from "@/components/sheet";
 //   l'indication dit d'où vient le prix affiché (targetHint). Le champ
 //   n'apparaît que si la devise du membre est connue (le serveur la déduit au
 //   besoin du pays de la recherche) ; sinon, une indication le dit ;
+// - retour du fondateur sur le build 15 (croquis validé le 28 décembre 2026) :
+//   le prix de la boutique connu, la réglette (components/price-ruler.tsx)
+//   remplace le champ et ses trois choix : plus de clavier. Le champ reste
+//   pour une pièce sans prix ;
 // - le pavé numérique de l'iPhone se ferme (« OK » au-dessus des touches) et
 //   ne cache jamais le champ ni « Enregistrer » (la feuille remonte au-dessus
 //   du clavier).
@@ -256,17 +260,24 @@ export function WishAlertSheet({
     }
   }
 
+  function editTarget(text: string) {
+    setTargetText(text);
+    setError(null);
+  }
+
   // Pendant l'enregistrement : ni fermeture, ni réponse à l'explication.
   const dismiss = () => (saving ? undefined : step === "push" ? offer.dismiss() : onClose());
   const turnsOn = switchTurnsOn(choice, status);
   const targetCurrency = state?.targetCurrency ?? state?.lastCurrency ?? null;
   const targetFieldShown = targetCurrency !== null;
-  // Le prix de la boutique, dans la devise du seuil : sans lui, pas de choix tout prêt.
+  // Le prix de la boutique, dans la devise du seuil : la réglette ; sans lui, le champ.
   const lastPrice = state?.lastCurrency === targetCurrency ? (state?.lastPrice ?? null) : null;
   const targetChanged = choice.price_drop && targetFieldShown && targetText !== initialTargetText.current;
   const targetInvalid = choice.price_drop && targetFieldShown && parseTargetPrice(targetText) === "invalid";
   const hint = targetHint(state, targetText, initialTargetText.current, locale);
   const canSave = !saving && !targetInvalid && (choiceChanged(initial.current, choice) || turnsOn || targetChanged);
+  const parsedTarget = parseTargetPrice(targetText);
+  const chosenTarget = typeof parsedTarget === "number" ? parsedTarget : null;
   const note = pushNoteText(pushNote(status, Platform.OS));
 
   // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
@@ -336,7 +347,13 @@ export function WishAlertSheet({
                 />
               </View>
               {/* Le seuil, juste sous « Baisse de prix » qu'il règle. */}
-              {kind === "price_drop" && choice.price_drop && targetFieldShown ? (
+              {kind === "price_drop" && choice.price_drop && targetFieldShown && lastPrice !== null && targetCurrency !== null ? (
+                // Le prix de la boutique est connu : la même réglette que dans la page, sans clavier (croquis validé par le
+                // fondateur le 28 décembre 2026).
+                <View style={styles.ruled}>
+                  <PriceChoice shopPrice={lastPrice} currency={targetCurrency} prices={rulerPrices(lastPrice, state?.targetPrice)} value={chosenTarget ?? lastPrice} onChange={(price) => editTarget(targetPriceText(price, locale))} disabled={saving} />
+                </View>
+              ) : kind === "price_drop" && choice.price_drop && targetFieldShown ? (
                 <View style={styles.target}>
                   <Text style={styles.targetLabel} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
                     {t.wishAlerts.targetLabel}
@@ -345,10 +362,7 @@ export function WishAlertSheet({
                     <TextField
                       label={t.wishAlerts.targetFieldLabel(currencySymbol(targetCurrency))}
                       value={targetText}
-                      onChangeText={(text) => {
-                        setTargetText(text);
-                        setError(null);
-                      }}
+                      onChangeText={editTarget}
                       keyboardType="decimal-pad"
                       inputMode="decimal"
                       textContentType="none"
@@ -369,36 +383,6 @@ export function WishAlertSheet({
                       </Text>
                     </View>
                   </View>
-                  {/* Retour du fondateur sur le build 13 : trois choix tout prêts, depuis le prix de la boutique ; chacun écrit
-                      son montant dans le champ, qui se modifie toujours. */}
-                  {lastPrice !== null && targetCurrency !== null ? (
-                    <View style={styles.choices}>
-                      {TARGET_DISCOUNTS.map((percent) => {
-                        const price = discountedTarget(lastPrice, percent);
-                        const chosen = parseTargetPrice(targetText) === price;
-                        const written = formatPrice(price, targetCurrency, locale);
-                        return (
-                          <Pressable
-                            key={percent}
-                            disabled={saving}
-                            onPress={() => {
-                              setTargetText(targetPriceText(price, locale));
-                              setError(null);
-                            }}
-                            style={withPressed(styles.choiceZone)}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: chosen, disabled: saving }}
-                            accessibilityLabel={percent === 0 ? t.wishAlerts.targetAnyDropLabel(written) : t.wishAlerts.targetChoiceLabel(percent, written)}
-                            testID={`seuil-${percent}`}
-                          >
-                            <View style={[styles.choice, chosen ? styles.choiceOn : null]}>
-                              <Text style={[styles.choiceLabel, chosen ? styles.choiceLabelOn : null]}>{percent === 0 ? t.wishAlerts.targetAnyDrop : t.wishAlerts.targetPercent(percent)}</Text>
-                            </View>
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  ) : null}
                   {hint ? <Text style={styles.optionHint}>{hint}</Text> : null}
                 </View>
               ) : kind === "price_drop" && choice.price_drop ? (
@@ -462,18 +446,12 @@ const styles = themedStyles(() => ({
   optionHint: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   target: { gap: space.xs, marginTop: space.xs },
+  // La réglette : son prix à 12 du libellé.
+  ruled: { marginTop: space.cell },
   targetLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Le symbole de la devise, dans le champ (52 pt), à 20 de son bord.
   currency: { position: "absolute", top: 0, right: space.page, height: size.field, justifyContent: "center" },
   currencyText: { fontSize: font.button, lineHeight: lineHeight.button, color: color.acier },
-  // Les choix du seuil : les pastilles des filtres (components/result-sort-bar.tsx), 44 pt sous le doigt ; elles passent à
-  // la ligne au grand texte.
-  choices: { flexDirection: "row", flexWrap: "wrap", columnGap: space.sm },
-  choiceZone: { minHeight: size.touchTarget, justifyContent: "center" },
-  choice: { minHeight: 32, paddingVertical: 4, paddingHorizontal: 12, borderRadius: radius.full, borderWidth: 1, borderColor: color.filet, justifyContent: "center" },
-  choiceOn: { backgroundColor: color.vert, borderColor: color.vert },
-  choiceLabel: { fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: "500", color: color.encre },
-  choiceLabelOn: { color: color.blanc },
   explain: { marginTop: space.cell },
   more: { color: color.encre },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption },

@@ -1,14 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import { COLLECTION_NAME_MAX_LENGTH, type CollectionSummary } from "@monapp/shared-types";
 import { color, font, lineHeight, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { ApiError, createCollection } from "@/lib/api";
 import { canSaveName, cleanCollectionName, collectionNameLength } from "@/lib/collections";
-import { Button } from "@/components/button";
+import { ErrorMessage } from "@/components/error-message";
 import { TextField } from "@/components/text-field";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet } from "@/components/sheet";
+import { WriteBar } from "@/components/write-bar";
 
 /** Le compteur paraît quand la limite (40) approche. */
 const COUNTER_FROM = 30;
@@ -46,66 +47,79 @@ export function CollectionNameField({ value, onChange, onSubmit, error, labelAbo
   );
 }
 
-// « Nouvelle collection » (lot collections) : un nom, et c'est tout — une
-// nouvelle collection est toujours privée.
-// Charte d'homogénéité (croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026 : « poignée, titre
-// centré (17 pt)… au plus UN bouton principal en bas. Pas de bouton « Fermer » : on tire vers le bas ou on touche le
-// fond. ») : le titre de la feuille, le champ commun, et « Créer », le bouton principal commun, en bas (il tourne sur
-// place pendant l'envoi et ne part jamais deux fois). « Annuler » disparaît : glisser la feuille ou toucher le fond.
-export function CollectionNameSheet({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (collection: CollectionSummary) => void }) {
+/** « Nouvelle collection » (lot collections) : un nom, et c'est tout — une nouvelle collection est toujours privée.
+ * Retour du fondateur sur le build 15 (point 9 ; croquis validé le 28 décembre 2026) : écrire et créer sur une seule barre
+ * (components/write-bar.tsx), au lieu du champ et du grand bouton « Créer » l'un sur l'autre. `onSaving` : l'envoi en
+ * cours, la feuille qui la porte ne se ferme pas. */
+export function CollectionWriteBar({ onCreated, onSaving }: { onCreated: (collection: CollectionSummary) => void; onSaving: (saving: boolean) => void }) {
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!visible) return;
-    setName("");
-    setError(null);
-  }, [visible]);
-
   async function handleCreate() {
     if (saving || !canSaveName(name)) return;
     setSaving(true);
+    onSaving(true);
     setError(null);
     try {
       onCreated(await createCollection(cleanCollectionName(name)));
     } catch (e) {
-      // Le nom tapé reste (R28) ; la phrase est sous le champ.
+      // Le nom tapé reste (R28) ; la phrase est sous la barre.
       setError(e instanceof ApiError ? e.message : t.collections.saveError);
     } finally {
       setSaving(false);
+      onSaving(false);
     }
   }
 
-  function changeName(value: string) {
-    setName(value);
-    setError(null);
-  }
-
-  // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) : le voile en fondu, la
-  // feuille qui monte, glisser vers le bas pour fermer. Retours du build 2 : au-dessus du clavier de l'iPhone (le
-  // champ s'ouvre avec lui), comme wish-alert-sheet.tsx (avoidKeyboard). Pendant l'envoi, elle reste ouverte.
+  const length = collectionNameLength(name);
   return (
-    <Sheet
-      visible={visible}
-      onClose={onClose}
-      closeLabel={t.collections.close}
-      dismissible={!saving}
-      avoidKeyboard
-      title={t.collections.newCollection}
-      footer={<Button label={t.collections.create} onPress={handleCreate} loading={saving} disabled={!canSaveName(name)} fullWidth testID="creer-collection" />}
-    >
-      <View style={styles.body}>
-        <CollectionNameField value={name} onChange={changeName} onSubmit={() => void handleCreate()} error={error} labelAbove={false} />
-      </View>
+    <View style={styles.write}>
+      <WriteBar
+        label={t.collections.nameLabel}
+        value={name}
+        onChangeText={(value) => {
+          setName(value);
+          setError(null);
+        }}
+        onSend={() => void handleCreate()}
+        sendLabel={t.collections.create}
+        ready={canSaveName(name)}
+        sending={saving}
+        maxLength={COLLECTION_NAME_MAX_LENGTH + 10}
+        autoFocus
+        autoCapitalize="sentences"
+        textContentType="none"
+        autoComplete="off"
+        returnKeyType="done"
+        testID="creer-collection"
+      />
+      {length >= COUNTER_FROM ? (
+        <Text style={[styles.counter, length > COLLECTION_NAME_MAX_LENGTH ? styles.counterOver : null]} accessibilityLiveRegion="polite">
+          {t.collections.nameCounter(length, COLLECTION_NAME_MAX_LENGTH)}
+        </Text>
+      ) : null}
+      {error ? <ErrorMessage style={styles.error}>{error}</ErrorMessage> : null}
+    </View>
+  );
+}
+
+/** La feuille « Nouvelle collection » : son titre, la barre, et le clavier. Glisser la feuille ou toucher le fond la ferme,
+ * sauf pendant l'envoi. Rouverte, la barre est vide. */
+export function CollectionNameSheet({ visible, onClose, onCreated }: { visible: boolean; onClose: () => void; onCreated: (collection: CollectionSummary) => void }) {
+  const [saving, setSaving] = useState(false);
+  return (
+    <Sheet visible={visible} onClose={onClose} closeLabel={t.collections.close} dismissible={!saving} avoidKeyboard title={t.collections.newCollection}>
+      <CollectionWriteBar onCreated={onCreated} onSaving={setSaving} />
     </Sheet>
   );
 }
 
 const styles = themedStyles(() => ({
-  // Croquis 27 : 16 pt de marge, comme le titre et le bouton du bas de la feuille.
-  body: { paddingHorizontal: space.page },
   field: { gap: space.xs },
   counter: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, alignSelf: "flex-end", paddingHorizontal: space.page },
+  // 16 pt de marge, comme le titre de la feuille ; 12 au-dessus du clavier.
+  write: { paddingHorizontal: space.page, paddingBottom: space.cell, gap: space.xs },
+  error: { fontSize: font.caption, lineHeight: lineHeight.caption, paddingHorizontal: space.page },
   counterOver: { color: color.erreur },
 }));

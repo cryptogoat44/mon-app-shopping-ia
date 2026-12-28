@@ -403,11 +403,12 @@ export const ANALYTICS_EVENTS = {
   purchase_question: { action: oneOf(["shown", "yes", "no", "later"]), context: oneOf(PURCHASE_CONTEXTS) },
   // L'alerte de baisse de prix allumée par « Garder » (save) ou depuis la
   // question (question : « Garder » ou « Activer l'alerte »), ou coupée par
-  // « Couper l'alerte » (undo). Rien de nouveau depuis la cloche
+  // « Couper l'alerte » (undo), ou choisie dans la page (page : la ligne
+  // sous la pièce, build 15). Rien de nouveau depuis la cloche
   // (components/wish-alert-sheet.tsx ne change pas). Nommé d'après le suivi
   // du prix (« watch ») : les tests du serveur (alertesPrixChemins) refusent
   // dans ce catalogue tout nom formé sur « alert » suivi d'un tiret bas.
-  price_watch_changed: { origin: oneOf(["save", "undo", "question"]) },
+  price_watch_changed: { origin: oneOf(["save", "undo", "question", "page"]) },
   // La grille des Envies montre au moins une « Baisse de prix » : une fois au
   // plus tant que l'app reste ouverte (mémoire de l'app, rien sur
   // l'appareil) ; count : combien.

@@ -16,7 +16,7 @@ Ils doivent tous être présents dans le build 10, tels quels.
 | La reprise repart exactement de l'image arrêtée, sans recul | aucun saut avant `play` | a27665e |
 | L'image arrêtée s'efface dès que la vidéo repart | 30 ms après « lecture », fondu de 70 ms | 496a2b6 |
 | Le son revient sans coupure à la reprise | coupé sous l'image arrêtée, rendu 150 ms après « lecture » | c7fa0dd, 496a2b6 |
-| Le son de TikTok sort de la vidéo elle-même, comme les 13 et 14 décembre : le bouton du son le coupe vraiment, sans grésillement à la reprise | Web Audio retiré au cadre de TikTok (`lib/tiktok-sound-script.ts`), depuis que TikTok y fait passer le son (son lecteur du 15 décembre) ; à confirmer sur l'iPhone avec le build 15 | build 15 |
+| Le son de TikTok sort de la vidéo elle-même, comme les 13 et 14 décembre : le bouton du son le coupe vraiment, sans grésillement à la reprise | Web Audio retiré au cadre de TikTok (`lib/tiktok-sound-script.ts`), depuis que TikTok y fait passer le son (son lecteur du 15 décembre) ; confirmé par le fondateur sur son iPhone le 28 décembre 2026 | build 15 |
 | La boucle : la vidéo repart de 0 sans arrêt | saut à 0 à 0,3 s de la fin | 710086c |
 | L'image de TikTok en pause est grossie de 5 % (zone tracée rapportée) | facteur 1,05 | 836462f |
 

@@ -507,9 +507,11 @@ moment de la construction (voir « À vérifier avant de lire les chiffres »).
   dans la boutique, une fois par pièce et par jour, 2 fois par jour au plus,
   et jamais pour une pièce déjà dans le Vault.
 - **`price_watch_changed`** : l'alerte de baisse de prix d'une pièce.
-  `origin` = `save` (allumée par « Garder »), `undo` (« Couper l'alerte »)
-  ou `question` (allumée depuis la question : « Garder » ou « Activer
-  l'alerte »). Une cloche réglée à la main ne l'envoie pas.
+  `origin` = `save` (allumée par « Garder »), `undo` (« Couper l'alerte »),
+  `question` (allumée depuis la question : « Garder » ou « Activer
+  l'alerte ») ou `page` (le prix choisi dans la page, sous la pièce ;
+  « Ne plus me prévenir » envoie `undo`). Une cloche réglée à la main ne
+  l'envoie pas.
 - **`price_drop_shown`** : la grille des Envies montre au moins une
   « Baisse de prix ». Une fois au plus tant que l'app reste ouverte ;
   `count` = combien.

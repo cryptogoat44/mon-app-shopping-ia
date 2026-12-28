@@ -12,9 +12,10 @@ import { useAuth } from "@/lib/auth-context";
 import { wishShareHint } from "@/lib/friend-shelves";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
-import { alertDetails, bellOn, bellVisible, canReportWish, priceDropNow, type StockReportTarget } from "@/lib/wish-alerts";
+import { alertDetails, bellOn, bellVisible, canReportWish, priceDropNow, watchErrorMessage, type StockReportTarget } from "@/lib/wish-alerts";
 import { searchCountryFrom } from "@/lib/foreign-shop";
-import { keepAlertAllowed, turnOffKeepAlert, turnOnKeepAlert } from "@/lib/keep-alert";
+import { alertLineState, keepAlertAllowed, turnOffKeepAlert, turnOnKeepAlert, type AlertLineChoice } from "@/lib/keep-alert";
+import { useAlertLine } from "@/lib/use-alert-line";
 import { addToVaultFromQuestion, noStepFor, targetOfWish } from "@/lib/purchase-question";
 import { ShopWatchContext, usePurchaseQuestion } from "@/lib/use-purchase-question";
 import { vaultChanged } from "@/lib/vault-changes";
@@ -36,6 +37,8 @@ import { WishBoughtButton } from "@/components/wish-bought-button";
 import { PieceExtraActions } from "@/components/piece-extra-actions";
 import { AddToCollectionSheet } from "@/components/add-to-collection-sheet";
 import { WishAlertButton, WishAlertSheet } from "@/components/wish-alert-sheet";
+import { PriceAlertCard } from "@/components/price-alert-card";
+import { usePushOffer } from "@/components/push-offer-sheet";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { StockReportLink, StockReportSheet } from "@/components/stock-report-sheet";
 import { PurchaseQuestionSheet, type PurchaseQuestionActions } from "@/components/purchase-question-sheet";
@@ -124,6 +127,9 @@ export default function WishlistItemScreen() {
   const alerts = useWishAlertsStatus();
   const [alertState, setAlertState] = useState<WishAlertState | null>(null);
   const [alertSheet, setAlertSheet] = useState(false);
+  // Sa ligne, dans la page (components/price-alert-card.tsx), et l'explication des notifications, une seule fois.
+  const alertsPushOffer = usePushOffer("alerts");
+  const saveAlertLine = useAlertLine(alertsPushOffer.offer);
   const [stockReport, setStockReport] = useState<StockReportTarget | null>(null);
   // Zoom à deux doigts sur place (retours du build 3) : la page ne défile pas pendant le pincement.
   const [zoomState, setZoomState] = useState<ZoomState>("idle");
@@ -219,6 +225,16 @@ export default function WishlistItemScreen() {
       failedMessage: (e) => (e instanceof ApiError ? e.message : t.wishlistItem.removeError),
     });
     goBack();
+  }
+
+  /** L'alerte choisie sur la ligne de la pièce : null une fois enregistrée, ou la phrase de l'erreur. */
+  async function setAlertFromPage(wishId: string, choice: AlertLineChoice): Promise<string | null> {
+    try {
+      setAlertState(await saveAlertLine(wishId, choice, alertState));
+      return null;
+    } catch (failure) {
+      return watchErrorMessage(failure);
+    }
   }
 
   /** Parcours 3 : ce que « Vous l'avez achetée ? » fait pour cette Envie
@@ -398,6 +414,18 @@ export default function WishlistItemScreen() {
               testID="envoyer-envie"
             />
           </ActionRow>
+          {/* Retour du fondateur sur le build 15 (point 10 ; croquis validé le 28 décembre 2026) : l'alerte, sur une ligne qui ne
+              s'ouvre que si on la touche (« il doit pouvoir l'ignorer »). La cloche garde sa feuille, au-dessus. */}
+          {alertState && alertState.lastPrice !== null && bellVisible(alerts, alertState, item.inVault) ? (
+            <PriceAlertCard
+              price={alertState.lastPrice}
+              currency={alertState.lastCurrency}
+              soldOut={alertState.stock === "sold_out"}
+              state={alertLineState(alertState, alertState.lastPrice, alertState.stock === "sold_out")}
+              onChoose={(choice) => setAlertFromPage(item.id, choice)}
+              style={styles.alertCard}
+            />
+          ) : null}
           {/* Les lignes : la publication de cette envie (croquis 39 : son état réel, jamais un choix reproposé). */}
           <ActionLines style={styles.lines}>
             {canReportWish(alerts, alertState) ? (
@@ -433,6 +461,7 @@ export default function WishlistItemScreen() {
       {/* Croquis 39 « Un seul Envoyer » : la feuille commune pour cette envie (toujours posée : ce qui la suit attend la
           fin de sa fermeture). */}
       {send.sheet}
+      {alertsPushOffer.sheet}
       {/* Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique. */}
       <PurchaseQuestionSheet
         question={purchase.question}
@@ -472,6 +501,7 @@ const styles = themedStyles(() => ({
   firstDrop: { color: color.signeMot },
   merchant: { marginTop: space.md, marginBottom: 0 },
   extraActions: { marginTop: space.sm },
+  alertCard: { marginTop: space.md },
   actions: { marginTop: space.sm },
   lines: { marginTop: space.sm },
   last: { marginTop: space.section },

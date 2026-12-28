@@ -123,11 +123,12 @@ describe("0060 : le serveur et la migration parlent de la même colonne", () => 
   });
 
   it("la colonne n'est lue ou écrite que lorsque la sonde l'a vue", () => {
-    expect(source("lib/messageActions.ts")).toContain('.select(kinds ? "message_id, user_id, kind" : "message_id, user_id")');
+    // Le petit « + » (0061, 28 décembre 2026) : sa colonne vient devant, seulement si la base l'a (reactionsEmojisMigration.test.ts).
+    expect(source("lib/messageActions.ts")).toContain('kinds ? "message_id, user_id, kind" : "message_id, user_id")');
     const routes = source("routes/conversations.ts");
-    expect(routes).toContain('.select(kinds ? "message_id, kind" : "message_id")');
+    expect(routes).toContain('kinds ? "message_id, kind" : "message_id")');
     // Avec 0060 : une écriture qui remplace la réaction ; sans elle : un cœur, sans nommer la colonne.
-    expect(routes).toContain('upsert({ message_id: params.id, user_id: userId, kind: wanted }, { onConflict: "message_id,user_id" })');
+    expect(routes).toContain('upsert({ message_id: params.id, user_id: userId, ...(emojis ? reactionColumns(wanted) : { kind: wanted }) }, { onConflict: "message_id,user_id" })');
     expect(routes).toContain('insert({ message_id: params.id, user_id: userId })');
     expect(routes.match(/from\("message_reactions"\)\.(insert|upsert)\(/g)).toEqual(['from("message_reactions").upsert(', 'from("message_reactions").insert(']);
     expect(source("lib/exportData.ts")).toContain('kinds ? "message_id, kind, created_at" : "message_id, created_at"');

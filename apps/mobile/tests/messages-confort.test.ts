@@ -530,7 +530,8 @@ describe("textes FR / EN (fiche)", () => {
     }
     expect(Object.keys(en.messageActions).sort()).toEqual(Object.keys(fr.messageActions).sort());
     for (const value of Object.values(fr.messageActions)) {
-      const text = typeof value === "function" ? (value as (...args: string[]) => string)("Alexis", "Rire") : value;
+      // Les titres de la grille du « + » (`pickGroups`) sont une liste.
+      const text = typeof value === "function" ? (value as (...args: string[]) => string)("Alexis", "Rire") : typeof value === "object" ? Object.values(value).join(" ") : value;
       expect(text).not.toMatch(/\b(tu|toi|ton|ta|tes)\b/i);
     }
   });

@@ -1,18 +1,20 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { MESSAGE_ACTIONS_ERRORS, MESSAGE_REACTION_KINDS, type ChatMessage } from "@monapp/shared-types";
+import { MESSAGE_ACTIONS_ERRORS, MESSAGE_REACTION_EMOJI_GROUPS, MESSAGE_REACTION_KINDS, reactionOfEmoji, type ChatMessage, type MessageReaction } from "@monapp/shared-types";
 import { setActiveLocale } from "../src/i18n";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import {
   REACTION_GLYPHS,
   canReact,
+  capsuleReactions,
   likeLabel,
   messageActionsFor,
   nextReaction,
   reactionActionLabel,
   reactionActionName,
+  reactionGlyph,
   reactionGlyphs,
   reactionLabel,
   reactionName,
@@ -157,6 +159,74 @@ describe("VoiceOver : une action par réaction, la pastille dit qui a réagi", (
   });
 });
 
+// Retour du fondateur sur le build 15 (« je ne vois pas possibilité de choisir d'autres smileys comme sur Instagram […]
+// avec le petit (+) » ; croquis validé le 28 décembre 2026) : migration 0061.
+describe("le petit « + » : un autre émoji de la grille", () => {
+  const party = reactionOfEmoji("🎉") as MessageReaction;
+
+  it("il se lit, se pose, se remplace et se retire comme les six ; un émoji hors de la grille reste un cœur", () => {
+    expect(reactionsOf(message({ reactions: { mine: party, theirs: "laugh" } }))).toEqual({ mine: "🎉", theirs: "laugh" });
+    expect(reactionsOf(message({ reactions: { mine: null, theirs: "🏴‍☠️" as never } }))).toEqual({ mine: null, theirs: "heart" });
+    expect(nextReaction("laugh", party)).toBe("🎉");
+    expect(nextReaction(party, party)).toBeNull();
+    expect(withReaction(message(), party)).toMatchObject({ liked: { mine: true, theirs: false }, reactions: { mine: "🎉", theirs: null } });
+    expect(reactionGlyph(party)).toBe("🎉");
+    expect(reactionGlyphs(message({ reactions: { mine: party, theirs: "heart" } }))).toEqual(["❤️", "🎉"]);
+  });
+
+  it("dans la grille, l'un des six est la même réaction que dans la capsule ; aucun émoji deux fois", () => {
+    expect(reactionOfEmoji("😂")).toBe("laugh");
+    expect(reactionOfEmoji("bonjour")).toBeNull();
+    const all = MESSAGE_REACTION_EMOJI_GROUPS.flatMap(({ emojis }) => emojis);
+    expect(new Set(all).size).toBe(all.length);
+    for (const emoji of all) expect(reactionOfEmoji(emoji), emoji).not.toBeNull();
+    // Les six y sont aussi : le pouce, quand votre émoji a pris sa place dans la capsule, reste à portée.
+    for (const kind of MESSAGE_REACTION_KINDS) expect(all, kind).toContain(REACTION_GLYPHS[kind]);
+  });
+
+  it("la capsule garde six places : la vôtre, choisie avec le « + », prend la dernière (on la voit, et la toucher la retire)", () => {
+    expect(capsuleReactions(null)).toEqual(MESSAGE_REACTION_KINDS);
+    expect(capsuleReactions("sad")).toEqual(MESSAGE_REACTION_KINDS);
+    expect(capsuleReactions(party)).toEqual(["heart", "laugh", "wow", "sad", "angry", "🎉"]);
+  });
+
+  it("VoiceOver : l'émoji est lu par l'iPhone ; ses actions sur la bulle se relisent", () => {
+    expect(reactionActionLabel(party, null)).toBe("Réagir\u00a0: 🎉");
+    expect(reactionActionLabel(party, party)).toBe("Retirer votre réaction\u00a0: 🎉");
+    expect(reactionOfAction(reactionActionName(party))).toBe("🎉");
+  });
+
+  it("`reactionEmojis` : vrai seulement si le serveur le dit exactement, avec les six (0060) ; sinon, pas de « + »", () => {
+    const on = { enabled: true, unreadCount: 0, actions: true, reactions: true, reactionEmojis: true };
+    expect(readMessagesStatus(on).reactionEmojis).toBe(true);
+    for (const reactionEmojis of [undefined, false, "true", 1, null]) expect(readMessagesStatus({ ...on, reactionEmojis }).reactionEmojis, String(reactionEmojis)).toBe(false);
+    expect(readMessagesStatus({ ...on, reactions: false }).reactionEmojis).toBe(false);
+    expect(readMessagesStatus({ ...on, actions: false }).reactionEmojis).toBe(false);
+    expect(readMessagesStatus({ ...on, enabled: false }).reactionEmojis).toBe(false);
+  });
+
+  it("l'écran : le « + » seulement si le serveur l'accepte ; il ouvre la grille dans la fenêtre du menu, touché ou lâché dessus", () => {
+    expect(read("app/(app)/conversation.tsx")).toContain("const emojisEnabled = useMessagesStatus().reactionEmojis === true;");
+    const menu = read("components/message-actions-sheet.tsx");
+    expect(menu).toContain("const more = reactions?.more === true;");
+    expect(menu).toMatch(/\{more \? \(\s*<Pressable onPress=\{\(\) => pickSpot\(MORE\)\}/);
+    expect(menu).toContain("{more ? <ReactionPicker visible={picking && visible} mine={reactions?.mine ?? null} onClose={() => setPicking(false)} onPick={react} /> : null}");
+    expect(menu).toMatch(/function pickSpot\(spot: CapsuleSpot\) \{\s*if \(spot === MORE\) setPicking\(true\);\s*else react\(spot\);/);
+    // Un menu qui se rouvre ne montre jamais une grille restée ouverte.
+    expect(menu).toMatch(/useEffect\(\(\) => \{\s*setPicking\(false\);\s*\}, \[visible\]\);/);
+  });
+
+  it("sur l'iPhone, deux fenêtres ne se ferment jamais ensemble : la grille part, puis le menu", () => {
+    const picker = read("components/reaction-picker.tsx");
+    expect(picker).toMatch(/sheet\.current\?\.close\(\(\) => \{\s*after\.schedule\(\(\) => onPick\(reaction\)\);\s*onClose\(\);\s*\}\);/);
+    expect(picker).toContain("onDismiss={after.flush}");
+    expect(picker).toContain("useEffect(() => () => after.cancel(), [after]);");
+    // Chaque émoji est un bouton nommé ; aucune image ni police d'émojis ajoutée.
+    expect(picker).toContain("accessibilityLabel={reactionActionLabel(reaction, mine)}");
+    expect(picker).not.toMatch(/<Image|require\(/);
+  });
+});
+
 describe("les écrans, lus comme du texte", () => {
   const api = read("lib/api.ts");
   const screen = read("app/(app)/conversation.tsx");
@@ -164,7 +234,7 @@ describe("les écrans, lus comme du texte", () => {
   const bubble = screen.slice(screen.indexOf("function Bubble("), screen.indexOf("// Une conversation (lot messages)"));
 
   it("la demande : la réaction choisie (`kind`) avec `liked: true`, rien d'autre pour la retirer ; v=2", () => {
-    expect(api).toContain("export async function setMessageReaction(messageId: string, liked: boolean, kind?: MessageReactionKind): Promise<ChatMessage> {");
+    expect(api).toContain("export async function setMessageReaction(messageId: string, liked: boolean, kind?: MessageReaction): Promise<ChatMessage> {");
     expect(api).toContain("const payload: MessageReactionRequest = liked && kind ? { liked, kind } : { liked };");
     expect(api).toContain("/reaction?${SPEAKS}`");
     // Lot 7 (fluidité, 18 décembre 2026) : la réaction envoyée est écrite avant le `try`.
@@ -183,7 +253,7 @@ describe("les écrans, lus comme du texte", () => {
     expect(react).toContain("e.body.error === MESSAGE_ACTIONS_ERRORS.reactionsUnavailable) fetchMessagesStatus()");
     expect(MESSAGE_ACTIONS_ERRORS.reactionsUnavailable).toBe("message_reactions_unavailable");
     // Le menu en verre s'ouvre avec la capsule dès qu'on peut réagir ; sa réaction est celle de l'écran.
-    expect(screen).toContain("reactions={menuView?.reacting ? { mine: reactionsOf(menuView.message).mine } : null}");
+    expect(screen).toContain("reactions={menuView?.reacting ? { mine: reactionsOf(menuView.message).mine, more: emojisEnabled } : null}");
     expect(screen).toContain("if (sheetFor) void react(sheetFor, kind);");
   });
 
@@ -191,7 +261,7 @@ describe("les écrans, lus comme du texte", () => {
     expect(bubble).toContain("const liked = reactionKinds ? reactionLabel(message, otherName) : likeLabel(message, otherName);");
     expect(bubble).toMatch(/\{reactionKinds \? \(\s*reactionGlyphs\(message\)\.map\(/);
     expect(bubble).toContain('<HeartIcon size={13} tint={color.signeMot} filled />');
-    expect(bubble).toContain("MESSAGE_REACTION_KINDS.map((kind) => ({ name: reactionActionName(kind), label: reactionActionLabel(kind, mineReaction) }))");
+    expect(bubble).toContain("capsuleReactions(mineReaction).map((kind) => ({ name: reactionActionName(kind), label: reactionActionLabel(kind, mineReaction) }))");
     expect(bubble).toContain("const kind = reactionOfAction(event.nativeEvent.actionName);");
     expect(bubble).toContain("if (kind) onReact?.(kind);");
     // Chaque message reçoit les deux ; la copie soulevée montre la même pastille, sans actions.
@@ -203,7 +273,7 @@ describe("les écrans, lus comme du texte", () => {
     // Charte d'homogénéité (R3) : plus de « Supprimer ? » dans le menu ; la capsule est là tant que le menu est ouvert.
     expect(sheet).toContain("{reactions ? (");
     expect(sheet).not.toContain("confirmDelete");
-    expect(sheet).toContain("{MESSAGE_REACTION_KINDS.map((kind) => {");
+    expect(sheet).toContain("{shownReactions.map((kind, index) => {");
     expect(sheet).toContain("accessibilityLabel={reactionActionLabel(kind, reactions.mine)}");
     expect(sheet).toContain("accessibilityState={{ selected: chosen }}");
     expect(sheet).toContain('accessibilityRole="button"');
@@ -212,7 +282,7 @@ describe("les écrans, lus comme du texte", () => {
     // Retours du build 11 (point 8) : l'émoji survolé en glissant se surligne aussi sous « Réduire les animations ».
     expect(sheet).toContain("style={({ pressed }) => [styles.reaction, chosen ? styles.reactionChosen : null, pressed ? styles.itemPressed : null, hovered === kind && reduceMotion ? styles.reactionChosen : null]}");
     // Choisir ferme le menu, puis l'écran décide (la même une seconde fois : retirée).
-    expect(sheet).toMatch(/function react\(kind: MessageReactionKind\) \{\s*onClose\(\);\s*onReact\?\.\(kind\);\s*\}/);
+    expect(sheet).toMatch(/function react\(kind: MessageReaction\) \{\s*onClose\(\);\s*onReact\?\.\(kind\);\s*\}/);
     // Des couleurs du thème seulement, dans les deux thèmes ; l'ombre, jamais l'encre.
     expect(sheet).toContain("reactionChosen: { backgroundColor: color.filet },");
     expect(sheet).toContain("capsuleSolid: {\n    backgroundColor: color.surface,");
@@ -224,7 +294,7 @@ describe("les écrans, lus comme du texte", () => {
 
 describe("textes FR / EN", () => {
   it("les noms et les phrases, mot pour mot, aux mêmes places dans les deux catalogues", () => {
-    const keys = ["reactionHeart", "reactionLaugh", "reactionWow", "reactionSad", "reactionAngry", "reactionThumbs", "reactWith", "removeReaction", "reactionByYou", "reactionBy", "reactionError"];
+    const keys = ["reactionHeart", "reactionLaugh", "reactionWow", "reactionSad", "reactionAngry", "reactionThumbs", "reactWith", "removeReaction", "reactionByYou", "reactionBy", "reactionError", "moreReactions", "pickTitle", "pickGroups"];
     const frKeys = Object.keys(fr.messageActions);
     expect(frKeys.slice(frKeys.indexOf("viewPost") + 1)).toEqual(keys);
     expect(Object.keys(en.messageActions)).toEqual(frKeys);

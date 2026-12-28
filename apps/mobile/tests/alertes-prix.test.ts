@@ -26,7 +26,6 @@ import {
   discountedTarget,
   initialTarget,
   ownTargetText,
-  TARGET_DISCOUNTS,
   isAlertsUnavailable,
   onWishAlertsStatus,
   parseTargetPrice,
@@ -671,7 +670,7 @@ describe("nouvelle version (0041) : le seuil de la baisse de prix", () => {
     expect(fr.wishAlerts.targetLabel).toBe("Prévenez-moi si le prix passe sous");
     expect(en.wishAlerts.targetLabel).toBe("Notify me if the price drops below");
     // Nouveau look (version 6) : juste sous l'interrupteur « Baisse de prix » qu'il règle, avant « Retour en stock ».
-    expect(sheet).toContain('{kind === "price_drop" && choice.price_drop && targetFieldShown ? (');
+    expect(sheet).toContain(') : kind === "price_drop" && choice.price_drop && targetFieldShown ? (');
     expect(sheet).toMatch(/<Text style=\{styles\.targetLabel\}[^>]*>\s*\{t\.wishAlerts\.targetLabel\}/);
     expect(sheet).toContain('keyboardType="decimal-pad"');
     // Charte (R8) : le champ commun, dont le libellé est aussi le nom lu par VoiceOver (components/text-field.tsx).
@@ -681,21 +680,20 @@ describe("nouvelle version (0041) : le seuil de la baisse de prix", () => {
   });
 });
 
-describe("retour du build 13 : trois choix tout prêts pour le seuil", () => {
-  it("dès qu'il baisse (le prix de la boutique), −10 % et −20 % : un montant rond, au centime pour un petit prix, jamais au-dessus", () => {
-    expect(TARGET_DISCOUNTS).toEqual([0, 10, 20]);
-    expect(TARGET_DISCOUNTS.map((percent) => discountedTarget(89.9, percent))).toEqual([89.9, 80, 71]);
-    expect(TARGET_DISCOUNTS.map((percent) => discountedTarget(9.99, percent))).toEqual([9.99, 8.99, 7.99]);
+// Retour du build 15 (point 10 ; croquis validé le 28 décembre 2026) : la réglette remplace les trois choix tout prêts du
+// build 13 et le clavier, dès que le prix de la boutique est connu (ses prix : tests/alerte-page.test.ts).
+describe("le seuil dans la feuille de la cloche", () => {
+  it("un seuil proposé : un montant rond, au centime pour un petit prix, jamais au-dessus du prix de la boutique", () => {
+    expect([0, 10, 20].map((percent) => discountedTarget(89.9, percent))).toEqual([89.9, 80, 71]);
+    expect([0, 10, 20].map((percent) => discountedTarget(9.99, percent))).toEqual([9.99, 8.99, 7.99]);
     expect(discountedTarget(0.01, 20)).toBe(0.01);
-    expect([fr.wishAlerts.targetAnyDrop, en.wishAlerts.targetAnyDrop]).toEqual(["Dès qu'il baisse", "As soon as it drops"]);
-    expect([fr.wishAlerts.targetPercent(10), en.wishAlerts.targetPercent(10)]).toEqual(["−10\u00a0%", "−10%"]);
   });
 
-  it("chaque choix écrit son montant dans le champ (qui reste modifiable), 44 pt sous le doigt, lu par VoiceOver ; rien sans prix connu", () => {
-    expect(sheet).toContain("{lastPrice !== null && targetCurrency !== null ? (");
-    expect(sheet).toContain("setTargetText(targetPriceText(price, locale));");
-    expect(sheet).toContain("accessibilityState={{ selected: chosen, disabled: saving }}");
-    expect(sheet).toContain("choiceZone: { minHeight: size.touchTarget,");
+  it("le prix de la boutique connu : la réglette, la même que dans la page ; sinon le champ, avec son clavier", () => {
+    expect(sheet).toContain("{kind === \"price_drop\" && choice.price_drop && targetFieldShown && lastPrice !== null && targetCurrency !== null ? (");
+    expect(sheet).toContain("<PriceChoice shopPrice={lastPrice} currency={targetCurrency} prices={rulerPrices(lastPrice, state?.targetPrice)} value={chosenTarget ?? lastPrice} onChange={(price) => editTarget(targetPriceText(price, locale))} disabled={saving} />");
+    expect(sheet.indexOf("<PriceChoice")).toBeLessThan(sheet.indexOf("<TextField"));
+    expect(sheet).not.toContain("TARGET_DISCOUNTS");
   });
 
   it("sous la grande carte : le prix choisi est écrit seulement s'il est sous le prix de la boutique", () => {

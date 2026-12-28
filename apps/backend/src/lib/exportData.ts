@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { DEFAULT_MESSAGE_REACTION } from "@monapp/shared-types";
 import { chunks, readAll } from "./pagedReads.js";
-import { messageActionsReady, messageReactionKindsReady, messagesReady } from "./messaging.js";
+import { messageActionsReady, messageReactionEmojisReady, messageReactionKindsReady, messagesReady } from "./messaging.js";
 import { collectionsReady } from "./collections.js";
 import { collectionModerationReady } from "./collectionModeration.js";
 import { activityPushReady, pushReady } from "./push.js";
@@ -106,7 +106,8 @@ export interface ExportData {
    * messages — la date, la conversation et l'autre membre (son identifiant ;
    * le fichier lisible ne nomme jamais un compte en relation de blocage).
    * Lot réactions (migration 0060) : et la réaction choisie (une clé de
-   * MESSAGE_REACTION_KINDS ; « heart » sans 0060, ce qu'est chaque « j'aime »). */
+   * MESSAGE_REACTION_KINDS ; « heart » sans 0060, ce qu'est chaque « j'aime »),
+   * ou l'émoji choisi avec le « + » (migration 0061), tel quel. */
   messageReactions: ExportRow[];
   /** Compte privé (lot « vie sociale », migration 0045) : vos demandes
    * d'abonnement en attente (à qui, depuis quand)… */
@@ -429,9 +430,10 @@ export function messagesForExport(rows: ExportRow[], userId: string): ExportRow[
  * (retrouvés dans ce que l'export contient déjà : aucune lecture de plus).
  * Lot réactions : et votre réaction (`kinds` : la base a la migration 0060 ;
  * sans elle, chaque « j'aime » est un cœur). La valeur de la base est
- * recopiée telle quelle : jamais une réaction changée pour l'export. */
-async function listMessageReactions(db: Db, userId: string, messages: ExportRow[], conversations: ExportRow[], kinds: boolean): Promise<ExportRow[]> {
-  const rows = await listWhere(db, "message_reactions", kinds ? "message_id, kind, created_at" : "message_id, created_at", "user_id", userId, ["created_at", "message_id"]);
+ * recopiée telle quelle : jamais une réaction changée pour l'export. L'émoji
+ * choisi avec le « + » (`emojis` : la base a 0061) prend la place de la clé. */
+async function listMessageReactions(db: Db, userId: string, messages: ExportRow[], conversations: ExportRow[], { kinds, emojis }: { kinds: boolean; emojis: boolean }): Promise<ExportRow[]> {
+  const rows = await listWhere(db, "message_reactions", kinds && emojis ? "message_id, kind, emoji, created_at" : kinds ? "message_id, kind, created_at" : "message_id, created_at", "user_id", userId, ["created_at", "message_id"]);
   const conversationOf = new Map(messages.map((row) => [String(row.id), String(row.conversation_id)]));
   const otherOf = new Map(conversations.map((row) => [String(row.conversation_id), row.other_user_id]));
   return rows.map((row) => {
@@ -440,7 +442,7 @@ async function listMessageReactions(db: Db, userId: string, messages: ExportRow[
       message_id: row.message_id,
       conversation_id: conversationId,
       other_user_id: (conversationId ? otherOf.get(conversationId) : null) ?? null,
-      kind: typeof row.kind === "string" ? row.kind : DEFAULT_MESSAGE_REACTION,
+      kind: typeof row.emoji === "string" ? row.emoji : typeof row.kind === "string" ? row.kind : DEFAULT_MESSAGE_REACTION,
       created_at: row.created_at,
     };
   });
@@ -778,9 +780,10 @@ export async function collectExport(
   // réactions : la réaction est lue avec 0060 ; sans elle, un cœur.
   const withMessageActions = withMessages && (await messageActionsReady(fastify));
   const withReactionKinds = withMessageActions && (await messageReactionKindsReady(fastify));
+  const withReactionEmojis = withReactionKinds && (await messageReactionEmojisReady(fastify));
   const messageReactions = await section(
     "messageReactions",
-    () => (withMessageActions ? listMessageReactions(db, userId, messages, conversations, withReactionKinds) : Promise.resolve(none)),
+    () => (withMessageActions ? listMessageReactions(db, userId, messages, conversations, { kinds: withReactionKinds, emojis: withReactionEmojis }) : Promise.resolve(none)),
     none
   );
 

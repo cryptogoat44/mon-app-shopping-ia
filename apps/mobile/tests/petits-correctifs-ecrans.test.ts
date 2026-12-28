@@ -79,7 +79,7 @@ describe("le clavier de l'iPhone ne cache plus les feuilles où l'on écrit", ()
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) monte au-dessus du
     // clavier (avoidKeyboard) : son KeyboardAvoidingView porte la feuille, le voile reste derrière, en plein écran.
     for (const [name, source, inside] of [
-      ["nouvelle collection", nameSheet, 'testID="creer-collection"'],
+      ["nouvelle collection", nameSheet, "<CollectionWriteBar onCreated={onCreated} onSaving={setSaving} />"],
       ["gérer", settingsSheet, "<CollectionNameField value={name} onChange={setName} onSubmit={handleRename} />"],
     ] as const) {
       // L'ouverture de la feuille peut tenir sur plusieurs lignes (titre et bouton du bas, croquis 27).

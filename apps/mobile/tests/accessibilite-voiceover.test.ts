@@ -99,7 +99,7 @@ describe("ce qui change sur place est dit aussi sur l'iPhone", () => {
   it("le menu en verre d'un message commence par la première réaction ou action, pas par « Annuler »", () => {
     const menu = read("components/message-actions-sheet.tsx");
     expect(menu).toContain("return moveAccessibilityFocus(firstChoice, MENU_FOCUS_DELAY_MS);");
-    expect(menu).toContain("ref={kind === MESSAGE_REACTION_KINDS[0] ? firstChoice : undefined}");
+    expect(menu).toContain("ref={index === 0 ? firstChoice : undefined}");
   });
 });
 

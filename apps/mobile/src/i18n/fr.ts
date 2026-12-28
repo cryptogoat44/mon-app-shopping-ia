@@ -1599,6 +1599,28 @@ export const fr = {
     settingLoading: "Chargement de votre choix…",
     settingFailed: "Votre choix n'a pas pu être enregistré. Réessayez.",
   },
+  // L'alerte écrite dans la page, sur une ligne sous la pièce (retour du fondateur sur le build 15, point 10 ; croquis validé
+  // le 28 décembre 2026) : components/price-alert-card.tsx.
+  alertCard: {
+    title: "Fixez votre prix, on vous prévient",
+    closeHint: "Referme sans rien changer.",
+    shopPrice: "Le prix d'aujourd'hui",
+    below: (share: number, price: string) => `${share} % de moins que ${price} aujourd'hui`,
+    priceCta: (price: string) => `Me prévenir sous ${price}`,
+    dropCta: "Me prévenir dès qu'il baisse",
+    priceOn: (price: string) => `On vous prévient sous ${price}`,
+    dropOn: "On vous prévient s'il baisse",
+    choose: "Fixer un prix",
+    edit: "Modifier",
+    editLabel: "Modifier l'alerte",
+    stop: "Ne plus me prévenir",
+    stopShort: "Arrêter",
+    soldOut: "Épuisée pour l'instant",
+    restock: "Me prévenir de son retour",
+    restockShort: "Me prévenir",
+    restockOn: "On vous prévient de son retour",
+    rulerLabel: "Votre prix",
+  },
   // Lot 2 : alertes prix et stock (cloche des envies, Réglages, « Plus
   // disponible »). « Épuisé » est construit mais caché (SOLD_OUT_ALERTS_VISIBLE).
   wishAlerts: {
@@ -1630,10 +1652,6 @@ export const fr = {
     targetFieldLabel: (currency: string) => `Seuil de prix, en ${currency}`,
     // Retour du fondateur sur le build 13 (26 décembre 2026) : « l'alerte est pour un prix égal à celui affiché en
     // boutique » ; l'indication dit ce que ce prix veut dire, et trois choix évitent de taper un montant.
-    targetAnyDrop: "Dès qu'il baisse",
-    targetPercent: (percent: number) => `−${percent}\u00a0%`,
-    targetChoiceLabel: (percent: number, price: string) => `Sous ${price}, ${percent} % de moins que le prix de la boutique`,
-    targetAnyDropLabel: (price: string) => `Dès que le prix passe sous ${price}, le prix de la boutique`,
     targetHintLast: "C'est le prix de la boutique : l'alerte part dès qu'il baisse.",
     targetHintNone: "Sans prix indiqué, le premier prix vu servira de seuil.",
     // Revue : chaque indication dit d'où vient le prix affiché.
@@ -2796,6 +2814,11 @@ export const fr = {
     reactionByYou: (reaction: string) => `Vous avez réagi : ${reaction}`,
     reactionBy: (name: string, reaction: string) => `${name} a réagi : ${reaction}`,
     reactionError: "Votre réaction n'a pas pu être enregistrée. Réessayez.",
+    // Le petit « + » de la capsule (build 15, croquis validé par le fondateur le 28 décembre 2026) : la grille des autres
+    // émojis, par thème ; VoiceOver lit leur nom, donné par le téléphone.
+    moreReactions: "Autres émojis",
+    pickTitle: "Réagir",
+    pickGroups: { faces: "Visages", hands: "Gestes", hearts: "Cœurs", style: "Mode", party: "Fête et nature" },
   },
   // Lot quotas (migration 0053) : la part du mois d'un compte gratuit,
   // annoncée quand il en reste 20 ou moins, et à 0 avec la date du retour.

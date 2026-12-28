@@ -59,7 +59,7 @@ describe("l'onglet Messages de la barre du bas (avant : l'icône en haut du Fil 
   it("cachée quand la messagerie n'est pas disponible (serveur sans 0032, ancien serveur, réponse illisible)", () => {
     for (const body of [{ enabled: false, unreadCount: 3 }, null, "Not Found", { error: "messages_unavailable" }, { enabled: "oui", unreadCount: 2 }]) {
       const status = readMessagesStatus(body);
-      expect(status).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false });
+      expect(status).toEqual({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false });
       expect(messagesEntry(status)).toBeNull();
     }
   });
@@ -69,7 +69,7 @@ describe("l'onglet Messages de la barre du bas (avant : l'icône en haut du Fil 
     expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 3 }))).toEqual({ label: "Messages, 3\u00a0non lus", badge: "3" });
     expect(messagesEntry(readMessagesStatus({ enabled: true, unreadCount: 1 }))?.label).toBe("Messages, 1\u00a0non lu");
     expect(unreadBadge(120)).toBe("99+");
-    expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, activityPush: false });
+    expect(readMessagesStatus({ enabled: true, unreadCount: -2 })).toEqual({ enabled: true, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: false });
   });
 
   it("la pastille de l'onglet Activité ne compte plus les messages (ils ont leur compteur sur l'onglet Messages) ; les notifications toujours", () => {

@@ -59,10 +59,10 @@ describe("point 8 : glisser sur les émojis (reactionIndexAt)", () => {
     expect(sheet).toContain("if (kind === hoveredRef.current) return;");
     expect(sheet).toContain("if (kind) Haptics.selectionAsync().catch(() => {});");
     // Lâcher sur un émoji : le même choix que le toucher (le menu se ferme, l'écran décide) ; hors de la rangée, rien.
-    expect(sheet).toMatch(/onPanResponderRelease: \(\) => \{\s*const kind = hoveredRef\.current;\s*stop\(\);\s*if \(kind\) slideLatest\.current\.react\(kind\);\s*\}/);
+    expect(sheet).toMatch(/onPanResponderRelease: \(\) => \{\s*const kind = hoveredRef\.current;\s*stop\(\);\s*if \(kind\) slideLatest\.current\.pickSpot\(kind\);\s*\}/);
     expect(sheet).toContain("onPanResponderTerminate: stop,");
     // « Réduire les animations » : rien ne grandit, l'émoji survolé se surligne.
-    expect(sheet).toContain("const toValue = hovered === kind && !reduceMotion ? 1 : 0;");
+    expect(sheet).toContain("const toValue = hoveredAt === index && !reduceMotion ? 1 : 0;");
     expect(sheet).toContain("hovered === kind && reduceMotion ? styles.reactionChosen : null");
     // VoiceOver garde un bouton par réaction (le geste ne le remplace pas).
     expect(sheet).toContain("accessibilityLabel={reactionActionLabel(kind, reactions.mine)}");
@@ -71,7 +71,7 @@ describe("point 8 : glisser sur les émojis (reactionIndexAt)", () => {
   it("serveur sans la migration 0060 : pas de capsule, « Aimer » seul (ce que montrait le build 11 en production)", () => {
     const screen = read("app/(app)/conversation.tsx");
     expect(screen).toContain("const reactionsEnabled = useMessagesStatus().reactions === true;");
-    expect(screen).toContain("reactions={menuView?.reacting ? { mine: reactionsOf(menuView.message).mine } : null}");
+    expect(screen).toContain("reactions={menuView?.reacting ? { mine: reactionsOf(menuView.message).mine, more: emojisEnabled } : null}");
   });
 });
 

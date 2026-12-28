@@ -215,7 +215,7 @@ describe("le menu (components/message-actions-sheet.tsx)", () => {
     expect(sheet).toContain("backgroundColor: color.filet,");
     expect(sheet).toContain('style={[styles.reactionHover, { opacity: lift.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: "clamp" }) }]}');
     // « Réduire les animations » : comme avant, le rond seul, sans élan.
-    expect(sheet).toContain("const toValue = hovered === kind && !reduceMotion ? 1 : 0;");
+    expect(sheet).toContain("const toValue = hoveredAt === index && !reduceMotion ? 1 : 0;");
     expect(sheet).toContain("hovered === kind && reduceMotion ? styles.reactionChosen : null");
   });
 });

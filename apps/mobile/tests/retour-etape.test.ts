@@ -251,7 +251,7 @@ describe("point 7 : « Gardée » se touche pour retirer la pièce des Envies (c
     expect(keep.indexOf("settle(saved);")).toBeGreaterThan(keep.indexOf("setKeptSaved((prev) => new Set(prev).add(piece.id));"));
     expect(keep.indexOf("settle(null);")).toBeGreaterThan(keep.indexOf("} catch {"));
     // Pas de proposition des notifications pour une pièce qu'on est en train de retirer.
-    expect(keep).toContain('if (origin === "save" && alert && !unkeepAfterKeep.current.has(piece.id)) {');
+    expect(keep).toContain('if (origin === "save" && !asked && alert && !unkeepAfterKeep.current.has(piece.id)) {');
     expect(screen).toContain("{kept.has(piece.id) && keptSaved.has(piece.id) ? (");
   });
 

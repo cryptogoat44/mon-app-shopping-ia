@@ -181,13 +181,10 @@ export function parseTargetPrice(text: string): number | null | "invalid" {
   return value > 0 && value <= MAX_TARGET_PRICE ? value : "invalid";
 }
 
-/** Les choix tout prêts du seuil (retour du fondateur sur le build 13) : dès que le prix de la boutique baisse, ou 10 % et
- * 20 % de moins. */
-export const TARGET_DISCOUNTS = [0, 10, 20] as const;
-/** À partir de ce prix, le seuil d'un choix est un montant rond. */
+/** À partir de ce prix, un seuil proposé est un montant rond. */
 const ROUND_TARGET_FROM = 20;
 
-/** Le seuil d'un choix tout prêt, depuis le dernier prix vu : ce prix lui-même (0 %), sinon un montant rond (au centime
+/** Un seuil proposé, depuis le dernier prix vu (la réglette, lib/price-ruler.ts) : ce prix lui-même (0 %), sinon un montant rond (au centime
  * pour un petit prix), toujours sous le prix de la boutique. */
 export function discountedTarget(lastPrice: number, percent: number): number {
   if (percent === 0) return lastPrice;
