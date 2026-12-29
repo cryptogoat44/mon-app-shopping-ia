@@ -1,4 +1,5 @@
 import type { Post } from "@monapp/shared-types";
+import { nextMoment } from "./history-marks";
 
 // Le cœur d'une publication et son nombre (components/post-card.tsx), sans écran. Comme le signet (lib/saved-posts.ts) :
 // un toucher s'affiche tout de suite, la réponse du serveur fait foi, un refus revient en arrière, et la publication relue
@@ -7,6 +8,24 @@ import type { Post } from "@monapp/shared-types";
 
 /** Ce que le serveur dit d'une publication (fil relu, ou réponse à un « j'aime »). */
 type ServerLikes = Pick<Post, "viewerHasReacted" | "reactionCount">;
+
+/** La dernière réponse du serveur à un « j'aime », par publication, et quand elle est arrivée. */
+const answers = new Map<string, { at: number; likes: ServerLikes }>();
+
+/** Le serveur vient de répondre à un « j'aime » (lib/api.ts, reactToPost). */
+export function noteLikeAnswer(postId: string, { viewerHasReacted, reactionCount }: ServerLikes): void {
+  answers.set(postId, { at: nextMoment(), likes: { viewerHasReacted, reactionCount } });
+}
+
+/** Des publications lues par une demande partie au moment `askedAt` : celles dont un « j'aime » a eu sa réponse DEPUIS ont
+ * pu être lues avant ce « j'aime » ; elles prennent la réponse. Sans cela, un cœur touché pendant que le Fil se relit
+ * montrait ensuite le contraire de la vérité. */
+export function withLikeAnswers<T extends Pick<Post, "id"> & ServerLikes>(posts: readonly T[], askedAt: number): T[] {
+  return posts.map((post) => {
+    const answer = answers.get(post.id);
+    return answer && answer.at > askedAt ? { ...post, ...answer.likes, likesUnread: undefined } : post;
+  });
+}
 
 export interface LikeState {
   reacted: boolean;

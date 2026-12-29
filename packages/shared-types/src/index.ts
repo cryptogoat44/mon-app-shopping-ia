@@ -1204,6 +1204,9 @@ export interface Post {
   taggedPieces: PostTaggedPiece[];
   reactionCount: number;
   viewerHasReacted: boolean;
+  /** Les « j'aime » n'ont pas pu être lus : les deux valeurs au-dessus (0, non) ne veulent rien dire, l'app garde ce
+   * qu'elle affiche. Absent sinon. */
+  likesUnread?: true;
   /** Commentaires visibles (Lot F). */
   commentCount: number;
   /** Toutes les photos, la première comprise, quand il y en a au moins deux (migration 0047). */

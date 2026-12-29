@@ -309,6 +309,12 @@ describe("envoi et envie jointe", () => {
     // Effacé puis remplacé pendant l'envoi : rien n'est retiré.
     expect(draftAfterSend("Tu viens ?", "Bonjour")).toBe("Tu viens ?");
     expect(draftAfterSend("", "Bonjour")).toBe("");
+    // Relecture du ménage : iOS pose sa correction automatique en fermant le clavier, le dernier mot change ; le message est
+    // parti, son texte ne doit pas rester dans le champ. Un seul mot, ou autre chose qui change : gardé.
+    expect(draftAfterSend("à demain pour le bonjour", "à demain pour le bonjout")).toBe("");
+    expect(draftAfterSend("à demain pour le bonjour ", "à demain  pour le bonjout")).toBe("");
+    expect(draftAfterSend("Non", "Oui")).toBe("Non");
+    expect(draftAfterSend("à lundi pour le bonjour", "à demain pour le bonjour")).toBe("à lundi pour le bonjour");
     // Une pièce envoyée sans un mot : ce qui a été écrit pendant l'envoi reste tel quel ; des espaces seuls, non.
     expect(draftAfterSend(" Regarde", "")).toBe(" Regarde");
     expect(draftAfterSend("  ", "")).toBe("");

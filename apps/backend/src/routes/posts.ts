@@ -508,6 +508,7 @@ export async function hydratePosts(
       taggedPieces: taggedPiecesByPost.get(row.id) ?? [],
       reactionCount: counts.reactionCount.get(row.id) ?? 0,
       viewerHasReacted: counts.viewerReacted.has(row.id),
+      ...(counts.likesUnread ? { likesUnread: true as const } : {}),
       commentCount: counts.commentCount.get(row.id) ?? 0,
       ...(media ? { media } : {}),
       ...(people && people.length > 0 ? { people } : {}),

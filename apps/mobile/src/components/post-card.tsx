@@ -168,10 +168,10 @@ export function PostCard({
   }, [post.viewerHasSaved, post.viewerSavedCollectionId]);
 
   // Le cœur aussi : aimée sur l'écran de la publication, la carte du Fil le montre au retour (lib/post-like.ts ; pendant
-  // une demande, sa réponse fait foi).
+  // une demande, sa réponse fait foi). Le serveur n'a pas pu lire les « j'aime » : son 0 ne vide pas un vrai cœur.
   useEffect(() => {
-    dispatchLikes({ type: "synced", post });
-  }, [post.viewerHasReacted, post.reactionCount]);
+    if (!post.likesUnread) dispatchLikes({ type: "synced", post });
+  }, [post.viewerHasReacted, post.reactionCount, post.likesUnread]);
 
   /** Trop de « j'aime » en peu de temps (429) : le serveur le dit, l'app le répète. Build 11 (erreurs, R26) : tout
    * autre échec (réseau, panne) le dit aussi ; avant, le cœur revenait en arrière sans un mot. */

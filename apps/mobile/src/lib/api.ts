@@ -142,6 +142,8 @@ import { waitNow, waitSince } from "./wait-clock";
 import { serverRequestStarted } from "./server-first-response";
 import { wasTimedOut } from "./app-timeout";
 import { recentSearchesPath } from "./recent-searches";
+import { nextMoment } from "./history-marks";
+import { noteLikeAnswer, withLikeAnswers } from "./post-like";
 import { readPhotoFacts, readPhotosResponse, type PhotoFacts } from "./piece-gallery";
 import { foundPiecesOff, readFoundPieceDetail, readFoundPieces, type AttestAnswer } from "./found-pieces";
 import { mostSpottedOff, readMostSpotted } from "./most-spotted";
@@ -696,10 +698,17 @@ export async function removeFollower(userId: string): Promise<void> {
   await authorizedFetch(`/api/followers/${userId}`, { method: "DELETE" });
 }
 
+/** Une page de publications. Un « j'aime » répondu pendant cette lecture y garde sa réponse (lib/post-like.ts). */
+async function readPostsPage<P extends { posts: Post[]; pinned?: Post[] }>(path: string): Promise<P> {
+  const askedAt = nextMoment();
+  const response = await authorizedFetch(path);
+  const page: P = await response.json();
+  return { ...page, posts: withLikeAnswers(page.posts, askedAt), ...(page.pinned ? { pinned: withLikeAnswers(page.pinned, askedAt) } : {}) };
+}
+
 export async function fetchFeed(cursor?: string): Promise<FeedPage> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  const response = await authorizedFetch(`/api/feed${query}`);
-  return response.json();
+  return readPostsPage<FeedPage>(`/api/feed${query}`);
 }
 
 /** Fil « Pour vous » (lot « découverte ») : la page à cette position (0, 15,
@@ -707,8 +716,7 @@ export async function fetchFeed(cursor?: string): Promise<FeedPage> {
  * seul `nextOffset` dit s'il y a une suite. 404 : serveur d'avant ce lot
  * (l'app cache alors « Pour vous »). */
 export async function fetchForYou(offset = 0): Promise<ForYouPage> {
-  const response = await authorizedFetch(`/api/feed/for-you${offset > 0 ? `?offset=${offset}` : ""}`);
-  return response.json();
+  return readPostsPage<ForYouPage>(`/api/feed/for-you${offset > 0 ? `?offset=${offset}` : ""}`);
 }
 
 /** Comptes à découvrir (10 au plus). 404 : serveur d'avant ce lot. */
@@ -718,13 +726,15 @@ export async function fetchSuggestions(): Promise<SuggestionsResponse> {
 }
 
 export async function fetchMyLifestylePosts(): Promise<Post[]> {
+  const askedAt = nextMoment();
   const response = await authorizedFetch("/api/posts/mine");
-  return response.json();
+  return withLikeAnswers<Post>(await response.json(), askedAt);
 }
 
 export async function fetchPost(id: string): Promise<Post> {
+  const askedAt = nextMoment();
   const response = await authorizedFetch(`/api/posts/${id}`);
-  return response.json();
+  return withLikeAnswers<Post>([await response.json()], askedAt)[0]!;
 }
 
 export async function updatePostPrivacy(id: string, privacy: PrivacyLevel): Promise<Post> {
@@ -825,8 +835,7 @@ export async function fetchUserProfile(userId: string): Promise<UserProfile> {
 /** La première page porte aussi ses épinglées (`pinned`, migration 0049). */
 export async function fetchUserPosts(userId: string, cursor?: string): Promise<UserPostsPage> {
   const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
-  const response = await authorizedFetch(`/api/users/${userId}/posts${query}`);
-  return response.json();
+  return readPostsPage<UserPostsPage>(`/api/users/${userId}/posts${query}`);
 }
 
 export async function fetchWishlistItem(id: string): Promise<WishlistItemDetail> {
@@ -1397,6 +1406,7 @@ export async function sharePurchasePost(vaultItemId: string, privacy: PrivacyLev
 export async function reactToPost(postId: string): Promise<ReactToPostResponse> {
   const response = await authorizedFetch(`/api/posts/${postId}/react`, { method: "POST" });
   const result: ReactToPostResponse = await response.json();
+  noteLikeAnswer(postId, result);
   if (result.viewerHasReacted) track("like_added");
   return result;
 }
@@ -1428,8 +1438,7 @@ export async function fetchSavedPosts(cursor?: string | null, collectionId?: str
   if (cursor) query.set("cursor", cursor);
   if (collectionId) query.set("collectionId", collectionId);
   const text = query.toString();
-  const response = await authorizedFetch(`/api/saved-posts${text ? `?${text}` : ""}`);
-  return response.json();
+  return readPostsPage<SavedPostsPage>(`/api/saved-posts${text ? `?${text}` : ""}`);
 }
 
 /** « Aimé par » : les membres qui ont aimé une publication, les plus récents
