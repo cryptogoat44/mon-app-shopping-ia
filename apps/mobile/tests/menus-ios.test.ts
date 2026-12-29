@@ -19,7 +19,7 @@ vi.mock("../src/lib/image-file", () => ({ imageFileFromUri: vi.fn() }));
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { setActiveLocale } from "../src/i18n";
-import { eraseAlertText, eraseSheetText } from "../src/lib/history-erase";
+import { eraseAlertText } from "../src/lib/history-erase";
 import { SYSTEM_MENUS_MAX_SCALE_BEFORE_IOS_26, holdForNativeMenu, recentSearchMenuActions, systemMenusUsable } from "../src/lib/native-menus";
 import { TOAST_NAVIGATION_GRACE_MS, toastOnNavigation } from "../src/lib/toast-placement";
 
@@ -246,8 +246,6 @@ describe("croquis 18 : appui long sur une recherche, menu d'iOS, puis alerte au 
       message: "Vos Envies et vos achats restent.",
       confirm: "Effacer",
     });
-    // Plus courte que la feuille du site, qui garde ses deux phrases.
-    expect(eraseAlertText("one", false).message.length).toBeLessThan(eraseSheetText("one", false).body.length / 2);
     setActiveLocale("en");
     // Glossaire : « Delete » une recherche, « Clear » tout l'historique (comme Safari).
     expect(eraseAlertText("one", false)).toEqual({ title: "Delete this search?", message: "It disappears from “Recently spotted” and from your history.", confirm: "Delete" });

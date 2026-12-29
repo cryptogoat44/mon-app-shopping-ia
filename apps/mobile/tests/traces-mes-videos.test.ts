@@ -144,7 +144,7 @@ import {
 } from "../src/lib/media-library-rules";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { eraseSheetText } from "../src/lib/history-erase";
+import { eraseAlertText } from "../src/lib/history-erase";
 
 type Library = typeof import("../src/lib/media-library");
 
@@ -763,13 +763,14 @@ describe("textes FR et EN des traces", () => {
     expect(enT.reopenHint).not.toContain("offline");
   });
 
-  it("la feuille « Effacer l'historique » : elle dit que Mes vidéos et photos part ; refusé : la phrase « vidéos gardées » du build 8", () => {
-    expect(eraseSheetText("all", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseAllKept);
+  // L'alerte vraiment affichée (eraseAlertText), et non plus l'ancienne feuille, retirée avant le build 16.
+  it("l'alerte « Effacer l'historique » : elle dit que Mes vidéos et photos part ; refusé : la phrase « vidéos gardées » du build 8", () => {
+    expect(eraseAlertText("all", false, true).message).toContain(fr.retrouverPieces.library.traces.eraseAllKept);
     // Les phrases du build 8 ont quitté les catalogues (16 décembre 2026, plus aucun code ne les lisait) : elles ne reviennent pas.
-    expect(eraseSheetText("all", false, true).body).not.toContain("Les vidéos et photos gardées sur ce téléphone sont aussi retirées.");
-    expect(eraseSheetText("one", false, true).body).toContain(fr.retrouverPieces.library.traces.eraseOneKept);
-    expect(eraseSheetText("one", false, true).body).not.toContain("Si c'était la seule recherche encore liée à une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.");
-    expect(eraseSheetText("all", false, false).body).not.toContain(fr.retrouverPieces.library.traces.eraseAllKept);
+    expect(eraseAlertText("all", false, true).message).not.toContain("Les vidéos et photos gardées sur ce téléphone sont aussi retirées.");
+    expect(eraseAlertText("one", false, true).message).toContain(fr.retrouverPieces.library.traces.eraseOneKept);
+    expect(eraseAlertText("one", false, true).message).not.toContain("Si c'était la seule recherche encore liée à une vidéo gardée sur ce téléphone, la vidéo est aussi retirée.");
+    expect(eraseAlertText("all", false, false).message).not.toContain(fr.retrouverPieces.library.traces.eraseAllKept);
     expect(source("lib/history-erase.ts")).not.toMatch(/library\.eraseAllKept|library\.eraseOneKept/);
   });
 });

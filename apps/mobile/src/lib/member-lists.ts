@@ -125,11 +125,6 @@ export const MEMBER_NAME_MIN_WIDTH = 140;
 /** L'écart entre le nom et les boutons (space.sm). */
 export const MEMBER_ROW_GAP = 8;
 
-/** Les boutons d'une ligne passent-ils sous le nom ? */
-export function actionsWrapUnderName(rowWidth: number, actionsWidth: number): boolean {
-  return MEMBER_NAME_MIN_WIDTH + MEMBER_ROW_GAP + actionsWidth > rowWidth;
-}
-
 // ---- Liste « Aimé par » ----
 
 /** Où mène le nombre de « j'aime » d'une publication. `count` : le nombre

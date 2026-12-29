@@ -25,7 +25,7 @@ import {
   readHistoryEraseStatus,
   resetHistoryEraseForTests,
   eraseMessage,
-  eraseSheetText,
+  eraseAlertText,
   visibleHistory,
 } from "../src/lib/history-erase";
 import { historyRows, historyStickyIndices } from "../src/lib/history-rows";
@@ -123,15 +123,18 @@ describe("confirmation obligatoire", () => {
     expect(setting).toMatch(/async function confirm\(\) \{[\s\S]*?deleteAllSearches\(\)/);
   });
 
-  it("la feuille dit ce qui part et ce qui reste, en deux phrases ; « tout » pendant une recherche dans l'historique le précise", () => {
-    const one = eraseSheetText("one", false);
+  // Ménage avant le build 16 : les deux phrases de l'ancienne feuille (eraseSheetText), que plus personne ne lisait, sont
+  // retirées ; ces vérifications portent sur l'alerte vraiment affichée (eraseAlertText).
+  it("l'alerte dit ce qui part (une recherche) ou ce qui reste (tout) ; « tout » pendant une recherche dans l'historique le précise", () => {
+    const one = eraseAlertText("one", false);
     expect(one.title).toBe("Supprimer cette recherche ?");
-    expect(one.body).toContain("c'est définitif");
+    expect(one.message).toContain("de votre historique");
+    const all = eraseAlertText("all", false);
     // « Vault » devient « Mes achats » (décision du fondateur du 16 décembre 2026) : « vos achats » dans la phrase.
-    for (const kept of ["Envies", "vos achats", "alertes de prix", "publications", "envoyé à un ami"]) expect(one.body).toContain(kept);
-    expect(one.body).not.toContain("Vault");
-    expect(eraseSheetText("all", false).body).not.toContain(fr.retrouverPieces.eraseAllWhileSearching);
-    expect(eraseSheetText("all", true).body).toContain(fr.retrouverPieces.eraseAllWhileSearching);
+    for (const kept of ["Envies", "vos achats", "restent"]) expect(all.message).toContain(kept);
+    for (const text of [one, all]) expect(text.message).not.toContain("Vault");
+    expect(all.message).not.toContain(fr.retrouverPieces.eraseAllWhileSearching);
+    expect(eraseAlertText("all", true).message).toContain(fr.retrouverPieces.eraseAllWhileSearching);
     expect(fr.retrouverPieces.eraseConfirm).toBe("Effacer");
     expect(fr.retrouverPieces.eraseCancel).toBe("Annuler");
   });
@@ -229,7 +232,7 @@ describe("textes FR et EN", () => {
     expect(fr.retrouverPieces.eraseOneBody).not.toMatch(/\btu\b|\bton\b|\btes\b/);
     setActiveLocale("en");
     // Glossaire : « Delete » une recherche, « Clear » tout l'historique (comme Safari).
-    expect(eraseSheetText("one", false).title).toBe("Delete this search?");
+    expect(eraseAlertText("one", false).title).toBe("Delete this search?");
     expect(eraseMessage("all", "done")).toBe("History cleared");
   });
 });

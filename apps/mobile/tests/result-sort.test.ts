@@ -12,7 +12,6 @@ import {
   currencyGroups,
   currencyKey,
   DEFAULT_RESULT_VIEW,
-  dominantCurrency,
   nothingWithPrice,
   parseResultView,
   PRICE_LIST_SHOWN_FIRST,
@@ -145,6 +144,10 @@ describe("devises : jamais comparées entre elles", () => {
     expect(currencyKey("$", "fr")).toBe("$");
     expect(currencyKey("$")).toBe("$");
   });
+
+  // Ménage avant le build 16 : la fonction `dominantCurrency`, que plus aucun écran n'appelait, est retirée ; la même règle
+  // est lue sur `currencyGroups`, d'où le tri par prix la tire (son premier groupe).
+  const dominantCurrency = (result: Lists, country?: string) => currencyGroups(allPieces(result).map((p, index) => ({ piece: p, index })), country)[0]?.currency ?? null;
 
   it("devise dominante : la plus fréquente, symboles et codes réunis", () => {
     const result = lists([piece("l1", 38, "$US"), piece("l2", 30, "€"), piece("l3", 20, "$US")], [piece("s1", 45, "EUR"), piece("s2", 50, "EUR")]);

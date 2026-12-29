@@ -168,23 +168,13 @@ export function eraseMessage(scope: HistoryEraseScope, result: EraseResult): str
   return result === "running" ? t.retrouverPieces.eraseRunning : t.retrouverPieces.eraseFailed;
 }
 
-/** Les deux phrases de la feuille (plus une, pendant une recherche dans l'historique, pour « tout »).
- * Build 7, lot « garder » : `keptMedia` (des vidéos ou photos sont gardées sur ce téléphone, « Mes
- * vidéos ») ajoute la phrase qui dit qu'elles partent aussi — jamais quand rien n'est gardé.
- * Build 9, lot « traces » (branché) : la phrase dit que « Mes vidéos » (liens et moments spottés) part. */
-export function eraseSheetText(scope: HistoryEraseScope, searching: boolean, keptMedia = false): { title: string; body: string } {
-  const kept = t.retrouverPieces.library.traces;
-  if (scope === "one") return { title: t.retrouverPieces.eraseOneTitle, body: keptMedia ? `${t.retrouverPieces.eraseOneBody} ${kept.eraseOneKept}` : t.retrouverPieces.eraseOneBody };
-  const body = searching ? `${t.retrouverPieces.eraseAllBody} ${t.retrouverPieces.eraseAllWhileSearching}` : t.retrouverPieces.eraseAllBody;
-  return { title: t.retrouverPieces.eraseAllTitle, body: keptMedia ? `${body} ${kept.eraseAllKept}` : body };
-}
-
 /** L'alerte centrée de l'iPhone (build 11, troisième vague : croquis 18 « Supprimer, alerte au centre », validé par
- * le fondateur le 15 décembre 2026) : le titre de la feuille et UNE phrase courte, au lieu des deux de la feuille.
+ * le fondateur le 15 décembre 2026) : un titre et UNE phrase courte.
  * Charte d'homogénéité (R3, 16 décembre 2026) : la même alerte sur le site et Android (lib/confirm.ts) ; pour « tout »,
  * la phrase se réduit à ce qui reste (« Vos Envies et votre Vault restent. »), le titre disant déjà ce qui part.
  * S'ajoutent seulement, quand c'est vrai, ce qu'on ne doit pas découvrir après coup : « tout » pendant une recherche
- * dans l'historique efface tout, et ce qui part aussi de « Mes vidéos et photos » sur ce téléphone. Le bouton rouge
+ * dans l'historique efface tout, et ce qui part aussi de « Mes vidéos et photos » sur ce téléphone (`keptMedia` : jamais
+ * dit quand rien n'est gardé). Le bouton rouge
  * reprend le verbe du titre : « Supprimer » (une recherche), « Effacer » (tout). */
 export function eraseAlertText(scope: HistoryEraseScope, searching: boolean, keptMedia = false): { title: string; message: string; confirm: string } {
   const kept = t.retrouverPieces.library.traces;
