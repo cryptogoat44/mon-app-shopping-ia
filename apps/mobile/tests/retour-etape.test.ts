@@ -224,7 +224,7 @@ describe("point 7 : « Gardée » se touche pour retirer la pièce des Envies (c
     expect(unkeep).not.toMatch(/\bfetch\(|authorizedFetch/);
   });
 
-  it("résultat : la case « Gardée » allumée, occupée le temps de retrouver l'Envie ; « Garder » pendant les 5 s vaut « Annuler »", () => {
+  it("résultat : la case « Gardée » allumée, occupée le temps de retrouver l'Envie ; « Garder » pendant les 4 s vaut « Annuler »", () => {
     const screen = source("app/(app)/spot/result.tsx");
     expect(screen).toContain("if (kept.has(piece.id)) return void handleUnkeep(piece);");
     expect(screen).toContain('if (pendingWish && removals.cancel("wish", pendingWish)) return keptWishes.get(shown.id) ?? { wishId: pendingWish, alert: "none" };');
@@ -253,6 +253,24 @@ describe("point 7 : « Gardée » se touche pour retirer la pièce des Envies (c
     // Pas de proposition des notifications pour une pièce qu'on est en train de retirer.
     expect(keep).toContain('if (origin === "save" && !asked && alert && !unkeepAfterKeep.current.has(piece.id)) {');
     expect(screen).toContain("{kept.has(piece.id) && keptSaved.has(piece.id) ? (");
+  });
+
+  // Ménage d'avant le build 16 (erreurs-7) : l'annulation était juste, mais « Retirée de vos Envies · Annuler » restait
+  // jusqu'à 4 s à côté d'une pièce « Gardée », et son bouton ne faisait plus rien. Comme la carte du Fil (post-card.tsx).
+  it("« Garder » de nouveau pendant les 4 s : « Gardée » remplace « Retirée… · Annuler », une seule fois, et jamais pour une vraie nouvelle garde", () => {
+    const screen = source("app/(app)/spot/result.tsx");
+    const button = screen.slice(screen.indexOf("async function handleKeep()"), screen.indexOf("function onKeptNoticeLayout("));
+    expect(button).toContain('if (pendingWish && removals.cancel("wish", pendingWish)) return void showToast(t.result.kept);');
+    // Le seul message de « Garder » sur la grande carte : une pièce qui vient d'être gardée a déjà la ligne « Ajoutée à vos Envies ».
+    expect(button.match(/showToast\(/g)).toHaveLength(1);
+    // Pas dans keepPiece : l'appui long sur une carte et « Publier sur mon profil » ont déjà leur propre message.
+    const keep = screen.slice(screen.indexOf("async function keepPiece("), screen.indexOf("function startKeep("));
+    expect(keep).not.toContain("showToast(");
+    const actions = source("components/recent-search-actions.tsx");
+    const tile = actions.slice(actions.indexOf("keep: (entry) => {"), actions.indexOf("send: (entry) => {"));
+    expect(tile).toContain('if (pendingWish && removals.cancel("wish", pendingWish)) return showToast(t.result.kept);');
+    const publish = actions.slice(actions.indexOf("async function publish("), actions.indexOf("async function shareLink("));
+    expect(publish).not.toContain("t.result.kept)");
   });
 
   it("« Récemment spottées » : « Retirer de mes Envies » dans le menu d'une case gardée (accueil et recherche), jamais en rouge", () => {

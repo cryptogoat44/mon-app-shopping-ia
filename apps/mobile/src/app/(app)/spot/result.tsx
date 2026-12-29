@@ -831,6 +831,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     // Point 7 : « Gardée » touchée retire la pièce des Envies, avec « Annuler ».
     if (kept.has(piece.id)) return void handleUnkeep(piece);
     noticeToShow.current = piece.id;
+    // Retirée il y a moins de 4 s : la garder de nouveau annule le retrait (comme keepPiece), et « Gardée » remplace
+    // « Retirée de vos Envies · Annuler », dont le bouton ne ferait plus rien.
+    const pendingWish = pendingUnkeep.current.get(piece.id);
+    if (pendingWish && removals.cancel("wish", pendingWish)) return void showToast(t.result.kept);
     if (!(await keepPiece(piece, "save"))) setActionError(t.result.keepError);
   }
 

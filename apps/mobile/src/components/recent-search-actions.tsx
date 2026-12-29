@@ -161,7 +161,8 @@ export function useRecentSearchActions(history: { reload: () => void; onRead: (l
         if (entry.bought || keptNow(entry)) return;
         // Retirée il y a moins de 4 s : « Garder », c'est « Annuler » (l'Envie revient telle quelle, rien n'est créé).
         const pendingWish = unkeptWishes.current.get(entry.piece.id);
-        if (pendingWish && removals.cancel("wish", pendingWish)) return;
+        // « Gardée » remplace « Retirée de vos Envies · Annuler », dont le bouton ne ferait plus rien.
+        if (pendingWish && removals.cancel("wish", pendingWish)) return showToast(t.result.kept);
         setUnkept(entry.piece.id, false);
         void keepPiece(entry.piece, false);
       },
@@ -198,7 +199,7 @@ export function useRecentSearchActions(history: { reload: () => void; onRead: (l
         });
       },
     };
-  }, [stateOf, keepPiece, keptHere, unkeptHere, unkeepPiece]);
+  }, [stateOf, keepPiece, keptHere, unkeptHere, unkeepPiece, showToast]);
 
   async function publish(piece: Piece, privacy: PrivacyLevel) {
     // Point 7 : retirée il y a moins de 4 s : la publier, c'est d'abord annuler le retrait (sinon l'Envie, et sa
