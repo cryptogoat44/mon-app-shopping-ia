@@ -18,7 +18,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Keyboard, Platform, useWindowDimensions, type NativeScrollEvent, type NativeSyntheticEvent, type ScrollView, type View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
-import { space } from "../theme/tokens";
 import { duration, easing } from "../theme/motion";
 import { reduceMotionNow } from "./use-reduce-motion";
 import { t } from "../i18n";
