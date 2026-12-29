@@ -431,7 +431,9 @@ describe("branchement dans l'app", () => {
       "setPostExtrasStatus(POST_EXTRAS_UNAVAILABLE);",
     ])
       expect(api).toContain(reset);
-    for (const kind of ["messages", "collections", "alerts", "posts"]) expect(api).toContain(`return statuses.request("${kind}");`);
+    // « posts » n'a plus de demande à part (ménage avant le build 16 : fetchPostExtrasStatus, que rien n'appelait) : elle
+    // est lue avec les autres à l'ouverture (ensureStatuses, plus bas).
+    for (const kind of ["messages", "collections", "alerts"]) expect(api).toContain(`return statuses.request("${kind}");`);
     expect(api).toContain("return statuses.ensure(userId);");
     // Une seule lecture de chaque adresse dans tout le code de l'app.
     for (const chemin of ["/api/messages/status", "/api/collections/status", "/api/alerts/status", "/api/posts/status"]) {

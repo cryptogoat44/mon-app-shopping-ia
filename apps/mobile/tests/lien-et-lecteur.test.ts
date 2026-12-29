@@ -127,11 +127,7 @@ describe("textes vrais que le lecteur s'ouvre, que l'IA prenne le relais ou que 
   });
 
   it("les nouveaux textes existent en français (« vous ») et en anglais", () => {
-    expect(fr.player.gate.refuseAuto).toBe("Non merci, chercher automatiquement");
-    expect(en.player.gate.refuseAuto).toBe("No thanks, search automatically");
-    expect(fr.videoLinkAuto.playerLead.notHere).toBe("La vidéo n'a pas pu être lue ici : l'IA peut chercher la pièce pour vous.");
-    expect(fr.videoLinkAuto.playerLead.snapshot).toContain("n'a pas pu prendre l'image de ce moment");
-    expect(en.videoLinkAuto.playerLead.snapshot).toContain("couldn't take the frame of this moment");
+    // Les phrases de la recherche automatique par l'IA (analyse d'un lien, retirée) sont parties avec elle.
     expect(en.spotter.latestVideoExpand).toBe("Search this video");
   });
 });

@@ -47,19 +47,19 @@ describe("bouton d'abonnement : Suivre, Demandé, Abonné(e)", () => {
   });
 
   it("libellés : « Demandé » porte l'indication « Touchez pour annuler » ; seul « Suivre » est le bouton principal", () => {
-    expect(followButton("none", fr.userProfile.unfollow)).toEqual({ label: "Suivre", hint: undefined, primary: true });
-    expect(followButton("requested", fr.userProfile.unfollow)).toEqual({ label: "Demandé", hint: "Touchez pour annuler", primary: false });
-    expect(followButton("following", fr.userProfile.unfollow)).toEqual({ label: "Ne plus suivre", hint: undefined, primary: false });
+    // Le mot d'un abonnement suivi est celui que passent tous les écrans (l'ancien « Ne plus suivre » n'était plus affiché).
+    expect(followButton("none", fr.peopleSearch.following)).toEqual({ label: "Suivre", hint: undefined, primary: true });
+    expect(followButton("requested", fr.peopleSearch.following)).toEqual({ label: "Demandé", hint: "Touchez pour annuler", primary: false });
     // Glossaire de la charte (R30, 16 décembre 2026) : l'état d'un abonnement est « Suivi », sans « (e) ».
-    expect(followButton("following", fr.peopleSearch.following).label).toBe("Suivi");
+    expect(followButton("following", fr.peopleSearch.following)).toEqual({ label: "Suivi", hint: undefined, primary: false });
     setActiveLocale("en");
-    expect(followButton("requested", en.userProfile.unfollow)).toEqual({ label: "Requested", hint: "Tap to cancel", primary: false });
-    expect(followButton("none", en.userProfile.unfollow).label).toBe("Follow");
+    expect(followButton("requested", en.peopleSearch.following)).toEqual({ label: "Requested", hint: "Tap to cancel", primary: false });
+    expect(followButton("none", en.peopleSearch.following).label).toBe("Follow");
     // Analyse VoiceOver du 16 décembre 2026 : dans une liste, le nom de la personne suit le mot visible.
-    expect(followButton("none", en.userProfile.unfollow, "Marie").accessibilityLabel).toBe("Follow: Marie");
+    expect(followButton("none", en.peopleSearch.following, "Marie").accessibilityLabel).toBe("Follow: Marie");
     setActiveLocale("fr");
     expect(followButton("following", fr.peopleSearch.following, "Marie").accessibilityLabel).toBe("Suivi\u00a0: Marie");
-    expect(followButton("none", fr.userProfile.unfollow).accessibilityLabel).toBeUndefined();
+    expect(followButton("none", fr.peopleSearch.following).accessibilityLabel).toBeUndefined();
   });
 
   it("réponse du serveur : seule « requested » vaut une demande ; tout le reste, un abonnement", () => {
@@ -291,7 +291,6 @@ describe("textes", () => {
       settingHelp: "Seuls les abonnés que vous acceptez voient vos publications, vos listes et vos j'aime. Vos abonnés actuels restent abonnés.",
       shellNotice: "Ce compte est privé. Abonnez-vous pour voir ses publications.",
       requested: "Demandé",
-      cancelRequest: "Annuler la demande",
       accept: "Accepter",
       decline: "Refuser",
       // Nouveau look (version 6) : le titre d'un écran vide n'a plus de point.
@@ -307,7 +306,6 @@ describe("textes", () => {
       settingHelp: "Only followers you approve see your posts, your lists and your likes. Your current followers stay.",
       shellNotice: "This account is private. Follow to see their posts.",
       requested: "Requested",
-      cancelRequest: "Cancel request",
       accept: "Accept",
       decline: "Decline",
       requestsEmpty: "No pending requests",

@@ -281,8 +281,9 @@ describe("5. « Baisse de prix » dans l'app", () => {
     expect(priceDropNow(AVAILABLE_SWITCH_OFF, state(), { priceFrom: 50, currency: "$" }, opts)).toBe(true);
     const drops = priceDropPrices([{ id: WISH, ...wish }], new Map([[WISH, state()]]), AVAILABLE_SWITCH_OFF, "fr", "fr");
     expect([...drops.keys()]).toEqual([WISH]);
-    expect(fr.wishAlerts.priceDropAt(drops.get(WISH)!)).toMatch(/^Baisse de prix : 89\s€$/);
-    expect(en.wishAlerts.priceDropAt("€89")).toBe("Price drop: €89");
+    // La phrase lue par VoiceOver (l'ancienne, écrite, n'était plus affichée : retirée au ménage avant le build 16).
+    expect(fr.wishAlerts.priceDropAtSpoken(drops.get(WISH)!)).toMatch(/^baisse de prix\s: 89\s€$/);
+    expect(en.wishAlerts.priceDropAtSpoken("€89")).toBe("price drop: €89");
   });
 
   it("refusé, un critère à la fois : autre devise, prix au seuil ou au-dessus, au-dessus du prix gardé, épuisée, achetée, cloche éteinte, alertes indisponibles", () => {

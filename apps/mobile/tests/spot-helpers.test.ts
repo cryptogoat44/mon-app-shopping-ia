@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { containsLink } from "../src/lib/link-detection";
+import { detectLink } from "../src/lib/link-detection";
 import { isOwnCacheFile } from "../src/lib/local-files";
 import { recordingDevice } from "../src/lib/screen-recording";
 import { sanitizeProps } from "../src/lib/analytics-events";
@@ -15,7 +15,8 @@ describe("lien collé dans la description", () => {
     ["t-shirt Nike noir", false],
     ["  ", false],
   ])("« %s » : lien %s", (text, expected) => {
-    expect(containsLink(text)).toBe(expected);
+    // La règle de `containsLink` (retirée avant le build 16, plus aucun écran ne l'appelait), lue sur la fonction utilisée.
+    expect(!["empty", "not_a_link"].includes(detectLink(text).kind)).toBe(expected);
   });
 });
 

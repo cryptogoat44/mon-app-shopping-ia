@@ -4,7 +4,6 @@
 // moment de l'envoi (POST /api/messages, `matchId`). Logique sans écran,
 // testée à part (tests/send-to-friend.test.ts). Imports relatifs : fichier
 // testé par vitest.
-import type { MessagesStatus } from "@monapp/shared-types";
 import type { Piece } from "../api/types";
 import { pieceTitle } from "./spot-result";
 
@@ -13,12 +12,6 @@ import { pieceTitle } from "./spot-result";
  * "price_list" restent dans la liste pour les builds déjà installés. */
 export const SEND_TO_FRIEND_FROM = ["big_card", "section", "price_list"] as const;
 export type SendToFriendFrom = (typeof SEND_TO_FRIEND_FROM)[number];
-
-/** L'action n'apparaît qu'avec la messagerie disponible sur le serveur, et
- * pour une vraie proposition d'une recherche (jamais une pièce de démonstration). */
-export function canSendToFriend(piece: Pick<Piece, "real">, status: Pick<MessagesStatus, "enabled">): boolean {
-  return status.enabled && piece.real === true;
-}
 
 /** Ce que l'écran de la conversation montre de la pièce jointe, et d'où elle
  * part. Gardé en mémoire, jamais dans l'adresse de l'écran : le titre dirait

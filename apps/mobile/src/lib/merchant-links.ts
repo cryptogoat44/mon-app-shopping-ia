@@ -25,7 +25,7 @@ function trackClickInBackground(matchId: string, context: MerchantLinkContext): 
 
 export interface OpenMerchantLinkOptions {
   /** L'id du `product_match` réel, pour enregistrer le clic en arrière-plan
-   * — absent pour une pièce de démonstration (catalogue mock), auquel cas
+   * — absent pour une pièce de démonstration, auquel cas
    * aucun suivi n'est tenté. */
   matchId?: string | null;
   /** Le lien à ouvrir : l'URL affiliée si elle est connue (déjà renvoyée

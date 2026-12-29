@@ -185,10 +185,8 @@ describe("Fil : la loupe « Rechercher un profil » à la place du lien « Profi
     expect(en.feed.emptyFind).toBe("Search for profiles");
     expect(fr.memberLists.findPeople).toBe(fr.feed.emptyFind);
     expect(en.memberLists.findPeople).toBe(en.feed.emptyFind);
-    expect(fr.peopleSearch.title).toBe("Rechercher un profil");
-    expect(en.peopleSearch.title).toBe("Search for a profile");
-    expect(fr.peopleSearch.placeholder).toBe("Rechercher un profil");
-    expect(en.peopleSearch.placeholder).toBe("Search for a profile");
+    expect(fr.peopleSearch.label).toBe("Rechercher un profil");
+    expect(en.peopleSearch.label).toBe("Search for a profile");
     expect("profiles" in fr.feed).toBe(false);
     expect("profiles" in en.feed).toBe(false);
     expect(Object.keys(en.feed).sort()).toEqual(Object.keys(fr.feed).sort());

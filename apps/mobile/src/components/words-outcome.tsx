@@ -18,8 +18,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // ligne honnête au lieu d'un faux « Triées selon vos mots » ; quand les mots
 // sont partis vers les boutiques (WORDS_SHOP_SEARCH_ENABLED), la place
 // réservée, puis « Trouvé avec vos mots » et ses cartes, ou « Rien trouvé non
-// plus ». « Entourer une autre pièce » à un toucher, quand l'image est encore
-// là (onReframe). Rien quand des propositions nomment la pièce (« Triées
+// plus ». « Entourer à nouveau » n'est pas ici : il est juste au-dessus (croquis 42).
+// Rien quand des propositions nomment la pièce (« Triées
 // selon vos mots » le dit déjà). La grande carte reste celle de l'image, dessous.
 // Rien ne saute (correction du tour 1) : pendant l'attente, la place réservée
 // a la hauteur de l'issue « trouvé » (titre, deux rangées de vraies cartes
@@ -63,7 +63,6 @@ export function WordsOutcome({
   onSelect,
   placements,
   cheapestIndex = null,
-  onReframe,
   foundByAi = false,
 }: {
   outcome: Outcome | null;
@@ -74,8 +73,6 @@ export function WordsOutcome({
   onSelect: (index: number) => void;
   placements?: ReadonlyMap<number, ClickPlacement>;
   cheapestIndex?: number | null;
-  /** « Entourer une autre pièce » : seulement quand l'image est encore sur l'appareil. */
-  onReframe?: () => void;
   /** Lot 7B : l'IA a resserré la recherche sur la pièce écrite (lib/words-outcome.ts, pieceFoundByAiShown). */
   foundByAi?: boolean;
 }) {
@@ -211,9 +208,6 @@ export function WordsOutcome({
         </>
       ) : null}
       {outcome === "unmatched-empty" ? <Text style={styles.caption}>{t.result.wordsShopsEmpty(quoted)}</Text> : null}
-      {onReframe ? (
-        <Button variant="tertiary" label={t.result.reframe} onPress={onReframe} style={styles.reframe} />
-      ) : null}
     </Animated.View>
   );
 }
@@ -238,10 +232,8 @@ const styles = themedStyles(() => ({
   ghostRight: { paddingLeft: 4 },
   // Une place vide (pas un cadre de photo) : la surface des cartes, jamais la plinthe.
   ghost: { aspectRatio: 4 / 5, borderRadius: radius.sm, backgroundColor: color.surface },
-  // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton secondaire commun, et le lien d'action commun (texte seul).
+  // Charte d'homogénéité (R9, 16 décembre 2026) : le bouton secondaire commun.
   more: { marginTop: space.sm },
   // La place de « Voir plus » pendant l'attente : la hauteur du bouton commun.
   moreGhost: { minHeight: size.button, marginTop: space.sm },
-  // Le texte seul s'aligne sur le texte voisin (sa marge de 8 pt rentrée dans la colonne).
-  reframe: { alignSelf: "flex-start", marginLeft: -space.sm },
 }));

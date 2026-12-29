@@ -10,7 +10,6 @@ import {
   gridCellWidth,
   historyRowTextWidth,
   historyRowWidth,
-  profileGridCellWidth,
   rowWidth,
   textButtonMaxWidth,
   twoColumnCellWidth,
@@ -45,9 +44,9 @@ describe("les largeurs calculées (lib/cell-width.ts) : au point près, vers le 
     expect(HISTORY_ROW).toEqual({ thumb: 52, gap: 12, chevron: 14 });
   });
 
-  it("les grilles de trois du profil et des Envies : 31 % (Mes achats, Lifestyle, Envies) ou 32 % (ami, publications enregistrées) de (écran, 640 au plus, moins 2 × 16)", () => {
-    expect(WIDTHS.map((width) => profileGridCellWidth(width, 0.31))).toEqual([89, 106, 110, 111, 114, 123, 126, 188]);
-    expect(WIDTHS.map((width) => profileGridCellWidth(width, 0.32))).toEqual([92, 109, 114, 115, 118, 127, 130, 194]);
+  // Ménage avant le build 16 : les cases à 31 % et 32 % (`profileGridCellWidth`) n'existent plus à l'écran depuis la version
+  // 6 ; les grilles d'aujourd'hui sont vérifiées juste dessous.
+  it("les grilles du profil et des Envies : 640 au plus ; la carte sans colonne : 48 % de (écran, 480 au plus, moins 2 × 16)", () => {
     expect(PROFILE_GRID_MAX_WIDTH).toBe(640);
     // La carte sans colonne (48 %), sur l'écran Résultat.
     expect(WIDTHS.map((width) => fractionCellWidth(width, { fraction: 0.48 }))).toEqual([138, 164, 171, 173, 177, 191, 195, 215]);
@@ -79,7 +78,7 @@ describe("les largeurs calculées (lib/cell-width.ts) : au point près, vers le 
       expect(twoColumnCellWidth(width), `${width}`).toBeLessThanOrEqual(exact);
       expect(twoColumnCellWidth(width), `${width}`).toBeGreaterThan(exact - 1);
       expect(historyRowTextWidth(width), `${width}`).toBeLessThanOrEqual(inner - 52 - 14 - 24);
-      expect(profileGridCellWidth(width, 0.31), `${width}`).toBeLessThanOrEqual((Math.min(width, 640) - 32) * 0.31);
+      expect(fractionCellWidth(width, { fraction: 0.48 }), `${width}`).toBeLessThanOrEqual(inner * 0.48);
     }
   });
 

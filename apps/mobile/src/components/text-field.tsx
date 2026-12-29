@@ -1,5 +1,5 @@
 import { useState, type Ref } from "react";
-import { Platform, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { Platform, Pressable, Text, TextInput, View, useWindowDimensions, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
 import { t } from "@/i18n";
 import { ErrorMessage } from "@/components/error-message";

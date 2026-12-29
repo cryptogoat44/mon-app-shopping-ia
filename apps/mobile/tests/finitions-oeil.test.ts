@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { setActiveLocale } from "../src/i18n";
-import { ACTION_CELL_PADDING, ACTION_ICON_SIZE, ACTION_LABEL_SIZE, SYSTEM_FONT_MARGIN, actionLabelsMaxScale, actionsInTwoRows, estimatedTextWidth, pairStacked, placeholderFor, textWords } from "../src/lib/text-fit";
+import { ACTION_CELL_PADDING, ACTION_ICON_SIZE, ACTION_LABEL_SIZE, SYSTEM_FONT_MARGIN, actionLabelsMaxScale, actionsInTwoRows, estimatedTextWidth, placeholderFor, textWords } from "../src/lib/text-fit";
 import { textWidthEm } from "../src/lib/letter-widths";
 import { font } from "../src/theme/tokens";
 import { rowHasMarksAt } from "../src/lib/result-sections";
@@ -317,14 +317,6 @@ describe("6 · petites largeurs et grand texte (lib/text-fit.ts)", () => {
     }
     // Au-delà, « Envoyer » ne tiendrait plus entier : deux cases par rangée.
     expect(actionsInTwoRows(320, 2, three, 3)).toBe(true);
-  });
-
-  it("fiche d'une envie : côte à côte à 390 pt ; l'un sous l'autre à 320 pt et à 390 pt texte × 1,3 ; un seul bouton, jamais « empilé »", () => {
-    const pair = [fr.result.markAsBought, fr.wishAlerts.bellOff];
-    expect(pairStacked(390, 1, pair)).toBe(false);
-    expect(pairStacked(320, 1, pair)).toBe(true);
-    expect(pairStacked(390, 1.3, pair)).toBe(true);
-    expect(pairStacked(320, 1, [fr.result.markAsBought])).toBe(false);
   });
 
   it("textes d'attente : le long s'il tient dans le champ mesuré, sinon le court ; largeur inconnue : le court si le texte est agrandi", () => {

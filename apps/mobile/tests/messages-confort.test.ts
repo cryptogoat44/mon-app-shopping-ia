@@ -23,7 +23,6 @@ import {
 } from "../src/lib/conversations";
 import { SHEET_CLOSE_FALLBACK_MS, afterSheetClose } from "../src/lib/after-sheet-close";
 import { lastOwnMessage, receiptMention } from "../src/lib/read-receipts";
-import { sendPostHref } from "../src/lib/send-post";
 import { privacyPolicy } from "../src/legal/confidentialite";
 import { privacyPolicyEn } from "../src/legal/confidentialite.en";
 
@@ -302,8 +301,9 @@ describe("envoyer une publication", () => {
     expect(attachedLabels({ title: "Publication de Lou", kind: "post" })).toEqual({ title: "Publication de Lou", remove: "Retirer la publication" });
   });
 
-  it("du fil au choix de la conversation : seul l'identifiant de la publication voyage", () => {
-    expect(sendPostHref("post-42")).toEqual({ pathname: "/choisir-conversation", params: { postId: "post-42" } });
+  // Ménage avant le build 16 : lib/send-post.ts, que plus aucun écran n'appelait (la feuille « Envoyer » l'a remplacé),
+  // est retiré ; le choix d'une conversation lit toujours `postId`.
+  it("du choix de la conversation à la conversation : seul l'identifiant de la publication voyage", () => {
     const choose = read("app/(app)/choisir-conversation.tsx");
     expect(choose).toContain("const attached = wishId ? { wishId } : matchId ? { matchId } : postId ? { postId } : {};");
     const conversation = read("app/(app)/conversation.tsx");

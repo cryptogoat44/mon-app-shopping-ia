@@ -10,7 +10,6 @@ import { withPressed } from "@/theme/pressed";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, asOneWord } from "@/lib/text-fit";
 import { getActiveLocale, t } from "@/i18n";
 import { updateWishAlert } from "@/lib/api";
-import { formatPrice } from "@/lib/format";
 import { useAuth } from "@/lib/auth-context";
 import { loadPushDecision, pushPermission, pushSupported, savePushDecision, syncPushDevice } from "@/lib/push";
 import { alertsPushStep } from "@/lib/push-state";

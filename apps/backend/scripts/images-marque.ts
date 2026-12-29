@@ -239,6 +239,8 @@ async function main(): Promise<void> {
   await iconeApple(join(MARQUE_DIR, "Spotto.icon"));
   // Partout ailleurs : la même.
   writeFileSync(join(IMAGES, "icon.png"), await image(ICONE, { opaque: true }));
+  // La même, en petit : celle que l'app montre à 48 points au plus (apps/mobile/src/components/app-icon.tsx).
+  writeFileSync(join(IMAGES, "icon-petite.png"), await image(ICONE, { cote: 180, opaque: true }));
   writeFileSync(join(IMAGES, "favicon.png"), await image(ICONE, { cote: 48, opaque: true }));
   writeFileSync(join(SITE, "apple-touch-icon.png"), await image(ICONE, { cote: 180, opaque: true }));
   writeFileSync(join(SITE, "apercu.png"), await image(ICONE, { cote: 600, opaque: true }));
@@ -251,7 +253,7 @@ async function main(): Promise<void> {
   // Android (icône adaptative) : le dessin dans la zone sûre, fond uni = couleur d'app.json ; et le « S » blanc, centré.
   writeFileSync(join(IMAGES, "android-icon-foreground.png"), await image(ICONE, { echelle: ANDROID, opaque: false }));
   await sharp(Buffer.from(document(lettre(BLANC, 512, 512, S.hauteur * ANDROID)))).png({ compressionLevel: 9 }).toFile(join(IMAGES, "android-icon-monochrome.png"));
-  process.stdout.write("Images de la marque générées : marque/Spotto.icon, marque/demarrage/*.png, icon.png, favicon.png, android-icon-*.png, public/apple-touch-icon.png, public/apercu.png\n");
+  process.stdout.write("Images de la marque générées : marque/Spotto.icon, marque/demarrage/*.png, icon.png, icon-petite.png, favicon.png, android-icon-*.png, public/apple-touch-icon.png, public/apercu.png\n");
 }
 
 if (process.argv[1]?.endsWith("images-marque.ts")) {

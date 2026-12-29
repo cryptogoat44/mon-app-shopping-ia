@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { ActivityIndicator, Platform, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { t } from "@/i18n";
 import { MailWait } from "@/components/mail-wait";
 import { AuthScreen } from "@/components/auth-form";

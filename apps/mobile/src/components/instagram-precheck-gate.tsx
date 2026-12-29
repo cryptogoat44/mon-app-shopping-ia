@@ -46,8 +46,6 @@ export const IgKnownKindContext = createContext<"video" | "photos" | "mixed" | n
  * mêlée est calculé AVANT, à son format, et ne change plus (components/official-gate.tsx). Hors de la porte : rien à
  * attendre. */
 export const IgPreReadContext = createContext<{ aspect: number | null; settled: boolean }>({ aspect: null, settled: true });
-/** Hauteur de la barre « ‹ Retour / Fermer » (croquis v3). */
-const NAV_HEIGHT = 44;
 /** Le fondu court commun (theme/motion.ts ; 200 ms avant). */
 const FADE_MS = duration.quick;
 
@@ -187,7 +185,6 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   fill: { flex: 1 },
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  waiting: { alignItems: "center" },
   hintLine: { minHeight: size.touchTarget, justifyContent: "center" },
   hintText: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   hintLink: { ...lienDansUnePhrase, color: color.vert },

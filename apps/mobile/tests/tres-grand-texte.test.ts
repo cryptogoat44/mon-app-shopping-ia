@@ -170,7 +170,7 @@ describe("Spotter : les tuiles Vidéo · Photo · Appareil photo s'empilent plut
     expect(estimatedTextWidth("Appareil", font.caption, SCALES.ax1)).toBeLessThanOrEqual(tile);
     // Largeur inconnue : la mise en page « grand texte » (plus de place), comme le reste de lib/text-fit.ts.
     expect(entryTilesStacked(Number.NaN, 1, frTiles)).toBe(true);
-    expect(settingsValueStacked(Number.NaN, 1, fr.settings.usernameLabel, "@nora", false)).toBe(true);
+    expect(settingsValueStacked(Number.NaN, 1, fr.editProfile.username, "@nora", false)).toBe(true);
   });
 
   it("empilées : la rangée devient une colonne, chaque tuile une ligne de 56 pt (pictogramme, puis libellé à gauche)", () => {
@@ -199,7 +199,7 @@ describe("Réglages : la valeur passe sous le titre plutôt que d'écraser le ti
   });
 
   it("côte à côte au texte normal ; empilées au très grand texte ; une valeur très longue s'empile à toute taille", () => {
-    const username = fr.settings.usernameLabel;
+    const username = fr.editProfile.username;
     expect(settingsValueStacked(390, 1, username, "@nora", false)).toBe(false);
     expect(settingsValueStacked(390, SCALES.ax5, username, "@nora", false)).toBe(true);
     expect(settingsValueStacked(390, SCALES.ax1, username, "@une_creatrice_de_mode", false)).toBe(true);

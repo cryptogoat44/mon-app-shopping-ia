@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Animated, Platform, StyleSheet, Text, useWindowDimensions, View, type StyleProp, type TextStyle } from "react-native";
+import { Animated, Platform, StyleSheet, Text, useWindowDimensions, View, type TextStyle } from "react-native";
 import { dropShown, noteDropShown, priceColumns, type PriceRoll } from "@/lib/price-roll";
 import { reduceMotionNow } from "@/lib/use-reduce-motion";
 import { easing, priceRoll } from "@/theme/motion";

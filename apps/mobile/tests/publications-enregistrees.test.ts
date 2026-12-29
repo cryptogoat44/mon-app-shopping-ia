@@ -376,7 +376,6 @@ describe("textes", () => {
       // Charte d'homogénéité (R16, croquis 26, 16 décembre 2026) : l'écran vide commun, un titre court puis une phrase.
       ["listEmpty", "Aucune publication enregistrée", "No saved posts yet"],
       ["listEmptyHint", "Touchez le signet sous une publication pour la retrouver ici.", "Tap the bookmark under a post to find it here."],
-      ["collectionTab", "Publications", "Posts"],
       // Version 6 : le titre d'un écran vide, sans point.
       ["collectionEmpty", "Aucune publication rangée dans cette collection", "No posts in this collection"],
       ["privateNote", "Vous seul voyez vos publications enregistrées.", "Only you can see your saved posts."],

@@ -83,10 +83,6 @@ export function useAnotherPieceLookup(searchId: string | null | undefined, enabl
   return { target: found.target, pending: false };
 }
 
-export function useAnotherPieceTarget(searchId: string | null | undefined): AnotherPieceTarget | null {
-  return useAnotherPieceLookup(searchId).target;
-}
-
 /** Le toucher, le même partout (ce lien, la ligne sous « Votre pièce ») : les statistiques, puis le lecteur rouvert
  * sur la publication gardée, au moment de la recherche. */
 export function openAnotherPiece(router: ReturnType<typeof useRouter>, target: AnotherPieceTarget): void {
@@ -118,20 +114,6 @@ export function AnotherPieceButton({ kind, onPress, style }: { kind: LibraryKind
       </Text>
     </Pressable>
   );
-}
-
-export function AnotherPieceLink({ searchId, style, onOpen }: { searchId: string | null | undefined; style?: StyleProp<ViewStyle>; onOpen?: (target: AnotherPieceTarget) => void }) {
-  const router = useRouter();
-  const target = useAnotherPieceTarget(searchId);
-  if (!target) return null;
-
-  function open(current: AnotherPieceTarget) {
-    if (!onOpen) return openAnotherPiece(router, current);
-    track("library_reopened", { from: "result", kind: current.kind });
-    onOpen(current);
-  }
-
-  return <AnotherPieceButton kind={target.kind} onPress={() => open(target)} style={style} />;
 }
 
 const styles = themedStyles(() => ({

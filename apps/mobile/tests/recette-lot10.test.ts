@@ -193,7 +193,7 @@ describe("« Apparence » à côté de « Sombre » : empilés dès que le titre
         for (const [title, value] of [
           [fr.preferences.appearance, fr.preferences.themeNames.dark],
           [fr.preferences.language, "Français"],
-          [fr.settings.usernameLabel, "@camille_essai_long"],
+          [fr.editProfile.username, "@camille_essai_long"],
         ] as const) {
           expect(settingsValueStacked(width, scale, title, value, true), `${width} ${scale} ${title}`).toBe(before(width, scale, title, value));
         }

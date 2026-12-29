@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { FlatList, Platform, Pressable, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { FlatList, Platform, Pressable, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { Image } from "expo-image";
 import { PRODUCT_MATCH_PHOTOS_MAX } from "@monapp/shared-types";
 import { PieceTile } from "@/components/piece-tile";
@@ -27,7 +27,7 @@ import {
 } from "@/lib/piece-gallery";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { t } from "@/i18n";
-import { color, font, radius, space } from "@/theme/tokens";
+import { color, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 import { pressedStyle } from "@/theme/pressed";
 import { ChevronIcon } from "@/components/icons";

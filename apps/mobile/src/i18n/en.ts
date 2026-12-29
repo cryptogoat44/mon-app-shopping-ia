@@ -2,7 +2,7 @@
 // reference: TypeScript refuses a missing or extra key. Written in natural,
 // restrained English — quiet and editorial — rather than word for word.
 
-import { MINIMUM_AGE, SEARCH_QUERY_MAX_LENGTH } from "@monapp/shared-types";
+import { MINIMUM_AGE } from "@monapp/shared-types";
 import { APP_FILE_SLUG, APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import type { Catalog } from "./types";
 
@@ -98,13 +98,10 @@ export const en: Catalog = {
     whole: "The whole image",
   },
   peopleSearch: {
-    placeholder: "Search for a profile",
     label: "Search for a profile",
     empty: "No profiles found",
     error: "Search failed. Try again.",
     following: "Following",
-    // Build 2 feedback: the screen's title, next to “‹”.
-    title: "Search for a profile",
     // Build 11 (“Search for a profile, in place” sketch, approved on 14 December 2026): the Feed pill opens in place;
     // “Recent”: profiles opened from the search, kept on this phone only.
     recentTitle: "Recent",
@@ -140,7 +137,6 @@ export const en: Catalog = {
     addPhoto: "Add a photo",
     otherVideo: "Choose another video",
     latestVideo: "Your latest video",
-    latestVideoLabel: (duration: string) => `Preview of your latest video, ${duration}`,
     latestVideoAsk: "Suggest my latest video automatically?",
     latestVideoAskBody:
       `${BRAND} can show your gallery's latest video here, so you can pick the moment of the piece. iOS will then ask for access to your photos. The video stays on your iPhone: only the frame you choose leaves it, when you tap “Spot this piece”.`,
@@ -217,7 +213,6 @@ export const en: Catalog = {
     title: "Choose the frame",
     caption: "Drag the slider to the moment the piece is clearly visible.",
     privacy: "The video stays on your device: only the chosen frame is sent.",
-    preparing: "Preparing the video…",
     scrubber: "Moment in the video",
     position: (current: string, total: string) => `${current} of ${total}`,
     frameLabel: (time: string) => `Video frame at ${time}`,
@@ -358,7 +353,6 @@ export const en: Catalog = {
       missingItem: {
         email: "enter your email",
         password: "choose a password",
-        confirmPassword: "re-enter your password",
         age: "confirm your age",
         consent: "accept the terms",
         username: "choose a username",
@@ -393,12 +387,9 @@ export const en: Catalog = {
     linkHintWeb: "Pieces already spotted in this video appear here, with what to do next.",
     open: "Open the video",
     openPost: "Open the post",
-    opening: "Opening the video…",
-    instruction: "Pause the video when the piece is clearly visible.",
     frameTitle: (platform: string) => `${platform} video`,
     videoBy: (platform: string, handle: string) => `${platform} video by @${handle}`,
     spot: "Spot this moment",
-    taking: "Taking the frame…",
     privacy: (platform: string) => `Played by ${platform}, nothing is downloaded. Only the frame of this moment is sent, then deleted from your iPhone.`,
     tapToPlay: "Tap the video to play it.",
     leaveLink: (platform: string) => `This link opens in ${platform}.`,
@@ -408,8 +399,6 @@ export const en: Catalog = {
       body: (platform: string) => `This video is played by ${platform}, which may use its own trackers.`,
       play: "Play the video here",
       refuse: "No thanks",
-      // Build 2 feedback: analysis on, "No thanks" leads to the automatic search.
-      refuseAuto: "No thanks, search automatically",
     },
     howItWorksSteps: (spot: string) => [
       `Share the TikTok or Instagram video to ${BRAND}, or paste its link.`,
@@ -443,7 +432,6 @@ export const en: Catalog = {
       mute: "Mute",
       sound: "Sound",
       position: "Playback position",
-      positionValue: (current: string, total: string) => `${current} of ${total}`,
     },
     firstPlay: {
       play: (platform: string) => `Play the ${platform} video`,
@@ -473,7 +461,6 @@ export const en: Catalog = {
     moment: {
       title: (time: string) => `Moment ${time}`,
       titleNoTime: "Moment captured",
-      preparing: "Preparing the image of this moment…",
       slow: "Almost there…",
       useScreen: "Continue with the on-screen image",
       cancel: "Cancel",
@@ -485,11 +472,6 @@ export const en: Catalog = {
     instagramHelp: "Pause the video at the right moment, then tap “Spot this moment”.",
     // Build 5 feedback ("Instagram player" batch): the image of the moment failed, we stay on the player.
     frameFailed: "The image of this moment couldn't be taken. Choose another moment.",
-    // The filmstrip (server switch): still images of the video, taken by our server.
-    filmstripPreparing: "Preparing the video's images…",
-    filmstripHelp: "Scroll through the video's images to the piece, then tap “Spot this moment”.",
-    filmstripPrivacy: "Images taken from the public video by our server, which requests it from Instagram without your identity and keeps neither the video nor the images.",
-    filmstripImage: (time: string, total: string) => `Video image at ${time} of ${total}`,
     // Build 7 (batch 4): an Instagram "/p/" link may be a photo, a carousel or a video: neutral texts.
     postTitle: (platform: string) => `${platform} post`,
     postBy: (platform: string, handle: string) => `${platform} post by @${handle}`,
@@ -526,14 +508,7 @@ export const en: Catalog = {
       clearZoneLabel: "Clear the circled area",
       photosBy: (platform: string, handle: string) => `${platform} photos by @${handle}`,
       photosTitle: (platform: string) => `${platform} photos`,
-      photoBy: (platform: string, handle: string) => `${platform} photo by @${handle}`,
-      photoTitle: (platform: string) => `${platform} photo`,
-      postBy: (platform: string, handle: string) => `${platform} post by @${handle}`,
-      postTitle: (platform: string) => `${platform} post`,
       attachedPhotos: (platform: string, position: string | null) => `Linked to the ${platform} photos${position === null ? "" : ` · ${position}`}`,
-      attachedPhoto: (platform: string) => `Linked to the ${platform} photo`,
-      attachedPost: (platform: string, position: string) => `Linked to the ${platform} post · ${position}`,
-      videoPosition: (i: number, n: number) => `Video ${i} of ${n}`,
       previous: "Previous item",
       next: "Next item",
       sharedAnonymously: "The pieces found will be added, without your name, to the pieces spotted in this post.",
@@ -651,90 +626,11 @@ export const en: Catalog = {
     },
   },
   videoLinkAuto: {
-    title: "What are you looking for in this video?",
-    placeholder: "e.g. the beige leather jacket on the girl on the left",
-    help: "Describe the piece and, if needed, where it appears: the AI uses your words to find it in the video.",
-    find: "Find the piece",
     // Video link without a price (2026-11-17): the description may also go to Google Shopping.
     // Suggestions lot (2026-11-21): the description becomes optional, and the name of the chosen piece follows the same path.
     privacy: `${BRAND} fetches the public video for the analysis only, without keeping it. With your consent, a few frames, and your description if you write one, are analyzed by an AI. If the results show no price, your description (or the name of the piece you chose) is also sent to Google Shopping through our provider SerpApi to find shops.`,
-    query: {
-      too_short: "Describe the piece in a few words.",
-      too_long: `Your description is too long: ${SEARCH_QUERY_MAX_LENGTH} characters at most.`,
-      link: "Describe the piece in words, without a link.",
-    },
-    player: (platform: string) => `Watch the video in the ${platform} player`,
     capture: "Take a screenshot instead",
     captureLead: "Here's how, in three steps:",
-    backToAuto: "Find the piece automatically",
-    // "analyse_video_ia" consent: the shared text (videoAuto.consentBody); here, only the decline.
-    consentDecline: "No thanks, take a screenshot",
-    waiting: {
-      title: "Analyzing the video",
-      steps: ["Fetching the video…", "The AI is looking for the piece…"],
-      usual: "This usually takes 10 to 25 seconds.",
-      slow: "This is taking longer than usual. Wait a little longer, or cancel to take a screenshot.",
-      stepLabel: (step: string, current: boolean) => (current ? `${step} (in progress)` : step),
-    },
-    moments: {
-      title: (count: number) => (count > 1 ? `${count} moments found` : "Moment found"),
-      lead: (count: number) => (count > 1 ? "The most likely one is selected. Tap another moment to choose it." : "Check that the frame surrounds the piece."),
-      choose: (rank: number, time: string) => `Moment ${rank}, at ${time}`,
-      search: "Start the search",
-      editQuery: "Edit the description",
-    },
-    failedTitle: "The video couldn't be analyzed",
-    notFoundTitle: "Piece not spotted",
-    privateTitle: "Private or removed video",
-    refused: {
-      title: (platform: string) => `${platform} refused access`,
-      message: (platform: string) => `${platform} didn't let ${BRAND} fetch this video, as sometimes happens: a screenshot will work just as well.`,
-    },
-    platformFallback: "TikTok or Instagram",
-    planB: {
-      capture: "Take a screenshot",
-      kept: "Your link and your description are kept.",
-      keptQuery: (query: string) => `Your description will be reused with the screenshot: “${query}”`,
-    },
-    failure: {
-      disabled: "Automatic link analysis isn't available right now: a screenshot will do.",
-      invalid_link: `This link doesn't lead to a video ${BRAND} can analyze: a screenshot will do.`,
-      invalid_query: `Describe the piece in a few words, without a link (${SEARCH_QUERY_MAX_LENGTH} characters at most).`,
-      unavailable: "This video couldn't be fetched right now: a screenshot will do.",
-      private: `This video is private, restricted to certain accounts or removed: ${BRAND} can't open it, but a screenshot works if you can still see it.`,
-      too_long: "This video is too long for automatic analysis: a screenshot of the right moment will do.",
-      timeout: "The video took too long to arrive: a screenshot will do.",
-      busy: "Automatic analysis is in high demand right now: a screenshot will do.",
-      no_moment: "The piece wasn't spotted in the video: refine your description, or take a screenshot.",
-      user_limit: "You've reached the daily limit for automatic analyses: a screenshot will do.",
-      global_limit: "Automatic analysis is in high demand today: a screenshot will do.",
-      rate_limited: "Too many requests at once: a screenshot will do, or try again in a few minutes.",
-      network: "Unable to connect: check your connection, then try again.",
-    },
-    // Suggestions lot (journey 2, 2026-11-21): "See the AI's suggestions" — the
-    // AI names the pieces it sees, without your words (VIDEO_PIECES_ENABLED).
-    pieces: {
-      lead: "The AI can suggest the pieces it sees in the video.",
-      show: "See the AI's suggestions",
-      or: "or describe the piece:",
-      title: (count: number) => (count > 1 ? "Which piece are you looking for?" : "One piece suggested"),
-      hint: (count: number) => (count > 1 ? "The AI suggests these pieces. Tap the one you're looking for." : "Check that the frame surrounds the piece."),
-      // Name of the group of pills, read by VoiceOver and screen readers on the website.
-      group: "Pieces suggested by the AI",
-      describe: "Describe the piece instead",
-      noneTitle: "No piece suggested",
-      noneMessage: "The AI didn't see any clear piece in this video: describe the one you're looking for, or take a screenshot.",
-      waitingSteps: ["Fetching the video…", "The AI is looking at the pieces…"],
-      // Under the screenshot offered after a failure, when nothing was written.
-      keptLink: "Your link is kept.",
-    },
-    // Build 2 feedback ("video first"): the player couldn't be used, the AI takes over.
-    playerLead: {
-      notHere: "The video couldn't be played here: the AI can look for the piece for you.",
-      snapshot: `${BRAND} couldn't take the frame of this moment: the AI can look for the piece for you.`,
-    },
-    // "Finishing touches" batch: short placeholder when the field is narrow or the text is enlarged.
-    placeholderShort: "e.g. the beige leather jacket",
   },
   visualSearchTip: {
     title: `${BRAND} in one gesture, from a screenshot`,
@@ -948,8 +844,6 @@ export const en: Catalog = {
     pausedTitle: "Search is temporarily paused",
     pausedTip: "Our search provider is having an outage and we've been notified. This attempt wasn't counted. Try again in a few minutes.",
     reportMenuLabel: "Report an inconsistent result",
-    reportTitle: "Inconsistent result",
-    reportQuestion: "What's wrong?",
     feedbackReasons: {
       image_title_mismatch: "The image and the title don't match",
       wrong_item: "Not the piece I was looking for (different type, color or model)",
@@ -957,9 +851,6 @@ export const en: Catalog = {
       wrong_price: "Wrong or missing price",
       duplicate: "Duplicate of another suggestion",
     },
-    reportSend: "Send",
-    reportSending: "Sending…",
-    reportCancel: "Cancel",
     reportWithdraw: "Withdraw my report",
     reportThanks: "Thank you, noted.",
     reportWithdrawn: "Report withdrawn.",
@@ -1136,19 +1027,14 @@ export const en: Catalog = {
     notFound: "This piece is no longer in your Wishlist",
     confirm: "Remove",
     removeConfirmWithPost: "Its post will be deleted too.",
-    shareTitle: "Share this wish",
     shareHint: "Your Wishlist stays private: nothing is shared without your consent.",
     republishVisibility: "Post to my profile, visible to:",
     republish: "Post to my profile",
-    republishing: "Posting…",
     republished: "Wish posted to your profile",
     republishError: "Couldn't post it. Try again.",
     sharedState: (privacy: string) => `On your profile, ${privacy}`,
     viewPost: "View post",
     shareAgainHint: "To change who can see it, edit the visibility from the post. To get a new image, delete the post, then post the wish again.",
-    sendToSomeone: `Send to someone on ${BRAND}`,
-    shareOutside: `Share outside ${BRAND}`,
-    share: "Share",
     collectionsCell: "Collections",
     linkCopied: "Link copied",
     shareMessage: (title: string, merchant: string | null) => `Spotted on ${BRAND}: ${title}${merchant ? ` at ${merchant}` : ""}`,
@@ -1179,16 +1065,10 @@ export const en: Catalog = {
     // Erasing your search history.
     eraseAllLink: "Clear",
     eraseAllLinkLabel: "Clear all search history",
-    eraseTileAction: "Delete from history",
     eraseOneTitle: "Delete this search?",
-    eraseOneBody:
-      "It disappears from your history along with its results (and its shared look page, if it has one): this can't be undone. What you kept from it stays: your Wishlist, your purchases, your price alerts, your posts and what you sent to a friend.",
     eraseAllTitle: "Clear all history?",
-    eraseAllBody:
-      "All your searches disappear from your history along with their results (and their shared look pages): this can't be undone. What you kept stays: your Wishlist, your purchases, your price alerts, your posts and what you sent to a friend.",
     eraseAllWhileSearching: "Your whole history is cleared, not just the searches shown.",
     eraseConfirm: "Clear",
-    eraseCancel: "Cancel",
     eraseDoneOne: "Search deleted",
     eraseDoneAll: "History cleared",
     eraseFailed: "The deletion didn't go through. Check your connection and try again.",
@@ -1265,7 +1145,6 @@ export const en: Catalog = {
     failedFor: (name: string, reason: string) => `${name}: ${reason}`,
   },
   messages: {
-    entry: "Messages",
     entryLabel: (n: number) => (n === 0 ? "Messages" : `Messages, ${n} unread`),
     title: "Messages",
     back: "Back",
@@ -1275,13 +1154,11 @@ export const en: Catalog = {
     boxesLabel: "Conversations or requests",
     main: "Primary",
     requests: "Requests",
-    requestsCount: (n: number) => `Requests · ${n}`,
     requestsLabel: (n: number) => `Requests, ${n} waiting`,
     emptyTitle: "No conversations yet",
     emptyBody: "Write to a member or send them a piece.",
     loadError: "Couldn't load your messages.",
     loadMore: "Show older conversations",
-    unread: "Unread",
     rowLabel: (name: string, preview: string, unread: boolean) => `${name}${unread ? ", unread" : ""}. ${preview}`,
     previewMine: (text: string) => `You: ${text}`,
     previewWish: "Shared wish",
@@ -1292,7 +1169,6 @@ export const en: Catalog = {
     messageButtonLabel: (name: string) => `Write to ${name}`,
     placeholder: "Write a message…",
     send: "Send",
-    sending: "Sending…",
     sendError: "Couldn't send your message. Try again.",
     attachWish: "Attach a wish",
     removeWish: "Remove the attached wish",
@@ -1310,7 +1186,6 @@ export const en: Catalog = {
     declineConfirm: "Decline this invitation?",
     declineConfirmLine: "This person won't be notified.",
     declineConfirmCta: "Decline",
-    cancel: "Cancel",
     actionError: "Couldn't send your answer. Try again.",
     loadConversationError: "Couldn't load this conversation.",
     loadingConversation: "Loading the conversation",
@@ -1327,7 +1202,6 @@ export const en: Catalog = {
     more: "Report or block",
     viewProfile: "View profile",
     wishLabel: (title: string) => `Wish: ${title}`,
-    sendToConversation: "Send in a conversation",
     chooseTitle: "Send in…",
     chooseHint: "You can add a note before sending the wish.",
     chooseEmpty: "No conversations yet. Search for someone above to write to them.",
@@ -1341,8 +1215,6 @@ export const en: Catalog = {
     pickerLoadMore: "Show more",
     // “Send to a friend” from the Result screen: a find from one of your
     // searches goes into a conversation, without being saved to your Wishlist.
-    sendToFriend: "Send to a friend",
-    sendToFriendLabel: (title: string) => `Send ${title} to a friend`,
     chooseHintPiece: "You can add a note before sending the piece.",
     chooseSomeoneElse: "Write to someone else",
     chooseSearchLabel: "Search for a profile",
@@ -1381,7 +1253,6 @@ export const en: Catalog = {
     settingSwitchLabel: "Get a notification for each new message",
     settingOn: "On: a notification tells you about a new message or invitation, with the person's name, never the content.",
     settingOff: `Off: you see your new messages when you open ${BRAND}.`,
-    settingLoading: "Loading your choice…",
     settingFailed: "Your choice couldn't be saved. Try again.",
   },
   // The alert written in the page, on one line under the item (founder's feedback on build 15, point 10; sketch approved on
@@ -1449,8 +1320,6 @@ export const en: Catalog = {
     switchTurnsOn: "This also turns on “Price and stock alerts” in Settings.",
     iphoneOnly: `Alert notifications arrive in the ${BRAND} iPhone app.`,
     save: "Save",
-    saving: "Saving…",
-    cancel: "Cancel",
     saved: "Alert saved",
     saveError: "Your choice couldn't be saved. Check your connection, then try again.",
     notTrackable: "This piece can't be followed: its shop or product isn't recognized.",
@@ -1479,8 +1348,6 @@ export const en: Catalog = {
     reportBody:
       "Marked sold out in your Wishlist, then for others once three members have reported it in a row. Nobody will know it was you.",
     reportConfirm: "Yes, no longer available",
-    reportSending: "Sending…",
-    reportCancel: "Cancel",
     reportDone: "Thanks, noted",
     reportLimit: "You've reported a lot of pieces today. Try again tomorrow.",
     reportNotTrackable: "This piece can't be reported: its shop or product isn't recognized.",
@@ -1489,7 +1356,6 @@ export const en: Catalog = {
     // Journey 3: the price drop shows in the app (Wishlist grid, wish page),
     // even with the "Price and stock alerts" switch off.
     priceDrop: "Price drop",
-    priceDropAt: (price: string) => `Price drop: ${price}`,
     priceDropAtSpoken: (price: string) => `price drop: ${price}`,
     // "Visible alerts" lot: updates at the top of your Wishlist. Each line
     // gives the price seen, its day and its shop; the gap is with your
@@ -1550,8 +1416,6 @@ export const en: Catalog = {
     shareConfirm:
       "Your friends, meaning members you follow who follow you back, will see the collection's name and, for each wish, its title, image, price and the link to the shop. Never your notes. You can make it private again at any time.",
     shareConfirmCta: "Show to my friends",
-    shared: "Collection visible to your friends",
-    madePrivate: "Collection is private again",
     delete: "Delete the collection",
     deleteTitle: "Delete this collection?",
     deleteLine: "Its wishes stay in your Wishlist.",
@@ -1598,8 +1462,6 @@ export const en: Catalog = {
     privateNotOnShelf: "A wish in a “Private” collection doesn't appear in the wishes your friends see, unless it is also in a “My friends” collection.",
   },
   received: {
-    title: "Received pieces",
-    back: "Back",
     emptyTitle: "No pieces received yet",
     empty: "When someone sends you a piece, it will appear here.",
     loadError: "Couldn't load received pieces.",
@@ -1646,8 +1508,6 @@ export const en: Catalog = {
   feed: {
     emptyTitle: "Your feed is still quiet",
     emptyBody: "Follow profiles to see their posts here.",
-    emptySpot: "Spot a piece",
-    emptyPublish: "Post a photo",
     emptyFind: "Search for profiles",
     title: "Feed",
     loadError: "Couldn\'t load the feed.",
@@ -1661,7 +1521,6 @@ export const en: Catalog = {
     countLabel: (n: number) => (n === 0 ? "Comment" : `${n} comment${n === 1 ? "" : "s"}`),
     placeholder: "Add a comment…",
     send: "Post",
-    sending: "Sending…",
     empty: "No comments yet.",
     delete: "Delete",
     deleteConfirm: "Delete this comment?",
@@ -1669,13 +1528,11 @@ export const en: Catalog = {
     error: "Your comment couldn't be sent. Try again.",
     loadError: "Couldn\'t load the comments.",
     more: "More options for this comment",
-    share: "Share the post",
     linkCopied: "Link to the post copied",
     showMore: "Show more comments",
   },
   postDetail: {
     title: "Post",
-    visibility: "Who can see this post",
     visibilityMenu: "Visibility",
     visibilityChanged: (label: string) => `Visibility: ${label}`,
     visibilityError: "The change couldn't be saved. Try again.",
@@ -1684,24 +1541,19 @@ export const en: Catalog = {
     deleteConfirm: "Its likes will be deleted too.",
     deleteConfirmPurchase: "The piece stays in your purchases.",
     deleteConfirmWish: "The piece stays in your Wishlist.",
-    deleting: "Deleting…",
     deleted: "Post deleted",
     deleteError: "The post couldn't be deleted. Try again.",
     notFound: "This post isn't available",
-    cancel: "Cancel",
     confirm: "Delete",
   },
   userProfile: {
-    posts_count: (n: number) => `${n.toLocaleString("en-US")} post${n === 1 ? "" : "s"}`,
     followers: (n: number) => `${n.toLocaleString("en-US")} follower${n === 1 ? "" : "s"}`,
     following: (n: number) => `${n.toLocaleString("en-US")} following`,
     follow: "Follow",
     followButtonFor: (action: string, name: string) => `${action}: ${name}`,
-    unfollow: "Unfollow",
     unfollowHint: "Tap to unfollow",
     followError: "Couldn't update this follow. Try again.",
     posts: "Posts",
-    noPosts: "No visible posts yet.",
     notFound: "This profile isn't available",
     loadError: "Couldn\'t load this profile.",
     more: "Report or block",
@@ -1741,8 +1593,6 @@ export const en: Catalog = {
     // Build 2 feedback (compact Wishlist): the privacy sentence behind a lock, search behind a magnifier,
     // sort in a button. Neutral title: it stays true the day your friends can see your Wishlist.
     privacyTitle: "Who can see your Wishlist",
-    privacyOk: "OK",
-    searchClose: "Close search",
     sortShort: { recent: "Recent", price_asc: "Price low to high", price_desc: "Price high to low" },
     sortButtonLabel: (current: string) => `Sort, currently: ${current}`,
     privateNoteFriends: "Your friends see your Wishlist, except wishes only in “Private” collections. You can turn this off in Settings.",
@@ -1753,13 +1603,10 @@ export const en: Catalog = {
     purchases: "Purchases",
     lifestyle: "Lifestyle",
     tabsLabel: "Profile sections",
-    edit: "Edit",
     posts: "Posts",
     purchasesCount: (n: number) => `${n.toLocaleString("en-US")} purchase${n === 1 ? "" : "s"}`,
     postsCount: (n: number) => `${n.toLocaleString("en-US")} post${n === 1 ? "" : "s"}`,
     verified: "Verified purchase",
-    publish: "Post",
-    follow: "Follow",
     followers: "Followers",
     followingCount: "Following",
     emptyVaultTitle: "No purchases yet",
@@ -1839,7 +1686,6 @@ export const en: Catalog = {
     addPhoto: "Add a photo",
     selectedPhoto: "Selected photo",
     captionPlaceholder: "Write a caption…",
-    piecesLabel: "Identified pieces",
     addPiece: "Identify a piece",
     published: "Posted",
     visibility: "Who can see this post",
@@ -1865,7 +1711,6 @@ export const en: Catalog = {
     account: "Account",
     preferences: "Preferences",
     editProfile: "Edit profile",
-    privacy: "Public or private profile",
     exportData: "Export my data",
     deleteAccount: "Delete my account",
     deleteConfirm: "This can't be undone. All your data will be deleted with no possibility of recovery.",
@@ -1957,8 +1802,6 @@ export const en: Catalog = {
     deleteError: "The account couldn't be deleted. Check your connection, then try again.",
     deleteTypeWord: (word: string) => `To confirm, type ${word} below.`,
     deleteWordLabel: (word: string) => `Confirmation word: ${word}`,
-    // "Matching the mockups" batch: the username row, at the top of the "Account" card.
-    usernameLabel: "Username",
     // Lot 7B, fixes: the "name the piece with the AI" agreement, withdrawable here like the others. PROVISIONAL TEXTS, to be approved.
     namedPieceTitle: "Name the piece with the AI",
     namedPieceSwitchLabel: "Name the piece with an AI",
@@ -2011,7 +1854,6 @@ export const en: Catalog = {
     ],
     contactTitle: "Write to us",
     contactBody: "A question, a problem, content to report to us: write to us.",
-    write: "Send an email",
     documentsTitle: "Documents",
   },
   site: {
@@ -2035,7 +1877,6 @@ export const en: Catalog = {
     acceptedToast: "Your acceptance has been recorded.",
     acceptFailed: "Your acceptance couldn't be recorded. Try again.",
     statusFailed: "Couldn\'t check your acceptance of this document.",
-    retry: "Try again",
     analyticsPrompt:
       `Help us improve ${BRAND}: would you like to share usage statistics? Never your content, your name or your email. You can change this at any time in Settings.`,
     analyticsPromptYes: "Yes, gladly",
@@ -2053,7 +1894,6 @@ export const en: Catalog = {
     username: "Username",
     displayName: "Display name",
     bio: "Bio",
-    bioPlaceholder: "A few words about you…",
     save: "Save",
     saving: "Saving…",
     saved: "Profile updated",
@@ -2090,7 +1930,6 @@ export const en: Catalog = {
     preview: "Preview",
     validate: "Choose",
     sending: "Uploading…",
-    deleting: "Deleting…",
     removed: "Profile photo deleted",
     sendError: "Couldn't upload the photo. Try again.",
     removeError: "Couldn't delete the photo. Try again.",
@@ -2101,7 +1940,6 @@ export const en: Catalog = {
   },
   notifications: {
     title: "Activity",
-    empty: "No activity yet.",
     emptyTitle: "Nothing new",
     emptyBody: "Likes, follows, comments and price drops on your Wishlist will show up here.",
     follow: "started following you.",
@@ -2299,7 +2137,6 @@ export const en: Catalog = {
     waking: `${BRAND} is waking up…`,
     offlineLabel: "No internet connection",
     retryHint: "Checks the connection again.",
-    checking: "Checking the connection…",
     backOnline: "Back online.",
   },
   auth: {
@@ -2316,7 +2153,6 @@ export const en: Catalog = {
       signupsClosed: "Sign-ups aren't open at the moment.",
     },
     continueWithApple: "Continue with Apple",
-    continueWithEmail: "Continue with email",
     // « Continuer avec Apple » (décision du fondateur du 16 décembre 2026 ; derrière une option éteinte par défaut).
     appleFailed: "Signing in with Apple didn't work. Try again.",
     email: "Email",
@@ -2367,7 +2203,6 @@ export const en: Catalog = {
     signUp: {
       title: "Create an account",
       subtitle: "Find where to buy the pieces you spot.",
-      confirmPassword: "Confirm password",
       consent: "I accept the terms of use and the privacy policy.",
       ageDeclaration: `I confirm that I am at least ${MINIMUM_AGE} years old.`,
       consentRequired: "Accept the terms of use and the privacy policy to continue.",
@@ -2505,7 +2340,6 @@ export const en: Catalog = {
     lockLabel: "Private account",
     requested: "Requested",
     requestedHint: "Tap to cancel",
-    cancelRequest: "Cancel request",
     requestsTitle: "Follow requests",
     requestsEntry: (n: number) => `Follow requests (${n})`,
     accept: "Accept",
@@ -2533,7 +2367,6 @@ export const en: Catalog = {
     removeLabel: (name: string) => `Remove ${name} from your followers`,
     removeConfirm: (name: string) => `Remove ${name} from your followers?`,
     removeConfirmLine: "They won't be notified.",
-    removeNotePublic: "Your account is public: this person can follow you again. To prevent it, block them.",
     removed: "Follower removed",
     removeError: "Couldn't remove this follower. Try again.",
     openFollowers: (n: number) => `${n.toLocaleString("en-US")} follower${n === 1 ? "" : "s"}, open the list`,
@@ -2627,7 +2460,6 @@ export const en: Catalog = {
     listEmptyHint: "Tap the bookmark under a post to find it here.",
     listLoadError: "Your saved posts couldn't be loaded.",
     loadMore: "Show more",
-    collectionTab: "Posts",
     collectionTabLabel: (name: string) => `Added to “${name}”.`,
     collectionEmpty: "No posts in this collection",
     privateNote: "Only you can see your saved posts.",
@@ -2644,7 +2476,6 @@ export const en: Catalog = {
     pinned: "Post pinned",
     unpinned: "Post unpinned",
     pinError: "The pin couldn't be changed. Try again.",
-    pinHint: "Pinned posts (up to 3) appear first on your profile.",
     pinnedMark: "Pinned",
     linkLabel: "Link",
     linkHelp: "An address starting with https://. It is visible on your profile.",

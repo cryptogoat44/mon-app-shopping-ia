@@ -345,16 +345,6 @@ export function TagIcon({ size = 16, tint = color.encre, strokeWidth = iconStrok
   );
 }
 
-export function NotFoundIcon({ size = 44, tint = color.acier, strokeWidth = 1.3 }: IconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <Circle cx={10.5} cy={10.5} r={6.5} stroke={tint} strokeWidth={strokeWidth} />
-      <Path d="M15.2 15.2L19 19" stroke={tint} strokeWidth={strokeWidth} strokeLinecap="round" />
-      <Path d="M8 13l5-5" stroke={tint} strokeWidth={strokeWidth * 0.9} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
 /** Image retirée (lot 5, partie B) : un cadre d'image barré. */
 export function ImageOffIcon({ size = 24, tint = color.acier, strokeWidth = iconStroke(size) }: IconProps) {
   return (
