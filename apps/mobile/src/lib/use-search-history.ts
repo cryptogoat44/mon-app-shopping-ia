@@ -4,6 +4,7 @@ import { t } from "@/i18n";
 import { getHistoryPage, HistorySearchUnavailableError } from "@/api/client";
 import type { Piece } from "@/api/types";
 import { HISTORY_SEARCH_DELAY_MS, historyCursor, mergeHistoryPage, normalizeHistoryQuery, reuseHistoryEntries } from "@/lib/recent-searches";
+import { nextMoment, type HistoryRead } from "@/lib/history-marks";
 import { deleteAllSearches, deleteSearch, erasedLocally, useErasedThisVisit, visibleHistory, type EraseResult } from "@/lib/history-erase";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 
@@ -55,6 +56,8 @@ export function useSearchHistory() {
     stateRef.current = { entries, ended, status, query };
   });
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Prévenus à chaque première page lue (components/recent-search-actions.tsx : « Gardée » oubliée ou non).
+  const readListeners = useRef(new Set<(read: HistoryRead) => void>());
 
   useEffect(
     () => () => {
@@ -68,6 +71,7 @@ export function useSearchHistory() {
     const q = asked === undefined ? stateRef.current.query : asked;
     const request = ++requestRef.current;
     busyRef.current = true;
+    const startedAt = nextMoment();
     // Les lignes déjà là restent pendant une relecture du même mode (retour sur Spotter, tirer pour actualiser).
     // Build 12, lot 7 (fluidité, cause 8 de l'audit du 18 décembre 2026) : cases déjà affichées, sans échec en cours,
     // la relecture se fait sans bruit — plus de passage par « chargement » (rien ne s'affichait de plus, mais la grille
@@ -103,6 +107,7 @@ export function useSearchHistory() {
       const page = await getHistoryPage({ q });
       if (request !== requestRef.current) return false;
       showPage(page);
+      readListeners.current.forEach((listener) => listener({ startedAt, pieceIds: page.map((entry) => entry.piece.id) }));
       busyRef.current = false;
       return true;
     } catch (error) {
@@ -196,6 +201,14 @@ export function useSearchHistory() {
   // relecture ratée garde les lignes affichées).
   useResumeRefresh(() => void load());
   const more = useCallback(() => void loadMore(), [loadMore]);
+  /** Prévenu à chaque première page lue, en même temps qu'elle s'affiche ; la fonction rendue arrête. */
+  const onRead = useCallback((listener: (read: HistoryRead) => void) => {
+    const listeners = readListeners.current;
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  }, []);
 
   // Effacer l'historique (lot « effacer l'historique ») : la case disparaît
   // tout de suite (`hidden`, ou tout pendant `clearing`) et revient à sa place
@@ -263,6 +276,7 @@ export function useSearchHistory() {
     loaded,
     empty: empty === true,
     reload,
+    onRead,
     loadMore: more,
     retry,
     remove,
