@@ -17,11 +17,6 @@ import { suspendedAmong } from "./moderation.js";
 import { functionAbsent, type SchemaState } from "./schemaState.js";
 import { extractOwnedStoragePath } from "./storage.js";
 
-export const PROFILE_MODERATION_UNAVAILABLE = {
-  error: "profile_moderation_unavailable",
-  message: "Le retrait d'une bio ou d'une photo de profil n'est pas encore disponible.",
-} as const;
-
 /** Bucket public des photos de profil (migration 0009). */
 export const AVATAR_BUCKET = "avatars";
 
