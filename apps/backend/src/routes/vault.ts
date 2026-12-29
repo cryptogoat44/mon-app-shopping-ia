@@ -466,7 +466,7 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
 
-    await fastify.supabaseAdmin
+    const { error: postsError } = await fastify.supabaseAdmin
       .from("posts")
       .update({ media_url: newUrl })
       .eq("vault_item_id", id)
@@ -474,8 +474,12 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
       .eq("media_url", oldUrl);
 
     // Ancienne photo : supprimée seulement si elle était à lui, dans son
-    // dossier (sinon, image de marchand : rien à supprimer, sans alerte).
-    if (extractOwnedStoragePath(oldUrl, "vault-media", userId)) {
+    // dossier (sinon, image de marchand : rien à supprimer, sans alerte), et
+    // si ses publications ont bien reçu la nouvelle : sinon elles montrent
+    // encore l'ancienne, qui reste (au pire, un fichier gardé pour rien).
+    if (postsError) {
+      request.log.error({ error: postsError }, "Photo du vault changée, mais pas dans ses publications : ancienne photo gardée");
+    } else if (extractOwnedStoragePath(oldUrl, "vault-media", userId)) {
       await deleteOwnedStorageFile(fastify, "vault-media", userId, oldUrl);
     }
 
