@@ -36,35 +36,46 @@ import { chunks, readAll } from "./pagedReads.js";
 import { lookPagesReady, removeLookImages } from "./lookPages.js";
 import { parisMidnight } from "./searchCapacityStatus.js";
 import { COMPLEMENT_RUNNING_MAX_MS } from "./deferredComplement.js";
+import { schemaAbsent, SCHEMA_UNKNOWN_RETRY_MS, type SchemaState } from "./schemaState.js";
 
 /** Sonde refaite au plus toutes les 5 minutes tant que 0059 manque. */
 const SCHEMA_RETRY_MS = 5 * 60_000;
 
 let schemaReadyAt: number | null = null;
 let schemaMissingAt: number | null = null;
+let schemaUnknownAt: number | null = null;
 let schemaProbe: Promise<boolean> | null = null;
 
-async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
   try {
     const { error } = await fastify.supabaseAdmin.from("product_searches").select("erased_at").limit(0);
-    if (!error) return true;
-    fastify.log.warn({ code: error.code ?? null }, "Effacement de l'historique indisponible : migration 0059 absente, aucun bouton d'effacement");
+    if (!error) return "ready";
+    code = error.code ?? null;
+    if (schemaAbsent(error)) {
+      fastify.log.warn({ code }, "Effacement de l'historique indisponible : migration 0059 absente, aucun bouton d'effacement");
+      return "absent";
+    }
   } catch {
-    fastify.log.warn({ code: null }, "Effacement de l'historique indisponible : schéma illisible, aucun bouton d'effacement");
+    // Base injoignable : dit juste après.
   }
-  return false;
+  fastify.log.warn({ code }, "Effacement de l'historique indisponible : schéma illisible, aucun bouton d'effacement");
+  return "unknown";
 }
 
 /** La base a-t-elle la migration 0059 ? Mémorisé une fois vu ; absent, un
- * avertissement, puis la sonde n'est refaite qu'au bout de 5 minutes. */
+ * avertissement, puis la sonde n'est refaite qu'au bout de 5 minutes ; base
+ * illisible : non aussi, mais seulement 30 secondes. */
 export async function searchEraseReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
   if (schemaReadyAt !== null) return true;
   if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return false;
+  if (schemaUnknownAt !== null && now() - schemaUnknownAt < SCHEMA_UNKNOWN_RETRY_MS) return false;
   schemaProbe ??= probeSchema(fastify)
-    .then((ready) => {
-      if (ready) schemaReadyAt = now();
-      else schemaMissingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") schemaReadyAt = now();
+      else if (state === "absent") schemaMissingAt = now();
+      else schemaUnknownAt = now();
+      return state === "ready";
     })
     .finally(() => {
       schemaProbe = null;
@@ -76,6 +87,7 @@ export async function searchEraseReady(fastify: Pick<FastifyInstance, "supabaseA
 export function resetSearchEraseProbe(): void {
   schemaReadyAt = null;
   schemaMissingAt = null;
+  schemaUnknownAt = null;
   schemaProbe = null;
 }
 

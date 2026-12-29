@@ -33,6 +33,7 @@ import { MAX_MATCHES, MAX_PRICED_ADDITIONS, type VisualMatch } from "../services
 import { voieCEnabled } from "./aiSwitches.js";
 import { photoCallsLeft, VOIE_C_BUDGET, type Deadline } from "./deadline.js";
 import type { SearchReservation } from "./searchCapacity.js";
+import { probeError, schemaAbsent, SCHEMA_UNKNOWN_RETRY_MS, type SchemaState } from "./schemaState.js";
 import { brandHasOfficialShop, isBrandPiece, isBrandShop, withoutDubiousOffers, type TrustOffer } from "./shopTrust.js";
 import { verdictTier } from "./lightSort.js";
 import { AI_ERROR_KINDS, NO_QUERY_REASONS, totalSeconds, type AiErrorKind, type ComplementMeasure, type NoQueryReason } from "./searchMeasure.js";
@@ -974,9 +975,11 @@ const CACHE_COLUMNS_0028 = "key, step, payload, created_at, expires_at";
 
 let schemaReadyAt: number | null = null;
 let schemaMissingAt: number | null = null;
+let schemaUnknownAt: number | null = null;
 let schemaProbe: Promise<boolean> | null = null;
 
-async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
   try {
     const db = fastify.supabaseAdmin;
     const checks = await Promise.all([
@@ -984,26 +987,33 @@ async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log
       db.from("product_matches").select("origin").limit(0),
       db.from("search_cache").select(CACHE_COLUMNS_0028).limit(0),
     ]);
-    const failed = checks.find((check) => check.error);
-    if (!failed) return true;
-    fastify.log.error({ code: failed.error?.code ?? null }, "Voie C coupée : migration 0028 absente ou incomplète, résultats Lens seuls");
+    const error = probeError(checks);
+    if (!error) return "ready";
+    code = error.code ?? null;
+    if (schemaAbsent(error)) {
+      fastify.log.error({ code }, "Voie C coupée : migration 0028 absente ou incomplète, résultats Lens seuls");
+      return "absent";
+    }
   } catch {
-    fastify.log.error({ code: null }, "Voie C coupée : schéma illisible, résultats Lens seuls");
+    // Base injoignable : dit juste après.
   }
-  return false;
+  fastify.log.error({ code }, "Voie C coupée : schéma illisible, résultats Lens seuls");
+  return "unknown";
 }
 
 /** La base a-t-elle la migration 0028 ? Mémorisé une fois vu ; absent, un
  * journal d'erreur puis Lens seul, et la sonde n'est refaite qu'au bout de
- * 5 minutes. */
+ * 5 minutes ; base illisible : Lens seul aussi, mais seulement 30 secondes. */
 export async function voieCSchemaReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
   if (schemaReadyAt !== null) return true;
   if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return false;
+  if (schemaUnknownAt !== null && now() - schemaUnknownAt < SCHEMA_UNKNOWN_RETRY_MS) return false;
   schemaProbe ??= probeSchema(fastify)
-    .then((ready) => {
-      if (ready) schemaReadyAt = now();
-      else schemaMissingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") schemaReadyAt = now();
+      else if (state === "absent") schemaMissingAt = now();
+      else schemaUnknownAt = now();
+      return state === "ready";
     })
     .finally(() => {
       schemaProbe = null;
@@ -1015,6 +1025,7 @@ export async function voieCSchemaReady(fastify: Pick<FastifyInstance, "supabaseA
 export function resetVoieCSchemaProbe(): void {
   schemaReadyAt = null;
   schemaMissingAt = null;
+  schemaUnknownAt = null;
   schemaProbe = null;
 }
 

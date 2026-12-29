@@ -34,6 +34,7 @@ import { VIDEO_PRODUCTS_LIMIT } from "@monapp/shared-types";
 import { pageKey } from "../services/matchFilters.js";
 import { fetchAffiliateUrls, isAffiliateLink } from "./affiliateLinks.js";
 import { DatabaseReadError, parseDbRows, webUrlOrNull } from "./validation.js";
+import { functionAbsent, SCHEMA_UNKNOWN_RETRY_MS, type SchemaState } from "./schemaState.js";
 import { searchEraseReady } from "./searchErase.js";
 import { keptMatchRows } from "./searchRows.js";
 
@@ -54,38 +55,57 @@ const SCHEMA_RETRY_MS = 5 * 60_000;
 
 type Server = Pick<FastifyInstance, "supabaseAdmin" | "log">;
 
-let knownVersion: { version: number; at: number } | null = null;
-let schemaProbe: Promise<number> | null = null;
+/** `readable` : la base a répondu. Sinon, la version 0 ne dit rien de 0038. */
+interface SeenVersion {
+  version: number;
+  readable: boolean;
+}
 
-async function probeSchema(fastify: Server): Promise<number> {
+let knownVersion: (SeenVersion & { at: number }) | null = null;
+let schemaProbe: Promise<SeenVersion> | null = null;
+
+async function probeSchema(fastify: Server): Promise<SeenVersion> {
   try {
     const { data, error } = await fastify.supabaseAdmin.rpc("video_memory_version");
-    if (!error && typeof data === "number" && data >= VIDEO_MEMORY_REQUIRED_VERSION) return data;
+    if (!error && typeof data === "number" && data >= VIDEO_MEMORY_REQUIRED_VERSION) return { version: data, readable: true };
     if (!error && typeof data === "number" && data >= 1) {
       fastify.log.warn({ version: data }, "Mémoire des vidéos coupée : migration 0039 absente (garde-fous manquants)");
-      return data;
+      return { version: data, readable: true };
     }
-    fastify.log.warn({ code: (error as { code?: string } | null)?.code ?? null }, "Mémoire des vidéos coupée : migration 0038 absente");
+    const code = (error as { code?: string } | null)?.code ?? null;
+    if (functionAbsent(error) || (!error && typeof data === "number")) {
+      fastify.log.warn({ code }, "Mémoire des vidéos coupée : migration 0038 absente");
+      return { version: 0, readable: true };
+    }
+    fastify.log.warn({ code }, "Mémoire des vidéos coupée : réponse illisible");
   } catch {
     fastify.log.warn({ code: null }, "Mémoire des vidéos coupée : base illisible");
   }
-  return 0;
+  return { version: 0, readable: false };
 }
 
-/** Version de la mémoire dans la base (0 : migration 0038 absente).
- * Mémorisée une fois la version exigée vue ; sinon la sonde n'est refaite
- * qu'au bout de 5 minutes. */
-export async function videoMemoryVersion(fastify: Server, now: () => number = Date.now): Promise<number> {
-  if (knownVersion && (knownVersion.version >= VIDEO_MEMORY_REQUIRED_VERSION || now() - knownVersion.at < SCHEMA_RETRY_MS)) return knownVersion.version;
+/** Ce que dit la sonde. Mémorisé une fois la version exigée vue ; sinon la
+ * sonde n'est refaite qu'au bout de 5 minutes (30 secondes si la base n'a
+ * pas répondu). */
+async function seenVersion(fastify: Server, now: () => number): Promise<SeenVersion> {
+  if (knownVersion) {
+    const retryMs = knownVersion.readable ? SCHEMA_RETRY_MS : SCHEMA_UNKNOWN_RETRY_MS;
+    if (knownVersion.version >= VIDEO_MEMORY_REQUIRED_VERSION || now() - knownVersion.at < retryMs) return knownVersion;
+  }
   schemaProbe ??= probeSchema(fastify)
-    .then((version) => {
-      knownVersion = { version, at: now() };
-      return version;
+    .then((seen) => {
+      knownVersion = { ...seen, at: now() };
+      return seen;
     })
     .finally(() => {
       schemaProbe = null;
     });
   return schemaProbe;
+}
+
+/** Version de la mémoire dans la base (0 : migration 0038 absente, ou base illisible). */
+export async function videoMemoryVersion(fastify: Server, now: () => number = Date.now): Promise<number> {
+  return (await seenVersion(fastify, now)).version;
 }
 
 /** La mémoire est-elle servie ? Seulement avec la migration 0039. */
@@ -94,9 +114,12 @@ export async function videoMemoryReady(fastify: Server, now: () => number = Date
 }
 
 /** Les tables de la mémoire existent-elles (0038) ? Pour l'export RGPD : ce
- * qui a été noté doit y figurer, même si la mémoire est coupée. */
-export async function videoMemoryStored(fastify: Server): Promise<boolean> {
-  return (await videoMemoryVersion(fastify)) >= 1;
+ * qui a été noté doit y figurer, même si la mémoire est coupée. « Inconnue »
+ * quand la base n'a pas répondu : l'export échoue au lieu de taire la section. */
+export async function videoMemoryStoredState(fastify: Server): Promise<SchemaState> {
+  const seen = await seenVersion(fastify, Date.now);
+  if (!seen.readable) return "unknown";
+  return seen.version >= 1 ? "ready" : "absent";
 }
 
 /** Tests seulement : oublie la sonde. */

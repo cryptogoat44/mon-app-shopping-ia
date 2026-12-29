@@ -1,20 +1,21 @@
 import type { FastifyInstance } from "fastify";
 import { DEFAULT_MESSAGE_REACTION } from "@monapp/shared-types";
 import { chunks, readAll } from "./pagedReads.js";
-import { messageActionsReady, messageReactionEmojisReady, messageReactionKindsReady, messagesReady } from "./messaging.js";
-import { collectionsReady } from "./collections.js";
-import { collectionModerationReady } from "./collectionModeration.js";
-import { activityPushReady, pushReady } from "./push.js";
+import { messageActionsSchemaState, messageReactionEmojisSchemaState, messageReactionKindsSchemaState, messagesSchemaState } from "./messaging.js";
+import { collectionsSchemaState } from "./collections.js";
+import { collectionModerationSchemaState } from "./collectionModeration.js";
+import { activityPushReady, pushSchemaState } from "./push.js";
+import type { SchemaState } from "./schemaState.js";
 import { wishAlertsSchemaState, wishAlertsSchemaVersion } from "./wishAlertsSchema.js";
-import { tryonSchemaReady } from "./tryon/schema.js";
-import { videoMemoryStored } from "./videoMemory.js";
+import { tryonSchemaState } from "./tryon/schema.js";
+import { videoMemoryStoredState } from "./videoMemory.js";
 import { privateAccountsReady } from "./audience.js";
 import { commentThreadsReady } from "./comments.js";
 import { postExtrasReady } from "./postExtras.js";
 import { savedPostsReady } from "./savedPosts.js";
-import { LOOK_IMAGE_BUCKET, lookImagePath, lookPagesReady, lookUrl } from "./lookPages.js";
+import { LOOK_IMAGE_BUCKET, lookImagePath, lookPagesSchemaState, lookUrl } from "./lookPages.js";
 import { postVisibleTo, readAudience, type Audience } from "./audience.js";
-import { memberQuotasReady } from "./memberQuotas.js";
+import { memberQuotasSchemaState } from "./memberQuotas.js";
 
 // Export RGPD (droit d'accès et de portabilité) : lecture de TOUTES les
 // données personnelles d'un compte. Toute nouvelle table contenant des
@@ -601,17 +602,24 @@ export async function collectExport(
     }
   }
   const none: ExportRow[] = [];
+  // Une migration absente donne une section vide : il n'y a rien à lire. Mais
+  // quand la base n'a pas répondu à la sonde, on ne sait pas : c'est noté comme
+  // une lecture en échec, jamais comme une section vide.
+  const present = (name: string, state: SchemaState): boolean => {
+    if (state === "unknown") failures.push(name);
+    return state === "ready";
+  };
 
   // Tables sans user_id direct (product_matches, post_tagged_pieces,
   // affiliate_conversions) : on récupère d'abord les lignes parentes de
   // l'utilisateur, puis leurs enfants par identifiant — plus simple et
   // plus sûr qu'un filtre sur une ressource jointe.
   // Lot messages : sans la migration 0032, aucune conversation (sections vides).
-  const withMessages = await messagesReady(fastify);
+  const withMessages = present("messages", await messagesSchemaState(fastify));
   // Lot collections : sans la migration 0033, aucune collection (sections vides).
-  const withCollections = await collectionsReady(fastify);
+  const withCollections = present("collections", await collectionsSchemaState(fastify));
   // Lot modération des collections : sans la migration 0034, ni masquage ni image retirée.
-  const moderatedCollections = withCollections && (await collectionModerationReady(fastify));
+  const moderatedCollections = withCollections && present("collections", await collectionModerationSchemaState(fastify));
   const [productSearches, posts, affiliateClicks, conversations] = await Promise.all([
     section("productSearches", () => listWhere(db, "product_searches", "*", "user_id", userId, BY_DATE), none),
     section("posts", () => listWhere(db, "posts", "*", "user_id", userId, BY_DATE), none),
@@ -721,12 +729,12 @@ export async function collectExport(
   // Lot « découverte » : avec la migration 0051 (qui demande 0036), les quatre
   // réponses de l'activité de chaque appareil ; sonde illisible : la section
   // échoue (export incomplet, à refaire) plutôt que de les taire.
-  const withAlerts = (await wishAlertsSchemaState(fastify)) === "ready";
+  const withAlerts = present("wishAlerts", await wishAlertsSchemaState(fastify));
   const alertColumns = alertExportColumns(withAlerts ? await wishAlertsSchemaVersion(fastify) : 1);
   const pushDevices = await section(
     "pushDevices",
     async () => {
-      if (!(await pushReady(fastify))) return none;
+      if (!present("pushDevices", await pushSchemaState(fastify))) return none;
       const columns = !withAlerts ? PUSH_DEVICE_EXPORT_COLUMNS : (await activityPushReady(fastify)) ? PUSH_DEVICE_EXPORT_COLUMNS_ACTIVITY : PUSH_DEVICE_EXPORT_COLUMNS_ALERTS;
       return listWhere(db, "push_tokens", columns, "user_id", userId, ["created_at", "token"]);
     },
@@ -751,7 +759,7 @@ export async function collectExport(
     section("stockReports", () => (withAlerts ? listWhere(db, "stock_reports", alertColumns.reports, "user_id", userId, ["created_on", "id"]) : Promise.resolve(none)), none),
   ]);
   // Essayage virtuel : sans la migration 0042, sections vides.
-  const withTryon = await tryonSchemaReady(fastify);
+  const withTryon = present("tryon", await tryonSchemaState(fastify));
   const [tryonProfile, tryonEvents, tryonBonusGrants, tryonReports] = await Promise.all([
     section(
       "tryonProfile",
@@ -770,7 +778,7 @@ export async function collectExport(
 
   // Mémoire des vidéos : lue dès que ses tables existent (0038), même si la
   // mémoire est coupée faute de 0039 : ce qui a été noté doit y figurer.
-  const withVideoMemory = await videoMemoryStored(fastify);
+  const withVideoMemory = present("videoMemory", await videoMemoryStoredState(fastify));
   const [videoSpots, videoConfirmations] = await Promise.all([
     section("videoSpots", () => (withVideoMemory ? listVideoSpots(db, userId) : Promise.resolve(none)), none),
     section("videoConfirmations", () => (withVideoMemory ? listVideoConfirmations(db, userId) : Promise.resolve(none)), none),
@@ -778,9 +786,9 @@ export async function collectExport(
 
   // Messages, plus de confort : sans la migration 0044, section vide. Lot
   // réactions : la réaction est lue avec 0060 ; sans elle, un cœur.
-  const withMessageActions = withMessages && (await messageActionsReady(fastify));
-  const withReactionKinds = withMessageActions && (await messageReactionKindsReady(fastify));
-  const withReactionEmojis = withReactionKinds && (await messageReactionEmojisReady(fastify));
+  const withMessageActions = withMessages && present("messageReactions", await messageActionsSchemaState(fastify));
+  const withReactionKinds = withMessageActions && present("messageReactions", await messageReactionKindsSchemaState(fastify));
+  const withReactionEmojis = withReactionKinds && present("messageReactions", await messageReactionEmojisSchemaState(fastify));
   const messageReactions = await section(
     "messageReactions",
     () => (withMessageActions ? listMessageReactions(db, userId, messages, conversations, { kinds: withReactionKinds, emojis: withReactionEmojis }) : Promise.resolve(none)),
@@ -823,11 +831,11 @@ export async function collectExport(
   const savedPosts = await section("savedPosts", () => (withSavedPosts ? listSavedPosts(fastify, userId) : Promise.resolve(none)), none);
 
   // Pages look : sans la migration 0057, section vide.
-  const withLooks = await lookPagesReady(fastify);
+  const withLooks = present("sharedLooks", await lookPagesSchemaState(fastify));
   const sharedLooks = await section("sharedLooks", () => (withLooks ? listSharedLooks(fastify, userId) : Promise.resolve(none)), none);
 
   // Quotas par membre : sans la migration 0053, aucun droit et aucun compteur du mois.
-  const withQuotas = await memberQuotasReady(fastify);
+  const withQuotas = present("memberEntitlements", await memberQuotasSchemaState(fastify));
   const memberEntitlements = await section(
     "memberEntitlements",
     () => (withQuotas ? listWhere(db, "member_entitlements", MEMBER_ENTITLEMENT_EXPORT_COLUMNS, "user_id", userId, ["entitlement"]) : Promise.resolve(none)),

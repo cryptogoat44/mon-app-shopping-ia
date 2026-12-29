@@ -67,6 +67,7 @@ import {
   messageReactionEmojisReady,
   messageReactionKindsReady,
   messagesReady,
+  messagesSchemaState,
   needsRelation,
   orderedPair,
   planSend,
@@ -424,7 +425,11 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
   // leurs quatre interrupteurs et ne les propose pas.
   fastify.get("/api/messages/status", auth, async (request, reply) => {
     reply.header("Cache-Control", "no-store");
-    if (!(await messagesReady(fastify))) {
+    // Base illisible : une erreur, jamais « enabled: false ». L'app retient ce
+    // « non » et cache l'onglet Messages ; devant une erreur, elle ne change rien.
+    const schema = await messagesSchemaState(fastify);
+    if (schema === "unknown") return reply.code(500).send(SERVER_ERROR);
+    if (schema === "absent") {
       return reply.send({ enabled: false, unreadCount: 0, push: false, actions: false, reactions: false, reactionEmojis: false, activityPush: await activityPushAvailable(fastify) } satisfies MessagesStatus);
     }
     const userId = request.user!.id;

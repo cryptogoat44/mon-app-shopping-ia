@@ -538,7 +538,7 @@ describe("une recherche effacée ne peut plus rien déclencher", () => {
 });
 
 describe("sonde de 0059 en panne passagère : une recherche effacée ne revient jamais dans l'historique", () => {
-  /** La fausse base, dont la sonde de la colonne erased_at échoue (délai dépassé) : la sonde mémorise « absente » 5 minutes. */
+  /** La fausse base, dont la sonde de la colonne erased_at échoue (délai dépassé) : la réponse reste « non » 30 secondes (5 minutes avant le build 16). */
   function probeFails(db: ReturnType<typeof fakeSupabase>["db"]) {
     const real = db as unknown as { from: (table: string) => { select: (columns: string, ...rest: unknown[]) => unknown } };
     return {

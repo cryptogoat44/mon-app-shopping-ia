@@ -7,7 +7,8 @@
 // collection reçoit « indisponible », et les collections marchent comme
 // avant. Le nom d'une collection n'est jamais écrit au journal.
 import type { FastifyInstance } from "fastify";
-import { collectionsReady, readVisibleCollection } from "./collections.js";
+import { collectionsSchemaState, readVisibleCollection } from "./collections.js";
+import { probeError, schemaAbsent, type SchemaState } from "./schemaState.js";
 
 export const COLLECTION_MODERATION_UNAVAILABLE = {
   error: "collection_moderation_unavailable",
@@ -19,36 +20,49 @@ const SCHEMA_RETRY_MS = 5 * 60_000;
 
 let schemaReadyAt: number | null = null;
 let schemaMissingAt: number | null = null;
-let schemaProbe: Promise<boolean> | null = null;
+let schemaProbe: Promise<SchemaState> | null = null;
 
-async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
   try {
     const db = fastify.supabaseAdmin;
     const checks = await Promise.all([
       db.from("collections").select("id, hidden_at").limit(0),
       db.from("collection_image_copies").select("wishlist_item_id, image_removed_at").limit(0),
     ]);
-    const failed = checks.find((check) => check.error);
-    if (!failed) return true;
-    fastify.log.warn({ code: failed.error?.code ?? null }, "Modération des collections coupée : migration 0034 absente");
+    const error = probeError(checks);
+    if (!error) return "ready";
+    code = error.code ?? null;
+    if (schemaAbsent(error)) {
+      fastify.log.warn({ code }, "Modération des collections coupée : migration 0034 absente");
+      return "absent";
+    }
   } catch {
-    fastify.log.warn({ code: null }, "Modération des collections coupée : schéma illisible");
+    // Base injoignable : dit juste après.
   }
-  return false;
+  fastify.log.warn({ code }, "Modération des collections coupée : schéma illisible");
+  return "unknown";
 }
 
 /** La base a-t-elle les migrations 0033 ET 0034 ? Mémorisé une fois vu ;
  * absente, un avertissement, puis la sonde n'est refaite qu'au bout de
- * 5 minutes (comme collectionsReady). */
+ * 5 minutes ; base illisible : non aussi, mais rien n'est retenu (comme
+ * collectionsReady). */
 export async function collectionModerationReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
-  if (!(await collectionsReady(fastify, now))) return false;
-  if (schemaReadyAt !== null) return true;
-  if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return false;
+  return (await collectionModerationSchemaState(fastify, now)) === "ready";
+}
+
+/** Comme collectionModerationReady, mais « inconnue » quand la base n'a pas répondu (export des données). */
+export async function collectionModerationSchemaState(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<SchemaState> {
+  const collections = await collectionsSchemaState(fastify, now);
+  if (collections !== "ready") return collections;
+  if (schemaReadyAt !== null) return "ready";
+  if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return "absent";
   schemaProbe ??= probeSchema(fastify)
-    .then((ready) => {
-      if (ready) schemaReadyAt = now();
-      else schemaMissingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") schemaReadyAt = now();
+      else if (state === "absent") schemaMissingAt = now();
+      return state;
     })
     .finally(() => {
       schemaProbe = null;

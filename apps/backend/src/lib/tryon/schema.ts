@@ -33,9 +33,15 @@ async function probeSchema(fastify: Database): Promise<ProbeState> {
 
 /** La migration 0042 est-elle là ? (absente ou inconnue : non). */
 export async function tryonSchemaReady(fastify: Database, now: () => number = Date.now): Promise<boolean> {
-  if (readyAt !== null) return true;
-  if (missingAt !== null && now() - missingAt < SCHEMA_RETRY_MS) return false;
-  if (unknownAt !== null && now() - unknownAt < SCHEMA_UNKNOWN_RETRY_MS) return false;
+  return (await tryonSchemaState(fastify, now)) === "ready";
+}
+
+/** La migration 0042 : présente, absente, ou inconnue (la base n'a pas
+ * répondu : l'export des données échoue au lieu de taire ces sections). */
+export async function tryonSchemaState(fastify: Database, now: () => number = Date.now): Promise<ProbeState> {
+  if (readyAt !== null) return "ready";
+  if (missingAt !== null && now() - missingAt < SCHEMA_RETRY_MS) return "absent";
+  if (unknownAt !== null && now() - unknownAt < SCHEMA_UNKNOWN_RETRY_MS) return "unknown";
   probe ??= probeSchema(fastify)
     .then((state) => {
       readyAt = state === "ready" ? now() : null;
@@ -46,7 +52,7 @@ export async function tryonSchemaReady(fastify: Database, now: () => number = Da
     .finally(() => {
       probe = null;
     });
-  return (await probe) === "ready";
+  return probe;
 }
 
 /** Tests seulement : oublie la sonde. */

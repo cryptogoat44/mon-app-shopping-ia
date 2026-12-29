@@ -36,6 +36,7 @@ import {
 import { env } from "../env.js";
 import { isAffiliateLink } from "./affiliateLinks.js";
 import { PUBLIC_SITE_URL } from "./brand.js";
+import { schemaAbsent, type SchemaState } from "./schemaState.js";
 import { bestSharedCopy, WISH_COPY_BUCKET } from "./wishShare.js";
 import { isWebUrl, WEB_URL_MAX_LENGTH } from "./validation.js";
 
@@ -46,29 +47,41 @@ const SCHEMA_RETRY_MS = 5 * 60_000;
 
 let schemaReadyAt: number | null = null;
 let schemaMissingAt: number | null = null;
-let schemaProbe: Promise<boolean> | null = null;
+let schemaProbe: Promise<SchemaState> | null = null;
 
-async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<boolean> {
+async function probeSchema(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">): Promise<SchemaState> {
+  let code: string | null = null;
   try {
     const { error } = await fastify.supabaseAdmin.from("shared_looks").select("id").limit(0);
-    if (!error) return true;
-    fastify.log.warn({ code: error.code ?? null }, "Pages look indisponibles : migration 0057 absente, le bouton reste « Partager »");
+    if (!error) return "ready";
+    code = error.code ?? null;
+    if (schemaAbsent(error)) {
+      fastify.log.warn({ code }, "Pages look indisponibles : migration 0057 absente, le bouton reste « Partager »");
+      return "absent";
+    }
   } catch {
-    fastify.log.warn({ code: null }, "Pages look indisponibles : schéma illisible, le bouton reste « Partager »");
+    // Base injoignable : dit juste après.
   }
-  return false;
+  fastify.log.warn({ code }, "Pages look indisponibles : schéma illisible, le bouton reste « Partager »");
+  return "unknown";
 }
 
 /** La base a-t-elle la migration 0057 ? Mémorisé une fois vu ; absent, un
- * avertissement, puis la sonde n'est refaite qu'au bout de 5 minutes. */
+ * avertissement, puis la sonde n'est refaite qu'au bout de 5 minutes ; base
+ * illisible : non aussi, mais rien n'est retenu. */
 export async function lookPagesReady(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<boolean> {
-  if (schemaReadyAt !== null) return true;
-  if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return false;
+  return (await lookPagesSchemaState(fastify, now)) === "ready";
+}
+
+/** Comme lookPagesReady, mais « inconnue » quand la base n'a pas répondu (export des données). */
+export async function lookPagesSchemaState(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, now: () => number = Date.now): Promise<SchemaState> {
+  if (schemaReadyAt !== null) return "ready";
+  if (schemaMissingAt !== null && now() - schemaMissingAt < SCHEMA_RETRY_MS) return "absent";
   schemaProbe ??= probeSchema(fastify)
-    .then((ready) => {
-      if (ready) schemaReadyAt = now();
-      else schemaMissingAt = now();
-      return ready;
+    .then((state) => {
+      if (state === "ready") schemaReadyAt = now();
+      else if (state === "absent") schemaMissingAt = now();
+      return state;
     })
     .finally(() => {
       schemaProbe = null;
