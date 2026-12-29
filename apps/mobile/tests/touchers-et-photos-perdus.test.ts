@@ -150,7 +150,13 @@ describe("la grande photo d'une fiche ne disparaît plus", () => {
     expect(frame).toContain("const given = frame.height - piecePhotoFrame(next, place, honest).height;");
     expect(frame).toContain('if (given > 0 && !reduceMotion && Platform.OS !== "web") setRoom(');
     // Le vide vient APRÈS la photo, dont le cadre, lui, est posé d'un coup ; une hauteur n'est jamais pilotée par le téléphone.
-    expect(frame.indexOf("<ClosingRoom key")).toBeGreaterThan(frame.indexOf("style={frame} onZoomStateChange"));
+    // Retour du fondateur sur le build 15 (29 décembre 2026 : « elle va à gauche ») : plus étroite que la page, elle est au milieu,
+    // comme sa place pendant le chargement, sur la fiche d'une envie et sur celle d'un achat.
+    expect(frame.indexOf("style={[frame, styles.middle]} onZoomStateChange")).toBeGreaterThan(-1);
+    expect(frame).toContain('middle: { alignSelf: "center" },');
+    expect(read("app/(app)/envie.tsx")).toContain('skeletonImage: { borderRadius: radius.photo, alignSelf: "center" },');
+    expect(read("app/(app)/vault-item/[id].tsx")).toContain('image: { borderRadius: radius.photo, borderCurve: "continuous", alignSelf: "center" },');
+    expect(frame.indexOf("<ClosingRoom key")).toBeGreaterThan(frame.indexOf("style={[frame, styles.middle]} onZoomStateChange"));
     const closing = frame.slice(frame.indexOf("function ClosingRoom("));
     expect(closing).toContain("useState(() => new Animated.Value(height))");
     expect(closing).toContain("toValue: 0, duration: duration.standard, easing: easing.standard, useNativeDriver: false");

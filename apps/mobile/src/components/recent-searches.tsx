@@ -5,6 +5,7 @@ import { color, font, getActiveScheme, lineHeight, radius, size, space, weight }
 import { getActiveLocale, t } from "@/i18n";
 import type { Piece } from "@/api/types";
 import { ClockIcon, CloseIcon, SearchIcon } from "@/components/icons";
+import { BellMark } from "@/components/bell-mark";
 import { PieceTile } from "@/components/piece-tile";
 import { recentDayLabel, recentDayShort } from "@/lib/recent-searches";
 import { useDayStart } from "@/lib/use-clock";
@@ -29,14 +30,16 @@ import type { Href } from "expo-router";
 /** La moitié de l'écart entre les deux colonnes. */
 const COLUMN_GAP = 4;
 
-/** Une recherche récente : sa meilleure proposition et son jour ; croquis 44 : `kept` / `bought` quand un serveur récent
- * dit que cette pièce est dans vos Envies / Mes achats. */
+/** Une recherche récente : sa pièce (celle que vous avez rangée, sinon la meilleure proposition) et son jour ; croquis 44 :
+ * `kept` / `bought` quand un serveur récent dit que cette pièce est dans vos Envies / Mes achats ; `alerted` : son alerte
+ * est allumée. */
 export interface RecentSearch {
   searchId: string;
   createdAt: string;
   piece: Piece;
   kept?: true;
   bought?: true;
+  alerted?: true;
 }
 
 /** Une case de « Récemment spottées » (retours du build 3, point 7 : « deux
@@ -70,6 +73,9 @@ export interface RecentSearch {
 // fonctions stables qui reçoivent la case (`onOpen(entry)`, `zoomOf(entry)`) au lieu de fonctions recréées à chaque
 // rendu : une frappe, un prix ou un retour sur Spotter ne redessinent plus les cases (ni leur menu d'iOS) qui n'ont pas
 // changé. Même affichage, mêmes gestes.
+// Retour du fondateur sur le build 15 (29 décembre 2026 : « qu'on voit directement avec une petite cloche ») : la pièce de la
+// case dont l'alerte est allumée porte la cloche de vos Envies, au coin droit de la photo (components/bell-mark.tsx). Elle
+// dit seulement l'état : l'alerte se règle sur la page qui s'ouvre. VoiceOver le lit dans le nom de la case.
 export const RecentSearchTile = memo(function RecentSearchTile({
   entry,
   column,
@@ -88,6 +94,7 @@ export const RecentSearchTile = memo(function RecentSearchTile({
   const onErase = askOne ? () => askOne(entry.searchId) : undefined;
   const pieceActions = useContext(RecentSearchActionsContext);
   const state = pieceActions.stateOf(entry);
+  const alertOn = pieceActions.alertOn(entry);
   const price = recentTilePrice(piece, state, getActiveLocale());
   // Lu par VoiceOver : la date entière ; écrite : la date courte (« Lun. 23 nov. · Le Quai »), lot « finitions de l'œil ».
   // Point 70, puis point 74 des retours du build 12 (au vrai passage de minuit, la case gardait « Aujourd'hui », même au
@@ -154,7 +161,7 @@ export const RecentSearchTile = memo(function RecentSearchTile({
               style={({ pressed }) => [pressed ? pressedStyle : null]}
               onPress={press}
               accessibilityRole="button"
-              accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, spoken].filter(Boolean).join(", ")}
+              accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, alertOn ? t.wishAlerts.cellOn : null, spoken].filter(Boolean).join(", ")}
             >
               <View>
                 {piece.imageUrl ? (
@@ -165,6 +172,11 @@ export const RecentSearchTile = memo(function RecentSearchTile({
                   </View>
                 )}
                 {state ? <TileBadge state={state} /> : null}
+                {alertOn ? (
+                  <View style={styles.bell} testID="cloche-historique">
+                    <BellMark on />
+                  </View>
+                ) : null}
               </View>
               <View style={[styles.nameRow, { maxWidth: tileWidth }]}>
                 <Text style={[styles.name, { maxWidth: tileWidth }]} numberOfLines={1}>
@@ -356,6 +368,8 @@ const styles = themedStyles(() => ({
     borderRadius: radius.full,
     backgroundColor: color.voileImage,
   },
+  // La cloche en face, à la même distance du coin que dans vos Envies.
+  bell: { position: "absolute", right: space.sm, top: space.sm },
   badgeDrop: { backgroundColor: "transparent" },
   badgeLabel: { fontSize: font.label, lineHeight: lineHeight.label, fontWeight: weight.medium, color: color.surImage },
   badgeDropLabel: { color: color.surSigne },

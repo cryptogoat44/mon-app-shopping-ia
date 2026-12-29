@@ -184,8 +184,9 @@ describe("Vault sans doublon, et repères « Gardée » / « Ajoutée au Vault �
     expect(res.json().matches).toHaveLength(3);
 
     // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la case de l'historique
-    // (GET /api/searches) dit aussi si SA proposition — la seule montrée, la première — est gardée ou achetée ; jamais
-    // ce qu'il en est des autres propositions de la recherche, ni ce qu'une autre personne a rangé.
+    // (GET /api/searches) dit aussi si la proposition qu'elle montre est gardée ou achetée : la
+    // pièce suivie, sinon la gardée, sinon l'achetée, sinon la première (29 décembre 2026) ; jamais ce qu'il en est des
+    // autres propositions de la recherche, ni ce qu'une autre personne a rangé.
     const list = await app.inject({ method: "GET", url: "/api/searches?limit=20", headers: authHeaders(user.token) });
     const entry = (list.json() as { id: string }[]).find((search) => search.id === searchId);
     expect(entry).toBeDefined();

@@ -101,10 +101,14 @@ export const RATE_LIMITS = {
   videoLookup: { max: 120, windowMs: HOUR },
   // - résoudre un lien court TikTok : une demande part vers TikTok (en-têtes
   //   seulement). Comptée seulement quand elle part vraiment (pas pour une
-  //   réponse gardée en mémoire), par membre et pour tout le service. 10 par
-  //   membre (revue de sécurité : à 30, 67 comptes suffisaient à épuiser le
-  //   plafond commun avec des liens inventés ; il en faut maintenant 200) ;
-  videoShortLink: { max: 10, windowMs: HOUR },
+  //   réponse gardée en mémoire), par membre et pour tout le service. 40 par
+  //   membre depuis le 29 décembre 2026 (demande du fondateur : aucun membre
+  //   arrêté parce qu'il enchaîne les vidéos) : à 10, le bouton « Copier le
+  //   lien » de TikTok, qui donne toujours un lien court, bloquait un vrai
+  //   membre au onzième lien de l'heure. Le prix (revue de sécurité) : 50
+  //   comptes, et non plus 200, suffiraient à épuiser le plafond commun avec
+  //   des liens inventés ; au pire « Réessayer » jusqu'à la fin de l'heure ;
+  videoShortLink: { max: 40, windowMs: HOUR },
   videoShortLinkGlobal: { max: 2_000, windowMs: HOUR, scope: "global" },
   // - code d'intégration Instagram (Meta limite à 1 000 demandes par heure,
   //   le serveur en garde chacun 24 h : lib/instagramEmbed.ts). videoEmbed
@@ -114,10 +118,10 @@ export const RATE_LIMITS = {
   //   Instagram après 8 ou 9 liens, le 429 lu comme « ne peut pas être lue
   //   ici ») : 10 demandes vers Meta par heure arrêtaient un vrai membre qui
   //   enchaîne les liens. Relevées à 60 (et 240 appels de la route : un
-  //   « Réessayer » ou une réouverture comptent aussi). Le prix : 15 comptes,
-  //   et non plus 90, suffisent à épuiser le budget du service (900 par
-  //   heure) ; au pire, les autres membres voient « Instagram ne répond pas…
-  //   Réessayer » jusqu'à la fin de l'heure, sans coût ni donnée exposée.
+  //   « Réessayer » ou une réouverture comptent aussi). Depuis le 29 décembre
+  //   2026, videoEmbedFetch et le budget du service (900 par heure) n'arrêtent
+  //   plus personne : passé ces limites, aucune demande ne part vers Meta et le
+  //   serveur écrit lui-même le code d'intégration ; seul videoEmbed répond 429.
   videoEmbed: { max: 240, windowMs: HOUR },
   videoEmbedFetch: { max: 60, windowMs: HOUR },
   // - noter un spot (une fois par recherche) et « C'est bien cette pièce ».

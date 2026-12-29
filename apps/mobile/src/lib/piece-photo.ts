@@ -1,4 +1,4 @@
-// La photo du haut de la fiche d'une envie et d'un achat (version 6), calée sur la marge gauche, jamais plus haute que
+// La photo du haut de la fiche d'une envie et d'un achat (version 6), au milieu de la page, jamais plus haute que
 // cette part de l'écran : le prix et « Voir chez … » se lisent sans défiler. Le squelette prend la même place. Géométrie
 // pure ; imports relatifs : fichier lu par vitest.
 import type { Size } from "./crop-geometry";

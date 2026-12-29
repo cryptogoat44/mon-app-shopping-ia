@@ -19,7 +19,8 @@
 //     de la page EN MÊME TEMPS (components/instagram-precheck-gate.tsx) et l'écran commun piloté par le script de la
 //     carte (OfficialInstagramSpot), sauf si le serveur le coupe (`instagramControls: false` : la carte telle quelle) ;
 //     Instagram ne met pas de lecteur → la carte « À voir dans Instagram », avec les pièces déjà trouvées ;
-//  5. erreurs (plan 2.6) : messages et « Réessayer » dans l'écran ; tout repli final → le guide de capture « Spottez
+//  5. erreurs (plan 2.6) : une panne passagère est d'abord retentée toute seule, sous « Préparation… »
+//     (lib/player-patience.ts), puis messages et « Réessayer » dans l'écran ; tout repli final → le guide de capture « Spottez
 //     cette vidéo » (components/video-fallback.tsx), avec le lien « en attente » 10 minutes (lib/pending-video-link.ts).
 // La trace : chaque recherche montrée qui vient de ce lecteur est notée sur le téléphone (lib/use-moment-trace.ts) ;
 // « Une autre pièce » revient à ce même lecteur (le paramètre `search` change sans démontage) ou l'ouvre au moment
@@ -39,6 +40,7 @@ import { features } from "@/lib/features";
 import { importPhotoForSpotter } from "@/lib/image-import";
 import { photoPickerEntry } from "@/lib/journey-entries";
 import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
+import { lookupPatiently, patiently } from "@/lib/player-patience";
 import { decidePlayer, embedFailureReason, retryAfterMinutes, retryOffered, type FallbackReason } from "@/lib/player-decision";
 import { FINE_STEP_SECONDS } from "@/lib/circled-row";
 import { instagramHostPage } from "@/lib/player-host-page";
@@ -81,8 +83,9 @@ type Stage =
   /** La toute première fois pour cette plateforme : notre Lecture vaut accord. */
   | { kind: "consent" }
   | { kind: "tiktok"; videoId: string; tiktokKind: "video" | "photos"; canonicalUrl: string; playNow: boolean }
-  /** `html` null : le code d'intégration est demandé à notre serveur. `unplayable` : la carte « À voir dans Instagram ». */
-  | { kind: "instagram"; html: string | null; canonicalUrl: string; playNow: boolean; unplayable: IgCardReason | null; mount: number; resumeAt: number | null }
+  /** `html` null : le code d'intégration est demandé à notre serveur. `unplayable` : la carte « À voir dans Instagram ».
+   * `reopened` : la page chargée sans la vidéo a déjà été rouverte une fois, toute seule. */
+  | { kind: "instagram"; html: string | null; canonicalUrl: string; playNow: boolean; unplayable: IgCardReason | null; mount: number; resumeAt: number | null; reopened: boolean }
   /** `waitMinutes` (build 11) : nos limites par membre (429), « Réessayez dans N min » (null : « dans quelques minutes »). */
   | { kind: "fallback"; reason: FallbackReason; waitMinutes?: number | null };
 
@@ -120,8 +123,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   useEffect(() => {
     let live = true;
     setLookup(undefined);
-    void lookupVideoLink(url)
-      .catch(() => null)
+    void lookupPatiently(() => lookupVideoLink(url), { isCancelled: () => !live })
       .then((response) => {
         if (!live) return;
         setLookup(response);
@@ -152,10 +154,13 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
       const resolved = response?.link?.canonicalUrl ?? url;
       if (platform === "tiktok") {
         const target = officialTikTokTarget(resolved);
+        // Un lien court que TikTok n'a pas ouvert à temps (ou trop de liens courts d'un coup) : passager, « Réessayer ».
+        if (!target && response?.linkIssue === "unreachable") return setStage({ kind: "fallback", reason: "embed_busy" });
+        if (!target && response?.linkIssue === "rate_limited") return setStage({ kind: "fallback", reason: "embed_limited" });
         if (!target) return setStage({ kind: "fallback", reason: "player_error" });
         return setStage({ kind: "tiktok", videoId: target.videoId, tiktokKind: target.kind, canonicalUrl: target.canonicalUrl, playNow });
       }
-      setStage({ kind: "instagram", html: null, canonicalUrl: resolved, playNow, unplayable: null, mount: 0, resumeAt: null });
+      setStage({ kind: "instagram", html: null, canonicalUrl: resolved, playNow, unplayable: null, mount: 0, resumeAt: null, reopened: false });
     },
     [platform, url]
   );
@@ -177,7 +182,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     if (!igNeedsHtml || !igCanonical) return;
     let live = true;
     const title = isInstagramPost(igCanonical) ? t.player.postTitle(platformName) : t.player.frameTitle(platformName);
-    void fetchInstagramEmbed(igCanonical)
+    void patiently(() => fetchInstagramEmbed(igCanonical), { isCancelled: () => !live })
       .then((embed) => {
         if (!live) return;
         if (embed.creatorHandle) {
@@ -321,7 +326,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         <InstagramMount post={isInstagramPost(stage.canonicalUrl)} waiting={<InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} since={openedAt} />}>
           {html ? (
             <OfficialInstagramSpot
-              key={stage.mount}
+              key={`${stage.mount}-${stage.reopened}`}
               html={html}
               kind={initialKind}
               controlsAllowed={lookup?.players.instagramControls !== false}
@@ -331,6 +336,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
               momentImage={stage.mount === 0 ? (opening?.image ?? null) : null}
               playWhenReady={stage.playNow && stage.mount === 0}
               onFallback={(reason) => toFallback(reason ?? "player_error")}
+              onReopen={stage.reopened ? undefined : () => setStage((current) => (current.kind === "instagram" ? { ...current, reopened: true } : current))}
               onUnplayable={() => setStage((current) => (current.kind === "instagram" ? { ...current, unplayable: "app_only" } : current))}
               onCrash={(seconds) =>
                 setStage((current) =>

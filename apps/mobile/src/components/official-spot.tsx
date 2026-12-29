@@ -77,6 +77,7 @@ import { zoneFromCrop, type PieceZone } from "@/lib/piece-trace";
 import { FINE_STEP_SECONDS, arrowTarget, itemArrows } from "@/lib/circled-row";
 import { playerBaseUrl, videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
 import type { FallbackReason } from "@/lib/player-decision";
+import { worthReopening } from "@/lib/player-patience";
 import { captureFrame, createPlayerCapturer, freezeFrame, holdFrame, releaseHeldFrame } from "@/lib/player-capture";
 import { captureAllowed, stillWantsImage } from "@/lib/player-capture-rules";
 import { OFFICIAL_GAP, OFFICIAL_LINE_HEIGHT, OFFICIAL_LINE_LIFT, officialFrame, photoPositionText, type OfficialKind } from "@/lib/official-layout";
@@ -181,6 +182,8 @@ export interface OfficialInstagramSpotProps extends CommonProps {
   controlsAllowed: boolean;
   /** Instagram dit que la vidéo ne se lit pas ici (filet du script) : la carte « À voir dans Instagram ». */
   onUnplayable: () => void;
+  /** La page d'Instagram est arrivée sans la vidéo : l'appelant la rouvre une fois, sous le même voile (absent : déjà fait). */
+  onReopen?: () => void;
   /** La vue web arrêtée par iOS : l'appelant rouvre le lecteur à l'instant montré. */
   onCrash?: (seconds: number) => void;
 }
@@ -275,7 +278,7 @@ export function OfficialSpot({ videoId, kind, startAt, onFallback, ...rest }: Of
 }
 
 /** La carte officielle d'Instagram, son en-tête gardé, pilotée par nos commandes, dans l'écran commun. */
-export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, onFallback, onUnplayable, onCrash, ...rest }: OfficialInstagramSpotProps) {
+export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, onFallback, onUnplayable, onReopen, onCrash, ...rest }: OfficialInstagramSpotProps) {
   const fallback = useOnce(onFallback);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -292,10 +295,15 @@ export function OfficialInstagramSpot({ html, kind, controlsAllowed, startAt, on
   // Instagram ne laisse pas lire cette vidéo ici (relu par le script, ou aucune vidéo dans la page) : jamais une carte
   // morte, la carte « À voir dans Instagram » de l'appelant.
   const unplayable = useOnce(onUnplayable);
+  const reopen = useOnce(onReopen ?? noop);
+  // Retour du fondateur sur le build 15 (« quand on tape réessayer, la plupart du temps ça refonctionne ») : avant toute carte,
+  // la page est rouverte une fois toute seule ; le voile reste baissé jusqu'à la page suivante.
+  const reopening = onReopen !== undefined && driver.card && worthReopening(driver.cardReason);
   useEffect(() => {
+    if (reopening) return reopen();
     if (driver.card && (driver.cardReason === "not_playable" || driver.cardReason === "no_video")) unplayable();
-  }, [driver.card, driver.cardReason, unplayable]);
-  return <OfficialSpotView driver={driver} openKind={kind} startAt={startAt} onFallback={fallback} {...rest} />;
+  }, [reopening, reopen, driver.card, driver.cardReason, unplayable]);
+  return <OfficialSpotView driver={reopening ? { ...driver, card: false, revealed: false, layersShown: true } : driver} openKind={kind} startAt={startAt} onFallback={fallback} {...rest} />;
 }
 
 interface ViewProps extends CommonProps {

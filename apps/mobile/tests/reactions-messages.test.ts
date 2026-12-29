@@ -260,7 +260,7 @@ describe("les écrans, lus comme du texte", () => {
   it("la bulle : les émojis sur la pastille avec les six réactions, le cœur d'avant sinon ; une action de VoiceOver par réaction", () => {
     expect(bubble).toContain("const liked = reactionKinds ? reactionLabel(message, otherName) : likeLabel(message, otherName);");
     expect(bubble).toMatch(/\{reactionKinds \? \(\s*reactionGlyphs\(message\)\.map\(/);
-    expect(bubble).toContain('<HeartIcon size={13} tint={color.signeMot} filled />');
+    expect(bubble).toContain('<HeartIcon size={REACTION_HEART} tint={color.signeMot} filled />');
     expect(bubble).toContain("capsuleReactions(mineReaction).map((kind) => ({ name: reactionActionName(kind), label: reactionActionLabel(kind, mineReaction) }))");
     expect(bubble).toContain("const kind = reactionOfAction(event.nativeEvent.actionName);");
     expect(bubble).toContain("if (kind) onReact?.(kind);");

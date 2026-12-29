@@ -416,7 +416,7 @@ describe("7 · l'accueil : la date courte des cases, le maillon du lien", () => 
     expect(tile).toContain("const day = recentDayShort(entry.createdAt, getActiveLocale(), today);");
     expect(tile).toContain("const spoken = [recentDayLabel(entry.createdAt, getActiveLocale(), today), piece.merchantName]");
     // Croquis 44 (validé par le fondateur le 16 décembre 2026) : le prix et la mention de la case, lus avant le jour.
-    expect(tile).toContain("accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, spoken].filter(Boolean).join(\", \")}");
+    expect(tile).toContain("accessibilityLabel={[piece.name, price, state ? recentTileSpoken(state) : null, alertOn ? t.wishAlerts.cellOn : null, spoken].filter(Boolean).join(\", \")}");
     expect(tile).not.toMatch(/<Text style=\{styles\.meta\} numberOfLines=\{1\}>\s*\{meta\}/);
     // La date ne rétrécit pas avant la boutique, mais reste bornée à la case (refusé : elle débordait au grand texte).
     expect(tile).toMatch(/\n  metaDay: \{ flexShrink: 0, maxWidth: "100%" \}/);

@@ -408,6 +408,10 @@ export interface ProductSearch {
    * compatible, sans migration. Absents d'un ancien serveur (aucune mention). */
   wishlistMatchIds?: string[];
   vaultMatchIds?: string[];
+  /** Historique (GET /api/searches) : la proposition montrée sur la case, gardée, a une alerte allumée (prix ou stock) :
+   * la case porte une petite cloche (retour du fondateur sur le build 15, 29 décembre 2026). Ajout compatible, sans
+   * migration ; absent sans alerte, ou d'un ancien serveur. */
+  alertMatchIds?: string[];
   /** Relecture d'une recherche (GET /api/searches/:id) : l'alerte de chacune de ces propositions gardées, pour que la
    * ligne de l'alerte, sous la pièce, dise encore « On vous prévient sous … » quand le résultat est rouvert (essai dans
    * le simulateur du 28 décembre 2026 : elle reproposait « Fixez votre prix », comme si l'alerte avait disparu). Ajout

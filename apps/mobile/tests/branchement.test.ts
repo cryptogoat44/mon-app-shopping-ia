@@ -68,7 +68,8 @@ describe("OfficialGate : accord, décision, écran, erreurs, guide de capture", 
   const gate = read("src/components/official-gate.tsx");
 
   it("les lectures ensemble : le lien sur notre serveur (gratuit), l'accord, la trace de la recherche rouverte", () => {
-    expect(gate).toContain("void lookupVideoLink(url)");
+    // Retour du fondateur sur le build 15 (29 décembre 2026) : relancée toute seule si la panne est passagère.
+    expect(gate).toContain("void lookupPatiently(() => lookupVideoLink(url), { isCancelled: () => !live })");
     expect(gate).toContain("void readPlayerConsent().then((value) => live && setConsent(!PLAYER_CONSENT_GATE || value[platform]));");
     expect(gate).toContain("const start = useTraceStart(search);");
     expect(gate).toContain('if (stage.kind !== "checking" || lookup === undefined || consent === null || start.pending) return;');
@@ -92,7 +93,7 @@ describe("OfficialGate : accord, décision, écran, erreurs, guide de capture", 
   });
 
   it("Instagram : le code d'intégration officiel, la pré-lecture en même temps, nos commandes sauf si le serveur les coupe", () => {
-    expect(gate).toContain("void fetchInstagramEmbed(igCanonical)");
+    expect(gate).toContain("void patiently(() => fetchInstagramEmbed(igCanonical), { isCancelled: () => !live })");
     expect(gate).toContain("const html = instagramHostPage(embed.html, title);");
     expect(gate).toContain("<InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable}>");
     expect(gate).toContain("controlsAllowed={lookup?.players.instagramControls !== false}");

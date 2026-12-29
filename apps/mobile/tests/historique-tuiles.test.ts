@@ -105,7 +105,9 @@ describe("ce que dit le serveur, sans rien changer pour une app ou un serveur pl
     expect(client).toContain("piece: matchToPiece(shown), ...shownOwnership(search, shown.id), ");
     expect(client).toContain("const has = (ids: unknown) => Array.isArray(ids) && ids.includes(shownId);");
     expect(client).toContain('...(has(search.wishlistMatchIds) ? { kept: true as const } : {}), ...(has(search.vaultMatchIds) ? { bought: true as const } : {})');
-    expect(read("lib/use-search-history.ts")).toMatch(/export interface HistoryEntry \{[^}]*kept\?: true;\s+bought\?: true;/);
+    // Retour du fondateur sur le build 15 (29 décembre 2026) : l'alerte allumée de cette proposition, de la même façon.
+    expect(client).toContain("...(has(search.alertMatchIds) ? { alerted: true as const } : {}) };");
+    expect(read("lib/use-search-history.ts")).toMatch(/export interface HistoryEntry \{[^}]*kept\?: true;\s+bought\?: true;\s+alerted\?: true;/);
   });
 });
 
@@ -141,6 +143,22 @@ describe("la case (source)", () => {
     expect(styleOf("badgeLabel")).toContain("fontSize: font.label, lineHeight: lineHeight.label");
     expect(styleOf("badgeLabel")).toContain("color: color.surImage");
     expect(tile).toContain('accessibilityElementsHidden importantForAccessibility="no-hide-descendants"');
+  });
+
+  // Retour du fondateur sur le build 15 (29 décembre 2026) : « qu'on voit directement avec une petite cloche pour montrer que
+  // celle-ci, elle est alertée ». La même cloche que dans les Envies ; elle ne se touche pas (la case entière ouvre la page).
+  it("la petite cloche : seulement quand le serveur dit l'alerte allumée, jamais sur une pièce retirée ici ; lue par VoiceOver dans le nom de la case", () => {
+    expect(tile).toContain("const alertOn = pieceActions.alertOn(entry);");
+    expect(tile).toMatch(/\{alertOn \? \(\s+<View style=\{styles\.bell\} testID="cloche-historique">\s+<BellMark on \/>\s+<\/View>\s+\) : null\}/);
+    expect(tile).toContain("state ? recentTileSpoken(state) : null, alertOn ? t.wishAlerts.cellOn : null, spoken]");
+    expect(styleOf("bell").trim()).toBe('position: "absolute", right: space.sm, top: space.sm');
+    expect(read("components/wish-alert-sheet.tsx")).toContain("<BellMark on={on} />");
+    expect(read("components/bell-mark.tsx")).toContain("bellOn: { backgroundColor: color.signe");
+    const actions = read("components/recent-search-actions.tsx");
+    expect(actions).toContain("alertOn: (entry) => entry.alerted === true && !unkeptHere.has(entry.piece.id),");
+    // Gardée depuis la case : l'historique est relu dès que l'alerte est allumée, la cloche vient toute seule.
+    expect(actions).toContain(".then((alert) => (alert ? reload() : undefined));");
+    expect([fr.wishAlerts.cellOn, en.wishAlerts.cellOn].every((text) => text.length > 0)).toBe(true);
   });
 
   it("le menu : « Garder » seulement pour une pièce ni gardée ni achetée ; « Envoyer » et « Garder » viennent de l'accueil", () => {

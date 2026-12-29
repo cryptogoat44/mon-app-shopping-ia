@@ -7,14 +7,16 @@ import { HISTORY_SEARCH_DELAY_MS, historyCursor, mergeHistoryPage, normalizeHist
 import { deleteAllSearches, deleteSearch, erasedLocally, useErasedThisVisit, visibleHistory, type EraseResult } from "@/lib/history-erase";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 
-/** Une ligne de l'historique : la recherche, sa date et la pièce montrée. Croquis 44 (16 décembre 2026) : `kept` et
- * `bought`, seulement quand un serveur récent dit que CETTE pièce est dans vos Envies ou dans Mes achats. */
+/** Une ligne de l'historique : la recherche, sa date et la pièce montrée (celle que vous avez rangée, sinon la première).
+ * Croquis 44 (16 décembre 2026) : `kept` et `bought`, seulement quand un serveur récent dit que CETTE pièce est dans vos
+ * Envies ou dans Mes achats ; `alerted` : son alerte est allumée. */
 export interface HistoryEntry {
   searchId: string;
   createdAt: string;
   piece: Piece;
   kept?: true;
   bought?: true;
+  alerted?: true;
   /** La page aura « Ce n'est pas la bonne pièce ? » (reopenParams) : le serveur propose encore de décrire la pièce avec des
    * mots, ou la recherche vient d'un lien (successCorrections, « ajouter la vidéo »). */
   links?: true;

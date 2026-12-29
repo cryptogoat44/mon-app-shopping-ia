@@ -473,7 +473,7 @@ const styles = themedStyles(() => ({
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
   banner: { fontSize: font.secondary, lineHeight: lineHeight.secondary, marginBottom: space.md },
   // Squelette de chargement : la place de la photo (lib/piece-photo.ts).
-  image: { borderRadius: radius.photo, borderCurve: "continuous" },
+  image: { borderRadius: radius.photo, borderCurve: "continuous", alignSelf: "center" },
   titleSkeleton: { width: "60%", height: 20, marginTop: space.md, marginBottom: space.xs },
   subtitleSkeleton: { width: "35%", height: 14 },
   title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, marginTop: space.md },

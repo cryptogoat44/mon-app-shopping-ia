@@ -488,7 +488,7 @@ const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
   state: { flex: 1, justifyContent: "center" },
   content: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xxl, maxWidth: size.contentMaxWidth, alignSelf: "center", width: "100%" },
-  skeletonImage: { borderRadius: radius.photo },
+  skeletonImage: { borderRadius: radius.photo, alignSelf: "center" },
   skeletonTitle: { width: "70%", height: 22, marginTop: space.md },
   skeletonMeta: { width: "45%", height: 13, marginTop: space.sm },
   skeletonButton: { width: "100%", height: size.button, borderRadius: radius.button, marginTop: space.md },

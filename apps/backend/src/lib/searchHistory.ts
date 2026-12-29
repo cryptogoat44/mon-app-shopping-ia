@@ -16,6 +16,8 @@
 // douteuses : keptMatchRows juge toutes les propositions de la recherche
 // ensemble). Avec `q`, c'est la PREMIÈRE proposition gardée qui correspond aux
 // mots, pas forcément la meilleure : l'app la met en grand à la réouverture.
+// Retour du fondateur sur le build 15 (29 décembre 2026) : parmi elles, celle
+// que la personne a rangée passe d'abord (`owned` ; lib/keptPieces.ts, shownProposal).
 //
 // Lectures complètes (lib/pagedReads.ts) : listes d'identifiants par paquets,
 // chaque lecture de propositions lue en entier (« Max rows » de Supabase).
@@ -35,6 +37,7 @@
 // limites, même suite) : seules les attentes changent.
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { NOTHING_OWNED, shownProposal, type OwnedPieces } from "./keptPieces.js";
 import { chunks, readAll } from "./pagedReads.js";
 import { keptMatchRows, MATCH_ROW, parseMatchRows, parseSearchRows, type MatchRow, type SearchRow } from "./searchRows.js";
 import { DatabaseReadError } from "./validation.js";
@@ -198,9 +201,9 @@ function completedSearches(fastify: FastifyInstance, userId: string, columns: st
   return query.order("created_at", { ascending: false }).limit(limit);
 }
 
-/** La suite de l'historique (`before`, sans `q`) : la meilleure proposition
- * gardée de chaque recherche, comme l'ancien chemin, `limit` lignes au plus. */
-async function historyPage(fastify: FastifyInstance, userId: string, limit: number, before: string | undefined): Promise<HistoryEntry[]> {
+/** La suite de l'historique (`before`, sans `q`) : la proposition à montrer
+ * de chaque recherche, comme l'ancien chemin, `limit` lignes au plus. */
+async function historyPage(fastify: FastifyInstance, userId: string, limit: number, before: string | undefined, owned: OwnedPieces | Promise<OwnedPieces>): Promise<HistoryEntry[]> {
   const entries: HistoryEntry[] = [];
   let cursor = before;
   const hideErased = await searchEraseReady(fastify);
@@ -217,8 +220,9 @@ async function historyPage(fastify: FastifyInstance, userId: string, limit: numb
       "*",
       parseMatchRows
     );
+    const mine = await owned;
     for (const row of rows) {
-      const top = keptMatchRows(matches.get(row.id) ?? [])[0];
+      const top = shownProposal(keptMatchRows(matches.get(row.id) ?? []), mine);
       if (top && entries.length < limit) entries.push({ row, match: top });
     }
     // Une lecture plus courte que demandé n'est pas la fin (« Max rows ») : seule une lecture vide l'est.
@@ -232,7 +236,7 @@ async function historyPage(fastify: FastifyInstance, userId: string, limit: numb
 }
 
 /** Une recherche dans l'historique (`q`, et `before` pour la suite). */
-async function historySearch(fastify: FastifyInstance, userId: string, limit: number, before: string | undefined, q: string): Promise<HistoryEntry[]> {
+async function historySearch(fastify: FastifyInstance, userId: string, limit: number, before: string | undefined, q: string, owned: OwnedPieces | Promise<OwnedPieces>): Promise<HistoryEntry[]> {
   const entries: HistoryEntry[] = [];
   let cursor = before;
   const hideErased = await searchEraseReady(fastify);
@@ -248,12 +252,16 @@ async function historySearch(fastify: FastifyInstance, userId: string, limit: nu
 
     // Les propositions lues par identifiant (sans les mots), seulement les
     // colonnes du tri ; dans l'ordre de l'historique, la première proposition
-    // GARDÉE qui correspond, ici.
+    // GARDÉE qui correspond, ici (celle que la personne a rangée d'abord).
     const ids = batch.map((ref) => ref.id);
     const matches = await allMatches(fastify, ids, HISTORY_SCAN_COLUMNS, parseScanRows);
+    const mine = await owned;
     const hits = new Map<string, ScanRow>();
     for (const id of ids) {
-      const hit = keptMatchRows(matches.get(id) ?? []).find((match) => matchesHistoryQuery(match, q));
+      const hit = shownProposal(
+        keptMatchRows(matches.get(id) ?? []).filter((match) => matchesHistoryQuery(match, q)),
+        mine
+      );
       if (hit) hits.set(id, hit);
     }
     const candidates = ids.filter((id) => hits.has(id));
@@ -286,7 +294,12 @@ async function historySearch(fastify: FastifyInstance, userId: string, limit: nu
 
 /** Une page de l'historique pour les nouveaux paramètres. Lecture impossible
  * ou incomplète : DatabaseReadError (jamais une page partielle présentée
- * comme complète). */
-export function readHistory(fastify: FastifyInstance, userId: string, options: { limit: number; before?: string; q?: string }): Promise<HistoryEntry[]> {
-  return options.q !== undefined ? historySearch(fastify, userId, options.limit, options.before, options.q) : historyPage(fastify, userId, options.limit, options.before);
+ * comme complète). `owned` : les pièces rangées par la personne, déjà en route. */
+export function readHistory(
+  fastify: FastifyInstance,
+  userId: string,
+  options: { limit: number; before?: string; q?: string },
+  owned: OwnedPieces | Promise<OwnedPieces> = NOTHING_OWNED
+): Promise<HistoryEntry[]> {
+  return options.q !== undefined ? historySearch(fastify, userId, options.limit, options.before, options.q, owned) : historyPage(fastify, userId, options.limit, options.before, owned);
 }

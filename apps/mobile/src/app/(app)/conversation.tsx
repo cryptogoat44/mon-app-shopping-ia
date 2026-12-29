@@ -86,7 +86,7 @@ import {
   type MessageAction,
   type ReplyTarget,
 } from "@/lib/conversations";
-import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadEndOffset, threadLayout, type BubblePosition, type ThreadSlot } from "@/lib/message-thread";
+import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, REACTION_GLYPH_ROOM, REACTION_HEART, reactionPillWidth, threadEndOffset, threadLayout, type BubblePosition, type ThreadSlot } from "@/lib/message-thread";
 import { useDayStart } from "@/lib/use-clock";
 import { keepMarksTogether } from "@/lib/format";
 import { frameInnerWidth } from "@/lib/cell-width";
@@ -570,7 +570,16 @@ function Bubble({
               {/* Au coin tourné vers le milieu de l'écran ; sur une bulle très courte (« Oui »), ce vide se ferme et la
                   pastille déborde vers le milieu, jamais dans la marge. */}
               {onPhoto ? null : <View style={styles.likedSpring} />}
-              <View style={[styles.liked, message.mine ? styles.likedMine : styles.likedTheirs]} accessible accessibilityLabel={liked} testID={`message-aime-${message.id}`}>
+              <View
+                style={[
+                  styles.liked,
+                  reactionKinds ? { width: reactionPillWidth(reactionGlyphs(message).length), gap: 1 } : { width: reactionPillWidth(message.liked?.mine && message.liked.theirs ? 2 : 1, "heart") },
+                  message.mine ? styles.likedMine : styles.likedTheirs,
+                ]}
+                accessible
+                accessibilityLabel={liked}
+                testID={`message-aime-${message.id}`}
+              >
                 {reactionKinds ? (
                   reactionGlyphs(message).map((glyph, index) => (
                     <Text key={`${index}-${glyph}`} style={styles.likedGlyph} allowFontScaling={false}>
@@ -579,8 +588,8 @@ function Bubble({
                   ))
                 ) : (
                   <>
-                    <HeartIcon size={13} tint={color.signeMot} filled />
-                    {message.liked?.mine && message.liked.theirs ? <HeartIcon size={13} tint={color.signeMot} filled /> : null}
+                    <HeartIcon size={REACTION_HEART} tint={color.signeMot} filled />
+                    {message.liked?.mine && message.liked.theirs ? <HeartIcon size={REACTION_HEART} tint={color.signeMot} filled /> : null}
                   </>
                 )}
               </View>
@@ -1700,9 +1709,8 @@ const styles = themedStyles(() => ({
   likedPhoto: { position: "absolute", justifyContent: "flex-end", padding: space.sm },
   liked: {
     flexShrink: 0,
-    minWidth: 28,
     height: 24,
-    paddingHorizontal: 5,
+    paddingHorizontal: 4,
     borderRadius: radius.full,
     flexDirection: "row",
     alignItems: "center",
@@ -1715,7 +1723,8 @@ const styles = themedStyles(() => ({
   likedMine: { alignSelf: "flex-start" },
   likedTheirs: { alignSelf: "flex-end" },
   // Lot réactions : l'émoji d'une réaction dans la pastille (le croquis : 14 points).
-  likedGlyph: { fontSize: 14, lineHeight: 18 },
+  // Sa largeur est donnée (REACTION_GLYPH_ROOM) : mesuré dans une bulle d'un caractère, il était coupé en deux.
+  likedGlyph: { width: REACTION_GLYPH_ROOM, textAlign: "center", fontSize: 14, lineHeight: 18 },
   // Le « ••• » du site, centré sur la bulle, à côté d'elle (24 points au moins à viser, règle du site).
   webOptions: { minWidth: 28, minHeight: 28, marginHorizontal: 2, alignSelf: "center", alignItems: "center", justifyContent: "center", borderRadius: radius.full },
   replyBar: { width: 2, alignSelf: "stretch", marginVertical: 4, borderRadius: 1, backgroundColor: color.encre },

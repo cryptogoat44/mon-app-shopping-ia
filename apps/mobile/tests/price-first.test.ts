@@ -449,8 +449,10 @@ describe("relecture ORD-3 et F2 : un résultat rouvert", () => {
     // La grande carte « prix d'abord » est déjà gardée : elle reste.
     const best = reread({ kept: ["h3"], bought: ["h1"] });
     expect(idAt(best, startProposalIndex(best, FR))).toBe("h3");
-    // Vignette gardée : elle ; vignette non gardée mais une autre l'est : celle-là.
-    expect(idAt(two, startProposalIndex(two, { ...FR, matchId: "h1" }))).toBe("h2");
+    // Retour du fondateur sur le build 15 (29 décembre 2026) : la vignette touchée s'ouvre TOUJOURS, gardée ou non (avant :
+    // une autre pièce gardée passait devant, « pas la bonne quand je clique dessus ») ; c'est l'historique du serveur qui
+    // montre la pièce gardée sur la vignette (backend, tests/historiqueRecherches.test.ts).
+    for (const id of ["h1", "h2", "h4"]) expect(idAt(two, startProposalIndex(two, { ...FR, matchId: id }))).toBe(id);
     // Le libellé « Meilleure proposition avec prix » reste à la règle.
     expect(bigCardLabel(3, bestProposalIndex(two, "fr"))).toBe("other");
   });

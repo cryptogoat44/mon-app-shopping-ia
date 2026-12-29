@@ -65,7 +65,7 @@ describe("où l'image s'ouvre en grand (lecture du code)", () => {
     // Version 6 : la fiche d'un achat montre la même photo que celle d'une envie (components/product-frame.tsx) : la photo
     // seule du Résultat, enveloppée par le geste.
     expect(read("src/app/(app)/vault-item/[id].tsx")).toMatch(/<ProductFrame\s+enlargeable\s/);
-    expect(read("src/components/product-frame.tsx")).toMatch(/\{enlargeable \? \(\s*<EnlargeableImage hdUri=\{hdUri\} fallbackUri=\{fallbackUri\} label=\{accessibilityLabel \?\? ""\} style=\{frame\} onZoomStateChange=\{onZoomStateChange\}>\s*\{photo\}\s*<\/EnlargeableImage>/);
+    expect(read("src/components/product-frame.tsx")).toMatch(/\{enlargeable \? \(\s*<EnlargeableImage hdUri=\{hdUri\} fallbackUri=\{fallbackUri\} label=\{accessibilityLabel \?\? ""\} style=\{\[frame, styles\.middle\]\} onZoomStateChange=\{onZoomStateChange\}>\s*\{photo\}\s*<\/EnlargeableImage>/);
     // Lot « vitrine » : la grande tuile de pièce porte le geste (enlargeable → EnlargeableImage).
     expect(read("src/app/(app)/spot/result.tsx").match(/<PieceTile\s+variant="hero"\s+framed\s+enlargeable\s/g)).toHaveLength(1);
     expect(read("src/components/piece-tile.tsx")).toMatch(/<EnlargeableImage\s/);

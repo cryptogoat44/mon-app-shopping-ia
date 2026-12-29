@@ -74,7 +74,7 @@ export class HistorySearchUnavailableError extends Error {}
  * correspond, et c'est CETTE pièce qui est renvoyée (rouverte en grand). Un
  * serveur qui renverrait une pièce qui ne correspond pas ignore `q` :
  * HistorySearchUnavailableError, jamais un résultat faux à l'écran. */
-export async function getHistoryPage(options: { before?: string | null; q?: string | null }): Promise<{ searchId: string; createdAt: string; piece: Piece; kept?: true; bought?: true; links?: true }[]> {
+export async function getHistoryPage(options: { before?: string | null; q?: string | null }): Promise<{ searchId: string; createdAt: string; piece: Piece; kept?: true; alerted?: true; bought?: true; links?: true }[]> {
   const searches = await listRecentSearches(HISTORY_PAGE_SIZE, options);
   const q = options.q;
   if (q && searches.some((search) => search.matches[0] !== undefined && !matchesHistoryQuery(search.matches[0], q))) throw new HistorySearchUnavailableError();
@@ -87,10 +87,10 @@ export async function getHistoryPage(options: { before?: string | null; q?: stri
 }
 
 /** Les mentions de la case : seulement un vrai « oui » du serveur pour SA proposition (jamais `false` écrit : une case sans
- * mention garde exactement la forme d'avant). */
-function shownOwnership(search: { wishlistMatchIds?: unknown; vaultMatchIds?: unknown }, shownId: string): { kept?: true; bought?: true } {
+ * mention garde exactement la forme d'avant). `alerted` : son alerte est allumée (la petite cloche). */
+function shownOwnership(search: { wishlistMatchIds?: unknown; alertMatchIds?: unknown; vaultMatchIds?: unknown }, shownId: string): { kept?: true; alerted?: true; bought?: true } {
   const has = (ids: unknown) => Array.isArray(ids) && ids.includes(shownId);
-  return { ...(has(search.wishlistMatchIds) ? { kept: true as const } : {}), ...(has(search.vaultMatchIds) ? { bought: true as const } : {}) };
+  return { ...(has(search.wishlistMatchIds) ? { kept: true as const } : {}), ...(has(search.vaultMatchIds) ? { bought: true as const } : {}), ...(has(search.alertMatchIds) ? { alerted: true as const } : {}) };
 }
 
 // Branché sur le vrai backend (table wishlist_items) — "Garder" persiste

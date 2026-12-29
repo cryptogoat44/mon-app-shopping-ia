@@ -43,6 +43,8 @@ import { useSheetContent } from "@/components/sheet";
 export interface RecentSearchActions {
   /** La mention de la case, ou rien. */
   stateOf: (entry: HistoryEntry) => RecentTileState | null;
+  /** L'alerte de la pièce de la case est allumée (la petite cloche) : dit par le serveur ; une pièce retirée ici ne l'a plus. */
+  alertOn: (entry: HistoryEntry) => boolean;
   /** « Garder » ; absent hors de l'accueil. */
   keep?: (entry: HistoryEntry) => void;
   /** « Envoyer » ; absent hors de l'accueil. */
@@ -54,6 +56,7 @@ export interface RecentSearchActions {
 /** Hors de l'accueil : ce que dit le serveur seulement, sans « Garder » ni « Envoyer ». */
 const SERVER_ONLY: RecentSearchActions = {
   stateOf: (entry) => recentTileState({ fresh: false, kept: entry.kept === true, bought: entry.bought === true, drop: null }),
+  alertOn: (entry) => entry.alerted === true,
 };
 
 export const RecentSearchActionsContext = createContext<RecentSearchActions>(SERVER_ONLY);
@@ -116,10 +119,11 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       if (!quiet) showToast(t.result.kept);
       // Parcours 3 : l'alerte de baisse de prix, si la pièce le permet ; son refus ne défait jamais « Garder ».
-      if (wish && !alreadyKept) void turnOnKeepAlert(wish.id, piece, { country: searchCountryFrom(acceptLanguage()), bought: false }, "save").catch(() => null);
+      // Allumée, l'historique est relu sans bruit : la case porte sa petite cloche.
+      if (wish && !alreadyKept) void turnOnKeepAlert(wish.id, piece, { country: searchCountryFrom(acceptLanguage()), bought: false }, "save").catch(() => null).then((alert) => (alert ? reload() : undefined));
       return wish?.id ?? null;
     },
-    [showToast]
+    [showToast, reload]
   );
 
   const context = useMemo<RecentSearchActions>(() => {
@@ -134,6 +138,7 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
       });
     return {
       stateOf,
+      alertOn: (entry) => entry.alerted === true && !unkeptHere.has(entry.piece.id),
       keep: (entry) => {
         if (entry.bought || keptNow(entry)) return;
         // Retirée il y a moins de 4 s : « Garder », c'est « Annuler » (l'Envie revient telle quelle, rien n'est créé).

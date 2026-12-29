@@ -267,7 +267,9 @@ describe("la cloche et sa feuille", () => {
     // Nouveau look (version 8) : un rond de 32 au coin de la photo, 44 points sous le doigt, qui ouvre la feuille de l'alerte.
     expect(cardJsx).toContain("onPress={() => setAlertTarget(item)} />");
     expect(sheet).toContain('bellZone: { position: "absolute", top: 2, right: 2, width: size.touchTarget, height: size.touchTarget,');
-    expect(sheet).toContain("bell: { width: 32, height: 32,");
+    // Le rond lui-même, partagé avec les cases de « Récemment spottées » (29 décembre 2026).
+    expect(sheet).toContain("<BellMark on={on} />");
+    expect(readFileSync(join(__dirname, "../src/components/bell-mark.tsx"), "utf8")).toContain("bell: { width: 32, height: 32,");
     expect(panel).toContain("onSaved={(saved) => setAlertStates((current) => new Map(current).set(saved.wishlistItemId, saved))}");
   });
 

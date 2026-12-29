@@ -55,7 +55,7 @@ import {
   type MeasureColumns,
 } from "../lib/searchMeasure.js";
 import { fetchFeedbackReasons } from "../lib/matchFeedback.js";
-import { keptMatchIds } from "../lib/keptPieces.js";
+import { keptMatchIds, NOTHING_OWNED, readOwnedPieces, shownProposal, type OwnedPieces } from "../lib/keptPieces.js";
 import { readKeptMatchAlerts } from "../lib/wishAlerts.js";
 import { isFileTooLargeError } from "../lib/multipartErrors.js";
 import { purgeExpiredSearches } from "../lib/searchRetention.js";
@@ -859,37 +859,29 @@ interface LaunchTrack {
   early: (() => void) | null;
 }
 
-/** Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : parmi les propositions
- * montrées sur les cases de l'historique, celles que la personne a gardées (Envies) ou achetées (Mes achats). Deux
- * lectures de plus par page (20 propositions au plus, par paquets : lib/keptPieces.ts) ; un échec n'empêche jamais
- * l'historique de s'afficher (aucune mention, rien d'autre). */
-async function shownOwnership(fastify: FastifyInstance, userId: string, shownIds: readonly string[]): Promise<{ kept: ReadonlySet<string>; bought: ReadonlySet<string> }> {
-  if (shownIds.length === 0) return { kept: new Set(), bought: new Set() };
-  const [kept, bought] = await Promise.all([keptMatchIds(fastify, "wishlist_items", userId, shownIds), keptMatchIds(fastify, "vault_items", userId, shownIds)]);
-  return { kept: new Set(kept), bought: new Set(bought) };
-}
-
-/** Ce qui accompagne les cases de l'historique (les deux chemins de GET /api/searches) : liens affiliés, signalements,
- * « Que cherchez-vous ? » (voie C) et mentions « Gardée » / « Achetée ». Quatre lectures indépendantes, lancées ENSEMBLE
- * (lot 7 « fluidité », audit du 18 décembre 2026 : elles partaient l'une après l'autre). Aucune ne lève d'erreur pour
- * une lecture impossible (chacune répond « rien » et le journalise) : mêmes réponses qu'avant. */
+/** Ce qui accompagne les cases de l'historique (les deux chemins de GET /api/searches) : liens affiliés, signalements et
+ * « Que cherchez-vous ? » (voie C). Trois lectures indépendantes, lancées ENSEMBLE (lot 7 « fluidité », audit du
+ * 18 décembre 2026 : elles partaient l'une après l'autre). Aucune ne lève d'erreur pour une lecture impossible
+ * (chacune répond « rien » et le journalise) : mêmes réponses qu'avant. */
 async function historyExtras(fastify: FastifyInstance, userId: string, shownIds: string[]) {
-  const [affiliateUrls, feedback, textSearchOn, owned] = await Promise.all([
+  const [affiliateUrls, feedback, textSearchOn] = await Promise.all([
     fetchAffiliateUrls(fastify, shownIds),
     fetchFeedbackReasons(fastify, userId, shownIds),
     // « Que cherchez-vous ? » annoncé seulement si la voie C est en service (coupée : jamais sondée).
     voieCActive(fastify),
-    shownOwnership(fastify, userId, shownIds),
   ]);
-  return { affiliateUrls, feedback, textSearchOn, owned };
+  return { affiliateUrls, feedback, textSearchOn };
 }
 
-/** La case de l'historique : `wishlistMatchIds` / `vaultMatchIds` seulement quand sa proposition y est (ajout
- * compatible : une app plus ancienne les ignore, et une case sans rien garde exactement la forme d'avant). */
-function withShownOwnership(search: ProductSearch, shownId: string, owned: { kept: ReadonlySet<string>; bought: ReadonlySet<string> }): ProductSearch {
+/** Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la case dit si SA proposition
+ * est gardée (Envies), si son alerte est allumée (la petite cloche, retour sur le build 15 du 29 décembre 2026) ou si elle
+ * est achetée (Mes achats). `wishlistMatchIds`, `alertMatchIds`, `vaultMatchIds` seulement quand elle y est (ajouts
+ * compatibles : une app plus ancienne les ignore, et une case sans rien garde exactement la forme d'avant). */
+function withShownOwnership(search: ProductSearch, shownId: string, owned: OwnedPieces): ProductSearch {
   return {
     ...search,
     ...(owned.kept.has(shownId) ? { wishlistMatchIds: [shownId] } : {}),
+    ...(owned.alerted.has(shownId) ? { alertMatchIds: [shownId] } : {}),
     ...(owned.bought.has(shownId) ? { vaultMatchIds: [shownId] } : {}),
   };
 }
@@ -1801,8 +1793,9 @@ const RECENT_SEARCHES_MAX_LIMIT = 20;
 export default async function searchesRoutes(fastify: FastifyInstance) {
   // Alimente "Récemment spottées" (Spotter et le sélecteur de pièces de
   // Publier) : les recherches réussies les plus récentes, avec seulement
-  // leur meilleur résultat (plus petit rang) — le mobile n'affiche qu'une vignette
-  // par recherche, pas la liste complète des correspondances.
+  // la proposition à montrer (lib/keptPieces.ts, shownProposal : celle que la
+  // personne a rangée, sinon le plus petit rang) — le mobile n'affiche qu'une
+  // vignette par recherche, pas la liste complète des correspondances.
   // Lot « historique » : `before` (la suite) et `q` (une recherche dans
   // l'historique), facultatifs, passent par lib/searchHistory.ts ; sans eux,
   // l'ancien chemin ci-dessous, inchangé (apps déjà installées).
@@ -1814,11 +1807,16 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     });
     if (!query) return;
     const limit = Math.min(query.limit ?? RECENT_SEARCHES_DEFAULT_LIMIT, RECENT_SEARCHES_MAX_LIMIT);
+    // Les pièces rangées, lues en même temps que les recherches (jamais d'erreur : au pire, rien).
+    const mine = readOwnedPieces(fastify, userId).catch((error: unknown) => {
+      request.log.error({ error }, "Échec de lecture des pièces déjà gardées");
+      return NOTHING_OWNED;
+    });
 
     if (query.before !== undefined || query.q !== undefined) {
       let entries: HistoryEntry[];
       try {
-        entries = await readHistory(fastify, userId, { limit, before: query.before, q: query.q });
+        entries = await readHistory(fastify, userId, { limit, before: query.before, q: query.q }, mine);
       } catch (error) {
         // Jamais les mots tapés dans le journal : seulement la nature de la panne.
         if (!(error instanceof DatabaseReadError) && !(error instanceof IncompleteReadError)) throw error;
@@ -1826,7 +1824,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
         return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
       }
       const shownIds = entries.map((entry) => entry.match.id);
-      const { affiliateUrls, feedback, textSearchOn, owned } = await historyExtras(fastify, userId, shownIds);
+      const [owned, { affiliateUrls, feedback, textSearchOn }] = await Promise.all([mine, historyExtras(fastify, userId, shownIds)]);
       return reply.send(entries.map((entry) => withShownOwnership(toProductSearch(entry.row, [entry.match], affiliateUrls, feedback, textSearchOn), entry.match.id, owned)));
     }
 
@@ -1867,6 +1865,8 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     // filtrage des réseaux sociaux, et une recherche dont le 1ᵉʳ résultat
     // était un TikTok disparaissait de « Récemment spottées » et du
     // sélecteur de pièces de Publier (audit Lot Q, ROB-04).
+    // Retour du fondateur sur le build 15 (29 décembre 2026) : la pièce gardée
+    // passe devant (la page s'ouvrait dessus, pas sur celle de la case).
     const matches = parseMatchRows(matchRows);
     if (!matches) {
       request.log.error("Meilleurs résultats de l'historique illisibles");
@@ -1877,13 +1877,14 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     const matchesBySearch = new Map<string, MatchRow[]>();
     for (const match of matches) matchesBySearch.set(match.search_id, [...(matchesBySearch.get(match.search_id) ?? []), match]);
     const topMatchBySearch = new Map<string, MatchRow>();
+    const owned = await mine;
     for (const [searchId, searchMatches] of matchesBySearch) {
-      const top = keptMatchRows(searchMatches)[0];
+      const top = shownProposal(keptMatchRows(searchMatches), owned);
       if (top) topMatchBySearch.set(searchId, top);
     }
 
     const topMatchIds = Array.from(topMatchBySearch.values()).map((m) => m.id);
-    const { affiliateUrls: affiliateUrlByMatchId, feedback: feedbackByMatchId, textSearchOn, owned } = await historyExtras(fastify, userId, topMatchIds);
+    const { affiliateUrls: affiliateUrlByMatchId, feedback: feedbackByMatchId, textSearchOn } = await historyExtras(fastify, userId, topMatchIds);
 
     return reply.send(
       rows

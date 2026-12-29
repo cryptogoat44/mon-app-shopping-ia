@@ -37,7 +37,7 @@ import {
   watchRequest,
   type AlertChoice,
 } from "@/lib/wish-alerts";
-import { BellIcon } from "@/components/icons";
+import { BellMark } from "@/components/bell-mark";
 import { AlertBell } from "@/components/living-icons";
 import { ACTION_ROW_ICON_SIZE, ActionCell } from "@/components/action-row";
 import { Button } from "@/components/button";
@@ -93,9 +93,7 @@ export function WishAlertBell({ title, state, onPress }: { title: string; state:
       accessibilityState={{ selected: on }}
       testID="cloche-envie"
     >
-      <View style={[styles.bell, on ? styles.bellOn : null]}>
-        <BellIcon size={17} tint={on ? color.surSigne : color.encre} strokeWidth={1.5} filled={on} />
-      </View>
+      <BellMark on={on} />
     </Pressable>
   );
 }
@@ -419,10 +417,8 @@ export function WishAlertSheet({
 }
 
 const styles = themedStyles(() => ({
-  // Le rond de 32 à 8 du coin de la photo, au milieu de ses 44 pt.
+  // Le rond de 32 (components/bell-mark.tsx) à 8 du coin de la photo, au milieu de ses 44 pt.
   bellZone: { position: "absolute", top: 2, right: 2, width: size.touchTarget, height: size.touchTarget, alignItems: "center", justifyContent: "center" },
-  bell: { width: 32, height: 32, borderRadius: radius.full, backgroundColor: color.surface, boxShadow: `0 0 0 0.5px ${color.filet}`, alignItems: "center", justifyContent: "center" },
-  bellOn: { backgroundColor: color.signe, boxShadow: "none" },
   sheet: {
     width: "100%",
     maxWidth: size.contentMaxWidth,

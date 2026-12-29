@@ -332,7 +332,8 @@ describe("les écrans, lus comme du texte", () => {
     expect(conversation).toContain("const layout = threadLayout(messages, getActiveLocale(), new Date(dayStart));");
     expect(conversation).toMatch(/\{separator && !lifted \? \(\s*<Text style=\{styles\.separator\} accessibilityRole="header">/);
     // Le cœur d'un message aimé : une pastille au coin de la bulle, lue par VoiceOver.
-    expect(conversation).toMatch(/<View style=\{\[styles\.liked, message\.mine \? styles\.likedMine : styles\.likedTheirs\]\} accessible accessibilityLabel=\{liked\}/);
+    // (29 décembre 2026 : sa largeur est donnée, un smiley était coupé en deux sous « ? » ; l'étiquette lue n'a pas changé.)
+    expect(conversation).toMatch(/styles\.liked,\n[^\n]*reactionPillWidth[^\n]*\n\s*message\.mine \? styles\.likedMine : styles\.likedTheirs,\n\s*\]\}\n\s*accessible\n\s*accessibilityLabel=\{liked\}/);
   });
 
   it("le menu en verre : sur le voile, le message soulevé, un menu plein avec « Réduire la transparence », un fondu", () => {
