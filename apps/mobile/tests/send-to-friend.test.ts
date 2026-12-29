@@ -7,7 +7,8 @@ import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { ANALYTICS_EVENTS, sanitizeProps } from "../src/lib/analytics-events";
 import { attachedLabels, attachmentFor, readMessagesStatus } from "../src/lib/conversations";
-import { SEND_TO_FRIEND_FROM, canSendToFriend, forgetPieceToSend, pieceToSend, sendToFriend } from "../src/lib/send-to-friend";
+import { SEND_TO_FRIEND_FROM, forgetPieceToSend, pieceToSend, sendToFriend } from "../src/lib/send-to-friend";
+import { sendRoute } from "../src/lib/send-sheet";
 
 // « Envoyer à un ami » depuis l'écran Résultat : une proposition part dans une
 // conversation privée sans passer par les Envies. Pas de rendu de composants
@@ -54,13 +55,13 @@ afterEach(() => {
 });
 
 describe("l'action n'apparaît qu'avec la messagerie", () => {
-  it("cachée quand la messagerie est indisponible (serveur sans 0032, ancien serveur), ou pour une pièce de démonstration", () => {
+  // Ménage avant le build 16 : `canSendToFriend`, que plus aucun écran n'appelait, est retirée ; la même règle est
+  // vérifiée sur la fonction de la feuille « Envoyer » (lib/send-sheet.ts). La pièce de démonstration : plus bas.
+  it("personne à qui envoyer quand la messagerie est indisponible (serveur sans 0032, ancien serveur)", () => {
     for (const status of [readMessagesStatus({ enabled: false, unreadCount: 0 }), readMessagesStatus(null), readMessagesStatus({ error: "messages_unavailable" })]) {
-      expect(canSendToFriend(piece(), status)).toBe(false);
+      expect(sendRoute({ kind: "match", id: piece().id }, status)).toBeNull();
     }
-    expect(canSendToFriend(piece({ real: false }), { enabled: true })).toBe(false);
-    expect(canSendToFriend(piece({ real: undefined }), { enabled: true })).toBe(false);
-    expect(canSendToFriend(piece(), readMessagesStatus({ enabled: true, unreadCount: 0 }))).toBe(true);
+    expect(sendRoute({ kind: "match", id: piece().id }, readMessagesStatus({ enabled: true, unreadCount: 0 }))).toBe("messages");
   });
 
   it("l'écran lit la disponibilité (GET /api/messages/status) ; la feuille n'offre les personnes qu'avec la messagerie, pour une vraie proposition", () => {
