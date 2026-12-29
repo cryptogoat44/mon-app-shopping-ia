@@ -210,10 +210,10 @@ describe("le petit « + » : un autre émoji de la grille", () => {
     const menu = read("components/message-actions-sheet.tsx");
     expect(menu).toContain("const more = reactions?.more === true;");
     expect(menu).toMatch(/\{more \? \(\s*<Pressable onPress=\{\(\) => pickSpot\(MORE\)\}/);
-    expect(menu).toContain("{more ? <ReactionPicker visible={picking && visible} mine={reactions?.mine ?? null} onClose={() => setPicking(false)} onPick={react} /> : null}");
-    expect(menu).toMatch(/function pickSpot\(spot: CapsuleSpot\) \{\s*if \(spot === MORE\) setPicking\(true\);\s*else react\(spot\);/);
+    expect(menu).toContain("{more ? <ReactionPicker visible={picking && visible} mine={reactions?.mine ?? null} onClose={closePicker} onPick={react} /> : null}");
+    expect(menu).toMatch(/function pickSpot\(spot: CapsuleSpot\) \{\s*if \(busyAbove\(\)\) return;\s*if \(spot === MORE\) \{\s*askedMore\.current = true;\s*setPicking\(true\);\s*\} else react\(spot\);/);
     // Un menu qui se rouvre ne montre jamais une grille restée ouverte.
-    expect(menu).toMatch(/useEffect\(\(\) => \{\s*setPicking\(false\);\s*\}, \[visible\]\);/);
+    expect(menu).toMatch(/useEffect\(\(\) => \{\s*askedMore\.current = false;\s*setPicking\(false\);\s*\}, \[visible\]\);/);
   });
 
   it("sur l'iPhone, deux fenêtres ne se ferment jamais ensemble : la grille part, puis le menu", () => {

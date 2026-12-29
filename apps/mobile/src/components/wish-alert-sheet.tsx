@@ -47,7 +47,7 @@ import { TextField } from "@/components/text-field";
 import { TextSheet } from "@/components/text-sheet";
 import { PushOfferPanel, usePushOfferAnswer } from "@/components/push-offer-sheet";
 import { themedStyles } from "@/theme/themed-styles";
-import { Sheet } from "@/components/sheet";
+import { Sheet, SheetScroll } from "@/components/sheet";
 
 // Lot 2 — alertes prix et stock : la cloche d'une envie (liste des Envies,
 // collections, fiche) et sa feuille. Règles : lib/wish-alerts.ts.
@@ -317,9 +317,9 @@ export function WishAlertSheet({
       nested={<TextSheet visible={explained} onClose={() => setExplained(false)} title={t.wishAlerts.sheetTitle} sections={[{ text: t.wishAlerts.sheetIntro }]} />}
     >
       {step === "push" ? (
-        <View style={styles.push}>
+        <SheetScroll contentStyle={styles.push}>
           <PushOfferPanel kind="alerts" offer={offer} saving={saving} />
-        </View>
+        </SheetScroll>
       ) : (
         // Petit iPhone au-dessus du pavé numérique, ou très grand texte : le contenu défile, le seuil reste en haut.
         <ScrollView style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
@@ -433,7 +433,7 @@ const styles = themedStyles(() => ({
     overflow: "hidden",
   },
   // 16 pt de marge, comme le titre et le bouton du bas de la feuille.
-  push: { paddingHorizontal: space.page, paddingBottom: space.sm, gap: space.sm, flexShrink: 1 },
+  push: { paddingHorizontal: space.page, paddingBottom: space.sm, gap: space.sm },
   // Le nom de la pièce est juste sous le titre de la feuille, qui garde 12 dessous.
   scroll: { flexGrow: 0, flexShrink: 1, marginTop: -space.sm },
   body: { paddingHorizontal: space.page, gap: space.sm },

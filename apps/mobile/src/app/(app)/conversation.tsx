@@ -86,7 +86,7 @@ import {
   type MessageAction,
   type ReplyTarget,
 } from "@/lib/conversations";
-import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadLayout, type BubblePosition, type ThreadSlot } from "@/lib/message-thread";
+import { bubbleCorners, joinedAbove, REACTION_BADGE_OVERHANG, threadEndOffset, threadLayout, type BubblePosition, type ThreadSlot } from "@/lib/message-thread";
 import { useDayStart } from "@/lib/use-clock";
 import { keepMarksTogether } from "@/lib/format";
 import { frameInnerWidth } from "@/lib/cell-width";
@@ -723,6 +723,8 @@ export default function ConversationScreen() {
   const { scrolled, scrollProps } = useScrolledUnder();
   const { below, follow } = useMoreBelow();
   const stickToEnd = useRef(true);
+  // La conversation et sa place à l'écran, telles que les annonce la mise en page (lib/message-thread.ts, threadEndOffset).
+  const threadSize = useRef({ content: 0, view: 0 });
   // Site : la zone d'écriture qui change de hauteur n'y prévient pas la conversation ; sa fin reste en vue quand même.
   useEffect(() => {
     if (Platform.OS === "web" && stickToEnd.current) scrollRef.current?.scrollToEnd({ animated: false });
@@ -1187,7 +1189,9 @@ export default function ConversationScreen() {
   function scrollToEndIfStuck() {
     if (!stickToEnd.current) return;
     const animated = Date.now() - loadedAt.current > OPENING_SETTLE_MS && !reduceMotionNow();
-    scrollRef.current?.scrollToEnd({ animated });
+    const end = threadEndOffset(threadSize.current.content, threadSize.current.view);
+    if (end === null) scrollRef.current?.scrollToEnd({ animated });
+    else scrollRef.current?.scrollTo({ y: end, animated });
   }
 
   const other = thread?.other;
@@ -1321,9 +1325,17 @@ export default function ConversationScreen() {
               follow(event);
             }}
             scrollEventThrottle={scrollProps.scrollEventThrottle}
-            // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue, en glissant avec lui.
-            onLayout={scrollToEndIfStuck}
-            onContentSizeChange={scrollToEndIfStuck}
+            // Le clavier qui s'ouvre rétrécit la conversation : la fin reste en vue, en glissant avec lui. Demandée dès le
+            // début de son mouvement, elle est encore au-delà de la limite de défilement (`scrollToOverflowEnabled`, iOS).
+            scrollToOverflowEnabled
+            onLayout={(event) => {
+              threadSize.current.view = event.nativeEvent.layout.height;
+              scrollToEndIfStuck();
+            }}
+            onContentSizeChange={(_width, height) => {
+              threadSize.current.content = height;
+              scrollToEndIfStuck();
+            }}
             showsVerticalScrollIndicator={false}
             showsHorizontalScrollIndicator={false}
           >

@@ -3,7 +3,7 @@ import { Pressable, View, type AccessibilityActionEvent, type StyleProp, type Vi
 import { t } from "@/i18n";
 import { ChevronIcon } from "@/components/icons";
 import { NativeActionContextMenu, NativeActionMenu } from "@/components/native-menu";
-import { Sheet, SheetRow, SheetRows, type SheetHandle } from "@/components/sheet";
+import { Sheet, SheetRow, SheetRows, SheetScroll, type SheetHandle } from "@/components/sheet";
 import { afterMenuCloses } from "@/components/category-sheet";
 import { flatMenuActions, holdForNativeMenu, menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "@/lib/native-menus";
 import { useSystemMenus } from "@/lib/use-system-menus";
@@ -190,22 +190,24 @@ export function ActionSheet({ visible, onClose, title, actions }: { visible: boo
       title={level.title ?? title}
       style={styles.sheet}
     >
-      <SheetRows>
-        {submenu !== null ? (
-          <SheetRow label={t.common.back} onPress={() => setSubmenu(null)} leading={<ChevronIcon direction="left" size={20} tint={color.encre} />} />
-        ) : null}
-        {level.actions.map((action) => (
-          <SheetRow
-            key={action.key}
-            label={action.label}
-            destructive={action.destructive}
-            disabled={action.disabled}
-            checked={action.checked}
-            onPress={() => choose(action)}
-            trailing={action.submenu ? <ChevronIcon direction="right" size={18} tint={color.acier} /> : undefined}
-          />
-        ))}
-      </SheetRows>
+      <SheetScroll>
+        <SheetRows>
+          {submenu !== null ? (
+            <SheetRow label={t.common.back} onPress={() => setSubmenu(null)} leading={<ChevronIcon direction="left" size={20} tint={color.encre} />} />
+          ) : null}
+          {level.actions.map((action) => (
+            <SheetRow
+              key={action.key}
+              label={action.label}
+              destructive={action.destructive}
+              disabled={action.disabled}
+              checked={action.checked}
+              onPress={() => choose(action)}
+              trailing={action.submenu ? <ChevronIcon direction="right" size={18} tint={color.acier} /> : undefined}
+            />
+          ))}
+        </SheetRows>
+      </SheetScroll>
     </Sheet>
   );
 }

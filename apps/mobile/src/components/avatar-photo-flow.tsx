@@ -20,7 +20,7 @@ import { useSystemMenus } from "@/lib/use-system-menus";
 import { ErrorMessage } from "@/components/error-message";
 import { AvatarCrop } from "@/components/avatar-crop";
 import { ActionMenu } from "@/components/action-menu";
-import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
+import { Sheet, SheetRow, SheetRows, SheetScroll } from "@/components/sheet";
 
 // Photo de profil (lot « profil et icône des réglages ») : menu (galerie,
 // appareil photo sur iPhone, fichier sur le site, « Supprimer ma photo »),
@@ -223,21 +223,23 @@ export function AvatarPhotoFlow({
           (onDismiss). Le cadrage reste un écran entier. */}
       <Sheet visible={sheetVisible} onClose={close} onDismiss={launchPending} closeLabel={t.avatarPhoto.cancel} title={t.avatarPhoto.menuTitle} style={styles.sheet}>
         {flow.step === "menu" && flow.error ? <ErrorMessage style={styles.error}>{flow.error}</ErrorMessage> : null}
-        <SheetRows>
-          <SheetRow label={libraryLabel} onPress={() => choose(pickAvatarFromLibrary)} />
-          {CAN_TAKE_PHOTO ? <SheetRow label={t.avatarPhoto.takePhoto} onPress={() => choose(takeAvatarPhoto)} /> : null}
-          {profile?.avatarUrl ? (
-            <SheetRow
-              label={t.avatarPhoto.remove}
-              destructive
-              onPress={() => {
-                // L'alerte une fois la feuille partie (onDismiss).
-                pendingConfirm.current = askRemove;
-                close();
-              }}
-            />
-          ) : null}
-        </SheetRows>
+        <SheetScroll>
+          <SheetRows>
+            <SheetRow label={libraryLabel} onPress={() => choose(pickAvatarFromLibrary)} />
+            {CAN_TAKE_PHOTO ? <SheetRow label={t.avatarPhoto.takePhoto} onPress={() => choose(takeAvatarPhoto)} /> : null}
+            {profile?.avatarUrl ? (
+              <SheetRow
+                label={t.avatarPhoto.remove}
+                destructive
+                onPress={() => {
+                  // L'alerte une fois la feuille partie (onDismiss).
+                  pendingConfirm.current = askRemove;
+                  close();
+                }}
+              />
+            ) : null}
+          </SheetRows>
+        </SheetScroll>
       </Sheet>
 
       <Modal visible={flow.step === "crop" || flow.step === "sending"} animationType={reduceMotion ? "fade" : "slide"} onRequestClose={close}>

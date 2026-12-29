@@ -76,7 +76,8 @@ describe("le mouvement (lib/sheet-motion.ts)", () => {
 
 describe("la feuille partagée (components/sheet.tsx)", () => {
   it("la fenêtre s'ouvre sans animation : plus jamais un voile qui monte avec la feuille", () => {
-    expect(sheet).toContain('<Modal visible={shown} transparent animationType="none" onRequestClose={dismissByMember} onDismiss={onDismiss}>');
+    // 29 décembre 2026 : une fenêtre reste ouverte tant qu'une autre est par-dessus (lib/windows-above.ts).
+    expect(sheet).toMatch(/<Modal\s+visible=\{shown \|\| held\}\s+transparent\s+animationType="none"\s+onRequestClose=\{dismissByMember\}\s+onDismiss=\{\(\) => \{\s*windowGone\(\);\s*onDismiss\?\.\(\);\s*\}\}\s*>/);
     expect(code(sheet)).not.toContain('animationType="slide"');
   });
 
@@ -96,7 +97,7 @@ describe("la feuille partagée (components/sheet.tsx)", () => {
     expect(sheet).toContain("Animated.timing(backdrop, { toValue: 1, duration: SHEET_TIMING.backdropIn");
     expect(sheet).toContain("Animated.spring(offset, { toValue: 0, ...SHEET_SPRING, useNativeDriver })");
     // Coins hauts arrondis (16 au moins), au thème de l'app.
-    expect(sheet).toMatch(/panel: \{\s*backgroundColor: color\.porcelaine,\s*borderTopLeftRadius: radius\.lg,\s*borderTopRightRadius: radius\.lg,/);
+    expect(sheet).toMatch(/panel: \{\s*(?:\/\/[^\n]*\s*)*flexShrink: 1,\s*backgroundColor: color\.porcelaine,\s*borderTopLeftRadius: radius\.lg,\s*borderTopRightRadius: radius\.lg,/);
   });
 
   it("« Réduire les animations » : ni montée ni descente, un fondu de la feuille et du voile, suivi en direct", () => {
@@ -213,7 +214,7 @@ describe("toutes les feuilles de l'app passent par elle", () => {
 
   it("chaque feuille garde ses fermetures, sa suite et ses repères", () => {
     for (const [file, opening] of [
-      ["components/push-offer-sheet.tsx", "<Sheet visible={visible} onClose={offer.dismiss} closeLabel={t.push.offerClose} style={styles.sheet}>"],
+      ["components/push-offer-sheet.tsx", "<Sheet visible={visible} onClose={offer.dismiss} closeLabel={t.push.offerClose}>"],
       // Charte d'homogénéité (R2, 16 décembre 2026) : la feuille d'options de la collection choisie (« ••• » des Envies)
       // est devenue le menu d'iOS (components/wishlist-panel.tsx) : components/collection-options-sheet.tsx n'existe plus.
       // Charte d'homogénéité (croquis 27) : le titre de la feuille passé à la feuille commune.
@@ -241,7 +242,7 @@ describe("toutes les feuilles de l'app passent par elle", () => {
     // … et « Nouvelle collection » : une seule barre, sans bouton en bas.
     expect(read("components/collection-name-sheet.tsx")).toMatch(/title=\{t\.collections\.newCollection\}>\s*<CollectionWriteBar/);
     expect(existsSync(join(__dirname, "../src/components/collection-options-sheet.tsx"))).toBe(false);
-    expect(sheet).toMatch(/\{nested\}\s*<\/View>\s*<\/Modal>/);
+    expect(sheet).toMatch(/\{nested\}\s*<\/View>\s*<\/WindowBelow\.Provider>\s*<\/Modal>/);
   });
 
   it("une feuille montée seulement ouverte se ferme par sa référence : son mouvement d'abord, puis la suite", () => {

@@ -79,11 +79,14 @@ export function PriceAlertCard({
     onFolded(event);
   }
 
+  // Ouverte aussi, la première ligne dit l'alerte déjà réglée (rapport du simulateur du 29 décembre 2026 : « Modifier »
+  // redisait « Fixez votre prix », comme sans alerte).
+  const on = state.kind !== "off";
+  const text =
+    state.kind === "restock" ? t.alertCard.restockOn : soldOut ? t.alertCard.soldOut : state.kind === "price" ? (state.below !== null ? t.alertCard.priceOn(formatPrice(state.below, currency, locale)) : t.alertCard.dropOn) : t.alertCard.title;
+  const bell = <BellIcon size={20} tint={on ? color.signeMot : color.encre} filled={on} strokeWidth={1.5} />;
+
   if (folded) {
-    const on = state.kind !== "off";
-    const text =
-      state.kind === "restock" ? t.alertCard.restockOn : soldOut ? t.alertCard.soldOut : state.kind === "price" ? (state.below !== null ? t.alertCard.priceOn(formatPrice(state.below, currency, locale)) : t.alertCard.dropOn) : t.alertCard.title;
-    const bell = <BellIcon size={20} tint={on ? color.signeMot : color.encre} filled={on} strokeWidth={1.5} />;
     // En stock, sans alerte : toute la ligne s'ouvre.
     if (!on && !soldOut) {
       return (
@@ -119,8 +122,8 @@ export function PriceAlertCard({
   return (
     <View style={[styles.card, style]} onLayout={onLineLayout} testID="carte-alerte">
       <Pressable onPress={toggle} style={withPressed(styles.line)} accessibilityRole="button" accessibilityState={{ expanded: true }} accessibilityHint={t.alertCard.closeHint} testID="carte-alerte-fermer">
-        <BellIcon size={20} tint={color.encre} strokeWidth={1.5} />
-        <Text style={[styles.lineText, styles.strong]}>{t.alertCard.title}</Text>
+        {bell}
+        <Text style={[styles.lineText, styles.strong]}>{text}</Text>
         <ChevronIcon size={18} tint={color.acier} direction="up" />
       </Pressable>
       <Rise style={styles.body}>

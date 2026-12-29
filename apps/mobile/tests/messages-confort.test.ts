@@ -266,7 +266,7 @@ describe("ouvrir le menu « Signaler / Bloquer » après la feuille des actions 
     expect(handle).toContain("afterSheet.schedule(() => {");
     // Aucune ouverture directe du menu hors de cette attente.
     expect(handle.slice(0, handle.indexOf("afterSheet.schedule("))).not.toContain("setMenuFor(");
-    expect(sheet).toContain("onRequestClose={onClose} onDismiss={onDismissed}>");
+    expect(sheet).toContain("onRequestClose={dismiss} onDismiss={onDismissed}>");
     // « Voir la publication » ouvre la même page que la carte.
     expect(handle).toContain("if (message.post?.available) openPost(message.post.id);");
     expect(screen).toContain("onOpenPost={openPost}");

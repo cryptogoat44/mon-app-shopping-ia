@@ -3,7 +3,7 @@ import { Platform } from "react-native";
 import type { VaultCategory } from "@monapp/shared-types";
 import { t } from "@/i18n";
 import { VAULT_CATEGORIES } from "@/lib/vault-labels";
-import { Sheet, SheetRow, SheetRows, type SheetHandle } from "@/components/sheet";
+import { Sheet, SheetRow, SheetRows, SheetScroll, type SheetHandle } from "@/components/sheet";
 import { size } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -39,11 +39,13 @@ export function CategorySheet({ visible, onClose, onChoose }: { visible: boolean
   }
   return (
     <Sheet ref={sheet} visible={visible} onClose={onClose} title={t.result.categoryTitle} style={styles.sheet} testID="feuille-categories">
-      <SheetRows>
-        {VAULT_CATEGORIES.map((category) => (
-          <SheetRow key={category} label={t.vaultLabels.categories[category]} onPress={() => choose(category)} testID={`categorie-${category}`} />
-        ))}
-      </SheetRows>
+      <SheetScroll>
+        <SheetRows>
+          {VAULT_CATEGORIES.map((category) => (
+            <SheetRow key={category} label={t.vaultLabels.categories[category]} onPress={() => choose(category)} testID={`categorie-${category}`} />
+          ))}
+        </SheetRows>
+      </SheetScroll>
     </Sheet>
   );
 }
