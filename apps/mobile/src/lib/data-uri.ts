@@ -1,14 +1,9 @@
 // Images reçues en « data: » (lot « vidéo auto » : image d'un moment trouvé
 // dans une vidéo TikTok ou Instagram à partir de son lien). Elles restent en
 // mémoire : jamais écrites sur l'appareil ni dans le navigateur. Ce fichier
-// les lit (base64), en vérifie l'en-tête et la taille (JPEG), et en fait une
+// les lit (base64), en vérifie le type, et en fait une
 // pièce jointe en mémoire pour l'envoi de la recherche habituelle.
 // Logique pure, testée. Imports relatifs : fichier testé par vitest.
-
-export interface PixelSize {
-  width: number;
-  height: number;
-}
 
 /** Au-delà, l'adresse est refusée (une image de 1 280 px en JPEG ≈ 0,1 à 0,5 Mo). */
 export const MAX_DATA_URI_LENGTH = 4_000_000;
@@ -55,46 +50,6 @@ export function parseImageDataUri(uri: unknown): { type: string; bytes: Uint8Arr
 
 export function isDataUri(uri: string): boolean {
   return uri.startsWith("data:");
-}
-
-/** Largeur et hauteur lues dans l'en-tête JPEG (premier marqueur SOF) ; null si l'image n'est pas un JPEG lisible. */
-export function jpegSize(bytes: Uint8Array): PixelSize | null {
-  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
-  let offset = 2;
-  while (offset + 4 <= bytes.length) {
-    if (bytes[offset] !== 0xff) return null;
-    const marker = bytes[offset + 1]!;
-    // Octets de remplissage, puis marqueurs sans longueur.
-    if (marker === 0xff) {
-      offset += 1;
-      continue;
-    }
-    if (marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
-      offset += 2;
-      continue;
-    }
-    // Fin d'image ou début des données avant toute taille : illisible.
-    if (marker === 0xd9 || marker === 0xda) return null;
-    const length = (bytes[offset + 2]! << 8) | bytes[offset + 3]!;
-    if (length < 2) return null;
-    const isFrameHeader = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
-    if (isFrameHeader) {
-      if (offset + 9 > bytes.length) return null;
-      const height = (bytes[offset + 5]! << 8) | bytes[offset + 6]!;
-      const width = (bytes[offset + 7]! << 8) | bytes[offset + 8]!;
-      return width > 0 && height > 0 ? { width, height } : null;
-    }
-    offset += 2 + length;
-  }
-  return null;
-}
-
-/** Image JPEG en « data: » : ses octets et sa taille ; null si l'adresse ou l'image est illisible. */
-export function readJpegDataUri(uri: unknown): { bytes: Uint8Array; size: PixelSize } | null {
-  const parsed = parseImageDataUri(uri);
-  if (!parsed || parsed.type !== "image/jpeg") return null;
-  const size = jpegSize(parsed.bytes);
-  return size ? { bytes: parsed.bytes, size } : null;
 }
 
 /** Pièce jointe gardée en mémoire : le fetch d'Expo (iPhone) lit tout objet

@@ -894,10 +894,6 @@ export function ensureStatuses(userId: string | null | undefined): Promise<void>
  * serveur sans elles (ou en erreur) vaut « non » : l'app garde une seule
  * photo et cache « Identifier des personnes ». L'état est partagé avec les
  * écrans abonnés (lib/post-extras.ts). */
-export function fetchPostExtrasStatus(): Promise<PostExtrasStatus> {
-  return statuses.request("posts");
-}
-
 async function loadPostExtrasStatus(): Promise<PostExtrasStatus> {
   let status: PostExtrasStatus;
   try {

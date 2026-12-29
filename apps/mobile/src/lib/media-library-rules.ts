@@ -25,7 +25,6 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 30 jours à partir de l'import (l'ouvrir ne prolonge pas). */
 export const LIBRARY_TTL_MS = 30 * DAY_MS;
-export const LIBRARY_MAX_ENTRIES = 40;
 
 /** Le dossier de la bibliothèque, dans le cache de l'app. */
 export const LIBRARY_FOLDER = "mes-videos";
@@ -207,21 +206,11 @@ export function libraryKind(files: readonly Pick<LibraryFile, "kind">[]): Librar
   return "photos";
 }
 
-/** Combien de pièces différentes y ont été cherchées (une recherche = une pièce). */
-export function piecesCount(entry: Pick<LibraryEntry, "moments">): number {
-  return entry.moments.length;
-}
-
 /** Le jour local d'une date, au format « AAAA-MM-JJ » (pour formatDayMonth). */
 export function localDay(ms: number): string {
   const date = new Date(ms);
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-/** La place prise, arrondie au mégaoctet (« 140 Mo »), au moins 1. */
-export function megabytes(bytes: number): number {
-  return Math.max(1, Math.round(bytes / MB));
 }
 
 // ---- Ce que la bibliothèque offre aux écrans (media-library.ts et .web.ts) ----
