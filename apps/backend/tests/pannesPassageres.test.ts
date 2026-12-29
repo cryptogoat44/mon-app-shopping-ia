@@ -4,6 +4,7 @@ import sharp from "sharp";
 import { afterEach, describe, expect, it } from "vitest";
 import rateLimitPlugin from "../src/plugins/rateLimit.js";
 import moderationPlugin from "../src/plugins/moderation.js";
+import accountRoutes from "../src/routes/account.js";
 import blocksRoutes from "../src/routes/blocks.js";
 import commentsRoutes from "../src/routes/comments.js";
 import meRoutes from "../src/routes/me.js";
@@ -17,7 +18,8 @@ import { STORAGE_ORIGIN, fakeSupabase, type FakeDbOptions, type Row } from "./fa
 
 // Ménage avant le build 16, SANS base ni réseau : une panne passagère de la
 // base ne doit jamais passer pour une réponse normale (« rien trouvé »), ni
-// laisser une image cassée ou une copie en ligne.
+// laisser une image cassée ou une copie en ligne ; une longue liste coupée par
+// la base (« Max rows ») non plus.
 
 const ALICE = "a0000000-0000-4000-8000-000000000001";
 const BOB = "b0000000-0000-4000-8000-000000000002";
@@ -282,5 +284,38 @@ describe("une lecture en échec n'est plus prise pour « rien » (serveur-3)", (
       await app?.close();
       expect((await click({ failRead: failing("product_searches", "id") })).statusCode).toBe(500);
     });
+  });
+});
+
+describe("supprimer son compte : les copies des pièces reçues, chez qui les a envoyées (serveur-7)", () => {
+  const RECEIVED = 7;
+  const path = (i: number) => `post-media/${BOB}/recue-${i}.jpg`;
+  const url = (i: number) => `${STORAGE_ORIGIN}/storage/v1/object/public/${path(i)}`;
+
+  async function removeAccount(options: FakeDbOptions = {}) {
+    const { app, fake } = await world([accountRoutes], options);
+    for (let i = 0; i < RECEIVED; i += 1) {
+      fake.table("piece_sends").push({ id: `80000000-0000-4000-8000-00000000000${i}`, sender_id: BOB, recipient_id: ALICE, title: "Veste", image_url: url(i), image_thumb_url: url(i), created_at: AT });
+      fake.files.set(path(i), Buffer.from("copie"));
+    }
+    // Une pièce envoyée à quelqu'un d'autre : sa copie reste.
+    fake.table("piece_sends").push({ id: "80000000-0000-4000-8000-000000000099", sender_id: ALICE, recipient_id: BOB, title: "Sac", image_url: url(99), image_thumb_url: url(99), created_at: AT });
+    fake.files.set(path(99), Buffer.from("copie"));
+    return { fake, res: await app.inject({ method: "DELETE", url: "/api/me", payload: { confirmation: "SUPPRIMER" } }) };
+  }
+
+  it.each([undefined, 2])("toutes effacées, même quand la base coupe ses listes (« Max rows » : %s)", async (maxRows) => {
+    const { fake, res } = await removeAccount(maxRows === undefined ? {} : { maxRows });
+    expect(res.statusCode).toBe(204);
+    expect([...fake.files.keys()]).toEqual([path(99)]);
+    expect(fake.deletedUsers).toEqual([ALICE]);
+  });
+
+  it("lecture impossible : la même réponse qu'avant, rien n'est effacé, le compte reste", async () => {
+    const { fake, res } = await removeAccount({ failRead: (table) => (table === "piece_sends" ? TIMEOUT : null) });
+    expect(res.statusCode).toBe(500);
+    expect(res.json()).toEqual({ error: "internal_error", message: "La suppression a échoué." });
+    expect(fake.files.size).toBe(RECEIVED + 1);
+    expect(fake.deletedUsers).toEqual([]);
   });
 });

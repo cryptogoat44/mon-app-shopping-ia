@@ -20,6 +20,7 @@ import { exportContentSecurityPolicy, renderExportHtml } from "../lib/exportHtml
 import { collectLookups } from "../lib/exportLookups.js";
 import { requestLocale } from "../lib/locale.js";
 import { isAdmin } from "../lib/moderation.js";
+import { readAll } from "../lib/pagedReads.js";
 import { deleteUserStorageFiles, removeOwnedFiles, storageLeftovers, type StorageCleanup } from "../lib/storage.js";
 import { DatabaseReadError, parseDbRows, parseInput } from "../lib/validation.js";
 import { WISH_COPY_BUCKET } from "../lib/wishShare.js";
@@ -275,11 +276,14 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     // publications « envie ») sont dans son dossier, vidé juste après.
     let received: z.infer<typeof RECEIVED_PIECE_ROWS>;
     try {
-      received = parseDbRows(
-        RECEIVED_PIECE_ROWS,
-        await fastify.supabaseAdmin.from("piece_sends").select("sender_id, image_url, image_thumb_url").eq("recipient_id", userId),
-        "Pièces reçues avant la suppression du compte"
+      // Page après page, comme les messages et les collections : la base rend
+      // au plus 1 000 lignes à la fois, sans le dire.
+      const rows = await readAll<unknown>(
+        "Pièces reçues avant la suppression du compte",
+        () => fastify.supabaseAdmin.from("piece_sends").select("sender_id, image_url, image_thumb_url", { count: "exact" }).eq("recipient_id", userId),
+        ["id"]
       );
+      received = parseDbRows(RECEIVED_PIECE_ROWS, { data: rows, error: null }, "Pièces reçues avant la suppression du compte");
     } catch {
       request.log.error("Lecture des pièces reçues impossible avant suppression du compte");
       return reply.code(500).send({ error: "internal_error", message: "La suppression a échoué." });
