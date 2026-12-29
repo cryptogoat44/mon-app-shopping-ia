@@ -4,20 +4,7 @@ import { matchToPiece, pieceTitle, toSpotResult } from "@/lib/spot-result";
 import { ownedMarks } from "@/lib/owned-marks";
 import { readKeptMatchAlerts } from "@/lib/wish-alerts";
 import { HISTORY_PAGE_SIZE, matchesHistoryQuery } from "@/lib/recent-searches";
-import * as mock from "./mock";
-import type { Piece, Profile, SpotResult, VaultItem, WishlistItem } from "./types";
-
-// Un seul paramètre bascule tout l'app entre données fictives et vraies
-// données. Tant que le nouveau design n'est pas validé, on reste sur le
-// mock — le vrai backend (déjà construit et déployé) sera rebranché écran
-// par écran, une fois chaque écran validé.
-const USE_MOCK = true;
-
-function notImplemented(): never {
-  throw new Error(
-    "Le vrai backend n'est pas encore branché pour ce nouveau design (USE_MOCK=false). Voir src/api/client.ts."
-  );
-}
+import type { Piece, SpotResult, WishlistItem } from "./types";
 
 function wishlistRowToItem(row: RemoteWishlistItem): WishlistItem {
   return {
@@ -107,26 +94,12 @@ export async function getCollectionWishlist(collectionId: string, cursor?: strin
   return { items: page.items.map(wishlistRowToItem), nextCursor: page.nextCursor };
 }
 
-export async function getVaultItems(): Promise<VaultItem[]> {
-  if (USE_MOCK) return mock.getVaultItems();
-  notImplemented();
-}
-
-export async function getMyProfile(): Promise<Profile> {
-  if (USE_MOCK) return mock.getMyProfile();
-  notImplemented();
-}
-
 // Parcours 3 : l'Envie créée est rendue (son identifiant sert à allumer son
 // alerte de baisse de prix, lib/keep-alert.ts) ; null pour une pièce de
 // démonstration, qui n'en a pas.
 export async function addToWishlist(piece: Piece): Promise<RemoteWishlistItem | null> {
-  if (!piece.real) {
-    // Pièce de démonstration (catalogue mock) : pas de vraie pièce à
-    // référencer, l'ajout reste local/factice.
-    await mock.addToWishlist(piece);
-    return null;
-  }
+  // Pièce de démonstration : pas de vraie pièce à référencer, rien n'est gardé.
+  if (!piece.real) return null;
   return await addWishlistItem({
     title: pieceTitle(piece.name),
     imageUrl: piece.imageUrl,
@@ -137,9 +110,4 @@ export async function addToWishlist(piece: Piece): Promise<RemoteWishlistItem | 
     merchantUrl: piece.merchantUrl,
     productMatchId: piece.id,
   });
-}
-
-export async function addToVaultFromPiece(piece: Piece): Promise<void> {
-  if (USE_MOCK) return mock.addToVaultFromPiece(piece);
-  notImplemented();
 }
