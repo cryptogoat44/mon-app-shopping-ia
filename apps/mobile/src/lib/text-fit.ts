@@ -58,17 +58,6 @@ export function actionLabelsMaxScale(windowWidth: number, labels: readonly strin
   return smallestCap(...labels.map((label) => wordSafeMaxScale(label, ACTION_LABEL_SIZE, cell)));
 }
 
-/** Fiche d'une envie : « Je l'ai achetée » et « Créer une alerte » l'un sous l'autre dès que l'un des deux ne tient
- * plus sur une ligne dans sa moitié (bouton : filet, 12 points de marge de chaque côté, pictogramme de 18 et 8
- * d'écart ; 8 points entre les deux boutons). Libellés en 15 points. */
-export const PAIR_LABEL_SIZE = 15;
-export function pairStacked(windowWidth: number, fontScale: number, labels: readonly string[]): boolean {
-  if (labels.length < 2) return false;
-  const half = (contentWidth(windowWidth) - 8) / 2;
-  const available = half - 2 - 24 - 18 - 8;
-  return labels.some((label) => !fitsOnOneLine(label, PAIR_LABEL_SIZE, fontScale, available));
-}
-
 /** Texte d'attente d'un champ : le long s'il tient dans la largeur mesurée du champ, sinon le court (jamais coupé au
  * milieu d'une lettre). Largeur inconnue (0, pas encore mesurée) : le court si le texte est agrandi, sinon le long.
  * Recette du build 12 : `longWidth`, la largeur du texte long MESURÉE à l'écran (components/placeholder-measure.tsx),
@@ -150,11 +139,6 @@ export function settingsRowTitleMaxScale(windowWidth: number, title: string, bes
 /** La largeur utile d'un bloc blanc des Réglages (l'écran, ses marges, puis celles du bloc). */
 export function blockWidth(windowWidth: number): number {
   return contentWidth(windowWidth) - 2 * SETTINGS_VALUE_ROW.padding;
-}
-/** Un champ posé dans un bloc : son libellé passe au-dessus dès qu'il ne tient plus dedans. */
-export function blockFieldLabelAbove(windowWidth: number, fontScale: number, label: string): boolean {
-  const room = blockWidth(windowWidth) - TEXT_FIELD.paddingLeft - TEXT_FIELD.paddingRight - PLACEHOLDER_AIR;
-  return wordWidthEm(label) * SYSTEM_FONT_MARGIN * TEXT_FIELD.size * Math.max(1, fontScale || 1) > room;
 }
 
 /** Une note ou une phrase d'aide des Réglages (13 pt, sous un bloc ou sous une ligne) : même règle que les titres. */

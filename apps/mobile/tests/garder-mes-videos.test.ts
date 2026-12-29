@@ -202,7 +202,9 @@ describe("branchements", () => {
     for (const file of ["app/(app)/spot/result.tsx", "app/(app)/spot/lecteur.tsx"]) expect(code(file)).not.toMatch(/media-library|MyVideosRow/);
     expect(source("app/(app)/spot/result.tsx")).toContain('import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";');
     const link = source("components/another-piece-link.tsx");
-    expect(link).toContain("if (!target) return null;");
+    // Ménage avant le build 16 : le composant AnotherPieceLink, que plus aucun écran n'affichait, est retiré (avec son
+    // « if (!target) return null; ») ; l'écran des résultats ne montre le bouton que si la publication est retrouvée.
+    expect(source("app/(app)/spot/result.tsx")).toContain("? { kind: anotherTarget.kind, open: () => openAnotherPiece(router, anotherTarget) }");
     expect(link).toContain("...lienSouligne");
     expect(link).toContain('router.push({ pathname: "/spot/lecteur", params: { url: target.url, search: target.searchId } });');
   });
