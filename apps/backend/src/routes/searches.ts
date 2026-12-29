@@ -1253,8 +1253,8 @@ async function readSearchForReply(fastify: FastifyInstance, request: FastifyRequ
     return null;
   }
   const matchIds = matches.map((m) => m.id);
-  const affiliateUrlByMatchId = await fetchAffiliateUrls(fastify, matchIds);
-  const feedbackByMatchId = await fetchFeedbackReasons(fastify, userId, matchIds);
+  // Deux lectures indépendantes, lancées ensemble (comme historyExtras).
+  const [affiliateUrlByMatchId, feedbackByMatchId] = await Promise.all([fetchAffiliateUrls(fastify, matchIds), fetchFeedbackReasons(fastify, userId, matchIds)]);
   const full = toProductSearch(row, matches, affiliateUrlByMatchId, feedbackByMatchId, true, { verdict: await verdictColumnReady(fastify), luxuryResale: true, shopOffers: searchLocaleFor(request).country, brandShopFirst: brandShopFirstEnabled() });
   // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
   // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.
@@ -2225,17 +2225,19 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
     const matchIds = matches.map((m) => m.id);
-    const affiliateUrlByMatchId = await fetchAffiliateUrls(fastify, matchIds);
-    const feedbackByMatchId = await fetchFeedbackReasons(fastify, userId, matchIds);
-    // Voie C coupée depuis l'enregistrement : l'issue et les sections restent,
-    // l'invitation « Que cherchez-vous ? » n'est plus annoncée (la route répondrait 404).
-    const textSearchOn = await voieCActive(fastify);
-    // Résultat rouvert (historique, rechargement) : « Gardée » et « Ajoutée
-    // au Vault » sur les propositions que la personne a déjà rangées.
-    const [wishlistMatchIds, vaultMatchIds] = await Promise.all([
+    // Quatre lectures indépendantes, lancées ensemble (comme historyExtras) :
+    // aucune ne lève d'erreur, chacune répond « rien » si elle est impossible.
+    const [affiliateUrlByMatchId, feedbackByMatchId, wishlistMatchIds, vaultMatchIds] = await Promise.all([
+      fetchAffiliateUrls(fastify, matchIds),
+      fetchFeedbackReasons(fastify, userId, matchIds),
+      // Résultat rouvert (historique, rechargement) : « Gardée » et « Ajoutée
+      // au Vault » sur les propositions que la personne a déjà rangées.
       keptMatchIds(fastify, "wishlist_items", userId, matchIds),
       keptMatchIds(fastify, "vault_items", userId, matchIds),
     ]);
+    // Voie C coupée depuis l'enregistrement : l'issue et les sections restent,
+    // l'invitation « Que cherchez-vous ? » n'est plus annoncée (la route répondrait 404).
+    const textSearchOn = await voieCActive(fastify);
     // L'alerte de ces propositions gardées, pour la ligne sous la pièce. Un repère, comme « Gardée » : illisible, le
     // résultat s'affiche sans elle (la ligne se propose alors comme avant), jamais une erreur.
     const wishlistAlerts = await readKeptMatchAlerts(fastify, userId, wishlistMatchIds, vaultMatchIds, searchLocaleFor(request).country).catch((alertsError: unknown) => {

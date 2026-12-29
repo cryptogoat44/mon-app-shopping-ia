@@ -813,4 +813,23 @@ describe("lot 7 : mêmes réponses qu'avant, lectures en même temps", () => {
       app = null;
     }
   });
+
+  it("permis : un résultat rouvert lit ensemble ses liens affiliés, ses signalements et ce qui est rangé (ménage avant le build 16 : l'un après l'autre avant), même réponse", async () => {
+    const fake = seeded(1);
+    fake.table("affiliate_links").push({ id: "c1000000-0000-4000-8000-000000000001", product_match_id: matchId(ALICE, 0, 1), affiliate_url: "https://lien-affilie.example.test/1" });
+    fake.table("match_feedback").push({ id: "c2000000-0000-4000-8000-000000000001", user_id: ALICE, match_id: matchId(ALICE, 0, 2), reason: "wrong_item" });
+    fake.table("vault_items").push({ id: "c4000000-0000-4000-8000-000000000001", user_id: ALICE, product_match_id: matchId(ALICE, 0, 1) });
+    const extras = ["affiliate_links", "match_feedback", "wishlist_items", "vault_items"];
+    const { db, stats } = slowReads(fake.db, extras);
+    const target = await buildApp(db);
+    const res = await target.inject({ method: "GET", url: `/api/searches/${searchId(ALICE, 0)}`, headers: { "x-compte": ALICE } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      wishlistMatchIds: [],
+      vaultMatchIds: [matchId(ALICE, 0, 1)],
+      matches: [{ id: matchId(ALICE, 0, 1), affiliateUrl: "https://lien-affilie.example.test/1" }, { id: matchId(ALICE, 0, 2), feedbackReason: "wrong_item" }],
+    });
+    expect(stats.max).toBe(extras.length);
+    expect(stats.reads).toHaveLength(extras.length);
+  });
 });
