@@ -7,7 +7,7 @@
 //   pnpm --filter backend parcours-ecran bloc-5
 import { CONSENT_VERSIONS } from "@monapp/shared-types";
 import type { Page } from "playwright-core";
-import type { Parcours } from "../boite-a-outils.js";
+import { TEXTES_CONNEXION, type Parcours } from "../boite-a-outils.js";
 
 export const name = "Lot Q, bloc 5 — documents juridiques et consentement";
 export const outputDir = "bloc-5-captures";
@@ -48,7 +48,7 @@ export async function run(p: Parcours): Promise<void> {
     await p.capture(visitor, "04-inscription-liens");
     // Deux cases obligatoires : sans « au moins 15 ans », pas d'inscription
     // possible (le formulaire n'est jamais envoyé : aucun compte créé ici).
-    await visitor.getByLabel("Email", { exact: true }).fill("jamais-envoye@example.com");
+    await visitor.getByLabel(TEXTES_CONNEXION.fr.email, { exact: true }).fill("jamais-envoye@example.com");
     await visitor.getByLabel("Mot de passe", { exact: true }).fill("motdepasse-factice");
     await visitor.getByLabel("Confirmez le mot de passe", { exact: true }).fill("motdepasse-factice");
     await visitor.getByRole("checkbox", { name: "J'accepte les conditions d'utilisation et la politique de confidentialité." }).click();
@@ -85,7 +85,7 @@ export async function run(p: Parcours): Promise<void> {
     check((await consentRows(p, nouvelle.id)).length === 0, "rien d'enregistré avant « Continuer »");
     await p.capture(phone, "07b-derniere-etape-cochees");
     await continuer.click();
-    await phone.getByText("Retrouvez une pièce vue dans une vidéo ou sur une photo.").waitFor({ timeout: 30_000 });
+    await phone.getByText(TEXTES_CONNEXION.fr.accueil).waitFor({ timeout: 30_000 });
     const rows = await consentRows(p, nouvelle.id);
     // Documents, âge, et (depuis le lot 2) le choix « statistiques d'usage »,
     // ici un refus puisque la case facultative est laissée décochée.

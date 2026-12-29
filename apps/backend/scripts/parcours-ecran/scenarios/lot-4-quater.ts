@@ -21,7 +21,7 @@ import { SEARCH_CAPACITY_ERRORS, type SearchCapacityErrorBody, type SearchCapaci
 import type { Parcours } from "../boite-a-outils.js";
 import { genererVideosEssai } from "../../lib/videos-essai.js";
 import { COMBOS, type Combo } from "./lot-3.js";
-import { check, choisirFichier, ouvrirSpotter, ROUTE_ANALYSE_VIDEO, ROUTE_COMPTEUR, ROUTE_LANCEMENT, suivreRequetes, visible, type Envoi } from "./spotter-outils.js";
+import { check, choisirFichier, ouvrirSpotter, ROUTE_ANALYSE_VIDEO, ROUTE_COMPTEUR, ROUTE_LANCEMENT, suivreRequetes, tuile, visible, type Envoi } from "./spotter-outils.js";
 import { capteur, lancerPhoto, lancerVideo, nouveauCompte, TEXTES } from "./lot-4-ter-outils.js";
 
 export const name = "Lot 4 quater — plafond des recherches (site)";
@@ -102,7 +102,7 @@ async function videoPlafond(p: Parcours, page: Page, combo: Combo, video: string
   const suivi = suivreRequetes(page);
   await plafondAtteint(page, ROUTE_ANALYSE_VIDEO, "day");
   await page.goto(`${p.siteUrl}/`);
-  await visible(page, T.ajouterVideo).waitFor({ timeout: 30_000 });
+  await tuile(page, T.ajouterVideo).waitFor({ timeout: 30_000 });
   await lancerVideo(page, T, T.description, video, choisirFichier);
   await visible(page, T.accord).waitFor({ timeout: 15_000 });
   await page.getByRole("button", { name: T.accepter, exact: true }).filter({ visible: true }).click();
@@ -127,7 +127,7 @@ export async function run(p: Parcours): Promise<void> {
         // Le compteur déjà lu venait du serveur local : la page rechargée lit le compteur fabriqué.
         await compteurOuvert(page);
         await page.goto(`${p.siteUrl}/`);
-        await visible(page, TEXTES[combo.locale].ajouterVideo).waitFor({ timeout: 30_000 });
+        await tuile(page, TEXTES[combo.locale].ajouterVideo).waitFor({ timeout: 30_000 });
         await photoPlafond(p, page, combo, photoEssai, "day", "01-photo-plafond-jour", problemes);
         await photoPlafond(p, page, combo, photoEssai, "month", "02-photo-plafond-mois", problemes);
         await photoPlafond(p, page, combo, photoEssai, "user", "03-photo-part-personnelle", problemes);
