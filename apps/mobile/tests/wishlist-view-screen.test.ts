@@ -311,9 +311,6 @@ describe("textes en français et en anglais", () => {
   it("retours du build 2 : les nouveaux textes, en français et en anglais", () => {
     expect(fr.wishlist.privacyTitle).toBe("Qui voit vos Envies");
     expect(en.wishlist.privacyTitle).toBe("Who can see your Wishlist");
-    // Glossaire (R30, charte d'homogénéité du 16 décembre 2026) : « OK » accuse réception.
-    expect([fr.wishlist.privacyOk, en.wishlist.privacyOk]).toEqual(["OK", "OK"]);
-    expect([fr.wishlist.searchClose, en.wishlist.searchClose]).toEqual(["Fermer la recherche", "Close search"]);
     // Version 6 : des mots, plus de flèche.
     expect(fr.wishlist.sortShort).toEqual({ recent: "Récentes", price_asc: "Prix croissant", price_desc: "Prix décroissant" });
     expect(en.wishlist.sortShort).toEqual({ recent: "Recent", price_asc: "Price low to high", price_desc: "Price high to low" });
@@ -329,7 +326,7 @@ describe("textes en français et en anglais", () => {
   });
 
   it("vouvoiement, jamais de tutoiement", () => {
-    const french = [fr.wishlist.searchLabel, fr.wishlist.sortLabel, fr.wishlist.partialNote(480), fr.wishlist.totalLoading, fr.wishlist.privacyTitle, fr.wishlist.searchClose, fr.collections.ownOptionsPosts].join(" ");
+    const french = [fr.wishlist.searchLabel, fr.wishlist.sortLabel, fr.wishlist.partialNote(480), fr.wishlist.totalLoading, fr.wishlist.privacyTitle, fr.collections.ownOptionsPosts].join(" ");
     expect(french).not.toMatch(/\b(tu|ton|ta|tes|toi)\b/i);
     expect(fr.wishlist.partialNote(480)).toBe("Calculé sur les 480 envies chargées : faites défiler pour voir les suivantes.");
   });

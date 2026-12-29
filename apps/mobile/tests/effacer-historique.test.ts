@@ -136,7 +136,8 @@ describe("confirmation obligatoire", () => {
     expect(all.message).not.toContain(fr.retrouverPieces.eraseAllWhileSearching);
     expect(eraseAlertText("all", true).message).toContain(fr.retrouverPieces.eraseAllWhileSearching);
     expect(fr.retrouverPieces.eraseConfirm).toBe("Effacer");
-    expect(fr.retrouverPieces.eraseCancel).toBe("Annuler");
+    // « Annuler » de l'alerte : le mot commun (lib/confirm.ts, t.common.cancel, vérifié plus haut).
+    expect(fr.common.cancel).toBe("Annuler");
   });
 
   it("refusé : « Effacer » n'est jamais le bouton par défaut ; permis : « Annuler » en gras (le bouton par défaut d'iOS), « Effacer » en rouge", () => {
@@ -228,8 +229,8 @@ describe("textes FR et EN", () => {
       expect(typeof value === "string" && value.trim().length > 0).toBe(true);
       expect(String(value)).not.toMatch(/authentique|promotion|prix de référence/i);
     }
-    expect(fr.retrouverPieces.eraseOneBody).toContain("vous");
-    expect(fr.retrouverPieces.eraseOneBody).not.toMatch(/\btu\b|\bton\b|\btes\b/);
+    expect(fr.retrouverPieces.eraseOneAlertBody).toContain("votre");
+    for (const body of [fr.retrouverPieces.eraseOneAlertBody, fr.retrouverPieces.eraseAllAlertBody]) expect(body).not.toMatch(/\btu\b|\bton\b|\btes\b/);
     setActiveLocale("en");
     // Glossaire : « Delete » une recherche, « Clear » tout l'historique (comme Safari).
     expect(eraseAlertText("one", false).title).toBe("Delete this search?");

@@ -211,10 +211,6 @@ describe("statistiques : valeurs fermées seulement", () => {
 
 describe("textes FR / EN", () => {
   it("en français (vouvoiement) et en anglais", () => {
-    expect(fr.messages.sendToFriend).toBe("Envoyer à un ami");
-    expect(en.messages.sendToFriend).toBe("Send to a friend");
-    expect(fr.messages.sendToFriendLabel("Veste")).toBe("Envoyer Veste à un ami");
-    expect(en.messages.sendToFriendLabel("Jacket")).toBe("Send Jacket to a friend");
     expect(fr.messages.pieceSent("Alexis")).toBe("Pièce envoyée à Alexis");
     expect(en.messages.pieceSent("Alexis")).toBe("Piece sent to Alexis");
     // Nouveau look (version 6) : le titre de l'écran dit déjà « Envoyer dans… » ; la phrase dit que rien ne part au toucher.
@@ -224,7 +220,7 @@ describe("textes FR / EN", () => {
     expect(attachedLabels({ title: "Veste", kind: "match" })).toEqual({ title: "Pièce jointe : Veste", remove: "Retirer la pièce jointe" });
     expect(attachedLabels({ title: "Sac" })).toEqual({ title: "Envie jointe : Sac", remove: "Retirer l'envie jointe" });
     setActiveLocale("en");
-    expect(t.messages.sendToFriend).toBe("Send to a friend");
+    expect(t.messages.chooseTitle).toBe("Send in…");
     expect(attachedLabels({ title: "Jacket", kind: "match" })).toEqual({ title: "Attached piece: Jacket", remove: "Remove the attached piece" });
   });
 });

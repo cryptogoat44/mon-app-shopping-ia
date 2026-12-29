@@ -692,7 +692,7 @@ function MomentWait({ startedAt }: { startedAt: number }) {
 export interface MomentCardProps {
   /** « Moment 0:07,4 » (ou « Moment pris »). */
   title: string;
-  /** « Image du moment en préparation… », « Préparation de l'image… » ou « Encore un instant… ». */
+  /** « Préparation de l'image… » ou « Encore un instant… ». */
   line: string;
   /** Instantané contrôlé (vignette) ; null : la carte seule, jamais une image vide. */
   thumb: string | null;

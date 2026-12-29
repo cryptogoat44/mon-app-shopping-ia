@@ -483,10 +483,8 @@ describe("textes du lot 4b (FR et EN, mêmes clés)", () => {
     expect(fr.player.moment.announce("0:07")).toBe("Moment 0:07 choisi.");
     expect(en.player.moment.announce("0:07")).toBe("Moment 0:07 chosen.");
     // Jamais « nette » : l'app ne sait pas si la règle de l'image nette est allumée sur le service vidéo.
-    expect(fr.player.moment.preparing).toBe("Image du moment en préparation…");
-    expect(en.player.moment.preparing).toBe("Preparing the image of this moment…");
-    for (const text of [fr.player.moment.preparing, fr.player.moment.button, fr.player.moment.slow]) expect(text).not.toMatch(/nette/i);
-    for (const text of [en.player.moment.preparing, en.player.moment.button, en.player.moment.slow]) expect(text).not.toMatch(/sharp/i);
+    for (const text of [fr.player.moment.button, fr.player.moment.slow]) expect(text).not.toMatch(/nette/i);
+    for (const text of [en.player.moment.button, en.player.moment.slow]) expect(text).not.toMatch(/sharp/i);
     expect(fr.player.moment.blurry).toBe("Image floue à ce moment. Essayez un peu avant ou après.");
     expect(en.player.moment.useScreen).toBe("Continue with the on-screen image");
     expect(fr.player.instagramHelp).toBe("Mettez la vidéo en pause au bon moment, puis touchez « Spotter ce moment ».");

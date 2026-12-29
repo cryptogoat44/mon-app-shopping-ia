@@ -183,35 +183,24 @@ describe("état « entourée » et textes", () => {
     expect([f.previousPhoto, f.nextPhoto, f.clearZone, f.clearZoneLabel]).toEqual(["Photo précédente", "Photo suivante", "Effacer", "Effacer la zone entourée"]);
     expect([e.previousPhoto, e.nextPhoto, e.clearZone, e.clearZoneLabel]).toEqual(["Previous photo", "Next photo", "Clear", "Clear the circled area"]);
     expect(f.photosBy("Instagram", "exemple")).toBe("Photos Instagram de @exemple");
-    expect(f.photoBy("TikTok", "exemple")).toBe("Photo TikTok de @exemple");
     expect(f.photosTitle("Instagram")).toBe("Photos Instagram");
-    expect(f.photoTitle("Instagram")).toBe("Photo Instagram");
-    expect(f.postBy("Instagram", "exemple")).toBe("Publication Instagram de @exemple");
-    expect(f.postTitle("Instagram")).toBe("Publication Instagram");
     expect(f.attachedPhotos("Instagram", "3 / 8")).toBe("Associée aux photos Instagram · 3 / 8");
     expect(f.attachedPhotos("Instagram", null)).toBe("Associée aux photos Instagram");
-    expect(f.attachedPhoto("Instagram")).toBe("Associée à la photo Instagram");
-    expect(f.attachedPost("Instagram", "2 / 4")).toBe("Associée à la publication Instagram · 2 / 4");
-    expect(f.videoPosition(2, 4)).toBe("Vidéo 2 sur 4");
     expect(f.previous).toBe("Élément précédent");
     expect(f.next).toBe("Élément suivant");
     expect(e.photosBy("Instagram", "exemple")).toBe("Instagram photos by @exemple");
-    expect(e.photoBy("TikTok", "exemple")).toBe("TikTok photo by @exemple");
-    expect(e.postBy("Instagram", "exemple")).toBe("Instagram post by @exemple");
     expect(e.attachedPhotos("Instagram", "3 / 8")).toBe("Linked to the Instagram photos · 3 / 8");
     expect(e.attachedPhotos("Instagram", null)).toBe("Linked to the Instagram photos");
-    expect(e.attachedPhoto("Instagram")).toBe("Linked to the Instagram photo");
-    expect(e.attachedPost("Instagram", "2 / 4")).toBe("Linked to the Instagram post · 2 / 4");
-    expect(e.videoPosition(2, 4)).toBe("Video 2 of 4");
     expect(e.previous).toBe("Previous item");
     expect(e.next).toBe("Next item");
     expect(f.sharedAnonymously).toBe("Les pièces trouvées seront ajoutées, sans votre nom, aux pièces repérées de cette publication.");
     expect(e.sharedAnonymously).toBe("The pieces found will be added, without your name, to the pieces spotted in this post.");
     // Jamais « vidéo » pour des photos.
-    for (const key of ["previousPhoto", "nextPhoto", "clearZone", "clearZoneLabel", "photosTitle", "photoTitle", "attachedPhoto", "sharedAnonymously"] as const) {
+    for (const key of ["previousPhoto", "nextPhoto", "clearZone", "clearZoneLabel", "photosTitle", "sharedAnonymously"] as const) {
       const value = f[key];
       expect(typeof value === "function" ? value("Instagram") : value).not.toMatch(/vidéo/i);
     }
+    expect(f.attachedPhotos("Instagram", "3 / 8")).not.toMatch(/vidéo/i);
   });
 });
 
