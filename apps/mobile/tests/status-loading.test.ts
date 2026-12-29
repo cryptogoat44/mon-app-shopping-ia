@@ -364,7 +364,8 @@ describe("écran ouvert directement par son adresse, ou rechargé (appels du ser
     const connu = { messages: messagesStatus(), collections: collectionsStatus(), alertes: wishAlertsStatus(), publications: postExtrasStatus() };
     const api = await import("../src/lib/api");
     vi.stubGlobal("fetch", vi.fn(async () => { throw coupure(); }));
-    for (const relire of [api.fetchMessagesStatus, api.fetchCollectionsStatus, api.fetchWishAlertsStatus, api.fetchPostExtrasStatus]) {
+    // L'état des publications n'a plus de relecture à lui (aucun écran ne l'appelait) : il est couvert par le test suivant.
+    for (const relire of [api.fetchMessagesStatus, api.fetchCollectionsStatus, api.fetchWishAlertsStatus]) {
       await expect(relire()).rejects.toThrow();
     }
     expect({ messages: messagesStatus(), collections: collectionsStatus(), alertes: wishAlertsStatus(), publications: postExtrasStatus() }).toEqual(connu);
