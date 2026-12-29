@@ -416,9 +416,13 @@ describe("les écrans, lus comme du texte", () => {
 
   it("« Signaler » passe par le menu existant (règle 1.2 d'Apple), ouvert à l'étape des raisons ; « Bloquer » reste dans l'en-tête", () => {
     const menu = read("components/report-block-menu.tsx");
-    // Charte d'homogénéité (16 décembre 2026, R3) : « Signaler » ouvre la feuille sur ses motifs ; « Bloquer », l'alerte
-    // au centre seule.
-    expect(menu).toContain('const asking = visible && initialStep === "confirmBlock";');
+    // Charte d'homogénéité (16 décembre 2026, R3) : « Signaler » ouvre la feuille sur ses motifs.
+    // Ménage d'avant le build 16 : l'ouverture sur « Bloquer » (« confirmBlock ») n'était plus demandée par aucun écran.
+    // La feuille ouverte entière (message sans autre action que « Signaler ») garde « Bloquer », avec le nom de la
+    // personne, comme le « ••• » de l'en-tête.
+    expect(menu).toContain("reportBlock.actionsFor(target, { name, onBlocked, onReported })");
+    expect(screen).toMatch(/<ReportBlockMenu\s[\s\S]*?name=\{other\.displayName\}[\s\S]*?initialStep=\{menuStep\}/);
+    expect(screen).toContain('setMenuStep("root");');
     expect(menu).toContain('const reportOnly = initialStep === "report";');
     expect(menu).toContain("await reportContent(reportRequest(target, reason));");
     expect(screen).toContain('setMenuStep("report");');

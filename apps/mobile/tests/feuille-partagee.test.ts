@@ -229,7 +229,8 @@ describe("toutes les feuilles de l'app passent par elle", () => {
     expect(read("components/wish-alert-sheet.tsx")).toMatch(/<Sheet\s+visible=\{visible\}\s+onClose=\{dismiss\}\s+dismissible=\{!saving\}\s+closeViaVisible\s+avoidKeyboard\s+style=\{styles\.sheet\}\s+title=\{choosing \? t\.wishAlerts\.sheetTitle : undefined\}\s+footer=\{/);
     // Charte d'homogénéité (16 décembre 2026, R2 et R3) : « Signaler / Bloquer » est la feuille commune des menus
     // (components/action-menu.tsx, ActionSheet, une feuille partagée) ; « Bloquer » y est confirmé par l'alerte au centre.
-    expect(read("components/report-block-menu.tsx")).toContain("<ActionSheet visible={visible && !asking} onClose={onClose}");
+    // Ménage d'avant le build 16 : plus d'ouverture sur « Bloquer » seul (aucun écran ne la demandait).
+    expect(read("components/report-block-menu.tsx")).toContain("<ActionSheet visible={visible} onClose={onClose}");
     // Retour du build 15 (point 9 ; croquis validé le 28 décembre 2026) : « Nouvelle collection » n'ouvre plus une seconde
     // feuille ; « Ajouter à une collection » devient la barre où l'on écrit, et la quitter ramène à la liste.
     const adding = read("components/add-to-collection-sheet.tsx");

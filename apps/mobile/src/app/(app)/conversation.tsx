@@ -703,7 +703,7 @@ export default function ConversationScreen() {
   const [menuView, setMenuView] = useState<MenuView | null>(null);
   // La copie du message est posée au-dessus du menu : l'original s'efface dessous, le temps du menu.
   const [covered, setCovered] = useState(false);
-  const [menuStep, setMenuStep] = useState<"root" | "report" | "confirmBlock">("root");
+  const [menuStep, setMenuStep] = useState<"root" | "report">("root");
   // Croquis 59 : le message transféré (la feuille « Envoyer », titrée « Transférer ») ; gardé affiché pendant qu'elle
   // redescend.
   const [forwardOf, setForwardOf] = useState<ChatMessage | null>(null);
@@ -1549,6 +1549,7 @@ export default function ConversationScreen() {
         onClose={() => setMenuFor(null)}
         userId={other.id}
         messageId={menuFor?.id}
+        name={other.displayName}
         initialStep={menuStep}
         onBlocked={() => goBack()}
         onReported={() => {
