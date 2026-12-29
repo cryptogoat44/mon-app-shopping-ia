@@ -269,7 +269,12 @@ export default async function meRoutes(fastify: FastifyInstance) {
       readPrivateAccountInfo(fastify, userId),
     ]);
 
-    if (error || !data) {
+    // « Introuvable » seulement si la ligne n'existe pas (PGRST116) ; une panne est une erreur à réessayer.
+    if (error && error.code !== "PGRST116") {
+      request.log.error({ error }, "Échec de lecture du profil");
+      return reply.code(500).send(PROFILE_UNREADABLE);
+    }
+    if (!data) {
       request.log.error({ error }, "Profil introuvable pour un utilisateur authentifié");
       return reply.code(404).send({ error: "profile_not_found", message: "Profil introuvable." });
     }

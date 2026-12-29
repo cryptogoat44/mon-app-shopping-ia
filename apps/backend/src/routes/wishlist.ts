@@ -291,11 +291,17 @@ export default async function wishlistRoutes(fastify: FastifyInstance) {
 
     // Lot 5 : sa publication « envie » est supprimée avec elle (cascade en
     // base) ; la copie de son image, rangée dans le dossier de l'auteur, aussi.
-    const { data: wishPosts } = await fastify.supabaseAdmin
+    // Lecture impossible : rien n'est supprimé, à réessayer (sinon la copie
+    // publique de l'image resterait en ligne, sans plus rien pour la retrouver).
+    const { data: wishPosts, error: wishPostsError } = await fastify.supabaseAdmin
       .from("posts")
       .select("media_url, media_thumb_url")
       .eq("wishlist_item_id", id)
       .eq("user_id", userId);
+    if (wishPostsError) {
+      request.log.error({ error: wishPostsError }, "Retrait d'une envie : sa publication est illisible");
+      return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
+    }
     // Lot collections : l'envie quitte ses collections (cascade en base) ; la
     // copie de son image montrée aux amis, rangée chez son auteur, est effacée.
     const friendsCopy = (await collectionsReady(fastify)) ? await readCopy(fastify, userId, id) : null;

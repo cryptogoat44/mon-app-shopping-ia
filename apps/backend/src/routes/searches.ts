@@ -2207,7 +2207,12 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       .eq("user_id", userId)
       .single();
 
-    if (error || !search || isErasedRow(search)) {
+    // « Introuvable » seulement si la ligne n'existe pas (PGRST116) ou est effacée ; une panne est une erreur à réessayer.
+    if (error && error.code !== "PGRST116") {
+      request.log.error({ error }, "Échec de relecture d'une recherche");
+      return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
+    }
+    if (!search || isErasedRow(search)) {
       return reply.code(404).send({ error: "search_not_found", message: "Recherche introuvable." });
     }
 

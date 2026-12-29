@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { MERCHANT_LINK_CONTEXTS, PRIVACY_LEVELS, type ProductMatchOfferResponse, type ProductMatchPhotosResponse } from "@monapp/shared-types";
 import { fetchBlockedUserIds } from "../lib/blocks.js";
-import { INVALID_ID, idParamsSchema, parseDbRows, parseInput } from "../lib/validation.js";
+import { DatabaseReadError, INVALID_ID, idParamsSchema, parseDbRows, parseInput } from "../lib/validation.js";
 import { shownPosts } from "../lib/visibility.js";
 import { postVisibleTo, readAudience } from "../lib/audience.js";
 import { PRODUCT_MATCH_NOT_FOUND, findOwnMatch, findOwnMatchRow } from "../lib/ownMatches.js";
@@ -17,12 +17,13 @@ const TAGGING_POST_ROWS = z.array(z.object({ user_id: z.guid(), privacy: z.enum(
 const clickBodySchema = z.object({ context: z.enum(MERCHANT_LINK_CONTEXTS).optional() }).optional();
 
 async function isOwnSearchMatch(fastify: FastifyInstance, searchId: string, userId: string): Promise<boolean> {
-  const { data } = await fastify.supabaseAdmin
+  const { data, error } = await fastify.supabaseAdmin
     .from("product_searches")
     .select("id")
     .eq("id", searchId)
     .eq("user_id", userId)
     .maybeSingle();
+  if (error) throw new DatabaseReadError("Recherche d'un produit : lecture impossible");
   return !!data;
 }
 

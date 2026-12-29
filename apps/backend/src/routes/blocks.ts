@@ -123,10 +123,15 @@ export default async function blocksRoutes(fastify: FastifyInstance) {
       return reply.send([]);
     }
 
-    const { data: storedProfiles } = await fastify.supabaseAdmin
+    const { data: storedProfiles, error: profilesError } = await fastify.supabaseAdmin
       .from("profiles")
       .select("id, username, display_name, avatar_url")
       .in("id", blockedIds);
+    // Profils illisibles : une erreur à réessayer, jamais une liste vide.
+    if (profilesError) {
+      request.log.error({ error: profilesError }, "Échec de lecture des comptes bloqués");
+      return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
+    }
     // Lot « conformité Apple » : la photo d'un compte suspendu n'est plus montrée aux autres.
     const profiles = await withoutSuspendedFaces(fastify, (storedProfiles as ProfileRow[]) ?? [], blockerId);
 
