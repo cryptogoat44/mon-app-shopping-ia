@@ -905,7 +905,7 @@ async function loadPostExtrasStatus(): Promise<PostExtrasStatus> {
     status = readPostExtrasStatus(await response.json().catch(() => null));
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readPostExtrasStatus(null);
   }
   setPostExtrasStatus(status);
@@ -932,7 +932,7 @@ async function loadMessagesStatus(): Promise<MessagesStatus> {
     messagesTab.note(body);
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readMessagesStatus(null);
   }
   setMessagesStatus(status);
@@ -1080,7 +1080,7 @@ async function loadWishAlertsStatus(): Promise<WishAlertsStatus> {
     status = readWishAlertsStatus(await response.json().catch(() => null));
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readWishAlertsStatus(null);
   }
   setWishAlertsStatus(status);
@@ -1181,7 +1181,7 @@ async function loadCollectionsStatus(): Promise<CollectionsStatus> {
     status = readCollectionsStatus(await response.json().catch(() => null));
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readCollectionsStatus(null);
   }
   setCollectionsStatus(status);

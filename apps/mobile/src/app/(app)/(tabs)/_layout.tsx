@@ -3,7 +3,8 @@ import { Tabs, usePathname } from "expo-router";
 import { color } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { BellIcon, FeedIcon, PersonIcon, SearchIcon } from "@/components/icons";
-import { fetchCollectionsStatus, fetchMessagesStatus, fetchUnreadNotificationCount } from "@/lib/api";
+import { ensureStatuses, fetchCollectionsStatus, fetchMessagesStatus, fetchUnreadNotificationCount } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import { collectionsStatus } from "@/lib/collections";
 import { activityUnread, messagesEntry, unreadBadge } from "@/lib/conversations";
 import { useMessagesStatus } from "@/lib/use-messages-status";
@@ -35,6 +36,7 @@ const TAB_ICON_STROKE = 1.5;
 // On publie depuis le Fil (croquis 54 : le « + » en haut à droite) ; plus de « + » rond dans la barre.
 export default function TabsLayout() {
   const pathname = usePathname();
+  const userId = useAuth().session?.user.id ?? null;
   const [notificationsUnread, setNotificationsUnread] = useState(0);
   // Croquis 21 puis 53 : la pastille d'Activité ne compte que les notifications ; les messages non lus ont leur
   // propre compteur, sur l'onglet Messages (lib/conversations.ts, messagesEntry : « Messages, 3 non lus », « 3 »).
@@ -95,6 +97,8 @@ export default function TabsLayout() {
         .then(setNotificationsUnread)
         .catch(() => {});
       fetchMessagesStatus().catch(() => {});
+      // … et ce qui n'a pas encore eu de réponse (app ouverte sans réseau) est redemandé, sans rien doubler.
+      void ensureStatuses(userId);
       refreshNews();
     },
     { focusAware: false }
