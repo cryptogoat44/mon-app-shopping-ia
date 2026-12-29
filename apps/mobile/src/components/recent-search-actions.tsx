@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/auth-context";
 import { backgroundSnapshot, isFreshSearch, onBackgroundArrival, subscribeBackground } from "@/lib/background-search";
 import { afterForeignScreen } from "@/lib/foreign-screen";
 import { searchCountryFrom } from "@/lib/foreign-shop";
+import { createPieceChanges, withoutPieces, type HistoryRead } from "@/lib/history-marks";
 import { turnOnKeepAlert } from "@/lib/keep-alert";
 import { priceDropFor, recentTileState, type RecentTileState } from "@/lib/recent-search-state";
 import { useToast } from "@/lib/toast-context";
@@ -62,18 +63,22 @@ const SERVER_ONLY: RecentSearchActions = {
 export const RecentSearchActionsContext = createContext<RecentSearchActions>(SERVER_ONLY);
 
 /** L'accueil de Spotter : la valeur du contexte (à poser autour des cases) et la feuille « Envoyer » (toujours montée,
- * comme le veut components/send-sheet.tsx). `history.reload` : l'historique relu quand une recherche laissée en cours aboutit. */
-export function useRecentSearchActions(history: { reload: () => void }): { context: RecentSearchActions; sheet: ReactElement } {
+ * comme le veut components/send-sheet.tsx). `history.reload` : l'historique relu quand une recherche laissée en cours aboutit ;
+ * `history.onRead` : prévenu quand il l'est. */
+export function useRecentSearchActions(history: { reload: () => void; onRead: (listener: (read: HistoryRead) => void) => () => void }): { context: RecentSearchActions; sheet: ReactElement } {
   const { showToast } = useToast();
   const { profile } = useAuth();
   const news = useWishAlertNews();
   const background = useSyncExternalStore(subscribeBackground, backgroundSnapshot, backgroundSnapshot);
-  // Gardées depuis une case pendant cette visite : « Gardée » tout de suite, même avec un serveur qui ne le dit pas encore.
+  // Gardées depuis une case : « Gardée » tout de suite, avant que l'historique relu ne le dise.
   const [keptHere, setKeptHere] = useState<ReadonlySet<string>>(() => new Set());
-  // Point 7 : retirées des Envies depuis une case pendant cette visite (« Gardée » effacé, même si l'historique relu le
-  // dit encore pendant les 4 s d'« Annuler »), et l'Envie de chacune, tant que « Annuler » est possible.
+  // Point 7 : retirées des Envies depuis une case (« Gardée » effacé, même si l'historique relu le dit encore pendant les
+  // 4 s d'« Annuler »), et l'Envie de chacune, tant que « Annuler » est possible.
   const [unkeptHere, setUnkeptHere] = useState<ReadonlySet<string>>(() => new Set());
   const unkeptWishes = useRef(new Map<string, string>());
+  // Les deux listes ne servent que jusqu'à la relecture suivante de l'historique, partie une fois le geste fini
+  // (lib/history-marks.ts) : la pièce a pu être retirée ou gardée de nouveau ailleurs, le serveur dit alors la vérité.
+  const changes = useRef(createPieceChanges());
   const unkeepPiece = useUnkeepPiece();
   const [sendTarget, setSendTarget] = useState<Piece | null>(null);
   const shown = useSheetContent(sendTarget);
@@ -82,6 +87,16 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
 
   const reload = history.reload;
   useEffect(() => onBackgroundArrival(() => reload()), [reload]);
+  const onRead = history.onRead;
+  useEffect(
+    () =>
+      onRead((read) => {
+        const settled = changes.current.settledIn(read);
+        setKeptHere((previous) => withoutPieces(previous, settled));
+        setUnkeptHere((previous) => withoutPieces(previous, settled));
+      }),
+    [onRead]
+  );
 
   const stateOf = useCallback(
     (entry: HistoryEntry) =>
@@ -99,6 +114,7 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
    * comme vous l'avez réglée (jamais rallumée en douce : relecture finale du 16 décembre 2026). */
   const keepPiece = useCallback(
     async (piece: Piece, quiet: boolean, alreadyKept = false): Promise<string | null> => {
+      changes.current.begin(piece.id);
       setKeptHere((previous) => new Set(previous).add(piece.id));
       // Build 12, lot 7 (fluidité, audit du 18 décembre 2026) : seule la demande dans le `try` (le compilateur React ne sait
       // pas y lire une condition et laissait tout le crochet de côté) ; la suite, sans rien qui puisse échouer, après.
@@ -106,6 +122,7 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
       try {
         wish = await addToWishlist(piece);
       } catch {
+        changes.current.end(piece.id);
         // Déjà gardée : elle le reste (seule la publication a échoué).
         if (!alreadyKept)
           setKeptHere((previous) => {
@@ -116,6 +133,7 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
         showToast(t.result.keepError);
         return null;
       }
+      changes.current.end(piece.id);
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       if (!quiet) showToast(t.result.kept);
       // Parcours 3 : l'alerte de baisse de prix, si la pièce le permet ; son refus ne défait jamais « Garder ».
@@ -143,7 +161,8 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
         if (entry.bought || keptNow(entry)) return;
         // Retirée il y a moins de 4 s : « Garder », c'est « Annuler » (l'Envie revient telle quelle, rien n'est créé).
         const pendingWish = unkeptWishes.current.get(entry.piece.id);
-        if (pendingWish && removals.cancel("wish", pendingWish)) return;
+        // « Gardée » remplace « Retirée de vos Envies · Annuler », dont le bouton ne ferait plus rien.
+        if (pendingWish && removals.cancel("wish", pendingWish)) return showToast(t.result.kept);
         setUnkept(entry.piece.id, false);
         void keepPiece(entry.piece, false);
       },
@@ -157,14 +176,17 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
         void unkeepPiece(entry.piece, {
           wishId: null,
           onRemoved: (wishId) => {
+            changes.current.begin(pieceId);
             unkeptWishes.current.set(pieceId, wishId);
             setUnkept(pieceId, true);
           },
           onRestored: () => {
+            changes.current.end(pieceId);
             unkeptWishes.current.delete(pieceId);
             setUnkept(pieceId, false);
           },
           onSent: () => {
+            changes.current.end(pieceId);
             unkeptWishes.current.delete(pieceId);
             // Retirée pour de bon : gardée de nouveau plus tard, elle repartira d'une nouvelle Envie.
             setKeptHere((previous) => {
@@ -177,7 +199,7 @@ export function useRecentSearchActions(history: { reload: () => void }): { conte
         });
       },
     };
-  }, [stateOf, keepPiece, keptHere, unkeptHere, unkeepPiece]);
+  }, [stateOf, keepPiece, keptHere, unkeptHere, unkeepPiece, showToast]);
 
   async function publish(piece: Piece, privacy: PrivacyLevel) {
     // Point 7 : retirée il y a moins de 4 s : la publier, c'est d'abord annuler le retrait (sinon l'Envie, et sa

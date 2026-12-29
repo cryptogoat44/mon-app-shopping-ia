@@ -62,6 +62,7 @@ import {
   canWrite,
   composerNotice,
   copyableText,
+  draftAfterSend,
   forwardedContent,
   hasNewFromOther,
   hasReactionBadge,
@@ -631,8 +632,8 @@ function Bubble({
 // fondateur le 14 décembre 2026) : l'en-tête et la zone d'écriture sont en
 // verre (components/message-glass.tsx), la conversation défile dessous ;
 // pleins quand le verre n'est pas là. La zone d'écriture : un « + » rond, puis
-// une capsule avec, dedans, le rond de la flèche d'envoi (pâle tant qu'il n'y
-// a rien à envoyer). Le clavier prend le thème de l'app, pas celui du téléphone.
+// une capsule avec, dedans, le rond de la flèche d'envoi (invisible tant qu'il
+// n'y a rien à envoyer, SendRise). Le clavier prend le thème de l'app, pas celui du téléphone.
 // Lot réactions (migration 0060 ; croquis 12, validé par le fondateur le 14
 // décembre 2026, après « on ne peut pas react aux msg » d'une personne qui
 // teste l'app) : six réactions dans une capsule de verre au-dessus du message
@@ -678,6 +679,17 @@ export default function ConversationScreen() {
     if (text) drafts.set(draftFor, text);
     else drafts.delete(draftFor);
   }
+  // Message parti : seul son texte quitte le champ et le brouillon gardé ; ce qui a été écrit pendant l'envoi reste
+  // (lib/conversations.ts, draftAfterSend).
+  function removeSentText(sent: string) {
+    setDraftText((current) => draftAfterSend(current, sent));
+  }
+  function removeSentDraft(sent: string) {
+    if (!draftFor) return;
+    const left = draftAfterSend(drafts.get(draftFor) ?? "", sent);
+    if (left) drafts.set(draftFor, left);
+    else drafts.delete(draftFor);
+  }
   const [wish, setWish] = useState<PickedWish | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -691,7 +703,7 @@ export default function ConversationScreen() {
   const [menuView, setMenuView] = useState<MenuView | null>(null);
   // La copie du message est posée au-dessus du menu : l'original s'efface dessous, le temps du menu.
   const [covered, setCovered] = useState(false);
-  const [menuStep, setMenuStep] = useState<"root" | "report" | "confirmBlock">("root");
+  const [menuStep, setMenuStep] = useState<"root" | "report">("root");
   // Croquis 59 : le message transféré (la feuille « Envoyer », titrée « Transférer ») ; gardé affiché pendant qu'elle
   // redescend.
   const [forwardOf, setForwardOf] = useState<ChatMessage | null>(null);
@@ -876,8 +888,8 @@ export default function ConversationScreen() {
         await poll().catch(() => "same");
         if (landedMessage(messagesRef.current, uncertain)) {
           uncertainSend.current = null;
-          if (draftFor) drafts.delete(draftFor);
-          setDraft("");
+          removeSentDraft(draft);
+          removeSentText(draft);
           setReplyTo(null);
           return;
         }
@@ -886,7 +898,7 @@ export default function ConversationScreen() {
       const sent = await sendMessage({ recipientId: thread.other.id, ...(text ? { text } : {}), ...(replyTo ? { replyToId: replyTo.id } : {}), ...attachmentFor(wish) });
       // Charte (R17) : plus de vibration à chaque message envoyé (seulement aux changements de choix, et pour « enregistré »
       // ou « supprimé »). Le message est parti : son brouillon gardé aussi (R6).
-      if (draftFor) drafts.delete(draftFor);
+      removeSentDraft(draft);
       if (wish?.kind === "match") {
         // Statistiques : d'où la pièce est partie, rien d'autre (liste fermée, consentement).
         track("piece_sent_to_friend", { from: pieceToSend(wish.id)?.from });
@@ -902,7 +914,7 @@ export default function ConversationScreen() {
       setRisingId(sent.message.id);
       setMessages((current) => mergeMessages(current, [sent.message]));
       setThread((current) => (current ? threadAfterSend(current, sent) : current));
-      setDraft("");
+      removeSentText(draft);
       setWish(null);
       setReplyTo(null);
       kick();
@@ -1537,6 +1549,7 @@ export default function ConversationScreen() {
         onClose={() => setMenuFor(null)}
         userId={other.id}
         messageId={menuFor?.id}
+        name={other.displayName}
         initialStep={menuStep}
         onBlocked={() => goBack()}
         onReported={() => {

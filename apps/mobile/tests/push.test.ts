@@ -180,7 +180,9 @@ describe("jamais d'autorisation demandée au lancement", () => {
     expect(screen.match(/offerPush\(\);/g)?.length).toBe(1);
     const send = screen.slice(screen.indexOf("async function handleSend("), screen.indexOf("// ---- Lot « messages, plus de confort » ----"));
     expect(send.indexOf("offerPush();")).toBeGreaterThan(send.indexOf("const sent = await sendMessage("));
-    expect(send.indexOf("offerPush();")).toBeGreaterThan(send.indexOf("setDraft(\"\");"));
+    // Ménage d'avant le build 16 : le champ ne perd que le texte parti (ce qui a été écrit pendant l'envoi reste).
+    expect(send.indexOf("offerPush();")).toBeGreaterThan(send.lastIndexOf("removeSentText(draft);"));
+    expect(send).toContain("removeSentText(draft);");
     expect(send.indexOf("offerPush();")).toBeLessThan(send.indexOf("} catch (e) {"));
     // Refusé : la proposition à l'ouverture (elle couvrait la conversation) ou à l'arrivée d'un message.
     const load = screen.slice(screen.indexOf("const load = useCallback("), screen.indexOf("useFocusEffect("));

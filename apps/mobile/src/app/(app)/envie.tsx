@@ -13,7 +13,7 @@ import { wishShareHint } from "@/lib/friend-shelves";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useLineReveal } from "@/lib/use-line-reveal";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
-import { alertDetails, bellOn, bellVisible, canReportWish, priceDropNow, watchErrorMessage, type StockReportTarget } from "@/lib/wish-alerts";
+import { alertAfterFailure, alertDetails, bellOn, bellVisible, canReportWish, priceDropNow, watchErrorMessage, type StockReportTarget } from "@/lib/wish-alerts";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { alertLineState, keepAlertAllowed, turnOffKeepAlert, turnOnKeepAlert, type AlertLineChoice } from "@/lib/keep-alert";
 import { useAlertLine } from "@/lib/use-alert-line";
@@ -95,7 +95,7 @@ function displayPrice(item: WishlistItemDetail): string | null {
 //   la vibration de réussite accompagne le retrait, comme les autres suppressions ;
 // - croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026 ; analyse « expérience »
 //   n° 11) : sans publication, l'envie se retire tout de suite, sans question ; l'écran revient aux Envies avec
-//   « Retirée de vos Envies · Annuler » pendant 5 s (lib/use-undo-removal.ts : l'envie est cachée, et le serveur ne
+//   « Retirée de vos Envies · Annuler » pendant 4 s (lib/use-undo-removal.ts : l'envie est cachée, et le serveur ne
 //   l'efface qu'à la fin du message — « Annuler » la rend telle quelle, alerte et collections comprises).
 // Version 6 : le dessin de Résultat. La photo, le nom, le prix et sa boutique sur une ligne ; une baisse passe devant
 // (« Baisse de prix, gardée à 129 € » dessous, jamais un prix barré : lib/wish-alert-news.ts) ; les faits en 13 (« Ajoutée à
@@ -159,9 +159,10 @@ export default function WishlistItemScreen() {
     try {
       const status = await fetchWishAlertsStatus();
       setAlertState(status.available ? await fetchWishAlert(id) : null);
-    } catch {
-      // Sans réponse : ni cloche ni « Plus disponible », l'envie reste affichée.
-      setAlertState(null);
+    } catch (e) {
+      // Sans réponse : la cloche déjà connue reste (une relecture ratée ne vide rien) ; aucune encore : ni cloche ni
+      // « Plus disponible », l'envie reste affichée.
+      setAlertState((current) => alertAfterFailure(e, current, id));
     }
   }, [id]);
 
@@ -209,7 +210,7 @@ export default function WishlistItemScreen() {
   }
 
   /** « Retirer de mes Envies ». Sa publication partirait aussi (définitif) : l'alerte au centre d'abord (R3), avec sa
-   * ligne. Sinon (croquis 41) : retirée tout de suite, « Annuler » 5 s sur l'écran d'où l'on venait. */
+   * ligne. Sinon (croquis 41) : retirée tout de suite, « Annuler » 4 s sur l'écran d'où l'on venait. */
   function askRemove(wish: WishlistItemDetail) {
     if (wish.sharedPost) {
       confirmDestructive({

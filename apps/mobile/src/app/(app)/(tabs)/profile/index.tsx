@@ -506,8 +506,8 @@ export default function ProfileScreen() {
                 <View key={item.id} style={{ width: vaultCellWidth }}>
                   <ActionContextMenu actions={vaultActions(item)} width={vaultCellWidth}>
                     {(menu) => (
-                      // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case grandit jusqu'à la grande
-                      // image de la pièce sur l'iPhone (components/zoom-transition.tsx), sinon le glissement habituel.
+                      // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case devait grandir jusqu'à
+                      // la grande image de la pièce. Effet COUPÉ (components/zoom-transition.tsx) : le glissement habituel.
                       <ZoomLink href={{ pathname: "/vault-item/[id]", params: { id: item.id } }}>
                       <Pressable
                         {...listRowPress}

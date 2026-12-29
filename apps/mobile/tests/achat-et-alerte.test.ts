@@ -162,7 +162,7 @@ describe("1. « Garder » allume l'alerte de baisse de prix", () => {
     expect(keep).toContain("setKeptWishes((prev) => new Map(prev).set(piece.id, saved));");
     // Charte d'homogénéité (16 décembre 2026) : la case commune de la rangée (components/action-row.tsx).
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 7) : « Gardée » n'est plus éteinte : touchée, elle
-    // retire la pièce des Envies (« Annuler » 5 s, lib/use-unkeep-piece.ts) ; occupée le temps de retrouver son Envie.
+    // retire la pièce des Envies (« Annuler » 4 s, lib/use-unkeep-piece.ts) ; occupée le temps de retrouver son Envie.
     expect(screen).toMatch(/label=\{kept\.has\(piece\.id\) \? t\.result\.kept : t\.result\.keep\}\s+about=\{piece\.id\}\s+onPress=\{handleKeep\}/);
     expect(screen).toContain("busy={unkeepBusy === piece.id}\n                selected={kept.has(piece.id)}\n                accessibilityHint={kept.has(piece.id) ? t.result.keptRemoveHint : undefined}");
     expect(screen).not.toContain("disabled={kept.has(piece.id)}");
@@ -909,7 +909,8 @@ describe("22. Relecture : « price_drop_shown » vu avant l'accord part quand la
     expect(track.mock.calls).toEqual([["price_drop_shown", { count: 2 }]]);
     const session = code("components/analytics-session.tsx");
     // Juste après avoir allumé la collecte, dans la lecture de l'accord (commentaires retirés par code()).
-    const consentRead = body(session, "fetchConsentStatus()", ".catch(");
+    // Ménage d'avant le build 16 : la même lecture, partagée avec les avis de l'ouverture (tests/accords-au-lancement.test.ts).
+    const consentRead = body(session, "fetchLaunchConsents(userId)", ".catch(");
     expect(consentRead.indexOf("sendPendingPriceDrops();")).toBeGreaterThan(consentRead.indexOf("setAnalyticsUser(userId, hasAnalyticsConsent(statuses));"));
     expect(consentRead.indexOf("setAnalyticsUser(userId, hasAnalyticsConsent(statuses));")).toBeGreaterThan(-1);
   });

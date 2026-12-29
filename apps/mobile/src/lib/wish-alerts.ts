@@ -120,6 +120,12 @@ export function isAlertsUnavailable(error: unknown): boolean {
   return error instanceof ApiError && error.status === 404 && error.body.error === WISH_ALERT_ERRORS.unavailable;
 }
 
+/** La cloche de l'envie `wishId` après une relecture ratée : celle qu'on connaît reste (jamais celle d'une autre envie) ;
+ * le serveur qui dit les alertes indisponibles l'efface. */
+export function alertAfterFailure(error: unknown, current: WishAlertState | null, wishId: string): WishAlertState | null {
+  return current?.wishlistItemId === wishId && !isAlertsUnavailable(error) ? current : null;
+}
+
 // ---- La cloche ----
 
 /** Les choix montrés dans la feuille de la cloche, dans l'ordre. « Épuisé »

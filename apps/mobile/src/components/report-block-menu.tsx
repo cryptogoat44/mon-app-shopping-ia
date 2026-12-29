@@ -1,4 +1,3 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
 import * as Haptics from "expo-haptics";
 import { REPORT_REASONS, type ReportReason } from "@monapp/shared-types";
 import { ApiError, blockUser, reportContent } from "@/lib/api";
@@ -22,8 +21,8 @@ import { ActionSheet } from "@/components/action-menu";
 //   « Signaler › » et ses motifs en sous-menu, puis « Bloquer » en rouge ;
 // - « Bloquer » ne bloque rien tout de suite : l'alerte au centre (lib/confirm.ts) pose la question courte, et seul son
 //   bouton rouge bloque ;
-// - `ReportBlockMenu` (la feuille) reste pour les écrans qui l'ouvrent eux-mêmes (messagerie, pièces reçues,
-//   collections d'un ami) : la feuille commune des menus, mêmes actions ; ouverte sur « Bloquer », l'alerte seule.
+// - `ReportBlockMenu` (la feuille) reste pour un message d'une conversation : la feuille commune des menus, mêmes
+//   actions, ou les motifs de « Signaler » seuls.
 
 /** La clé du sous-menu « Signaler › ». */
 export const REPORT_MENU_KEY = "report";
@@ -109,7 +108,7 @@ export function useReportBlock() {
   return { actionsFor, askBlock, reportReasons };
 }
 
-type Step = "root" | "report" | "confirmBlock";
+type Step = "root" | "report";
 
 interface ReportBlockMenuProps extends ReportTarget {
   visible: boolean;
@@ -117,29 +116,16 @@ interface ReportBlockMenuProps extends ReportTarget {
   name?: string;
   onBlocked?: (userId: string) => void;
   onReported?: () => void;
-  extraAction?: { label: string; onPress: () => void };
-  /** Lot « messages, plus de confort » : la feuille des actions d'un message a déjà fait choisir « Signaler » ou
-   * « Bloquer » ; le menu s'ouvre alors sur la liste des motifs, ou c'est l'alerte du blocage, seule. */
+  /** Lot « messages, plus de confort » : le menu des actions d'un message a déjà fait choisir « Signaler » ; la feuille
+   * s'ouvre alors sur la liste des motifs. */
   initialStep?: Step;
 }
 
-/** La feuille « Signaler / Bloquer » des écrans qui l'ouvrent eux-mêmes : la feuille commune des menus
+/** La feuille « Signaler / Bloquer » d'un message (app/(app)/conversation.tsx) : la feuille commune des menus
  * (components/action-menu.tsx, ActionSheet), avec les actions de `useReportBlock`. */
-export function ReportBlockMenu({ visible, onClose, name, onBlocked, onReported, extraAction, initialStep, ...target }: ReportBlockMenuProps) {
+export function ReportBlockMenu({ visible, onClose, name, onBlocked, onReported, initialStep, ...target }: ReportBlockMenuProps) {
   const reportBlock = useReportBlock();
-  // Ouverte sur « Bloquer » : pas de feuille, l'alerte au centre tout de suite, une fois par ouverture.
-  const asking = visible && initialStep === "confirmBlock";
-  const latest = useRef({ onClose, askBlock: () => reportBlock.askBlock(target.userId, { name, onBlocked }) });
-  useLayoutEffect(() => {
-    latest.current = { onClose, askBlock: () => reportBlock.askBlock(target.userId, { name, onBlocked }) };
-  });
-  useEffect(() => {
-    if (!asking) return;
-    latest.current.onClose();
-    latest.current.askBlock();
-  }, [asking]);
-
   const reportOnly = initialStep === "report";
-  const actions = reportOnly ? reportBlock.reportReasons(target, onReported) : reportBlock.actionsFor(target, { name, onBlocked, onReported, extraAction });
-  return <ActionSheet visible={visible && !asking} onClose={onClose} title={reportOnly ? reportMenuLabel(target) : undefined} actions={actions} />;
+  const actions = reportOnly ? reportBlock.reportReasons(target, onReported) : reportBlock.actionsFor(target, { name, onBlocked, onReported });
+  return <ActionSheet visible={visible} onClose={onClose} title={reportOnly ? reportMenuLabel(target) : undefined} actions={actions} />;
 }

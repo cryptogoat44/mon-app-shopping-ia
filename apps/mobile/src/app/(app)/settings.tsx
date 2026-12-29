@@ -105,7 +105,9 @@ export default function SettingsScreen() {
   const { showToast } = useToast();
   const lookStatus = useLookPagesStatus();
   const [consents, setConsents] = useState<ConsentStatus[] | null>(null);
-  const [consentsFailed, setConsentsFailed] = useState(false);
+  const [consentsUnread, setConsentsUnread] = useState(false);
+  // Une relecture ratée garde les accords affichés ; « indisponible » seulement si aucun n'est encore connu.
+  const consentsFailed = consentsUnread && consents === null;
   // Export : le format se choisit à chaque fois, dans le menu de la ligne.
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -213,10 +215,10 @@ export default function SettingsScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      setConsentsFailed(false);
+      setConsentsUnread(false);
       fetchConsentStatus()
         .then(setConsents)
-        .catch(() => setConsentsFailed(true));
+        .catch(() => setConsentsUnread(true));
     }, [])
   );
 

@@ -1,0 +1,69 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { likeReducer, likeStateOf, type LikeAction, type LikeState } from "../src/lib/post-like";
+
+// Ménage d'avant le build 16 (erreurs-2) : la carte du Fil copiait les « j'aime » une seule fois, à sa création. Aimer sur
+// l'écran de la publication puis revenir laissait un cœur vide, et le retoucher RETIRAIT le « j'aime » (le serveur
+// bascule). Le cœur suit maintenant la publication relue, comme le signet à côté de lui (lib/saved-posts.ts).
+const card = readFileSync(join(__dirname, "../src/components/post-card.tsx"), "utf8");
+
+const publication = (viewerHasReacted: boolean, reactionCount: number) => ({ viewerHasReacted, reactionCount });
+const jouer = (state: LikeState, ...actions: LikeAction[]) => actions.reduce(likeReducer, state);
+const vu = ({ reacted, count }: LikeState) => ({ reacted, count });
+
+describe("le cœur d'une publication (logique)", () => {
+  it("aimée sur un autre écran : la publication relue remplit le cœur et met le nombre à jour ; retirée, elle le vide", () => {
+    const depart = likeStateOf(publication(false, 4));
+    const relue = jouer(depart, { type: "synced", post: publication(true, 5) });
+    expect(vu(relue)).toEqual({ reacted: true, count: 5 });
+    expect(vu(jouer(relue, { type: "synced", post: publication(false, 4) }))).toEqual({ reacted: false, count: 4 });
+  });
+
+  it("la même chose que ce qui est affiché : rien ne change (aucun dessin de plus)", () => {
+    const depart = likeStateOf(publication(true, 5));
+    expect(jouer(depart, { type: "synced", post: publication(true, 5) })).toBe(depart);
+  });
+
+  it("un geste : affiché tout de suite, puis la réponse du serveur fait foi", () => {
+    const geste = jouer(likeStateOf(publication(false, 4)), { type: "toggled" });
+    expect(vu(geste)).toEqual({ reacted: true, count: 5 });
+    expect(vu(jouer(geste, { type: "confirmed", post: publication(true, 7) }))).toEqual({ reacted: true, count: 7 });
+    expect(vu(jouer(likeStateOf(publication(true, 5)), { type: "toggled" }))).toEqual({ reacted: false, count: 4 });
+  });
+
+  it("une relecture pendant l'envoi ne fait pas clignoter le cœur ; après la réponse, la suivante compte de nouveau", () => {
+    const envoi = jouer(likeStateOf(publication(false, 4)), { type: "toggled" });
+    expect(jouer(envoi, { type: "synced", post: publication(false, 6) })).toBe(envoi);
+    const repondu = jouer(envoi, { type: "confirmed", post: publication(true, 7) });
+    expect(vu(jouer(repondu, { type: "synced", post: publication(true, 9) }))).toEqual({ reacted: true, count: 9 });
+  });
+
+  it("deux envois en même temps (double toucher, puis le cœur) : la relecture attend la fin des deux", () => {
+    const deux = jouer(likeStateOf(publication(false, 4)), { type: "toggled" }, { type: "toggled" });
+    const un = jouer(deux, { type: "confirmed", post: publication(true, 5) });
+    expect(jouer(un, { type: "synced", post: publication(false, 3) })).toBe(un);
+    expect(vu(jouer(un, { type: "confirmed", post: publication(false, 4) }, { type: "synced", post: publication(false, 3) }))).toEqual({ reacted: false, count: 3 });
+  });
+
+  it("refusé : retour à ce qui était affiché juste avant le toucher, et la relecture suivante compte", () => {
+    const avant = jouer(likeStateOf(publication(false, 4)), { type: "toggled" }, { type: "confirmed", post: publication(true, 8) });
+    const refuse = jouer(avant, { type: "toggled" }, { type: "rollback", before: avant });
+    expect(vu(refuse)).toEqual({ reacted: true, count: 8 });
+    expect(vu(jouer(refuse, { type: "synced", post: publication(true, 9) }))).toEqual({ reacted: true, count: 9 });
+  });
+});
+
+describe("la carte (branchement)", () => {
+  it("le cœur se recale quand la publication relue dit autre chose", () => {
+    expect(card).toContain("const [likes, dispatchLikes] = useReducer(likeReducer, post, likeStateOf);");
+    expect(card).toContain('dispatchLikes({ type: "synced", post });');
+    expect(card).toContain("}, [post.viewerHasReacted, post.reactionCount]);");
+  });
+
+  it("en échec, jamais les valeurs de la publication (elles peuvent dater d'avant) : celles d'avant le toucher", () => {
+    expect(card.match(/dispatchLikes\(\{ type: "rollback", before \}\);/g)).toHaveLength(2);
+    expect(card.match(/const before = likes;/g)).toHaveLength(2);
+    expect(card).not.toContain("setReacted(");
+  });
+});

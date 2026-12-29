@@ -905,7 +905,7 @@ async function loadPostExtrasStatus(): Promise<PostExtrasStatus> {
     status = readPostExtrasStatus(await response.json().catch(() => null));
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readPostExtrasStatus(null);
   }
   setPostExtrasStatus(status);
@@ -932,7 +932,7 @@ async function loadMessagesStatus(): Promise<MessagesStatus> {
     messagesTab.note(body);
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readMessagesStatus(null);
   }
   setMessagesStatus(status);
@@ -1080,7 +1080,7 @@ async function loadWishAlertsStatus(): Promise<WishAlertsStatus> {
     status = readWishAlertsStatus(await response.json().catch(() => null));
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readWishAlertsStatus(null);
   }
   setWishAlertsStatus(status);
@@ -1181,7 +1181,7 @@ async function loadCollectionsStatus(): Promise<CollectionsStatus> {
     status = readCollectionsStatus(await response.json().catch(() => null));
   } catch (e) {
     // Hors ligne : l'état connu reste affiché.
-    if (e instanceof TypeError) throw e;
+    if (isNetworkError(e)) throw e;
     status = readCollectionsStatus(null);
   }
   setCollectionsStatus(status);
@@ -1449,10 +1449,33 @@ export async function fetchConsentStatus(): Promise<ConsentStatus[]> {
   return response.json();
 }
 
+/** La lecture des accords partie à l'ouverture, tant qu'elle est en route (jamais sa réponse). */
+let launchConsents: { owner: string; reading: Promise<ConsentStatus[]> } | null = null;
+
+/** Les accords à l'ouverture de l'app : les statistiques et les avis (components/analytics-session.tsx, app-notices.tsx)
+ * les lisent presque ensemble ; la demande en cours pour ce compte est partagée. Rien n'est gardé une fois la réponse
+ * (ou l'erreur) arrivée. Partout ailleurs : `fetchConsentStatus`, toujours relue. */
+export function fetchLaunchConsents(userId: string): Promise<ConsentStatus[]> {
+  if (launchConsents?.owner === userId) return launchConsents.reading;
+  const started = { owner: userId, reading: fetchConsentStatus() };
+  launchConsents = started;
+  const forget = () => {
+    if (launchConsents === started) launchConsents = null;
+  };
+  started.reading.then(forget, forget);
+  return started.reading;
+}
+
+/** Un choix part, ou le compte change : une lecture partie avant ne vaut plus. */
+export function forgetLaunchConsents(): void {
+  launchConsents = null;
+}
+
 /** Enregistre l'acceptation des documents juridiques et la déclaration
  * d'âge, dans la version en vigueur affichée par l'app (le serveur refuse
  * toute autre version). */
 export async function acceptConsents(types: VersionedConsentType[]): Promise<void> {
+  forgetLaunchConsents();
   const body: RecordConsentsRequest = { consents: types.map((type) => ({ type, version: CONSENT_VERSIONS[type] })) };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
 }
@@ -1464,6 +1487,7 @@ export async function acceptConsents(types: VersionedConsentType[]): Promise<voi
  * n'allume la collecte qu'une fois enregistré par le serveur. */
 export async function recordAnalyticsChoice(granted: boolean): Promise<void> {
   if (!granted) setAnalyticsConsent(false);
+  forgetLaunchConsents();
   const body: RecordConsentsRequest = { consents: [{ type: "analytics", version: CONSENT_VERSIONS.analytics, granted }] };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
   setAnalyticsConsent(granted);
@@ -1476,6 +1500,7 @@ export async function recordAnalyticsChoice(granted: boolean): Promise<void> {
  * automatique des vidéos est retirée de l'app (plus aucun accord à enregistrer
  * pour elle) ; les choix déjà enregistrés restent dans l'export des données. */
 export async function recordNamedPieceChoice(granted: boolean): Promise<void> {
+  forgetLaunchConsents();
   const body: RecordConsentsRequest = { consents: [{ type: "analyse_video_ia", version: NAMED_PIECE_CONSENT_VERSION, granted }] };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
 }

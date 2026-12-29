@@ -12,6 +12,7 @@ import {
   POLL_IDLE_MAX_MS,
   activityUnread,
   canSend,
+  draftAfterSend,
   canWrite,
   composerNotice,
   conversationPreview,
@@ -293,6 +294,36 @@ describe("envoi et envie jointe", () => {
     expect(canSend(" Bonjour ", null, MESSAGE_MAX_LENGTH)).toBe(true);
     expect(canSend("a".repeat(MESSAGE_MAX_LENGTH + 1), null, MESSAGE_MAX_LENGTH)).toBe(false);
     expect(canSend(` ${"a".repeat(MESSAGE_MAX_LENGTH)} `, null, MESSAGE_MAX_LENGTH)).toBe(true);
+  });
+
+  // Ménage d'avant le build 16 (erreurs-4) : le champ se vidait en entier à la réponse du serveur ; sur un réseau lent, le
+  // message suivant, déjà commencé, était perdu.
+  it("message parti : seul son texte quitte le champ, ce qui a été écrit pendant l'envoi reste", () => {
+    // Rien d'écrit pendant l'envoi : vidé, comme avant.
+    expect(draftAfterSend("Bonjour", "Bonjour")).toBe("");
+    expect(draftAfterSend("Bonjour ", "Bonjour ")).toBe("");
+    expect(draftAfterSend("Bonjour", " Bonjour ")).toBe("");
+    // La suite, sans l'espace ni le retour à la ligne qui la séparait du message parti.
+    expect(draftAfterSend("Bonjour tu viens", "Bonjour")).toBe("tu viens");
+    expect(draftAfterSend("Bonjour \ntu viens ? ", "Bonjour ")).toBe("tu viens ? ");
+    // Effacé puis remplacé pendant l'envoi : rien n'est retiré.
+    expect(draftAfterSend("Tu viens ?", "Bonjour")).toBe("Tu viens ?");
+    expect(draftAfterSend("", "Bonjour")).toBe("");
+    // Une pièce envoyée sans un mot : ce qui a été écrit pendant l'envoi reste tel quel ; des espaces seuls, non.
+    expect(draftAfterSend(" Regarde", "")).toBe(" Regarde");
+    expect(draftAfterSend("  ", "")).toBe("");
+  });
+
+  it("l'écran : le champ et le brouillon gardé suivent cette règle, à l'envoi comme pour un message déjà arrivé", () => {
+    const screen = readFileSync(join(__dirname, "../src/app/(app)/conversation.tsx"), "utf8");
+    const send = screen.slice(screen.indexOf("async function handleSend("), screen.indexOf("// ---- Lot « messages, plus de confort » ----"));
+    // Le texte ACTUEL du champ (et non celui du début de l'envoi).
+    expect(screen).toContain("setDraftText((current) => draftAfterSend(current, sent));");
+    expect(screen).toContain('const left = draftAfterSend(drafts.get(draftFor) ?? "", sent);');
+    expect(send.match(/removeSentDraft\(draft\);/g)).toHaveLength(2);
+    expect(send.match(/removeSentText\(draft\);/g)).toHaveLength(2);
+    expect(send).not.toContain('setDraft("")');
+    expect(send).not.toContain("drafts.delete(");
   });
 
   it("prix de la carte de l'envie, dans la langue de l'app", () => {

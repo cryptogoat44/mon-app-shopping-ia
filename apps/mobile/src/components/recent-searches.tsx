@@ -60,8 +60,9 @@ export interface RecentSearch {
 // « Supprimer » pose l'alerte centrée. VoiceOver garde son action. Le site
 // (aucun appui long à la souris) garde la feuille et la ligne du résultat.
 // Croquis 33 « Transitions comme Instagram » (validé par le fondateur le 16 décembre 2026) : avec `zoom` (la même page
-// que `onOpen`), la case touchée grandit jusqu'à la grande image des résultats sur l'iPhone (components/zoom-transition.tsx) ;
-// ailleurs, et avec « Réduire les animations », le glissement habituel. « Rouvrir » du menu garde `onOpen`.
+// que `onOpen`), l'effet « zoom » d'iOS, COUPÉ depuis le build 11 (components/zoom-transition.tsx). Aujourd'hui, c'est une
+// copie de la photo qui grandit jusqu'à la grande image des résultats, sur l'iPhone (components/photo-flight.tsx) ; ailleurs,
+// et avec « Réduire les animations », le glissement habituel. « Rouvrir » du menu garde `onOpen`.
 // Croquis 44 « Un historique qui raconte » (validé par le fondateur le 16 décembre 2026) : la case montre son prix (à
 // droite du nom) et où elle en est — une pastille posée en haut à gauche de la photo (« Nouveau », « Achetée »,
 // « −20 % », « Gardée » ; lib/recent-search-state.ts) ; l'appui long (R4, components/action-menu.tsx) : « Rouvrir »,

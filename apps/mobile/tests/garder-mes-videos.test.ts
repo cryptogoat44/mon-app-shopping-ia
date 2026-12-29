@@ -168,7 +168,7 @@ describe("branchements", () => {
     expect(row).toContain("<ActionContextMenu actions={actions} width={POSTER_WIDTH}>");
     expect(row).toContain('{ key: "remove", label: t.retrouverPieces.library.removeAction, systemImage: "minus.circle", destructive: true, onPress: onRemove },');
     // Croquis 41 « Annuler plutôt que confirmer » (16 décembre 2026) : plus de question, l'affiche part tout de suite avec
-    // « Annuler » 5 s ; la trace ne quitte le téléphone qu'à la fin du message (tests/annuler-plutot.test.ts).
+    // « Annuler » 4 s ; la trace ne quitte le téléphone qu'à la fin du message (tests/annuler-plutot.test.ts).
     expect(row).not.toContain("confirmMediaRemove(");
     expect(row).toContain('kind: "media",');
     expect(row).toContain("send: () => remove(userId, item.id),");
