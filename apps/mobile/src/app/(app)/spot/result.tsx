@@ -205,6 +205,8 @@ export default function ResultScreen() {
   // vers sa case, au lieu de la montrer en grand. Seule une page ouverte ainsi était touchée (un résultat tout neuf
   // n'a pas ces gestes). Comme le geste de retour partout ailleurs (lib/back-gesture.ts, R6), la fermeture ne part plus
   // que du bord gauche ; le pincement et le défilement reviennent à la page. Sans effet sur une page ouverte autrement.
+  // Aujourd'hui, l'effet « zoom » est coupé (components/zoom-transition.tsx) et la photo de la case grandit par
+  // components/photo-flight.tsx : ce réglage ne sert que si l'effet est rallumé un jour.
   usePreventZoomTransitionDismissal({ unstable_dismissalBoundsRect: ZOOM_DISMISS_EDGE });
   const [look] = useState(() => (entree === WAITING_ENTRY ? currentWaitingLook() : null));
   const [overlayShown, setOverlayShown] = useState(look !== null);
@@ -849,7 +851,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   }
 
   /** Point 7 (retours du fondateur sur le build 11) : retirer une pièce gardée de vos Envies, depuis la page (sa case
-   * « Gardée », ou l'appui long sur une carte). « Garder » revient tout de suite ; « Annuler » (5 s) ou un échec remet
+   * « Gardée », ou l'appui long sur une carte). « Garder » revient tout de suite ; « Annuler » (4 s) ou un échec remet
    * « Gardée », la ligne « Ajoutée à vos Envies » et l'état de son alerte tels qu'ils étaient. */
   async function handleUnkeep(target: Piece) {
     if (unkeepBusy !== null) return;
@@ -2371,7 +2373,8 @@ function FailureView({
   );
 }
 
-/** Point 21 : la page rouverte par l'effet « zoom » ne se referme plus que depuis le bord gauche (points depuis le bord). */
+/** Point 21 : la page rouverte par l'effet « zoom » ne se referme plus que depuis le bord gauche (points depuis le bord).
+ * L'effet est coupé aujourd'hui (components/zoom-transition.tsx) : gardé pour le jour où il serait rallumé. */
 const ZOOM_DISMISS_EDGE = { maxX: 32 } as const;
 
 /** Écart minimal du titre de la barre à chaque bord ; plus grand quand « Fermer » mesuré est plus large (grand texte). */

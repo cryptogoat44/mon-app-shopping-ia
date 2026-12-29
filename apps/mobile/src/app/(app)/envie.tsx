@@ -95,7 +95,7 @@ function displayPrice(item: WishlistItemDetail): string | null {
 //   la vibration de réussite accompagne le retrait, comme les autres suppressions ;
 // - croquis 41 « Annuler plutôt que confirmer » (validé par le fondateur le 16 décembre 2026 ; analyse « expérience »
 //   n° 11) : sans publication, l'envie se retire tout de suite, sans question ; l'écran revient aux Envies avec
-//   « Retirée de vos Envies · Annuler » pendant 5 s (lib/use-undo-removal.ts : l'envie est cachée, et le serveur ne
+//   « Retirée de vos Envies · Annuler » pendant 4 s (lib/use-undo-removal.ts : l'envie est cachée, et le serveur ne
 //   l'efface qu'à la fin du message — « Annuler » la rend telle quelle, alerte et collections comprises).
 // Version 6 : le dessin de Résultat. La photo, le nom, le prix et sa boutique sur une ligne ; une baisse passe devant
 // (« Baisse de prix, gardée à 129 € » dessous, jamais un prix barré : lib/wish-alert-news.ts) ; les faits en 13 (« Ajoutée à
@@ -210,7 +210,7 @@ export default function WishlistItemScreen() {
   }
 
   /** « Retirer de mes Envies ». Sa publication partirait aussi (définitif) : l'alerte au centre d'abord (R3), avec sa
-   * ligne. Sinon (croquis 41) : retirée tout de suite, « Annuler » 5 s sur l'écran d'où l'on venait. */
+   * ligne. Sinon (croquis 41) : retirée tout de suite, « Annuler » 4 s sur l'écran d'où l'on venait. */
   function askRemove(wish: WishlistItemDetail) {
     if (wish.sharedPost) {
       confirmDestructive({

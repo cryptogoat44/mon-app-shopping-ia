@@ -632,8 +632,8 @@ function Bubble({
 // fondateur le 14 décembre 2026) : l'en-tête et la zone d'écriture sont en
 // verre (components/message-glass.tsx), la conversation défile dessous ;
 // pleins quand le verre n'est pas là. La zone d'écriture : un « + » rond, puis
-// une capsule avec, dedans, le rond de la flèche d'envoi (pâle tant qu'il n'y
-// a rien à envoyer). Le clavier prend le thème de l'app, pas celui du téléphone.
+// une capsule avec, dedans, le rond de la flèche d'envoi (invisible tant qu'il
+// n'y a rien à envoyer, SendRise). Le clavier prend le thème de l'app, pas celui du téléphone.
 // Lot réactions (migration 0060 ; croquis 12, validé par le fondateur le 14
 // décembre 2026, après « on ne peut pas react aux msg » d'une personne qui
 // teste l'app) : six réactions dans une capsule de verre au-dessus du message

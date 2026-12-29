@@ -203,7 +203,7 @@ describe("point 5 : « Je l'ai achetée » → la feuille commune « Dans quelle
 describe("point 7 : « Gardée » se touche pour retirer la pièce des Envies (croquis 41)", () => {
   const unkeep = source("lib/use-unkeep-piece.ts");
 
-  it("« Annuler » 5 s : retirée à l'écran tout de suite, le serveur ne l'efface qu'à la fin du message", () => {
+  it("« Annuler » 4 s : retirée à l'écran tout de suite, le serveur ne l'efface qu'à la fin du message", () => {
     expect(unkeep).toContain('kind: "wish",');
     expect(unkeep).toContain("send: () => deleteWishlistItem(id),");
     expect(unkeep).toContain("message: t.wishlistItem.removed,");

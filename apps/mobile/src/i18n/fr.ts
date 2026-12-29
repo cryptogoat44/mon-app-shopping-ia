@@ -1795,7 +1795,7 @@ export const fr = {
     deleteLine: "Ses envies restent dans vos Envies.",
     deleteConfirmCta: "Supprimer",
     deleted: "Collection supprimée",
-    // Croquis 41 : retirer une envie de la collection affichée (elle reste dans vos Envies), avec « Annuler » 5 s.
+    // Croquis 41 : retirer une envie de la collection affichée (elle reste dans vos Envies), avec « Annuler » 4 s.
     removeFromCollection: "Retirer de cette collection",
     removedFromCollection: (name: string) => `Retirée de « ${name} »`,
     removeFromCollectionError: "L'envie n'a pas pu être retirée de la collection. Réessayez.",

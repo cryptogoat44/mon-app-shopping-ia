@@ -185,7 +185,7 @@ export function WishlistPanel({
   const selected = useMemo(() => selectedCollection(collections, selectedId) ?? (inOneCollection ? (collections?.[0] ?? null) : null), [collections, selectedId, inOneCollection]);
   // Identifiant seul (jamais l'objet, recréé à chaque relecture des collections) : pas de rechargement en boucle.
   const selectedKey = selected?.id ?? null;
-  // Croquis 41 : la collection affichée au moment où un retrait de collection part (5 s plus tard).
+  // Croquis 41 : la collection affichée au moment où un retrait de collection part (4 s plus tard).
   const selectedKeyRef = useRef(selectedKey);
   useEffect(() => {
     selectedKeyRef.current = selectedKey;
@@ -589,8 +589,8 @@ export function WishlistPanel({
         {/* Appui long : les actions de l'envie ; la largeur calculée de la case est donnée au menu d'iOS (point 41). */}
         <ActionContextMenu actions={wishActions(item)} width={cellWidth}>
           {(menu) => (
-            // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case grandit jusqu'à la grande
-            // photo de l'envie sur l'iPhone (components/zoom-transition.tsx), sinon le glissement habituel.
+            // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case devait grandir jusqu'à la
+            // grande photo de l'envie. Effet COUPÉ (components/zoom-transition.tsx) : le glissement habituel.
             <ZoomLink href={{ pathname: "/envie", params: { id: item.id } }}>
               <Pressable {...listRowPress} onPress={openWish} {...menu} style={withPressed()} accessibilityRole="button" accessibilityLabel={cellLabel(item)}>
                 {item.imageUrl ? (

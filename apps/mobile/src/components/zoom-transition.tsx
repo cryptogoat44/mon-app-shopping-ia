@@ -34,6 +34,9 @@ import { LinkPressable } from "@/components/link-pressable";
 // La lenteur elle-même ne se mesure que sur l'iPhone (Instruments) : sans cette preuve, l'effet reste coupé. Le
 // rallumer : passer la constante à true, puis essayer sur l'iPhone (ouvrir et refermer dix cases de suite depuis
 // Récemment spottées, les Envies et Mes achats ; défiler et pincer la grande image ; revenir par le bord gauche).
+// ATTENTION, depuis le 26 décembre 2026 : dans « Récemment spottées », le mouvement est fait par une copie de la photo
+// (components/photo-flight.tsx, PHOTO_FLIGHT_ENABLED), qui part du toucher propre de la case. Rallumer le zoom retirerait
+// ce toucher (`_opensItself` ci-dessous) et les deux mouvements se gêneraient : ne jamais allumer les deux ensemble.
 
 /** Point 6 des retours sur le build 11 : faux, l'effet « zoom » est coupé partout (ZoomLink et ZoomTarget rendent la
  * case et la grande image telles quelles, sur l'iPhone comme ailleurs). */

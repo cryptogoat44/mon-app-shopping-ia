@@ -261,7 +261,7 @@ describe("la liste « Publications enregistrées »", () => {
     expect(screen).toContain("<View key={post.id} style={{ width: cellWidth }}>");
     expect(screen).toContain("<ActionContextMenu actions={cellActions(post)} width={cellWidth}>");
     expect(screen).toContain('{ key: "unsave", label: t.savedPosts.unsave, systemImage: "bookmark", onPress: () => void unsave(post) }');
-    // Croquis 41 « Annuler plutôt que confirmer » (16 décembre 2026) : la case est cachée tout de suite, « Annuler » 5 s ;
+    // Croquis 41 « Annuler plutôt que confirmer » (16 décembre 2026) : la case est cachée tout de suite, « Annuler » 4 s ;
     // le serveur n'est appelé qu'à la fin du message ; un refus la remet à sa place, avec sa phrase.
     expect(screen).toContain('kind: "savedPost",');
     expect(screen).toContain("send: () => unsavePost(post.id),");
