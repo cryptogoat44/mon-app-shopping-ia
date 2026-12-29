@@ -909,7 +909,8 @@ describe("22. Relecture : « price_drop_shown » vu avant l'accord part quand la
     expect(track.mock.calls).toEqual([["price_drop_shown", { count: 2 }]]);
     const session = code("components/analytics-session.tsx");
     // Juste après avoir allumé la collecte, dans la lecture de l'accord (commentaires retirés par code()).
-    const consentRead = body(session, "fetchConsentStatus()", ".catch(");
+    // Ménage d'avant le build 16 : la même lecture, partagée avec les avis de l'ouverture (tests/accords-au-lancement.test.ts).
+    const consentRead = body(session, "fetchLaunchConsents(userId)", ".catch(");
     expect(consentRead.indexOf("sendPendingPriceDrops();")).toBeGreaterThan(consentRead.indexOf("setAnalyticsUser(userId, hasAnalyticsConsent(statuses));"));
     expect(consentRead.indexOf("setAnalyticsUser(userId, hasAnalyticsConsent(statuses));")).toBeGreaterThan(-1);
   });
