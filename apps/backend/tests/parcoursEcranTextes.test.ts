@@ -53,7 +53,7 @@ describe("connexion et accueil : les parcours attendent les textes de l'app", ()
 
   /** Ce que l'app affiche à la connexion et sur Spotter, dans une langue. */
   function app(source: string) {
-    const connexion = morceau(source, "\n    continueWithEmail:", "\n    signUp: {");
+    const connexion = morceau(source, "\n    continueWithApple:", "\n    signUp: {");
     return {
       email: quoted(connexion, "email"),
       motDePasse: quoted(connexion, "password"),
