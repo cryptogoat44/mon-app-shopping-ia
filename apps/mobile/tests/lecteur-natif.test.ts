@@ -2,32 +2,22 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_FRAME_RATE,
-  END_AUDIO_GAP_S,
   LOADING_DRIFT_MS,
   driftFraction,
   LAUNCH_TITLE_BLOCK,
   LOADING_LINE_MS,
   LOADING_SLOW_MS,
-  OPEN_ACTIONS_HEIGHT,
   VIEWER_START,
-  captureSeconds,
   circledHeight,
-  fallbackDue,
-  frameMatches,
   loadingLine,
   momentOfFrame,
-  openFrame,
-  pickItem,
   startSeconds,
   traceActive,
   viewerReducer,
   type ViewerState,
 } from "../src/lib/viewer-state";
-import { MEDIA_READY_TIMEOUT_MS, type LocalMedia } from "../src/lib/spot-media";
 import { WHOLE_IMAGE_ZONE, type PieceZone } from "../src/lib/piece-trace";
 import { PHOTO_FIXED_HEIGHT, SMALL_SCREEN_EXTRA, photoFrameHeight, searchButtonVisible } from "../src/lib/words-outcome";
-import { CONTROLS_HEIGHT } from "../src/lib/player-state";
 import * as flags from "../src/lib/player-flags";
 import { lightPalette, darkPalette } from "../src/theme/tokens";
 import { formatPlayerTime } from "../src/lib/player-state";
@@ -52,40 +42,7 @@ const preparing = code("src/components/media-preparing.tsx");
 const state = code("src/lib/viewer-state.ts");
 const SCREEN_FILES = ["src/components/official-spot.tsx", "src/components/official-stage.tsx", "src/components/media-preparing.tsx", "src/lib/viewer-state.ts"];
 
-const video = (over: Partial<Extract<LocalMedia["items"][number], { kind: "video" }>> = {}): LocalMedia["items"][number] => ({
-  kind: "video",
-  uri: "file:///cache/medias/a.mp4",
-  width: 1080,
-  height: 1920,
-  durationSeconds: 12.7,
-  bytes: 1_000_000,
-  ...over,
-});
-const photo: LocalMedia["items"][number] = { kind: "photo", uri: "file:///cache/medias/p.jpg", width: 1080, height: 1350, bytes: 600_000 };
 const zone: PieceZone = { crop: { x: 0.2, y: 0.3, width: 0.4, height: 0.5 }, trace: [{ x: 0.2, y: 0.3 }] };
-
-describe("l'élément montré (lot « photos » : une vidéo, une photo, ou un élément d'une publication)", () => {
-  it("permis : une vidéo seule (index 0 par défaut ou donné)", () => {
-    const one = pickItem({ items: [video()] }, undefined);
-    expect(one.ok && one.index).toBe(0);
-    expect(pickItem({ items: [video()] }, { itemIndex: 0, seconds: 3 }).ok).toBe(true);
-  });
-
-  it("refusé (« unreadable », l'appelant replie) : aucun élément, un fichier vide seul, plus de 20 éléments, aucun fichier", () => {
-    expect(pickItem({ items: [] }, undefined)).toEqual({ ok: false, reason: "unreadable" });
-    expect(pickItem({ items: [video({ uri: "" })] }, undefined)).toEqual({ ok: false, reason: "unreadable" });
-    expect(pickItem({ items: Array.from({ length: 21 }, () => photo) }, undefined)).toEqual({ ok: false, reason: "unreadable" });
-    expect(pickItem({ items: [video({ uri: "" }), { ...photo, uri: "" }] }, undefined)).toEqual({ ok: false, reason: "unreadable" });
-  });
-
-  it("permis (lot « photos », le refus provisoire du lot « lecteur » est retiré) : une photo, plusieurs éléments, l'index demandé, ramené dans la liste", () => {
-    expect(pickItem({ items: [photo] }, undefined)).toMatchObject({ ok: true, index: 0, item: photo });
-    expect(pickItem({ items: [video(), photo] }, { itemIndex: 1 })).toMatchObject({ ok: true, index: 1, item: photo });
-    expect(pickItem({ items: Array.from({ length: 20 }, () => photo) }, { itemIndex: 19 })).toMatchObject({ ok: true, index: 19 });
-    expect(pickItem({ items: [video()] }, { itemIndex: 1 })).toMatchObject({ ok: true, index: 0 });
-    expect(pickItem({ items: [video(), photo] }, { itemIndex: -3 })).toMatchObject({ ok: true, index: 0 });
-  });
-});
 
 describe("startAt : l'instant d'ouverture, exact et borné", () => {
   it("permis : l'instant demandé tel quel ; durée inconnue : tel quel", () => {
@@ -145,7 +102,7 @@ describe("les états de l'écran (viewerReducer)", () => {
   });
 });
 
-describe("l'attente d'ouverture (loadingLine) et le repli (fallbackDue)", () => {
+describe("l'attente d'ouverture (loadingLine)", () => {
   it("la ligne et « Préparation… » dès l'arrivée ; « Encore un instant… » à 3 s", () => {
     // Retour du fondateur (enregistrement du 13 décembre 2026, 23:42) : la ligne qui apparaissait au bout d'une seconde
     // faisait « une espèce de bande » ; elle est là dès l'arrivée.
@@ -162,39 +119,12 @@ describe("l'attente d'ouverture (loadingLine) et le repli (fallbackDue)", () => 
     expect(loadingLine(1_500, -1).fraction).toBe(0);
     expect(loadingLine(1_500, Number.NaN).fraction).toBeNull();
   });
-
-  it("repli : une erreur du lecteur tout de suite ; 12 s sans lecture possible ; jamais une vidéo prête", () => {
-    expect(fallbackDue(0, "error")).toBe("unreadable");
-    expect(fallbackDue(MEDIA_READY_TIMEOUT_MS - 1, "loading")).toBeNull();
-    expect(fallbackDue(MEDIA_READY_TIMEOUT_MS, "loading")).toBe("timeout");
-    expect(fallbackDue(MEDIA_READY_TIMEOUT_MS, "idle")).toBe("timeout");
-    expect(fallbackDue(60_000, "readyToPlay")).toBeNull();
-    expect(MEDIA_READY_TIMEOUT_MS).toBe(12_000);
-  });
 });
 
-describe("l'image cherchée = exactement l'image à l'écran (frameMatches)", () => {
-  it("permis : l'image affichée à l'instant demandé (elle commence au plus une image plus tôt)", () => {
-    expect(frameMatches(3.92, 3.9, 30)).toBe(true);
-    expect(frameMatches(3.9, 3.9, 30)).toBe(true);
-    expect(frameMatches(3.9, 3.9001, 30)).toBe(true);
-  });
-  it("refusé : une image plus tard, plus d'une image plus tôt, rien, une cadence plus rapide qui rend l'écart trop grand", () => {
-    expect(frameMatches(3.9, 3.95, 30)).toBe(false);
-    expect(frameMatches(3.9, 3.85, 30)).toBe(false);
-    expect(frameMatches(3.9, null, 30)).toBe(false);
-    expect(frameMatches(3.9, undefined, 30)).toBe(false);
-    expect(frameMatches(3.92, 3.9, 60)).toBe(false);
-  });
-  it("cadence inconnue : 30 images par seconde", () => {
-    expect(DEFAULT_FRAME_RATE).toBe(30);
-    expect(frameMatches(3.92, 3.9, null)).toBe(frameMatches(3.92, 3.9, 30));
-    expect(frameMatches(3.92, 3.9, 0)).toBe(true);
-  });
-  it("l'instant demandé ne dépasse jamais la dernière image ; le moment noté = les secondes entières de l'image", () => {
-    expect(captureSeconds(12.7, 12.7)).toBeCloseTo(12.699, 6);
-    expect(captureSeconds(3.9, 12.7)).toBe(3.9);
-    expect(captureSeconds(-1, null)).toBe(0);
+// Ménage avant le build 16 : les règles qui comparaient l'image d'un fichier téléchargé à l'instant demandé sont parties
+// avec ce lecteur ; il reste l'instant noté avec la recherche.
+describe("l'image cherchée : l'instant noté", () => {
+  it("le moment noté = les secondes entières de l'image", () => {
     expect(momentOfFrame(3.9)).toBe(3);
     expect(momentOfFrame(3.9999)).toBe(4);
     expect(momentOfFrame(0)).toBe(0);
@@ -202,13 +132,6 @@ describe("l'image cherchée = exactement l'image à l'écran (frameMatches)", ()
 });
 
 describe("les hauteurs : la vidéo rétrécit, « Chercher cette pièce » reste visible sans défiler", () => {
-  it("à l'ouverture : la plus grande place au-dessus de la barre (108), la ligne du compte et « Utiliser toute l'image »", () => {
-    expect(OPEN_ACTIONS_HEIGHT).toBe(CONTROLS_HEIGHT + 4 + 36 + 8 + 44);
-    const tall = openFrame(390, 844 - 47 - 34, 9 / 16);
-    expect(tall.height).toBeLessThanOrEqual(844 - 47 - 34 - OPEN_ACTIONS_HEIGHT);
-    expect(tall.width).toBe(Math.floor(tall.height * (9 / 16)));
-  });
-
   it("entourée : la hauteur de la photo de « Entourez la pièce » + le titre et la consigne que cet écran n'a pas ; jamais plus grande qu'à l'ouverture", () => {
     expect(LAUNCH_TITLE_BLOCK).toBe(66);
     expect(circledHeight({ questionPhotoHeight: 300, openHeight: 500, available: 763 })).toBe(366);
@@ -371,24 +294,6 @@ describe("textes FR et EN (contrat § 5 : clés existantes d'abord)", () => {
 });
 
 describe("corrections après relecture", () => {
-  it("fin de la vidéo : la dernière image, qui commence avant l'instant demandé (piste du son plus longue), est admise", () => {
-    // Durée 12,7 s (piste du son), instant demandé 12,699 (captureSeconds), dernière image 40 ms plus tôt.
-    expect(frameMatches(captureSeconds(12.7, 12.7), 12.659, 30, 12.7)).toBe(true);
-    expect(frameMatches(12.699, 12.699 - END_AUDIO_GAP_S, 30, 12.7)).toBe(true);
-  });
-  it("refusé : loin de la fin (ou durée inconnue), une image plus tôt reste une autre image ; une image plus tard, jamais", () => {
-    expect(frameMatches(5, 4.9, 30, 12.7)).toBe(false);
-    expect(frameMatches(12.699, 12.659, 30)).toBe(false);
-    expect(frameMatches(12.699, 12.659, 30, null)).toBe(false);
-    expect(frameMatches(12.699, 12.75, 30, 12.7)).toBe(false);
-    expect(frameMatches(12.699, 12.3, 30, 12.7)).toBe(false);
-  });
-  it("début de la vidéo : la première image qui commence un peu après 0 est admise ; au-delà d'une image, non", () => {
-    expect(frameMatches(0, 0.02, 30)).toBe(true);
-    expect(frameMatches(0, 0.05, 30)).toBe(false);
-    expect(frameMatches(0.5, 0.52, 30)).toBe(false);
-  });
-
   it("la ligne de l'attente reprend où l'écran d'avant l'a laissée (même début), jamais à 0", () => {
     expect(driftFraction(0)).toBe(0);
     expect(driftFraction(LOADING_DRIFT_MS / 2)).toBeCloseTo(0.675, 6);

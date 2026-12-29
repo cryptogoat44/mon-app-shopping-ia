@@ -2,26 +2,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  OPEN_ACTIONS_HEIGHT,
   STEPPER_HEIGHT,
-  STRIP_HEIGHT,
   VIEWER_START,
   circledHeight,
-  controlsHeight,
-  galleryAspect,
-  noneReadable,
-  openFrame,
   positionText,
-  stepItem,
   traceActive,
-  unreadableItems,
-  viewerLayout,
   viewerReducer,
   viewerStart,
   type ViewerState,
 } from "../src/lib/viewer-state";
-import { MEDIA_MAX_ITEMS, type LocalMediaItem } from "../src/lib/spot-media";
-import { CONTROLS_HEIGHT } from "../src/lib/player-state";
+import { MEDIA_MAX_ITEMS } from "../src/lib/spot-media";
 import { photoFrameHeight, searchButtonVisible } from "../src/lib/words-outcome";
 import type { PieceZone } from "../src/lib/piece-trace";
 import { fr } from "../src/i18n/fr";
@@ -44,70 +34,14 @@ const strip = code("src/components/photo-strip.tsx");
 const driver = code("src/lib/use-official-driver.ts");
 const label = code("src/components/video-context-label.tsx");
 
-const photo = (n = 1, over: Partial<Extract<LocalMediaItem, { kind: "photo" }>> = {}): LocalMediaItem => ({
-  kind: "photo",
-  uri: `file:///cache/medias/p${n}.jpg`,
-  width: 1440,
-  height: 1920,
-  bytes: 600_000,
-  ...over,
-});
-const video = (over: Partial<Extract<LocalMediaItem, { kind: "video" }>> = {}): LocalMediaItem => ({
-  kind: "video",
-  uri: "file:///cache/medias/v.mp4",
-  width: 640,
-  height: 800,
-  durationSeconds: null,
-  bytes: 1_060_000,
-  ...over,
-});
-const eight = Array.from({ length: 8 }, (_, i) => photo(i + 1));
 const zone: PieceZone = { crop: { x: 0.2, y: 0.3, width: 0.4, height: 0.5 }, trace: [{ x: 0.2, y: 0.3 }] };
 
-describe("la forme de la page selon la publication", () => {
-  it("une vidéo seule (lot « lecteur »), une photo seule, plusieurs photos, une publication mêlée", () => {
-    expect(viewerLayout([video()])).toBe("video");
-    expect(viewerLayout([photo()])).toBe("photo");
-    expect(viewerLayout(eight)).toBe("photos");
-    expect(viewerLayout([photo(1), video(), photo(2), photo(3)])).toBe("mixed");
-    // Plusieurs vidéos : la bande, et la barre sous elle (comme une publication mêlée).
-    expect(viewerLayout([video(), video()])).toBe("mixed");
-  });
-
-  it("la place sous le média : la barre (108) ; rien pour une photo seule ; bande + « ‹ 3 / 8 › » = 108, le gabarit de la barre ; mêlée : bande + barre (la plus haute, réservée)", () => {
-    expect(STRIP_HEIGHT).toBe(56);
-    expect(STEPPER_HEIGHT).toBe(52);
-    expect(controlsHeight("video")).toBe(CONTROLS_HEIGHT);
-    expect(controlsHeight("photo")).toBe(0);
-    expect(controlsHeight("photos")).toBe(CONTROLS_HEIGHT);
-    expect(controlsHeight("mixed")).toBe(56 + CONTROLS_HEIGHT);
-  });
-
-  it("le cadre à l'ouverture : la vidéo seule inchangée ; les photos ont la même règle avec leur propre place", () => {
-    const safe = 844 - 47 - 34;
-    expect(openFrame(390, safe, 9 / 16)).toEqual(openFrame(390, safe, 9 / 16, CONTROLS_HEIGHT));
-    const single = openFrame(390, safe, 3 / 4, controlsHeight("photo"));
-    const many = openFrame(390, safe, 3 / 4, controlsHeight("photos"));
-    const mixed = openFrame(390, safe, 3 / 4, controlsHeight("mixed"));
-    expect(many.height).toBeLessThanOrEqual(safe - OPEN_ACTIONS_HEIGHT);
-    expect(single.height).toBeGreaterThanOrEqual(many.height);
-    expect(mixed.height).toBeLessThanOrEqual(safe - (OPEN_ACTIONS_HEIGHT - CONTROLS_HEIGHT) - 56 - CONTROLS_HEIGHT);
-  });
-
-  it("le format du cadre d'une publication : le plus haut des formats connus (il ne change pas d'une photo à l'autre) ; aucun connu : null", () => {
-    expect(galleryAspect([photo(1, { width: 1080, height: 1350 }), video({ width: 640, height: 800 }), photo(2, { width: 1080, height: 1920 })])).toBeCloseTo(1080 / 1920, 6);
-    expect(galleryAspect([photo(1, { width: null, height: null }), photo(2, { width: 1080, height: 1080 })])).toBe(1);
-    expect(galleryAspect([photo(1, { width: null, height: null })])).toBeNull();
-    expect(galleryAspect([photo(1, { width: 0, height: 100 })])).toBeNull();
-  });
-});
-
 describe("changer de photo : sous la photo, jamais en glissant dessus", () => {
-  it("‹ › : un pas, sans sortir de la liste (rien ne boucle, rien ne se bloque) ; le compteur « 3 / 8 »", () => {
-    expect(stepItem(2, 1, 8)).toBe(3);
-    expect(stepItem(2, -1, 8)).toBe(1);
-    expect(stepItem(7, 1, 8)).toBe(7);
-    expect(stepItem(0, -1, 8)).toBe(0);
+  // Ménage avant le build 16 : `stepItem` et la forme de la page selon les fichiers téléchargés sont partis avec l'ancien
+  // lecteur ; « ne jamais sortir de la liste » est vérifié sur les fonctions utilisées, itemArrows et arrowTarget
+  // (croquis-22-23.test.ts).
+  it("la rangée sous la photo fait 52 points ; le compteur « 3 / 8 »", () => {
+    expect(STEPPER_HEIGHT).toBe(52);
     expect(positionText(2, 8)).toBe("3 / 8");
     expect(positionText(42, 8)).toBe("8 / 8");
   });
@@ -174,19 +108,6 @@ describe("une photo, un carrousel, l'élément vidéo d'un carrousel d'Instagram
 });
 
 describe("robustesse : jamais d'impasse, jamais de message d'erreur", () => {
-  it("éléments illisibles d'emblée : sans fichier, ou fichier absent du téléphone", () => {
-    const exists = (uri: string) => !uri.includes("absent");
-    expect([...unreadableItems([photo(1), photo(2, { uri: "file:///absent.jpg" }), photo(3, { uri: "" })], exists)]).toEqual([1, 2]);
-    expect(unreadableItems(eight, exists).size).toBe(0);
-  });
-
-  it("repli seulement quand AUCUN élément n'est lisible ; un seul illisible au milieu : on passe au suivant", () => {
-    expect(noneReadable(new Set([0, 1, 2]), 3)).toBe(true);
-    expect(noneReadable(new Set([1]), 3)).toBe(false);
-    expect(noneReadable(new Set(), 1)).toBe(false);
-    expect(noneReadable(new Set([0]), 1)).toBe(true);
-  });
-
   it("source : jusqu'à 20 éléments relus d'une publication (règle commune) ; l'image posée est une seule image à la fois", () => {
     expect(MEDIA_MAX_ITEMS).toBe(20);
     expect(stage).toContain('zoomed={p.posed ? <Image source={{ uri: p.posed.uri }} style={StyleSheet.absoluteFill} contentFit="fill" cachePolicy="none" accessible={false} /> : null}');
