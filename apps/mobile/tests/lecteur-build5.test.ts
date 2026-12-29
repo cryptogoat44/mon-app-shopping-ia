@@ -24,10 +24,13 @@ const code = (path: string) =>
 const SCREEN = "src/app/(app)/spot/lecteur.tsx";
 const CONTROLS = "src/components/player-controls.tsx";
 const screen = code(SCREEN);
+/** Le morceau de `start` à `end`. Les deux repères doivent exister : sans la fin, on lirait jusqu'au bout du fichier. */
 const between = (text: string, start: string, end: string) => {
   const from = text.indexOf(start);
   expect(from, start).toBeGreaterThanOrEqual(0);
-  return text.slice(from, text.indexOf(end, from + start.length));
+  const to = text.indexOf(end, from + start.length);
+  expect(to, end).toBeGreaterThanOrEqual(0);
+  return text.slice(from, to);
 };
 const firstPlayBranch = () => between(screen, '} else if (stage.kind === "firstPlay") {', "} else {");
 const playerBranch = () => {
@@ -261,7 +264,8 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
     expect(guard).toBeLessThan(fn.indexOf("beginFromPhoto("));
     // Build 9 : plus aucune demande au serveur ; l'instantané contrôlé part.
     expect(fn).toContain("const choice = chooseSpotImage({ snapshot: shot, snapshotError });");
-    const useScreen = between(screen, "function continueWithScreen()", "/** Retours du build 3 : le premier appui");
+    // Fin du morceau : la fonction qui suit (`screen` n'a pas les commentaires, l'ancien repère n'y était jamais).
+    const useScreen = between(screen, "function continueWithScreen()", "async function firstPlay()");
     expect(useScreen).toContain("if (!moment?.thumb) return;");
     expect(useScreen.indexOf('stopReason.current = "use_screen";')).toBeLessThan(useScreen.indexOf("spotAbort.current?.abort();"));
     const cancel = between(screen, "function cancelMoment()", "function continueWithScreen()");
@@ -333,7 +337,8 @@ describe("« Spotter ce moment » : l'instant du doigt, figé tout de suite", ()
   });
 
   it("« Faire une capture à la place » pendant un moment (carte Instagram) : le moment est arrêté comme par « Annuler » ; refusé : laissé en route", () => {
-    const fn = between(screen, "function showCapture() {", "function backToAuto()");
+    // Fin du morceau : la fonction qui suit (backToAuto est partie avec l'analyse d'un lien, build 9).
+    const fn = between(screen, "function showCapture() {", "function noticeText(");
     const stop = fn.indexOf("if (spotAbort.current) {");
     expect(stop).toBeGreaterThan(0);
     expect(fn.indexOf('stopReason.current = "cancel";')).toBeGreaterThan(stop);

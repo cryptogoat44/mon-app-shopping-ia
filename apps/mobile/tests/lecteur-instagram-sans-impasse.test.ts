@@ -18,10 +18,13 @@ const code = (path: string) =>
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/^\s*\/\/.*$/gm, "");
 const screen = code("src/app/(app)/spot/lecteur.tsx");
+/** Le morceau de `start` à `end`. Les deux repères doivent exister : sans la fin, on lirait jusqu'au bout du fichier. */
 const between = (text: string, start: string, end: string) => {
   const from = text.indexOf(start);
   expect(from, start).toBeGreaterThanOrEqual(0);
-  return text.slice(from, text.indexOf(end, from + start.length));
+  const to = text.indexOf(end, from + start.length);
+  expect(to, end).toBeGreaterThanOrEqual(0);
+  return text.slice(from, to);
 };
 
 describe("vidéo absente de la page d'Instagram (« no_video »)", () => {
@@ -100,7 +103,8 @@ describe("la vraie raison, et « Réessayer » seulement quand c'est passager", 
     const branch = between(screen, '} else if (stage.kind === "fallback") {', '} else if (stage.kind === "web") {');
     expect(branch).toContain("{retryOffered(stage.reason) && lookup?.link ? (");
     expect(branch).toContain("onPress={retryPlayer}");
-    const retry = between(screen, "function retryPlayer() {", "function playerToAuto()");
+    // Fin du morceau : la ligne qui suit (playerToAuto est partie avec l'analyse d'un lien, build 9).
+    const retry = between(screen, "function retryPlayer() {", "const back = () => router.back();");
     expect(retry).toContain('track("player_fallback", { platform, choice: "retry", link_platform: platform });');
     expect(retry).toContain("void decide(lookup);");
   });
