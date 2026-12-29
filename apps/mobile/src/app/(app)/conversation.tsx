@@ -62,6 +62,7 @@ import {
   canWrite,
   composerNotice,
   copyableText,
+  draftAfterSend,
   forwardedContent,
   hasNewFromOther,
   hasReactionBadge,
@@ -678,6 +679,17 @@ export default function ConversationScreen() {
     if (text) drafts.set(draftFor, text);
     else drafts.delete(draftFor);
   }
+  // Message parti : seul son texte quitte le champ et le brouillon gardé ; ce qui a été écrit pendant l'envoi reste
+  // (lib/conversations.ts, draftAfterSend).
+  function removeSentText(sent: string) {
+    setDraftText((current) => draftAfterSend(current, sent));
+  }
+  function removeSentDraft(sent: string) {
+    if (!draftFor) return;
+    const left = draftAfterSend(drafts.get(draftFor) ?? "", sent);
+    if (left) drafts.set(draftFor, left);
+    else drafts.delete(draftFor);
+  }
   const [wish, setWish] = useState<PickedWish | null>(null);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
@@ -876,8 +888,8 @@ export default function ConversationScreen() {
         await poll().catch(() => "same");
         if (landedMessage(messagesRef.current, uncertain)) {
           uncertainSend.current = null;
-          if (draftFor) drafts.delete(draftFor);
-          setDraft("");
+          removeSentDraft(draft);
+          removeSentText(draft);
           setReplyTo(null);
           return;
         }
@@ -886,7 +898,7 @@ export default function ConversationScreen() {
       const sent = await sendMessage({ recipientId: thread.other.id, ...(text ? { text } : {}), ...(replyTo ? { replyToId: replyTo.id } : {}), ...attachmentFor(wish) });
       // Charte (R17) : plus de vibration à chaque message envoyé (seulement aux changements de choix, et pour « enregistré »
       // ou « supprimé »). Le message est parti : son brouillon gardé aussi (R6).
-      if (draftFor) drafts.delete(draftFor);
+      removeSentDraft(draft);
       if (wish?.kind === "match") {
         // Statistiques : d'où la pièce est partie, rien d'autre (liste fermée, consentement).
         track("piece_sent_to_friend", { from: pieceToSend(wish.id)?.from });
@@ -902,7 +914,7 @@ export default function ConversationScreen() {
       setRisingId(sent.message.id);
       setMessages((current) => mergeMessages(current, [sent.message]));
       setThread((current) => (current ? threadAfterSend(current, sent) : current));
-      setDraft("");
+      removeSentText(draft);
       setWish(null);
       setReplyTo(null);
       kick();

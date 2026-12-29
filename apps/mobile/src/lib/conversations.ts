@@ -455,6 +455,15 @@ export function canSend(text: string, wishId: string | null, maxLength: number):
   return (trimmed.length > 0 || wishId !== null) && trimmed.length <= maxLength;
 }
 
+/** Ce qui reste du champ (`current`) quand le message `sent` est parti : rien s'il n'a pas changé ; la suite seule s'il
+ * commence par ce message ; tel quel s'il dit autre chose. Ce qui a été écrit pendant l'envoi n'est jamais perdu. */
+export function draftAfterSend(current: string, sent: string): string {
+  const text = sent.trim();
+  if (current.trim() === text) return "";
+  const written = current.trimStart();
+  return text !== "" && written.startsWith(text) ? written.slice(text.length).trimStart() : current;
+}
+
 /** Nature de la carte jointe au message en cours : une de vos Envies (par
  * défaut), une envie d'une collection de la personne (« En parler »), ou une
  * proposition d'une de vos recherches (« Envoyer à un ami », écran Résultat). */
