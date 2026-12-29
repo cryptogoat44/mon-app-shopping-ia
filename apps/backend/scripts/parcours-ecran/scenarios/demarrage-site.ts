@@ -16,7 +16,7 @@
 import type { Page, Route } from "playwright-core";
 import type { Parcours } from "../boite-a-outils.js";
 import { COMBOS, type Combo, type Locale } from "./lot-3.js";
-import { check, ouvrirSpotter, visible, type Envoi } from "./spotter-outils.js";
+import { check, ouvrirSpotter, tuile, visible, type Envoi } from "./spotter-outils.js";
 import { capteur, nouveauCompte, TEXTES } from "./lot-4-ter-outils.js";
 import { allerA } from "./lot-5-partage.js";
 
@@ -47,7 +47,7 @@ const attendre = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms
 /** Rouvre le site (le site redémarre) et attend l'accueil du Spotter. */
 async function rouvrir(p: Parcours, page: Page, combo: Combo, attente: (page: Page) => Promise<void>): Promise<void> {
   await allerA(p, page, "/", () => attente(page));
-  await visible(page, TEXTES[combo.locale].ajouterVideo).waitFor({ timeout: 60_000 });
+  await tuile(page, TEXTES[combo.locale].ajouterVideo).waitFor({ timeout: 60_000 });
 }
 
 /** 1. Profil lent : connexion, puis réveil, puis l'app. */
@@ -95,7 +95,7 @@ async function echec(p: Parcours, page: Page, combo: Combo, capture: (nom: strin
   await capture("04-injoignable");
   await page.unroute(PROFIL, refus);
   await page.getByRole("button", { name: M.reessayer, exact: true }).click();
-  await visible(page, TEXTES[combo.locale].ajouterVideo).waitFor({ timeout: 30_000 });
+  await tuile(page, TEXTES[combo.locale].ajouterVideo).waitFor({ timeout: 30_000 });
 }
 
 export async function run(p: Parcours): Promise<void> {

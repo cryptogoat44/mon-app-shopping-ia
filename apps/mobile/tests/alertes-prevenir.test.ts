@@ -51,7 +51,10 @@ describe("la proposition des notifications après le premier « Garder »", () =
 
   it("l'écran Résultat : après « Garder » touché, l'alerte allumée, le seuil fixé par le serveur ; jamais pour la question « Vous l'avez achetée ? »", () => {
     expect(result).toContain('const alertsPushOffer = usePushOffer("alerts");');
-    const keep = result.slice(result.indexOf("async function keepPiece("), result.indexOf("/** « Je l'ai achetée » : le menu des catégories"));
+    // Fin du morceau : la fonction qui suit keepPiece (l'ancien commentaire « le menu des catégories » n'existe plus).
+    const end = result.indexOf("function startKeep(");
+    expect(end).toBeGreaterThan(-1);
+    const keep = result.slice(result.indexOf("async function keepPiece("), end);
     // Recette du build 12 : jamais pour une pièce dont « Gardée » a été touchée pendant que « Garder » finissait.
     // Retour du build 15 : pas non plus quand l'alerte vient de la ligne de la page (elle propose elle-même les notifications).
     expect(keep).toContain('if (origin === "save" && !asked && alert && !unkeepAfterKeep.current.has(piece.id)) {');

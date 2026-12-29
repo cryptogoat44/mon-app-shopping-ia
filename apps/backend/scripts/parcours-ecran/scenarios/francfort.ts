@@ -6,7 +6,7 @@
 //   pnpm --filter backend parcours-ecran francfort
 import { CONSENT_VERSIONS } from "@monapp/shared-types";
 import type { Page } from "playwright-core";
-import type { Parcours, TestAccount } from "../boite-a-outils.js";
+import { TEXTES_CONNEXION, type Parcours, type TestAccount } from "../boite-a-outils.js";
 
 export const name = "Francfort — information de mise à jour de la politique";
 export const outputDir = "francfort-captures";
@@ -14,7 +14,7 @@ export const outputDir = "francfort-captures";
 // Début du message. Depuis la version « projet-2026-11-05 », le message parle
 // de la voie C (boutiques et mots) ; la politique mentionne toujours Francfort.
 const NOTICE = "Notre politique de confidentialité a été mise à jour : elle décrit les nouvelles recherches";
-const SPOTTER = "Retrouvez une pièce vue dans une vidéo ou sur une photo.";
+const SPOTTER = TEXTES_CONNEXION.fr.accueil;
 
 function check(condition: boolean, message: string): void {
   if (!condition) throw new Error(`Vérification échouée : ${message}`);

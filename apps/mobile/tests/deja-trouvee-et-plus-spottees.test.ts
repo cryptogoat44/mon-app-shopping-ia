@@ -59,7 +59,10 @@ describe("croquis 46 : l'aperçu « Déjà trouvée » et sa feuille", () => {
   it("« Garder » sur chaque carte : gardée tout de suite (R26), la vibration après la réponse (R17), une phrase si le serveur refuse", () => {
     expect(products).toContain("label={kept ? t.result.kept : t.result.keep}");
     expect(products).toContain("<BookmarkIcon size={22} tint={tint} filled={kept} />");
-    const keep = products.slice(products.indexOf("async function keep(product: VideoProduct)"), products.indexOf("if (products.length === 0)"));
+    // Fin du morceau : la sortie « aucune pièce » compte aussi les siennes (retour du build 13).
+    const keepEnd = products.indexOf("if (products.length === 0 && mine.length === 0)");
+    expect(keepEnd).toBeGreaterThan(-1);
+    const keep = products.slice(products.indexOf("async function keep(product: VideoProduct)"), keepEnd);
     const optimistic = keep.indexOf('set(product.productKey, { kind: "kept" })');
     const call = keep.indexOf("await keepVideoProduct(videoUrl, product);");
     const haptic = keep.indexOf("Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)");

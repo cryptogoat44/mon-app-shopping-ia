@@ -146,7 +146,10 @@ describe("l'écran : l'entrée sous la grande carte, ou sous « Ce n'est pas la 
     expect(withCard).toBeGreaterThan(screen.indexOf("<StockReportLink"));
     expect(withCard).toBeLessThan(screen.indexOf("{kept.has(piece.id) && keptSaved.has(piece.id) ? ("));
     const withoutCard = screen.indexOf("{!showBigCard ? <LuxuryResaleEntry style={styles.luxuryResaleTop} resale={result.luxuryResale} /> : null}");
-    expect(withoutCard).toBeGreaterThan(screen.indexOf("{!showBigCard && sheetActions.length > 0 ? <CorrectionsLink"));
+    // Retours du build 5 : le lien des corrections est en haut dans les trois tris, il ne dépend plus de la grande carte.
+    const corrections = screen.indexOf("{sheetActions.length > 0 ? <CorrectionsLink");
+    expect(corrections).toBeGreaterThan(-1);
+    expect(withoutCard).toBeGreaterThan(corrections);
     expect(withoutCard).toBeLessThan(screen.indexOf("{priceSort ? ("));
     expect(screen.match(/<LuxuryResaleEntry /g)).toHaveLength(2);
   });

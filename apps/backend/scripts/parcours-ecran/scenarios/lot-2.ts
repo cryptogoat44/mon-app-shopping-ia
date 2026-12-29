@@ -10,7 +10,7 @@
 // e-mail, nom, légende) ; retrait immédiat ; bandeau centré sur écran large.
 import sharp from "sharp";
 import type { Page } from "playwright-core";
-import type { Parcours, TestAccount } from "../boite-a-outils.js";
+import { TEXTES_CONNEXION, type Parcours, type TestAccount } from "../boite-a-outils.js";
 
 export const name = "Lot 2 — statistiques d'usage et consentement";
 export const outputDir = "lot-2-captures";
@@ -185,7 +185,7 @@ export async function run(p: Parcours): Promise<void> {
     await box.click();
     await p.capture(phone, "07-derniere-etape-statistiques");
     await phone.getByRole("button", { name: "Continuer" }).click();
-    await phone.getByText("Retrouvez une pièce vue dans une vidéo ou sur une photo.").waitFor({ timeout: 30_000 });
+    await phone.getByText(TEXTES_CONNEXION.fr.accueil).waitFor({ timeout: 30_000 });
     await phone.waitForTimeout(1500);
     check(captured.some((c) => c.event === "signup_completed" && c.distinct_id === nouveau.id), "inscription comptée");
     assertNoPersonalContent(captured, [nouveau.email, nouveau.username]);

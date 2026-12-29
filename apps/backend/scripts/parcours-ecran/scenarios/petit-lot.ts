@@ -22,7 +22,7 @@ import { z } from "zod";
 import type { Parcours, TestAccount } from "../boite-a-outils.js";
 import { genererVideosEssai } from "../../lib/videos-essai.js";
 import { COMBOS, type Combo } from "./lot-3.js";
-import { attendreBoutonActif, attendreEnvoi, check, choisirFichier, ouvrirSpotter, ROUTE_ANALYSE_VIDEO, ROUTE_LANCEMENT, suivreRequetes, visible, type Envoi } from "./spotter-outils.js";
+import { attendreBoutonActif, attendreEnvoi, check, choisirFichier, ouvrirSpotter, ROUTE_ANALYSE_VIDEO, ROUTE_LANCEMENT, suivreRequetes, tuile, visible, type Envoi } from "./spotter-outils.js";
 import { aucunChamp, capteur, champPhotoVide, champPret, lancerPhoto, nouveauCompte, ralentir, simulerResultats, TEXTES } from "./lot-4-ter-outils.js";
 
 export const name = "Petit lot — les mots ne partent plus avec l'image ; message « aucun prix » (site)";
@@ -89,7 +89,7 @@ async function videoAvecIa(p: Parcours, page: Page, combo: Combo, video: string,
   const capture = capteur(p, page, combo, problemes);
   const suivi = suivreRequetes(page);
   await page.goto(`${p.siteUrl}/`);
-  await visible(page, T.ajouterVideo).waitFor({ timeout: 30_000 });
+  await tuile(page, T.ajouterVideo).waitFor({ timeout: 30_000 });
   await choisirFichier(page, T.ajouterVideo, video);
   await page.getByRole("heading", { name: T.question, exact: true }).filter({ visible: true }).waitFor({ timeout: 30_000 });
   await champPret(page, T);

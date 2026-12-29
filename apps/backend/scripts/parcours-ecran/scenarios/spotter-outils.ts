@@ -15,7 +15,13 @@ export function check(condition: boolean, message: string): asserts condition {
   if (!condition) throw new Error(`Vérification échouée : ${message}`);
 }
 
-/** Téléphone connecté, sur le Spotter (attend `texteAccueil`), statistiques interceptées. */
+/** Une tuile de l'accueil de Spotter, par son nom lu : « Vidéo » est écrit dessus, « Vidéo, Ajouter une vidéo » est lu.
+ * `nom` : la fin de ce nom (« Ajouter une vidéo », « Ajouter une photo »). */
+export function tuile(page: Page, nom: string) {
+  return page.getByRole("button", { name: nom }).filter({ visible: true });
+}
+
+/** Téléphone connecté, sur le Spotter (attend la tuile `texteAccueil`), statistiques interceptées. */
 export async function ouvrirSpotter(p: Parcours, compte: TestAccount, combo: Combo, envois: Envoi[], texteAccueil: string): Promise<Page> {
   const page = await p.newPhone({ locale: combo.browserLocale, colorScheme: combo.deviceScheme });
   await page.route("https://eu.i.posthog.com/**", async (route) => {
@@ -26,7 +32,7 @@ export async function ouvrirSpotter(p: Parcours, compte: TestAccount, combo: Com
   await page.goto(`${p.siteUrl}/bienvenue`);
   if (combo.preference) await page.evaluate(`localStorage.setItem("spotto.apparence", "${combo.preference}")`);
   await compte.signIn(page);
-  await page.getByText(texteAccueil, { exact: true }).waitFor({ timeout: 30_000 });
+  await tuile(page, texteAccueil).waitFor({ timeout: 30_000 });
   await page.waitForLoadState("networkidle").catch(() => {}); // consentement « statistiques » lu
   return page;
 }
@@ -45,9 +51,9 @@ export function visible(page: Page, texte: string) {
   return page.getByText(texte, { exact: true }).filter({ visible: true });
 }
 
-/** Touche le bouton `texte` et choisit `fichier` dans la fenêtre du système. */
+/** Touche la tuile `texte` et choisit `fichier` dans la fenêtre du système. */
 export async function choisirFichier(page: Page, texte: string, fichier: string): Promise<void> {
-  const [selecteur] = await Promise.all([page.waitForEvent("filechooser"), page.getByText(texte, { exact: true }).first().click()]);
+  const [selecteur] = await Promise.all([page.waitForEvent("filechooser"), tuile(page, texte).first().click()]);
   await selecteur.setFiles(fichier);
 }
 

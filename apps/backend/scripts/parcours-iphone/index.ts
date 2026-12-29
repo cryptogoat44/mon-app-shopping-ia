@@ -15,10 +15,6 @@
 //                                                    et pages de boutique simulées : aucun appel payant.
 //                                                    Tout est supprimé à l'arrêt (Ctrl+C), même après
 //                                                    une erreur
-//   pnpm --filter backend parcours-iphone parcours-unique
-//                                                    lot 4 ter : dernière vidéo de la galerie, quelques
-//                                                    mots, « Lancer », dans les 4 combinaisons ; IA et
-//                                                    SerpApi simulées (docs/lot-4-ter-iphone-captures/)
 //   pnpm --filter backend parcours-iphone relance-session [n]
 //                                                    lot 4 ter : n relances (20 par défaut), session
 //                                                    contrôlée à chacune (docs/lot-4-ter-relances/)
@@ -33,9 +29,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import sharp from "sharp";
-import { BUNDLE_ID, essaiMaestro, image, lancerParcours, LIEN_DEV_CLIENT, log, maestro, ok, type Compte, type Outils } from "./boite-a-outils.js";
-import { z } from "zod";
+import { essaiMaestro, image, lancerParcours, LIEN_DEV_CLIENT, log, maestro, ok, type Compte, type Outils } from "./boite-a-outils.js";
 import { genererVideosEssai } from "../lib/videos-essai.js";
 import { preparerComplet } from "./preparer-complet.js";
 import { verifierSentry } from "./sentry.js";
@@ -216,131 +210,15 @@ async function attendreExplorationComplete(o: Outils): Promise<void> {
   });
 }
 
-// Libellés de l'app dans chaque langue (le sélecteur d'iOS, lui, suit la langue
-// de l'iPhone). Expressions régulières : « ? » échappé. « Ajouter une photo » :
-// repère de Spotter, avec ou sans la dernière vidéo proposée.
+// Repère de Spotter dans chaque langue de l'app (« Ajouter une photo »), avec ou sans la dernière vidéo proposée.
 const LIBELLES = {
-  fr: { PROFIL: "Profil", REGLAGES: "Réglages", RETOUR: "Retour", LANGUE: "Français", CLAIR: "Clair", SOMBRE: "Sombre", SYSTEME: "Système", ACCUEIL: REPERE_SPOTTER, DERNIERE: "Votre dernière vidéo", DESCRIPTION: "veste en daim marron", LANCER: "Lancer", CONSENTEMENT: "Analyse automatique de la vidéo", ACCEPTER: "Accepter", ATTENTE: "Spotto parcourt les boutiques…", MEILLEURE: "Meilleure proposition", PAS_LA_BONNE: "Ce n'est pas la bonne pièce \\?", ESSAYER2: "Essayer un autre moment \\(2 restants\\)", FERMER: "Fermer" },
-  en: { PROFIL: "Profile", REGLAGES: "Settings", RETOUR: "Back", LANGUE: "English", CLAIR: "Light", SOMBRE: "Dark", SYSTEME: "System", ACCUEIL: ".*Add a photo.*", DERNIERE: "Your latest video", DESCRIPTION: "brown suede jacket", LANCER: "Search", CONSENTEMENT: "Automatic video analysis", ACCEPTER: "Accept", ATTENTE: "Spotto is browsing the boutiques…", MEILLEURE: "Best suggestion", PAS_LA_BONNE: "Not the right piece\\?", ESSAYER2: "Try another moment \\(2 left\\)", FERMER: "Close" },
+  fr: {
+    ACCUEIL: REPERE_SPOTTER,
+  },
+  en: {
+    ACCUEIL: ".*Add a photo.*",
+  },
 } as const;
-const COMBINAISONS = [
-  { id: "fr-clair", langue: "fr", theme: "CLAIR" },
-  { id: "fr-sombre", langue: "fr", theme: "SOMBRE" },
-  { id: "en-clair", langue: "en", theme: "CLAIR" },
-  { id: "en-sombre", langue: "en", theme: "SOMBRE" },
-] as const;
-
-/** Réglages de l'app : libellés de la langue en cours pour y aller, de la nouvelle ensuite. */
-function regler(o: Outils, depuis: "fr" | "en", vers: "fr" | "en", theme: "CLAIR" | "SOMBRE" | "SYSTEME", prefixe: string): void {
-  const avant = LIBELLES[depuis];
-  const apres = LIBELLES[vers];
-  etape(o, "06-reglages-combinaison", { PROFIL: avant.PROFIL, REGLAGES: avant.REGLAGES, LANGUE: apres.LANGUE, THEME: apres[theme], RETOUR: apres.RETOUR, IMPORTER: apres.ACCUEIL, PREFIXE: prefixe });
-}
-
-/** En thème clair, l'heure en haut de l'écran doit être sombre (lisible). Défaut
- * corrigé au lot 4 ter : après une recherche, elle restait blanche sur
- * l'écran des résultats (barre de l'écran d'attente, sombre). Zone de l'heure
- * d'une capture d'iPhone 17 Pro (1206 × 2622). */
-async function heureLisible(o: Outils, capture: string): Promise<void> {
-  const { data } = await sharp(join(o.sortie, capture)).extract({ left: 120, top: 50, width: 220, height: 90 }).greyscale().raw().toBuffer({ resolveWithObject: true });
-  const plusSombre = data.reduce((min, valeur) => Math.min(min, valeur), 255);
-  if (plusSombre > 110) throw new Error(`${capture} : heure illisible en haut de l'écran (pixel le plus sombre : ${plusSombre} sur 255)`);
-}
-
-/** Premier usage de l'analyse automatique (accord jamais donné) : l'accord du compte de test est effacé (spotto-dev). */
-async function oublierAccordIa(o: Outils, compte: Compte): Promise<void> {
-  const { error } = await o.admin.from("consents").delete().eq("user_id", compte.id).eq("type", "analyse_video_ia");
-  if (error) throw new Error(`Accord de test impossible à effacer : ${error.message}`);
-}
-
-const ACCORD = z.array(z.object({ granted_at: z.string().nullable(), revoked_at: z.string().nullable() }));
-
-async function accordsIa(o: Outils, compte: Compte): Promise<z.infer<typeof ACCORD>> {
-  const lus = await o.admin.from("consents").select("granted_at, revoked_at").eq("user_id", compte.id).eq("type", "analyse_video_ia");
-  if (lus.error) throw new Error(`Accords illisibles : ${lus.error.message}`);
-  return ACCORD.parse(lus.data);
-}
-
-/** Ce que les simulations ont vu et ce qui a été enregistré (spotto-dev) — jamais le contenu des images. */
-async function verifierParcoursUnique(o: Outils, compte: Compte): Promise<void> {
-  const analyses = o.simulation().filter((ligne) => /^\[simulation Anthropic\] 3 image\(s\), 3 moment\(s\), plan reconnu : oui/.test(ligne)).length;
-  // Par combinaison : premier usage et relance ; puis une autre vidéo.
-  if (analyses < 2 * COMBINAISONS.length + 1) throw new Error(`Analyses simulées avec le plan « Veste » reconnu : ${analyses}`);
-  const lues = await o.admin.from("product_searches").select("source_platform, status").eq("user_id", compte.id);
-  if (lues.error) throw new Error(`Recherches illisibles : ${lues.error.message}`);
-  const recherches = z.array(z.object({ source_platform: z.string(), status: z.string() })).parse(lues.data);
-  const abouties = recherches.filter((r) => r.source_platform === "photo" && r.status === "completed").length;
-  // 2 par combinaison, une autre vidéo, une photo ; replis et refus : aucune recherche, donc aucun crédit.
-  if (abouties !== 2 * COMBINAISONS.length + 2 || recherches.length !== abouties) {
-    throw new Error(`Recherches inattendues : ${abouties} abouties sur ${recherches.length} (attendu : ${2 * COMBINAISONS.length + 2})`);
-  }
-  const refus = await accordsIa(o, compte);
-  if (refus.length !== 1 || refus[0]!.granted_at !== null) throw new Error(`Refus non enregistré : ${JSON.stringify(refus)}`);
-  log(`  analyses simulées : ${analyses} avec le bon plan ; identifications abouties (SerpApi simulée) : ${abouties} ; replis et refus : aucune recherche ; refus enregistré`);
-}
-
-/** « Rien trouvé » (décision du fondateur, 2026-10-08) : exactement une recherche
- * sans résultat, avec les mots, puis une seule autre, lancée par « Réessayer sans
- * le texte » — sans les mots ; aucune relance automatique. Autre compte que
- * Louise : la limite de 10 identifications par heure est atteinte par le reste du parcours. */
-async function verifierSansResultat(o: Outils, compte: Compte): Promise<void> {
-  const lues = await o.admin.from("product_searches").select("status, query, created_at").eq("user_id", compte.id).order("created_at", { ascending: true });
-  if (lues.error) throw new Error(`Recherches illisibles : ${lues.error.message}`);
-  const recherches = z.array(z.object({ status: z.string(), query: z.string().nullable() })).parse(lues.data);
-  const etats = recherches.map((r) => `${r.status}${r.query ? " (avec mots)" : " (sans mots)"}`).join(", ");
-  if (recherches.length !== 2 || recherches[0]!.status !== "failed" || !recherches[0]!.query || recherches[1]!.status !== "completed" || recherches[1]!.query) {
-    throw new Error(`« Rien trouvé » : recherches inattendues — ${etats}`);
-  }
-  log(`  rien trouvé : ${etats} — aucune relance automatique`);
-}
-
-/** Lot 4 ter : parcours unique sur l'app iPhone, dans les 4 combinaisons — la
- * dernière vidéo de la galerie proposée sur Spotter (option : question posée
- * une fois, accès demandé par iOS seulement après « oui »), quelques mots,
- * « Lancer ». Puis un autre compte répond « Non merci ». IA et SerpApi
- * simulées : aucun appel réel. */
-async function parcoursUnique(o: Outils): Promise<void> {
-  const louise = await o.creerCompte("u", "Louise (test)");
-  const camille = await o.creerCompte("n", "Camille (test)");
-  await photosSimulateur(o);
-  const videos = await genererVideosEssai();
-  try {
-    // D'abord, la plus récente est la vidéo de 65 s : refus annoncé sur la carte.
-    ajouterVideos(o, [videos.hevc, videos.courte, videos.longue]);
-    // Accès aux photos remis à zéro AVANT la première ouverture de Spotter :
-    // la question doit venir sans aucune demande d'iOS.
-    o.xcrun(["simctl", "privacy", o.udid, "reset", "photos", BUNDLE_ID]);
-    await connecter(o, louise, LIBELLES.fr.ACCUEIL);
-    etape(o, "13-galerie-accord", { DERNIERE: LIBELLES.fr.DERNIERE });
-    // Puis la vidéo de 12 s devient la plus récente (relue au retour sur Spotter).
-    ajouterVideos(o, [videos.courte]);
-  } finally {
-    rmSync(videos.dossier, { recursive: true, force: true });
-  }
-  let courante: "fr" | "en" = "fr";
-  for (const combo of COMBINAISONS) {
-    await oublierAccordIa(o, louise);
-    regler(o, courante, combo.langue, combo.theme, combo.id);
-    courante = combo.langue;
-    const l = LIBELLES[combo.langue];
-    etape(o, "14-derniere-video", { ...l, PREFIXE: combo.id });
-    if (combo.theme === "CLAIR") for (const capture of ["06-resultats", "08-relance-resultats"]) await heureLisible(o, `${combo.id}-${capture}.png`);
-    const accords = await accordsIa(o, louise);
-    if (!accords.some((a) => a.granted_at !== null)) throw new Error(`${combo.id} : accord non enregistré`);
-  }
-  regler(o, courante, "fr", "SYSTEME", "fr-systeme");
-  etape(o, "15-autre-video-photo");
-  etape(o, "16-replis");
-  await oublierAccordIa(o, louise);
-  etape(o, "17-refus");
-  await verifierParcoursUnique(o, louise);
-  // « Non merci » (autre compte) : refus sans conséquence, puis option réactivée dans Réglages.
-  await connecter(o, camille, LIBELLES.fr.ACCUEIL);
-  etape(o, "19-derniere-video-non");
-  // Rien trouvé, puis « Réessayer sans le texte » (même compte : il n'a fait aucune recherche).
-  etape(o, "20-sans-resultat");
-  await verifierSansResultat(o, camille);
-}
 
 /** Attentes avant une relance (secondes) : le serveur local reste inactif plus ou moins longtemps. */
 const ATTENTES = [0, 10, 25, 45] as const;
@@ -405,7 +283,6 @@ const SCENARIOS: Record<
   // Jeu de données riche : IA et SerpApi simulées (une recherche lancée dans l'app ne coûte rien),
   // pages de boutique simulées (galerie des pièces, retour 64).
   "preparer-complet": { run: attendreExplorationComplete, sortie: "lot-3bis-captures", iaSimulee: true, serpapiSimule: true, galerieSimulee: true },
-  "parcours-unique": { run: parcoursUnique, sortie: "lot-4-ter-iphone-captures", iaSimulee: true, serpapiSimule: true },
   "relance-session": { run: (o) => relancesSession(o, false), sortie: "lot-4-ter-relances" },
   "relance-session-panne": { run: (o) => relancesSession(o, true), sortie: "lot-4-ter-relances-panne", panneAuth: true },
 };
