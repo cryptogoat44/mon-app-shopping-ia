@@ -13,7 +13,7 @@ import { wishShareHint } from "@/lib/friend-shelves";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useLineReveal } from "@/lib/use-line-reveal";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
-import { alertDetails, bellOn, bellVisible, canReportWish, priceDropNow, watchErrorMessage, type StockReportTarget } from "@/lib/wish-alerts";
+import { alertAfterFailure, alertDetails, bellOn, bellVisible, canReportWish, priceDropNow, watchErrorMessage, type StockReportTarget } from "@/lib/wish-alerts";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { alertLineState, keepAlertAllowed, turnOffKeepAlert, turnOnKeepAlert, type AlertLineChoice } from "@/lib/keep-alert";
 import { useAlertLine } from "@/lib/use-alert-line";
@@ -159,9 +159,10 @@ export default function WishlistItemScreen() {
     try {
       const status = await fetchWishAlertsStatus();
       setAlertState(status.available ? await fetchWishAlert(id) : null);
-    } catch {
-      // Sans réponse : ni cloche ni « Plus disponible », l'envie reste affichée.
-      setAlertState(null);
+    } catch (e) {
+      // Sans réponse : la cloche déjà connue reste (une relecture ratée ne vide rien) ; aucune encore : ni cloche ni
+      // « Plus disponible », l'envie reste affichée.
+      setAlertState((current) => alertAfterFailure(e, current, id));
     }
   }, [id]);
 

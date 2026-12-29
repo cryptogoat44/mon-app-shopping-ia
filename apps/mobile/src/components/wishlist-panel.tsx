@@ -12,7 +12,7 @@ import type { Piece, WishlistItem } from "@/api/types";
 import { ApiError, deleteWishlistItem, fetchCollections, fetchWishAlertStates, fetchWishAlertsStatus, fetchWishCollections, fetchWishlistItem, setWishCollections } from "@/lib/api";
 import { withFinally } from "@/lib/attempt";
 import { useWishAlertsStatus } from "@/lib/use-wish-alerts-status";
-import { bellButtonText, bellVisible, priceDropPrices, trackPriceDropsShown } from "@/lib/wish-alerts";
+import { bellButtonText, bellVisible, isAlertsUnavailable, priceDropPrices, trackPriceDropsShown } from "@/lib/wish-alerts";
 import { collectionNote, collectionState, selectedCollection } from "@/lib/collections";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useAuth } from "@/lib/auth-context";
@@ -278,12 +278,15 @@ export function WishlistPanel({
   );
 
   // Les cloches : relues à chaque retour sur l'écran (une cloche a pu être
-  // réglée depuis la fiche). En échec ou sans les alertes : aucune cloche.
+  // réglée depuis la fiche). Sans les alertes sur le serveur : aucune cloche.
+  // En échec : celles déjà là restent (une relecture ratée ne vide rien).
   const loadAlerts = useCallback(() => {
     fetchWishAlertsStatus()
       .then((status) => (status.available ? fetchWishAlertStates() : new Map<string, WishAlertState>()))
       .then(setAlertStates)
-      .catch(() => setAlertStates(new Map()));
+      .catch((e) => {
+        if (isAlertsUnavailable(e)) setAlertStates(new Map());
+      });
   }, []);
   useFocusEffect(
     useCallback(() => {
