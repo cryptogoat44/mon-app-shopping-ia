@@ -138,7 +138,7 @@ describe("la cabine d'aujourd'hui ne change pas", () => {
     expect(sheet).toContain("if (acting.current || !agreed) return;");
     expect(sheet).toContain("disabled={!agreed}");
     expect(sheet.match(/<Button variant="secondary" plain /g)).toHaveLength(2);
-    expect(sheet.match(/style=\{each\}/g)).toHaveLength(2);
+    expect(sheet.match(/maxFontSizeMultiplier=\{labelCap\} fullWidth /g)).toHaveLength(2);
     expect(code("components/tryon-cabin-modes.tsx")).toContain('onPhoto={() => settle(false, () => choose("photo"))}');
   });
 });

@@ -10,7 +10,7 @@ import { tryonText } from "@/i18n/tryon";
 import { tryonLiveText } from "@/i18n/tryon-live";
 import { TRYON_LIVE_CONSENT_TEXT_VERSION } from "@/i18n/tryon-live-fr";
 import { OnNight } from "@/lib/on-night";
-import { ACCESSIBILITY_TEXT_SCALE_FROM, asOneWord, buttonLabelMaxScale, buttonPairMaxScale, buttonRowStacked, contentWidth, fitsOnOneLine, wordSafeMaxScale } from "@/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, asOneWord, buttonLabelMaxScale, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { acceptLiveConsent } from "@/lib/tryon-live-api";
 import { liveFailureOf, liveFailureView, liveNeedsStatus } from "@/lib/tryon-live-flow";
 import { applyLiveConsent, liveConsent, type NewCabinMode } from "@/lib/tryon-modes";
@@ -24,8 +24,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // part chez Decart et ce que Decart peut en faire. Un accord par mode, demandé la première fois qu'on se filme ou qu'on allume
 // le miroir, et retiré dans Réglages.
 // - La case n'est jamais cochée d'avance, et rien ne s'accepte sans elle.
-// - Deux réponses de la même taille et du même style (comme « Vos achats vous rapportent », components/reward-question.tsx) :
-//   refuser ouvre la photo et ne ferme rien d'autre.
+// - Deux réponses de la même taille et du même style (comme « Vos achats vous rapportent », components/reward-question.tsx),
+//   l'une sous l'autre, car leurs mots ne tiennent pas côte à côte sur une ligne : refuser ouvre la photo et ne ferme rien d'autre.
 
 function details(mode: NewCabinMode): TextSheetSection[] {
   const { consent } = tryonLiveText;
@@ -110,18 +110,13 @@ export function TryonLiveAccessSheet({
   const title = plain ? plain.title : texts[mode].title;
   const room = contentWidth(width);
   const refuse = onPhoto ? { label: texts.photo, act: onPhoto, testID: "essayer-en-photo" } : { label: tryonText.first.later, act: onClose, testID: "plus-tard-video-miroir" };
-  const labels = [refuse.label, acceptLabel];
-  const half = (room - space.cell) / 2;
-  // Côte à côte seulement si chacun tient sur une ligne : l'une sous l'autre, elles gardent la même taille.
-  const stacked = buttonRowStacked(labels.map((label) => ({ label })), room, fontScale, space.cell) || labels.some((label) => !fitsOnOneLine(label, font.button, fontScale, half - 2 * space.md));
-  const labelCap = stacked ? Math.min(...labels.map((label) => buttonLabelMaxScale(label, room))) : buttonPairMaxScale(labels, room, "regular", space.cell);
-  const each = stacked ? null : styles.half;
+  const labelCap = Math.min(buttonLabelMaxScale(refuse.label, room), buttonLabelMaxScale(acceptLabel, room));
   // Au très grand texte, les réponses suivent ce qu'on accepte et défilent avec lui : le bas en prendrait la place.
   const large = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
   const buttons = (
-    <View style={stacked ? styles.stack : styles.row}>
-      <Button variant="secondary" plain label={refuse.label} onPress={refuse.act} disabled={busy} maxFontSizeMultiplier={labelCap} style={each} testID={refuse.testID} />
-      <Button variant="secondary" plain label={acceptLabel} onPress={() => void accept()} disabled={!agreed} accessibilityHint={agreed ? undefined : texts.tickFirst} loading={busy} maxFontSizeMultiplier={labelCap} style={each} testID="accepter-video-miroir" />
+    <View style={styles.buttons}>
+      <Button variant="secondary" plain label={refuse.label} onPress={refuse.act} disabled={busy} maxFontSizeMultiplier={labelCap} fullWidth testID={refuse.testID} />
+      <Button variant="secondary" plain label={acceptLabel} onPress={() => void accept()} disabled={!agreed} accessibilityHint={agreed ? undefined : texts.tickFirst} loading={busy} maxFontSizeMultiplier={labelCap} fullWidth testID="accepter-video-miroir" />
     </View>
   );
 
@@ -176,7 +171,5 @@ const styles = themedStyles(() => ({
   more: { minHeight: size.touchTarget, justifyContent: "center" },
   moreWord: { color: color.encre },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption },
-  row: { flexDirection: "row", gap: space.cell },
-  stack: { gap: space.sm },
-  half: { flex: 1 },
+  buttons: { gap: space.sm },
 }));
