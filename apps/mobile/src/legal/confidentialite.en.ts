@@ -345,7 +345,7 @@ export function buildPrivacyPolicyEn(extra: PrivacyExtra): LegalDocument {
             "A look page disappears 30 days after it is created, as soon as you stop sharing it, when you erase the search it comes from or with that search, or with your account.",
             "Your account and everything attached to it: for as long as your account exists.",
             "Your purchase rewards, and the reference given to the affiliate network: 13 months at most, and never after your account is deleted.",
-            "The details of statistics on pieces: 3 months, or as soon as you withdraw your consent or delete your account. Trends already calculated, with no link to your account, remain.",
+            "The details of statistics on pieces: 3 months, or as soon as you withdraw your consent or delete your account. Trends already calculated, with no link to your account, remain. Erasing a search does not erase these details: withdraw your consent to erase them at once.",
             "An account with no sign-in for 3 years is deleted, with all its data. An email warns you before deletion.",
             "The server's technical logs: [To be verified: retention period at our hosting provider].",
             "Error reports (Sentry) and usage statistics (PostHog): [To be verified: retention periods of these services for our plan, and the period to retain].",

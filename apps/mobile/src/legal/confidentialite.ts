@@ -390,7 +390,7 @@ export function buildPrivacyPolicy(extra: PrivacyExtra): LegalDocument {
             "Une page look disparaît 30 jours après sa création, dès que vous arrêtez le partage, quand vous effacez la recherche dont elle vient ou avec elle, ou avec votre compte.",
             "Votre compte et tout ce qui s'y rattache : tant que votre compte existe.",
             "Vos récompenses d'achat, et la référence donnée au réseau d'affiliation : 13 mois au plus, et jamais après la suppression de votre compte.",
-            "Le détail des statistiques sur les pièces : 3 mois, ou dès que vous retirez votre accord ou supprimez votre compte. Les tendances déjà calculées, sans lien avec votre compte, restent.",
+            "Le détail des statistiques sur les pièces : 3 mois, ou dès que vous retirez votre accord ou supprimez votre compte. Les tendances déjà calculées, sans lien avec votre compte, restent. Effacer une recherche n'efface pas ce détail : retirez votre accord pour l'effacer aussitôt.",
             "Un compte sans aucune connexion pendant 3 ans est supprimé, avec toutes ses données. Un e-mail vous prévient avant la suppression.",
             "Les journaux techniques du serveur : [À vérifier : durée de conservation chez notre hébergeur].",
             "Les rapports d'erreur (Sentry) et les statistiques d'usage (PostHog) : [À vérifier : durées de conservation de ces services pour notre offre, et durée à retenir].",

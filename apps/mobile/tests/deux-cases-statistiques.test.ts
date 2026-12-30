@@ -111,6 +111,7 @@ describe("la politique de confidentialité (points 11, 15, 18 et 19)", () => {
       "Ces statistiques ne sont pas vendues. Seuls nos hébergeurs les stockent pour nous.",
       "Si un réseau d'affiliation nous signale un achat, nous notons seulement la date. Les statistiques sur les pièces sont rattachées à votre compte.",
       "3 mois, ou dès que vous retirez votre accord ou supprimez votre compte. Les tendances déjà calculées, sans lien avec votre compte, restent.",
+      "Effacer une recherche n'efface pas ce détail : retirez votre accord pour l'effacer aussitôt.",
       "Une copie peut rester un temps dans les sauvegardes de notre hébergeur, quand il en garde,",
       "nous referions les effacements demandés depuis.",
     ]) expect(text(privacyPolicy), phrase).toContain(phrase);
