@@ -177,7 +177,8 @@ export function TraceLayer({
   // `travel` : le plus grand éloignement du doigt depuis son départ, en points écran, sans le ramener au bord de l'image
   // (classifyStroke : un glissé vers l'extérieur n'est pas un toucher).
   // `shown` : le trait a commencé à paraître.
-  const stroke = useRef<{ start: { x: number; y: number }; startedAt: number; trace: readonly TracePoint[]; travel: number; shown: boolean } | null>(null);
+  // `twoFingers` : un second doigt s'est posé pendant le geste.
+  const stroke = useRef<{ start: { x: number; y: number }; startedAt: number; trace: readonly TracePoint[]; travel: number; shown: boolean; twoFingers: boolean } | null>(null);
 
   const frameWidth = imageBox?.width ?? 0;
   const frameHeightShown = imageBox?.height ?? 0;
@@ -219,6 +220,9 @@ export function TraceLayer({
       const tap = latest.current.onTap;
       if (kind === "tap" && tap) {
         if (current?.shown) trail.current?.end(true);
+        // Essai du build 16 sur Mac (point 4) : un pincement bref, dont le milieu bouge à peine, passait pour un toucher et
+        // relançait la vidéo entourée. À deux doigts, ce n'est jamais un toucher : rien ne se passe.
+        if (current?.twoFingers) return;
         // Build 9 : la place du toucher, dans le cadre de l'image (un toucher n'est décidé qu'avec un tracé et l'image).
         tap(current && box ? { x: current.start.x - box.left, y: current.start.y - box.top } : { x: 0, y: 0 });
         return;
@@ -242,9 +246,13 @@ export function TraceLayer({
         // Le point de départ dans le cadre (la surface y est décalée), puis
         // les déplacements depuis lui : le doigt reste suivi hors de la surface.
         const start = { x: surface.left + event.nativeEvent.locationX, y: surface.top + event.nativeEvent.locationY };
-        stroke.current = { start, startedAt: Date.now(), trace: [toTracePoint(start.x, start.y, box)], travel: 0, shown: false };
+        stroke.current = { start, startedAt: Date.now(), trace: [toTracePoint(start.x, start.y, box)], travel: 0, shown: false, twoFingers: false };
         setRejected(false);
         if (LOCKS_SCROLL) latest.current.onDragChange?.(true);
+      },
+      // Appelé à chaque doigt posé pendant le geste.
+      onPanResponderStart: (_event, gesture) => {
+        if (stroke.current && gesture.numberActiveTouches >= 2) stroke.current.twoFingers = true;
       },
       onPanResponderMove: (_event, gesture) => {
         const current = stroke.current;

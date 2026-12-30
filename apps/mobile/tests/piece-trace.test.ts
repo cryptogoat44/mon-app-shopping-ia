@@ -649,7 +649,8 @@ describe("le geste au lever du doigt (lot « socle » du build 7) : toucher, bou
     const move = layer.slice(layer.indexOf("onPanResponderMove:"), layer.indexOf("onPanResponderRelease:"));
     expect(move).toContain("current.travel = Math.max(current.travel, Math.hypot(gesture.dx, gesture.dy));");
     expect(move.indexOf("current.travel = Math.max(")).toBeLessThan(move.indexOf("if (trace === current.trace) return;"));
-    expect(layer).toContain("trace: [toTracePoint(start.x, start.y, box)], travel: 0, shown: false };");
+    // `twoFingers` (essai du build 16, point 4) : un pincement bref n'est plus un toucher.
+    expect(layer).toContain("trace: [toTracePoint(start.x, start.y, box)], travel: 0, shown: false, twoFingers: false };");
   });
 
   it("un toucher n'est jamais une boucle : aucune zone sous les seuils du toucher", () => {

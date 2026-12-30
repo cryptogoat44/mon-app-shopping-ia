@@ -177,6 +177,15 @@ describe("le zoom ×2 : deux touchers ou pincement, la poudre à l'échelle de l
     expect(layer).toContain("yieldToPinch = false,");
   });
 
+  // Essai du build 16 sur Mac, point 4 : vidéo entourée, un pincement bref passait pour un toucher et la relançait.
+  it("un geste à deux doigts n'est jamais un toucher ; à un doigt, rien ne change", () => {
+    const layer = read("src/components/trace-layer.tsx");
+    expect(layer).toContain("if (stroke.current && gesture.numberActiveTouches >= 2) stroke.current.twoFingers = true;");
+    const tap = layer.slice(layer.indexOf('if (kind === "tap" && tap) {'), layer.indexOf("// Refusé : le trait s'éteint seul"));
+    expect(tap.indexOf("if (current?.twoFingers) return;")).toBeGreaterThan(-1);
+    expect(tap.indexOf("if (current?.twoFingers) return;")).toBeLessThan(tap.indexOf("tap(current && box"));
+  });
+
   it("seule l'image posée s'agrandit (la couche de tracé reste à l'échelle de l'écran) ; la pastille par jetons", () => {
     // Relecture du build 10 : les décalages suivent la taille affichée (cadre rétréci quand une zone est entourée).
     expect(ZOOM).toContain("transform: [{ translateX: shownX }, { translateY: shownY }, { scale }]");
