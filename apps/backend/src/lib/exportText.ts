@@ -264,6 +264,8 @@ export const EXPORT_COLUMNS = {
     image_url: shown("Image", "Image"),
     category: shown("Catégorie", "Category"),
     verified: shown("Achat vérifié", "Verified purchase"),
+    reported: shown("Achat signalé par la boutique", "Purchase reported by the shop"),
+    friends_see: shown("Montrée à vos amis", "Shown to your friends"),
     created_at: shown("Ajoutée le", "Added on"),
   },
   wishlistItems: {
@@ -773,7 +775,8 @@ export const EXPORT_COLUMNS = {
     order_ref: technical("Empreinte de la commande", "Order fingerprint"),
     product_match_id: technical("Proposition", "Suggestion"),
     vault_item_id: technical("Pièce de Mes achats", "Piece in My purchases"),
-    proves: technical("Achat vérifié", "Verified purchase"),
+    proves: technical("Montant qui correspond à la pièce", "Amount matching the piece"),
+    accepted: technical("Acceptée par la boutique", "Accepted by the shop"),
     state: shown("État", "Status"),
     reported_at: shown("Signalé le", "Reported on"),
   },

@@ -239,7 +239,7 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // Les trois formules et l'abonnement Apple (migration 0063) : 404 sans elle ;
   // les achats aussi tant que SUBSCRIPTIONS_ENABLED est coupé.
   await fastify.register(membershipRoutes);
-  // L'achat signalé par une boutique partenaire (migration 0068) : sans elle ou affiliation éteinte, aucun.
+  // L'achat signalé par une boutique partenaire (migrations 0068 et 0071) : sans elles ou affiliation éteinte, aucun.
   await fastify.register(reportedPurchasesRoutes);
 
   // Exclue du filet anti-abus "default" : les sondes de disponibilité de

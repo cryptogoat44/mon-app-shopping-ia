@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MembershipStatus, ReportedPurchase } from "@monapp/shared-types";
 
-// L'achat confirmé par la boutique (décisions du fondateur du 30 décembre 2026) : il arrive tout seul, une seule fois, quand
+// L'achat signalé par la boutique (décisions du fondateur du 30 décembre 2026) : il arrive tout seul, une seule fois, quand
 // l'écran est calme, et n'annonce que ce que le serveur a dit. Logique pure et lecture des sources, comme les autres tests.
 const { authorizedFetch } = vi.hoisted(() => ({ authorizedFetch: vi.fn() }));
 vi.mock("../src/lib/api", () => ({ authorizedFetch }));
@@ -284,7 +284,7 @@ describe("ce que dit le serveur", () => {
     authorizedFetch.mockImplementation(async () => json({ purchases: [purchase("a")] }));
     expect(await fetchReportedPurchases()).toEqual({ purchases: [purchase("a")], askAgainInMs: null });
     authorizedFetch.mockImplementation(async () => json({ vaultItemId: "v-1", alreadyInVault: false, verified: true, bonus: { searches: 100, photos: 5 } }));
-    expect(await answerReportedPurchase("a/b", "yes")).toEqual({ vaultItemId: "v-1", alreadyInVault: false, verified: true, bonus: { searches: 100, photos: 5 } });
+    expect(await answerReportedPurchase("a/b", "yes")).toEqual({ vaultItemId: "v-1", alreadyInVault: false, verified: true, reported: false, bonus: { searches: 100, photos: 5 } });
     expect(authorizedFetch.mock.calls).toEqual([
       ["/api/purchases/reported", { cache: "no-store" }],
       ["/api/purchases/reported/a%2Fb", { method: "POST", body: JSON.stringify({ answer: "yes" }) }],
@@ -304,7 +304,10 @@ describe("ce que dit le serveur", () => {
     expect(readReportedPurchases({ purchases: "non" })).toEqual([]);
     expect(readReportedPurchases({ purchases: [{ ...purchase("a"), sure: "oui" }, { ...purchase("b"), imageUrl: "javascript:alert(1)" }, { ...purchase("c"), imageHdUrl: undefined, merchantName: 4 }] })).toEqual([{ ...purchase("c"), merchantName: null }]);
     expect(readPurchaseAnswer("oui")).toBeNull();
-    expect(readPurchaseAnswer({ vaultItemId: "v-1", alreadyInVault: false })).toEqual({ vaultItemId: "v-1", alreadyInVault: false, verified: false, bonus: null });
+    expect(readPurchaseAnswer({ vaultItemId: "v-1", alreadyInVault: false })).toEqual({ vaultItemId: "v-1", alreadyInVault: false, verified: false, reported: false, bonus: null });
+    // Jamais les deux mentions à la fois : la vente acceptée l'emporte.
+    expect(readPurchaseAnswer({ vaultItemId: "v-1", verified: true, reported: true })).toMatchObject({ verified: true, reported: false });
+    expect(readPurchaseAnswer({ vaultItemId: "v-1", reported: true })).toMatchObject({ verified: false, reported: true });
     expect(readPurchaseAnswer({ vaultItemId: "v-1", bonus: { searches: "100", photos: 5 } })?.bonus).toBeNull();
   });
 });
@@ -330,13 +333,17 @@ describe("la fête", () => {
     for (const file of ["components/purchase-party.tsx", "components/purchase-arrivals.tsx", "lib/purchase-party.ts", "lib/purchase-arrivals.ts"]) expect(code(file), file).not.toMatch(/\b(100|5) ?(recherches|essais)|searches: \d|photos: \d/);
   });
 
-  it("« Achat vérifié » : seulement quand le serveur l'a dit, jamais après un simple « Oui »", () => {
+  it("« Achat signalé » tant que la boutique peut refuser, « Achat vérifié » ensuite ; rien après un simple « Oui »", () => {
     expect(partyOf(added as Extract<YesOutcome, { kind: "added" }>, []).verified).toBe(true);
-    expect(partyOf({ kind: "added", vaultItemId: "v-1", alreadyInVault: false }, [])).toEqual({ vaultItemId: "v-1", alreadyInVault: false, verified: false, gain: null, neighbours: [] });
+    expect(partyOf({ kind: "added", vaultItemId: "v-1", alreadyInVault: false }, [])).toEqual({ vaultItemId: "v-1", alreadyInVault: false, verified: false, reported: false, gain: null, neighbours: [] });
     const uses = files(SRC).filter((file) => /purchaseParty[\s\S]*\bverified\b|text\.verified/.test(read(file)) && !file.startsWith("i18n/"));
     expect(uses).toContain("components/purchase-party.tsx");
     expect(code("components/purchase-party.tsx").match(/text\.verified/g)).toHaveLength(1);
-    expect(code("components/purchase-arrivals.tsx")).toContain("return { kind: \"added\", vaultItemId, alreadyInVault, verified, gain:");
+    expect(code("components/purchase-arrivals.tsx")).toContain("return { kind: \"added\", vaultItemId, alreadyInVault, verified, reported, gain:");
+    // Une vente en attente n'est ni « vérifiée » ni « confirmée », dans aucune langue (consigne du 30 décembre 2026).
+    for (const catalogue of [fr, en])
+      for (const words of [catalogue.purchaseParty.reported, catalogue.profile.reported, catalogue.profile.reportedShort]) expect(words).not.toMatch(/vérifi|confirm|verif/i);
+    expect([fr.profile.reported, fr.profile.reportedShort]).toEqual(["Achat signalé par la boutique", "Achat signalé"]);
   });
 
   it("ses deux derniers achats, sans la pièce ; trop lents ou en panne, elle se passe d'eux", async () => {
@@ -380,7 +387,7 @@ describe("la fête", () => {
 });
 
 describe("la notification", () => {
-  it("« Votre achat est confirmé par la boutique. » ouvre Mes achats et demande tout de suite", () => {
+  it("« La boutique nous signale votre achat. » ouvre Mes achats et demande tout de suite", () => {
     expect(notificationTarget({ screen: "purchases" })).toEqual({ kind: "purchases" });
     expect(notificationTarget({ screen: "purchases", title: "Veste" })).toBeNull();
     expect(notificationHref({ kind: "purchases" })).toEqual({ pathname: "/profile", params: { segment: "vault" } });

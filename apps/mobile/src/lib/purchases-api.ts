@@ -33,7 +33,7 @@ export function readPurchaseAnswer(value: unknown): AnswerReportedPurchaseRespon
   const { vaultItemId = null, bonus } = answer;
   if (vaultItemId !== null && !isText(vaultItemId)) return null;
   const given = bonus && isCount(bonus.searches) && isCount(bonus.photos) ? { searches: bonus.searches, photos: bonus.photos } : null;
-  return { vaultItemId, alreadyInVault: answer.alreadyInVault === true, verified: answer.verified === true, bonus: given };
+  return { vaultItemId, alreadyInVault: answer.alreadyInVault === true, verified: answer.verified === true, reported: answer.reported === true && answer.verified !== true, bonus: given };
 }
 
 /** Ceux qui attendent le membre, du plus ancien au plus récent. `fromShop` : il revient d'une boutique partenaire, le serveur

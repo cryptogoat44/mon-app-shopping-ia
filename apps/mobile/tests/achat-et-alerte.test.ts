@@ -640,7 +640,7 @@ describe("13. « Oui, je l'ai achetée »", () => {
     // « Que la personne puisse le publier si elle le souhaite » (le fondateur, même jour) : « Nouvelle publication », pièce choisie.
     expect(publishRoute("v-1")).toEqual({ pathname: "/post-item/new", params: { achat: "v-1" } });
     const sheet = code("components/purchase-question-sheet.tsx");
-    expect(code("components/purchase-party.tsx")).toContain("const added = party.alreadyInVault ? t.retrouverPieces.alreadyInVault : party.verified ? text.verified : t.result.boughtToast;");
+    expect(code("components/purchase-party.tsx")).toContain("const added = party.alreadyInVault ? t.retrouverPieces.alreadyInVault : party.verified ? text.verified : party.reported ? text.reported : t.result.boughtToast;");
     expect(body(sheet, "function publish(", "async function keep(")).toContain("afterClose.schedule(() => router.push(publishRoute(vaultItemId)));\n    onClose();");
     expect(sheet).toContain("onDismiss={() => afterClose.flush()}");
     // Écran Résultat : « Ajoutée au Vault » sur la pièce ; fiche : inVault.

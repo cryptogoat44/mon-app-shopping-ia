@@ -1888,6 +1888,10 @@ export const fr = {
     purchasesCount: (n: number) => `${n.toLocaleString("fr-FR")} achat${n > 1 ? "s" : ""}`,
     postsCount: (n: number) => `${n.toLocaleString("fr-FR")} publication${n > 1 ? "s" : ""}`,
     verified: "Achat vérifié",
+    // Tant que la boutique peut encore refuser la vente (consigne du fondateur, 30 décembre 2026) : jamais « vérifié » ni
+    // « confirmé », et jamais de coche. La phrase entière sur la fiche, les deux mots là où la place manque.
+    reported: "Achat signalé par la boutique",
+    reportedShort: "Achat signalé",
     followers: "Abonnés",
     followingCount: "Abonnements",
     // Charte (R16, croquis 26) : l'écran vide commun, un titre court, une phrase et UNE action (« Ajouter une pièce »).
@@ -2383,6 +2387,7 @@ export const fr = {
   purchaseParty: {
     title: "Elle est à vous.",
     verified: "Achat vérifié, ajoutée à Mes achats",
+    reported: "Achat signalé, ajoutée à Mes achats",
     gain: {
       both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais photo`,
       searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"}`,

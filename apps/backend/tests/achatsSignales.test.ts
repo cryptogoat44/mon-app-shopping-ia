@@ -15,7 +15,7 @@ vi.mock("../src/env.js", async (importOriginal) => {
 
 import { CONSENT_VERSIONS, isPurchasesPushData, PURCHASES_PUSH_DATA } from "@monapp/shared-types";
 import { awinLink } from "../src/lib/affiliation/awin.js";
-import { lostOrders, ordersWithPiece, readAwinSale, refreshAwinSales, resetAwinSales } from "../src/lib/affiliation/awinSales.js";
+import { acceptedOrders, lostOrders, ordersWithPiece, readAwinSale, refreshAwinSales, resetAwinSales } from "../src/lib/affiliation/awinSales.js";
 import { resetAwinQueue } from "../src/lib/affiliation/awinApi.js";
 import { forgetAffiliateChoice } from "../src/lib/affiliation/consent.js";
 import { matchOfReference, pieceReference } from "../src/lib/affiliation/pieceReference.js";
@@ -43,7 +43,7 @@ const PAGE = "https://www.maison-riviere.example/escarpins/nuage-07";
 const NOW = Date.parse("2026-12-30T11:00:00.000Z");
 const account = { publisherId: "424242", token: "cle-inventee" };
 
-function base(options: FakeDbOptions & { without0068?: boolean; answer?: unknown; noted?: string } = {}) {
+function base(options: FakeDbOptions & { without0068?: boolean; without0071?: boolean; answer?: unknown; noted?: string } = {}) {
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   const lines: { level: string; values: unknown }[] = [];
   const db = fakeSupabase({
@@ -51,14 +51,14 @@ function base(options: FakeDbOptions & { without0068?: boolean; answer?: unknown
     rpc: async (fn, args) => {
       calls.push({ fn, args });
       if (fn === "member_formulas_version") return { data: 1, error: null };
-      if (fn === "reported_purchases_version") return options.without0068 ? { data: null, error: { code: "PGRST202", message: "absente" } } : { data: 1, error: null };
+      if (fn === "reported_purchases_version") return options.without0068 ? { data: null, error: { code: "PGRST202", message: "absente" } } : { data: options.without0071 ? 1 : 2, error: null };
       if (fn === "grant_purchase_bonus") return { data: [{ granted: true, searches: 100, photos: 5 }], error: null };
       if (fn === "purchase_report") {
         db.table("reported_purchases").push({ network: args.p_network, order_ref: args.p_order_ref });
         return { data: options.noted ?? (args.p_sure ? "ready" : "to_confirm"), error: null };
       }
       if (fn === "wish_alerts_version") return { data: 1, error: null };
-      if (fn === "purchase_withdraw") return { data: (args.p_order_refs as string[]).length, error: null };
+      if (fn === "purchase_withdraw" || fn === "purchase_accept") return { data: (args.p_order_refs as string[]).length, error: null };
       if (fn === "purchase_answer") return { data: options.answer ?? (args.p_yes ? [{ vault_item_id: ITEM, already: false }] : []), error: null };
       return { data: null, error: { code: "PGRST202", message: "absente" } };
     },
@@ -208,6 +208,19 @@ describe("est-ce bien cette pièce ?", () => {
   });
 });
 
+describe("signalé, puis accepté", () => {
+  const accepted = (...rows: Row[]) => acceptedOrders(rows.map(readAwinSale));
+  it("acceptée : au moins une ligne l'est, et plus aucune n'attend ; une ligne refusée ne retient rien", () => {
+    const yes = { commissionStatus: "Approved" };
+    expect(accepted(sale(yes))).toEqual([orderOf(sale())]);
+    expect(accepted(sale(yes), sale({ id: 2, commissionStatus: "declined" }))).toEqual([orderOf(sale())]);
+    expect(accepted(sale(yes), sale({ id: 2 }))).toEqual([]);
+    expect(accepted(sale(), sale({ orderRef: "CMD-2", commissionStatus: "declined" }))).toEqual([]);
+    // Un statut inconnu ne vaut ni l'un ni l'autre.
+    expect(accepted(sale({ commissionStatus: "validated" }))).toEqual([]);
+  });
+});
+
 describe("un passage chez Awin", () => {
   /** Awin en mémoire : les achats (3 derniers jours), et les réponses des boutiques. */
   const web = (recent: Row[], validated: Row[] = []) => {
@@ -276,10 +289,31 @@ describe("un passage chez Awin", () => {
     const old = sale({ orderRef: "CMD-OLD", commissionStatus: "declined", transactionDate: "2026-11-02T09:00:00" });
     const { tools, asked } = web([sale()], [old]);
     await refreshAwinSales(db.server, account, tools);
-    expect(asked).toEqual(["transaction 3", "transaction 28", "validation 3"]);
+    // Les réponses des 31 derniers jours, en un seul appel : c'est le plus qu'Awin accepte (0071, consigne du 30 décembre 2026).
+    expect(asked).toEqual(["transaction 3", "transaction 28", "validation 31"]);
     expect(db.called("purchase_withdraw")).toEqual([{ p_network: "awin", p_order_refs: [orderOf(old)] }]);
+    expect(db.called("purchase_accept")).toEqual([]);
     await refreshAwinSales(db.server, account, tools);
     expect(asked).toHaveLength(4);
+  });
+
+  it("acceptée pour de bon, même des semaines après : la base l'apprend, sans noter de nouvel achat ; en attente, jamais", async () => {
+    const db = ready();
+    const old = sale({ orderRef: "CMD-OLD", commissionStatus: "approved", transactionDate: "2026-11-02T09:00:00" });
+    await refreshAwinSales(db.server, account, web([sale(), sale({ orderRef: "CMD-2", commissionStatus: "approved" })], [old]).tools);
+    expect(db.called("purchase_accept")).toEqual([
+      { p_network: "awin", p_order_refs: [orderOf(sale({ orderRef: "CMD-2" }))] },
+      { p_network: "awin", p_order_refs: [orderOf(old)] },
+    ]);
+    // Un achat ancien n'est jamais noté par sa seule réponse : il l'a été quand il a été signalé.
+    expect(db.called("purchase_report").map((args) => args.p_order_ref)).toEqual([orderOf(sale()), orderOf(sale({ orderRef: "CMD-2" }))]);
+  });
+
+  it("avec 0068 mais sans 0071 : comme sans aucune des deux, un achat signalé ne passe jamais pour vérifié", async () => {
+    const db = ready({ without0071: true });
+    await refreshAwinSales(db.server, account, web([sale()]).tools);
+    expect(db.called("purchase_report")).toEqual([]);
+    expect(db.called("grant_purchase_bonus")).toHaveLength(1);
   });
 
   it("sans 0068 : les bonus comme avant, aucune pièce lue ni notée, aucune demande de plus à Awin", async () => {
@@ -305,7 +339,7 @@ describe("un passage chez Awin", () => {
   });
 });
 
-describe("« Votre achat est confirmé par la boutique. »", () => {
+describe("« La boutique nous signale votre achat. »", () => {
   const SHOES = "ExponentPushToken[telephone-de-alice]";
   let sent: Record<string, unknown>[] = [];
 
@@ -340,7 +374,7 @@ describe("« Votre achat est confirmé par la boutique. »", () => {
   it("une fois par achat, sans la pièce, la boutique ni le montant ; dans la langue du membre", async () => {
     await pass({}, 2);
     expect(sent).toEqual([{ to: SHOES, title: expect.any(String), body: PURCHASE_PUSH_TEXT.fr, data: { screen: "purchases" }, sound: "default" }]);
-    expect(PURCHASE_PUSH_TEXT.fr).toBe("Votre achat est confirmé par la boutique.");
+    expect(PURCHASE_PUSH_TEXT.fr).toBe("La boutique nous signale votre achat.");
     expect(isPurchasesPushData(PURCHASES_PUSH_DATA)).toBe(true);
     await pass({ locale: "en" });
     expect(sent.map((message) => message.body)).toEqual([PURCHASE_PUSH_TEXT.en]);
@@ -383,6 +417,7 @@ describe("ce que l'app demande", () => {
     network: "awin",
     order_ref: "c".repeat(64),
     proves: true,
+    accepted: false,
     reported_at: "2026-12-30T10:00:00Z",
     product_matches: { id: MATCH, product_name: "Escarpins en cuir", image_url: "https://images.example/e.jpg", image_hd_url: "https://images.example/e-hd.jpg", merchant_name: "Maison Rivière", merchant_url: PAGE },
     ...over,
@@ -429,29 +464,31 @@ describe("ce que l'app demande", () => {
     const db = base();
     db.table("reported_purchases").push(waiting());
     const { answer } = await appWith(db);
-    expect((await answer({ answer: "yes" })).json()).toEqual({ vaultItemId: ITEM, alreadyInVault: false, verified: true, bonus: null });
-    expect((await answer({ answer: "no" })).json()).toEqual({ vaultItemId: null, alreadyInVault: false, verified: false, bonus: null });
+    expect((await answer({ answer: "yes" })).json()).toEqual({ vaultItemId: ITEM, alreadyInVault: false, verified: false, reported: true, bonus: null });
+    expect((await answer({ answer: "no" })).json()).toEqual({ vaultItemId: null, alreadyInVault: false, verified: false, reported: false, bonus: null });
     expect(db.called("purchase_answer")).toEqual([
       { p_user_id: ALICE, p_id: PURCHASE, p_yes: true, p_title: "Escarpins en cuir", p_image_url: "https://images.example/e.jpg", p_category: "shoes" },
       { p_user_id: ALICE, p_id: PURCHASE, p_yes: false, p_title: "Escarpins en cuir", p_image_url: "https://images.example/e.jpg", p_category: "other" },
     ]);
   });
 
-  it("« Achat vérifié » et la récompense : seulement ce que la base dit de CETTE commande et de CE membre", async () => {
+  it("la mention et la récompense : seulement ce que la base dit de CETTE commande et de CE membre", async () => {
     const yes = async (over: Row, bonus: Row | null, options: Parameters<typeof base>[0] = {}) => {
       const db = base(options);
       db.table("reported_purchases").push(waiting(over));
       if (bonus) db.table("purchase_bonuses").push({ user_id: ALICE, network: "awin", order_ref: "c".repeat(64), searches: 100, photos: 5, ...bonus });
       return (await (await appWith(db)).answer({ answer: "yes" })).json();
     };
-    expect(await yes({}, {})).toMatchObject({ verified: true, bonus: { searches: 100, photos: 5 } });
-    expect(await yes({ state: "to_confirm", proves: false }, {})).toMatchObject({ verified: false, bonus: { searches: 100, photos: 5 } });
+    expect(await yes({}, {})).toMatchObject({ verified: false, reported: true, bonus: { searches: 100, photos: 5 } });
+    // Acceptée par la boutique avant que le membre n'ouvre l'app : « Achat vérifié » tout de suite, jamais les deux.
+    expect(await yes({ accepted: true }, {})).toMatchObject({ verified: true, reported: false });
+    for (const accepted of [true, false]) expect(await yes({ state: "to_confirm", proves: false, accepted }, {})).toMatchObject({ verified: false, reported: false, bonus: { searches: 100, photos: 5 } });
     // Plafond du mois atteint (0 et 0), autre commande, autre membre, ou base muette : aucune annonce.
     expect((await yes({}, { searches: 0, photos: 0 })).bonus).toBeNull();
     expect((await yes({}, { order_ref: "d".repeat(64) })).bonus).toBeNull();
     expect((await yes({}, { user_id: "un autre" })).bonus).toBeNull();
     const broken = await yes({}, {}, { failRead: (table) => (table === "purchase_bonuses" ? { code: "57014", message: "trop lent" } : null) });
-    expect(broken).toEqual({ vaultItemId: ITEM, alreadyInVault: false, verified: true, bonus: null });
+    expect(broken).toEqual({ vaultItemId: ITEM, alreadyInVault: false, verified: false, reported: true, bonus: null });
   });
 
   it("refusé : l'achat d'un autre, déjà répondu entre-temps, ou une réponse inconnue", async () => {
@@ -523,5 +560,44 @@ describe("la migration 0068", () => {
     expect(read("verifications/0068-verification.sql")).not.toMatch(/^\s*(insert|update|delete|drop|create|alter)\b/im);
     expect(read("verifications/0068-essai.sql").trimEnd().endsWith("rollback;")).toBe(true);
     expect(read("REGISTRE-MIGRATIONS.md").match(/^\| 0068 \|/gm)).toHaveLength(2);
+  });
+});
+
+describe("la migration 0071", () => {
+  const read = (path: string) => readFileSync(join(SRC, "../supabase", path), "utf8");
+  const sql = read("migrations/0071_achats_deux_etats.sql");
+  const run = sql.split("\n").filter((line) => !line.trimStart().startsWith("--")).join("\n");
+
+  it("rejouable, après 0068 seulement ; rien de supprimé, et seules les pièces d'un achat signalé peuvent changer", () => {
+    const topLevel = run.replace(/create or replace function[\s\S]*?\$\$;/g, "");
+    expect(topLevel).not.toMatch(/\bdrop\b|\btruncate\b|\bdelete from\b|\bupdate\s+\w+\s+set\b/i);
+    expect([...topLevel.matchAll(/alter table (\w+) add column (if not exists )?(\w+)/g)].map((match) => [match[1], match[2], match[3]])).toEqual([
+      ["reported_purchases", "if not exists ", "accepted"],
+      ["vault_items", "if not exists ", "reported"],
+      ["vault_items", "if not exists ", "friends_see"],
+    ]);
+    expect(run).toMatch(/to_regclass\('public\.reported_purchases'\) is null[\s\S]*?raise exception/);
+    expect(run.trimEnd().endsWith("notify pgrst, 'reload schema';")).toBe(true);
+  });
+
+  it("« Achat vérifié » n'est écrit qu'à un seul endroit, et seulement pour une vente acceptée", () => {
+    expect(run.match(/set verified/g)).toHaveLength(1);
+    expect(run).toContain("set verified = m.accepted, reported = m.proved and not m.accepted");
+    expect(run).not.toMatch(/verified\)|v_row\.proves\)/);
+  });
+
+  it("une pièce ajoutée toute seule n'est vue que du membre ; ses nouvelles fonctions sont au serveur seul", () => {
+    expect(run).toMatch(/insert into vault_items as v \([^)]*friends_see\)\s+values \([^)]*false\)/);
+    expect(run.match(/friends_see/g)).toHaveLength(2);
+    for (const name of ["purchase_marks", "purchase_accept"]) {
+      expect(run, name).toMatch(new RegExp(`revoke all on function ${name}\\([^)]*\\) from public, anon, authenticated;`));
+      expect(run, name).toMatch(new RegExp(`grant execute on function ${name}\\([^)]*\\) to service_role;`));
+    }
+  });
+
+  it("sa vérification, son essai et ses deux lignes du registre sont là", () => {
+    expect(read("verifications/0071-verification.sql")).not.toMatch(/^\s*(insert|update|delete|drop|create|alter)\b/im);
+    expect(read("verifications/0071-essai.sql").trimEnd().endsWith("rollback;")).toBe(true);
+    expect(read("REGISTRE-MIGRATIONS.md").match(/^\| 0071 \|/gm)).toHaveLength(2);
   });
 });

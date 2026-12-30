@@ -260,7 +260,7 @@ export function conversationHref(id: string) {
  * Lot « découverte » : une notification d'activité porte une seule clé, la
  * publication (`{ postId }`), le membre (`{ userId }`) ou la liste des
  * demandes (`{ screen: "requests" }`), chaque identifiant vérifié.
- * 30 décembre 2026 : un achat confirmé par la boutique (`{ screen: "purchases" }`), sans dire lequel. */
+ * 30 décembre 2026 : un achat signalé par la boutique (`{ screen: "purchases" }`), sans dire lequel. */
 export type NotificationTarget =
   | { kind: "conversation"; id: string }
   | { kind: "wish"; id: string }

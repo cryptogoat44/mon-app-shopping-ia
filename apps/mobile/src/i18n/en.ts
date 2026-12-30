@@ -1628,6 +1628,8 @@ export const en: Catalog = {
     purchasesCount: (n: number) => `${n.toLocaleString("en-US")} purchase${n === 1 ? "" : "s"}`,
     postsCount: (n: number) => `${n.toLocaleString("en-US")} post${n === 1 ? "" : "s"}`,
     verified: "Verified purchase",
+    reported: "Purchase reported by the shop",
+    reportedShort: "Purchase reported",
     followers: "Followers",
     followingCount: "Following",
     emptyVaultTitle: "No purchases yet",
@@ -2065,6 +2067,7 @@ export const en: Catalog = {
   purchaseParty: {
     title: "It's yours.",
     verified: "Verified purchase, added to My purchases",
+    reported: "Purchase reported, added to My purchases",
     gain: {
       both: (searches: number, photos: number) => `+ ${searches} searches and + ${photos} photo try-ons`,
       searches: (n: number) => `+ ${n} ${n === 1 ? "search" : "searches"}`,

@@ -170,7 +170,7 @@ export interface ExportData {
   /** … et les mois où vos liens vers les boutiques portaient une référence
    * anonyme, pour vous rendre vos bonus. Jamais la référence elle-même. */
   rewardRefs?: ExportRow[];
-  /** Achats signalés par une boutique partenaire (migration 0068) ; clé absente sans elle. */
+  /** Achats signalés par une boutique partenaire (migrations 0068 et 0071) ; clé absente sans elles. */
   reportedPurchases?: ExportRow[];
   /** « Avis dans le Fil » (migration 0067) : ce que vos publications d'essai
    * ont de plus qu'une photo (les pièces, l'avis demandé, quand ; l'image et le
@@ -339,8 +339,8 @@ export const APPLE_PERIOD_EXPORT_COLUMNS = "entitlement, started_at, ends_at, re
 export const PURCHASE_BONUS_EXPORT_COLUMNS = "id, network, order_ref, searches, photos, granted_at";
 export const MEMBER_USAGE_EXPORT_COLUMNS = "period_start, period_end, formula, searches, search_calls, photos, videos, live_seconds, tryon_cost_usd, updated_at";
 export const REWARD_REF_EXPORT_COLUMNS = "month, created_at";
-// Achats signalés (migration 0068).
-export const REPORTED_PURCHASE_EXPORT_COLUMNS = "id, network, order_ref, product_match_id, vault_item_id, proves, state, reported_at";
+// Achats signalés (migrations 0068 et 0071).
+export const REPORTED_PURCHASE_EXPORT_COLUMNS = "id, network, order_ref, product_match_id, vault_item_id, proves, accepted, state, reported_at";
 
 const PARIS_MONTH = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit" });
 
@@ -961,7 +961,7 @@ export async function collectExport(
     none
   );
 
-  // Achats signalés par une boutique partenaire : sans la migration 0068, aucune clé, de même.
+  // Achats signalés par une boutique partenaire : sans les migrations 0068 et 0071, aucune clé, de même.
   const withPurchases = present("reportedPurchases", await purchasesSchemaState(fastify));
   const reportedPurchases = await section(
     "reportedPurchases",

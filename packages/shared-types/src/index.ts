@@ -974,7 +974,10 @@ export interface VaultItem {
    * encore mesurée, ou fonction coupée. */
   edgeColor?: string;
   category: VaultCategory;
+  /** « Achat vérifié » : la boutique a accepté la vente pour de bon. Jamais pour une pièce ajoutée à la main. */
   verified: boolean;
+  /** « Achat signalé par la boutique » : elle peut encore refuser la vente (migration 0071). Jamais avec `verified`. */
+  reported?: boolean;
   productMatchId: string | null;
   createdAt: string;
 }
@@ -4284,7 +4287,7 @@ export interface ReportedPurchase {
   merchantName: string | null;
 }
 
-/** GET /api/purchases/reported : aucun, si l'affiliation est éteinte ou sans la migration 0068. « ?from=shop » : le membre
+/** GET /api/purchases/reported : aucun, si l'affiliation est éteinte ou sans les migrations 0068 et 0071. « ?from=shop » : le membre
  * revient d'une boutique partenaire, le serveur relit aussi les achats chez le réseau. */
 export interface ReportedPurchases {
   purchases: ReportedPurchase[];
@@ -4296,13 +4299,15 @@ export interface ReportedPurchases {
 export interface AnswerReportedPurchaseResponse {
   vaultItemId: string | null;
   alreadyInVault: boolean;
-  /** La pièce porte « Achat vérifié » : le montant signalé a pu la payer. */
+  /** La mention de la pièce : la vente est acceptée pour de bon, ou seulement signalée. Aucune des deux : le montant
+   * signalé ne l'a pas payée. */
   verified: boolean;
+  reported: boolean;
   /** La récompense vraiment donnée pour cette commande ; null : aucune (ou plus lisible). */
   bonus: { searches: number; photos: number } | null;
 }
 
-/** Les données de la notification « Votre achat est confirmé par la boutique. » : ni la pièce, ni la boutique (un cadeau
+/** Les données de la notification « La boutique nous signale votre achat. » : ni la pièce, ni la boutique (un cadeau
  * reste secret). Une app plus ancienne ne les connaît pas : la notification ouvre l'app, rien de plus. */
 export const PURCHASES_PUSH_DATA = { screen: "purchases" } as const;
 

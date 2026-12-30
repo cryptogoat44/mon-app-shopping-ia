@@ -1,5 +1,5 @@
-// Affiliation : « Votre achat est confirmé par la boutique. » (décision du
-// fondateur, 30 décembre 2026). Une boutique partenaire vient de signaler un
+// Affiliation : « La boutique nous signale votre achat. » (décision du fondateur,
+// 30 décembre 2026 ; jamais « confirmé » : elle peut encore le refuser). Une boutique partenaire vient de signaler un
 // achat qui attend le membre dans l'app : on le lui dit, une fois par achat.
 //
 // - Jamais la pièce, la boutique ni le montant : un cadeau reste secret sur
@@ -20,8 +20,8 @@ import { chunks } from "../pagedReads.js";
 import { pushAvailable, sendPush } from "../push.js";
 
 export const PURCHASE_PUSH_TEXT = {
-  fr: "Votre achat est confirmé par la boutique.",
-  en: "The shop has confirmed your purchase.",
+  fr: "La boutique nous signale votre achat.",
+  en: "The shop has reported your purchase to us.",
 } as const;
 
 const LOCALES = z.array(z.object({ id: z.string(), locale: z.string().nullable().optional() }));

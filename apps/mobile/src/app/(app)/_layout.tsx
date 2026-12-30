@@ -106,7 +106,7 @@ export default function AppLayout() {
       {/* « Vos achats vous rapportent », devant une boutique partenaire. Une boutique ouverte depuis une feuille ou la cabine
           a sa propre place dedans : l'iPhone n'ouvre une fenêtre que depuis celle du dessus. */}
       <RewardQuestionHost />
-      {/* L'achat confirmé par la boutique : il arrive tout seul, à l'ouverture et à chaque retour dans l'app. */}
+      {/* L'achat signalé par la boutique : il arrive tout seul, à l'ouverture et à chaque retour dans l'app. */}
       <PurchaseArrivals />
     </>
   );

@@ -54,7 +54,7 @@ function removeConfirmLine(purchasePostCount: number): string | undefined {
 }
 
 // Une pièce de Mes achats.
-// Version 6 : le dessin de Résultat. La photo, le nom, « Achat vérifié, Sacs » sur une ligne de 13 ; « Voir chez … » en
+// Version 6 : le dessin de Résultat. La photo, le nom, « Achat vérifié, Sacs » (ou « Achat signalé par la boutique, Sacs ») sur une ligne de 13 ; « Voir chez … » en
 // noir ; trois actions égales (« Publier » et la visibilité dans son menu, comme depuis « Envoyer » ; « Modifier » ;
 // « Photo »), puis la publication et qui voit vos achats ; « Supprimer la pièce » en dernier.
 // « Modifier » : la photo en petit, le titre et la catégorie, un seul bouton noir ; le geste de retour par le bord est
@@ -277,6 +277,8 @@ export default function VaultItemDetailScreen() {
   }
 
   const category = item ? t.vaultLabels.categories[item.category] : "";
+  // La coche seulement quand la boutique a accepté la vente ; d'ici là, des mots seulement.
+  const mark = item?.verified ? t.profile.verified : item?.reported ? t.profile.reported : null;
   const header = <PushedHeader onBack={safeBack} backLabel={t.vaultItem.backLabel} scrolled={scrolled} />;
 
   if (!item) {
@@ -373,11 +375,11 @@ export default function VaultItemDetailScreen() {
             <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.part, contentWidth(windowWidth), "serif")}>
               {item.title}
             </Text>
-            <View style={styles.facts} accessible accessibilityLabel={[item.verified ? t.profile.verified : null, category].filter(Boolean).join(", ")}>
+            <View style={styles.facts} accessible accessibilityLabel={[mark, category].filter(Boolean).join(", ")}>
               {item.verified ? <VerifiedIcon size={13} tint={color.encre} /> : null}
               <Text style={styles.category}>
-                {item.verified ? <Text style={styles.verifiedText}>{t.profile.verified}</Text> : null}
-                {item.verified ? `, ${category}` : category}
+                {mark ? <Text style={styles.markText}>{mark}</Text> : null}
+                {mark ? `, ${category}` : category}
               </Text>
             </View>
 
@@ -496,7 +498,7 @@ const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, marginTop: space.md },
   // Les faits, en 13 : l'état d'abord, à l'encre.
   facts: { flexDirection: "row", alignItems: "center", columnGap: space.xs, marginTop: space.xs },
-  verifiedText: { color: color.encre },
+  markText: { color: color.encre },
   category: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, flexShrink: 1 },
   editBox: { marginTop: space.page },
   editCategory: { marginTop: space.sm },

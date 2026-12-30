@@ -8,12 +8,14 @@
 //   Bien plus haut (un panier) ou bien plus bas (autre chose, de grosses
 //   soldes) : l'app demande d'abord. De même si le membre a ouvert une autre
 //   pièce de cette boutique : le réseau ne rend que la dernière ouverte.
-// - « Achat vérifié » : seulement si le montant a pu payer la pièce.
-// - Rien n'entre dans Mes achats ici : les amis peuvent les voir, et un cadeau
-//   se verrait avant l'heure. La pièce entre quand le membre ouvre l'app.
-// - Refusé, annulé ou retourné : « Achat vérifié » s'en va, la pièce reste.
+// - Une mention seulement si le montant a pu payer la pièce. Vente en attente
+//   chez le réseau : « Achat signalé par la boutique ». Acceptée pour de bon,
+//   même des semaines après : « Achat vérifié ». Refusée, annulée ou
+//   retournée : plus aucune mention, la pièce reste.
+// - Rien n'entre dans Mes achats ici : la pièce entre quand le membre ouvre
+//   l'app, et lui seul la voit tant qu'il ne l'a pas montrée (un cadeau).
 //
-// Sans la migration 0068 : rien de tout cela, l'app pose sa question.
+// Sans les migrations 0068 et 0071 : rien de tout cela, l'app pose sa question.
 // Le journal : des nombres, jamais un membre, une pièce ni un montant.
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -36,13 +38,13 @@ export const SAME_PIECE_TO = 1.25;
 const SCHEMA_RETRY_MS = 5 * 60_000;
 let known: { state: SchemaState; at: number } | null = null;
 
-/** La base a-t-elle 0068 ? Présente : mémorisé ; absente : relu au bout de 5 minutes ; illisible : de 30 secondes. */
+/** La base a-t-elle 0068 et 0071 ? Présente : mémorisé ; absente : relu au bout de 5 minutes ; illisible : de 30 secondes. */
 export async function purchasesSchemaState(fastify: Database, now: () => number = Date.now): Promise<SchemaState> {
   if (known && (known.state === "ready" || now() - known.at < (known.state === "absent" ? SCHEMA_RETRY_MS : SCHEMA_UNKNOWN_RETRY_MS))) return known.state;
   let state: SchemaState = "unknown";
   try {
     const { data, error } = await fastify.supabaseAdmin.rpc("reported_purchases_version");
-    state = !error && typeof data === "number" && data >= 1 ? "ready" : functionAbsent(error) ? "absent" : "unknown";
+    state = !error && typeof data === "number" && data >= 2 ? "ready" : (!error && data === 1) || functionAbsent(error) ? "absent" : "unknown";
   } catch {
     // Base injoignable : inconnue.
   }
@@ -69,7 +71,7 @@ export interface ReportedOrder {
   currency: string | null;
 }
 
-/** `sure` : c'est bien cette pièce, sans rien demander. `proves` : l'achat a pu la payer (« Achat vérifié »). */
+/** `sure` : c'est bien cette pièce, sans rien demander. `proves` : l'achat a pu la payer (une mention). */
 export function judgeSale(price: number | null, priceCurrency: string | null, amount: number | null, currency: string | null): { sure: boolean; proves: boolean } {
   if (price === null || amount === null || !(price > 0) || !(amount > 0) || !currency || currency.toUpperCase() !== priceCurrency?.toUpperCase()) return { sure: false, proves: false };
   const ratio = amount / price;
@@ -124,7 +126,7 @@ export interface PurchaseCounts {
 
 /** Note chaque commande une seule fois, quel que soit le nombre de passages. `waits` : ce membre a un achat qui
  * l'attend dans l'app, dit une fois par achat (jamais pour une pièce déjà dans Mes achats). Lève une erreur si la base
- * ne se laisse pas lire ; à n'appeler qu'avec 0068. */
+ * ne se laisse pas lire ; à n'appeler qu'avec 0068 et 0071. */
 export async function reportPurchases(fastify: Database, network: string, orders: readonly ReportedOrder[], waits: (member: string) => void = () => {}): Promise<PurchaseCounts> {
   const counts: PurchaseCounts = { noted: 0, already: 0, unknown: 0, failed: 0 };
   const db = fastify.supabaseAdmin;
@@ -165,15 +167,16 @@ export async function reportPurchases(fastify: Database, network: string, orders
   return counts;
 }
 
-/** Les commandes refusées, annulées ou retournées : rend combien l'étaient depuis le passage d'avant. */
-export async function withdrawPurchases(fastify: Database, network: string, orders: readonly string[]): Promise<number> {
-  let withdrawn = 0;
+/** La réponse des boutiques : `purchase_accept` (acceptées) ou `purchase_withdraw` (refusées, annulées ou retournées). Rend
+ * combien de commandes ont changé depuis le passage d'avant. */
+export async function answeredPurchases(fastify: Database, answer: "purchase_accept" | "purchase_withdraw", network: string, orders: readonly string[]): Promise<number> {
+  let changed = 0;
   for (const batch of chunks([...orders])) {
-    const { data, error } = await fastify.supabaseAdmin.rpc("purchase_withdraw", { p_network: network, p_order_refs: batch });
+    const { data, error } = await fastify.supabaseAdmin.rpc(answer, { p_network: network, p_order_refs: batch });
     if (error || typeof data !== "number") throw new PurchasesDatabaseError(error?.code ?? null);
-    withdrawn += data;
+    changed += data;
   }
-  return withdrawn;
+  return changed;
 }
 
 const WAITING_MAX = 5;
@@ -184,6 +187,7 @@ const WAITING = z.array(
     network: z.string(),
     order_ref: z.string(),
     proves: z.boolean(),
+    accepted: z.boolean(),
     product_matches: z.object({ id: z.string(), product_name: z.string(), image_url: z.string(), image_hd_url: z.string().nullable(), merchant_name: z.string().nullable(), merchant_url: z.string() }).nullable(),
   })
 );
@@ -192,8 +196,9 @@ const WAITING = z.array(
 export interface WaitingPurchase {
   shown: ReportedPurchase;
   merchantUrl: string;
-  /** « Achat vérifié » une fois ajoutée. */
-  proves: boolean;
+  /** La mention, une fois ajoutée : acceptée par la boutique, ou seulement signalée ; aucune des deux : l'achat ne la prouve pas. */
+  verified: boolean;
+  reported: boolean;
   /** Sa commande : le réseau, et l'empreinte. */
   order: { network: string; ref: string };
 }
@@ -202,7 +207,7 @@ export interface WaitingPurchase {
 export async function waitingPurchases(fastify: Database, userId: string, id: string | null = null): Promise<WaitingPurchase[]> {
   let query = fastify.supabaseAdmin
     .from("reported_purchases")
-    .select("id, state, network, order_ref, proves, product_matches(id, product_name, image_url, image_hd_url, merchant_name, merchant_url)")
+    .select("id, state, network, order_ref, proves, accepted, product_matches(id, product_name, image_url, image_hd_url, merchant_name, merchant_url)")
     .eq("user_id", userId)
     .in("state", ["ready", "to_confirm"]);
   if (id !== null) query = query.eq("id", id);
@@ -212,14 +217,15 @@ export async function waitingPurchases(fastify: Database, userId: string, id: st
     fastify.log.warn({ code: error?.code ?? null }, "Achats signalés illisibles");
     return [];
   }
-  return rows.data.flatMap(({ id: purchaseId, state, network, order_ref: ref, proves, product_matches: piece }) =>
+  return rows.data.flatMap(({ id: purchaseId, state, network, order_ref: ref, proves, accepted, product_matches: piece }) =>
     piece === null
       ? []
       : [
           {
             shown: { id: purchaseId, sure: state === "ready", matchId: piece.id, title: piece.product_name, imageUrl: piece.image_url, imageHdUrl: piece.image_hd_url, merchantName: piece.merchant_name },
             merchantUrl: piece.merchant_url,
-            proves,
+            verified: proves && accepted,
+            reported: proves && !accepted,
             order: { network, ref },
           },
         ]

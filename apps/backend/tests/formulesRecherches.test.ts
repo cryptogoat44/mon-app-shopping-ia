@@ -473,7 +473,7 @@ describe("purgeFormulas : 13 mois, sans jamais lever d'erreur", () => {
       rpc: async (fn, args) => {
         calls.push([fn, args]);
         if (fn === "member_formulas_version") return migrated ? { data: 1, error: null } : ABSENT;
-        if (fn === "reported_purchases_version") return purchases ? { data: 1, error: null } : ABSENT;
+        if (fn === "reported_purchases_version") return purchases ? { data: 2, error: null } : ABSENT;
         if (purge === "throws") throw new Error("connexion perdue");
         return purge === "error" ? TIMEOUT : { data: null, error: null };
       },

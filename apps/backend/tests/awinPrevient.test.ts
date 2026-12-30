@@ -45,7 +45,7 @@ function server() {
   const db = fakeSupabase({
     rpc: async (fn) => {
       calls.push(fn);
-      return fn === "member_formulas_version" || fn === "reported_purchases_version" ? { data: 1, error: null } : { data: null, error: { code: "PGRST202", message: "absente" } };
+      return fn === "member_formulas_version" ? { data: 1, error: null } : fn === "reported_purchases_version" ? { data: 2, error: null } : { data: null, error: { code: "PGRST202", message: "absente" } };
     },
   });
   return { calls, table: db.table, server: { supabaseAdmin: db.db, log: { info: () => {}, warn: () => {} } } as unknown as Pick<FastifyInstance, "supabaseAdmin" | "log"> };

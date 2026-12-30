@@ -24,7 +24,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // - Tout voyage sur le fil de l'affichage (position, taille par `scale`, opacité) ; la scène, à part et mémorisée, ne se redessine
 //   pas pendant ce temps : sur l'iPhone, une vue animée redessinée ou dont la taille change repart de sa place d'avant.
 // - « Réduire les animations » : tout est en place, sans mouvement ni soie.
-// - « Achat vérifié » et la récompense : seulement quand le serveur les a dits ; « Vos amis la verront » : seulement si c'est vrai.
+// - « Achat signalé », « Achat vérifié » et la récompense : seulement quand le serveur les a dits ; « Vos amis la verront » : seulement si c'est vrai.
 
 const useNativeDriver = Platform.OS !== "web";
 /** La grande photo, au centre, et la vignette de la question, son tiers exact (components/purchase-question-sheet.tsx). */
@@ -44,7 +44,7 @@ export function PurchaseParty({ target, party, from, onUndo, onPublish, onLater 
   const { profile } = useAuth();
   const { width } = useWindowDimensions();
   const text = t.purchaseParty;
-  const added = party.alreadyInVault ? t.retrouverPieces.alreadyInVault : party.verified ? text.verified : t.result.boughtToast;
+  const added = party.alreadyInVault ? t.retrouverPieces.alreadyInVault : party.verified ? text.verified : party.reported ? text.reported : t.result.boughtToast;
   const lines = [party.gain ? rewardText(party.gain, text.gain) : null, vaultShownNow(profile) ? text.friends : null].filter((line): line is string => line !== null);
   const start = from === null ? purchaseParty.sheet : 0;
   const row = contentWidth(width);

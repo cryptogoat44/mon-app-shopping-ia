@@ -12,7 +12,9 @@ export interface PurchaseParty {
   vaultItemId: string;
   /** Elle y était déjà : rien à annuler. */
   alreadyInVault: boolean;
+  /** La mention : la boutique a accepté la vente, ou l'a seulement signalée. */
   verified: boolean;
+  reported: boolean;
   gain: RewardGain | null;
   /** Ses derniers achats, un ou deux ; aucun : c'est le premier (ou ils n'ont pas répondu à temps). */
   neighbours: Neighbour[];
@@ -30,6 +32,6 @@ export function neighboursOf(matchId: string, fetchVault: () => Promise<VaultPag
 }
 
 export function partyOf(added: Extract<YesOutcome, { kind: "added" }>, neighbours: Neighbour[]): PurchaseParty {
-  const { vaultItemId, alreadyInVault, verified = false, gain = null } = added;
-  return { vaultItemId, alreadyInVault, verified, gain, neighbours };
+  const { vaultItemId, alreadyInVault, verified = false, reported = false, gain = null } = added;
+  return { vaultItemId, alreadyInVault, verified, reported, gain, neighbours };
 }

@@ -347,7 +347,7 @@ export async function deleteAllPushTokens(fastify: FastifyInstance, userId: stri
 
 export const PUSH_TITLE = BRAND;
 /** Sortes de notifications : un message, une invitation, une alerte prix ou
- * stock, un achat confirmé par la boutique (lib/affiliation/purchaseNotice.ts),
+ * stock, un achat signalé par la boutique (lib/affiliation/purchaseNotice.ts),
  * et (migration 0051) un « j'aime », un commentaire, un abonnement, une
  * mention. */
 export type PushKind = "direct" | "invitation" | "wish_alert" | "purchase" | ActivityKind;

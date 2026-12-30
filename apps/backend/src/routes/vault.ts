@@ -53,6 +53,8 @@ interface VaultItemRow {
   image_url: string;
   category: VaultCategory;
   verified: boolean;
+  /** Absent sans la migration 0071. */
+  reported?: boolean;
   product_match_id: string | null;
   created_at: string;
 }
@@ -65,6 +67,7 @@ function toVaultItem(row: VaultItemRow, imageHdUrl: string | null = null): Vault
     imageHdUrl,
     category: row.category,
     verified: row.verified,
+    ...(row.reported ? { reported: true } : {}),
     productMatchId: row.product_match_id,
     createdAt: row.created_at,
   };

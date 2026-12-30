@@ -51,10 +51,10 @@ async function accept(id: string): Promise<YesOutcome> {
   try {
     const answer = await answerReportedPurchase(id, "yes");
     if (!answer?.vaultItemId) return failed;
-    const { vaultItemId, alreadyInVault, verified, bonus } = answer;
+    const { vaultItemId, alreadyInVault, verified, reported, bonus } = answer;
     vaultChanged();
     if (bonus) await withTimeout(MEMBER_WAIT_MS, () => refreshMembership()).catch(() => {});
-    return { kind: "added", vaultItemId, alreadyInVault, verified, gain: givenGain(memberSees(membership(), tryonStatus()), bonus) };
+    return { kind: "added", vaultItemId, alreadyInVault, verified, reported, gain: givenGain(memberSees(membership(), tryonStatus()), bonus) };
   } catch (e) {
     // Déjà répondu ailleurs, ou repris par la boutique : il n'attend plus.
     if (e instanceof ApiError && e.status === 404) return failed;
