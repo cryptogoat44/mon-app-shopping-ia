@@ -756,13 +756,7 @@ export const en: Catalog = {
     count: (n: number, query: string | null | undefined) =>
       `${n} suggestion${n === 1 ? "" : "s"}${query ? ` for “${query}”` : ""}`,
     sortedByWords: "Sorted by your words",
-    // Price first: the first suggestion matching the words has no price, it is
-    // tucked away further down (review F4, to be validated).
-    sortedByWordsPriceFirst: "Priced first, then by your words",
     bestProposal: "Best suggestion",
-    // Price first: the big card chosen by default when it isn't the first
-    // suggestion of the search (review E4, to be validated).
-    bestWithPrice: "Best suggestion with a price",
     otherProposal: "Other suggestion",
     otherProposals: "Other suggestions",
     showMore: (n: number) => `Show more (${n})`,
@@ -801,8 +795,6 @@ export const en: Catalog = {
     retry: "Try again",
     backToSpotter: "Back to Spotter",
     notRight: "Not the right piece?",
-    notRightWithoutPrice: "See pieces without a price",
-    notRightWithoutPriceDetail: (n: number) => (n > 1 ? `${n} more suggestions` : "1 more suggestion"),
     notRightDescribe: "Describe it in words",
     notRightDescribeDetail: "e.g. “black patent heels”",
     notRightCircleAgainDetail: "Your circle is kept, adjust it",
@@ -815,15 +807,8 @@ export const en: Catalog = {
     // Ends on circling, no longer on a frame. To be validated (à valider).
     noPriceText:
       "These are pieces that look like yours, found by our visual search. They aren't necessarily for sale: open them to check, or circle the piece differently.",
-    // "Price first" (founder's decision of 2026-11-03): suggestions without a price
-    // are tucked away last, behind a button. To be validated (à valider).
-    // Section title, above the button (review E5, to be validated).
+    // Sorted by price: title of the suggestions without a price, at the end of the list.
     withoutPriceTitle: "No price shown",
-    showWithoutPrice: (n: number) => (n > 1 ? `Show ${n} suggestions without a price` : "Show the suggestion without a price"),
-    hideWithoutPrice: (n: number) => (n > 1 ? "Hide suggestions without a price" : "Hide the suggestion without a price"),
-    // VoiceOver, after the button: the list appears or disappears below it (to be validated).
-    withoutPriceShown: (n: number) => (n > 1 ? `${n} suggestions without a price, shown below.` : "The suggestion without a price is shown below."),
-    withoutPriceHidden: (n: number) => (n > 1 ? "Suggestions without a price hidden." : "Suggestion without a price hidden."),
     technicalTitle: "The search didn't go through",
     technicalTip: "The search service didn't respond. Try again in a moment.",
     offlineTitle: "No internet connection",
@@ -957,7 +942,7 @@ export const en: Catalog = {
       hint: "Explains how the suggestions are ordered, where prices come from and what the labels mean.",
       title: "About these results",
       likenessTitle: "Likeness",
-      likeness: "In “Relevance”, suggestions go from the closest to the least close to your image, those with a price first; the other sorts order by price.",
+      likeness: "In “Relevance”, suggestions go from the closest to the least close to your search, whatever their price and stock; a page that isn't the piece's own comes last. The other sorts order by price.",
       verdict: `“Piece identified”: at least two different well-known shops or official brand stores (no marketplaces or resale sites) name the same brand and the same model in their titles; “probably found”: only one. This sentence doesn't change the order, and ${BRAND} checks neither whether a piece is an original nor its condition.`,
       marksTitle: "Shop labels",
       marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, official and well-known shops move up a little; unusually low prices come last.`,

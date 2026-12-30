@@ -35,6 +35,7 @@ export function matchToPiece(match: ProductMatch): Piece {
     ...(match.demoted === true ? { demoted: true as const } : {}),
     // Page de liste, pas la pièce : jamais « Meilleure proposition » (lib/price-first.ts).
     ...(match.listing === true ? { listing: true as const } : {}),
+    ...(match.badLink === true ? { badLink: true as const } : {}),
     // Stock affiché : seulement un vrai oui ou non du serveur (absent : inconnu, rien d'affiché).
     ...(typeof match.inStock === "boolean" ? { inStock: match.inStock } : {}),
   };

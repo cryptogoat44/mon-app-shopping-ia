@@ -498,7 +498,7 @@ describe("Résultat, « Autres propositions » (maquette 5)", () => {
     expect(styleOf(screen, "sectionTitle")).toContain("fontFamily: serifFont");
     expect(styleOf(screen, "sectionTitle")).toContain("fontSize: font.title, lineHeight: serifLineHeight.title");
     expect(screen).toContain("accessibilityLabel={t.result.count(others.length, null)}");
-    for (const path of ["components/result-complement.tsx", "components/no-price-section.tsx"]) expect(code(path), path).toContain("fontSize: font.title, lineHeight: serifLineHeight.title");
+    expect(code("components/result-complement.tsx")).toContain("fontSize: font.title, lineHeight: serifLineHeight.title");
   });
 
   it("deux colonnes à 8 pt portés par chaque carte ; refusé : space-between et 48 % dans ces grilles", () => {

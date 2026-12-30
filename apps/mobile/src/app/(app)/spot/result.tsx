@@ -31,15 +31,13 @@ import { afterShops, requestShops, shopsPending, type ShopsOutcome } from "@/lib
 import { marksRowReserved, priceMarksHeld, reservedMarksHeight, shopsArrivalAnnouncement } from "@/lib/shops-wave";
 import { allPieces, merchantContextFor, merchantMarkFor, opensOfferPage, rowHasMarksAt } from "@/lib/result-sections";
 import {
-  bestProposalIndex,
   bigCardLabel,
-  firstAvailableIndex,
   chooseCard,
   clickPlacements,
+  closestIndex,
   hasPrice,
   holdCard,
   NO_CHOICE,
-  noPriceAnywhere,
   noPriceNoticeShown,
   pieceMatchesWords,
   startIndexOf,
@@ -50,8 +48,7 @@ import {
   type ClickPlacement,
   type StartOptions,
 } from "@/lib/price-first";
-import { cheapestIndex, DEFAULT_RESULT_VIEW, isPriceSort, mostExpensiveIndex, pieceOfferSummary, priceListHeadCount, priceSummary, resultLayout, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultSort, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
-import { usePreferences } from "@/lib/preferences-context";
+import { cheapestIndex, DEFAULT_RESULT_VIEW, isPriceSort, mostExpensiveIndex, pieceOfferSummary, priceListHeadCount, priceSummary, resultLayout, resultViewChangeProps, shownProposalCount, sortedCardLabel, stockFilterShown, type ResultView, type SortedCardLabel } from "@/lib/result-sort";
 import { searchCountryFrom } from "@/lib/foreign-shop";
 import { getDraft, shopWordsAllowed } from "@/lib/spot-draft";
 import { autoTextSearchDue, autoTextSearchWords, claimAutoTextSearch } from "@/lib/auto-text-search";
@@ -89,7 +86,6 @@ import { ShopPriceNote } from "@/components/shop-price-note";
 import { ShopSizesNote } from "@/components/shop-sizes";
 import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
 import { PriceSortedList } from "@/components/price-sorted-list";
-import { NoPriceSection } from "@/components/no-price-section";
 import { YourPieceChip } from "@/components/your-piece";
 import { VideoAttestLine } from "@/components/video-attest-line";
 import { AnotherPieceButton, openAnotherPiece, useAnotherPieceLookup } from "@/components/another-piece-link";
@@ -163,8 +159,7 @@ function displayPrice(piece: Piece): string {
 function bigCardLabelText(label: BigCardLabel): string {
   if (label === "words") return t.result.matchesYourWords;
   if (label === "brand") return t.result.brandStore;
-  if (label === "best") return t.result.bestProposal;
-  return label === "bestWithPrice" ? t.result.bestWithPrice : t.result.otherProposal;
+  return label === "best" ? t.result.bestProposal : t.result.otherProposal;
 }
 
 /** Surtitre de la grande carte en tri par prix (lib/result-sort.ts, sortedCardLabel) : jamais « Meilleure proposition ». */
@@ -244,7 +239,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // part). Tout retour sur cet écran relit donc la recherche sur le serveur.
   const fromLaunch = useRef(state.kind === "ready");
   // Ce que la personne a fait de la grande carte (lib/price-first.ts,
-  // BigCardChoice) : aucun geste, elle suit l'ordre « prix d'abord » ; dès
+  // BigCardChoice) : aucun geste, elle suit l'ordre de l'écran (lib/price-first.ts) ; dès
   // qu'elle en touche une ou agit sur la grande carte, celle-ci ne change plus
   // d'elle-même. La ref, tenue à jour avec l'état, sert à handleTextSearchDone,
   // appelé depuis le rendu où « Chercher » a été touché.
@@ -295,8 +290,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const sendShown = useSheetContent(sendTarget);
   const [blockedMerchantUrl, setBlockedMerchantUrl] = useState<string | null>(null);
   const [showAllOthers, setShowAllOthers] = useState(false);
-  // Section « Sans prix » dépliée : son bouton, ou « Ce n'est pas la bonne pièce ? » (relecture ORD-5).
-  const [noPriceOpen, setNoPriceOpen] = useState(false);
   const [correctionsOpen, setCorrectionsOpen] = useState(false);
   // « Résultat incohérent » : motif changé ou retiré dans cet écran (null : retiré). Charte d'homogénéité (R2, 16 décembre
   // 2026) : le menu de « Plus » (components/result-feedback-sheet.tsx), plus de feuille.
@@ -366,8 +359,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const barHeight = Platform.OS === "web" ? FLOATING_BAR.webHeight : FLOATING_BAR.height;
   const tabBar = keyboardOpen ? null : <ResultTabBar viewport={heroReveal.viewport} scrolled={heroReveal.scrolled} scrollToTop={heroReveal.scrollToTop} />;
   // Pour amener l'écran sur une section (relecture E2, ORD-5).
-  const noPriceSection = useRef<View>(null);
-  const noPriceTop = useRef(0);
   const revealWords = useRef(false);
   // À faire une fois « Ce n'est pas la bonne pièce ? » refermée.
   const afterCorrectionsSheet = useRef<(() => void) | null>(null);
@@ -395,15 +386,12 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const [launchWords] = useState(() => (fromLaunch.current ? (launch?.draft.words ?? null) : null));
   const [wordsSentToShops] = useState(() => fromLaunch.current && launch !== null && shopWordsAllowed(launch.draft));
   const [autoText, setAutoText] = useState<"idle" | "running" | "done">("idle");
-  // Tri et filtre (lib/result-sort.ts) : les filtres gardés sur l'appareil, les mêmes à chaque nouvelle recherche ;
-  // le tri, pour cette recherche seulement (b9) : chaque nouvelle recherche, ou une recherche rouverte depuis
-  // l'historique, s'ouvre en « Pertinence ». Tri par prix (retours du build 5) : la même page
-  // qu'en « Pertinence » ; en grand, la première du tri, ou la carte que la
-  // personne a touchée (ou sur laquelle elle a agi) — rouvert depuis
-  // « Récemment spottées », la pièce de la vignette, comme une carte touchée.
-  const { resultView: keptView, chooseResultView } = usePreferences();
-  const [sort, setSort] = useState<ResultSort>(DEFAULT_RESULT_VIEW.sort);
-  const view: ResultView = { ...keptView, sort };
+  // Tri et filtres (lib/result-sort.ts), pour cette recherche seulement : chaque recherche, nouvelle ou rouverte depuis
+  // l'historique, s'ouvre en « Pertinence », sans filtre (b9 pour le tri ; décision du fondateur du 30 décembre 2026
+  // pour les filtres : « enlever ces filtres à la base où on met qu'avec prix directement »). Tri par prix (retours du
+  // build 5) : la même page qu'en « Pertinence » ; en grand, la première du tri, ou la carte que la personne a touchée
+  // (ou sur laquelle elle a agi) — rouvert depuis « Récemment spottées », la pièce de la vignette, comme une carte touchée.
+  const [view, setView] = useState<ResultView>(DEFAULT_RESULT_VIEW);
   const priceSort = isPriceSort(view.sort) ? view.sort : null;
   const [pickedInPriceList, setPickedInPriceList] = useState(Boolean(matchId));
   // Le tri au moment où « Chercher » a été touché ne suffit pas (handleTextSearchDone) : le tri en cours.
@@ -451,18 +439,16 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // (simulateur du fondateur sur 2e5b8be, 26 décembre 2026 : le lien arrivait après les résultats et poussait toute la page).
   const anotherPiece = useAnotherPieceLookup(result?.searchId ?? (state.kind === "loading" ? state.searchId : null), Platform.OS === "ios");
   // Voie C (lot c) : l'indice désigne toutes les propositions de l'écran —
-  // recherche visuelle d'abord, puis les sections du complément. Prix
-  // d'abord (lib/price-first.ts) : sans choix de la personne, la grande carte
-  // est la mieux classée avec un prix, d'abord dans la devise du pays de la
-  // recherche (comme « Boutique à l'étranger ») — ou, rouverte depuis
-  // « Récemment spottées », la proposition de la vignette ; une pièce déjà
-  // gardée ou achetée passe devant.
+  // recherche visuelle d'abord, puis les sections du complément. Sans choix de
+  // la personne, la grande carte est la plus proche de la recherche, sans prix
+  // ou épuisée comprise (lib/price-first.ts, 30 décembre 2026) — ou, rouverte
+  // depuis « Récemment spottées », la proposition de la vignette ; une pièce
+  // déjà gardée ou achetée passe devant.
   const startOptions: StartOptions = { country: searchCountryFrom(acceptLanguage()), matchId: matchId ?? null };
   // Relecture du lot : la grande carte de « Pertinence » se choisit sur les prix connus à l'ouverture (`openingResult`) ;
   // un prix lu compte au geste suivant pour le tri, les filtres et « Le moins cher », jamais pour changer la grande carte.
   // withOffers ne change jamais l'ordre : les indices sont les mêmes que dans `result`.
   const openingResult = readyResult ? withOffers(readyResult, arrivedOffers, "attach") : null;
-  const bestIndex = openingResult ? bestProposalIndex(openingResult, startOptions.country) : 0;
   const startIndex = openingResult ? startIndexOf(choice, openingResult, startOptions) : 0;
   const selectedIndex = choice.chosen ?? startIndex;
   // Tri des résultats (lib/result-sort.ts) : en « Pertinence » sans filtre,
@@ -1329,7 +1315,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     heroReveal.revealHero(result ? (allPieces(result)[index]?.name ?? null) : null, still);
   }
 
-  /** Nouveau tri (pour cette recherche seulement) ou filtre (gardé pour les recherches suivantes). Changer de
+  /** Nouveau tri ou filtre, pour cette recherche seulement. Changer de
    * tri rend la main au tri (la première du tri passe en grand) ; la grande
    * carte de « Pertinence », elle, reste celle d'avant (aucun geste n'est perdu). */
   function changeView(next: ResultView) {
@@ -1339,9 +1325,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       setPickedInPriceList(false);
       priceSortRef.current = isPriceSort(next.sort) ? next.sort : null;
       revealWords.current = false;
-      setSort(next.sort);
     }
-    chooseResultView(view, next);
+    const change = resultViewChangeProps(view, next);
+    if (change) track("result_view_changed", change);
+    setView(next);
     // Retours du build 4 : la rangée de pastilles est collée en haut, la page peut être loin dessous ; elle revient en
     // douceur au début de la liste pour que la personne voie l'effet de son geste (rien ne bouge en haut de page).
     heroReveal.afterViewChange();
@@ -1349,28 +1336,13 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   /** « Résultats pour vos mots » vient d'arriver et de prendre sa place : une
    * fois, l'écran l'amène en haut s'il est arrivé au-dessus de la partie
-   * visible (section « Sans prix » dépliée) ; sinon il ne bouge pas — la
+   * visible ; sinon il ne bouge pas — la
    * personne a pu toucher une carte pendant l'attente, passée en grand en haut. */
   function onWordsLayout(event: LayoutChangeEvent) {
     const { y, height } = event.nativeEvent.layout;
     if (!revealWords.current || height === 0) return;
     revealWords.current = false;
     heroReveal.revealArrivedSection(y);
-  }
-
-  /** La section « Sans prix » en haut de l'écran. Sa place est mesurée au
-   * moment du geste : sur le site, onLayout ne suit pas une section qui se
-   * déplace sans changer de taille (« Voir plus » au-dessus, vos mots). */
-  function scrollToWithoutPrice() {
-    const content = (scrollRef.current as unknown as { getInnerViewRef?: () => View | null } | null)?.getInnerViewRef?.();
-    const fallback = () => heroReveal.scrollToSection(noPriceTop.current);
-    if (!noPriceSection.current || !content) return fallback();
-    noPriceSection.current.measureLayout(content, (_x, y) => heroReveal.scrollToSection(y), fallback);
-  }
-
-  function announceWithoutPrice(open: boolean, count: number) {
-    // En file d'attente : dit après ce que VoiceOver lit déjà, sans le couper.
-    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibilityWithOptions(open ? t.result.withoutPriceShown(count) : t.result.withoutPriceHidden(count), { queue: true });
   }
 
   // ---- Rendus ----
@@ -1565,12 +1537,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   const reported = reportedFor(piece);
   const alertLine = piece ? alertLineOf(piece) : null;
-  // Prix d'abord (lib/price-first.ts) : « Autres propositions » avec un prix,
-  // le complément, puis la section repliée « Sans prix » ; tout comme avant
-  // quand rien n'a de prix. Chaque clic garde son rang d'origine.
+  // Du plus proche au moins proche (lib/price-first.ts) : « Autres propositions », avec ou sans prix, puis le
+  // complément. Chaque clic garde son rang d'origine.
   const sections = layout.sections;
   const others = sections.others;
-  const withoutPriceCount = sections.withoutPrice.length;
   // 11 autres propositions d'emblée (la meilleure + 11 = 12 images à
   // charger), le reste — jusqu'à 40 au total avec la règle des prix — sur demande.
   const visibleOthers = showAllOthers ? others : others.slice(0, OTHERS_SHOWN_FIRST);
@@ -1578,17 +1548,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Le message « aucun prix » et le texte du tri suivent la grande carte d'office, pas celle que la personne choisit.
   // Relecture du lot : sur les prix affichés (lus compris), jamais « aucun prix » au-dessus d'un prix lu.
   const noticeShown = noPriceNoticeShown(marksResult ?? NO_LISTS, startIndex);
-  const wordsNote = wordsSortNote(result, startIndex);
-  const wordsLine = wordsNote && !priceSort ? (wordsNote === "words" ? t.result.sortedByWords : t.result.sortedByWordsPriceFirst) : null;
-  // « Ce n'est pas la bonne pièce ? » : voir gratuitement les propositions repliées avant toute nouvelle recherche (relecture ORD-5).
+  const wordsLine = wordsSortNote(result, startIndex) && !priceSort ? t.result.sortedByWords : null;
   const successList = successCorrections(corrections.context);
   // Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026 ; analyse
-  // « expérience » n° 13) : la recherche avec des mots, quand le serveur la propose, est la deuxième solution de la
+  // « expérience » n° 13) : la recherche avec des mots, quand le serveur la propose, est la première solution de la
   // feuille (gratuite) au lieu d'un bloc « Pas tout à fait ça ? » à part en bas de la page ; partie d'elle-même (lien
   // vidéo sans prix), elle reste en bas, à sa place.
   const describeOffered = Boolean(result.searchId && result.complement?.suggestText) && !autoTextRunning;
-  // Trié par prix, pas de section « Sans prix » où descendre : les propositions sans prix sont en fin de liste.
-  const sheetActions = successSheetActions(successList, priceSort ? 0 : withoutPriceCount, describeOffered);
+  const sheetActions = successSheetActions(successList, describeOffered);
   // Build 7 : « Votre pièce » touchable, « Entourer à nouveau » : ouvre l'écran où l'on entoure, sur la même image
   // (la même action que dans « Ce n'est pas la bonne pièce ? ») ; jamais une recherche d'un toucher.
   // Build 7 (lot « branchement ») : UNE seule action — « Une autre pièce de cette vidéo › » (textes et toucher de
@@ -1623,7 +1590,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Surtitre de la grande carte : en « Pertinence », comme avant ; en tri par prix, toujours exactement vrai (jamais « Meilleure proposition »).
   const bigLabel = priceSort
     ? sortedCardLabelText(sortedCardLabel(bigIndex, priceSort, { cheapest, mostExpensive: priceMarks.mostExpensive, matchesWords: pieceMatchesWords(result, bigIndex) }))
-    : bigCardLabelText(bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex)));
+    : bigCardLabelText(bigCardLabel(selectedIndex, closestIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex)));
   // « Le moins cher » sur la rangée des mentions en « Pertinence » ; en tri par prix, c'est le surtitre qui le dit (jamais deux fois).
   const cheapestBadge = !priceSort && bigIndex === cheapest;
   const lowest = priceMarks.summary ? priceMarks.summary.cheapest.piece : null;
@@ -1641,28 +1608,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : ce que montre ce résultat, pour
   // les sections de « À propos » (seulement celles qui s'appliquent ; lib/about-results.ts).
   const about = aboutFacts(allPieces(result), { verdict: verdictNode !== null, resale: Boolean(result.luxuryResale) });
-
-  function toggleWithoutPrice() {
-    const open = !noPriceOpen;
-    setNoPriceOpen(open);
-    if (open) track("no_price_results_opened", { results_count: withoutPriceCount, context: "section" });
-    announceWithoutPrice(open, withoutPriceCount);
-  }
-
-  /** Depuis « Ce n'est pas la bonne pièce ? » : la feuille se referme, la
-   * section s'ouvre et l'écran y descend, une fois la feuille refermée — sur
-   * le site, le lien qui l'a ouverte reprend alors le focus, ce qui fait
-   * remonter la page jusqu'à lui. Filet si la fermeture n'est pas signalée. */
-  function showWithoutPriceFromSheet() {
-    afterCorrectionsSheet.current = scrollToWithoutPrice;
-    setCorrectionsOpen(false);
-    if (!noPriceOpen) {
-      setNoPriceOpen(true);
-      track("no_price_results_opened", { results_count: withoutPriceCount, context: "not_right" });
-    }
-    announceWithoutPrice(true, withoutPriceCount);
-    setTimeout(runAfterCorrectionsSheet, 700);
-  }
 
   /** Croquis 42 : « Décrire avec des mots » : la feuille se referme, puis « Que cherchez-vous ? » s'ouvre en bas de la
    * page, le champ prêt (la recherche avec des mots de toujours : components/text-search-prompt.tsx). */
@@ -1682,8 +1627,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   // ce qu'elle coûte. « Entourer à nouveau » garde le cercle de la recherche (spot/ciblage.tsx, `again`). L'ancienne
   // recherche par lien (« Ajouter la vidéo ») garde son explication, sous les lignes.
   const sheetOptions: CorrectionsSheetOption[] = sheetActions.flatMap((action): CorrectionsSheetOption[] => {
-    if (action === "show_without_price")
-      return [{ key: action, label: t.result.notRightWithoutPrice, detail: t.result.notRightWithoutPriceDetail(withoutPriceCount), cost: "free", onPress: showWithoutPriceFromSheet }];
     if (action === "describe") return [{ key: action, label: t.result.notRightDescribe, detail: t.result.notRightDescribeDetail, cost: "free", onPress: describeFromSheet }];
     if (action === "add_video") return [];
     const correction = fromSheet(corrections.actions[action]);
@@ -1810,8 +1753,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             (y + hauteur > défilement), qui prendraient alors la ligne d'après comme repère. */}
         <View collapsable={false} testID="verdict-place" style={styles.verdictPlace} />
         {/* Voie C : le décompte, le tri et l'absence de prix parlent de la recherche visuelle seule.
-            Prix d'abord : « aucun prix » quand la recherche visuelle n'en a aucun et que la grande carte
-            d'office n'en a pas non plus (sinon elles sont toutes repliées en bas, avec le même texte). */}
+            « Aucun prix » : quand la recherche visuelle n'en a aucun et que la grande carte d'office n'en a pas non plus. */}
         {/* Lot « fidélité aux maquettes » : le décompte est passé dans la barre du haut ; ici, l'ordre seul, quand il s'applique. */}
         {/* Toujours posée (une boîte vide quand elle n'a rien à dire, jamais aplatie) : l'indice de la rangée collée ne
             dépend d'aucune ligne facultative, sur l'iPhone comme sur le site (retours du build 4). */}
@@ -2140,8 +2082,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                     label={t.result.showMore(hiddenCount)}
                     onPress={() => {
                       setShowAllOthers(true);
-                      // price_first : cette section ne montre que des propositions avec prix (analytics-events.ts, relecture F5).
-                      track("similar_results_opened", { price_first: !noPriceAnywhere(result) });
+                      // price_first : faux depuis le 30 décembre 2026, la section montre aussi les sans prix (analytics-events.ts).
+                      track("similar_results_opened", { price_first: false });
                     }}
                     fullWidth
                     style={styles.secondary}
@@ -2150,9 +2092,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               </>
             ) : null}
 
-            {/* Voie C (lot c) : le complément, sous « Autres propositions » — jamais à leur place. Prix d'abord : la
-                grande carte n'en vient que si aucune proposition de la recherche visuelle n'a de prix, et jamais
-                quand les boutiques arrivent après l'affichage (boutiques ensuite : la ligne d'attente, à leur place). */}
+            {/* Voie C (lot c) : le complément, sous « Autres propositions » — jamais à leur place. La grande carte n'en
+                vient que pour la pièce chez sa marque, ou quand la recherche visuelle n'a aucune vraie page de pièce
+                (boutiques ensuite : la ligne d'attente, à leur place). */}
             {result.complement?.pending ? <ShopsPending /> : null}
             <ResultComplement source="ai" others={sections.shopping} query={result.complement?.query} onSelect={selectPiece} placements={placements} cheapestIndex={cheapest} />
             <View onLayout={onWordsLayout}>
@@ -2167,22 +2109,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   cheapestIndex={cheapest}
                 />
               )}
-            </View>
-            {/* Prix d'abord : les propositions sans prix en dernier, repliées ; « Que cherchez-vous ? » reste tout en bas (clavier). */}
-            <View
-              ref={noPriceSection}
-              onLayout={(event) => {
-                noPriceTop.current = event.nativeEvent.layout.y;
-              }}
-            >
-              <NoPriceSection
-                pieces={sections.withoutPrice}
-                open={noPriceOpen}
-                onToggle={toggleWithoutPrice}
-                caption={!noticeShown}
-                onSelect={selectPiece}
-                placements={placements}
-              />
             </View>
           </>
         )}

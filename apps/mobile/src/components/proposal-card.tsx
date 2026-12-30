@@ -39,7 +39,7 @@ import { ACCESSIBILITY_TEXT_SCALE_FROM, cardNameMaxScale, centeredSlack, oneLine
 
 /** Toucher l'image ou le nom montre la proposition en grand ; le lien, juste
  * dessous, ouvre la boutique. `placement` : sa place à l'écran, pour les
- * statistiques du clic (prix d'abord, lib/price-first.ts). `cheapest` : la
+ * statistiques du clic (lib/price-first.ts). `cheapest` : la
  * moins chère de la devise dominante (lib/result-sort.ts). Retours du build 5 :
  * la seule carte de proposition de l'app, aussi dans les tris par prix (la
  * ligne à petite vignette a disparu). Retours du build 2 (24 novembre 2026) :

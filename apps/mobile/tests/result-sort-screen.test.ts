@@ -4,12 +4,11 @@ import { describe, expect, it } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { formatPrice } from "../src/lib/format";
-import { DEFAULT_RESULT_VIEW, keptResultView, parseResultView, resultLayout, serializeResultView, type ResultView } from "../src/lib/result-sort";
+import { DEFAULT_RESULT_VIEW, resultLayout } from "../src/lib/result-sort";
 
 // Tri des résultats (2026-11-08) : écran Résultat et composants. Pas de rendu
-// de composants ici (vitest.config.ts) : les fichiers sont lus, comme pour la
-// section « Sans prix » (no-price-section.test.ts) ; la disposition elle-même
-// est testée dans result-sort.test.ts (resultLayout).
+// de composants ici (vitest.config.ts) : les fichiers sont lus ; la disposition
+// elle-même est testée dans result-sort.test.ts (resultLayout).
 const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
 const screen = read("app/(app)/spot/result.tsx");
 const bar = read("components/result-sort-bar.tsx");
@@ -67,7 +66,7 @@ describe("le contrôle de tri, en haut de la liste", () => {
     expect(bar.match(/minHeight: size\.touchTarget/g)?.length).toBeGreaterThanOrEqual(3);
   });
 
-  it("l'écran le place en haut, avant « Votre pièce » et la grande carte ; les filtres viennent de l'appareil, le tri de cette recherche", () => {
+  it("l'écran le place en haut, avant « Votre pièce » et la grande carte ; tri et filtres : ceux de cet écran seulement", () => {
     // Retours du build 4 : la rangée de pastilles (collée en haut) puis la ligne grise, deux enfants de la page.
     // Croquis 29 (validé par le fondateur le 16 décembre 2026) : la ligne grise passe sous le prix de la grande carte quand
     // il y en a une ; « Votre pièce » est posée sur la grande image.
@@ -77,8 +76,7 @@ describe("le contrôle de tri, en haut de la liste", () => {
     expect(sortBar).toBeLessThan(screen.indexOf("<ResultInfoLine summary={summaryText} verdict={verdictNode} shopsAwaited={shopsAwaited} />"));
     expect(sortBar).toBeLessThan(screen.indexOf("<YourPieceChip image={yourPiece} action={yourPieceAction} />"));
     expect(sortBar).toBeLessThan(screen.indexOf("onLayout={heroReveal.onHeroLayout}"));
-    expect(screen).toContain("const { resultView: keptView, chooseResultView } = usePreferences();");
-    expect(screen).toContain("const view: ResultView = { ...keptView, sort };");
+    expect(screen).toContain("const [view, setView] = useState<ResultView>(DEFAULT_RESULT_VIEW);");
   });
 });
 
@@ -87,15 +85,16 @@ describe("« Pertinence » : l'écran d'avant, dans le même ordre", () => {
     expect(screen).toContain("const layout = resultLayout(result ?? NO_LISTS, view, { selectedIndex, pickedInPriceList, country: startOptions.country });");
   });
 
-  it("mêmes sections, dans le même ordre : autres propositions, ligne d'attente, boutiques, vos mots, « Sans prix »", () => {
+  it("mêmes sections, dans le même ordre : autres propositions, ligne d'attente, boutiques, vos mots (30 décembre 2026 : plus de « Sans prix »)", () => {
     let from = screen.indexOf(") : (", screen.indexOf("{priceSort ? ("));
     // Croquis 42 (16 décembre 2026) : « Que cherchez-vous ? » reste tout en bas, ouvert depuis la feuille « Ce n'est pas
     // la bonne pièce ? » (ou parti de lui-même), plus affiché d'office.
-    for (const marker of ["{t.result.otherProposals}", "<ShopsPending />", '<ResultComplement source="ai"', 'source="words"', "<NoPriceSection", "textSearch(!describeOpen)"]) {
+    for (const marker of ["{t.result.otherProposals}", "<ShopsPending />", '<ResultComplement source="ai"', 'source="words"', "textSearch(!describeOpen)"]) {
       const at = screen.indexOf(marker, from);
       expect(at, marker).toBeGreaterThan(from);
       from = at;
     }
+    expect(screen).not.toMatch(/NoPriceSection|withoutPrice\b/);
   });
 
   it("la grande carte : en « Pertinence », toujours celle de l'écran, jamais retirée par un filtre (resultLayout)", () => {
@@ -190,8 +189,7 @@ describe("tri par prix : la même page qu'en « Pertinence »", () => {
     expect(screen).not.toContain("function selectFromPriceList");
     const change = screen.slice(screen.indexOf("function changeView"), screen.indexOf("/** « Résultats pour vos mots » vient d'arriver"));
     expect(change).toContain("setPickedInPriceList(false);");
-    expect(change).toContain("setSort(next.sort);");
-    expect(change).toContain("chooseResultView(view, next);");
+    expect(change).toContain("setView(next);");
     // Rouvert depuis « Récemment spottées » : la pièce de la vignette, comme une carte touchée.
     expect(screen).toContain("const [pickedInPriceList, setPickedInPriceList] = useState(Boolean(matchId));");
   });
@@ -222,46 +220,26 @@ describe("tri par prix : la même page qu'en « Pertinence »", () => {
   });
 });
 
-describe("filtres gardés sur l'appareil (même façon que la langue et l'apparence) ; le tri, jamais (b9)", () => {
-  it("lu au démarrage avec la langue, écrit à chaque changement, toujours sous try/catch", () => {
-    expect(preferences).toContain("return keptResultView(parseResultView(await AsyncStorage.getItem(RESULT_VIEW_STORAGE_KEY)));");
-    expect(preferences).toContain("await AsyncStorage.setItem(RESULT_VIEW_STORAGE_KEY, serializeResultView(kept));");
-    for (const call of ["AsyncStorage.getItem(RESULT_VIEW_STORAGE_KEY)", "AsyncStorage.setItem(RESULT_VIEW_STORAGE_KEY"]) {
-      const before = preferences.slice(0, preferences.indexOf(call));
-      expect(before.lastIndexOf("try {"), call).toBeGreaterThan(before.lastIndexOf("catch"));
-      expect(preferences.indexOf("} catch {", before.length), call).toBeGreaterThan(before.length);
-    }
-    expect(preferences).toContain('track("result_view_changed", change);');
-    // L'événement compare au tri et aux filtres de l'écran (le tri n'est plus dans les préférences).
-    expect(preferences).toContain("const change = resultViewChangeProps(current, next);");
+// Décision du fondateur du 30 décembre 2026 : « enlever ces filtres à la base où on met qu'avec prix directement ».
+// Avant, « Avec prix » et « En stock » étaient gardés sur l'appareil et repris à chaque recherche.
+describe("ni tri ni filtre gardés d'une recherche à l'autre", () => {
+  it("chaque écran Résultat s'ouvre en « Pertinence », sans filtre ; seul un geste sur cet écran les change", () => {
+    expect(screen).toContain("const [view, setView] = useState<ResultView>(DEFAULT_RESULT_VIEW);");
+    expect(screen.match(/setView\(/g)).toEqual(["setView("]);
+    expect(resultLayout({ pieces: [] }, DEFAULT_RESULT_VIEW, { selectedIndex: 0, pickedInPriceList: false, country: "fr" })).toMatchObject({ priceList: null, emptyWithFilter: false, emptyWithStockFilter: false });
   });
 
-  it("une nouvelle recherche s'ouvre en « Pertinence » même si un tri par prix a été choisi avant", () => {
-    // Recherche 1 : « Prix décroissant » choisi, avec « Avec prix seulement ».
-    const chosen: ResultView = { sort: "price_desc", withPriceOnly: true };
-    // Ce que l'app en garde, en mémoire (PreferencesProvider) comme sur l'appareil : le filtre, jamais le tri.
-    const kept = keptResultView(chosen);
-    expect(kept).toEqual({ sort: "relevance", withPriceOnly: true });
-    expect(parseResultView(serializeResultView(kept))).toEqual(kept);
-    expect(preferences).toContain("const kept = keptResultView(next);");
-    expect(preferences).toContain("setStored((previous) => (previous ? { ...previous, resultView: kept } : previous));");
-    expect(preferences).not.toContain("resultView: next");
-    expect(preferences).not.toContain("serializeResultView(next)");
-    // Un « Prix décroissant » gardé sur le téléphone par une version précédente : ignoré au lancement, sans bruit ;
-    // le filtre gardé avec lui reste (aucun autre réglage touché).
-    expect(keptResultView(parseResultView(JSON.stringify({ sort: "price_desc", withPriceOnly: false })))).toEqual(DEFAULT_RESULT_VIEW);
-    expect(keptResultView(parseResultView(JSON.stringify({ sort: "price_asc", withPriceOnly: true, inStockOnly: true })))).toEqual({ sort: "relevance", withPriceOnly: true, inStockOnly: true });
-    // Recherche 2 (ou rouverte depuis l'historique) : un nouvel écran, dont le tri part de « Pertinence » ; seul un
-    // geste sur cet écran le change, pour cette recherche seulement.
-    expect(DEFAULT_RESULT_VIEW.sort).toBe("relevance");
-    expect(screen).toContain("const [sort, setSort] = useState<ResultSort>(DEFAULT_RESULT_VIEW.sort);");
-    expect(screen).toContain("const view: ResultView = { ...keptView, sort };");
-    expect(screen).not.toContain("const { resultView: view");
-    expect(screen.match(/setSort\(/g)).toEqual(["setSort("]);
-    // L'écran qui s'ouvre est celui de « Pertinence » (aucune liste triée par prix), le filtre gardé compris.
-    const options = { selectedIndex: 0, pickedInPriceList: false, country: "fr" };
-    expect(resultLayout({ pieces: [] }, chosen, options).priceList).not.toBeNull();
-    expect(resultLayout({ pieces: [] }, { ...kept, sort: DEFAULT_RESULT_VIEW.sort }, options).priceList).toBeNull();
+  it("un ancien choix gardé sur l'appareil est effacé au démarrage, jamais relu, et rien ne le réécrit", () => {
+    expect(preferences).toContain('const FORGOTTEN_RESULT_FILTERS_KEY = "spotto.tri-resultats";');
+    expect(preferences).toContain("void AsyncStorage.removeItem(FORGOTTEN_RESULT_FILTERS_KEY).catch(() => {});");
+    expect(preferences.match(/FORGOTTEN_RESULT_FILTERS_KEY/g)).toHaveLength(2);
+    expect(preferences).not.toMatch(/resultView|chooseResultView/i);
+  });
+
+  it("la statistique du changement part de l'écran, comparée à son choix", () => {
+    const change = screen.slice(screen.indexOf("function changeView"), screen.indexOf("/** « Résultats pour vos mots » vient d'arriver"));
+    expect(change).toContain("resultViewChangeProps(view, next)");
+    expect(change).toContain('track("result_view_changed", ');
   });
 });
 

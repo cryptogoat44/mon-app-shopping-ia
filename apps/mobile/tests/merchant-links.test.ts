@@ -243,11 +243,11 @@ describe("prix d'abord : place de la proposition dans la statistique du clic", (
       matchId: "match-prix-d-abord",
       url: "https://marchand.example/sans-prix",
       context: "result",
-      placement: { rank: 3, displayed_position: 9, in_no_price_section: true },
+      placement: { rank: 3, displayed_position: 9 },
     });
 
     expect(analyticsMock).toHaveBeenCalledOnce();
-    expect(analyticsMock).toHaveBeenCalledWith("merchant_link_opened", { context: "result", rank: 3, displayed_position: 9, in_no_price_section: true });
+    expect(analyticsMock).toHaveBeenCalledWith("merchant_link_opened", { context: "result", rank: 3, displayed_position: 9 });
     expect(trackMock).toHaveBeenCalledWith("match-prix-d-abord", "result");
   });
 

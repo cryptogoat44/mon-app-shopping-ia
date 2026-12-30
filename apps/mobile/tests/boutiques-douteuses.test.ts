@@ -8,7 +8,7 @@ import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { termsOfUse } from "../src/legal/conditions";
 import { termsOfUseEn } from "../src/legal/conditions.en";
-import { bestProposalIndex, bigCardLabel, noPriceNoticeShown, priceFirstSections, startProposalIndex } from "../src/lib/price-first";
+import { bestProposalIndex, bigCardLabel, closestIndex, priceFirstSections, startProposalIndex } from "../src/lib/price-first";
 import { allPieces } from "../src/lib/result-sections";
 import { cheapestIndex, priceSortedList, priceSummary } from "../src/lib/result-sort";
 import { matchToPiece, toSpotResult } from "../src/lib/spot-result";
@@ -174,8 +174,8 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
     expect(bestProposalIndex(markedLater, "fr")).toBe(0);
   });
 
-  it("grande carte prise dans le complément (aucun prix dans la recherche visuelle, au rechargement du site comme à l'ouverture) : la première REÇUE de « Cette pièce dans d'autres boutiques », jamais la boutique officielle ou connue que le serveur y remonte", () => {
-    const lens = [match("p1", null), match("p2", null), match("p3", null)];
+  it("grande carte prise dans le complément (30 décembre 2026 : seulement quand la recherche visuelle n'a aucune vraie page de pièce) : la première REÇUE de « Cette pièce dans d'autres boutiques », jamais la boutique officielle ou connue que le serveur y remonte", () => {
+    const lens = [match("p1", null, { listing: true }), match("p2", null, { listing: true }), match("p3", null, { listing: true })];
     // Refusé : nike.com, reçue 8ᵉ, envoyée en tête de la section (boutique officielle de la marque).
     const official = result([
       ...lens,
@@ -184,12 +184,11 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
       match("p5", 122, { origin: "shopping", merchantUrl: "https://boutique-d.fr/p5" }),
     ]);
     const best = bestProposalIndex(official, "fr");
-    // Permis : la première reçue avec un prix, boutique-c.fr (rang 4), libellé « Meilleure proposition avec prix ».
+    // Permis : la première reçue, boutique-c.fr (rang 4), libellé « Meilleure proposition ».
     expect(allPieces(official)[best]!.id).toBe("p4");
     const start = startProposalIndex(official, { country: "fr" });
     expect(start).toBe(best);
-    expect(bigCardLabel(start, best)).toBe("bestWithPrice");
-    expect(noPriceNoticeShown(official, start)).toBe(false);
+    expect(bigCardLabel(start, closestIndex(official))).toBe("best");
     // Refusé : une boutique connue reçue 3ᵉ, remontée de 2 places par le serveur.
     const known = result([
       ...lens,
@@ -198,16 +197,16 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
       match("p5", 122, { origin: "shopping" }),
     ]);
     expect(allPieces(known)[bestProposalIndex(known, "fr")]!.id).toBe("p4");
-    // La première reçue sans prix : la première proposition Lens, comme avant (jamais la boutique remontée).
+    // La première reçue sans prix : elle quand même, jamais la boutique remontée (30 décembre 2026 : le prix ne compte pas).
     const firstWithoutPrice = result([...lens, match("p8", 135, { origin: "shopping", offerMark: "official_shop" }), match("p4", null, { origin: "shopping" })]);
-    expect(bestProposalIndex(firstWithoutPrice, "fr")).toBe(0);
-    // Un prix dans la recherche visuelle : rien ne change.
+    expect(allPieces(firstWithoutPrice)[bestProposalIndex(firstWithoutPrice, "fr")]!.id).toBe("p4");
+    // Une vraie page dans la recherche visuelle, même sans prix : la plus proche, jamais une boutique.
     const lensPriced = result([match("p1", null), match("p2", 99), match("p8", 135, { origin: "shopping", offerMark: "official_shop" }), match("p4", 115, { origin: "shopping" })]);
-    expect(allPieces(lensPriced)[bestProposalIndex(lensPriced, "fr")]!.id).toBe("p2");
+    expect(allPieces(lensPriced)[bestProposalIndex(lensPriced, "fr")]!.id).toBe("p1");
   });
 
   it("grande carte prise dans le complément : jamais une offre que le serveur range en fin de section (adresse douteuse, sans mention ; prix inhabituellement bas), même reçue la première", () => {
-    const lens = [match("p1", null), match("p2", null)];
+    const lens = [match("p1", null, { listing: true }), match("p2", null, { listing: true })];
     // Dans l'ordre envoyé : la boutique de la marque de la pièce, la boutique connue remontée, puis l'adresse douteuse en dernier.
     const dubiousFirst = result([
       ...lens,
@@ -220,8 +219,8 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
     const best = bestProposalIndex(dubiousFirst, "fr");
     // Permis : boutique-c.fr (rang 4), la première reçue que le serveur ne range pas en fin de section.
     expect(allPieces(dubiousFirst)[best]!.id).toBe("p4");
-    expect(bigCardLabel(startProposalIndex(dubiousFirst, { country: "fr" }), best)).toBe("bestWithPrice");
-    // Refusé : moncler-outlet.shop (rang 3, sans mention) n'est pas « Meilleure proposition avec prix » ; elle reste dans sa section.
+    expect(bigCardLabel(startProposalIndex(dubiousFirst, { country: "fr" }), closestIndex(dubiousFirst))).toBe("best");
+    // Refusé : moncler-outlet.shop (rang 3, sans mention) n'est pas « Meilleure proposition » ; elle reste dans sa section.
     expect(priceFirstSections(dubiousFirst, best).shopping.map(({ piece }) => piece.id)).toEqual(["p6", "p5", "p7", "p3"]);
     // Refusé : un prix inhabituellement bas reçu le premier, avec sa mention, ne passe pas non plus en grand.
     const unusualFirst = result([
@@ -244,7 +243,7 @@ describe("mentions des boutiques : ce que l'app reçoit et affiche", () => {
   it("le rang envoyé par le serveur suit la proposition ; illisible, il manque, et l'app reprend l'ordre affiché", () => {
     expect(matchToPiece(match("p7", 10)).rank).toBe(7);
     expect(matchToPiece(match("p7", 10, { rank: Number.NaN }))).not.toHaveProperty("rank");
-    const withoutRank = result([match("p1", null), match("p9", 50, { origin: "shopping", rank: Number.NaN }), match("p4", 40, { origin: "shopping" })]);
+    const withoutRank = result([match("p1", null, { listing: true }), match("p9", 50, { origin: "shopping", rank: Number.NaN }), match("p4", 40, { origin: "shopping" })]);
     expect(allPieces(withoutRank)[bestProposalIndex(withoutRank, "fr")]!.id).toBe("p9");
   });
 

@@ -14,7 +14,7 @@ const NEW: [AnalyticsEvent, AnalyticsProps][] = [
   ["plan_b_screenshot_chosen", { link_platform: "instagram", cause: "refused", query: "veste en daim" }],
   ["first_search_guide", { action: "skipped", step: 2, text: "Entourez la pièce" }],
   ["spot_completed", { outcome: "results", results_count: 12, complement: "shown", complement_count: 3, wait_ms: 2_349, shops_wait_ms: 9_951, searchId: "s-1" }],
-  ["merchant_link_opened", { context: "result", rank: 2, displayed_position: 1, in_no_price_section: false, mark: "official_shop", merchant: "Marque" }],
+  ["merchant_link_opened", { context: "result", rank: 2, displayed_position: 1, mark: "official_shop", merchant: "Marque" }],
 ];
 
 beforeEach(() => {
@@ -44,7 +44,7 @@ describe("même accord, même catalogue fermé", () => {
       ["plan_b_screenshot_chosen", { link_platform: "instagram", cause: "refused", ...common }],
       ["first_search_guide", { action: "skipped", step: 2, ...common }],
       ["spot_completed", { outcome: "results", results_count: 12, complement: "shown", complement_count: 3, wait_ms: 2_300, shops_wait_ms: 10_000, ...common }],
-      ["merchant_link_opened", { context: "result", rank: 2, displayed_position: 1, in_no_price_section: false, mark: "official_shop", ...common }],
+      ["merchant_link_opened", { context: "result", rank: 2, displayed_position: 1, mark: "official_shop", ...common }],
     ]);
     expect(JSON.stringify(sent)).not.toMatch(/tiktok\.com|consents|daim|pièce|s-1|Marque/);
   });

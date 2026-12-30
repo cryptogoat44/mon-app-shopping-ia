@@ -43,7 +43,7 @@ export interface OpenMerchantLinkOptions {
    * est-elle encore en ligne ?), et c'est sous ce lien que la réponse est gardée : un lien affilié change chaque mois.
    * Il n'est jamais ouvert à la place de `url`. */
   pieceUrl?: string | null;
-  /** Écran Résultat seulement (prix d'abord) : rang d'origine et place
+  /** Écran Résultat seulement : rang d'origine et place
    * affichée de la proposition, ajoutés aux statistiques d'usage du clic. Le
    * clic enregistré par le serveur, lui, reste celui de la proposition
    * (matchId), donc de son rang d'origine. */

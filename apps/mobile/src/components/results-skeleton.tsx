@@ -5,7 +5,7 @@ import { getActiveScheme } from "@/theme/tokens";
 import { surtitre } from "@/theme/surtitre";
 import { easing } from "@/theme/motion";
 import { t } from "@/i18n";
-import { usePreferences } from "@/lib/preferences-context";
+import { DEFAULT_RESULT_VIEW } from "@/lib/result-sort";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { BREATH_DELAY_MS, BREATH_HALF_MS, BREATH_LOW, breathingAllowed, fadeMs, NOTE_FADE_MS, THUMB_FADE_MS, UPLOAD_FADE_MS } from "@/lib/waiting-timeline";
 import type { UploadStep } from "@/lib/upload-steps";
@@ -200,7 +200,8 @@ export function ResultsSkeleton({
   const breath = useBreath(breathing);
   // Le bouton absent au premier rendu (l'attente) paraît en fondu ; présent d'emblée (le calque d'entrée), il est fixe.
   const leaveFades = useRef(onLeave === undefined);
-  const { resultView: view } = usePreferences();
+  // Une nouvelle recherche s'ouvre toujours sans tri ni filtre (décision du fondateur du 30 décembre 2026).
+  const view = DEFAULT_RESULT_VIEW;
   // La vignette n'a pas été connue d'emblée : quand elle arrive, elle paraît en fondu.
   const startedPending = useRef(thumbnail === "pending");
   // Croquis 29 : la forme de la grande image de la page (lib/result-hero.ts), à la même largeur.
@@ -209,7 +210,7 @@ export function ResultsSkeleton({
   const heroRatio = heroAspectRatio(Math.min(windowWidth, size.contentMaxWidth) - 2 * space.page, windowHeight, fontScale);
   // Elle respire quand elle est seule ; pendant l'attente, les vagues la remplissent.
   const hero = <Animated.View ref={heroPlace} collapsable={false} style={[styles.hero, { aspectRatio: heroRatio }, shapesOnly && !heroPlace ? { opacity: breath } : null]} testID="skeleton-hero" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />;
-  // Les pastilles du membre, telles qu'elles seront : inertes et cachées à VoiceOver (rien à trier encore). Puis la place de la
+  // Les pastilles, telles qu'elles seront : inertes et cachées à VoiceOver (rien à trier encore). Puis la place de la
   // rangée des liens (« Ce n'est pas la bonne pièce ? », que toute nouvelle recherche propose).
   const above = (
     <>

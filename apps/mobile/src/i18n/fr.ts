@@ -840,13 +840,7 @@ export const fr = {
     count: (n: number, query: string | null | undefined) =>
       `${n} proposition${n > 1 ? "s" : ""}${query ? ` pour « ${query} »` : ""}`,
     sortedByWords: "Triées selon vos mots",
-    // Prix d'abord : la première proposition remontée par vos mots n'a pas de
-    // prix, elle est repliée plus bas (relecture F4, à valider).
-    sortedByWordsPriceFirst: "Avec prix d'abord, puis selon vos mots",
     bestProposal: "Meilleure proposition",
-    // Prix d'abord : la grande carte proposée d'office quand ce n'est pas la
-    // première de la recherche (relecture E4, à valider).
-    bestWithPrice: "Meilleure proposition avec prix",
     otherProposal: "Autre proposition",
     otherProposals: "Autres propositions",
     showMore: (n: number) => `Voir plus (${n})`,
@@ -897,10 +891,7 @@ export const fr = {
     backToSpotter: "Retour à Spotter",
     notRight: "Ce n'est pas la bonne pièce ?",
     // Croquis 42 « Mauvais résultat : un seul endroit » (validé par le fondateur le 16 décembre 2026) : les solutions de
-    // la feuille, de la moins chère à la plus chère, chacune avec ce qu'elle coûte. Prix d'abord (relecture ORD-5) :
-    // voir gratuitement les propositions repliées sans prix avant toute nouvelle recherche.
-    notRightWithoutPrice: "Voir les pièces sans prix",
-    notRightWithoutPriceDetail: (n: number) => (n > 1 ? `${n} autres propositions` : "1 autre proposition"),
+    // la feuille, de la moins chère à la plus chère, chacune avec ce qu'elle coûte.
     notRightDescribe: "Décrire avec des mots",
     notRightDescribeDetail: "ex. « talons noirs vernis »",
     notRightCircleAgainDetail: "Votre cercle est gardé, ajustez-le",
@@ -917,15 +908,8 @@ export const fr = {
     noPriceTitle: "Aucune de ces propositions n'affiche de prix.",
     noPriceText:
       "Ce sont des pièces qui ressemblent à la vôtre, trouvées par notre recherche visuelle. Elles ne sont pas forcément en vente : ouvrez-les pour vérifier, ou entourez la pièce autrement.",
-    // Prix d'abord (décision du fondateur du 2026-11-03) : les propositions
-    // sans prix rangées en dernier, derrière un bouton. Textes à valider.
-    // Titre de la section, au-dessus du bouton (relecture E5, à valider).
+    // Tri par prix : titre des propositions sans prix, en fin de liste (components/price-sorted-list.tsx).
     withoutPriceTitle: "Sans prix affiché",
-    showWithoutPrice: (n: number) => (n > 1 ? `Voir les ${n} propositions sans prix` : "Voir la proposition sans prix"),
-    hideWithoutPrice: (n: number) => (n > 1 ? "Masquer les propositions sans prix" : "Masquer la proposition sans prix"),
-    // VoiceOver, après le bouton : la liste apparaît ou disparaît dessous (à valider).
-    withoutPriceShown: (n: number) => (n > 1 ? `${n} propositions sans prix, affichées ci-dessous.` : "La proposition sans prix est affichée ci-dessous."),
-    withoutPriceHidden: (n: number) => (n > 1 ? "Propositions sans prix masquées." : "Proposition sans prix masquée."),
     technicalTitle: "La recherche n'a pas abouti",
     // Panne du service, pas de la connexion de la personne (lot recherche coupée).
     technicalTip: "Le service de recherche n'a pas répondu. Réessayez dans un instant.",
@@ -1106,7 +1090,7 @@ export const fr = {
       hint: "Explique comment les propositions sont rangées, d'où viennent les prix et ce que disent les mentions.",
       title: "À propos de ces résultats",
       likenessTitle: "Ressemblance",
-      likeness: `Dans « Pertinence », les propositions vont de la plus proche à la moins proche de votre image, celles avec un prix d'abord ; les autres tris rangent par prix.`,
+      likeness: `Dans « Pertinence », les propositions vont de la plus proche à la moins proche de votre recherche, quels que soient leur prix et leur stock ; une page qui n'est pas celle de la pièce passe en dernier. Les autres tris rangent par prix.`,
       verdict: `« Pièce identifiée » : au moins deux boutiques connues ou sites officiels de marques, différents (ni places de marché, ni sites de revente), nomment dans leurs titres la même marque et le même modèle ; « probablement trouvée » : un seul. Cette phrase ne change pas l'ordre, et ${BRAND} ne vérifie ni qu'une pièce est d'origine, ni son état.`,
       marksTitle: "Mentions des boutiques",
       marks: `${BRAND} signale les boutiques officielles des marques, les boutiques connues et les prix inhabituellement bas. Dans « Cette pièce dans d'autres boutiques », les boutiques officielles et connues remontent un peu ; les prix inhabituellement bas passent en dernier.`,

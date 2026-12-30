@@ -37,7 +37,7 @@ const INSERTIONS: { name: string; present: (source: string) => boolean; remove: 
   },
   {
     name: "grande carte : pieceMatchesWords pièce par pièce",
-    present: (s) => s.includes("bigCardLabel(selectedIndex, bestIndex, firstAvailableIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex))"),
+    present: (s) => s.includes("bigCardLabel(selectedIndex, closestIndex(result), allPieces(result)[selectedIndex], pieceMatchesWords(result, selectedIndex))"),
     remove: (s) => s.replace(", pieceMatchesWords(result, selectedIndex))", ")"),
   },
   {

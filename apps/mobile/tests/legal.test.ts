@@ -1055,14 +1055,13 @@ describe("politique : pages des boutiques et pellicule (build 6)", () => {
 
 describe("fiche App Store — l'ordre des propositions", () => {
   const fiche = readFileSync(join(__dirname, "../app-store/FICHE.md"), "utf8");
-  // Une pièce sans prix peut passer en grand (mots du membre, pièce gardée, boutique de la marque) : jamais une règle absolue.
-  it("permis : « en général » / « usually »", () => {
-    expect(fiche).toContain("Les propositions avec un prix passent en général en premier.");
-    expect(fiche).toContain("Results with a price usually come first.");
+  // Décision du fondateur du 30 décembre 2026 : du plus proche au moins proche, prix et stock sans effet.
+  it("permis : du plus proche au moins proche", () => {
+    expect(fiche).toContain("Elles vont de la plus proche à la moins proche.");
+    expect(fiche).toContain("They go from the closest to the least close.");
   });
-  it("refusé : la règle absolue", () => {
-    expect(fiche).not.toContain("Les propositions avec un prix passent en premier.");
-    expect(fiche).not.toContain("Results with a price come first.");
+  it("refusé : l'ancienne règle, les propositions avec un prix en premier", () => {
+    expect(fiche).not.toMatch(/avec un prix passent[^.]*en premier|with a price (usually )?come first/);
   });
 });
 

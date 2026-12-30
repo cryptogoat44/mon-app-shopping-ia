@@ -1,8 +1,8 @@
 // Tri et filtre des résultats (demande du fondateur, 2026-11-08 : « je veux
 // les prix »). Écran Résultat seulement, affichage seulement : le serveur, ses
 // résultats et leurs rangs ne changent pas.
-// - « Pertinence » (par défaut) : l'écran d'aujourd'hui, inchangé (grande
-//   carte, sections, « Sans prix » replié : lib/price-first.ts).
+// - « Pertinence » (par défaut) : du plus proche au moins proche de la
+//   recherche, le prix et le stock sans effet (lib/price-first.ts).
 // - « Prix croissant » / « Prix décroissant » : la même page qu'en
 //   « Pertinence » (retours du build 5, « le même écrin partout ») : en grand,
 //   la première du tri (ou la carte touchée), puis toutes les autres
@@ -19,6 +19,9 @@
 // - Build 11 (point 7a) : en « Pertinence », la grande carte n'est jamais
 //   retirée par ces deux filtres (la page sautait) ; elle reste à sa place,
 //   avec ce qui lui manque (« Sans prix affiché », « Épuisée »).
+// - Décision du fondateur du 30 décembre 2026 (« enlever ces filtres à la
+//   base ») : aucun filtre au départ, et rien n'est gardé d'une recherche à
+//   l'autre. Le tri et les filtres valent pour la recherche en cours.
 // - Les indices restent ceux de la liste complète de l'écran (allPieces) :
 //   chaque carte et ses boutons visent toujours sa propre pièce.
 // Logique pure, testée. Imports relatifs : fichier testé par vitest.
@@ -33,52 +36,18 @@ export const RESULT_SORTS = ["relevance", "price_asc", "price_desc"] as const;
 export type ResultSort = (typeof RESULT_SORTS)[number];
 export type PriceSort = Exclude<ResultSort, "relevance">;
 
-/** Le tri (pour la recherche en cours, spot/result.tsx) et les filtres choisis (gardés sur l'appareil, preferences-context.tsx). */
+/** Le tri et les filtres choisis, pour la recherche en cours (spot/result.tsx) ; jamais gardés. */
 export interface ResultView {
   sort: ResultSort;
   withPriceOnly: boolean;
-  /** « En stock seulement » (lot « stock visible »). Absent : non (choix
-   * gardé avant ce lot, ou jamais touché). */
+  /** « En stock seulement » (lot « stock visible »). Absent : non. */
   inStockOnly?: boolean;
 }
 
 export const DEFAULT_RESULT_VIEW: ResultView = { sort: "relevance", withPriceOnly: false };
 
-export const RESULT_VIEW_STORAGE_KEY = "spotto.tri-resultats";
-
 export function isPriceSort(sort: ResultSort): sort is PriceSort {
   return sort === "price_asc" || sort === "price_desc";
-}
-
-/** Valeur gardée sur l'appareil ; illisible ou absente : le choix par défaut. */
-export function parseResultView(raw: unknown): ResultView {
-  if (typeof raw !== "string") return DEFAULT_RESULT_VIEW;
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (!value || typeof value !== "object") return DEFAULT_RESULT_VIEW;
-    const { sort, withPriceOnly, inStockOnly } = value as { sort?: unknown; withPriceOnly?: unknown; inStockOnly?: unknown };
-    return {
-      sort: typeof sort === "string" && (RESULT_SORTS as readonly string[]).includes(sort) ? (sort as ResultSort) : "relevance",
-      withPriceOnly: withPriceOnly === true,
-      ...(inStockOnly === true ? { inStockOnly: true } : {}),
-    };
-  } catch {
-    return DEFAULT_RESULT_VIEW;
-  }
-}
-
-export function serializeResultView(view: ResultView): string {
-  return JSON.stringify({ sort: view.sort, withPriceOnly: view.withPriceOnly, ...(view.inStockOnly === true ? { inStockOnly: true } : {}) });
-}
-
-/** Ce que l'app garde d'un tri et d'un filtre choisis, en mémoire comme sur
- * l'appareil : les filtres seulement (b9 : un « Prix décroissant » choisi une
- * fois passait des articles chers hors sujet devant la vraie pièce à toutes
- * les recherches suivantes). Le tri vaut pour la recherche en cours
- * (spot/result.tsx) : chaque nouvelle recherche s'ouvre en « Pertinence », et
- * un tri gardé par une version précédente de l'app est ignoré. */
-export function keptResultView(view: ResultView): ResultView {
-  return { ...view, sort: DEFAULT_RESULT_VIEW.sort };
 }
 
 // ---- Devises ----
@@ -169,7 +138,7 @@ export function priceListShown(list: readonly IndexedPiece[], bigCardIndex: numb
 
 /** Compteur de « Autres propositions » en tri par prix : les seules cartes
  * avec prix rangées sous ce titre (les sans prix ont leur titre « Sans prix
- * affiché », sans compteur, comme en « Pertinence ») ; tout sans prix : toutes. */
+ * affiché », sans compteur) ; tout sans prix : toutes. */
 export function priceListHeadCount(list: readonly IndexedPiece[]): number {
   const priced = list.filter(({ piece }) => hasPrice(piece)).length;
   return priced > 0 ? priced : list.length;
@@ -272,17 +241,17 @@ export function sortedCardLabel(index: number, sort: PriceSort, marks: { cheapes
 }
 
 /** « Avec prix seulement » en mode « Pertinence » : les mêmes sections, dans
- * le même ordre, sans les propositions sans prix ; « Sans prix » disparaît. */
+ * le même ordre, sans les propositions sans prix. */
 export function sectionsWithPriceOnly(sections: PriceFirstSections): PriceFirstSections {
   const priced = (list: IndexedPiece[]) => list.filter(({ piece }) => hasPrice(piece));
-  return { others: priced(sections.others), shopping: priced(sections.shopping), words: priced(sections.words), withoutPrice: [] };
+  return { others: priced(sections.others), shopping: priced(sections.shopping), words: priced(sections.words) };
 }
 
 /** « En stock seulement » : les mêmes sections, dans le même ordre, sans les
  * offres épuisées (les inconnues restent). */
 export function sectionsInStockOnly(sections: PriceFirstSections): PriceFirstSections {
   const available = (list: IndexedPiece[]) => list.filter(({ piece }) => !isSoldOut(piece));
-  return { others: available(sections.others), shopping: available(sections.shopping), words: available(sections.words), withoutPrice: available(sections.withoutPrice) };
+  return { others: available(sections.others), shopping: available(sections.shopping), words: available(sections.words) };
 }
 
 /** Le filtre que la grande carte ne remplit pas : « price » (« Avec prix
@@ -382,14 +351,13 @@ export function resultLayout(result: ResultLists, view: ResultView, options: { s
 
 /** Titre de la barre du Résultat (lot « fidélité aux maquettes ») : le nombre
  * de propositions que l'écran peut montrer avec le tri et les filtres choisis
- * — la grande carte comprise, et ce qui attend derrière « Voir plus » ou dans
- * la section repliée « Sans prix ». Les sections et la liste triée ne
+ * — la grande carte comprise, et ce qui attend derrière « Voir plus ». Les sections et la liste triée ne
  * contiennent jamais la grande carte (priceFirstSections, priceListShown) :
  * elle n'est comptée qu'une fois. Restée à sa place hors des filtres
  * (bigCardOutside) : pas comptée, les filtres ne la retiennent pas. */
 export function shownProposalCount(layout: ResultLayout): number {
   const { sections } = layout;
-  const listed = layout.priceList ? layout.priceList.length : sections.others.length + sections.shopping.length + sections.words.length + sections.withoutPrice.length;
+  const listed = layout.priceList ? layout.priceList.length : sections.others.length + sections.shopping.length + sections.words.length;
   return (layout.bigCard !== null && layout.bigCardOutside === null ? 1 : 0) + listed;
 }
 

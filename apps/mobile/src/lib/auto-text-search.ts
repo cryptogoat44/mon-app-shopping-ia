@@ -18,7 +18,7 @@
 //   serveur, lui, ne la fait qu'une fois quoi qu'il arrive (text_requested_at).
 // Logique pure, testée. Imports relatifs : fichier testé par vitest.
 import type { SpotResult } from "../api/types";
-import { noPriceAnywhere } from "./price-first";
+import { hasPrice } from "./price-first";
 import { allPieces } from "./result-sections";
 import type { SpotDraft } from "./spot-draft";
 
@@ -30,11 +30,10 @@ export function autoTextSearchWords(fromLaunch: boolean, draft: SpotDraft | null
   return draft.words?.trim() || null;
 }
 
-/** Aucune proposition de l'écran n'a de prix. noPriceAnywhere, sur toutes
- * les propositions : contrairement à l'affichage (où des boutiques arrivées
- * tard ne replient rien), un prix arrivé tard compte ici. */
+/** Aucune proposition de l'écran n'a de prix, boutiques arrivées après le
+ * premier affichage comprises. */
 export function noPriceAtAll(result: Pick<SpotResult, "pieces" | "complement">): boolean {
-  return noPriceAnywhere({ pieces: allPieces(result) });
+  return !allPieces(result).some(hasPrice);
 }
 
 /** Le résultat appelle-t-il la recherche automatique maintenant ? Terminé

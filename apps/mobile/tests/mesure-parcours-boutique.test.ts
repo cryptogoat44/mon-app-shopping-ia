@@ -34,12 +34,12 @@ describe("merchant_link_opened : la mention de l'offre", () => {
       matchId: "m-officielle",
       url: "https://marque.example/veste",
       context: "result",
-      placement: { rank: 4, displayed_position: 1, in_no_price_section: false },
+      placement: { rank: 4, displayed_position: 1 },
       mark: "official_shop",
     });
     await openMerchantLink({ matchId: "m-sans", url: "https://boutique.example/veste", context: "similar", mark: "none" });
     expect(analytics.mock.calls).toEqual([
-      ["merchant_link_opened", { context: "result", rank: 4, displayed_position: 1, in_no_price_section: false, mark: "official_shop" }],
+      ["merchant_link_opened", { context: "result", rank: 4, displayed_position: 1, mark: "official_shop" }],
       ["merchant_link_opened", { context: "similar", mark: "none" }],
     ]);
   });
