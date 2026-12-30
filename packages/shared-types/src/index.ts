@@ -1687,9 +1687,12 @@ export const MODERATION_NOTE_MAX_LENGTH = 500;
 /** Ce que la personne concernée apprend d'une décision : jamais qui l'a prise. */
 export interface ModerationNotice {
   action: ModerationActionType;
-  targetType: ReportTargetType;
+  /** « look » (migration 0077) : la page web d'un look, arrêtée ; elle se signale par e-mail, jamais dans l'app. */
+  targetType: ReportTargetType | "look";
   reason: ModerationReason | null;
   note: string | null;
+  /** Masqué tout seul après plusieurs signalements, avant notre vérification. Absent d'un ancien serveur. */
+  automatic?: boolean;
 }
 
 export type ModerationStatus = "open" | "handled";
@@ -4258,6 +4261,8 @@ export interface SharedLooksList {
 
 export interface StopLookRequest {
   link: string;
+  /** Le motif que lira l'auteur (migration 0077). Absent d'une ancienne app : « autre ». */
+  reason?: ReportReason;
 }
 
 /** 404 : page inconnue, arrêtée, expirée, compte suspendu ou supprimé (une seule réponse). */

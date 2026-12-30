@@ -522,7 +522,7 @@ describe("masquer, rétablir", () => {
 
     // Journal, auteur prévenu (motif et précision), signalement traité.
     expect(fake.table("moderation_actions")).toEqual([expect.objectContaining({ action: "hide", target_type: "collection", target_id: gifts.id, target_user_id: ALICE, reason: "inappropriate", admin_id: ADMIN })]);
-    expect((await notices(app, ALICE)).find((n) => n.type === "moderation")?.moderation).toEqual({ action: "hide", targetType: "collection", reason: "inappropriate", note: "Nom inapproprié" });
+    expect((await notices(app, ALICE)).find((n) => n.type === "moderation")?.moderation).toEqual({ action: "hide", targetType: "collection", reason: "inappropriate", note: "Nom inapproprié", automatic: false });
     expect((await notices(app, BOB)).find((n) => n.type === "report_handled")?.reportedType).toBe("collection");
 
     // Dans la file (« Traités ») : masquée, avec « Rétablir ».
@@ -618,6 +618,7 @@ describe("retirer la copie de l'image d'une envie", () => {
       targetType: "collection",
       reason: "image_rights",
       note: "Demande du titulaire des droits",
+      automatic: false,
     });
     expect((await notices(app, BOB)).some((n) => n.type === "report_handled" && n.reportedType === "collection")).toBe(true);
 

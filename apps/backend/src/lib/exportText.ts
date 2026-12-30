@@ -1397,7 +1397,7 @@ export const NOTIFICATION_LABELS: Record<NotificationType, Bilingual> = {
   tag: { fr: "vous a identifié(e) dans une publication.", en: "tagged you in a post." },
 };
 
-export const REPORT_TARGET_LABELS: Record<ReportTargetType, Bilingual> = {
+export const REPORT_TARGET_LABELS: Record<ReportTargetType | "look", Bilingual> = {
   user: { fr: "Un profil", en: "A profile" },
   post: { fr: "Une publication", en: "A post" },
   comment: { fr: "Un commentaire", en: "A comment" },
@@ -1405,6 +1405,8 @@ export const REPORT_TARGET_LABELS: Record<ReportTargetType, Bilingual> = {
   message: { fr: "Un message reçu", en: "A message you received" },
   // Lot modération des collections : la collection d'un ami (ou la vôtre, pour une décision qui vous concerne).
   collection: { fr: "Une collection", en: "A collection" },
+  // Seulement dans une décision (migration 0077) : jamais dans un signalement.
+  look: { fr: "La page web d'un look", en: "The web page of a look" },
 };
 
 /** « Signalement traité » : seulement le type du contenu signalé, jamais la

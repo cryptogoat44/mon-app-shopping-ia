@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { Platform, Share } from "react-native";
 import * as Clipboard from "expo-clipboard";
-import type { CreateLookResponse, LookPagesStatus, SharedLooksList, StopLookRequest } from "@monapp/shared-types";
+import type { CreateLookResponse, LookPagesStatus, ReportReason, SharedLooksList, StopLookRequest } from "@monapp/shared-types";
 import { ApiError, authorizedFetch } from "./api";
 import { track } from "./analytics";
 import { useAuth } from "./auth-context";
@@ -108,9 +108,9 @@ export async function stopLook(id: string): Promise<void> {
   track("look_stopped", { from: "settings" });
 }
 
-/** Modération : arrêter une page à partir du lien collé. */
-export async function stopLookAsAdmin(link: string): Promise<void> {
-  const payload: StopLookRequest = { link };
+/** Modération : arrêter une page à partir du lien collé ; son auteur lira le motif. */
+export async function stopLookAsAdmin(link: string, reason: ReportReason): Promise<void> {
+  const payload: StopLookRequest = { link, reason };
   await authorizedFetch("/api/admin/looks/stop", { method: "POST", body: JSON.stringify(payload) });
 }
 

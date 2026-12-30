@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, useWindowDimensions, View } from "react-native";
 import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useRouter } from "expo-router";
-import type { ModerationPage, ModerationStatus } from "@monapp/shared-types";
+import { REPORT_REASONS, type ModerationPage, type ModerationStatus, type ReportReason } from "@monapp/shared-types";
 import { color, font, radius, size, space } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { fetchModerationQueue } from "@/lib/api";
@@ -24,6 +24,8 @@ import { ACCESSIBILITY_TEXT_SCALE_FROM } from "@/lib/text-fit";
 import { themedStyles } from "@/theme/themed-styles";
 import { ApiError } from "@/lib/api-error";
 import { stopLookAsAdmin, useLookPagesStatus } from "@/lib/look-pages";
+import { reportReasonLabel } from "@/lib/moderation-labels";
+import { choiceActions, SettingsRow } from "@/components/settings-rows";
 
 // Modération (lot 5, section 5.B) : réservée aux administrateurs — l'entrée
 // des Réglages ne s'affiche que pour eux, et le serveur revérifie le rôle à
@@ -98,12 +100,16 @@ function QueueSkeleton() {
   );
 }
 
+/** Les motifs, dans la langue du moment. */
+const stopReasons = () => REPORT_REASONS.map((value) => ({ value, label: reportReasonLabel(value) }));
+
 /** Lot « page look » : arrêter une page signalée, à partir du lien collé (le serveur revérifie le rôle). */
 function StopLookField() {
   const status = useLookPagesStatus();
   const { fontScale } = useWindowDimensions();
   const { showToast } = useToast();
   const [link, setLink] = useState("");
+  const [reason, setReason] = useState<ReportReason>("inappropriate");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   if (!status?.manage) return null;
@@ -112,7 +118,7 @@ function StopLookField() {
     setBusy(true);
     setError(null);
     try {
-      await stopLookAsAdmin(link.trim());
+      await stopLookAsAdmin(link.trim(), reason);
       setLink("");
       showToast(t.look.moderationStopped);
     } catch (e) {
@@ -154,7 +160,16 @@ function StopLookField() {
         }}
       />
       {/* Le bouton arrive avec un lien : rien à toucher tant qu'il n'y a rien à arrêter. */}
-      {link.trim() !== "" || busy ? <Button variant="secondary" fullWidth label={t.look.stop} onPress={askStop} loading={busy} /> : null}
+      {link.trim() !== "" || busy ? (
+        <>
+          <SettingsRow
+            title={t.moderationQueue.reasonRow}
+            value={reportReasonLabel(reason)}
+            menu={{ label: t.moderationQueue.reason, title: t.moderationQueue.reason, actions: choiceActions(stopReasons(), reason, setReason) }}
+          />
+          <Button variant="secondary" fullWidth label={t.look.stop} onPress={askStop} loading={busy} />
+        </>
+      ) : null}
     </View>
   );
 }

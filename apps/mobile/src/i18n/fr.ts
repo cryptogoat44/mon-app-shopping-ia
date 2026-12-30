@@ -2340,6 +2340,10 @@ export const fr = {
     // Lot « conformité Apple » (migration 0037) : la bio ou la photo du profil.
     moderationBioRemoved: "Votre bio a été retirée par la modération, avec le lien de votre profil s'il y en avait un.",
     moderationAvatarRemoved: "Votre photo de profil a été retirée par la modération : elle n'est plus visible.",
+    // Point 4 de l'avocat (30 décembre 2026) : la page web d'un look, une décision automatique, et où contester.
+    moderationStoppedLook: "La page web d'un de vos looks a été arrêtée par la modération : son lien ne s'ouvre plus.",
+    moderationAutomatic: "Décision automatique après plusieurs signalements, avant notre vérification.",
+    moderationContest: "Pour contester cette décision : Réglages, puis « Nous contacter ».",
     moderationOther: "Une décision de la modération vous concerne.",
     moderationReason: (reason: string) => `Motif : ${reason}`,
     moderationNote: (note: string) => `Précision : ${note}`,

@@ -155,7 +155,7 @@ describe.skipIf(!migrated)("modération des collections, sur la base de dévelop
     expect(after.items.find((entry) => entry.id === target.id)).toMatchObject({ imageUrl: null, imageThumbUrl: null, title: before.title });
     const { data: copy } = await app.supabaseAdmin.from("collection_image_copies").select("image_url, image_thumb_url, image_removed_at").eq("user_id", alice.id).is("image_url", null).single();
     expect(copy).toMatchObject({ image_url: null, image_thumb_url: null, image_removed_at: expect.any(String) });
-    expect((await notifications(alice)).find((n) => n.type === "moderation")?.moderation).toEqual({ action: "remove_image", targetType: "collection", reason: "image_rights", note: "Droits du photographe" });
+    expect((await notifications(alice)).find((n) => n.type === "moderation")?.moderation).toEqual({ action: "remove_image", targetType: "collection", reason: "image_rights", note: "Droits du photographe", automatic: false });
     expect((await notifications(bruno)).some((n) => n.type === "report_handled" && n.reportedType === "collection")).toBe(true);
     expect((await removeImage(gifts.id, target.id)).json().error).toBe("already_removed");
     expect((await request(admin, "POST", `/api/admin/moderation/actions/${res.json().actionId}/undo`, {})).json().error).toBe("not_undoable");

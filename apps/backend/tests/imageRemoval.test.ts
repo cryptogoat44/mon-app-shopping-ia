@@ -201,7 +201,7 @@ describe("retirer l'image copiée (administrateurs seulement)", () => {
     // Journal, personne prévenue (motif neutre), signalement classé.
     expect(await journal(wishPost.id)).toEqual([{ action: "remove_image", reason: "image_rights", note: "Demande du titulaire des droits", target_type: "post" }]);
     const notice = (await notifications(owner)).find((n) => n.type === "moderation");
-    expect(notice?.moderation).toEqual({ action: "remove_image", targetType: "post", reason: "image_rights", note: "Demande du titulaire des droits" });
+    expect(notice?.moderation).toEqual({ action: "remove_image", targetType: "post", reason: "image_rights", note: "Demande du titulaire des droits", automatic: false });
     expect((await notifications(recipient)).some((n) => n.type === "report_handled" && n.reportedType === "post")).toBe(true);
 
     // File de modération : contenu traité, image retirée, plus de bouton.
@@ -249,7 +249,7 @@ describe("retirer l'image copiée (administrateurs seulement)", () => {
     });
     expect(await journal(piece.id)).toEqual([{ action: "remove_image", reason: "image_rights", note: null, target_type: "piece" }]);
     const notices = (await notifications(owner)).filter((n) => n.type === "moderation").map((n) => n.moderation);
-    expect(notices).toContainEqual({ action: "remove_image", targetType: "piece", reason: "image_rights", note: null });
+    expect(notices).toContainEqual({ action: "remove_image", targetType: "piece", reason: "image_rights", note: null, automatic: false });
     removedPieceId = piece.id;
   });
 
