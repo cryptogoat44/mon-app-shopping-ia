@@ -36,7 +36,7 @@ export function usePushNotifications(): void {
       skipOpening();
       if (target.kind === "purchases") lookForPurchases();
       router.push(notificationHref(target));
-    })
+    }, lookForPurchases)
       .then((unsubscribe) => {
         if (cancelled) unsubscribe();
         else stop = unsubscribe;

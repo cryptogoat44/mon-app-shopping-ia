@@ -62,10 +62,11 @@ async function accept(id: string): Promise<YesOutcome> {
   }
 }
 
-function sources(userId: string, quiet: () => boolean, show: ArrivalSources["show"]): ArrivalSources {
+function sources(userId: string, quiet: () => boolean, show: ArrivalSources["show"], askAgain: (inMs: number) => void): ArrivalSources {
   return {
-    async reported() {
-      const purchases = await fetchReportedPurchases();
+    async reported(fromShop) {
+      const { purchases, askAgainInMs } = await fetchReportedPurchases(fromShop);
+      if (askAgainInMs !== null) askAgain(askAgainInMs);
       if (purchases.length === 0) return purchases;
       const matchIds = purchases.map((purchase) => purchase.matchId);
       await forgetShopVisits(AsyncStorage, userId, matchIds, Date.now());
@@ -136,13 +137,14 @@ function ArrivalsHost({ userId }: { userId: string }) {
   const disturbed = useRef(() => {});
   const opened = useRef(() => {});
   const close = useRef(() => {});
-  const look = useRef((_now?: boolean) => {});
+  const look = useRef((_now?: boolean, _fromShop?: boolean) => {});
 
   useEffect(() => {
     let changedAt = Date.now();
     let askedAt = 0;
     let later: ReturnType<typeof setTimeout> | undefined;
     let missing: ReturnType<typeof setTimeout> | undefined;
+    let again: ReturnType<typeof setTimeout> | undefined;
     let openingOver = false;
 
     const quiet = () =>
@@ -155,35 +157,44 @@ function ArrivalsHost({ userId }: { userId: string }) {
       !isWriting();
 
     const current = createPurchaseArrivals(
-      sources(userId, quiet, (arrival) => {
-        clearTimeout(missing);
-        if (!arrival) return setShown(null);
-        preload(arrival);
-        let answered = arrival.kind !== "doubt";
-        setShown({ question: questionOf(arrival), actions: actionsFor(arrival, () => (answered = true)) });
-        close.current = () => {
-          if (!answered && arrival.kind === "doubt") passDoubt(AsyncStorage, userId, arrival.id, Date.now()).catch(() => {});
-          current.close();
-        };
-        opened.current = () => {
+      sources(
+        userId,
+        quiet,
+        (arrival) => {
           clearTimeout(missing);
-          if (arrival.kind === "party") lightTap();
-          if (arrival.kind === "silent") track("purchase_question", { action: "shown", context: arrival.context });
-        };
-        // iPhone : une fenêtre demandée pendant qu'une autre se ferme n'est jamais montrée.
-        if (Platform.OS === "ios") missing = setTimeout(current.missed, QUESTION_SHOWN_TIMEOUT_MS);
-      })
+          if (!arrival) return setShown(null);
+          preload(arrival);
+          let answered = arrival.kind !== "doubt";
+          setShown({ question: questionOf(arrival), actions: actionsFor(arrival, () => (answered = true)) });
+          close.current = () => {
+            if (!answered && arrival.kind === "doubt") passDoubt(AsyncStorage, userId, arrival.id, Date.now()).catch(() => {});
+            current.close();
+          };
+          opened.current = () => {
+            clearTimeout(missing);
+            if (arrival.kind === "party") lightTap();
+            if (arrival.kind === "silent") track("purchase_question", { action: "shown", context: arrival.context });
+          };
+          // iPhone : une fenêtre demandée pendant qu'une autre se ferme n'est jamais montrée.
+          if (Platform.OS === "ios") missing = setTimeout(current.missed, QUESTION_SHOWN_TIMEOUT_MS);
+        },
+        // Le serveur relit les achats chez le réseau : redemandé une seule fois, sans rien montrer.
+        (inMs) => {
+          clearTimeout(again);
+          again = setTimeout(() => void current.refresh(), inMs);
+        }
+      )
     );
     disturbed.current = () => {
       changedAt = Date.now();
       clearTimeout(later);
       later = setTimeout(() => void current.settle(), CALM_MS + 50);
     };
-    look.current = (now = false) => {
+    look.current = (now = false, fromShop = false) => {
       disturbed.current();
       if (!openingOver || (!now && Date.now() - askedAt < ASK_AGAIN_MS)) return;
       askedAt = Date.now();
-      void current.refresh();
+      void current.refresh(fromShop);
     };
 
     const stops = [
@@ -191,7 +202,7 @@ function ArrivalsHost({ userId }: { userId: string }) {
         openingOver = true;
         look.current();
       }),
-      onLookForPurchases(() => look.current(true)),
+      onLookForPurchases((fromShop) => look.current(true, fromShop)),
       onWindowsChange(() => disturbed.current()),
     ];
     const keyboard = Keyboard.addListener("keyboardDidHide", () => disturbed.current());
@@ -199,6 +210,7 @@ function ArrivalsHost({ userId }: { userId: string }) {
       current.stop();
       clearTimeout(later);
       clearTimeout(missing);
+      clearTimeout(again);
       keyboard.remove();
       for (const stop of stops) stop();
     };

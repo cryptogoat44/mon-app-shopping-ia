@@ -525,7 +525,7 @@ describe("une alerte touchée ouvre l'envie", () => {
   it("branché là où les notifications touchées sont déjà routées ; bannière app ouverte pour une alerte", () => {
     // Nouveau look (version 9) : l'animation du logo à l'ouverture s'arrête d'abord.
     // 30 décembre 2026 : un achat confirmé est demandé tout de suite (tests/achat-confirme.test.ts).
-    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => {\n      skipOpening();\n      if (target.kind === \"purchases\") lookForPurchases();\n      router.push(notificationHref(target));\n    })");
+    expect(read("lib/use-push-notifications.ts")).toContain("listenToNotifications((target) => {\n      skipOpening();\n      if (target.kind === \"purchases\") lookForPurchases();\n      router.push(notificationHref(target));\n    }, lookForPurchases)");
     expect(push).toContain("const target = notificationTarget(response.notification.request.content.data);");
     expect(push).toContain("if (target && firstTimeHandled(response.notification.request.identifier)) open(target);");
     expect(shouldShowBanner({ wishlistItemId: WISH })).toBe(true);

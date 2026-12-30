@@ -4284,9 +4284,12 @@ export interface ReportedPurchase {
   merchantName: string | null;
 }
 
-/** GET /api/purchases/reported : aucun, si l'affiliation est éteinte ou sans la migration 0068. */
+/** GET /api/purchases/reported : aucun, si l'affiliation est éteinte ou sans la migration 0068. « ?from=shop » : le membre
+ * revient d'une boutique partenaire, le serveur relit aussi les achats chez le réseau. */
 export interface ReportedPurchases {
   purchases: ReportedPurchase[];
+  /** Une relecture est en route : redemander une fois après ce temps. Absent : rien à attendre. */
+  askAgainInMs?: number;
 }
 
 /** POST /api/purchases/reported/:id { answer: "yes" | "no" }. « yes » : la pièce de Mes achats ; « no » : null. */

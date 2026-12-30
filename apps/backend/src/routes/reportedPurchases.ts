@@ -2,6 +2,8 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { AnswerReportedPurchaseResponse, ReportedPurchases } from "@monapp/shared-types";
 import { env } from "../env.js";
+import { askForAwinSales } from "../lib/affiliation/awinSales.js";
+import { affiliateChoice } from "../lib/affiliation/consent.js";
 import { bonusOfOrder, purchasesReady, waitingPurchases } from "../lib/affiliation/purchases.js";
 import { deviceCountry } from "../lib/locale.js";
 import { recordNetworkPurchaseUsage, recordUsage } from "../lib/usageStats/record.js";
@@ -9,6 +11,9 @@ import { INVALID_ID, idParamsSchema, parseInput } from "../lib/validation.js";
 import { guessVaultCategory } from "../lib/vaultCategory.js";
 import { markPurchase } from "../lib/wishAlerts.js";
 
+/** Le temps laissé à la relecture d'Awin une fois commencée, avant que l'app ne redemande. */
+export const REREAD_MS = 8_000;
+const FROM_SHOP = z.object({ from: z.literal("shop") });
 const answerSchema = z.object({ answer: z.enum(["yes", "no"]) });
 const ANSWERED = z.array(z.object({ vault_item_id: z.string(), already: z.boolean() })).max(1);
 const TITLE_MAX = 120;
@@ -22,12 +27,21 @@ const vaultTitle = (name: string) => name.trim().slice(0, TITLE_MAX).replace(/[\
 // partenaires ont signalés : `sure`, elle l'ajoute et fête l'achat ; sinon elle
 // demande d'abord « C'est bien cette pièce ? ». Affiliation éteinte ou 0068
 // absente : aucun.
+// De retour d'une boutique partenaire, elle le dit (« ?from=shop ») : pour un
+// membre qui a donné son accord, le serveur demande aussi une relecture chez
+// Awin (regroupée et limitée, awinSales.ts), sans la faire attendre, et l'app
+// redemande une fois. L'achat arrive plus tard ? Le membre est prévenu par une
+// notification (purchaseNotice.ts).
 export default async function reportedPurchasesRoutes(fastify: FastifyInstance) {
   fastify.get("/api/purchases/reported", { preHandler: fastify.requireAuth }, async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     if (!env.AFFILIATE_ENABLED || !(await purchasesReady(fastify))) return reply.send(NOTHING);
-    const waiting = await waitingPurchases(fastify, request.user!.id);
-    return reply.send({ purchases: waiting.map(({ shown }) => shown) } satisfies ReportedPurchases);
+    const userId = request.user!.id;
+    const fromShop = FROM_SHOP.safeParse(request.query).success && (await affiliateChoice(fastify, userId)) === "granted";
+    const startsIn = fromShop ? askForAwinSales(fastify) : null;
+    const waiting = await waitingPurchases(fastify, userId);
+    const purchases = waiting.map(({ shown }) => shown);
+    return reply.send((startsIn === null ? { purchases } : { purchases, askAgainInMs: startsIn + REREAD_MS }) satisfies ReportedPurchases);
   });
 
   fastify.post("/api/purchases/reported/:id", { preHandler: fastify.requireAuth }, async (request, reply) => {

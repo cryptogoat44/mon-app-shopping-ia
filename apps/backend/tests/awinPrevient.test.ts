@@ -15,15 +15,20 @@ vi.mock("../src/env.js", async (importOriginal) => {
 });
 
 import { buildApp } from "../src/app.js";
+import { CONSENT_VERSIONS } from "@monapp/shared-types";
 import { resetAwin } from "../src/lib/affiliation/awin.js";
 import { AWIN_SALES_ASKED_GAP_MS, askForAwinSales, refreshAwinSales } from "../src/lib/affiliation/awinSales.js";
+import { forgetAffiliateChoice } from "../src/lib/affiliation/consent.js";
+import { resetPurchasesProbe } from "../src/lib/affiliation/purchases.js";
 import { resetFormulasProbe } from "../src/lib/formulas/formula.js";
 import { scrubEvent } from "../src/lib/sentry.js";
 import awinNotificationsRoutes from "../src/routes/awinNotifications.js";
+import reportedPurchasesRoutes, { REREAD_MS } from "../src/routes/reportedPurchases.js";
 import { fakeSupabase } from "./fakeSupabase.js";
 
 const SECRET = "s3cret-invente_".repeat(3);
 const ADDRESS = `/api/affiliation/awin/${SECRET}`;
+const ALICE = "a0000000-0000-4000-8000-000000000001";
 const account = { publisherId: "424242", token: "cle-inventee" };
 
 /** Un faux Awin : ses achats sont lus par nos appels, jamais par le message. */
@@ -40,10 +45,10 @@ function server() {
   const db = fakeSupabase({
     rpc: async (fn) => {
       calls.push(fn);
-      return fn === "member_formulas_version" ? { data: 1, error: null } : { data: null, error: { code: "PGRST202", message: "absente" } };
+      return fn === "member_formulas_version" || fn === "reported_purchases_version" ? { data: 1, error: null } : { data: null, error: { code: "PGRST202", message: "absente" } };
     },
   });
-  return { calls, server: { supabaseAdmin: db.db, log: { info: () => {}, warn: () => {} } } as unknown as Pick<FastifyInstance, "supabaseAdmin" | "log"> };
+  return { calls, table: db.table, server: { supabaseAdmin: db.db, log: { info: () => {}, warn: () => {} } } as unknown as Pick<FastifyInstance, "supabaseAdmin" | "log"> };
 }
 async function appWith(from: ReturnType<typeof server>) {
   const app = Fastify({ logger: false });
@@ -135,6 +140,49 @@ describe("l'adresse donnée à Awin", () => {
   });
 });
 
+describe("au retour d'une boutique partenaire", () => {
+  async function member(consent: "granted" | "refused" | "none") {
+    const from = server();
+    if (consent !== "none")
+      from.table("consents").push({ user_id: ALICE, type: "affiliate_links", granted_at: consent === "granted" ? "2026-12-30T10:00:00Z" : null, revoked_at: null, document_version: CONSENT_VERSIONS.affiliate_links, created_at: "2026-12-30T10:00:00Z" });
+    forgetAffiliateChoice(ALICE);
+    resetPurchasesProbe();
+    const app = Fastify({ logger: false });
+    app.decorateRequest("user", null);
+    app.decorate("supabaseAdmin", from.server.supabaseAdmin);
+    app.decorate("requireAuth", (async (request: { user: unknown }) => void (request.user = { id: ALICE, email: null })) as never);
+    await app.register(reportedPurchasesRoutes);
+    return async (query = "") => (await app.inject({ url: `/api/purchases/reported${query}` })).json();
+  }
+
+  it("avec son accord : la réponse part tout de suite, les achats sont relus, et l'app sait quand redemander", async () => {
+    // Awin met longtemps à répondre : le membre, lui, n'attend pas.
+    let answer: (rows: unknown) => void = () => {};
+    const asked = fakeAwin(() => new Promise((resolve) => (answer = resolve)));
+    const list = await member("granted");
+    expect(await list("?from=shop")).toEqual({ purchases: [], askAgainInMs: REREAD_MS });
+    expect(asked).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asked).toHaveLength(1);
+    // Revenu de nouveau aussitôt : pas de deuxième relecture avant 30 secondes.
+    expect(await list("?from=shop")).toEqual({ purchases: [], askAgainInMs: REREAD_MS + AWIN_SALES_ASKED_GAP_MS - 1 });
+    expect(asked).toHaveLength(1);
+    fakeAwin();
+    answer([]);
+  });
+
+  it("sans accord, à une ouverture ordinaire, ou affiliation éteinte : rien n'est relu", async () => {
+    const asked = fakeAwin();
+    for (const consent of ["refused", "none"] as const) expect(await (await member(consent))("?from=shop"), consent).toEqual({ purchases: [] });
+    const list = await member("granted");
+    for (const query of ["", "?from=autre", "?from=shop&from=shop"]) expect(await list(query), query).toEqual({ purchases: [] });
+    switches.on = false;
+    expect(await list("?from=shop")).toEqual({ purchases: [] });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(asked).toEqual([]);
+  });
+});
+
 describe("les relectures demandées", () => {
   const recentReads = (asked: string[]) => asked.filter((url) => url.includes("/transactions/")).length;
 
@@ -184,8 +232,8 @@ describe("les relectures demandées", () => {
     answer([]);
     await vi.advanceTimersByTimeAsync(20_000);
     await long;
-    // Le reste du premier passage (les jours d'avant), puis la relecture demandée.
-    expect(recentReads(asked)).toBe(3);
+    // Le reste du premier passage (les jours d'avant, les réponses des boutiques), puis la relecture demandée.
+    expect(recentReads(asked)).toBe(4);
   });
 
   it("affiliation éteinte ou compte absent : rien n'est demandé", async () => {

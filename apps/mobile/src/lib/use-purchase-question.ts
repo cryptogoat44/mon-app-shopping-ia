@@ -108,7 +108,8 @@ export function usePurchaseQuestion(options: PurchaseQuestionOptions): { watch: 
       if (!questionDue(facts(back))) return;
       // Une boutique partenaire signale elle-même l'achat : rien n'est demandé, sauf si elle reste muette un jour entier.
       // Refermée dans l'app (Safari par-dessus), elle ne fait pas « revenir » l'app : ce qu'elle a signalé est demandé ici.
-      if (back.target.partner && purchasesCanBeReported()) void remember(back).catch(() => {}).then(lookForPurchases);
+      // `true` : le serveur demande aussi au réseau s'il y a du nouveau, sans rien faire attendre.
+      if (back.target.partner && purchasesCanBeReported()) void remember(back).catch(() => {}).then(() => lookForPurchases(true));
       else afterBrowser.schedule(() => void show(back));
     });
     watcher.current = current;

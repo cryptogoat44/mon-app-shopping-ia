@@ -12,7 +12,7 @@ import { en } from "../src/i18n/en";
 import { fr } from "../src/i18n/fr";
 import { calmScreen, createPurchaseArrivals, lookForPurchases, onLookForPurchases, type Arrival, type ArrivalSources } from "../src/lib/purchase-arrivals";
 import { neighboursOf, partyOf } from "../src/lib/purchase-party";
-import { answerReportedPurchase, fetchReportedPurchases, readPurchaseAnswer, readReportedPurchases } from "../src/lib/purchases-api";
+import { answerReportedPurchase, fetchReportedPurchases, readAskAgain, readPurchaseAnswer, readReportedPurchases } from "../src/lib/purchases-api";
 import type { YesOutcome } from "../src/lib/purchase-question";
 import { notificationHref, notificationTarget } from "../src/lib/push-state";
 import { givenGain, rewardText } from "../src/lib/rewards";
@@ -232,8 +232,47 @@ describe("une boutique partenaire restée muette", () => {
 
   it("au retour d'une boutique partenaire, rien n'est demandé tout de suite ; affiliation éteinte, tout reste comme avant", () => {
     const hook = code("lib/use-purchase-question.ts");
-    expect(hook).toContain("if (back.target.partner && purchasesCanBeReported()) void remember(back).catch(() => {}).then(lookForPurchases);\n      else afterBrowser.schedule(() => void show(back));");
+    expect(hook).toContain("if (back.target.partner && purchasesCanBeReported()) void remember(back).catch(() => {}).then(() => lookForPurchases(true));\n      else afterBrowser.schedule(() => void show(back));");
     expect(hook).toContain("(!purchasesCanBeReported() || (await claimPieceQuestion(");
+  });
+});
+
+describe("de retour d'une boutique partenaire", () => {
+  it("le serveur le sait et relit les achats chez le réseau ; l'app redemande une fois, sans rien montrer d'ici là", () => {
+    const host = code("components/purchase-arrivals.tsx");
+    expect(host).toContain("const { purchases, askAgainInMs } = await fetchReportedPurchases(fromShop);\n      if (askAgainInMs !== null) askAgain(askAgainInMs);");
+    // Redemandé sans dire « de retour d'une boutique » : le serveur ne propose donc plus d'attendre, et l'app s'arrête là.
+    expect(host).toContain("clearTimeout(again);\n          again = setTimeout(() => void current.refresh(), inMs);");
+    expect(host).toContain("onLookForPurchases((fromShop) => look.current(true, fromShop))");
+  });
+
+  it("une demande déjà en route : refaite juste après, une fois, en disant d'où il revient", async () => {
+    let answer: (purchases: ReportedPurchase[]) => void = () => {};
+    const reported = vi.fn((fromShop: boolean) => (fromShop ? Promise.resolve([purchase("a")]) : new Promise<ReportedPurchase[]>((resolve) => (answer = resolve))));
+    const { screen, arrivals } = app({ reported });
+    const opening = arrivals.refresh();
+    void arrivals.refresh(true);
+    void arrivals.refresh(true);
+    await arrivals.refresh();
+    expect(reported.mock.calls).toEqual([[false]]);
+    answer([]);
+    await opening;
+    expect(reported.mock.calls).toEqual([[false], [true]]);
+    expect(screen.history).toEqual(["party m-a"]);
+  });
+
+  it("chaque écran qui écoute est prévenu ; une notification ne vaut pas un retour de boutique", () => {
+    const heard: boolean[] = [];
+    const stop = onLookForPurchases((fromShop) => heard.push(fromShop));
+    lookForPurchases(true);
+    lookForPurchases();
+    stop();
+    lookForPurchases(true);
+    expect(heard).toEqual([true, false]);
+  });
+
+  it("la notification reçue app ouverte : l'écran s'ouvre tout seul, sans bannière en plus", () => {
+    expect(code("lib/push.ts")).toContain('const confirmed = notificationTarget(data)?.kind === "purchases";\n      if (confirmed) purchase();\n      const show = !confirmed && shouldShowBanner(data);');
   });
 });
 
@@ -243,13 +282,21 @@ describe("ce que dit le serveur", () => {
 
   it("les deux appels, et rien d'autre", async () => {
     authorizedFetch.mockImplementation(async () => json({ purchases: [purchase("a")] }));
-    expect(await fetchReportedPurchases()).toEqual([purchase("a")]);
+    expect(await fetchReportedPurchases()).toEqual({ purchases: [purchase("a")], askAgainInMs: null });
     authorizedFetch.mockImplementation(async () => json({ vaultItemId: "v-1", alreadyInVault: false, verified: true, bonus: { searches: 100, photos: 5 } }));
     expect(await answerReportedPurchase("a/b", "yes")).toEqual({ vaultItemId: "v-1", alreadyInVault: false, verified: true, bonus: { searches: 100, photos: 5 } });
     expect(authorizedFetch.mock.calls).toEqual([
       ["/api/purchases/reported", { cache: "no-store" }],
       ["/api/purchases/reported/a%2Fb", { method: "POST", body: JSON.stringify({ answer: "yes" }) }],
     ]);
+  });
+
+  it("de retour d'une boutique, l'app le dit ; le temps avant de redemander reste raisonnable, ou absent", async () => {
+    authorizedFetch.mockImplementation(async () => json({ purchases: [], askAgainInMs: 8_000 }));
+    expect(await fetchReportedPurchases(true)).toEqual({ purchases: [], askAgainInMs: 8_000 });
+    expect(authorizedFetch.mock.calls).toEqual([["/api/purchases/reported?from=shop", { cache: "no-store" }]]);
+    expect([1, 999_999, 0, -5, "8000", 1.5, null, undefined].map((askAgainInMs) => readAskAgain({ askAgainInMs }))).toEqual([1_000, 60_000, null, null, null, null, null, null]);
+    expect(readAskAgain(null)).toBeNull();
   });
 
   it("une réponse abîmée ne vaut rien ; un serveur plus ancien ne dit ni mention ni récompense", () => {

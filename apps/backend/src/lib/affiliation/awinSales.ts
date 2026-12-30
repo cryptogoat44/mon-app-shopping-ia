@@ -7,7 +7,8 @@
 // ancien : refusé ou retourné, « Achat vérifié » s'en va.
 //
 // Entre deux passages, une relecture peut être DEMANDÉE (askForAwinSales) :
-// Awin prévient d'un achat (routes/awinNotifications.ts). Toutes les demandes
+// Awin prévient d'un achat (routes/awinNotifications.ts), ou un membre revient
+// d'une boutique partenaire (routes/reportedPurchases.ts). Toutes les demandes
 // arrivées ensemble n'en font qu'une, une toutes les 30 secondes au plus. Les
 // 10 minutes restent le filet : une demande perdue ne perd aucun achat.
 //

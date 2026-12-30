@@ -23,8 +23,8 @@ export type Arrival =
   | { kind: "silent"; target: QuestionTarget; context: PurchaseContext };
 
 export interface ArrivalSources {
-  /** Les achats signalés qui attendent. Rejette : on ne sait pas. */
-  reported(): Promise<ReportedPurchase[]>;
+  /** Les achats signalés qui attendent ; `fromShop` : le membre revient d'une boutique partenaire. Rejette : on ne sait pas. */
+  reported(fromShop: boolean): Promise<ReportedPurchase[]>;
   /** « Oui » pour celui-ci. */
   accept(id: string): Promise<YesOutcome>;
   neighbours(matchId: string): Promise<Neighbour[]>;
@@ -39,7 +39,7 @@ export interface ArrivalSources {
 
 export interface PurchaseArrivals {
   /** L'app s'ouvre, ou revient : redemande au serveur. */
-  refresh(): Promise<void>;
+  refresh(fromShop?: boolean): Promise<void>;
   /** L'écran vient de redevenir calme : la suite, s'il y en a une. */
   settle(): Promise<void>;
   /** Fermé par le membre. */
@@ -60,6 +60,8 @@ export function createPurchaseArrivals(from: ArrivalSources): PurchaseArrivals {
   /** Les doutes fermés sans réponse : pas deux fois tant que l'app reste ouverte. */
   const passed = new Set<string>();
   let asking = false;
+  /** Revenu d'une boutique pendant une demande : elle est refaite juste après, en le disant. */
+  let shopNext = false;
   let working = false;
   let missedOnce = false;
   let stopped = false;
@@ -95,23 +97,32 @@ export function createPurchaseArrivals(from: ArrivalSources): PurchaseArrivals {
 
   const known = (id: string) => passed.has(id) || [ready, shown].some((arrival) => arrival !== null && arrival.kind !== "silent" && arrival.id === id);
 
+  async function refresh(fromShop = false): Promise<void> {
+    if (stopped) return;
+    if (asking) {
+      shopNext ||= fromShop;
+      return;
+    }
+    asking = true;
+    missedOnce = false;
+    try {
+      const reported = await from.reported(fromShop);
+      waiting = reported.filter((purchase) => !known(purchase.id));
+      visit = null;
+      if (reported.length === 0) visit = await from.silent();
+    } catch {
+      // On ne sait pas : rien ne s'affiche.
+    } finally {
+      asking = false;
+    }
+    await settle();
+    if (!shopNext) return;
+    shopNext = false;
+    await refresh(true);
+  }
+
   return {
-    async refresh() {
-      if (stopped || asking) return;
-      asking = true;
-      missedOnce = false;
-      try {
-        const reported = await from.reported();
-        waiting = reported.filter((purchase) => !known(purchase.id));
-        visit = null;
-        if (reported.length === 0) visit = await from.silent();
-      } catch {
-        // On ne sait pas : rien ne s'affiche.
-      } finally {
-        asking = false;
-      }
-      await settle();
-    },
+    refresh,
     settle,
     close() {
       if (shown?.kind === "doubt") passed.add(shown.id);
@@ -130,17 +141,17 @@ export function createPurchaseArrivals(from: ArrivalSources): PurchaseArrivals {
   };
 }
 
-// ——— Une notification touchée, l'app déjà ouverte ———
+// ——— Une notification reçue ou touchée, l'app déjà ouverte ; une boutique refermée ———
 
-const lookers = new Set<() => void>();
-export function onLookForPurchases(look: () => void): () => void {
+const lookers = new Set<(fromShop: boolean) => void>();
+export function onLookForPurchases(look: (fromShop: boolean) => void): () => void {
   lookers.add(look);
   return () => {
     lookers.delete(look);
   };
 }
-export function lookForPurchases(): void {
-  for (const look of lookers) look();
+export function lookForPurchases(fromShop = false): void {
+  for (const look of lookers) look(fromShop);
 }
 
 // ——— Où l'écran peut être calme ———

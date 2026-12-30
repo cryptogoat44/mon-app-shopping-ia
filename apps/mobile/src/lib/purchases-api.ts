@@ -21,6 +21,12 @@ export function readReportedPurchases(value: unknown): ReportedPurchase[] {
   return Array.isArray(list) ? list.flatMap(readPurchase) : [];
 }
 
+/** Le serveur relit les achats chez le réseau : redemander après ce temps (1 à 60 secondes). null : rien à attendre. */
+export function readAskAgain(value: unknown): number | null {
+  const ms = (value as { askAgainInMs?: unknown } | null)?.askAgainInMs;
+  return isCount(ms) && ms > 0 ? Math.min(Math.max(ms, 1_000), 60_000) : null;
+}
+
 export function readPurchaseAnswer(value: unknown): AnswerReportedPurchaseResponse | null {
   const answer = value as Partial<AnswerReportedPurchaseResponse> | null;
   if (typeof answer !== "object" || answer === null) return null;
@@ -30,10 +36,12 @@ export function readPurchaseAnswer(value: unknown): AnswerReportedPurchaseRespon
   return { vaultItemId, alreadyInVault: answer.alreadyInVault === true, verified: answer.verified === true, bonus: given };
 }
 
-/** Ceux qui attendent le membre, du plus ancien au plus récent. Rejette si le serveur ne répond pas (ou ne les connaît pas). */
-export async function fetchReportedPurchases(): Promise<ReportedPurchase[]> {
-  const response = await authorizedFetch("/api/purchases/reported", { cache: "no-store" });
-  return readReportedPurchases(await response.json().catch(() => null));
+/** Ceux qui attendent le membre, du plus ancien au plus récent. `fromShop` : il revient d'une boutique partenaire, le serveur
+ * demande aussi au réseau s'il y a du nouveau. Rejette si le serveur ne répond pas (ou ne les connaît pas). */
+export async function fetchReportedPurchases(fromShop = false): Promise<{ purchases: ReportedPurchase[]; askAgainInMs: number | null }> {
+  const response = await authorizedFetch(`/api/purchases/reported${fromShop ? "?from=shop" : ""}`, { cache: "no-store" });
+  const answer: unknown = await response.json().catch(() => null);
+  return { purchases: readReportedPurchases(answer), askAgainInMs: readAskAgain(answer) };
 }
 
 /** « Oui, c'est elle » (ou un achat sûr, ajouté sans rien demander) : la pièce entre dans Mes achats. « Non » : écarté. */
