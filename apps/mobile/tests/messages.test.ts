@@ -204,8 +204,9 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(bubble).toContain("text.measureInWindow((_textX, _textY, _textWidth, textHeight) => onOptions({ x, y, width, height, text: textHeight > 0 ? { height: textHeight, line: textLine } : undefined }));");
     // VoiceOver : chaque action du menu, avec le même libellé, sur la bulle elle-même (rotor « Actions »). Lot réactions
     // (build 11) : une action par réaction avant elles, comme la capsule est au-dessus du menu.
+    // « Avis » (30 décembre 2026) : sur un essai envoyé, une action par pièce essayée, avant elles.
     expect(bubble).toContain(
-      "accessibilityActions={lifted ? undefined : [...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}"
+      "accessibilityActions={lifted ? undefined : [...triedPieces.map((piece, index) => ({ name: pieceActionName(index), label: triedPieceLabel(piece) })), ...reactionActions, ...actions.map((action) => ({ name: action, label: actionLabel(action) }))]}"
     );
     expect(bubble).toContain("onAccessibilityAction={handleAccessibilityAction}");
     // Analyse VoiceOver du 16 décembre 2026 : la bulle dit qui l'a écrite, son contenu et l'heure, en une phrase.

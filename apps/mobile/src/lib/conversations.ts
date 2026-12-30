@@ -21,6 +21,7 @@ import {
   type SendMessageRequest,
 } from "@monapp/shared-types";
 import { t } from "../i18n";
+import { tryonText } from "../i18n/tryon";
 import { formatPrice } from "./format";
 import { clockTime } from "./message-thread";
 import type { Locale } from "./preferences";
@@ -267,7 +268,8 @@ export function messageSpokenLabel(message: ChatMessage, otherName: string, loca
       if (message.post.available) parts.push([t.messageActions.attachedPostBy(message.post.author.displayName), message.post.caption].filter(Boolean).join(", "));
       else parts.push(t.messageActions.postUnavailable);
     }
-    if (message.wish) parts.push([t.messages.wishLabel(message.wish.title), message.wish.merchantName, wishCardPrice(message.wish, locale)].filter(Boolean).join(", "));
+    if (message.tryon) parts.push(tryonText.message.label(message.tryon.pieces.map((piece) => [piece.title, piece.merchantName, wishCardPrice(piece, locale)].filter(Boolean).join(", ")).join(". ")));
+    else if (message.wish) parts.push([t.messages.wishLabel(message.wish.title), message.wish.merchantName, wishCardPrice(message.wish, locale)].filter(Boolean).join(", "));
     if (message.text) parts.push(message.text);
   }
   const date = new Date(message.createdAt);

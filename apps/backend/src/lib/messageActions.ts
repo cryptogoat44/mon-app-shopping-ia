@@ -25,6 +25,9 @@
 // autre émoji de la grille est écrit tel quel dans la colonne `emoji`, à côté
 // de `kind`, qui reste alors « heart ». Une app qui ne connaît pas cet émoji
 // montre un cœur.
+// « Avis » (migration 0064) : un essai envoyé arrive avec `tryon`, l'image (sans
+// adresse) et ses pièces ; `wish` porte toujours la première, pour une app
+// plus ancienne (lib/tryon/shares.ts).
 // Une lecture impossible ne fait jamais échouer la conversation : elle vaut
 // « indisponible » (publication, citation) ou « pas aimé ».
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
@@ -41,12 +44,14 @@ import {
   type MessageReaction,
   type MessageReactionKind,
   type MessageReactions,
+  type MessageTryonCard,
   type PostAuthor,
 } from "@monapp/shared-types";
 import type { Locale } from "./locale.js";
 import { clip, toChatMessages, type MessageRow } from "./messaging.js";
 import { withoutSuspendedFaces } from "./profileModeration.js";
 import { reportedIdsFor } from "./reportedByViewer.js";
+import { readShareCards } from "./tryon/shares.js";
 import { findViewablePost, shownPosts } from "./visibility.js";
 
 /** Ce que reçoit une app plus ancienne à la place du texte. */
@@ -71,6 +76,9 @@ export interface ShownOptions {
   kinds: boolean;
   /** La base a la migration 0061 (la colonne emoji) ; sans elle, les six réactions. */
   emojis: boolean;
+  /** « Avis » (0064) : l'essayage est allumé et la base garde les essais
+   * envoyés ; sinon, un tel message est montré comme une pièce envoyée. */
+  tryons?: boolean;
   locale: Locale;
 }
 
@@ -249,13 +257,15 @@ export async function toShownMessages(fastify: FastifyInstance, log: FastifyBase
   // Le contenu d'un message supprimé ne passe jamais par ici, conservé ou non.
   const base = new Map((await toChatMessages(fastify, live, reader.id)).map((message) => [message.id, message]));
   const rich = options.actions && options.v2;
-  const [reactions, quotes, posts] = rich
+  const [reactions, quotes, posts, tryons] = rich
     ? await Promise.all([
         readReactions(fastify, log, live.map((row) => row.id), reader.id, options),
         readQuotes(fastify, log, live, reader),
         readPostCards(fastify, log, live.filter((row) => row.shared_post === true && typeof row.post_id === "string").map((row) => row.post_id as string), reader.id),
+        // Un essai envoyé porte toujours une pièce : les autres messages ne sont pas cherchés.
+        readShareCards(fastify, log, options.tryons ? live.filter((row) => row.wish_title !== null).map((row) => row.id) : []),
       ])
-    : [new Map<string, MessageReactions>(), new Map<string, MessageQuote>(), new Map<string, MessagePostCard>()];
+    : [new Map<string, MessageReactions>(), new Map<string, MessageQuote>(), new Map<string, MessagePostCard>(), new Map<string, MessageTryonCard>()];
 
   return rows.map((row) => {
     const mine = row.sender_id === reader.id;
@@ -272,7 +282,8 @@ export async function toShownMessages(fastify: FastifyInstance, log: FastifyBase
     }
     const post: MessagePostCard | null = sharesPost ? ((typeof row.post_id === "string" ? posts.get(row.post_id) : undefined) ?? UNAVAILABLE_POST) : null;
     const reacted = reactions.get(row.id) ?? NO_REACTIONS;
-    return { ...message, liked: likesOf(reacted), reactions: { ...reacted }, replyTo: quotes.get(row.id) ?? null, post };
+    const tryon = tryons.get(row.id);
+    return { ...message, liked: likesOf(reacted), reactions: { ...reacted }, replyTo: quotes.get(row.id) ?? null, post, ...(tryon ? { tryon } : {}) };
   });
 }
 

@@ -586,6 +586,14 @@ export const EXPORT_COLUMNS = {
     comment: shown("Votre précision", "Your note"),
     created_at: shown("Signalé le", "Reported on"),
   },
+  // « Avis » (migration 0064) : les essais envoyés à un ami.
+  tryonShares: {
+    message_id: technical("Message", "Message"),
+    recipient_id: shown("Envoyé à", "Sent to"),
+    pieces: shown("Pièces essayées", "Pieces tried on"),
+    created_at: shown("Envoyé le", "Sent on"),
+    expires_at: shown("Image gardée jusqu'au", "Image kept until"),
+  },
   // Mémoire collective des vidéos (migrations 0038 et 0039) : vos spots…
   videoSpots: {
     canonical_url: shown("Vidéo", "Video"),
@@ -746,10 +754,10 @@ export const EXPORT_SECTIONS = {
   tryon: {
     title: { fr: "Votre essayage virtuel", en: "Your virtual try-on" },
     intro: {
-      fr: `Votre statut d'âge et votre consentement pour l'essayage virtuel, vos essais, vos essais offerts et vos signalements. Ni vos photos ni les images produites ne sont conservées par ${BRAND} : elles ne figurent donc pas ici. Votre date de naissance n'est jamais gardée, seulement « majeur » ou « mineur ».`,
-      en: `Your age status and consent for virtual try-on, your try-ons, your free try-ons and your reports. Neither your photos nor the generated images are kept by ${BRAND}, so they are not included here. Your date of birth is never kept, only "adult" or "minor".`,
+      fr: `Votre statut d'âge et votre consentement pour l'essayage virtuel, vos essais, vos essais offerts, ce que vous avez envoyé à un ami et vos signalements. Vos photos ne sont pas conservées par ${BRAND}. L'image d'un essai non plus, sauf si vous l'avez envoyée à un ami : elle est alors gardée 30 jours au plus, et se voit dans votre conversation. Votre date de naissance n'est jamais gardée, seulement « majeur » ou « mineur ».`,
+      en: `Your age status and consent for virtual try-on, your try-ons, your free try-ons, what you sent to a friend and your reports. ${BRAND} doesn't keep your photos. It doesn't keep the image of a try-on either, unless you sent it to a friend: it is then kept for up to 30 days, and you can see it in your conversation. Your date of birth is never kept, only "adult" or "minor".`,
     },
-    keys: ["tryonProfile", "tryonEvents", "tryonBonusGrants", "tryonReports"],
+    keys: ["tryonProfile", "tryonEvents", "tryonBonusGrants", "tryonShares", "tryonReports"],
   },
   posts: {
     title: { fr: "Vos publications", en: "Your posts" },
@@ -1388,6 +1396,8 @@ export const EXPORT_TEXT = {
   tryonEventTitle: { fr: "Essai du {date}", en: "Try-on on {date}" },
   tryonGrantsTitle: { fr: "Essais offerts ({count})", en: "Free try-ons granted ({count})" },
   tryonGrantTitle: { fr: "{count} essais offerts", en: "{count} free try-ons" },
+  tryonSharesTitle: { fr: "Essais envoyés à un ami ({count})", en: "Try-ons sent to a friend ({count})" },
+  tryonShareTitle: { fr: "Envoyé le {date}", en: "Sent on {date}" },
   tryonReportsTitle: { fr: "Signalements de résultats ({count})", en: "Result reports ({count})" },
   // Quotas par membre (migration 0053).
   entitlementsTitle: { fr: "Votre abonnement", en: "Your subscription" },

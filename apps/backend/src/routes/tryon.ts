@@ -22,7 +22,9 @@
 // fournisseur a pu facturer malgré l'échec comptent dans la dépense du mois.
 // La photo et l'image produite ne quittent jamais la mémoire : ni base, ni
 // stockage, ni disque, ni journal, ni Sentry ; leurs octets sont effacés dès
-// la réponse.
+// la réponse. Seule l'empreinte de l'image produite est notée (0064,
+// lib/tryon/ownResult.ts) : elle permet au membre de l'envoyer ensuite à un
+// ami (« Avis », routes/conversations.ts), et à rien d'autre d'entrer par là.
 // Quotas par membre (lot quotas) : un compte gratuit a ses essais du mois
 // (TRYON_FREE_PER_MONTH, 5), puis ses essais offerts ; un abonné n'a pas de
 // limite du mois (lib/memberQuotas.ts), mais garde les limites horaires et
@@ -59,6 +61,8 @@ import { featureFlagReader } from "../lib/tryon/featureFlag.js";
 import { jpegDataUri, prepareGarmentImage, prepareTryonPhoto, TRYON_PHOTO_MAX_BYTES } from "../lib/tryon/images.js";
 import { TryonProviderError, type TryOnProvider, type TryonProviderErrorKind, type TryonRunOutput } from "../lib/tryon/provider.js";
 import { createTryonProvider } from "../lib/tryon/providers/index.js";
+import { rememberOwnResult } from "../lib/tryon/ownResult.js";
+import { sharesReady, sharesSchemaState } from "../lib/tryon/shares.js";
 import {
   acceptConsent,
   completeTry,
@@ -414,12 +418,13 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       const userId = request.user!.id;
       try {
         const quota = await memberQuota(request.log, userId, config);
-        const [profile, remaining] = await Promise.all([readTryonProfile(db, userId), readRemaining(db, userId, quota.config)]);
+        const [profile, remaining, sharing] = await Promise.all([readTryonProfile(db, userId), readRemaining(db, userId, quota.config), sharesReady(fastify)]);
         const status: TryonStatus = {
           enabled: true,
           ageGate: ageGateOf(profile),
           consent: consentStateOf(profile, TRYON_CONSENT_VERSION),
           remaining: { ...remaining, nextReset: nextMonthStart(now(), config.timeZone).toISOString(), monthlyLimit: quota.monthlyLimit },
+          ...(sharing ? { sharing } : {}),
         };
         return reply.send(status);
       } catch (error) {
@@ -590,6 +595,8 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
             // L'image est remise quand même : le membre n'a pas à payer une panne de la base.
             request.log.error({ completed: false }, "Essayage réussi, décompte non confirmé par la base");
           }
+          // « Avis » (0064) : l'empreinte de l'image rendue, pour pouvoir l'envoyer à un ami.
+          if ((await sharesSchemaState(fastify)) === "ready") await rememberOwnResult(db, request.log, reservation.eventId, userId, banded);
           const remaining = completion?.status === "completed" ? { free: completion.free, bonus: completion.bonus } : estimatedRemaining(reservation);
           request.log.info(
             { durationMs, creditsUsed: output.creditsUsed, quotaSource: completion?.status === "completed" ? completion.quotaSource : null, garment },

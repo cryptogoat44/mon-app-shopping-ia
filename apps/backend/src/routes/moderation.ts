@@ -30,6 +30,8 @@ import { AVATAR_BUCKET, moveSuspendedAvatar, profileModerationReady } from "../l
 import { postExtrasReady } from "../lib/postExtras.js";
 import { profileExtrasReady, profileExtrasShown } from "../lib/profileExtras.js";
 import { emptyUserFolder } from "../lib/storage.js";
+import { readResultImage, sendResultImage } from "../lib/tryon/resultFiles.js";
+import { sharedImagePath, sharesSchemaState } from "../lib/tryon/shares.js";
 
 const PAGE_SIZE = 20;
 
@@ -70,6 +72,8 @@ const removeProfilePartSchema = z.object({
 const OUTCOME = z.array(z.object({ outcome: z.string(), action_id: z.guid().nullable() })).length(1);
 
 const INVALID_DECISION = { error: "invalid_body", message: "Décision invalide." };
+/** « Avis » : l'image d'un essai effacée (30 jours, suppression) ou jamais signalée. */
+const TRYON_IMAGE_GONE = { error: "tryon_image_gone", message: "Cette image n'est plus disponible." } as const;
 const REFUSALS: Record<string, { status: number; error: string; message: string }> = {
   not_admin: { status: 404, error: "not_found", message: "Page introuvable." },
   invalid: { status: 400, ...INVALID_DECISION },
@@ -140,6 +144,22 @@ export default async function moderationRoutes(fastify: FastifyInstance) {
     }
     const page: ModerationPage = { items, nextCursor: rows.data.length > PAGE_SIZE ? (pageRows.at(-1)?.last_at ?? null) : null };
     return reply.send(page);
+  });
+
+  // « Avis » (0064) : l'image d'essai d'un message SIGNALÉ, pour la juger.
+  // Jamais celle d'un message que personne n'a signalé. Lisible aussi quand le
+  // message est masqué, ou supprimé par son auteur après le signalement, et
+  // quand l'essayage est éteint ; effacée au bout de 30 jours, comme partout.
+  fastify.get("/api/admin/moderation/messages/:id/tryon-image", adminOnly, async (request, reply) => {
+    const params = parseInput(idParamsSchema, request.params, reply, INVALID_ID);
+    if (!params) return;
+    const reports = await fastify.supabaseAdmin.from("reports").select("id").eq("target_type", "message").eq("target_id", params.id).limit(1);
+    if (reports.error) return reply.code(500).send({ error: "internal_error", message: GENERIC_SERVER_ERROR });
+    const reported = ((reports.data as unknown[] | null) ?? []).length > 0 && (await sharesSchemaState(fastify)) === "ready";
+    const path = reported ? await sharedImagePath(fastify, params.id) : null;
+    const image = path ? await readResultImage(fastify, path) : null;
+    if (!image) return reply.code(404).send(TRYON_IMAGE_GONE);
+    return sendResultImage(reply, image);
   });
 
   fastify.post("/api/admin/moderation/actions", adminOnly, async (request, reply) => {

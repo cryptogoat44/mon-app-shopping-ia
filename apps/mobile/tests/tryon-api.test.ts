@@ -11,7 +11,7 @@ vi.mock("../src/lib/api", () => ({ authorizedFetch }));
 
 const ITEM = "3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e";
 const REMAINING = { free: 4, bonus: 0, nextReset: "2026-11-30T23:00:00.000Z" };
-const ON: TryonStatus = { enabled: true, ageGate: "adult", consent: { required: false, version: "2026-12-v1" }, remaining: REMAINING };
+const ON: TryonStatus = { enabled: true, ageGate: "adult", consent: { required: false, version: "2026-12-v2" }, remaining: REMAINING };
 const IMAGE = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/";
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -50,20 +50,20 @@ describe("appels au serveur", () => {
 
   it("lecture du consentement (Réglages) : GET /api/tryon/consent, jamais mis en cache ; illisible : erreur", async () => {
     const { api } = await modules();
-    authorizedFetch.mockResolvedValueOnce(json({ consent: { given: true, version: "2026-12-v1" } }));
-    expect(await api.fetchTryonConsent()).toEqual({ given: true, version: "2026-12-v1" });
+    authorizedFetch.mockResolvedValueOnce(json({ consent: { given: true, version: "2026-12-v2" } }));
+    expect(await api.fetchTryonConsent()).toEqual({ given: true, version: "2026-12-v2" });
     expect(authorizedFetch).toHaveBeenCalledWith("/api/tryon/consent", { cache: "no-store" });
-    authorizedFetch.mockResolvedValueOnce(json({ consent: { required: true, version: "2026-12-v1" } }));
+    authorizedFetch.mockResolvedValueOnce(json({ consent: { required: true, version: "2026-12-v2" } }));
     await expect(api.fetchTryonConsent()).rejects.toBeInstanceOf(api.TryonResponseError);
   });
 
   it("consentement : POST de la version lue ; retrait : DELETE sans corps", async () => {
     const { api } = await modules();
-    authorizedFetch.mockResolvedValueOnce(json({ consent: { required: false, version: "2026-12-v1" } }));
-    expect(await api.acceptTryonConsent("2026-12-v1")).toEqual({ required: false, version: "2026-12-v1" });
-    expect(authorizedFetch).toHaveBeenLastCalledWith("/api/tryon/consent", { method: "POST", body: JSON.stringify({ version: "2026-12-v1" }) });
-    authorizedFetch.mockResolvedValueOnce(json({ consent: { required: true, version: "2026-12-v1" } }));
-    expect(await api.withdrawTryonConsent()).toEqual({ required: true, version: "2026-12-v1" });
+    authorizedFetch.mockResolvedValueOnce(json({ consent: { required: false, version: "2026-12-v2" } }));
+    expect(await api.acceptTryonConsent("2026-12-v2")).toEqual({ required: false, version: "2026-12-v2" });
+    expect(authorizedFetch).toHaveBeenLastCalledWith("/api/tryon/consent", { method: "POST", body: JSON.stringify({ version: "2026-12-v2" }) });
+    authorizedFetch.mockResolvedValueOnce(json({ consent: { required: true, version: "2026-12-v2" } }));
+    expect(await api.withdrawTryonConsent()).toEqual({ required: true, version: "2026-12-v2" });
     expect(authorizedFetch).toHaveBeenLastCalledWith("/api/tryon/consent", { method: "DELETE" });
   });
 
@@ -144,7 +144,7 @@ describe("état partagé de l'essayage", () => {
     // Avant toute réponse pour le compte B : rien du compte A n'est montré.
     expect(status.tryonStatus()).toEqual({ enabled: false });
     expect(seen).toEqual([{ enabled: false }]);
-    answer(json({ ...ON, ageGate: "unknown", consent: { required: true, version: "2026-12-v1" } }));
+    answer(json({ ...ON, ageGate: "unknown", consent: { required: true, version: "2026-12-v2" } }));
     await pending;
     expect(status.tryonStatus()).toMatchObject({ enabled: true, ageGate: "unknown" });
   });
@@ -173,12 +173,12 @@ describe("état partagé de l'essayage", () => {
     const { status } = await modules();
     status.updateTryonStatus({ ageGate: "adult" });
     expect(status.tryonStatus()).toEqual({ enabled: false });
-    authorizedFetch.mockResolvedValueOnce(json({ ...ON, consent: { required: true, version: "2026-12-v1" } }));
+    authorizedFetch.mockResolvedValueOnce(json({ ...ON, consent: { required: true, version: "2026-12-v2" } }));
     await status.ensureTryonStatus("compte-a");
     const seen: TryonStatus[] = [];
     const stop = status.onTryonStatus((next) => seen.push(next));
-    status.updateTryonStatus({ consent: { required: false, version: "2026-12-v1" } });
-    status.updateTryonStatus({ consent: { required: false, version: "2026-12-v1" } });
+    status.updateTryonStatus({ consent: { required: false, version: "2026-12-v2" } });
+    status.updateTryonStatus({ consent: { required: false, version: "2026-12-v2" } });
     status.updateTryonStatus({ remaining: { ...REMAINING, free: 3 } });
     expect(seen).toHaveLength(2);
     expect(status.tryonStatus()).toEqual({ ...ON, remaining: { ...REMAINING, free: 3 } });

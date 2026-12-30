@@ -5,7 +5,7 @@
 // l'app fait de plus (la photo gardée sur l'iPhone). Adapté des brouillons du
 // 13 novembre 2026, sans les notes pour l'avocat ; les points restés ouverts
 // sont dans le rapport du lot, pas dans le texte publié. Faits relus dans le
-// code : migration 0042, lib/tryon (images, fournisseur FASHN, purge),
+// code : migrations 0042 et 0064 (l'image envoyée à un ami, 30 jours), lib/tryon (images, fournisseur FASHN, purge),
 // lib/tryon-own-photo.ts, catalogue tryon-fr.ts. Même plan et mêmes faits en
 // anglais. LEGAL_DOCUMENT_VERSIONS ne change pas ici : la relecture de
 // l'avocat décidera (décision du fondateur : à la fin).
@@ -32,7 +32,7 @@ export const NO_PRIVACY_EXTRA: PrivacyExtra = {
 
 export const privacyExtraFr: PrivacyExtra = {
   summary: [
-    `Si vous utilisez l'essayage virtuel photo (18 ans et plus, avec votre consentement), votre photo est envoyée à notre prestataire FASHN pour créer l'image ; ${BRAND} ne la conserve pas.`,
+    `Si vous utilisez l'essayage virtuel photo (18 ans et plus, avec votre consentement), votre photo est envoyée à notre prestataire FASHN pour créer l'image ; ${BRAND} ne la conserve pas. L'image produite n'est gardée que si vous l'envoyez à un ami, 30 jours au plus.`,
   ],
   sections: [
     {
@@ -45,7 +45,9 @@ export const privacyExtraFr: PrivacyExtra = {
         [
           `Votre photo : convertie en JPEG sur votre appareil, puis réduite par notre serveur (1 296 pixels au plus sur le grand côté), sans aucune métadonnée (dont la position GPS), et transmise à FASHN pour créer l'image. Nos serveurs ne la conservent jamais.`,
           "Dans l'app iPhone, cette photo reste aussi sur votre iPhone, dans le dossier temporaire de l'app, pour vos prochains essais : hors de toute sauvegarde, et jamais envoyée sans un nouvel essai de votre part. Elle s'efface quand vous la supprimez (Réglages, à « Essayage virtuel »), quand vous en choisissez une autre, quand vous vous déconnectez ou supprimez votre compte ; votre iPhone peut aussi l'effacer pour faire de la place. Sur le site, elle n'est gardée nulle part.",
-          `L'image produite : renvoyée sur votre appareil. ${BRAND} ne la conserve jamais.`,
+          `L'image produite : renvoyée sur votre appareil. ${BRAND} ne la conserve pas, sauf si vous l'envoyez vous-même à un ami, dans vos Messages, pour avoir son avis.`,
+          "Une image envoyée à un ami : l'image, sa taille, la ou les pièces essayées, la personne à qui vous l'envoyez et la date. Seuls vous et cette personne la voyez, dans votre conversation ; si l'un de vous signale le message, notre équipe de modération peut la voir. Nos serveurs n'acceptent que l'image exacte d'un de vos essais des dernières 24 heures.",
+          "Pour le vérifier, une empreinte de chaque image produite : un code calculé à partir de l'image, qui ne permet pas de la reconstituer.",
           `La pièce choisie : sa référence dans ${BRAND}. FASHN reçoit l'adresse publique de son image, ou l'image elle-même si FASHN n'a pas pu la charger.`,
           "Des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée, son résultat (réussi ou échoué), le code d'erreur éventuel, les crédits consommés et la durée.",
           "Votre statut d'âge : majeur ou mineur, et la date de cette déclaration. Votre date de naissance sert seulement au calcul : elle n'est jamais conservée.",
@@ -60,12 +62,14 @@ export const privacyExtraFr: PrivacyExtra = {
           "FASHN, au Royaume-Uni : reçoit votre photo et l'image de la pièce, crée l'image avec son modèle d'essayage virtuel et la renvoie à notre serveur. FASHN agit pour notre compte, comme sous-traitant. Ni votre nom, ni votre adresse e-mail, ni aucun identifiant de votre compte ne lui sont transmis.",
           "Les sous-traitants de FASHN, dont certains sont situés aux États-Unis et en Asie. FASHN en publie la liste sur son site.",
           "Render, qui héberge notre serveur dans l'Union européenne (Francfort) : votre photo et l'image produite y transitent, en mémoire seulement.",
-          "Supabase, qui héberge notre base de données : uniquement les informations décrites ci-dessus, jamais votre photo ni l'image produite.",
+          "Supabase, qui héberge notre base de données : uniquement les informations décrites ci-dessus, jamais votre photo. Une image que vous envoyez à un ami est rangée dans son espace de stockage privé, sans adresse publique.",
         ],
         "Hors de l'Union européenne : le transfert vers le Royaume-Uni, où FASHN est établi, repose sur la décision de la Commission européenne reconnaissant à ce pays un niveau de protection adéquat. Les transferts vers les États-Unis et l'Asie, où se trouvent certains sous-traitants de FASHN, reposent sur les garanties prévues par l'accord de traitement des données de FASHN, comme les clauses contractuelles types de la Commission européenne. Pour Render et Supabase, voir « Transferts hors de l'Union européenne ».",
         `Combien de temps, chez ${BRAND} :`,
         [
-          "Votre photo et l'image produite : aucune conservation sur nos serveurs. Elles restent en mémoire pendant le traitement seulement, et ne sont jamais écrites dans une base de données, un espace de stockage, sur un disque, dans les journaux ni dans les rapports d'erreur.",
+          "Votre photo et l'image produite : aucune conservation sur nos serveurs. Elles restent en mémoire pendant le traitement seulement, et ne sont jamais écrites dans une base de données, un espace de stockage, sur un disque, dans les journaux ni dans les rapports d'erreur. Seule exception : l'image que vous envoyez à un ami.",
+          "Une image envoyée à un ami : 30 jours au plus. Elle est effacée plus tôt si vous supprimez le message, ou si l'un de vous deux supprime son compte ; un message signalé garde la sienne pour la modération, dans la même limite de 30 jours. Ensuite, le message reste, avec la pièce, sans l'image.",
+          "L'empreinte de l'image : 24 heures.",
           "Les informations d'usage et vos signalements : 12 mois, puis suppression automatique.",
           "Les essais offerts : supprimés 12 mois après leur expiration.",
           "Votre statut d'âge et votre consentement : tant que votre compte existe.",
@@ -90,14 +94,14 @@ export const privacyExtraFr: PrivacyExtra = {
   transfers: [
     `si vous utilisez l'essayage virtuel photo : votre photo et l'image de la pièce, envoyées à FASHN, au Royaume-Uni, et à certains de ses sous-traitants, aux États-Unis et en Asie (voir « ${TRYON_TITLE_FR} ») ;`,
   ],
-  retention: [`Les données de l'essayage virtuel photo : voir « ${TRYON_TITLE_FR} ». Votre photo et l'image produite ne sont jamais conservées sur nos serveurs.`],
+  retention: [`Les données de l'essayage virtuel photo : voir « ${TRYON_TITLE_FR} ». Votre photo n'est jamais conservée sur nos serveurs ; l'image produite non plus, sauf si vous l'envoyez à un ami (30 jours au plus).`],
   rights: ["Retirer votre consentement à l'essayage virtuel photo : Réglages, à « Essayage virtuel »."],
   age: [`L'essayage virtuel photo est réservé aux personnes de 18 ans et plus. Votre date de naissance vous est demandée une fois : seul votre statut « majeur » ou « mineur » est conservé (voir « ${TRYON_TITLE_FR} »).`],
 };
 
 export const privacyExtraEn: PrivacyExtra = {
   summary: [
-    `If you use the virtual photo try-on (18 and over, with your consent), your photo is sent to our provider FASHN to create the image; ${BRAND} does not keep it.`,
+    `If you use the virtual photo try-on (18 and over, with your consent), your photo is sent to our provider FASHN to create the image; ${BRAND} does not keep it. The resulting image is kept only if you send it to a friend, for 30 days at most.`,
   ],
   sections: [
     {
@@ -110,7 +114,9 @@ export const privacyExtraEn: PrivacyExtra = {
         [
           `Your photo: converted to JPEG on your device, then reduced by our server (at most 1,296 pixels on its longest side), without any metadata (including GPS location), and sent to FASHN to create the image. Our servers never keep it.`,
           "In the iPhone app, this photo also stays on your iPhone, in the app's temporary folder, for your next try-ons: outside any backup, and never sent without a new try-on on your part. It is erased when you delete it (Settings, under “Virtual try-on”), when you choose another one, when you sign out or delete your account; your iPhone may also erase it to free up space. On the website, it is not kept anywhere.",
-          `The resulting image: returned to your device. ${BRAND} never keeps it.`,
+          `The resulting image: returned to your device. ${BRAND} does not keep it, unless you send it yourself to a friend, in your Messages, to ask for their opinion.`,
+          "An image sent to a friend: the image, its size, the piece or pieces tried on, the person you send it to and the date. Only you and that person see it, in your conversation; if one of you reports the message, our moderation team can see it. Our servers only accept the exact image of one of your try-ons from the last 24 hours.",
+          "To check this, a fingerprint of each resulting image: a code calculated from the image, which cannot be used to rebuild it.",
           `The chosen piece: its reference in ${BRAND}. FASHN receives the public address of its image, or the image itself if FASHN could not load it.`,
           "Usage information, without any image: the date of each try-on, the piece tried on, its outcome (succeeded or failed), the error code if any, the credits consumed and the duration.",
           "Your age status: adult or minor, and the date of that declaration. Your date of birth is used only for the calculation: it is never kept.",
@@ -125,12 +131,14 @@ export const privacyExtraEn: PrivacyExtra = {
           "FASHN, in the United Kingdom: receives your photo and the piece's image, creates the image with its virtual try-on model and returns it to our server. FASHN acts on our behalf, as a processor. Neither your name, nor your email address, nor any identifier of your account is sent to it.",
           "FASHN's sub-processors, some of them located in the United States and in Asia. FASHN publishes their list on its website.",
           "Render, which hosts our server in the European Union (Frankfurt): your photo and the resulting image pass through it, in memory only.",
-          "Supabase, which hosts our database: only the information described above, never your photo or the resulting image.",
+          "Supabase, which hosts our database: only the information described above, never your photo. An image you send to a friend is stored in its private storage space, with no public address.",
         ],
         "Outside the European Union: the transfer to the United Kingdom, where FASHN is established, relies on the European Commission's decision recognising that country as providing an adequate level of protection. Transfers to the United States and Asia, where some of FASHN's sub-processors are located, rely on the safeguards provided for in FASHN's data processing agreement, such as the European Commission's standard contractual clauses. For Render and Supabase, see “Transfers outside the European Union”.",
         `How long, at ${BRAND}:`,
         [
-          "Your photo and the resulting image: no retention on our servers. They stay in memory only during processing, and are never written to a database, a storage service, a disk, logs or error reports.",
+          "Your photo and the resulting image: no retention on our servers. They stay in memory only during processing, and are never written to a database, a storage service, a disk, logs or error reports. The only exception: the image you send to a friend.",
+          "An image sent to a friend: 30 days at most. It is erased earlier if you delete the message, or if one of you deletes their account; a reported message keeps its image for moderation, within the same 30-day limit. After that, the message remains, with the piece, without the image.",
+          "The fingerprint of the image: 24 hours.",
           "Usage information and your reports: 12 months, then automatic deletion.",
           "Bonus try-ons: deleted 12 months after they expire.",
           "Your age status and your consent: as long as your account exists.",
@@ -155,7 +163,7 @@ export const privacyExtraEn: PrivacyExtra = {
   transfers: [
     `if you use the virtual photo try-on: your photo and the piece's image, sent to FASHN, in the United Kingdom, and to some of its sub-processors, in the United States and in Asia (see “${TRYON_TITLE_EN}”);`,
   ],
-  retention: [`Virtual photo try-on data: see “${TRYON_TITLE_EN}”. Your photo and the resulting image are never kept on our servers.`],
+  retention: [`Virtual photo try-on data: see “${TRYON_TITLE_EN}”. Your photo is never kept on our servers; neither is the resulting image, unless you send it to a friend (30 days at most).`],
   rights: ["Withdraw your consent to the virtual photo try-on: Settings, under “Virtual try-on”."],
   age: [`The virtual photo try-on is reserved for people aged 18 and over. You are asked for your date of birth once: only your “adult” or “minor” status is kept (see “${TRYON_TITLE_EN}”).`],
 };

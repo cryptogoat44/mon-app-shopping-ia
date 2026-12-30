@@ -805,7 +805,7 @@ describe("export des données", () => {
     // celles d'une migration plus récente (quotas par membre, 0053 ; pages look, 0057).
     const keys = Object.keys(body);
     expect(keys.indexOf("savedPosts")).toBe(keys.indexOf("peopleTagsReceived") + 1);
-    expect(keys.slice(keys.indexOf("savedPosts") + 1)).toEqual(["memberEntitlements", "monthlyQuota", "sharedLooks"]);
+    expect(keys.slice(keys.indexOf("savedPosts") + 1)).toEqual(["memberEntitlements", "monthlyQuota", "sharedLooks", "tryonShares"]);
     expect(body.savedPosts.map((row: Row) => [row.post_id, row.collection_name, row.author_id, row.post_available])).toEqual([
       [ANNA_PUBLIC, "Été", ANNA, true],
       [BRUNO_OWN, null, BRUNO, true],

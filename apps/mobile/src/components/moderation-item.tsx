@@ -34,6 +34,8 @@ import { BlockText, DecisionPanel, RemoveImagePanel, type DecisionKind } from "@
 import { SettingsRow } from "@/components/settings-rows";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
+import { TryonMessageImage } from "@/components/tryon-message-image";
+import { fitFrame } from "@/lib/tryon-cabin";
 
 // Un contenu signalé, vu par un administrateur (lot 5) : les signalements
 // regroupés (jamais qui les a faits), l'aperçu du contenu, les décisions
@@ -55,6 +57,8 @@ const ago = (iso: string, now: number) => timeAgo(iso, getActiveLocale(), now);
 /** Côté des vignettes : une publication ou une pièce, l'envie d'une collection. */
 const POST_IMAGE = 72;
 const ITEM_IMAGE = 56;
+/** La largeur d'une image d'essai : elle se juge en entier. */
+const TRYON_IMAGE = 200;
 
 /** Une décision : une ligne du bloc, en rouge pour ce qui retire ou suspend. */
 function ActionButton({ label, onPress, disabled, danger }: { label: string; onPress: () => void; disabled: boolean; danger?: boolean }) {
@@ -242,6 +246,10 @@ function MessageExtract({ preview }: { preview: Extract<ModerationPreview, { kin
             <Text style={entry.reported ? styles.extractReportedAuthor : styles.extractAuthor}>@{entry.authorUsername}</Text>, {ago(entry.createdAt, now)}
           </BlockText>
           {entry.text ? <BlockText style={entry.reported ? styles.body : styles.extractAround}>{t.common.quoted(entry.text)}</BlockText> : null}
+          {/* « Avis » : l'image d'essai que porte le message signalé, telle que son destinataire l'a reçue. */}
+          {entry.reported && preview.tryonImage ? (
+            <TryonMessageImage messageId={preview.tryonImage.messageId} {...fitFrame(preview.tryonImage, { width: TRYON_IMAGE, height: TRYON_IMAGE * 2 })} moderation />
+          ) : null}
           {entry.wishTitle ? <BlockText style={styles.meta}>{t.moderationQueue.messageWish(entry.wishTitle)}</BlockText> : null}
           {/* Lot « messages, plus de confort » : une publication envoyée n'est jamais décrite ici ;
               un message supprimé par son auteur le dit. Le message signalé garde son contenu s'il

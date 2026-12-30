@@ -27,6 +27,8 @@ import { DatabaseReadError, parseDbRows, parseInput } from "../lib/validation.js
 import { WISH_COPY_BUCKET } from "../lib/wishShare.js";
 import { messagesSchemaState, otherMembersMessageCopies } from "../lib/messaging.js";
 import { allOwnCopies, collectionsSchemaState } from "../lib/collections.js";
+import { removeResultImages } from "../lib/tryon/resultFiles.js";
+import { accountShares } from "../lib/tryon/shares.js";
 import { deleteAllPushTokens, pushReady } from "../lib/push.js";
 import { LOOK_IMAGE_BUCKET, lookImagesOf, lookPagesReady, removeLookImages } from "../lib/lookPages.js";
 
@@ -308,6 +310,17 @@ export default async function accountRoutes(fastify: FastifyInstance) {
         return reply.code(500).send({ error: "internal_error", message: "La suppression a échoué." });
       }
     }
+    // « Avis » (0064) : les images d'essai qu'il a envoyées et reçues dans des
+    // messages (rangées hors de son dossier, sous un nom au hasard), et les
+    // copies des pièces envoyées avec par l'autre membre. Même règle : base
+    // qui n'a pas répondu, la suppression s'arrête.
+    let sharedTries: Awaited<ReturnType<typeof accountShares>>;
+    try {
+      sharedTries = await accountShares(fastify, userId);
+    } catch {
+      request.log.error("Lecture des essais envoyés impossible avant suppression du compte");
+      return reply.code(500).send({ error: "internal_error", message: "La suppression a échoué." });
+    }
     // Lot collections : ses collections partent avec le compte (cascade en
     // base) ; les copies des images montrées à ses amis sont effacées ici
     // (elles sont aussi dans son dossier, vidé juste après). Sans la
@@ -349,15 +362,17 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     const receivedCopies = await removeOwnedFiles(fastify, WISH_COPY_BUCKET, [
       ...received.flatMap((piece) => [piece.image_url, piece.image_thumb_url].flatMap((url) => (url ? [{ ownerId: piece.sender_id, url }] : []))),
       ...messageCopies,
+      ...sharedTries.copies,
       ...collectionCopies,
     ]);
+    const sharedImages = await removeResultImages(fastify, sharedTries.imagePaths);
 
     // Le droit à l'effacement ne dépend pas d'un incident de stockage
     // (décision du fondateur, 2026-10-15) : un fichier qui refuse de
     // s'effacer est compté et signalé au journal — des nombres, jamais un
     // identifiant —, puis le compte est supprimé quand même.
     const lookCopiesUnread: StorageCleanup[] = lookCopiesLeft ? [{ bucket: LOOK_IMAGE_BUCKET, removed: 0, failed: 0, unreadable: true }] : [];
-    const leftovers = storageLeftovers([receivedCopies, ...lookCopiesUnread, ...(await deleteUserStorageFiles(fastify, userId))]);
+    const leftovers = storageLeftovers([receivedCopies, sharedImages, ...lookCopiesUnread, ...(await deleteUserStorageFiles(fastify, userId))]);
     if (leftovers.length > 0) request.log.warn({ leftovers }, "Suppression de compte : fichiers restés dans le stockage, à nettoyer");
 
     // Lot notifications : ses appareils sont oubliés tout de suite (la base

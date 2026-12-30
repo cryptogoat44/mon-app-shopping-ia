@@ -18,8 +18,9 @@ export type TryonServerCode = Exclude<TryonErrorCode, "tryon_quota_exhausted"> |
  * cette version change avec lui, en même temps que TRYON_CONSENT_VERSION du
  * serveur (apps/backend/src/lib/tryon/config.ts). Jamais dans le contrat
  * partagé. 30 décembre 2026 : texte plus court, le même dans l'app et sur le
- * site (la fonction n'a jamais été ouverte aux membres). */
-export const TRYON_CONSENT_TEXT_VERSION = "2026-12-v1";
+ * site (la fonction n'a jamais été ouverte aux membres). Le même jour, « v2 » :
+ * une image envoyée à un ami est gardée 30 jours. */
+export const TRYON_CONSENT_TEXT_VERSION = "2026-12-v2";
 
 export const tryonFr = {
   entry: {
@@ -58,7 +59,7 @@ export const tryonFr = {
     reloadBody: "Le texte de consentement de l'essayage a été mis à jour depuis l'ouverture de cette page. Rechargez la page pour lire la nouvelle version avant de l'accepter.",
     reload: "Recharger la page",
     body: "Votre photo est envoyée à FASHN, au Royaume-Uni, qui crée l'image. Certains de ses prestataires sont aux États-Unis et en Asie.",
-    promise: `${BRAND} ne garde ni votre photo ni l'image, et elles n'entraînent aucune IA. Le rendu donne une idée de la pièce sur vous, pas de la taille à prendre.`,
+    promise: `${BRAND} ne garde pas votre photo. L'image non plus, sauf si vous l'envoyez à un ami : 30 jours au plus. Ni l'une ni l'autre n'entraîne une IA. Le rendu donne une idée de la pièce sur vous, pas de la taille à prendre.`,
     choice: "Utilisez uniquement une photo de vous. Vous pouvez retirer votre accord à tout moment dans Réglages.",
     accept: "J'accepte",
     accepting: "Enregistrement…",
@@ -68,9 +69,9 @@ export const tryonFr = {
     sentTitle: "Ce qui est envoyé",
     sent: "Seules votre photo et l'image de la pièce sont envoyées à FASHN : ni votre nom, ni votre adresse e-mail. Avant l'envoi, votre photo est convertie en JPEG sur votre appareil, sans ses métadonnées (dont la localisation).",
     keptTitle: "Combien de temps",
-    kept: `${BRAND} ne garde ni votre photo ni l'image produite. FASHN supprime sa copie temporaire de votre photo à la fin du traitement, au plus tard sous un jour, et garde l'image produite 60 minutes au plus.`,
+    kept: `${BRAND} ne garde pas votre photo. L'image produite non plus, sauf si vous l'envoyez à un ami dans vos Messages : elle est alors gardée 30 jours au plus, et s'efface dès que vous supprimez le message. FASHN supprime sa copie temporaire de votre photo à la fin du traitement, au plus tard sous un jour, et garde l'image produite 60 minutes au plus.`,
     training: "Ni votre photo ni l'image produite ne servent à entraîner une IA.",
-    usage: `Pendant 12 mois, ${BRAND} garde seulement des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée et son résultat.`,
+    usage: `Pendant 12 mois, ${BRAND} garde seulement des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée et son résultat. Pendant 24 heures s'y ajoute une empreinte de l'image, un simple code : elle permet de vérifier que l'image envoyée à un ami vient bien d'un de vos essais.`,
     withdraw: "Vous pouvez retirer votre accord à tout moment dans Réglages, à « Essayage virtuel ».",
     rulesTitle: "Règles d'usage",
     rules: [
@@ -113,6 +114,7 @@ export const tryonFr = {
     remove: "Supprimer",
     removeTitle: "Supprimer cette image ?",
     removeBody: "Elle n'est gardée nulle part.",
+    removeBodySent: "Elle n'est gardée nulle part, sauf dans un message envoyé à un ami.",
     photoFailedTitle: "Photo difficile à lire",
     photoFailedBody: "Placez-vous de face, sans personne d'autre sur l'image, dans une bonne lumière.",
     failedTitle: "L'essai n'a pas abouti",
@@ -121,6 +123,27 @@ export const tryonFr = {
     leaveBody: "L'image se prépare. Cet essai peut tout de même être compté.",
     leave: "Quitter",
     shareError: "Le partage n'a pas pu s'ouvrir. Réessayez.",
+  },
+  // « Avis » : à un ami Spotto (l'image, sa pièce et la question, dans vos Messages) ou dans une autre app.
+  opinion: {
+    title: "Demander un avis",
+    friend: "À un ami",
+    friendDetail: "Dans vos Messages",
+    otherApp: "Dans une autre app",
+    otherAppDetail: "L'image et le lien de la pièce",
+    choose: "À qui demander ?",
+    /** Les mots qui partent avec l'image ; la feuille les montre avant l'envoi. */
+    question: "Je la prends ?",
+    note: (question: string) => `L'image part avec « ${question} ». Votre ami la verra pendant 30 jours. Supprimer le message l'efface.`,
+    peopleEmpty: "Cherchez un ami pour lui demander son avis.",
+    sent: (name: string) => `Envoyé à ${name}`,
+  },
+  // L'essai reçu ou envoyé, dans une conversation.
+  message: {
+    imageLabel: "Image d'essayage, générée par IA",
+    label: (pieces: string) => `Essayage, image générée par IA : ${pieces}`,
+    erased: "Image effacée après 30 jours",
+    openPiece: (piece: string, shop: string | null) => `Voir ${piece}${shop ? ` chez ${shop}` : ""}`,
   },
   own: {
     switchTitle: "Photo",
@@ -215,6 +238,10 @@ export const tryonFr = {
     tryon_pose_not_detected: "Votre silhouette n'a pas été reconnue sur cette photo. Essayez avec une autre, en suivant ces conseils :",
     tryon_moderation_blocked: "Cet essai a été refusé par la modération du service : certaines pièces, comme les maillots de bain ou la lingerie, ne peuvent pas être essayées. Choisissez une autre pièce ou une autre photo : cet essai n'a pas été décompté.",
     tryon_image_unreadable: "Une des images n'a pas pu être lue. Essayez avec une autre photo ou une autre pièce : cet essai n'a pas été décompté.",
+    // « Avis » : l'envoi à un ami.
+    tryon_share_unavailable: "L'envoi d'un essai à un ami n'est pas disponible.",
+    tryon_image_unknown: "Seule l'image d'un essai fait dans les dernières 24 heures peut être envoyée. Refaites un essai, puis envoyez-le.",
+    tryon_friends_only: "Un essai s'envoie à un ami, ou dans une conversation déjà ouverte.",
     // Garde-fou de l'essayage : pièce qui ne se porte pas sur le corps, refusée avant toute dépense.
     tryon_item_not_wearable:
       "L'essayage ne fonctionne que pour les vêtements : les chaussures, sacs, bijoux, montres, lunettes, chapeaux, ceintures et autres accessoires ne peuvent pas être essayés. Cet essai n'a pas été décompté.",

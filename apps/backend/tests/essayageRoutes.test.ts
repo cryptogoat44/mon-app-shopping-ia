@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import multipart from "@fastify/multipart";
+import { createHash } from "node:crypto";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TryonRunResponse, TryonStatus } from "@monapp/shared-types";
@@ -17,6 +18,7 @@ import { requestLocale } from "../src/lib/locale.js";
 import { LOG_REDACT_PATHS, MASKED_DATA, requestLogFields, scrubLogLine, withoutErrorDetails } from "../src/lib/logPrivacy.js";
 import { AI_DIGITAL_SOURCE_TYPE } from "../src/lib/tryon/band.js";
 import { DEFAULT_FASHN_API_BASE_URL, TRYON_CONSENT_VERSION, type TryonConfig, type TryonConfigState } from "../src/lib/tryon/config.js";
+import { resetSharing } from "../src/lib/tryon/shares.js";
 import { FakeProvider, type FakeProviderOptions } from "../src/lib/tryon/providers/fake.js";
 import { TryonProviderError, type TryOnProvider, type TryonRunInput, type TryonRunOutput } from "../src/lib/tryon/provider.js";
 import { downloadPublicImage, PublicImageError } from "../src/lib/publicImage.js";
@@ -115,6 +117,8 @@ afterEach(async () => {
 
 beforeEach(() => {
   lines = [];
+  // La sonde de 0064 se souvient de sa réponse : chaque test a sa base.
+  resetSharing();
   download.mockRejectedValue(new PublicImageError("Image injoignable"));
 });
 
@@ -305,7 +309,27 @@ describe("statut : âge, consentement, essais restants", () => {
       ageGate: "unknown",
       consent: { required: true, version: TRYON_CONSENT_VERSION },
       remaining: { free: 5, bonus: 0, nextReset: NEXT_RESET, monthlyLimit: 5 },
+      // « Avis » (0064, 30 décembre 2026) : l'image d'un essai s'envoie à un ami.
+      sharing: true,
     });
+  });
+
+  it("sans la migration 0064 : l'essayage marche, l'envoi à un ami n'est pas annoncé, l'essai ne note aucune empreinte", async () => {
+    download.mockResolvedValue(GARMENT);
+    const fake = database({ db: { missing: ["tryon_shares"], missingColumns: { tryon_events: ["result_sha256"] } } });
+    const target = await tryonApp(fake);
+    expect(await status(target)).not.toHaveProperty("sharing");
+    expect((await run(target)).statusCode).toBe(200);
+    expect(events(fake)[0]).not.toHaveProperty("result_sha256");
+  });
+
+  it("avec elle : l'empreinte notée est celle de l'image rendue, à l'octet près", async () => {
+    download.mockResolvedValue(GARMENT);
+    const fake = database();
+    const made = await run(await tryonApp(fake));
+    expect(made.statusCode).toBe(200);
+    const image = Buffer.from(made.json().image.slice("data:image/jpeg;base64,".length), "base64");
+    expect(events(fake)[0]!.result_sha256).toBe(createHash("sha256").update(image).digest("hex"));
   });
 
   it("base illisible : éteint plutôt qu'une erreur (l'app ne propose rien)", async () => {

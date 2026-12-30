@@ -411,7 +411,7 @@ export function fixture(): ExportData {
     tryonProfile: {
       age_status: "adult",
       age_checked_at: "2026-10-05T09:00:00+00:00",
-      consent_version: "2026-12-v1",
+      consent_version: "2026-12-v2",
       consent_accepted_at: "2026-10-05T09:01:00+00:00",
       consent_withdrawn_at: null,
     },
@@ -510,6 +510,16 @@ export function fixture(): ExportData {
     ],
     // Quotas par membre (migration 0053) : un abonnement et les compteurs du mois.
     memberEntitlements: [{ entitlement: "miroir", expires_at: "2026-12-06T18:00:00+00:00", source: "revenuecat", updated_at: "2026-11-06T18:00:00+00:00" }],
+    // « Avis » (migration 0064) : un essai envoyé à un ami, jamais l'image.
+    tryonShares: [
+      {
+        message_id: "7d000000-0000-4000-8000-000000000001",
+        recipient_id: FRIEND,
+        pieces: [{ title: "Veste en daim camel", imageUrl: "https://stockage.example/post-media/veste.jpg", imageThumbUrl: "https://stockage.example/post-media/veste-mini.jpg", merchantName: "Maison Rivière", merchantUrl: "https://maison-riviere.example/veste", productMatchId: null, priceMin: 240, currency: "EUR" }],
+        created_at: "2026-10-06T18:10:00+00:00",
+        expires_at: "2026-11-05T18:10:00+00:00",
+      },
+    ],
     monthlyQuota: { month: "2026-11", searches_counted: 37, tryon_free_used: 2, tryon_bonus_remaining: 4 },
   };
 }

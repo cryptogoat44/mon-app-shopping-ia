@@ -137,7 +137,7 @@ describe("essayage : un seul code pour l'app et le site", () => {
     expect(hasMarker(runtimeOf(contract))).toBe(false);
     const tampered = contract
       .replace(/export type VersionedConsentType = [^;]*/, (declaration) => `${declaration} | "tryon"`)
-      .replace(/export const CONSENT_VERSIONS: [^=]*= \{/, (start) => `${start}\n  tryon: "2026-12-v1",`)
+      .replace(/export const CONSENT_VERSIONS: [^=]*= \{/, (start) => `${start}\n  tryon: "2026-12-v2",`)
       .replace(/export const ACCEPTED_CONSENT_VERSIONS: [^=]*= \{/, (start) => `${start}\n  tryon: [CONSENT_VERSIONS.tryon],`);
     expect(tampered).not.toBe(contract);
     expect(hasMarker(runtimeOf(tampered))).toBe(true);

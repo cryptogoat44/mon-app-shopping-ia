@@ -26,8 +26,16 @@ export interface ForwardCard {
   postId: string | null;
 }
 
-/** Ce que la feuille fait partir : une pièce, une publication, ou un message transféré. */
-export type SendContent = SendCard | ForwardCard;
+/** « Avis » (essayage, 30 décembre 2026) : l'image d'un essai, telle que le serveur l'a rendue, et la question qui part avec
+ * elle. Le serveur connaît la pièce essayée ; il n'accepte qu'un ami, ou une conversation déjà ouverte. */
+export interface TryonShareCard {
+  kind: "tryon";
+  image: string;
+  text: string;
+}
+
+/** Ce que la feuille fait partir : une pièce, une publication, un message transféré, ou un essai. */
+export type SendContent = SendCard | ForwardCard | TryonShareCard;
 
 /** Par où la pièce part vers une personne :
  * - "messages" : dans une conversation, la carte jointe (le chemin d'« Envoyer dans une conversation ») ;
@@ -38,6 +46,7 @@ export type SendContent = SendCard | ForwardCard;
 export type SendRoute = "messages" | "received" | null;
 
 export function sendRoute(card: SendContent, status: Pick<MessagesStatus, "enabled" | "actions">): SendRoute {
+  if (card.kind === "tryon") return status.enabled ? "messages" : null;
   // Un message transféré : seulement dans les Messages ; avec une publication, seulement si le serveur sait la joindre.
   if (card.kind === "forward") return status.enabled && (card.postId === null || status.actions === true) ? "messages" : null;
   if (status.enabled) return card.kind === "post" && status.actions !== true ? null : "messages";
@@ -75,6 +84,13 @@ export function sendPeople(
   return people;
 }
 
+/** Un essai ne part qu'à un ami (chacun suit l'autre) : parmi les comptes suivis, ceux qui vous suivent aussi. */
+export function friendsAmong(following: readonly MemberRow[] | null, followers: readonly MemberRow[] | null): MemberRow[] | null {
+  if (following === null || followers === null) return null;
+  const back = new Set(followers.map((member) => member.id));
+  return following.filter((member) => back.has(member.id));
+}
+
 /** Sans accents ni majuscules : « élise » trouve « Elise ». */
 function folded(text: string): string {
   return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -102,7 +118,7 @@ export function searchedPeople(known: readonly SendPerson[], found: readonly Sen
 
 /** Le message qui part dans la conversation : la carte seule, sans texte (comme « Envoyer » de la conversation quand
  * la personne n'ajoute pas de mot). Un message transféré : son texte et sa publication, tels quels. */
-export function sendRequest(card: SendContent, recipientId: string): SendMessageRequest {
+export function sendRequest(card: Exclude<SendContent, TryonShareCard>, recipientId: string): SendMessageRequest {
   if (card.kind === "forward") return { recipientId, ...(card.text ? { text: card.text } : {}), ...(card.postId ? { postId: card.postId } : {}) };
   return { recipientId, ...attachmentFor({ id: card.id, kind: card.kind }) };
 }
