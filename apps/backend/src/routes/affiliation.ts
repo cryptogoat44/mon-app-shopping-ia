@@ -4,13 +4,15 @@ import type { AffiliationLinkResponse, AffiliationStatus } from "@monapp/shared-
 import { env } from "../env.js";
 import { affiliateChoice } from "../lib/affiliation/consent.js";
 import { affiliateLinkFor, affiliateSites } from "../lib/affiliation/programmes.js";
+import { rewardReference } from "../lib/affiliation/rewards.js";
 import { parseInput, webUrlSchema } from "../lib/validation.js";
 
 const linkSchema = z.object({ url: webUrlSchema });
 
 export default async function affiliationRoutes(fastify: FastifyInstance) {
   // Devant quelles boutiques demander l'accord ? Éteinte, sans programme
-  // actif, sans la migration 0062 ou une fois le choix fait : aucune.
+  // actif, sans la migration 0062, une fois l'accord donné ou dans le mois qui
+  // suit un refus : aucune.
   fastify.get("/api/affiliation/status", { preHandler: fastify.requireAuth }, async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     const sites = env.AFFILIATE_ENABLED ? affiliateSites() : [];
@@ -28,7 +30,8 @@ export default async function affiliationRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const body = parseInput(linkSchema, request.body, reply, { error: "invalid_body", message: "Lien invalide." });
       if (!body) return;
-      const link = env.AFFILIATE_ENABLED && (await affiliateChoice(fastify, request.user!.id)) === "granted" ? affiliateLinkFor(body.url) : null;
+      const granted = env.AFFILIATE_ENABLED && affiliateLinkFor(body.url) !== null && (await affiliateChoice(fastify, request.user!.id)) === "granted";
+      const link = granted ? affiliateLinkFor(body.url, undefined, await rewardReference(fastify, request.user!.id)) : null;
       return reply.send({ url: link ?? body.url, isAffiliate: link !== null } satisfies AffiliationLinkResponse);
     }
   );

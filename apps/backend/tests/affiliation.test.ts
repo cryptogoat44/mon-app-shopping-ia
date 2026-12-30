@@ -14,11 +14,12 @@ vi.mock("../src/env.js", async (importOriginal) => {
 });
 
 import { CONSENT_VERSIONS } from "@monapp/shared-types";
-import { AWIN_CALL_GAP_MS, AwinError, awinDomains, readAwinProgramme, readAwinProgrammes, refreshAwin, resetAwin, startAwin, usableAwinProgrammes } from "../src/lib/affiliation/awin.js";
+import { awinDomains, readAwinProgramme, readAwinProgrammes, refreshAwin, resetAwin, startAwin, usableAwinProgrammes } from "../src/lib/affiliation/awin.js";
+import { AWIN_CALL_GAP_MS, AwinError } from "../src/lib/affiliation/awinApi.js";
 import { affiliateChoice, forgetAffiliateChoice } from "../src/lib/affiliation/consent.js";
 import { PROGRAMMES_FRESH_MS, affiliateLinkFor, affiliateSites, clickReference, programmeDomain, resetProgrammes, setReadProgrammes, type Programme } from "../src/lib/affiliation/programmes.js";
 import { addAffiliateLinksToReplies, withAffiliateLinks } from "../src/lib/affiliation/replyLinks.js";
-import { PROGRAMMES_AFFILIATION, RESEAUX, type ProgrammeAffilie } from "../src/listes/programmesAffiliation.js";
+import { PROGRAMMES_AFFILIATION, REPOSER_LA_QUESTION_APRES_MOIS, RESEAUX, type ProgrammeAffilie } from "../src/listes/programmesAffiliation.js";
 import affiliationRoutes from "../src/routes/affiliation.js";
 import { fakeSupabase } from "./fakeSupabase.js";
 
@@ -221,13 +222,18 @@ describe("Awin : les programmes qui ont accepté Spotto", () => {
 
   it("ne démarre que si l'interrupteur est allumé et le compte renseigné", () => {
     const log = { info: () => {}, warn: () => {} } as unknown as FastifyInstance["log"];
-    const tools = { fetch: answers([], {}).fetch, wait: async () => {} };
+    const web = answers([], {});
+    const tools = { fetch: web.fetch, wait: async () => {} };
+    // La base sert aux récompenses (migration 0063, absente ici : tests/recompenses.test.ts).
+    const server = { log, supabaseAdmin: fakeSupabase({}).db as never };
     switches.on = false;
-    expect(startAwin({ log }, tools)).toBe(false);
+    expect(startAwin(server, tools)).toBe(false);
     Object.assign(switches, { on: true, token: undefined });
-    expect(startAwin({ log }, tools)).toBe(false);
+    expect(startAwin(server, tools)).toBe(false);
+    expect(web.asked).toHaveLength(0);
     switches.token = "cle-inventee";
-    expect(startAwin({ log }, tools)).toBe(true);
+    expect(startAwin(server, tools)).toBe(true);
+    expect(startAwin(server, tools)).toBe(false);
   });
 });
 
@@ -268,7 +274,8 @@ describe("pour qui : les membres qui ont accepté, personne d'autre", () => {
   async function appWith(options: { choice?: "granted" | "refused"; version?: string; user?: string | null; broken?: boolean } = {}) {
     const db = fakeSupabase(options.broken ? { failRead: (table) => (table === "consents" ? { code: "22P02", message: "valeur inconnue" } : null) } : {});
     if (options.choice) {
-      const at = "2026-12-30T10:00:00.000Z";
+      // Un choix tout récent : un refus ancien repose la question (test suivant).
+      const at = new Date().toISOString();
       db.table("consents").push({
         id: "c1",
         user_id: ALICE,
@@ -312,7 +319,7 @@ describe("pour qui : les membres qui ont accepté, personne d'autre", () => {
     expect(await open(await appWith({ choice: "granted" }), "/refus")).toEqual(direct);
   });
 
-  it("la question : seulement devant les boutiques affiliées, et une seule fois", async () => {
+  it("la question : seulement devant les boutiques affiliées, et jamais après un choix récent", async () => {
     const status = async (options: Parameters<typeof appWith>[0]) => {
       forgetAffiliateChoice(ALICE);
       return open(await appWith(options), "/api/affiliation/status");
@@ -326,6 +333,25 @@ describe("pour qui : les membres qui ont accepté, personne d'autre", () => {
     switches.on = true;
     resetProgrammes([]);
     expect(await status({})).toEqual({ askFor: [], granted: false });
+  });
+
+  it("un refus : la question revient au bout d'un mois, jamais avant ; d'ici là et après, le lien reste direct", async () => {
+    expect(REPOSER_LA_QUESTION_APRES_MOIS).toBe(1);
+    const db = fakeSupabase({});
+    const fastify = { supabaseAdmin: db.db } as never;
+    const row = { id: "c1", user_id: ALICE, type: "affiliate_links", granted_at: null, revoked_at: null, document_version: CONSENT_VERSIONS.affiliate_links, created_at: "" };
+    db.table("consents").push(row);
+    const at = async (refused: string, now: string) => {
+      row.created_at = refused;
+      forgetAffiliateChoice(ALICE);
+      return affiliateChoice(fastify, ALICE, Date.parse(now));
+    };
+    expect(await at("2026-12-30T10:00:00Z", "2027-01-30T09:59:59Z")).toBe("refused");
+    expect(await at("2026-12-30T10:00:00Z", "2027-01-30T10:00:00Z")).toBe("none");
+    // Le 31 : jusqu'au dernier jour du mois suivant, jamais dès le 3 mars.
+    expect(await at("2027-01-31T10:00:00Z", "2027-02-28T09:59:59Z")).toBe("refused");
+    expect(await at("2027-01-31T10:00:00Z", "2027-02-28T10:00:00Z")).toBe("none");
+    expect(await at("illisible", "2030-01-01T00:00:00Z")).toBe("refused");
   });
 
   it("le lien juste après l'accord ; sans accord ou sans programme, le lien reçu", async () => {
