@@ -191,7 +191,7 @@ export const privacyExtraEn: PrivacyExtra = {
           "Render, which hosts our server in the European Union (Frankfurt): your photo and the resulting image pass through it, in memory only.",
           "Supabase, which hosts our database: only the information described above, never your photo. An image you send to a friend is stored in its private storage space, with no public address; an image you post, with the photos of your other posts.",
         ],
-        "Outside the European Union: the transfer to the United Kingdom, where FASHN is established, relies on the European Commission's decision recognising that country as providing an adequate level of protection. Transfers to the United States and Asia, where some of FASHN's sub-processors are located, rely on the safeguards provided for in FASHN's data processing agreement, such as the European Commission's standard contractual clauses. For Render and Supabase, see “Transfers outside the European Union”.",
+        "Outside the European Union: the transfer to the United Kingdom, where FASHN is established, relies on the European Commission's decision recognizing that country as providing an adequate level of protection. Transfers to the United States and Asia, where some of FASHN's sub-processors are located, rely on the safeguards provided for in FASHN's data processing agreement, such as the European Commission's standard contractual clauses. For Render and Supabase, see “Transfers outside the European Union”.",
         `How long, at ${BRAND}:`,
         [
           "Your photo and the resulting image: no retention on our servers. They stay in memory only during processing, and are never written to a database, a storage service, a disk, logs or error reports. The only exceptions: the image you send to a friend and the one you post on your Feed.",
@@ -212,7 +212,7 @@ export const privacyExtraEn: PrivacyExtra = {
           "FASHN does not use its customers' content to train its AI models, unless they separately agree to it.",
         ],
         `Your rights: your try-on data is included in your data export (Settings → Export my data). If your age status is wrong, write to us: ${PUBLISHER_EN.email}. Deleting your account erases all your try-on data. You can also object to processing, or ask for its restriction or portability, where these rights apply (see “Your rights”).`,
-        "An image flagged as AI-generated: every resulting image carries a visible band reading “AI-generated image” (in the language of the app) and metadata embedded in the file (“DigitalSourceType = trainedAlgorithmicMedia”, IPTC vocabulary), which allows software to recognise an AI-generated image. Do not remove this band, and never present the image as a real photo.",
+        "An image flagged as AI-generated: every resulting image carries a visible band reading “AI-generated image” (in the language of the app) and metadata embedded in the file (“DigitalSourceType = trainedAlgorithmicMedia”, IPTC vocabulary), which allows software to recognize an AI-generated image. Do not remove this band, and never present the image as a real photo.",
       ],
     },
     {

@@ -835,13 +835,13 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     const fr = section(privacyPolicy, PROVIDERS);
     const en = section(privacyPolicyEn, PROVIDERS_EN);
     expect(fr).toContain("Notre serveur peut aussi télécharger, de la même façon, la petite image d'une pièce proposée, chez Google ou chez la boutique, pour mesurer la couleur de ses bords");
-    expect(en).toContain("Our server may also download, in the same way, the small image of a suggested piece, from Google or from the shop, to measure the colour of its edges");
+    expect(en).toContain("Our server may also download, in the same way, the small image of a suggested piece, from Google or from the shop, to measure the color of its edges");
     expect(fr).toContain("qu'une empreinte de l'adresse de cette petite image avec la couleur mesurée (ou la mention « non mesurable »), 7 jours au plus (1 jour pour « non mesurable »)");
     expect(fr).toContain("Une petite image hébergée par un réseau social, ou qui y renvoie, n'est jamais téléchargée.");
     expect(en).toContain("A small image hosted by a social network, or redirecting to one, is never downloaded.");
     // Refusé : « ne garde que la couleur » (une empreinte de l'adresse est gardée avec elle).
     expect(frText).not.toContain("ne garde que la couleur");
-    expect(enText).not.toContain("keeps only the colour");
+    expect(enText).not.toMatch(/keeps only the colou?r/);
   });
 
   it("galerie et appareil : « Proposer ma dernière vidéo » lue sur l'appareil ; carte repliée et aide du zoom gardées sur l'appareil", () => {
@@ -975,7 +975,7 @@ describe("politique : préciser la pièce avec l'IA (lot 7B)", () => {
     expect(fr).not.toContain("jamais quand vos mots ne nomment aucune pièce");
     expect(fr).toContain("Si vous avez entouré une personne entière, cette zone peut contenir son visage.");
     expect(en).toContain("our server may also send Anthropic, before the visual search, the area you circled, cropped and reduced (512 pixels on a side at most, never the whole image)");
-    expect(en).toContain("Never without this agreement, never when your words only give a colour, a material or a size known to our server (for example “pink” or “leather”), never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
+    expect(en).toContain("Never without this agreement, never when your words only give a color, a material or a size known to our server (for example “pink” or “leather”), never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
     expect(en).not.toContain("never when your words name no piece");
     expect(en).toContain("If you circled a whole person, this area may contain their face.");
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé dans l'app avant le premier envoi, distinct de celui de l'analyse des vidéos, que vous pouvez retirer à tout moment (Réglages → Vos données)");

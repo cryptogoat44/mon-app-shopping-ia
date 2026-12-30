@@ -246,7 +246,7 @@ export const tryonEn: TryonCatalog = {
     tryon_image_unknown: "Only the image of a try-on made in the last 24 hours can be sent. Try it on again, then send it.",
     tryon_friends_only: "You can send a try-on to a friend, or in a conversation that is already open.",
     tryon_item_not_wearable:
-      "Try-on only works for clothes: shoes, bags, jewellery, watches, glasses, hats, belts and other accessories can't be tried on. This try-on wasn't counted.",
+      "Try-on only works for clothes: shoes, bags, jewelry, watches, glasses, hats, belts and other accessories can't be tried on. This try-on wasn't counted.",
   },
   fallback: {
     offline: "You seem to be offline. Check your internet connection, then try again.",

@@ -96,7 +96,7 @@ export interface MemberFormula {
   searches: number;
   /** null : aucune limite du jour (les formules payantes). */
   searchesPerDay: number | null;
-  /** Faux : plafond d'usage raisonnable, sans compteur affiché. */
+  /** Faux : aucun compteur affiché (base sans la migration 0073). */
   searchesShown: boolean;
   photos: number;
   videos: number;

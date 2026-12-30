@@ -51,6 +51,24 @@ export const BOUTIQUES_CONNUES: readonly string[] = [
   "sarenza.com",
   "spartoo.com",
 
+  // États-Unis : grands magasins et boutiques de mode (30 décembre 2026)
+  "nordstrom.com",
+  "nordstromrack.com",
+  "macys.com",
+  "bloomingdales.com",
+  "saksfifthavenue.com",
+  "neimanmarcus.com",
+  "bergdorfgoodman.com",
+  "revolve.com",
+  "fwrd.com",
+  "shopbop.com",
+  "anthropologie.com",
+  "urbanoutfitters.com",
+  "target.com",
+  "kohls.com",
+  "zappos.com",
+  "dsw.com",
+
   // Grandes places de marché et revente (avec paiement et protection des acheteurs)
   "amazon.fr",
   "amazon.com.be",
@@ -59,12 +77,14 @@ export const BOUTIQUES_CONNUES: readonly string[] = [
   "amazon.es",
   "amazon.nl",
   "amazon.co.uk",
+  "amazon.com",
   "vinted.fr",
   "vinted.be",
   "vinted.de",
   "vinted.it",
   "vinted.es",
   "vinted.nl",
+  "vinted.com",
   "vestiairecollective.com",
   "stockx.com",
 
@@ -85,4 +105,6 @@ export const BOUTIQUES_CONNUES: readonly string[] = [
   "courir.com",
   "footlocker.fr",
   "intersport.fr",
+  "footlocker.com",
+  "dickssportinggoods.com",
 ];

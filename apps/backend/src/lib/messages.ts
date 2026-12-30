@@ -315,7 +315,7 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Vous avez envoyé beaucoup de signalements en peu de temps. Réessayez dans une heure.": "You've sent a lot of reports in a short time. Please try again in an hour.",
   // Garde-fou de l'essayage (lib/tryon/wornPiece.ts) : pièce qui ne se porte pas sur le corps.
   "L'essayage ne fonctionne que pour les vêtements. Les chaussures, sacs, bijoux et accessoires ne peuvent pas être essayés.":
-    "Try-on only works for clothes. Shoes, bags, jewellery and accessories can't be tried on.",
+    "Try-on only works for clothes. Shoes, bags, jewelry and accessories can't be tried on.",
   // Maillots et lingerie, essayage vidéo et direct (lib/tryon/replies.ts, migration 0063).
   "Les maillots de bain et la lingerie ne peuvent pas être essayés.": "Swimwear and lingerie can't be tried on.",
   "Essai introuvable.": "Try-on not found.",
