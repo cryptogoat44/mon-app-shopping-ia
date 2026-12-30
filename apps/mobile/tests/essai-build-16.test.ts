@@ -91,7 +91,9 @@ describe("2 · hors ligne, la capsule couvrait le premier message et le nom sur 
     const conversation = read("app/(app)/conversation.tsx");
     expect(conversation).toContain("paddingTop: headerHeight + space.sm + capsule");
     // Ce qu'on lit ne saute pas : le défilement suit la place ajoutée au-dessus.
-    expect(conversation).toContain("scrollTo({ y: Math.max(0, offset.current + shift), animated: false })");
+    // 30 décembre 2026 : la place calculée à part (offsetAfterShift, tests/fenetres-au-dessus.test.ts), et jamais à l'ouverture.
+    expect(conversation).toContain("const kept = opening ? null : offsetAfterShift(shift, offset.current, end);");
+    expect(conversation).toContain("if (kept !== null) scrollRef.current?.scrollTo({ y: kept, animated: false });");
   });
 });
 
