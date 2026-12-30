@@ -315,6 +315,13 @@ describe("envoi et envie jointe", () => {
     expect(draftAfterSend("à demain pour le bonjour ", "à demain  pour le bonjout")).toBe("");
     expect(draftAfterSend("Non", "Oui")).toBe("Non");
     expect(draftAfterSend("à lundi pour le bonjour", "à demain pour le bonjour")).toBe("à lundi pour le bonjour");
+    // Essai du build 16 (4 fois sur 4) : la suite collée au dernier mot passait pour une correction d'iOS, et se perdait.
+    expect(draftAfterSend("tu viensheu", "tu viens")).toBe("heu");
+    expect(draftAfterSend("tu viens heu", "tu viens")).toBe("heu");
+    expect(draftAfterSend("tu viensheu tu ", "tu viens")).toBe("heu tu ");
+    expect(draftAfterSend("tu viens?", "tu  viens")).toBe("?");
+    expect(draftAfterSend("tu viens", "tu  viens")).toBe("");
+    expect(draftAfterSend("tu viensheu", " tu viens ")).toBe("heu");
     // Une pièce envoyée sans un mot : ce qui a été écrit pendant l'envoi reste tel quel ; des espaces seuls, non.
     expect(draftAfterSend(" Regarde", "")).toBe(" Regarde");
     expect(draftAfterSend("  ", "")).toBe("");
@@ -323,6 +330,9 @@ describe("envoi et envie jointe", () => {
   it("l'écran : le champ et le brouillon gardé suivent cette règle, à l'envoi comme pour un message déjà arrivé", () => {
     const screen = readFileSync(join(__dirname, "../src/app/(app)/conversation.tsx"), "utf8");
     const send = screen.slice(screen.indexOf("async function handleSend("), screen.indexOf("// ---- Lot « messages, plus de confort » ----"));
+    // Le curseur suit la fin de ce qui reste ; une lettre tapée entre-temps l'annule.
+    expect(screen).toContain("caretToEnd.current = false;\n    setDraftText(text);");
+    expect(screen).toContain("inputRef.current.setSelection(draft.length, draft.length)");
     // Le texte ACTUEL du champ (et non celui du début de l'envoi).
     expect(screen).toContain("setDraftText((current) => draftAfterSend(current, sent));");
     expect(screen).toContain('const left = draftAfterSend(drafts.get(draftFor) ?? "", sent);');
