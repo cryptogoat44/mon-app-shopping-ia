@@ -87,6 +87,8 @@ describe("compte suspendu : aucune recherche, aucun travail payant", () => {
       await target.inject({ method: "POST", url: `/api/searches/${id}/text`, payload: { words: "sac" } }),
       await target.inject({ method: "POST", url: `/api/searches/${id}/complement`, payload: {} }),
       await target.inject({ method: "POST", url: "/api/video-moments" }),
+      // La pièce écrite, repérée avant la recherche (build 16) : un appel à l'IA.
+      await target.inject({ method: "POST", url: "/api/searches/named-piece" }),
     ];
     for (const answer of answers) {
       expect(answer.statusCode).toBe(403);
@@ -137,19 +139,20 @@ describe("chaque route qui dépense demande un compte actif", () => {
   function routes(): { name: string; guarded: boolean }[] {
     return PAID_FILES.flatMap((file) => {
       const source = readFileSync(new URL(`../src/routes/${file}.ts`, import.meta.url), "utf8");
-      return [...source.matchAll(/fastify\.(post|put|patch)(?:<[^(]*>)?\(\s*"([^"]+)"/g)].map((found) => {
+      return [...source.matchAll(/fastify\.(post|put|patch)(?:<[^(]*>)?\(\s*(?:"([^"]+)"|([\w.]+))/g)].map((found) => {
         // Jusqu'au début du traitement de la demande : les gardes, puis les premières lignes de la route.
         const from = found.index!;
         const next = source.slice(from + 10).search(/\n  fastify\.(get|post|put|patch|delete)/);
         const text = source.slice(from, next === -1 ? undefined : from + 10 + next);
-        return { name: `${found[1]!.toUpperCase()} ${found[2]!}`, guarded: /requireActiveAccount|isSuspended\(fastify/.test(text) };
+        // Une adresse écrite dans une constante compte aussi (la pièce écrite, build 16 : NAMED_PIECE_AI.locatePath).
+        return { name: `${found[1]!.toUpperCase()} ${found[2] ?? found[3]!}`, guarded: /requireActiveAccount|isSuspended\(fastify/.test(text) };
       });
     });
   }
 
   it("aucune route payante sans garde", () => {
     const found = routes();
-    expect(found.map((route) => route.name)).toEqual(expect.arrayContaining(["POST /api/searches/prepare", "POST /api/searches/:id/run", "POST /api/tryon"]));
+    expect(found.map((route) => route.name)).toEqual(expect.arrayContaining(["POST /api/searches/prepare", "POST NAMED_PIECE_AI.locatePath", "POST /api/searches/:id/run", "POST /api/tryon"]));
     expect(found.filter((route) => !route.guarded && !FREE.includes(route.name)).map((route) => route.name)).toEqual([]);
   });
 

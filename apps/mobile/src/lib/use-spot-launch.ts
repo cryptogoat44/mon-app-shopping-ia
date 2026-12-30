@@ -11,7 +11,7 @@ import { clearLastSpotResult, getLastSpotResult } from "../api/spotSession";
 import { track } from "./analytics";
 import { closeSpotter } from "./spot-navigation";
 import { monthRefusal } from "./month-searches";
-import { draftImageUri, getDraft, type SpotDraft } from "./spot-draft";
+import { draftImageUri, getDraft, type PieceAi, type SpotDraft } from "./spot-draft";
 import { launchPhoto, photoCrop, recheckSearch, relaunchDraft, type LaunchOutcome } from "./spot-launch";
 import { getSpotVideo } from "./spot-video";
 import { rememberLaunch } from "./your-piece";
@@ -180,10 +180,10 @@ export function useSpotLaunch({ draft, query, crop, auto, shopsNoteShown = false
     monthLimit.show(refusal.resumesOn);
   }
 
-  async function runPhoto(withPieceAi = pieceAi) {
+  async function runPhoto(withPieceAi: PieceAi = pieceAi, chosen = crop) {
     if (!draft) return closeSpotter(router);
     if (monthLimit?.reached) return monthLimit.show(null);
-    const zone = crop ?? photoCrop(draft);
+    const zone = chosen ?? photoCrop(draft);
     const { id, signal } = flow.begin(draftImage(draft, zone));
     settle(id, await launchPhoto(draft, signal, zone, query, shopsNoteShown, withPieceAi));
   }
@@ -222,8 +222,8 @@ export function useSpotLaunch({ draft, query, crop, auto, shopsNoteShown = false
     phase: flow.phase,
     waitingImage: flow.waitingImage,
     launch,
-    /** Lot 7B : « Accepter » (avec l'IA, accord enregistré) ou « Non merci » (sans) lancent aussitôt la photo. */
-    launchPhotoWith: (withPieceAi: boolean) => void runPhoto(withPieceAi),
+    /** Lot 7B : avec l'IA, ou sans (« Non merci ») ; « shown » : la pièce écrite est déjà repérée, `zone` est la sienne. */
+    launchPhotoWith: (withPieceAi: PieceAi, zone?: CropRect) => void runPhoto(withPieceAi, zone),
     cancel: () => {
       flow.stop();
       track("spot_cancelled");

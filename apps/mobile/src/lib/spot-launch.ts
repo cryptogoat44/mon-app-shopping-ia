@@ -11,7 +11,7 @@
 // à demander, plus d'images envoyées pour trouver le moment.
 import type { CropRect } from "@monapp/shared-types";
 import { DEFAULT_CROP } from "./crop-geometry";
-import { updateDraft, type SpotDraft } from "./spot-draft";
+import { updateDraft, type PieceAi, type SpotDraft } from "./spot-draft";
 import { checkSearch, identifyDraft, type IdentifyOutcome } from "./spot-identify";
 import type { UnsettledState } from "./spot-recovery";
 
@@ -54,10 +54,10 @@ export function photoCrop(draft: SpotDraft): CropRect {
 /** Photo : la zone entourée sur l'écran (« Entourez la pièce », option B du
  * fondateur), puis l'identification. Les mots facultatifs partent à part,
  * pour trier les propositions ; gardés pour « Recadrer » (petit lot 2). */
-export async function launchPhoto(draft: SpotDraft, signal: AbortSignal, crop: CropRect = photoCrop(draft), words = "", shopsNoteShown = false, pieceAi = false): Promise<LaunchOutcome> {
+export async function launchPhoto(draft: SpotDraft, signal: AbortSignal, crop: CropRect = photoCrop(draft), words = "", shopsNoteShown = false, pieceAi: PieceAi = false): Promise<LaunchOutcome> {
   const typed = words.trim() || null;
   // Précision par écrit (lot 7A) : les mots ne pourront partir vers les boutiques que si la note qui le dit était affichée.
   // Lot 7B : l'IA n'est demandée que si le membre a écrit la pièce, fonction allumée et accord donné (pieceAi).
-  const ready = updateDraft({ crop, words: typed, wordsShopAnnounced: typed !== null && shopsNoteShown, pieceAiAsked: typed !== null && pieceAi }) ?? draft;
+  const ready = updateDraft({ crop, words: typed, wordsShopAnnounced: typed !== null && shopsNoteShown, pieceAiAsked: typed === null ? false : pieceAi }) ?? draft;
   return identify(ready, signal);
 }

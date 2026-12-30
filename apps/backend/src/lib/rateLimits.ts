@@ -109,7 +109,7 @@ export const RATE_LIMITS = {
 
   // Liens de vidéos TikTok et Instagram (mission « liens vidéo ») :
   // - lire ce que la mémoire sait d'une vidéo (chaque lien partagé ou collé) ;
-  videoLookup: { max: 120, windowMs: HOUR },
+  videoLookup: { max: 240, windowMs: HOUR },
   // - résoudre un lien court TikTok : une demande part vers TikTok (en-têtes
   //   seulement). Comptée seulement quand elle part vraiment (pas pour une
   //   réponse gardée en mémoire), par membre et pour tout le service. 40 par
@@ -310,6 +310,10 @@ export const RATE_LIMITS = {
   // sur la zone du membre, en silence (jamais de 429, aucun message).
   namedPieceAiUser: { max: 10, windowMs: DAY },
   namedPieceAiGlobal: { max: 300, windowMs: DAY, scope: "global" },
+  // La pièce écrite, repérée avant la recherche (POST /api/searches/named-piece) :
+  // compte chaque envoi d'image, même sans IA. Au-delà : 429, et l'app lance la
+  // recherche comme avant, sans rien afficher.
+  namedPieceLocate: { max: 30, windowMs: 10 * MINUTE },
 
   // Essayage virtuel photo (lot « essayage virtuel ») : chaque route a sa
   // limite par membre, au code commun « tryon_rate_limited » (contrat

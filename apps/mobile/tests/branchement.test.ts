@@ -108,7 +108,7 @@ describe("OfficialGate : accord, décision, écran, erreurs, guide de capture", 
     // Build 11 : le délai de nos limites par membre (« Réessayez dans N min ») passe à la phrase ; elles ont « Réessayer ».
     expect(gate).toContain("<VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post, stage.waitMinutes ?? null)}");
     expect(gate).toContain("void pendingVideoLinks.hold({ url: canonicalUrl, platform, creatorHandle: handle });");
-    expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited"];');
+    expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited", "webview_error"];');
     expect(gate).toContain("{TRANSIENT.includes(stage.reason) ? (");
     // Refusé : un repli vers le lecteur du build 6 ou vers un téléchargement.
     expect(gate).not.toMatch(/SharedVideo|renderBuild6|acquireMedia|importMedia/);

@@ -142,7 +142,7 @@ function LaunchScreen() {
               // Une autre photo choisie : un cadre neuf (tracé et taille de l'image d'avant oubliés).
               key={photoUri}
               uri={photoUri}
-              zone={zone}
+              zone={question.shownZone}
               onChange={changeZone}
               onDragChange={setDragging}
               // Lot « fidélité aux maquettes » : la photo la plus grande possible, champ et bouton visibles sans défiler.

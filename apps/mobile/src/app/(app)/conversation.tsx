@@ -699,8 +699,13 @@ export default function ConversationScreen() {
   // Le brouillon gardé de cette conversation (R6), repris à l'ouverture.
   const draftFor = draftKey(owner, id ?? userId);
   const [draft, setDraftText] = useState(() => (draftFor ? (drafts.get(draftFor) ?? "") : ""));
+  // Essai du build 16 : quand le message parti quitte le champ, iOS peut laisser le curseur avant la dernière lettre de la
+  // suite. Il se remet à la fin, sauf si une lettre est tapée entre-temps (setDraft l'annule, et React Native ignore un
+  // placement en retard sur la frappe).
+  const caretToEnd = useRef(false);
   /** Le champ, et le brouillon gardé avec lui (vide : oublié). */
   function setDraft(text: string) {
+    caretToEnd.current = false;
     setDraftText(text);
     if (!draftFor) return;
     if (text) drafts.set(draftFor, text);
@@ -709,6 +714,7 @@ export default function ConversationScreen() {
   // Message parti : seul son texte quitte le champ et le brouillon gardé ; ce qui a été écrit pendant l'envoi reste
   // (lib/conversations.ts, draftAfterSend).
   function removeSentText(sent: string) {
+    caretToEnd.current = true;
     setDraftText((current) => draftAfterSend(current, sent));
   }
   function removeSentDraft(sent: string) {
@@ -740,6 +746,11 @@ export default function ConversationScreen() {
   const [swiping, setSwiping] = useState(false);
   // Le champ, qui prend le clavier après un glissé pour répondre.
   const inputRef = useRef<TextInput>(null);
+  useEffect(() => {
+    if (!caretToEnd.current) return;
+    caretToEnd.current = false;
+    if (Platform.OS !== "web" && draft && inputRef.current?.isFocused()) inputRef.current.setSelection(draft.length, draft.length);
+  }, [draft]);
   const actionsEnabled = useMessagesStatus().actions === true;
   // Lot réactions (migration 0060) : les six réactions ; absentes, « Aimer » comme avant.
   const reactionsEnabled = useMessagesStatus().reactions === true;

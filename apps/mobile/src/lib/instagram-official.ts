@@ -37,8 +37,11 @@ export type IgPhase =
 export type IgCardReason =
   /** Interrupteur coupé ou origine illisible : aucun script. */
   | "script_off"
-  /** Aucune vidéo trouvée 6 s après le chargement de la carte. */
+  /** La page d'Instagram est là, mais aucune vidéo n'y est prête 6 s après le chargement de la carte. */
   | "not_found"
+  /** Notre script n'a jamais parlé (il envoie toujours ses oui/non une fois la page chargée) : page de connexion,
+   * embed.js ou page sans réponse. Passager. */
+  | "no_answer"
   /** Pas d'« adopted » 1,5 s après « adopt » (page d'Instagram qui résiste) ; 6 s pour une photo (le script attend
    * qu'elle soit chargée : elle vient d'un autre hôte, selon le réseau). */
   | "not_adopted"
@@ -224,7 +227,7 @@ export function igStep(state: IgState, event: IgEvent): IgOutput {
 
   switch (event.type) {
     case "timer":
-      if (event.id === "found" && s.phase === "loading") toCard("not_found");
+      if (event.id === "found" && s.phase === "loading") toCard(s.flags === null ? "no_answer" : "not_found");
       else if (event.id === "adopt" && s.phase === "adopting") toCard("not_adopted");
       else if (event.id === "prime" && s.phase === "priming") toCard("not_primed");
       // L'image de la pause n'a pas été annoncée : elle est redemandée à l'instant montré, ou à celui du saut encore en
@@ -313,7 +316,8 @@ function onMessage(
       if (s.phase !== "loading") return out;
       if (flags.playable === false) toCard("not_playable");
       // Une publication qui commence par une photo : aucune vidéo à chercher, on adopte la photo montrée.
-      else if (flags.playable === true && flags.itemKinds[0] === "photo") adopt("photo", 0);
+      // Une vidéo qu'Instagram garde pour lui en tête d'une publication mêlée : sa couverture, et les photos suivantes.
+      else if (flags.playable === true && (flags.itemKinds[0] === "photo" || flags.lockedItems.includes(0))) adopt("photo", 0);
       return out;
     }
 
@@ -393,7 +397,7 @@ function onMessage(
         // bougerait (aucune minuterie, et les touchers suivants ne sont plus que des « tap »).
         if (s.phase === "priming" || s.phase === "needsTap") toCard("not_primed");
         else if (s.phase === "ready") set({ loadingFrame: true, frameReady: false });
-      } else if (s.phase !== "loading") toCard("lost");
+      } else if (s.phase !== "loading") toCard(message.code === "video_error" && s.phase !== "ready" ? "not_primed" : "lost");
       return out;
 
     case "igError":

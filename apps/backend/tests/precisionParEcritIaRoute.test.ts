@@ -5,7 +5,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import multipart from "@fastify/multipart";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONSENT_VERSIONS, NAMED_PIECE_CONSENT_VERSION, NAMED_PIECE_CONSENT_VERSIONS, VIDEO_LINK_CONSENT_VERSIONS, type ConsentStatus, type CropRect } from "@monapp/shared-types";
+import { CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, NAMED_PIECE_CONSENT_VERSIONS, VIDEO_LINK_CONSENT_VERSIONS, type ConsentStatus, type CropRect } from "@monapp/shared-types";
 
 // Retours du build 4, lot 7B (corrections de la relecture) : la précision par
 // écrit avec l'IA sur la VRAIE route POST /api/searches/:id/run, sur une
@@ -211,17 +211,22 @@ function preparedSearch(): string {
   return id;
 }
 
-function launch(target: FastifyInstance, id: string, file: Buffer, fields: Record<string, string>) {
+function launch(target: FastifyInstance, id: string, file: Buffer, fields: Record<string, string>, url = `/api/searches/${id}/run`) {
   const boundary = "limiteDeTest";
   const parts: Buffer[] = Object.entries(fields).map(([name, value]) => Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"\r\n\r\n${value}\r\n`));
   parts.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="capture.png"\r\nContent-Type: image/png\r\n\r\n`), file, Buffer.from("\r\n"));
   parts.push(Buffer.from(`--${boundary}--\r\n`));
   return target.inject({
     method: "POST",
-    url: `/api/searches/${id}/run`,
+    url,
     payload: Buffer.concat(parts),
     headers: { "content-type": `multipart/form-data; boundary=${boundary}`, "accept-language": "fr-FR" },
   });
+}
+
+/** Le même formulaire, à la route qui repère la pièce écrite avant la recherche. */
+function locate(target: FastifyInstance, file: Buffer, fields: Record<string, string>) {
+  return launch(target, "", file, fields, NAMED_PIECE_AI.locatePath);
 }
 
 const FOUNDER_FIELDS = { crop: JSON.stringify(PERSON), query: "pantalon rose", pieceAi: "1" };
@@ -262,6 +267,100 @@ describe("le cas du fondateur rejoué sur la vraie route /run", () => {
       expect(res.json().cropByAi).toBeUndefined();
     });
   }
+});
+
+describe("30 décembre 2026 : la pièce écrite, montrée AVANT la recherche (POST /api/searches/named-piece)", () => {
+  it("repérée : son cadre, dans la zone du membre ; aucune recherche créée, rien envoyé à Lens, rien d'enregistré", async () => {
+    consent(NAMED_PIECE_CONSENT_VERSION, true);
+    aiMock.mockResolvedValue(aiAnswer(TROUSERS_IN_ZONE));
+    const target = await buildApp();
+    const tables = () => JSON.stringify([...fake.tables.entries()].map(([name, rows]) => [name, rows]));
+    const before = tables();
+    const res = await locate(target, await founderScreenshot(), FOUNDER_FIELDS);
+    expect(res.statusCode).toBe(200);
+    const { crop } = res.json();
+    expect(crop.x).toBeGreaterThanOrEqual(PERSON.x - 1e-3);
+    expect(crop.y + crop.height).toBeLessThanOrEqual(PERSON.y + PERSON.height + 1e-3);
+    expect(crop.y).toBeCloseTo(1360 / H, 2);
+    expect(aiMock).toHaveBeenCalledTimes(1);
+    expect(aiQuotaMock.mock.calls[0]![2]).toMatchObject({ kind: "named_piece", userId: USER, reserve: true });
+    expect(sentToLens).toHaveLength(0);
+    expect(lensMock).not.toHaveBeenCalled();
+    expect(tables()).toBe(before);
+  });
+
+  it("puis la recherche sur cette zone : Lens reçoit le pantalon, l'IA n'est PAS rappelée, et le résultat dit que l'IA l'a repéré", async () => {
+    consent(NAMED_PIECE_CONSENT_VERSION, true);
+    aiMock.mockResolvedValue(aiAnswer(TROUSERS_IN_ZONE));
+    const target = await buildApp();
+    const image = await founderScreenshot();
+    const { crop } = (await locate(target, image, FOUNDER_FIELDS)).json();
+    const res = await launch(target, preparedSearch(), image, { crop: JSON.stringify(crop), query: "pantalon rose", pieceAi: NAMED_PIECE_AI.shown });
+    expect(res.statusCode).toBe(200);
+    expect(aiMock).toHaveBeenCalledTimes(1);
+    expect(aiQuotaMock).toHaveBeenCalledTimes(1);
+    expect(sentToLens).toHaveLength(1);
+    expect(await share(sentToLens[0]!, PINK)).toBeGreaterThan(0.6);
+    expect(res.json().cropByAi).toEqual(crop);
+  });
+
+  it("le même cadre que celui que le lancement trouvait seul", async () => {
+    consent(NAMED_PIECE_CONSENT_VERSION, true);
+    aiMock.mockResolvedValue(aiAnswer(TROUSERS_IN_ZONE));
+    const target = await buildApp();
+    const image = await founderScreenshot();
+    const { crop } = (await locate(target, image, FOUNDER_FIELDS)).json();
+    expect((await launch(target, preparedSearch(), image, FOUNDER_FIELDS)).json().cropByAi).toEqual(crop);
+  });
+
+  for (const [label, setup, fields] of [
+    ["interrupteur éteint", () => Object.assign(env, { NAMED_PIECE_AI_ENABLED: false }), FOUNDER_FIELDS],
+    ["aucun accord", () => fake.tables.get("consents")!.splice(0), FOUNDER_FIELDS],
+    ["une couleur seule", () => undefined, { ...FOUNDER_FIELDS, query: "rose" }],
+    ["aucun mot", () => undefined, { crop: FOUNDER_FIELDS.crop, pieceAi: "1" }],
+    ["« shown » au lieu de « 1 »", () => undefined, { ...FOUNDER_FIELDS, pieceAi: NAMED_PIECE_AI.shown }],
+    ["plafond de recherches atteint", () => capacityMock.mockResolvedValue({ allowed: false, limit: "day", resumesOn: null }), FOUNDER_FIELDS],
+    ["plafond de l'IA atteint", () => aiQuotaMock.mockResolvedValue({ allowed: false } as never), FOUNDER_FIELDS],
+  ] as const) {
+    it(`refusé : ${label} → { crop: null }, l'IA jamais appelée`, async () => {
+      consent(NAMED_PIECE_CONSENT_VERSION, true);
+      setup();
+      const target = await buildApp();
+      const res = await locate(target, await founderScreenshot(), fields);
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ crop: null });
+      expect(aiMock).not.toHaveBeenCalled();
+    });
+  }
+
+  it("dans le doute, ou en échec : { crop: null } ; image illisible : jamais l'IA", async () => {
+    consent(NAMED_PIECE_CONSENT_VERSION, true);
+    const target = await buildApp();
+    aiMock.mockResolvedValue({ moments: [], candidates: [], usage: { inputTokens: 1, outputTokens: 1 } } as unknown as VideoMomentsResult);
+    expect((await locate(target, await founderScreenshot(), FOUNDER_FIELDS)).json()).toEqual({ crop: null });
+    aiMock.mockRejectedValue(new Error("panne"));
+    expect((await locate(target, await founderScreenshot(), FOUNDER_FIELDS)).json()).toEqual({ crop: null });
+    aiMock.mockClear();
+    expect((await locate(target, Buffer.from("pas une image"), FOUNDER_FIELDS)).json()).toEqual({ crop: null });
+    expect(aiMock).not.toHaveBeenCalled();
+  });
+
+  it("un cadre trop petit pour la recherche n'est pas montré : la lumière ne montre que ce qui sera cherché", async () => {
+    consent(NAMED_PIECE_CONSENT_VERSION, true);
+    aiMock.mockResolvedValue(aiAnswer({ x: 0.45, y: 0.3, width: 0.1, height: 0.4 }));
+    const target = await buildApp();
+    const small = await sharp({ create: { width: 400, height: 800, channels: 3, background: { r: 120, g: 90, b: 60 } } }).png().toBuffer();
+    const res = await locate(target, small, { crop: JSON.stringify({ x: 0.25, y: 0.25, width: 0.5, height: 0.5 }), query: "bague dorée", pieceAi: "1" });
+    expect(aiMock).toHaveBeenCalledTimes(1);
+    expect(res.json()).toEqual({ crop: null });
+  });
+
+  it("réservée aux membres connectés, et limitée", () => {
+    const searches = src("src/routes/searches.ts");
+    const route = searches.slice(searches.indexOf("    NAMED_PIECE_AI.locatePath,"));
+    // Un appel à l'IA : refusé aussi à un compte suspendu (tests/compteSuspendu.test.ts).
+    expect(route.slice(0, 300)).toContain('preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("namedPieceLocate")]');
+  });
 });
 
 describe("l'IA seulement pour une recherche qui part", () => {

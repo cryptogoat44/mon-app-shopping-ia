@@ -114,9 +114,11 @@ import type {
   UpdateFriendShelvesRequest,
 } from "@monapp/shared-types";
 import type { ShopOffer } from "@monapp/shared-types";
-import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
+import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type NamedPieceReply, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
 import { SEARCH_CHRONO_STEPS, type SearchChronoReply } from "@monapp/shared-types";
+import { foundCrop } from "./named-piece-zone";
+import type { PieceAi } from "./spot-draft";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -315,6 +317,19 @@ export async function prepareSearch(): Promise<ProductSearch> {
   return search;
 }
 
+/** La pièce écrite, repérée AVANT la recherche (lib/use-named-piece-zone.ts) : le même formulaire que le lancement ;
+ * rend son cadre, ou null (pas reconnue avec certitude, éteint, sans accord, plafond). Aucune recherche n'est comptée. */
+export async function locateNamedPiece(params: { crop: CropRect; imageUri: string; words: string }, signal: AbortSignal): Promise<CropRect | null> {
+  const formData = new FormData();
+  formData.append("crop", JSON.stringify(params.crop));
+  formData.append("query", params.words);
+  formData.append(NAMED_PIECE_AI.field, NAMED_PIECE_AI.value);
+  await appendImageFile(formData, "file", params.imageUri);
+  const response = await authorizedFetch(NAMED_PIECE_AI.locatePath, { method: "POST", body: formData, signal });
+  const reply: Partial<NamedPieceReply> | null = await response.json();
+  return foundCrop(reply?.crop);
+}
+
 /** Temps 2 du Spotter — 1 à 3 recherches par photo (la recherche visuelle,
  * puis, voie C, le complément ; la recherche par les mots compte dans les
  * mêmes 3) : lance l'identification sur la zone choisie. `imageUri` : la
@@ -327,7 +342,7 @@ export async function prepareSearch(): Promise<ProductSearch> {
  * tout arrive alors en une fois, comme avant. */
 export async function runSearch(
   searchId: string,
-  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean; pieceAi?: boolean; category?: LensCategory | null },
+  params: { crop: CropRect | null; imageUri: string | null; words?: string | null; zoneByAi?: boolean; shopWords?: boolean; pieceAi?: PieceAi; category?: LensCategory | null },
   signal?: AbortSignal
 ): Promise<ProductSearch> {
   // Mesure du parcours : l'attente part du lancement (image jointe comprise),
@@ -349,7 +364,8 @@ export async function runSearch(
   if (params.words) formData.append("query", params.words);
   // Précision par écrit avec l'IA (lot 7B) : demandée seulement quand le membre a écrit la pièce dans le champ et donné
   // son accord (lib/spot-draft.ts, pieceAiAllowed) ; le serveur vérifie encore ses interrupteurs, les mots et l'accord.
-  if (params.pieceAi === true && params.words) formData.append(NAMED_PIECE_AI.field, NAMED_PIECE_AI.value);
+  // « shown » : la pièce déjà repérée et montrée au membre, `crop` est la sienne ; l'IA n'est pas rappelée.
+  if (params.pieceAi && params.words) formData.append(NAMED_PIECE_AI.field, params.pieceAi === "shown" ? NAMED_PIECE_AI.shown : NAMED_PIECE_AI.value);
   // Build 9, recherche précise : une catégorie de la liste fermée seulement (lib/capture-category.ts, interrupteur
   // CAPTURE_CATEGORY_SENT), vérifiée encore ici ; le serveur ne la passe à Google Lens que si son propre interrupteur
   // est allumé. Jamais les mots d'iOS : ils n'arrivent pas jusqu'ici.

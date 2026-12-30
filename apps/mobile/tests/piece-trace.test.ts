@@ -718,7 +718,7 @@ describe("le dessin du tracé : un trait de lumière, puis la lumière sur la pi
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
   it("vibration au lâcher sur l'iPhone, « Réduire les animations », le trait commandé sans rendu de React", () => {
-    for (const needle of ["Haptics.selectionAsync().catch(() => {})", "useReduceMotion()", "<TraceTrail ref={trail} />", "<PieceLight key={light.id}"]) expect(code).toContain(needle);
+    for (const needle of ["Haptics.selectionAsync().catch(() => {})", "useReduceMotion()", "<TraceTrail ref={trail} />", "<PieceLights light={light} reduceMotion={reduceMotion} />"]) expect(code).toContain(needle);
     expect(code).toMatch(/Platform\.OS !== "web"\) Haptics/);
     // Pendant le geste, un seul état change (le trait a commencé) ; le reste passe par la poignée.
     const move = code.slice(code.indexOf("onPanResponderMove:"), code.indexOf("onPanResponderRelease:"));
@@ -768,7 +768,8 @@ describe("le dessin du tracé : un trait de lumière, puis la lumière sur la pi
     expect(code).toContain("usePieceLight({ zone, image, prepared, hold: holdLight, pointsWide: frameWidth, released })");
     const hook = readFileSync(join(__dirname, "../src/lib/use-piece-light.ts"), "utf8");
     expect(hook).toContain("if (!current) return;");
-    expect(hook).toContain("light !== null && light.zone === zone && !hold ? light : null");
+    // 30 décembre 2026 : ou la même zone, resserrée sur la pièce écrite (tests/piece-ecrite-montree.test.ts).
+    expect(hook).toContain("light !== null && zone?.trace && sameCircle(light.zone, zone) && !hold ? light : null");
     // Photo, lecteurs TikTok et Instagram, exemple guidé : chacun donne son image, ou sa lumière déjà prête.
     const given = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
     expect(given("components/piece-tracer.tsx")).toContain("image={uri}");

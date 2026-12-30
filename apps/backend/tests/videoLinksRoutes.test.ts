@@ -169,7 +169,7 @@ describe("toutes les routes demandent un compte connecté", () => {
   });
 
   it("chaque route a sa propre limite de débit", () => {
-    expect(RATE_LIMITS.videoLookup).toMatchObject({ max: 120 });
+    expect(RATE_LIMITS.videoLookup).toMatchObject({ max: 240 });
     // Revue de sécurité : 10 liens courts par membre (et non 30) ; 40 depuis le 29 décembre 2026 (demande du fondateur : un
     // vrai membre était arrêté au onzième lien TikTok de l'heure), le plafond commun inchangé. Build 11 (essai du fondateur du 15 décembre 2026 :
     // bloqué après 8 ou 9 vidéos Instagram) : 60 demandes vers Meta par membre et par heure (et non plus 10), 240

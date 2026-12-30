@@ -459,16 +459,21 @@ export function canSend(text: string, wishId: string | null, maxLength: number):
 
 /** Ce qui reste du champ (`current`) quand le message `sent` est parti : rien s'il n'a pas changé ; la suite seule s'il
  * commence par ce message ; tel quel s'il dit autre chose. Ce qui a été écrit pendant l'envoi n'est jamais perdu.
- * Un seul mot change, le dernier : c'est la correction automatique qu'iOS pose en fermant le clavier, le message est
- * parti (sinon son texte restait dans le champ, prêt à partir deux fois). Un message d'un seul mot n'en profite pas :
- * « Non » écrit à la place d'« Oui » reste. */
+ * La suite collée au dernier mot (« tu viens » parti, « tu viensheu » dans le champ) en est une aussi : « heu » reste
+ * (essai du build 16 : elle passait pour une correction). Un seul mot change, le dernier, sans le prolonger : c'est la
+ * correction automatique qu'iOS pose en fermant le clavier, le message est parti (sinon son texte restait dans le champ,
+ * prêt à partir deux fois). Un message d'un seul mot n'en profite pas : « Non » écrit à la place d'« Oui » reste. Une
+ * correction qui ajoute seulement une lettre à la fin ne se distingue pas d'une suite : elle reste, plutôt que de perdre
+ * un texte. */
 export function draftAfterSend(current: string, sent: string): string {
   const text = sent.trim();
   if (current.trim() === text) return "";
-  const [before, now] = [text.split(/\s+/), current.trim().split(/\s+/)];
-  if (before.length > 1 && now.length === before.length && now.slice(0, -1).every((word, i) => word === before[i])) return "";
   const written = current.trimStart();
-  return text !== "" && written.startsWith(text) ? written.slice(text.length).trimStart() : current;
+  if (text !== "" && written.startsWith(text)) return written.slice(text.length).trimStart();
+  const [before, now] = [text.split(/\s+/), current.trim().split(/\s+/)];
+  if (before.length < 2 || now.length !== before.length || !now.slice(0, -1).every((word, i) => word === before[i])) return current;
+  const [last, lastNow] = [before[before.length - 1], now[now.length - 1]];
+  return lastNow.startsWith(last) ? lastNow.slice(last.length) : "";
 }
 
 /** Nature de la carte jointe au message en cours : une de vos Envies (par
