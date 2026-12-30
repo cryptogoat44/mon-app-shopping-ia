@@ -4,7 +4,7 @@
 // Spotter, affiché et libre, le prend pour l'ouvrir. Les décisions (logique
 // pure, testée) et la mise en attente : shared-item.ts.
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { useIsFocused, useNavigationContainerRef, useRouter } from "expo-router";
+import { useNavigation, useNavigationContainerRef, useRouter } from "expo-router";
 import { useToast } from "./toast-context";
 import { backToSpotterForShare } from "./spot-navigation";
 import { isShareReading, onSharedItemArrival, onSharedItemSignedOut, peekSharedItem, sharedMessageDurationMs, subscribeShareReading, subscribeSharedItem, takeSharedItem, type SharedItem } from "./shared-item";
@@ -66,10 +66,15 @@ export function useSharedItemArrival(): void {
 /** Spotter affiché et libre (aucun import en cours) : il prend l'élément et l'ouvre, une seule fois. */
 export function useSharedItemOpener(open: (item: SharedItem) => void, idle: boolean): void {
   const pending = usePendingSharedItem();
-  const focused = useIsFocused();
+  // Fluidité (30 décembre 2026) : devant ou non, lu au moment utile (un état redessinait tout Spotter à chaque changement d'onglet).
+  const navigation = useNavigation();
   useEffect(() => {
-    if (!pending || !focused || !idle) return;
-    const item = takeSharedItem();
-    if (item) open(item);
-  }, [pending, focused, idle, open]);
+    if (!pending || !idle) return;
+    const take = () => {
+      const item = takeSharedItem();
+      if (item) open(item);
+    };
+    if (navigation.isFocused()) return take();
+    return navigation.addListener("focus", take);
+  }, [pending, idle, open, navigation]);
 }

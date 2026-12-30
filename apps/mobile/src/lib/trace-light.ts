@@ -163,6 +163,13 @@ export function badgeAt(r: number): { opacity: number; scale: number } {
   return { opacity: Math.min(1, t / 0.08), scale: t >= BADGE.settle ? 1 : 1 - Math.exp(-7.5 * t) * Math.cos(13 * t) };
 }
 
+/** Essai du build 16 (30 décembre 2026, iPhone SE) : dans l'exemple guidé, le « S » cachait presque tout le petit sac. Une
+ * pastille à la mesure de la pièce : la moitié de sa largeur à l'écran (points), jamais plus grande que celle du croquis,
+ * jamais sous 20 points (le « S » se lit encore). Rend l'échelle à lui donner. */
+export function badgeScaleFor(pieceWidth: number): number {
+  return Math.min(1, Math.max(20, pieceWidth / 2) / BADGE.size);
+}
+
 /** Une courbe (secondes → valeur) mise en étapes pour `interpolate`, sur toute la durée de la lumière. */
 export function lightSteps(value: (seconds: number) => number): { inputRange: number[]; outputRange: number[] } {
   const seconds: number[] = [];

@@ -121,7 +121,9 @@ describe("l'onglet Messages de la barre du bas (avant : l'icône en haut du Fil 
     expect(source).not.toMatch(/MessagesEntry|messagesEntry|entree-messages|"\/messages"/);
     // Les notifications et les demandes d'abonnement restent.
     // Analyse « fluidité » du 16 décembre 2026 : une liste qui ne monte que les lignes à l'écran.
-    expect(source).toContain("renderItem={({ item }) => renderNotification(item)}");
+    // Fluidité (30 décembre 2026) : les lignes de l'Activité sont mémorisées ; leurs gestes ne changent jamais d'identité.
+    expect(source).toContain("renderItem={renderItem}");
+    expect(source).toContain("<NotificationRow notification={item} actor={item.actor} gestures={gestures} />");
     expect(source).toContain("<RequestsEntry count={requestsCount}");
   });
 });
@@ -212,11 +214,12 @@ describe("invitations : accepter, refuser, bloquer", () => {
     // Analyse VoiceOver du 16 décembre 2026 : la bulle dit qui l'a écrite, son contenu et l'heure, en une phrase.
     expect(bubble).toContain("accessibilityLabel={messageSpokenLabel(message, otherName, getActiveLocale())}");
     // Rendu sans condition de plateforme.
-    expect(bubble).not.toContain("Platform.OS");
+    // Fluidité (30 décembre 2026) : la bulle s'arrête à sa ligne mémorisée (ThreadRow), qui, elle, choisit ce qui n'est que du site.
+    expect(bubble.slice(0, bubble.indexOf("type ThreadGestures"))).not.toContain("Platform.OS");
     // Les actions de VoiceOver : « Supprimer » passe par la confirmation ; « Signaler » par le menu existant, à l'étape
     // des raisons (aucun menu à attendre : rien ne se ferme) ; « Copier » et « Transférer » (croquis 59) tout de suite ;
     // le reste comme depuis le menu.
-    const voice = screen.slice(screen.indexOf("function handleBubbleAction("), screen.indexOf("function handleAction("));
+    const voice = screen.slice(screen.indexOf("function handleBubbleAction("), screen.indexOf("async function handleAccept("));
     expect(voice).toContain('if (action === "delete") {');
     // Charte d'homogénéité (R3) : l'alerte au centre, tout de suite.
     expect(voice).toContain("askDelete(message);");
@@ -230,9 +233,14 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(screen).toMatch(/<ActionMenu label=\{t\.messages\.more\} actions=\{profileActions\} testID="conversation-options">\s*<MoreIcon size=\{HEADER_ICON_SIZE\} tint=\{color\.encre\} \/>/);
     // (Lot « messages vus » : chaque message est dans un bloc qui porte sa clé, avec sa mention « Vu » ou « Envoyé ».
     // Version 9 : ce bloc est celui qui monte à sa place quand on vient d'envoyer, components/rise.tsx.)
-    expect(screen).toMatch(/<Rise key=\{message\.id\} active=\{message\.id === risingId\} shift=\{SENT_SHIFT\}>\s*<Bubble\s+message=\{message\}/);
-    expect(screen).toContain("onOptions={(anchor) => openOptions(message, anchor, layout[index]?.position)}");
-    expect(screen).toContain("onAction={(action) => handleBubbleAction(message, action)}");
+    // Fluidité (30 décembre 2026) : ce bloc est la ligne mémorisée ThreadRow, qui porte la clé ; ses gestes ne changent jamais d'identité.
+    expect(screen).toMatch(/<ThreadRow\s+key=\{message\.id\}\s+message=\{message\}/);
+    expect(screen).toContain("rising={message.id === risingId}");
+    expect(screen).toMatch(/<Rise active=\{rising\} shift=\{SENT_SHIFT\}>\s*<Bubble\s+message=\{message\}/);
+    expect(screen).toContain("onOptions={(anchor) => gestures.options(message, anchor, position)}");
+    expect(screen).toContain("options: openOptions,");
+    expect(screen).toContain("onAction={(action) => gestures.action(message, action)}");
+    expect(screen).toContain("action: handleBubbleAction,");
     // Deux bulles : celle de chaque message, et sa copie soulevée au-dessus du menu, sans actions.
     expect(screen.match(/<Bubble\s/g)).toHaveLength(2);
     const preview = screen.slice(screen.indexOf("preview={"), screen.indexOf("onClose={() => setSheetFor(null)}"));
@@ -264,11 +272,9 @@ describe("invitations : accepter, refuser, bloquer", () => {
     expect(button).toContain("<MoreIcon size={16} tint={color.acier} />");
     expect(button).toContain("testID={`message-options-${message.id}`}");
     // Seulement sur le site, et seulement s'il y a une action ; il ouvre le menu des actions de CE message.
-    const web = screen.slice(screen.indexOf("function webOptionsFor("), screen.indexOf("/** Le « j'aime » est montré tout de suite ;"));
-    expect(web).toContain('if (Platform.OS !== "web" || actionsFor(message).length === 0) return null;');
-    expect(web).toContain("return <WebMessageOptions message={message} onPress={() => openOptions(message, null, position)} />;");
+    // Fluidité (30 décembre 2026) : choisi dans la ligne mémorisée (ThreadRow), plus dans l'écran.
+    expect(screen).toContain('aside={Platform.OS === "web" && actions.length > 0 ? <WebMessageOptions message={message} onPress={() => gestures.options(message, null, position)} /> : null}');
     expect(screen.match(/<WebMessageOptions /g)).toHaveLength(1);
-    expect(screen).toContain("aside={webOptionsFor(message, layout[index]?.position)}");
     // La bulle le pose à côté d'elle, côté milieu de l'écran, sans rien savoir de la plateforme ; la copie soulevée n'en a pas.
     expect(bubble).toContain("{message.mine ? aside : null}");
     expect(bubble).toContain("{message.mine ? null : aside}");

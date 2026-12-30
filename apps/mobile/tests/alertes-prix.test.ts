@@ -168,7 +168,9 @@ describe("tout est caché sans les alertes sur le serveur (migration 0036 absent
     expect(envie).toMatch(/\{bellVisible\(alerts, alertState, item\.inVault\) \? <WishAlertButton /);
     expect(envie).toContain("{canReportWish(alerts, alertState) ? (");
     expect(envie).toContain("{alerts.available ? (");
-    expect(envie).toContain("setAlertState(status.available ? await fetchWishAlert(id) : null);");
+    // Fluidité (30 décembre 2026) : la même lecture, sortie du `try` de l'écran pour que le compilateur React sache le lire.
+    expect(envie).toContain("return status.available ? await fetchWishAlert(id) : null;");
+    expect(envie).toContain("setAlertState(await readAlert(id));");
     expect(panel).toContain("{bellVisible(alerts, alertStates.get(item.id)) ? (");
     expect(panel).toContain("{alerts.available ? (\n        <WishAlertSheet");
     expect(panel).toContain("(status.available ? fetchWishAlertStates() : new Map<string, WishAlertState>())");
@@ -727,7 +729,9 @@ describe("revue (0041) : la fiche dit ce qui a changé, la feuille dit d'où vie
     expect(envie).toContain("const details = alertDetails(alertState, getActiveLocale());");
     expect(envie).toContain('testID="dernier-prix-vu"');
     expect(envie).toContain('testID="etat-du-stock"');
-    expect(envie).toContain("setAlertState(status.available ? await fetchWishAlert(id) : null);");
+    // Fluidité (30 décembre 2026) : la même lecture, sortie du `try` de l'écran pour que le compilateur React sache le lire.
+    expect(envie).toContain("return status.available ? await fetchWishAlert(id) : null;");
+    expect(envie).toContain("setAlertState(await readAlert(id));");
   });
 
   it("indication sous le seuil : seuil enregistré, pré-rempli par le dernier prix vu, tapé par la personne, ou champ vide", () => {

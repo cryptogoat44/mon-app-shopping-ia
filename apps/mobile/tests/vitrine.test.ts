@@ -483,8 +483,9 @@ describe("couleur des bords transmise à chaque tuile", () => {
   const cases: [string, string][] = [
     ["src/app/(app)/spot/result.tsx", "edgeColor={piece.edgeColor}"],
     ["src/components/proposal-card.tsx", "edgeColor={piece.edgeColor}"],
-    ["src/app/(app)/envie.tsx", "edgeColor={item.edgeColor}"],
-    ["src/app/(app)/vault-item/[id].tsx", "edgeColor={item.edgeColor}"],
+    // Fluidité (30 décembre 2026) : `shown`, la fiche lue ou, en attendant, ce que la grille en montrait (sa couleur comprise).
+    ["src/app/(app)/envie.tsx", "edgeColor={shown.edgeColor}"],
+    ["src/app/(app)/vault-item/[id].tsx", "edgeColor={shown.edgeColor}"],
     ["src/components/wishlist-panel.tsx", "edgeColor={item.edgeColor}"],
     ["src/app/(app)/(tabs)/profile/index.tsx", "edgeColor={item.edgeColor}"],
     // Assemblage : la tuile de l'historique de l'accueil (lot « accueil »).
@@ -507,7 +508,7 @@ describe("couleur des bords transmise à chaque tuile", () => {
 
   it("« Changer la photo » : refusé, garder la couleur de l'ancienne vignette ; permis, la réponse du serveur (copie floue de la nouvelle photo sinon)", () => {
     const source = read("src/app/(app)/vault-item/[id].tsx");
-    const change = source.slice(source.indexOf("async function handleChangePhoto"), source.indexOf("function safeBack"));
+    const change = source.slice(source.indexOf("async function handleChangePhoto"), source.indexOf("function startEdit()"));
     expect(change).toContain("const { edgeColor: _oldEdgeColor, ...rest } = current;");
     expect(change).toContain("return { ...rest, ...updated };");
     expect(change).not.toContain("{ ...current, ...updated }");

@@ -268,14 +268,16 @@ describe("les écrans, lus comme du texte", () => {
     expect(conversation).toMatch(/<GlassSurface\s+glass=\{glass\}\s+solid=\{styles\.barSolid\}\s+style=\{\[styles\.footer,/);
     expect(conversation).toContain("barSolid: { backgroundColor: color.porcelaine },");
     // La conversation commence sous l'en-tête et finit au-dessus de la zone d'écriture.
-    expect(conversation).toContain("contentContainerStyle={[styles.thread, { paddingTop: headerHeight + space.sm, paddingBottom: footerHeight + space.md }]}");
+    // Essai du build 16 (30 décembre 2026) : hors ligne, plus la place de la capsule « Pas de connexion » (0 sinon).
+    expect(conversation).toContain("contentContainerStyle={[styles.thread, { paddingTop: headerHeight + space.sm + capsule, paddingBottom: footerHeight + space.md }]}");
     expect(conversation).toContain("onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}");
     expect(conversation).toContain('headerFloating: { position: "absolute", top: 0, left: 0, right: 0 },');
     expect(conversation).toContain('footer: { position: "absolute", left: 0, right: 0, bottom: 0,');
     // Le clavier qui s'ouvre garde la fin de la conversation en vue ; le défilement suit toujours `stickToEnd`.
     // 29 décembre 2026 : à la hauteur qu'elle aura une fois le clavier monté, pas à celle du moment (threadEndOffset).
     expect(conversation).toMatch(/onLayout=\{\(event\) => \{\s*threadSize\.current\.view = event\.nativeEvent\.layout\.height;\s*scrollToEndIfStuck\(\);/);
-    expect(conversation).toMatch(/onContentSizeChange=\{\(_width, height\) => \{\s*threadSize\.current\.content = height;\s*scrollToEndIfStuck\(\);/);
+    // Essai du build 16 (30 décembre 2026) : la place de la capsule « Pas de connexion » d'abord, si elle vient de changer.
+    expect(conversation).toMatch(/onContentSizeChange=\{\(_width, height\) => \{[\s\S]{0,200}threadSize\.current\.content = height;[\s\S]{0,700}else scrollToEndIfStuck\(\);/);
     expect(conversation).toContain("scrollToOverflowEnabled");
     expect(conversation).toContain("else scrollRef.current?.scrollTo({ y: end, animated });");
     expect(conversation).toContain("if (!stickToEnd.current) return;");
@@ -329,7 +331,8 @@ describe("les écrans, lus comme du texte", () => {
     // build 12) : celui de l'horloge commune, qui prévient l'écran à minuit et au retour (lib/use-clock.ts).
     expect(conversation).toContain('import { useDayStart } from "@/lib/use-clock";');
     expect(conversation).toContain("const dayStart = useDayStart();");
-    expect(conversation).toContain("const layout = threadLayout(messages, getActiveLocale(), new Date(dayStart));");
+    // Fluidité (30 décembre 2026) : calculée quand les messages ou le jour changent, plus à chaque lettre tapée.
+    expect(conversation).toContain("const layout = useMemo(() => threadLayout(messages, getActiveLocale(), new Date(dayStart)), [messages, dayStart]);");
     expect(conversation).toMatch(/\{separator && !lifted \? \(\s*<Text style=\{styles\.separator\} accessibilityRole="header">/);
     // Le cœur d'un message aimé : une pastille au coin de la bulle, lue par VoiceOver.
     // (29 décembre 2026 : sa largeur est donnée, un smiley était coupé en deux sous « ? » ; l'étiquette lue n'a pas changé.)

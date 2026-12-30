@@ -31,7 +31,7 @@ describe("la marque d'un achat vérifié", () => {
     expect(post).toContain("recyclingKey={post.id} verified={isVerified(post)} />");
     expect(post).toContain("{isVerified(post) ? <VerifiedMark /> : null}");
     expect(post).toContain("{verified && photos.length > 1 && !tryon ? <VerifiedMark /> : null}");
-    expect(sheet).toContain("verified={item.verified}");
+    expect(sheet).toContain("verified={shown.verified}");
     expect(publish).toContain("{item.verified ? <VerifiedMark /> : null}");
     // Sous la soie, qui la découvre avec la photo.
     expect(party.indexOf("{verified ? <VerifiedMark /> : null}")).toBeLessThan(party.indexOf("<Animated.View style={[styles.silk"));

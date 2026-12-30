@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, Text, View, useWindowDimensions, type FlatList } from "react-native";
 import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -37,6 +37,8 @@ import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
+import { useStableHandlers } from "@/lib/use-stable-handlers";
+import { keepUnchanged } from "@/lib/same-list";
 import { useWishAlertNews } from "@/lib/use-wish-alert-news";
 import { savedHubRoute } from "@/lib/saved-hub";
 import { dropRow, priceDrops } from "@/lib/wish-alert-news";
@@ -69,7 +71,12 @@ function useRowTextWidth(beside: keyof typeof ROW_TEXT_BESIDE): number {
   return rowWidth(width, { beside: ROW_TEXT_BESIDE[beside] });
 }
 
-function NotificationRow({ notification, actor, onPress }: { notification: AppNotification; actor: PostAuthor; onPress: () => void }) {
+/** Les gestes des lignes de l'écran (lib/use-stable-handlers.ts : leur identité ne change jamais). */
+type ActivityGestures = { open: (notification: AppNotification, actor: PostAuthor) => void; openWish: (wishId: string) => void };
+
+/** Une notification. Fluidité (30 décembre 2026) : les trois sortes de lignes sont mémorisées. Avant, chaque retour sur l'onglet
+ * redessinait 4 fois chaque ligne et sa photo (les nouveautés, la messagerie, le profil et l'activité relus tour à tour). */
+const NotificationRow = memo(function NotificationRow({ notification, actor, gestures }: { notification: AppNotification; actor: PostAuthor; gestures: ActivityGestures }) {
   const unread = !notification.read;
   // Points 70 et 74 : l'heure de l'horloge commune (lib/use-clock.ts, useNow), comme le Fil : « il y a 5 min » suit le temps.
   const now = useNow();
@@ -79,7 +86,7 @@ function NotificationRow({ notification, actor, onPress }: { notification: AppNo
   return (
     <Pressable
       {...listRowPress}
-      onPress={onPress}
+      onPress={() => gestures.open(notification, actor)}
       style={withPressed(styles.row)}
       accessibilityRole="link"
       // Qui, quoi, quand (en mots entiers), et « non lu » (analyse VoiceOver du 16 décembre 2026 : le temps manquait).
@@ -97,7 +104,7 @@ function NotificationRow({ notification, actor, onPress }: { notification: AppNo
       {unread ? <UnreadDot /> : null}
     </Pressable>
   );
-}
+});
 
 /** Compte privé (lot « vie sociale ») : l'entrée « Demandes d'abonnement » et leur nombre,
  * seulement quand il y en a. (L'entrée « Messages » qui la précédait est
@@ -122,7 +129,8 @@ function RequestsEntry({ count, onPress }: { count: number; onPress: () => void 
 }
 
 /** Modération et signalement traité (lot 5) : aucun auteur affiché, rien à ouvrir. */
-function SystemNotificationRow({ notification, lines }: { notification: AppNotification; lines: string[] }) {
+const SystemNotificationRow = memo(function SystemNotificationRow({ notification }: { notification: AppNotification }) {
+  const lines = systemNotificationLines(notification) ?? [t.notifications.moderationOther];
   const [first, ...details] = lines;
   const unread = !notification.read;
   const now = useNow();
@@ -153,14 +161,14 @@ function SystemNotificationRow({ notification, lines }: { notification: AppNotif
       {unread ? <UnreadDot /> : null}
     </View>
   );
-}
+});
 
 /** Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : une baisse de prix d'une
  * Envie (la même nouveauté que le bandeau des Envies) : la pièce, « 319 €, 15 % sous votre seuil de 375 € », la boutique
  * et le jour ; pas encore vue en arrivant, le point de « non lu » le temps de la visite. La
  * vignette vient des Envies déjà lues pendant cette session (le serveur ne la donne pas avec les nouveautés), sinon
  * la cloche fine. Toucher ouvre l'Envie (jamais comptée « alerte », comme une ligne du bandeau). */
-function PriceDropRow({ item, fresh, image, today, onPress }: { item: WishAlertNews; fresh: boolean; image: string | null; today: string; onPress: () => void }) {
+const PriceDropRow = memo(function PriceDropRow({ item, fresh, image, today, gestures }: { item: WishAlertNews; fresh: boolean; image: string | null; today: string; gestures: ActivityGestures }) {
   const row = dropRow(item, today, getActiveLocale());
   const textWidth = useRowTextWidth("thumb");
   // Le nouveau prix en gras, en tête de la phrase.
@@ -171,7 +179,7 @@ function PriceDropRow({ item, fresh, image, today, onPress }: { item: WishAlertN
   return (
     <Pressable
       {...listRowPress}
-      onPress={onPress}
+      onPress={() => gestures.openWish(item.wishlistItemId)}
       style={withPressed([styles.row, styles.rowTop])}
       accessibilityRole="link"
       accessibilityLabel={[row.label, fresh ? t.notifications.unread : null].filter(Boolean).join(", ")}
@@ -200,7 +208,7 @@ function PriceDropRow({ item, fresh, image, today, onPress }: { item: WishAlertN
       {fresh ? <UnreadDot /> : null}
     </Pressable>
   );
-}
+});
 
 function useNotifications() {
   const [notifications, setNotifications] = useState<AppNotification[] | null>(null);
@@ -219,7 +227,7 @@ function useNotifications() {
         .then((data) => {
           // Un type que cette version ne connaît pas n'est pas affiché (lib/follow-state.ts).
           shown.current = true;
-          setNotifications(knownNotifications(data));
+          setNotifications((current) => keepUnchanged(current, knownNotifications(data)));
           setHasMore(data.length === NOTIFICATIONS_PAGE_SIZE);
           setError(null);
           setMoreError(null);
@@ -243,9 +251,9 @@ function useNotifications() {
       setHasMore(older.length === NOTIFICATIONS_PAGE_SIZE);
     } catch (e) {
       setMoreError(loadErrorMessage(e, t.notifications.loadMoreError));
-    } finally {
-      setLoadingMore(false);
     }
+    // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+    setLoadingMore(false);
   }
 
   return { notifications, error, hasMore, loadingMore, moreError, load, loadMore };
@@ -331,27 +339,29 @@ export default function NotificationsScreen() {
     return refreshOutcome(read);
   }
 
-  function renderNotification(notification: AppNotification) {
-    const lines = systemNotificationLines(notification);
-    const actor = notification.actor;
-    if (lines || !actor) return <SystemNotificationRow key={notification.id} notification={notification} lines={lines ?? [t.notifications.moderationOther]} />;
+  function open(notification: AppNotification, actor: PostAuthor) {
     // « J'aime » et commentaire : la publication ; abonnement et demande
     // acceptée : le profil. Pièce reçue (lot 5) : la liste des pièces reçues.
     // Demande d'abonnement : la liste des demandes (lib/follow-state.ts).
     const target = notificationTarget(notification, actor.id);
-    const open = () => {
-      openedNotification.current = true;
-      // Croquis 40 (validé le 16 décembre 2026) : les pièces reçues sont la puce Reçues d'Enregistrements.
-      return target.screen === "pieces"
-        ? router.push(savedHubRoute("received"))
-        : target.screen === "requests"
-          ? router.push({ pathname: "/membres", params: { kind: "requests" } })
-          : target.screen === "post"
-            ? router.push({ pathname: "/publication", params: { id: target.id } })
-            : router.push({ pathname: "/profil", params: { id: target.id } });
-    };
-    return <NotificationRow key={notification.id} notification={notification} actor={actor} onPress={open} />;
+    openedNotification.current = true;
+    // Croquis 40 (validé le 16 décembre 2026) : les pièces reçues sont la puce Reçues d'Enregistrements.
+    if (target.screen === "pieces") router.push(savedHubRoute("received"));
+    else if (target.screen === "requests") router.push({ pathname: "/membres", params: { kind: "requests" } });
+    else if (target.screen === "post") router.push({ pathname: "/publication", params: { id: target.id } });
+    else router.push({ pathname: "/profil", params: { id: target.id } });
   }
+
+  const gestures = useStableHandlers<ActivityGestures>({ open, openWish: (wishId) => router.push({ pathname: "/envie", params: { id: wishId } }) });
+  const renderItem = useCallback(
+    ({ item }: { item: AppNotification }) =>
+      item.actor && systemNotificationLines(item) === null ? (
+        <NotificationRow notification={item} actor={item.actor} gestures={gestures} />
+      ) : (
+        <SystemNotificationRow notification={item} />
+      ),
+    [gestures]
+  );
 
   const isEmpty = notifications?.length === 0 && drops.length === 0;
   // Retours du build 3 (point 5) : la barre flotte au-dessus de la liste ; la dernière ligne remonte au-dessus d'elle.
@@ -393,7 +403,7 @@ export default function NotificationsScreen() {
           {...pinned.scrollProps}
           data={notifications ?? []}
           keyExtractor={(notification) => notification.id}
-          renderItem={({ item }) => renderNotification(item)}
+          renderItem={renderItem}
           contentContainerStyle={[isEmpty ? styles.emptyContent : styles.content, { paddingBottom: tabBarSpace }]}
           scrollIndicatorInsets={{ bottom: tabBarSpace }}
           refreshControl={<AppRefreshControl pinned={pinned} onRefresh={handleRefresh} />}
@@ -414,7 +424,7 @@ export default function NotificationsScreen() {
                       fresh={freshDrops.has(item.id)}
                       image={wishImages.get(item.wishlistItemId) ?? null}
                       today={today}
-                      onPress={() => router.push({ pathname: "/envie", params: { id: item.wishlistItemId } })}
+                      gestures={gestures}
                     />
                   ))}
                 </View>

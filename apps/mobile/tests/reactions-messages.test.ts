@@ -245,7 +245,7 @@ describe("les écrans, lus comme du texte", () => {
   it("l'écran ne propose les réactions que si le serveur les a ; refusées, l'ancienne revient, avec un message, et l'état est relu", () => {
     expect(screen).toContain("const reactionsEnabled = useMessagesStatus().reactions === true;");
     expect(screen).toContain('return canReact(message, { actions: actionsEnabled, reactions: reactionsEnabled, open: thread?.state === "open" });');
-    const react = screen.slice(screen.indexOf("async function react("), screen.indexOf("function doubleTapFor("));
+    const react = screen.slice(screen.indexOf("async function react("), screen.indexOf("function heartShown("));
     expect(react).toContain("const next = nextReaction(before, chosen);");
     expect(react).toContain("withReaction(entry, next)");
     expect(react).toContain("withReaction(entry, before)");
@@ -265,7 +265,10 @@ describe("les écrans, lus comme du texte", () => {
     expect(bubble).toContain("const kind = reactionOfAction(event.nativeEvent.actionName);");
     expect(bubble).toContain("if (kind) onReact?.(kind);");
     // Chaque message reçoit les deux ; la copie soulevée montre la même pastille, sans actions.
-    expect(screen).toContain("reactionKinds={reactionsEnabled}\n                  onReact={reactable(message) ? (kind) => void react(message, kind) : undefined}");
+    // Fluidité (30 décembre 2026) : par sa ligne mémorisée (ThreadRow), dont les gestes ne changent jamais d'identité.
+    expect(screen).toContain("reactionKinds={reactionKinds}\n        onReact={reactable ? (kind) => gestures.react(message, kind) : undefined}");
+    expect(screen).toContain("reactable={reactable(message)}");
+    expect(screen).toContain("react: (message, kind) => void react(message, kind),");
     expect(screen.match(/reactionKinds=\{reactionsEnabled\}/g)).toHaveLength(2);
   });
 

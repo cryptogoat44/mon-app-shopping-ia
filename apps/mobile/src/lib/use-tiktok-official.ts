@@ -1,7 +1,7 @@
 // Build 9, lot « TikTok officiel » : le crochet qui relie la vue web du lecteur officiel (components/embedded-player.tsx,
 // ses messages) et la machine pure (lib/tiktok-official.ts). Il envoie les commandes par la vue web (comme le lecteur
 // du build 6 : webRef.postMessage), espace les sauts (« le dernier gagne »), tient les minuteries de la machine, et
-// recharge la page quand elle le demande (3001, 3002, « Réessayer », arrêt de la vue web). Aucun appel réseau : la page
+// recharge la page quand elle le demande (2001, 3001, 3002, arrêt de la vue web). Aucun appel réseau : la page
 // hôte est écrite par l'app (lib/player-host-page.ts), le lecteur est chargé par la vue web chez TikTok.
 // Statistique : player_error (le code officiel seulement). Le repli est annoncé UNE fois (onFallback).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -49,8 +49,8 @@ export interface UseTikTokOfficialInput {
   photoIndex?: number;
   /** Le titre du cadre (VoiceOver), « Vidéo TikTok ». */
   title: string;
-  /** Appelé une seule fois : l'appelant rend l'écran d'avant. */
-  onFallback: () => void;
+  /** Appelé une seule fois. `no_answer` : panne passagère (l'appelant rouvre le lecteur) ; absent : il ne marche pas. */
+  onFallback: (reason?: "no_answer") => void;
   /** Build 10 : la pause tenue est possible (module natif du build 10 présent). */
   hold?: boolean;
   /** Build 10 : lecture d'arrivée (le voile se lève sur la vidéo qui joue), lue une fois, à l'ouverture. */
@@ -218,7 +218,7 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
       run(step.commands);
       if (step.state.phase === "fallback" && !fellBack.current) {
         fellBack.current = true;
-        latest.current.onFallback();
+        latest.current.onFallback(step.state.silent ? "no_answer" : undefined);
       }
     },
     [run]
@@ -287,7 +287,7 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
     canGoForward: canGoForward(state),
     onMessage,
     onCrash: useCallback(() => dispatch({ type: "crash" }), [dispatch]),
-    onLoadFailure: useCallback(() => dispatch({ type: "fail" }), [dispatch]),
+    onLoadFailure: useCallback(() => dispatch({ type: "fail", silent: true }), [dispatch]),
     play: useCallback(() => dispatch({ type: "play", now: Date.now() }), [dispatch]),
     pause: useCallback(() => dispatch({ type: "pause", now: Date.now() }), [dispatch]),
     seek: useCallback((seconds: number) => dispatch({ type: "seek", seconds, now: Date.now() }), [dispatch]),
@@ -298,7 +298,6 @@ export function useTikTokOfficial(input: UseTikTokOfficialInput) {
     /** Retour du build 14 : la photo montrée est gardée, la musique continue. */
     keepPhoto: useCallback(() => dispatch({ type: "pin" }), [dispatch]),
     goToPhoto: useCallback((index: number) => dispatch({ type: "photo", index, now: Date.now() }), [dispatch]),
-    retry: useCallback(() => dispatch({ type: "retry" }), [dispatch]),
     /** Build 10 : la vidéo est arrêtée par la vue figée (jamais par le message « pause »). */
     holds: state.hold && state.kind === "video",
     /** Build 10 : une image se fige (ou attend son tour, ou un pas est en cours) : un toucher sur le lecteur ne relance

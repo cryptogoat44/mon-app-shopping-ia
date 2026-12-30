@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { SafeAreaView } from "@/components/safe-area";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -7,7 +7,9 @@ import { ApiError, deletePost, fetchPost, updatePostPin, updatePostPrivacy } fro
 import { pinActionOf, pinEntryShown } from "@/lib/profile-pins";
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
 import { useAuth } from "@/lib/auth-context";
+import { knownPosts } from "@/lib/known-content";
 import { useToast } from "@/lib/toast-context";
+import { changeCounter } from "@/lib/attempt";
 import { confirmDestructive } from "@/lib/confirm";
 import type { MenuAction } from "@/lib/native-menus";
 import { color, radius, size, space } from "@/theme/tokens";
@@ -38,27 +40,47 @@ export default function PostDetailScreen() {
   const { showToast } = useToast();
   const reportBlock = useReportBlock();
   const { scrolled, scrollProps } = useScrolledUnder();
-  const [post, setPost] = useState<Post | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
+  const viewerId = session?.user.id;
+  // Fluidité (30 décembre 2026) : la publication touchée (le Fil, une grille) ou déjà ouverte s'affiche tout de suite, relue
+  // sans bruit derrière (lib/known-content.ts) ; sinon, la silhouette le temps de la lire, comme avant.
+  const [post, setPost] = useState<Post | null>(() => knownPosts.get(viewerId, id));
+  const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">(post ? "ready" : "loading");
   const [deleting, setDeleting] = useState(false);
   const [commentCount, setCommentCount] = useState<number | null>(null);
   const [changingPrivacy, setChangingPrivacy] = useState(false);
   const [pinning, setPinning] = useState(false);
 
+  // La publication affichée (null : aucune encore), et les changements faits ici pendant une lecture.
+  const shownFor = useRef(post?.id ?? null);
+  const [ownerChanges] = useState(changeCounter);
   const load = useCallback(async () => {
     if (!id) return;
-    setState("loading");
+    // Déjà affichée : elle reste pendant la lecture, et si la lecture échoue (hors ligne, la capsule le dit).
+    if (shownFor.current !== id) setState("loading");
+    const before = ownerChanges.count();
+    let read: Post;
     try {
-      setPost(await fetchPost(id));
-      setState("ready");
+      read = await fetchPost(id);
     } catch (e) {
-      setState(e instanceof ApiError && e.status === 404 ? "not_found" : "error");
+      if (e instanceof ApiError && e.status === 404) {
+        knownPosts.forget(id);
+        shownFor.current = null;
+        setState("not_found");
+      } else if (shownFor.current !== id) setState("error");
+      return;
     }
-  }, [id]);
+    // Visibilité ou épingle changée pendant cette lecture : la réponse à ce changement, plus récente, reste.
+    if (before === ownerChanges.count() || shownFor.current !== id) setPost(read);
+    shownFor.current = id;
+    setState("ready");
+  }, [id, ownerChanges]);
 
   useEffect(() => {
     load();
   }, [load]);
+  useEffect(() => {
+    if (post) knownPosts.keep(viewerId, post.id, post);
+  }, [viewerId, post]);
 
   // Le nombre de commentaires vient du serveur (réponses comprises, sans les
   // comptes bloqués), jamais de la longueur de la liste affichée : le fil ne
@@ -87,15 +109,16 @@ export default function PostDetailScreen() {
   async function handlePrivacy(privacy: PrivacyLevel) {
     if (!post || post.privacy === privacy || ownerBusy) return;
     setChangingPrivacy(true);
+    ownerChanges.note();
     try {
       const updated = await updatePostPrivacy(post.id, privacy);
       setPost(updated);
       showToast(t.postDetail.visibilityChanged(t.vaultLabels.privacy[privacy]));
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : t.postDetail.visibilityError);
-    } finally {
-      setChangingPrivacy(false);
     }
+    // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+    setChangingPrivacy(false);
   }
 
   // Épingler sur son profil (migration 0049) : la réponse du serveur fait
@@ -105,15 +128,15 @@ export default function PostDetailScreen() {
     if (!post || ownerBusy) return;
     const action = pinActionOf(post);
     setPinning(true);
+    ownerChanges.note();
     try {
       const { pinnedAt } = await updatePostPin(post.id, action === "pin");
       setPost((current) => (current ? { ...current, pinnedAt } : current));
-      showToast(pinnedAt === null ? t.profilePins.unpinned : t.profilePins.pinned);
+      showToast(pinnedWord(pinnedAt));
     } catch (e) {
       showToast(e instanceof ApiError ? e.message : t.profilePins.pinError);
-    } finally {
-      setPinning(false);
     }
+    setPinning(false);
   }
 
   async function handleDelete() {
@@ -121,6 +144,7 @@ export default function PostDetailScreen() {
     setDeleting(true);
     try {
       await deletePost(post.id);
+      knownPosts.forget(post.id);
       showToast(t.postDetail.deleted);
       goBack();
     } catch (e) {
@@ -209,6 +233,9 @@ export default function PostDetailScreen() {
     </SafeAreaView>
   );
 }
+
+/** La phrase courte après « Épingler » ou « Désépingler ». */
+const pinnedWord = (pinnedAt: string | null): string => (pinnedAt === null ? t.profilePins.unpinned : t.profilePins.pinned);
 
 /** La silhouette d'une publication (R25) : l'auteur, la photo en 4:5, une ligne. */
 function PostSkeleton() {

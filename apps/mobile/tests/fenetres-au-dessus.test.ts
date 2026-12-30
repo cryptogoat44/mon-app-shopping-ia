@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 
 import { countHolds } from "../src/lib/windows-above";
-import { threadEndOffset } from "../src/lib/message-thread";
+import { offsetAfterShift, threadEndOffset } from "../src/lib/message-thread";
 
 // Essai dans le simulateur du 29 décembre 2026 (ba72117) : « + » touché puis l'écran balayé aussitôt, l'app ne répondait
 // plus. Le menu du message se fermait pendant que la grille des émojis s'ouvrait par-dessus.
@@ -63,5 +63,18 @@ describe("le clavier ne cache plus les derniers messages (lib/message-thread.ts,
     expect(threadEndOffset(300, 700)).toBe(0);
     expect(threadEndOffset(0, 700)).toBeNull();
     expect(threadEndOffset(300, 0)).toBeNull();
+  });
+
+  it("« Pas de connexion » arrive ou s'en va : la fin reste en vue, ou la ligne qu'on lisait", () => {
+    // À la fin (ou tout près) : la fin est redemandée, même si un message est arrivé en même temps.
+    expect(offsetAfterShift(60, 1300, 1300)).toBeNull();
+    expect(offsetAfterShift(-60, 1285, 1300)).toBeNull();
+    // Plus haut : la ligne lue reste où elle est ; tout en haut, le premier message se lit sous la capsule.
+    expect(offsetAfterShift(60, 400, 1300)).toBe(460);
+    expect(offsetAfterShift(-60, 40, 1300)).toBe(0);
+    expect(offsetAfterShift(60, 0, 1300)).toBe(0);
+    // Rien n'a changé en haut, ou pas encore mesurée : comme d'habitude.
+    expect(offsetAfterShift(0, 400, 1300)).toBeNull();
+    expect(offsetAfterShift(60, 400, null)).toBeNull();
   });
 });

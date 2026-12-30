@@ -1,5 +1,5 @@
 import { formatPrice } from "@/lib/format";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { SafeAreaView } from "@/components/safe-area";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
@@ -9,6 +9,7 @@ import { ApiError, addVaultItemFromMatch, deleteWishlistItem, fetchWishAlert, fe
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { useUndoableRemoval } from "@/lib/use-undo-removal";
 import { useAuth } from "@/lib/auth-context";
+import { isWishDetail, knownWishes, type WishPreview } from "@/lib/known-content";
 import { wishShareHint } from "@/lib/friend-shelves";
 import { useCollectionsStatus } from "@/lib/use-collections-status";
 import { useLineReveal } from "@/lib/use-line-reveal";
@@ -62,9 +63,15 @@ import { useTryonEntry } from "@/lib/use-tryon-entry";
 import { priceRoll } from "@/theme/motion";
 import { themedStyles } from "@/theme/themed-styles";
 
-function displayPrice(item: WishlistItemDetail): string | null {
+function displayPrice(item: Pick<WishlistItemDetail, "priceMin" | "currency">): string | null {
   if (item.priceMin === null) return null;
   return formatPrice(item.priceMin, item.currency, getActiveLocale());
+}
+
+/** La cloche de cette envie ; null : les alertes ne sont pas disponibles. */
+async function readAlert(id: string): Promise<WishAlertState | null> {
+  const status = await fetchWishAlertsStatus();
+  return status.available ? await fetchWishAlert(id) : null;
 }
 
 // Détail d'une Envie (Lot Q, bloc 3, UX-04) : l'image entière, « Voir chez
@@ -118,8 +125,17 @@ export default function WishlistItemScreen() {
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const photoPlace = piecePhotoPlace(windowWidth, windowHeight);
   const { profile, session } = useAuth();
-  const [item, setItem] = useState<WishlistItemDetail | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
+  // Fluidité (30 décembre 2026, lib/known-content.ts) : une fiche déjà ouverte pendant cette session s'affiche tout de suite,
+  // relue sans bruit derrière ; une envie touchée dans la grille, sa photo, son nom et son prix tout de suite, la suite de la
+  // fiche une fois lue. Sinon, la silhouette, comme avant.
+  const userId = session?.user.id;
+  const [known] = useState(() => knownWishes.get(userId, id));
+  const [item, setItem] = useState<WishlistItemDetail | null>(isWishDetail(known) ? known : null);
+  const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">(isWishDetail(known) ? "ready" : "loading");
+  const shown: WishPreview | null = state === "ready" ? item : state === "loading" ? known : null;
+  useEffect(() => {
+    if (item) knownWishes.keep(userId, item.id, item);
+  }, [userId, item]);
   const [removing, setRemoving] = useState(false);
   // Croquis 41 : retirer avec « Annuler » (le message court ; l'appel au serveur à sa fin).
   const removeWithUndo = useUndoableRemoval();
@@ -171,12 +187,13 @@ export default function WishlistItemScreen() {
   const loadAlert = useCallback(async () => {
     if (!id) return;
     try {
-      const status = await fetchWishAlertsStatus();
-      setAlertState(status.available ? await fetchWishAlert(id) : null);
+      setAlertState(await readAlert(id));
     } catch (e) {
       // Sans réponse : la cloche déjà connue reste (une relecture ratée ne vide rien) ; aucune encore : ni cloche ni
       // « Plus disponible », l'envie reste affichée.
-      setAlertState((current) => alertAfterFailure(e, current, id));
+      // (Nommé pour le compilateur React, qui refuse l'erreur d'un `catch` lue dans une fonction.)
+      const failure = e;
+      setAlertState((current) => alertAfterFailure(failure, current, id));
     }
   }, [id]);
 
@@ -187,7 +204,10 @@ export default function WishlistItemScreen() {
       setItem(await fetchWishlistItem(id));
       setState("ready");
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404) setState("not_found");
+      if (e instanceof ApiError && e.status === 404) {
+        knownWishes.forget(id);
+        setState("not_found");
+      }
       // Build 11 (erreurs, point 7) : relue au retour sur l'écran, une envie déjà affichée reste à l'écran si la
       // relecture échoue (réseau faible) ; jamais la page entière remplacée par une erreur. Hors ligne : la capsule.
       else setState((current) => (current === "ready" ? current : "error"));
@@ -213,6 +233,7 @@ export default function WishlistItemScreen() {
     setError(null);
     try {
       await deleteWishlistItem(item.id);
+      knownWishes.forget(item.id);
       // Charte (R17) : la vibration de réussite, comme les autres suppressions (Vault, pièces reçues).
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showToast(t.wishlistItem.removed);
@@ -294,7 +315,7 @@ export default function WishlistItemScreen() {
     <SafeAreaView style={styles.screen}>
       <PushedHeader onBack={goBack} backLabel={t.wishlistItem.backLabel} scrolled={scrolled} />
 
-      {state !== "ready" || !item ? (
+      {!shown ? (
         state === "loading" ? (
           // La forme de la fiche (R25) : l'image, le titre, la ligne du prix, le bouton principal.
           <View style={styles.content} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -314,28 +335,28 @@ export default function WishlistItemScreen() {
         <ScrollView {...scrollProps} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} scrollEnabled={zoomState !== "zooming"} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           {/* Croquis 33 « Transitions comme Instagram » : la case touchée dans les Envies grandit jusqu'ici (iPhone). */}
           <ZoomTarget>
-            <ProductFrame hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} accessibilityLabel={item.title} fullResolution onZoomStateChange={setZoomState} place={photoPlace} enlargeable />
+            <ProductFrame hdUri={shown.imageHdUrl} fallbackUri={shown.imageUrl} edgeColor={shown.edgeColor} accessibilityLabel={shown.title} fullResolution onZoomStateChange={setZoomState} place={photoPlace} enlargeable />
           </ZoomTarget>
           {/* Recette à la plus grande taille du texte (point 69 : « Escar / pins ») : le nom ne grandit que tant que chacun de
               ses mots tient sur la largeur du contenu (lib/text-fit.ts) ; il passe à la ligne entre eux. */}
-          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.part, contentWidth(windowWidth), "serif")}>
-            {item.title}
+          <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(shown.title, font.part, contentWidth(windowWidth), "serif")}>
+            {shown.title}
           </Text>
           {(() => {
             const details = alertDetails(alertState, getActiveLocale());
             // Parcours 3 : la baisse, même interrupteur coupé (lib/wish-alerts.ts).
-            const drop = priceDropNow(alerts, alertState, { priceFrom: item.priceMin, currency: item.currency }, { country, inVault: item.inVault === true });
-            const kept = displayPrice(item);
+            const drop = item !== null && priceDropNow(alerts, alertState, { priceFrom: item.priceMin, currency: item.currency }, { country, inVault: item.inVault === true });
+            const kept = displayPrice(shown);
             // Même devise : le prix vu passe devant, le prix gardé est écrit dessous ; sinon, l'inverse.
-            const dropped = drop && alertState && alertState.lastPrice !== null && kept !== null && alertCurrency(item.currency, country) === alertState.lastCurrency ? formatPrice(alertState.lastPrice, alertState.lastCurrency, getActiveLocale()) : null;
+            const dropped = drop && alertState && alertState.lastPrice !== null && kept !== null && alertCurrency(shown.currency, country) === alertState.lastCurrency ? formatPrice(alertState.lastPrice, alertState.lastCurrency, getActiveLocale()) : null;
             const price = dropped ?? kept;
             // La baisse se montre une fois : le prix descend, puis « Baisse de prix » monte à sa place.
-            const dropId = `${item.id} ${kept} ${dropped}`;
-            const shop = item.merchantName ? t.wishlistItem.atShop(item.merchantName) : null;
+            const dropId = `${shown.id} ${kept} ${dropped}`;
+            const shop = shown.merchantName ? t.wishlistItem.atShop(shown.merchantName) : null;
             const beside = (text: string) => wordSafeMaxScale(text, font.secondary, contentWidth(windowWidth));
             // Le dernier prix vu : écrit seulement s'il n'est pas déjà le prix du dessus.
             const seen = details.lastPrice ? (dropped || details.lastPrice === t.wishAlerts.lastSeenPrice(kept ?? "") ? t.wishAlerts.lastSeenShort : details.lastPrice) : null;
-            const bought = item.inVault === true;
+            const bought = item?.inVault === true;
             // La baisse, en tête des faits ; même devise : avec le prix du jour où l'envie a été gardée, sur sa ligne.
             const dropWord = drop ? t.wishAlerts.priceDrop : null;
             // « Disponible » vient du dernier passage d'un membre : jamais écrit au-dessus de « Cette annonce n'est plus en ligne. ».
@@ -386,6 +407,8 @@ export default function WishlistItemScreen() {
             );
           })()}
 
+          {item ? (
+          <>
           <View style={styles.merchant} ref={keepToastClear}>
             {gone ? <GoneListing photos={[item.imageHdUrl, item.imageUrl]} style={styles.gone} /> : null}
             {item.merchantUrl ? (
@@ -498,6 +521,11 @@ export default function WishlistItemScreen() {
               <StockReportSheet target={stockReport} onClose={() => setStockReport(null)} onReported={() => void loadAlert()} />
             </>
           ) : null}
+          </>
+          ) : (
+            // Le reste de la fiche (la boutique, les actions, sa publication) attend sa lecture.
+            <Skeleton style={styles.skeletonButton} />
+          )}
         </ScrollView>
       )}
       {/* Croquis 39 « Un seul Envoyer » : la feuille commune pour cette envie (toujours posée : ce qui la suit attend la

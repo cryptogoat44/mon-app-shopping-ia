@@ -10,9 +10,10 @@ import { currentDevice } from "@/components/link-notice";
 import { PushedHeader, useScrolledUnder } from "@/components/screen-header";
 import { TraceLayer } from "@/components/trace-layer";
 import { useAccessibilityFocus, useAnnounce } from "@/lib/accessibility";
-import { EXAMPLE_IMAGE, exampleOffers, exampleZoneFits } from "@/lib/example-guide";
+import { EXAMPLE_IMAGE, EXAMPLE_PIECE, exampleOffers, exampleZoneFits } from "@/lib/example-guide";
 import { formatPrice } from "@/lib/format";
 import type { PieceZone } from "@/lib/piece-trace";
+import { badgeScaleFor } from "@/lib/trace-light";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing } from "@/theme/motion";
 import { surtitre } from "@/theme/surtitre";
@@ -107,6 +108,8 @@ export default function ExampleScreen() {
                 onChange={setZone}
                 onDragChange={setTracing}
                 height={frameHeight}
+                // Le « S » à la mesure du sac : sur un petit iPhone, il le cachait.
+                badgeScale={badgeScaleFor(((frameHeight * EXAMPLE_IMAGE.width) / EXAMPLE_IMAGE.height) * EXAMPLE_PIECE.width)}
                 prepared={zone !== null && !missed ? EXAMPLE_LIGHT[getActiveScheme()] : null}
                 accessibilityLabel={t.exampleGuide.imageLabel}
                 accessibilityHint={t.exampleGuide.imageHint}

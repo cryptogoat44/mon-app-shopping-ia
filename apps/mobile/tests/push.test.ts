@@ -572,7 +572,10 @@ describe("notifications d'activité : quand les proposer", () => {
     expect(screen).toContain("if (backFromNotification && activityPushOn && notifications && showsActivity(notifications)) offerActivityPush();");
     expect(screen).toContain("}, [backFromNotification, activityPushOn, notifications, offerActivityPush]);");
     expect(screen).toContain("if (openedNotification.current) setBackFromNotification(true);");
-    expect(screen).toContain("const open = () => {\n      openedNotification.current = true;");
+    // Fluidité (30 décembre 2026) : les lignes de l'Activité sont mémorisées ; leurs gestes ne changent jamais d'identité.
+    const open = screen.slice(screen.indexOf("function open(notification: AppNotification"), screen.indexOf("const gestures = useStableHandlers"));
+    expect(open).toContain("openedNotification.current = true;");
+    expect(open.indexOf("openedNotification.current = true;")).toBeLessThan(open.indexOf("router.push("));
     expect(screen).not.toContain("if (activityPushOn && notifications && showsActivity(notifications)) offerActivityPush();");
     expect(screen).toContain("{activityPushOffer.sheet}");
     const sheet = read("components/push-offer-sheet.tsx");

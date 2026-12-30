@@ -718,7 +718,7 @@ describe("le dessin du tracé : un trait de lumière, puis la lumière sur la pi
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
   it("vibration au lâcher sur l'iPhone, « Réduire les animations », le trait commandé sans rendu de React", () => {
-    for (const needle of ["Haptics.selectionAsync().catch(() => {})", "useReduceMotion()", "<TraceTrail ref={trail} />", "<PieceLights light={light} reduceMotion={reduceMotion} />"]) expect(code).toContain(needle);
+    for (const needle of ["Haptics.selectionAsync().catch(() => {})", "useReduceMotion()", "<TraceTrail ref={trail} />", "<PieceLights light={light} reduceMotion={reduceMotion} badgeScale={badgeScale} />"]) expect(code).toContain(needle);
     expect(code).toMatch(/Platform\.OS !== "web"\) Haptics/);
     // Pendant le geste, un seul état change (le trait a commencé) ; le reste passe par la poignée.
     const move = code.slice(code.indexOf("onPanResponderMove:"), code.indexOf("onPanResponderRelease:"));

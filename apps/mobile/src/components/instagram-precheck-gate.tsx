@@ -70,7 +70,8 @@ export function InstagramNotStartingLine({ url }: { url: string }) {
   );
 }
 
-export function InstagramPrecheckGate({ url, unplayable = null, children }: { url: string; unplayable?: IgCardReason | null; children: ReactNode }) {
+/** `onCard` : la carte « À voir dans Instagram » a pris la place du lecteur (l'appelant arrête ses essais). */
+export function InstagramPrecheckGate({ url, unplayable = null, onCard, children }: { url: string; unplayable?: IgCardReason | null; onCard?: () => void; children: ReactNode }) {
   const router = useRouter();
   const link = normalizeVideoLink(url);
   const openUrl = link?.canonicalUrl ?? url;
@@ -149,6 +150,9 @@ export function InstagramPrecheckGate({ url, unplayable = null, children }: { ur
     // Une fois, quand l'appelant le dit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [unplayable]);
+  useEffect(() => {
+    if (cardReason !== null) onCard?.();
+  }, [cardReason, onCard]);
   useEffect(() => {
     if (cardReason !== null) Animated.timing(opacity, { toValue: 1, duration: FADE_MS, easing: easing.standard, useNativeDriver: Platform.OS !== "web" }).start();
   }, [cardReason, opacity]);

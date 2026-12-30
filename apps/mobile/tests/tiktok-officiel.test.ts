@@ -3,6 +3,7 @@ import {
   PHOTO_COUNT_LATE_MS,
   PHOTO_PROBE_INDEX,
   PHOTO_PROBE_MS,
+  TIKTOK_BUSY_RETRY_MS,
   TIKTOK_PRIME_SEEK_WAIT_MS,
   TIKTOK_SEEK_SPACING_MS,
   canGoForward,
@@ -317,14 +318,21 @@ describe("la machine : publications de photos", () => {
 });
 
 describe("la machine : erreurs officielles (1001, 2001, 3001, 3002)", () => {
-  it("1001 → « plus disponible » ; 2001 → « ne répond pas », un seul « Réessayer » (rechargement), puis le repli", () => {
+  // Demande du fondateur du 30 décembre 2026 (« on réessaye tout seul, sans que l'utilisateur le voit ») : 2001 se
+  // recharge tout seul ; avant, un message et un bouton « Réessayer ».
+  it("1001 → « plus disponible » ; 2001 → rechargé tout seul sous le voile, puis le repli « passager »", () => {
     expect(tiktokStep(primedVideo(), message(error(1001))).state.phase).toBe("gone");
-    const busy = tiktokStep(primedVideo(), message(error(2001))).state;
+    const silent = tiktokStep(primedVideo(), message(error(2001)));
+    const busy = silent.state;
     expect(busy.phase).toBe("busy");
-    const retried = tiktokStep(busy, { type: "retry" });
+    expect(silent.commands).toContainEqual({ kind: "timer", name: "busyRetry", ms: TIKTOK_BUSY_RETRY_MS });
+    const retried = tiktokStep(busy, { type: "timer", name: "busyRetry", now: 0 });
     expect(outgoing(retried.commands)).toEqual([{ kind: "reload", params: "official" }]);
     expect(retried.state.phase).toBe("loading");
-    expect(tiktokStep(retried.state, message(error(2001))).state.phase).toBe("fallback");
+    // Encore muet : la porte rouvre le lecteur (`silent`) ; un refus ou un lecteur en panne : le guide de capture.
+    expect(tiktokStep(retried.state, message(error(2001))).state).toMatchObject({ phase: "fallback", silent: true });
+    expect(tiktokStep(primedVideo(), { type: "fail" }).state).toMatchObject({ phase: "fallback", silent: false });
+    expect(tiktokStep(primedVideo(), { type: "fail", silent: true }).state).toMatchObject({ phase: "fallback", silent: true });
   });
 
   it("3001 → un rechargement (à l'instant montré), puis le repli", () => {

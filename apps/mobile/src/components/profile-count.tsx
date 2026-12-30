@@ -5,8 +5,9 @@ import { withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
-/** Un compteur : le nombre, son mot, ce que VoiceOver lit d'un seul arrêt ; `onPress` : il ouvre sa liste. */
-export type ProfileStat = { value: number; label: string; accessibilityLabel: string; onPress?: () => void; testID?: string };
+/** Un compteur : le nombre (null : pas encore lu ; sa place reste vide, jamais un zéro), son mot, ce que VoiceOver lit d'un seul
+ * arrêt ; `onPress` : il ouvre sa liste. */
+export type ProfileStat = { value: number | null; label: string; accessibilityLabel: string; onPress?: () => void; testID?: string };
 
 /** Les compteurs du profil, le sien (Publications, Achats, Abonnés, Abonnements) et celui d'un ami : le nombre au-dessus de
  * son mot, à parts égales sur la largeur, comme dans l'app d'aujourd'hui (version 8 ; la version 6 en avait retiré deux).
@@ -18,7 +19,7 @@ export function ProfileStats({ items }: { items: readonly ProfileStat[] }) {
       {items.map((item) => {
         const content = (
           <>
-            <Text style={styles.number}>{item.value.toLocaleString(getActiveLocale())}</Text>
+            <Text style={styles.number}>{item.value === null ? "\u00A0" : item.value.toLocaleString(getActiveLocale())}</Text>
             <Text style={styles.word}>{item.label}</Text>
           </>
         );

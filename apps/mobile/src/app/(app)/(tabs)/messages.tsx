@@ -10,6 +10,8 @@ import { conversationsMatching, isBlankConversationSearch } from "@/lib/conversa
 import { errorKind, loadErrorMessage } from "@/lib/load-error";
 import type { RefreshOutcome } from "@/lib/refresh-band";
 import { useToast } from "@/lib/toast-context";
+import { useAuth } from "@/lib/auth-context";
+import { knownPeople } from "@/lib/known-content";
 import { usePolling } from "@/lib/use-polling";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
@@ -87,6 +89,7 @@ export default function MessagesScreen() {
   // ratée (toutes les 5 s sur un réseau qui hoquette) : elle reste, sans un mot ; hors ligne, la capsule le dit.
   const shownRef = useRef(false);
   const { showToast } = useToast();
+  const viewerId = useAuth().session?.user.id;
   // Retours du build 3 (point 5) : la barre flotte au-dessus de la liste ; la dernière ligne remonte au-dessus d'elle.
   const tabBarSpace = useTabBarSpace();
   // Retours du build 4 (point 2) : toucher « Messages » quand on y est déjà remonte la liste.
@@ -196,7 +199,11 @@ export default function MessagesScreen() {
     }, [searching])
   );
 
-  const open = (summary: ConversationSummary) => router.push({ pathname: "/conversation", params: { id: summary.id } });
+  const open = (summary: ConversationSummary) => {
+    // Fluidité (30 décembre 2026) : la conversation s'ouvre avec son nom et sa photo dans l'en-tête (lib/known-content.ts).
+    knownPeople.keep(viewerId, summary.id, summary.other);
+    router.push({ pathname: "/conversation", params: { id: summary.id } });
+  };
   /** L'appui long sur une conversation : les actions du « ••• » de la conversation, et son profil. */
   const rowActions = (summary: ConversationSummary): MenuAction[] => [
     {

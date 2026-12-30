@@ -524,7 +524,6 @@ export const en: Catalog = {
       photoPosition: (i: number, n: number) => `Photo ${i} of ${n}`,
       photoPositionUnknown: (i: number) => `Photo ${i}`,
       gone: "This TikTok post is no longer available here.",
-      busy: "TikTok isn't responding right now.",
       tapPlay: "Tap Play to start the video.",
       screenshotInstead: "Take a screenshot instead",
     },
@@ -597,6 +596,12 @@ export const en: Catalog = {
     leadNotPlayablePost: "Instagram only lets this post be shown in its own app. Here's how, in three steps:",
     leadRefused: "Instagram doesn't allow this video to be shown here (private account, removed video or sharing turned off). Three steps are enough:",
     leadRefusedPost: "Instagram doesn't allow this post to be shown here (private account, removed post or sharing turned off). Three steps are enough:",
+    leadWaiting: "This video is taking longer than usual. It will open here by itself. In the meantime, here's how, in three steps:",
+    leadWaitingPost: "This post is taking longer than usual. It will open here by itself. In the meantime, here's how, in three steps:",
+    leadWaitingLimited: (minutes: number | null) =>
+      minutes ? `Too many videos at once. This one will open here by itself in ${minutes} min. In the meantime, here's how, in three steps:` : "Too many videos at once. This one will open here by itself in a few minutes. In the meantime, here's how, in three steps:",
+    leadWaitingLimitedPost: (minutes: number | null) =>
+      minutes ? `Too many posts at once. This one will open here by itself in ${minutes} min. In the meantime, here's how, in three steps:` : "Too many posts at once. This one will open here by itself in a few minutes. In the meantime, here's how, in three steps:",
     leadBusy: (platform: string) => `${platform} isn't responding right now. You can try again, or follow these three steps:`,
     leadLimited: (minutes: number | null) =>
       minutes ? `Too many videos at once. Try again in ${minutes} min, or follow these three steps:` : "Too many videos at once. Try again in a few minutes, or follow these three steps:",

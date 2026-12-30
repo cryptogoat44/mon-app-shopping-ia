@@ -22,9 +22,11 @@ export interface PieceLightProps {
   /** Vrai juste après le geste ; faux quand une zone déjà choisie revient à l'écran : la lumière est là, posée. */
   arriving: boolean;
   reduceMotion: boolean;
+  /** La pastille plus petite, pour une toute petite pièce (l'exemple guidé) ; 1 : celle du croquis. */
+  badgeScale?: number;
 }
 
-export const PieceLight = memo(function PieceLight({ outline, center, arriving, reduceMotion }: PieceLightProps) {
+export const PieceLight = memo(function PieceLight({ outline, center, arriving, reduceMotion, badgeScale = 1 }: PieceLightProps) {
   const [clock] = useState(() => new Animated.Value(0));
   const [shown] = useState(() => new Animated.Value(0));
   const day = outline?.day ?? 0;
@@ -75,7 +77,7 @@ export const PieceLight = memo(function PieceLight({ outline, center, arriving, 
           <Image source={typeof source === "string" ? { uri: source } : source} style={StyleSheet.absoluteFill} contentFit="fill" transition={0} cachePolicy="none" onLoad={ready} onError={ready} accessible={false} />
         </Animated.View>
       ))}
-      <View style={[styles.badgePlace, { left: `${center.x * 100}%`, top: `${center.y * 100}%` }]}>
+      <View style={[styles.badgePlace, { left: `${center.x * 100}%`, top: `${center.y * 100}%` }, badgeScale === 1 ? null : { transform: [{ scale: badgeScale }] }]}>
         <Animated.View style={[styles.badge, { opacity: badge.opacity, transform: [{ scale: badge.scale }] }]}>
           <BundledImage source={LETTER} style={styles.letter} fadeDuration={0} accessible={false} />
         </Animated.View>
@@ -86,15 +88,15 @@ export const PieceLight = memo(function PieceLight({ outline, center, arriving, 
 
 /** La lumière montrée ; quand elle passe sur une autre pièce du même tour (la pièce écrite), celle d'avant s'efface
  * dessous pendant qu'elle arrive. Une lumière retirée (nouveau tracé, agrandissement) disparaît, comme avant. */
-export function PieceLights({ light, reduceMotion }: { light: PieceLightState | null; reduceMotion: boolean }) {
+export function PieceLights({ light, reduceMotion, badgeScale }: { light: PieceLightState | null; reduceMotion: boolean; badgeScale?: number }) {
   const [shown, setShown] = useState<{ now: PieceLightState | null; before: PieceLightState | null }>({ now: light, before: null });
   if (shown.now !== light) setShown({ now: light, before: light && shown.now && light.id !== shown.now.id ? shown.now : null });
   const all = [shown.before, shown.now].filter((item) => item !== null);
-  return all.map((item) => <Fading key={item.id} light={item} leaving={item === shown.before} reduceMotion={reduceMotion} onGone={() => setShown((last) => (last.before === item ? { ...last, before: null } : last))} />);
+  return all.map((item) => <Fading key={item.id} light={item} leaving={item === shown.before} reduceMotion={reduceMotion} badgeScale={badgeScale} onGone={() => setShown((last) => (last.before === item ? { ...last, before: null } : last))} />);
 }
 
 /** Son propre fondu, autour de la lumière : celle-ci n'est jamais redessinée pendant qu'elle bouge. */
-function Fading({ light, leaving, reduceMotion, onGone }: { light: PieceLightState; leaving: boolean; reduceMotion: boolean; onGone: () => void }) {
+function Fading({ light, leaving, reduceMotion, badgeScale, onGone }: { light: PieceLightState; leaving: boolean; reduceMotion: boolean; badgeScale?: number; onGone: () => void }) {
   const [opacity] = useState(() => new Animated.Value(1));
   const gone = useRef(onGone);
   gone.current = onGone;
@@ -106,7 +108,7 @@ function Fading({ light, leaving, reduceMotion, onGone }: { light: PieceLightSta
   }, [leaving, opacity]);
   return (
     <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity }]}>
-      <PieceLight outline={light.outline} center={light.center} arriving={light.arriving} reduceMotion={reduceMotion} />
+      <PieceLight outline={light.outline} center={light.center} arriving={light.arriving} reduceMotion={reduceMotion} badgeScale={badgeScale} />
     </Animated.View>
   );
 }

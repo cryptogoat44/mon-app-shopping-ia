@@ -9,8 +9,9 @@
 //   image, en pause (l'écran de fin de TikTok n'apparaît pas) ; Lecture repart de 0.
 // - Photos : son coupé puis pause au « prêt » (la musique ne part pas), le nombre de photos demandé au lecteur lui-même
 //   (navigateTo(99), puis onImageChange(n − 1)), puis la photo voulue. Un changement de photo non demandé est défait.
-// - Erreurs : 1001 → « plus disponible » ; 2001 → « ne répond pas » (un seul « Réessayer ») ; 3001 → un rechargement,
-//   puis le repli ; 3002 (lecture automatique refusée) → rechargement avec les commandes de TikTok, le membre touche
+// - Erreurs : 1001 → « plus disponible » ; 2001 (« ne répond pas ») → un rechargement tout seul, sous le voile, un court
+//   instant plus tard (demande du fondateur du 30 décembre 2026 : « on réessaye tout seul, sans que l'utilisateur le
+//   voit » ; avant, un message et « Réessayer »), puis le repli ; 3001 → un rechargement, puis le repli ; 3002 (lecture automatique refusée) → rechargement avec les commandes de TikTok, le membre touche
 //   SON bouton Lecture, et notre couche revient à la première lecture ; rien en 12 s → le repli.
 // - `still` compte les arrêts confirmés (prête, pause, fin d'un glissé, photo montrée) : l'écran prend l'image posée
 //   à chacun (lib/player-capture.ts), jamais en lecture.
@@ -30,6 +31,8 @@ import { startSeconds } from "./viewer-state";
 
 /** Amorçage : après le saut d'ouverture, un temps proche de l'instant voulu, ou ce délai (réglé au prototype). */
 export const TIKTOK_PRIME_SEEK_WAIT_MS = 600;
+/** 2001 (« ne répond pas ») : le rechargement part tout seul après ce délai, sous le voile. */
+export const TIKTOK_BUSY_RETRY_MS = 1_500;
 /** Amorçage : après « pause », l'état « en pause » ou ce délai, puis le saut. */
 export const TIKTOK_PRIME_PAUSE_WAIT_MS = PLAYER_TIMINGS.primePauseMs;
 /** « Proche » de l'instant voulu, en secondes. */
@@ -95,7 +98,8 @@ export type TikTokKind = "video" | "photos";
 export type TikTokParams = "official" | "native";
 /** - loading : la page charge (voile) ; priming : l'amorçage d'une vidéo (voile) ; probing : le nombre de photos
  *   (voile) ; ready : prête, nos commandes ; tapPlay : 3002, les commandes de TikTok, en attente du toucher du membre ;
- * - gone (1001), busy (2001) : un message et son bouton ; fallback : le repli (l'appelant rend l'écran d'avant). */
+ * - gone (1001) : un message et son bouton ; busy (2001) : le voile, en attendant le rechargement ; fallback : le repli
+ *   (`silent` : panne passagère, l'appelant rouvre le lecteur ; sinon le guide de capture). */
 export type TikTokPhase = "loading" | "priming" | "probing" | "ready" | "tapPlay" | "gone" | "busy" | "fallback";
 export type TikTokTimer =
   | "noAnswer"
@@ -112,8 +116,10 @@ export type TikTokTimer =
   | "holdRelease"
   | "end"
   /** Pause tenue, reprise : le son revient quand la vue figée s'en va. */
-  | "resumeSound";
-const ALL_TIMERS: readonly TikTokTimer[] = ["noAnswer", "primeBackstop", "primePause", "primeSeek", "probe", "navigate", "tapPlay", "still", "stepFreeze", "stepBackstop", "holdRelease", "end", "resumeSound"];
+  | "resumeSound"
+  /** 2001 : le rechargement, tout seul. */
+  | "busyRetry";
+const ALL_TIMERS: readonly TikTokTimer[] = ["noAnswer", "primeBackstop", "primePause", "primeSeek", "probe", "navigate", "tapPlay", "still", "stepFreeze", "stepBackstop", "holdRelease", "end", "resumeSound", "busyRetry"];
 
 export interface TikTokState {
   phase: TikTokPhase;
@@ -156,6 +162,8 @@ export interface TikTokState {
   /** Rechargements faits après 3001 ou un arrêt de la vue web (un seul), et « Réessayer » après 2001 (un seul). */
   reloads: number;
   retries: number;
+  /** Au repli : le lecteur est resté muet (passager), au lieu de dire qu'il ne marche pas. */
+  silent: boolean;
   /** Les arrêts confirmés (l'image posée est prise à chacun). */
   still: number;
   /** Build 10 (retour du fondateur du 14 décembre 2026 : « je veux avoir un petit bouton pour activer la musique ») :
@@ -206,7 +214,6 @@ export type TikTokEvent =
   | { type: "sound" }
   | { type: "photo"; index: number; now: number }
   /** « Réessayer » (après 2001). */
-  | { type: "retry" }
   /** Pause tenue : la réponse du téléphone à `freeze` (ok : il a arrêté la vidéo ; held : la vue figée est posée). */
   | { type: "frozen"; ok: boolean; held: boolean; now: number }
   /** Pause tenue : l'écran n'a pas d'image pour cet arrêt (retour au premier plan, repli) : une nouvelle est prise. */
@@ -221,7 +228,8 @@ export type TikTokEvent =
   /** La vue web a été arrêtée par iOS. */
   | { type: "crash" }
   /** La page hôte n'a pas pu se charger : le repli. */
-  | { type: "fail" };
+  /** `silent` : la page n'est pas arrivée (passager) ; sinon l'identifiant est refusé. */
+  | { type: "fail"; silent?: boolean };
 
 export type TikTokCommand =
   | { kind: "send"; command: "play" | "pause" | "mute" | "unMute" }
@@ -281,6 +289,7 @@ export function tiktokStart(input: { kind: TikTokKind; startAt?: number; photoIn
     countOpenUntil: null,
     reloads: 0,
     retries: 0,
+    silent: false,
     still: 0,
     music: false,
     musicAtStart: input.autoplay === true,
@@ -343,8 +352,8 @@ function reload(state: TikTokState, params: TikTokParams, extra: Partial<TikTokS
   return { state: next, commands: [...cancelAll(), { kind: "reload", params }, ...timers] };
 }
 
-function toFallback(state: TikTokState): TikTokStep {
-  return { state: { ...state, phase: "fallback", playing: false }, commands: cancelAll() };
+function toFallback(state: TikTokState, silent = false): TikTokStep {
+  return { state: { ...state, phase: "fallback", playing: false, silent }, commands: cancelAll() };
 }
 
 function onError(state: TikTokState, code: number): TikTokStep {
@@ -360,8 +369,8 @@ function onError(state: TikTokState, code: number): TikTokStep {
     return { state: { ...state, musicAtStart: false, muted: true, mutedByUs: true }, commands: [send("mute"), send("pause")] };
   }
   if (code === 1001) return { state: { ...state, phase: "gone", playing: false }, commands: cancelAll() };
-  if (code === 2001) return state.retries >= 1 ? toFallback(state) : { state: { ...state, phase: "busy", playing: false }, commands: cancelAll() };
-  if (code === 3001) return state.reloads >= 1 ? toFallback(state) : reload(state, "official", { reloads: state.reloads + 1 });
+  if (code === 2001) return state.retries >= 1 ? toFallback(state, true) : { state: { ...state, phase: "busy", playing: false }, commands: [...cancelAll(), timer("busyRetry", TIKTOK_BUSY_RETRY_MS)] };
+  if (code === 3001) return state.reloads >= 1 ? toFallback(state, true) : reload(state, "official", { reloads: state.reloads + 1 });
   if (code === 3002) return state.params === "native" ? stay(state) : reload(state, "native", {});
   return toFallback(state);
 }
@@ -787,7 +796,9 @@ function onPhotosReady(state: TikTokState, message: HostMessage, now: number): T
 function onTimer(state: TikTokState, name: TikTokTimer, now: number): TikTokStep {
   switch (name) {
     case "noAnswer":
-      return !state.answered && (state.phase === "loading" || state.phase === "priming" || state.phase === "probing") ? toFallback(state) : stay(state);
+      return !state.answered && (state.phase === "loading" || state.phase === "priming" || state.phase === "probing") ? toFallback(state, true) : stay(state);
+    case "busyRetry":
+      return state.phase === "busy" ? reload(state, "official", { retries: state.retries + 1 }) : stay(state);
     case "primeBackstop":
       // Le lecteur parle mais l'amorçage n'a pas fini : le voile se lève quand même, en pause demandée.
       if (!state.answered || (state.phase !== "loading" && state.phase !== "priming" && state.phase !== "probing")) return stay(state);
@@ -854,10 +865,8 @@ export function tiktokStep(state: TikTokState, event: TikTokEvent): TikTokStep {
       return onMessage(state, event.message, event.now);
     case "timer":
       return onTimer(state, event.name, event.now);
-    case "retry":
-      return state.phase === "busy" ? reload(state, "official", { retries: state.retries + 1 }) : stay(state);
     case "fail":
-      return toFallback(state);
+      return toFallback(state, event.silent === true);
     case "crash":
       if (state.phase === "gone" || state.phase === "busy") return stay(state);
       return state.reloads >= 1 ? toFallback(state) : reload(state, state.params, { reloads: state.reloads + 1 });

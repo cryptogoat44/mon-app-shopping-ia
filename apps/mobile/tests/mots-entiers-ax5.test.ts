@@ -449,7 +449,8 @@ describe("point 69 · les autres mots coupés ou sortis de l'écran à la recett
       ["components/wishlist-collections-row.tsx", "<SectionTitle\n        title={t.collections.rowTitle}"],
       // Noms de pièce et titres en police éditoriale.
       ["app/(app)/spot/result.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}'],
-      ["app/(app)/envie.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.part, contentWidth(windowWidth), "serif")}'],
+      // Fluidité (30 décembre 2026) : `shown`, la fiche lue ou, en attendant, ce que la grille en montrait.
+      ["app/(app)/envie.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(shown.title, font.part, contentWidth(windowWidth), "serif")}'],
       ["app/(app)/spot/piece-video.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.title, contentWidth(width), "serif")}'],
       ["app/(app)/exemple.tsx", 'maxFontSizeMultiplier={wordSafeMaxScale(t.exampleGuide.pieceName, font.title, contentWidth(width), "serif")}'],
       ["app/(app)/collection-ami.tsx", "maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.secondary, textWidth)}"],

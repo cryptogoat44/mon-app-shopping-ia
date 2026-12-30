@@ -159,7 +159,8 @@ describe("recherche des Envies : en haut de l'écran, le reste de la page effac�
 
   it("« Annuler » et le retour d'Android (Profil à l'écran seulement) : les mots effacés, la page revient", () => {
     expect(tools).toMatch(/onPress=\{\(\) => \{\s*onQueryChange\(""\);\s*setSearchOpened\(false\);\s*\}\}/);
-    expect(tools).toMatch(/cancelRef\.current = \(\) => \{\s*setQuery\(""\);\s*setSearchOpened\(false\);\s*\};/);
+    // Fluidité (30 décembre 2026) : le même geste, toujours à jour, sans écrire une référence pendant le rendu (lib/use-stable-handlers.ts).
+    expect(tools).toMatch(/cancel: \(\) => \{\s*setQuery\(""\);\s*setSearchOpened\(false\);\s*\},/);
     const back = tools.slice(tools.indexOf("useFocusEffect("), tools.indexOf("return { searchOpened, setSearchOpened, searching };"));
     expect(back).toContain('if (Platform.OS !== "android" || !searching) return;');
     expect(back).toContain('BackHandler.addEventListener("hardwareBackPress"');

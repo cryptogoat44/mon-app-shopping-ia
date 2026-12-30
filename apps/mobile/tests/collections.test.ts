@@ -250,7 +250,9 @@ describe("profil d'un ami : section « Collections »", () => {
   it("« Garder » et « En parler » (la conversation avec l'ami, l'envie jointe d'avance ; seulement avec la messagerie)", () => {
     const screen = source("app/(app)/collection-ami.tsx");
     expect(screen).toContain("keepSharedItem(item.id)");
-    expect(screen).toContain("result.alreadyKept ? t.collections.alreadyKept : t.collections.kept");
+    // Fluidité (30 décembre 2026) : la même phrase, choisie hors du `try` (le compilateur React sait alors lire la ligne).
+    expect(screen).toContain("alreadyKept ? t.collections.alreadyKept : t.collections.kept");
+    expect(screen).toContain("showToast(keptWord(result.alreadyKept));");
     expect(screen).toContain('params: { userId: owner.id, collectionItemId: item.id }');
     expect(screen).toContain("canTalk={messages.enabled}");
     const conversation = source("app/(app)/conversation.tsx");

@@ -7,6 +7,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { FadeInImage } from "@/components/fade-in-image";
 import { MoreIcon } from "@/components/icons";
 import { useAnnounce } from "@/lib/accessibility";
+import { withFinally } from "@/lib/attempt";
 import { useAuth } from "@/lib/auth-context";
 import { hideScreenshot, loadLatestScreenshots, saveScreenshotsChoice, showHiddenScreenshots } from "@/lib/latest-screenshots";
 import { screenshotJustNow, type LatestScreenshot, type LatestScreenshotsState } from "@/lib/latest-screenshots-state";
@@ -60,7 +61,9 @@ export function useLatestScreenshots() {
   // de suite, la nouvelle capture arrive en premier. Seulement une rangée déjà permise : jamais une demande d'accès
   // aux photos au retour dans l'app.
   const allowedRef = useRef(false);
-  allowedRef.current = state.kind === "ready" || state.kind === "none";
+  useEffect(() => {
+    allowedRef.current = state.kind === "ready" || state.kind === "none";
+  }, [state.kind]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (next) => {
       if (next === "active" && allowedRef.current) void load();
@@ -76,8 +79,9 @@ export function useLatestScreenshots() {
   async function choose(choice: "yes" | "later") {
     if (!userId) return;
     setAnswer("saving");
+    const saved = choice === "yes" ? ({ kind: "yes" } as const) : ({ kind: "later", at: Date.now() } as const);
     try {
-      await saveScreenshotsChoice(userId, choice === "yes" ? { kind: "yes" } : { kind: "later", at: Date.now() });
+      await saveScreenshotsChoice(userId, saved);
     } catch {
       return setAnswer("failed");
     }
@@ -216,11 +220,8 @@ export function LatestScreenshotsStrip({
 
   async function open(shot: LatestScreenshot) {
     setOpening(shot.id);
-    try {
-      await onOpen(shot);
-    } finally {
-      setOpening(null);
-    }
+    // Le `try … finally` d'avant, écrit hors du composant (lib/attempt.ts) : le compilateur React sait le lire.
+    await withFinally(() => onOpen(shot), () => setOpening(null));
   }
 
   return (

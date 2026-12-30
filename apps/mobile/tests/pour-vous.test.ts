@@ -219,7 +219,8 @@ describe("les écrans, lus comme du texte", () => {
     // Charte d'homogénéité (R2, R4 ; croquis 24) : le menu d'iOS de la publication (« ••• » et appui long).
     // Lot 7 (fluidité, 18 décembre 2026) : la carte mémorisée (FeedPost) reçoit postMenu et le pose sur sa publication.
     expect(forYouList).toContain("<FeedPost post={post} menuFor={postMenu} onAuthor={openAuthor} onComments={openComments} />");
-    expect(feed).toContain("return <PostCard post={post} menuActions={menuFor(post)} onPressAuthor={() => onAuthor(post)} onOpenComments={() => onComments(post)} />;");
+    // Fluidité (30 décembre 2026) : la carte rend la publication telle qu'elle la montre (cœur, signet) à qui ouvre son écran.
+    expect(feed).toContain("return <PostCard post={post} menuActions={menuFor(post)} onPressAuthor={() => onAuthor(post)} onOpenComments={onComments} />;");
     expect(feed).toContain("if (post.author.id === myId) return undefined;");
     expect(feed).toContain("{ name: post.author.displayName, onBlocked: handleBlocked, onReported: () => handleReported(post.id) }");
     expect(feed).toContain("setForYouPosts((prev) => (prev ? prev.filter((p) => p.author.id !== userId) : prev));");
@@ -246,7 +247,9 @@ describe("les écrans, lus comme du texte", () => {
     expect(suggestions).toContain("accessibilityLabel={t.common.viewProfile(member.displayName)}");
     expect(suggestions).toContain('const next = await followUser(member.id, "suggestion");\n        setState(next);');
     // Suivi pour de bon (pas une demande en attente d'un compte privé) : le Fil est prévenu.
-    expect(suggestions).toContain('if (next === "following") onFollowed?.();');
+    // Fluidité (30 décembre 2026) : le même appel, nommé hors du `try` (le compilateur React sait alors lire la carte).
+    expect(suggestions).toContain('if (next === "following") followed();');
+    expect(suggestions).toContain("const followed = () => onFollowed?.();");
     expect(suggestions).toContain("const button = followButton(state, t.peopleSearch.following, member.displayName);");
     expect(suggestions).toContain("accessibilityHint={button.hint}");
     expect(suggestions).toContain("if (unavailable || members === null) return null;");

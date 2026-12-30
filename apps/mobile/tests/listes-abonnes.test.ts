@@ -175,7 +175,8 @@ describe("compteurs des profils", () => {
     // Le nombre de pièces du Vault et de publications restent du texte ; chacun lu d'un seul arrêt par VoiceOver
     // (« 12 achats » ; analyse VoiceOver du 16 décembre 2026).
     expect(stats).toContain("{ value: profile?.postsCount ?? 0, label: t.profile.posts, accessibilityLabel: t.profile.postsCount(profile?.postsCount ?? 0) },");
-    expect(stats).toContain("{ value: vaultTotal, label: t.profile.purchases, accessibilityLabel: t.profile.purchasesCount(vaultTotal) },");
+    // Essai du build 16 (30 décembre 2026) : pas encore lu (hors ligne), jamais « 0 achat » : le mot seul (tests/essai-build-16.test.ts).
+    expect(stats).toContain("{ value: vaultTotal, label: t.profile.purchases, accessibilityLabel: vaultTotal === null ? t.profile.purchases : t.profile.purchasesCount(vaultTotal) },");
     expect(count).toContain("<View key={item.label} style={styles.item} accessible accessibilityLabel={item.accessibilityLabel} testID={item.testID}>");
   });
 

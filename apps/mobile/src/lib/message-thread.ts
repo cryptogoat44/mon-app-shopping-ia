@@ -393,3 +393,14 @@ export function reactionIndexAt(
 export function threadEndOffset(content: number, view: number): number | null {
   return content > 0 && view > 0 ? Math.max(0, content - view) : null;
 }
+
+/** À moins de cette distance de la fin (points), la fin était en vue. */
+const END_SLACK = 24;
+
+/** Où défiler quand la place de « Pas de connexion » s'ajoute ou se retire en haut de la conversation (`shift`). `end` : la fin
+ * avant ce changement (threadEndOffset). Plus haut, la ligne lue reste où elle est ; null : la fin était en vue, elle le reste
+ * (30 décembre 2026 : une conversation s'ouvrait parfois un peu au-dessus de sa fin). */
+export function offsetAfterShift(shift: number, offset: number, end: number | null): number | null {
+  if (shift === 0 || end === null || offset >= end - END_SLACK) return null;
+  return offset > 0 ? Math.max(0, offset + shift) : 0;
+}

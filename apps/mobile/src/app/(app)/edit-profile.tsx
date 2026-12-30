@@ -113,14 +113,15 @@ export default function EditProfileScreen() {
     }
 
     setSubmitting(true);
+    const linkUrl = linkToSend(profile?.linkUrl, link);
+    const changes = {
+      username: normalizedUsername,
+      displayName: displayName.trim(),
+      bio: normalizeBio(bio),
+      ...(linkUrl !== undefined ? { linkUrl } : {}),
+    };
     try {
-      const linkUrl = linkToSend(profile?.linkUrl, link);
-      await updateMyProfile({
-        username: normalizedUsername,
-        displayName: displayName.trim(),
-        bio: normalizeBio(bio),
-        ...(linkUrl !== undefined ? { linkUrl } : {}),
-      });
+      await updateMyProfile(changes);
       await refreshProfile();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       showToast(t.editProfile.saved);
@@ -131,9 +132,9 @@ export default function EditProfileScreen() {
       } else {
         setError(e instanceof ApiError ? e.message : t.editProfile.saveError);
       }
-    } finally {
-      setSubmitting(false);
     }
+    // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+    setSubmitting(false);
   }
 
   return (

@@ -19,16 +19,19 @@
 //     de la page EN MÊME TEMPS (components/instagram-precheck-gate.tsx) et l'écran commun piloté par le script de la
 //     carte (OfficialInstagramSpot), sauf si le serveur le coupe (`instagramControls: false` : la carte telle quelle) ;
 //     Instagram ne met pas de lecteur → la carte « À voir dans Instagram », avec les pièces déjà trouvées ;
-//  5. erreurs (plan 2.6) : une panne passagère est d'abord retentée toute seule, sous « Préparation… »
-//     (lib/player-patience.ts), puis messages et « Réessayer » dans l'écran ; tout repli final → le guide de capture « Spottez
-//     cette vidéo » (components/video-fallback.tsx), avec le lien « en attente » 10 minutes (lib/pending-video-link.ts).
+//  5. erreurs (plan 2.6 ; demande du fondateur du 30 décembre 2026 : « je veux que nous, automatiquement, on réessaye
+//     tout seul, sans que l'utilisateur le voit ») : une panne passagère est retentée toute seule sous « Préparation… »
+//     (lib/player-patience.ts), sans bouton « Réessayer ». Après 15 s, le guide de capture « Spottez cette vidéo »
+//     (components/video-fallback.tsx, avec le lien « en attente » 10 minutes) est POSÉ PAR-DESSUS : les essais continuent
+//     derrière, et la vidéo prend sa place dès qu'elle est prête, sauf si le membre a commencé autre chose. Un vrai refus
+//     garde le guide tout de suite, sans essai.
 // La trace : chaque recherche montrée qui vient de ce lecteur est notée sur le téléphone (lib/use-moment-trace.ts) ;
 // « Une autre pièce » revient à ce même lecteur (le paramètre `search` change sans démontage) ou l'ouvre au moment
 // gardé, la copie du moment posée aussitôt.
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import type { VideoLookupResponse } from "@monapp/shared-types";
 import { clearLastSpotResult } from "@/api/spotSession";
 import { color, font, lineHeight, radius, size as sizes, space } from "@/theme/tokens";
@@ -36,12 +39,16 @@ import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
 import { fetchInstagramEmbed, lookupVideoLink } from "@/lib/api";
+import { connectivity } from "@/lib/connectivity";
 import { features } from "@/lib/features";
 import { importPhotoForSpotter } from "@/lib/image-import";
 import { photoPickerEntry } from "@/lib/journey-entries";
 import { grantPlayerConsent, readPlayerConsent } from "@/lib/player-access";
-import { lookupPatiently, patiently } from "@/lib/player-patience";
-import { decidePlayer, embedFailureReason, retryAfterMinutes, retryOffered, type FallbackReason } from "@/lib/player-decision";
+import { PLAYER_ATTEMPT_TIMEOUT_MS, PLAYER_PAGE_REOPENINGS, type RetryKind } from "@/lib/player-patience";
+import { useNow } from "@/lib/use-clock";
+import { usePlayerPatience, type WaitingGuide } from "@/lib/use-player-patience";
+import { withTimeout } from "@/lib/retry";
+import { decidePlayer, embedFailureReason, type FallbackReason } from "@/lib/player-decision";
 import { FINE_STEP_SECONDS } from "@/lib/circled-row";
 import { instagramHostPage } from "@/lib/player-host-page";
 import { videoOpenUrl, type PlayerPlatform } from "@/lib/player-link";
@@ -73,29 +80,34 @@ export interface OfficialGateProps {
   search: string | null;
 }
 
-/** Les replis que le guide de capture présente avec « Réessayer » : une panne passagère (serveur injoignable, Instagram
- * ou le lecteur muets ; build 11 : nos limites par membre, le temps qu'elles passent), jamais un refus. */
-const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited", "webview_error"];
+/** Ce que le lecteur dit d'une page passagère : jamais un refus (build 16), donc rouverte toute seule. */
+const SILENT_PAGE: readonly FallbackReason[] = ["no_answer", "embed_busy", "webview_error"];
 
 type Stage =
   /** Les lectures (lien, accord, trace) : quelques centaines de millisecondes, la page déjà dessinée. */
   | { kind: "checking" }
   /** La toute première fois pour cette plateforme : notre Lecture vaut accord. */
   | { kind: "consent" }
-  | { kind: "tiktok"; videoId: string; tiktokKind: "video" | "photos"; canonicalUrl: string; playNow: boolean }
+  /** `reopened` : le lecteur resté muet a été rouvert tant de fois, tout seul. */
+  | { kind: "tiktok"; videoId: string; tiktokKind: "video" | "photos"; canonicalUrl: string; playNow: boolean; reopened: number }
   /** `html` null : le code d'intégration est demandé à notre serveur. `unplayable` : la carte « À voir dans Instagram ».
-   * `reopened` : la page chargée sans la vidéo a déjà été rouverte une fois, toute seule. */
-  | { kind: "instagram"; html: string | null; canonicalUrl: string; playNow: boolean; unplayable: IgCardReason | null; mount: number; resumeAt: number | null; reopened: boolean }
-  /** `waitMinutes` (build 11) : nos limites par membre (429), « Réessayez dans N min » (null : « dans quelques minutes »). */
-  | { kind: "fallback"; reason: FallbackReason; waitMinutes?: number | null };
+   * `reopened` : la page chargée sans la vidéo a été rouverte tant de fois, toute seule ; `silent` : ces pages-là, réseau
+   * présent (après PLAYER_PAGE_REOPENINGS, la carte ; sans réseau, une page vide ne prouve rien). */
+  | { kind: "instagram"; html: string | null; canonicalUrl: string; playNow: boolean; unplayable: IgCardReason | null; mount: number; resumeAt: number | null; reopened: number; silent: number }
+  /** Un refus, ou un lecteur absent : le guide de capture, sans autre essai. */
+  | { kind: "fallback"; reason: FallbackReason };
 
-function fallbackLead(reason: FallbackReason, platformName: string, post = false, waitMinutes: number | null = null): string {
+/** Les essais continuent derrière le guide : la vidéo s'ouvrira toute seule ; build 11 (essai du fondateur du 15 décembre
+ * 2026) : beaucoup de vidéos ouvertes d'un coup, dit tel quel, avec le délai. */
+function waitingLead(reason: FallbackReason, post: boolean, waitMinutes: number | null): string {
+  if (reason === "embed_limited") return post ? t.videoLink.leadWaitingLimitedPost(waitMinutes) : t.videoLink.leadWaitingLimited(waitMinutes);
+  return post ? t.videoLink.leadWaitingPost : t.videoLink.leadWaiting;
+}
+
+function fallbackLead(reason: FallbackReason, post = false): string {
   if (reason === "consent_refused") return post ? t.videoLink.fallbackLead.refusedPost : t.videoLink.fallbackLead.refused;
-  // Build 11 (essai du fondateur du 15 décembre 2026) : beaucoup de vidéos ouvertes d'un coup, dit tel quel, avec le délai.
-  if (reason === "embed_limited") return post ? t.videoLink.leadLimitedPost(waitMinutes) : t.videoLink.leadLimited(waitMinutes);
   if (reason === "embed_not_playable") return post ? t.videoLink.leadNotPlayablePost : t.videoLink.leadNotPlayable;
   if (reason === "embed_refused") return post ? t.videoLink.leadRefusedPost : t.videoLink.leadRefused;
-  if (retryOffered(reason) || reason === "webview_error") return t.videoLink.leadBusy(platformName);
   if (reason === "snapshot_failed" || reason === "snapshot_blurry") return t.videoLink.fallbackLead.snapshot;
   if (reason === "server_unknown") return post ? t.videoLink.fallbackLead.uncheckedPost : t.videoLink.fallbackLead.unchecked;
   return post ? t.videoLink.fallbackLead.notHerePost : t.videoLink.fallbackLead.notHere;
@@ -110,7 +122,6 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   const [handle, setHandle] = useState<string | null>(null);
   // Build 10 : l'heure d'ouverture, de l'attente au lecteur (« Préparation… » ne repart pas de zéro quand il arrive).
   const openedAt = useRef(Date.now()).current;
-  const [attempt, setAttempt] = useState(0);
   const alive = useRef(true);
   useEffect(
     () => () => {
@@ -119,25 +130,64 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     []
   );
 
+  // ---- Les essais automatiques (lib/player-patience.ts) ----
+  // Le membre a commencé autre chose : il choisit sa capture, ou il est parti la faire dans l'app de la vidéo. Plus rien ne
+  // part et rien ne prend la place du guide, jusqu'à ce qu'il renonce ou demande la vidéo.
+  const [elsewhere, setElsewhere] = useState<"choosing" | "away" | null>(null);
+  const focused = useIsFocused();
+  const pageFailedOffline = useRef(false);
+  const onAttempt = useCallback((kind: RetryKind) => {
+    // Le lien est relu ; sinon ce qui est su est gardé, et seul ce qui a manqué est redemandé.
+    if (kind === "lookup" || kind === "shortLink") return setLookup(undefined);
+    if (kind === "page") {
+      const counted = pageFailedOffline.current ? 0 : 1;
+      setStage((current) =>
+        current.kind === "tiktok" ? { ...current, reopened: current.reopened + 1 } : current.kind === "instagram" ? { ...current, reopened: current.reopened + 1, silent: current.silent + counted } : current
+      );
+    }
+  }, []);
+  const patience = usePlayerPatience({ paused: !focused || elsewhere !== null, onAttempt });
+  const { waiting, failed, settled, begin } = patience;
+  const pageSilent = useCallback(() => {
+    pageFailedOffline.current = connectivity.state() === "offline";
+    failed("no_answer", "page");
+  }, [failed]);
+
   // ---- 1. Les lectures : le lien sur notre serveur (gratuit), l'accord, la trace ----
+  const needsLookup = lookup === undefined && !waiting;
   useEffect(() => {
+    if (!needsLookup) return;
     let live = true;
-    setLookup(undefined);
-    void lookupPatiently(() => lookupVideoLink(url), { isCancelled: () => !live })
+    withTimeout(PLAYER_ATTEMPT_TIMEOUT_MS, (signal) => lookupVideoLink(url, signal))
       .then((response) => {
         if (!live) return;
         setLookup(response);
-        if (response?.link) {
+        if (response.link) {
           setHandle(response.link.creatorHandle);
           void pendingVideoLinks.learn(url, { url: response.link.canonicalUrl, creatorHandle: response.link.creatorHandle });
         }
       })
-      .catch((error: unknown) => live && setStage({ kind: "fallback", reason: "embed_limited", waitMinutes: retryAfterMinutes(error) }));
+      .catch((error: unknown) => {
+        if (!live) return;
+        const reason = embedFailureReason(error);
+        // Un refus de notre serveur (session, compte suspendu) ou un lecteur absent de ce build : dit tout de suite.
+        const blocked = decidePlayer({ platform, os: "ios", build: features, server: null, snapshotReady: snapshotAvailable, consent: false });
+        const absent = blocked.kind === "fallback" && blocked.reason !== "server_unknown";
+        if (!absent && reason === "embed_busy") return failed("server_unknown", "lookup");
+        if (!absent && reason === "embed_limited") return failed("embed_limited", "lookup", error);
+        setLookup(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [needsLookup, url, platform, failed]);
+  useEffect(() => {
+    let live = true;
     void readPlayerConsent().then((value) => live && setConsent(!PLAYER_CONSENT_GATE || value[platform]));
     return () => {
       live = false;
     };
-  }, [url, platform, attempt]);
+  }, [platform]);
   const start = useTraceStart(search);
 
   const link = lookup?.link ?? null;
@@ -155,18 +205,21 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
       const resolved = response?.link?.canonicalUrl ?? url;
       if (platform === "tiktok") {
         const target = officialTikTokTarget(resolved);
-        // Un lien court que TikTok n'a pas ouvert à temps (ou trop de liens courts d'un coup) : passager, « Réessayer ».
-        if (!target && response?.linkIssue === "unreachable") return setStage({ kind: "fallback", reason: "embed_busy" });
-        if (!target && response?.linkIssue === "rate_limited") return setStage({ kind: "fallback", reason: "embed_limited" });
+        // Un lien court que TikTok n'a pas ouvert à temps (ou trop de liens courts d'un coup) : passager, redemandé tout seul.
+        if (!target && (response?.linkIssue === "unreachable" || response?.linkIssue === "rate_limited")) {
+          setStage({ kind: "checking" });
+          return failed(response.linkIssue === "unreachable" ? "embed_busy" : "embed_limited", "shortLink");
+        }
         if (!target) return setStage({ kind: "fallback", reason: "player_error" });
-        return setStage({ kind: "tiktok", videoId: target.videoId, tiktokKind: target.kind, canonicalUrl: target.canonicalUrl, playNow });
+        return setStage({ kind: "tiktok", videoId: target.videoId, tiktokKind: target.kind, canonicalUrl: target.canonicalUrl, playNow, reopened: 0 });
       }
-      setStage({ kind: "instagram", html: null, canonicalUrl: resolved, playNow, unplayable: null, mount: 0, resumeAt: null, reopened: false });
+      setStage({ kind: "instagram", html: null, canonicalUrl: resolved, playNow, unplayable: null, mount: 0, resumeAt: null, reopened: 0, silent: 0 });
     },
-    [platform, url]
+    [platform, url, failed]
   );
 
   useEffect(() => {
+    if (waiting) return;
     if (stage.kind !== "checking" || lookup === undefined || consent === null || start.pending) return;
     // Décision du fondateur du 26 décembre 2026 (retour sur le build 14 : « pour toutes les vidéos, je veux qu'elle se
     // lise par défaut dès qu'elle est chargée ») : un lien partagé comme une recherche rouverte (« Une autre pièce de
@@ -174,16 +227,19 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     // rouverte s'ouvrait en pause. L'accord de la toute première fois (règle CNIL) n'est pas touché : sans lui, rien
     // n'est chargé chez la plateforme.
     decide(lookup, consent, true);
-  }, [stage.kind, lookup, consent, start.pending, decide]);
+  }, [waiting, stage.kind, lookup, consent, start.pending, decide]);
 
   // Instagram : le code d'intégration officiel, demandé à notre serveur (oEmbed de Meta), comme au build 6.
   const igCanonical = stage.kind === "instagram" ? stage.canonicalUrl : null;
-  const igNeedsHtml = stage.kind === "instagram" && stage.html === null && stage.unplayable === null;
+  // La pré-lecture a mis la carte « À voir dans Instagram » à la place du lecteur : plus rien à demander.
+  const [preReadCard, setPreReadCard] = useState(false);
+  const onPreReadCard = useCallback(() => setPreReadCard(true), []);
+  const igNeedsHtml = stage.kind === "instagram" && stage.html === null && stage.unplayable === null && !preReadCard && !waiting;
   useEffect(() => {
     if (!igNeedsHtml || !igCanonical) return;
     let live = true;
     const title = isInstagramPost(igCanonical) ? t.player.postTitle(platformName) : t.player.frameTitle(platformName);
-    void patiently(() => fetchInstagramEmbed(igCanonical), { isCancelled: () => !live })
+    withTimeout(PLAYER_ATTEMPT_TIMEOUT_MS, (signal) => fetchInstagramEmbed(igCanonical, signal))
       .then((embed) => {
         if (!live) return;
         if (embed.creatorHandle) {
@@ -196,16 +252,17 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
       .catch((error: unknown) => {
         if (!live) return;
         const reason = embedFailureReason(error);
-        // Build 11 : nos limites par membre (429) disent dans combien de minutes réessayer (en-tête Retry-After).
-        const waitMinutes = retryAfterMinutes(error);
+        // Une panne passagère : redemandé tout seul ; build 11 : nos limites par membre (429), après le délai donné par le
+        // serveur (en-tête Retry-After).
+        if (reason === "embed_busy" || reason === "embed_limited") return failed(reason, "embed", error);
         // Meta refuse d'intégrer la publication (compte privé, retirée, partage désactivé) : la carte « À voir dans
-        // Instagram », raison « refusée » ; une panne passagère : le guide avec « Réessayer ».
-        setStage((current) => (current.kind !== "instagram" ? current : reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason, waitMinutes }));
+        // Instagram », raison « refusée ».
+        setStage((current) => (current.kind !== "instagram" ? current : reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason }));
       });
     return () => {
       live = false;
     };
-  }, [igNeedsHtml, igCanonical, platformName, url]);
+  }, [igNeedsHtml, igCanonical, platformName, url, failed]);
 
   /** Notre Lecture, la toute première fois : vaut accord (retenu par plateforme, retirable dans Réglages). */
   const acceptAndPlay = useCallback(async () => {
@@ -213,40 +270,53 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
     await grantPlayerConsent(platform);
     if (!alive.current) return;
     setConsent(true);
+    begin();
     decide(lookup ?? null, true, true);
-  }, [platform, decide, lookup]);
+  }, [platform, decide, lookup, begin]);
 
   // ---- 5. Le guide de capture : le lien reste en attente 10 minutes ----
-  const toFallback = useCallback((reason: FallbackReason) => {
-    if (!alive.current) return;
-    setStage({ kind: "fallback", reason });
-  }, []);
-  const fallbackShown = stage.kind === "fallback";
+  const toFallback = useCallback(
+    (reason: FallbackReason) => {
+      if (!alive.current) return;
+      // Le lecteur est resté muet, sa page est arrivée sans la vidéo, ou sur une page de connexion : passager, rouvert tout
+      // seul, derrière le voile (ou derrière le guide). « Que dans son app » seulement quand la page le dit elle-même.
+      if (SILENT_PAGE.includes(reason)) return pageSilent();
+      setStage({ kind: "fallback", reason });
+    },
+    [pageSilent]
+  );
+  // Une réponse nette (accord à donner, refus, carte « À voir dans Instagram ») : les essais s'arrêtent, et elle se voit.
+  const answered = stage.kind === "consent" || stage.kind === "fallback" || (stage.kind === "instagram" && (stage.unplayable !== null || preReadCard));
+  useEffect(() => {
+    if (answered) settled();
+  }, [answered, settled]);
+  const guide = answered ? null : patience.guide;
+  const guideShown = guide !== null;
+  const fallbackShown = stage.kind === "fallback" || guideShown;
   useEffect(() => {
     if (!fallbackShown) return;
-    track("player_unavailable", { platform, reason: stage.kind === "fallback" ? stage.reason : "player_error", next: "screenshot", link_platform: platform });
+    track("player_unavailable", { platform, reason: stage.kind === "fallback" ? stage.reason : (guide?.reason ?? "player_error"), next: "screenshot", link_platform: platform });
     void pendingVideoLinks.hold({ url: canonicalUrl, platform, creatorHandle: handle });
     // Une fois par repli.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fallbackShown]);
 
-  const retry = useCallback(() => {
+  /** Parti chercher sa capture, le membre préfère finalement la vidéo : l'attente reprend, sans le guide. */
+  const playHere = useCallback(() => {
     track("player_fallback", { platform, choice: "retry", link_platform: platform });
-    // L'ancienne réponse du serveur est oubliée tout de suite : la décision attend la nouvelle. Sinon le lecteur s'ouvrait
-    // sans connaître les interrupteurs (script d'Instagram coupé, mais lancé), et après une coupure de réseau il fallait
-    // toucher deux fois.
-    setLookup(undefined);
-    setStage({ kind: "checking" });
-    setAttempt((value) => value + 1);
-  }, [platform]);
+    setElsewhere(null);
+    begin();
+  }, [platform, begin]);
 
   const [busy, setBusy] = useState(false);
   const addScreenshot = useCallback(async () => {
     setBusy(true);
+    setElsewhere("choosing");
     track("player_fallback", { platform, choice: "screenshot", link_platform: platform });
     try {
       const picked = await importPhotoForSpotter();
-      if (picked.kind !== "picked") return;
+      // Il a renoncé : les essais reprennent.
+      if (picked.kind !== "picked") return setElsewhere((current) => (current === "choosing" ? null : current));
       await beginPhotoSearch(picked, "app", { entry: photoPickerEntry("ios") });
       if (alive.current) router.push({ pathname: "/spot/lancer", params: { source: "photo" } });
     } finally {
@@ -301,10 +371,31 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
   const showEmpty = Boolean(lookup?.memoryAvailable && link);
   const below = { found, onOpenOwn: openOwn, nothingFound: showEmpty ? <NothingFound post={post} /> : null };
 
+  // Le membre est occupé à sa capture : le lecteur qui se préparait derrière le guide est retiré (ni son, ni surprise).
+  const heldBack = guideShown && elsewhere !== null;
+  const openVideo = openUrl
+    ? () => {
+        setElsewhere("away");
+        void Linking.openURL(openUrl).catch(() => {});
+      }
+    : null;
+  const guideProps = { post, onOpenVideo: openVideo, onAddScreenshot: () => void addScreenshot(), busy };
+  const guidePage = (steps: ReactNode, whilePaused: ReactNode) => (
+    <GatePage>
+      <View style={styles.content}>
+        {steps}
+        {whilePaused}
+        {lookup || own.length > 0 ? <VideoProducts products={products} own={own} onOpenOwn={openOwn} onBrowse={() => setElsewhere("away")} videoUrl={canonicalUrl} showEmpty={showEmpty} post={post} /> : null}
+      </View>
+    </GatePage>
+  );
+
+  let screen: ReactNode;
   if (stage.kind === "tiktok") {
-    return (
+    screen = heldBack ? null : (
       <OfficialSpot
         videoId={stage.videoId}
+        key={stage.reopened}
         kind={stage.tiktokKind}
         url={stage.canonicalUrl}
         creatorHandle={handle}
@@ -312,18 +403,18 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         momentImage={opening?.image ?? null}
         playWhenReady={stage.playNow}
         onFallback={(reason) => toFallback(reason ?? "player_error")}
+        onReady={settled}
         onShot={onShot}
         onKind={onKind}
         {...below}
         waitingSince={openedAt}
       />
     );
-  }
-  if (stage.kind === "instagram") {
-    const html = stage.html;
+  } else if (stage.kind === "instagram") {
+    const html = heldBack ? null : stage.html;
     const initialKind: OfficialKind = opening?.startAt.photoIndex ? "photos" : "video";
-    return (
-      <InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable}>
+    screen = (
+      <InstagramPrecheckGate url={stage.canonicalUrl} unplayable={stage.unplayable} onCard={onPreReadCard}>
         <InstagramMount post={isInstagramPost(stage.canonicalUrl)} waiting={<InstagramWaiting platform={platform} url={url} handle={handle} openUrl={openUrl} since={openedAt} />}>
           {html ? (
             <OfficialInstagramSpot
@@ -337,8 +428,8 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
               momentImage={stage.mount === 0 ? (opening?.image ?? null) : null}
               playWhenReady={stage.playNow && stage.mount === 0}
               onFallback={(reason) => toFallback(reason ?? "player_error")}
-              onRetry={retry}
-              onReopen={stage.reopened ? undefined : () => setStage((current) => (current.kind === "instagram" ? { ...current, reopened: true } : current))}
+              onReady={settled}
+              onReopen={stage.silent >= PLAYER_PAGE_REOPENINGS ? undefined : pageSilent}
               onUnplayable={() => setStage((current) => (current.kind === "instagram" ? { ...current, unplayable: "app_only" } : current))}
               onCrash={(seconds) =>
                 setStage((current) =>
@@ -353,24 +444,43 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         </InstagramMount>
       </InstagramPrecheckGate>
     );
+  } else if (stage.kind === "consent") {
+    screen = <OfficialConsent platform={platform} kind={playerKind} handle={handle} openUrl={openUrl} onPlay={() => void acceptAndPlay()} />;
+  } else if (stage.kind === "fallback") {
+    screen = guidePage(<VideoFallback lead={fallbackLead(stage.reason, post)} {...guideProps} />, null);
+  } else {
+    screen = <OfficialWaiting platform={platform} kind={playerKind} url={url} handle={handle} openUrl={openUrl} since={openedAt} />;
   }
-  if (stage.kind === "consent") {
-    return <OfficialConsent platform={platform} kind={playerKind} handle={handle} openUrl={openUrl} onPlay={() => void acceptAndPlay()} />;
-  }
-  if (stage.kind === "fallback") {
-    return (
-      <GatePage>
-        <View style={styles.content}>
-          <VideoFallback post={post} lead={fallbackLead(stage.reason, platformName, post, stage.waitMinutes ?? null)} onOpenVideo={openUrl ? () => void Linking.openURL(openUrl).catch(() => {}) : null} onAddScreenshot={() => void addScreenshot()} busy={busy} />
-          {TRANSIENT.includes(stage.reason) ? (
-            <Button variant="secondary" label={t.videoLink.retry} onPress={retry} fullWidth style={styles.secondary} />
-          ) : null}
-          {lookup || own.length > 0 ? <VideoProducts products={products} own={own} onOpenOwn={openOwn} videoUrl={canonicalUrl} showEmpty={showEmpty} post={post} /> : null}
+  // Le guide est posé PAR-DESSUS l'écran qui se prépare : quand la vidéo est prête, il s'en va, et le lecteur est déjà là
+  // (la même vue, jamais remontée : `collapsable` garde les deux vues, une vue web ne supporte pas d'être déplacée).
+  return (
+    <View style={styles.screen}>
+      <View
+        style={styles.behind}
+        collapsable={false}
+        pointerEvents={guideShown ? "none" : "auto"}
+        accessibilityElementsHidden={guideShown}
+        importantForAccessibility={guideShown ? "no-hide-descendants" : "auto"}
+      >
+        {screen}
+      </View>
+      {guide ? (
+        <View style={styles.guide} testID="guide-en-attendant">
+          {guidePage(
+            <WaitingFallback guide={guide} {...guideProps} />,
+            elsewhere !== null && !busy ? <Button variant="secondary" label={t.player.gate.play} onPress={playHere} fullWidth style={styles.secondary} /> : null
+          )}
         </View>
-      </GatePage>
-    );
-  }
-  return <OfficialWaiting platform={platform} kind={playerKind} url={url} handle={handle} openUrl={openUrl} since={openedAt} />;
+      ) : null}
+    </View>
+  );
+}
+
+/** Le guide pendant que les essais continuent : les minutes de nos limites avancent à l'heure du téléphone. */
+function WaitingFallback({ guide, post, ...rest }: { guide: WaitingGuide; post: boolean; onOpenVideo: (() => void) | null; onAddScreenshot: () => void; busy: boolean }) {
+  const now = useNow();
+  const minutes = guide.readyAt === null ? null : Math.max(1, Math.ceil((guide.readyAt - now) / 60_000));
+  return <VideoFallback post={post} lead={waitingLead(guide.reason, post, minutes)} {...rest} />;
 }
 
 /** La barre du haut et la page. Charte d'homogénéité (R11, 16 décembre 2026) : la barre commune des écrans du Spotter
@@ -561,6 +671,9 @@ const HIT_SLOP = { top: 6, bottom: 10, left: 8, right: 8 };
 // Mêmes mesures que components/official-spot.tsx : la page ne bouge pas quand le lecteur prend sa place.
 const styles = themedStyles(() => ({
   screen: { flex: 1, backgroundColor: color.porcelaine },
+  // Ce qui se prépare, et le guide de capture posé par-dessus en attendant (GatePage a son propre fond, opaque).
+  behind: { flex: 1 },
+  guide: { ...StyleSheet.absoluteFill },
   scroll: { flexGrow: 1 },
   content: { paddingHorizontal: space.md, paddingBottom: space.xxl, maxWidth: sizes.contentMaxWidth, alignSelf: "center", width: "100%" },
   stage: { width: "100%", alignItems: "center" },

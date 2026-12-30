@@ -91,7 +91,8 @@ describe("point 11 : Lifestyle · Mes achats · Envies, du moins privé au plus 
     // Nouveau look (version 8) : les compteurs communs (components/profile-count.tsx), les quatre, dans le même ordre.
     const stats = profile.slice(profile.indexOf("<ProfileStats"), profile.indexOf('testID="modifier-profil"'));
     const posts = stats.indexOf("accessibilityLabel: t.profile.postsCount(profile?.postsCount ?? 0)");
-    const purchases = stats.indexOf("accessibilityLabel: t.profile.purchasesCount(vaultTotal)");
+    // Essai du build 16 (30 décembre 2026) : pas encore lu (hors ligne), jamais « 0 achat » : le mot seul (tests/essai-build-16.test.ts).
+    const purchases = stats.indexOf("accessibilityLabel: vaultTotal === null ? t.profile.purchases : t.profile.purchasesCount(vaultTotal)");
     const followers = stats.indexOf('testID: "ouvrir-abonnes"');
     const following = stats.indexOf('testID: "ouvrir-abonnements"');
     expect(posts).toBeGreaterThan(-1);

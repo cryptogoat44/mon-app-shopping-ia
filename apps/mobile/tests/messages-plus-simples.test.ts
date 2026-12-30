@@ -81,12 +81,16 @@ describe("la conversation : glisser pour répondre, et VoiceOver", () => {
 
   it("chaque bulle est posée dans le geste ; la copie soulevée au-dessus du menu ne glisse jamais", () => {
     expect(conversation).toContain("<SwipeToReply style={styles.bubbleWrap} onReply={lifted ? undefined : onSwipeReply} onSwiping={onSwiping}>");
-    expect(conversation).toContain("onSwipeReply={swipeReplyFor(message)}");
-    expect(conversation).toContain("onSwiping={setSwiping}");
+    // Fluidité (30 décembre 2026) : chaque ligne est mémorisée (ThreadRow, dans le même fichier) et reçoit des gestes qui ne changent
+    // jamais d'identité ; le glissé passe par eux.
+    expect(conversation).toContain("() => gestures.reply(message) : undefined}");
+    expect(conversation).toContain("    reply: replyNow,");
+    expect(conversation).toContain("onSwiping={gestures.swiping}");
+    expect(conversation).toContain("    swiping: setSwiping,");
   });
 
   it("seulement là où « Répondre » est proposé, jamais sur le site ; la barre « Réponse à … », puis le champ prend le clavier", () => {
-    expect(conversation).toContain('if (Platform.OS === "web" || !actionsFor(message).includes("reply")) return undefined;');
+    expect(conversation).toContain('onSwipeReply={Platform.OS !== "web" && actions.includes("reply") ? () => gestures.reply(message) : undefined}');
     expect(conversation).toMatch(/setReplyTo\(replyTargetOf\(message, thread\?\.other\.displayName \?\? ""\)\);\s+inputRef\.current\?\.focus\(\);/);
     expect(conversation).toMatch(/<TextInput\s+ref=\{inputRef\}/);
     // Pendant le glissé, la conversation ne défile pas.
@@ -99,8 +103,10 @@ describe("la conversation : glisser pour répondre, et VoiceOver", () => {
     expect(handle).toMatch(/else if \(action === "reply"\) \{[^}]*setReplyTo\(replyTargetOf\(message, thread\?\.other\.displayName \?\? ""\)\);\s+afterSheet\.schedule\(\(\) => inputRef\.current\?\.focus\(\)\);\s+\}/);
     // Le délai commun après un menu : la fin signalée par le menu en verre (onDismissed), avec son secours.
     expect(conversation).toContain("onDismissed={afterSheet.flush}");
-    const bubble = conversation.slice(conversation.indexOf("function handleBubbleAction("), conversation.indexOf("function handleAction("));
-    expect(bubble).toMatch(/\} else if \(action === "reply"\) \{[^}]*setReplyTo\(replyTargetOf\(message, thread\?\.other\.displayName \?\? ""\)\);\s+inputRef\.current\?\.focus\(\);\s+\}/);
+    // Fluidité (30 décembre 2026) : le glissé et VoiceOver partagent le même geste (replyNow), sans attente.
+    const bubble = conversation.slice(conversation.indexOf("function handleBubbleAction("), conversation.indexOf("async function handleAccept("));
+    expect(bubble).toMatch(/\} else if \(action === "reply"\) \{[^}]*replyNow\(message\);\s+\}/);
+    expect(conversation).toMatch(/function replyNow\(message: ChatMessage\) \{\s+setReplyTo\(replyTargetOf\(message, thread\?\.other\.displayName \?\? ""\)\);\s+inputRef\.current\?\.focus\(\);\s+\}/);
   });
 
   it("la réponse part avec la référence du message (le serveur a les réponses : migration 0044)", () => {

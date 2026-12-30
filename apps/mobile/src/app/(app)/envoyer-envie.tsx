@@ -10,6 +10,7 @@ import { loadErrorMessage } from "@/lib/load-error";
 import { contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { useToast } from "@/lib/toast-context";
+import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { color, font, lineHeight, size, space } from "@/theme/tokens";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
@@ -87,9 +88,9 @@ export default function SendPieceScreen() {
         if (thisRequestId === requestIdRef.current) setResults(data);
       } catch (e) {
         if (thisRequestId === requestIdRef.current) setError(loadErrorMessage(e, t.sendPiece.searchError));
-      } finally {
-        if (thisRequestId === requestIdRef.current) setLoading(false);
       }
+      // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+      if (thisRequestId === requestIdRef.current) setLoading(false);
     }, 350);
   }
 
@@ -105,23 +106,24 @@ export default function SendPieceScreen() {
   }
 
   /** « Annuler » (et le retour d'Android) : les mots sont effacés, l'écran revient. */
-  const cancelRef = useRef(() => {});
-  cancelRef.current = () => {
-    Keyboard.dismiss();
-    nextLayout();
-    handleSearch("");
-    setSearchOpen(false);
-  };
+  const { cancel } = useStableHandlers({
+    cancel: () => {
+      Keyboard.dismiss();
+      nextLayout();
+      handleSearch("");
+      setSearchOpen(false);
+    },
+  });
 
   useFocusEffect(
     useCallback(() => {
       if (Platform.OS !== "android" || !searching) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
-        cancelRef.current();
+        cancel();
         return true;
       });
       return () => subscription.remove();
-    }, [searching])
+    }, [searching, cancel])
   );
 
   async function handleSend(person: PublicProfile) {
@@ -155,7 +157,7 @@ export default function SendPieceScreen() {
           style={styles.searchField}
           testID="envoyer-envie-recherche"
         />
-        {searching ? <SearchCancel onPress={() => cancelRef.current()} testID="envoyer-envie-annuler" /> : null}
+        {searching ? <SearchCancel onPress={cancel} testID="envoyer-envie-annuler" /> : null}
         <HeaderHairline scrolled={scrolled} />
       </View>
       {/* Clavier ouvert, les derniers membres trouvés restent atteignables au-dessus de lui ; glisser la liste le range. */}
