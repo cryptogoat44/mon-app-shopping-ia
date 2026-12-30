@@ -1463,6 +1463,11 @@ export const EXPORT_TEXT = {
     fr: "Vos photos s'affichent seulement quand votre appareil est connecté à Internet, et tant que votre compte existe. Les images des marchands, de Google ou de TikTok ne sont jamais chargées : ce sont de simples liens.",
     en: "Your photos only appear while your device is online, and while your account exists. Images from retailers, Google or TikTok are never loaded: they are plain links.",
   },
+  /** Avec la migration 0074 : les adresses des photos expirent (lib/photoAddresses.ts). */
+  introPhotosExpire: {
+    fr: "Vos photos s'affichent pendant 24 heures, quand votre appareil est connecté à Internet : enregistrez celles que vous voulez garder. Les images des marchands, de Google ou de TikTok ne sont jamais chargées : ce sont de simples liens.",
+    en: "Your photos appear for 24 hours, while your device is online: save the ones you want to keep. Images from retailers, Google or TikTok are never loaded: they are plain links.",
+  },
   introPurposes: {
     fr: "Pourquoi ces données sont utilisées, à qui elles sont transmises et combien de temps elles sont conservées : lisez la politique de confidentialité (Réglages > Politique de confidentialité).",
     en: "Why this data is used, who it is shared with and how long it is kept: read the privacy policy (Settings > Privacy policy).",

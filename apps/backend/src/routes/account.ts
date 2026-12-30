@@ -22,7 +22,8 @@ import { collectLookups } from "../lib/exportLookups.js";
 import { requestLocale } from "../lib/locale.js";
 import { isAdmin } from "../lib/moderation.js";
 import { readAll } from "../lib/pagedReads.js";
-import { emptyQuarantine } from "../lib/moderationFiles.js";
+import { EXPORT_LINK_SECONDS, emptyQuarantine } from "../lib/moderationFiles.js";
+import { privatePhotosReady, withExportPhotos } from "../lib/photoAddresses.js";
 import { deleteUserStorageFiles, removeOwnedFiles, storageLeftovers, type StorageCleanup } from "../lib/storage.js";
 import { DatabaseReadError, parseDbRows, parseInput } from "../lib/validation.js";
 import { WISH_COPY_BUCKET } from "../lib/wishShare.js";
@@ -218,11 +219,14 @@ export default async function accountRoutes(fastify: FastifyInstance) {
       if (!query) return;
       const userId = request.user!.id;
 
-      const { data, failures } = await collectExport(fastify, userId, request.user!.email);
+      const { data: collected, failures } = await collectExport(fastify, userId, request.user!.email);
       if (failures.length > 0) {
         request.log.error({ failures }, "Export RGPD incomplet — échec de lecture");
         return reply.code(500).send({ error: "export_failed", message: "L'export a échoué, réessayez." });
       }
+      // Ses photos, par des adresses qui s'ouvrent encore un jour (migration 0074) ; jamais celle
+      // qu'une envie désigne : l'image d'une envie n'est pas une photo de membre (routes/wishlist.ts).
+      const data = { ...(await withExportPhotos(fastify, { ...collected, wishlistItems: [] }, EXPORT_LINK_SECONDS)), wishlistItems: collected.wishlistItems };
 
       // Fichier lisible : dans la langue de l'app (Accept-Language), dates dans
       // le fuseau de l'appareil (en-tête X-Time-Zone, jamais dans l'adresse :
@@ -237,6 +241,7 @@ export default async function accountRoutes(fastify: FastifyInstance) {
             locale,
             timeZone,
             storageOrigin: storageOrigin(),
+            photosExpire: await privatePhotosReady(fastify),
             // Nom de la section et de la colonne seulement, jamais sa valeur.
             onUnknownColumn: (section, column) => request.log.warn({ section, column }, "Export lisible : colonne inconnue, affichée sous son nom brut"),
           });

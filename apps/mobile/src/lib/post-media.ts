@@ -16,10 +16,11 @@ import type { Post } from "@monapp/shared-types";
 // - Image retirée par la modération (lot 5, partie B ; mediaUrl null) :
 //   « Image indisponible » (components/image-unavailable.tsx).
 
-// Fichier public de notre stockage (Supabase Storage), dans un dossier de
-// photos envoyées : le chemin suit immédiatement le nom d'hôte (jamais une
+// Fichier de notre stockage (Supabase Storage), dans un dossier de photos
+// envoyées, sous son adresse d'origine (« public ») ou signée (« sign », les
+// photos privées, lib/photo-source.ts) : le chemin suit immédiatement le nom d'hôte (jamais une
 // simple mention dans les paramètres d'une adresse de marchand).
-const OWN_PHOTO_URL = /^https?:\/\/[^/?#]+\/storage\/v1\/object\/public\/(?:post-media|vault-media)\//;
+const OWN_PHOTO_URL = /^https?:\/\/[^/?#]+\/storage\/v1\/object\/(?:public|sign)\/(?:post-media|vault-media)\//;
 
 /** true pour une photo envoyée par une personne et rangée dans notre stockage. */
 export function isOwnStoredPhoto(url: string): boolean {

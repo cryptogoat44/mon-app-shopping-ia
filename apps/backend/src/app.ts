@@ -37,6 +37,7 @@ import tryonRoutes from "./routes/tryon.js";
 import tryonLiveRoutes from "./routes/tryonLive.js";
 import tryonPostsRoutes from "./routes/tryonPosts.js";
 import { hideTryonPicturesFromOlderApps } from "./lib/tryon/publishedImage.js";
+import { addSignedPhotosToReplies } from "./lib/photoAddresses.js";
 import videoLinksRoutes from "./routes/videoLinks.js";
 import videoLinkAnalysisRoutes from "./routes/videoLinkAnalysis.js";
 import videoLinkFilmstripRoutes from "./routes/videoLinkFilmstrip.js";
@@ -167,6 +168,10 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // L'image d'un essai publié ne part qu'à une app qui écrit « Image générée
   // par IA » dessus (lib/tryon/publishedImage.ts).
   hideTryonPicturesFromOlderApps(fastify);
+
+  // Les photos des membres (migration 0074) : une adresse signée qui expire, à
+  // la place de l'adresse d'origine. En dernier (lib/photoAddresses.ts).
+  addSignedPhotosToReplies(fastify);
 
   // Mise à jour obligatoire de l'app iPhone (lot « app iPhone prête »,
   // lib/appVersion.ts) : un build sous le minimum réglé chez Render reçoit

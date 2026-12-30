@@ -24,6 +24,7 @@ import type { Catalog } from "../i18n/types";
 import type { Piece, SpotResult } from "../api/types";
 import { formatPrice, formatShortDate } from "./format";
 import type { Locale } from "./preferences";
+import { photoKey } from "./photo-source";
 import { parseVerdict, verdictSentence } from "./verdict";
 import { isWebUrl } from "./web-url";
 
@@ -80,8 +81,10 @@ export function parsePublicLook(raw: unknown, imagePrefix: string | null): Publi
   if (brand === undefined) return null;
   let image: string | null = null;
   if (piece.image !== null) {
-    // Seulement une copie de notre stockage : jamais une image d'un autre site.
-    if (typeof piece.image !== "string" || imagePrefix === null || !piece.image.startsWith(imagePrefix) || !IMAGE_NAME.test(piece.image.slice(imagePrefix.length))) return null;
+    // Seulement une copie de notre stockage (son adresse d'origine, ou signée) : jamais une image d'un autre site.
+    if (typeof piece.image !== "string" || imagePrefix === null) return null;
+    const file = photoKey(piece.image);
+    if (!file.startsWith(imagePrefix) || !IMAGE_NAME.test(file.slice(imagePrefix.length))) return null;
     image = piece.image;
   }
   let verdict: SearchVerdict | null = null;

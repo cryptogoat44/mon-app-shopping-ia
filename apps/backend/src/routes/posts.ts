@@ -26,6 +26,7 @@ import { DatabaseReadError, INVALID_CURSOR, INVALID_ID, cursorQuerySchema, idPar
 import { canViewPost, findViewablePost, readDefaultPrivacy, shownPosts } from "../lib/visibility.js";
 import { fetchHdImageUrls } from "../lib/pieceImages.js";
 import { PHOTO_SIZES, optimizePhoto } from "../lib/photos.js";
+import { closeOldAddresses, privatePhotosReady } from "../lib/photoAddresses.js";
 import { removeOwnedFiles, storageLeftovers } from "../lib/storage.js";
 import { CONTENT_NOT_ALLOWED, containsBannedWords } from "../lib/contentFilter.js";
 import { notInFilter, reportedIdsFor } from "../lib/reportedByViewer.js";
@@ -73,6 +74,12 @@ const CREATABLE_POST_TYPES = ["lifestyle", "purchase"] as const;
 const updatePostSchema = z.object({
   privacy: z.enum(PRIVACY_LEVELS),
 });
+
+/** Moins de monde voit-il la publication après ce changement ? (« public », puis « abonnés », puis « moi seul ») */
+function isTighter(before: unknown, after: (typeof PRIVACY_LEVELS)[number]): boolean {
+  const width = { public: 2, followers: 1, private: 0 };
+  return width[after] < (width[before as keyof typeof width] ?? 2);
+}
 
 // Personnes identifiées (migration 0047) : PEOPLE_TAGS_MAX comptes distincts au plus.
 const peopleTagsInputSchema = z
@@ -282,6 +289,13 @@ async function resolveTaggedPieces(
 interface PostExtras {
   media: Map<string, PostPhoto[]>;
   people: Map<string, PostAuthor[]>;
+}
+
+/** Les fichiers des photos 2 à 5 d'une publication de `userId` (migration 0047). Lecture impossible : erreur. */
+async function extraPhotoUrls(fastify: FastifyInstance, userId: string, postId: string): Promise<string[]> {
+  if (!(await postExtrasReady(fastify))) return [];
+  const rows = await fastify.supabaseAdmin.from("post_media").select("post_id, position, media_url, media_thumb_url").eq("post_id", postId).eq("user_id", userId);
+  return parseDbRows(POST_MEDIA_ROWS, rows, "Fichiers d'une publication").flatMap((photo) => [photo.media_url, photo.media_thumb_url]);
 }
 
 /** Photos 2 à 5 et personnes identifiées d'une page de publications
@@ -926,6 +940,10 @@ export default async function postsRoutes(fastify: FastifyInstance) {
     if (!body) return;
     const userId = request.user!.id;
 
+    // La visibilité d'avant, pour savoir si moins de monde la verra (migration 0074 ; sans elle, rien à savoir).
+    const before = (await privatePhotosReady(fastify)) ? await fastify.supabaseAdmin.from("posts").select("privacy").eq("id", params.id).eq("user_id", userId).maybeSingle() : null;
+    if (before?.error) throw new DatabaseReadError("Lecture d'une publication impossible");
+
     // Une publication masquée par la modération est introuvable, même pour son auteur (lib/visibility.ts).
     const { data: updated } = await fastify.supabaseAdmin
       .from("posts")
@@ -945,8 +963,19 @@ export default async function postsRoutes(fastify: FastifyInstance) {
         request.log.warn("Visibilité réduite : identifications non relues");
       });
     }
+    let row = parsePostRow(updated);
+    // Moins de monde la voit : les adresses déjà données de ses photos s'éteignent (lib/photoAddresses.ts).
+    if (before?.data && isTighter(before.data.privacy, body.privacy)) {
+      const extras = await extraPhotoUrls(fastify, userId, params.id).catch(() => {
+        request.log.error("Visibilité réduite : photos illisibles, leurs adresses s'éteignent seules");
+        return [];
+      });
+      await closeOldAddresses(fastify, userId, [row.media_url, row.media_thumb_url ?? null, ...extras]);
+      const renamed = await fastify.supabaseAdmin.from("posts").select("*").eq("id", params.id).maybeSingle();
+      if (!renamed.error && renamed.data) row = parsePostRow(renamed.data);
+    }
     // La visibilité est déjà changée : l'auteur illisible ne doit pas répondre « erreur ».
-    const [hydrated] = await hydratePosts(fastify, [parsePostRow(updated)], userId, undefined, true);
+    const [hydrated] = await hydratePosts(fastify, [row], userId, undefined, true);
     return reply.send(hydrated);
   });
 
@@ -973,15 +1002,7 @@ export default async function postsRoutes(fastify: FastifyInstance) {
     // efface en cascade), pour effacer aussi leurs fichiers. Lecture
     // impossible : rien n'est supprimé, à réessayer — jamais une photo laissée
     // en ligne derrière une publication supprimée.
-    const extraFiles: string[] = [];
-    if (await postExtrasReady(fastify)) {
-      const extras = parseDbRows(
-        POST_MEDIA_ROWS,
-        await fastify.supabaseAdmin.from("post_media").select("post_id, position, media_url, media_thumb_url").eq("post_id", params.id).eq("user_id", userId),
-        "Photos d'une publication à supprimer"
-      );
-      for (const photo of extras) extraFiles.push(photo.media_url, photo.media_thumb_url);
-    }
+    const extraFiles = await extraPhotoUrls(fastify, userId, params.id);
     // Essai publié (migration 0067) : les copies des images de ses pièces, de même.
     extraFiles.push(...pieceUrls(await storedPieces(fastify, { id: params.id, media_url: post.media_url as string | null })));
 
@@ -995,6 +1016,8 @@ export default async function postsRoutes(fastify: FastifyInstance) {
     const urls = [post.media_url as string | null, post.media_thumb_url as string | null, ...extraFiles];
     const leftovers = storageLeftovers([await removeOwnedFiles(fastify, "post-media", urls.flatMap((url) => (url ? [{ ownerId: userId, url }] : [])))]);
     if (leftovers.length > 0) request.log.error({ leftovers }, "Publication supprimée : fichiers restés dans le stockage");
+    // Un achat garde sa photo dans « Mes achats » : ceux qui ne la voyaient que par la publication en perdent l'adresse.
+    await closeOldAddresses(fastify, userId, [post.media_url as string | null]);
     return reply.code(204).send();
   });
 

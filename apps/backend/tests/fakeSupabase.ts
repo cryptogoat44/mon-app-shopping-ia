@@ -50,7 +50,9 @@ export interface FakeDbOptions {
   /** Le stockage refuse d'effacer (chaque essai compte). */
   failStorageRemove?: () => boolean;
   /** Le stockage refuse cette action sur ce fichier (« bucket/chemin » ; un dossier pour « list »). */
-  failStorage?: (action: "upload" | "download" | "remove" | "list" | "sign", key: string) => boolean;
+  failStorage?: (action: "upload" | "download" | "remove" | "list" | "sign" | "copy", key: string) => boolean;
+  /** Le jeton d'une adresse signée (« bucket/chemin », durée) ; absent : « essai-<durée> », toujours le même. */
+  signToken?: (key: string, seconds: number) => string;
   /** Les fonctions de la base (moderation_apply…), imitées par le test. */
   rpc?: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: DbError | null }>;
   /** « Max rows » de Supabase (lot « corrections en ligne ») : une lecture
@@ -563,6 +565,13 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         files.set(`${bucket}/${toPath}`, source);
         return { data: { message: "Successfully moved" }, error: null };
       },
+      // Copie un fichier sous un autre nom ; refusé si la source manque ou si la cible existe.
+      copy: async (fromPath: string, toPath: string) => {
+        const source = files.get(`${bucket}/${fromPath}`);
+        if (options.failStorage?.("copy", `${bucket}/${fromPath}`) || source === undefined || files.has(`${bucket}/${toPath}`)) return { data: null, error: { message: "copie refusée" } };
+        files.set(`${bucket}/${toPath}`, Buffer.from(source));
+        return { data: { path: toPath }, error: null };
+      },
       remove: async (paths: string[]) => {
         if (options.failStorageRemove?.() || paths.some((path) => options.failStorage?.("remove", `${bucket}/${path}`))) return { data: null, error: { message: "panne simulée du stockage" } };
         removed.push(...paths.map((path) => `${bucket}/${path}`));
@@ -575,7 +584,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         return {
           data: paths.map((path) =>
             files.has(`${bucket}/${path}`)
-              ? { path, error: null, signedUrl: `${STORAGE_ORIGIN}/storage/v1/object/sign/${bucket}/${path}?token=essai-${seconds}` }
+              ? { path, error: null, signedUrl: `${STORAGE_ORIGIN}/storage/v1/object/sign/${bucket}/${path}?token=${options.signToken?.(`${bucket}/${path}`, seconds) ?? `essai-${seconds}`}` }
               : { path, error: "Either the object does not exist or you do not have access to it", signedUrl: null }
           ),
           error: null,

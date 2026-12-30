@@ -56,6 +56,7 @@ import {
 } from "../lib/lookPages.js";
 import { isSuspended } from "../lib/moderation.js";
 import { PRODUCT_MATCH_NOT_FOUND, findOwnMatchRow } from "../lib/ownMatches.js";
+import { shownAddress } from "../lib/photoAddresses.js";
 import { parseMatchRows, parseSearchRow, toProductSearch } from "../lib/searchRows.js";
 import { INVALID_ID, idParamsSchema, parseDbRows, parseInput } from "../lib/validation.js";
 import { verdictColumnReady } from "../lib/verdictColumn.js";
@@ -354,7 +355,10 @@ export default async function looksRoutes(fastify: FastifyInstance) {
         request.log.error("Page look : compte illisible");
         return reply.code(503).send(READ_FAILED);
       }
-      const look = publicLookOf(stored, (path) => fastify.supabaseAdmin.storage.from(LOOK_IMAGE_BUCKET).getPublicUrl(path).data.publicUrl);
+      // Signée (migration 0074) : l'image suit la page, et s'éteint avec elle.
+      const imagePath = lookImagePath(stored.image_path);
+      const image = imagePath === null ? "" : await shownAddress(fastify, LOOK_IMAGE_BUCKET, imagePath);
+      const look = publicLookOf(stored, () => image);
       if (!look) return reply.code(404).send(NOT_FOUND);
       return reply.send(look);
     }

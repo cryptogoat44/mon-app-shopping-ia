@@ -42,6 +42,8 @@ describe("image d'une publication : pièce ou photo de la personne", () => {
   it("notre stockage se reconnaît au chemin qui suit le nom d'hôte, jamais à une mention dans les paramètres", () => {
     expect(isOwnStoredPhoto(`${STORAGE}/vault-media/u1/photo.jpg`)).toBe(true);
     expect(isOwnStoredPhoto("http://127.0.0.1:54321/storage/v1/object/public/post-media/u1/photo.jpg")).toBe(true);
+    // L'adresse signée d'une photo privée (lib/photo-source.ts) : la même photo.
+    expect(isOwnStoredPhoto("https://spotto-dev.supabase.co/storage/v1/object/sign/vault-media/u1/photo.jpg?token=essai")).toBe(true);
     expect(isOwnStoredPhoto(`${GOOGLE}&u=/storage/v1/object/public/vault-media/x.jpg`)).toBe(false);
     expect(isOwnStoredPhoto("https://cdn.marchand.test/a/storage/v1/object/public/post-media/x.jpg")).toBe(false);
     // Autre dossier de notre stockage (ex. avatars) : pas une photo de publication.

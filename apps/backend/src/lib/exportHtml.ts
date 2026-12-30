@@ -134,6 +134,8 @@ export interface ExportHtmlOptions {
   timeZone: string;
   /** Origine de notre stockage Supabase (seules images affichées), ou null. */
   storageOrigin: string | null;
+  /** Les adresses des photos s'ouvrent un jour seulement (migration 0074). */
+  photosExpire?: boolean;
   /** Colonne inconnue rencontrée : l'appelant la journalise (section et nom
    * de colonne seulement, jamais sa valeur). */
   onUnknownColumn?: (section: ExportDataKey, column: string) => void;
@@ -1565,7 +1567,7 @@ ${accountName ? html`<p class="meta">${tr(ctx, EXPORT_TEXT.accountLine, { accoun
 <section class="intro">
 <p>${tr(ctx, EXPORT_TEXT.introWhat)}</p>
 <p>${tr(ctx, EXPORT_TEXT.introPrivate)}</p>
-<p>${tr(ctx, EXPORT_TEXT.introPhotos)}</p>
+<p>${tr(ctx, ctx.photosExpire ? EXPORT_TEXT.introPhotosExpire : EXPORT_TEXT.introPhotos)}</p>
 <p>${tr(ctx, EXPORT_TEXT.introPurposes)}</p>
 <p>${tr(ctx, EXPORT_TEXT.introTechnical)}</p>
 </section>

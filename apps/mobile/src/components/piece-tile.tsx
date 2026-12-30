@@ -5,6 +5,7 @@ import { useEmerge } from "@/components/rise";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { photoArrived } from "@/lib/photo-flight";
+import { photoKey } from "@/lib/photo-source";
 import { gridFraming, heroFirstSight, heroPhotoBox, TILE_RATIO, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
 import { color, radius } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -102,8 +103,8 @@ export function PieceTile({
   const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize } | null>(null);
   // Une autre pièce (liste qui réutilise ses éléments) repart de zéro. Clé
   // sur la vignette seule : quand la grande image arrive (relecture), la
-  // décision déjà prise reste.
-  const imageKey = fallbackUri;
+  // décision déjà prise reste ; quand l'adresse signée change aussi.
+  const imageKey = photoKey(fallbackUri);
   const naturalSize = natural?.uri === imageKey ? natural.size : null;
   // Une originale plus nette va remplacer la vignette (chargement en deux temps de SpotImage) : la vignette prend déjà sa place.
   // Valeur du moment : seule celle de la décision compte (sight.sharperComing).

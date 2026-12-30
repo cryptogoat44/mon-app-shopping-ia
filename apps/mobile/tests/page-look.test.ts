@@ -94,6 +94,9 @@ describe("la réponse est revérifiée dans l'app : tout écart donne « introuv
     const look = parsePublicLook(page(), PREFIX);
     expect(look?.piece).toEqual({ name: "Robe portefeuille en lin", brand: "Exemplor", image: IMAGE });
     expect(look?.offers).toHaveLength(3);
+    // « Photos vraiment privées » : l'adresse signée de la même copie, qui expire.
+    const signed = `${IMAGE.replace("/object/public/", "/object/sign/")}?token=essai`;
+    expect(parsePublicLook(page({ piece: { name: "Robe", brand: null, image: signed } }), PREFIX)?.piece.image).toBe(signed);
   });
 
   it("refusé : un lien javascript:, une image d'un autre site ou hors du dossier des copies, une version 2, une section inconnue", () => {
@@ -104,6 +107,8 @@ describe("la réponse est revérifiée dans l'app : tout écart donne « introuv
       page({ piece: { name: "Robe", brand: null, image: "https://autre-site.example/robe.jpg" } }),
       page({ piece: { name: "Robe", brand: null, image: `${SUPABASE}/storage/v1/object/public/post-media/a0000000-0000-4000-8000-000000000001/look-x.jpg` } }),
       page({ piece: { name: "Robe", brand: null, image: `${PREFIX}../avatars/moi.jpg` } }),
+      page({ piece: { name: "Robe", brand: null, image: `${SUPABASE}/storage/v1/object/sign/post-media/a0000000-0000-4000-8000-000000000001/look-x.jpg?token=essai` } }),
+      page({ piece: { name: "Robe", brand: null, image: `https://autre-site.example/storage/v1/object/sign/post-media/looks/${IMAGE.slice(PREFIX.length)}?token=essai` } }),
       page({ v: 2 }),
       page({ offers: [{ ...offers[0], section: "words" }] }),
       page({ offers: [offers[1]] }),

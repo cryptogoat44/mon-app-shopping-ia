@@ -4,6 +4,7 @@ import type { PostPhoto } from "@monapp/shared-types";
 import { SpotImage } from "@/components/spot-image";
 import { PostedPhoto } from "@/components/tryon-photo";
 import { carouselFrameAccessibility, clampIndex, counterText, indexFromOffset, stepIndex } from "@/lib/carousel";
+import { photoKey } from "@/lib/photo-source";
 import { TRYON_PHOTO_RATIO } from "@/lib/tryon-publish";
 import { t } from "@/i18n";
 import { color, font, radius, space } from "@/theme/tokens";
@@ -87,7 +88,7 @@ export function PostCarousel({
           scrollsToTop={false}
           pagingEnabled
           showsHorizontalScrollIndicator={false}
-          keyExtractor={(photo, position) => `${position}-${photo.url}`}
+          keyExtractor={(photo, position) => `${position}-${photoKey(photo.url)}`}
           getItemLayout={(_, position) => ({ length: width, offset: width * position, index: position })}
           onScroll={onScroll}
           scrollEventThrottle={32}
@@ -115,7 +116,7 @@ export function PostCarousel({
       </View>
       <View style={styles.dots} pointerEvents="none">
         {photos.map((photo, position) => (
-          <View key={`${position}-${photo.url}`} style={[styles.dot, position === current ? styles.dotActive : null]} />
+          <View key={`${position}-${photoKey(photo.url)}`} style={[styles.dot, position === current ? styles.dotActive : null]} />
         ))}
       </View>
       {/* Site : des boutons, la souris ne fait pas glisser une liste. */}

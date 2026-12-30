@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import type { Post, PostPhoto } from "@monapp/shared-types";
 import { tryonText } from "@/i18n/tryon";
+import { photoKey } from "@/lib/photo-source";
 import { photosOf } from "@/lib/post-extras";
 import { TRYON_BAND_OUT, TRYON_PHOTO_RATIO, tryonPhotoFit } from "@/lib/tryon-publish";
 import { PhotoEdge } from "@/components/photo-edge";
@@ -57,7 +58,7 @@ export function TryonPictures({ photos, recyclingKey }: { photos: readonly PostP
   return (
     <View style={styles.row}>
       {photos.map((photo, index) => (
-        <TryonFrame key={`${index}-${photo.url}`} style={[styles.tile, index === 0 ? styles.tileFirst : null, index === photos.length - 1 ? styles.tileLast : null]}>
+        <TryonFrame key={`${index}-${photoKey(photo.url)}`} style={[styles.tile, index === 0 ? styles.tileFirst : null, index === photos.length - 1 ? styles.tileLast : null]}>
           <SpotImage hdUri={photo.url} fallbackUri={photo.thumbUrl} style={StyleSheet.absoluteFill} fit="cover" position="top" recyclingKey={`${recyclingKey}-${index}`} ground />
         </TryonFrame>
       ))}

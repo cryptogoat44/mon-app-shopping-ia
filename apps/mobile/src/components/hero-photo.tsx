@@ -3,6 +3,7 @@ import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from "reac
 import { PhotoEdge } from "@/components/photo-edge";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
 import { edgeBackground, twoStepSources } from "@/lib/piece-image";
+import { photoKey } from "@/lib/photo-source";
 import { heroPhotoPlace, type HeroPlace } from "@/lib/seen-pair";
 import type { Size } from "@/lib/crop-geometry";
 import { color, radius } from "@/theme/tokens";
@@ -58,22 +59,24 @@ export function HeroPhoto({
   /** L'arrivée : l'échelle de la photo dans son cadre, qui ne bouge pas. */
   settle?: Animated.Value;
 }) {
+  // La même photo sous une nouvelle adresse signée (lib/photo-source.ts) garde sa place.
+  const photo = photoKey(fallbackUri);
   const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize } | null>(null);
   // Montrée sans sa taille : chargée sans la dire, ou plus rien à attendre (échec, délai).
   const [revealed, setRevealed] = useState<{ uri: string; loaded: boolean } | null>(null);
-  const size = natural?.uri === fallbackUri ? natural.size : null;
-  const visible = size !== null || revealed?.uri === fallbackUri;
-  const loaded = size !== null || (revealed?.uri === fallbackUri && revealed.loaded);
+  const size = natural?.uri === photo ? natural.size : null;
+  const visible = size !== null || revealed?.uri === photo;
+  const loaded = size !== null || (revealed?.uri === photo && revealed.loaded);
   useEffect(() => {
     if (visible) return;
-    const timer = setTimeout(() => setRevealed({ uri: fallbackUri, loaded: false }), REVEAL_FALLBACK_MS);
+    const timer = setTimeout(() => setRevealed({ uri: photo, loaded: false }), REVEAL_FALLBACK_MS);
     return () => clearTimeout(timer);
-  }, [visible, fallbackUri]);
+  }, [visible, photo]);
   const report = useRef(onShown);
   report.current = onShown;
   useEffect(() => {
     if (visible) report.current?.(loaded);
-  }, [visible, fallbackUri]);
+  }, [visible, photo]);
 
   const edge = edgeBackground(edgeColor);
   const honest = twoStepSources("large", hdUri, fallbackUri) === null;
@@ -93,11 +96,11 @@ export function HeroPhoto({
           fit={size === null ? "contain" : "cover"}
           style={[ground === null ? StyleSheet.absoluteFill : [styles.absolute, box], small ? styles.small : null, visible ? null : styles.hidden]}
           onImageSize={(measured) => {
-            setNatural({ uri: fallbackUri, size: measured });
+            setNatural({ uri: photo, size: measured });
             onSize?.(measured);
           }}
-          onImageLoadedWithoutSize={() => setRevealed({ uri: fallbackUri, loaded: true })}
-          onImageFailed={() => setRevealed({ uri: fallbackUri, loaded: false })}
+          onImageLoadedWithoutSize={() => setRevealed({ uri: photo, loaded: true })}
+          onImageFailed={() => setRevealed({ uri: photo, loaded: false })}
         />
         </Animated.View>
         <PhotoEdge corner={radius.photo} style={corners} />

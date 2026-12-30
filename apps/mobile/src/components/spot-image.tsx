@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { easing } from "@/theme/motion";
 import { color } from "@/theme/tokens";
+import { photoKey, photoSource } from "@/lib/photo-source";
 import { coverBox, HD_FADE_MS, HD_ALONE_MS, hdShape, imageAfterErrors, imageSources, twoStepLayers, twoStepSources, type PieceImageSize, type TwoStepState } from "@/lib/piece-image";
 
 // Image d'une proposition. Grande carte et fiches (« large », par défaut) :
@@ -196,13 +197,17 @@ function TwoStepImage({
   onImageLoadedWithoutSize?: (uri: string) => void;
   onImageFailed?: () => void;
 }) {
-  const key = `${thumb}\n${hd}`;
-  type Local = TwoStepState & { key: string; hdSize: ImageNaturalSize | null; thumbSize: ImageNaturalSize | null; shape: ImageNaturalSize | null; hdAlone: boolean };
-  const fresh: Local = { key, hd: "loading", hdWidth: null, thumbLoaded: false, thumbWidth: null, thumbFailed: false, hdFaded: false, hdSize: null, thumbSize: null, shape: null, hdAlone: false };
+  const key = `${photoKey(thumb)}\n${photoKey(hd)}`;
+  const address = `${thumb}\n${hd}`;
+  type Local = TwoStepState & { key: string; address: string; hdSize: ImageNaturalSize | null; thumbSize: ImageNaturalSize | null; shape: ImageNaturalSize | null; hdAlone: boolean };
+  const fresh: Local = { key, address, hd: "loading", hdWidth: null, thumbLoaded: false, thumbWidth: null, thumbFailed: false, hdFaded: false, hdSize: null, thumbSize: null, shape: null, hdAlone: false };
   const [state, setState] = useState(fresh);
-  // Une autre carte (liste qui réutilise ses éléments) repart de zéro.
-  const current = state.key === key ? state : fresh;
-  const update = (patch: Partial<Local>) => setState((previous) => ({ ...(previous.key === key ? previous : fresh), ...patch }));
+  // Une autre carte (liste qui réutilise ses éléments) repart de zéro. Les mêmes photos sous une nouvelle adresse signée
+  // (lib/photo-source.ts) restent telles quelles ; seules celles qui avaient échoué sont redemandées.
+  const settled = (from: Local): Local =>
+    from.key !== key ? fresh : from.address === address ? from : { ...from, address, hd: from.hd === "failed" ? "loading" : from.hd, thumbFailed: false };
+  const current = settled(state);
+  const update = (patch: Partial<Local>) => setState((previous) => ({ ...settled(previous), ...patch }));
   const { showThumb, showHd } = twoStepLayers(current);
   // La vignette reste sous l'originale le temps de son fondu : le fond opaque
   // de la tuile (plinthe) ne se voit jamais seul au changement d'image.
@@ -231,7 +236,7 @@ function TwoStepImage({
   useReportFailure(current.thumbFailed && current.hd === "failed", key, onImageFailed);
   const original = (
     <Image
-      source={{ uri: hd }}
+      source={photoSource(hd)}
       style={box ? [styles.hd, box] : StyleSheet.absoluteFill}
       enforceEarlyResizing={box !== null}
       contentFit={fit}
@@ -253,7 +258,7 @@ function TwoStepImage({
     <View style={[style as StyleProp<ViewStyle>, ground && !current.thumbLoaded && !hdOnTop ? { backgroundColor: color.plinthe } : null]} accessible={Boolean(accessibilityLabel)} accessibilityRole={accessibilityLabel ? "image" : undefined} accessibilityLabel={accessibilityLabel}>
       {showThumb ? (
         <Image
-          source={{ uri: thumb }}
+          source={photoSource(thumb)}
           style={StyleSheet.absoluteFill}
           contentFit={fit}
           contentPosition={position}
@@ -312,14 +317,16 @@ function OneImage({
   // première dès son premier affichage, sans repasser par l'ancien repli.
   const [errors, setErrors] = useState({ key, count: 0 });
   const uri = imageAfterErrors(sources, errors.key === key ? errors.count : 0);
-  const [loaded, setLoaded] = useState<{ uri: string | null; size: ImageNaturalSize | null }>({ uri: null, size: null });
-  useReportSize(loaded.uri === uri ? loaded.size : null, uri, onImageSize);
+  // La même photo sous une nouvelle adresse signée (lib/photo-source.ts) est déjà là.
+  const shown = uri === null ? null : photoKey(uri);
+  const [loaded, setLoaded] = useState<{ photo: string | null; size: ImageNaturalSize | null }>({ photo: null, size: null });
+  useReportSize(loaded.photo === shown ? loaded.size : null, uri, onImageSize);
   useReportFailure(uri === null, key, onImageFailed);
 
   return (
     <Image
-      source={uri ? { uri } : null}
-      style={[style, ground && (uri === null || loaded.uri !== uri) ? { backgroundColor: color.plinthe } : null]}
+      source={uri ? photoSource(uri) : null}
+      style={[style, ground && (shown === null || loaded.photo !== shown) ? { backgroundColor: color.plinthe } : null]}
       contentFit={fit}
       contentPosition={position}
       // Garde les images déjà vues en mémoire et sur le disque : revenir en
@@ -332,7 +339,7 @@ function OneImage({
       onLoad={
         ground || onImageSize || onImageLoadedWithoutSize
           ? (event) => {
-              setLoaded({ uri, size: naturalSize(event.source) });
+              setLoaded({ photo: shown, size: naturalSize(event.source) });
               if (uri && !naturalSize(event.source)) onImageLoadedWithoutSize?.(uri);
             }
           : undefined
