@@ -368,16 +368,18 @@ describe("C. la pièce chez sa marque en grand (« Pertinence »)", () => {
     const screen = read("src/app/(app)/spot/result.tsx");
     expect(screen).toContain('if (label === "brand") return t.result.brandStore;');
     // Croquis 47 : la règle est dite dans « À propos » (lib/about-results.ts, brandFirst), plus dans la feuille ⓘ de la mention.
-    expect(screen).toContain("const about = aboutFacts(allPieces(result), { verdict: verdictNode !== null, resale: Boolean(result.luxuryResale) });");
+    expect(screen).toContain("const about = aboutFacts(allPieces(result), { verdict: verdictNode !== null, resale: Boolean(result.luxuryResale), sort: view.sort });");
     expect(read("src/lib/about-results.ts")).toContain("brandFirst: pieces.some((piece) => piece.brandShop === true),");
-    expect(read("src/components/about-results.tsx")).toContain("facts.brandFirst ? texts.marksBrandFirst : texts.marksOfficial");
+    // 30 décembre 2026 (une seule explication) : la règle est dite dans « Comment nous classons les résultats », en tête de
+    // la même feuille ; « aucune ne paie » y est dit pour toutes, une seule fois, dans « Aucune commission ne change l'ordre ».
+    expect(read("src/components/about-results.tsx")).toContain("...(facts.brandFirst ? [ranking.brandFirst] : []),");
     const { fr } = await import("../src/i18n/fr");
     const { en } = await import("../src/i18n/en");
     expect(fr.result.brandStore).toBe("Chez la marque");
     expect(en.result.brandStore).toBe("At the brand's store");
-    expect(fr.result.about.marksBrandFirst).toContain("la même règle pour toutes les marques");
-    expect(fr.result.about.marksBrandFirst).toContain("aucune ne paie pour cela");
-    expect(fr.result.about.marksBrandFirst).not.toMatch(/met en avant une marque|authentique/);
+    expect(fr.result.ranking.brandFirst).toContain("la même règle pour toutes les marques");
+    expect(fr.result.ranking.noPaidPlace).toBe("Aucune marque ni boutique ne paie pour être mieux placée.");
+    expect(fr.result.ranking.brandFirst).not.toMatch(/met en avant une marque|authentique/);
   });
 });
 

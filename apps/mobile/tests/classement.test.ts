@@ -8,7 +8,7 @@ import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { termsOfUse } from "../src/legal/conditions";
 import { termsOfUseEn } from "../src/legal/conditions.en";
-import { rankingNote, rankingNotePull, type RankingNote } from "../src/lib/ranking-note";
+import { rankingNote, type RankingNote } from "../src/lib/ranking-note";
 import { toSpotResult, withTextSearch } from "../src/lib/spot-result";
 import { afterShops, shopsOutcomeOf } from "../src/lib/spot-shops";
 
@@ -28,10 +28,10 @@ describe("la mention dit la liste affichée, jamais plus", () => {
 
   it("« Classés par ressemblance » seulement quand le serveur l'a dit et que rien n'est passé devant", () => {
     expect(rankingNote(ranked, "relevance")).toBe("likeness");
-    // Recherche rouverte, ancien serveur : on ne sait pas, rien n'est affirmé.
-    expect(rankingNote({ pieces: ranked.pieces }, "relevance")).toBe("other");
+    // Recherche rouverte, ancien serveur : on ne sait pas, rien n'est écrit.
+    expect(rankingNote({ pieces: ranked.pieces }, "relevance")).toBeNull();
     // Aucune recherche visuelle (vos mots seuls) : pas de ressemblance à dire.
-    expect(rankingNote({ ...ranked, pieces: [] }, "relevance")).toBe("other");
+    expect(rankingNote({ ...ranked, pieces: [] }, "relevance")).toBeNull();
   });
 
   it("vos mots, ou la pièce chez sa marque, sont dits quand ils passent devant", () => {
@@ -70,29 +70,45 @@ describe("l'écran et la feuille", () => {
   const screen = read("app/(app)/spot/result.tsx");
   const about = read("components/about-results.tsx");
 
-  it("une seule mention, à droite du surtitre de la grande carte, avec le tri de l'écran ; rien de posé au-dessus de la photo", () => {
-    expect(screen.match(/<RankingNoteLink /g)).toHaveLength(1);
-    expect(screen).toContain("<RankingNoteLink note={rankingNote(result, view.sort)} available={pageWidth} />");
-    expect(screen.indexOf("<RankingNoteLink ")).toBeGreaterThan(screen.indexOf("<Text style={styles.rankLabel}"));
-    expect(screen.indexOf("<RankingNoteLink ")).toBeLessThan(screen.indexOf("<Text style={styles.name}"));
+  // Croquis 47 « Une seule explication » (validé par le fondateur) : la mention avait d'abord son propre « ⓘ » et sa feuille
+  // (30 décembre 2026), qui répétait « À propos ». Elle n'est plus qu'un texte ; « À propos ⓘ » dit tout, une fois.
+  it("la mention : un simple texte, à droite du surtitre de la grande carte et lu après lui ; rien quand on ne sait pas ; rien au-dessus de la photo", () => {
+    expect(screen.match(/testID="classement"/g)).toHaveLength(1);
+    expect(screen).toContain("const rankedBy = rankingNote(result, view.sort);");
+    const row = screen.slice(screen.indexOf("<View style={styles.rankRow}>"), screen.indexOf("<Text style={styles.name}"));
+    expect(row.indexOf("<Text style={styles.rankLabel}")).toBeGreaterThan(-1);
+    expect(row.indexOf("<Text style={styles.rankNote}")).toBeGreaterThan(row.indexOf("<Text style={styles.rankLabel}"));
+    expect(row).toContain("{rankedByLabel ? (");
+    expect(row).not.toMatch(/ⓘ|Pressable|onPress|accessibilityRole/);
   });
 
-  it("44 points sous le doigt, un bouton nommé ; la feuille d'« À propos », avec le lien des conditions", () => {
-    expect(about).toContain("ranking: { minHeight: size.touchTarget,");
-    // La zone remonte de ce que la ligne ne remplit pas : elle ne pousse rien. En grand texte, la mention passe sous le
-    // surtitre : elle ne remonte plus sur lui.
-    expect(rankingNotePull(1, 18, 44, 4)).toBe(22);
-    expect(rankingNotePull(1.35, 18, 44, 4)).toBeCloseTo(15.7);
-    for (const scale of [1.5, 2, 3.12]) expect(rankingNotePull(scale, 18, 44, 4)).toBe(0);
-    expect(about).toContain("accessibilityHint={texts.hint}");
+  it("un seul « ⓘ » et une seule feuille : « À propos », qui commence par le classement", () => {
+    expect(about.match(/\{"\\u00A0"\}ⓘ/g)).toHaveLength(1);
     expect(about.match(/<Sheet /g)).toHaveLength(1);
-    expect(about.match(/<ExplanationSheet/g)).toHaveLength(2);
+    expect(about.match(/<Pressable/g)).toHaveLength(1);
+    // Un tri par prix choisi est dit en premier ; les autres règles, seulement quand elles servent à ce résultat.
+    expect(about).toContain("...(facts.priceSort ? [ranking.chosenPrice, ranking.criterion] : [`${ranking.criterion} ${ranking.otherSorts}`]),");
+    expect(about).toContain("...(facts.otherShops ? [ranking.shops] : []),");
+    expect(about).toContain("return [`${texts.affiliate} ${ranking.noPaidPlace}`];");
+  });
+
+  it("aucune phrase dite deux fois dans la feuille, en français et en anglais", () => {
+    for (const { ranking: r, about: a } of [fr.result, en.result]) {
+      const all = [r.chosenPrice, r.criterion, r.otherSorts, r.words, r.brandFirst, r.shops, r.removed, r.noPaidPlace, a.verdict, a.affiliate, a.marks, a.marksOfficial, a.marksCheck, a.prices, a.stock, a.readPrice("x"), a.resale];
+      const sentences = all.flatMap((text) => text.split(/(?<=\.)\s+/));
+      expect(new Set(sentences).size).toBe(sentences.length);
+      const count = (words: RegExp) => all.filter((text) => words.test(text)).length;
+      expect(count(/ni leur ordre|nor their order/)).toBe(1);
+      expect(count(/inhabituellement bas passent|low prices come last/)).toBe(1);
+      expect(count(/remontent un peu|move up a little/)).toBe(1);
+      expect(count(/ne paie pour|pays for a better/)).toBe(1);
+    }
   });
 });
 
 describe("les textes : la même règle dans l'app et dans les conditions, en français et en anglais", () => {
   const blocks = (doc: typeof termsOfUse) => doc.sections.flatMap((section) => section.blocks.flat()).join("\n");
-  const notes: RankingNote[] = ["likeness", "words", "brand", "price_asc", "price_desc", "other"];
+  const notes: RankingNote[] = ["likeness", "words", "brand", "price_asc", "price_desc"];
 
   it("les mentions, courtes", () => {
     expect(fr.result.ranking.notes.likeness).toBe("Classés par ressemblance");
@@ -107,11 +123,11 @@ describe("les textes : la même règle dans l'app et dans les conditions, en fra
     expect(texts.criterion).toContain("de la plus proche à la moins proche");
     expect(texts.criterion).toContain("Leur prix et leur stock n'y changent rien.");
     expect(texts.removed).toContain("vente en gros");
-    expect(texts.commission).toContain("Cela ne change ni les pièces proposées, ni leur ordre.");
+    expect(fr.result.about.affiliate).toContain("Cela ne change ni les pièces proposées, ni leur ordre.");
     expect(en.result.ranking.criterion).toContain("from the closest to the least close");
     expect(en.result.ranking.removed).toContain("wholesale");
-    expect(en.result.ranking.commission).toContain("It changes neither the pieces suggested nor their order.");
-    for (const text of [texts.chosenPrice, texts.criterion, texts.before, texts.shops, texts.removed, texts.commission]) expect(text, text).not.toMatch(/ [:;?!]|« | »/);
+    expect(en.result.about.affiliate).toContain("It changes neither the pieces suggested nor their order.");
+    for (const text of [texts.chosenPrice, texts.criterion, texts.words, texts.brandFirst, texts.shops, texts.removed]) expect(text, text).not.toMatch(/ [:;?!]|« | »/);
     expect(texts.shops).toContain(`«${NB}${fr.result.complementTitleAi}${NB}»`);
   });
 

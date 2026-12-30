@@ -102,7 +102,7 @@ import { ResultTabBar } from "@/components/result-tab-bar";
 import { marksPullUp } from "@/lib/price-row";
 import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { OfferMarkNote } from "@/components/offer-mark";
-import { AboutResultsContext, AboutResultsLink, RankingNoteLink } from "@/components/about-results";
+import { AboutResultsContext, AboutResultsLink } from "@/components/about-results";
 import { rankingNote } from "@/lib/ranking-note";
 import { aboutFacts } from "@/lib/about-results";
 import { StockNote } from "@/components/stock-note";
@@ -1608,7 +1608,10 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const verdictNode = verdictLineShown(result.verdict) ? <VerdictLine verdict={result.verdict} /> : null;
   // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : ce que montre ce résultat, pour
   // les sections de « À propos » (seulement celles qui s'appliquent ; lib/about-results.ts).
-  const about = aboutFacts(allPieces(result), { verdict: verdictNode !== null, resale: Boolean(result.luxuryResale) });
+  const about = aboutFacts(allPieces(result), { verdict: verdictNode !== null, resale: Boolean(result.luxuryResale), sort: view.sort });
+  // Relecture juridique du 30 décembre 2026 : comment la liste affichée est rangée (lib/ranking-note.ts) ; null : rien d'écrit.
+  const rankedBy = rankingNote(result, view.sort);
+  const rankedByLabel = rankedBy ? t.result.ranking.notes[rankedBy] : null;
 
   /** Croquis 42 : « Décrire avec des mots » : la feuille se referme, puis « Que cherchez-vous ? » s'ouvre en bas de la
    * page, le champ prêt (la recherche avec des mots de toujours : components/text-search-prompt.tsx). */
@@ -1862,14 +1865,19 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* Version 9 : à l'arrivée d'une recherche, ce qui suit la photo monte à sa place, un bloc après l'autre
                 (components/rise.tsx) ; résultat rouvert, autre pièce choisie : tout est là d'emblée. */}
             <Rise active={arriving} order={0} delay={ARRIVAL_RISE_MS}>
-            {/* 30 décembre 2026 (relecture juridique) : à droite du surtitre, comment la liste affichée est rangée (lib/ranking-note.ts) ;
-                ici et pas plus haut : la grande photo garde sa place exacte de l'attente aux résultats. */}
+            {/* À droite du surtitre, comment la liste affichée est rangée : un simple texte, lu après lui par VoiceOver ; son
+                explication est dans « À propos ⓘ », la seule de l'écran (croquis 47). Ici et pas plus haut : la grande photo
+                garde sa place exacte de l'attente aux résultats. */}
             <View style={styles.rankRow}>
               <Text style={styles.rankLabel} maxFontSizeMultiplier={overlineMaxScale(bigOutside ? `${bigLabel} ·\u00a0${t.result.bigCardOutside[bigOutside]}` : bigLabel, pageWidth)}>
                 {bigLabel}
                 {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
               </Text>
-              <RankingNoteLink note={rankingNote(result, view.sort)} available={pageWidth} />
+              {rankedByLabel ? (
+                <Text style={styles.rankNote} maxFontSizeMultiplier={overlineMaxScale(rankedByLabel, pageWidth)} testID="classement">
+                  {rankedByLabel}
+                </Text>
+              ) : null}
             </View>
             <Text style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
               {piece.name}
@@ -2383,6 +2391,7 @@ const styles = themedStyles(() => ({
   // Le surtitre à gauche, la mention du classement à droite, sur la même ligne ; en grand texte, elle passe dessous.
   rankRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", columnGap: space.md },
   rankLabel: { ...surtitre, color: color.acier, marginTop: PIECE_GALLERY ? GALLERY_DOTS_BAND : space.sm },
+  rankNote: { ...surtitre, color: color.acier },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },
   // Retours du build 5 : le prix en grand (taille du titre, police du téléphone, encre), la boutique à sa suite en gris.
   price: { fontSize: font.title, lineHeight: 28, fontWeight: PRICE_WEIGHT, color: color.encre, marginTop: space.xs },

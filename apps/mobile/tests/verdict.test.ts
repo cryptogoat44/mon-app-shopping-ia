@@ -115,7 +115,7 @@ describe("les phrases, mot pour mot, en français et en anglais", () => {
     expect(fr.result.about.prices).toContain("Vérifiez-les chez la boutique avant d'acheter.");
     expect(en.result.about.prices).toContain("Check them at the shop before you buy.");
     // La phrase n'est dite que si le verdict est affiché (lib/about-results.ts, `verdict`).
-    expect(read("src/components/about-results.tsx")).toContain("return facts.verdict ? [texts.likeness, texts.verdict] : [texts.likeness];");
+    expect(read("src/components/about-results.tsx")).toContain("...(facts.verdict ? [texts.verdict] : []),");
   });
 
   it("refusé : jamais « authentique » ni « promotion », jamais de garantie, de prix barré ni de prix de référence ; toujours « d'après les titres des boutiques » quand la phrase affirme", () => {
@@ -254,7 +254,7 @@ describe("l'écran : la phrase en tête, annoncée, touchable, sans rien déplac
     // Build 11 (troisième vague, 15 décembre 2026) : la feuille partagée (components/sheet.tsx) porte VoiceOver
     // confiné dans la feuille et « Réduire les animations » (un fondu). Croquis 47 : son titre « À propos de ces résultats ».
     const about = read("src/components/about-results.tsx");
-    for (const words of ['<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={title} testID={`${testID}-feuille`}>', "<ScrollView"]) {
+    for (const words of ['<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={texts.title} testID="a-propos-feuille">', "<ScrollView"]) {
       expect(about, words).toContain(words);
     }
     for (const words of ["accessibilityViewIsModal", "if (reduceMotionNow()) {"]) expect(read("src/components/sheet.tsx"), words).toContain(words);
