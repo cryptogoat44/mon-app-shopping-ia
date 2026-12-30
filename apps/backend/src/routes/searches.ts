@@ -200,12 +200,23 @@ const complementBodySchema = z
  *   mots qui comptent, aucune proposition remontée et pas de zone resserrée
  *   par l'IA (`zoneByAi`) — les mots n'ont rien changé ; l'app le dit en
  *   une ligne au lieu de les ignorer en silence. Une app plus ancienne
- *   l'ignore. */
+ *   l'ignore.
+ * - rankedByLikeness : toujours (packages/shared-types). */
 function wordsReply(
   byWords: Pick<PieceSortResult<unknown>, "sorted">,
   words: string | null | undefined,
   shown: readonly { id: string; productName: string; origin?: string | undefined; listing?: true | undefined; badLink?: true | undefined }[],
   zoneByAi = false
+): { rankedByLikeness: true; sortedByWords: boolean; wordsMatchedIds?: string[]; wordsUnmatched?: true; wordsIgnored?: true } {
+  // L'ordre de Google (la ressemblance), vos mots d'abord : l'app peut l'écrire (30 décembre 2026).
+  return { rankedByLikeness: true, ...wordsFacts(byWords, words, shown, zoneByAi) };
+}
+
+function wordsFacts(
+  byWords: Pick<PieceSortResult<unknown>, "sorted">,
+  words: string | null | undefined,
+  shown: Parameters<typeof wordsReply>[2],
+  zoneByAi: boolean
 ): { sortedByWords: boolean; wordsMatchedIds?: string[]; wordsUnmatched?: true; wordsIgnored?: true } {
   const request = requestedPiece(words);
   if (!request) {

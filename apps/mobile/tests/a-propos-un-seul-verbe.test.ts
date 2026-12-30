@@ -78,7 +78,9 @@ describe("croquis 47 : la feuille et l'écran", () => {
   });
 
   it("la feuille commune, son titre, ses sections (titres lus comme titres), le lien des conditions ; pas de bouton « OK » (croquis 47)", () => {
-    expect(about).toContain('<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={texts.title} testID="a-propos-feuille">');
+    // 30 décembre 2026 : la même feuille sert aussi à « Comment nous classons les résultats » (tests/classement.test.ts).
+    expect(about).toContain('<Sheet ref={sheet} visible onClose={onClose} style={styles.sheet} title={title} testID={`${testID}-feuille`}>');
+    expect(about).toContain('<ExplanationSheet title={t.result.about.title} testID="a-propos" sections={sections} onClose={onClose} />');
     expect(about).not.toContain("footer=");
     expect(about).toContain('<Text style={styles.sectionTitle} accessibilityRole="header">');
     // La feuille redescend, se dit fermée (sinon elle remonterait), puis les conditions s'ouvrent.

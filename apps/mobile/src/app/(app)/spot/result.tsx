@@ -102,7 +102,8 @@ import { ResultTabBar } from "@/components/result-tab-bar";
 import { marksPullUp } from "@/lib/price-row";
 import { ForeignShopNote } from "@/components/foreign-shop-note";
 import { OfferMarkNote } from "@/components/offer-mark";
-import { AboutResultsContext, AboutResultsLink } from "@/components/about-results";
+import { AboutResultsContext, AboutResultsLink, RankingNoteLink } from "@/components/about-results";
+import { rankingNote } from "@/lib/ranking-note";
 import { aboutFacts } from "@/lib/about-results";
 import { StockNote } from "@/components/stock-note";
 import { VerdictLine, verdictLineShown } from "@/components/verdict-line";
@@ -1861,10 +1862,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             {/* Version 9 : à l'arrivée d'une recherche, ce qui suit la photo monte à sa place, un bloc après l'autre
                 (components/rise.tsx) ; résultat rouvert, autre pièce choisie : tout est là d'emblée. */}
             <Rise active={arriving} order={0} delay={ARRIVAL_RISE_MS}>
-            <Text style={styles.rankLabel} maxFontSizeMultiplier={overlineMaxScale(bigOutside ? `${bigLabel} ·\u00a0${t.result.bigCardOutside[bigOutside]}` : bigLabel, pageWidth)}>
-              {bigLabel}
-              {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
-            </Text>
+            {/* 30 décembre 2026 (relecture juridique) : à droite du surtitre, comment la liste affichée est rangée (lib/ranking-note.ts) ;
+                ici et pas plus haut : la grande photo garde sa place exacte de l'attente aux résultats. */}
+            <View style={styles.rankRow}>
+              <Text style={styles.rankLabel} maxFontSizeMultiplier={overlineMaxScale(bigOutside ? `${bigLabel} ·\u00a0${t.result.bigCardOutside[bigOutside]}` : bigLabel, pageWidth)}>
+                {bigLabel}
+                {bigOutside ? <Text style={styles.outsideNote}>{` ·\u00a0${t.result.bigCardOutside[bigOutside]}`}</Text> : null}
+              </Text>
+              <RankingNoteLink note={rankingNote(result, view.sort)} available={pageWidth} />
+            </View>
             <Text style={styles.name} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(piece.name, font.title, pageWidth, "serif")}>
               {piece.name}
             </Text>
@@ -2374,6 +2380,8 @@ const styles = themedStyles(() => ({
   // Lot « finitions de l'œil » : marges resserrées pour que la rangée d'actions tienne sans défiler (390 × 844, titre de deux lignes).
   // Point 64 des retours du build 11 (les points de la galerie posés SUR ce surtitre) : avec la galerie, il passe sous
   // la bande de ses points (GALLERY_DOTS_BAND), jamais dessus, à toute taille de texte ; sans elle, 8 points comme avant.
+  // Le surtitre à gauche, la mention du classement à droite, sur la même ligne ; en grand texte, elle passe dessous.
+  rankRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", columnGap: space.md },
   rankLabel: { ...surtitre, color: color.acier, marginTop: PIECE_GALLERY ? GALLERY_DOTS_BAND : space.sm },
   name: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, color: color.encre, lineHeight: serifLineHeight.title, marginTop: 4 },
   // Retours du build 5 : le prix en grand (taille du titre, police du téléphone, encre), la boutique à sa suite en gris.

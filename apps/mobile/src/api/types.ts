@@ -114,6 +114,9 @@ export interface SpotResult {
   resumesOn?: string | null;
   /** Propositions remontées selon les mots tapés sous la photo (petit lot 2). */
   sortedByWords?: boolean;
+  /** Réponse du lancement (et sa mémoire de la session) : la recherche visuelle est dans l'ordre de ressemblance ; la
+   * mention « Classés par ressemblance » n'est écrite qu'alors (lib/ranking-note.ts). */
+  rankedByLikeness?: true;
   /** Voie C (lot c) : absent quand elle n'a pas tourné sur cette recherche.
    * `pieces` ne garde alors que les propositions de la recherche visuelle. */
   complement?: SpotComplement;

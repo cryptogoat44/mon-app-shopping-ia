@@ -408,6 +408,13 @@ export interface ProductSearch {
    * nom contient un des mots tapés sous la photo ont été remontées en tête.
    * Les mots ne sont pas enregistrés : une recherche relue n'en dit rien. */
   sortedByWords?: boolean;
+  /** Réponse du lancement seulement (30 décembre 2026) : les propositions de la
+   * recherche visuelle sont dans l'ordre de ressemblance de Google (vos mots
+   * d'abord : sortedByWords). L'app peut écrire « Classés par ressemblance ».
+   * Absent d'une recherche relue (elle ne dit pas si des mots l'avaient
+   * rangée, ni si elle date d'avant cet ordre) et d'un ancien serveur : l'app
+   * n'affirme alors rien. */
+  rankedByLikeness?: true;
   /** Voie C (lot c) : absent quand elle n'a pas tourné sur cette recherche
    * (interrupteur coupé, recherche plus ancienne, ancien serveur). Les
    * propositions du complément sont dans `matches`, avec leur `origin`. */

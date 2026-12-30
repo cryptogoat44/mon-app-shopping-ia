@@ -201,7 +201,10 @@ export type DisplayedRow = Pick<MatchRow, "merchant_url" | "price_min" | "curren
 function closestTitleFirst(ordered: readonly number[], rows: readonly DisplayedRow[], reviews: readonly OfferReview[]): number[] {
   const tiers = rows.map((row) => row.title_tier ?? null);
   if (tiers.includes(null)) return [...ordered];
-  const group = (index: number) => (reviews[index]!.demoted ? 3 : tiers[index]!);
+  // La boutique de la marque n'écrit presque jamais la marque dans ses titres (« TOP SATINÉ » chez Zara) : la boutique la
+  // dit à sa place. Elle vaut donc un titre qui nomme la marque, sans passer devant celui qui nomme aussi le modèle.
+  const tier = (index: number) => (rows[index]!.brand_shop === true ? Math.min(tiers[index]!, 1) : tiers[index]!);
+  const group = (index: number) => (reviews[index]!.demoted ? 3 : tier(index));
   return [...ordered].sort((a, b) => group(a) - group(b));
 }
 

@@ -234,7 +234,7 @@ describe("voie C (VOIE_C_ENABLED allumé) : la clé du cache de Lens", () => {
     expect(withCategory).toBe(without);
     // La clé d'avant ce lot : les mêmes six parties, sans « cat: ».
     const parts = lensCacheParts({ country: "fr", hl: "fr" }, "0".repeat(64));
-    expect(parts).toEqual(["v3", "google_lens", "visual_matches", "fr", "fr", "0".repeat(64)]);
+    expect(parts).toEqual(["v4", "google_lens", "visual_matches", "fr", "fr", "0".repeat(64)]);
   });
 
   it("permis : interrupteur ALLUMÉ → clés différentes sans catégorie, avec bag, avec shoes (même image) ; deux lancements identiques avec bag partagent le cache", async () => {

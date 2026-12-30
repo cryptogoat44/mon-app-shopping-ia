@@ -860,7 +860,7 @@ export const en: Catalog = {
       known_shop: "Well-known shop",
       unusual_price: "Unusually low price",
       hint: "Explains this note.",
-      explanation: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, the official store of the piece's brand comes first only when ${BRAND} could confirm it is the store of this piece's brand, which isn't always the case, even when it carries the label; other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`,
+      explanation: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, offers whose title names the same brand and model come first; when equally close, the official store of the piece's brand comes first only when ${BRAND} could confirm it is the store of this piece's brand, which isn't always the case, even when it carries the label; other official brand stores and well-known shops move up a little, and unusually low prices come last. Always check the shop before you pay.`,
       close: "OK",
     },
     showAllProposals: "Also show suggestions without a price",
@@ -936,6 +936,29 @@ export const en: Catalog = {
     // "About ⓘ" on the chip row opens a sheet with short sections, only those that apply (components/about-results.tsx,
     // lib/about-results.ts). They carry, shortened, the explanations of the former ⓘ sheets; the short labels stay next
     // to each link. The full detail stays in the terms of use (link at the bottom of the sheet). FOR THE LAWYER TO REVIEW.
+    // 30 December 2026 (legal review): how the list on screen is ordered, in one discreet line, and its short explanation
+    // (lib/ranking-note.ts, components/about-results.tsx). To be reviewed by the lawyer, like the terms.
+    ranking: {
+      notes: {
+        likeness: "Sorted by similarity",
+        words: "Your words, then similarity",
+        brand: "The brand, then similarity",
+        price_asc: "Sorted by price, low to high",
+        price_desc: "Sorted by price, high to low",
+        other: "How results are ordered",
+      },
+      hint: "Explains how the results are ranked.",
+      title: "How we rank results",
+      criterionTitle: "What decides the order",
+      chosenPrice: "You chose to sort by price: prices in one currency come first, then other currencies, then pieces with no price shown.",
+      criterion: "By default, pieces go from the closest to the least close to your search, in the order of Google's visual search. Their price and stock make no difference.",
+      before: `First, if there are any: the pieces that match your words, then the one from its brand's official store, when ${BRAND} could confirm it. A page recognized as a list or a bad link comes last.`,
+      shops: "In “This piece at other shops”, offers whose title names the same brand and model come first; when equally close, official and well-known shops move up a little. Unusually low prices come last.",
+      removedTitle: "Shops we leave out",
+      removed: "When we recognize them, we remove pages where you can't buy, wholesale or trade-only sites, and offers that look too dubious.",
+      commissionTitle: "No commission changes the order",
+      commission: "A shop may pay us a commission when you buy. It changes neither the pieces suggested nor their order. No brand or shop pays for a better place.",
+    },
     about: {
       link: "About",
       linkLabel: "About these results",
@@ -945,7 +968,7 @@ export const en: Catalog = {
       likeness: "In “Relevance”, suggestions go from the closest to the least close to your search, whatever their price and stock; a page that isn't the piece's own comes last. The other sorts order by price.",
       verdict: `“Piece identified”: at least two different well-known shops or official brand stores (no marketplaces or resale sites) name the same brand and the same model in their titles; “probably found”: only one. This sentence doesn't change the order, and ${BRAND} checks neither whether a piece is an original nor its condition.`,
       marksTitle: "Shop labels",
-      marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, official and well-known shops move up a little; unusually low prices come last.`,
+      marks: `${BRAND} labels official brand stores, well-known shops and unusually low prices. In “This piece at other shops”, when equally close, official and well-known shops move up a little; unusually low prices come last.`,
       marksOfficial: `The official store of the piece's brand only comes first there if ${BRAND} could confirm that it really is that brand's store: this isn't always the case, even when it carries the label.`,
       marksBrandFirst: `When ${BRAND} could confirm that an offer comes from the official store of the piece's brand and that its title names the same brand and model, it comes first in “Relevance”: the same rule for every brand, and none pays for it. This isn't always possible, even when a shop carries the label.`,
       marksCheck: "Always check the shop before you pay.",
