@@ -119,7 +119,8 @@ export const tryonEn: TryonCatalog = {
     otherAppDetail: "The image and the link to the piece",
     choose: "Who do you want to ask?",
     question: "Should I get it?",
-    note: (question: string) => `The image is sent with “${question}”. Your friend can see it for 30 days. Deleting the message erases it, unless it was reported.`,
+    note: (question: string) =>
+      `The image is sent with “${question}”. Your friend can see it for 30 days at most, and could keep a copy. Deleting the message erases it. If it was reported, our moderation keeps the image, within the same limit.`,
     peopleEmpty: "Search for a friend to ask for their opinion.",
     sent: (name: string) => `Sent to ${name}`,
   },
@@ -264,5 +265,10 @@ export const tryonEn: TryonCatalog = {
     withdrawing: "Withdrawing…",
     withdrawn: "Consent withdrawn. You'll be asked again before your next try-on.",
     error: "Your withdrawal couldn't be saved. Please try again.",
+    imagesTitle: "Also delete the images you posted or sent?",
+    imagesBody: "Your consent is withdrawn. The posts and messages with these images will be deleted.",
+    imagesErase: "Delete",
+    imagesErased: "Your try-on images are deleted.",
+    imagesError: "Some images couldn't be deleted.",
   },
 };

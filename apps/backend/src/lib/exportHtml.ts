@@ -17,6 +17,7 @@ import {
 import type { ExportLookups } from "./exportLookups.js";
 import {
   APP_LOCALE_LABELS,
+  CONSENT_CHOICE_LABELS,
   CONSENT_TYPE_LABELS,
   CONVERSION_STATUS_LABELS,
   ENTITLEMENT_LABELS,
@@ -134,6 +135,8 @@ export interface ExportHtmlOptions {
   timeZone: string;
   /** Origine de notre stockage Supabase (seules images affichées), ou null. */
   storageOrigin: string | null;
+  /** Les adresses des photos s'ouvrent un jour seulement (migration 0074). */
+  photosExpire?: boolean;
   /** Colonne inconnue rencontrée : l'appelant la journalise (section et nom
    * de colonne seulement, jamais sa valeur). */
   onUnknownColumn?: (section: ExportDataKey, column: string) => void;
@@ -1124,6 +1127,7 @@ function consentsSection(ctx: Ctx): Html {
   const cards = newestFirst(ctx.data.consents, "created_at").map((row) =>
     new Card(ctx, "consents", row)
       .use("type")
+      .field("choice", enumLabel(ctx, CONSENT_CHOICE_LABELS, row.choice))
       .field("granted_at")
       .field("revoked_at")
       .field("document_version")
@@ -1567,7 +1571,7 @@ ${accountName ? html`<p class="meta">${tr(ctx, EXPORT_TEXT.accountLine, { accoun
 <section class="intro">
 <p>${tr(ctx, EXPORT_TEXT.introWhat)}</p>
 <p>${tr(ctx, EXPORT_TEXT.introPrivate)}</p>
-<p>${tr(ctx, EXPORT_TEXT.introPhotos)}</p>
+<p>${tr(ctx, ctx.photosExpire ? EXPORT_TEXT.introPhotosExpire : EXPORT_TEXT.introPhotos)}</p>
 <p>${tr(ctx, EXPORT_TEXT.introPurposes)}</p>
 <p>${tr(ctx, EXPORT_TEXT.introTechnical)}</p>
 </section>

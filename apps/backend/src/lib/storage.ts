@@ -53,6 +53,22 @@ export async function removeWithAttempts(files: Pick<BucketFiles, "remove">, pat
   return (await withAttempts(() => files.remove(paths), (result) => !result.error)) !== null;
 }
 
+/** Signe ces chemins d'un espace pour `seconds` : chemin → adresse. Un fichier
+ * absent manque dans la réponse ; null : le stockage ne répond pas. */
+export async function signPaths(fastify: Pick<FastifyInstance, "supabaseAdmin">, bucket: string, paths: string[], seconds: number): Promise<Map<string, string> | null> {
+  const signed = new Map<string, string>();
+  try {
+    for (const part of chunks(paths)) {
+      const { data, error } = await fastify.supabaseAdmin.storage.from(bucket).createSignedUrls(part, seconds);
+      if (error || !data) return null;
+      for (const link of data) if (link.path && link.signedUrl && !link.error) signed.set(link.path, link.signedUrl);
+    }
+    return signed;
+  } catch {
+    return null;
+  }
+}
+
 /** Vide le dossier `userId` d'un bucket. Ne s'arrête jamais sur un fichier
  * qui refuse de s'effacer, et ne boucle jamais : un lot refusé est compté
  * comme resté, puis sauté (il précède les suivants dans l'ordre des noms). */

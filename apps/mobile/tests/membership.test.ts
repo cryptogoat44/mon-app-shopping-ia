@@ -51,6 +51,13 @@ describe("lecture stricte", () => {
     expect(readMembership({ ...recent, nextFormula: "gratuit", paidWithApple: "oui", fairUseSearches: -1 })).toEqual(older);
   });
 
+  it("les baisses à venir : lues une par une ; une ligne illisible, ou une hausse, ne se dit pas", () => {
+    const drop = { kind: "photos", from: 100, to: 80 };
+    expect(readMembership({ ...FREE, quotaDrops: [drop] })).toEqual({ ...FREE, quotaDrops: [drop] });
+    expect(readMembership({ ...FREE, quotaDrops: [drop, { kind: "autre", from: 2, to: 1 }, { kind: "videos", from: 1, to: 2 }, null] })?.quotaDrops).toEqual([drop]);
+    for (const quotaDrops of [[], "non", null, [{ kind: "photos", from: 100, to: -1 }]]) expect(readMembership({ ...FREE, quotaDrops })).toEqual(FREE);
+  });
+
   it("refuse tout le reste", () => {
     for (const change of [
       { formula: "or" },

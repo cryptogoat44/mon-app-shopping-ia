@@ -26,7 +26,8 @@ import { DatabaseReadError, INVALID_CURSOR, INVALID_ID, cursorQuerySchema, idPar
 import { canViewPost, findViewablePost, readDefaultPrivacy, shownPosts } from "../lib/visibility.js";
 import { fetchHdImageUrls } from "../lib/pieceImages.js";
 import { PHOTO_SIZES, optimizePhoto } from "../lib/photos.js";
-import { removeOwnedFiles, storageLeftovers } from "../lib/storage.js";
+import { erasePost } from "../lib/ownErase.js";
+import { closeOldAddresses, privatePhotosReady } from "../lib/photoAddresses.js";
 import { CONTENT_NOT_ALLOWED, containsBannedWords } from "../lib/contentFilter.js";
 import { notInFilter, reportedIdsFor } from "../lib/reportedByViewer.js";
 import { withoutSuspendedFaces } from "../lib/profileModeration.js";
@@ -35,15 +36,14 @@ import { notify } from "../lib/notify.js";
 import { fetchBlockedUserIds } from "../lib/blocks.js";
 import { toMemberRows } from "../lib/memberRows.js";
 import { commentThreadsReady } from "../lib/comments.js";
-import { POST_EXTRAS_UNAVAILABLE, postExtrasReady } from "../lib/postExtras.js";
+import { POST_EXTRAS_UNAVAILABLE, extraPhotoUrls, postExtrasReady } from "../lib/postExtras.js";
 import { PEOPLE_TAG_NOT_FOUND, dropUnseeableTags, resolvePeopleTags } from "../lib/peopleTags.js";
 import { readSavedState, savedPostsReady } from "../lib/savedPosts.js";
 import { ImageQueueFullError } from "../lib/imageSafety.js";
 import { PINS_UNAVAILABLE, profileExtrasReady } from "../lib/profileExtras.js";
 import { ACCOUNT_SUSPENDED, isSuspended } from "../lib/moderation.js";
-import { readPostTryons, storedPieces } from "../lib/tryon/posts.js";
+import { readPostTryons } from "../lib/tryon/posts.js";
 import { isPublishedTryon } from "../lib/tryon/publishedImage.js";
-import { pieceUrls } from "../lib/tryon/shares.js";
 import { consumeRateLimit } from "../plugins/rateLimit.js";
 
 // Une publication ne peut pas devenir une liste sans fin de tags — reste
@@ -73,6 +73,12 @@ const CREATABLE_POST_TYPES = ["lifestyle", "purchase"] as const;
 const updatePostSchema = z.object({
   privacy: z.enum(PRIVACY_LEVELS),
 });
+
+/** Moins de monde voit-il la publication après ce changement ? (« public », puis « abonnés », puis « moi seul ») */
+function isTighter(before: unknown, after: (typeof PRIVACY_LEVELS)[number]): boolean {
+  const width = { public: 2, followers: 1, private: 0 };
+  return width[after] < (width[before as keyof typeof width] ?? 2);
+}
 
 // Personnes identifiées (migration 0047) : PEOPLE_TAGS_MAX comptes distincts au plus.
 const peopleTagsInputSchema = z
@@ -926,6 +932,10 @@ export default async function postsRoutes(fastify: FastifyInstance) {
     if (!body) return;
     const userId = request.user!.id;
 
+    // La visibilité d'avant, pour savoir si moins de monde la verra (migration 0074 ; sans elle, rien à savoir).
+    const before = (await privatePhotosReady(fastify)) ? await fastify.supabaseAdmin.from("posts").select("privacy").eq("id", params.id).eq("user_id", userId).maybeSingle() : null;
+    if (before?.error) throw new DatabaseReadError("Lecture d'une publication impossible");
+
     // Une publication masquée par la modération est introuvable, même pour son auteur (lib/visibility.ts).
     const { data: updated } = await fastify.supabaseAdmin
       .from("posts")
@@ -945,8 +955,19 @@ export default async function postsRoutes(fastify: FastifyInstance) {
         request.log.warn("Visibilité réduite : identifications non relues");
       });
     }
+    let row = parsePostRow(updated);
+    // Moins de monde la voit : les adresses déjà données de ses photos s'éteignent (lib/photoAddresses.ts).
+    if (before?.data && isTighter(before.data.privacy, body.privacy)) {
+      const extras = await extraPhotoUrls(fastify, userId, params.id).catch(() => {
+        request.log.error("Visibilité réduite : photos illisibles, leurs adresses s'éteignent seules");
+        return [];
+      });
+      await closeOldAddresses(fastify, userId, [row.media_url, row.media_thumb_url ?? null, ...extras]);
+      const renamed = await fastify.supabaseAdmin.from("posts").select("*").eq("id", params.id).maybeSingle();
+      if (!renamed.error && renamed.data) row = parsePostRow(renamed.data);
+    }
     // La visibilité est déjà changée : l'auteur illisible ne doit pas répondre « erreur ».
-    const [hydrated] = await hydratePosts(fastify, [parsePostRow(updated)], userId, undefined, true);
+    const [hydrated] = await hydratePosts(fastify, [row], userId, undefined, true);
     return reply.send(hydrated);
   });
 
@@ -969,32 +990,11 @@ export default async function postsRoutes(fastify: FastifyInstance) {
     if (!post) {
       return reply.code(404).send({ error: "post_not_found", message: "Publication introuvable." });
     }
-    // Photos 2 à 5 (migration 0047) : lues AVANT la suppression (la base les
-    // efface en cascade), pour effacer aussi leurs fichiers. Lecture
-    // impossible : rien n'est supprimé, à réessayer — jamais une photo laissée
-    // en ligne derrière une publication supprimée.
-    const extraFiles: string[] = [];
-    if (await postExtrasReady(fastify)) {
-      const extras = parseDbRows(
-        POST_MEDIA_ROWS,
-        await fastify.supabaseAdmin.from("post_media").select("post_id, position, media_url, media_thumb_url").eq("post_id", params.id).eq("user_id", userId),
-        "Photos d'une publication à supprimer"
-      );
-      for (const photo of extras) extraFiles.push(photo.media_url, photo.media_thumb_url);
-    }
-    // Essai publié (migration 0067) : les copies des images de ses pièces, de même.
-    extraFiles.push(...pieceUrls(await storedPieces(fastify, { id: params.id, media_url: post.media_url as string | null })));
-
-    const { error } = await fastify.supabaseAdmin.from("posts").delete().eq("id", params.id).eq("user_id", userId);
-    if (error) {
-      request.log.error({ error }, "Échec de suppression d'une publication");
+    // Avec toutes ses photos, et celles de ses pièces pour un essai publié (lib/ownErase.ts). Lecture
+    // impossible : rien n'est supprimé, à réessayer.
+    if (!(await erasePost(fastify, request.log, userId, { id: params.id, media_url: post.media_url as string | null, media_thumb_url: post.media_thumb_url as string | null }))) {
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
-
-    // Plusieurs essais : la publication n'est plus là, personne ne reviendrait effacer une photo restée en ligne.
-    const urls = [post.media_url as string | null, post.media_thumb_url as string | null, ...extraFiles];
-    const leftovers = storageLeftovers([await removeOwnedFiles(fastify, "post-media", urls.flatMap((url) => (url ? [{ ownerId: userId, url }] : [])))]);
-    if (leftovers.length > 0) request.log.error({ leftovers }, "Publication supprimée : fichiers restés dans le stockage");
     return reply.code(204).send();
   });
 

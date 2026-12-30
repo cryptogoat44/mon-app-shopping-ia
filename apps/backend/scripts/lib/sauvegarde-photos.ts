@@ -293,7 +293,7 @@ export interface RestoreReport {
 
 /** Types acceptés en restauration : ceux que Spotto enregistre (des JPEG
  * aujourd'hui) et les formats d'image courants. Jamais du HTML ni du SVG,
- * même si la copie a été trafiquée : les buckets de photos sont publics. */
+ * même si la copie a été trafiquée : ces fichiers s'ouvrent dans un navigateur. */
 export const RESTORABLE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/heic", "image/gif"] as const;
 
 /** Une clé de la copie qu'on accepte de remettre dans Supabase :

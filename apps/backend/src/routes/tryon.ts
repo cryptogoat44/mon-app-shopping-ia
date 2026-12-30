@@ -70,6 +70,7 @@ import { readLiveConfig, TRYON_LIVE_CONSENT_VERSION, type LiveConfigState } from
 import { formulaLedger, monthlyLedger, type PhotoCompletion, type PhotoLedger, type PhotoReservation } from "../lib/tryon/photoLedger.js";
 import { TryonProviderError, type TryOnProvider, type TryonRunOutput } from "../lib/tryon/provider.js";
 import { createTryonProvider } from "../lib/tryon/providers/index.js";
+import { eraseOwnImages, hasOwnImages } from "../lib/tryon/ownImages.js";
 import { rememberOwnResult } from "../lib/tryon/ownResult.js";
 import { publishingReady } from "../lib/tryon/posts.js";
 import { sharesReady, sharesSchemaState } from "../lib/tryon/shares.js";
@@ -540,8 +541,25 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
         request.log.error({ error }, "Essayage : retrait du consentement impossible");
         return reply.code(500).send(INTERNAL_ERROR);
       }
-      const response: TryonConsentResponse = { consent: { required: true, version: mode === "live" ? TRYON_LIVE_CONSENT_VERSION : TRYON_CONSENT_VERSION } };
+      const response: TryonConsentResponse = {
+        consent: { required: true, version: mode === "live" ? TRYON_LIVE_CONSENT_VERSION : TRYON_CONSENT_VERSION },
+        // L'app demande alors « Effacer aussi vos images publiées ou envoyées ? » (lib/tryon/ownImages.ts).
+        ...(mode === "photo" ? { imagesLeft: await hasOwnImages(fastify, request.log, request.user!.id) } : {}),
+      };
       return reply.send(response);
+    }
+  );
+
+  // ---- Effacer ses images publiées ou envoyées, toujours possible (même éteint, même suspendu) ----
+  fastify.delete(
+    "/api/tryon/images",
+    { preHandler: [fastify.requireAuth, fastify.rateLimit("tryonConsent")], config: { rateLimitName: "tryonConsent" } },
+    async (request, reply) => {
+      const done = await eraseOwnImages(fastify, request.log, request.user!.id).catch((error: unknown) => {
+        request.log.error({ error }, "Images d'essayage illisibles, rien n'est effacé");
+        return false;
+      });
+      return done ? reply.code(204).send() : reply.code(500).send(INTERNAL_ERROR);
     }
   );
 

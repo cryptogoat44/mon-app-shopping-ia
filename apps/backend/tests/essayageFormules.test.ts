@@ -261,7 +261,8 @@ describe("vidéo et direct dans le statut, et leur consentement à part", () => 
     expect((await call("GET", "consent")).json()).toEqual({ consent: { given: true, version: TRYON_CONSENT_VERSION }, live: { given: false, version: TRYON_LIVE_CONSENT_VERSION } });
     expect((await call("POST", "consent", { version: "2020-01-v1", mode: "live" })).json().error).toBe("tryon_consent_outdated");
     expect((await call("POST", "consent", { version: TRYON_LIVE_CONSENT_VERSION, mode: "live" })).json()).toEqual({ consent });
-    expect((await call("DELETE", "consent")).json()).toEqual({ consent: { required: true, version: TRYON_CONSENT_VERSION } });
+    // `imagesLeft` : l'accord photo seul (tests/effacerEssais.test.ts).
+    expect((await call("DELETE", "consent")).json()).toEqual({ consent: { required: true, version: TRYON_CONSENT_VERSION }, imagesLeft: false });
     expect(fake.table("tryon_profiles")[0]).toMatchObject({ age_status: "adult", consent_withdrawn_at: NOW.toISOString(), live_consent_withdrawn_at: null, live_consent_version: TRYON_LIVE_CONSENT_VERSION });
     expect((await call("DELETE", "consent?mode=live")).json()).toEqual({ consent: { required: true, version: TRYON_LIVE_CONSENT_VERSION } });
     expect(fake.table("tryon_profiles")[0]!.live_consent_withdrawn_at).toBe(NOW.toISOString());

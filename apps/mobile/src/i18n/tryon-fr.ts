@@ -142,7 +142,9 @@ export const tryonFr = {
     choose: "À qui demander ?",
     /** Les mots qui partent avec l'image ; la feuille les montre avant l'envoi. */
     question: "Je la prends ?",
-    note: (question: string) => `L'image part avec « ${question} ». Votre ami la verra pendant 30 jours. Supprimer le message l'efface, sauf s'il a été signalé.`,
+    /** « Votre ami pourra… » : texte exact de l'avocat (30 décembre 2026). */
+    note: (question: string) =>
+      `L'image part avec « ${question} ». Votre ami pourra la voir 30 jours au plus, et pourrait en garder une copie. Supprimer le message l'efface. S'il a été signalé, notre modération garde l'image, dans la même limite.`,
     peopleEmpty: "Cherchez un ami pour lui demander son avis.",
     sent: (name: string) => `Envoyé à ${name}`,
   },
@@ -298,6 +300,12 @@ export const tryonFr = {
     withdrawing: "Retrait…",
     withdrawn: "Accord retiré. Il vous sera redemandé avant votre prochain essai.",
     error: "Le retrait n'a pas pu être enregistré. Réessayez.",
+    /** Demandé juste après le retrait, s'il reste de ces images (question exacte de l'avocat, 30 décembre 2026). */
+    imagesTitle: "Effacer aussi vos images publiées ou envoyées ?",
+    imagesBody: "Votre accord est retiré. Les publications et les messages avec ces images seront supprimés.",
+    imagesErase: "Effacer",
+    imagesErased: "Vos images d'essai sont effacées.",
+    imagesError: "Des images n'ont pas pu être effacées.",
   },
 } as const;
 

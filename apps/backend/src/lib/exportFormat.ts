@@ -115,18 +115,19 @@ export function siteOf(href: string): string {
   return labels.length > 2 && !/^\d+$/.test(labels[labels.length - 1]!) ? labels.slice(-2).join(".") : host;
 }
 
-/** Buckets publics de NOTRE stockage dont les images peuvent s'afficher dans
+/** Buckets de NOTRE stockage dont les images peuvent s'afficher dans
  * le fichier (photos de la personne, copies faites par notre serveur). */
 const DISPLAYABLE_BUCKETS = ["post-media", "avatars", "vault-media"] as const;
 
-/** Image de notre propre stockage public (même origine que SUPABASE_URL, un
- * des buckets ci-dessus) : la seule qui peut être affichée. Toute autre
+/** Image de notre propre stockage (même origine que SUPABASE_URL, un des
+ * buckets ci-dessus), par son adresse d'origine ou par une adresse signée
+ * (migration 0074) : la seule qui peut être affichée. Toute autre
  * image (Google, marchand, TikTok) reste un simple lien : ouvrir le fichier
  * ne contacte aucun site tiers. */
 export function isOwnStorageImage(href: string, storageOrigin: string | null): boolean {
   if (!storageOrigin) return false;
   const url = new URL(href);
-  return url.origin === storageOrigin && DISPLAYABLE_BUCKETS.some((bucket) => url.pathname.startsWith(`/storage/v1/object/public/${bucket}/`));
+  return url.origin === storageOrigin && DISPLAYABLE_BUCKETS.some((bucket) => ["public", "sign"].some((kind) => url.pathname.startsWith(`/storage/v1/object/${kind}/${bucket}/`)));
 }
 
 /** Navigateur et appareil, en clair (« Chrome · Mac ») ; l'en-tête complet

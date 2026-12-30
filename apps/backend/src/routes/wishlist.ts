@@ -9,6 +9,7 @@ import { findOwnMatch } from "../lib/ownMatches.js";
 import { realPageOfListing } from "../lib/keptLink.js";
 import { keptMatchIds } from "../lib/keptPieces.js";
 import { DatabaseReadError, INVALID_CURSOR, INVALID_ID, cursorQuerySchema, idParamsSchema, parseInput, webUrlOrNull, webUrlSchema } from "../lib/validation.js";
+import { isMemberPhoto } from "../lib/photoAddresses.js";
 import { deleteWishCopy, findWishPost } from "../lib/wishShare.js";
 import { collectionsReady, readCopy } from "../lib/collections.js";
 import { parisDay, trackNewWish } from "../lib/wishAlerts.js";
@@ -18,7 +19,8 @@ import { env } from "../env.js";
 
 // Liens d'une envie rangés tels que l'app les envoie : http ou https
 // seulement, 2 048 caractères au plus (lib/validation.ts, webUrlSchema).
-const typedLinksSchema = z.object({ imageUrl: webUrlSchema, merchantUrl: webUrlSchema.nullish() });
+// Jamais la photo d'un membre (lib/photoAddresses.ts, isMemberPhoto).
+const typedLinksSchema = z.object({ imageUrl: webUrlSchema.refine((url) => !isMemberPhoto(url)), merchantUrl: webUrlSchema.nullish() });
 
 const WISH_TITLE_MAX = 120;
 
@@ -96,7 +98,8 @@ export function toWishlistItem(
   return {
     id: row.id,
     title: row.title,
-    imageUrl: row.image_url,
+    // Rangée avant que ce soit refusé : la photo d'un membre n'est pas l'image d'une envie.
+    imageUrl: isMemberPhoto(row.image_url) ? "" : row.image_url,
     imageHdUrl,
     reference: row.reference,
     priceMin: row.price_min !== null ? Number(row.price_min) : null,

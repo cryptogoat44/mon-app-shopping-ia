@@ -382,6 +382,8 @@ export const EXPORT_COLUMNS = {
     type: shown("Document ou choix", "Document or choice"),
     granted_at: shown("Accepté le", "Accepted on"),
     revoked_at: shown("Refusé ou retiré le", "Declined or withdrawn on"),
+    // Migration 0074 : absente des lignes d'une base qui ne l'a pas.
+    choice: shown("Choix", "Choice"),
     document_version: shown("Version du texte", "Text version"),
     created_at: shown("Enregistré le", "Recorded on"),
   },
@@ -1346,7 +1348,8 @@ export const MERCHANT_LINK_CONTEXT_LABELS: Record<MerchantLinkContext, Bilingual
   received: { fr: "Une pièce reçue", en: "A piece you received" },
 };
 
-export const CONSENT_TYPE_LABELS: Record<ConsentType, Bilingual> = {
+/** « tryon_photo » et « tryon_live » : notés par la base elle-même (migration 0074), jamais reçus d'une app par /api/consents. */
+export const CONSENT_TYPE_LABELS: Record<ConsentType | "tryon_photo" | "tryon_live", Bilingual> = {
   terms: { fr: "Conditions d'utilisation", en: "Terms of use" },
   privacy_policy: { fr: "Politique de confidentialité", en: "Privacy policy" },
   age_declaration: { fr: `Déclaration d'âge (${MINIMUM_AGE} ans ou plus)`, en: `Age declaration (${MINIMUM_AGE} or older)` },
@@ -1354,6 +1357,15 @@ export const CONSENT_TYPE_LABELS: Record<ConsentType, Bilingual> = {
   marketing_email: { fr: "E-mails d'information", en: "Information emails" },
   analyse_video_ia: { fr: "Analyse automatique des vidéos par une IA", en: "Automatic video analysis by an AI" },
   affiliate_links: { fr: "Ouvrir avec un lien affilié", en: "Open with an affiliate link" },
+  tryon_photo: { fr: "Essayage virtuel photo", en: "Virtual try-on with a photo" },
+  tryon_live: { fr: "Essayage virtuel, vidéo et miroir", en: "Virtual try-on, video and mirror" },
+};
+
+/** Le choix fait (colonne `choice`, migration 0074). */
+export const CONSENT_CHOICE_LABELS: Record<"granted" | "refused" | "withdrawn", Bilingual> = {
+  granted: { fr: "Accord", en: "Agreed" },
+  refused: { fr: "Refus", en: "Declined" },
+  withdrawn: { fr: "Retrait de l'accord", en: "Consent withdrawn" },
 };
 
 /** Phrase qui suit l'auteur de la notification. */
@@ -1465,6 +1477,11 @@ export const EXPORT_TEXT = {
   introPhotos: {
     fr: "Vos photos s'affichent seulement quand votre appareil est connecté à Internet, et tant que votre compte existe. Les images des marchands, de Google ou de TikTok ne sont jamais chargées : ce sont de simples liens.",
     en: "Your photos only appear while your device is online, and while your account exists. Images from retailers, Google or TikTok are never loaded: they are plain links.",
+  },
+  /** Avec la migration 0074 : les adresses des photos expirent (lib/photoAddresses.ts). */
+  introPhotosExpire: {
+    fr: "Vos photos s'affichent pendant 24 heures, quand votre appareil est connecté à Internet : enregistrez celles que vous voulez garder. Les images des marchands, de Google ou de TikTok ne sont jamais chargées : ce sont de simples liens.",
+    en: "Your photos appear for 24 hours, while your device is online: save the ones you want to keep. Images from retailers, Google or TikTok are never loaded: they are plain links.",
   },
   introPurposes: {
     fr: "Pourquoi ces données sont utilisées, à qui elles sont transmises et combien de temps elles sont conservées : lisez la politique de confidentialité (Réglages > Politique de confidentialité).",

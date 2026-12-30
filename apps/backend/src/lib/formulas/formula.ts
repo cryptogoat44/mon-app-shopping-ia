@@ -5,6 +5,7 @@
 // Ici : la sonde de 0063 et la lecture de la formule d'un membre. Sans 0063,
 // tout fonctionne comme avant (100 recherches et 5 essais par mois civil).
 import type { FastifyInstance } from "fastify";
+import type { QuotaDrop } from "@monapp/shared-types";
 import { z } from "zod";
 import { env } from "../../env.js";
 import { functionAbsent, SCHEMA_UNKNOWN_RETRY_MS, type SchemaState } from "../schemaState.js";
@@ -132,4 +133,27 @@ export async function readMemberFormula(fastify: Database, userId: string): Prom
     paid: row.paid,
     nextFormula: row.next_formula,
   };
+}
+
+const QUOTA = z.number().int().min(0);
+const CHANGE_ROWS = z
+  .array(z.object({ searches: QUOTA, next_searches: QUOTA, photos: QUOTA, next_photos: QUOTA, videos: QUOTA, next_videos: QUOTA, live_minutes: QUOTA, next_live_minutes: QUOTA }))
+  .max(1);
+
+/** Ce qui baissera au prochain renouvellement de cet abonné (migration 0074) ; vide : rien, ou base sans 0074 (une baisse y
+ * compte tout de suite, comme avant). Illisible : rien non plus, sa formule se lit quand même, et ce sera dit à la prochaine lecture. */
+export async function readQuotaDrops(fastify: Database, userId: string): Promise<QuotaDrop[]> {
+  const { data, error } = await fastify.supabaseAdmin.rpc("member_quota_change", { p_user_id: userId, p_subscriptions: env.SUBSCRIPTIONS_ENABLED });
+  if (functionAbsent(error)) return [];
+  const rows = CHANGE_ROWS.safeParse(data);
+  if (error || !rows.success) {
+    fastify.log.warn({ code: error?.code ?? null }, "Baisse à venir illisible : non annoncée cette fois");
+    return [];
+  }
+  return rows.data.flatMap((row): QuotaDrop[] => [
+    { kind: "photos", from: row.photos, to: row.next_photos },
+    { kind: "videos", from: row.videos, to: row.next_videos },
+    { kind: "live", from: row.live_minutes, to: row.next_live_minutes },
+    { kind: "searches", from: row.searches, to: row.next_searches },
+  ]).filter((drop) => drop.to < drop.from);
 }

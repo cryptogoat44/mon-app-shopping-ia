@@ -30,7 +30,7 @@ import { z } from "zod";
 import { raiseAlert } from "./alerts.js";
 import { chunks, readAll } from "./pagedReads.js";
 import { SCHEMA_UNKNOWN_RETRY_MS, functionAbsent, type SchemaState } from "./schemaState.js";
-import { emptyUserFolder, extractOwnedStoragePath, removeWithAttempts, withAttempts, type StorageCleanup } from "./storage.js";
+import { emptyUserFolder, extractOwnedStoragePath, removeWithAttempts, signPaths, withAttempts, type StorageCleanup } from "./storage.js";
 import { DatabaseReadError, parseDbRows } from "./validation.js";
 
 export type FilesDatabase = Pick<FastifyInstance, "supabaseAdmin" | "log">;
@@ -300,16 +300,9 @@ async function signedLinks(fastify: FilesDatabase, urls: readonly string[], kept
   const links = new Map<string, string>();
   const urlOf = new Map(urls.flatMap((url) => (kept.has(url) ? [[kept.get(url)!, url] as const] : [])));
   if (urlOf.size === 0) return links;
-  try {
-    const { data, error } = await fastify.supabaseAdmin.storage.from(QUARANTINE_BUCKET).createSignedUrls([...urlOf.keys()], seconds);
-    if (error || !data) throw new Error("signature refusée");
-    for (const link of data) {
-      const url = link.path ? urlOf.get(link.path) : undefined;
-      if (url && link.signedUrl && !link.error) links.set(url, link.signedUrl);
-    }
-  } catch {
-    fastify.log.warn({ count: urls.length }, "Photos masquées : adresses signées impossibles");
-  }
+  const signed = await signPaths(fastify, QUARANTINE_BUCKET, [...urlOf.keys()], seconds);
+  if (!signed) fastify.log.warn({ count: urls.length }, "Photos masquées : adresses signées impossibles");
+  for (const [path, link] of signed ?? []) links.set(urlOf.get(path)!, link);
   return links;
 }
 

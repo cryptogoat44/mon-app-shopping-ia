@@ -172,7 +172,9 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(tile).toContain('vignette: tile(radius.vignette, "transparent")');
     // En grille, la plinthe du chargement est posée par l'image elle-même, et s'en va avec l'arrivée de la photo.
     expect(tile).toContain('ground={variant === "grid"}');
-    expect(read("src/components/spot-image.tsx")).toContain("ground && (uri === null || loaded.uri !== uri) ? { backgroundColor: color.plinthe } : null");
+    // « Photos vraiment privées » (30 décembre 2026) : la photo, pas son adresse du moment (lib/photo-source.ts), pour ne pas
+    // remettre le fond quand l'adresse signée se renouvelle.
+    expect(read("src/components/spot-image.tsx")).toContain("ground && (shown === null || loaded.photo !== shown) ? { backgroundColor: color.plinthe } : null");
     expect(tile).not.toContain("maxWidth: 360");
   });
 
@@ -207,7 +209,8 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
   it("refusé : la taille mesurée oubliée quand la grande image arrive ; permis : une autre vignette repart de zéro", () => {
     const key = tile.match(/const imageKey = ([^;]+);/)![1];
     expect(key).not.toContain("hdUri");
-    expect(key).toBe("fallbackUri");
+    // La vignette, quelle que soit son adresse signée du moment (lib/photo-source.ts).
+    expect(key).toBe("photoKey(fallbackUri)");
     expect(tile).toContain("const naturalSize = natural?.uri === imageKey ? natural.size : null;");
   });
 
@@ -238,7 +241,7 @@ describe("la tuile de pièce (components/piece-tile.tsx)", () => {
     expect(image).toContain("useReportSize(hdOnTop ? current.hdSize : showThumb ? current.thumbSize : null, hdOnTop ? hd : showThumb ? thumb : null, onImageSize);");
     // Les cases qui ne demandent rien ne se redessinent pas au chargement.
     expect(image).toContain("onImageSize || onImageLoadedWithoutSize");
-    expect(image).toContain("setLoaded({ uri, size: naturalSize(event.source) });");
+    expect(image).toContain("setLoaded({ photo: shown, size: naturalSize(event.source) });");
     expect(image).not.toContain("onLoad={(event) => setLoaded(");
   });
 });

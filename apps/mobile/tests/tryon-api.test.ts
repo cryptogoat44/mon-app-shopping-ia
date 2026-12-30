@@ -75,8 +75,14 @@ describe("appels au serveur", () => {
     expect(await api.acceptTryonConsent("2026-12-v2")).toEqual({ required: false, version: "2026-12-v2" });
     expect(authorizedFetch).toHaveBeenLastCalledWith("/api/tryon/consent", { method: "POST", body: JSON.stringify({ version: "2026-12-v2" }) });
     authorizedFetch.mockResolvedValueOnce(json({ consent: { required: true, version: "2026-12-v2" } }));
-    expect(await api.withdrawTryonConsent()).toEqual({ required: true, version: "2026-12-v2" });
+    // Un serveur plus ancien ne parle pas des images : rien à demander.
+    expect(await api.withdrawTryonConsent()).toEqual({ consent: { required: true, version: "2026-12-v2" }, imagesLeft: false });
     expect(authorizedFetch).toHaveBeenLastCalledWith("/api/tryon/consent", { method: "DELETE" });
+    authorizedFetch.mockResolvedValueOnce(json({ consent: { required: true, version: "2026-12-v2" }, imagesLeft: true }));
+    expect((await api.withdrawTryonConsent()).imagesLeft).toBe(true);
+    authorizedFetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await api.eraseTryonImages();
+    expect(authorizedFetch).toHaveBeenLastCalledWith("/api/tryon/images", { method: "DELETE" });
   });
 
   it("essai : multipart (pièce, attestation, puis la photo en mémoire), réponse relue", async () => {
