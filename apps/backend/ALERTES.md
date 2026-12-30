@@ -55,10 +55,11 @@ où un e-mail est branché, il part d'un seul endroit : `notifyTryonAlert`
 
 - **Toujours** : une ligne `Alerte` dans le journal de Render (service
   `spotto-api`, onglet **Logs**). Personne n'est prévenu : il faut aller lire.
-- **Sur votre téléphone ou par e-mail** : seulement si `SENTRY_DSN` est rempli
-  sur Render **et** si la règle ci-dessous existe dans Sentry. C'est Sentry qui
-  envoie l'e-mail ou la notification ; le serveur n'envoie aucun e-mail
-  lui-même (aucun service d'e-mail n'est branché).
+- **Par e-mail** : seulement si `SENTRY_DSN` est rempli sur Render **et** si la
+  règle ci-dessous existe dans Sentry. C'est Sentry qui envoie l'e-mail ; le
+  serveur n'en envoie aucun lui-même (aucun service d'e-mail n'est branché).
+- **Avec une notification sur votre iPhone** : si, en plus, l'expéditeur de ces
+  e-mails est un « VIP » dans l'app Mail (étapes 3 et 4 ci-dessous).
 
 ## À régler dans Sentry (une fois)
 
@@ -66,8 +67,21 @@ où un e-mail est branché, il part d'un seul endroit : `notifyTryonAlert`
    `production`.
 2. Dans Sentry : **Alerts** → **Create Alert** → **Issues** →
    « A new issue is created », filtre « The event's tags match `alerte` is set »,
-   action : vous prévenir par e-mail **et** sur l'application Sentry du téléphone.
-3. Installer l'application Sentry sur le téléphone et s'y connecter.
+   action : vous prévenir **par e-mail**.
+3. Recevoir un premier e-mail : dans l'écran de la règle, le bouton d'essai
+   (« Send Test Notification », à vérifier). Rien n'arrive en quelques minutes :
+   regardez dans les courriers indésirables.
+4. Sur l'iPhone, dans l'app **Mail** (la boîte qui reçoit ces e-mails doit y
+   être) : ouvrez cet e-mail, touchez le nom de l'expéditeur, puis **Ajouter aux
+   VIP**. Ensuite, dans les réglages de l'iPhone, notifications de **Mail**,
+   **VIP** : allumez les alertes et le son (les noms peuvent changer d'une version
+   d'iOS à l'autre). Chaque alerte fait alors une notification, même si les autres
+   e-mails sont silencieux.
+
+⚠️ **N'installez pas d'application qui porte le nom de Sentry.** Au 30 décembre
+2026, nous n'en avons trouvé aucune d'officielle pour téléphone. Et ne touchez
+pas un lien dans un e-mail d'alerte inattendu : ouvrez Sentry vous-même, dans le
+navigateur.
 
 ## La sonde extérieure
 

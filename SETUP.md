@@ -135,6 +135,7 @@ Pour l'app sur votre iPhone, il faut un build de développement : voir BUILD-IPH
 | [apps/backend/supabase/emails/REGLAGES-SUPABASE.md](apps/backend/supabase/emails/REGLAGES-SUPABASE.md) | E-mails de connexion et réglages de Supabase |
 | [apps/mobile/EN-TETES-SITE.md](apps/mobile/EN-TETES-SITE.md) | En-têtes de sécurité du site, à coller dans Render |
 | [apps/backend/supabase/SAUVEGARDE-PHOTOS.md](apps/backend/supabase/SAUVEGARDE-PHOTOS.md) | La copie hebdomadaire des photos, et leur restauration |
+| [CLE-VOLEE.md](CLE-VOLEE.md) | Une clé secrète a fuité ou a été volée : la remplacer, dans quel ordre |
 | `apps/backend/supabase/mise-en-ligne/` | Les fichiers SQL de mise en production déjà utilisés (lot 5, voie C) |
 | [apps/backend/tests/fixtures/serpapi/LISEZ-MOI.md](apps/backend/tests/fixtures/serpapi/LISEZ-MOI.md) | Les réponses SerpApi enregistrées, rejouées par les tests |
 | `docs/` (sur votre Mac seulement) | Scripts de retour en arrière, nommer un administrateur, notes. Jamais envoyé sur GitHub : à sauvegarder en privé. |
