@@ -13,6 +13,7 @@ import { storedLiveConsent } from "../src/lib/tryon/liveConsent.js";
 import type { LiveTryonProvider } from "../src/lib/tryon/live.js";
 import { FakeProvider } from "../src/lib/tryon/providers/fake.js";
 import { MockLiveProvider } from "../src/lib/tryon/providers/liveMock.js";
+import type { PictureCheckState } from "../src/lib/tryon/pictureCheck.js";
 import type { TryOnProvider } from "../src/lib/tryon/provider.js";
 import { fakeSupabase, type FakeDbOptions, type Row } from "./fakeSupabase.js";
 import { formulasRpc, type FakeFormula, type FakeFormulasOptions } from "./fakeTryonFormules.js";
@@ -143,6 +144,8 @@ export interface AppSetup {
   live?: LiveConfigState;
   provider?: LiveTryonProvider;
   photoProvider?: TryOnProvider;
+  /** Contrôle des images : éteint par défaut. */
+  pictureCheck?: PictureCheckState;
   minimumAge?: 15 | 18;
   now?: () => Date;
   userId?: string;
@@ -178,7 +181,7 @@ export async function tryonBench(fake: Fake, setup: AppSetup = {}): Promise<Fast
     minimumAge: setup.minimumAge ?? (18 as const),
     now: setup.now ?? (() => NOW),
   };
-  await app.register(tryonRoutes, { ...common, provider: setup.photoProvider ?? new FakeProvider() });
+  await app.register(tryonRoutes, { ...common, provider: setup.photoProvider ?? new FakeProvider(), pictureCheck: setup.pictureCheck ?? { state: "off" } });
   await app.register(tryonLiveRoutes, { ...common, provider: setup.provider ?? new MockLiveProvider() });
   await app.ready();
   return app;

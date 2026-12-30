@@ -59,7 +59,7 @@ import { ageStatusFor } from "../lib/tryon/ageGate.js";
 import { notifyTryonAlert, type TryonAlertKind } from "../lib/tryon/alerts.js";
 import { addAiBand } from "../lib/tryon/band.js";
 import { dayIn, dayKeyAt, monthKeyAt } from "../lib/tryon/calendar.js";
-import { isProductionServer, logTryonConfigState, readTryonConfig, TRYON_CONSENT_VERSION, type TryonConfig, type TryonConfigState } from "../lib/tryon/config.js";
+import { isProductionServer, logTryonConfigState, readTryonConfig, TRYON_CONSENT_NAMES_PICTURE_CHECK, TRYON_CONSENT_VERSION, type TryonConfig, type TryonConfigState } from "../lib/tryon/config.js";
 import { ACCESS_REFUSALS, accessRefusal, ageGateOf, consentStateOf, hasStandingConsent, type TryonAccessRefusal } from "../lib/tryon/consent.js";
 import { tryonGarmentUrls } from "../lib/tryon/eligibility.js";
 import type { TryonFailureCode } from "../lib/tryon/failures.js";
@@ -69,6 +69,7 @@ import { isIntimatePiece } from "../lib/tryon/intimateWear.js";
 import { readLiveConfig, TRYON_LIVE_CONSENT_VERSION, type LiveConfigState } from "../lib/tryon/liveConfig.js";
 import { LIVE_FEATURES, profileFor, type LiveFeature } from "../lib/tryon/liveConsent.js";
 import { formulaLedger, monthlyLedger, type PhotoCompletion, type PhotoLedger, type PhotoReservation } from "../lib/tryon/photoLedger.js";
+import { PICTURE_CHECK_TIMEOUT_MS, readPictureCheck, type PictureCheckState } from "../lib/tryon/pictureCheck.js";
 import { TryonProviderError, type TryOnProvider, type TryonRunOutput } from "../lib/tryon/provider.js";
 import { createTryonProvider } from "../lib/tryon/providers/index.js";
 import { rememberOwnResult } from "../lib/tryon/ownResult.js";
@@ -215,6 +216,8 @@ export interface TryonRoutesOptions {
   provider?: TryOnProvider;
   /** Réglages de la vidéo et du direct (tests) ; sinon lus de src/env.ts. */
   liveState?: LiveConfigState;
+  /** Contrôle des images (tests) ; sinon lu de src/env.ts. */
+  pictureCheck?: PictureCheckState;
   /** Âge minimum (tests) ; sinon TRYON_MINIMUM_AGE. */
   minimumAge?: 15 | 18;
   /** Horloge (tests). */
@@ -234,8 +237,11 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
   const now = options.now ?? (() => new Date());
   const db = fastify.supabaseAdmin;
 
-  /** Les réglages si les deux interrupteurs sont allumés, sinon null. */
-  const active = () => activeTryonConfig(configState, flag);
+  const pictureCheck = options.pictureCheck ?? readPictureCheck(env, TRYON_CONSENT_NAMES_PICTURE_CHECK, fastify.log);
+
+  /** Les réglages si les deux interrupteurs sont allumés, sinon null. Le
+   * contrôle des images demandé sans tout ce qu'il lui faut : fermé aussi. */
+  const active = async () => (pictureCheck.state === "incomplete" ? null : activeTryonConfig(configState, flag));
   const countryOpen = tryonCountryGuard(fastify);
 
   /** Faut-il être majeur ? Toujours sans 0063 : les fonctions de 0042 l'exigent. */
@@ -342,6 +348,16 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
     } finally {
       garment.fill(0);
     }
+  }
+
+  /** Contrôle d'une image (lib/tryon/pictureCheck.ts), s'il est allumé : tout ce qui n'est pas un oui net arrête l'essai. */
+  async function checkPicture(log: FastifyBaseLogger, step: "photo" | "result", jpeg: Buffer): Promise<void> {
+    if (pictureCheck.state !== "ready") return;
+    const verdict = await pictureCheck.check(jpeg);
+    if (verdict === "ok") return;
+    log.warn({ step, verdict }, "Essayage : image arrêtée par le contrôle");
+    const kind = verdict === "refused" ? "moderation_blocked" : "unavailable";
+    throw new TryonStepFailure(kind, PROVIDER_FAILURES[kind].status, PROVIDER_FAILURES[kind].body);
   }
 
   /** L'image produite, avec son bandeau « Image générée par IA » et sa métadonnée IPTC. */
@@ -615,20 +631,25 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
         if (reservation.status !== "reserved") return await refusedReservation(request, reply, reservation.status, config);
         // Un seul délai pour tout l'appel au fournisseur, à partir d'ici.
         const deadline = now().getTime() + TRYON_TRY_DEADLINE_MS;
-        const timeLeft = () => deadline - now().getTime();
+        // Le contrôle de l'image créée, s'il est allumé, garde son temps.
+        const kept = pictureCheck.state === "ready" ? PICTURE_CHECK_TIMEOUT_MS : 0;
+        const timeLeft = () => deadline - kept - now().getTime();
         // Crédits du résultat déjà payé chez le fournisseur (un échec du bandeau ensuite les a coûtés).
         let paidCredits = 0;
 
         try {
-          // 4. Solde de crédits ; 5. photo ; 6-7. pièce et fournisseur ; 8. bandeau.
+          // 4. Solde de crédits ; 5. photo, et son contrôle ; 6-7. pièce et
+          // fournisseur ; 8. bandeau, et contrôle de l'image telle qu'elle s'affichera.
           await ensureProviderCredits(request.log, config, provider);
           const personImage = await preparePhoto(upload.photo);
           buffers.push(personImage);
+          await checkPicture(request.log, "photo", personImage);
           const { output, garment } = await runWithGarmentFallback(provider, personImage, garmentUrls, locale, timeLeft);
           buffers.push(output.image);
           paidCredits = output.creditsUsed;
           const banded = await bandResult(output.image, locale);
           buffers.push(banded);
+          await checkPicture(request.log, "result", banded);
 
           const durationMs = Date.now() - startedAt;
           const completion = await recordSuccess(request.log, ledger, reservation, output.creditsUsed, durationMs);
