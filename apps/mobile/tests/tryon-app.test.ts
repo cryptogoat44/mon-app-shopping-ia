@@ -119,7 +119,7 @@ describe("essayage : un seul code pour l'app et le site", () => {
     expect(notes).toContain("- Virtual try-on (TRYON_ENABLED): [ON/OFF].");
     // Vidéo et miroir (30 décembre 2026) : déclarés aussi, avec leurs propres interrupteurs et leur prestataire.
     expect(notes).toContain("- Essayage en vidéo et miroir (TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED) : [ON/OFF].");
-    expect(notes).toContain("- Video/live try-on (TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED): [ON/OFF]. Own consent; camera to Decart (US), not kept.");
+    expect(notes).toContain("- Video/live try-on (TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED): [ON/OFF]. Adults, France only, own consent; camera to Decart (US), which may keep it to train AI.");
     expect(read(join(MOBILE, "app-store/CONTROLE-BUILD.md"))).toContain("NSMicrophoneUsageDescription");
     expect(read(join(MOBILE, "app-store/CONFIDENTIALITE-APPLE.md"))).toContain("| **Decart** (essayage en vidéo et miroir, États-Unis");
     const english = [...notes.matchAll(/```text\n([\s\S]*?)```/g)][1]![1]!.trimEnd();

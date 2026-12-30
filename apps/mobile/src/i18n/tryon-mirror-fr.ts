@@ -73,7 +73,7 @@ export const tryonMirrorFr = {
   },
   leave: {
     title: "Quitter vos photos ?",
-    body: "Elles ne sont gardées nulle part : enregistrez d'abord celles que vous voulez.",
+    body: "Vous ne pourrez pas les retrouver : enregistrez d'abord celles que vous voulez.",
     confirm: "Quitter",
   },
 } as const;

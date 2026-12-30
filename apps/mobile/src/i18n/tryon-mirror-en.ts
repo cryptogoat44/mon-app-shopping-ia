@@ -64,7 +64,7 @@ export const tryonMirrorEn: Widen<typeof tryonMirrorFr> = {
   },
   leave: {
     title: "Leave without saving?",
-    body: "They are not saved anywhere: save the ones you want first.",
+    body: "You won't be able to get them back: save the ones you want first.",
     confirm: "Leave",
   },
 };
