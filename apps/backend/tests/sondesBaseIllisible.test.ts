@@ -274,6 +274,7 @@ describe("ce qui dit une panne au lieu de « rien » : état des messages, expor
     ["tryon_version", "tryon"],
     ["video_memory_version", "videoMemory"],
     ["usage_stats_version", "usageEvents"],
+    ["member_country", "memberCountry"],
   ] as const) {
     it(`export : sonde sans réponse (${what}), l'export entier échoue au lieu d'une section vide`, async () => {
       const { app, down } = await world();

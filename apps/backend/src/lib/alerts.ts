@@ -13,8 +13,13 @@
 // - plafond_ia : plafond du jour de l'IA d'Anthropic atteint ;
 // - echecs_repetes : 5 échecs ou plus en 15 minutes chez un fournisseur
 //   (IA de l'analyse vidéo, IA de la voie C, Google Shopping) ;
+// - abonnement_age : un abonnement payé chez Apple par un membre dont les
+//   18 ans ne sont pas vérifiés (inscrit quand même, routes/membership.ts) ;
 // - fichier_masque : une photo masquée n'a pas pu quitter son adresse
-//   publique, revenir ou s'effacer, après 3 essais (lib/moderationFiles.ts).
+//   publique, revenir ou s'effacer, après 3 essais (lib/moderationFiles.ts) ;
+// - retrait_demande : quelqu'un demande le retrait d'une image (lib/removals.ts) ;
+// - retrait_delai : cette demande attend toujours, 24 h puis 6 h avant la fin
+//   du délai de 48 heures, puis une fois le délai passé.
 // Les signalements (« signalement », « masquage_auto ») portent le même tag
 // mais partent de captureModerationEvent (lib/sentry.ts, chantier 3) : une
 // seule alerte par signalement.
@@ -23,7 +28,7 @@
 import { randomUUID } from "node:crypto";
 import { captureAlert } from "./sentry.js";
 
-export type AlertKind = "disjoncteur" | "plafond_recherches" | "seuil_recherches" | "plafond_ia" | "echecs_repetes" | "fichier_masque";
+export type AlertKind = "disjoncteur" | "plafond_recherches" | "seuil_recherches" | "plafond_ia" | "echecs_repetes" | "fichier_masque" | "abonnement_age" | "retrait_demande" | "retrait_delai";
 
 export const ALERT_LOG_MESSAGE = "Alerte";
 

@@ -62,7 +62,7 @@ function OfferRow({ offer }: { offer: VideoPieceOffer }) {
           <Text style={styles.offerName} numberOfLines={2}>
             {name}
           </Text>
-          <AffiliateMention isAffiliate={offer.isAffiliate} />
+          <AffiliateMention isAffiliate={offer.isAffiliate} url={offer.merchantUrl} />
         </View>
         {price ? <Text style={styles.offerPrice}>{price}</Text> : null}
         {/* La flèche des lignes (R31 : une icône de la famille, jamais un caractère). */}

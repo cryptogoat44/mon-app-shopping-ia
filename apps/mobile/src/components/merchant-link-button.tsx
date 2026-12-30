@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { useShopWatch } from "@/lib/use-purchase-question";
 import { AffiliateMention } from "@/components/affiliate-mention";
+import { useAffiliateNow } from "@/lib/use-rewards";
 import { Button } from "@/components/button";
 import { ExternalLinkIcon } from "@/components/icons";
 import { PieceShopLink } from "@/components/piece-caption";
@@ -39,7 +40,7 @@ export function MerchantLinkButton({
   merchantName,
   matchId,
   context,
-  isAffiliate,
+  isAffiliate: known,
   compact = false,
   primary = false,
   externalIcon = false,
@@ -88,6 +89,7 @@ export function MerchantLinkButton({
   // (grille des Envies, Vault, publications…), aucun écran ne guette : rien
   // ne change.
   const shop = useShopWatch();
+  const isAffiliate = useAffiliateNow(known, url);
   const label = t.merchant.viewAt(merchantName);
   const written = shopOnly && merchantName ? merchantName : label;
   const compactCap =

@@ -142,6 +142,12 @@ export async function membershipApp(setup: MembershipSetup = {}) {
       const { photos, videos, live_seconds } = QUOTAS[p_subscriptions ? formulaOf(p_user_id) : "gratuit"];
       return [{ photos_limit: photos, photos_left: Math.max(photos - 2, 0), videos_limit: videos, videos_left: videos, live_limit: live_seconds, live_left: live_seconds, photos_offered: 0 }];
     },
+    // L'âge, noté une seule fois (0042, commun avec l'essayage).
+    tryon_set_age: ({ p_user_id, p_status }) => {
+      if (fake.table("tryon_profiles").some((row) => row.user_id === p_user_id && row.age_status)) return false;
+      fake.table("tryon_profiles").push({ user_id: p_user_id, age_status: p_status, age_checked_at: new Date().toISOString(), consent_version: null, consent_accepted_at: null, consent_withdrawn_at: null });
+      return true;
+    },
     subscription_apply: (args) => {
       const rows = fake.table("apple_transactions");
       const row = rows.find((entry) => entry.transaction_id === args.p_transaction_id);

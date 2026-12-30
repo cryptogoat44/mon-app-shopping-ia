@@ -4,6 +4,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { POLICY_UPDATE_NOTICE } from "@monapp/shared-types";
 import { fetchLaunchConsents, recordAnalyticsChoice } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { countryRules } from "@/lib/app-country";
+import { useCountryRules } from "@/lib/use-app-country";
 import { parseSeenNotices, seenNoticesKey, shouldAskAnalytics, shouldShowNotice } from "@/lib/policy-notice";
 import { t } from "@/i18n";
 import { NoticeBanner } from "@/components/notice-banner";
@@ -37,7 +39,8 @@ export function AppNotices() {
         const next: Notice[] = [];
         const seen = parseSeenNotices(await AsyncStorage.getItem(seenNoticesKey(userId)).catch(() => null));
         if (shouldShowNotice(statuses, seen, POLICY_UPDATE_NOTICE)) next.push("policy");
-        if (shouldAskAnalytics(statuses)) next.push("analytics");
+        // Jamais demandé là où les statistiques sont éteintes (les États-Unis : lib/app-country.ts).
+        if (shouldAskAnalytics(statuses) && countryRules().usageStats) next.push("analytics");
         if (!cancelled) setQueue(next);
       } catch {
         // Lecture impossible (réseau) : rien cette fois-ci, nouvel essai au prochain lancement.
@@ -48,10 +51,12 @@ export function AppNotices() {
     };
   }, [userId]);
 
-  const current = queue[0];
+  // Le pays appris après coup : la question en attente disparaît.
+  const { usageStats } = useCountryRules();
+  const current = queue.find((notice) => notice !== "analytics" || usageStats);
   const next = () => {
     setError(null);
-    setQueue((items) => items.slice(1));
+    setQueue((items) => items.filter((item) => item !== current));
   };
 
   async function markPolicySeen() {

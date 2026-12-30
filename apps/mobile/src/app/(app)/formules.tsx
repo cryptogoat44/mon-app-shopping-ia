@@ -10,15 +10,18 @@ import { CloseIcon } from "@/components/icons";
 import { LinkPressable } from "@/components/link-pressable";
 import { FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { SafeAreaView } from "@/components/safe-area";
+import { SubscriptionAgeSheet } from "@/components/subscription-age-sheet";
 import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderButton, HeaderHairline, LARGE_TITLE_MAX_SCALE, ScreenTitle, useScrolledUnder } from "@/components/screen-header";
 import { getActiveLocale } from "@/i18n";
 import { formulesText } from "@/i18n/formules";
 import { formatDayMonth } from "@/lib/format";
 import { firstChoice, hasSubscription, isRunning, offerLines, outcomeNotice, type OutcomeNotice } from "@/lib/formulas";
+import { refreshMembership } from "@/lib/membership";
 import type { PurchaseOutcome, StorePrices } from "@/lib/purchase-flow";
 import { buyFormula, loadPrices, manageSubscription, restorePurchases } from "@/lib/store-purchase";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, asOneWord, blockWidth, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { useToast } from "@/lib/toast-context";
+import { rewardGain } from "@/lib/rewards";
 import { useFreshMembership } from "@/lib/use-fresh-membership";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
 import { lienSouligne } from "@/theme/accent";
@@ -62,6 +65,10 @@ export default function FormulasScreen() {
   const chosen = sold ? (sold.offers.find((offer) => offer.productId === picked && !isRunning(sold, offer.formula)) ?? firstChoice(sold)) : null;
   const price = chosen ? prices?.[chosen.productId] : undefined;
   const resetDay = sold ? asOneWord(formatDayMonth(sold.resetsOn, getActiveLocale())) : "";
+  // Ce qu'un achat ajoute, dit seulement si le serveur a ouvert les récompenses (`purchaseBonus`). « Si vous activez » : la phrase
+  // vaut aussi pour qui ne les a pas encore activées.
+  const gain = rewardGain(sold);
+  const more = gain && gain.searches > 0 ? text.searchesMore(gain.searches) : null;
   const freeNow = sold?.formula === "gratuit" && sold.searches && sold.photos ? text.freeNow(sold.searches.limit, sold.photos.limit, resetDay) : null;
 
   function close() {
@@ -81,8 +88,24 @@ export default function FormulasScreen() {
     if (navigation.isFocused()) close();
   }
 
+  // 18 ans partout : la date de naissance d'abord, si le serveur ne la connaît pas encore. Le bouton attend la réponse ; la feuille
+  // d'Apple ne s'ouvre qu'une fois celle-ci partie.
+  const [askingAge, setAskingAge] = useState(false);
+  const answerAge = useRef<((adult: boolean) => void) | null>(null);
+  const askAge = () =>
+    new Promise<boolean>((resolve) => {
+      answerAge.current = resolve;
+      setAskingAge(true);
+    });
+
   async function buy(offer: MembershipOffer) {
     setNotice(null);
+    if (sold?.subscriptionAge === "unknown") {
+      const adult = await askAge();
+      // La réponse est au serveur : elle n'est pas redemandée si la feuille d'Apple est refermée sans acheter.
+      void refreshMembership().catch(() => undefined);
+      if (!adult) return;
+    }
     tell(await buyFormula(offer.productId), offer);
   }
 
@@ -169,6 +192,7 @@ export default function FormulasScreen() {
                       key={offer.productId}
                       offer={offer}
                       price={prices?.[offer.productId]}
+                      more={more}
                       current={sold.formula === offer.formula}
                       running={isRunning(sold, offer.formula)}
                       selected={offer === chosen}
@@ -184,11 +208,6 @@ export default function FormulasScreen() {
                     {freeNow}
                   </Text>
                 ) : null}
-                {chosen && chosen.fairUseSearches > 0 ? (
-                  <Text style={styles.note} maxFontSizeMultiplier={cap(text.fairUse(chosen.fairUseSearches))}>
-                    {text.fairUse(chosen.fairUseSearches)}
-                  </Text>
-                ) : null}
               </View>
               {footerInPage ? footer : null}
             </>
@@ -200,13 +219,21 @@ export default function FormulasScreen() {
         </ScrollView>
         {footerInPage ? null : footer}
       </View>
+      <SubscriptionAgeSheet
+        visible={askingAge}
+        onClose={() => setAskingAge(false)}
+        onAnswer={(adult) => {
+          answerAge.current?.(adult);
+          answerAge.current = null;
+        }}
+      />
     </SafeAreaView>
   );
 }
 
 /** Une formule : son nom, son prix, ce qu'elle ouvre. Toute la carte se touche ; celle du membre (`current`) se lit seulement, sauf
  * s'il l'a résiliée : elle peut se reprendre. */
-function OfferCard({ offer, price, current, running, selected, onPress }: { offer: MembershipOffer; price: string | undefined; current: boolean; running: boolean; selected: boolean; onPress: () => void }) {
+function OfferCard({ offer, price, more, current, running, selected, onPress }: { offer: MembershipOffer; price: string | undefined; more: string | null; current: boolean; running: boolean; selected: boolean; onPress: () => void }) {
   const { width } = useWindowDimensions();
   const { offers: text, names } = formulesText;
   const lines = offerLines(offer, text);
@@ -218,7 +245,7 @@ function OfferCard({ offer, price, current, running, selected, onPress }: { offe
       accessibilityRole="radio"
       accessibilityState={{ checked: selected, disabled: running }}
       aria-checked={selected}
-      accessibilityLabel={[names[offer.formula], current ? text.current : null, price ? text.priceSpoken(price) : null, ...lines].filter(Boolean).join(", ")}
+      accessibilityLabel={[names[offer.formula], current ? text.current : null, price ? text.priceSpoken(price) : null, ...lines, more].filter(Boolean).join(", ")}
       testID={`formule-${offer.formula}`}
       style={withPressed(styles.card)}
     >
@@ -238,6 +265,11 @@ function OfferCard({ offer, price, current, running, selected, onPress }: { offe
           {line}
         </Text>
       ))}
+      {more ? (
+        <Text style={styles.more} maxFontSizeMultiplier={wordSafeMaxScale(more, font.caption, blockWidth(width))}>
+          {more}
+        </Text>
+      ) : null}
       {current ? <Text style={styles.current}>{text.current}</Text> : null}
       <View pointerEvents="none" style={[styles.edge, selected ? styles.edgeSelected : null]} />
     </Pressable>
@@ -271,6 +303,7 @@ const styles = themedStyles(() => ({
   price: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
   perMonth: { color: color.acier },
   line: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.acier },
+  more: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   current: { marginTop: space.sm, fontSize: font.caption, lineHeight: lineHeight.caption, fontWeight: weight.semibold, color: color.signeMot },
   // Le tour, posé par-dessus : choisir une carte ne bouge rien.
   edge: { position: "absolute", top: 0, bottom: 0, left: 0, right: 0, borderRadius: radius.photo, borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth, borderColor: color.filet },

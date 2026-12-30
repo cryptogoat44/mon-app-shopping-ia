@@ -94,7 +94,7 @@ describe("« Nous contacter » sans l'adresse à l'écran", () => {
     }
   });
 
-  it("Réglages et « Aide et contact » : seulement le lien ; sans adresse réelle, l'emplacement à compléter, jamais une valeur refusée", () => {
+  it("Réglages et « Aide et contact » : seulement le lien ; sans adresse réelle, rien (jamais un « à compléter », ni une valeur refusée)", () => {
     const settings = read("app/(app)/settings.tsx");
     // Charte d'homogénéité (croquis 28) : une ligne de la carte « Aide », comme ses voisines (48 pt, 16 pt).
     expect(settings).toContain("<ContactEntry email={CONTACT_EMAIL} rowStyle={styles.contactRow} linkStyle={styles.contactLabel} textStyle={styles.contactError} />");
@@ -107,7 +107,7 @@ describe("« Nous contacter » sans l'adresse à l'écran", () => {
     expect(entry).toContain('<ActionLine label={t.contact.link} accessibilityHint={t.contact.linkHint} sign="leave" onPress={() => void openMail()} />');
     expect(entry.match(/\{openFailed \? <ErrorMessage style=\{textStyle\}>\{openFailed === "copied" \? t\.contact\.openFailedCopied : t\.contact\.openFailed\}<\/ErrorMessage> : null\}/g)).toHaveLength(2);
     expect(read("components/action-line.tsx")).toContain('accessibilityRole={accessibilityRole ?? (sign === "leave" ? "link" : "button")}');
-    expect(help).toContain("if (!parts.some((part) => part.placeholder)) return null;");
+    expect(help).toMatch(/\{CONTACT_EMAIL \? <ContactEntry [^\n]* \/> : null\}/);
     // Refusé : l'adresse en texte sur la page.
     expect(help).not.toMatch(/>\s*\{CONTACT_EMAIL\}|<Text[^>]*>\s*\{email\}/);
   });

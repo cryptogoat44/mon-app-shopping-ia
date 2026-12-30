@@ -1,10 +1,16 @@
 // Les trois formules vues de l'app (migration 0063), et l'abonnement Apple.
 // - GET /api/membership : la formule du membre, ses compteurs, la date où ils
 //   repartent et les abonnements en vente. Sans 0063 : 404, comme avant.
+// - POST /api/membership/age : la date de naissance, demandée par l'app avant
+//   un premier achat (18 ans partout). Elle n'est pas gardée : seul « majeur »
+//   ou « mineur » l'est, au même endroit que pour l'essayage, qui ne la
+//   redemande donc pas (et inversement).
 // - POST /api/membership/apple : l'achat signé par Apple, donné par l'iPhone.
+//   Payé sans âge vérifié (ancienne app, achat fait depuis l'App Store) : il
+//   est inscrit comme les autres, et signalé (alerte « abonnement_age »).
 // - POST /api/apple/notifications : les messages de l'App Store, sans compte
 //   (Apple n'en a pas) ; seule la signature d'Apple les fait croire.
-// Les deux dernières n'existent pas (404) tant que SUBSCRIPTIONS_ENABLED est
+// Les trois dernières n'existent pas (404) tant que SUBSCRIPTIONS_ENABLED est
 // coupé, ou sans 0063. La limite de la dernière ne compte que les messages
 // REFUSÉS : tout arrive par la même adresse (le relais de l'hébergeur), et un
 // flot de faux messages ne doit pas faire perdre ceux d'Apple.
@@ -15,21 +21,30 @@ import { z } from "zod";
 import {
   APPLE_PURCHASE_INVALID_ERROR,
   APPLE_PURCHASE_OTHER_MEMBER_ERROR,
+  SUBSCRIPTION_MINIMUM_AGE,
   type AppleTransactionResponse,
   type FormulaCounter,
   type MembershipOffer,
   type MembershipStatus,
+  type SubscriptionAgeResponse,
+  type TryonAgeGate,
 } from "@monapp/shared-types";
 import { env } from "../env.js";
 import { handleAppleNotification } from "../lib/apple/notifications.js";
+import { raiseAlert } from "../lib/alerts.js";
 import { applyPurchase, readPurchase, type ApplePurchase } from "../lib/apple/purchases.js";
 import { AppleDataError, SIGNED_DATA_MAX_LENGTH } from "../lib/apple/signedData.js";
 import { formulasSchemaState, readMemberFormula, readQuotaDrops } from "../lib/formulas/formula.js";
 import { memberSearchCounter } from "../lib/formulas/searches.js";
-import { dayKeyAt } from "../lib/tryon/calendar.js";
+import { ageStatusFor } from "../lib/tryon/ageGate.js";
+import { dayIn, dayKeyAt } from "../lib/tryon/calendar.js";
 import { isProductionServer, readTryonConfig, type TryonConfigState } from "../lib/tryon/config.js";
 import { featureFlagReader } from "../lib/tryon/featureFlag.js";
 import { readLiveConfig, type LiveConfigState } from "../lib/tryon/liveConfig.js";
+import { AGE_ALREADY_SET, BIRTH_DATE_INVALID } from "../lib/tryon/replies.js";
+import { readTryonProfile, recordAgeStatus } from "../lib/tryon/store.js";
+import { tryonClosedFor } from "../lib/memberCountry.js";
+import { memberSeen } from "../lib/memberVisit.js";
 import { activeTryonConfig } from "../lib/tryon/switch.js";
 import { parseInput } from "../lib/validation.js";
 import { ABONNEMENTS } from "../listes/abonnements.js";
@@ -47,6 +62,7 @@ const OTHER_MEMBER = {
 const BODY_LIMIT = SIGNED_DATA_MAX_LENGTH + 1_000;
 const SIGNED = z.string().min(1).max(SIGNED_DATA_MAX_LENGTH);
 const PURCHASE_BODY = z.object({ transaction: SIGNED });
+const AGE_BODY = z.object({ birthDate: z.string().max(10) }).strict();
 const NOTIFICATION_BODY = z.object({ signedPayload: SIGNED });
 
 const COUNT = z.number().int().min(0);
@@ -95,9 +111,25 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
     return data !== null;
   }
 
-  /** Les essais qui restent ; rien tant que l'essayage est éteint. Vidéo et direct ont chacun leur interrupteur. */
-  async function tryonCounters(userId: string): Promise<TryonCounters> {
-    if (!(await activeTryonConfig(tryonConfig, tryonFlag))) return NO_TRYON;
+  /** Le membre a-t-il l'âge d'un abonnement ? Le statut de l'essayage (0042) : « adult » y veut toujours dire 18 ans ou plus. */
+  const subscriptionAge = async (userId: string): Promise<TryonAgeGate> => (await readTryonProfile(db, userId))?.age_status ?? "unknown";
+
+  /** Payé chez Apple sans ses 18 ans : l'argent est pris, la formule s'ouvre, et le fondateur est prévenu (ALERTES.md dit
+   * comment retrouver le membre et le rembourser). Âge illisible : l'achat compte plus, rien n'est arrêté. */
+  async function flagUnverifiedAge(request: FastifyRequest, userId: string): Promise<void> {
+    try {
+      const age = await subscriptionAge(userId);
+      if (age === "adult") return;
+      const state = age === "minor" ? "mineur" : "inconnu";
+      raiseAlert(request.log, { kind: "abonnement_age", message: `Abonnement payé, âge ${state}`, tags: { age: state }, onceKey: `abonnement_age:${state}` });
+    } catch (error) {
+      request.log.error({ error }, "Abonnement : âge du membre illisible");
+    }
+  }
+
+  /** Les essais qui restent ; rien tant que l'essayage est éteint, ou fermé dans le pays du membre. Vidéo et direct ont chacun leur interrupteur. */
+  async function tryonCounters(request: FastifyRequest, userId: string): Promise<TryonCounters> {
+    if (!(await activeTryonConfig(tryonConfig, tryonFlag)) || (await tryonClosedFor(fastify, request, userId))) return NO_TRYON;
     const { data, error } = await db.rpc("tryon_remaining_v2", { p_user_id: userId, p_subscriptions: env.SUBSCRIPTIONS_ENABLED });
     const rows = TRYON_LEFT.safeParse(data);
     if (error || !rows.success) throw new Error("Essais restants illisibles");
@@ -130,12 +162,15 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
   fastify.get("/api/membership", { preHandler: [requireFormulas, fastify.requireAuth] }, async (request, reply) => {
     reply.header("Cache-Control", "no-store");
     const userId = request.user!.id;
+    // Lue juste après l'ouverture : cet appel porte aussi le pays de l'App Store.
+    void memberSeen(fastify, request, userId);
     try {
-      const [member, searches, tryon, onSale] = await Promise.all([
+      const [member, searches, tryon, onSale, age] = await Promise.all([
         readMemberFormula(fastify, userId),
         memberSearchCounter(fastify, request.log, userId),
-        tryonCounters(userId),
+        tryonCounters(request, userId),
         offers(),
+        env.SUBSCRIPTIONS_ENABLED ? subscriptionAge(userId) : null,
       ]);
       // Rien d'un essai qui n'a pas de compteur (essayage, vidéo ou miroir éteints).
       const drops = member.paid ? (await readQuotaDrops(fastify, userId)).filter(({ kind }) => kind === "searches" || tryon[kind] !== null) : [];
@@ -151,6 +186,7 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
         ...tryon,
         // Les achats ne rapportent rien tant qu'aucun réseau ne les signale, ou que la récompense est éteinte.
         purchaseBonus: env.AFFILIATE_ENABLED && env.PURCHASE_REWARDS_ENABLED ? member.gain : null,
+        ...(age ? { subscriptionAge: age } : {}),
         offers: onSale,
         ...(drops.length > 0 ? { quotaDrops: drops } : {}),
       } satisfies MembershipStatus);
@@ -159,6 +195,27 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
       return reply.code(503).send(UNREADABLE);
     }
   });
+
+  fastify.post(
+    "/api/membership/age",
+    {
+      preHandler: [requireSubscriptions, fastify.requireAuth, fastify.rateLimit("subscriptionAge")],
+      config: { rateLimitName: "subscriptionAge" as const },
+    },
+    async (request, reply) => {
+      const body = AGE_BODY.safeParse(request.body);
+      const status = body.success ? ageStatusFor(body.data.birthDate, dayIn(new Date(), "Europe/Paris"), SUBSCRIPTION_MINIMUM_AGE) : null;
+      if (!status) return reply.code(400).send(BIRTH_DATE_INVALID);
+      try {
+        // Une seule fois : une seconde date ne corrige pas la première.
+        if (!(await recordAgeStatus(db, request.user!.id, status))) return await reply.code(409).send(AGE_ALREADY_SET);
+      } catch (error) {
+        request.log.error({ error }, "Abonnement : statut d'âge non enregistré");
+        return reply.code(503).send(UNREADABLE);
+      }
+      return reply.send({ subscriptionAge: status } satisfies SubscriptionAgeResponse);
+    }
+  );
 
   fastify.post(
     "/api/membership/apple",
@@ -190,6 +247,7 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
           const result = await applyPurchase(fastify, userId, purchase, null);
           if (result === "other_member") return await reply.code(409).send(OTHER_MEMBER);
           if (result === "unknown") throw new Error("Membre introuvable");
+          if (result === "applied") await flagUnverifiedAge(request, userId);
         }
         // Un achat remboursé depuis (la base le sait, l'iPhone pas encore) laisse la formule gratuite.
         const { formula } = await readMemberFormula(fastify, userId);

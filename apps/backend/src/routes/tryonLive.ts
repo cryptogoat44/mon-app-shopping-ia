@@ -94,6 +94,7 @@ import {
   type V2Refusal,
   type V2Reservation,
 } from "../lib/tryon/storeV2.js";
+import { tryonCountryGuard } from "../lib/tryon/country.js";
 import { activeTryonConfig } from "../lib/tryon/switch.js";
 import { UploadSlots } from "../lib/tryon/uploadSlots.js";
 import { finishLiveTry, settleVideo } from "../lib/tryon/videoJobs.js";
@@ -224,6 +225,8 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
       ? { db, config: configState.config, live: liveState.config, provider: options.provider ?? createLiveProvider(liveState.config), now }
       : null;
   type Context = NonNullable<typeof context>;
+
+  const countryOpen = tryonCountryGuard(fastify);
 
   /** Pour suivre et terminer un essai : même si le drapeau vient d'être éteint. */
   const prepared = async (): Promise<Context | null> => (context && (await formulasReady(fastify)) ? context : null);
@@ -366,7 +369,7 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
   fastify.post(
     "/api/tryon/video",
     {
-      preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("tryonVideoUser"), fastify.rateLimit("tryonVideoUserDaily"), fastify.rateLimitCheck("tryonLiveGlobal")],
+      preHandler: [fastify.requireAuth, fastify.requireActiveAccount, countryOpen, fastify.rateLimit("tryonVideoUser"), fastify.rateLimit("tryonVideoUserDaily"), fastify.rateLimitCheck("tryonLiveGlobal")],
       config: { rateLimitName: "tryonVideoUser" },
     },
     async (request, reply) => {
@@ -536,7 +539,7 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
   fastify.post(
     "/api/tryon/live",
     {
-      preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("tryonLiveUser"), fastify.rateLimit("tryonLiveUserDaily"), fastify.rateLimitCheck("tryonLiveGlobal")],
+      preHandler: [fastify.requireAuth, fastify.requireActiveAccount, countryOpen, fastify.rateLimit("tryonLiveUser"), fastify.rateLimit("tryonLiveUserDaily"), fastify.rateLimitCheck("tryonLiveGlobal")],
       config: { rateLimitName: "tryonLiveUser" },
     },
     async (request, reply) => {
@@ -636,7 +639,7 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
   // ---- Direct : changer de pièce, sans rien décompter de plus ----
   fastify.post(
     "/api/tryon/live/:eventId/piece",
-    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("tryonLivePiece")], config: { rateLimitName: "tryonLivePiece" } },
+    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, countryOpen, fastify.rateLimit("tryonLivePiece")], config: { rateLimitName: "tryonLivePiece" } },
     async (request, reply) => {
       const ctx = await active("live");
       if (!ctx) return reply.code(503).send(FEATURE_DISABLED);

@@ -2,7 +2,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ACCEPTED_CONSENT_VERSIONS, CONSENT_VERSIONS, LEGAL_DOCUMENT_VERSIONS, VIDEO_LINK_CONSENT_VERSIONS } from "@monapp/shared-types";
-import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } from "../src/lib/legal";
+import { consentFor, memberSections, memberText, parseLegalVersion, pendingConsents, splitPlaceholders } from "../src/lib/legal";
 import { termsOfUse } from "../src/legal/conditions";
 import { termsOfUseEn } from "../src/legal/conditions.en";
 import { buildPrivacyPolicy, privacyPolicy } from "../src/legal/confidentialite";
@@ -73,8 +73,39 @@ describe("documents juridiques", () => {
     expect(filled.name).toBe("Nom Exemple");
     expect(filled.address).toBe("[À compléter : adresse postale]");
     expect(filled.email).toBe("contact@example.com");
-    // Mis en évidence à l'écran comme les autres champs à compléter.
     expect(splitPlaceholders(`Adresse : ${readPublisher({}).address}.`)[1]).toEqual({ text: "[À compléter : adresse postale]", placeholder: true });
+  });
+
+  it("un membre ne lit jamais un crochet ni un « à compléter », quoi qu'il reste à remplir (30 décembre 2026)", () => {
+    for (const doc of [termsOfUse, termsOfUseEn, privacyPolicy, privacyPolicyEn]) {
+      const read = memberSections(doc.sections).flatMap((section) => section.blocks.flat());
+      expect(read.length).toBeGreaterThan(30);
+      for (const text of read) expect(text).not.toMatch(/\[|\uFFFC|compléter :|To be completed|^\s|\s$| {2}/);
+    }
+    // L'écran passe par là, et n'a aucun autre chemin vers les textes.
+    const view = readFileSync(join(__dirname, "../src/components/legal-document-view.tsx"), "utf8");
+    expect(view).toContain("const sections = memberSections(document.sections);");
+    expect(view.match(/document\.sections/g)).toHaveLength(1);
+  });
+
+  it("la note s'en va seule, ou avec la phrase qui ne tenait que par elle ; le reste ne bouge pas", () => {
+    const who = (values: Parameters<typeof readPublisher>[0]) => {
+      const { name, status, address, email, phone } = readPublisher(values);
+      return [`App est éditée par ${name}, ${status}, ${address}.`, `Directeur de la publication : ${name}.`, `Contact : ${email} — téléphone : ${phone}.`].map(memberText);
+    };
+    expect(who({})).toEqual(["", "", ""]);
+    expect(who({ name: "Société Exemple", email: "contact@example.com" })).toEqual(["App est éditée par Société Exemple.", "Directeur de la publication : Société Exemple.", "Contact : contact@example.com."]);
+    expect(who({ name: "Société Exemple", status: "SASU au capital de 1 000 €", address: "1 rue Exemple, Paris", email: "contact@example.com", phone: "+33 1 00 00 00 00" })).toEqual([
+      "App est éditée par Société Exemple, SASU au capital de 1 000 €, 1 rue Exemple, Paris.",
+      "Directeur de la publication : Société Exemple.",
+      "Contact : contact@example.com — téléphone : +33 1 00 00 00 00.",
+    ]);
+    expect(memberText("Une règle. [À vérifier : base légale. Deux phrases.]")).toBe("Une règle.");
+    expect(memberText("Une règle. [À vérifier : base] Une suite.")).toBe("Une règle. Une suite.");
+    expect(memberText("Gardé 7 jours. Chez l'hébergeur : [À vérifier : durée].")).toBe("Gardé 7 jours.");
+    const untouched = "« Que cherchez-vous ? » : rien n'est gardé.";
+    expect(memberText(untouched)).toBe(untouched);
+    expect(memberSections([{ title: "Vide", blocks: ["[À vérifier : tout]", ["[À compléter : rien]"]] }])).toEqual([]);
   });
 
   it("aucune coordonnée personnelle dans le code des documents (dépôt public)", () => {
@@ -378,7 +409,7 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
       "en mémoire seulement",
       "aucune conservation sur nos serveurs",
       "Les informations d'usage et vos signalements : 12 mois",
-      "compteurs mensuels anonymes",
+      "sans lien avec aucun membre, des compteurs mensuels",
       "au plus tard sous un jour",
       "pendant 60 minutes",
       "tant que Spotto n'en demande pas la suppression",
@@ -804,13 +835,13 @@ describe("politique de confidentialité : retours du build 3 (lot du 2026-11-26)
     const fr = section(privacyPolicy, PROVIDERS);
     const en = section(privacyPolicyEn, PROVIDERS_EN);
     expect(fr).toContain("Notre serveur peut aussi télécharger, de la même façon, la petite image d'une pièce proposée, chez Google ou chez la boutique, pour mesurer la couleur de ses bords");
-    expect(en).toContain("Our server may also download, in the same way, the small image of a suggested piece, from Google or from the shop, to measure the colour of its edges");
+    expect(en).toContain("Our server may also download, in the same way, the small image of a suggested piece, from Google or from the shop, to measure the color of its edges");
     expect(fr).toContain("qu'une empreinte de l'adresse de cette petite image avec la couleur mesurée (ou la mention « non mesurable »), 7 jours au plus (1 jour pour « non mesurable »)");
     expect(fr).toContain("Une petite image hébergée par un réseau social, ou qui y renvoie, n'est jamais téléchargée.");
     expect(en).toContain("A small image hosted by a social network, or redirecting to one, is never downloaded.");
     // Refusé : « ne garde que la couleur » (une empreinte de l'adresse est gardée avec elle).
     expect(frText).not.toContain("ne garde que la couleur");
-    expect(enText).not.toContain("keeps only the colour");
+    expect(enText).not.toMatch(/keeps only the colou?r/);
   });
 
   it("galerie et appareil : « Proposer ma dernière vidéo » lue sur l'appareil ; carte repliée et aide du zoom gardées sur l'appareil", () => {
@@ -944,7 +975,7 @@ describe("politique : préciser la pièce avec l'IA (lot 7B)", () => {
     expect(fr).not.toContain("jamais quand vos mots ne nomment aucune pièce");
     expect(fr).toContain("Si vous avez entouré une personne entière, cette zone peut contenir son visage.");
     expect(en).toContain("our server may also send Anthropic, before the visual search, the area you circled, cropped and reduced (512 pixels on a side at most, never the whole image)");
-    expect(en).toContain("Never without this agreement, never when your words only give a colour, a material or a size known to our server (for example “pink” or “leather”), never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
+    expect(en).toContain("Never without this agreement, never when your words only give a color, a material or a size known to our server (for example “pink” or “leather”), never for a result reopened from your history, and only a limited number of times a day; if the AI fails or is slow, the search goes ahead on your area, without it.");
     expect(en).not.toContain("never when your words name no piece");
     expect(en).toContain("If you circled a whole person, this area may contain their face.");
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé dans l'app avant le premier envoi, distinct de celui de l'analyse des vidéos, que vous pouvez retirer à tout moment (Réglages → Vos données)");

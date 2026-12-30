@@ -31,12 +31,12 @@ export const formulesFr = {
     photos,
     live: (n: number) => `${times(n, "minute", "minutes")} de miroir en direct`,
     videosAndPhotos: (videoCount: number, photoCount: number) => `${videos(videoCount)}, ${photos(photoCount)}`,
-    searches: "Recherches illimitées",
+    /** Le nombre vient du serveur. Dessous, si les récompenses sont ouvertes : ce qu'un achat ajoute (phrase du fondateur, citée dans le document de l'avocat). */
+    searches: (n: number) => `${searches(n)} par mois`,
+    searchesMore: (n: number) => `Si vous activez les récompenses, un achat signalé par une boutique partenaire en ajoute ${count(n)}, valables jusqu'au renouvellement.`,
     current: "Votre formule",
     /** `day` : « 14 janvier ». Les compteurs repartent à la date du membre, pas le 1er. */
     freeNow: (searchCount: number, photoCount: number, day: string) => `Votre formule gratuite : ${searches(searchCount)} et ${photos(photoCount)}, jusqu'au ${day}.`,
-    // La phrase validée. `day` : « 14 janvier », sur « Mon abonnement » ; avant l'achat, le mois du membre n'a pas commencé.
-    fairUse: (n: number, day?: string) => `Au-delà de ${searches(n)} dans le mois, une pause s'applique${day ? ` jusqu'au ${day}` : ""}.`,
     subscribe: (price: string) => `S'abonner · ${price}`,
     subscribeSpoken: (name: string, price: string) => `S'abonner à la formule ${name}, ${price} par mois`,
     terms: (price: string) => `${price} par mois, sur votre compte Apple. L'abonnement se renouvelle chaque mois, sauf résiliation au moins 24 heures avant l'échéance, dans les réglages de votre compte App Store.`,
@@ -47,6 +47,12 @@ export const formulesFr = {
     unavailable: "Les formules ne sont pas disponibles pour le moment.",
   },
   /** Ce qu'a donné un achat, ou « Restaurer ». */
+  // La date de naissance avant un premier abonnement ; le reste des mots est celui du premier essayage (i18n/tryon-fr.ts).
+  age: {
+    body: (age: number) => `Les abonnements sont réservés aux personnes de ${age} ans et plus.`,
+    note: "Votre date n'est pas conservée.",
+    submit: "Continuer",
+  },
   outcome: {
     active: (name: string) => `Votre formule ${name} est ouverte.`,
     later: (now: string, day: string, next: string) => `C'est noté. ${nextPlan(now, day, next)}`,
@@ -82,7 +88,8 @@ export const formulesFr = {
     photos: "Essais photo",
     videos: "Vidéos",
     live: "Miroir",
-    unlimited: "Illimitées",
+    /** Un serveur qui ne compte pas encore les recherches d'un abonné : son nombre, sans ce qu'il en reste. */
+    monthly: (n: string) => `${n} par mois`,
     of: (left: string, limit: string) => `${left} sur ${limit}`,
     liveSpoken: (minutes: number, seconds: number) => [minutes > 0 ? times(minutes, "minute", "minutes") : null, seconds > 0 || minutes === 0 ? times(seconds, "seconde", "secondes") : null].filter(Boolean).join(" "),
     bonus: (searchCount: number, photoCount: number) =>

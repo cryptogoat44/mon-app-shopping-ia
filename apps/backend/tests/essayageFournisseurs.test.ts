@@ -124,6 +124,17 @@ describe("FASHN : un essai, exactement comme le dit la documentation", () => {
     expect(calls[0]!.headers["content-type"]).toBe("application/json");
   });
 
+  it("donne le numéro de l'essai dès que FASHN l'accepte, même s'il échoue ensuite ; aucun numéro s'il le refuse (0073)", async () => {
+    const onAccepted = vi.fn();
+    const attempt = () => failure(() => provider().run({ personImage: PERSON, garmentImage: GARMENT_URL, locale: "fr", onAccepted }));
+    fakeFetch((_call, index) => json(200, index === 0 ? { id: PREDICTION, error: null } : { id: PREDICTION, status: "failed", error: { name: "PoseError" } }));
+    expect((await attempt()).kind).toBe("pose_not_detected");
+    expect(onAccepted.mock.calls).toEqual([[PREDICTION]]);
+    fakeFetch(() => json(400, { error: "BadRequest" }));
+    expect((await attempt()).kind).toBe("bad_request");
+    expect(onAccepted).toHaveBeenCalledOnce();
+  });
+
   it("l'image de la pièce en octets part en base64, comme la photo (jamais par une adresse)", async () => {
     const calls = fakeFetch((_call, index) => (index === 0 ? json(200, { id: PREDICTION, error: null }) : completed()));
     await provider().run({ personImage: PERSON, garmentImage: { kind: "data", jpeg: GARMENT }, locale: "en" });

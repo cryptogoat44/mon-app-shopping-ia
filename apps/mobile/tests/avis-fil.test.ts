@@ -461,7 +461,7 @@ describe("sous la publication", () => {
     expect(details).toContain('openTriedPiece(piece, "post")');
     expect(details).toContain('context="post"');
     // Relecture du 30 décembre : un gris plus foncé, pour se lire aussi sur la barre du résultat (tests/contrast.test.ts).
-    expect(details).toContain("<AffiliateMention isAffiliate={piece.isAffiliate} onTint />");
+    expect(details).toContain("<AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} onTint />");
   });
 });
 

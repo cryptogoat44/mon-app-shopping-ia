@@ -2,7 +2,6 @@
 // Vouvoiement, phrases courtes, verbes d'action. Voir la section 6 du brief
 // pour les règles complètes.
 
-import { MINIMUM_AGE } from "@monapp/shared-types";
 import { APP_FILE_SLUG, APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 
 export const fr = {
@@ -2209,7 +2208,7 @@ export const fr = {
     version: (label: string) => `Version : ${label}`,
     draftVersion: (date: string) => `projet du ${date}`,
     accept: "J'accepte cette version",
-    ageDeclaration: `Je certifie avoir au moins ${MINIMUM_AGE} ans.`,
+    ageDeclaration: (age: number) => `Je certifie avoir au moins ${age} ans.`,
     accepting: "Enregistrement…",
     accepted: (date: string) => `Vous avez accepté cette version le ${date}.`,
     acceptedEarlier: (date: string) =>
@@ -2362,16 +2361,16 @@ export const fr = {
       buyDetail: (searches: number, photos: number) =>
         photos > 0 ? `+ ${searches} recherches et + ${photos} essais photo, en boutique partenaire` : `+ ${searches} recherches, en boutique partenaire`,
       formula: "Prendre une formule",
-      formulaDetail: "Recherches illimitées",
-      formulaFrom: (price: string) => `Recherches illimitées, à partir de ${price} par mois`,
+      formulaDetail: (searches: number) => `${searches} recherches par mois`,
+      formulaFrom: (searches: number, price: string) => `${searches} recherches, à partir de ${price} par mois`,
       waitUntil: (day: string) => `Attendre le ${day}`,
       wait: "Attendre",
-      // Un abonné au-delà de la limite contre les abus : rien à payer, rien à faire (mêmes mots que « Ma formule »).
+      // Un abonné qui a utilisé les recherches de sa formule : rien à payer, rien à faire.
       cappedUntil: (day: string) => `Vos recherches reviennent le ${day}`,
       capped: "Vos recherches font une pause",
       pause: "Une pause s'applique après un grand nombre de recherches. Vous n'avez rien à faire.",
-      pauseBeyond: (limit: number) => `Au-delà de ${limit} recherches dans le mois, une pause s'applique. Vous n'avez rien à faire.`,
-      // Un abonné au-delà de la limite du jour : sans nombre, ses recherches sont dites illimitées. La suite est `pause`.
+      pauseBeyond: (limit: number) => `Vos ${limit} recherches du mois sont utilisées. Vous n'avez rien à faire.`,
+      // Un abonné arrêté pour la journée (son nombre est celui du mois) : une pause, sans nombre. La suite est `pause`.
       pausedToday: (until: string) => `Vos recherches font une pause ${until}.`,
       understood: "OK",
     },
@@ -2390,8 +2389,6 @@ export const fr = {
       both: (searches: number, photos: number) => `${searches} recherches et ${photos} essais photo de plus`,
       searches: (n: number) => (n === 1 ? "1 recherche de plus" : `${n} recherches de plus`),
       photos: (n: number) => (n === 1 ? "1 essai photo de plus" : `${n} essais photo de plus`),
-      // Un abonné a déjà les recherches illimitées : l'achat repousse seulement la limite contre les abus.
-      unlimited: (n: number) => `${n} recherches de plus`,
     },
     without: "Refuser et ouvrir",
     activate: "Accepter et ouvrir",
@@ -2403,7 +2400,6 @@ export const fr = {
       both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais par achat signalé`,
       searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"} par achat signalé`,
       photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"} par achat signalé`,
-      unlimited: (n: number) => `+ ${n} recherches par achat signalé`,
     },
     withdrawing: "Retirer votre accord efface la référence. Les achats signalés ensuite sont ignorés.",
     whenOff: "Vos liens ouvrent la boutique directement.",
@@ -2419,7 +2415,6 @@ export const fr = {
       both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais photo`,
       searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"}`,
       photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"}`,
-      unlimited: (n: number) => `+ ${n} recherches avant une pause possible`,
     },
     // Une pièce que le membre a dite lui-même : elle suit son réglage, comme avant.
     friends: "Vos amis la verront dans vos achats (Réglages).",
@@ -2666,10 +2661,10 @@ export const fr = {
       // La promesse plutôt qu'un « vault » encore inconnu (lot « premier essai »).
       subtitle: "Retrouvez où acheter ce que vous repérez.",
       consent: "J'accepte les conditions d'utilisation et la politique de confidentialité.",
-      ageDeclaration: `Je certifie avoir au moins ${MINIMUM_AGE} ans.`,
+      ageDeclaration: (age: number) => `Je certifie avoir au moins ${age} ans.`,
       consentRequired: "Merci d'accepter les conditions d'utilisation et la politique de confidentialité pour continuer.",
       analyticsConsent: `Facultatif : aider à améliorer ${BRAND} en partageant des statistiques d'usage (jamais vos contenus, votre nom ni votre e-mail).`,
-      ageRequired: `${BRAND} est réservé aux personnes âgées d'au moins ${MINIMUM_AGE} ans : merci de le certifier pour continuer.`,
+      ageRequired: (age: number) => `${BRAND} est réservé aux personnes âgées d'au moins ${age} ans : merci de le certifier pour continuer.`,
       cta: "Créer mon compte",
       ctaLoading: "Création…",
       // Build 11 : la question, puis le bouton encadré « Se connecter », en bas de l'écran (comme à la connexion).
@@ -2702,6 +2697,12 @@ export const fr = {
     body: `Cette version de ${BRAND} n'est plus prise en charge. Installez la dernière version depuis l'App Store pour continuer.`,
     openStore: "Ouvrir l'App Store",
     searchStore: `Ouvrez l'App Store, cherchez « ${BRAND} », puis touchez « Mettre à jour ».`,
+  },
+  underAge: {
+    title: (age: string) => `Aux États-Unis, ${BRAND} est réservé aux ${age} ans et plus`,
+    body: "L'âge indiqué par votre compte Apple est en dessous. Cette information reste sur votre iPhone : nous ne la gardons pas et nous ne l'envoyons à personne.",
+    wrongAge: "Si cet âge est faux, corrigez-le dans les Réglages de l'iPhone, puis rouvrez l'app.",
+    account: "Si vous avez déjà un compte, écrivez-nous : nous le supprimerons.",
   },
   cameraCapture: {
     takePhoto: "Prendre une photo",

@@ -62,7 +62,7 @@ function OpenedLimitSheet({ visible, resumesOn = null, onClose, member }: LimitS
   const offer = formulasForSale(member, tryon) ? firstOffer(member, tryon) : null;
   const price = useStorePrice(offer?.productId ?? null);
   const gain = rewardPromise(memberSees(member, tryon), useRewards());
-  const view = limitSheetView({ member, resumesOn, sells: offer !== null, price, gain, now: Date.now(), locale: getActiveLocale() });
+  const view = limitSheetView({ member, resumesOn, sells: offer?.fairUseSearches ?? null, price, gain, now: Date.now(), locale: getActiveLocale() });
 
   function leaveFor(open: () => void) {
     afterClose.schedule(open);

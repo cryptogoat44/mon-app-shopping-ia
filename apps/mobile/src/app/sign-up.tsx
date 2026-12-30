@@ -21,6 +21,7 @@ import { LARGE_TITLE_MAX_SCALE } from "@/components/screen-header";
 import { optInFeatures } from "@/lib/features";
 import { withCaptchaOption } from "@/lib/robot-check";
 import { useAccessibilityFocus } from "@/lib/accessibility";
+import { useCountryRules } from "@/lib/use-app-country";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Build 11 (croquis 9 et 13 « Connexion », validés par le fondateur le 14 décembre 2026) : la même page que la
@@ -39,7 +40,10 @@ export default function SignUpScreen() {
   // « Suivant » du clavier de l'e-mail : passe au mot de passe.
   const passwordRef = useRef<TextInput>(null);
   const [consentChecked, setConsentChecked] = useState(false);
-  const [ageChecked, setAgeChecked] = useState(false);
+  // L'âge coché : celui demandé dans ce pays (18 ans aux États-Unis) ; s'il change, la case est à cocher de nouveau.
+  const rules = useCountryRules();
+  const [certified, setCertified] = useState<number | null>(null);
+  const ageChecked = certified === rules.minimumAge;
   // Facultatif, décoché par défaut (lot 2).
   const [analyticsChecked, setAnalyticsChecked] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,7 +84,7 @@ export default function SignUpScreen() {
       return;
     }
     if (!ageChecked) {
-      setError(t.auth.signUp.ageRequired);
+      setError(t.auth.signUp.ageRequired(rules.minimumAge));
       return;
     }
     if (!consentChecked) {
@@ -94,7 +98,7 @@ export default function SignUpScreen() {
     setSubmitting(true);
     // Mémorisé AVANT l'appel : la session peut s'ouvrir (et la « Dernière
     // étape » s'afficher) avant la fin de l'appel. Effacé en cas d'échec.
-    rememberSignupConsents(email, analyticsChecked);
+    rememberSignupConsents(email, rules.minimumAge, rules.usageStats && analyticsChecked);
     const { data, error: signUpError } = await supabase.auth.signUp(
       withCaptchaOption(
         {
@@ -221,11 +225,14 @@ export default function SignUpScreen() {
       {/* La règle dès le départ, plutôt qu'après un échec (lot « premier essai ») ; l'erreur, qui la répète, prend sa place. */}
       {passwordError ? null : <Text style={styles.fieldHint}>{t.firstTry.signUp.passwordHint}</Text>}
       <View style={styles.consents}>
-        <CheckboxRow label={t.auth.signUp.ageDeclaration} checked={ageChecked} onToggle={() => setAgeChecked((c) => !c)} />
+        <CheckboxRow label={t.auth.signUp.ageDeclaration(rules.minimumAge)} checked={ageChecked} onToggle={() => setCertified(ageChecked ? null : rules.minimumAge)} />
         <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={consentChecked} onToggle={() => setConsentChecked((c) => !c)} />
         {/* Version 6 : les documents juste sous la case qui les accepte. */}
         <LegalLinks />
-        <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
+        {/* Jamais demandé là où les statistiques sont éteintes (les États-Unis : lib/app-country.ts). */}
+        {rules.usageStats ? (
+          <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.analyticsConsent} checked={analyticsChecked} onToggle={() => setAnalyticsChecked((c) => !c)} />
+        ) : null}
       </View>
 
       {robot.widget}

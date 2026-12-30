@@ -1,5 +1,7 @@
 import type { FastifyRequest } from "fastify";
+import { APP_REGION_HEADER } from "@monapp/shared-types";
 import type { SearchLocale } from "../services/lensSettings.js";
+import { countryCode } from "./countryCodes.js";
 
 // Langue de l'utilisateur, transmise par l'app dans l'en-tête Accept-Language
 // (lot 3) : « fr », « en » ou « en-GB » (langue choisie dans l'app sur cet
@@ -27,20 +29,21 @@ export function searchLocaleFor(request: Pick<FastifyRequest, "headers">): Searc
   return { hl: "en", country: region && /^[a-z]{2}$/.test(region) ? region : "us" };
 }
 
-/** Codes qui ne sont pas un pays (union, région inconnue). */
-const NOT_A_COUNTRY: ReadonlySet<string> = new Set(["EU", "EZ", "UN", "ZZ"]);
-const COUNTRY_NAMES = new Intl.DisplayNames(["fr"], { type: "region", fallback: "none" });
-
 /** Le pays réglé sur le téléphone (« en-GB » → « GB »), pour les statistiques
- * d'usage. Seulement ce que l'app envoie déjà : jamais l'adresse IP, jamais une
- * supposition d'après la langue (« fr » seul ne dit pas « France »). Absent ou
- * inconnu : null. */
+ * d'usage et les fonctions fermées dans un pays. Seulement ce que l'app envoie :
+ * jamais l'adresse IP, jamais une supposition d'après la langue (« fr » seul ne
+ * dit pas « France »). X-App-Region d'abord (toutes les langues), puis la région
+ * de la langue. Absent ou inconnu : null. */
 export function deviceCountry(request: Pick<FastifyRequest, "headers">): string | null {
   const region = firstTag(request)
     .split("-")
     .slice(1)
-    .find((part) => /^[a-z]{2}$/i.test(part))
-    ?.toUpperCase();
-  if (!region || NOT_A_COUNTRY.has(region) || !COUNTRY_NAMES.of(region)) return null;
-  return region === "UK" ? "GB" : region;
+    .find((part) => /^[a-z]{2}$/i.test(part));
+  return headerCountry(request, APP_REGION_HEADER) ?? countryCode(region);
+}
+
+/** Un pays envoyé par l'app dans son propre en-tête. */
+export function headerCountry(request: Pick<FastifyRequest, "headers">, name: string): string | null {
+  const value = request.headers[name.toLowerCase()];
+  return countryCode(Array.isArray(value) ? value[0] : value);
 }

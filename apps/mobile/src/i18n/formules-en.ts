@@ -26,10 +26,10 @@ export const formulesEn: FormulesCatalog = {
     photos,
     live: (n: number) => `${times(n, "minute", "minutes")} of live mirror`,
     videosAndPhotos: (videoCount: number, photoCount: number) => `${videos(videoCount)}, ${photos(photoCount)}`,
-    searches: "Unlimited searches",
+    searches: (n: number) => `${searches(n)} per month`,
+    searchesMore: (n: number) => `If you turn on rewards, a purchase reported by a partner shop adds ${count(n)} more, valid until your plan renews.`,
     current: "Your plan",
     freeNow: (searchCount: number, photoCount: number, day: string) => `Your free plan: ${searches(searchCount)} and ${photos(photoCount)}, until ${day}.`,
-    fairUse: (n: number, day?: string) => `Beyond ${searches(n)} in the month, there's a break${day ? ` until ${day}` : ""}.`,
     subscribe: (price: string) => `Subscribe · ${price}`,
     subscribeSpoken: (name: string, price: string) => `Subscribe to the ${name} plan, ${price} per month`,
     terms: (price: string) => `${price} per month, charged to your Apple account. The subscription renews every month unless you cancel at least 24 hours before it ends, in your App Store account settings.`,
@@ -38,6 +38,11 @@ export const formulesEn: FormulesCatalog = {
     pricesFailed: "The App Store prices couldn't be loaded.",
     retry: "Try again",
     unavailable: "Plans aren't available right now.",
+  },
+  age: {
+    body: (age: number) => `Subscriptions are for people aged ${age} and over.`,
+    note: "Your date isn't kept.",
+    submit: "Continue",
   },
   outcome: {
     active: (name: string) => `Your ${name} plan is open.`,
@@ -72,7 +77,7 @@ export const formulesEn: FormulesCatalog = {
     photos: "Photo try-ons",
     videos: "Videos",
     live: "Mirror",
-    unlimited: "Unlimited",
+    monthly: (n: string) => `${n} per month`,
     of: (left: string, limit: string) => `${left} of ${limit}`,
     liveSpoken: (minutes: number, seconds: number) => [minutes > 0 ? times(minutes, "minute", "minutes") : null, seconds > 0 || minutes === 0 ? times(seconds, "second", "seconds") : null].filter(Boolean).join(" "),
     bonus: (searchCount: number, photoCount: number) =>

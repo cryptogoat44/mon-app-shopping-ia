@@ -36,6 +36,7 @@ import { hasCurrentConsent } from "../src/lib/consents.js";
 import { collectExport } from "../src/lib/exportData.js";
 import { PIECE_FAMILIES } from "../src/lib/fashionWords.js";
 import { deviceCountry } from "../src/lib/locale.js";
+import { resetMemberCountries, statsCountry } from "../src/lib/memberCountry.js";
 import { opensUsageStats } from "../src/lib/usageStats/consent.js";
 import { FAMILY_CATEGORIES, USAGE_CATEGORIES, brandOf, categoryOf, pieceFacts } from "../src/lib/usageStats/pieceFacts.js";
 import {
@@ -55,6 +56,7 @@ import { MARQUES_STATISTIQUES } from "../src/listes/marquesStatistiques.js";
 import { MAISONS_DE_LUXE } from "../src/listes/secondeMainDeLuxe.js";
 import accountRoutes from "../src/routes/account.js";
 import collectionsRoutes from "../src/routes/collections.js";
+import countryRulesRoutes from "../src/routes/countryRules.js";
 import productMatchesRoutes from "../src/routes/productMatches.js";
 import searchesRoutes, { waitForPrepareCleanups } from "../src/routes/searches.js";
 import vaultRoutes from "../src/routes/vault.js";
@@ -124,6 +126,13 @@ async function rpc(fn: string, args: Record<string, unknown>): Promise<{ data: u
     fake.tables.set("usage_events", events().filter((row) => agreedInBase(String(row.user_id), args.p_versions as string[])));
     return { data: null, error: null };
   }
+  // Le pays du compte (0073), comme member_country_seen.
+  if (fn === "member_country_seen") {
+    const own = fake.table("member_country").find((row) => row.user_id === args.p_user_id);
+    if (!own) fake.table("member_country").push({ user_id: args.p_user_id, country: args.p_country, seen_on: TODAY });
+    else if (args.p_replace === true) own.country = args.p_country;
+    return { data: fake.table("member_country").find((row) => row.user_id === args.p_user_id)!.country, error: null };
+  }
   return { data: null, error: { code: "PGRST202", message: "absente" } };
 }
 
@@ -136,6 +145,7 @@ async function buildApp(options: Options = {}): Promise<FastifyInstance> {
   await app?.close();
   resetUsageStats();
   resetCollectionsProbe();
+  resetMemberCountries();
   broken = options.broken;
   calls = [];
   logs = [];
@@ -213,7 +223,7 @@ async function buildApp(options: Options = {}): Promise<FastifyInstance> {
   app.decorate("rateLimit", () => async () => {});
   app.decorate("rateLimitCheck", () => async () => {});
   app.decorate("countRateLimitHit", () => {});
-  for (const routes of [searchesRoutes, productMatchesRoutes, wishlistRoutes, collectionsRoutes, vaultRoutes, accountRoutes]) await app.register(routes);
+  for (const routes of [searchesRoutes, productMatchesRoutes, wishlistRoutes, collectionsRoutes, vaultRoutes, accountRoutes, countryRulesRoutes]) await app.register(routes);
   await app.ready();
   return app;
 }
@@ -348,6 +358,7 @@ describe("ce qui est noté, et rien d'autre", () => {
 
   it("essayage : la pièce, jamais la photo ; achat d'un réseau : la date seulement", async () => {
     const target = await buildApp({ choices: [accepted] });
+    fake.table("member_country").push({ user_id: ALICE, country: "FR", seen_on: TODAY });
     recordTryonUsage(target, { userId: ALICE, country: "FR", piece: { matchId: MATCH } });
     recordNetworkPurchaseUsage(target, { userId: ALICE, at: `${TODAY}T10:00:00Z` });
     recordNetworkPurchaseUsage(target, { userId: ALICE, at: "pas une date" });
@@ -566,6 +577,74 @@ describe("le pays : seulement ce que dit déjà l'app, jamais l'adresse IP ni un
   it("sans en-tête : inconnu ; et aucun fichier des statistiques ne lit l'adresse IP ni l'appareil", () => {
     expect(deviceCountry({ headers: {} })).toBeNull();
     for (const file of readdirSync(join(SRC, "lib/usageStats"))) expect(source(`lib/usageStats/${file}`), file).not.toMatch(/request\.ip|forwarded|user-agent|user_agent/i);
+  });
+});
+
+// Demande du fondateur du 30 décembre 2026 : « statistiques d'usage éteintes aux États-Unis ». La même reconnaissance que pour
+// l'essayage (lib/memberCountry.ts, tests/essayagePays.test.ts) ; la liste des pays : src/listes/paysReglementes.ts.
+describe("aux États-Unis : aucune ligne, aucun accord", () => {
+  const american = { ...headers, "x-app-region": "US" };
+  const clickFrom = (target: FastifyInstance, from: Record<string, string>) => target.inject({ method: "POST", url: `/api/product-matches/${MATCH}/click`, headers: from, payload: { context: "result" } });
+
+  it("un signe de l'appareil, ou le compte seul (site en français) : rien n'est noté, et la réponse est la même", async () => {
+    const target = await buildApp({ choices: [accepted] });
+    const reference = (await clickFrom(target, american)).statusCode;
+    await waitForUsageStats();
+    expect(events()).toEqual([]);
+    fake.table("member_country").push({ user_id: ALICE, country: "US", seen_on: TODAY });
+    resetMemberCountries();
+    expect((await click(target)).statusCode).toBe(reference);
+    await waitForUsageStats();
+    expect(events()).toEqual([]);
+    expect(statsCountry({ headers: { "accept-language": "en" } })).toBe(false);
+    expect(statsCountry({ headers: { "x-store-country": "USA", "x-app-region": "FR" } })).toBe(false);
+    expect(statsCountry({ headers: { "x-app-region": "FR" } })).toBe("FR");
+  });
+
+  it("achat signalé par un réseau, sans pays : celui du compte est relu ; américain ou inconnu, rien ; français, noté", async () => {
+    for (const [country, lines] of [["US", 0], [null, 0], ["FR", 1]] as const) {
+      const target = await buildApp({ choices: [accepted] });
+      if (country !== null) fake.table("member_country").push({ user_id: ALICE, country, seen_on: TODAY });
+      recordNetworkPurchaseUsage(target, { userId: ALICE, at: `${TODAY}T10:00:00Z` });
+      await waitForUsageStats();
+      expect(events(), String(country)).toHaveLength(lines);
+    }
+  });
+
+  it("l'accord d'une ancienne app n'est pas enregistré, le refus et les autres documents si ; l'app l'apprend", async () => {
+    const target = await buildApp();
+    const send = (consents: unknown[], from: Record<string, string> = american) => target.inject({ method: "POST", url: "/api/consents", headers: from, payload: { consents } });
+    const both = await send([{ type: "terms", version: CONSENT_VERSIONS.terms }, { type: "analytics", version: NEW, granted: true }]);
+    expect([both.statusCode, both.json()]).toEqual([200, { notRecorded: ["analytics"] }]);
+    expect((await send([{ type: "analytics", version: NEW, granted: true }])).json()).toEqual({ notRecorded: ["analytics"] });
+    expect(fake.table("consents").map((row) => row.type)).toEqual(["terms"]);
+    expect((await send([{ type: "analytics", version: NEW, granted: false }])).statusCode).toBe(204);
+    expect(fake.table("consents")).toHaveLength(2);
+  });
+
+  it("un accord donné en France ne vaut plus aux États-Unis, et le détail déjà noté s'efface à l'arrivée", async () => {
+    const target = await buildApp({ choices: [accepted] });
+    await click(target);
+    await waitForUsageStats();
+    expect(events()).toHaveLength(1);
+    const status = async (from: Record<string, string>) => (await target.inject({ url: "/api/consents", headers: from })).json<{ type: string; isCurrent: boolean }[]>().find((row) => row.type === "analytics")!.isCurrent;
+    expect(await status(headers)).toBe(true);
+    expect(await status(american)).toBe(false);
+    // Un autre document accepté depuis un iPhone américain : le pays du compte est retenu.
+    await target.inject({ method: "POST", url: "/api/consents", headers: american, payload: { consents: [{ type: "terms", version: CONSENT_VERSIONS.terms }] } });
+    await waitForUsageStats();
+    expect(events()).toEqual([]);
+    expect(await status(headers)).toBe(false);
+  });
+
+  it("GET /api/country-rules : sans compte, d'après l'appareil ; connecté, le pays du compte aussi", async () => {
+    const target = await buildApp();
+    const read = async (from: Record<string, string>) => (await target.inject({ url: "/api/country-rules", headers: from })).json();
+    expect(await read({ "accept-language": "fr" })).toEqual({ minimumAge: 15, usageStats: true });
+    expect(await read({ "accept-language": "fr", "x-app-region": "US" })).toEqual({ minimumAge: 18, usageStats: false });
+    fake.table("member_country").push({ user_id: ALICE, country: "US", seen_on: TODAY });
+    expect(await read({ "accept-language": "fr" })).toEqual({ minimumAge: 15, usageStats: true });
+    expect(await read({ "accept-language": "fr", authorization: "Bearer jeton" })).toEqual({ minimumAge: 18, usageStats: false });
   });
 });
 

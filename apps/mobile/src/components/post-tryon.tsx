@@ -172,7 +172,7 @@ function PieceOption({ piece, room, testID, ...option }: OptionProps & { piece: 
                 {fact}
               </Text>
             ))}
-            <AffiliateMention isAffiliate={piece.isAffiliate} onTint />
+            <AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} onTint />
           </View>
           {share !== null || chosen ? (
             <View style={styles.percent}>

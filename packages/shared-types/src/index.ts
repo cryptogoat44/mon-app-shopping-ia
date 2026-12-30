@@ -1414,6 +1414,16 @@ export const SENTRY_EU_DSN_PATTERN = /^https:\/\/[a-f0-9]+@o\d+\.ingest\.de\.sen
  * simple déclaration à l'inscription, aucune vérification d'âge. */
 export const MINIMUM_AGE = 15;
 
+/** Là où il faut être plus âgé (décision du fondateur, 30 décembre 2026 : 18
+ * ans aux États-Unis au départ). La SEULE table des âges : le serveur la
+ * vérifie à l'inscription, l'app la lit pour ses textes. Pays en deux lettres. */
+export const MINIMUM_AGE_BY_COUNTRY: Readonly<Record<string, number>> = { US: 18 };
+
+/** L'âge demandé à une personne dont on connaît ces pays : le plus élevé. */
+export function minimumAgeFor(countries: readonly string[]): number {
+  return Math.max(MINIMUM_AGE, ...countries.map((country) => MINIMUM_AGE_BY_COUNTRY[country] ?? MINIMUM_AGE));
+}
+
 /** Consentements enregistrés avec la version du texte accepté : les deux
  * documents, et la déclaration d'âge (« Je certifie avoir au moins 15 ans »). */
 export type VersionedConsentType = LegalDocumentType | "age_declaration" | "analytics" | "analyse_video_ia" | "affiliate_links";
@@ -1448,7 +1458,7 @@ export const CONSENT_VERSIONS: Record<VersionedConsentType, string> = {
 export const ACCEPTED_CONSENT_VERSIONS: Record<VersionedConsentType, readonly string[]> = {
   terms: ["projet-2026-09-25"],
   privacy_policy: ["projet-2026-09-25", "projet-2026-09-29", "projet-2026-09-30", "projet-2026-09-30-b", "projet-2026-10-05", "projet-2026-10-05-b", "projet-2026-10-06", "projet-2026-10-25", "projet-2026-10-27", "projet-2026-11-05"],
-  age_declaration: [CONSENT_VERSIONS.age_declaration],
+  age_declaration: [CONSENT_VERSIONS.age_declaration, "18-ans-2026-12-30"],
   // Accepter le texte des tendances (USAGE_TRENDS_CONSENT_VERSION, plus bas)
   // vaut aussi pour les statistiques d'usage : il dit tout ce que dit l'autre.
   analytics: [CONSENT_VERSIONS.analytics, "statistiques-pieces-2026-12-30"],
@@ -1470,6 +1480,8 @@ export const VIDEO_LINK_CONSENT_VERSIONS: readonly string[] = [CONSENT_VERSIONS.
  * ce texte couvre (une vidéo du téléphone, pas un lien). Toute autre version
  * que celle en vigueur reste refusée. */
 export const LEGACY_RECORDABLE_CONSENT_VERSIONS: Partial<Record<VersionedConsentType, readonly string[]>> = {
+  // Un âge plus élevé dans certains pays : sa propre déclaration, enregistrée sous la version envoyée.
+  age_declaration: ["18-ans-2026-12-30"],
   // Précision par écrit avec l'IA (lot 7B) : son propre texte d'accord, enregistré lui aussi sous la version envoyée.
   analyse_video_ia: ["analyse-video-ia-2026-10-06", "piece-nommee-ia-2026-12-01"],
   // Statistiques sur les pièces (30 décembre 2026) : son propre texte, enregistré sous la version envoyée.
@@ -1491,6 +1503,12 @@ export const LEGACY_RECORDABLE_CONSENT_VERSIONS: Partial<Record<VersionedConsent
  * ou refuser l'un ne change jamais l'autre. */
 export const NAMED_PIECE_CONSENT_VERSION = "piece-nommee-ia-2026-12-01";
 export const NAMED_PIECE_CONSENT_VERSIONS: readonly string[] = [NAMED_PIECE_CONSENT_VERSION];
+
+/** La déclaration d'âge que l'app envoie : celle de l'âge demandé dans ce pays
+ * (« Je certifie avoir au moins 18 ans » aux États-Unis). */
+export function ageDeclarationVersion(minimumAge: number): string {
+  return minimumAge > MINIMUM_AGE ? "18-ans-2026-12-30" : CONSENT_VERSIONS.age_declaration;
+}
 
 /** Statistiques sur les pièces (demande du fondateur du 30 décembre 2026,
  * migration 0066) : version du texte qui annonce que le serveur enregistre la
@@ -1574,6 +1592,12 @@ export interface ConsentInput {
 
 export interface RecordConsentsRequest {
   consents: ConsentInput[];
+}
+
+/** POST /api/consents : 204 d'habitude ; ceci quand un accord facultatif n'a
+ * pas été enregistré, parce que la fonction est éteinte dans le pays du membre. */
+export interface RecordConsentsResponse {
+  notRecorded: ConsentType[];
 }
 
 /** « piece_received » (lot 5) : une personne vous a envoyé une pièce (in-app, jamais push).
@@ -1888,6 +1912,86 @@ export interface BlockedUser {
 /** En-tête par lequel l'app iPhone donne son numéro de build (CFBundleVersion)
  * à chaque appel du serveur. Le site ne l'envoie jamais. */
 export const APP_BUILD_HEADER = "x-spotto-build";
+
+// --- Lot « États-Unis » (30 décembre 2026) : ce qui dépend du pays ---
+
+/** La région réglée sur l'appareil (« US »), quelle que soit la langue de l'app. */
+export const APP_REGION_HEADER = "x-app-region";
+/** Le pays de l'App Store du membre (« USA », donné par StoreKit) : app iPhone seulement. */
+export const STORE_COUNTRY_HEADER = "x-store-country";
+
+/** GET /api/country-rules : ce qui est ouvert là où est la personne, d'après ce
+ * que son appareil envoie, et son compte si elle est connectée. Le serveur
+ * refuse de toute façon. */
+export interface CountryRules {
+  minimumAge: number;
+  /** Statistiques d'usage. Faux : l'app ne demande pas l'accord, ne montre pas le réglage et n'envoie rien. */
+  usageStats: boolean;
+}
+
+/** Demander le retrait d'une image, sans compte (migration 0073) : une image
+ * intime montrée sans accord, une image où l'on figure, ou une œuvre
+ * reprise sans permission. */
+export const REMOVAL_KINDS = ["intimate", "pictured", "copyright"] as const;
+export type RemovalKind = (typeof REMOVAL_KINDS)[number];
+export const REMOVAL_TEXT_MAX_LENGTH = 2000;
+export const REMOVAL_NAME_MAX_LENGTH = 200;
+
+/** POST /api/removal-requests. */
+export interface CreateRemovalRequest {
+  kind: RemovalKind;
+  /** Où est l'image : un lien, un nom de compte, une description. */
+  location: string;
+  /** Droit d'auteur, obligatoire : l'œuvre d'origine. */
+  work?: string;
+  /** Écrit en toutes lettres : il vaut signature. */
+  name: string;
+  /** Pour répondre. */
+  email: string;
+  /** La déclaration de bonne foi, cochée. */
+  statement: true;
+}
+
+export interface RemovalReceipt {
+  /** « ABCD-2345-EFGH » : à garder pour suivre la demande. */
+  reference: string;
+  /** Au plus tard, 48 heures après l'envoi. */
+  dueAt: string;
+}
+
+export type RemovalState = "open" | "removed" | "refused";
+
+/** GET /api/removal-requests/:reference : jamais le contenu de la demande. */
+export interface RemovalStatus extends RemovalReceipt {
+  state: RemovalState;
+  createdAt: string;
+  handledAt: string | null;
+  /** Rien n'a été retiré : pourquoi. */
+  answer: string | null;
+}
+
+/** GET /api/admin/removals (administrateurs) : les ouvertes, la plus urgente d'abord, puis les dernières closes. */
+export interface AdminRemoval extends RemovalStatus {
+  id: string;
+  kind: RemovalKind;
+  language: AppLocale;
+  /** Heures avant l'échéance, négatif si elle est passée ; null : close. */
+  hoursLeft: number | null;
+  /** Effacés un an après la réponse. */
+  location: string | null;
+  work: string | null;
+  name: string | null;
+  email: string | null;
+  /** Contenus masqués, copies identiques comprises. */
+  takenDown: number;
+}
+
+export interface AdminRemovalDecision {
+  state: RemovalState;
+  takenDown: number;
+  /** Une photo n'a pas encore quitté son adresse publique ; le serveur recommence tout seul. */
+  filesPending: boolean;
+}
 
 /** Code d'erreur (réponse 426) : ce build est sous le minimum réglé sur le serveur. */
 export const UPDATE_REQUIRED_ERROR = "update_required";
@@ -4392,7 +4496,7 @@ export interface MembershipStatus {
   paidWithApple?: boolean;
   /** Le vrai plafond de recherches de la période, bonus reçus compris, quand aucun compteur n'est montré ; null sinon. */
   fairUseSearches?: number | null;
-  /** null : aucun compteur de recherches à montrer (abonné). */
+  /** null : aucun compteur de recherches à montrer (abonné, sans la migration 0073). */
   searches: FormulaCounter | null;
   /** null : essayage éteint, ou pas dans cette formule. `live` : des secondes. */
   photos: FormulaCounter | null;
@@ -4400,6 +4504,9 @@ export interface MembershipStatus {
   live: FormulaCounter | null;
   /** Ce que rapporte chaque achat signalé par une boutique partenaire ; null : récompenses pas encore ouvertes. */
   purchaseBonus: { searches: number; photos: number } | null;
+  /** Un abonnement se prend à SUBSCRIPTION_MINIMUM_AGE ans, partout. « unknown » : la date de naissance est demandée avant
+   * l'achat (POST /api/membership/age). Absent : serveur plus ancien, qui ne la demande pas. */
+  subscriptionAge?: TryonAgeGate;
   /** Les abonnements en vente ; vide : aucun. Les prix viennent toujours de l'App Store. */
   offers: MembershipOffer[];
   /** Ce qui baissera au renouvellement (`resetsOn`), jamais avant : à dire au membre d'ici là. Absent : rien ne baisse,
@@ -4414,6 +4521,18 @@ export interface QuotaDrop {
   to: number;
 }
 
+/** L'âge pour prendre un abonnement, dans tous les pays (décision du fondateur, 30 décembre 2026). */
+export const SUBSCRIPTION_MINIMUM_AGE = 18;
+
+/** POST /api/membership/age : date de naissance AAAA-MM-JJ (jamais gardée, seul « majeur » ou « mineur » l'est). */
+export interface SubscriptionAgeRequest {
+  birthDate: string;
+}
+
+export interface SubscriptionAgeResponse {
+  subscriptionAge: Exclude<TryonAgeGate, "unknown">;
+}
+
 export interface MembershipOffer {
   formula: Exclude<MemberFormulaName, "gratuit">;
   /** Le numéro du produit dans l'App Store. */
@@ -4421,7 +4540,7 @@ export interface MembershipOffer {
   photos: number;
   videos: number;
   liveMinutes: number;
-  /** Usage raisonnable des recherches, écrit dans les conditions. */
+  /** Les recherches de chaque mois, dites avant l'achat. */
   fairUseSearches: number;
 }
 

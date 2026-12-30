@@ -145,7 +145,7 @@ describe("la question (iPhone)", () => {
     const { rewards, open } = await start();
     const opened = open(SHOP, "proposition-1");
     const question = rewards.rewardQuestion()!;
-    expect(question).toMatchObject({ url: SHOP, network: "Awin", gain: { searches: 100, photos: 5, unlimited: false } });
+    expect(question).toMatchObject({ url: SHOP, network: "Awin", gain: { searches: 100, photos: 5 } });
     expect(openBrowserAsync).not.toHaveBeenCalled();
     // Le doigt retouche le bouton pendant que la feuille arrive : une seule ouverture.
     expect(await open(SHOP, "proposition-2")).toEqual({ blocked: false });
@@ -220,6 +220,22 @@ describe("la question (iPhone)", () => {
     again.rewards.endRewardQuestion(second);
     second.open(second.url);
     expect(await refused).not.toHaveProperty("partner");
+  });
+
+  it("juste après « Activer », la mention s'écrit à côté du lien, sans attendre une relecture ; oubliée au changement de compte", async () => {
+    const { rewards } = await start();
+    const now = (url: string) => rewards.affiliateNow(rewards.rewardedShops(), false, url);
+    expect(now(SHOP)).toBe(false);
+    await rewards.rewardedLink(SHOP, null);
+    expect([now(SHOP), now("https://autre.exemple/p")]).toEqual([true, false]);
+    // La règle de la pièce suffit toujours ; sans lien connu, rien n'est inventé.
+    expect([rewards.affiliateNow(new Set(), true, null), rewards.affiliateNow(rewards.rewardedShops(), undefined, null)]).toEqual([true, false]);
+    await rewards.ensureRewards("membre-2");
+    expect(now(SHOP)).toBe(false);
+    // Le lien direct ouvert à la place (échec) : aucune mention, rien n'est gagné.
+    const failed = await start({ link: async () => json({}, 500) });
+    await failed.rewards.rewardedLink(SHOP, null);
+    expect(failed.rewards.rewardedShops().size).toBe(0);
   });
 
   it("« Accepter et ouvrir » devant une annonce retirée : elle est retenue sous le lien touché, jamais sous le lien affilié", async () => {
@@ -307,7 +323,7 @@ describe("la question (site)", () => {
 describe("ce qu'on promet ailleurs (la limite, « Ma formule », la cabine)", () => {
   it("accepté, ou une boutique partenaire peut encore le demander ; sinon rien", async () => {
     const { rewardPromise } = (await start()).rewards;
-    const gain = { searches: 100, photos: 5, unlimited: false };
+    const gain = { searches: 100, photos: 5 };
     expect(rewardPromise(MEMBER, ASK)).toEqual(gain);
     expect(rewardPromise(MEMBER, { askFor: [], networks: [], granted: true })).toEqual(gain);
     for (const affiliation of [null, { askFor: [], networks: [], granted: false }]) expect(rewardPromise(MEMBER, affiliation)).toBeNull();
@@ -316,7 +332,7 @@ describe("ce qu'on promet ailleurs (la limite, « Ma formule », la cabine)", ()
 });
 
 describe("les nombres du serveur", () => {
-  it("jamais un essai photo quand l'essayage est éteint ; un abonné repousse seulement sa limite", async () => {
+  it("jamais un essai photo quand l'essayage est éteint ; les mêmes mots pour un abonné", async () => {
     const { rewardGain, rewardText } = (await start()).rewards;
     const { fr } = await import("../src/i18n/fr");
     // Insécables (relecture) : un nombre ne reste pas seul en fin de ligne.

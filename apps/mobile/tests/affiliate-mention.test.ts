@@ -107,7 +107,7 @@ const surfaces: Surface[] = [
     file: "app/(app)/spot/result.tsx",
     // Croquis 47 « Une seule explication » (validé par le fondateur le 16 décembre 2026) : la mention reste écrite sous le
     // lien ; ce qu'elle veut dire est dans « À propos » (section « Liens affiliés », quand un lien affilié est là).
-    wiring: ["<AffiliateMention isAffiliate={isAffiliateLink(piece)} centered />", "<AboutResultsLink facts={about} />"],
+    wiring: ["<AffiliateMention isAffiliate={isAffiliateLink(piece)} url={piece.merchantUrl} centered />", "<AboutResultsLink facts={about} />"],
     flag: appRule,
     options: {},
     form: "plain",
@@ -115,7 +115,7 @@ const surfaces: Surface[] = [
   {
     name: "Résultat — la carte ou la ligne d'une proposition",
     file: "components/proposal-card.tsx",
-    wiring: ["const isAffiliate = isAffiliateLink(piece);", "<AffiliateMention isAffiliate={isAffiliate} />", "isAffiliate ? t.result.affiliateDisclosure : null"],
+    wiring: ["const isAffiliate = useAffiliateNow(isAffiliateLink(piece), piece.merchantUrl);", "<AffiliateMention isAffiliate={isAffiliate} />", "isAffiliate ? t.result.affiliateDisclosure : null"],
     flag: appRule,
     options: {},
     form: "plain",
@@ -155,7 +155,7 @@ const surfaces: Surface[] = [
   {
     name: "Publication — une pièce taguée",
     file: "components/post-card.tsx",
-    wiring: ["<AffiliateMention isAffiliate={piece.isAffiliate} />", "piece.isAffiliate ? t.result.affiliateDisclosure : null,"],
+    wiring: ["<AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} />", "affiliateNow(rewardedShops, piece.isAffiliate, piece.merchantUrl) ? t.result.affiliateDisclosure : null,"],
     flag: serverFlag,
     options: {},
     form: "plain",
@@ -190,7 +190,7 @@ const surfaces: Surface[] = [
     // calculé par le serveur.
     name: "Messages et Fil — les pièces d'un essai",
     file: "components/tried-piece-line.tsx",
-    wiring: ["openMerchantLink(", "<AffiliateMention isAffiliate={piece.isAffiliate} />", "piece.isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label"],
+    wiring: ["openMerchantLink(", "<AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} />", "piece.isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label"],
     flag: serverFlag,
     options: {},
     form: "plain",
@@ -199,7 +199,7 @@ const surfaces: Surface[] = [
     // Plusieurs pièces publiées : la ligne est une réponse, son carré fléché ouvre la boutique (triedPieceLabel dit la mention).
     name: "Publication — laquelle des pièces essayées",
     file: "components/post-tryon.tsx",
-    wiring: ["openTriedPiece(piece, \"post\")", "<AffiliateMention isAffiliate={piece.isAffiliate} onTint />", "accessibilityLabel={triedPieceLabel(piece)}"],
+    wiring: ["openTriedPiece(piece, \"post\")", "<AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} onTint />", "accessibilityLabel={triedPieceLabel(piece)}"],
     flag: serverFlag,
     options: {},
     form: "plain",
@@ -227,7 +227,7 @@ const surfaces: Surface[] = [
     // et chaque autre boutique, ouverte par openMerchantLink, avec sa mention (« isAffiliate » calculé par le serveur).
     name: "Pièce trouvée depuis une vidéo — la pièce et ses autres boutiques",
     file: "app/(app)/spot/piece-video.tsx",
-    wiring: ["<MerchantLinkButton", "isAffiliate={piece.isAffiliate}", "openMerchantLink(", "<AffiliateMention isAffiliate={offer.isAffiliate} />", "offer.isAffiliate ? t.result.affiliateDisclosure : null"],
+    wiring: ["<MerchantLinkButton", "isAffiliate={piece.isAffiliate}", "openMerchantLink(", "<AffiliateMention isAffiliate={offer.isAffiliate} url={offer.merchantUrl} />", "offer.isAffiliate ? t.result.affiliateDisclosure : null"],
     flag: serverFlag,
     options: viaButton,
     form: "explain",
@@ -299,7 +299,7 @@ describe("liens partagés : le lien de la boutique, jamais un lien affilié", ()
   it("proposition partagée depuis le Résultat : la règle, puis le texte (français et anglais)", () => {
     expect(read("app/(app)/spot/result.tsx")).toContain('t.result.shareMessage(target.name, link.url ?? "", link.affiliate)');
     expect(fr.result.shareMessage("Veste", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Veste\nhttps://reseau.example/clic?id=1 (lien affilié)\n\nRepérée avec Spotto.");
-    expect(en.result.shareMessage("Jacket", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Jacket\nhttps://reseau.example/clic?id=1 (affiliate link)\n\nSpotted with Spotto.");
+    expect(en.result.shareMessage("Jacket", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Jacket\nhttps://reseau.example/clic?id=1 (Spotto may earn a commission if you buy)\n\nSpotted with Spotto.");
     for (const links of [direct, none]) {
       expect(fr.result.shareMessage("Veste", links.merchantUrl, isAffiliateLink(links))).toBe("Veste\nhttps://marchand.example/p\n\nRepérée avec Spotto.");
       expect(en.result.shareMessage("Jacket", links.merchantUrl, isAffiliateLink(links))).toBe("Jacket\nhttps://marchand.example/p\n\nSpotted with Spotto.");

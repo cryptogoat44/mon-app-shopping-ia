@@ -17,8 +17,11 @@ import { useVisualSearchIntake } from "@/lib/visual-search-intake";
 import { clearPlayerSnapshots } from "@/lib/player-snapshot-files";
 import { useSharedItemWaitingNotice } from "@/lib/use-shared-item";
 import { useAppFonts } from "@/theme/fonts";
+import { useAppCountry } from "@/lib/use-app-country";
 import { useMinimumVersionCheck, useUpdateRequired } from "@/lib/use-app-update";
 import { UpdateRequiredScreen } from "@/components/update-required";
+import { useUnderMinimumAge } from "@/lib/use-age-signal";
+import { UnderMinimumAgeScreen } from "@/components/under-minimum-age";
 import { color, getActiveScheme } from "@/theme/tokens";
 import { routeBackGesture } from "@/lib/use-back-gesture";
 import { refreshClock } from "@/lib/use-clock";
@@ -82,6 +85,8 @@ function RootNavigator() {
   // App iPhone sous le build minimal réglé sur le serveur (lot « app iPhone
   // prête ») : « Mettez à jour Spotto » remplace toute l'app, connecté ou non.
   useMinimumVersionCheck();
+  // Le pays de l'App Store, transmis au serveur (essayage, statistiques, âge minimum : lot « États-Unis »).
+  useAppCountry();
   const updateRequired = useUpdateRequired();
   const showUpdate = updateRequired !== null && fontsReady;
 
@@ -102,6 +107,9 @@ function RootNavigator() {
     if (showUpdate || (route !== "splash" && !opening)) SplashScreen.hideAsync();
   }, [route, showUpdate, opening]);
 
+  // La tranche d'âge d'Apple, là où la loi l'exige (lib/age-signal.ts) ; jamais une attente : l'app s'ouvre pendant ce temps.
+  const underAge = useUnderMinimumAge(route !== "splash" && !opening && !showUpdate);
+
   // Site : un écran d'attente pendant le démarrage, jamais une page vide ;
   // iPhone : l'écran de démarrage du système reste affiché, puis le fond de l'app.
   const content = rootContent(route, pathname, fontsReady, Platform.OS, nativeSplashHidden);
@@ -117,6 +125,7 @@ function RootNavigator() {
   }, [content]);
 
   if (showUpdate) return <UpdateRequiredScreen storeUrl={updateRequired.storeUrl} />;
+  if (underAge) return <UnderMinimumAgeScreen />;
   if (content === "native-splash") return null;
   if (content === "waiting") return <StartupWaiting />;
   if (content === "app-background") return <View style={styles.appBackground} />;

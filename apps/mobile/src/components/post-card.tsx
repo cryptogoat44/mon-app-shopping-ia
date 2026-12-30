@@ -27,6 +27,8 @@ import { useNow } from "@/lib/use-clock";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { LeaveSign } from "@/components/text-signs";
 import { AffiliateMention } from "@/components/affiliate-mention";
+import { affiliateNow } from "@/lib/rewards";
+import { useRewardedShops } from "@/lib/use-rewards";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 import { PostCarousel } from "@/components/post-carousel";
@@ -139,6 +141,7 @@ export function PostCard({
   // Point 41 (retours du build 12 dans le simulateur, 17 décembre 2026) : la largeur de la photo dans le menu d'appui
   // long d'iOS, calculée (la fenêtre, 480 pt au plus, les marges de 16 pt de la carte : lib/cell-width.ts).
   const { width: windowWidth, fontScale } = useWindowDimensions();
+  const rewardedShops = useRewardedShops();
   // Lot « messages, plus de confort » : « Envoyer dans un message », seulement
   // si le serveur sait envoyer une publication (migration 0044).
   const canSendInMessage = useMessagesStatus().actions === true;
@@ -551,7 +554,7 @@ export function PostCard({
                 accessibilityRole="button"
                 accessibilityLabel={[
                   piece.merchantName ? t.post.viewPieceAt(piece.productName, piece.merchantName) : piece.productName,
-                  piece.isAffiliate ? t.result.affiliateDisclosure : null,
+                  affiliateNow(rewardedShops, piece.isAffiliate, piece.merchantUrl) ? t.result.affiliateDisclosure : null,
                 ]
                   .filter(Boolean)
                   .join(", ")}
@@ -568,7 +571,7 @@ export function PostCard({
                       {piece.merchantName}
                     </Text>
                   ) : null}
-                  <AffiliateMention isAffiliate={piece.isAffiliate} />
+                  <AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} />
                 </View>
                 <LeaveSign />
               </Pressable>

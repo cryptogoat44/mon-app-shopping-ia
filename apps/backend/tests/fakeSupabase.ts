@@ -62,6 +62,18 @@ export interface FakeDbOptions {
 }
 
 const DEFAULTS: Record<string, () => Row> = {
+  // Migration 0073 : 48 heures pour répondre.
+  removal_requests: () => ({
+    id: randomUUID(),
+    created_at: new Date().toISOString(),
+    due_at: new Date(Date.now() + 48 * 60 * 60_000).toISOString(),
+    state: "open",
+    handled_at: null,
+    handled_by: null,
+    answer: null,
+    taken_down: 0,
+    erased_at: null,
+  }),
   conversations: () => ({ id: randomUUID(), last_message_id: null, last_sender_id: null, last_message_at: nextTimestamp(), created_at: nextTimestamp() }),
   conversation_participants: () => ({
     invitation: "none",
@@ -508,6 +520,10 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
       },
       lt(column: string, value: string) {
         filters.push((row) => row[column] != null && String(row[column]) < value);
+        return chain;
+      },
+      lte(column: string, value: string) {
+        filters.push((row) => row[column] != null && String(row[column]) <= value);
         return chain;
       },
       order(column: string, opts?: { ascending?: boolean }) {

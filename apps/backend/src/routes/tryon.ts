@@ -68,6 +68,7 @@ import { jpegDataUri, prepareGarmentImage, prepareTryonPhoto, TRYON_PHOTO_MAX_BY
 import { isIntimatePiece } from "../lib/tryon/intimateWear.js";
 import { readLiveConfig, TRYON_LIVE_CONSENT_VERSION, type LiveConfigState } from "../lib/tryon/liveConfig.js";
 import { formulaLedger, monthlyLedger, type PhotoCompletion, type PhotoLedger, type PhotoReservation } from "../lib/tryon/photoLedger.js";
+import { releaseProviderJobs, rememberProviderJob } from "../lib/tryon/providerJobs.js";
 import { TryonProviderError, type TryOnProvider, type TryonRunOutput } from "../lib/tryon/provider.js";
 import { createTryonProvider } from "../lib/tryon/providers/index.js";
 import { eraseOwnImages, hasOwnImages } from "../lib/tryon/ownImages.js";
@@ -101,6 +102,8 @@ import {
 } from "../lib/tryon/replies.js";
 import { acceptConsent, hasTriedItem, insertReport, readConsentGiven, readTryonProfile, recordAgeStatus, recordAlertOnce, withdrawConsent } from "../lib/tryon/store.js";
 import { acceptConsentV2, readFormulaRemaining, readLiveProfile, recordAgeAtFifteen, withdrawLiveConsent } from "../lib/tryon/storeV2.js";
+import { tryonClosedFor } from "../lib/memberCountry.js";
+import { tryonCountryGuard } from "../lib/tryon/country.js";
 import { activeTryonConfig } from "../lib/tryon/switch.js";
 import { isWornPiece } from "../lib/tryon/wornPiece.js";
 
@@ -234,6 +237,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
 
   /** Les réglages si les deux interrupteurs sont allumés, sinon null. */
   const active = () => activeTryonConfig(configState, flag);
+  const countryOpen = tryonCountryGuard(fastify);
 
   /** Faut-il être majeur ? Toujours sans 0063 : les fonctions de 0042 l'exigent. */
   const adultsOnly = (formulas: boolean) => !formulas || minimumAge === 18;
@@ -320,16 +324,17 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
     personImage: Buffer,
     garmentUrls: readonly string[],
     locale: Locale,
-    timeLeft: () => number
+    timeLeft: () => number,
+    onAccepted: (job: string) => void
   ): Promise<{ output: TryonRunOutput; garment: "url" | "data" }> {
     try {
-      return { output: await tryOn.run({ personImage, garmentImage: { kind: "url", url: garmentUrls[0]! }, locale, timeLeftMs: timeLeft() }), garment: "url" };
+      return { output: await tryOn.run({ personImage, garmentImage: { kind: "url", url: garmentUrls[0]! }, locale, timeLeftMs: timeLeft(), onAccepted }), garment: "url" };
     } catch (error) {
       if (!(error instanceof TryonProviderError) || error.kind !== "image_load") throw error;
     }
     const garment = await downloadGarment(garmentUrls, timeLeft);
     try {
-      return { output: await tryOn.run({ personImage, garmentImage: { kind: "data", jpeg: garment }, locale, timeLeftMs: timeLeft() }), garment: "data" };
+      return { output: await tryOn.run({ personImage, garmentImage: { kind: "data", jpeg: garment }, locale, timeLeftMs: timeLeft(), onAccepted }), garment: "data" };
     } finally {
       garment.fill(0);
     }
@@ -406,8 +411,9 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       reply.header("Cache-Control", "no-store");
       const off: TryonStatus = { enabled: false };
       const config = await active();
-      if (!config) return reply.send(off);
       const userId = request.user!.id;
+      // Fermé dans ce pays : l'app ne montre rien, comme si tout était éteint.
+      if (!config || (await tryonClosedFor(fastify, request, userId))) return reply.send(off);
       try {
         const formulas = await formulasReady(fastify);
         const ledger = await ledgerFor(request.log, userId, config, formulas);
@@ -439,7 +445,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
   // ---- Porte d'âge : la date de naissance n'est ni gardée, ni journalisée ----
   fastify.post(
     "/api/tryon/age-gate",
-    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("tryonAgeGate")], config: { rateLimitName: "tryonAgeGate" } },
+    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, countryOpen, fastify.rateLimit("tryonAgeGate")], config: { rateLimitName: "tryonAgeGate" } },
     async (request, reply) => {
       const config = await active();
       if (!config) return reply.code(503).send(FEATURE_DISABLED);
@@ -468,7 +474,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
   // ---- Consentement versionné : accepter ----
   fastify.post(
     "/api/tryon/consent",
-    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("tryonConsent")], config: { rateLimitName: "tryonConsent" } },
+    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, countryOpen, fastify.rateLimit("tryonConsent")], config: { rateLimitName: "tryonConsent" } },
     async (request, reply) => {
       const config = await active();
       if (!config) return reply.code(503).send(FEATURE_DISABLED);
@@ -536,7 +542,10 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       const mode = asked.data;
       try {
         if (mode === "live") await withdrawLiveConsent(db, request.user!.id, now());
-        else await withdrawConsent(db, request.user!.id, now());
+        else {
+          await withdrawConsent(db, request.user!.id, now());
+          await releaseProviderJobs(db, request.log, "fashn", request.user!.id);
+        }
       } catch (error) {
         request.log.error({ error }, "Essayage : retrait du consentement impossible");
         return reply.code(500).send(INTERNAL_ERROR);
@@ -567,7 +576,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
   fastify.post(
     "/api/tryon",
     {
-      preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("tryonRunUser"), fastify.rateLimit("tryonRunUserDaily"), fastify.rateLimit("tryonRunGlobal")],
+      preHandler: [fastify.requireAuth, fastify.requireActiveAccount, countryOpen, fastify.rateLimit("tryonRunUser"), fastify.rateLimit("tryonRunUserDaily"), fastify.rateLimit("tryonRunGlobal")],
       config: { rateLimitName: "tryonRunUser" },
     },
     async (request, reply) => {
@@ -628,7 +637,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
           await ensureProviderCredits(request.log, config, provider);
           const personImage = await preparePhoto(upload.photo);
           buffers.push(personImage);
-          const { output, garment } = await runWithGarmentFallback(provider, personImage, garmentUrls, locale, timeLeft);
+          const { output, garment } = await runWithGarmentFallback(provider, personImage, garmentUrls, locale, timeLeft, (job) => void rememberProviderJob(db, request.log, provider.name, userId, job));
           buffers.push(output.image);
           paidCredits = output.creditsUsed;
           const banded = await bandResult(output.image, locale);

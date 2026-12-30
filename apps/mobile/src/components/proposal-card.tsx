@@ -21,6 +21,7 @@ import { ShopPriceNote } from "@/components/shop-price-note";
 import { offerWanted, shownPrice } from "@/lib/shop-offer";
 import { isAffiliateLink } from "@/lib/affiliate-link";
 import { AffiliateMention } from "@/components/affiliate-mention";
+import { useAffiliateNow } from "@/lib/use-rewards";
 import { ActionContextMenu } from "@/components/action-menu";
 import type { MenuAction } from "@/lib/native-menus";
 import { pressedStyle } from "@/theme/pressed";
@@ -302,7 +303,7 @@ function ShopLink({ piece, placement, tight = false, width }: { piece: Piece; pl
   ]);
   // Le même « › » sous chaque carte, à des plafonds différents : la taille est écrite en clair (lib/capped-type.ts).
   const linkType = cappedType(font.caption, lineHeight.caption, fontScale, linkCap);
-  const isAffiliate = isAffiliateLink(piece);
+  const isAffiliate = useAffiliateNow(isAffiliateLink(piece), piece.merchantUrl);
 
   async function handlePress() {
     const url = piece.affiliateUrl ?? piece.merchantUrl;

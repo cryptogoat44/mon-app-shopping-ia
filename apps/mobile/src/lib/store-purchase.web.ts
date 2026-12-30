@@ -11,6 +11,7 @@ export const startPurchases = (_member: string): (() => void) => () => {};
 export const retryPurchases = async (): Promise<void> => {};
 export const purchaseWaiting = (): boolean => false;
 export const onPurchaseWaiting = (_listener: () => void): (() => void) => () => {};
+export const readStoreCountry = async (): Promise<string | null> => null;
 
 export async function manageSubscription(): Promise<void> {
   await Linking.openURL("https://apps.apple.com/account/subscriptions").catch(() => undefined);

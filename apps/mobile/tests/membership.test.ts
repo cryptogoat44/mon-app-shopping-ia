@@ -42,13 +42,21 @@ describe("lecture stricte", () => {
     expect(readMembership(member)).toEqual(member);
   });
 
-  it("les trois champs d'un serveur récent : lus ; absents ou illisibles (serveur plus ancien), le reste se lit quand même", () => {
-    const recent = { ...FREE, formula: "miroir", willRenew: true, searches: null, nextFormula: "video", paidWithApple: true, fairUseSearches: 600 };
+  it("les champs d'un serveur récent : lus ; absents ou illisibles (serveur plus ancien), le reste se lit quand même", () => {
+    const recent = { ...FREE, formula: "miroir", willRenew: true, searches: null, nextFormula: "video", paidWithApple: true, fairUseSearches: 600, subscriptionAge: "adult" };
     expect(readMembership(recent)).toEqual(recent);
     expect(readMembership({ ...recent, nextFormula: null, paidWithApple: false, fairUseSearches: null })).toMatchObject({ nextFormula: null, paidWithApple: false, fairUseSearches: null });
-    const { nextFormula: _next, paidWithApple: _paid, fairUseSearches: _cap, ...older } = recent;
+    const { nextFormula: _next, paidWithApple: _paid, fairUseSearches: _cap, subscriptionAge: _age, ...older } = recent;
     expect(readMembership(older)).toEqual(older);
-    expect(readMembership({ ...recent, nextFormula: "gratuit", paidWithApple: "oui", fairUseSearches: -1 })).toEqual(older);
+    expect(readMembership({ ...recent, nextFormula: "gratuit", paidWithApple: "oui", fairUseSearches: -1, subscriptionAge: 30 })).toEqual(older);
+  });
+
+  it("l'âge avant un abonnement : la date part une fois, « majeur » ou « mineur » revient", async () => {
+    const { api } = await modules();
+    authorizedFetch.mockResolvedValueOnce(json({ subscriptionAge: "adult" })).mockResolvedValueOnce(json({ subscriptionAge: "unknown" }));
+    await expect(api.sendSubscriptionAge("1994-05-14")).resolves.toBe("adult");
+    expect(authorizedFetch).toHaveBeenCalledWith("/api/membership/age", { method: "POST", body: '{"birthDate":"1994-05-14"}' });
+    await expect(api.sendSubscriptionAge("1994-05-14")).rejects.toThrow("membership_response_unreadable");
   });
 
   it("les baisses à venir : lues une par une ; une ligne illisible, ou une hausse, ne se dit pas", () => {

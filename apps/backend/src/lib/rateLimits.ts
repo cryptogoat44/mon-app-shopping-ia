@@ -51,6 +51,9 @@ export const RATE_LIMITS = {
   // Abonnement : l'achat signé par Apple, présenté par l'app après un paiement,
   // à l'ouverture ou par « Restaurer mes achats ». Par membre.
   applePurchase: { max: 30, windowMs: HOUR },
+  // Date de naissance avant un abonnement : elle ne s'enregistre qu'une fois ;
+  // 5 essais par heure suffisent (fautes de frappe). Par membre.
+  subscriptionAge: { max: 5, windowMs: HOUR },
   // Messages de l'App Store REFUSÉS (signature fausse, autre app), sans compte :
   // par adresse. Comme tout arrive par le relais de Render, c'est en pratique un
   // plafond commun : ceux qu'Apple a vraiment signés ne comptent donc pas, et ne
@@ -576,6 +579,20 @@ export const RATE_LIMITS = {
     error: "look_read_limit",
     message: "Trop de demandes en ce moment. Réessayez dans un instant.",
   },
+
+  // Demander le retrait d'une image, sans compte (migration 0073). L'adresse du
+  // visiteur n'est pas connue (voir lookPublicGlobal) : un seul compteur pour
+  // tout le service, large, pour que l'abus d'une personne ne ferme pas la
+  // porte à une victime. Le suivi : assez pour chacun, trop peu pour deviner un
+  // numéro (il y en a 2^60).
+  removalCreateGlobal: {
+    max: 60,
+    windowMs: HOUR,
+    scope: "global",
+    error: "removal_limit",
+    message: "Trop de demandes en ce moment. Réessayez dans une heure, ou écrivez-nous à l'adresse de nos mentions légales.",
+  },
+  removalStatusGlobal: { max: 120, windowMs: MINUTE, scope: "global", error: "removal_limit", message: "Trop de demandes en ce moment. Réessayez dans un instant." },
 
   // Galerie d'une pièce (retours du build 4, GET /api/product-matches/:id/photos,
   // interrupteur MERCHANT_GALLERY_ENABLED) : une demande par pièce regardée en

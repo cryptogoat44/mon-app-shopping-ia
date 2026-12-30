@@ -277,6 +277,15 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Votre âge a déjà été vérifié.": "Your age has already been verified.",
   "Indiquez d'abord votre date de naissance.": "Please enter your date of birth first.",
   "L'essayage virtuel est réservé aux personnes majeures.": "Virtual try-on is only available to adults.",
+  "Dans votre pays, l'âge minimum pour s'inscrire est plus élevé. Confirmez votre âge pour continuer.": "The minimum age to sign up is higher in your country. Confirm your age to continue.",
+  "Trop de demandes en ce moment. Réessayez dans une heure, ou écrivez-nous à l'adresse de nos mentions légales.":
+    "Too many requests right now. Try again in an hour, or write to the address in our legal notice.",
+  "Ce formulaire n'est pas disponible pour le moment. Écrivez-nous à l'adresse de nos mentions légales.":
+    "This form isn't available right now. Please write to the address in our legal notice.",
+  "Votre demande est incomplète. Vérifiez chaque champ.": "Your request is incomplete. Please check each field.",
+  "Aucune demande ne porte ce numéro. Vérifiez-le.": "No request has this number. Please check it.",
+  "Cette demande a déjà reçu une réponse.": "This request has already been answered.",
+  "Cette demande n'existe pas.": "This request doesn't exist.",
   "L'essayage virtuel est réservé aux personnes de 15 ans et plus.": "Virtual try-on is only available to people aged 15 or over.",
   "Acceptez d'abord les conditions de l'essayage virtuel.": "Please accept the virtual try-on terms first.",
   "Les conditions de l'essayage virtuel ont changé. Relisez-les, puis acceptez-les à nouveau.":
@@ -306,7 +315,7 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Vous avez envoyé beaucoup de signalements en peu de temps. Réessayez dans une heure.": "You've sent a lot of reports in a short time. Please try again in an hour.",
   // Garde-fou de l'essayage (lib/tryon/wornPiece.ts) : pièce qui ne se porte pas sur le corps.
   "L'essayage ne fonctionne que pour les vêtements. Les chaussures, sacs, bijoux et accessoires ne peuvent pas être essayés.":
-    "Try-on only works for clothes. Shoes, bags, jewellery and accessories can't be tried on.",
+    "Try-on only works for clothes. Shoes, bags, jewelry and accessories can't be tried on.",
   // Maillots et lingerie, essayage vidéo et direct (lib/tryon/replies.ts, migration 0063).
   "Les maillots de bain et la lingerie ne peuvent pas être essayés.": "Swimwear and lingerie can't be tried on.",
   "Essai introuvable.": "Try-on not found.",

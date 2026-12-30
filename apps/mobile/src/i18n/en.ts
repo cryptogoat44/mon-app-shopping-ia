@@ -2,7 +2,6 @@
 // reference: TypeScript refuses a missing or extra key. Written in natural,
 // restrained English — quiet and editorial — rather than word for word.
 
-import { MINIMUM_AGE } from "@monapp/shared-types";
 import { APP_FILE_SLUG, APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import type { Catalog } from "./types";
 
@@ -774,6 +773,7 @@ export const en: Catalog = {
     priceOnSite: "Check the price on the shop's site",
     viewAt: (merchant: string) => (merchant ? `View at ${merchant}` : "View the piece"),
     viewShort: "View",
+    // US law (lawyer, December 30, 2026): said in plain words next to every link, never just “Affiliate link”.
     affiliateDisclosure: "We may earn a commission if you buy",
     affiliateExplanation:
       `If you buy through this link, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
@@ -788,7 +788,7 @@ export const en: Catalog = {
     boughtToast: "Added to My purchases",
     boughtError: "Couldn't add it to My purchases. Try again.",
     share: "Share",
-    shareMessage: (name: string, url: string, affiliate: boolean) => `${name}\n${url}${affiliate ? " (affiliate link)" : ""}\n\nSpotted with ${BRAND}.`,
+    shareMessage: (name: string, url: string, affiliate: boolean) => `${name}\n${url}${affiliate ? ` (${BRAND} may earn a commission if you buy)` : ""}\n\nSpotted with ${BRAND}.`,
     linkCopied: "Message copied, with the link",
     merchantLinkBlocked: "Your browser blocked the page from opening. Tap here to continue to the shop.",
     loading: "Loading the result",
@@ -1070,7 +1070,7 @@ export const en: Catalog = {
     collectionsCell: "Collections",
     linkCopied: "Link copied",
     shareMessage: (title: string, merchant: string | null) => `Spotted on ${BRAND}: ${title}${merchant ? ` at ${merchant}` : ""}`,
-    affiliateMention: "(affiliate link)",
+    affiliateMention: `(${BRAND} may earn a commission if you buy)`,
   },
   retrouverPieces: {
     recentLead: "Reopening doesn't count toward your daily searches.",
@@ -1909,7 +1909,7 @@ export const en: Catalog = {
     version: (label: string) => `Version: ${label}`,
     draftVersion: (date: string) => `draft of ${date}`,
     accept: "I accept this version",
-    ageDeclaration: `I confirm that I am at least ${MINIMUM_AGE} years old.`,
+    ageDeclaration: (age: number) => `I confirm that I am at least ${age} years old.`,
     accepting: "Saving…",
     accepted: (date: string) => `You accepted this version on ${date}.`,
     acceptedEarlier: (date: string) =>
@@ -2043,14 +2043,14 @@ export const en: Catalog = {
       buyDetail: (searches: number, photos: number) =>
         photos > 0 ? `+ ${searches} searches and + ${photos} photo try-ons, at a partner shop` : `+ ${searches} searches, at a partner shop`,
       formula: "Get a plan",
-      formulaDetail: "Unlimited searches",
-      formulaFrom: (price: string) => `Unlimited searches, from ${price} per month`,
+      formulaDetail: (searches: number) => `${searches} searches per month`,
+      formulaFrom: (searches: number, price: string) => `${searches} searches, from ${price} per month`,
       waitUntil: (day: string) => `Wait until ${day}`,
       wait: "Wait",
       cappedUntil: (day: string) => `Your searches are back on ${day}`,
       capped: "Your searches are on a break",
       pause: "There's a break after a large number of searches. You don't need to do anything.",
-      pauseBeyond: (limit: number) => `Past ${limit} searches in a month, there's a break. You don't need to do anything.`,
+      pauseBeyond: (limit: number) => `You've used this month's ${limit} searches. You don't need to do anything.`,
       pausedToday: (until: string) => `Your searches are on a break ${until}.`,
       understood: "Got it",
     },
@@ -2068,7 +2068,6 @@ export const en: Catalog = {
       both: (searches: number, photos: number) => `${searches} more searches and ${photos} more photo try-ons`,
       searches: (n: number) => (n === 1 ? "1 more search" : `${n} more searches`),
       photos: (n: number) => (n === 1 ? "1 more photo try-on" : `${n} more photo try-ons`),
-      unlimited: (n: number) => `${n} more searches`,
     },
     without: "Decline and open",
     activate: "Accept and open",
@@ -2080,7 +2079,6 @@ export const en: Catalog = {
       both: (searches: number, photos: number) => `+ ${searches} searches and + ${photos} try-ons per reported purchase`,
       searches: (n: number) => `+ ${n} ${n === 1 ? "search" : "searches"} per reported purchase`,
       photos: (n: number) => `+ ${n} ${n === 1 ? "photo try-on" : "photo try-ons"} per reported purchase`,
-      unlimited: (n: number) => `+ ${n} searches per reported purchase`,
     },
     withdrawing: "Withdrawing your consent erases the reference. Purchases reported afterwards are ignored.",
     whenOff: "Your links open the shop directly.",
@@ -2093,7 +2091,6 @@ export const en: Catalog = {
       both: (searches: number, photos: number) => `+ ${searches} searches and + ${photos} photo try-ons`,
       searches: (n: number) => `+ ${n} ${n === 1 ? "search" : "searches"}`,
       photos: (n: number) => `+ ${n} ${n === 1 ? "photo try-on" : "photo try-ons"}`,
-      unlimited: (n: number) => `+ ${n} searches before a possible break`,
     },
     friends: "Your friends will see it in your purchases (Settings).",
     onlyYou: "Only you can see it.",
@@ -2319,11 +2316,11 @@ export const en: Catalog = {
       title: "Create an account",
       subtitle: "Find where to buy the pieces you spot.",
       consent: "I accept the terms of use and the privacy policy.",
-      ageDeclaration: `I confirm that I am at least ${MINIMUM_AGE} years old.`,
+      ageDeclaration: (age: number) => `I confirm that I am at least ${age} years old.`,
       consentRequired: "Accept the terms of use and the privacy policy to continue.",
       analyticsConsent:
         `Optional: help improve ${BRAND} by sharing usage statistics (never your content, your name or your email).`,
-      ageRequired: `You must be ${MINIMUM_AGE} or older to use ${BRAND}. Confirm your age to continue.`,
+      ageRequired: (age: number) => `You must be ${age} or older to use ${BRAND}. Confirm your age to continue.`,
       cta: "Create my account",
       ctaLoading: "Creating…",
       // Build 11: the question, then the outlined “Sign in” button, at the bottom of the screen (as on sign-in).
@@ -2356,6 +2353,12 @@ export const en: Catalog = {
     body: `This version of ${BRAND} is no longer supported. Install the latest version from the App Store to continue.`,
     openStore: "Open the App Store",
     searchStore: `Open the App Store, search for “${BRAND}”, then tap “Update”.`,
+  },
+  underAge: {
+    title: (age: string) => `In the United States, ${BRAND} is for people ${age} and over`,
+    body: "The age on your Apple Account is below that. This information stays on your iPhone: we don't keep it and we don't send it to anyone.",
+    wrongAge: "If that age is wrong, correct it in your iPhone's Settings, then reopen the app.",
+    account: "If you already have an account, write to us and we'll delete it.",
   },
   cameraCapture: {
     takePhoto: "Take a photo",

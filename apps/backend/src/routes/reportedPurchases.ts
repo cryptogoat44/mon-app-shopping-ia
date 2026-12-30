@@ -5,7 +5,7 @@ import { env } from "../env.js";
 import { askForAwinSales } from "../lib/affiliation/awinSales.js";
 import { affiliateChoice } from "../lib/affiliation/consent.js";
 import { bonusOfOrder, purchasesReady, waitingPurchases } from "../lib/affiliation/purchases.js";
-import { deviceCountry } from "../lib/locale.js";
+import { statsCountry } from "../lib/memberCountry.js";
 import { recordNetworkPurchaseUsage, recordUsage } from "../lib/usageStats/record.js";
 import { INVALID_ID, idParamsSchema, parseInput } from "../lib/validation.js";
 import { guessVaultCategory } from "../lib/vaultCategory.js";
@@ -77,7 +77,7 @@ export default async function reportedPurchasesRoutes(fastify: FastifyInstance) 
       await markPurchase(fastify, request.log, userId, { merchantUrl: waiting.merchantUrl, merchantName: waiting.shown.merchantName });
       // Statistiques : la pièce seulement si le membre l'a dit lui-même ; signalé par le réseau, le jour seul.
       if (waiting.shown.sure) recordNetworkPurchaseUsage(fastify, { userId, at: new Date() });
-      else recordUsage(fastify, { userId, kind: "achat", country: deviceCountry(request), piece: { matchId: waiting.shown.matchId }, source: "membre" });
+      else recordUsage(fastify, { userId, kind: "achat", country: statsCountry(request), piece: { matchId: waiting.shown.matchId }, source: "membre" });
     }
     const bonus = await bonusOfOrder(fastify, userId, waiting.order);
     return reply.send({ vaultItemId: added.vault_item_id, alreadyInVault: added.already, verified: waiting.verified, reported: waiting.reported, bonus } satisfies AnswerReportedPurchaseResponse);

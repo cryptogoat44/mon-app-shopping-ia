@@ -2,6 +2,8 @@
 -- À lancer sur une base d'ESSAI seulement (jamais spotto-prod) : tout se passe
 -- dans une transaction annulée à la fin, rien ne reste. Résultat attendu :
 -- « ESSAI 0063 : tout est bon » dans les messages, et aucune erreur.
+-- (Depuis 0073, le nombre de recherches des formules payantes est affiché : les
+-- deux contrôles concernés acceptent l'un ou l'autre selon qu'elle est passée.)
 begin;
 do $$
 declare
@@ -72,7 +74,7 @@ begin
   assert subscription_apply(null, '9999', '9', 'p.video', 'video', t0, t1, null, true, null, 'Production', t0) = 'unknown', 'inconnu';
   assert subscription_apply(null, '1001', '1', 'p.video', 'video', t0, t1, null, false, null, 'Production', t0 - interval '1 day') = 'stale', 'message ancien';
   select * into f from member_formula(b, true, t0 + interval '1 day');
-  assert f.formula = 'video' and f.period_start = t0 and f.searches = 500 and not f.searches_shown and f.photos = 100 and f.videos = 30 and f.live_seconds = 0 and f.will_renew and f.paid, 'formule vidéo';
+  assert f.formula = 'video' and f.period_start = t0 and f.searches = 500 and f.searches_shown = (to_regclass('public.member_country') is not null) and f.photos = 100 and f.videos = 30 and f.live_seconds = 0 and f.will_renew and f.paid, 'formule vidéo';
   select * into f from member_formula(b, false, t0 + interval '1 day');
   assert f.formula = 'gratuit', 'abonnements coupés';
   assert subscription_apply(null, '1001', '2', 'p.miroir', 'miroir', t0 + interval '2 days', t1 + interval '2 days', null, true, null, 'Production', t0 + interval '2 days') = 'applied', 'passage au miroir';
@@ -102,7 +104,7 @@ begin
   end loop;
   insert into product_searches (user_id, source_platform, method, status, created_at) values (b, 'photo', 'manual_screenshot', 'completed', t0);
   select * into q from serpapi_quota_v3(100000, 100000, 1, b, true, true, 30, null, t0 + interval '4 days');
-  assert q.allowed and q.user_month_count = 4 and q.formula = 'miroir' and q.user_month_cap = 500 and not q.user_month_shown, 'recherches de la période';
+  assert q.allowed and q.user_month_count = 4 and q.formula = 'miroir' and q.user_month_cap = 500 and q.user_month_shown = (to_regclass('public.member_country') is not null), 'recherches de la période';
   assert (select searches = 4 and search_calls = 1 from member_usage where user_id = b and period_start = t0 + interval '2 days'), 'consommation écrite';
   update formula_settings set searches = 3 where formula = 'miroir';
   select * into q from serpapi_quota_v3(100000, 100000, 1, b, true, true, 30, null, t0 + interval '4 days');

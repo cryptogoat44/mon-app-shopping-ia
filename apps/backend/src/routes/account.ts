@@ -6,11 +6,13 @@ import {
   CONSENT_TYPES,
   CONSENT_VERSIONS,
   LEGACY_RECORDABLE_CONSENT_VERSIONS,
+  MINIMUM_AGE,
   NAMED_PIECE_CONSENT_VERSIONS,
   OPTIONAL_CONSENTS,
   isAccountDeletionWord,
   type ConsentStatus,
   type ConsentType,
+  type RecordConsentsResponse,
   type VersionedConsentType,
 } from "@monapp/shared-types";
 import { env } from "../env.js";
@@ -36,6 +38,9 @@ import { deleteAllPushTokens, pushReady } from "../lib/push.js";
 import { LOOK_IMAGE_BUCKET, lookImagesOf, lookPagesReady, removeLookImages } from "../lib/lookPages.js";
 import { forgetUsageStatsChoice, opensUsageStats } from "../lib/usageStats/consent.js";
 import { forgetUsage } from "../lib/usageStats/record.js";
+import { usageStatsClosedFor } from "../lib/memberCountry.js";
+import { MINIMUM_AGE_REQUIRED, minimumAgeOf } from "../lib/minimumAge.js";
+import { memberSeen } from "../lib/memberVisit.js";
 
 /** Corps de DELETE /api/me : le mot tapé par la personne (revérifié ici). */
 const deleteAccountSchema = z.object({ confirmation: z.string().max(40).refine((value) => isAccountDeletionWord(value)) });
@@ -49,6 +54,9 @@ const ADMIN_ACCOUNT_DELETION = {
 const RECEIVED_PIECE_ROWS = z.array(
   z.object({ sender_id: z.guid(), image_url: z.string().nullable(), image_thumb_url: z.string().nullable() })
 );
+
+/** Un accord aux statistiques d'usage donné là où elles sont éteintes (lib/memberCountry.ts) : rien n'est enregistré, l'app le sait. */
+const NOT_RECORDED: RecordConsentsResponse = { notRecorded: ["analytics"] };
 
 const recordConsentsSchema = z.object({
   consents: z
@@ -110,6 +118,9 @@ export default async function accountRoutes(fastify: FastifyInstance) {
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
 
+    // Là où les statistiques sont éteintes, un accord donné ailleurs ne vaut pas : l'app n'envoie rien.
+    const statsClosed = await usageStatsClosedFor(fastify, request, userId);
+
     // On ne garde que l'événement le plus récent par type (déjà trié par
     // created_at décroissant ci-dessus).
     type Row = { type: ConsentType; granted_at: string | null; revoked_at: string | null; document_version: string | null };
@@ -130,8 +141,8 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     // consentement facultatif, un refus / retrait (revoked_at).
     const statuses: ConsentStatus[] = CONSENT_TYPES.map((type) => {
       const latest = latestByType.get(type);
-      const grantedAt = latest?.granted_at ?? null;
-      const decidedAt = grantedAt ?? latest?.revoked_at ?? null;
+      const grantedAt = type === "analytics" && statsClosed ? null : (latest?.granted_at ?? null);
+      const decidedAt = latest?.granted_at ?? latest?.revoked_at ?? null;
       const version = latest?.document_version ?? null;
       const isCurrent = grantedAt !== null && (!isVersioned(type) || (version !== null && ACCEPTED_CONSENT_VERSIONS[type].includes(version)));
       if (type !== "analyse_video_ia" || !latestNamedPiece) return { type, grantedAt, decidedAt, version, isCurrent };
@@ -176,6 +187,18 @@ export default async function accountRoutes(fastify: FastifyInstance) {
 
     const userId = request.user!.id;
     const now = new Date().toISOString();
+    // L'inscription passe ici : le pays du membre est retenu avant sa réponse.
+    await memberSeen(fastify, request, userId);
+    // La déclaration d'âge vaut pour l'âge minimum de son pays : 18 ans aux États-Unis, 15 ailleurs (MINIMUM_AGE_BY_COUNTRY).
+    const age = parsed.data.consents.find((consent) => consent.type === "age_declaration");
+    if (age && age.version === CONSENT_VERSIONS.age_declaration && (await minimumAgeOf(fastify, request, userId)) > MINIMUM_AGE) {
+      return reply.code(403).send(MINIMUM_AGE_REQUIRED);
+    }
+    // Statistiques éteintes dans son pays : aucun accord n'est enregistré, même demandé par une ancienne app. Un refus, si.
+    const asksStats = parsed.data.consents.some((consent) => consent.type === "analytics" && consent.granted !== false);
+    const consents = asksStats && (await usageStatsClosedFor(fastify, request, userId)) ? parsed.data.consents.filter((consent) => consent.type !== "analytics" || consent.granted === false) : parsed.data.consents;
+    const ignored = consents.length < parsed.data.consents.length;
+    if (consents.length === 0) return reply.send(NOT_RECORDED);
 
     // Achats signalés par les boutiques : le retrait efface d'abord ce qui relie les achats au membre. Pas effacé : le
     // retrait n'est pas enregistré, et l'app le redemande.
@@ -184,7 +207,7 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     }
 
     const { error } = await fastify.supabaseAdmin.from("consents").insert(
-      parsed.data.consents.map((consent) => {
+      consents.map((consent) => {
         const granted = consent.granted !== false;
         return {
           user_id: userId,
@@ -201,14 +224,14 @@ export default async function accountRoutes(fastify: FastifyInstance) {
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
     // Suivi des achats par lien affilié : le nouveau choix vaut dès la réponse suivante.
-    if (parsed.data.consents.some((consent) => consent.type === "affiliate_links")) forgetAffiliateChoice(userId);
+    if (consents.some((consent) => consent.type === "affiliate_links")) forgetAffiliateChoice(userId);
     // Statistiques sur les pièces (0066) : tout nouveau choix qui n'est pas un accord sur LEUR texte (refus, retrait, ou
     // accord d'une app ancienne sur l'ancien texte) arrête la collecte et efface le détail déjà noté.
-    const statistics = parsed.data.consents.filter((consent) => consent.type === "analytics");
+    const statistics = consents.filter((consent) => consent.type === "analytics");
     if (statistics.length > 0 && statistics.every(opensUsageStats)) forgetUsageStatsChoice(userId);
     else if (statistics.length > 0) forgetUsage(fastify, userId);
 
-    return reply.code(204).send();
+    return ignored ? reply.send(NOT_RECORDED) : reply.code(204).send();
   });
 
   // Export RGPD (droit d'accès et de portabilité) : TOUTES les données

@@ -30,6 +30,8 @@ import { MESSAGES_UNAVAILABLE, messagesReady } from "../lib/messaging.js";
 import { READ_RECEIPTS_UNAVAILABLE, readReceiptsReady, saveReadReceipts } from "../lib/readReceipts.js";
 import { emptyUserFolder, extractOwnedStoragePath, removeOwnedFiles } from "../lib/storage.js";
 import { AVATAR_BUCKET } from "../lib/profileModeration.js";
+import { memberSeen } from "../lib/memberVisit.js";
+import { MINIMUM_AGE_REQUIRED, signupAgeMissing } from "../lib/minimumAge.js";
 import { hasOwnFile, keptFiles, withOwnPhotos } from "../lib/moderationFiles.js";
 import { PROFILE_LINK_UNAVAILABLE, profileExtrasReady, profileExtrasShown } from "../lib/profileExtras.js";
 import { LINK_INVALID, LINK_TOO_LONG, bioLinkProblem, bioLinkTexts } from "../lib/bioLink.js";
@@ -261,6 +263,8 @@ const PROFILE_UNREADABLE = { error: "internal_error", message: GENERIC_SERVER_ER
 export default async function meRoutes(fastify: FastifyInstance) {
   fastify.get("/api/me", { preHandler: fastify.requireAuth }, async (request, reply) => {
     const userId = request.user!.id;
+    // Le pays du membre (0073), retenu à l'ouverture de l'app, sans faire attendre la réponse.
+    void memberSeen(fastify, request, userId);
 
     // Compte suspendu : sa photo est rangée (0069), lui la voit toujours. Lue en même temps que le reste.
     const kept = keptFiles(fastify, [userId]);
@@ -466,6 +470,8 @@ export default async function meRoutes(fastify: FastifyInstance) {
     // Filtre des mots interdits (chantier 3, règle 1.2 d'Apple) : noms, bio et lien sont vus des autres.
     const linkTexts = linkAsked ? bioLinkTexts(parsed.data.linkUrl ?? null, linkUrl) : [];
     if (firstBannedText(username, displayName, bio, ...linkTexts) !== null) return reply.code(400).send(CONTENT_NOT_ALLOWED);
+    // Fin de l'inscription : l'âge demandé dans son pays est certifié d'abord (18 ans aux États-Unis).
+    if (await signupAgeMissing(fastify, request, userId)) return reply.code(403).send(MINIMUM_AGE_REQUIRED);
     // Lu avant toute écriture : une lecture impossible n'enregistre rien.
     const admin = await isAdmin(fastify, userId);
     // Changer le lien (pas le retirer, ni le renvoyer tel quel) : 10 fois par

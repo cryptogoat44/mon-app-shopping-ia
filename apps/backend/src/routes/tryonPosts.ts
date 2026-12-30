@@ -5,6 +5,7 @@
 // Le reste d'une publication d'essai (lecture, visibilité, suppression,
 // signalement) passe par les routes de toute publication (routes/posts.ts).
 import type { FastifyInstance } from "fastify";
+import { tryonCountryGuard } from "../lib/tryon/country.js";
 import { z } from "zod";
 import { PRIVACY_LEVELS } from "@monapp/shared-types";
 import { CONTENT_NOT_ALLOWED, containsBannedWords } from "../lib/contentFilter.js";
@@ -46,7 +47,7 @@ export default async function tryonPostsRoutes(fastify: FastifyInstance) {
   // aucune photo libre n'entre par ici. Même budget qu'une publication.
   fastify.post(
     "/api/tryon/posts",
-    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("pieceTag")], config: { rateLimitName: "pieceTag" } },
+    { preHandler: [fastify.requireAuth, fastify.requireActiveAccount, tryonCountryGuard(fastify), fastify.rateLimit("pieceTag")], config: { rateLimitName: "pieceTag" } },
     async (request, reply) => {
       const userId = request.user!.id;
       if (!(await publishingOpen(fastify))) return reply.code(404).send(TRYON_POST_UNAVAILABLE);

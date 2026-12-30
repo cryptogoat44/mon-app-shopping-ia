@@ -73,6 +73,7 @@ const loader = createStatusLoader({ rewards: load }, () => {
   account += 1;
   settled = false;
   status.set(null);
+  rewarded.set(new Set());
 });
 
 /** Demandé une fois par compte, quel que soit l'écran ouvert en premier. */
@@ -95,8 +96,6 @@ export async function chooseRewards(granted: boolean): Promise<void> {
 export interface RewardGain {
   searches: number;
   photos: number;
-  /** Un abonné : ses recherches sont illimitées, elles ne font que repousser la pause possible. */
-  unlimited: boolean;
 }
 
 /** null : aucune récompense annoncée (affiliation ou récompense éteinte, serveur sans formules) ; rien n'en parle alors. Les essais
@@ -105,7 +104,7 @@ export function rewardGain(from: MembershipStatus | null): RewardGain | null {
   if (!from?.purchaseBonus) return null;
   const { searches } = from.purchaseBonus;
   const photos = from.photos ? from.purchaseBonus.photos : 0;
-  return searches > 0 || photos > 0 ? { searches, photos, unlimited: from.searches === null } : null;
+  return searches > 0 || photos > 0 ? { searches, photos } : null;
 }
 
 /** Ce qu'un achat rapportera vraiment à ce membre, pour l'annoncer (la limite, « Ma formule », la cabine) : il a accepté, ou une
@@ -131,12 +130,22 @@ export interface RewardWords {
   both: (searches: number, photos: number) => string;
   searches: (count: number) => string;
   photos: (count: number) => string;
-  unlimited: (searches: number) => string;
 }
-export function rewardText({ searches, photos, unlimited }: RewardGain, words: RewardWords): string {
+export function rewardText({ searches, photos }: RewardGain, words: RewardWords): string {
   if (searches > 0 && photos > 0) return words.both(searches, photos);
   if (photos > 0) return words.photos(photos);
-  return unlimited ? words.unlimited(searches) : words.searches(searches);
+  return words.searches(searches);
+}
+
+// ——— Un lien devenu affilié après « Activer » ———
+
+/** Les boutiques ouvertes par le lien du membre juste après « Activer » : la pièce affichée porte encore son lien direct,
+ * la mention doit pourtant s'écrire à côté tout de suite (components/affiliate-mention.tsx), sans attendre une relecture. */
+const rewarded = box<ReadonlySet<string>>(new Set());
+export const rewardedShops = rewarded.get;
+export const onRewardedShops = rewarded.on;
+export function affiliateNow(shops: ReadonlySet<string>, isAffiliate: boolean | undefined, url: string | null | undefined): boolean {
+  return isAffiliate === true || (url != null && shops.has(url));
 }
 
 // ——— La question ———
@@ -211,6 +220,7 @@ export async function rewardedLink(url: string, matchId: string | null): Promise
       await chooseRewards(true);
       return signal.aborted ? null : fetchRewardLink(url, matchId, signal);
     });
+    if (link && link !== url) rewarded.set(new Set(rewarded.get()).add(url));
     return link ?? url;
   } catch {
     return url;

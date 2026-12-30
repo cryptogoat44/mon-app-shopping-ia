@@ -9,6 +9,7 @@ import { getActiveLocale, t } from "@/i18n";
 import { usePreferences } from "@/lib/preferences-context";
 import { LOCALES, THEME_PREFERENCES } from "@/lib/preferences";
 import { useAuth } from "@/lib/auth-context";
+import { useCountryRules } from "@/lib/use-app-country";
 import { ApiError, exportMyData, fetchConsentStatus, recordAnalyticsChoice } from "@/lib/api";
 import { exportFile, type ExportFile, type ExportFormat } from "@/lib/export-file";
 import { useToast } from "@/lib/toast-context";
@@ -114,6 +115,7 @@ export default function SettingsScreen() {
   // Export : le format se choisit à chaque fois, dans le menu de la ligne.
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const { usageStats } = useCountryRules();
   const [analyticsSaving, setAnalyticsSaving] = useState(false);
   const [analyticsError, setAnalyticsError] = useState(false);
   // Se déconnecter peut prendre quelques secondes (l'appareil est oublié pour les notifications) : un seul départ.
@@ -410,18 +412,21 @@ export default function SettingsScreen() {
         {/* « Vos données », premier bloc : ce que l'app envoie ou charge, et les accords retirables. */}
         <SettingsGroup
           label={t.settings.dataSection}
-          note={t.settings.dataNote}
-          more={{ order: [t.settings.analyticsTitle, t.settings.namedPieceTitle, t.player.settings.title, ...extraDataTitles()] }}
+          note={usageStats ? t.settings.dataNote : undefined}
+          more={{ order: [...(usageStats ? [t.settings.analyticsTitle] : []), t.settings.namedPieceTitle, t.player.settings.title, ...extraDataTitles()] }}
         >
-          <SettingsRow
-            title={t.settings.analyticsTitle}
-            detail={consentsFailed ? t.settings.consentFailed : !consents ? t.settings.analyticsLoading : analyticsOn ? [t.settings.analyticsOn, t.settings.analyticsWhenOff] : [t.settings.analyticsOff, t.settings.analyticsWhenOn]}
-            switchLabel={t.settings.analyticsSwitchLabel}
-            switchValue={analyticsOn}
-            onSwitchChange={(granted) => void toggleAnalytics(granted)}
-            switchDisabled={!consents || analyticsSaving}
-            footnote={consentsFailed ? t.settings.latestVideoUnavailable : undefined}
-          />
+          {/* Statistiques éteintes dans le pays du membre (les États-Unis : lib/app-country.ts) : ni ligne, ni question. */}
+          {usageStats ? (
+            <SettingsRow
+              title={t.settings.analyticsTitle}
+              detail={consentsFailed ? t.settings.consentFailed : !consents ? t.settings.analyticsLoading : analyticsOn ? [t.settings.analyticsOn, t.settings.analyticsWhenOff] : [t.settings.analyticsOff, t.settings.analyticsWhenOn]}
+              switchLabel={t.settings.analyticsSwitchLabel}
+              switchValue={analyticsOn}
+              onSwitchChange={(granted) => void toggleAnalytics(granted)}
+              switchDisabled={!consents || analyticsSaving}
+              footnote={consentsFailed ? t.settings.latestVideoUnavailable : undefined}
+            />
+          ) : null}
           {analyticsError ? <SettingsError>{t.settings.analyticsFailed}</SettingsError> : null}
           {/* Décision du fondateur du 16 décembre 2026 (au soir) : l'analyse automatique des vidéos est retirée, et sa ligne
               avec elle (plus rien à accepter ni à retirer ici ; les choix déjà enregistrés restent dans l'export des

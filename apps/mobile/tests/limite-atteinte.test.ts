@@ -141,7 +141,7 @@ describe("le compteur du mois", () => {
     expect(dayNotice(monthSearches(VIDEO, paused, NOW, true)!, paused, NOW)?.kind).toBe("paused");
   });
 
-  // Relecture : « Vous avez utilisé vos 50 recherches du jour » contredisait « Recherches illimitées ».
+  // Relecture : « Vous avez utilisé vos 50 recherches du jour » contredirait le nombre par mois de sa formule.
   it("abonné, limite du jour atteinte : une pause jusqu'à minuit, sans nombre ; la recherche ne part pas", () => {
     const status = capacity({ month: null, today: 0, day: 0 });
     const notice = dayNotice(monthSearches(VIDEO, status, NOW, true)!, status, NOW)!;
@@ -177,7 +177,7 @@ describe("la part du mois utilisée : la feuille", () => {
   // `gain` (relecture) : ce qu'un achat rapportera vraiment à ce membre, plus seulement ce que la formule annonce.
   const PARTNERS = { askFor: [{ site: "boutique-exemple.fr", network: "Awin" }], networks: ["Awin"], granted: false };
   const view = (member: MembershipStatus, change: Partial<Parameters<typeof limitSheetView>[0]> = {}) =>
-    plain(limitSheetView({ member, resumesOn: null, sells: true, price: null, gain: rewardPromise(member, PARTNERS), now: NOW, locale: "fr", ...change }));
+    plain(limitSheetView({ member, resumesOn: null, sells: 500, price: null, gain: rewardPromise(member, PARTNERS), now: NOW, locale: "fr", ...change }));
 
   it("une recherche demandée l'ouvre au lieu de partir ; rien n'est grisé, rien ne part tout seul", () => {
     const month = monthSearches(FREE, capacity({ month: 0, today: 0 }), NOW, true)!;
@@ -209,15 +209,16 @@ describe("la part du mois utilisée : la feuille", () => {
       text: "Elles reviennent le 14 janvier. Vous pouvez aussi :",
       buy: "+ 100 recherches et + 5 essais photo, en boutique partenaire",
       // « par mois » (relecture) : un prix d'abonnement ne se dit jamais sans sa durée.
-      formulas: "Recherches illimitées, à partir de 24,99 € par mois",
+      formulas: "500 recherches, à partir de 24,99 € par mois",
       wait: "Attendre le 14 janvier",
     });
     // Ni un nombre et son mot, ni une date, ne se coupent en fin de ligne.
-    const raw = limitSheetView({ member: FREE, resumesOn: null, sells: true, price: null, gain: rewardPromise(FREE, PARTNERS), now: NOW, locale: "fr" });
+    const raw = limitSheetView({ member: FREE, resumesOn: null, sells: 500, price: null, gain: rewardPromise(FREE, PARTNERS), now: NOW, locale: "fr" });
     expect(raw.text).toBe(`Elles reviennent le 14${NBSP}janvier. Vous pouvez aussi${NBSP}:`);
     expect(raw.buy).toContain(`+${NBSP}100${NBSP}recherches`);
     // Prix pas encore lu : aucun prix, jamais inventé.
-    expect(view(FREE).formulas).toBe("Recherches illimitées");
+    expect(view(FREE).formulas).toBe("500 recherches par mois");
+    expect(source("src/components/limit-sheet.tsx")).toContain("sells: offer?.fairUseSearches ?? null,");
     // Recherches gagnées : la part grandit, le serveur le dit.
     expect(view({ ...FREE, searches: { limit: 350, remaining: 0 } }).title).toBe("Vos 350 recherches sont utilisées");
     setActiveLocale("en");
@@ -234,7 +235,7 @@ describe("la part du mois utilisée : la feuille", () => {
     // Essayage fermé : rien des essais.
     expect(view({ ...FREE, photos: null }).buy).toBe("+ 100 recherches, en boutique partenaire");
     // Rien d'autre à proposer : la date, sans « Vous pouvez aussi ».
-    const alone = view({ ...FREE, purchaseBonus: null }, { sells: false });
+    const alone = view({ ...FREE, purchaseBonus: null }, { sells: null });
     expect(alone).toMatchObject({ text: "Elles reviennent le 14 janvier.", buy: null, formulas: null, wait: "Attendre le 14 janvier" });
     // La date du refus passe devant ; date passée et refus sans date : aucune date supposée.
     expect(view(FREE, { resumesOn: "2027-02-14" }).wait).toBe("Attendre le 14 février");
@@ -247,25 +248,30 @@ describe("la part du mois utilisée : la feuille", () => {
     expect(firstOffer({ ...FREE, photos: null }, TRYON)).toBeNull();
     expect(firstOffer(FREE, { enabled: false } as TryonStatus)).toBeNull();
     expect(firstOffer(FREE, { ...TRYON, ageGate: "minor" } as TryonStatus)).toBeNull();
+    // Moins de 18 ans déclaré avant un achat : plus rien à vendre, quel que soit l'âge demandé par l'essayage.
+    expect(firstOffer({ ...FREE, subscriptionAge: "minor" }, TRYON)).toBeNull();
+    expect(firstOffer({ ...FREE, subscriptionAge: "unknown" }, TRYON)).not.toBeNull();
     expect(firstOffer(VIDEO, TRYON)).toBeNull();
     // `tryon` (relecture) : l'écran des formules suit la même règle, un mineur n'y arrive par aucun chemin.
     expect(source("src/components/limit-sheet.tsx")).toContain("const offer = formulasForSale(member, tryon) ? firstOffer(member, tryon) : null;");
   });
 
-  it("abonné au-delà de la limite contre les abus : une phrase et la date, rien à payer", () => {
+  it("abonné, recherches de sa formule utilisées : une phrase et la date, rien à payer", () => {
     const status = capacity({ month: null, today: 0, day: 40 });
     expect(monthReached(monthSearches(VIDEO, status, NOW, true))).toBe(true);
     // La part du jour finie, ou le service en pause : c'est autre chose, et c'est déjà dit.
     expect(monthReached(monthSearches(VIDEO, capacity({ month: null, today: 0, day: 0 }), NOW, true))).toBe(false);
     expect(monthReached(monthSearches(VIDEO, capacity({ month: null, today: 0, service: { status: "paused", reason: "day", reopensAt: "2026-12-30T23:00:00.000Z" } }), NOW, true))).toBe(false);
-    const capped = (member: MembershipStatus) => view(member, { sells: false, resumesOn: "2027-01-14" });
+    const capped = (member: MembershipStatus) => view(member, { sells: null, resumesOn: "2027-01-14" });
     // Des achats ont pu repousser sa limite (relecture) : le nombre de l'offre serait faux. Le vrai plafond vient du serveur ; un
     // serveur plus ancien ne le donne pas, aucun nombre n'est dit.
-    expect(capped({ ...VIDEO, fairUseSearches: 600 }).text).toBe("Au-delà de 600 recherches dans le mois, une pause s'applique. Vous n'avez rien à faire.");
+    expect(capped({ ...VIDEO, fairUseSearches: 600 }).text).toBe("Vos 600 recherches du mois sont utilisées. Vous n'avez rien à faire.");
+    // Avec 0073, son compteur (achats compris) le dit aussi.
+    expect(capped({ ...VIDEO, searches: { limit: 700, remaining: 0 } }).text).toBe("Vos 700 recherches du mois sont utilisées. Vous n'avez rien à faire.");
     expect(capped(VIDEO).text).toBe("Une pause s'applique après un grand nombre de recherches. Vous n'avez rien à faire.");
     expect(capped({ ...VIDEO, purchaseBonus: null })).toEqual({
       title: "Vos recherches reviennent le 14 janvier",
-      text: "Au-delà de 500 recherches dans le mois, une pause s'applique. Vous n'avez rien à faire.",
+      text: "Vos 500 recherches du mois sont utilisées. Vous n'avez rien à faire.",
       buy: null,
       formulas: null,
       wait: "OK",

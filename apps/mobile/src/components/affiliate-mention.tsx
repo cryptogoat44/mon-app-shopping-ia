@@ -5,10 +5,12 @@ import { t } from "@/i18n";
 import { ChevronIcon } from "@/components/icons";
 import { affiliateMentionForm } from "@/lib/affiliate-link";
 import { useLook } from "@/lib/on-night";
+import { useAffiliateNow } from "@/lib/use-rewards";
 import { themedStyles } from "@/theme/themed-styles";
 
 // « Lien affilié », la mention VISIBLE (lot « mention Lien affilié ») : le
 // seul composant qui l'écrit à l'écran, sous chaque lien vers une boutique.
+// En anglais : « We may earn a commission if you buy » (droit américain, avocat, 30 décembre 2026).
 // Il ne décide rien : `isAffiliate` vient toujours de la règle unique
 // (lib/affiliate-link.ts dans l'app, ou `isAffiliate` calculé de la même
 // façon par le serveur quand il ne renvoie que le lien à ouvrir).
@@ -22,7 +24,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // - `explain` : touchée, elle déplie « Comment Spotto se rémunère » et ce
 //   que signifie « lien affilié ».
 export function AffiliateMention({
-  isAffiliate,
+  isAffiliate: known,
+  url,
   explain = false,
   centered = false,
   tight = false,
@@ -30,6 +33,8 @@ export function AffiliateMention({
 }: {
   /** Absent d'une réponse d'un ancien serveur : pas de mention. */
   isAffiliate: boolean | undefined;
+  /** Le lien de la boutique : la mention paraît aussi dès qu'il vient d'être ouvert après « Activer » (lib/rewards.ts). */
+  url?: string | null;
   explain?: boolean;
   /** Sous un bouton pleine largeur (grande carte, fiche d'une envie ou d'une pièce). */
   centered?: boolean;
@@ -41,6 +46,7 @@ export function AffiliateMention({
 }) {
   const [open, setOpen] = useState(false);
   const { look, paint } = useLook(styles);
+  const isAffiliate = useAffiliateNow(known, url);
   const form = affiliateMentionForm(isAffiliate, { explain });
   if (form === "none") return null;
 

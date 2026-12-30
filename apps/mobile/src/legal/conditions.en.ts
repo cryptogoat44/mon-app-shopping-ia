@@ -44,7 +44,7 @@ export const termsOfUseEn: LegalDocument = {
       title: "Your account",
       blocks: [
         [
-          "You must be at least 15 years old to create an account. You confirm this when signing up; no age verification is carried out.",
+          "You must be at least 15 years old to create an account. In the United States, you must be at least 18. You confirm this when signing up. In US states where the law requires it, the iPhone app also takes into account the age range shared by your Apple Account.",
           "The information you provide must be accurate. Your password is personal: keep it confidential.",
           "You can delete your account at any time: Settings → Delete my account. Deletion is immediate and permanent.",
           "An account with no sign-in for 3 years is deleted, after a warning email.",
@@ -68,9 +68,9 @@ export const termsOfUseEn: LegalDocument = {
     {
       title: "Paid plans",
       blocks: [
-        "The iPhone app may offer paid plans. What each one includes and its price, set in the App Store, are shown before you buy. You never have to take one: without it, your account stays free.",
+        "The iPhone app may offer paid plans. What each one includes and its price, set in the App Store, are shown before you buy. You never have to take one: without it, your account stays free. Plans are for people aged 18 and over, in every country: your date of birth is requested before the first purchase.",
         `A plan is a one-month subscription, taken out with Apple and paid with your Apple account. It renews every month, unless you cancel it at least 24 hours before it ends, in your App Store account settings. Once cancelled, it stays open until the end of the paid month. Deleting the app or your ${BRAND} account does not cancel it. [To be verified: seller, prices including taxes, reminder before renewal and right of withdrawal.]`,
-        "What a plan includes starts again at each renewal; what is not used is not carried over. When a plan announces unlimited searches, reasonable use applies: beyond the number written in the app for a month, searches are paused until the renewal.",
+        "What a plan includes starts again at each renewal; what is not used is not carried over. A plan includes a number of searches per month, shown in the app before you buy. If you turn on rewards, a purchase reported by a partner shop adds the number announced in the app, valid until the renewal. Once these searches are used, they come back at the renewal.",
         "Refunds are requested from Apple. A refunded subscription no longer opens its plan. [To be verified: legal guarantees of conformity for a digital service.]",
       ],
     },

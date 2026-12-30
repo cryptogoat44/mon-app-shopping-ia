@@ -441,7 +441,8 @@ function quotaParts(ctx: Ctx): Html[] {
 function accountSection(ctx: Ctx): Html {
   const account = new Card(ctx, "account", ctx.data.account).field("email");
   const row = ctx.data.profile;
-  if (!row) return section(ctx, "account", [article(null, account.rows()), ...quotaParts(ctx)]);
+  const country = (ctx.data.memberCountry ?? []).map((line) => new Card(ctx, "memberCountry", line).field("country").render());
+  if (!row) return section(ctx, "account", [article(null, account.rows()), ...country, ...quotaParts(ctx)]);
   const profile = new Card(ctx, "profile", row)
     .field("username", str(row.username) ? `@${row.username as string}` : null)
     .field("display_name")
@@ -467,7 +468,7 @@ function accountSection(ctx: Ctx): Html {
     .field("friend_shelves_informed_at")
     .field("created_at")
     .field("updated_at");
-  return section(ctx, "account", [article(null, account.rows(), profile.rows()), ...quotaParts(ctx)]);
+  return section(ctx, "account", [article(null, account.rows(), profile.rows()), ...country, ...quotaParts(ctx)]);
 }
 
 function failureReason(ctx: Ctx, value: unknown): string | null {
@@ -1343,6 +1344,7 @@ function tryonSection(ctx: Ctx): Html {
       .field("updated_at", row.updated_at === row.created_at ? null : undefined)
       .render()
   );
+  const jobs = newestFirst(ctx.data.tryonProviderJobs ?? [], "created_at").map((row) => new Card(ctx, "tryonProviderJobs", row).field("job").field("created_at").render());
   const reports = newestFirst(tryonReports, "created_at").map((row) =>
     new Card(ctx, "tryonReports", row)
       .use("reason")
@@ -1357,6 +1359,7 @@ function tryonSection(ctx: Ctx): Html {
     [EXPORT_TEXT.tryonPostsTitle, published],
     [EXPORT_TEXT.tryonVotesTitle, answers],
     [EXPORT_TEXT.tryonReportsTitle, reports],
+    [EXPORT_TEXT.tryonProviderJobsTitle, jobs],
   ];
   return section(ctx, "tryon", [
     profile,

@@ -96,6 +96,17 @@ export const retryPurchases = flow.retry;
 export const purchaseWaiting = flow.waiting;
 export const onPurchaseWaiting = flow.onWaiting;
 
+/** Le pays de l'App Store du membre, sans connexion ni compte Apple demandé ; null : pas de boutique, ou pas de réponse. */
+export async function readStoreCountry(): Promise<string | null> {
+  if (!storeAvailable()) return null;
+  try {
+    const iap = await import("expo-iap");
+    return await iap.getStorefront();
+  } catch {
+    return null;
+  }
+}
+
 /** « Gérer ou résilier » : la feuille d'Apple dans l'app, sinon la page de l'App Store. */
 export async function manageSubscription(): Promise<void> {
   if (storeAvailable()) {

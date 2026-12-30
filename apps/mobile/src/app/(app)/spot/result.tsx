@@ -1959,7 +1959,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
             ) : null}
             {/* « Lien affilié » seulement pour un vrai lien affilié (lot garde-fous, lib/affiliate-link.ts). Croquis 47 : la
                 mention reste écrite sous le lien ; ce qu'elle veut dire est dans « À propos » (section « Liens affiliés »). */}
-            <AffiliateMention isAffiliate={isAffiliateLink(piece)} centered />
+            <AffiliateMention isAffiliate={isAffiliateLink(piece)} url={piece.merchantUrl} centered />
 
             {/* Rangée d'actions à pictogrammes (maquette « Écrin » 4, décision 15).
                 Build 11 (croquis 10, décision du fondateur du 14 décembre 2026) : des pictogrammes nus et leur petit
@@ -2206,7 +2206,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
         shop={
           <View>
             <Button label={buyLabel} onPress={() => void handleOpenMerchant()} icon={(tint) => <ExternalLinkIcon size={18} tint={tint} />} numberOfLines={2} maxFontSizeMultiplier={VIEW_AT_MAX_SCALE} fullWidth testID="boutique-depuis-essayage" />
-            <AffiliateMention isAffiliate={isAffiliateLink(piece)} centered />
+            <AffiliateMention isAffiliate={isAffiliateLink(piece)} url={piece.merchantUrl} centered />
           </View>
         }
         onClose={tryon.close}

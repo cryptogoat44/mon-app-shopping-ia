@@ -236,9 +236,13 @@ describe("textes juridiques (sans nouvelle version)", () => {
     const french = section(termsOfUse, "Formules payantes");
     const english = section(termsOfUseEn, "Paid plans");
     for (const part of ["peut proposer des formules payantes", "avec votre compte Apple", "Il se renouvelle chaque mois, sauf si vous le résiliez", "Supprimer l'app ou votre compte Spotto ne le résilie pas", "jusqu'au renouvellement", "Un remboursement se demande à Apple"]) expect(french).toContain(part);
-    // Un abonné ne rencontre aucune limite du jour : la phrase validée ne parle que du mois.
-    expect(french).toContain("au-delà du nombre écrit dans l'app pour un mois, les recherches sont mises en pause");
-    expect(english).toContain("beyond the number written in the app for a month, searches are paused");
+    // Décision du fondateur (30 décembre 2026) : un nombre de recherches par mois, plus jamais « illimitées ».
+    expect(french).toContain("Une formule comprend un nombre de recherches par mois, écrit dans l'app avant l'achat.");
+    expect(english).toContain("A plan includes a number of searches per month, shown in the app before you buy.");
+    for (const one of [french, english]) expect(one).not.toMatch(/illimité|unlimited/);
+    // 18 ans, dans tous les pays.
+    expect(french).toContain("réservées aux personnes de 18 ans et plus, dans tous les pays");
+    expect(english).toContain("for people aged 18 and over, in every country");
     for (const part of ["may offer paid plans", "with your Apple account", "It renews every month, unless you cancel it", "Deleting the app or your Spotto account does not cancel it", "until the renewal", "Refunds are requested from Apple"]) expect(english).toContain(part);
     for (const one of [french, english]) expect(one).not.toMatch(/€|\$|\b(?:250|500|100|200)\b/);
     // « Spotto ne vend rien » serait faux avec un abonnement : il ne vend aucune pièce.

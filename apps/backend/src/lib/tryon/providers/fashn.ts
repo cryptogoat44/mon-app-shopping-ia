@@ -275,6 +275,7 @@ export class FashnProvider implements TryOnProvider {
     try {
       const id = await this.submit(input, deadline);
       accepted = true;
+      input.onAccepted?.(id);
       return await this.waitForResult(id, deadline);
     } catch (error) {
       if (error instanceof TryonProviderError) throw error;

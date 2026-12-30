@@ -96,6 +96,7 @@ import { resultRefusal } from "../lib/tryon/access.js";
 import { findOwnResult } from "../lib/tryon/ownResult.js";
 import { copyCardImages, copyUrls, ownPieceCards, toSharedPieces, type ImageCopy } from "../lib/tryon/pieces.js";
 import { SENT_RESULTS_FOLDER, readResultImage, removeResultImages, sendResultImage, storeResultImage } from "../lib/tryon/resultFiles.js";
+import { tryonCountryGuard } from "../lib/tryon/country.js";
 import { saveShare, sharedImagePath, sharingOpen } from "../lib/tryon/shares.js";
 import { readTryonImages } from "../lib/tryon/upload.js";
 import { sharedWishForMessage } from "../lib/collections.js";
@@ -893,7 +894,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
   // renvoie les octets reçus, tels quels ; le serveur ne les accepte que s'ils
   // sont exactement l'image d'un essai réussi de CE membre dans les dernières
   // 24 heures (lib/tryon/ownResult.ts). Une photo libre n'entre pas par ici.
-  fastify.post("/api/messages/tryon", sendGuards, async (request, reply) => {
+  fastify.post("/api/messages/tryon", { ...sendGuards, preHandler: [...sendGuards.preHandler, tryonCountryGuard(fastify)] }, async (request, reply) => {
     if (!(await ensureReady(fastify, reply))) return;
     if (!(await sharingOpen(fastify))) return reply.code(404).send(TRYON_SHARE_UNAVAILABLE);
     // Accord retiré depuis l'essai : l'image ne va nulle part.

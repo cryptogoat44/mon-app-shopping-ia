@@ -1,5 +1,6 @@
 import {
   MINIMUM_AGE,
+  minimumAgeFor,
   type AppLocale,
   type CollectionVisibility,
   type ConsentType,
@@ -792,6 +793,16 @@ export const EXPORT_COLUMNS = {
     purge_after: shown("Effacée après le", "Deleted after"),
     created_at: shown("Rangée le", "Put away on"),
   },
+  // Le pays du compte, et les numéros de vos essais chez le prestataire (migration 0073).
+  memberCountry: {
+    country: shown("Dernier pays connu", "Last known country"),
+    seen_on: technical("Vu le", "Seen on"),
+  },
+  tryonProviderJobs: {
+    job: shown("Numéro", "Number"),
+    provider: technical("Prestataire", "Provider"),
+    created_at: shown("Date", "Date"),
+  },
   // Statistiques sur les pièces (migration 0066).
   usageEvents: {
     kind: shown("Action", "Action"),
@@ -817,7 +828,7 @@ export const EXPORT_SECTIONS = {
       fr: "Les informations de votre compte, ce que les autres membres voient sur votre profil, votre abonnement s'il y en a un, et vos compteurs du mois.",
       en: "Your account details, what other members see on your profile, your subscription if you have one, and your counters for the month.",
     },
-    keys: ["account", "profile", "memberEntitlements", "monthlyQuota", "applePeriods", "memberUsage", "purchaseBonuses", "rewardRefs", "reportedPurchases"],
+    keys: ["account", "profile", "memberEntitlements", "monthlyQuota", "applePeriods", "memberUsage", "purchaseBonuses", "rewardRefs", "reportedPurchases", "memberCountry"],
   },
   searches: {
     title: { fr: "Vos recherches", en: "Your searches" },
@@ -875,7 +886,7 @@ export const EXPORT_SECTIONS = {
       fr: `Votre statut d'âge et votre consentement pour l'essayage virtuel, vos essais, vos essais offerts, ce que vous avez envoyé à un ami ou publié, vos réponses aux essais des autres et vos signalements. Vos photos ne sont pas conservées par ${BRAND}. L'image d'un essai non plus, sauf si vous l'avez envoyée à un ami (elle est alors gardée 30 jours au plus, et se voit dans votre conversation) ou publiée dans votre Fil (elle est gardée tant que la publication existe, et se voit dans vos publications). Votre date de naissance n'est jamais gardée, seulement « majeur » ou « mineur ».`,
       en: `Your age status and consent for virtual try-on, your try-ons, your free try-ons, what you sent to a friend or posted, your answers to other members' try-ons and your reports. ${BRAND} doesn't keep your photos. It doesn't keep the image of a try-on either, unless you sent it to a friend (it is then kept for up to 30 days, and you can see it in your conversation) or posted it to your feed (it is kept as long as the post exists, and you can see it in your posts). Your date of birth is never kept, only "adult" or "minor".`,
     },
-    keys: ["tryonProfile", "tryonEvents", "tryonBonusGrants", "tryonShares", "tryonPosts", "tryonVotes", "tryonReports"],
+    keys: ["tryonProfile", "tryonEvents", "tryonBonusGrants", "tryonShares", "tryonPosts", "tryonVotes", "tryonReports", "tryonProviderJobs"],
   },
   posts: {
     title: { fr: "Vos publications", en: "Your posts" },
@@ -1352,7 +1363,7 @@ export const MERCHANT_LINK_CONTEXT_LABELS: Record<MerchantLinkContext, Bilingual
 export const CONSENT_TYPE_LABELS: Record<ConsentType | "tryon_photo" | "tryon_live", Bilingual> = {
   terms: { fr: "Conditions d'utilisation", en: "Terms of use" },
   privacy_policy: { fr: "Politique de confidentialité", en: "Privacy policy" },
-  age_declaration: { fr: `Déclaration d'âge (${MINIMUM_AGE} ans ou plus)`, en: `Age declaration (${MINIMUM_AGE} or older)` },
+  age_declaration: { fr: `Déclaration d'âge (${MINIMUM_AGE} ans ou plus, ${minimumAgeFor(["US"])} aux États-Unis)`, en: `Age declaration (${MINIMUM_AGE} or older, ${minimumAgeFor(["US"])} in the United States)` },
   analytics: { fr: "Statistiques d'usage", en: "Usage statistics" },
   marketing_email: { fr: "E-mails d'information", en: "Information emails" },
   analyse_video_ia: { fr: "Analyse automatique des vidéos par une IA", en: "Automatic video analysis by an AI" },
@@ -1622,6 +1633,7 @@ export const EXPORT_TEXT = {
   tryonPostTitle: { fr: "Publié le {date}", en: "Posted on {date}" },
   tryonVotesTitle: { fr: "Vos réponses aux essais publiés ({count})", en: "Your answers to posted try-ons ({count})" },
   tryonVotePiece: { fr: "Pièce n° {count}", en: "Piece no. {count}" },
+  tryonProviderJobsTitle: { fr: "Numéros de vos essais chez le prestataire ({count})", en: "Your try-on numbers at the provider ({count})" },
   tryonReportsTitle: { fr: "Signalements de résultats ({count})", en: "Result reports ({count})" },
   // Quotas par membre (migration 0053).
   entitlementsTitle: { fr: "Votre abonnement", en: "Your subscription" },

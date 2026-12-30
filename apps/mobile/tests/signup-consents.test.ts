@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { forgetSignupConsents, hasSignupConsents, rememberSignupConsents } from "../src/lib/signup-consents";
+import { forgetSignupConsents, hasSignupConsents, rememberSignupConsents, signupAge } from "../src/lib/signup-consents";
 
 describe("cases cochées à l'inscription (Dernière étape)", () => {
   afterEach(() => forgetSignupConsents());
@@ -11,13 +11,15 @@ describe("cases cochées à l'inscription (Dernière étape)", () => {
   });
 
   it("reconnaît l'inscription qui vient d'avoir lieu, pour le même e-mail seulement", () => {
-    rememberSignupConsents("  Camille@Example.com ");
+    rememberSignupConsents("  Camille@Example.com ", 15);
     expect(hasSignupConsents("camille@example.com")).toBe(true);
     expect(hasSignupConsents("autre@example.com")).toBe(false);
+    // L'âge certifié, pour ne pas prendre 15 ans pour 18 (États-Unis, lib/app-country.ts).
+    expect([signupAge("camille@example.com"), signupAge("autre@example.com")]).toEqual([15, 0]);
   });
 
   it("ne sert qu'une fois", () => {
-    rememberSignupConsents("camille@example.com");
+    rememberSignupConsents("camille@example.com", 15);
     forgetSignupConsents();
     expect(hasSignupConsents("camille@example.com")).toBe(false);
   });

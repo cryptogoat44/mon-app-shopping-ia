@@ -27,7 +27,7 @@ const code = (path: string) =>
     .replace(/^\s*(\{\/\*.*\*\/\}|\/\/.*)$/gm, "");
 
 const purchase = (id: string, sure = true): ReportedPurchase => ({ id, sure, matchId: `m-${id}`, title: `Pièce ${id}`, imageUrl: `https://images.example/${id}.jpg`, imageHdUrl: null, merchantName: "Maison Rivière" });
-const added: YesOutcome = { kind: "added", vaultItemId: "v-1", alreadyInVault: false, verified: true, gain: { searches: 100, photos: 5, unlimited: false } };
+const added: YesOutcome = { kind: "added", vaultItemId: "v-1", alreadyInVault: false, verified: true, gain: { searches: 100, photos: 5 } };
 const visit = (id: string, at: number): ShopVisit => ({ matchId: `m-${id}`, title: `Pièce ${id}`, imageUrl: `https://images.example/${id}.jpg`, imageHdUrl: null, context: "result", at });
 
 /** L'app, son serveur, et ce qui paraît à l'écran. */
@@ -325,9 +325,9 @@ describe("la fête", () => {
     expect(gain({ searches: 1, photos: 0 })).toBe("+ 1 recherche");
     expect(gain({ searches: 0, photos: 1 })).toBe("+ 1 essai photo");
     expect(gain({ searches: 100, photos: 5 }, MEMBER, en.purchaseParty.gain)).toBe("+ 100 searches and + 5 photo try-ons");
-    // L'essayage éteint : jamais un essai photo. Un abonné : ses recherches sont déjà illimitées.
+    // L'essayage éteint : jamais un essai photo. Un abonné aussi a un nombre de recherches : elles s'y ajoutent.
     expect(gain({ searches: 100, photos: 5 }, { ...MEMBER, photos: null })).toBe("+ 100 recherches");
-    expect(gain({ searches: 100, photos: 0 }, { ...MEMBER, searches: null })).toBe("+ 100 recherches avant une pause possible");
+    expect(gain({ searches: 100, photos: 0 }, { ...MEMBER, searches: null })).toBe("+ 100 recherches");
     expect(gain(null)).toBeNull();
     expect(gain({ searches: 0, photos: 0 })).toBeNull();
     for (const file of ["components/purchase-party.tsx", "components/purchase-arrivals.tsx", "lib/purchase-party.ts", "lib/purchase-arrivals.ts"]) expect(code(file), file).not.toMatch(/\b(100|5) ?(recherches|essais)|searches: \d|photos: \d/);

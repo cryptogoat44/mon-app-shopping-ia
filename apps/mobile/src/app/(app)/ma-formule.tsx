@@ -14,7 +14,7 @@ import { SettingsGroup, SettingsLine, SettingsRow } from "@/components/settings-
 import { getActiveLocale } from "@/i18n";
 import { formulesText } from "@/i18n/formules";
 import { formatDayMonth } from "@/lib/format";
-import { counterLines, dropSentence, fairUseSearches, firstChoice, hasSubscription, outcomeNotice, periodSentence, type OutcomeNotice } from "@/lib/formulas";
+import { counterLines, dropSentence, firstChoice, hasSubscription, outcomeNotice, periodSentence, type OutcomeNotice } from "@/lib/formulas";
 import { rewardPromise } from "@/lib/rewards";
 import { manageSubscription, restorePurchases } from "@/lib/store-purchase";
 import { asOneWord, contentWidth, settingsNoteMaxScale, settingsRowTitleMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
@@ -48,11 +48,8 @@ export default function MyFormulaScreen() {
   const day = status ? asOneWord(formatDayMonth(status.resetsOn, locale)) : "";
   const period = status ? periodSentence(status, day, mine, names) : "";
   const drops = status ? dropSentence(status, day, mine) : null;
-  const fairUse = status ? fairUseSearches(status) : null;
   const gain = rewardPromise(status, useRewards());
-  // Des recherches en plus ne disent rien à un abonné : elles sont déjà illimitées.
-  const gained = gain ? { searches: gain.unlimited ? 0 : gain.searches, photos: gain.photos } : null;
-  const notes = [fairUse === null ? null : offers.fairUse(fairUse, day), gained && gained.searches + gained.photos > 0 ? mine.bonus(gained.searches, gained.photos) : null].filter((note): note is string => note !== null);
+  const note = gain ? mine.bonus(gain.searches, gain.photos) : null;
 
   async function manage() {
     await manageSubscription();
@@ -104,11 +101,11 @@ export default function MyFormulaScreen() {
                 ))}
               </SettingsGroup>
             ) : null}
-            {notes.map((note) => (
-              <Text key={note} style={styles.note} maxFontSizeMultiplier={settingsNoteMaxScale(width, note)}>
+            {note ? (
+              <Text style={styles.note} maxFontSizeMultiplier={settingsNoteMaxScale(width, note)}>
                 {note}
               </Text>
-            ))}
+            ) : null}
             {subscribed ? (
               <SettingsGroup>
                 {canChoose ? <SettingsRow title={mine.change} onPress={() => router.push("/formules")} testID="changer-de-formule" /> : null}

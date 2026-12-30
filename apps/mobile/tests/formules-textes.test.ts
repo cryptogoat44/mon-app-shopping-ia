@@ -7,7 +7,7 @@ import { setActiveLocale } from "../src/i18n";
 import { formulesText } from "../src/i18n/formules";
 import { formulesEn } from "../src/i18n/formules-en";
 import { formulesFr } from "../src/i18n/formules-fr";
-import { counterLines, dropSentence, fairUseSearches, firstChoice, formatLive, hasSubscription, isRunning, memberSees, offerLines, outcomeNotice, periodSentence } from "../src/lib/formulas";
+import { counterLines, dropSentence, firstChoice, formatLive, hasSubscription, isRunning, memberSees, monthlySearches, offerLines, outcomeNotice, periodSentence } from "../src/lib/formulas";
 
 // Les formules et l'abonnement : le catalogue (à part de fr.ts, tests/i18n.test.ts ne le lit pas), ce que les écrans montrent,
 // et la règle du lot : aucun nombre ni aucun prix écrit dans l'app. Les nombres d'ici sont inventés.
@@ -122,13 +122,17 @@ describe("« Ma formule » et « Mon abonnement »", () => {
     expect(shown(status({ photos: null }))).toEqual([["searches", "66 sur 77", 0.86]]);
   });
 
-  it("abonné : photos, vidéos, miroir à la seconde, et « Illimitées » sans barre", () => {
-    expect(shown(subscriber())).toEqual([
+  // Décision du fondateur (30 décembre 2026) : un nombre de recherches par mois, plus jamais « illimitées ».
+  it("abonné : photos, vidéos, miroir à la seconde, puis ses recherches comme les autres compteurs", () => {
+    expect(shown(subscriber({ searches: { limit: 1234, remaining: 1000 } }))).toEqual([
       ["photos", "80 sur 84", 0.95],
       ["videos", "0 sur 14", 0],
       ["live", "18\u00a0min\u00a025\u00a0s sur 21\u00a0min", 0.88],
-      ["searches", "Illimitées", null],
+      ["searches", "1000 sur 1234", 0.81],
     ]);
+    // Serveur sans 0073 : le nombre du mois, sans ce qu'il en reste ; nombre inconnu : pas de ligne.
+    expect(shown(subscriber()).at(-1)).toEqual(["searches", "1234 par mois", null]);
+    expect(shown(subscriber({ offers: [] })).map(([key]) => key)).toEqual(["photos", "videos", "live"]);
     expect(spaced(counterLines(subscriber(), mine, plain).find(({ key }) => key === "live")?.spoken)).toBe("18 minutes 25 secondes sur 21 minutes");
   });
 
@@ -171,21 +175,22 @@ describe("« Ma formule » et « Mon abonnement »", () => {
     expect(code("app/(app)/ma-formule.tsx")).toContain("dropSentence(status, day, mine)");
   });
 
-  it("l'usage raisonnable : pour un abonné, avec le nombre du serveur ; sinon rien", () => {
-    expect(fairUseSearches(subscriber())).toBe(1234);
-    expect(fairUseSearches(status())).toBeNull();
-    expect(fairUseSearches(subscriber({ offers: [] }))).toBeNull();
+  it("les recherches du mois d'un abonné : le nombre du serveur ; sinon rien", () => {
+    expect(monthlySearches(subscriber())).toBe(1234);
+    expect(monthlySearches(status())).toBeNull();
+    expect(monthlySearches(subscriber({ offers: [] }))).toBeNull();
+    expect(monthlySearches(subscriber({ searches: { limit: 1334, remaining: 0 } }))).toBe(1334);
     // Le vrai plafond de sa période, recherches gagnées comprises, passe devant celui de l'offre.
-    expect(fairUseSearches(subscriber({ fairUseSearches: 1334 }))).toBe(1334);
-    expect(fairUseSearches(subscriber({ fairUseSearches: null }))).toBe(1234);
-    // La phrase validée par le fondateur : une formule payante n'a plus de limite du jour (elle disait « ou d'un grand nombre dans
-    // la journée »). Avec la date sur « Mon abonnement » ; avant l'achat, le mois du membre n'a pas commencé.
-    expect(spaced(formulesFr.offers.fairUse(42, "14 janvier"))).toBe("Au-delà de 42 recherches dans le mois, une pause s'applique jusqu'au 14 janvier.");
-    expect(spaced(formulesFr.offers.fairUse(42))).toBe("Au-delà de 42 recherches dans le mois, une pause s'applique.");
-    expect(spaced(formulesEn.offers.fairUse(42, "January 14"))).toBe("Beyond 42 searches in the month, there's a break until January 14.");
-    expect(texts(formulesFr).join() + texts(formulesEn).join()).not.toMatch(/dans la journée|in one day/);
-    expect(code("app/(app)/formules.tsx")).toContain("text.fairUse(chosen.fairUseSearches)");
-    expect(code("app/(app)/ma-formule.tsx")).toContain("offers.fairUse(fairUse, day)");
+    expect(monthlySearches(subscriber({ fairUseSearches: 1334 }))).toBe(1334);
+    expect(monthlySearches(subscriber({ fairUseSearches: null }))).toBe(1234);
+    // Les mots validés par le fondateur, cités dans le document de l'avocat.
+    expect(spaced(formulesFr.offers.searches(500))).toBe("500 recherches par mois");
+    expect(formulesFr.offers.searchesMore(100)).toBe("Si vous activez les récompenses, un achat signalé par une boutique partenaire en ajoute 100, valables jusqu'au renouvellement.");
+    expect(spaced(formulesEn.offers.searches(500))).toBe("500 searches per month");
+    expect(formulesEn.offers.searchesMore(100)).toBe("If you turn on rewards, a purchase reported by a partner shop adds 100 more, valid until your plan renews.");
+    expect(texts(formulesFr).join() + texts(formulesEn).join()).not.toMatch(/dans la journée|in one day|illimité|unlimited/i);
+    // Ce qu'un achat ajoute ne se dit que si le serveur a ouvert les récompenses.
+    expect(code("app/(app)/formules.tsx")).toContain("const gain = rewardGain(sold);");
   });
 });
 
@@ -221,12 +226,14 @@ describe("un mineur", () => {
 });
 
 describe("« Essayez avant d'acheter »", () => {
-  const lines = (one: MembershipOffer) => offerLines(one, formulesFr.offers).map(spaced);
+  const lines = (one: MembershipOffer) => offerLines(one, formulesFr.offers).map((line) => line.replace(/\u202f/g, " ").replace(/\u00a0/g, " "));
+  const MONTHLY = "1 234 recherches par mois";
 
   it("les lignes d'une carte : celles des croquis, sans rien annoncer à zéro", () => {
-    expect(lines(offer())).toEqual(["7 vidéos de vous avec la pièce", "42 essais photo", "Recherches illimitées"]);
-    expect(lines(mirror)).toEqual(["21 minutes de miroir en direct", "14 vidéos, 84 essais photo", "Recherches illimitées"]);
-    expect(lines(offer({ videos: 0 }))).toEqual(["42 essais photo", "Recherches illimitées"]);
+    expect(lines(offer())).toEqual(["7 vidéos de vous avec la pièce", "42 essais photo", MONTHLY]);
+    expect(lines(mirror)).toEqual(["21 minutes de miroir en direct", "14 vidéos, 84 essais photo", MONTHLY]);
+    expect(lines(offer({ videos: 0 }))).toEqual(["42 essais photo", MONTHLY]);
+    expect(lines(offer({ videos: 0, fairUseSearches: 0 }))).toEqual(["42 essais photo"]);
   });
 
   it("la formule en cours ne s'achète pas ; résiliée, elle se reprend", () => {
@@ -310,5 +317,19 @@ describe("les écrans", () => {
     expect(mine).toContain("const canChoose = forSale && status !== null && firstChoice(status) !== null;");
     expect(mine).toMatch(/canChoose \? <SettingsRow title=\{mine\.change\}/);
     expect(mine).toMatch(/: canChoose \? \(\s*<Button label=\{mine\.see\}/);
+  });
+
+  it("18 ans : la date de naissance avant la feuille d'Apple, une seule fois ; le champ est celui du premier essayage", () => {
+    const screen = code("app/(app)/formules.tsx");
+    const buy = screen.slice(screen.indexOf("async function buy("), screen.indexOf("async function restore("));
+    expect(buy.indexOf('sold?.subscriptionAge === "unknown"')).toBeGreaterThan(0);
+    expect(buy.indexOf("if (!adult) return;")).toBeLessThan(buy.indexOf("buyFormula("));
+    // La feuille d'Apple attend que celle-ci soit partie : la réponse n'est donnée qu'à `onDismiss`.
+    const sheet = code("components/subscription-age-sheet.tsx");
+    expect(sheet).toContain("onDismiss={() => onAnswer(adult.current)}");
+    expect(sheet).toContain("text.body(SUBSCRIPTION_MINIMUM_AGE)");
+    for (const file of ["components/subscription-age-sheet.tsx", "components/tryon-access-sheet.tsx"]) expect(code(file), file).toContain("<BirthDateField");
+    // « Restaurer » ne demande rien : c'est déjà payé.
+    expect(screen.slice(screen.indexOf("async function restore("), screen.indexOf("const [heights"))).not.toContain("askAge");
   });
 });

@@ -1002,7 +1002,7 @@ describe("export lisible : essayage virtuel (migration 0042)", () => {
   });
 
   it("sans essayage : la section dit « Aucune donnée »", () => {
-    const data = { ...fixture(), tryonProfile: null, tryonEvents: [], tryonBonusGrants: [], tryonShares: [], tryonPosts: [], tryonVotes: [], tryonReports: [] };
+    const data = { ...fixture(), tryonProfile: null, tryonEvents: [], tryonBonusGrants: [], tryonShares: [], tryonPosts: [], tryonVotes: [], tryonReports: [], tryonProviderJobs: [] };
     expect(visibleText(sectionHtml(render({}, data), "tryon"))).toContain(EXPORT_TEXT.noData.fr);
   });
 });

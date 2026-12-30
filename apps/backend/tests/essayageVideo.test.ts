@@ -256,7 +256,7 @@ describe("envoyer une vidéo", () => {
       expect(response.statusCode, label).toBe(status);
       expect(response.json().error, label).toBe(error);
     }
-    const intimate = await send({ itemId: BIKINI }, clip(), { "accept-language": "en" });
+    const intimate = await send({ itemId: BIKINI }, clip(), { "accept-language": "en-GB" });
     expect(intimate.json().message).toBe("Swimwear and lingerie can't be tried on.");
     expect(reserved(fake)).toEqual([]);
     expect(provider.submitted).toEqual([]);
@@ -451,7 +451,7 @@ describe("suivre et recevoir sa vidéo", () => {
     const { fake } = await bench({ mock: { readyAfter: 0, jobFails: true } });
     const eventId = await started();
     expect((await state(eventId)).json()).toEqual({ status: "failed", error: "tryon_video_failed", message: "La vidéo n'a pas pu être créée. Cet essai n'est pas décompté." });
-    expect((await state(eventId, { "accept-language": "en" })).json().message).toBe("The video couldn't be created. This try-on doesn't count towards your limit.");
+    expect((await state(eventId, { "accept-language": "en-GB" })).json().message).toBe("The video couldn't be created. This try-on doesn't count towards your limit.");
     expect(fake.events()[0]).toMatchObject({ status: "failed", error_code: "job_failed", quota_source: null, cost_usd: 0 });
     expect((await content(eventId)).statusCode).toBe(404);
   });

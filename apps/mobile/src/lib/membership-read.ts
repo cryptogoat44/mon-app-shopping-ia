@@ -48,14 +48,16 @@ function readExtras({
   nextFormula,
   paidWithApple,
   fairUseSearches,
+  subscriptionAge,
   quotaDrops,
-}: Record<string, unknown>): Pick<MembershipStatus, "nextFormula" | "paidWithApple" | "fairUseSearches" | "quotaDrops"> {
+}: Record<string, unknown>): Pick<MembershipStatus, "nextFormula" | "paidWithApple" | "fairUseSearches" | "subscriptionAge" | "quotaDrops"> {
   const drops = readDrops(quotaDrops);
   return {
     ...(drops.length > 0 ? { quotaDrops: drops } : {}),
     ...(nextFormula === null || nextFormula === "video" || nextFormula === "miroir" ? { nextFormula } : {}),
     ...(typeof paidWithApple === "boolean" ? { paidWithApple } : {}),
     ...(fairUseSearches === null || isCount(fairUseSearches) ? { fairUseSearches } : {}),
+    ...(subscriptionAge === "unknown" || subscriptionAge === "adult" || subscriptionAge === "minor" ? { subscriptionAge } : {}),
   };
 }
 
@@ -75,6 +77,11 @@ export function readMembership(value: unknown): MembershipStatus | null {
   const read = offers.map(readOffer);
   if (read.some((offer) => offer === null)) return null;
   return { formula, periodEnd, resetsOn, willRenew, ...readExtras(value), searches, photos, videos, live, purchaseBonus, offers: read as MembershipOffer[] };
+}
+
+/** La réponse à une date de naissance ; null : illisible. */
+export function readSubscriptionAge(value: unknown): "adult" | "minor" | null {
+  return isRecord(value) && (value.subscriptionAge === "adult" || value.subscriptionAge === "minor") ? value.subscriptionAge : null;
 }
 
 export function readAppleTransaction(value: unknown): AppleTransactionResponse | null {

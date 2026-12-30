@@ -153,7 +153,8 @@ describe("inscription plus courte", () => {
     expect(signUp).not.toContain("t.auth.reset.mismatch");
     // Les trois cases restent, séparées ; les deux obligatoires restent vérifiées à l'appui.
     expect(signUp.match(/<CheckboxRow/g)).toHaveLength(3);
-    expect(signUp).toContain("setError(t.auth.signUp.ageRequired);");
+    // L'âge du pays (30 décembre 2026) : 18 ans aux États-Unis, 15 ailleurs.
+    expect(signUp).toContain("setError(t.auth.signUp.ageRequired(rules.minimumAge));");
     expect(signUp).toContain("setError(t.auth.signUp.consentRequired);");
     // Le mot de passe fort d'iOS continue de marcher.
     expect(signUp).toContain('textContentType="newPassword"');

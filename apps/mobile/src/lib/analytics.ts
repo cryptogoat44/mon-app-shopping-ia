@@ -6,10 +6,13 @@
 // - sans clé de projet (développement local, tests) ;
 // - sans compte connecté ;
 // - sans consentement « statistiques d'usage » en vigueur (et le retrait
-//   coupe immédiatement : rien n'est mis en file d'attente).
+//   coupe immédiatement : rien n'est mis en file d'attente) ;
+// - dans un pays où elles sont éteintes, même avec un accord (les États-Unis :
+//   la même règle que l'essayage, lue sur le serveur, app-country.ts).
 // Identification : l'identifiant interne du compte uniquement. Propriétés :
 // catalogue fermé (analytics-events.ts). Un échec d'envoi n'affecte jamais
 // l'app. Imports relatifs : fichier testé par vitest.
+import { countryRules } from "./app-country";
 import { type AnalyticsEvent, type AnalyticsProps, sanitizeProps } from "./analytics-events";
 
 /** Seul hôte autorisé : PostHog Cloud UE (Francfort). */
@@ -54,7 +57,7 @@ export function setAnalyticsConsent(consent: boolean): void {
 }
 
 export function isAnalyticsActive(): boolean {
-  return state.apiKey !== null && state.userId !== null && state.consent;
+  return state.apiKey !== null && state.userId !== null && state.consent && countryRules().usageStats;
 }
 
 /** Le compte dont les statistiques partent en ce moment ; null sans compte,
