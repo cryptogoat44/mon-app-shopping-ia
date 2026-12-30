@@ -52,7 +52,7 @@ La restauration est le dernier recours, parce qu'elle efface tout ce que les gen
 Une procédure jamais essayée ne vaut pas grand-chose. Le plus sûr est de restaurer **dans un nouveau projet**, sans toucher spotto-prod :
 
 1. Database → Backups → **Restore to a new project**, si l'option est proposée (à vérifier : elle était annoncée « en essai » par Supabase).
-2. Dans le nouveau projet, ouvrez l'éditeur SQL et comptez les lignes de quelques tables (`profiles`, `searches`, `posts`). Les chiffres doivent être proches de ceux de spotto-prod.
+2. Dans le nouveau projet, ouvrez l'éditeur SQL et comptez les lignes de quelques tables (`profiles`, `product_searches`, `posts`). Les chiffres doivent être proches de ceux de spotto-prod.
 3. **Supprimez ce projet d'essai** une fois vérifié. 💶 Un projet de plus est facturé tant qu'il existe : quelques centimes pour une heure (à vérifier sur la page des prix de Supabase).
 
 spotto-dev-2 est en offre gratuite : on ne peut pas y faire cet essai.
