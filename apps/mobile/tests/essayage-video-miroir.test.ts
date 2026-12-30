@@ -119,4 +119,16 @@ describe("la cabine d'aujourd'hui ne change pas", () => {
   it("accord de la vidéo et du miroir : posé par-dessus la cabine, sur le fond des feuilles de l'app", () => {
     expect(code("components/tryon-live-access-sheet.tsx")).toContain("<OnNight.Provider value={false}>");
   });
+
+  // Avocat, 30 décembre 2026 : case décochée, deux boutons de la même taille, refuser ouvre la photo et ne ferme rien d'autre.
+  it("l'accord : case décochée à chaque ouverture, rien ne s'accepte sans elle, deux réponses du même poids, refuser mène à la photo", () => {
+    const sheet = code("components/tryon-live-access-sheet.tsx");
+    expect(sheet).toContain("const [agreed, setAgreed] = useState(false);");
+    expect(sheet).toContain("setAgreed(false);");
+    expect(sheet).toContain("if (acting.current || !agreed) return;");
+    expect(sheet).toContain("disabled={!agreed}");
+    expect(sheet.match(/<Button variant="secondary" plain /g)).toHaveLength(2);
+    expect(sheet.match(/style=\{each\}/g)).toHaveLength(2);
+    expect(code("components/tryon-cabin-modes.tsx")).toContain('onPhoto={() => settle(false, () => choose("photo"))}');
+  });
 });

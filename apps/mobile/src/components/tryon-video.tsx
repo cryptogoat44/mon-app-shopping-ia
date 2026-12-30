@@ -164,7 +164,7 @@ export function TryonVideo(props: TryonModeProps) {
   return (
     <ModeScreen
       cabin={cabin}
-      frame={(room) => (known ? <ModeIntro room={room} title={intro.video.title} body={intro.video.body} note={access === "ready" ? undefined : intro.sentTo} /> : null)}
+      frame={(room) => (known ? <ModeIntro room={room} title={intro.video.title} body={intro.video.body} /> : null)}
       foot={
         <>
           <ModePieceLine mode={mode} allowance={allowance} piece={piece} />

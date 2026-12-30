@@ -71,23 +71,51 @@ describe("catalogue de la vidéo et du miroir", () => {
     expect(modes.label).toBe("Façon d'essayer");
     expect(intro.video).toEqual({ title: "Filmez-vous, la pièce vous suit", body: "5 secondes pour vous placer, puis 10 secondes filmées. Tournez-vous comme vous voulez." });
     expect(intro.miroir).toEqual({ title: "Votre iPhone devient un miroir", body: "Préparez jusqu'à 5 pièces, puis passez de l'une à l'autre. Éteignez quand vous voulez." });
-    expect(intro.sentTo).toBe(`Votre image est envoyée à Decart, aux États-Unis, le temps de l'essai. ${APP_NAME_DISPLAY} n'enregistre rien.`);
     expect([video.acceptAndFilm, mirror.acceptAndTurnOn, invite.see]).toEqual(["Accepter et filmer", "Accepter et allumer", "Voir les formules"]);
   });
 });
 
 describe("l'accord de Decart", () => {
-  it("nomme le prestataire et le pays, dit ce qui part, ce qui n'est pas gardé, et que la personne filmée est le membre", () => {
-    for (const [consent, words] of [
-      [tryonLiveFr.consent, ["Decart", "États-Unis", "la vidéo que vous filmez", "aucun son", "cette personne, c'est vous", "Réglages"]],
-      [tryonLiveEn.consent, ["Decart", "United States", "the video you film", "any sound", "this person is you", "Settings"]],
-    ] as const) {
-      const shown = [consent.body, consent.promise, consent.choice].join(" ");
-      for (const word of words) expect(shown).toContain(word);
+  // Réécrit le 30 décembre 2026 : le texte de l'avocat, un par mode, remplace celui du croquis, qui parlait du « temps de l'essai »
+  // alors que Decart peut garder les images et s'en servir. Deux écarts avec son texte : « il n'y a que moi à l'image » (il écrivait
+  // « je suis seul ») et, à la place d'une promesse au nom de FASHN, un fait (décision du fondateur).
+  it("le texte de l'avocat, à l'identique, un par mode ; la case, et les deux réponses", () => {
+    const { consent } = tryonLiveFr;
+    expect(consent.miroir).toMatchObject({
+      title: "Avant d'utiliser le Miroir",
+      sent: "L'image de votre caméra, avec votre visage et votre corps, est envoyée en direct à Decart, une société américaine. Decart voit aussi votre adresse IP.",
+      stop: "Vous pouvez arrêter le Miroir à tout moment dans Réglages. Cela n'efface pas ce que Decart a déjà reçu.",
+    });
+    expect(consent.video).toMatchObject({
+      title: "Avant d'utiliser la Vidéo",
+      sent: "La vidéo que vous filmez, avec votre visage et votre corps, est envoyée à Decart, une société américaine.",
+      stop: "Vous pouvez arrêter la Vidéo à tout moment dans Réglages. Cela n'efface pas ce que Decart a déjà reçu.",
+    });
+    expect(consent.training).toBe(
+      `Decart peut garder ces images et s'en servir pour entraîner son intelligence artificielle, sans limite de durée. Ni vous ni ${APP_NAME_DISPLAY} ne pourrez annuler cette utilisation.`
+    );
+    expect(consent.avoid).toBe(`Vous préférez éviter${N}? L'essayage photo ne passe pas par Decart.`);
+    expect(consent.agree).toBe("J'ai 18 ans ou plus, il n'y a que moi à l'image, et j'accepte que Decart utilise mes images pour entraîner son IA.");
+    expect(consent.photo).toBe("Essayer en photo");
+    expect(tryonLiveFr.reminder).toBe("Decart peut utiliser ces images pour entraîner son IA.");
+    expect(consent.usage).toContain("12 mois");
+    expect(consent.rules.join(" ")).toMatch(/autre personne.*mineur.*maillots de bain et la lingerie/);
+  });
+
+  it("la vidéo passe par notre serveur : seul le miroir montre l'adresse IP à Decart", () => {
+    for (const { consent } of [tryonLiveFr, tryonLiveEn]) {
+      expect(texts(consent.miroir).join(" ")).toMatch(/adresse IP|IP address/);
+      expect(texts({ ...consent, miroir: "" }).join(" ")).not.toMatch(/\bIP\b/);
     }
-    expect(tryonLiveFr.consent.kept).toContain("ne garde ni ce que vous filmez, ni la vidéo créée, ni l'image du miroir");
-    expect(tryonLiveFr.consent.usage).toContain("12 mois");
-    expect(tryonLiveFr.consent.rules.join(" ")).toMatch(/autre personne.*mineur.*maillots de bain et la lingerie/);
+  });
+
+  it("jamais dire que Decart efface ou n'entraîne pas, ni que l'image ne part que le temps de l'essai", () => {
+    for (const catalog of [tryonLiveFr, tryonLiveEn]) {
+      for (const text of texts(catalog)) {
+        expect(text, text).not.toMatch(/le temps de l'essai|for the length of the try-on|n'enregistre rien|records nothing/);
+        if (/Decart/.test(text)) expect(text, text).not.toMatch(/Decart (n'entraîne|ne garde|efface|supprime|doesn't (train|keep)|deletes|erases)/);
+      }
+    }
   });
 
   it("sa version est celle que le serveur attend, jamais celle de la photo ni du contrat partagé", () => {

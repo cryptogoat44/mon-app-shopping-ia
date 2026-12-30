@@ -45,14 +45,16 @@ export async function fetchTryonConsent(): Promise<TryonConsentReadResponse["con
   return (await fetchTryonConsents()).photo;
 }
 
-/** Les deux accords, lus en une demande : la photo, et celui propre à la vidéo et au miroir (null tant que le serveur n'a
- * rien à y accepter ni à y retirer). */
-export async function fetchTryonConsents(): Promise<{ photo: TryonConsentReadResponse["consent"]; live: TryonConsentReadResponse["consent"] | null }> {
+type ConsentRead = TryonConsentReadResponse["consent"];
+
+/** Les accords, lus en une demande : la photo, la vidéo, le miroir (null tant que le serveur n'a rien à y accepter ni à y
+ * retirer). */
+export async function fetchTryonConsents(): Promise<{ photo: ConsentRead; video: ConsentRead | null; miroir: ConsentRead | null }> {
   const response = await authorizedFetch(`${TRYON_PATH}/consent`, { cache: "no-store" });
   const body = await jsonOf(response);
   const photo = readConsentReadResponse(body);
   if (!photo) throw new TryonResponseError();
-  return { photo, live: readLiveConsent(body) };
+  return { photo, video: readLiveConsent(body, "video"), miroir: readLiveConsent(body, "live") };
 }
 
 /** Accepte le texte de consentement dans la version lue par la personne :

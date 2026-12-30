@@ -5,6 +5,7 @@ import { resetFormulasProbe } from "../src/lib/formulas/formula.js";
 import { downloadPublicImage } from "../src/lib/publicImage.js";
 import { LiveProviderError } from "../src/lib/tryon/live.js";
 import { MockLiveProvider, type MockLiveOptions } from "../src/lib/tryon/providers/liveMock.js";
+import { TRYON_LIVE_CONSENT_VERSION } from "../src/lib/tryon/liveConfig.js";
 import {
   BIKINI,
   BODY,
@@ -320,6 +321,13 @@ describe("accès", () => {
   it("consentement propre à Decart, et porte d'âge selon l'âge minimum", async () => {
     await bench({ profile: { ...BOTH_CONSENTS, live_consent_version: null, live_consent_accepted_at: null } });
     expect((await start()).json().error).toBe("tryon_consent_required");
+    await app!.close();
+    // L'accord de la vidéo ne vaut pas pour le miroir : le texte n'est pas le même (30 décembre 2026).
+    await bench({ profile: { ...BOTH_CONSENTS, live_consent_version: `${TRYON_LIVE_CONSENT_VERSION}+video` } });
+    expect((await start()).json().error).toBe("tryon_consent_required");
+    await app!.close();
+    await bench({ profile: { ...BOTH_CONSENTS, live_consent_version: `${TRYON_LIVE_CONSENT_VERSION}+live` } });
+    expect((await start()).statusCode).toBe(200);
     await app!.close();
     await bench({ profile: { ...BOTH_CONSENTS, live_consent_version: "2025-01-v1" } });
     expect((await start()).json().error).toBe("tryon_consent_outdated");

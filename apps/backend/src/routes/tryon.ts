@@ -35,7 +35,7 @@
 // réservation (lib/tryon/intimateWear.ts), et TRYON_MINIMUM_AGE=15 ne demande
 // plus la date de naissance (sauf à un membre déjà refusé). Sans elle, rien de tout cela : exactement comme avant.
 // Vidéo et direct : routes/tryonLive.ts ; ici, seulement leur état dans le
-// statut et leur consentement, à part (mode « live »).
+// statut et leurs consentements, un par mode (« video », « live »).
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type {
   TryonAgeGateResponse,
@@ -67,6 +67,7 @@ import { featureFlagReader } from "../lib/tryon/featureFlag.js";
 import { jpegDataUri, prepareGarmentImage, prepareTryonPhoto, TRYON_PHOTO_MAX_BYTES } from "../lib/tryon/images.js";
 import { isIntimatePiece } from "../lib/tryon/intimateWear.js";
 import { readLiveConfig, TRYON_LIVE_CONSENT_VERSION, type LiveConfigState } from "../lib/tryon/liveConfig.js";
+import { LIVE_FEATURES, profileFor, type LiveFeature } from "../lib/tryon/liveConsent.js";
 import { formulaLedger, monthlyLedger, type PhotoCompletion, type PhotoLedger, type PhotoReservation } from "../lib/tryon/photoLedger.js";
 import { TryonProviderError, type TryOnProvider, type TryonRunOutput } from "../lib/tryon/provider.js";
 import { createTryonProvider } from "../lib/tryon/providers/index.js";
@@ -99,7 +100,7 @@ import {
   type TryonErrorBody,
 } from "../lib/tryon/replies.js";
 import { acceptConsent, hasTriedItem, insertReport, readConsentGiven, readTryonProfile, recordAgeStatus, recordAlertOnce, withdrawConsent } from "../lib/tryon/store.js";
-import { acceptConsentV2, readFormulaRemaining, readLiveProfile, recordAgeAtFifteen, withdrawLiveConsent } from "../lib/tryon/storeV2.js";
+import { acceptConsentV2, acceptLiveConsent, readFormulaRemaining, readLiveProfile, recordAgeAtFifteen, withdrawLiveConsent } from "../lib/tryon/storeV2.js";
 import { tryonClosedFor } from "../lib/memberCountry.js";
 import { tryonCountryGuard } from "../lib/tryon/country.js";
 import { activeTryonConfig } from "../lib/tryon/switch.js";
@@ -137,8 +138,8 @@ export type TryonReportReasonsComplete = MustBeTrue<Exclude<TryonReportReason, (
 export const TRYON_REPORT_COMMENT_MAX_LENGTH = 500;
 
 const AGE_GATE_BODY = z.object({ birthDate: z.string().max(10) }).strict();
-// « live » : le consentement propre à la vidéo et au direct (migration 0063).
-const CONSENT_MODE = z.enum(["photo", "live"]);
+// « video », « live » : les consentements propres à la vidéo et au direct (migration 0063).
+const CONSENT_MODE = z.enum(["photo", ...LIVE_FEATURES]);
 const CONSENT_BODY = z.object({ version: z.string().min(1).max(40), mode: CONSENT_MODE.default("photo") }).strict();
 const REPORT_BODY = z
   .object({
@@ -254,9 +255,13 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
   async function liveStatus(userId: string): Promise<Pick<Extract<TryonStatus, { enabled: true }>, "video" | "live">> {
     if (liveState.state !== "ready") return {};
     const [profile, left] = await Promise.all([readLiveProfile(db, userId), readFormulaRemaining(db, userId, quotaSettings().subscriptionsEnabled)]);
-    const consent = consentStateOf(profile, TRYON_LIVE_CONSENT_VERSION);
-    const shown = (quota: { limit: number; left: number }) => ({ available: quota.limit > 0, limit: quota.limit, remaining: quota.left, consent });
-    return { ...(liveState.config.video ? { video: shown(left.videos) } : {}), ...(liveState.config.live ? { live: shown(left.live) } : {}) };
+    const shown = (feature: LiveFeature, quota: { limit: number; left: number }) => ({
+      available: quota.limit > 0,
+      limit: quota.limit,
+      remaining: quota.left,
+      consent: consentStateOf(profileFor(profile, feature), TRYON_LIVE_CONSENT_VERSION),
+    });
+    return { ...(liveState.config.video ? { video: shown("video", left.videos) } : {}), ...(liveState.config.live ? { live: shown("live", left.live) } : {}) };
   }
 
   /** Une alerte nouvelle (une seule par période) part au point d'accroche. */
@@ -479,16 +484,17 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       if (!body.success) return reply.code(400).send(INVALID_REQUEST);
       const userId = request.user!.id;
       const { mode, version } = body.data;
-      const current = mode === "live" ? TRYON_LIVE_CONSENT_VERSION : TRYON_CONSENT_VERSION;
+      const current = mode === "photo" ? TRYON_CONSENT_VERSION : TRYON_LIVE_CONSENT_VERSION;
       try {
         const formulas = await formulasReady(fastify);
-        if (mode === "live" && (!formulas || liveState.state !== "ready")) return reply.code(503).send(FEATURE_DISABLED);
+        if (mode !== "photo" && (!formulas || liveState.state !== "ready" || !liveState.config[mode])) return reply.code(503).send(FEATURE_DISABLED);
         const requireAdult = adultsOnly(formulas);
         const age = ageGateOf(await profileOf(userId, formulas), requireAdult);
         if (age === "unknown") return reply.code(403).send(ACCESS_REFUSALS.tryon_age_required);
         if (age === "minor") return reply.code(403).send(accessRefusalBody("tryon_minor", requireAdult));
         if (version !== current) return reply.code(409).send(ACCESS_REFUSALS.tryon_consent_outdated);
-        if (mode === "live" || !requireAdult) await acceptConsentV2(db, userId, mode, version, now());
+        if (mode !== "photo") await acceptLiveConsent(db, userId, mode, version, now());
+        else if (!requireAdult) await acceptConsentV2(db, userId, version, now());
         else await acceptConsent(db, userId, version, now());
       } catch (error) {
         request.log.error({ error }, "Essayage : consentement non enregistré");
@@ -502,8 +508,8 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
   // ---- Consentement : le lire, toujours possible (même éteint, même suspendu) ----
   // Les Réglages du site montrent la ligne de retrait tant qu'un consentement
   // est donné, fonction allumée ou non : ni les interrupteurs, ni les réglages,
-  // ni la clé du fournisseur ne comptent. Celui de la vidéo et du direct (avec
-  // 0063) n'est ajouté que s'il y a quelque chose à accepter (allumés) ou à
+  // ni la clé du fournisseur ne comptent. Ceux de la vidéo et du direct (avec
+  // 0063) ne sont ajoutés que s'il y a quelque chose à accepter (allumé) ou à
   // retirer (déjà donné).
   fastify.get(
     "/api/tryon/consent",
@@ -512,17 +518,19 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       reply.header("Cache-Control", "no-store");
       const userId = request.user!.id;
       const formulas = await formulasReady(fastify);
-      let given: boolean;
-      let liveGiven: boolean;
+      let response: TryonConsentReadResponse;
       try {
-        given = await readConsentGiven(db, userId);
-        liveGiven = formulas && hasStandingConsent(await readLiveProfile(db, userId));
+        response = { consent: { given: await readConsentGiven(db, userId), version: TRYON_CONSENT_VERSION } };
+        const profile = formulas ? await readLiveProfile(db, userId) : null;
+        for (const feature of LIVE_FEATURES) {
+          const accepted = hasStandingConsent(profileFor(profile, feature));
+          const open = formulas && liveState.state === "ready" && liveState.config[feature];
+          if (accepted || open) response[feature] = { given: accepted, version: TRYON_LIVE_CONSENT_VERSION };
+        }
       } catch (error) {
         request.log.error({ error }, "Essayage : consentement illisible");
         return reply.code(500).send(INTERNAL_ERROR);
       }
-      const live = liveGiven || (formulas && liveState.state === "ready") ? { live: { given: liveGiven, version: TRYON_LIVE_CONSENT_VERSION } } : {};
-      const response: TryonConsentReadResponse = { consent: { given, version: TRYON_CONSENT_VERSION }, ...live };
       return reply.send(response);
     }
   );
@@ -538,13 +546,13 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       if (!asked.success) return reply.code(400).send(INVALID_REQUEST);
       const mode = asked.data;
       try {
-        if (mode === "live") await withdrawLiveConsent(db, request.user!.id, now());
-        else await withdrawConsent(db, request.user!.id, now());
+        if (mode === "photo") await withdrawConsent(db, request.user!.id, now());
+        else await withdrawLiveConsent(db, request.user!.id, mode, now());
       } catch (error) {
         request.log.error({ error }, "Essayage : retrait du consentement impossible");
         return reply.code(500).send(INTERNAL_ERROR);
       }
-      const response: TryonConsentResponse = { consent: { required: true, version: mode === "live" ? TRYON_LIVE_CONSENT_VERSION : TRYON_CONSENT_VERSION } };
+      const response: TryonConsentResponse = { consent: { required: true, version: mode === "photo" ? TRYON_CONSENT_VERSION : TRYON_LIVE_CONSENT_VERSION } };
       return reply.send(response);
     }
   );

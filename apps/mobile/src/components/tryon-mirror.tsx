@@ -106,7 +106,7 @@ export function TryonMirror(props: TryonModeProps) {
       cabin={cabin}
       frame={(room) => (
         <View>
-          <ModeIntro room={room} title={dark?.title ?? intro.miroir.title} body={dark?.body ?? intro.miroir.body} note={spent ?? (access === "ready" ? undefined : intro.sentTo)} />
+          <ModeIntro room={room} title={dark?.title ?? intro.miroir.title} body={dark?.body ?? intro.miroir.body} note={spent ?? undefined} />
           {pictures.length > 0 ? <CabinPill label={text.done.see} onPress={() => mirror.back("photos")} style={styles.see} testID="revoir-mes-photos" /> : null}
         </View>
       )}

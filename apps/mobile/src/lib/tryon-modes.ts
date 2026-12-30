@@ -2,8 +2,8 @@
 // Un mode n'existe que si le serveur le propose (`video`, `live` dans GET /api/tryon/status) ET si l'app installée sait le
 // faire (lib/tryon-native.ts) ; sinon rien n'est montré, et rien de natif n'est même regardé. `available: false` : proposé,
 // mais pas compris dans la formule du membre : le mode se montre, avec une invitation.
-// L'accord est le même pour la vidéo et le miroir (« L'accord est demandé une seule fois, pour la vidéo et le miroir ») : le
-// serveur le donne deux fois, une par mode, et n'en garde qu'un.
+// Un accord par mode (30 décembre 2026 : le texte de l'avocat n'est pas le même pour la vidéo et pour le miroir) : l'un ne vaut
+// jamais pour l'autre, et chacun se retire seul.
 // Logique pure, testée (tests/tryon-modes.test.ts). Imports relatifs : fichier lu par vitest.
 import type { MembershipStatus, TryonConsentState, TryonStatus, TryonVideoStatus } from "@monapp/shared-types";
 import { TRYON_LIVE_CONSENT_TEXT_VERSION } from "../i18n/tryon-live-fr";
@@ -56,16 +56,17 @@ export function higherFormulaGives(mode: NewCabinMode, allowance: TryonAllowance
 
 // ---- L'état partagé suit une réponse du serveur, sans relire le statut ----
 
-/** L'accord propre à la vidéo et au miroir ; null quand le serveur ne propose ni l'un ni l'autre. */
-export function liveConsent(status: TryonStatus): TryonConsentState | null {
-  return status.enabled ? ((status.video ?? status.live)?.consent ?? null) : null;
+/** L'accord propre à ce mode ; null quand le serveur ne le propose pas. */
+export function liveConsent(status: TryonStatus, mode: NewCabinMode): TryonConsentState | null {
+  return allowanceOf(status, mode)?.consent ?? null;
 }
 
-/** L'accord donné ou retiré vaut pour les deux modes. */
-export function applyLiveConsent(consent: TryonConsentState): void {
-  const status = tryonStatus();
-  if (!status.enabled) return;
-  updateTryonStatus({ ...(status.video ? { video: { ...status.video, consent } } : {}), ...(status.live ? { live: { ...status.live, consent } } : {}) });
+/** L'accord donné ou retiré : ce mode seulement. */
+export function applyLiveConsent(mode: NewCabinMode, consent: TryonConsentState): void {
+  const allowance = allowanceOf(tryonStatus(), mode);
+  if (!allowance) return;
+  const next = { ...allowance, consent };
+  updateTryonStatus(mode === "video" ? { video: next } : { live: next });
 }
 
 /** Ce qui reste après un essai : des vidéos, ou des secondes (`remainingSeconds` de la fin d'un direct). */

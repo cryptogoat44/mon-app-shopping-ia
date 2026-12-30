@@ -49,8 +49,10 @@ describe("lecture stricte", () => {
     // Illisible côté serveur : null, le statut est à relire.
     expect(readLiveEnd({ seconds: 42, remainingSeconds: null })).toEqual({ seconds: 42, remainingSeconds: null });
     expect(readLiveEnd({ remainingSeconds: 3 })).toBeNull();
-    expect(readLiveConsent({ consent: { given: true, version: "a" }, live: { given: true, version: "2026-12-v1" } })).toEqual({ given: true, version: "2026-12-v1" });
-    expect(readLiveConsent({ consent: { given: true, version: "a" } })).toBeNull();
+    const both = { consent: { given: true, version: "a" }, video: { given: false, version: "b" }, live: { given: true, version: "2026-12-v2" } };
+    expect(readLiveConsent(both, "live")).toEqual({ given: true, version: "2026-12-v2" });
+    expect(readLiveConsent(both, "video")).toEqual({ given: false, version: "b" });
+    expect(readLiveConsent({ consent: { given: true, version: "a" } }, "live")).toBeNull();
   });
 
   it("une vidéo mp4, jamais une page d'erreur", () => {
@@ -61,17 +63,20 @@ describe("lecture stricte", () => {
 });
 
 describe("appels au serveur", () => {
-  it("accord propre à la vidéo et au miroir : POST { version, mode: live } ; retrait : DELETE ?mode=live", async () => {
+  // Adapté le 30 décembre 2026 : un accord pour la vidéo, un pour le miroir (« live » dans le contrat du serveur).
+  it("l'accord de chaque mode : POST { version, mode } ; retrait : DELETE ?mode=", async () => {
     const { acceptLiveConsent, withdrawLiveConsent } = await api();
-    authorizedFetch.mockResolvedValueOnce(json({ consent: { required: false, version: "2026-12-v1" } }));
-    expect(await acceptLiveConsent("2026-12-v1")).toEqual({ required: false, version: "2026-12-v1" });
-    expect(last()[0]).toBe("/api/tryon/consent");
-    expect(last()[1]).toMatchObject({ method: "POST", body: JSON.stringify({ version: "2026-12-v1", mode: "live" }) });
-    authorizedFetch.mockResolvedValueOnce(json({ consent: { required: true, version: "2026-12-v1" } }));
-    expect(await withdrawLiveConsent()).toEqual({ required: true, version: "2026-12-v1" });
-    expect(last()[0]).toBe("/api/tryon/consent?mode=live");
-    expect(last()[1]).toMatchObject({ method: "DELETE" });
-    expect(last()[1].body).toBeUndefined();
+    for (const [mode, sent] of [["video", "video"], ["miroir", "live"]] as const) {
+      authorizedFetch.mockResolvedValueOnce(json({ consent: { required: false, version: "2026-12-v2" } }));
+      expect(await acceptLiveConsent(mode, "2026-12-v2")).toEqual({ required: false, version: "2026-12-v2" });
+      expect(last()[0]).toBe("/api/tryon/consent");
+      expect(last()[1]).toMatchObject({ method: "POST", body: JSON.stringify({ version: "2026-12-v2", mode: sent }) });
+      authorizedFetch.mockResolvedValueOnce(json({ consent: { required: true, version: "2026-12-v2" } }));
+      expect(await withdrawLiveConsent(mode)).toEqual({ required: true, version: "2026-12-v2" });
+      expect(last()[0]).toBe(`/api/tryon/consent?mode=${sent}`);
+      expect(last()[1]).toMatchObject({ method: "DELETE" });
+      expect(last()[1].body).toBeUndefined();
+    }
   });
 
   it("vidéo : la pièce et l'attestation partent avant le clip ; l'identifiant est relu", async () => {

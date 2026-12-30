@@ -9,6 +9,7 @@ import { CLIP_MAX_BYTES, prepareClip, readClip } from "../src/lib/tryon/clip.js"
 import { LiveProviderError, type VideoJobInput } from "../src/lib/tryon/live.js";
 import { MOCK_VIDEO, MockLiveProvider, type MockLiveOptions } from "../src/lib/tryon/providers/liveMock.js";
 import { UploadSlots } from "../src/lib/tryon/uploadSlots.js";
+import { TRYON_LIVE_CONSENT_VERSION } from "../src/lib/tryon/liveConfig.js";
 import {
   BIKINI,
   BODY,
@@ -562,6 +563,13 @@ describe("accès et interrupteurs", () => {
     expect(response.statusCode).toBe(403);
     expect(response.json().error).toBe("tryon_consent_required");
     expect(reserved(fake)).toEqual([]);
+    await app!.close();
+    // Ni celui du miroir : le texte n'est pas le même (30 décembre 2026).
+    await bench({ profile: { ...BOTH_CONSENTS, live_consent_version: `${TRYON_LIVE_CONSENT_VERSION}+live` } });
+    expect((await send()).json().error).toBe("tryon_consent_required");
+    await app!.close();
+    await bench({ profile: { ...BOTH_CONSENTS, live_consent_version: `${TRYON_LIVE_CONSENT_VERSION}+video` } });
+    expect((await send()).statusCode).toBe(202);
   });
 
   it("mineur ou âge inconnu : 403 à 18 ans ; à 15 ans, rien n'est demandé", async () => {

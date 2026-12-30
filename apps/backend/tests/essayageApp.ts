@@ -9,6 +9,7 @@ import { requestLocale } from "../src/lib/locale.js";
 import { LOG_REDACT_PATHS, MASKED_DATA, requestLogFields, scrubLogLine, withoutErrorDetails } from "../src/lib/logPrivacy.js";
 import { DEFAULT_FASHN_API_BASE_URL, TRYON_CONSENT_VERSION, type TryonConfig, type TryonConfigState } from "../src/lib/tryon/config.js";
 import { TRYON_LIVE_CONSENT_VERSION, type LiveConfig, type LiveConfigState } from "../src/lib/tryon/liveConfig.js";
+import { storedLiveConsent } from "../src/lib/tryon/liveConsent.js";
 import type { LiveTryonProvider } from "../src/lib/tryon/live.js";
 import { FakeProvider } from "../src/lib/tryon/providers/fake.js";
 import { MockLiveProvider } from "../src/lib/tryon/providers/liveMock.js";
@@ -90,7 +91,8 @@ export const BOTH_CONSENTS: Row = {
   consent_version: TRYON_CONSENT_VERSION,
   consent_accepted_at: NOW.toISOString(),
   consent_withdrawn_at: null,
-  live_consent_version: TRYON_LIVE_CONSENT_VERSION,
+  // Un accord par mode, gardés ensemble (30 décembre 2026) : ici, la vidéo et le direct.
+  live_consent_version: storedLiveConsent(TRYON_LIVE_CONSENT_VERSION, ["video", "live"]),
   live_consent_accepted_at: NOW.toISOString(),
   live_consent_withdrawn_at: null,
 };

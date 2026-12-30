@@ -7,13 +7,11 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "./auth-context";
 import { fetchTryonConsents } from "./tryon-api";
+import type { CabinMode } from "./tryon-modes";
 
-/** Accord donné ou non ; null : inconnu, ou rien à accepter ni à retirer (`live` : la vidéo et le miroir). */
-export interface ConsentsGiven {
-  photo: boolean | null;
-  live: boolean | null;
-}
-const UNKNOWN: ConsentsGiven = { photo: null, live: null };
+/** Chaque accord, donné ou non ; null : inconnu, ou rien à accepter ni à retirer. */
+export type ConsentsGiven = Record<CabinMode, boolean | null>;
+const UNKNOWN: ConsentsGiven = { photo: null, video: null, miroir: null };
 
 export function useTryonConsentGiven(): boolean | null {
   return useTryonConsentsGiven().photo;
@@ -28,8 +26,8 @@ export function useTryonConsentsGiven(): ConsentsGiven {
     if (!userId) return;
     let current = true;
     fetchTryonConsents().then(
-      ({ photo, live }) => {
-        if (current) setGiven({ photo: photo.given, live: live ? live.given : null });
+      ({ photo, video, miroir }) => {
+        if (current) setGiven({ photo: photo.given, video: video?.given ?? null, miroir: miroir?.given ?? null });
       },
       // Hors ligne, ancien serveur, réponse illisible : inconnu ; la ligne suit alors le statut.
       () => undefined

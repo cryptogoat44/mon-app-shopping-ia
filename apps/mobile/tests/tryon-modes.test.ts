@@ -113,15 +113,19 @@ describe("les modes proposés", () => {
 });
 
 describe("l'état suit une réponse du serveur", () => {
-  it("un seul accord pour les deux modes ; rien sans eux", () => {
+  // Adapté le 30 décembre 2026 : les textes de l'avocat ne sont pas les mêmes pour la vidéo et pour le miroir ; l'accord de l'un
+  // n'ouvre donc jamais l'autre.
+  it("un accord par mode : l'un ne vaut pas pour l'autre ; rien sans eux", () => {
     status.setTryonStatus({ ...TODAY, video, live });
-    expect(modes.liveConsent(status.tryonStatus())).toEqual(consent);
-    modes.applyLiveConsent({ ...consent, required: false });
-    expect(status.tryonStatus()).toMatchObject({ video: { consent: { required: false } }, live: { consent: { required: false } }, consent: { version: "2026-12-v2" } });
+    expect(modes.liveConsent(status.tryonStatus(), "miroir")).toEqual(consent);
+    modes.applyLiveConsent("miroir", { ...consent, required: false });
+    expect(status.tryonStatus()).toMatchObject({ video: { consent: { required: true } }, live: { consent: { required: false } }, consent: { version: "2026-12-v2" } });
+    modes.applyLiveConsent("video", { ...consent, required: false });
+    expect(status.tryonStatus()).toMatchObject({ video: { consent: { required: false } }, live: { consent: { required: false } } });
     status.setTryonStatus(TODAY);
-    modes.applyLiveConsent({ ...consent, required: false });
+    modes.applyLiveConsent("video", { ...consent, required: false });
     expect(status.tryonStatus()).toEqual(TODAY);
-    expect(modes.liveConsent(TODAY)).toBeNull();
+    expect(modes.liveConsent(TODAY, "video")).toBeNull();
   });
 
   it("ce qui reste, dans la bonne unité, jamais sous zéro", () => {

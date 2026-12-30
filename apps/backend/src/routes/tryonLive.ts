@@ -21,7 +21,8 @@
 // tient que dans NOTRE app : le jeton de Decart n'est lié ni à l'image de la
 // pièce ni à la consigne, et une app modifiée pourrait en envoyer d'autres. À
 // régler avec Decart avant d'allumer TRYON_LIVE_ENABLED (SETUP.md, section 7).
-// Consentement à part de celui de la photo : un autre prestataire.
+// Consentement à part de celui de la photo (un autre prestataire), et un par
+// mode : lib/tryon/liveConsent.ts.
 import { pipeline, Transform, type TransformCallback } from "node:stream";
 import type { FastifyBaseLogger, FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { TryonLiveBeatResponse, TryonLiveEndResponse, TryonLivePieceResponse, TryonLiveStartResponse, TryonVideoJobResponse, TryonVideoStartResponse } from "@monapp/shared-types";
@@ -43,6 +44,7 @@ import { tryonGarmentUrls } from "../lib/tryon/eligibility.js";
 import { featureFlagReader } from "../lib/tryon/featureFlag.js";
 import { jpegDataUri, prepareGarmentImage } from "../lib/tryon/images.js";
 import { livePieceRefusal } from "../lib/tryon/intimateWear.js";
+import { profileFor, standingLiveConsent, storedLiveConsent, type LiveFeature } from "../lib/tryon/liveConsent.js";
 import { LiveProviderError, type LiveToken, type LiveTryonProvider } from "../lib/tryon/live.js";
 import { logLiveConfigState, readLiveConfig, TRYON_LIVE_CONSENT_VERSION, type LiveConfig, type LiveConfigState } from "../lib/tryon/liveConfig.js";
 import { garmentPrompt } from "../lib/tryon/prompt.js";
@@ -232,15 +234,23 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
   const prepared = async (): Promise<Context | null> => (context && (await formulasReady(fastify)) ? context : null);
 
   /** Pour en lancer un : tous les interrupteurs, et 0063. */
-  async function active(feature: "video" | "live"): Promise<Context | null> {
+  async function active(feature: LiveFeature): Promise<Context | null> {
     if (!context?.live[feature] || !(await activeTryonConfig(configState, flag))) return null;
     return prepared();
   }
 
-  /** Âge et consentement (celui de Decart). Lève si la base ne répond pas. */
-  async function accessProblem(userId: string): Promise<Refusal | null> {
-    const refusal = accessRefusal(await readLiveProfile(db, userId), TRYON_LIVE_CONSENT_VERSION, requireAdult);
+  /** Âge et consentement (celui de Decart pour ce mode). Lève si la base ne répond pas. */
+  async function accessProblem(userId: string, feature: LiveFeature): Promise<Refusal | null> {
+    const refusal = accessRefusal(profileFor(await readLiveProfile(db, userId), feature), TRYON_LIVE_CONSENT_VERSION, requireAdult);
     return refusal && { status: 403, body: accessRefusalBody(refusal, requireAdult) };
+  }
+
+  /** L'accord de ce mode tel que la base le garde en ce moment : elle compare ce
+   * texte entier avant de réserver. Retiré, ou d'un autre texte : l'accord
+   * attendu, que la base ne trouvera pas (« not_allowed »). */
+  async function consentToMatch(userId: string, feature: LiveFeature): Promise<string> {
+    const standing = standingLiveConsent(await readLiveProfile(db, userId));
+    return standing?.version === TRYON_LIVE_CONSENT_VERSION && standing.features.includes(feature) ? standing.stored : storedLiveConsent(TRYON_LIVE_CONSENT_VERSION, [feature]);
   }
 
   /** La formule du membre permet-elle encore une vidéo ? Demandé avant de
@@ -313,7 +323,7 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
     return reply.code(status).send(body);
   }
 
-  function reserve(ctx: Context, userId: string, itemId: string, mode: "video" | "direct", seconds: number): Promise<V2Reservation> {
+  async function reserve(ctx: Context, userId: string, itemId: string, mode: "video" | "direct", seconds: number): Promise<V2Reservation> {
     const { config, live } = ctx;
     const video = mode === "video";
     return reserveV2(db, {
@@ -322,7 +332,7 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
       mode,
       subscriptions: quotaSettings().subscriptionsEnabled,
       requireAdult,
-      consentVersion: TRYON_LIVE_CONSENT_VERSION,
+      consentVersion: await consentToMatch(userId, video ? "video" : "live"),
       seconds,
       priceUsd: video ? live.videoPricePerSecondUsd : live.livePricePerSecondUsd,
       budgetUsd: live.monthlyBudgetUsd,
@@ -377,7 +387,7 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
       if (!ctx) return reply.code(503).send(FEATURE_DISABLED);
       const userId = request.user!.id;
       try {
-        const problem = await accessProblem(userId);
+        const problem = await accessProblem(userId, "video");
         if (problem) return reply.code(problem.status).send(problem.body);
         if (await videoRunning(ctx, request.log, userId)) return reply.code(409).send(IN_PROGRESS);
         const quota = await videoQuotaProblem(userId);
@@ -548,7 +558,7 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
       if (!ctx) return reply.code(503).send(FEATURE_DISABLED);
       const userId = request.user!.id;
       try {
-        const problem = await accessProblem(userId);
+        const problem = await accessProblem(userId, "live");
         if (problem) return reply.code(problem.status).send(problem.body);
         const body = LIVE_START_BODY.safeParse(request.body);
         if (!body.success) return reply.code(400).send(INVALID_REQUEST);
@@ -650,7 +660,7 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
       if (!body.success) return reply.code(400).send(INVALID_REQUEST);
       const userId = event.user_id;
       try {
-        const problem = await accessProblem(userId);
+        const problem = await accessProblem(userId, "live");
         if (problem) return reply.code(problem.status).send(problem.body);
         const piece = await pieceFor(userId, body.data.itemId, ctx.config);
         if ("status" in piece) return reply.code(piece.status).send(piece.body);
