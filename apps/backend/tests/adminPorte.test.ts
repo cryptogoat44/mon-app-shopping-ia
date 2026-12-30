@@ -303,6 +303,13 @@ describe("Ouvrir une session", () => {
     expect(await login()).toMatchObject({ status: 403, body: { error: "code_used" } });
   });
 
+  it("base muette au dernier moment : rien n'est ouvert, et la connexion se ferme aussi chez Supabase", async () => {
+    backend.broken = "admin_open_session";
+    expect(await login()).toMatchObject({ status: 503, body: { error: "unverifiable" } });
+    expect(backend.logouts.at(-1)?.scope).toBe("global");
+    expect(backend.sessions).toEqual([]);
+  });
+
   it("cinq refus ferment tout 30 minutes, préviennent, et n'écrivent aucun nom", async () => {
     const session = await openSession();
     for (let index = 1; index <= 4; index += 1) expect((await login({}, `00000${index}`)).body).toMatchObject({ error: "code_wrong", left: 5 - index });
@@ -441,6 +448,15 @@ describe("Garder une session", () => {
     expect((await call("/aujourdhui", {}, { session })).status).toBe(401);
     expect(backend.logouts.at(-1)?.scope).toBe("global");
     expect(backend.journal.at(-1)).toMatchObject({ action: "session_fermee", reason: "par_vous" });
+  });
+
+  it("« Fermer toutes mes sessions » marche même quand Supabase Auth ne répond pas ; le reste, non", async () => {
+    const session = await openSession();
+    backend.authDown = true;
+    expect(await call("/aujourdhui", {}, { session })).toMatchObject({ status: 503, body: { error: "unverifiable" } });
+    expect((await call("/session/fermer-tout", {}, { session })).body).toEqual({ closed: true });
+    backend.authDown = false;
+    expect(await call("/aujourdhui", {}, { session })).toMatchObject({ status: 401, body: { error: "session" } });
   });
 
   it("trop de demandes : 429, compté dans la base", async () => {

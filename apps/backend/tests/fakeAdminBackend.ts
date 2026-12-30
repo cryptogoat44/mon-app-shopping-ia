@@ -122,6 +122,8 @@ export class FakeAdminBackend {
   registered = true;
   databaseDown = false;
   migrationMissing = false;
+  /** Une fonction de la base qui échoue, elle seule. */
+  broken: string | null = null;
   authDown = false;
   authTooMany = false;
   gateDown = false;
@@ -253,6 +255,7 @@ export class FakeAdminBackend {
     const path = url.pathname.slice("/rest/v1/".length);
     if (path.startsWith("rpc/")) {
       const fn = path.slice(4);
+      if (fn === this.broken) return json(500, { code: "XX000", message: "panne" });
       if (fn.startsWith("admin_") && this.migrationMissing) return json(404, { code: "PGRST202", message: "absente" });
       const { data, error } = this.real && fn.startsWith("admin_") ? this.real.rpc(fn, body) : this.rpc(fn, body);
       return error ? json(400, error) : json(200, data);

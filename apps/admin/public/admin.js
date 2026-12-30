@@ -169,10 +169,11 @@ function handled(result) {
   if (GATE_ERRORS[error]) return gate(GATE_ERRORS[error]);
   if (error === "locked") return gate(LOCKED);
   if (error === "stopped") return gate(STOPPED, STOPPED_TEXT);
-  if (error === "session") {
+  // L'heure d'installation des codes vient de s'ouvrir ou de finir : l'écran n'est plus le bon.
+  if (["session", "enrolling", "not_enrolling"].includes(error)) {
     endSession();
     closeSheet();
-    say("Votre session est fermée.");
+    say(error === "session" ? "Votre session est fermée." : "Un réglage a changé chez Render : la page s’est remise à jour.");
     void refresh();
     return true;
   }
@@ -196,7 +197,7 @@ function openSession(token, session) {
   state.lastCallAt = Date.now();
 }
 function endSession() {
-  Object.assign(state, { token: "", session: null, today: null, journal: null, filter: null });
+  Object.assign(state, { token: "", session: null, today: null, journal: null, filter: null, enroll: null });
 }
 const minutesTo = (time) => Math.ceil((time - Date.now()) / 60_000);
 /** Minutes qui restent sur l'heure ; les cinq dernières minutes sans rien faire
@@ -801,7 +802,7 @@ function enrollScreen() {
       })
     );
   } else {
-    if (!enroll.registered) body.push(h("div", { class: "bloc" }, h("div", { class: "dedans" }, h("p", { class: "bronze" }, h("strong", {}, "Ce compte n’est pas dans la table admins.")), h("p", { class: "petit" }, "Ajoutez-le dans Supabase (guide, étape « Créer le compte »), puis recommencez ici."))));
+    if (!enroll.registered) body.push(h("div", { class: "bloc" }, h("div", { class: "dedans" }, h("p", { class: "bronze" }, h("strong", {}, "Ce compte n’est pas dans la table admins.")), h("p", { class: "petit" }, "Ajoutez-le dans Supabase (guide, étape 14), puis recommencez ici."))));
     body.push(h("div", { class: "bloc" }, h("div", { class: "dedans" }, ...enrollApps(enroll))));
     if (enroll.factors.length > 0 && enroll.passwordMark) {
       body.push(

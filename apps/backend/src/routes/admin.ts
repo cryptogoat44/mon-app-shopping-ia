@@ -122,12 +122,17 @@ export default async function adminRoutes(fastify: FastifyInstance) {
       const alerted = await sendAdminAlert(fastify, config, sessionAlert(actor.device, actor.country, await sessionIsOpen(fastify, Date.now())));
       const session = newSessionToken();
       if (!(await keepLive(signed.client, session.hash))) throw new IdentityUnavailable("Session sans niveau aal2");
-      const opened = await openSession(fastify, session.hash, pass.hash, config.accountId, actor, !alerted);
-      if (!opened) {
-        revoke(fastify, "global");
-        forgetLive();
-        return refuse(reply, 423, "stopped");
+      let opened: Awaited<ReturnType<typeof openSession>> = null;
+      try {
+        opened = await openSession(fastify, session.hash, pass.hash, config.accountId, actor, !alerted);
+      } finally {
+        // Fermé entre-temps, ou base muette : rien ne reste ouvert chez Supabase.
+        if (!opened) {
+          revoke(fastify, "global");
+          forgetLive();
+        }
       }
+      if (!opened) return refuse(reply, 423, "stopped");
       revoke(fastify, "others");
       return reply.send({
         token: session.token,
@@ -231,6 +236,7 @@ export default async function adminRoutes(fastify: FastifyInstance) {
     limit: { hour: 30, day: 100 },
     journal: { elsewhere: "admin_close_sessions écrit la ligne dans la même transaction" },
     whenReadOnly: true,
+    closesOnly: true,
     body: NOTHING,
     handler: async ({ reply }) => {
       await closeSessions(fastify, "par_vous", true);

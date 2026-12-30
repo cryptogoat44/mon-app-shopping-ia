@@ -75,6 +75,9 @@ export interface AdminRouteDefinition<Body, Access extends AdminAccess> {
   /** Permis dans une session en lecture seule (aucune alerte confirmée). Lectures
    * et fermetures seulement. */
   whenReadOnly?: boolean;
+  /** Ce geste ne fait que fermer : la session vérifiée dans la base suffit, même
+   * si Supabase Auth ne répond pas. Refuser laisserait ouvert ce qu'on veut fermer. */
+  closesOnly?: boolean;
   body: z.ZodType<Body>;
   /** Ancienne et nouvelle valeur d'un réglage, pour la ligne du journal. */
   note?: (context: AdminContext<Body, Access>) => { oldValue?: string | null; newValue?: string | null; reason?: string | null };
@@ -177,7 +180,6 @@ export function adminRoute<Body, Access extends AdminAccess>(fastify: FastifyIns
     // Limites comptées dans la base, pas par le filet commun (en mémoire).
     config: { adminRoute: route, cors: false, skipDefaultRateLimit: true },
     handler: async (request, reply) => {
-      reply.header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff");
       try {
         return await pass(request, reply);
       } catch (error) {
@@ -194,6 +196,7 @@ export function adminRoute<Body, Access extends AdminAccess>(fastify: FastifyIns
     // 1. Allumé ?
     const site = siteState();
     if (site.kind === "off") return notFound(reply);
+    reply.header("Cache-Control", "no-store").header("X-Content-Type-Options", "nosniff");
     if (site.kind === "gate_missing") return refuse(reply, 503, "settings", { missing: site.missing });
 
     // 2. Le laissez-passer.
@@ -241,7 +244,10 @@ export function adminRoute<Body, Access extends AdminAccess>(fastify: FastifyIns
       actor.sessionId = session.id;
 
       // 7, 8. Supabase dit encore oui, et le compte n'a pas changé.
-      const live = await checkLive(fastify, session.tokenHash, site.config);
+      const live = await checkLive(fastify, session.tokenHash, site.config).catch((error: unknown) => {
+        if (route.closesOnly && error instanceof IdentityUnavailable) return { kind: "ok" as const };
+        throw error;
+      });
       if (live.kind === "gone") {
         dropLive(fastify, session.tokenHash);
         await closeSessions(fastify, "jeton_perdu");
