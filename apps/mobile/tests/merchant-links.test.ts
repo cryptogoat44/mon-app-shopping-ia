@@ -17,6 +17,11 @@ vi.mock("expo-web-browser", () => ({
   openBrowserAsync: vi.fn(async () => ({ type: "opened" })),
 }));
 
+// L'écran Safari de l'app (modules/shop-browser) : absent ici, comme dans un build d'avant ; tests/annonce-retiree.test.ts
+// l'essaie présent.
+vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: {} }));
+
 // Statistiques d'usage : seul l'appel (« lien marchand ouvert ») est observé.
 vi.mock("../src/lib/analytics", () => ({ track: vi.fn() }));
 

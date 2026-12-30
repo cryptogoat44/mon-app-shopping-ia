@@ -19,6 +19,8 @@ import { alertLineState, keepAlertAllowed, turnOffKeepAlert, turnOnKeepAlert, ty
 import { useAlertLine } from "@/lib/use-alert-line";
 import { addToVaultFromQuestion, noStepFor, targetOfWish } from "@/lib/purchase-question";
 import { ShopWatchContext, usePurchaseQuestion } from "@/lib/use-purchase-question";
+import { goneListings } from "@/lib/gone-listings-store";
+import { useGoneListing } from "@/lib/use-gone-listing";
 import { vaultChanged } from "@/lib/vault-changes";
 import { FROM_ALERT } from "@/lib/push-state";
 import { confirmDestructive } from "@/lib/confirm";
@@ -32,6 +34,7 @@ import { ProductFrame } from "@/components/product-frame";
 import { ZoomTarget } from "@/components/zoom-transition";
 import type { ZoomState } from "@/components/image-viewer";
 import { useBackGesture } from "@/lib/use-back-gesture";
+import { GoneListing } from "@/components/gone-listing";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { ErrorMessage } from "@/components/error-message";
 import { WishBoughtButton } from "@/components/wish-bought-button";
@@ -147,10 +150,14 @@ export default function WishlistItemScreen() {
   // (`inVault`, ou cloche « achetée » : la même pièce achetée depuis un autre
   // résultat), ni par-dessus une autre feuille.
   const country = searchCountryFrom(acceptLanguage());
+  // Retour du fondateur (30 décembre 2026) : une annonce retirée ouvre une page de liste. La fiche le dit et propose de
+  // retrouver la pièce ; jamais pour une pièce achetée. Demander alors « Vous l'avez achetée ? » n'aurait aucun sens.
+  const shopLink = item ? (item.affiliateUrl ?? item.merchantUrl) : null;
+  const gone = useGoneListing(shopLink) && item?.inVault !== true;
   const purchase = usePurchaseQuestion({
     userId: session?.user.id ?? null,
     screenTarget: item ? targetOfWish(item) : null,
-    owned: () => item?.inVault === true || alertState?.bought === true,
+    owned: () => item?.inVault === true || alertState?.bought === true || (shopLink !== null && goneListings.isGone(shopLink)),
     sheetOpen: alertSheet || collectionSheet || stockReport !== null || send.isOpen,
   });
 
@@ -320,9 +327,11 @@ export default function WishlistItemScreen() {
             const bought = item.inVault === true;
             // La baisse, en tête des faits ; même devise : avec le prix du jour où l'envie a été gardée, sur sa ligne.
             const dropWord = drop ? t.wishAlerts.priceDrop : null;
-            const stock = alertState?.stock === "sold_out" ? t.wishAlerts.stockNone : details.stock;
+            // « Disponible » vient du dernier passage d'un membre : jamais écrit au-dessus de « Cette annonce n'est plus en ligne. ».
+            const soldOut = alertState?.stock === "sold_out";
+            const stock = soldOut ? t.wishAlerts.stockNone : gone ? null : details.stock;
             // Ce que la ligne du prix n'a pas déjà dit à VoiceOver.
-            const spoken = [bought ? t.result.bought : null, dropped ? null : details.lastPrice, details.stock].filter(Boolean).join(", ");
+            const spoken = [bought ? t.result.bought : null, dropped ? null : details.lastPrice, gone && !soldOut ? null : details.stock].filter(Boolean).join(", ");
             // Une seule ligne : chaque fait suit le précédent après une virgule.
             const after = (previous: boolean, text: string) => (previous ? `, ${lowerFirst(text)}` : text);
             return (
@@ -367,14 +376,17 @@ export default function WishlistItemScreen() {
           })()}
 
           <View style={styles.merchant} ref={keepToastClear}>
+            {gone ? <GoneListing photos={[item.imageHdUrl, item.imageUrl]} style={styles.gone} /> : null}
             {item.merchantUrl ? (
               <MerchantLinkButton
                 url={item.affiliateUrl ?? item.merchantUrl}
+                pieceUrl={item.merchantUrl}
                 merchantName={item.merchantName}
                 matchId={item.productMatchId}
                 context={from === FROM_ALERT ? "price_alert" : "wishlist"}
                 isAffiliate={isAffiliateLink(item)}
-                primary
+                // Un seul bouton noir : l'annonce retirée, c'est « Retrouver cette pièce » ; le lien reste ouvrable.
+                primary={!gone}
                 externalIcon
               />
             ) : null}
@@ -506,6 +518,7 @@ const styles = themedStyles(() => ({
   // Une baisse de prix : la couleur de Spotto.
   firstDrop: { color: color.signeMot },
   merchant: { marginTop: space.md, marginBottom: 0 },
+  gone: { marginBottom: space.sm },
   extraActions: { marginTop: space.sm },
   alertCard: { marginTop: space.md },
   actions: { marginTop: space.sm },

@@ -10,6 +10,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // intégré sont remplacés, rien ne s'ouvre ni ne part.
 vi.mock("../src/lib/api", () => ({ trackProductMatchClick: vi.fn(async () => ({ url: "https://marchand.example/affilie" })) }));
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
+// L'écran Safari de l'app (modules/shop-browser) : absent ici, comme dans un build d'avant ; tests/annonce-retiree.test.ts
+// l'essaie présent.
+vi.mock("expo", () => ({ requireOptionalNativeModule: () => null }));
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: {} }));
 vi.mock("expo-web-browser", () => ({ openBrowserAsync: vi.fn(async () => ({ type: "opened" })) }));
 vi.mock("../src/lib/analytics", () => ({ track: vi.fn() }));
 
@@ -64,7 +68,7 @@ describe("merchant_link_opened : la mention de l'offre", () => {
     expect(read("app/(app)/spot/result.tsx")).toContain(call);
     expect(read("components/proposal-card.tsx")).toContain(call);
     // Bouton commun (Envies, Vault, publication, pièces déjà repérées d'une vidéo) : pas d'offre, pas de mention.
-    expect(read("components/merchant-link-button.tsx")).toContain("openMerchantLink({ matchId, url, context })");
+    expect(read("components/merchant-link-button.tsx")).toContain("openMerchantLink({ matchId, url, context, pieceUrl })");
     expect(read("components/post-card.tsx")).not.toContain("mark:");
   });
 });

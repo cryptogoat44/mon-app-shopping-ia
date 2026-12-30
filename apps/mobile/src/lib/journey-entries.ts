@@ -32,6 +32,8 @@ export const JOURNEY_ENTRIES = [
   "photo_camera",
   "photo_share",
   "photo_visual_search",
+  // « Retrouver cette pièce » : la photo d'une pièce gardée dont l'annonce n'est plus en ligne (lib/find-again.ts).
+  "photo_kept",
 ] as const;
 
 export type JourneyEntry = (typeof JOURNEY_ENTRIES)[number];

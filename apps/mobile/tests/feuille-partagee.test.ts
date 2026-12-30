@@ -221,7 +221,8 @@ describe("toutes les feuilles de l'app passent par elle", () => {
       ["components/spot-corrections.tsx", "<Sheet visible={visible} onClose={onClose} onDismiss={onDismiss} style={styles.sheet} title={t.result.notRight}>"],
       ["components/purchase-question-sheet.tsx", '<Sheet visible={question !== null} onClose={dismiss} dismissible={!busy} onDismiss={() => afterClose.flush()} testID="vous-l-avez-achetee" style={styles.sheet}>'],
       // Charte d'homogénéité (croquis 27, 16 décembre 2026) : le titre de la feuille passé à la feuille commune.
-      ["components/friend-shelf-grid.tsx", '<Sheet visible={opened !== null} onClose={onClose} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title}>'],
+      // 30 décembre 2026 : « Retrouver cette pièce » (annonce retirée) ouvre la recherche une fois la feuille partie.
+      ["components/friend-shelf-grid.tsx", '<Sheet visible={opened !== null} onClose={onClose} onDismiss={() => after.flush()} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title}>'],
     ] as const) {
       expect(read(file), file).toContain(opening);
     }

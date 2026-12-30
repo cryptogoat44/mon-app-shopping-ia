@@ -24,6 +24,7 @@ import type { SearchLocale } from "./lensSettings.js";
 import type { ProviderShoppingItem, TextSearchProvider, TextSearchResponse } from "./searchProvider.js";
 import { storablePrice, type VisualMatch } from "./visualSearch.js";
 import type { TitleTier } from "../lib/lightSort.js";
+import { isListingPage } from "../lib/listingPage.js";
 
 /** Propositions montrées au plus, par section (boutiques, ou vos mots). */
 export const MAX_TEXT_MATCHES = 20;
@@ -146,7 +147,7 @@ export function filterShoppingItems(response: Pick<TextSearchResponse, "items" |
       imageHdUrl: null,
       merchantName: candidate.source,
       merchantUrl: candidate.link,
-      ...shoppingPrice(candidate.item, country),
+      ...(isListingPage(candidate.link) ? { priceValue: null, currency: null, priceHidden: false } : shoppingPrice(candidate.item, country)),
       ...(candidate.item.product_id ? { hasProductId: true as const } : {}),
     })),
     received: response.received,

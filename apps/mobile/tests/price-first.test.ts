@@ -9,6 +9,7 @@ import {
   bigCardLabel,
   chooseCard,
   clickPlacements,
+  firstAvailableIndex,
   hasPrice,
   holdCard,
   NO_CHOICE,
@@ -521,5 +522,47 @@ describe("relecture E6 : la section « Sans prix » dépliée montre 12 cartes, 
     expect(first.visible.map(({ index }) => index)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     expect(first.hiddenCount).toBe(27);
     expect(withoutPriceShown(withoutPrice, true)).toEqual({ visible: withoutPrice, hiddenCount: 0 });
+  });
+});
+
+// Retour du fondateur du 30 décembre 2026 : « parfois le lien qu'on a retenu ne renvoie pas vers la pièce directement ».
+// Une page de liste, reconnue par le serveur, arrive sans prix et marquée `listing`.
+describe("une page de liste n'est jamais « Meilleure proposition »", () => {
+  const listing = (id: string, origin?: MatchOrigin): Piece => ({ ...piece(id, null, origin), listing: true });
+
+  it("la première vraie page de la pièce prend sa place, avec ou sans prix", () => {
+    const withPrice: Lists = { pieces: [listing("l1"), piece("l2", null), piece("l3€", 49)] };
+    const best = bestProposalIndex(withPrice);
+    expect(idAt(withPrice, best)).toBe("l3€");
+    expect(bigCardLabel(best, best, firstAvailableIndex(withPrice), allPieces(withPrice)[best])).toBe("bestWithPrice");
+    const noPrice: Lists = { pieces: [listing("l1"), piece("l2", null)] };
+    expect(idAt(noPrice, bestProposalIndex(noPrice))).toBe("l2");
+    expect(bigCardLabel(1, 1, firstAvailableIndex(noPrice), noPrice.pieces[1])).toBe("best");
+    // Touchée par la personne : une autre proposition, jamais la meilleure.
+    expect(bigCardLabel(0, 1, firstAvailableIndex(noPrice), noPrice.pieces[0])).toBe("other");
+  });
+
+  it("la recherche visuelle n'a que des listes : la première vraie page des boutiques", () => {
+    const result: Lists = { ...lists("", "-"), pieces: [listing("l1"), listing("l2")] };
+    expect(idAt(result, bestProposalIndex(result))).toBe("s1");
+  });
+
+  it("aucune vraie page nulle part : l'ordre d'avant, sans la dire meilleure", () => {
+    const result: Lists = { pieces: [listing("l1"), listing("l2")] };
+    expect(bestProposalIndex(result)).toBe(0);
+    expect(bigCardLabel(0, 0, firstAvailableIndex(result), result.pieces[0])).toBe("other");
+  });
+
+  it("dans le doute (rien dit par le serveur), rien ne change", () => {
+    const result = lists("--");
+    expect(bestProposalIndex(result)).toBe(0);
+    expect(bigCardLabel(0, 0, firstAvailableIndex(result), result.pieces[0])).toBe("best");
+  });
+
+  it("la marque du serveur arrive jusqu'à la proposition, seulement un vrai oui", () => {
+    const match = (extra: object) => ({ id: "m", title: "Pièce", image_url: null, ...extra }) as unknown as ProductMatch;
+    const search = (extra: object) => ({ id: "s", status: "completed", matches: [match(extra)] }) as unknown as ProductSearch;
+    expect(toSpotResult(search({ listing: true })).pieces[0]).toMatchObject({ listing: true });
+    expect(toSpotResult(search({ listing: false })).pieces[0]).not.toHaveProperty("listing");
   });
 });

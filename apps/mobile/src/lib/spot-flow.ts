@@ -7,7 +7,9 @@ import type { UnsettledLaunch } from "./spot-recovery";
 // Enchaînement du parcours Spotter. « Préparer » est gratuit (aucun appel
 // SerpApi) : on peut le refaire sans scrupule pour chaque nouveau lancement.
 // Le parcours part toujours d'une image que la personne apporte (photo,
-// capture, image de sa vidéo) : jamais de l'image d'un lien.
+// capture, image de sa vidéo) : jamais de l'image d'un lien. Une exception,
+// demandée d'un geste : « Retrouver cette pièce », la photo d'une pièce gardée
+// dont l'annonce n'est plus en ligne (lib/find-again.ts).
 
 /** Photo, ou image d'une vidéo : brouillon local. La recherche, gratuite,
  * n'est préparée qu'au lancement (freshSearchId) : l'écran suivant s'ouvre

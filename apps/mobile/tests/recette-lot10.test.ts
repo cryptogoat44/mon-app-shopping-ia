@@ -205,7 +205,8 @@ describe("« Voir chez Maroquinerie » : le libellé du bouton ne grandit que ta
   const button = read("components/merchant-link-button.tsx");
 
   it("le bouton plein ou encadré reçoit un plafond, calculé sur sa largeur (sinon celle de l'écran moins une carte)", () => {
-    expect(button).toContain('const fullCap = compact ? undefined : buttonLabelMaxScale(label, maxWidth ?? contentWidth(windowWidth) - SHOP_BUTTON_CARD_INSET, "regular", primary && externalIcon ? EXTERNAL_ICON_SIZE : 0);');
+    // 30 décembre 2026 : la flèche reste quand le bouton passe en gris (annonce retirée) ; toujours comptée.
+    expect(button).toContain('const fullCap = compact ? undefined : buttonLabelMaxScale(label, maxWidth ?? contentWidth(windowWidth) - SHOP_BUTTON_CARD_INSET, "regular", externalIcon ? EXTERNAL_ICON_SIZE : 0);');
     expect(button).toContain("maxFontSizeMultiplier={fullCap}");
     expect(button).toContain("const SHOP_BUTTON_CARD_INSET = 2 * (space.md + 1);");
   });

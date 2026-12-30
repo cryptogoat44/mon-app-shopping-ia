@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { exclusionReason, isCountryOrEuSite, withoutDuplicates } from "./matchFilters.js";
+import { isListingPage } from "../lib/listingPage.js";
 import { withoutDubiousOffers } from "../lib/shopTrust.js";
 import { isLocalCurrency, measureLens, type FilterCounts, type LensMeasure } from "./lensMeasure.js";
 import { DEFAULT_LOCALE, type SearchLocale } from "./lensSettings.js";
@@ -75,6 +76,15 @@ export function storablePrice(price: ProviderVisualMatch["price"]): Pick<VisualM
   return { priceValue: value, currency };
 }
 
+/** Le prix d'une proposition : aucun pour une page de liste reconnue à coup
+ * sûr (lib/listingPage.ts, 30 décembre 2026) — c'est celui d'une autre pièce.
+ * Sa place dans la réponse ne change pas ici (l'IA des boutiques lit les
+ * titres dans l'ordre de Google) : elle passe après les vraies pages à
+ * l'affichage (lib/searchRows.ts). */
+export function offerPrice(link: string, price: ProviderVisualMatch["price"]): Pick<VisualMatch, "priceValue" | "currency"> {
+  return isListingPage(link) ? { priceValue: null, currency: null } : storablePrice(price);
+}
+
 // Rang renuméroté APRÈS filtrage : le rang de Google compte aussi les
 // réseaux sociaux écartés, et une liste qui commençait au rang 2 posait
 // problème ailleurs (audit Lot Q, ROB-04).
@@ -86,7 +96,7 @@ function toVisualMatch(match: UsableMatch, index: number): VisualMatch {
     imageHdUrl: match.image ?? null,
     merchantName: match.source ?? null,
     merchantUrl: match.link,
-    ...storablePrice(match.price),
+    ...offerPrice(match.link, match.price),
     ...(typeof match.in_stock === "boolean" ? { inStock: match.in_stock } : {}),
   };
 }
@@ -94,7 +104,7 @@ function toVisualMatch(match: UsableMatch, index: number): VisualMatch {
 /** Groupe de proximité, pour le classement : 0 prix dans la devise du pays ;
  * 1 site du pays (.fr) ou .eu ; 2 le reste. */
 function proximityGroup(match: UsableMatch, country: string): number {
-  const { priceValue, currency } = storablePrice(match.price);
+  const { priceValue, currency } = offerPrice(match.link, match.price);
   if (priceValue !== null && isLocalCurrency(currency, country)) return 0;
   return isCountryOrEuSite(match.link, country) ? 1 : 2;
 }
@@ -124,9 +134,9 @@ export function filterVisualMatches(
   // bas ET adresse douteuse — jamais rangées, ni gardées dans le cache ; elles
   // ne prennent la place d'aucune autre. Comptées à part (hors mesure : un
   // compteur de plus demanderait une migration).
-  const dubious = withoutDubiousOffers(unique, (match) => ({ merchantUrl: match.link, ...storablePrice(match.price) }));
+  const dubious = withoutDubiousOffers(unique, (match) => ({ merchantUrl: match.link, ...offerPrice(match.link, match.price) }));
   const trusted = dubious.kept;
-  const added = trusted.slice(MAX_MATCHES).filter((match) => storablePrice(match.price).priceValue !== null).slice(0, MAX_PRICED_ADDITIONS);
+  const added = trusted.slice(MAX_MATCHES).filter((match) => offerPrice(match.link, match.price).priceValue !== null).slice(0, MAX_PRICED_ADDITIONS);
   return {
     matches: byProximity([...trusted.slice(0, MAX_MATCHES), ...added], country).map(toVisualMatch),
     counts: {

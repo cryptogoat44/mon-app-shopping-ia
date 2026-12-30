@@ -52,6 +52,14 @@ export async function beginPhotoSearch(
   return draft;
 }
 
+/** « Retrouver cette pièce » : la photo d'une pièce gardée. Jamais associée au lien de vidéo en attente (elle n'en vient
+ * pas), et jamais « Choisir une autre photo » (elle ne vient pas de la photothèque). */
+export function beginKeptPieceSearch(picked: { uri: string; width: number; height: number }): SpotDraft {
+  const draft = beginFromPhoto(picked.uri, { width: picked.width, height: picked.height });
+  track("journey_started", { entry: "photo_kept", link_platform: "none" });
+  return draft;
+}
+
 /** La croix de « Associée à la vidéo… » : la recherche n'est plus associée, et le lien est oublié. */
 export async function detachVideoFromDraft(): Promise<void> {
   updateDraft({ video: null });

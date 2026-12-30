@@ -174,7 +174,7 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     ]);
   });
 
-  it("aucun autre code natif dans l'app : ce module, la recherche d'image d'iOS (plugin) et le contour de la pièce entourée", () => {
+  it("aucun autre code natif dans l'app : ce module, la recherche d'image d'iOS (plugin), le contour de la pièce entourée et la page d'une boutique", () => {
     const native = files(MOBILE, /\.(swift|m|mm|h|podspec)$/).map((path) => relative(MOBILE, path).split("\\").join("/"));
     expect(native.sort()).toEqual(
       [
@@ -184,10 +184,14 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
         // Croquis n° 3 de l'entourage, validé le 29 décembre 2026 : la lumière suit le vrai contour, calculé sur l'image déjà
         // affichée. Ce module ne lit ni l'écran, ni le lecteur (tests/piece-contour.test.ts).
         ...["PieceContour.swift", "PieceFinder.swift", "PieceLayers.swift", "PieceOutline.podspec", "PieceOutlineModule.swift", "SubjectMask.swift"].map((name) => `modules/piece-outline/ios/${name}`),
+        // Retour du fondateur du 30 décembre 2026 (« parfois le lien qu'on a retenu ne renvoie pas vers la pièce ») : la page
+        // d'une boutique dans l'écran Safari d'iOS, et l'adresse où la boutique l'a renvoyée (tests/annonce-retiree.test.ts).
+        "modules/shop-browser/ios/ShopBrowser.podspec",
+        "modules/shop-browser/ios/ShopBrowserModule.swift",
       ].sort()
     );
-    expect(readdirSync(join(MOBILE, "modules")).sort()).toEqual(["piece-outline", "spotto-player-snapshot"]);
-    for (const path of native.filter((name) => name.startsWith("modules/piece-outline/") && name.endsWith(".swift"))) expect(swiftCode(join(MOBILE, path)), path).not.toMatch(/WebKit|WKWebView|UIScreen|drawHierarchy|takeSnapshot|createPDF|AVFoundation/);
+    expect(readdirSync(join(MOBILE, "modules")).sort()).toEqual(["piece-outline", "shop-browser", "spotto-player-snapshot"]);
+    for (const path of native.filter((name) => /^modules\/(piece-outline|shop-browser)\//.test(name) && name.endsWith(".swift"))) expect(swiftCode(join(MOBILE, path)), path).not.toMatch(/WebKit|WKWebView|UIScreen|drawHierarchy|takeSnapshot|createPDF|AVFoundation/);
   });
 
   it("aucun fichier de l'app n'appelle une autre capture ; AUCUN ne télécharge un média (build 9 : le téléchargement du build 7 est retiré)", () => {

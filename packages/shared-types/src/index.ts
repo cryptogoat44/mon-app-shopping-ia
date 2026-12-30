@@ -311,6 +311,12 @@ export interface ProductMatch {
    * pas. Envoyé seulement quand il est vrai ; absent (ancien serveur, autres
    * sections) = non. Une app plus ancienne l'ignore. */
   demoted?: true;
+  /** Page de liste d'une boutique (recherche, modèle, marque, catégorie),
+   * reconnue à coup sûr par le serveur (lib/listingPage.ts, 30 décembre 2026),
+   * et non la page de la pièce : rangée après les vraies pages de sa section,
+   * sans prix, jamais « Meilleure proposition ». Absent (vraie page, doute,
+   * ancien serveur) = non. Une app plus ancienne l'ignore. */
+  listing?: true;
   /** Stock affiché (lot « stock visible », migration 0056) : ce que Google
    * disait au moment de la recherche — true « En stock », false « Épuisée ».
    * Absent : inconnu (Google n'a rien dit, recherche d'avant 0056, base

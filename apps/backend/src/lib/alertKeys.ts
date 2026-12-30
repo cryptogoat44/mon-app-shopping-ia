@@ -35,11 +35,14 @@
 // les mêmes quand les deux en ont une.
 import { createHash } from "node:crypto";
 import { exclusionReason, isGoogleLink, isTrackingParam, siteOf } from "../services/matchFilters.js";
+import { isListingPage, PRODUCT_SEGMENTS, SEARCH_SEGMENTS } from "./listingPage.js";
 
 /** Version des empreintes : à changer avec les règles ci-dessous (le script
  * de rattrapage recalcule alors les empreintes des envies). 2 : le lien
- * normalisé de la boutique (migration 0041), plus aucune clé « page de Google ». */
-export const ALERT_KEY_VERSION = 2;
+ * normalisé de la boutique (migration 0041), plus aucune clé « page de Google ».
+ * 3 (30 décembre 2026) : plus d'empreinte pour les pages de liste reconnues à
+ * coup sûr (lib/listingPage.ts : modèle, marque ou référence de Chrono24…). */
+export const ALERT_KEY_VERSION = 3;
 
 /** Places de marché exclues (décision 4 du fondateur), reconnues par le nom
  * du site quelle que soit l'extension (amazon.fr, amazon.com.be, ebay.co.uk…),
@@ -84,7 +87,7 @@ const REDIRECTOR_DOMAINS = [
   "a.co",
 ];
 // Pages de recherche ou de liste : un segment du chemin, ou un paramètre de recherche.
-const LISTING_SEGMENTS = new Set(["search", "recherche", "suche", "buscar", "busqueda", "ricerca", "zoeken", "catalogsearch"]);
+// (les segments d'une page de recherche, SEARCH_SEGMENTS, et ceux d'une page de pièce, PRODUCT_SEGMENTS : lib/listingPage.ts)
 const SEARCH_PARAMS = new Set(["q", "query", "search", "searchterm", "search_query", "keyword", "keywords"]);
 // Pagination et tri : seulement sur une liste.
 const LISTING_PARAMS = new Set(["page", "sort", "sortby", "sort_by", "orderby", "order_by"]);
@@ -104,7 +107,6 @@ const CATEGORY_SEGMENTS = new Set([
   "c",
   "cat",
 ]);
-const PRODUCT_SEGMENTS = new Set(["products", "product", "produit", "produits", "p", "dp", "item", "items", "article", "artikel", "producto", "prodotto"]);
 
 const MAX_MERCHANT_KEY = 80;
 
@@ -146,7 +148,7 @@ export function merchantKey(name: string | null | undefined): string | null {
 /** Page de liste : recherche, catégorie ou collection sans segment de produit. */
 function listingPath(url: URL): boolean {
   const segments = url.pathname.split("/").map((segment) => segment.toLowerCase());
-  if (segments.some((segment) => LISTING_SEGMENTS.has(segment))) return true;
+  if (segments.some((segment) => SEARCH_SEGMENTS.has(segment))) return true;
   return segments.some((segment) => CATEGORY_SEGMENTS.has(segment)) && !segments.some((segment) => PRODUCT_SEGMENTS.has(segment));
 }
 
@@ -162,7 +164,7 @@ function excludedLink(url: URL): boolean {
     const param = name.toLowerCase();
     if (SEARCH_PARAMS.has(param) || LISTING_PARAMS.has(param)) return true;
   }
-  return listingPath(url);
+  return listingPath(url) || isListingPage(url.href);
 }
 
 function byNameThenValue([a, av]: [string, string], [b, bv]: [string, string]): number {

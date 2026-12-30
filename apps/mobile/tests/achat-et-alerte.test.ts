@@ -517,7 +517,8 @@ describe("10. Jamais pour une pièce déjà au Vault", () => {
     expect(screen).toContain("owned: (target) => bought.has(target.matchId),");
     // Résultat rouvert : owned.bought rejoint l'ensemble `bought`.
     expect(screen).toContain("setBought((previous) => withIds(previous, owned.bought));");
-    expect(code("app/(app)/envie.tsx")).toContain("owned: () => item?.inVault === true || alertState?.bought === true,");
+    // 30 décembre 2026 : ni pour une annonce qui n'est plus en ligne (tests/annonce-retiree.test.ts).
+    expect(code("app/(app)/envie.tsx")).toContain("owned: () => item?.inVault === true || alertState?.bought === true || (shopLink !== null && goneListings.isGone(shopLink)),");
   });
 });
 
@@ -531,7 +532,7 @@ describe("11. Où la question peut être posée", () => {
     expect(code("components/proposal-card.tsx")).toContain(`const outcome = await shop.open(\n      merchantContextFor(piece),\n      ${call}`);
     // Toutes ces cartes sont des ProposalCard (lien « Voir chez … » : ShopLink).
     for (const path of ["components/price-sorted-list.tsx", "components/result-complement.tsx", "components/no-price-section.tsx"]) expect(code(path), path).toContain("<ProposalCard");
-    expect(code("components/merchant-link-button.tsx")).toContain("const outcome = await shop.open(context, () => openMerchantLink({ matchId, url, context }));");
+    expect(code("components/merchant-link-button.tsx")).toContain("const outcome = await shop.open(context, () => openMerchantLink({ matchId, url, context, pieceUrl }));");
   });
 
   it("refusé : Envie sans productMatchId ; pièce de démonstration ; autres contextes ; MerchantLinkButton sans contexte ; seuls result.tsx et envie.tsx fournissent le contexte", async () => {

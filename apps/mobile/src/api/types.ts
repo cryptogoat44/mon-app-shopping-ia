@@ -49,6 +49,11 @@ export interface Piece {
    * douteuse, sans mention). Jamais affiché : la grande carte prise dans
    * cette section ne la choisit pas (lib/price-first.ts). Absent : non. */
   demoted?: true;
+  /** Page de liste d'une boutique, reconnue à coup sûr par le serveur
+   * (30 décembre 2026), et non la page de la pièce : sans prix, rangée après
+   * les vraies pages, jamais « Meilleure proposition » (lib/price-first.ts).
+   * Jamais affiché. Absent : non. */
+  listing?: true;
   /** Stock affiché (lot « stock visible ») : ce que Google disait au moment
    * de la recherche — true « En stock », false « Épuisée » (components/stock-note.tsx).
    * Absent : inconnu, rien n'est affiché. */
