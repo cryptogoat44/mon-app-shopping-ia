@@ -21,6 +21,9 @@
 // 30 décembre 2026 (lot « formules »), toujours SANS changer LEGAL_DOCUMENT_VERSIONS : les limites de recherche sans
 // nombre (ils se règlent sur le serveur, et l'app les dit), le mois propre à chaque compte, et les « Formules payantes »
 // (écrit « peuvent » : vrai aussi tant qu'aucune n'est en vente).
+// 30 décembre 2026, avis de l'avocat (points 4 et 27), toujours SANS changer LEGAL_DOCUMENT_VERSIONS : ce que l'app fait déjà
+// d'un signalement, d'un retrait et d'une suspension (routes/reports.ts, routes/moderation.ts, écran Activité), et où la
+// recherche d'une formule s'arrête.
 import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import { HOSTS, PUBLISHER } from "./publisher";
 import type { LegalDocument } from "./types";
@@ -111,8 +114,10 @@ export const termsOfUse: LegalDocument = {
     {
       title: "Signaler, bloquer, modérer",
       blocks: [
-        "Vous pouvez signaler une publication, un commentaire ou un compte, et bloquer un compte : il ne voit plus vos publications ni votre profil, et vous ne voyez plus les siens.",
-        "L'éditeur examine les signalements et peut retirer un contenu contraire à ces conditions ou à la loi, et suspendre ou supprimer le compte concerné. [À compléter : délais de traitement et manière dont l'auteur du contenu et l'auteur du signalement sont informés de la décision et de ses motifs.]",
+        "Vous pouvez signaler une publication, un commentaire, un compte, une pièce reçue, un message ou une collection montrée par un ami, depuis son menu, et une page look par e-mail. L'app vous confirme l'envoi, puis vous prévient quand votre signalement a été traité.",
+        "Vous pouvez aussi bloquer un compte : il ne voit plus vos publications ni votre profil, et vous ne voyez plus les siens.",
+        "L'éditeur examine les signalements et peut retirer un contenu contraire à ces conditions ou à la loi, et suspendre ou supprimer le compte concerné. Un contenu signalé par plusieurs personnes peut être masqué automatiquement, en attendant cet examen. [À compléter : délais de traitement.]",
+        `Quand une publication, un commentaire, un message, une pièce envoyée, une collection, une image, une bio ou une photo de profil est masquée ou retirée, ou qu'un compte est suspendu, la personne concernée en est prévenue dans l'app, avec le motif, jamais avec le nom de qui a signalé. Pour contester une décision, écrivez-nous : ${PUBLISHER.email}.`,
       ],
     },
     {
@@ -132,7 +137,7 @@ export const termsOfUse: LegalDocument = {
     {
       title: "Suspension de votre compte",
       blocks: [
-        "En cas de manquement grave ou répété à ces conditions, l'éditeur peut suspendre ou supprimer votre compte. [À compléter : procédure d'information préalable et de contestation.]",
+        `En cas de manquement grave ou répété à ces conditions, l'éditeur peut suspendre ou supprimer votre compte. Une suspension vous est annoncée dans l'app, avec son motif. Vous pouvez alors toujours télécharger vos données et supprimer votre compte. Pour la contester, écrivez-nous : ${PUBLISHER.email}.`,
       ],
     },
     {

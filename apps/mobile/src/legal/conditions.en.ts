@@ -14,6 +14,8 @@
 // photos" (founder's agreement of 14 December); only the name changes.
 // 30 December 2026 ("plans" lot), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS: search limits without a number (they are set on
 // the server, and the app tells them), each account's own month, and "Paid plans" (written "may": true while none is on sale).
+// 30 December 2026, lawyer's opinion (points 4 and 27), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS: same facts as the
+// French text (reports, removals, suspensions, and where a plan's searches stop).
 import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import { HOSTS_EN, PUBLISHER_EN } from "./publisher";
 import type { LegalDocument } from "./types";
@@ -104,8 +106,10 @@ export const termsOfUseEn: LegalDocument = {
     {
       title: "Reporting, blocking, moderation",
       blocks: [
-        "You can report a post, a comment or an account, and block an account: it no longer sees your posts or your profile, and you no longer see theirs.",
-        "The publisher reviews reports and may remove content that breaches these terms or the law, and suspend or delete the account concerned. [To be completed: processing times, and how the author of the content and the author of the report are informed of the decision and its reasons.]",
+        "You can report a post, a comment, an account, a piece you received, a message or a collection shown by a friend, from its menu, and a look page by email. The app confirms that your report was sent, then tells you when it has been handled.",
+        "You can also block an account: it no longer sees your posts or your profile, and you no longer see theirs.",
+        "The publisher reviews reports and may remove content that breaches these terms or the law, and suspend or delete the account concerned. Content reported by several people may be hidden automatically, pending this review. [To be completed: processing times.]",
+        `When a post, a comment, a message, a piece you sent, a collection, an image, a bio or a profile photo is hidden or removed, or an account is suspended, the person concerned is told in the app, with the reason, never with the name of whoever reported it. To contest a decision, write to us: ${PUBLISHER_EN.email}.`,
       ],
     },
     {
@@ -125,7 +129,7 @@ export const termsOfUseEn: LegalDocument = {
     {
       title: "Suspension of your account",
       blocks: [
-        "In the event of a serious or repeated breach of these terms, the publisher may suspend or delete your account. [To be completed: prior notice and appeal procedure.]",
+        `In the event of a serious or repeated breach of these terms, the publisher may suspend or delete your account. You are told of a suspension in the app, with its reason. You can still download your data and delete your account. To contest it, write to us: ${PUBLISHER_EN.email}.`,
       ],
     },
     {
