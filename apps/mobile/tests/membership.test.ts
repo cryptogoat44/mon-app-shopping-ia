@@ -42,6 +42,15 @@ describe("lecture stricte", () => {
     expect(readMembership(member)).toEqual(member);
   });
 
+  it("les trois champs d'un serveur récent : lus ; absents ou illisibles (serveur plus ancien), le reste se lit quand même", () => {
+    const recent = { ...FREE, formula: "miroir", willRenew: true, searches: null, nextFormula: "video", paidWithApple: true, fairUseSearches: 600 };
+    expect(readMembership(recent)).toEqual(recent);
+    expect(readMembership({ ...recent, nextFormula: null, paidWithApple: false, fairUseSearches: null })).toMatchObject({ nextFormula: null, paidWithApple: false, fairUseSearches: null });
+    const { nextFormula: _next, paidWithApple: _paid, fairUseSearches: _cap, ...older } = recent;
+    expect(readMembership(older)).toEqual(older);
+    expect(readMembership({ ...recent, nextFormula: "gratuit", paidWithApple: "oui", fairUseSearches: -1 })).toEqual(older);
+  });
+
   it("refuse tout le reste", () => {
     for (const change of [
       { formula: "or" },
@@ -145,6 +154,14 @@ describe("état partagé", () => {
     expect(store.membership()?.willRenew).toBeNull();
     await store.refreshMembership();
     expect(store.membership()?.willRenew).toBeNull();
+    // Une formule moins chère choisie dans l'app : la suite connue d'avant l'achat n'est pas redite, la nouvelle l'est dès qu'elle arrive.
+    authorizedFetch.mockImplementation(async () => json({ ...ending, formula: "miroir", willRenew: true, nextFormula: null }));
+    await store.refreshMembership();
+    store.renewalUnknownAfterPurchase();
+    expect(store.membership()).toMatchObject({ willRenew: null, nextFormula: null });
+    authorizedFetch.mockImplementation(async () => json({ ...ending, formula: "miroir", willRenew: true, nextFormula: "video" }));
+    await store.refreshMembership();
+    expect(store.membership()).toMatchObject({ willRenew: true, nextFormula: "video" });
     // Apple l'a dit au serveur ; puis une nouvelle résiliation se voit de nouveau.
     authorizedFetch.mockImplementation(async () => json({ ...ending, willRenew: true }));
     await store.refreshMembership();

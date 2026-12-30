@@ -85,7 +85,9 @@ describe("sans formules, rien ne change", () => {
     expect(hook).toContain("notice: month ? today : known(limitsNotice(status, now)),");
     expect(hook).toContain("remaining: month ? counterNotice(month, today) : known(remainingNotice(status, now)),");
     expect(hook).toContain('(reading && (notice?.kind === "month_used_up" || notice?.kind === "month_low") ? null : notice)');
-    expect(hook).toContain("month: month ? { reached: monthReached(month) } : null,");
+    // `recalled` (avant : `reading`, faux dès la première lecture finie, même échouée) : le compteur gardé sur le téléphone
+    // (tests/formule-connue.test.ts) se montre, sans rien arrêter tant que le serveur n'a pas répondu.
+    expect(hook).toContain("month: month ? { reached: !recalled && monthReached(month) } : null,");
     expect(source("src/lib/use-spot-launch.ts")).toContain("if (!monthLimit || !refusal) return void flow.settle(id, outcome);");
     // Aucune feuille montée, aucune demande de plus.
     expect(source("src/components/limit-sheet.tsx")).toContain("return opened && formulasShown(member, storeAvailable()) ?");
@@ -163,6 +165,11 @@ describe("le compteur du mois", () => {
     expect(notice).toContain('<Link href="/ma-formule" asChild>');
     expect(notice).toContain("minHeight: size.touchTarget");
     expect(source("src/app/(app)/(tabs)/index.tsx")).toContain("<SearchLimitsNotice notice={limits.counter}");
+    // Le mois vient de finir, le nouveau nombre n'est pas lu : la ligne garde sa hauteur, la page ne monte ni ne descend.
+    expect(source("src/app/(app)/(tabs)/index.tsx")).toContain("room={limits.counterRoom}");
+    expect(source("src/lib/use-search-limits.ts")).toContain('counterRoom: month?.formula === "free" && month.counter === null,');
+    expect(monthSearches(FREE, null, Date.parse(FREE.periodEnd) + 1, true)).toEqual({ formula: "free", counter: null });
+    expect(notice).toMatch(/return room \? \(\s*<View style=\{style\}>\s*<View style=\{styles\.counter\} \/>/);
   });
 });
 
@@ -252,7 +259,9 @@ describe("la part du mois utilisée : la feuille", () => {
     expect(monthReached(monthSearches(VIDEO, capacity({ month: null, today: 0, day: 0 }), NOW, true))).toBe(false);
     expect(monthReached(monthSearches(VIDEO, capacity({ month: null, today: 0, service: { status: "paused", reason: "day", reopensAt: "2026-12-30T23:00:00.000Z" } }), NOW, true))).toBe(false);
     const capped = (member: MembershipStatus) => view(member, { sells: false, resumesOn: "2027-01-14" });
-    // Des achats ont pu repousser sa limite (relecture) : le nombre de l'offre serait faux, il n'est pas dit.
+    // Des achats ont pu repousser sa limite (relecture) : le nombre de l'offre serait faux. Le vrai plafond vient du serveur ; un
+    // serveur plus ancien ne le donne pas, aucun nombre n'est dit.
+    expect(capped({ ...VIDEO, fairUseSearches: 600 }).text).toBe("Au-delà de 600 recherches dans le mois, une pause s'applique. Elle vise les robots. Vous n'avez rien à faire.");
     expect(capped(VIDEO).text).toBe("Une pause s'applique après un grand nombre de recherches. Elle vise les robots. Vous n'avez rien à faire.");
     expect(capped({ ...VIDEO, purchaseBonus: null })).toEqual({
       title: "Vos recherches reviennent le 14 janvier",
@@ -345,6 +354,9 @@ describe("relire la formule, sans boucle", () => {
     expect(membershipMoved(FREE, { ...FREE, periodEnd: "2027-02-13T23:00:00.000Z" })).toBe(true);
     expect(membershipMoved(FREE, { ...FREE, searches: { limit: 350, remaining: 312 } })).toBe(true);
     expect(membershipMoved(FREE, { ...FREE, searches: { limit: 250, remaining: 211 } })).toBe(false);
+    // Un abonné arrêté à son plafond, puis un achat signalé : ce qui était lu ne vaut plus.
+    expect(membershipMoved({ ...VIDEO, fairUseSearches: 500 }, { ...VIDEO, fairUseSearches: 600 })).toBe(true);
+    expect(membershipMoved(VIDEO, { ...VIDEO, photos: { limit: 100, remaining: 90 } })).toBe(false);
     expect(membershipMoved(null, FREE)).toBe(false);
   });
 });

@@ -9,6 +9,8 @@ const searches = (n: number) => times(n, "search", "searches");
 const photos = (n: number) => times(n, "photo try-on", "photo try-ons");
 const videos = (n: number) => times(n, "video", "videos");
 
+const nextPlan = (now: string, day: string, next: string) => `Your ${now} plan runs until ${day}, then the ${next} plan starts.`;
+
 export const formulesEn: FormulesCatalog = {
   names: { video: "Video", miroir: "Mirror" },
   fullNames: { gratuit: "Free plan", video: "Video plan", miroir: "Mirror plan" },
@@ -27,7 +29,7 @@ export const formulesEn: FormulesCatalog = {
     searches: "Unlimited searches",
     current: "Your plan",
     freeNow: (searchCount: number, photoCount: number, day: string) => `Your free plan: ${searches(searchCount)} and ${photos(photoCount)}, until ${day}.`,
-    fairUse: (n: number) => `Beyond ${searches(n)} in the month, or a large number in one day, a pause is possible. It targets bots.`,
+    fairUse: (n: number, day?: string) => `Beyond ${searches(n)} in the month, a pause is possible${day ? ` before ${day}` : ""}. It targets bots.`,
     subscribe: (price: string) => `Subscribe · ${price}`,
     subscribeSpoken: (name: string, price: string) => `Subscribe to the ${name} plan, ${price} per month`,
     terms: (price: string) => `${price} per month, charged to your Apple account. The subscription renews every month unless you cancel at least 24 hours before it ends, in your App Store account settings.`,
@@ -39,11 +41,11 @@ export const formulesEn: FormulesCatalog = {
   },
   outcome: {
     active: (name: string) => `Your ${name} plan is open.`,
-    later: (now: string, day: string, next: string) => `Got it. Your ${now} plan runs until ${day}, then the ${next} plan starts.`,
+    later: (now: string, day: string, next: string) => `Got it. ${nextPlan(now, day, next)}`,
     ended: "This subscription has ended.",
     approval: "Request sent. Your plan will open once the purchase is approved.",
     kept: "Your purchase went through, but it isn't recorded yet. Your plan will open by itself, with nothing more to pay.",
-    otherMember: `This subscription is already linked to another ${BRAND} account. Sign in with that account. If it no longer exists, write to us.`,
+    otherMember: `This subscription is already linked to another ${BRAND} account. Sign in with that account.`,
     otherApple: "You already have a subscription, paid with another Apple account. To avoid paying twice, change plans with that account.",
     unverified: "Your purchase went through, but we couldn't verify it. Apple keeps it on record. Tap “Restore my purchases” later, or write to us.",
     nothing: "No subscription to restore with this Apple account.",
@@ -57,6 +59,7 @@ export const formulesEn: FormulesCatalog = {
     resets: (day: string) => `The counters start again on ${day}.`,
     renews: (day: string) => `Renews on ${day}. The counters start again that day.`,
     ends: (day: string) => `It ends on ${day}. You'll then be back on the free plan.`,
+    nextPlan,
     left: "What you have left",
     searches: "Searches",
     photos: "Photo try-ons",

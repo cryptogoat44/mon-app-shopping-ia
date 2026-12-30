@@ -715,7 +715,7 @@ export default function SpotterScreen() {
       {Platform.OS === "web" ? <Text style={styles.dropHint}>{t.videoLink.dropHint}</Text> : null}
       {/* Formules (croquis « spotter » validé par le fondateur le 30 décembre 2026) : le compteur du mois d'un compte gratuit,
           toujours là, sous les outils ; rien sans formules, ni pour un abonné. */}
-      <SearchLimitsNotice notice={limits.counter} style={styles.counter} />
+      <SearchLimitsNotice notice={limits.counter} room={limits.counterRoom} style={styles.counter} />
       {/* Croquis 32 (validé par le fondateur le 16 décembre 2026) : les dernières captures, sous les outils. */}
       {/* Retours du build 11 (point 1) : appui long « Masquer cette capture », « ••• » de la rangée (« Ne plus afficher »). */}
       {screenshots.state.kind === "ready" ? (

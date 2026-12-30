@@ -14,7 +14,7 @@ import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderButton, HeaderHairline, LARGE_TI
 import { getActiveLocale } from "@/i18n";
 import { formulesText } from "@/i18n/formules";
 import { formatDayMonth } from "@/lib/format";
-import { firstChoice, isRunning, offerLines, outcomeNotice, type OutcomeNotice } from "@/lib/formulas";
+import { firstChoice, hasSubscription, isRunning, offerLines, outcomeNotice, type OutcomeNotice } from "@/lib/formulas";
 import type { PurchaseOutcome, StorePrices } from "@/lib/purchase-flow";
 import { buyFormula, loadPrices, manageSubscription, restorePurchases } from "@/lib/store-purchase";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, asOneWord, blockWidth, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
@@ -73,8 +73,8 @@ export default function FormulasScreen() {
   function tell(outcome: PurchaseOutcome, bought: MembershipOffer | null) {
     if (outcome.kind !== "active") return setNotice(outcomeNotice(outcome, said, bought ? "buy" : "restore"));
     if (outcome.formula === "gratuit") return setNotice({ text: said.ended, failed: false, manage: false });
-    // Passer à une formule moins chère : Apple la fait commencer à la fin du mois payé.
-    if (bought && bought.formula !== outcome.formula && sold)
+    // Passer à une formule moins chère : Apple la fait commencer à la fin du mois payé (jamais à la fin d'une formule offerte).
+    if (bought && bought.formula !== outcome.formula && sold && hasSubscription(sold))
       return setNotice({ text: said.later(names[outcome.formula], resetDay, names[bought.formula]), failed: false, manage: false });
     showToast(said.active(names[outcome.formula]));
     // Écran déjà refermé pendant l'enregistrement : ne pas quitter celui d'après.

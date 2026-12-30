@@ -49,6 +49,7 @@ const V2 = body(SQL_0053, "serpapi_quota_v2");
 const TABLES = ["formula_settings", "apple_transactions", "apple_notifications", "purchase_bonuses", "reward_refs", "member_usage"];
 const PERSONAL_TABLES = ["purchase_bonuses", "reward_refs", "member_usage"];
 const FUNCTIONS = [
+  "apple_transactions_release",
   "apple_periods",
   "member_formula",
   "serpapi_quota_v3",
@@ -90,7 +91,11 @@ describe("en-tête de 0063", () => {
     // La sonde part en premier : le serveur ne croit jamais 0063 présente à moitié retirée.
     expect(dropped("function")[0]).toBe("member_formulas_version");
     expect(prose(ROLLBACK)).toContain("puis redémarrer le serveur chez Render");
-    expect(ROLLBACK.match(/^--   drop /gm)).toHaveLength(FUNCTIONS.length + TABLES.length);
+    // Le déclencheur part avant sa fonction (qui sinon ne se retire pas).
+    const trigger = ROLLBACK.indexOf("--   drop trigger if exists apple_transactions_release on profiles;");
+    expect(trigger).toBeGreaterThan(0);
+    expect(trigger).toBeLessThan(ROLLBACK.indexOf("--   drop function if exists apple_transactions_release();"));
+    expect(ROLLBACK.match(/^--   drop /gm)).toHaveLength(FUNCTIONS.length + TABLES.length + 1);
   });
 
   it("chaque fonction du retour en arrière porte sa vraie signature (sinon elle resterait dans la base)", () => {
@@ -116,7 +121,7 @@ describe("ce que 0063 exécute", () => {
     expect(STATEMENTS.indexOf("end;\n$$;")).toBeLessThan(STATEMENTS.indexOf("create table"));
   });
 
-  it("chaque table : RLS active, fermée aux visiteurs et aux comptes connectés, ouverte au serveur seul ; aucune politique, aucun déclencheur", () => {
+  it("chaque table : RLS active, fermée aux visiteurs et aux comptes connectés, ouverte au serveur seul ; aucune politique, un seul déclencheur", () => {
     const created = [...STATEMENTS.matchAll(/create table (?:if not exists )?([a-z_]+)/g)].map((match) => match[1]!);
     expect(created.sort()).toEqual([...TABLES].sort());
     for (const table of TABLES) {
@@ -124,19 +129,23 @@ describe("ce que 0063 exécute", () => {
       expect(STATEMENTS, table).toContain(`revoke all on table ${table} from public, anon, authenticated;`);
       expect(STATEMENTS, table).toContain(`grant select, insert, update, delete on table ${table} to service_role;`);
     }
-    expect(STATEMENTS).not.toMatch(/create policy|create trigger|disable row level security/i);
+    expect(STATEMENTS).not.toMatch(/create policy|disable row level security/i);
+    // Un déclencheur (aucun avant) : le compte supprimé laisse son achat en cours, sans lui, avec ce
+    // qu'il en a utilisé. Sinon un seul paiement ouvrait un mois entier à chaque nouveau compte.
+    expect(STATEMENTS.match(/create trigger[\s\S]*?;/gi)).toEqual(["create trigger apple_transactions_release before delete on profiles\n  for each row execute function apple_transactions_release();"]);
+    expect(STATEMENTS).toContain("drop trigger if exists apple_transactions_release on profiles;");
     expect(STATEMENTS).not.toMatch(/\bto (anon|authenticated|public)\b/i);
   });
 
   it("ce qui parle d'un membre part avec son compte ; les réglages et les messages d'Apple ne nomment personne", () => {
     const table = (name: string) => STATEMENTS.slice(STATEMENTS.indexOf(`create table if not exists ${name} (`), STATEMENTS.indexOf("\n);", STATEMENTS.indexOf(`create table if not exists ${name} (`)));
     for (const name of PERSONAL_TABLES) expect(table(name), name).toContain("user_id uuid not null references profiles(id) on delete cascade");
-    // Membre facultatif : un achat remboursé avant d'être présenté est gardé sans membre, pour ne plus jamais servir.
+    // Membre facultatif : un achat remboursé avant d'être présenté, ou en cours quand son compte est supprimé, est gardé sans membre pour ne pas servir deux fois.
     expect(table("apple_transactions")).toContain("user_id uuid references profiles(id) on delete cascade");
     for (const name of ["formula_settings", "apple_notifications"]) expect(table(name), name).not.toMatch(/user_id|profiles|transaction/);
   });
 
-  it("chaque fonction : réservée au serveur, avec son chemin de recherche fixé, sans pouvoir de plus que son appelant", () => {
+  it("chaque fonction : réservée au serveur, avec son chemin de recherche fixé, sans pouvoir de plus que son appelant, sauf celle de la suppression", () => {
     const created = [...STATEMENTS.matchAll(/create or replace function ([a-z0-9_]+)\(/g)].map((match) => match[1]!);
     expect(created.sort()).toEqual([...FUNCTIONS].sort());
     const loop = STATEMENTS.slice(STATEMENTS.lastIndexOf("do $$"));
@@ -147,7 +156,9 @@ describe("ce que 0063 exécute", () => {
     // Après toutes les créations : aucune fonction créée ensuite n'échappe à la boucle.
     expect(STATEMENTS.lastIndexOf("create or replace function")).toBeLessThan(STATEMENTS.lastIndexOf("do $$"));
     expect(STATEMENTS.match(/set search_path = public/g)).toHaveLength(FUNCTIONS.length);
-    expect(STATEMENTS).not.toMatch(/security definer/i);
+    // Une seule exception : la suppression d'un compte passe par un rôle de Supabase sans droit sur nos tables (comme 0038).
+    expect(STATEMENTS.match(/security definer/gi)).toHaveLength(1);
+    expect(STATEMENTS).toContain("create or replace function apple_transactions_release()\nreturns trigger\nlanguage plpgsql\nsecurity definer\nset search_path = public");
   });
 
   it("rejouable : tout est « if not exists », « or replace » ou « on conflict do nothing » ; un quota réglé à la main n'est jamais écrasé", () => {
@@ -181,6 +192,34 @@ describe("ce que 0063 exécute", () => {
     expect(apply).toContain("on conflict (transaction_id) do update");
   });
 
+  it("horloge d'Apple en avance : cinq minutes admises pour une période déjà commencée quand Apple l'a signée, et son début ne bouge plus", () => {
+    const apply = flat(body(SQL, "subscription_apply"));
+    expect(apply).toContain("if p_signed_at >= p_period_started_at and p_period_started_at <= clock_timestamp() + interval '5 minutes' then v_started := least(p_period_started_at, clock_timestamp()); end if;");
+    expect(apply).toContain("started_at = least(m.started_at, excluded.started_at),");
+  });
+
+  it("un compte supprimé vaut « sans compte », avant de chercher à qui est l'abonnement ; jamais de passage entre deux comptes vivants", () => {
+    const apply = flat(body(SQL, "subscription_apply"));
+    const gone = apply.indexOf("if not exists (select 1 from profiles p where p.id = v_user) then v_user := null; end if;");
+    expect(gone).toBeGreaterThan(0);
+    expect(gone).toBeLessThan(apply.indexOf("v_owner := v_row.user_id;"));
+    expect(apply).toContain("if v_owner <> v_user then return 'other_member'; end if;");
+    // Payé par un compte supprimé : même après une interruption, l'abonnement reste à qui l'a repris.
+    expect(apply).toContain("if v_user is not null and not p_from_deleted and p_period_started_at > v_last_end then");
+  });
+
+  it("un compte supprimé : ses achats en cours restent sans lui, avec ce qu'il en a utilisé ; la suppression n'échoue jamais pour cela", () => {
+    const release = flat(body(SQL, "apple_transactions_release"));
+    expect(release).toContain("set user_id = null, (used_searches, used_photos, used_videos, used_live_seconds) = (");
+    expect(release).toContain("where t.user_id = old.id and t.ends_at > clock_timestamp();");
+    expect(release).toMatch(/exception when others then raise warning '[^']+', sqlstate; return old; end;$/);
+    // Retirés du reste du mois de qui reprend l'achat, jamais écrits dans SA consommation.
+    expect(flat(V3)).toContain("v_user_period := v_user_period + v_formula.used_searches;");
+    expect(flat(V3)).toContain("v_formula.formula, v_user_period - v_formula.used_searches, 1, v_at)");
+    const left = flat(body(SQL, "tryon_remaining_v2"));
+    for (const used of ["v_formula.photos - v_photos - v_formula.used_photos", "v_formula.videos - v_videos - v_formula.used_videos", "v_formula.live_seconds - v_seconds - v_formula.used_live_seconds"]) expect(left).toContain(used);
+  });
+
   it("les fonctions des versions plus anciennes restent telles quelles : un serveur d'avant marche sur une base qui a 0063", () => {
     for (const name of ["serpapi_quota", "serpapi_quota_v2", "serpapi_release", "member_quotas_version", "tryon_version", "tryon_reserve", "tryon_purge"]) {
       expect(STATEMENTS, name).not.toMatch(new RegExp(`(create or replace|drop) function (if exists )?${name}\\(`));
@@ -190,7 +229,9 @@ describe("ce que 0063 exécute", () => {
   it("les quotas de départ : ceux du fondateur (30 décembre 2026)", () => {
     expect(FORMULAS).toEqual(["gratuit", "video", "miroir"]);
     expect(flat(STATEMENTS)).toContain("(formula, searches, searches_per_day, searches_shown, photos, videos, live_minutes, bonus_searches, bonus_photos)");
-    expect(flat(STATEMENTS)).toContain("('gratuit', 250, 50, true, 5, 0, 0, 100, 5), ('video', 500, 50, false, 100, 30, 0, 100, 0), ('miroir', 500, 50, false, 200, 50, 30, 100, 0)");
+    // Vidéo et Miroir sans limite du jour (50 avant) : le fondateur n'a demandé qu'un plafond du mois.
+    expect(flat(STATEMENTS)).toContain("('gratuit', 250, 50, true, 5, 0, 0, 100, 5), ('video', 500, null, false, 100, 30, 0, 100, 0), ('miroir', 500, null, false, 200, 50, 30, 100, 0)");
+    expect(STATEMENTS).toContain("searches_per_day integer check (searches_per_day between 1 and 10000),");
   });
 });
 
@@ -220,8 +261,13 @@ describe("serpapi_quota_v3 : le corps de 0053, avec la période du membre", () =
     expect(V3).toContain("v_resets := (v_formula.period_end at time zone 'Europe/Paris')::date;");
     // Les recherches comptent depuis counts_from (le début de la période, ou 30 jours pour un achat d'essai d'Apple).
     expect(V3).toContain("count(*) filter (where s.created_at >= v_formula.counts_from)");
-    // Un membre ne prend jamais plus du tiers du plafond du jour du service.
-    expect(V3).toContain("v_user_daily_cap := least(v_formula.searches_per_day, ceil(p_daily_cap / 3.0)::integer);");
+    // Une part du jour ne dépasse jamais le tiers du plafond du jour du service. Une formule payante
+    // n'en a plus (avant : la même borne pour tous) : passé ce tiers, elle laisse la réserve aux autres.
+    // Compté en appels (avant : en recherches, quand une seule en prend jusqu'à trois).
+    expect(V3).toContain("v_third := ceil(p_daily_cap / 3.0)::integer;");
+    expect(V3).toContain("v_user_daily_cap := case when v_formula.formula = 'gratuit' or v_formula.searches_per_day is not null then least(v_formula.searches_per_day, v_third) end;");
+    expect(flat(V3)).toContain("if v_user_daily_cap is null and v_user_calls >= v_third then v_daily_cap := ((p_daily_cap::bigint * (100 - p_reserve_percent)) / 100)::integer; end if;");
+    expect(flat(V3)).toContain("coalesce(sum(case when s.lens_from_cache then 0 else 1 end + s.shopping_calls) filter (where s.created_at >= v_day_start), 0)");
     // Les « Voir les boutiques » ne comptent que dans la part du jour.
     expect(V3).not.toMatch(/v_user_period := v_user_period \+ v_stores/);
   });
@@ -242,6 +288,8 @@ describe("purge, vérification et registre de 0063", () => {
     const purge = body(SQL, "formulas_purge");
     expect([...purge.matchAll(/delete from ([a-z_]+)/g)].map((match) => match[1]!).sort()).toEqual(["apple_notifications", "apple_transactions", "member_usage", "purchase_bonuses", "reward_refs"]);
     expect(purge.match(/make_interval\(months => p_months\)/g)).toHaveLength(5);
+    // Un achat gardé sans compte : pas un jour de plus que sa période.
+    expect(purge).toContain("or (t.user_id is null and t.ends_at < clock_timestamp());");
     expect(purge).toContain("if p_months is null or p_months < 2 or p_months > 120 then");
   });
 

@@ -14,7 +14,7 @@ import { SettingsGroup, SettingsLine, SettingsRow } from "@/components/settings-
 import { getActiveLocale } from "@/i18n";
 import { formulesText } from "@/i18n/formules";
 import { formatDayMonth } from "@/lib/format";
-import { counterLines, fairUseSearches, outcomeNotice, periodSentence, type OutcomeNotice } from "@/lib/formulas";
+import { counterLines, fairUseSearches, firstChoice, hasSubscription, outcomeNotice, periodSentence, type OutcomeNotice } from "@/lib/formulas";
 import { rewardPromise } from "@/lib/rewards";
 import { manageSubscription, restorePurchases } from "@/lib/store-purchase";
 import { asOneWord, contentWidth, settingsNoteMaxScale, settingsRowTitleMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
@@ -27,8 +27,8 @@ import { themedStyles } from "@/theme/themed-styles";
 
 // « Ma formule », « Mon abonnement » pour un abonné (croquis « compte » et « abonnement » validés par le fondateur le
 // 30 décembre 2026) : ce qui reste, et le jour où tout repart. Les nombres et la date viennent du serveur ; « Voir les formules »
-// et « Changer de formule » ne se montrent que si elles sont en vente ici (lib/formulas-for-sale.ts) ; « Restaurer mes achats »
-// aussi, pour qui a déjà payé et ne retrouve pas sa formule.
+// et « Changer de formule » ne se montrent que si une formule peut se prendre ici (lib/formulas-for-sale.ts, firstChoice) ;
+// « Restaurer mes achats » si elles sont en vente, pour qui a déjà payé et ne retrouve pas sa formule.
 export default function MyFormulaScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -37,19 +37,21 @@ export default function MyFormulaScreen() {
   const { showToast } = useToast();
   const { status, forSale, asked, waiting, refresh } = useFreshMembership();
   const { mine, fullNames, names, offers, outcome: said } = formulesText;
-  const subscribed = status !== null && status.formula !== "gratuit";
+  // Une formule offerte n'est pas un abonnement : rien à gérer ni à résilier chez Apple.
+  const subscribed = status !== null && hasSubscription(status);
+  const canChoose = forSale && status !== null && firstChoice(status) !== null;
   const [restored, setRestored] = useState<OutcomeNotice | null>(null);
 
   const locale = getActiveLocale();
   const lines = status ? counterLines(status, mine, (n) => n.toLocaleString(locale)) : [];
   // « 14 janvier » ne se coupe pas en fin de ligne.
   const day = status ? asOneWord(formatDayMonth(status.resetsOn, locale)) : "";
-  const period = status ? periodSentence(status, day, mine) : "";
+  const period = status ? periodSentence(status, day, mine, names) : "";
   const fairUse = status ? fairUseSearches(status) : null;
   const gain = rewardPromise(status, useRewards());
   // Des recherches en plus ne disent rien à un abonné : elles sont déjà illimitées.
   const gained = gain ? { searches: gain.unlimited ? 0 : gain.searches, photos: gain.photos } : null;
-  const notes = [fairUse === null ? null : offers.fairUse(fairUse), gained && gained.searches + gained.photos > 0 ? mine.bonus(gained.searches, gained.photos) : null].filter((note): note is string => note !== null);
+  const notes = [fairUse === null ? null : offers.fairUse(fairUse, day), gained && gained.searches + gained.photos > 0 ? mine.bonus(gained.searches, gained.photos) : null].filter((note): note is string => note !== null);
 
   async function manage() {
     await manageSubscription();
@@ -107,7 +109,7 @@ export default function MyFormulaScreen() {
             ))}
             {subscribed ? (
               <SettingsGroup>
-                {forSale ? <SettingsRow title={mine.change} onPress={() => router.push("/formules")} testID="changer-de-formule" /> : null}
+                {canChoose ? <SettingsRow title={mine.change} onPress={() => router.push("/formules")} testID="changer-de-formule" /> : null}
                 <SettingsLine>
                   <Pressable
                     {...listRowPress}
@@ -125,7 +127,7 @@ export default function MyFormulaScreen() {
                   </Pressable>
                 </SettingsLine>
               </SettingsGroup>
-            ) : forSale ? (
+            ) : canChoose ? (
               <Button label={mine.see} onPress={() => router.push("/formules")} fullWidth style={styles.see} testID="voir-les-formules" />
             ) : null}
             {forSale ? <Button variant="tertiary" label={offers.restoreLabel} onPress={restore} fullWidth style={styles.restore} testID="restaurer-mes-achats" /> : null}

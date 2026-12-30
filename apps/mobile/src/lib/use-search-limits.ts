@@ -15,7 +15,7 @@ import { counterNotice, createMembershipRereads, dayNotice, membershipMoved, mon
 import { capacityCopy, createLimitsStore, deviceClock, limitsNotice, nextBoundary, onSearchLaunched, remainingNotice, type LimitsNotice } from "./search-limits";
 import type { CapacityFailReason } from "./spot-capacity";
 import { storeAvailable } from "./store-purchase";
-import { useMembership, useMembershipReading } from "./use-membership";
+import { useMembership, useMembershipReading, useMembershipRecalled } from "./use-membership";
 
 const store = createLimitsStore(fetchSearchCapacity);
 onSearchLaunched(store.markStale);
@@ -41,6 +41,7 @@ export function useSearchLimits() {
   const [now, setNow] = useState(() => Date.now());
   const member = useMembership();
   const reading = useMembershipReading();
+  const recalled = useMembershipRecalled();
   const month = monthSearches(member, status, now, storeAvailable());
 
   /** Une recherche a pu partir : les deux compteurs relus s'ils ne valent plus (rien sinon). */
@@ -89,9 +90,12 @@ export function useSearchLimits() {
     remaining: month ? counterNotice(month, today) : known(remainingNotice(status, now)),
     /** Formules : « 212 recherches restantes », toujours là pour un compte gratuit ; null : sans formules, ou abonné. */
     counter: month ? counterNotice(month) : null,
+    /** Son mois vient de finir, le nouveau nombre n'est pas encore lu : sa ligne garde sa place, la page ne bouge pas. */
+    counterRoom: month?.formula === "free" && month.counter === null,
     /** Formules : la part du mois utilisée (`reached`), une recherche demandée ouvre la feuille (components/limit-sheet.tsx) ;
-     * null : sans formules, le refus garde ses messages d'avant. */
-    month: month ? { reached: monthReached(month) } : null,
+     * null : sans formules, le refus garde ses messages d'avant. Le compteur gardé de la dernière ouverture n'arrête rien : une
+     * formule a pu s'ouvrir depuis, et le serveur n'a pas répondu (même après une lecture échouée). */
+    month: month ? { reached: !recalled && monthReached(month) } : null,
     refresh: () => Promise.all([store.refresh(owner, true), membership() ? refreshMembership().catch(() => null) : null]).then(() => undefined),
     reread,
     wordsShop: status?.wordsShop === true,

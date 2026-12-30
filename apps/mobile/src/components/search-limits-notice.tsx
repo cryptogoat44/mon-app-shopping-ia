@@ -15,7 +15,8 @@ import { themedStyles } from "@/theme/themed-styles";
 // encadré annoncé aux lecteurs d'écran, sans couleur d'erreur (rien n'a
 // échoué). Les dernières recherches du jour (ou, lot quotas, du mois) : une
 // ligne discrète. Formules : le compteur du mois d'un compte gratuit, toujours là (SearchCounter).
-export function SearchLimitsNotice({ notice, style }: { notice: LimitsNotice | null; style?: StyleProp<ViewStyle> }) {
+// `room` : garder la place du compteur, le temps de lire celui du mois qui commence.
+export function SearchLimitsNotice({ notice, room = false, style }: { notice: LimitsNotice | null; room?: boolean; style?: StyleProp<ViewStyle> }) {
   // Point 70 (même cause), puis point 74 des retours du build 12 : le jour de l'horloge commune (lib/use-clock.ts) ; le
   // compilateur React gardait sinon le texte du premier affichage. « Jusqu'à 14 h » ou « demain à 14 h » ne dépendent
   // que du jour en cours (lib/search-limits.ts, reopenWhen) : le texte suit à minuit, au retour sur l'écran et sur l'app.
@@ -28,7 +29,12 @@ export function SearchLimitsNotice({ notice, style }: { notice: LimitsNotice | n
     if (spoken && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(spoken);
   }, [spoken]);
 
-  if (!notice || !text) return null;
+  if (!notice || !text)
+    return room ? (
+      <View style={style}>
+        <View style={styles.counter} />
+      </View>
+    ) : null;
   if (notice.kind === "counter") return <SearchCounter label={text.title} today={notice.today === null ? null : noticeText({ kind: "low", remaining: notice.today }, now, getActiveLocale()).title} style={style} />;
   // Le style reçu (marges, place dans l'écran) est un style de bloc : il va sur
   // un conteneur, jamais sur le texte (la CI, avec les types de routes Expo, le refuse).

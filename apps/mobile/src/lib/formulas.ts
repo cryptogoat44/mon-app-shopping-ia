@@ -4,6 +4,15 @@ import type { FormulaCounter, MemberFormulaName, MembershipOffer, MembershipStat
 import type { FormulesCatalog } from "../i18n/formules-fr";
 import type { PurchaseOutcome } from "./purchase-flow";
 
+/** Du moins au plus : une formule plus haute contient les autres. */
+export const RANK = { gratuit: 0, video: 1, miroir: 2 } as const;
+
+/** Un abonnement chez Apple, qui se gère et se résilie. Pas une formule offerte (`paidWithApple` faux) ; un serveur plus ancien ne
+ * le dit pas : abonné. */
+export function hasSubscription(status: MembershipStatus): boolean {
+  return status.formula !== "gratuit" && status.paidWithApple !== false;
+}
+
 /** La formule, telle que ce membre peut s'en servir : l'essayage est réservé aux majeurs, rien n'en est montré à un mineur. */
 export function memberSees<M extends MembershipStatus | null>(member: M, tryon: TryonStatus): M {
   return member !== null && tryon.enabled && tryon.ageGate === "minor" ? { ...member, photos: null, videos: null, live: null } : member;
@@ -53,16 +62,20 @@ export function counterLines(status: MembershipStatus, text: FormulesCatalog["mi
   return [...line("searches", status.searches), ...line("photos", status.photos), ...line("videos", status.videos), ...live, ...unlimited];
 }
 
-/** La phrase sous le nom de la formule. `day` : « 14 janvier ». On ne dit « renouvelée » que si le serveur le sait. */
-export function periodSentence(status: MembershipStatus, day: string, text: FormulesCatalog["mine"]): string {
-  if (status.formula === "gratuit" || status.willRenew === null) return text.resets(day);
-  return status.willRenew ? text.renews(day) : text.ends(day);
+/** La phrase sous le nom de la formule. `day` : « 14 janvier ». On ne dit « renouvelée » que si le serveur le sait. L'autre formule
+ * choisie pour la suite se dit ici aussi : la réponse à l'achat, elle, a disparu avec l'app. */
+export function periodSentence(status: MembershipStatus, day: string, text: FormulesCatalog["mine"], names: FormulesCatalog["names"]): string {
+  const { formula, willRenew, nextFormula } = status;
+  if (formula === "gratuit" || willRenew === null) return text.resets(day);
+  if (!willRenew) return text.ends(day);
+  return nextFormula && nextFormula !== formula ? text.nextPlan(names[formula], day, names[nextFormula]) : text.renews(day);
 }
 
-/** L'usage raisonnable des recherches d'un abonné. null : rien à dire (compte gratuit, nombre inconnu). */
+/** L'usage raisonnable des recherches d'un abonné : son vrai plafond du mois, recherches gagnées comprises ; un serveur plus ancien
+ * ne donne que celui de l'offre. null : rien à dire (compte gratuit, nombre inconnu). */
 export function fairUseSearches(status: MembershipStatus): number | null {
   if (status.formula === "gratuit" || status.searches) return null;
-  return status.offers.find((offer) => offer.formula === status.formula)?.fairUseSearches ?? null;
+  return status.fairUseSearches ?? status.offers.find((offer) => offer.formula === status.formula)?.fairUseSearches ?? null;
 }
 
 /** Les trois lignes d'une carte. */
@@ -73,8 +86,10 @@ export function offerLines(offer: MembershipOffer, text: FormulesCatalog["offers
   return [...lines, text.searches].filter((line): line is string => line !== null);
 }
 
-/** La formule en cours, qui se renouvelle déjà : rien à acheter. Résiliée, elle peut se reprendre. */
+/** Rien à acheter : la formule en cours, qui se renouvelle déjà (résiliée, elle peut se reprendre) ; ou, une formule offerte en
+ * cours, elle-même et celles qu'elle contient : les payer n'ouvrirait rien de plus. */
 export function isRunning(status: MembershipStatus, formula: MemberFormulaName): boolean {
+  if (status.formula !== "gratuit" && !hasSubscription(status)) return RANK[formula] <= RANK[status.formula];
   return status.formula === formula && status.willRenew !== false;
 }
 

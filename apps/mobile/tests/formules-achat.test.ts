@@ -60,6 +60,7 @@ const status = (over: Partial<MembershipStatus> = {}): MembershipStatus => ({
   ...over,
 });
 const invalid = () => new ApiError(422, { error: APPLE_PURCHASE_INVALID_ERROR, message: "Achat non vérifié." });
+const linkedElsewhere = () => new ApiError(409, { error: APPLE_PURCHASE_OTHER_MEMBER_ERROR, message: "Lié à un autre compte." });
 
 let w: ReturnType<typeof world>;
 beforeEach(() => {
@@ -289,11 +290,63 @@ describe("à chacun son achat", () => {
     expect(w.flow.waiting()).toBe(false);
   });
 
+  // C'est maintenant le serveur qui le dit : lui seul sait si le compte qui a payé existe encore.
   it("ce compte Apple a l'abonnement d'un autre membre : la feuille d'Apple ne s'ouvre pas", async () => {
     await signedIn(NORA);
+    for (const productId of [MIROIR, VIDEO]) {
+      w.port.owned.mockResolvedValueOnce([purchase({ productId })]);
+      w.send.mockRejectedValueOnce(linkedElsewhere());
+      expect(await w.flow.buy(VIDEO)).toEqual({ kind: "otherMember" });
+    }
+    // Sans réponse du serveur : on ne paie pas, et rien n'est promis (l'achat est peut-être à quelqu'un).
     w.port.owned.mockResolvedValueOnce([purchase({ productId: MIROIR })]);
-    expect(await w.flow.buy(VIDEO)).toEqual({ kind: "otherMember" });
+    w.send.mockRejectedValueOnce(offline());
+    expect(await w.flow.buy(VIDEO)).toEqual({ kind: "failed" });
+    expect(w.flow.waiting()).toBe(false);
     expect(w.port.request).not.toHaveBeenCalled();
+    // Il attend son membre : jamais marqué reçu, jamais renvoyé tout seul.
+    expect(w.port.finish).not.toHaveBeenCalled();
+    w.port.unfinished.mockResolvedValue([purchase({ productId: MIROIR })]);
+    await w.flow.retry();
+    expect(w.send).toHaveBeenCalledTimes(3);
+    expect(w.port.finish).not.toHaveBeenCalled();
+  });
+
+  it("le compte qui a payé a été supprimé, Apple prélève toujours : « Restaurer » rend l'abonnement au nouveau compte", async () => {
+    await signedIn(NORA);
+    w.port.owned.mockResolvedValueOnce([purchase()]);
+    expect(await w.flow.restore()).toEqual({ kind: "active", formula: "video" });
+    expect(w.send).toHaveBeenCalledWith("en-tete.achat.signature");
+    expect(w.port.finish).toHaveBeenCalledTimes(1);
+    expect(w.refresh).toHaveBeenCalledTimes(1);
+    // Sans être passé par « Restaurer » : la même formule n'est pas payée une seconde fois, une autre se prend avec le nouveau compte.
+    w.port.owned.mockResolvedValueOnce([purchase()]);
+    expect(await w.flow.buy(VIDEO)).toEqual({ kind: "active", formula: "video" });
+    expect(w.port.request).not.toHaveBeenCalled();
+    w.port.owned.mockResolvedValueOnce([purchase()]);
+    w.port.request.mockResolvedValueOnce(purchase({ id: "2", productId: MIROIR, owner: NORA, signed: "en-tete.miroir.signature" }));
+    w.send.mockResolvedValueOnce({ result: "applied", formula: "video" }).mockResolvedValueOnce({ result: "applied", formula: "miroir" });
+    expect(await w.flow.buy(MIROIR)).toEqual({ kind: "active", formula: "miroir" });
+    expect(w.port.request).toHaveBeenCalledWith(MIROIR, NORA);
+  });
+
+  it("repris au compte supprimé : réactiver le renouvellement ou baisser de formule rend l'achat en cours, et ce n'est pas « lié à un autre compte »", async () => {
+    await signedIn(NORA);
+    // Apple rend l'achat en cours, qui porte toujours le numéro du compte supprimé.
+    const running = purchase({ productId: MIROIR, willRenew: false });
+    for (const productId of [MIROIR, VIDEO]) {
+      w.port.owned.mockResolvedValueOnce([running]);
+      w.port.request.mockResolvedValueOnce(running);
+      w.send.mockResolvedValue({ result: "applied", formula: "miroir" });
+      expect(await w.flow.buy(productId), productId).toEqual({ kind: "active", formula: "miroir" });
+    }
+    expect(w.port.request).toHaveBeenCalledTimes(2);
+    // Le compte qui a payé existe toujours : le serveur le dit, et l'achat l'attend.
+    w.port.request.mockResolvedValueOnce(running);
+    w.send.mockRejectedValueOnce(linkedElsewhere());
+    w.port.finish.mockClear();
+    expect(await w.flow.buy(VIDEO)).toEqual({ kind: "otherMember" });
+    expect(w.port.finish).not.toHaveBeenCalled();
   });
 
   it("déconnecté : la boutique n'est plus écoutée, et rien ne reste affiché", async () => {
@@ -330,17 +383,27 @@ describe("déjà abonné, changer, restaurer", () => {
     w.server.said = status({ formula: "video", willRenew: true });
     expect(await w.flow.buy(MIROIR)).toEqual({ kind: "otherApple" });
     expect(w.port.request).not.toHaveBeenCalled();
-    // Résilié là-bas, ou formule donnée à la main (le serveur ne dit rien du renouvellement) : la vente reste ouverte.
-    for (const willRenew of [false, null]) {
-      w.server.said = status({ formula: "video", willRenew });
+    // Payé chez Apple, renouvellement pas encore connu du serveur : il paierait peut-être deux fois aussi.
+    w.server.said = status({ formula: "video", willRenew: null, paidWithApple: true });
+    expect(await w.flow.buy(MIROIR)).toEqual({ kind: "otherApple" });
+    expect(w.port.request).not.toHaveBeenCalled();
+    // Miroir offert par-dessus une Vidéo payée ailleurs : Apple prélève toujours, même si la formule montrée est offerte.
+    w.server.said = status({ formula: "miroir", willRenew: null, paidWithApple: true });
+    expect(await w.flow.buy(VIDEO)).toEqual({ kind: "otherApple" });
+    expect(w.port.request).not.toHaveBeenCalled();
+    // Résilié là-bas, formule donnée à la main, ou serveur qui ne sait pas les distinguer : la vente reste ouverte.
+    for (const over of [{ willRenew: false, paidWithApple: true }, { willRenew: null, paidWithApple: false }, { willRenew: null }]) {
+      w.server.said = status({ formula: "video", ...over });
       await w.flow.buy(MIROIR);
     }
-    expect(w.port.request).toHaveBeenCalledTimes(2);
-    // Le même compte Apple change de formule : sa feuille s'ouvre.
-    w.server.said = status({ formula: "video", willRenew: true });
-    w.port.owned.mockResolvedValueOnce([purchase()]);
-    await w.flow.buy(MIROIR);
     expect(w.port.request).toHaveBeenCalledTimes(3);
+    // Le même compte Apple change de formule : sa feuille s'ouvre.
+    for (const over of [{ willRenew: true }, { willRenew: null, paidWithApple: true }]) {
+      w.server.said = status({ formula: "video", ...over });
+      w.port.owned.mockResolvedValueOnce([purchase()]);
+      await w.flow.buy(MIROIR);
+    }
+    expect(w.port.request).toHaveBeenCalledTimes(5);
   });
 
   it("un abonnement sans numéro de membre : le serveur dit à qui il est, avant de payer", async () => {
@@ -390,7 +453,8 @@ describe("déjà abonné, changer, restaurer", () => {
     // Un produit que le serveur ne propose plus (retiré de la vente) se restaure aussi : il est payé.
     w.port.owned.mockResolvedValueOnce([purchase({ productId: "ancien.produit" })]);
     expect(await w.flow.restore()).toEqual({ kind: "active", formula: "video" });
-    w.port.owned.mockResolvedValueOnce([purchase({ owner: NORA })]);
+    w.port.owned.mockResolvedValueOnce([purchase({ owner: NORA, signed: "en-tete.nora.signature" })]);
+    w.send.mockRejectedValueOnce(linkedElsewhere());
     expect(await w.flow.restore()).toEqual({ kind: "otherMember" });
     w.port.owned.mockResolvedValueOnce([purchase()]);
     w.send.mockRejectedValueOnce(offline());

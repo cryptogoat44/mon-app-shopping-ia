@@ -11,7 +11,9 @@ import { sessionUserChanged } from "./pending-video-link";
 import { pendingVideoLinks } from "./pending-video-link-store";
 import { keepOnlyOwner } from "./media-library";
 import { recentProfiles } from "./recent-profiles-store";
+import { knownMembership } from "./known-membership-store";
 import { knownProfile } from "./known-profile-store";
+import { ensureMembership, recallMembership } from "./membership";
 import { keepOwnPhotoOf } from "./tryon-own-photo";
 import { supabase } from "./supabase";
 import { isNetworkError } from "./network-error";
@@ -113,8 +115,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // réellement chargé de CE compte, complet, ouvre l'app tout de suite (avant, l'écran de démarrage restait figé
     // jusqu'à la réponse du serveur, 15 s quand il dort) ; le serveur est relu derrière et remplace ce profil. Rien de
     // gardé (première connexion, autre compte, site) : l'attente d'avant, inchangée.
-    const known = initialStatus === "loading" && owner ? await knownProfile.read(owner) : null;
+    // La dernière formule de ce compte avec lui (lib/known-membership.ts) : lue en même temps, elle n'ajoute aucune attente, et
+    // le compteur de Spotter a sa place dès le premier écran.
+    const [known, formula] = initialStatus === "loading" && owner ? await Promise.all([knownProfile.read(owner), knownMembership.read(owner)]) : [null, null];
     if (isStale()) return;
+    if (owner) recallMembership(owner, formula);
     if (known) {
       setProfile(known);
       setProfileStatus("ready");
@@ -203,6 +208,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void recentProfiles.keepOnly(current).catch(() => {});
     // Le profil gardé pour ouvrir l'app tout de suite (lib/known-profile.ts) : celui du compte connecté seulement.
     void knownProfile.keepOnly(current).catch(() => {});
+    // Sa dernière formule aussi ; personne de connecté : une réponse encore en route ne sera ni montrée, ni gardée.
+    void knownMembership.keepOnly(current).catch(() => {});
+    if (current === null) void ensureMembership(null);
     // La photo d'essayage (iPhone, lib/tryon-own-photo.ts) : celle du compte connecté seulement ; effacée si personne.
     keepOwnPhotoOf(current);
     previousUserRef.current = current;
@@ -264,6 +272,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await recentProfiles.clear().catch(() => {});
     // Le profil gardé pour ouvrir l'app tout de suite (lib/known-profile.ts) quitte aussi le téléphone.
     await knownProfile.clear().catch(() => {});
+    await knownMembership.clear().catch(() => {});
     // La photo d'essayage aussi, à chaque déconnexion comme à la suppression du compte.
     keepOwnPhotoOf(null);
     // Lot « durcissement des alertes » : CET appareil seulement (« local »).

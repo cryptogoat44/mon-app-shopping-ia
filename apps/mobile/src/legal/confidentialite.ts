@@ -161,6 +161,8 @@
 // 30 décembre 2026 (lots « formules » et « récompenses »), toujours SANS changer LEGAL_DOCUMENT_VERSIONS (à relire par l'avocat avant
 // toute vente) : le mois propre à chaque compte, ce que le serveur garde de l'usage et des achats Apple (13 mois), et les
 // récompenses d'achat. Vrai aussi tant que rien n'est en vente (« quand des formules sont proposées »).
+// Compte supprimé pendant un mois payé : l'achat reste sans la personne jusqu'à la fin de ce mois (migration 0063), pour qu'un
+// seul paiement n'ouvre pas un mois entier à chaque nouveau compte. À relire par l'avocat.
 import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import { privacyExtraFr } from "../legal-extra/confidentialite-extra";
 import { PUBLISHER } from "./publisher";
@@ -385,7 +387,7 @@ export function buildPrivacyPolicy(extra: PrivacyExtra): LegalDocument {
             "Les rapports d'erreur (Sentry) et les statistiques d'usage (PostHog) : [À vérifier : durées de conservation de ces services pour notre offre, et durée à retenir].",
           ],
           "Quand vous supprimez votre compte, vos données et vos photos sont effacées immédiatement et définitivement : profil, recherches, Mes achats, Envies, collections, publications, commentaires, mentions, personnes identifiées, « j'aime », publications enregistrées, abonnements, notifications, alertes et signalements « Plus disponible », liens entre vos recherches et les vidéos, « C'est bien cette pièce », clics vers les marchands, consentements. Les réponses du cache, qui ne sont reliées à aucun compte, ne sont pas concernées : elles s'effacent d'elles-mêmes (voir ci-dessus). La fiche d'une vidéo, qui ne contient rien sur vous, reste aussi.",
-          "Votre statut d'abonnement : gardé tant que votre compte existe, mis à jour à chaque changement, et effacé avec votre compte. Vos achats d'abonnement et ce que votre compte utilise chaque mois : 13 mois après la fin du mois concerné, et jamais après la suppression de votre compte. Vos recherches restantes sont recalculées à partir de l'historique de vos recherches, y compris les lignes sans contenu des recherches effacées.",
+          "Votre statut d'abonnement : gardé tant que votre compte existe, mis à jour à chaque changement, et effacé avec votre compte. Vos achats d'abonnement et ce que votre compte utilise chaque mois : 13 mois après la fin du mois concerné. Si vous supprimez votre compte, tout cela est effacé, sauf l'achat d'un mois payé encore en cours : son numéro, sa formule, ses dates et ce qui en a été utilisé restent jusqu'à la fin de ce mois, sans votre nom ni votre numéro de membre, pour que le même achat ne serve pas deux fois. Vos recherches restantes sont recalculées à partir de l'historique de vos recherches, y compris les lignes sans contenu des recherches effacées.",
         ],
       },
       {
