@@ -349,7 +349,7 @@ export async function withCheckedLinks<T extends CheckedLink>(
   return { matches: ordered, changed: ordered.length !== matches.length || ordered.some((match, index) => match !== matches[index]) };
 }
 
-/** Après la relecture d'une recherche (la réponse est partie) : les premières
+/** À la relecture d'une recherche, sans rien faire attendre : les premières
  * pages encore inconnues sont lues, pour la prochaine ouverture. */
 export function queueLinkChecks(matches: readonly CheckedLink[], log: FastifyBaseLogger): void {
   if (!resultLinkCheckEnabled()) return;

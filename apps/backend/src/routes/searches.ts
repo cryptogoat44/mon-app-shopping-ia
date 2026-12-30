@@ -2299,10 +2299,9 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
 
     // Couleur des bords des 12 premières vignettes, après la réponse (lib/edgeColor.ts, éteint par défaut) ;
     // edgeColorsPending (facultatif) seulement si une vignette vient d'être mise en file : l'app relira.
-    const sent = reply.send(queueSearchEdgeColors(request.log, reread) ? { ...reread, edgeColorsPending: true } : reread);
-    // Liens encore inconnus (serveur redémarré, recherche d'un autre jour) : lus après la réponse, pour la prochaine ouverture.
+    // Liens encore inconnus (serveur redémarré, recherche d'un autre jour) : lus sans attendre, pour la prochaine ouverture.
     queueLinkChecks(reread.matches, request.log);
-    return sent;
+    return reply.send(queueSearchEdgeColors(request.log, reread) ? { ...reread, edgeColorsPending: true } : reread);
   });
 
   // Effacer l'historique (lot « effacer l'historique », migration 0059) : routes additives, routes/searchErase.ts.
