@@ -382,7 +382,13 @@ describe("ce qui ne doit jamais arriver", () => {
 
   it("aucun classement, aucune recherche et aucune écriture ne connaît les programmes d'affiliation", () => {
     // Les trois derniers venus (30 décembre 2026) ne lisent que les achats signalés (purchases.ts) : l'export, le ménage, la route de l'app.
-    expect(readersOf(/from "[^"]*affiliation\//)).toEqual(["app.ts", "lib/exportData.ts", "lib/formulas/purge.ts", "routes/account.ts", "routes/affiliation.ts", "routes/reportedPurchases.ts", "server.ts"]);
+    expect(readersOf(/from "[^"]*affiliation\//)).toEqual(["app.ts", "lib/exportData.ts", "lib/formulas/purge.ts", "routes/account.ts", "routes/affiliation.ts", "routes/productMatches.ts", "routes/reportedPurchases.ts", "server.ts"]);
+    // Points 9 et 10 de l'avocat : la route du CLIC (jamais celle d'une recherche) lit l'accord du membre et si la boutique a un
+    // programme, pour n'écrire la pièce que dans ce cas. Elle ne classe rien.
+    const click = readFileSync(join(SRC, "routes/productMatches.ts"), "utf8");
+    expect(click.match(/affiliateChoice\(|affiliateLinkFor\(/g)).toHaveLength(2);
+    expect(click.indexOf("affiliateChoice(")).toBeGreaterThan(click.indexOf('"/api/product-matches/:id/click"'));
+    expect(click.indexOf("affiliateLinkFor(")).toBeGreaterThan(click.indexOf('"/api/product-matches/:id/click"'));
     expect(readersOf(/from "[^"]*affiliation\/purchases/)).toEqual(["lib/exportData.ts", "lib/formulas/purge.ts", "routes/affiliation.ts", "routes/reportedPurchases.ts"]);
     expect(readersOf(/from "[^"]*programmesAffiliation/)).toEqual([]);
   });
