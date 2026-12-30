@@ -405,6 +405,21 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Statistiques d'usage (demande du fondateur, 30 décembre 2026,
+  // lib/usageStats/, migration 0066) : pour les seuls membres qui ont accepté
+  // le texte des statistiques sur les pièces, le serveur note le jour,
+  // l'action, la pièce, la marque, la catégorie, le prix et le pays ; puis, une
+  // fois le mois terminé, des tendances où un groupe de moins de 50 membres
+  // n'existe jamais. Rien n'est vendu ni partagé. ÉTEINTES par défaut : seule la
+  // valeur exacte "true" les allume ; éteintes, rien n'est noté ni calculé. À
+  // allumer seulement une fois la migration 0066 appliquée, les textes relus
+  // par l'avocat et l'app qui pose la question installée. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul la
+  // règle, à la main, dans Render.
+  USAGE_STATS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Affiliation (demande du fondateur, 30 décembre 2026, lib/affiliation/) :
   // les liens « Voir chez … » passent par le réseau des boutiques qui ont
   // accepté Spotto, pour les seuls membres qui ont donné leur accord. ÉTEINTE

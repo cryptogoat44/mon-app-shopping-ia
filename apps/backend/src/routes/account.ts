@@ -29,6 +29,8 @@ import { messagesSchemaState, otherMembersMessageCopies } from "../lib/messaging
 import { allOwnCopies, collectionsSchemaState } from "../lib/collections.js";
 import { deleteAllPushTokens, pushReady } from "../lib/push.js";
 import { LOOK_IMAGE_BUCKET, lookImagesOf, lookPagesReady, removeLookImages } from "../lib/lookPages.js";
+import { forgetUsageStatsChoice, opensUsageStats } from "../lib/usageStats/consent.js";
+import { forgetUsage } from "../lib/usageStats/record.js";
 
 /** Corps de DELETE /api/me : le mot tapé par la personne (revérifié ici). */
 const deleteAccountSchema = z.object({ confirmation: z.string().max(40).refine((value) => isAccountDeletionWord(value)) });
@@ -189,6 +191,11 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     }
     // Suivi des achats par lien affilié : le nouveau choix vaut dès la réponse suivante.
     if (parsed.data.consents.some((consent) => consent.type === "affiliate_links")) forgetAffiliateChoice(userId);
+    // Statistiques sur les pièces (0066) : tout nouveau choix qui n'est pas un accord sur LEUR texte (refus, retrait, ou
+    // accord d'une app ancienne sur l'ancien texte) arrête la collecte et efface le détail déjà noté.
+    const statistics = parsed.data.consents.filter((consent) => consent.type === "analytics");
+    if (statistics.length > 0 && statistics.every(opensUsageStats)) forgetUsageStatsChoice(userId);
+    else if (statistics.length > 0) forgetUsage(fastify, userId);
 
     return reply.code(204).send();
   });

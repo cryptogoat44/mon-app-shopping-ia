@@ -64,7 +64,8 @@ import { ANALYSIS_BUCKET, analysisImagePath, legacyAnalysisImagePath, purgeStale
 import { fetchAffiliateUrls } from "../lib/affiliateLinks.js";
 import { queueResultMerchantImages } from "../lib/merchantImage.js";
 import { queueSearchEdgeColors } from "../lib/edgeColor.js";
-import { searchLocaleFor } from "../lib/locale.js";
+import { deviceCountry, searchLocaleFor } from "../lib/locale.js";
+import { purgeUsageEvents, recordUsage } from "../lib/usageStats/record.js";
 import { DatabaseReadError, INVALID_ID, idParamsSchema, parseInput } from "../lib/validation.js";
 import { IncompleteReadError } from "../lib/pagedReads.js";
 import { readHistory, recentSearchesQuerySchema, type HistoryEntry } from "../lib/searchHistory.js";
@@ -765,6 +766,17 @@ function observeFresh(fastify: FastifyInstance, request: FastifyRequest, source:
   observeResults(fastify, { source, rows, country: searchLocaleFor(request).country, observerId });
 }
 
+/** Statistiques d'usage (lib/usageStats/, éteintes par défaut) : une recherche
+ * qui a trouvé quelque chose. La pièce notée est la première proposition montrée
+ * au membre : la meilleure réponse que Spotto lui a donnée, pas une certitude.
+ * Ses mots et sa photo ne sont jamais notés. Lancé puis oublié. */
+function noteSearchUsage(fastify: FastifyInstance, request: FastifyRequest, search: ProductSearch): void {
+  const first = search.matches[0];
+  if (!first || !request.user) return;
+  const piece = { name: first.productName, merchantUrl: first.merchantUrl, price: first.priceMin, currency: first.currency };
+  recordUsage(fastify, { userId: request.user.id, kind: "recherche", country: deviceCountry(request), piece });
+}
+
 /** Écrit les colonnes finales de la recherche, puis la relit avec ses
  * propositions et leurs liens ; null : résultat illisible ou non enregistré. */
 async function writeOutcome(fastify: FastifyInstance, request: FastifyRequest, id: string, columns: Record<string, unknown>): Promise<ProductSearch | null> {
@@ -1137,6 +1149,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
     }
     const sent = reply.send({ ...saved.search, ...wordsReply(byWords, launch.input.query, saved.search.matches, Boolean(launch.cropByAi)), ...aiCropReply(launch.cropByAi), complement: saved.complement.reply, ...chronoField(chrono) });
     observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
+    noteSearchUsage(fastify, request, saved.search);
     return sent;
   }
   const complement = await timed(chrono, "shopsMs", () => runComplement(complementPorts(fastify, request, launch), input));
@@ -1169,6 +1182,7 @@ async function launchWithVoieC(fastify: FastifyInstance, request: FastifyRequest
   observeFresh(fastify, request, "lens", searched.matches, !lens.lensFromCache && saved.lensSaved);
   // Les boutiques : seulement celles enregistrées, et jamais lues dans le cache.
   observeFresh(fastify, request, "shopping", saved.complement.matches, saved.lensSaved && !saved.complement.measure.shoppingFromCache);
+  noteSearchUsage(fastify, request, saved.search);
   return sent;
 }
 
@@ -1720,7 +1734,7 @@ async function markInterrupted(fastify: FastifyInstance, row: SearchRow): Promis
 
 const prepareCleanupsInFlight = new Set<Promise<void>>();
 
-/** Les six nettoyages de la base, une seule fois par préparation, une fois la
+/** Les sept nettoyages de la base, une seule fois par préparation, une fois la
  * réponse partie : « finish » (réponse envoyée) ou, si la connexion est coupée
  * avant, « close » ; déjà coupée (le membre a annulé pendant la création) :
  * tout de suite, car aucun des deux ne viendra plus. Jamais attendus par la
@@ -1756,7 +1770,9 @@ const PREPARE_CLEANUP_FAILED = "Échec d'un nettoyage de la base après la prép
  * alertes et signalements « Plus disponible » de plus de 30 jours, par lots
  * bornés ; sans 0036, rien. Essayage virtuel : ses données de plus de 12 mois,
  * même fonction éteinte (TRYON_ENABLED ou drapeau) ; sans 0042, rien.
- * Les quatre en même temps ; si l'un échouait quand même, les autres vont au
+ * Statistiques d'usage : le détail de plus de 12 mois, même éteintes, une fois
+ * par jour ; sans 0066, rien.
+ * Les cinq en même temps ; si l'un échouait quand même, les autres vont au
  * bout (allSettled). Puis les deux qui peuvent lever une erreur. */
 async function runPrepareCleanups(fastify: FastifyInstance, log: FastifyRequest["log"], userId: string): Promise<void> {
   const quiet = await Promise.allSettled([
@@ -1764,6 +1780,7 @@ async function runPrepareCleanups(fastify: FastifyInstance, log: FastifyRequest[
     purgeStaleAnalysisImages(fastify.supabaseAdmin.storage.from(ANALYSIS_BUCKET), log),
     purgeWishAlerts(fastify, log),
     purgeTryonHistory(fastify, log),
+    purgeUsageEvents(fastify),
   ]);
   for (const outcome of quiet) {
     if (outcome.status === "rejected") log.error({ purgeError: outcome.reason }, PREPARE_CLEANUP_FAILED);
@@ -2040,6 +2057,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       const sent = reply.send({ ...result, ...wordsReply(byWords, form.input.query, result.matches, Boolean(prepared.cropByAi)), ...aiCropReply(prepared.cropByAi), ...chronoField(chrono) });
       // Chemin d'avant la voie C : toujours un vrai appel à Lens (aucun cache).
       observeFresh(fastify, request, "lens", call.outcome.matches, saved);
+      noteSearchUsage(fastify, request, result);
       return sent;
     }
   );
@@ -2158,6 +2176,8 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       const sent = reply.send(result);
       // « Que cherchez-vous ? » n'est jamais mis en cache : les nouvelles propositions enregistrées.
       observeFresh(fastify, request, "words", text.matches, (saved ?? 0) > 0);
+      // Statistiques d'usage : déjà notée au lancement, sauf si elle n'avait encore rien trouvé.
+      if (completes) noteSearchUsage(fastify, request, result);
       return sent;
     }
   );

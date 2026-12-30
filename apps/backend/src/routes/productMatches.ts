@@ -9,7 +9,8 @@ import { PRODUCT_MATCH_NOT_FOUND, findOwnMatch, findOwnMatchRow } from "../lib/o
 import { merchantGalleryEnabled, merchantPageFactsEnabled } from "../lib/merchantImage.js";
 import { productMatchGallery } from "../lib/merchantGallery.js";
 import { cardPageFacts, shopOfferFor } from "../lib/shopFacts.js";
-import { searchLocaleFor } from "../lib/locale.js";
+import { deviceCountry, searchLocaleFor } from "../lib/locale.js";
+import { recordUsage } from "../lib/usageStats/record.js";
 import { consumeRateLimit } from "../plugins/rateLimit.js";
 
 const TAGGING_POST_ROWS = z.array(z.object({ user_id: z.guid(), privacy: z.enum(PRIVACY_LEVELS) }));
@@ -251,6 +252,8 @@ export default async function productMatchesRoutes(fastify: FastifyInstance) {
       // enregistré. On le journalise pour investigation.
       request.log.error({ clickError }, "Échec d'enregistrement du clic affilié");
     }
+    // Statistiques d'usage (lib/usageStats/, éteintes par défaut) : jamais attendu.
+    recordUsage(fastify, { userId, kind: "clic_boutique", country: deviceCountry(request), piece: { matchId: id } });
 
     return reply.send({ url: link.affiliate_url });
   });

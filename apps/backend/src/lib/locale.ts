@@ -26,3 +26,21 @@ export function searchLocaleFor(request: Pick<FastifyRequest, "headers">): Searc
   const region = firstTag(request).split("-")[1]?.toLowerCase();
   return { hl: "en", country: region && /^[a-z]{2}$/.test(region) ? region : "us" };
 }
+
+/** Codes qui ne sont pas un pays (union, région inconnue). */
+const NOT_A_COUNTRY: ReadonlySet<string> = new Set(["EU", "EZ", "UN", "ZZ"]);
+const COUNTRY_NAMES = new Intl.DisplayNames(["fr"], { type: "region", fallback: "none" });
+
+/** Le pays réglé sur le téléphone (« en-GB » → « GB »), pour les statistiques
+ * d'usage. Seulement ce que l'app envoie déjà : jamais l'adresse IP, jamais une
+ * supposition d'après la langue (« fr » seul ne dit pas « France »). Absent ou
+ * inconnu : null. */
+export function deviceCountry(request: Pick<FastifyRequest, "headers">): string | null {
+  const region = firstTag(request)
+    .split("-")
+    .slice(1)
+    .find((part) => /^[a-z]{2}$/i.test(part))
+    ?.toUpperCase();
+  if (!region || NOT_A_COUNTRY.has(region) || !COUNTRY_NAMES.of(region)) return null;
+  return region === "UK" ? "GB" : region;
+}

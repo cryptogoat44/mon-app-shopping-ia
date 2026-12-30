@@ -26,6 +26,7 @@ import { readReceiptsReady, resetReadReceiptsProbe } from "../src/lib/readReceip
 import { resetSearchEraseProbe, searchEraseReady } from "../src/lib/searchErase.js";
 import { resetStockColumnProbe, stockColumnReady } from "../src/lib/stockColumn.js";
 import { resetTryonSchemaProbe } from "../src/lib/tryon/schema.js";
+import { resetUsageStatsProbe } from "../src/lib/usageStats/schema.js";
 import { resetVerdictColumnProbe, verdictColumnReady } from "../src/lib/verdictColumn.js";
 import { resetVideoMemoryProbe } from "../src/lib/videoMemory.js";
 import { resetVoieCSchemaProbe, voieCSchemaReady } from "../src/lib/voieC.js";
@@ -91,6 +92,7 @@ function resetProbes(): void {
   resetWishAlertsProbe();
   resetTryonSchemaProbe();
   resetVideoMemoryProbe();
+  resetUsageStatsProbe();
 }
 
 type Answer = { code: string; message?: string } | "injoignable" | null;
@@ -191,7 +193,7 @@ describe("ce qui dit une panne au lieu de « rien » : état des messages, expor
   /** Tout est là (0032, 0033… et les fonctions des versions) ; `down` nomme
    * les tables et les fonctions dont la sonde n'obtient pas de réponse. */
   async function world() {
-    const versions: Record<string, number> = { wish_alerts_version: 3, tryon_version: 1, video_memory_version: 2, member_quotas_version: 1 };
+    const versions: Record<string, number> = { wish_alerts_version: 3, tryon_version: 1, video_memory_version: 2, member_quotas_version: 1, usage_stats_version: 1 };
     const down = new Set<string>();
     const fake = fakeSupabase({
       rpc: async (fn) => {
@@ -267,6 +269,7 @@ describe("ce qui dit une panne au lieu de « rien » : état des messages, expor
     ["wish_alerts_version", "wishAlerts"],
     ["tryon_version", "tryon"],
     ["video_memory_version", "videoMemory"],
+    ["usage_stats_version", "usageEvents"],
   ] as const) {
     it(`export : sonde sans réponse (${what}), l'export entier échoue au lieu d'une section vide`, async () => {
       const { app, down } = await world();

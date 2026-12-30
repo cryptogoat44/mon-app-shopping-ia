@@ -511,6 +511,10 @@ export function fixture(): ExportData {
     // Quotas par membre (migration 0053) : un abonnement et les compteurs du mois.
     memberEntitlements: [{ entitlement: "miroir", expires_at: "2026-12-06T18:00:00+00:00", source: "revenuecat", updated_at: "2026-11-06T18:00:00+00:00" }],
     monthlyQuota: { month: "2026-11", searches_counted: 37, tryon_free_used: 2, tryon_bonus_remaining: 4 },
+    usageEvents: [
+      { kind: "clic_boutique", day: "2026-12-30", piece_name: "Robe portefeuille en lin", brand: "Sézane", category: "Robes", price: 140, currency: "EUR", country: "FR", source: null },
+      { kind: "achat", day: "2026-12-29", piece_name: null, brand: null, category: null, price: null, currency: null, country: null, source: "reseau" },
+    ],
   };
 }
 

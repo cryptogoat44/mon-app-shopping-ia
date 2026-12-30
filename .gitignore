@@ -20,6 +20,9 @@ docs/
 # Clé d'ESSAI d'Anthropic (comparaison des modèles, lot 4 temps 1 bis) : saisie par le fondateur.
 .anthropic-essai-key
 
+# Page des tendances écrite par scripts/tendances.ts : chiffres de l'activité, jamais dans le dépôt
+apps/backend/tendances.html
+
 # Protection contre les fuites accidentelles (décision du fondateur, 2026-09-29)
 # Documents bureautiques et fichiers temporaires de Word
 *.docx

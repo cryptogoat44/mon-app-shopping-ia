@@ -4,6 +4,7 @@ import { env } from "./env.js";
 import { buildApp } from "./app.js";
 import { startAwin } from "./lib/affiliation/awin.js";
 import { startNightPrices } from "./lib/nightPrices.js";
+import { startUsageTrends } from "./lib/usageStats/night.js";
 import { scheduleLeaseCleanup } from "./lib/wishAlertsSend.js";
 
 const fastify = await buildApp();
@@ -17,6 +18,8 @@ fastify
     scheduleLeaseCleanup(fastify);
     // Vérification des prix la nuit (NIGHT_PRICE_CHECK_ENABLED, éteinte par défaut).
     startNightPrices(fastify);
+    // Tendances des mois terminés (USAGE_STATS_ENABLED, éteinte par défaut).
+    startUsageTrends(fastify);
     // Programmes d'affiliation Awin (AFFILIATE_ENABLED, éteinte par défaut).
     startAwin(fastify);
   })

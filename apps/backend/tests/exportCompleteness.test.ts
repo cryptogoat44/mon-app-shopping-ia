@@ -139,6 +139,11 @@ const QUOTA_SECTIONS = QUOTAS_MIGRATED ? (["memberEntitlements"] as const) : [];
 const sharedLooksProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).from("shared_looks").select("id").limit(0);
 const SHARED_LOOK_SECTIONS = sharedLooksProbe.error ? [] : (["sharedLooks"] as const);
 
+// Statistiques sur les pièces : une ligne, écrite directement, seulement une fois
+// la migration 0066 appliquée sur la base des tests (sans elle, la clé n'existe pas).
+const usageProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("usage_stats_version");
+const USAGE_SECTIONS = !usageProbe.error && usageProbe.data === 1 ? (["usageEvents"] as const) : [];
+
 // Sections qui sont un objet (ou null), pas une liste.
 const OBJECT_SECTIONS = [
   "account",
@@ -220,6 +225,8 @@ const JSON_KEYS = [
   "monthlyQuota",
   // Pages look (migration 0057), de même.
   "sharedLooks",
+  // Statistiques sur les pièces (migration 0066), de même ; clé absente sans elle.
+  ...USAGE_SECTIONS,
 ];
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
@@ -278,6 +285,10 @@ describe("export RGPD complet", () => {
         expires_at: new Date(Date.now() + 24 * 3_600_000).toISOString(),
       });
       if (look.error) throw look.error;
+    }
+    if (USAGE_SECTIONS.length > 0) {
+      const usage = await app.supabaseAdmin.from("usage_events").insert({ user_id: user.id, kind: "recherche", day: "2026-12-30", piece_name: "Sac", category: "Sacs", price: 89.9, currency: "EUR", country: "FR" });
+      if (usage.error) throw usage.error;
     }
     // Compte privé : une demande reçue (de l'ami) et une demande envoyée (à
     // lui), écrites directement. Jamais l'administratrice de test : elle ne
@@ -566,6 +577,7 @@ describe("export RGPD complet", () => {
       ...SAVED_POST_SECTIONS,
       ...QUOTA_SECTIONS,
       ...SHARED_LOOK_SECTIONS,
+      ...USAGE_SECTIONS,
     ]) {
       expect(Array.isArray(body[section]), section).toBe(true);
       expect(body[section].length, section).toBeGreaterThan(0);
@@ -600,6 +612,10 @@ describe("export RGPD complet", () => {
       expect(Object.keys(body.sharedLooks[0]).sort()).toEqual(["content", "created_at", "expires_at", "id", "image_url", "url"]);
       expect(body.sharedLooks[0].url).toMatch(/\/look\?l=export[0-9a-f]{16}$/);
       expect(JSON.stringify(body.sharedLooks)).not.toMatch(/search_id|match_id|user_id/);
+    }
+    // Statistiques sur les pièces : le jour, jamais l'heure ni l'empreinte interne de la pièce.
+    if (USAGE_SECTIONS.length > 0) {
+      expect(body.usageEvents).toEqual([{ kind: "recherche", day: "2026-12-30", piece_name: "Sac", brand: null, category: "Sacs", price: 89.9, currency: "EUR", country: "FR", source: null }]);
     }
     // Épingles et lien en bio (migration 0049) : le lien du profil et la date de l'épingle.
     if (PROFILE_EXTRAS_MIGRATED) {

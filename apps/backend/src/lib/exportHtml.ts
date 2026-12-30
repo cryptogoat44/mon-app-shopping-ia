@@ -55,6 +55,9 @@ import {
   TRYON_FAILURE_LABELS,
   TRYON_QUOTA_SOURCE_LABELS,
   TRYON_REPORT_REASON_LABELS,
+  USAGE_CATEGORY_LABELS,
+  USAGE_KIND_LABELS,
+  USAGE_SOURCE_LABELS,
   VAULT_CATEGORY_LABELS,
   WISH_ALERT_KIND_LABELS,
   WISH_ALERT_STATUS_LABELS,
@@ -1092,7 +1095,24 @@ function consentsSection(ctx: Ctx): Html {
       .use("created_at")
       .render(enumLabel(ctx, CONSENT_TYPE_LABELS, row.type))
   );
-  return section(ctx, "consents", cards);
+  return section(ctx, "consents", [...cards, ...usageParts(ctx)]);
+}
+
+/** Statistiques sur les pièces (migration 0066) : montrées seulement s'il y en a. */
+function usageParts(ctx: Ctx): Html[] {
+  const cards = newestFirst(ctx.data.usageEvents ?? [], "day").map((row) =>
+    new Card(ctx, "usageEvents", row)
+      .use("kind")
+      .field("day", day(ctx, row.day))
+      .field("piece_name")
+      .field("brand")
+      .field("category", enumLabel(ctx, USAGE_CATEGORY_LABELS, row.category))
+      .line(tr(ctx, EXPORT_COLUMNS.usageEvents.price.label), price(ctx, row.price, null, row.currency), ["price", "currency"])
+      .field("country")
+      .field("source", enumLabel(ctx, USAGE_SOURCE_LABELS, row.source))
+      .render(enumLabel(ctx, USAGE_KIND_LABELS, row.kind))
+  );
+  return cards.length === 0 ? [] : [subsection(ctx, tr(ctx, EXPORT_TEXT.usageEventsTitle, { count: String(cards.length) }), tr(ctx, EXPORT_TEXT.usageEventsIntro), cards)];
 }
 
 function decisionCard(ctx: Ctx, key: "moderationDecisionsAboutMe" | "moderationDecisionsTaken", row: ExportRow): Html {
