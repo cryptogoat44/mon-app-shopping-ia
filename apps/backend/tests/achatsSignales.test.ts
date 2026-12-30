@@ -27,6 +27,7 @@ import { resetRewards } from "../src/lib/affiliation/rewards.js";
 import { resetFormulasProbe } from "../src/lib/formulas/formula.js";
 import { resetPushProbe } from "../src/lib/push.js";
 import { resetWishAlertsProbe } from "../src/lib/wishAlertsSchema.js";
+import accountRoutes from "../src/routes/account.js";
 import affiliationRoutes from "../src/routes/affiliation.js";
 import reportedPurchasesRoutes from "../src/routes/reportedPurchases.js";
 import { fakeSupabase, type FakeDbOptions, type Row } from "./fakeSupabase.js";
@@ -506,6 +507,54 @@ describe("ce que l'app demande", () => {
     db.table("reported_purchases").push(waiting({ product_matches: { id: MATCH, product_name: `${"a".repeat(119)}👠 suite`, image_url: "https://images.example/e.jpg", image_hd_url: "https://images.example/e-hd.jpg", merchant_name: null, merchant_url: PAGE } }));
     await (await appWith(db)).answer({ answer: "yes" });
     expect(db.called("purchase_answer")[0]!.p_title).toBe("a".repeat(119));
+  });
+});
+
+// Consigne du fondateur du 30 décembre 2026 (après relecture juridique).
+describe("l'accord retiré", () => {
+  async function appWith(db: ReturnType<typeof base>) {
+    const app = Fastify({ logger: false });
+    app.decorateRequest("user", null);
+    app.decorate("supabaseAdmin", db.db as never);
+    app.decorate("requireAuth", (async () => {}) as never);
+    app.decorate("rateLimit", (() => async () => {}) as never);
+    app.addHook("onRequest", async (request) => void (request.user = { id: ALICE, email: null }));
+    await app.register(accountRoutes);
+    return (granted: boolean) => app.inject({ method: "POST", url: "/api/consents", payload: { consents: [{ type: "affiliate_links", version: CONSENT_VERSIONS.affiliate_links, granted }] } });
+  }
+  function known(options: Parameters<typeof base>[0] = {}) {
+    const db = base(options);
+    db.table("reward_refs").push({ ref: REF_A, user_id: ALICE, month: "2026-12" }, { ref: "c".repeat(32), user_id: ALICE, month: "2026-11" }, { ref: REF_B, user_id: "un autre", month: "2026-12" });
+    for (const [id, user_id, state] of [["p-1", ALICE, "ready"], ["p-2", ALICE, "to_confirm"], ["p-3", ALICE, "added"], ["p-4", "un autre", "ready"]]) db.table("reported_purchases").push({ id, user_id, state });
+    db.table("purchase_bonuses").push({ user_id: ALICE, network: "awin", order_ref: "déjà donnée", searches: 100, photos: 5 });
+    return db;
+  }
+
+  it("ses références et ses achats pas encore vus s'effacent, un achat signalé ensuite est ignoré ; ce qu'il a reçu reste", async () => {
+    const db = known();
+    expect((await (await appWith(db))(false)).statusCode).toBe(204);
+    expect(db.table("reward_refs").map((row) => row.user_id)).toEqual(["un autre"]);
+    // Une pièce déjà ajoutée reste, et une commande annulée doit encore pouvoir lui retirer sa mention.
+    expect(db.table("reported_purchases").map((row) => row.id)).toEqual(["p-3", "p-4"]);
+    expect(db.table("purchase_bonuses")).toHaveLength(1);
+    await refreshAwinSales(db.server, account, { now: () => NOW, fetch: (async () => new Response(JSON.stringify([sale()]))) as typeof fetch });
+    expect(db.called("purchase_report")).toEqual([]);
+    expect(db.called("grant_purchase_bonus")).toEqual([]);
+  });
+
+  it("accepter n'efface rien ; sans les migrations, le refus s'enregistre comme avant", async () => {
+    const db = known();
+    expect((await (await appWith(db))(true)).statusCode).toBe(204);
+    expect(db.table("reward_refs")).toHaveLength(3);
+    const before = base({ missing: ["reward_refs", "reported_purchases"] });
+    expect((await (await appWith(before))(false)).statusCode).toBe(204);
+    expect(before.table("consents")).toHaveLength(1);
+  });
+
+  it("base en panne : le retrait n'est pas dit fait, et se redemande", async () => {
+    const db = known({ failWrite: (table, action) => (table === "reward_refs" && action === "delete" ? { code: "57014", message: "trop lent" } : null) });
+    expect((await (await appWith(db))(false)).statusCode).toBe(500);
+    expect(db.table("consents")).toHaveLength(0);
   });
 });
 
