@@ -443,6 +443,16 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value?.trim() || undefined),
+  // Awin prévient d'un achat dès qu'il l'enregistre (« Transaction
+  // Notifications », routes/awinNotifications.ts) : le mot de passe placé dans
+  // l'adresse donnée à Awin, un SECRET (32 à 100 lettres, chiffres, « - » ou
+  // « _ »). Absent, trop court ou mal écrit : l'adresse n'existe pas (404), et
+  // les achats sont relus toutes les 10 minutes. Hors de la liste des variables
+  // modifiables par les outils (render-guard) : le fondateur seul la règle.
+  AWIN_NOTIFY_SECRET: z
+    .string()
+    .optional()
+    .transform((value) => (/^[A-Za-z0-9_-]{32,100}$/.test(value?.trim() ?? "") ? value!.trim() : undefined)),
   // Couleur des bords de la vignette des propositions (retours du build 3,
   // lot « couleur des bords », lib/edgeColor.ts) : le serveur télécharge la
   // petite image d'une proposition affichée, mesure la couleur unie de ses

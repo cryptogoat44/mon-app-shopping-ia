@@ -6,6 +6,11 @@
 // aussi, les réponses des boutiques des 3 derniers jours, même pour un achat
 // ancien : refusé ou retourné, « Achat vérifié » s'en va.
 //
+// Entre deux passages, une relecture peut être DEMANDÉE (askForAwinSales) :
+// Awin prévient d'un achat (routes/awinNotifications.ts). Toutes les demandes
+// arrivées ensemble n'en font qu'une, une toutes les 30 secondes au plus. Les
+// 10 minutes restent le filet : une demande perdue ne perd aucun achat.
+//
 // Source (30 décembre 2026) : help.awin.com/apidocs/returns-a-list-of-
 // transactions-for-a-given-publisher : dates « 2026-12-30T11:00:00 », fuseau à
 // part, 31 jours au plus par appel. ⚠️ Lue par extraits, jamais essayée avec un
@@ -26,13 +31,16 @@ import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { formulasReady } from "../formulas/formula.js";
-import { AwinError, askAwin, type AwinAccount, type AwinTools } from "./awinApi.js";
+import { env } from "../../env.js";
+import { AwinError, askAwin, awinAccount, type AwinAccount, type AwinTools } from "./awinApi.js";
 import { announcePurchases } from "./purchaseNotice.js";
 import { purchasesReady, reportPurchases, withdrawPurchases, type ReportedOrder } from "./purchases.js";
 import { REWARD_REF, giveBonuses, resetRewards } from "./rewards.js";
 
 const DAY_MS = 24 * 60 * 60_000;
 export const AWIN_SALES_MS = 10 * 60_000;
+/** Entre deux relectures demandées, au moins ce temps : Awin accepte 20 appels par minute, tous usages confondus. */
+export const AWIN_SALES_ASKED_GAP_MS = 30_000;
 export const AWIN_SALES_RECENT_MS = 3 * DAY_MS;
 export const AWIN_SALES_OLDEST_MS = 31 * DAY_MS;
 /** Cette réponse peut être longue à préparer chez Awin. */
@@ -152,7 +160,10 @@ async function reward(fastify: Server, account: AwinAccount, period: "recent" | 
 }
 
 let running: Promise<void> | null = null;
+let startedAt = -Infinity;
 let olderReadAt: number | null = null;
+/** Une relecture demandée, pas encore commencée. */
+let asked: NodeJS.Timeout | null = null;
 
 async function pass(fastify: Server, account: AwinAccount, tools: AwinTools): Promise<void> {
   if (!(await formulasReady(fastify))) return;
@@ -167,6 +178,7 @@ async function pass(fastify: Server, account: AwinAccount, tools: AwinTools): Pr
 /** Un passage (awin.ts, toutes les 10 minutes). Sans 0063 : rien n'est demandé à Awin. En panne : le suivant
  * reprend les mêmes jours, et la base refuse de donner deux fois. */
 export function refreshAwinSales(fastify: Server, account: AwinAccount, tools: AwinTools = {}): Promise<void> {
+  if (!running) startedAt = (tools.now ?? Date.now)();
   running ??= pass(fastify, account, tools)
     .catch((error: unknown) => {
       fastify.log.warn({ status: error instanceof AwinError ? error.status : null, name: error instanceof Error ? error.name : null }, "Récompenses : achats Awin non relus, nouvel essai dans 10 minutes");
@@ -177,9 +189,32 @@ export function refreshAwinSales(fastify: Server, account: AwinAccount, tools: A
   return running;
 }
 
+/** Demande une relecture, sans l'attendre : elle commence tout de suite, ou 30 secondes après le début de la précédente ;
+ * jamais pendant un passage en cours, dont la lecture a pu précéder l'achat. Rend le temps d'ici son début ; null : rien
+ * n'est relu (affiliation éteinte, ou compte Awin absent). */
+export function askForAwinSales(fastify: Server, tools: AwinTools = {}): number | null {
+  const account = env.AFFILIATE_ENABLED ? awinAccount() : null;
+  if (!account) return null;
+  const now = (tools.now ?? Date.now)();
+  // Au plus l'écart entier : une horloge qui recule ne retient rien.
+  const wait = Math.min(Math.max(startedAt + AWIN_SALES_ASKED_GAP_MS - now, 0), AWIN_SALES_ASKED_GAP_MS);
+  if (asked) return wait;
+  const start = async () => {
+    while (running) await running;
+    asked = null;
+    await refreshAwinSales(fastify, account, tools);
+  };
+  asked = setTimeout(() => void start(), wait);
+  asked.unref?.();
+  return wait;
+}
+
 /** Tests seulement. */
 export async function resetAwinSales(): Promise<void> {
+  if (asked) clearTimeout(asked);
+  asked = null;
   while (running) await running;
+  startedAt = -Infinity;
   olderReadAt = null;
   resetRewards();
 }
