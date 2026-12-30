@@ -1,0 +1,23 @@
+# Le site d'administration chez Cloudflare. Rien de personnel ici : le dépôt est
+# public. Le nom (donc l'adresse), SERVER_URL et SENTRY_DSN se choisissent au
+# moment de la mise en ligne, à la main : voir GUIDE-SITE-ADMIN.md.
+name = "a-choisir"
+main = "relais.js"
+compatibility_date = "2026-06-01"
+
+# L'adresse « *.workers.dev », et aucune adresse d'aperçu : une seule entrée.
+workers_dev = true
+preview_urls = false
+
+# Les réglages saisis chez Cloudflare restent en place à chaque mise en ligne.
+keep_vars = true
+
+# Le relais passe avant chaque fichier : sans laissez-passer, rien ne sort.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+# 8 h et 19 h à Paris, été comme hiver (heure universelle ; le relais trie).
+[triggers]
+crons = ["0 6,7,17,18 * * *"]

@@ -1,6 +1,8 @@
 packages:
   - "apps/*"
   - "packages/*"
+  # Le site d'administration : des fichiers tels quels, sans aucun paquet.
+  - "!apps/admin"
 
 allowBuilds:
   # esbuild télécharge son binaire natif via un script d'installation officiel — nécessaire, sans danger.

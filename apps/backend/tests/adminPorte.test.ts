@@ -11,6 +11,7 @@ vi.mock("../src/env.js", async (importOriginal) => {
 });
 
 import { buildApp } from "../src/app.js";
+import { BRAND } from "../src/lib/brand.js";
 import { REFUSAL, resetLockAlert } from "../src/lib/admin/codes.js";
 import { ADMIN_API_PREFIX } from "../src/lib/admin/config.js";
 import { resetGateKeys } from "../src/lib/admin/gate.js";
@@ -226,6 +227,7 @@ describe("La porte", () => {
     const { status, body } = await call("/etat");
     expect(status).toBe(200);
     expect(body).toEqual({
+      brand: BRAND,
       now: NOW.toISOString(),
       passEndsAt: new Date(NOW.getTime() + 60 * MINUTE).toISOString(),
       mode: "open",

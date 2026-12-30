@@ -18,6 +18,7 @@ import { reportHoursLeft, searchClosesInDays, searchState } from "../lib/admin/n
 import { PAGE_FINGERPRINT } from "../lib/admin/pageFingerprint.js";
 import { isStoppedInMemory } from "../lib/admin/stopFlag.js";
 import { checkJournal, closeSessions, openSession, readJournal, readLastVisit, readNumbers, sessionIsOpen, setAbsence, type AdminNumbers } from "../lib/admin/store.js";
+import { BRAND } from "../lib/brand.js";
 import { GENERIC_CLIENT_ERROR } from "../lib/messages.js";
 
 const NOTHING = z.object({}).loose();
@@ -53,7 +54,7 @@ export default async function adminRoutes(fastify: FastifyInstance) {
     body: NOTHING,
     handler: async ({ reply, site, entered, databaseError, pass }) => {
       const now = Date.now();
-      const base = { now: new Date(now).toISOString(), passEndsAt: new Date(pass.endsAt).toISOString(), numbers: null, search: null };
+      const base = { brand: BRAND, now: new Date(now).toISOString(), passEndsAt: new Date(pass.endsAt).toISOString(), numbers: null, search: null };
       if (databaseError) return { ...base, mode: databaseError === "absent" ? "not_ready" : "database_down" };
       if (site.kind === "missing") return { ...base, mode: "settings", missing: site.missing };
       if (site.kind === "enroll") return { ...base, mode: "enroll", until: new Date(site.until).toISOString() };
