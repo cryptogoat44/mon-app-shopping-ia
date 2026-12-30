@@ -13,7 +13,7 @@ import type { AgeStatus } from "./ageGate.js";
 import type { TryonAlertKind } from "./alerts.js";
 import type { BudgetAlertKind } from "./budget.js";
 import { TRYON_CONSENT_VERSION, type TryonConfig } from "./config.js";
-import { hasStandingConsent, TRYON_PROFILE_ROW, type TryonProfileRow } from "./consent.js";
+import { accessRefusal, hasStandingConsent, TRYON_PROFILE_ROW, type TryonAccessRefusal, type TryonProfileRow } from "./consent.js";
 import type { TryonFailureCode } from "./failures.js";
 
 type Db = FastifyInstance["supabaseAdmin"];
@@ -53,6 +53,13 @@ export async function readTryonProfile(db: Db, userId: string): Promise<TryonPro
   const parsed = TRYON_PROFILE_ROW.safeParse(data);
   if (!parsed.success) throw new TryonStoreError("lecture du profil d'essayage");
   return parsed.data;
+}
+
+/** Pourquoi ce membre ne peut pas, en ce moment, se servir de l'essayage :
+ * essayer, mais aussi envoyer ou publier l'image d'un essai fait avant qu'il
+ * ne retire son accord. null : il le peut. */
+export async function readAccessRefusal(db: Db, userId: string): Promise<TryonAccessRefusal | null> {
+  return accessRefusal(await readTryonProfile(db, userId), TRYON_CONSENT_VERSION);
 }
 
 /** Un consentement est-il donné (accepté, jamais retiré depuis, quelle que

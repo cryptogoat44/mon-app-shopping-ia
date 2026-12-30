@@ -265,7 +265,7 @@ export function messageSpokenLabel(message: ChatMessage, otherName: string, loca
       else parts.push(quote.mine ? t.messageActions.spokenReplyToYou(quoteText(quote)) : t.messageActions.spokenReplyTo(otherName, quoteText(quote)));
     }
     if (message.post) {
-      if (message.post.available) parts.push([t.messageActions.attachedPostBy(message.post.author.displayName), message.post.caption].filter(Boolean).join(", "));
+      if (message.post.available) parts.push([t.messageActions.attachedPostBy(message.post.author.displayName), message.post.tryon ? tryonText.post.aiImage : null, message.post.caption].filter(Boolean).join(", "));
       else parts.push(t.messageActions.postUnavailable);
     }
     if (message.tryon) parts.push(tryonText.message.label(message.tryon.pieces.map((piece) => [piece.title, piece.merchantName, wishCardPrice(piece, locale)].filter(Boolean).join(", ")).join(". ")));
@@ -487,8 +487,8 @@ export function attachmentFor(card: { id: string; kind?: AttachedKind } | null):
 }
 
 /** Ce qui s'affiche au-dessus du champ pour la carte jointe, et son bouton « retirer ». */
-export function attachedLabels(card: { title: string; kind?: AttachedKind }): { title: string; remove: string } {
-  if (card.kind === "post") return { title: card.title, remove: t.messageActions.removePost };
+export function attachedLabels(card: { title: string; kind?: AttachedKind; tryon?: boolean }): { title: string; remove: string } {
+  if (card.kind === "post") return { title: card.tryon ? `${card.title}, ${tryonText.post.aiImage}` : card.title, remove: t.messageActions.removePost };
   return card.kind === "match"
     ? { title: t.messages.attachedPiece(card.title), remove: t.messages.removePiece }
     : { title: t.messages.attachedWish(card.title), remove: t.messages.removeWish };

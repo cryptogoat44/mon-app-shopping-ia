@@ -342,8 +342,9 @@ describe("appels au serveur", () => {
     serveur({}, 204);
     await unsavePost(POST);
     expect(demandes.map((demande) => [demande.method, demande.chemin])).toEqual([
-      ["GET", "/api/saved-posts"],
-      ["GET", `/api/saved-posts?cursor=2026-11-15T10%3A00%3A00.123456%2B00%3A00&collectionId=${SUMMER}`],
+      // 30 décembre 2026 : l'app dit aussi qu'elle sait écrire « Image générée par IA » sur un essai publié (« v=3 »).
+      ["GET", "/api/saved-posts?v=3"],
+      ["GET", `/api/saved-posts?cursor=2026-11-15T10%3A00%3A00.123456%2B00%3A00&collectionId=${SUMMER}&v=3`],
     ]);
   });
 

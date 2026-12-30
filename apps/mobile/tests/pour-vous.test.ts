@@ -284,8 +284,9 @@ describe("appels au serveur et statistiques", () => {
     serveur(null, 204);
     await updateDiscoverable(false);
     expect(demandes.map((d) => [d.method, d.chemin])).toEqual([
-      ["GET", "/api/feed/for-you"],
-      ["GET", "/api/feed/for-you?offset=15"],
+      // 30 décembre 2026 : l'app dit aussi qu'elle sait écrire « Image générée par IA » sur un essai publié (« v=3 »).
+      ["GET", "/api/feed/for-you?v=3"],
+      ["GET", "/api/feed/for-you?offset=15&v=3"],
       ["GET", "/api/users/suggestions"],
     ]);
     const reglage = serveur(null, 204);

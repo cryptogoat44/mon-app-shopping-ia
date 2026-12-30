@@ -53,10 +53,10 @@ const ids = (rows: readonly Record<string, unknown>[], column: string): string[]
 export async function collectLookups(fastify: FastifyInstance, userId: string, data: ExportData): Promise<ExportLookups> {
   const db = fastify.supabaseAdmin;
 
-  // Publications d'autres comptes aimées ou commentées : leur auteur
-  // seulement (jamais la légende ni l'image).
+  // Publications d'autres comptes aimées, commentées, ou essai publié auquel la
+  // personne a répondu : leur auteur seulement (jamais la légende ni l'image).
   const ownPosts = new Set(ids(data.posts, "id"));
-  const otherPostIds = [...ids(data.reactionsGiven, "post_id"), ...ids(data.comments, "post_id")].filter((id) => !ownPosts.has(id));
+  const otherPostIds = [...ids(data.reactionsGiven, "post_id"), ...ids(data.comments, "post_id"), ...ids(data.tryonVotes, "post_id")].filter((id) => !ownPosts.has(id));
 
   const [blockers, postRows, linkRows] = await Promise.all([
     readAll(

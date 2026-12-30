@@ -21,6 +21,7 @@ import { useToast } from "@/lib/toast-context";
 import { removals } from "@/lib/undo-removal";
 import { useUndoableRemoval } from "@/lib/use-undo-removal";
 import { getActiveLocale, t } from "@/i18n";
+import { tryonText } from "@/i18n/tryon";
 import { formatPrice, timeAgo, timeAgoSpoken } from "@/lib/format";
 import { useNow } from "@/lib/use-clock";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
@@ -29,8 +30,11 @@ import { AffiliateMention } from "@/components/affiliate-mention";
 import { themedStyles } from "@/theme/themed-styles";
 import { Avatar } from "@/components/avatar";
 import { PostCarousel } from "@/components/post-carousel";
+import { PostTryonDetails } from "@/components/post-tryon";
+import { AiLine, TryonPictures } from "@/components/tryon-photo";
 import { TaggedPeopleSheet } from "@/components/tagged-people-sheet";
 import { peopleShown, photosOf } from "@/lib/post-extras";
+import { imagesSideBySide } from "@/lib/tryon-publish";
 import { likeReducer, likeStateOf } from "@/lib/post-like";
 import { useAuth } from "@/lib/auth-context";
 import { SavePostSheet } from "@/components/save-post-sheet";
@@ -77,16 +81,23 @@ const HEART_STROKE = iconStroke(HEART_ICON, 18);
 
 function mediaLabel(post: Post): string {
   const label = post.type === "wish" ? t.post.wishBy(post.author.displayName) : t.post.photoBy(post.author.displayName);
-  return post.mediaUrl === null ? `${label}. ${t.common.imageUnavailable}` : label;
+  if (post.mediaUrl === null) return `${label}. ${t.common.imageUnavailable}`;
+  if (!post.tryon) return label;
+  // Un essai : une image faite par une IA, et de quelles pièces, dans l'ordre des images.
+  if (photosOf(post).length <= 1) return `${label}. ${tryonText.post.aiImage}`;
+  const pieces = post.tryon.pieces.map((piece) => piece.title).join(", ");
+  return `${label}. ${pieces ? tryonText.post.sideBySide(pieces) : tryonText.post.aiImages}`;
 }
 
 /** Image d'une pièce (envie republiée : notre copie ; « achat » venu du
  * Spotter : image HD du marchand, repli sur la miniature) : entière, dans le
  * cadre 4:5 de l'écran d'une envie. Photo de la personne : version
  * d'affichage (1 600 px), en 4:5 aussi (version 6). Image retirée par la
- * modération (lot 5, partie B) : « Image indisponible », même cadre. */
+ * modération (lot 5, partie B) : « Image indisponible », même cadre. Un
+ * essai publié : components/tryon-photo.tsx. */
 function PostMedia({ post }: { post: Post }) {
   if (post.mediaUrl === null) return <ImageUnavailable variant="frame" accessible={false} />;
+  if (post.tryon) return <TryonPictures photos={photosOf(post)} recyclingKey={post.id} />;
   if (showsProductPicture(post)) return <ProductFrame hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} recyclingKey={post.id} />;
   return (
     <View style={styles.media}>
@@ -146,6 +157,7 @@ export function PostCard({
   // affichage) : à la minute tant que l'écran est au premier plan, au retour sur l'écran et sur l'app.
   const now = useNow();
   const photos = photosOf(post);
+  const tryon = post.tryon ?? null;
   // Les personnes se relisent dans la publication à chaque affichage (fil
   // relu, visibilité changée : le serveur a pu en retirer) ; seuls les
   // retraits faits ici restent en mémoire. Une identification retirée ne
@@ -348,8 +360,8 @@ export function PostCard({
       </View>
 
       <View>
-      {photos.length > 1 ? (
-        <PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} menuActions={actions} />
+      {photos.length > 1 && !(tryon && imagesSideBySide(photos.length)) ? (
+        <PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} menuActions={actions} tryon={tryon !== null} />
       ) : (
       // L'appui long sur la photo : le même menu que « ••• » (R4) ; deux touchers aiment toujours.
       <ActionContextMenu actions={actions} width={rowWidth(windowWidth)}>
@@ -392,6 +404,7 @@ export function PostCard({
           </Pressable>
         ) : null}
       </View>
+      {tryon && photos.length > 1 ? <AiLine /> : null}
 
       {/* Croquis 24 : la rangée d'actions juste sous la photo, puis la légende. */}
       <View style={styles.actions}>
@@ -522,7 +535,11 @@ export function PostCard({
         </View>
       ) : null}
 
-      {post.taggedPieces.length > 0 ? (
+      {/* Un essai publié : l'avis demandé et ses pièces. Les mêmes pièces sont aussi dans `taggedPieces`, pour les anciennes
+          versions de l'app, et pour quand le serveur n'a pas pu lire celles de l'essai : jamais les deux. */}
+      {tryon && tryon.pieces.length > 0 ? <PostTryonDetails post={post} tryon={tryon} mine={session?.user.id === post.author.id} /> : null}
+
+      {!tryon?.pieces.length && post.taggedPieces.length > 0 ? (
         <View style={styles.tagRow}>
           {post.taggedPieces.map((piece) =>
             piece.merchantUrl ? (

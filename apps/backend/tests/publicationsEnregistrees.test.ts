@@ -802,10 +802,10 @@ describe("export des données", () => {
 
     const body = (await as(target, BRUNO).get("/api/me/export")).json();
     // Ajoutée à la suite des clés de la migration 0047 ; après elle, seulement
-    // celles d'une migration plus récente (quotas par membre, 0053 ; pages look, 0057).
+    // celles d'une migration plus récente (quotas par membre, 0053 ; pages look, 0057 ; « Avis », 0064 et 0067).
     const keys = Object.keys(body);
     expect(keys.indexOf("savedPosts")).toBe(keys.indexOf("peopleTagsReceived") + 1);
-    expect(keys.slice(keys.indexOf("savedPosts") + 1)).toEqual(["memberEntitlements", "monthlyQuota", "sharedLooks", "tryonShares"]);
+    expect(keys.slice(keys.indexOf("savedPosts") + 1)).toEqual(["memberEntitlements", "monthlyQuota", "sharedLooks", "tryonShares", "tryonPosts", "tryonVotes"]);
     expect(body.savedPosts.map((row: Row) => [row.post_id, row.collection_name, row.author_id, row.post_available])).toEqual([
       [ANNA_PUBLIC, "Été", ANNA, true],
       [BRUNO_OWN, null, BRUNO, true],

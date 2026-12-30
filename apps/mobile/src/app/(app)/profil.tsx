@@ -24,6 +24,7 @@ import { SectionTitle } from "@/components/section-title";
 import { PhotoEdge } from "@/components/photo-edge";
 import { AppRefreshControl, FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { SpotImage } from "@/components/spot-image";
+import { TryonThumb, gridPostLabel } from "@/components/tryon-photo";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { FriendCollections } from "@/components/friend-collections";
 import { withPressed } from "@/theme/pressed";
@@ -412,13 +413,15 @@ export default function UserProfileScreen() {
                       onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
                       {...menu}
                       accessibilityRole="button"
-                      accessibilityLabel={gridCellLabel(post.caption ?? t.postDetail.title, pinnedIds.has(post.id))}
+                      accessibilityLabel={gridCellLabel(gridPostLabel(post, t.postDetail.title), pinnedIds.has(post.id))}
                     >
                       {/* Grille : miniature (480 px) d'une photo publiée ; image HD du
                           marchand pour un « achat » ; repli sur l'image d'origine.
                           Image retirée par la modération : « Image indisponible ». */}
                       {post.mediaUrl === null ? (
                         <ImageUnavailable variant="tile" />
+                      ) : post.tryon ? (
+                        <TryonThumb post={post} />
                       ) : (
                         <SpotImage
                           size="small"

@@ -178,7 +178,8 @@ describe("le chemin : XMLHttpRequest seulement pour un lancement avec sa photo",
     const run = runSearch("s1", { crop: null, imageUri: "file:///photo.jpg" });
     const xhr = await sentXhr();
     expect(xhr.method).toBe("POST");
-    expect(xhr.url).toBe("https://api.exemple.test/api/searches/s1/run?v=2");
+    // 30 décembre 2026 : l'app dit aussi qu'elle sait écrire « Image générée par IA » sur un essai publié (« v=3 »).
+    expect(xhr.url).toBe("https://api.exemple.test/api/searches/s1/run?v=3");
     expect(xhr.body).toBeInstanceOf(FormData);
     expect((xhr.body as FormData).get("complement")).toBe("deferred");
     expect((xhr.body as FormData).get("file")).toBeInstanceOf(Blob);

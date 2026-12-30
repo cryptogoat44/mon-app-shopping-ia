@@ -187,10 +187,20 @@ const surfaces: Surface[] = [
     form: "explain",
   },
   {
-    // « Avis » (30 décembre 2026) : une ligne par pièce de l'essai envoyé ; « isAffiliate » calculé par le serveur.
-    name: "Messages — les pièces d'un essai",
-    file: "components/message-tryon-card.tsx",
+    // « Avis » (30 décembre 2026) : une ligne par pièce de l'essai envoyé à un ami ou publié dans le Fil ; « isAffiliate »
+    // calculé par le serveur.
+    name: "Messages et Fil — les pièces d'un essai",
+    file: "components/tried-piece-line.tsx",
     wiring: ["openMerchantLink(", "<AffiliateMention isAffiliate={piece.isAffiliate} />", "piece.isAffiliate ? `${label}, ${t.result.affiliateDisclosure}` : label"],
+    flag: serverFlag,
+    options: {},
+    form: "plain",
+  },
+  {
+    // Plusieurs pièces publiées : la ligne est une réponse, son carré fléché ouvre la boutique (triedPieceLabel dit la mention).
+    name: "Publication — laquelle des pièces essayées",
+    file: "components/post-tryon.tsx",
+    wiring: ["openTriedPiece(piece, \"post\")", "<AffiliateMention isAffiliate={piece.isAffiliate} onTint />", "accessibilityLabel={triedPieceLabel(piece)}"],
     flag: serverFlag,
     options: {},
     form: "plain",
@@ -251,7 +261,7 @@ describe("aucun endroit oublié", () => {
   it("tout fichier qui ouvre une boutique figure dans la liste ci-dessus (ou est le bouton commun)", () => {
     const openers = (readdirSync(SRC, { recursive: true }) as string[])
       .filter((file) => file.endsWith(".tsx"))
-      .filter((file) => /openMerchantLink\(|<MerchantLinkButton/.test(read(file)))
+      .filter((file) => /openMerchantLink\(|openTriedPiece\(piece, "|<MerchantLinkButton/.test(read(file)))
       .map((file) => file.split("\\").join("/"))
       .sort();
     const known = [...new Set([...surfaces.map((surface) => surface.file), "components/merchant-link-button.tsx"])].sort();
@@ -259,7 +269,7 @@ describe("aucun endroit oublié", () => {
   });
 
   it("les fichiers qui ouvrent une boutique sans passer par le bouton commun affichent la mention eux-mêmes", () => {
-    for (const file of ["app/(app)/spot/result.tsx", "components/proposal-card.tsx", "components/post-card.tsx", "app/(app)/spot/piece-video.tsx", "components/message-tryon-card.tsx"]) {
+    for (const file of ["app/(app)/spot/result.tsx", "components/proposal-card.tsx", "components/post-card.tsx", "app/(app)/spot/piece-video.tsx", "components/tried-piece-line.tsx"]) {
       const source = read(file);
       expect(source, file).toContain("openMerchantLink(");
       expect(source, file).toContain("<AffiliateMention isAffiliate={");

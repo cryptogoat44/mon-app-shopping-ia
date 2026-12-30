@@ -18,6 +18,7 @@ import { requestLocale } from "../src/lib/locale.js";
 import { LOG_REDACT_PATHS, MASKED_DATA, requestLogFields, scrubLogLine, withoutErrorDetails } from "../src/lib/logPrivacy.js";
 import { AI_DIGITAL_SOURCE_TYPE } from "../src/lib/tryon/band.js";
 import { DEFAULT_FASHN_API_BASE_URL, TRYON_CONSENT_VERSION, type TryonConfig, type TryonConfigState } from "../src/lib/tryon/config.js";
+import { resetPublishing } from "../src/lib/tryon/posts.js";
 import { resetSharing } from "../src/lib/tryon/shares.js";
 import { FakeProvider, type FakeProviderOptions } from "../src/lib/tryon/providers/fake.js";
 import { TryonProviderError, type TryOnProvider, type TryonRunInput, type TryonRunOutput } from "../src/lib/tryon/provider.js";
@@ -117,8 +118,9 @@ afterEach(async () => {
 
 beforeEach(() => {
   lines = [];
-  // La sonde de 0064 se souvient de sa réponse : chaque test a sa base.
+  // Les sondes de 0064 et 0067 se souviennent de leur réponse : chaque test a sa base.
   resetSharing();
+  resetPublishing();
   download.mockRejectedValue(new PublicImageError("Image injoignable"));
 });
 
@@ -312,6 +314,13 @@ describe("statut : âge, consentement, essais restants", () => {
       // « Avis » (0064, 30 décembre 2026) : l'image d'un essai s'envoie à un ami.
       sharing: true,
     });
+  });
+
+  it("la publication dans le Fil n'est annoncée qu'avec la migration 0067 (ci-dessus : sans elle)", async () => {
+    const fake = database();
+    const { rpc } = fake.db;
+    fake.db.rpc = async (fn, args = {}) => (fn === "tryon_posts_read" ? { data: [], error: null } : rpc(fn, args));
+    expect(await status(await tryonApp(fake))).toMatchObject({ sharing: true, publishing: true });
   });
 
   it("sans la migration 0064 : l'essayage marche, l'envoi à un ami n'est pas annoncé, l'essai ne note aucune empreinte", async () => {

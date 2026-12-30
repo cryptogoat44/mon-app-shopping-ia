@@ -55,6 +55,7 @@ import {
   TRYON_FAILURE_LABELS,
   TRYON_QUOTA_SOURCE_LABELS,
   TRYON_REPORT_REASON_LABELS,
+  TRYON_VOTE_LABELS,
   VAULT_CATEGORY_LABELS,
   WISH_ALERT_KIND_LABELS,
   WISH_ALERT_STATUS_LABELS,
@@ -1209,10 +1210,12 @@ function alertsSection(ctx: Ctx): Html {
 }
 
 /** Essayage virtuel : statut d'âge et consentement, essais, essais offerts,
- * essais envoyés à un ami, signalements. Aucune image : ni la photo, ni
- * l'image produite n'existent dans la base. */
+ * essais envoyés à un ami ou publiés, réponses, signalements. Aucune image :
+ * ni la photo, ni l'image produite n'existent dans la base (celle d'un essai
+ * publié est dans « Vos publications »). */
 function tryonSection(ctx: Ctx): Html {
-  const { tryonProfile, tryonEvents, tryonBonusGrants, tryonReports, tryonShares } = ctx.data;
+  const { tryonProfile, tryonEvents, tryonBonusGrants, tryonReports, tryonShares, tryonPosts, tryonVotes } = ctx.data;
+  const pieceTitles = (row: ExportRow) => (Array.isArray(row.pieces) ? row.pieces : []).flatMap((piece: { title?: unknown }) => str(piece?.title) ?? []).join(", ");
   const profile = tryonProfile
     ? new Card(ctx, "tryonProfile", tryonProfile)
         .field("age_status", enumLabel(ctx, TRYON_AGE_STATUS_LABELS, tryonProfile.age_status))
@@ -1243,9 +1246,31 @@ function tryonSection(ctx: Ctx): Html {
     new Card(ctx, "tryonShares", row)
       .use("created_at")
       .field("recipient_id", capitalize(person(ctx, row.recipient_id)))
-      .field("pieces", (Array.isArray(row.pieces) ? row.pieces : []).flatMap((piece: { title?: unknown }) => str(piece?.title) ?? []).join(", "))
+      .field("pieces", pieceTitles(row))
       .field("expires_at")
       .render(tr(ctx, EXPORT_TEXT.tryonShareTitle, { date: plainDate(ctx, row.created_at) }))
+  );
+  const published = newestFirst(tryonPosts ?? [], "created_at").map((row) =>
+    new Card(ctx, "tryonPosts", row)
+      .use("created_at")
+      .field("pieces", pieceTitles(row))
+      .field("vote", enumLabel(ctx, TRYON_VOTE_LABELS, row.vote))
+      .render(tr(ctx, EXPORT_TEXT.tryonPostTitle, { date: plainDate(ctx, row.created_at) }))
+  );
+  // « Oui » ou « Non », ou la place de la pièce choisie (la première : 1).
+  const answer = (row: ExportRow): string | null => {
+    if (typeof row.choice !== "number") return null;
+    if (row.vote === "yes_no") return tr(ctx, row.choice === 0 ? EXPORT_TEXT.yes : EXPORT_TEXT.no);
+    return tr(ctx, EXPORT_TEXT.tryonVotePiece, { count: String(row.choice + 1) });
+  };
+  const answers = newestFirst(tryonVotes ?? [], "created_at").map((row) =>
+    new Card(ctx, "tryonVotes", row)
+      .field("post_id", onPost(ctx, row.post_id))
+      .field("vote", enumLabel(ctx, TRYON_VOTE_LABELS, row.vote))
+      .field("choice", answer(row))
+      .field("created_at")
+      .field("updated_at", row.updated_at === row.created_at ? null : undefined)
+      .render()
   );
   const reports = newestFirst(tryonReports, "created_at").map((row) =>
     new Card(ctx, "tryonReports", row)
@@ -1258,6 +1283,8 @@ function tryonSection(ctx: Ctx): Html {
     [EXPORT_TEXT.tryonEventsTitle, events],
     [EXPORT_TEXT.tryonGrantsTitle, grants],
     [EXPORT_TEXT.tryonSharesTitle, shares],
+    [EXPORT_TEXT.tryonPostsTitle, published],
+    [EXPORT_TEXT.tryonVotesTitle, answers],
     [EXPORT_TEXT.tryonReportsTitle, reports],
   ];
   return section(ctx, "tryon", [

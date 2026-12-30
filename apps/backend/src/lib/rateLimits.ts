@@ -402,6 +402,15 @@ export const RATE_LIMITS = {
     message: "Trop de j'aime en peu de temps. Réessayez dans un moment.",
   },
 
+  // Répondre à un essai publié, ou changer sa réponse (« Avis dans le Fil »,
+  // migration 0067) : la même largeur que pour un « j'aime ».
+  postVote: {
+    max: 300,
+    windowMs: HOUR,
+    error: "post_vote_limit",
+    message: "Trop de réponses en peu de temps. Réessayez dans un moment.",
+  },
+
   // Aimer / ne plus aimer un commentaire (lot « vie sociale », migration 0046) :
   // la même largeur que pour une publication.
   commentLike: {

@@ -1203,8 +1203,10 @@ export interface PostTaggedPiece {
 // Le membre publie l'image de son essai avec les pièces essayées, et peut
 // demander l'avis des personnes qui voient la publication. C'est une
 // publication « Une photo » ordinaire (visibilité, « j'aime », commentaires,
-// signalement, suppression) : une app plus ancienne la montre ainsi, avec ses
-// pièces dans `taggedPieces`.
+// signalement, suppression), sauf pour son image : l'app y écrit toujours
+// « Image générée par IA ». Une app plus ancienne (niveau de vocabulaire
+// sous 3), qui ne sait pas l'écrire, reçoit la publication sans son image,
+// avec ses pièces dans `taggedPieces`.
 
 /** « yes_no » : « Oui » ou « Non » (une image). « which » : une réponse par image, donc par pièce. */
 export type PostTryonVoteKind = "yes_no" | "which";
@@ -1220,9 +1222,10 @@ export interface PostTryonVote {
 }
 
 export interface PostTryon {
-  /** Une à cinq pièces ; avec plusieurs images, la pièce n est celle de l'image n. */
+  /** Une à cinq pièces ; avec plusieurs images, la pièce n est celle de l'image n. Vide seulement quand le serveur n'a pas
+   * pu les lire : l'image reste celle d'un essai. */
   pieces: MessageWishCard[];
-  /** null : la publication ne demande pas d'avis. */
+  /** null : la publication ne demande pas d'avis (ou plus, l'essayage étant éteint). */
   vote: PostTryonVote | null;
 }
 
@@ -1276,7 +1279,8 @@ export interface Post {
   /** Épinglée sur le profil depuis cette date, ou null (migration 0049) : sur
    * ses propres publications seulement ; absent sans 0049 (l'app cache l'entrée). */
   pinnedAt?: string | null;
-  /** Un essai publié, avec ses pièces et l'avis demandé (migration 0067) ; absent sinon. */
+  /** Un essai publié, avec ses pièces et l'avis demandé (migration 0067) ; absent sinon. Présent : l'image est générée par
+   * IA, et l'app l'écrit. */
   tryon?: PostTryon;
 }
 
@@ -3321,8 +3325,9 @@ export function pieceLabelKey(label: string): string {
 // Ces champs ne sont envoyés qu'à une app qui dit les comprendre
 // (paramètre `v=2` des lectures et de l'envoi).
 
-/** Niveau de vocabulaire que l'app annonce au serveur (paramètre `v`). */
-export const CLIENT_LEVEL = "2";
+/** Niveau de vocabulaire que l'app annonce au serveur (paramètre `v`). « 3 » :
+ * elle écrit « Image générée par IA » sur un essai publié (`Post.tryon`). */
+export const CLIENT_LEVEL = "3";
 
 /** Longueur maximale de l'extrait d'un message cité. */
 export const MESSAGE_QUOTE_MAX_LENGTH = 80;
@@ -3423,9 +3428,10 @@ export interface MessageQuote {
 /** Une publication envoyée dans un message, relue pour la personne qui
  * regarde à chaque affichage. `available: false` : supprimée, masquée,
  * signalée par elle, ou qu'elle n'a pas le droit de voir (rien d'autre n'est
- * transmis : ni auteur, ni légende, ni image). */
+ * transmis : ni auteur, ni légende, ni image). `tryon` : un essai publié ; sa
+ * miniature est générée par IA, et l'app l'écrit. */
 export type MessagePostCard =
-  | { available: true; id: string; author: PostAuthor; thumbUrl: string | null; caption: string | null }
+  | { available: true; id: string; author: PostAuthor; thumbUrl: string | null; caption: string | null; tryon?: true }
   | { available: false };
 
 /** PUT /api/messages/:id/reaction : aimer un message, ou ne plus l'aimer.

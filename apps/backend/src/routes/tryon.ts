@@ -54,7 +54,7 @@ import { notifyTryonAlert, type TryonAlertKind } from "../lib/tryon/alerts.js";
 import { addAiBand } from "../lib/tryon/band.js";
 import { dayIn, dayKeyAt, monthKeyAt, nextMonthStart } from "../lib/tryon/calendar.js";
 import { isProductionServer, logTryonConfigState, readTryonConfig, TRYON_CONSENT_VERSION, type TryonConfig, type TryonConfigState } from "../lib/tryon/config.js";
-import { accessRefusal, ageGateOf, consentStateOf, type TryonAccessRefusal } from "../lib/tryon/consent.js";
+import { ACCESS_REFUSALS, ageGateOf, consentStateOf, type TryonAccessRefusal } from "../lib/tryon/consent.js";
 import { tryonGarmentUrls } from "../lib/tryon/eligibility.js";
 import type { TryonFailureCode } from "../lib/tryon/failures.js";
 import { featureFlagReader } from "../lib/tryon/featureFlag.js";
@@ -62,6 +62,7 @@ import { jpegDataUri, prepareGarmentImage, prepareTryonPhoto, TRYON_PHOTO_MAX_BY
 import { TryonProviderError, type TryOnProvider, type TryonProviderErrorKind, type TryonRunOutput } from "../lib/tryon/provider.js";
 import { createTryonProvider } from "../lib/tryon/providers/index.js";
 import { rememberOwnResult } from "../lib/tryon/ownResult.js";
+import { publishingReady } from "../lib/tryon/posts.js";
 import { sharesReady, sharesSchemaState } from "../lib/tryon/shares.js";
 import {
   acceptConsent,
@@ -71,6 +72,7 @@ import {
   insertReport,
   readConsentGiven,
   readRemaining,
+  readAccessRefusal,
   readTryonProfile,
   recordAgeStatus,
   recordAlertOnce,
@@ -86,15 +88,6 @@ type TryonErrorBody = { error: TryonErrorCode | "invalid_request" | "file_too_la
 const FEATURE_DISABLED: TryonErrorBody = { error: "feature_disabled", message: "L'essayage virtuel n'est pas disponible." };
 const BIRTH_DATE_INVALID: TryonErrorBody = { error: "tryon_birth_date_invalid", message: "Cette date de naissance n'est pas valide." };
 const AGE_ALREADY_SET: TryonErrorBody = { error: "tryon_age_already_set", message: "Votre âge a déjà été vérifié." };
-const ACCESS_REFUSALS: Record<TryonAccessRefusal, TryonErrorBody> = {
-  tryon_age_required: { error: "tryon_age_required", message: "Indiquez d'abord votre date de naissance." },
-  tryon_minor: { error: "tryon_minor", message: "L'essayage virtuel est réservé aux personnes majeures." },
-  tryon_consent_required: { error: "tryon_consent_required", message: "Acceptez d'abord les conditions de l'essayage virtuel." },
-  tryon_consent_outdated: {
-    error: "tryon_consent_outdated",
-    message: "Les conditions de l'essayage virtuel ont changé. Relisez-les, puis acceptez-les à nouveau.",
-  },
-};
 const ATTEST_REQUIRED: TryonErrorBody = { error: "tryon_attest_required", message: "Confirmez que cette photo est la vôtre." };
 const ITEM_NOT_FOUND: TryonErrorBody = { error: "tryon_item_not_found", message: "Pièce introuvable." };
 const ITEM_NOT_ELIGIBLE: TryonErrorBody = { error: "tryon_item_not_eligible", message: "Cette pièce ne peut pas être essayée." };
@@ -418,13 +411,19 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       const userId = request.user!.id;
       try {
         const quota = await memberQuota(request.log, userId, config);
-        const [profile, remaining, sharing] = await Promise.all([readTryonProfile(db, userId), readRemaining(db, userId, quota.config), sharesReady(fastify)]);
+        const [profile, remaining, sharing, publishing] = await Promise.all([
+          readTryonProfile(db, userId),
+          readRemaining(db, userId, quota.config),
+          sharesReady(fastify),
+          publishingReady(fastify),
+        ]);
         const status: TryonStatus = {
           enabled: true,
           ageGate: ageGateOf(profile),
           consent: consentStateOf(profile, TRYON_CONSENT_VERSION),
           remaining: { ...remaining, nextReset: nextMonthStart(now(), config.timeZone).toISOString(), monthlyLimit: quota.monthlyLimit },
           ...(sharing ? { sharing } : {}),
+          ...(publishing ? { publishing } : {}),
         };
         return reply.send(status);
       } catch (error) {
@@ -535,7 +534,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       // 1. Accès, avant même de lire la photo : majeur, consentement en vigueur.
       let refusal: TryonAccessRefusal | null;
       try {
-        refusal = accessRefusal(await readTryonProfile(db, userId), TRYON_CONSENT_VERSION);
+        refusal = await readAccessRefusal(db, userId);
       } catch (error) {
         request.log.error({ error }, "Essayage : profil illisible");
         return reply.code(500).send(INTERNAL_ERROR);
