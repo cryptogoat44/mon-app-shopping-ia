@@ -68,6 +68,7 @@ import { jpegDataUri, prepareGarmentImage, prepareTryonPhoto, TRYON_PHOTO_MAX_BY
 import { isIntimatePiece } from "../lib/tryon/intimateWear.js";
 import { readLiveConfig, TRYON_LIVE_CONSENT_VERSION, type LiveConfigState } from "../lib/tryon/liveConfig.js";
 import { formulaLedger, monthlyLedger, type PhotoCompletion, type PhotoLedger, type PhotoReservation } from "../lib/tryon/photoLedger.js";
+import { releaseProviderJobs, rememberProviderJob } from "../lib/tryon/providerJobs.js";
 import { TryonProviderError, type TryOnProvider, type TryonRunOutput } from "../lib/tryon/provider.js";
 import { createTryonProvider } from "../lib/tryon/providers/index.js";
 import { rememberOwnResult } from "../lib/tryon/ownResult.js";
@@ -322,16 +323,17 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
     personImage: Buffer,
     garmentUrls: readonly string[],
     locale: Locale,
-    timeLeft: () => number
+    timeLeft: () => number,
+    onAccepted: (job: string) => void
   ): Promise<{ output: TryonRunOutput; garment: "url" | "data" }> {
     try {
-      return { output: await tryOn.run({ personImage, garmentImage: { kind: "url", url: garmentUrls[0]! }, locale, timeLeftMs: timeLeft() }), garment: "url" };
+      return { output: await tryOn.run({ personImage, garmentImage: { kind: "url", url: garmentUrls[0]! }, locale, timeLeftMs: timeLeft(), onAccepted }), garment: "url" };
     } catch (error) {
       if (!(error instanceof TryonProviderError) || error.kind !== "image_load") throw error;
     }
     const garment = await downloadGarment(garmentUrls, timeLeft);
     try {
-      return { output: await tryOn.run({ personImage, garmentImage: { kind: "data", jpeg: garment }, locale, timeLeftMs: timeLeft() }), garment: "data" };
+      return { output: await tryOn.run({ personImage, garmentImage: { kind: "data", jpeg: garment }, locale, timeLeftMs: timeLeft(), onAccepted }), garment: "data" };
     } finally {
       garment.fill(0);
     }
@@ -539,7 +541,10 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       const mode = asked.data;
       try {
         if (mode === "live") await withdrawLiveConsent(db, request.user!.id, now());
-        else await withdrawConsent(db, request.user!.id, now());
+        else {
+          await withdrawConsent(db, request.user!.id, now());
+          await releaseProviderJobs(db, request.log, "fashn", request.user!.id);
+        }
       } catch (error) {
         request.log.error({ error }, "Essayage : retrait du consentement impossible");
         return reply.code(500).send(INTERNAL_ERROR);
@@ -614,7 +619,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
           await ensureProviderCredits(request.log, config, provider);
           const personImage = await preparePhoto(upload.photo);
           buffers.push(personImage);
-          const { output, garment } = await runWithGarmentFallback(provider, personImage, garmentUrls, locale, timeLeft);
+          const { output, garment } = await runWithGarmentFallback(provider, personImage, garmentUrls, locale, timeLeft, (job) => void rememberProviderJob(db, request.log, provider.name, userId, job));
           buffers.push(output.image);
           paidCredits = output.creditsUsed;
           const banded = await bandResult(output.image, locale);

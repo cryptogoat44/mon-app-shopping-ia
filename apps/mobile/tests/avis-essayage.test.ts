@@ -147,7 +147,7 @@ describe("dans la conversation", () => {
     // La ligne d'une pièce, la même sous une publication (components/post-tryon.tsx).
     const line = read("src/components/tried-piece-line.tsx");
     expect(line).toContain("openMerchantLink({ matchId: piece.productMatchId, url: piece.merchantUrl, context })");
-    expect(line).toContain("<AffiliateMention isAffiliate={piece.isAffiliate} />");
+    expect(line).toContain("<AffiliateMention isAffiliate={piece.isAffiliate} url={piece.merchantUrl} />");
     const screen = read("src/app/(app)/conversation.tsx");
     expect(screen).toContain("{message.tryon ? (\n                  <MessageTryonCard ");
   });

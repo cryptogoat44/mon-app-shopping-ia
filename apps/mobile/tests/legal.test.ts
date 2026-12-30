@@ -409,7 +409,7 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
       "en mémoire seulement",
       "aucune conservation sur nos serveurs",
       "Les informations d'usage et vos signalements : 12 mois",
-      "compteurs mensuels anonymes",
+      "sans lien avec aucun membre, des compteurs mensuels",
       "au plus tard sous un jour",
       "pendant 60 minutes",
       "tant que Spotto n'en demande pas la suppression",
