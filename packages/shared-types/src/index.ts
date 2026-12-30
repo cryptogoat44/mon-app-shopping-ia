@@ -1199,6 +1199,38 @@ export interface PostTaggedPiece {
   productMatchId: string | null;
 }
 
+// ---- Un essai publié dans le Fil (migration 0067, 30 décembre 2026) ----
+// Le membre publie l'image de son essai avec les pièces essayées, et peut
+// demander l'avis des personnes qui voient la publication. C'est une
+// publication « Une photo » ordinaire (visibilité, « j'aime », commentaires,
+// signalement, suppression) : une app plus ancienne la montre ainsi, avec ses
+// pièces dans `taggedPieces`.
+
+/** « yes_no » : « Oui » ou « Non » (une image). « which » : une réponse par image, donc par pièce. */
+export type PostTryonVoteKind = "yes_no" | "which";
+
+export interface PostTryonVote {
+  kind: PostTryonVoteKind;
+  /** Réponses par choix, dans l'ordre : [oui, non], ou une par pièce. null :
+   * ce lecteur n'a pas encore répondu (l'auteur, lui, les voit toujours).
+   * Jamais qui a répondu quoi. */
+  counts: number[] | null;
+  /** La réponse de ce lecteur : sa place dans `counts` ; null : aucune. */
+  choice: number | null;
+}
+
+export interface PostTryon {
+  /** Une à cinq pièces ; avec plusieurs images, la pièce n est celle de l'image n. */
+  pieces: MessageWishCard[];
+  /** null : la publication ne demande pas d'avis. */
+  vote: PostTryonVote | null;
+}
+
+/** POST /api/posts/:id/tryon-vote : répond, ou change sa réponse. Réponse : PostTryonVote. */
+export interface PostTryonVoteRequest {
+  choice: number;
+}
+
 /** Entrée envoyée par le client pour taguer une pièce à la création d'une
  * publication : exactement l'une des deux origines. */
 export type TaggedPieceInput = { vaultItemId: string } | { productMatchId: string };
@@ -1244,6 +1276,8 @@ export interface Post {
   /** Épinglée sur le profil depuis cette date, ou null (migration 0049) : sur
    * ses propres publications seulement ; absent sans 0049 (l'app cache l'entrée). */
   pinnedAt?: string | null;
+  /** Un essai publié, avec ses pièces et l'avis demandé (migration 0067) ; absent sinon. */
+  tryon?: PostTryon;
 }
 
 // Commentaires (Lot F, section 5.A du programme) : à plat, 1 000 caractères
@@ -2874,6 +2908,8 @@ export type TryonStatus =
       remaining: TryonRemaining;
       /** « Avis » (migration 0064) : l'image d'un essai peut être envoyée à un ami. Absent ou faux : l'app ne propose que le partage de l'iPhone. */
       sharing?: boolean;
+      /** « Avis » dans le Fil (migration 0067) : l'essai peut être publié, par POST /api/tryon/posts. Absent ou faux : l'app ne le propose pas. */
+      publishing?: boolean;
     };
 
 /** POST /api/tryon/age-gate : date de naissance AAAA-MM-JJ (jamais gardée). */
