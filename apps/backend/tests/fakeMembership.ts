@@ -12,7 +12,8 @@ import { fakeSupabase, type FakeDbOptions, type Row } from "./fakeSupabase.js";
 
 // Les fonctions des formules (migration 0063) imitées en mémoire, juste assez
 // pour les routes : la formule d'un membre d'après ses périodes payées (une
-// ligne par transaction d'Apple), et les quatre réponses de subscription_apply.
+// ligne par transaction d'Apple), et les quatre réponses de subscription_apply
+// (un compte supprimé, deleteAccount, ne laisse que ses achats en cours, sans lui).
 // Les vraies règles sont vérifiées sur une base Postgres
 // (supabase/verifications/0063-essai.sql).
 
@@ -74,11 +75,15 @@ export async function membershipApp(setup: MembershipSetup = {}) {
       const end = Math.min(ms(row.ends_at), row.revoked_at ? ms(row.revoked_at) : Infinity, ...next.map((other) => ms(other.started_at)));
       return { ...row, expires_at: new Date(end).toISOString() } as Row;
     });
+  const accountExists = (userId: unknown) => fake.table("profiles").some((row) => row.id === userId);
   const running = (userId: unknown): Row | undefined =>
     periods()
       .filter((row) => row.user_id === userId && ms(row.started_at) <= Date.now() && ms(row.expires_at) > Date.now())
       .sort((a, b) => Number(b.entitlement === "miroir") - Number(a.entitlement === "miroir") || ms(b.started_at) - ms(a.started_at))[0];
+  /** Les bonus d'achat reçus, ajoutés aux recherches de la période. */
+  const bonusOf = (userId: unknown) => fake.table("purchase_bonuses").reduce((sum, row) => sum + (row.user_id === userId ? Number(row.searches) : 0), 0);
   const formulaOf = (userId: unknown) => (running(userId)?.entitlement ?? "gratuit") as keyof typeof QUOTAS;
+  const nextFormula = (formula: string, row: Row | undefined) => (formula !== "gratuit" && row?.will_renew === true && row.renews_as !== formula ? (row.renews_as ?? null) : null);
   const functions: Record<string, (args: Record<string, unknown>) => unknown> = {
     member_formulas_version: () => 1,
     member_quotas_version: () => 1,
@@ -90,13 +95,20 @@ export async function membershipApp(setup: MembershipSetup = {}) {
           period_start: "2031-03-31T22:00:00+00:00",
           period_end: PERIOD_END,
           ...QUOTAS[formula],
-          searches_per_day: 50,
+          searches: QUOTAS[formula].searches + bonusOf(p_user_id),
+          searches_per_day: formula === "gratuit" ? 50 : null,
           searches_shown: formula === "gratuit",
-          bonus_searches: 0,
+          bonus_searches: bonusOf(p_user_id),
           bonus_photos: 0,
           gain_searches: 100,
           gain_photos: formula === "gratuit" ? 5 : 0,
           will_renew: formula === "gratuit" ? null : (running(p_user_id)?.will_renew ?? null),
+          paid: formula !== "gratuit",
+          next_formula: nextFormula(formula, running(p_user_id)),
+          used_searches: 0,
+          used_photos: 0,
+          used_videos: 0,
+          used_live_seconds: 0,
         },
       ];
     },
@@ -115,11 +127,12 @@ export async function membershipApp(setup: MembershipSetup = {}) {
           user_month_count: 3,
           month_resets_on: "2031-05-01",
           formula,
-          user_month_cap: QUOTAS[formula].searches,
-          user_day_cap: 50,
+          user_month_cap: QUOTAS[formula].searches + bonusOf(p_user_id),
+          user_day_cap: formula === "gratuit" ? 50 : null,
           user_month_shown: formula === "gratuit",
-          user_month_bonus: 0,
+          user_month_bonus: bonusOf(p_user_id),
           period_end: PERIOD_END,
+          user_day_calls: 3,
         },
       ];
     },
@@ -132,21 +145,24 @@ export async function membershipApp(setup: MembershipSetup = {}) {
       const row = rows.find((entry) => entry.transaction_id === args.p_transaction_id);
       const sameSubscription = periods().filter((entry) => entry.original_transaction_id === args.p_original_transaction_id && entry.user_id !== null);
       const lastEnd = Math.max(...sameSubscription.map((entry) => Math.min(ms(entry.ends_at), entry.revoked_at ? ms(entry.revoked_at) : Infinity)));
+      const asked = accountExists(args.p_user_id) ? args.p_user_id : null;
       let owner = row?.user_id ?? null;
-      // Période nouvelle : au membre de la dernière connue ; après une vraie interruption, à celui qui paie.
-      if (owner === null && !(args.p_user_id !== null && ms(args.p_period_started_at) > lastEnd)) {
+      // Période nouvelle : au membre de la dernière connue ; après une vraie interruption, à celui qui paie (jamais si le payeur est un compte supprimé).
+      if (owner === null && !(asked !== null && !args.p_from_deleted && ms(args.p_period_started_at) > lastEnd)) {
         owner = [...sameSubscription].sort((a, b) => ms(b.started_at) - ms(a.started_at))[0]?.user_id ?? null;
       }
-      if (owner !== null && args.p_user_id !== null && owner !== args.p_user_id) return "other_member";
+      if (owner !== null && asked !== null && owner !== asked) return "other_member";
       const app = args.p_will_renew === null;
+      // Gardé sans compte : passe à qui le reprend.
+      if ((owner ?? asked) !== null) for (const entry of rows) if (entry.original_transaction_id === args.p_original_transaction_id && entry.user_id === null) entry.user_id = owner ?? asked;
       if (row && ms(row.signed_at) > ms(args.p_signed_at)) {
         if (!app && (!row.renewal_signed_at || ms(row.renewal_signed_at) <= ms(args.p_signed_at))) {
-          Object.assign(row, { will_renew: args.p_will_renew, renewal_signed_at: args.p_signed_at, ends_at: ms(row.ends_at) > ms(args.p_expires_at) ? row.ends_at : args.p_expires_at });
+          Object.assign(row, { will_renew: args.p_will_renew, renews_as: args.p_renews_as, renewal_signed_at: args.p_signed_at, ends_at: ms(row.ends_at) > ms(args.p_expires_at) ? row.ends_at : args.p_expires_at });
         }
         return "stale";
       }
-      const userId = [ALICE, BOB].find((id) => id === (owner ?? args.p_user_id)) ?? null;
-      if (userId === null && args.p_revoked_at === null) return "unknown";
+      const userId = owner ?? asked;
+      if (userId === null && args.p_revoked_at === null && !row) return "unknown";
       const values = {
         transaction_id: args.p_transaction_id,
         original_transaction_id: args.p_original_transaction_id,
@@ -158,6 +174,7 @@ export async function membershipApp(setup: MembershipSetup = {}) {
         ends_at: app && row && ms(row.ends_at) > ms(args.p_expires_at) ? row.ends_at : args.p_expires_at,
         revoked_at: app ? (args.p_revoked_at ?? row?.revoked_at ?? null) : args.p_revoked_at,
         will_renew: args.p_will_renew ?? row?.will_renew ?? null,
+        renews_as: app ? (row?.renews_as ?? null) : args.p_renews_as,
         renewal_signed_at: app ? (row?.renewal_signed_at ?? null) : args.p_signed_at,
         signed_at: args.p_signed_at,
       };
@@ -173,6 +190,7 @@ export async function membershipApp(setup: MembershipSetup = {}) {
     return { data: functions[fn]!(args), error: null };
   };
   const fake = fakeSupabase({ failRead: (table) => (down.has(table) ? failure : null), failWrite: (table) => (down.has(table) ? failure : null), ...setup.db, rpc });
+  fake.table("profiles").push({ id: ALICE }, { id: BOB });
   fake.table("formula_settings").push(
     ...(["video", "miroir", "gratuit"] as const).map((formula) => ({ formula, ...QUOTAS[formula], live_minutes: QUOTAS[formula].live_seconds / 60 }))
   );
@@ -192,5 +210,13 @@ export async function membershipApp(setup: MembershipSetup = {}) {
   const applied = () => calls.filter((call) => call.fn === "subscription_apply").map((call) => call.args);
   /** La dernière période payée ; `expires_at` : sa vraie fin. */
   const subscription = () => periods().sort((a, b) => ms(b.started_at) - ms(a.started_at))[0];
-  return { app, fake, down, calls, applied, lines, subscription };
+  /** Le compte part avec tout ce qui parle de lui ; seuls restent ses achats en cours, sans lui (apple_transactions_release). */
+  const deleteAccount = (id: string) => {
+    for (const row of fake.table("apple_transactions")) if (row.user_id === id && ms(row.ends_at) > Date.now()) row.user_id = null;
+    for (const [name, key] of [["profiles", "id"], ["apple_transactions", "user_id"]] as const) {
+      const rows = fake.table(name);
+      rows.splice(0, rows.length, ...rows.filter((row) => row[key] !== id));
+    }
+  };
+  return { app, fake, down, calls, applied, lines, subscription, deleteAccount };
 }

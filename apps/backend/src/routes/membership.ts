@@ -87,6 +87,14 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
     return env.SUBSCRIPTIONS_ENABLED ? requireFormulas(request, reply) : reply.callNotFound();
   }
 
+  /** Le compte écrit dans l'achat existe-t-il encore ? Supprimé, il ne revient
+   * jamais : le lire avant d'inscrire l'achat suffit. Base en panne : une erreur. */
+  async function accountExists(id: string): Promise<boolean> {
+    const { data, error } = await db.from("profiles").select("id").eq("id", id).maybeSingle();
+    if (error) throw new Error("Compte de l'achat illisible");
+    return data !== null;
+  }
+
   /** Les essais qui restent ; rien tant que l'essayage est éteint. Vidéo et direct ont chacun leur interrupteur. */
   async function tryonCounters(userId: string): Promise<TryonCounters> {
     if (!(await activeTryonConfig(tryonConfig, tryonFlag))) return NO_TRYON;
@@ -134,6 +142,9 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
         periodEnd: member.periodEnd.toISOString(),
         resetsOn: dayKeyAt(member.periodEnd, "Europe/Paris"),
         willRenew: member.willRenew,
+        nextFormula: member.nextFormula,
+        paidWithApple: member.paid,
+        fairUseSearches: member.searchesShown ? null : member.searches,
         searches,
         ...tryon,
         // Les achats ne rapportent rien tant qu'aucun réseau ne les signale.
@@ -166,10 +177,12 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
         request.log.warn({ reason: error.reason }, "Achat Apple refusé");
         return reply.code(422).send(PURCHASE_INVALID);
       }
-      // Payé depuis un autre compte Spotto, sur le même iPhone.
-      if (purchase.ownerId !== null && purchase.ownerId !== userId.toLowerCase()) return reply.code(409).send(OTHER_MEMBER);
       const running = !purchase.revokedAt && !purchase.upgraded && purchase.expiresAt.getTime() > Date.now();
       try {
+        // Payé depuis un autre compte Spotto, sur le même iPhone. Ce compte supprimé
+        // depuis, Apple prélève toujours : qui présente l'achat reprend l'abonnement.
+        const owner = purchase.ownerId;
+        if (owner !== null && owner !== userId.toLowerCase() && (await accountExists(owner))) return await reply.code(409).send(OTHER_MEMBER);
         if (running) {
           const result = await applyPurchase(fastify, userId, purchase, null);
           if (result === "other_member") return await reply.code(409).send(OTHER_MEMBER);

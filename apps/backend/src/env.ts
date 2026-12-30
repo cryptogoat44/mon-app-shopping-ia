@@ -541,9 +541,11 @@ const envSchema = z.object({
   //   mois gardée pour les abonnés (0 à 90, 30 par défaut).
   SUBSCRIBER_RESERVE_PERCENT: z.string().optional(),
   // - SUBSCRIPTIONS_SANDBOX_ENABLED : accepter aussi les achats d'ESSAI
-  //   d'Apple (TestFlight, et la personne d'Apple qui examine l'app), qui ne
-  //   rapportent rien mais ouvrent les vrais quotas. Coupé par défaut : seule
-  //   la valeur exacte "true" l'allume. Les abonnements coupés, sans effet.
+  //   d'Apple, les seuls possibles dans TestFlight et pendant l'examen de
+  //   CHAQUE mise à jour : à laisser allumé avec les abonnements (SETUP.md).
+  //   Ils ne rapportent rien mais ouvrent les vrais quotas, comptés sur 30
+  //   jours. Coupé par défaut : seule la valeur exacte "true" l'allume. Les
+  //   abonnements coupés, sans effet.
   SUBSCRIPTIONS_SANDBOX_ENABLED: z
     .string()
     .optional()

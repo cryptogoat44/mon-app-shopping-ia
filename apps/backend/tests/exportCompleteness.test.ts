@@ -501,7 +501,7 @@ describe("export RGPD complet", () => {
     if (FORMULA_SECTIONS.length > 0) {
       const paid = { entitlement: "miroir", product_id: "spotto.miroir.mensuel", environment: "Production", started_at: "2026-12-01T00:00:00+00:00", ends_at: "2027-01-01T00:00:00+00:00", signed_at: "2026-12-01T00:00:05+00:00" };
       const rows: [string, Record<string, unknown>][] = [
-        ["apple_transactions", { ...paid, user_id: user.id, will_renew: true, transaction_id: APPLE_TRANSACTION, original_transaction_id: APPLE_TRANSACTION }],
+        ["apple_transactions", { ...paid, user_id: user.id, will_renew: true, renews_as: "video", transaction_id: APPLE_TRANSACTION, original_transaction_id: APPLE_TRANSACTION }],
         ["purchase_bonuses", { user_id: user.id, network: "essai", order_ref: ORDER_REF, searches: 100, photos: 5 }],
         ["member_usage", { user_id: user.id, period_start: "2026-12-01T00:00:00+00:00", period_end: "2027-01-01T00:00:00+00:00", formula: "miroir", searches: 12, search_calls: 30 }],
         ["reward_refs", { ref: REWARD_REF, user_id: user.id, month: "2026-12" }],
@@ -707,6 +707,12 @@ describe("export RGPD complet", () => {
           ends_at: "2027-01-01T00:00:00+00:00",
           revoked_at: null,
           will_renew: true,
+          renews_as: "video",
+          renewal_signed_at: null,
+          used_searches: 0,
+          used_photos: 0,
+          used_videos: 0,
+          used_live_seconds: 0,
           product_id: "spotto.miroir.mensuel",
           environment: "Production",
           signed_at: "2026-12-01T00:00:05+00:00",

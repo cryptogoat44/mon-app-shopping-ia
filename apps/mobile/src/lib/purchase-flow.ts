@@ -4,7 +4,9 @@
 //   coupé, serveur en panne), Apple le représente, et on le renvoie.
 // - « Achat non vérifié » n'est pas définitif : la cause peut être un réglage du serveur. L'achat payé reste chez Apple, et repart
 //   au lancement suivant ou avec « Restaurer mes achats ».
-// - Un achat porte le numéro du membre qui l'a fait : un autre compte ouvert sur le même iPhone ne l'envoie jamais.
+// - Un achat porte le numéro du membre qui l'a fait : un autre compte ouvert sur le même iPhone ne l'envoie jamais de lui-même. S'il
+//   le demande (« Restaurer », « S'abonner »), le serveur répond : l'achat reste au compte qui l'a payé, sauf si ce compte a été
+//   supprimé depuis (Apple prélève toujours).
 // Imports relatifs : fichier lu par vitest. Jamais de journal ici : le jeton d'un achat ne s'écrit nulle part.
 import { APPLE_PURCHASE_INVALID_ERROR, APPLE_PURCHASE_OTHER_MEMBER_ERROR, type AppleTransactionResponse, type MemberFormulaName, type MembershipStatus } from "@monapp/shared-types";
 import { ApiError } from "./api-error";
@@ -148,6 +150,7 @@ export function createPurchaseFlow({ store, send, refresh, known, onBought, paus
     const { signed } = purchase;
     if (signed === null) return { kind: "kept" };
     const sender = member;
+    const foreign = isForeign(purchase);
     let outcome: PurchaseOutcome;
     try {
       const { result, formula } = await send(signed);
@@ -155,6 +158,8 @@ export function createPurchaseFlow({ store, send, refresh, known, onBought, paus
     } catch (error) {
       const refused = refusal(error);
       if (refused === null) {
+        // L'achat d'un autre : la réponse peut être non, rien n'est donc promis. Le membre redemandera.
+        if (foreign) return { kind: "failed" };
         settled.delete(signed);
         // Un autre compte s'est connecté entre-temps : rien à lui dire de cet achat.
         if (member === sender) setKept([...kept, purchase.id]);
@@ -162,6 +167,8 @@ export function createPurchaseFlow({ store, send, refresh, known, onBought, paus
       }
       outcome = { kind: refused };
     }
+    // Le membre qui l'a payé existe toujours : son achat l'attend, sans être marqué reçu.
+    if (foreign && outcome.kind === "otherMember") return outcome;
     if (outcome.kind === "unverified") {
       unverified.add(signed);
       setKept([...kept].filter((id) => id !== purchase.id));
@@ -178,6 +185,7 @@ export function createPurchaseFlow({ store, send, refresh, known, onBought, paus
 
   const isSettled = ({ signed }: StorePurchase) => signed !== null && settled.has(signed);
   const isUnverified = ({ signed }: StorePurchase) => signed !== null && unverified.has(signed);
+  const isForeign = ({ owner }: StorePurchase) => owner !== null && owner !== member;
 
   /** La boutique, et les prochains achats du membre suivis : une seule fois, et dès qu'elle s'ouvre, même si ce n'est pas au départ. */
   async function open(): Promise<StorePort> {
@@ -189,10 +197,11 @@ export function createPurchaseFlow({ store, send, refresh, known, onBought, paus
     return from;
   }
 
-  function handle(purchase: StorePurchase, from: StorePort): Promise<PurchaseOutcome> {
+  /** `asked` : le membre l'a demandé. Sinon, l'achat d'un autre ne part pas. */
+  function handle(purchase: StorePurchase, from: StorePort, asked = false): Promise<PurchaseOutcome> {
     // Le compte a changé entre l'achat et sa confirmation : il attend son membre, sans être marqué reçu.
     if (member === null) return Promise.resolve({ kind: "kept" });
-    if (purchase.owner !== null && purchase.owner !== member) return Promise.resolve({ kind: "otherMember" });
+    if (isForeign(purchase) && !asked) return Promise.resolve({ kind: "otherMember" });
     const running = sending.get(purchase.id);
     if (running) return running;
     const started = present(purchase, from).finally(() => sending.delete(purchase.id));
@@ -217,8 +226,8 @@ export function createPurchaseFlow({ store, send, refresh, known, onBought, paus
   /** Les abonnements en cours de ce compte Apple, présentés au serveur ; le plus utile à dire l'emporte. */
   async function presentOwned(purchases: readonly StorePurchase[], from: StorePort): Promise<PurchaseOutcome> {
     const outcomes: PurchaseOutcome[] = [];
-    for (const purchase of purchases) outcomes.push(await handle(purchase, from));
-    for (const kind of ["active", "kept", "unverified", "otherMember"] as const) {
+    for (const purchase of purchases) outcomes.push(await handle(purchase, from, true));
+    for (const kind of ["active", "kept", "unverified", "failed", "otherMember"] as const) {
       const found = outcomes.find((outcome) => outcome.kind === kind);
       if (found) return found;
     }
@@ -238,22 +247,26 @@ export function createPurchaseFlow({ store, send, refresh, known, onBought, paus
   /** Avant la feuille d'Apple : ne jamais faire payer deux fois, ni payer pour l'abonnement d'un autre membre. `owned` : les
    * abonnements en cours de ce compte Apple. null : rien n'empêche de payer. */
   async function beforePaying(productId: string, owned: readonly StorePurchase[], from: StorePort): Promise<PurchaseOutcome | null> {
-    if (owned.some((purchase) => purchase.owner !== null && purchase.owner !== member)) return { kind: "otherMember" };
     const same = owned.find((purchase) => purchase.productId === productId && (purchase.willRenew === true || kept.has(purchase.id) || isUnverified(purchase)));
-    if (same) return handle(same, from);
-    // Pris hors de l'app (App Store, code) : Apple ne dit pas à qui il est. Le serveur le dit, avant qu'on ne paie.
-    const nameless = owned.find((purchase) => purchase.owner === null);
-    const outcome = nameless ? await handle(nameless, from) : null;
+    if (same) return handle(same, from, true);
+    // Pris hors de l'app (App Store, code), ou par un compte peut-être supprimé depuis : le serveur dit à qui il est, avant qu'on
+    // ne paie.
+    const unsure = owned.find((purchase) => purchase.owner !== member);
+    const outcome = unsure ? await handle(unsure, from, true) : null;
     if (outcome && outcome.kind !== "active" && outcome.kind !== "ended") return outcome;
-    // Un abonnement qui se renouvelle, mais pas ici : ce compte Apple-ci paierait en plus de l'autre.
-    return owned.length === 0 && known()?.willRenew === true ? { kind: "otherApple" } : null;
+    // Un abonnement pris ailleurs qu'ici, qui se renouvelle ou dont on ne le sait pas encore : ce compte Apple-ci paierait en plus de
+    // l'autre. Une formule offerte (`paidWithApple` faux) n'est prélevée nulle part : rien n'empêche de payer.
+    const now = known();
+    const renews = now?.willRenew === true || (now?.willRenew === null && now.paidWithApple === true);
+    return owned.length === 0 && renews ? { kind: "otherApple" } : null;
   }
 
-  /** L'achat que la feuille d'Apple vient de rendre. */
-  async function deliver(productId: string, purchase: StorePurchase, from: StorePort): Promise<PurchaseOutcome> {
+  /** L'achat que la feuille d'Apple vient de rendre à `buyer`. Reprendre un abonnement résilié, ou en choisir un moins cher, rend
+   * l'achat en cours : il peut porter le numéro d'un compte supprimé depuis. Demandé ici, il part au serveur, qui dit à qui il est. */
+  async function deliver(productId: string, purchase: StorePurchase, from: StorePort, buyer: string): Promise<PurchaseOutcome> {
     const asked = known()?.offers.find((offer) => offer.productId === productId)?.formula;
     onBought();
-    const outcome = await handle(purchase, from);
+    const outcome = await handle(purchase, from, member === buyer);
     // Payé à l'instant, il ne peut être ni terminé, ni encore l'ancienne formule quand on en prend une au-dessus : l'heure d'Apple est
     // en avance sur celle du serveur. (Une formule au-dessous, elle, commence vraiment plus tard.)
     const early = outcome.kind === "ended" || (outcome.kind === "active" && asked === "miroir" && outcome.formula !== asked);
@@ -287,7 +300,7 @@ export function createPurchaseFlow({ store, send, refresh, known, onBought, paus
         if (stop) return stop;
         try {
           const purchase = await from.request(productId, buyer);
-          return purchase === null ? { kind: "cancelled" } : await deliver(productId, purchase, from);
+          return purchase === null ? { kind: "cancelled" } : await deliver(productId, purchase, from, buyer);
         } catch (error) {
           if (codeOf(error) === "already-owned") return await presentOwned((await from.owned()).filter((one) => one.productId === productId), from);
           throw error;

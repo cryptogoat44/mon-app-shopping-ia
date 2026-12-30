@@ -72,7 +72,7 @@ const FORMULA_ROWS = z
       period_start: z.string(),
       period_end: z.string(),
       searches: z.number().int().min(0),
-      searches_per_day: z.number().int().min(1),
+      searches_per_day: z.number().int().min(1).nullable(),
       searches_shown: z.boolean(),
       photos: z.number().int().min(0),
       videos: z.number().int().min(0),
@@ -82,6 +82,8 @@ const FORMULA_ROWS = z
       gain_searches: z.number().int().min(0),
       gain_photos: z.number().int().min(0),
       will_renew: z.boolean().nullable(),
+      paid: z.boolean(),
+      next_formula: z.enum(["video", "miroir"]).nullable(),
     })
   )
   .length(1);
@@ -92,7 +94,8 @@ export interface MemberFormula {
   periodEnd: Date;
   /** Quotas de la période, bonus d'achat compris. */
   searches: number;
-  searchesPerDay: number;
+  /** null : aucune limite du jour (les formules payantes). */
+  searchesPerDay: number | null;
   /** Faux : plafond d'usage raisonnable, sans compteur affiché. */
   searchesShown: boolean;
   photos: number;
@@ -100,8 +103,12 @@ export interface MemberFormula {
   liveSeconds: number;
   /** Ce qu'apporte chaque achat signalé par un réseau. */
   gain: { searches: number; photos: number };
-  /** L'abonnement se renouvelle-t-il ? null : inconnu, ou compte gratuit. */
+  /** L'abonnement se renouvelle-t-il ? null : inconnu, compte gratuit, ou droit donné à la main. */
   willRenew: boolean | null;
+  /** Apple fait payer ce membre en ce moment, même si `formula` lui est offerte par-dessus ; faux : rien n'est prélevé. */
+  paid: boolean;
+  /** L'autre formule que le prochain renouvellement ouvrira ; null : la même, ou rien. */
+  nextFormula: "video" | "miroir" | null;
 }
 
 /** La formule d'un membre. Lève une erreur si la base ne répond pas ; à n'appeler qu'avec 0063 (formulasReady). */
@@ -122,5 +129,7 @@ export async function readMemberFormula(fastify: Database, userId: string): Prom
     liveSeconds: row.live_seconds,
     gain: { searches: row.gain_searches, photos: row.gain_photos },
     willRenew: row.will_renew,
+    paid: row.paid,
+    nextFormula: row.next_formula,
   };
 }

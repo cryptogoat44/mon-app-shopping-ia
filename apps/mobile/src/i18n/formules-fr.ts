@@ -12,6 +12,9 @@ const searches = (n: number) => times(n, "recherche", "recherches");
 const photos = (n: number) => times(n, "essai photo", "essais photo");
 const videos = (n: number) => times(n, "vidéo", "vidéos");
 
+/** Une baisse déjà choisie : dite après l'achat, puis sur « Mon abonnement ». */
+const nextPlan = (now: string, day: string, next: string) => `Votre formule ${now} dure jusqu'au ${day}, puis la formule ${next} commence.`;
+
 export const formulesFr = {
   names: { video: "Vidéo", miroir: "Miroir" },
   fullNames: { gratuit: "Formule gratuite", video: "Formule Vidéo", miroir: "Formule Miroir" },
@@ -32,8 +35,8 @@ export const formulesFr = {
     current: "Votre formule",
     /** `day` : « 14 janvier ». Les compteurs repartent à la date du membre, pas le 1er. */
     freeNow: (searchCount: number, photoCount: number, day: string) => `Votre formule gratuite : ${searches(searchCount)} et ${photos(photoCount)}, jusqu'au ${day}.`,
-    // La limite du jour, elle, dépend de ce que le service peut servir : dite sans nombre. La même phrase sur « Mon abonnement ».
-    fairUse: (n: number) => `Au-delà de ${searches(n)} dans le mois, ou d'un grand nombre dans la journée, une pause est possible. Elle vise les robots.`,
+    // La phrase validée. `day` : « 14 janvier », sur « Mon abonnement » ; avant l'achat, le mois du membre n'a pas commencé.
+    fairUse: (n: number, day?: string) => `Au-delà de ${searches(n)} dans le mois, une pause est possible${day ? ` avant le ${day}` : ""}. Elle vise les robots.`,
     subscribe: (price: string) => `S'abonner · ${price}`,
     subscribeSpoken: (name: string, price: string) => `S'abonner à la formule ${name}, ${price} par mois`,
     terms: (price: string) => `${price} par mois, sur votre compte Apple. L'abonnement se renouvelle chaque mois, sauf résiliation au moins 24 heures avant l'échéance, dans les réglages de votre compte App Store.`,
@@ -46,11 +49,11 @@ export const formulesFr = {
   /** Ce qu'a donné un achat, ou « Restaurer ». */
   outcome: {
     active: (name: string) => `Votre formule ${name} est ouverte.`,
-    later: (now: string, day: string, next: string) => `C'est noté. Votre formule ${now} dure jusqu'au ${day}, puis la formule ${next} commence.`,
+    later: (now: string, day: string, next: string) => `C'est noté. ${nextPlan(now, day, next)}`,
     ended: "Cet abonnement est terminé.",
     approval: "Demande envoyée. Votre formule s'ouvrira quand l'achat sera accepté.",
     kept: "Votre achat est fait, mais il n'est pas encore enregistré. Votre formule s'ouvrira toute seule, sans rien repayer.",
-    otherMember: `Cet abonnement est déjà lié à un autre compte ${BRAND}. Connectez-vous avec ce compte. S'il n'existe plus, écrivez‑nous.`,
+    otherMember: `Cet abonnement est déjà lié à un autre compte ${BRAND}. Connectez-vous avec ce compte.`,
     otherApple: "Vous avez déjà un abonnement, payé avec un autre compte Apple. Pour ne pas payer deux fois, changez de formule avec ce compte.",
     unverified: "Votre achat est fait, mais nous n'avons pas pu le vérifier. Il reste enregistré chez Apple. Touchez « Restaurer mes achats » plus tard, ou écrivez‑nous.",
     nothing: "Aucun abonnement à restaurer avec ce compte Apple.",
@@ -65,6 +68,7 @@ export const formulesFr = {
     resets: (day: string) => `Les compteurs repartent le ${day}.`,
     renews: (day: string) => `Renouvelée le ${day}. Les compteurs repartent ce jour-là.`,
     ends: (day: string) => `Elle se termine le ${day}. Vous retrouverez alors la formule gratuite.`,
+    nextPlan,
     left: "Il vous reste",
     searches: "Recherches",
     photos: "Essais photo",

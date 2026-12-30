@@ -47,7 +47,7 @@ Le plus simple, pour travailler sur spotto-dev-2 : `pnpm --filter backend config
 | `SERPAPI_KEY` | oui | Clé SerpApi (recherche par image). Chaque vraie recherche coûte un crédit. |
 | `SUPABASE_ANON_KEY` | pour les tests | Clé publique, utilisée par les tests seulement |
 | `PORT` | non (3000) | Port local du serveur |
-| `SERPAPI_DAILY_CAP`, `SERPAPI_MONTHLY_CAP`, `SERPAPI_RENEWAL_DAY`, `SERPAPI_USER_DAILY_CAP`, `SERPAPI_WARN_PERCENT` | non | Plafonds des recherches (25 par jour, 225 par cycle, renouvellement le 3, 8 par personne et par jour) et seuil d'alerte (80 %). **Avant d'appliquer la migration 0063**, relevez les deux premiers, dans la limite de votre offre SerpApi : un compte gratuit a alors droit à 250 recherches par mois, plus que les 225 de tout le service, et à 50 par jour. La base ne laisse jamais une personne prendre plus d'un tiers de `SERPAPI_DAILY_CAP` dans la journée ; pour que 50 par jour soit vrai, il faut donc au moins 150. Avec la 0063, `SERPAPI_USER_DAILY_CAP` ne sert plus |
+| `SERPAPI_DAILY_CAP`, `SERPAPI_MONTHLY_CAP`, `SERPAPI_RENEWAL_DAY`, `SERPAPI_USER_DAILY_CAP`, `SERPAPI_WARN_PERCENT` | non | Plafonds des recherches (25 par jour, 225 par cycle, renouvellement le 3, 8 par personne et par jour) et seuil d'alerte (80 %). **Avant d'appliquer la migration 0063**, relevez les deux premiers, dans la limite de votre offre SerpApi : un compte gratuit a alors droit à 250 recherches par mois, plus que les 225 de tout le service, et à 50 par jour. La base ne laisse jamais un compte gratuit prendre plus d'un tiers de `SERPAPI_DAILY_CAP` dans la journée ; pour que 50 par jour soit vrai, il faut donc au moins 150. Avec la 0063, `SERPAPI_USER_DAILY_CAP` ne sert plus. **Avec des abonnés**, il faut bien plus : le calcul est dans la section 7 |
 | `ANTHROPIC_API_KEY` | non | IA (voie C, précision par écrit avec l'IA, analyse des vidéos si elle est allumée) ; absente, ces fonctions se coupent |
 | `VIDEO_MOMENTS_ENABLED` | non (`false`) | Analyse automatique d'une vidéo du téléphone (quelques images réduites et les mots du membre envoyés à Anthropic, qui trouve le moment de la pièce), COUPÉE : seule la valeur exacte `true` l'allume, et il faut aussi `ANTHROPIC_API_KEY`. Retirée de l'app par décision du fondateur du 16 décembre 2026 (le membre choisit le moment lui-même, puis entoure la pièce) ; l'interrupteur ne sert qu'aux apps déjà installées. Coupée : `GET /api/video-moments/status` répond `enabled: false` (ces apps n'envoient aucune image et proposent de choisir l'image soi-même) et `POST /api/video-moments` refuse sans appeler Anthropic. Sans effet sur la précision par écrit avec l'IA (`NAMED_PIECE_AI_ENABLED`). À laisser coupée ; à régler à la main dans Render seulement. |
 | `VOIE_C_ENABLED`, `VOIE_C_AI_ENABLED`, `ANTHROPIC_PHOTO_ENABLED` | non | Interrupteurs de la voie C, coupés sauf valeur exacte `true` |
@@ -155,10 +155,26 @@ Pour l'app sur votre iPhone, il faut un build de développement : voir BUILD-IPH
 4. **Délai de grâce** (dans **Abonnements**) : activez-le. Une carte refusée laisse alors quelques jours pour régler, sans couper l'accès.
 5. **Le budget de Decart** : voir le calcul plus bas. À régler avant d'ouvrir les abonnements, sinon un abonné qui a payé peut être refusé.
 6. **Les messages d'Apple** : votre app → **Informations sur l'app** → « Notifications du serveur de l'App Store ». Collez la même adresse pour la production et pour l'environnement de test, en version 2 : `https://spotto-api.onrender.com/api/apple/notifications`. C'est par là qu'Apple annonce les renouvellements, les résiliations et les remboursements.
-7. **L'examen de l'app** : la personne d'Apple paie avec un achat d'essai. Chez Render, mettez `SUBSCRIPTIONS_SANDBOX_ENABLED` sur `true` avant d'envoyer l'app, puis sur `false` une fois l'app acceptée : les achats d'essai ouvrent les vrais quotas sans rien rapporter.
+7. **Les achats d'essai** : chez Render, mettez `SUBSCRIPTIONS_SANDBOX_ENABLED` sur `true`, et **laissez-le allumé**, même une fois l'app acceptée. Dans TestFlight, et pendant l'examen de CHAQUE mise à jour, Apple ne fait que des achats d'essai : coupé, ils échoueraient tous, et la mise à jour serait sans doute refusée. Ce que cela ouvre : un testeur, ou la personne d'Apple, a les vrais quotas de Vidéo ou de Miroir sans rien payer, et ses recherches et essais vous coûtent comme ceux d'un abonné. Ce qui le limite :
+   - il faut une app installée par TestFlight, ou être chez Apple : dans l'app de l'App Store, un achat est toujours réel. N'invitez donc dans TestFlight que des personnes que vous connaissez, sans lien public ;
+   - les quotas d'un achat d'essai comptent sur 30 jours, même si Apple le renouvelle plusieurs fois par jour : un seul mois de quotas par compte Spotto. Un testeur qui crée un autre compte en a donc un de plus, sans rien payer. Il s'arrête de lui-même au bout de quelques renouvellements ;
+   - les plafonds et les budgets de tout le service (ci-dessous) valent aussi pour lui.
+
+   Un abus ? Remettez `false` : aucun nouvel achat d'essai n'est accepté, et ceux en cours finissent en quelques jours. Pensez à le rallumer avant d'envoyer une mise à jour.
 8. **En dernier**, chez Render : `SUBSCRIPTIONS_ENABLED` sur `true`, une fois la migration 0063 appliquée, l'app qui montre les formules publiée, et les conditions de vente relues par l'avocat.
 
 Changer un quota (recherches, photos, vidéos, minutes) : Supabase → **Table Editor** → `formula_settings`. Effet immédiat, sans mise en ligne. Changer un prix : App Store Connect seulement ; l'app affiche toujours celui de l'App Store. Un remboursement se demande à Apple ; l'accès s'arrête alors tout seul.
+
+### Le plafond des recherches, avec des abonnés
+
+Vidéo et Miroir n'ont **aucune limite par jour**, seulement un plafond de 500 recherches par mois (plus 100 par achat signalé). Une recherche consomme 1 appel chez SerpApi, jusqu'à 3 quand `VOIE_C_ENABLED` est allumée. Deux nombres à régler chez Render, dans la limite de votre offre SerpApi, avant d'ouvrir les abonnements, puis à chaque palier d'abonnés :
+
+- **`SERPAPI_MONTHLY_CAP`** : jusqu'à 1 500 appels par abonné qui irait au bout (500 × 3), et 750 par compte gratuit (250 × 3). Atteint, même un abonné qui a payé ne cherche plus jusqu'au renouvellement.
+- **`SERPAPI_DAILY_CAP`** : environ un dixième du nombre précédent, et jamais moins de 450. Atteint, la recherche s'arrête pour tout le monde jusqu'à minuit.
+
+Ce qui protège ces plafonds : les comptes gratuits s'arrêtent à 70 % (`SUBSCRIBER_RESERVE_PERCENT`), chacun lance au plus 10 nouvelles recherches par heure, et une alerte part à 80 %. Un abonné n'est arrêté dans la journée que dans un cas : il a pris à lui seul le tiers des appels du jour (`SERPAPI_DAILY_CAP` ÷ 3) ET le service a dépassé 70 %. Les 30 % qui restent sont alors gardés aux autres abonnés ; l'app lui dit que le service est très sollicité, et vous recevez l'alerte « Un seul abonné a pris plus du tiers… ». Si ce n'est pas un robot, votre plafond du jour est trop bas.
+
+Pour remettre une limite par jour à une formule : la case `searches_per_day` de `formula_settings`. Vide, il n'y en a pas.
 
 ### Ce que coûte une formule utilisée à fond
 

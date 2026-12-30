@@ -117,8 +117,9 @@ describe("la session (lib/auth-context.tsx) : l'app s'ouvre avec le profil gard�
   const load = auth.slice(auth.indexOf("const loadProfile = useCallback("), auth.indexOf("}, []);", auth.indexOf("const loadProfile = useCallback(")));
 
   it("seulement à l'ouverture (« loading »), pour le compte de la session ; jamais pour « Réessayer »", () => {
-    expect(load).toContain('const known = initialStatus === "loading" && owner ? await knownProfile.read(owner) : null;');
-    expect(load).toMatch(/if \(isStale\(\)\) return;\s+if \(known\) \{\s+setProfile\(known\);\s+setProfileStatus\("ready"\);\s+\}/);
+    // Formules (30 décembre 2026) : la dernière formule est lue en même temps que lui (tests/formule-connue.test.ts), sans attendre de plus.
+    expect(load).toContain('const [known, formula] = initialStatus === "loading" && owner ? await Promise.all([knownProfile.read(owner), knownMembership.read(owner)]) : [null, null];');
+    expect(load).toMatch(/if \(isStale\(\)\) return;\s+if \(owner\) recallMembership\(owner, formula\);\s+if \(known\) \{\s+setProfile\(known\);\s+setProfileStatus\("ready"\);\s+\}/);
     expect(auth).toContain('loadProfile("loading", userId);');
     expect(auth).toContain('loadProfile("retrying");');
   });

@@ -215,10 +215,14 @@ describe("textes juridiques (sans nouvelle version)", () => {
 
   // 30 décembre 2026 (formules) : « 100 par mois civil » et « 8 par jour » se règlent sur le serveur et changent avec les formules ;
   // le mois devient celui de chaque compte. Le texte dit qu'il y a des limites et que l'app les annonce, sans nombre à démentir.
+  // Même jour : la part du jour ne vaut plus que pour un compte gratuit ; une formule payante n'a que son plafond du mois.
   it("conditions d'utilisation : des recherches limitées par mois et par jour, sans nombre ni 1er du mois, en français et en anglais", () => {
-    expect(text(termsOfUse)).toContain("un compte gratuit peut lancer un nombre limité de recherches par mois, et chaque compte un nombre limité par jour");
+    expect(text(termsOfUse)).toContain("un compte gratuit peut lancer un nombre limité de recherches par mois et par jour");
+    // La phrase qui reste vraie pour tous, abonnés compris.
+    expect(text(termsOfUse)).toContain("Quand le service entier est très sollicité, les recherches peuvent aussi être suspendues pour un temps");
     expect(text(termsOfUse)).toContain("quand elles sont utilisées, elle vous dit quand elles reviennent");
-    expect(text(termsOfUseEn)).toContain("a free account can run a limited number of searches per month, and every account a limited number per day");
+    expect(text(termsOfUseEn)).toContain("a free account can run a limited number of searches per month and per day");
+    expect(text(termsOfUseEn)).toContain("When the whole service is under heavy demand, searches may also be paused for a while");
     expect(text(termsOfUseEn)).toContain("when they are used up, it tells you when they come back");
     for (const document of [termsOfUse, termsOfUseEn]) {
       expect(text(document)).not.toMatch(/\b\d+ (?:recherches|searches)\b|mois civil|calendar month/);
@@ -232,6 +236,9 @@ describe("textes juridiques (sans nouvelle version)", () => {
     const french = section(termsOfUse, "Formules payantes");
     const english = section(termsOfUseEn, "Paid plans");
     for (const part of ["peut proposer des formules payantes", "avec votre compte Apple", "Il se renouvelle chaque mois, sauf si vous le résiliez", "Supprimer l'app ou votre compte Spotto ne le résilie pas", "Cette limite vise les robots", "Un remboursement se demande à Apple"]) expect(french).toContain(part);
+    // Un abonné ne rencontre aucune limite du jour : la phrase validée ne parle que du mois.
+    expect(french).toContain("au-delà du nombre écrit dans l'app pour un mois, les recherches peuvent être mises en pause");
+    expect(english).toContain("beyond the number written in the app for a month, searches may be paused");
     for (const part of ["may offer paid plans", "with your Apple account", "It renews every month, unless you cancel it", "Deleting the app or your Spotto account does not cancel it", "This limit targets bots", "Refunds are requested from Apple"]) expect(english).toContain(part);
     for (const one of [french, english]) expect(one).not.toMatch(/€|\$|\b(?:250|500|100|200)\b/);
     // « Spotto ne vend rien » serait faux avec un abonnement : il ne vend aucune pièce.
@@ -250,11 +257,12 @@ describe("textes juridiques (sans nouvelle version)", () => {
     expect(text(privacyPolicy)).toContain("Spotto enregistre aussi ce que votre compte utilise chaque mois");
     expect(text(privacyPolicyEn)).toContain("Spotto also records what your account uses each month");
     for (const policy of [text(privacyPolicy), text(privacyPolicyEn)]) expect(policy).not.toMatch(/aucun compteur de plus|no other counter|ne sont pas enregistrés|counters are not stored/);
-    // L'achat chez Apple : ce qui part, ce qui revient, et combien de temps c'est gardé.
+    // L'achat chez Apple : ce qui part, ce qui revient, et combien de temps c'est gardé. « Jamais après la suppression » serait faux :
+    // l'achat en cours reste, sans la personne, jusqu'à la fin du mois payé (0063), pour ne pas servir deux fois.
     expect(text(privacyPolicy)).toContain("ne reçoit jamais votre moyen de paiement");
     expect(text(privacyPolicyEn)).toContain("never receives your payment method");
-    expect(text(privacyPolicy)).toContain("Vos achats d'abonnement et ce que votre compte utilise chaque mois\u00a0: 13 mois après la fin du mois concerné, et jamais après la suppression de votre compte.");
-    expect(text(privacyPolicyEn)).toContain("Your subscription purchases and what your account uses each month: 13 months after the end of the month concerned, and never after your account is deleted.");
+    expect(text(privacyPolicy)).toContain("Vos achats d'abonnement et ce que votre compte utilise chaque mois\u00a0: 13 mois après la fin du mois concerné. Si vous supprimez votre compte, tout cela est effacé, sauf l'achat d'un mois payé encore en cours\u00a0: son numéro, sa formule, ses dates et ce qui en a été utilisé restent jusqu'à la fin de ce mois, sans votre nom ni votre numéro de membre");
+    expect(text(privacyPolicyEn)).toContain("Your subscription purchases and what your account uses each month: 13 months after the end of the month concerned. If you delete your account, all of this is erased, except the purchase of a paid month that is still running: its number, its plan, its dates and what was used of it stay until the end of that month, without your name or your member number");
     expect(text(privacyPolicy)).toContain("Si vous avez un abonnement, Spotto conserve son type, sa date de fin, d'où vient l'information et la date de sa dernière mise à jour");
     expect(text(privacyPolicy)).toContain("Votre statut d'abonnement : gardé tant que votre compte existe, mis à jour à chaque changement, et effacé avec votre compte.");
     expect(text(privacyPolicyEn)).toContain("If you have a subscription, Spotto keeps its type, its end date, where the information came from and the date it was last updated");

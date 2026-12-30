@@ -332,7 +332,7 @@ export const MEMBER_ENTITLEMENT_EXPORT_COLUMNS = "entitlement, expires_at, sourc
 // Les trois formules (migration 0063). Jamais les numéros de transaction
 // d'Apple : ils servent au serveur à reconnaître l'abonnement, et le membre
 // les a sur les reçus d'Apple.
-export const APPLE_PERIOD_EXPORT_COLUMNS = "entitlement, started_at, ends_at, revoked_at, will_renew, product_id, environment, signed_at, updated_at";
+export const APPLE_PERIOD_EXPORT_COLUMNS = "entitlement, started_at, ends_at, revoked_at, will_renew, renews_as, renewal_signed_at, used_searches, used_photos, used_videos, used_live_seconds, product_id, environment, signed_at, updated_at";
 export const PURCHASE_BONUS_EXPORT_COLUMNS = "id, network, order_ref, searches, photos, granted_at";
 export const MEMBER_USAGE_EXPORT_COLUMNS = "period_start, period_end, formula, searches, search_calls, photos, videos, live_seconds, tryon_cost_usd, updated_at";
 export const REWARD_REF_EXPORT_COLUMNS = "month, created_at";

@@ -8,8 +8,10 @@
 -- perdus : la consommation enregistrée, les bonus d'achat et les abonnements
 -- Apple (l'app et Apple les présentent de nouveau si 0063 est remise) :
 --   drop function if exists member_formulas_version();
+--   drop trigger if exists apple_transactions_release on profiles;
+--   drop function if exists apple_transactions_release();
 --   drop function if exists formulas_purge(integer);
---   drop function if exists subscription_apply(uuid, text, text, text, text, timestamptz, timestamptz, timestamptz, boolean, text, timestamptz);
+--   drop function if exists subscription_apply(uuid, text, text, text, text, timestamptz, timestamptz, timestamptz, boolean, text, text, timestamptz, boolean);
 --   drop function if exists grant_purchase_bonus(uuid, text, text, boolean, timestamptz);
 --   drop function if exists tryon_live_beat(uuid, uuid, timestamptz);
 --   drop function if exists tryon_finish(uuid, uuid, text, text, integer, numeric, integer, integer, numeric, numeric, text, timestamptz);
@@ -36,7 +38,9 @@
 --    main dans Supabase (Table Editor) : effet immédiat, aucune mise en ligne.
 -- 2. apple_transactions : une ligne par période payée chez Apple. Un
 --    renouvellement signé avant l'heure, un remboursement du mois passé ou un
---    second abonnement ne touchent ainsi que leur propre période.
+--    second abonnement ne touchent ainsi que leur propre période. Compte
+--    supprimé pendant un mois payé : l'achat reste jusqu'à la fin de ce mois,
+--    sans le membre, avec ce qui en a été utilisé (apple_transactions_release).
 --    member_entitlements (0053) ne change pas : les droits donnés à la main.
 -- 3. purchase_bonuses : +recherches et +essais photo à chaque achat signalé
 --    par un réseau d'affiliation, une seule fois par commande, ajoutés à la
@@ -58,7 +62,8 @@
 --    offerts (0042) restent valables. Les fonctions de 0042 ne changent pas.
 -- 8. subscription_apply : un achat ou un renouvellement signé par Apple, déjà
 --    vérifié par le serveur. Un abonnement n'appartient qu'à un seul membre ;
---    repris après une interruption, il suit le compte qui paie.
+--    repris après une interruption, il suit le compte qui paie ; son compte
+--    supprimé, celui qui le présente le reprend, avec ce qui reste du mois.
 --
 -- Facultative pour le serveur : sans elle, tout fonctionne comme avant (100
 -- recherches et 5 essais par mois civil). À appliquer APRÈS 0042 et 0053.
@@ -80,10 +85,11 @@ $$;
 -- ---- 1. Les formules et leurs quotas ----
 create table if not exists formula_settings (
   formula text primary key check (formula in ('gratuit', 'video', 'miroir')),
-  -- Recherches par période, et par jour (garde-fou contre les robots ; jamais
-  -- plus du tiers du plafond du jour de tout le service, voir serpapi_quota_v3).
+  -- Recherches par période, et par jour (jamais plus du tiers du plafond du
+  -- jour de tout le service, voir serpapi_quota_v3). Vide : aucune limite du
+  -- jour. Une formule payante n'a que son plafond du mois.
   searches integer not null check (searches between 0 and 100000),
-  searches_per_day integer not null check (searches_per_day between 1 and 10000),
+  searches_per_day integer check (searches_per_day between 1 and 10000),
   -- Vrai : le compteur est affiché. Faux : plafond d'usage raisonnable, écrit dans les conditions.
   searches_shown boolean not null,
   photos integer not null check (photos between 0 and 10000),
@@ -99,8 +105,8 @@ create table if not exists formula_settings (
 insert into formula_settings (formula, searches, searches_per_day, searches_shown, photos, videos, live_minutes, bonus_searches, bonus_photos)
 values
   ('gratuit', 250, 50, true, 5, 0, 0, 100, 5),
-  ('video', 500, 50, false, 100, 30, 0, 100, 0),
-  ('miroir', 500, 50, false, 200, 50, 30, 100, 0)
+  ('video', 500, null, false, 100, 30, 0, 100, 0),
+  ('miroir', 500, null, false, 200, 50, 30, 100, 0)
 on conflict (formula) do nothing;
 alter table formula_settings enable row level security;
 revoke all on table formula_settings from public, anon, authenticated;
@@ -114,8 +120,9 @@ create table if not exists apple_transactions (
   transaction_id text primary key check (transaction_id ~ '^[0-9]{1,40}$'),
   -- Le même du premier achat à la fin de l'abonnement.
   original_transaction_id text not null check (original_transaction_id ~ '^[0-9]{1,40}$'),
-  -- Vide : achat remboursé avant qu'un membre ne le présente. Gardé pour
-  -- qu'il ne puisse plus servir.
+  -- Vide : achat gardé sans compte jusqu'à la fin de sa période, pour ne pas
+  -- servir deux fois (remboursé avant qu'un membre ne le présente, ou en cours
+  -- quand son compte a été supprimé).
   user_id uuid references profiles(id) on delete cascade,
   entitlement text not null check (entitlement in ('video', 'miroir')),
   product_id text not null check (char_length(product_id) between 1 and 200),
@@ -126,7 +133,16 @@ create table if not exists apple_transactions (
   revoked_at timestamptz,
   -- Vide : Apple ne l'a pas encore dit.
   will_renew boolean,
+  -- La formule du prochain renouvellement : une autre quand le membre en a
+  -- choisi une plus basse, qui attend la fin de la période.
+  renews_as text check (renews_as is null or renews_as in ('video', 'miroir')),
   renewal_signed_at timestamptz,
+  -- Déjà utilisé de cette période par un compte supprimé depuis : qui reprend
+  -- l'abonnement a ce qui reste du mois payé.
+  used_searches integer not null default 0 check (used_searches >= 0),
+  used_photos integer not null default 0 check (used_photos >= 0),
+  used_videos integer not null default 0 check (used_videos >= 0),
+  used_live_seconds integer not null default 0 check (used_live_seconds >= 0),
   signed_at timestamptz not null,
   updated_at timestamptz not null default now()
 );
@@ -203,21 +219,55 @@ alter table member_usage enable row level security;
 revoke all on table member_usage from public, anon, authenticated;
 grant select, insert, update, delete on table member_usage to service_role;
 
+-- Un compte supprimé : ses achats en cours restent jusqu'à la fin de leur
+-- période, sans lui, avec ce qu'il en a utilisé ; tout le reste part. Sinon un
+-- seul paiement donnerait un mois entier à chaque nouveau compte, et un achat
+-- remboursé servirait de nouveau. Avec les droits du propriétaire (comme 0038 :
+-- sinon la suppression échoue) ; une panne ici ne l'empêche jamais.
+create or replace function apple_transactions_release()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update apple_transactions t
+    set user_id = null,
+        (used_searches, used_photos, used_videos, used_live_seconds) = (
+          select t.used_searches + coalesce(sum(u.searches), 0), t.used_photos + coalesce(sum(u.photos), 0),
+                 t.used_videos + coalesce(sum(u.videos), 0), t.used_live_seconds + coalesce(sum(u.live_seconds), 0)
+            from member_usage u
+            where u.user_id = old.id and u.period_start = t.started_at)
+    where t.user_id = old.id and t.ends_at > clock_timestamp();
+  return old;
+exception when others then
+  raise warning 'apple_transactions_release : %', sqlstate;
+  return old;
+end;
+$$;
+drop trigger if exists apple_transactions_release on profiles;
+create trigger apple_transactions_release before delete on profiles
+  for each row execute function apple_transactions_release();
+
 -- ---- 5. La formule d'un membre à un instant ----
 -- Les périodes payées d'un membre, avec leur vraie fin : un remboursement, ou
 -- la période suivante du même abonnement (changement de formule), l'avance.
+-- next_formula : ce qui suit, d'après cette période suivante si elle est déjà
+-- payée, sinon d'après le renouvellement annoncé par Apple.
 create or replace function apple_periods(p_user_id uuid)
-returns table (entitlement text, started_at timestamptz, ends_at timestamptz, will_renew boolean, sandbox boolean)
+returns table (entitlement text, started_at timestamptz, ends_at timestamptz, will_renew boolean, sandbox boolean, next_formula text, transaction_id text)
 language sql
 stable
 set search_path = public
 as $$
-  select p.entitlement, p.started_at, p.ends_at, p.will_renew, p.sandbox
+  select p.entitlement, p.started_at, p.ends_at, p.will_renew, p.sandbox, p.next_formula, p.transaction_id
     from (
-      select t.entitlement, t.started_at, t.will_renew, t.environment = 'Sandbox' as sandbox,
-             least(t.ends_at, t.revoked_at, lead(t.started_at) over (partition by t.original_transaction_id order by t.started_at, t.signed_at)) as ends_at
+      select t.transaction_id, t.entitlement, t.started_at, t.will_renew, t.environment = 'Sandbox' as sandbox,
+             least(t.ends_at, t.revoked_at, lead(t.started_at) over w) as ends_at,
+             coalesce(lead(t.entitlement) over w, case when t.will_renew then t.renews_as end) as next_formula
         from apple_transactions t
         where t.user_id = p_user_id
+        window w as (partition by t.original_transaction_id order by t.started_at, t.signed_at)
     ) p
     where p.ends_at > p.started_at;
 $$;
@@ -227,13 +277,19 @@ $$;
 -- counts_from : l'instant depuis lequel la consommation compte. C'est le début
 -- de la période, sauf pour un achat d'essai d'Apple (Sandbox) : il se
 -- renouvelle toutes les quelques minutes, on compte donc sur 30 jours.
+-- paid : Apple fait payer ce membre en ce moment, même si la formule montrée
+-- est une autre, donnée à la main ; faux : rien n'est prélevé nulle part.
+-- next_formula : la formule qui suit, vide si c'est la même. used_… : déjà
+-- utilisé de la période payée par un compte supprimé depuis.
 create or replace function member_formula(p_user_id uuid, p_subscriptions boolean, p_at timestamptz default null)
 returns table (
   formula text, period_start timestamptz, period_end timestamptz,
   searches integer, searches_per_day integer, searches_shown boolean,
   photos integer, videos integer, live_seconds integer,
   bonus_searches integer, bonus_photos integer,
-  gain_searches integer, gain_photos integer, will_renew boolean, counts_from timestamptz
+  gain_searches integer, gain_photos integer, will_renew boolean, counts_from timestamptz,
+  paid boolean, next_formula text,
+  used_searches integer, used_photos integer, used_videos integer, used_live_seconds integer
 )
 language plpgsql
 stable
@@ -251,6 +307,10 @@ declare
   v_end timestamptz;
   v_renew boolean;
   v_sandbox boolean;
+  v_paid boolean := false;
+  v_following text;
+  v_transaction text;
+  v_apple apple_transactions%rowtype;
   v_last_end timestamptz;
   v_bonus_start timestamptz;
   v_settings formula_settings%rowtype;
@@ -268,19 +328,21 @@ begin
   if p_subscriptions then
     -- Le miroir d'abord ; puis une période payée avant un droit donné à la
     -- main (sans période à lui) ; puis la période la plus récente.
-    select r.entitlement, r.started_at, r.ends_at, r.will_renew, r.sandbox
-      into v_formula, v_start, v_end, v_renew, v_sandbox
+    select r.entitlement, r.started_at, r.ends_at, r.will_renew, r.sandbox, r.next_formula, r.transaction_id
+      into v_formula, v_start, v_end, v_renew, v_sandbox, v_following, v_transaction
       from (
-        select a.entitlement, a.started_at, a.ends_at, a.will_renew, a.sandbox
+        select a.entitlement, a.started_at, a.ends_at, a.will_renew, a.sandbox, a.next_formula, a.transaction_id
           from apple_periods(p_user_id) a
           where a.started_at <= v_at and a.ends_at > v_at
         union all
-        select e.entitlement, null, null, null, false
+        select e.entitlement, null, null, null, false, null, null
           from member_entitlements e
           where e.user_id = p_user_id and (e.expires_at is null or e.expires_at > v_at)
       ) r
       order by (r.entitlement = 'miroir') desc, r.started_at desc nulls last
       limit 1;
+    v_paid := exists (select 1 from apple_periods(p_user_id) a where a.started_at <= v_at and a.ends_at > v_at);
+    select * into v_apple from apple_transactions t where t.transaction_id = v_transaction;
   end if;
 
   if v_formula is null or v_start is null then
@@ -328,17 +390,24 @@ begin
     v_settings.photos + v_bonus_photos, v_settings.videos, v_settings.live_minutes * 60,
     v_bonus_searches, v_bonus_photos,
     v_settings.bonus_searches, v_settings.bonus_photos, v_renew,
-    case when v_sandbox then least(v_start, v_at - interval '30 days') else v_start end;
+    case when v_sandbox then least(v_start, v_at - interval '30 days') else v_start end,
+    v_paid, case when v_following <> v_formula then v_following end,
+    coalesce(v_apple.used_searches, 0), coalesce(v_apple.used_photos, 0), coalesce(v_apple.used_videos, 0), coalesce(v_apple.used_live_seconds, 0);
 end;
 $$;
 
 -- ---- 6. Le plafond des recherches, avec la période du membre ----
 -- Corps de serpapi_quota_v2 (0053), avec : la période et les parts de
 -- member_formula, au lieu du mois civil et de parts données par le serveur ;
--- la réserve des abonnés pour un compte gratuit seulement ; la consommation
--- écrite à chaque place réservée. La part du jour d'un membre ne dépasse jamais
--- le tiers du plafond du jour du service : sinon, avec un petit plafond, un
--- seul compte fermerait la recherche à tous pour la journée.
+-- la réserve des abonnés pour un compte gratuit ; la consommation écrite à
+-- chaque place réservée. Un seul compte ne doit pas fermer la recherche à tous
+-- pour la journée :
+-- - une part du jour ne dépasse jamais le tiers du plafond du jour du service ;
+-- - une formule payante n'a pas de part du jour (user_day_cap vide). Qui a
+--   pourtant pris ce tiers à lui seul laisse la réserve aux AUTRES abonnés : il
+--   s'arrête avec les comptes gratuits (refus « day »), donc seulement un jour
+--   où le service est presque plein. Compté en APPELS, comme ce plafond
+--   (user_day_calls) : une recherche en prend jusqu'à trois.
 create or replace function serpapi_quota_v3(
   p_daily_cap integer,
   p_monthly_cap integer,
@@ -353,7 +422,8 @@ create or replace function serpapi_quota_v3(
 returns table (
   allowed boolean, refused_by text, day_count integer, month_count integer, user_day_count integer,
   next_renewal date, reservation_id bigint, user_month_count integer, month_resets_on date,
-  formula text, user_month_cap integer, user_day_cap integer, user_month_shown boolean, user_month_bonus integer, period_end timestamptz
+  formula text, user_month_cap integer, user_day_cap integer, user_month_shown boolean, user_month_bonus integer, period_end timestamptz,
+  user_day_calls integer
 )
 language plpgsql
 set search_path = public
@@ -371,7 +441,9 @@ declare
   v_month integer;
   v_user integer;
   v_user_period integer;
+  v_user_calls integer;
   v_stores integer;
+  v_third integer;
   v_user_daily_cap integer;
   v_reservation bigint;
   v_refused text;
@@ -393,7 +465,9 @@ begin
   v_percent := case when p_subscriptions and v_formula.formula = 'gratuit' then p_reserve_percent else 0 end;
   v_daily_cap := ((p_daily_cap::bigint * (100 - v_percent)) / 100)::integer;
   v_monthly_cap := ((p_monthly_cap::bigint * (100 - v_percent)) / 100)::integer;
-  v_user_daily_cap := least(v_formula.searches_per_day, ceil(p_daily_cap / 3.0)::integer);
+  v_third := ceil(p_daily_cap / 3.0)::integer;
+  -- least ignore un vide : un compte gratuit garde toujours cette borne.
+  v_user_daily_cap := case when v_formula.formula = 'gratuit' or v_formula.searches_per_day is not null then least(v_formula.searches_per_day, v_third) end;
 
   select count(*) filter (where c.called_at >= v_day_start), count(*)
     into v_day, v_month
@@ -402,8 +476,9 @@ begin
       and c.released_at is null;
 
   -- La période peut commencer en cours de journée (un abonnement).
-  select count(*) filter (where s.created_at >= v_day_start), count(*) filter (where s.created_at >= v_formula.counts_from)
-    into v_user, v_user_period
+  select count(*) filter (where s.created_at >= v_day_start), count(*) filter (where s.created_at >= v_formula.counts_from),
+         coalesce(sum(case when s.lens_from_cache then 0 else 1 end + s.shopping_calls) filter (where s.created_at >= v_day_start), 0)
+    into v_user, v_user_period, v_user_calls
     from product_searches s
     where s.user_id = p_user_id
       and s.status in ('processing', 'completed', 'failed')
@@ -419,6 +494,11 @@ begin
     where s.user_id = p_user_id
       and m.stores_requested_at >= v_day_start and m.stores_requested_at <= v_at;
   v_user := v_user + v_stores;
+  v_user_calls := v_user_calls + v_stores;
+  v_user_period := v_user_period + v_formula.used_searches;
+  if v_user_daily_cap is null and v_user_calls >= v_third then
+    v_daily_cap := ((p_daily_cap::bigint * (100 - p_reserve_percent)) / 100)::integer;
+  end if;
 
   v_refused := case
     when v_month >= v_monthly_cap then 'month'
@@ -432,17 +512,18 @@ begin
     v_day := v_day + 1;
     v_month := v_month + 1;
     v_user := v_user + 1;
+    v_user_calls := v_user_calls + 1;
     v_user_period := v_user_period + 1;
     -- Plusieurs appels pour une même recherche : elle ne compte qu'une fois
     -- (greatest), chaque appel réservé compte (search_calls).
     insert into member_usage as u (user_id, period_start, period_end, formula, searches, search_calls, updated_at)
-      values (p_user_id, v_formula.period_start, v_formula.period_end, v_formula.formula, v_user_period, 1, v_at)
+      values (p_user_id, v_formula.period_start, v_formula.period_end, v_formula.formula, v_user_period - v_formula.used_searches, 1, v_at)
       on conflict (user_id, period_start) do update
         set searches = greatest(u.searches, excluded.searches), search_calls = u.search_calls + 1,
             period_end = excluded.period_end, formula = excluded.formula, updated_at = excluded.updated_at;
   end if;
   return query select v_refused is null, v_refused, v_day, v_month, v_user, v_next, v_reservation, v_user_period, v_resets,
-    v_formula.formula, v_formula.searches, v_user_daily_cap, v_formula.searches_shown, v_formula.bonus_searches, v_formula.period_end;
+    v_formula.formula, v_formula.searches, v_user_daily_cap, v_formula.searches_shown, v_formula.bonus_searches, v_formula.period_end, v_user_calls;
 end;
 $$;
 
@@ -520,9 +601,9 @@ begin
   select coalesce(sum(g.remaining), 0) into v_offered from tryon_bonus_grants g
     where g.user_id = p_user_id and g.remaining > 0 and g.expires_at > v_at;
   return query select v_formula.formula, v_formula.period_end, v_formula.will_renew,
-    v_formula.photos, greatest(v_formula.photos - v_photos, 0),
-    v_formula.videos, greatest(v_formula.videos - v_videos, 0),
-    v_formula.live_seconds, greatest(v_formula.live_seconds - v_seconds, 0),
+    v_formula.photos, greatest(v_formula.photos - v_photos - v_formula.used_photos, 0),
+    v_formula.videos, greatest(v_formula.videos - v_videos - v_formula.used_videos, 0),
+    v_formula.live_seconds, greatest(v_formula.live_seconds - v_seconds - v_formula.used_live_seconds, 0),
     v_formula.bonus_photos, v_offered;
 end;
 $$;
@@ -942,11 +1023,15 @@ $$;
 -- transaction, jamais celle d'une autre. p_user_id vide : message d'Apple (le
 -- membre est celui qui a déjà cet abonnement). p_will_renew vide : l'achat
 -- seul, présenté par l'app ; seuls les messages d'Apple disent le
--- renouvellement, le délai de grâce et un remboursement annulé. Réponses :
+-- renouvellement, le délai de grâce et un remboursement annulé. p_renews_as :
+-- la formule du prochain renouvellement, dite avec p_will_renew. Un compte
+-- supprimé depuis (p_user_id introuvable) vaut un message sans compte.
+-- p_from_deleted : l'achat a été payé par un AUTRE compte, supprimé depuis. Réponses :
 -- applied ; stale (on sait déjà plus récent de cette transaction) ;
 -- other_member (abonnement lié à un autre compte ; après une vraie
 -- interruption, il suit le compte qui paie) ; unknown (personne ne l'a encore
--- présenté ; un achat déjà remboursé est alors noté, sans membre).
+-- présenté ; un achat déjà remboursé est alors noté, sans membre, et celui
+-- gardé d'un compte supprimé reste à jour).
 create or replace function subscription_apply(
   p_user_id uuid,
   p_original_transaction_id text,
@@ -957,8 +1042,10 @@ create or replace function subscription_apply(
   p_expires_at timestamptz,
   p_revoked_at timestamptz,
   p_will_renew boolean,
+  p_renews_as text,
   p_environment text,
-  p_signed_at timestamptz
+  p_signed_at timestamptz,
+  p_from_deleted boolean default false
 )
 returns text
 language plpgsql
@@ -969,25 +1056,37 @@ declare
   v_user uuid := p_user_id;
   v_owner uuid;
   v_last_end timestamptz;
+  v_started timestamptz := p_period_started_at;
 begin
   if p_original_transaction_id is null or p_transaction_id is null or p_product_id is null
      or p_entitlement is null or p_entitlement not in ('video', 'miroir')
+     or (p_renews_as is not null and p_renews_as not in ('video', 'miroir'))
      or p_period_started_at is null or p_expires_at is null or p_expires_at <= p_period_started_at
      or p_environment is null or p_signed_at is null then
     raise exception 'subscription_apply : paramètres invalides';
+  end if;
+  -- L'heure d'Apple et celle de la base diffèrent parfois de quelques minutes :
+  -- une période déjà commencée quand Apple l'a signée commence tout de suite.
+  -- Un renouvellement signé avant l'heure (jusqu'à 24 h) attend, lui, son jour.
+  if p_signed_at >= p_period_started_at and p_period_started_at <= clock_timestamp() + interval '5 minutes' then
+    v_started := least(p_period_started_at, clock_timestamp());
+  end if;
+  if not exists (select 1 from profiles p where p.id = v_user) then
+    v_user := null;
   end if;
   perform pg_advisory_xact_lock(hashtext('subscription:' || p_original_transaction_id));
   select * into v_row from apple_transactions t where t.transaction_id = p_transaction_id for update;
   v_owner := v_row.user_id;
   if v_owner is null then
     -- Une période nouvelle : au membre de la dernière période connue, tant que
-    -- l'abonnement ne s'est pas arrêté.
+    -- l'abonnement ne s'est pas arrêté. Payée par un compte supprimé, elle reste
+    -- à qui l'a repris, même après un arrêt : jamais entre deux comptes vivants.
     select t.user_id into v_owner from apple_transactions t
       where t.original_transaction_id = p_original_transaction_id and t.user_id is not null
       order by t.started_at desc limit 1;
     select max(least(t.ends_at, t.revoked_at)) into v_last_end from apple_transactions t
       where t.original_transaction_id = p_original_transaction_id and t.user_id is not null;
-    if v_user is not null and p_period_started_at > v_last_end then
+    if v_user is not null and not p_from_deleted and p_period_started_at > v_last_end then
       v_owner := null;
     end if;
   end if;
@@ -995,38 +1094,43 @@ begin
     return 'other_member';
   end if;
   v_user := coalesce(v_owner, v_user);
+  -- Gardé sans compte : tout ce qui reste de cet abonnement passe à qui le
+  -- reprend, même si l'iPhone présente une copie plus ancienne que la nôtre.
+  if v_user is not null then
+    update apple_transactions t set user_id = v_user where t.original_transaction_id = p_original_transaction_id and t.user_id is null;
+  end if;
 
   if v_row.signed_at > p_signed_at then
     -- Le renouvellement est signé à part : il peut nous apprendre quelque chose.
     if p_will_renew is not null and (v_row.renewal_signed_at is null or v_row.renewal_signed_at <= p_signed_at) then
       update apple_transactions t
-        set will_renew = p_will_renew, renewal_signed_at = p_signed_at, ends_at = greatest(t.ends_at, p_expires_at), updated_at = clock_timestamp()
+        set will_renew = p_will_renew, renews_as = p_renews_as, renewal_signed_at = p_signed_at, ends_at = greatest(t.ends_at, p_expires_at), updated_at = clock_timestamp()
         where t.transaction_id = p_transaction_id;
     end if;
     return 'stale';
   end if;
-  if not exists (select 1 from profiles p where p.id = v_user) then
-    v_user := null;
-  end if;
-  if v_user is null and p_revoked_at is null then
+  if v_user is null and p_revoked_at is null and v_row.transaction_id is null then
     return 'unknown';
   end if;
-  insert into apple_transactions as m (transaction_id, original_transaction_id, user_id, entitlement, product_id, environment, started_at, ends_at, revoked_at, will_renew, renewal_signed_at, signed_at, updated_at)
-    values (p_transaction_id, p_original_transaction_id, v_user, p_entitlement, p_product_id, p_environment, p_period_started_at, p_expires_at, p_revoked_at,
-            p_will_renew, case when p_will_renew is not null then p_signed_at end, p_signed_at, clock_timestamp())
+  insert into apple_transactions as m (transaction_id, original_transaction_id, user_id, entitlement, product_id, environment, started_at, ends_at, revoked_at, will_renew, renews_as, renewal_signed_at, signed_at, updated_at)
+    values (p_transaction_id, p_original_transaction_id, v_user, p_entitlement, p_product_id, p_environment, v_started, p_expires_at, p_revoked_at,
+            p_will_renew, p_renews_as, case when p_will_renew is not null then p_signed_at end, p_signed_at, clock_timestamp())
     on conflict (transaction_id) do update
       set user_id = excluded.user_id, entitlement = excluded.entitlement, product_id = excluded.product_id, environment = excluded.environment,
-          started_at = excluded.started_at,
+          -- Le premier début écrit reste : la consommation de la période y est rangée.
+          started_at = least(m.started_at, excluded.started_at),
           ends_at = case when p_will_renew is null then greatest(m.ends_at, excluded.ends_at) else excluded.ends_at end,
           revoked_at = case when p_will_renew is null then coalesce(excluded.revoked_at, m.revoked_at) else excluded.revoked_at end,
-          will_renew = coalesce(excluded.will_renew, m.will_renew), renewal_signed_at = coalesce(excluded.renewal_signed_at, m.renewal_signed_at),
+          will_renew = coalesce(excluded.will_renew, m.will_renew),
+          renews_as = case when p_will_renew is null then m.renews_as else excluded.renews_as end, renewal_signed_at = coalesce(excluded.renewal_signed_at, m.renewal_signed_at),
           signed_at = excluded.signed_at, updated_at = excluded.updated_at;
   return case when v_user is null then 'unknown' else 'applied' end;
 end;
 $$;
 
 -- Au-delà de la durée promise : la consommation, les bonus, les périodes
--- payées et les messages d'Apple.
+-- payées et les messages d'Apple. Un achat gardé sans compte : dès la fin de sa
+-- période, il ne peut plus servir.
 create or replace function formulas_purge(p_months integer default 13)
 returns void
 language plpgsql
@@ -1039,7 +1143,7 @@ begin
   delete from member_usage u where u.period_end < clock_timestamp() - make_interval(months => p_months);
   delete from purchase_bonuses b where b.granted_at < clock_timestamp() - make_interval(months => p_months);
   delete from reward_refs r where r.created_at < clock_timestamp() - make_interval(months => p_months);
-  delete from apple_transactions t where t.ends_at < clock_timestamp() - make_interval(months => p_months);
+  delete from apple_transactions t where t.ends_at < clock_timestamp() - make_interval(months => p_months) or (t.user_id is null and t.ends_at < clock_timestamp());
   delete from apple_notifications n where n.received_at < clock_timestamp() - make_interval(months => p_months);
 end;
 $$;
@@ -1063,7 +1167,7 @@ begin
   for v_function in
     select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.proname in (
-        'apple_periods', 'member_formula', 'serpapi_quota_v3', 'tryon_remaining_v2', 'tryon_spend', 'tryon_note_usage', 'tryon_unreported_seconds', 'tryon_close_stale',
+        'apple_transactions_release', 'apple_periods', 'member_formula', 'serpapi_quota_v3', 'tryon_remaining_v2', 'tryon_spend', 'tryon_note_usage', 'tryon_unreported_seconds', 'tryon_close_stale',
         'tryon_reserve_v2', 'tryon_finish', 'tryon_live_beat', 'grant_purchase_bonus', 'subscription_apply', 'formulas_purge', 'member_formulas_version')
   loop
     execute format('revoke all on function %s from public, anon, authenticated', v_function);

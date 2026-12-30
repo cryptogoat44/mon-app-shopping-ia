@@ -85,8 +85,11 @@ export const FORMULA_QUOTA_ROWS = z
       month_resets_on: z.string().regex(DAY),
       formula: z.enum(FORMULAS),
       user_month_cap: z.number().int().nonnegative(),
-      user_day_cap: z.number().int().positive(),
+      // Vide : aucune part du jour (une formule payante).
+      user_day_cap: z.number().int().positive().nullable(),
       user_month_shown: z.boolean(),
+      // Les appels qu'elle a pris aujourd'hui (user_day_count : ses recherches).
+      user_day_calls: z.number().int().nonnegative(),
       period_end: z.string().refine((value) => !Number.isNaN(Date.parse(value))),
     })
   )
@@ -231,8 +234,8 @@ async function callFormulaQuota(fastify: FastifyInstance, log: FastifyBaseLogger
   const formulas = FORMULA_QUOTA_ROWS.safeParse(data);
   if (error || !rows.success || !formulas.success) throw unreadable(log, error);
   const formula = formulas.data[0]!;
-  // La base borne la part du jour (un tiers du plafond du service), pas celle du
-  // mois : promise au membre, elle ne se réduit pas en silence. Dit une fois.
+  // La base protège le plafond du jour du service (un tiers au plus par membre),
+  // pas celui du mois : la part promise ne se réduit pas en silence. Dit une fois.
   if (!monthShareWarned && formula.user_month_cap >= caps.monthly) {
     monthShareWarned = true;
     log.warn({ monthlyCap: caps.monthly }, "Recherches : un seul membre peut épuiser SERPAPI_MONTHLY_CAP, à relever (SETUP.md)");
@@ -244,7 +247,7 @@ async function callFormulaQuota(fastify: FastifyInstance, log: FastifyBaseLogger
       subscriber,
       monthlyCap: formula.user_month_cap,
       reservePercent: subscriber ? 0 : reservePercent,
-      period: { dayCap: formula.user_day_cap, shown: formula.user_month_shown, endsAt: new Date(formula.period_end) },
+      period: { dayCap: formula.user_day_cap, dayCalls: formula.user_day_calls, leftToOthers: reservePercent, shown: formula.user_month_shown, endsAt: new Date(formula.period_end) },
     },
   };
 }
@@ -268,13 +271,25 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * normal. Quotas par membre (`tier`, 0053) : un compte gratuit arrêté par la
  * réserve des abonnés (70 % atteints, le plafond total pas encore) donne sa
  * propre alerte (« reserve_day », « reserve_month »), une par jour ou par
- * cycle ; le plafond total, une autre. */
+ * cycle ; le plafond total, une autre. Avec 0063, un abonné sans part du jour
+ * arrêté au même seuil (il a pris le tiers du jour à lui seul) : « tiers_day »,
+ * le signe d'un plafond du jour trop bas, ou d'un robot. */
 export function alertIfServiceClosed(log: Pick<FastifyBaseLogger, "warn">, row: QuotaRow, caps: SearchCaps, now = new Date(), tier: SearchTier | null = null): void {
   if (row.allowed || row.refused_by === "user" || row.refused_by === "user_month") return;
   const day = row.refused_by === "day";
   const reserve = tier?.reservePercent ?? 0;
   const reserveOnly = reserve > 0 && (day ? row.day_count < caps.daily : row.month_count < caps.monthly);
   const dayKey = parisDayStart(now).toISOString();
+  if (day && tier?.period?.dayCap === null && row.day_count < caps.daily) {
+    raiseAlert(log, {
+      kind: "plafond_recherches",
+      message: `Un seul abonné a pris plus du tiers du plafond du jour des recherches (${caps.daily}) : il s'arrête jusqu'à minuit, le reste est gardé aux autres abonnés`,
+      tags: { plafond: "tiers_day" },
+      onceKey: `plafond_recherches:tiers_day:${dayKey}`,
+      onceMs: DAY_MS,
+    });
+    return;
+  }
   if (reserveOnly) {
     const share = 100 - reserve;
     raiseAlert(log, {

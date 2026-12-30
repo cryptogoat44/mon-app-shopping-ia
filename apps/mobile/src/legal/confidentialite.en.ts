@@ -119,7 +119,8 @@
 // paragraphe de plus dans la section des alertes, en « peut » (NIGHT_PRICE_CHECK_ENABLED, éteint par défaut) — le
 // serveur relit la nuit la page publique de la boutique des Envies suivies (apps/backend/src/lib/nightPrices.ts).
 // 30 December 2026 ("plans" and "rewards" lots), still WITHOUT changing LEGAL_DOCUMENT_VERSIONS (to be reviewed by the lawyer
-// before any sale): each account's own month, what the server keeps of usage and Apple purchases (13 months), purchase rewards.
+// before any sale): each account's own month, what the server keeps of usage and Apple purchases (13 months), purchase rewards. Account deleted
+// during a paid month: the purchase stays without the person until that month ends (migration 0063). To be reviewed by the lawyer.
 import { APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import { privacyExtraEn } from "../legal-extra/confidentialite-extra";
 import { PUBLISHER_EN } from "./publisher";
@@ -343,7 +344,7 @@ export function buildPrivacyPolicyEn(extra: PrivacyExtra): LegalDocument {
             "Error reports (Sentry) and usage statistics (PostHog): [To be verified: retention periods of these services for our plan, and the period to retain].",
           ],
           "When you delete your account, your data and photos are erased immediately and permanently: profile, searches, My purchases, Wishlist, collections, posts, comments, mentions, tagged people, likes, saved posts, follows, notifications, alerts and “No longer available” reports, links between your searches and videos, “That's the piece” votes, clicks to retailers, consents. Cached answers, which are linked to no account, are not affected: they are deleted on their own (see above). A video's record, which contains nothing about you, also remains.",
-          "Your subscription status: kept for as long as your account exists, updated whenever it changes, and erased with your account. Your subscription purchases and what your account uses each month: 13 months after the end of the month concerned, and never after your account is deleted. The searches you have left are recalculated from your search history, including the content-free lines of erased searches.",
+          "Your subscription status: kept for as long as your account exists, updated whenever it changes, and erased with your account. Your subscription purchases and what your account uses each month: 13 months after the end of the month concerned. If you delete your account, all of this is erased, except the purchase of a paid month that is still running: its number, its plan, its dates and what was used of it stay until the end of that month, without your name or your member number, so that the same purchase can't be used twice. The searches you have left are recalculated from your search history, including the content-free lines of erased searches.",
         ],
       },
       {
