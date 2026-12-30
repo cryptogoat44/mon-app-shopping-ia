@@ -51,7 +51,7 @@ function ItemRow({ item, owner, canTalk }: { item: SharedCollectionItem; owner: 
   const [kept, setKept] = useState(false);
   const image = sharedItemImage(item);
   // Retour du fondateur (30 décembre 2026) : l'annonce a été retirée par la boutique. Dit sur cet écran seulement.
-  const gone = useGoneListing(item.merchantUrl);
+  const gone = useGoneListing(item.directUrl ?? item.merchantUrl);
   const price = sharedItemPrice(item, getActiveLocale());
   // La boutique est dans son lien ; sans lien, elle s'écrit sous le prix.
   const shop = item.merchantUrl ? null : item.merchantName;

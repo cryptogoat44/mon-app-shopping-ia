@@ -2320,6 +2320,62 @@ export const fr = {
       date: (date: string) => `à partir du ${date}`,
       dateTime: (date: string, time: string) => `à partir du ${date}, ${time}`,
     },
+    // Formules (croquis « spotter » et « limite » validés par le fondateur le 30 décembre 2026) : le compteur du mois d'un
+    // compte gratuit, et la feuille quand il est à zéro. Tous les nombres viennent du serveur.
+    month: {
+      // Un nombre ne se sépare pas de son mot en fin de ligne.
+      counter: (n: number) => (n < 2 ? `${n} recherche restante` : `${n} recherches restantes`),
+      counterHint: "Ouvre Ma formule",
+      usedUp: (limit: number) => (limit < 2 ? "Votre recherche est utilisée" : `Vos ${limit} recherches sont utilisées`),
+      usedUpUnknown: "Vos recherches sont utilisées",
+      also: "Vous pouvez aussi :",
+      buy: "Acheter une pièce gardée",
+      // « en boutique partenaire » : un achat ailleurs n'ajoute rien.
+      buyDetail: (searches: number, photos: number) =>
+        photos > 0 ? `+ ${searches} recherches et + ${photos} essais photo, en boutique partenaire` : `+ ${searches} recherches, en boutique partenaire`,
+      formula: "Prendre une formule",
+      formulaDetail: "Recherches illimitées",
+      formulaFrom: (price: string) => `Recherches illimitées, à partir de ${price} par mois`,
+      waitUntil: (day: string) => `Attendre le ${day}`,
+      wait: "Attendre",
+      // Un abonné au-delà de la limite contre les abus : rien à payer, rien à faire (mêmes mots que « Ma formule »).
+      cappedUntil: (day: string) => `Vos recherches reviennent le ${day}`,
+      capped: "Vos recherches font une pause",
+      pause: "Une pause s'applique après un grand nombre de recherches. Elle vise les robots. Vous n'avez rien à faire.",
+      pauseBeyond: (limit: number) => `Au-delà de ${limit} recherches dans le mois, une pause s'applique. Elle vise les robots. Vous n'avez rien à faire.`,
+      // Un abonné au-delà de la limite du jour : sans nombre, ses recherches sont dites illimitées. La suite est `pause`.
+      pausedToday: (until: string) => `Vos recherches font une pause ${until}.`,
+      understood: "OK",
+    },
+  },
+  // Récompenses d'achat (croquis « question » et « reglages » validés par le fondateur le 30 décembre 2026). Tous les nombres
+  // viennent du serveur ; sans récompense annoncée, rien de tout cela n'est montré.
+  rewards: {
+    title: "Vos achats vous rapportent",
+    body: (gain: string) => `À chaque achat dans une boutique partenaire : ${gain}. La boutique nous signale votre achat et peut nous verser une commission. Vous payez le même prix.`,
+    gain: {
+      both: (searches: number, photos: number) => `${searches} recherches et ${photos} essais photo de plus`,
+      searches: (n: number) => (n === 1 ? "1 recherche de plus" : `${n} recherches de plus`),
+      photos: (n: number) => (n === 1 ? "1 essai photo de plus" : `${n} essais photo de plus`),
+      // Un abonné a déjà les recherches illimitées : l'achat repousse seulement la limite contre les abus.
+      unlimited: (n: number) => `${n} recherches de plus avant une pause possible`,
+    },
+    without: "Ouvrir sans",
+    withoutLabel: "Ouvrir sans récompense",
+    activate: "Activer",
+    activateLabel: "Activer les récompenses",
+    reversible: "Votre choix se change à tout moment dans Réglages.",
+    settingsGroup: "Vos achats",
+    settingTitle: "Récompenses",
+    perPurchase: {
+      both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais par achat`,
+      searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"} par achat`,
+      photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"} par achat`,
+      unlimited: (n: number) => `+ ${n} recherches par achat, avant une pause possible`,
+    },
+    // L'accord est donné, mais plus aucune récompense n'est annoncée : il se retire quand même.
+    reported: "Les boutiques partenaires nous signalent vos achats.",
+    whenOff: "Désactivé, vos liens ouvrent la boutique sans récompense.",
   },
   moderation: {
     reportUser: "Signaler ce profil",
@@ -2677,9 +2733,15 @@ export const fr = {
       const ofMonth = `${/^[aeiouâéè]/i.test(month) ? "d'" : "de "}${month}`;
       return limit === 1 ? `Vous avez utilisé votre recherche ${ofMonth}.` : `Vous avez utilisé vos ${limit} recherches ${ofMonth}.`;
     },
+    // La part repart à la date de chaque membre (30 décembre 2026) : le nom du mois, « ce mois-ci » et « le mois prochain »
+    // ne se disent que si cette date est un 1er (lib/spot-capacity.ts, startsMonth).
+    remainingUntil: (n: number, day: string) => (n === 1 ? `Il vous reste 1 recherche jusqu'au ${day}.` : `Il vous reste ${n} recherches jusqu'au ${day}.`),
+    usedUpPlain: (limit: number) => (limit === 1 ? "Vous avez utilisé votre recherche." : `Vous avez utilisé vos ${limit} recherches.`),
     usedUpUnknown: "Vous avez utilisé toutes vos recherches de ce mois-ci.",
+    usedUpAll: "Vous avez utilisé toutes vos recherches.",
     backOn: (day: string) => `Elles reviennent le ${day}.`,
     backSoon: "Elles reviennent au début du mois prochain.",
+    backMonthly: "Elles reviennent chaque mois.",
   },
   // Compte privé et demandes d'abonnement (lot « vie sociale », migration 0045).
   privateAccount: {

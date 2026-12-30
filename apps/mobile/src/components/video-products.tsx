@@ -33,6 +33,7 @@ import { ErrorMessage } from "@/components/error-message";
 import { BookmarkIcon, ChevronIcon } from "@/components/icons";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PieceTile } from "@/components/piece-tile";
+import { RewardQuestionHost } from "@/components/reward-question";
 import { Rise } from "@/components/rise";
 import { Sheet, type SheetHandle } from "@/components/sheet";
 import { SpotImage } from "@/components/spot-image";
@@ -289,7 +290,8 @@ export function VideoProducts({
   return (
     <View style={styles.section}>
       <PiecesPeek thumbs={thumbs} count={thumbs.length} lead={lead} onOpen={() => setOpen(true)} />
-      <Sheet ref={sheet} visible={open} onClose={() => setOpen(false)} title={post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle} style={styles.sheet} testID="feuille-deja-trouvee">
+      {/* `nested` : « Voir chez … » peut poser la question des récompenses, par-dessus cette feuille. */}
+      <Sheet ref={sheet} visible={open} onClose={() => setOpen(false)} title={post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle} style={styles.sheet} testID="feuille-deja-trouvee" nested={<RewardQuestionHost />}>
         <Text style={styles.sheetLead}>{lead}</Text>
         <ScrollView style={styles.list} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
           <FoundList found={found} onOpenOwn={openMine} />

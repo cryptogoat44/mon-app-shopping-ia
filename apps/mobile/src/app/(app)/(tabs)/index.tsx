@@ -713,6 +713,9 @@ export default function SpotterScreen() {
         <Button variant="tertiary" label={t.push.openSettings} onPress={() => void Linking.openSettings().catch(() => {})} style={styles.openSettings} />
       ) : null}
       {Platform.OS === "web" ? <Text style={styles.dropHint}>{t.videoLink.dropHint}</Text> : null}
+      {/* Formules (croquis « spotter » validé par le fondateur le 30 décembre 2026) : le compteur du mois d'un compte gratuit,
+          toujours là, sous les outils ; rien sans formules, ni pour un abonné. */}
+      <SearchLimitsNotice notice={limits.counter} style={styles.counter} />
       {/* Croquis 32 (validé par le fondateur le 16 décembre 2026) : les dernières captures, sous les outils. */}
       {/* Retours du build 11 (point 1) : appui long « Masquer cette capture », « ••• » de la rangée (« Ne plus afficher »). */}
       {screenshots.state.kind === "ready" ? (
@@ -869,6 +872,8 @@ const styles = themedStyles(() => ({
   // Le texte seul du bouton commun, aligné sur le bord du message au-dessus.
   openSettings: { alignSelf: "flex-start", marginLeft: -space.sm },
   sharedHelp: { marginTop: space.lg },
+  // La zone de 44 pt est plus haute que son texte : la suite garde l'écart des autres blocs.
+  counter: { marginTop: space.xs, marginBottom: -space.sm },
   dropHint: { fontSize: font.caption, color: color.acier, lineHeight: lineHeight.caption, marginTop: space.sm, textAlign: "center" },
   recentSection: { marginTop: space.lg },
   recentTitle: { fontFamily: serifFont, fontWeight: "500", fontSize: font.title, lineHeight: serifLineHeight.title, color: color.encre },

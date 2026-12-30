@@ -63,7 +63,7 @@ function ReceivedCell({ piece, neighbour, width, onRemoved, actionsFor }: CellPr
   // Points 70 et 74 : l'heure de l'horloge commune (lib/use-clock.ts, useNow) : « il y a 5 min » suit le temps.
   const now = useNow();
   // Retour du fondateur (30 décembre 2026) : l'annonce a été retirée par la boutique. Dit sur cet écran seulement.
-  const gone = useGoneListing(piece.merchantUrl);
+  const gone = useGoneListing(piece.directUrl ?? piece.merchantUrl);
   const { fontScale } = useWindowDimensions();
   const locale = getActiveLocale();
   const captionOf = (one: ReceivedPiece): PieceCaptionText => ({

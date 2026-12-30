@@ -159,7 +159,7 @@ export default function WishlistItemScreen() {
   const country = searchCountryFrom(acceptLanguage());
   // Retour du fondateur (30 décembre 2026) : une annonce retirée ouvre une page de liste. La fiche le dit et propose de
   // retrouver la pièce ; jamais pour une pièce achetée. Demander alors « Vous l'avez achetée ? » n'aurait aucun sens.
-  const shopLink = item ? (item.affiliateUrl ?? item.merchantUrl) : null;
+  const shopLink = item?.merchantUrl ?? null;
   const gone = useGoneListing(shopLink) && item?.inVault !== true;
   const purchase = usePurchaseQuestion({
     userId: session?.user.id ?? null,

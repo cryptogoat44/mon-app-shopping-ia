@@ -126,6 +126,9 @@ export const ROUTE_BACK_GESTURES = {
   "edit-profile": "full",
   "blocked-users": "full",
   "looks-partages": "full",
+  // « Ma formule » et les formules : de la lecture et des boutons ; la feuille d'achat est celle d'Apple, par-dessus.
+  "ma-formule": "full",
+  formules: "full",
   // Les pièces échangées avec une personne (version 8) : de la lecture ; ses onglets défilent sur le côté.
   "pieces-echangees": "full",
   moderation: "full",

@@ -365,6 +365,27 @@ describe("6. Le retour sur l'iPhone", () => {
     expect(code("lib/use-purchase-question.ts")).toContain('const afterBrowser = afterSheetClose(Platform.OS !== "ios");');
   });
 
+  // Relecture : la question des récompenses (lib/rewards.ts) passe avant la boutique ; ses secondes n'en sont pas passées dedans.
+  it("après la question des récompenses : le temps compte depuis l'ouverture ; jamais ouverte, ce n'est pas un retour", async () => {
+    let clock = 0;
+    const returns: ShopReturn[] = [];
+    const watcher = createShopWatcher("ios", () => clock, (back) => returns.push(back));
+    await watcher.open(target, "result", async () => {
+      clock += 40_000;
+      const openedAt = clock;
+      clock += 5_000;
+      return { blocked: false, openedAt };
+    });
+    expect(returns.map((back) => back.awayMs)).toEqual([5_000]);
+    expect(questionDue({ awayMs: 5_000, userId: "u-1", owned: false, sheetOpen: false })).toBe(false);
+    returns.length = 0;
+    await watcher.open(target, "result", async () => {
+      clock += 40_000;
+      return { blocked: false, openedAt: null };
+    });
+    expect(returns).toEqual([]);
+  });
+
   it("refusé : fermée après 29 s ; retour immédiat (« locked », double toucher) ; Android", async () => {
     let clock = 0;
     const returns: ShopReturn[] = [];
@@ -411,6 +432,30 @@ describe("6. Le retour sur l'iPhone", () => {
 describe("7. Le retour sur le site", () => {
   const target = targetOfPiece(piece())!;
   const opened = async () => ({ blocked: false as const });
+
+  it("après la question des récompenses : les 10 s repartent de l'ouverture ; jamais ouverte, rien n'est guetté", async () => {
+    let clock = 0;
+    const returns: ShopReturn[] = [];
+    const watcher = createShopWatcher("web", () => clock, (back) => returns.push(back));
+    await watcher.open(target, "result", async () => {
+      clock += 40_000;
+      return { blocked: false, openedAt: clock };
+    });
+    clock += 1_000;
+    watcher.appStateChanged("background");
+    clock += 59_000;
+    watcher.appStateChanged("active");
+    expect(returns.map((back) => back.awayMs)).toEqual([60_000]);
+    returns.length = 0;
+    await watcher.open(target, "result", async () => {
+      clock += 3_000;
+      return { blocked: false, openedAt: null };
+    });
+    watcher.appStateChanged("background");
+    clock += 60_000;
+    watcher.appStateChanged("active");
+    expect(returns).toEqual([]);
+  });
 
   it("permis : page cachée moins de 10 s après le clic, revenue après 30 s", async () => {
     let clock = 0;

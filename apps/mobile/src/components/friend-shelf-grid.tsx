@@ -21,6 +21,7 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { GoneListing } from "@/components/gone-listing";
 import { MerchantLinkButton } from "@/components/merchant-link-button";
 import { PieceTile } from "@/components/piece-tile";
+import { RewardQuestionHost } from "@/components/reward-question";
 import { themedStyles } from "@/theme/themed-styles";
 import { Sheet, useSheetContent } from "@/components/sheet";
 
@@ -208,7 +209,7 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
   // Build 11 (troisième vague) : la case reste affichée pendant que la feuille redescend (components/sheet.tsx).
   const entry = useSheetContent(opened);
   // Retour du fondateur (30 décembre 2026) : l'annonce d'une amie, retirée par la boutique. Dit sur cet écran seulement.
-  const gone = useGoneListing(entry?.kind === "wishes" ? entry.item.merchantUrl : null);
+  const gone = useGoneListing(entry?.kind === "wishes" ? (entry.item.directUrl ?? entry.item.merchantUrl) : null);
   // La recherche s'ouvre une fois la feuille partie : une fenêtre qui se ferme en retiendrait une autre.
   const [after] = useState(() => afterSheetClose(Platform.OS === "web"));
   useEffect(() => () => after.cancel(), [after]);
@@ -224,7 +225,8 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
   // Charte d'homogénéité (croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026) : le nom de la
   // pièce en titre de la feuille (centré, 17 pt), et plus de bouton « Fermer » : on tire vers le bas ou on touche le fond.
   return (
-    <Sheet visible={opened !== null} onClose={onClose} onDismiss={() => after.flush()} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title}>
+    // `nested` : « Voir chez … » peut poser la question des récompenses, par-dessus cette feuille.
+    <Sheet visible={opened !== null} onClose={onClose} onDismiss={() => after.flush()} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title} nested={<RewardQuestionHost />}>
       <ScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {small === null || large === null ? (
           <ImageUnavailable variant="frame" />

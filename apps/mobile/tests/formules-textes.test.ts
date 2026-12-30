@@ -1,0 +1,261 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { MembershipOffer, MembershipStatus, TryonStatus } from "@monapp/shared-types";
+import { APP_NAME_DISPLAY } from "../src/constants/brand";
+import { setActiveLocale } from "../src/i18n";
+import { formulesText } from "../src/i18n/formules";
+import { formulesEn } from "../src/i18n/formules-en";
+import { formulesFr } from "../src/i18n/formules-fr";
+import { counterLines, fairUseSearches, firstChoice, formatLive, isRunning, memberSees, offerLines, outcomeNotice, periodSentence } from "../src/lib/formulas";
+
+// Les formules et l'abonnement : le catalogue (à part de fr.ts, tests/i18n.test.ts ne le lit pas), ce que les écrans montrent,
+// et la règle du lot : aucun nombre ni aucun prix écrit dans l'app. Les nombres d'ici sont inventés.
+
+/** Tous les textes d'un catalogue, fonctions appelées avec des valeurs d'exemple. */
+function texts(node: unknown, args: readonly unknown[] = [2, 3]): string[] {
+  if (typeof node === "string") return [node];
+  if (typeof node === "function") return [String(node(...args))];
+  if (node && typeof node === "object") return Object.values(node).flatMap((value) => texts(value, args));
+  return [];
+}
+function keys(node: unknown, prefix = ""): string[] {
+  if (!node || typeof node !== "object") return [`${prefix}:${typeof node}`];
+  return Object.entries(node).flatMap(([key, value]) => keys(value, prefix ? `${prefix}.${key}` : key));
+}
+const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
+/** Un fichier sans ses commentaires. */
+const code = (path: string) =>
+  read(path)
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/(^|\s)\/\/.*$/gm, "");
+
+const offer = (over: Partial<MembershipOffer> = {}): MembershipOffer => ({ formula: "video", productId: "essai.video", photos: 42, videos: 7, liveMinutes: 0, fairUseSearches: 1234, ...over });
+const mirror = offer({ formula: "miroir", productId: "essai.miroir", photos: 84, videos: 14, liveMinutes: 21 });
+const status = (over: Partial<MembershipStatus> = {}): MembershipStatus => ({
+  formula: "gratuit",
+  periodEnd: "2031-01-14T09:30:00.000Z",
+  resetsOn: "2031-01-14",
+  willRenew: null,
+  searches: { limit: 77, remaining: 66 },
+  photos: { limit: 9, remaining: 6 },
+  videos: null,
+  live: null,
+  purchaseBonus: null,
+  offers: [offer(), mirror],
+  ...over,
+});
+const subscriber = (over: Partial<MembershipStatus> = {}) =>
+  status({ formula: "miroir", willRenew: true, searches: null, photos: { limit: 84, remaining: 80 }, videos: { limit: 14, remaining: 0 }, live: { limit: 1260, remaining: 1105 }, ...over });
+const plain = String;
+/** Un nombre et son mot sont liés par une espace insécable ; lue ici comme une espace. */
+const spaced = (text: string | undefined) => text?.replace(/\u00a0/g, " ");
+
+afterEach(() => setActiveLocale("fr"));
+
+describe("catalogue des formules", () => {
+  it("les deux langues ont les mêmes clés, dans le même ordre ; aucun texte vide, ni identique", () => {
+    expect(keys(formulesEn)).toEqual(keys(formulesFr));
+    const english = texts(formulesEn);
+    expect(texts(formulesFr).filter((text, index) => text === english[index])).toEqual([]);
+    for (const text of [...texts(formulesFr), ...english]) expect(text.trim(), text).not.toBe("");
+  });
+
+  it("aucun français dans l'anglais ; « vous » en français, jamais « tu »", () => {
+    expect(texts(formulesEn).filter((text) => /[àâçéèêëîïôûùœ«»]|\b(vous|votre|le|la|les|des|une|pour|avec)\b/i.test(text))).toEqual([]);
+    const french = texts(formulesFr).join("\n");
+    expect(french).not.toMatch(/(?<!\p{L})(tu|te|toi|ton|ta|tes)(?!\p{L})|(?<!\p{L})t'/iu);
+    expect(french).toMatch(/\bVotre\b/);
+  });
+
+  it("français : une espace insécable avant « : ; ! ? % » et dans les guillemets", () => {
+    for (const text of texts(formulesFr)) {
+      expect(text, text).not.toMatch(/(?:^|[^\u00a0])[:;!?%»]/);
+      expect(text, text).not.toMatch(/«[^\u00a0]/);
+    }
+  });
+
+  it("aucun nombre ni aucun prix dans les textes : seulement les « 24 heures » d'Apple", () => {
+    for (const path of ["i18n/formules-fr.ts", "i18n/formules-en.ts"]) {
+      // `n === 1`, `n > 0` : l'accord, pas un nombre montré.
+      const written = code(path).replace(/[=><]=?=?\s*[01]\b/g, "");
+      expect(written.match(/\d+/g)?.filter((n) => n !== "24") ?? [], path).toEqual([]);
+      expect(written, path).not.toMatch(/€|EUR|\$(?!\{)/);
+    }
+    expect(spaced(formulesFr.offers.terms("PRIX"))).toContain("24 heures avant");
+  });
+
+  it("le singulier et le pluriel ; les fonctions acceptent aussi du texte", () => {
+    expect([1, 2].map((n) => spaced(formulesFr.offers.photos(n)))).toEqual(["1 essai photo", "2 essais photo"]);
+    expect([1, 2].map((n) => spaced(formulesEn.offers.photos(n)))).toEqual(["1 photo try-on", "2 photo try-ons"]);
+    for (const catalog of [formulesFr, formulesEn]) for (const text of texts(catalog, ["un", "deux", "trois"])) expect(text).not.toMatch(/undefined|NaN|\[object/);
+  });
+
+  it("le nom de l'app vient de la marque ; la langue suit celle de l'app", () => {
+    expect(formulesFr.outcome.otherMember).toContain(APP_NAME_DISPLAY);
+    expect(code("i18n/formules-fr.ts") + code("i18n/formules-en.ts")).not.toContain(APP_NAME_DISPLAY);
+    expect(formulesText.mine.free).toBe("Ma formule");
+    setActiveLocale("en");
+    expect(formulesText.mine.free).toBe("My plan");
+  });
+
+  it("ce qu'Apple demande près du bouton : prix, durée, renouvellement, résiliation et où", () => {
+    for (const [catalog, words] of [
+      [formulesFr, ["PRIX par mois", "compte Apple", "se renouvelle chaque mois", "sauf résiliation", "App Store"]],
+      [formulesEn, ["PRIX per month", "Apple account", "renews every month", "unless you cancel", "App Store"]],
+    ] as const) {
+      for (const word of words) expect(catalog.offers.terms("PRIX")).toContain(word);
+      expect(catalog.offers.subscribe("PRIX")).toContain("PRIX");
+    }
+  });
+});
+
+describe("« Ma formule » et « Mon abonnement »", () => {
+  const { mine } = formulesFr;
+  const shown = (value: MembershipStatus) => counterLines(value, mine, plain).map(({ key, value: words, share }) => [key, words, share === null ? null : Number(share.toFixed(2))]);
+
+  it("compte gratuit : recherches et essais photo ; essayage éteint : aucun mot de l'essayage", () => {
+    expect(shown(status())).toEqual([
+      ["searches", "66 sur 77", 0.86],
+      ["photos", "6 sur 9", 0.67],
+    ]);
+    expect(shown(status({ photos: null }))).toEqual([["searches", "66 sur 77", 0.86]]);
+  });
+
+  it("abonné : photos, vidéos, miroir à la seconde, et « Illimitées » sans barre", () => {
+    expect(shown(subscriber())).toEqual([
+      ["photos", "80 sur 84", 0.95],
+      ["videos", "0 sur 14", 0],
+      ["live", "18\u00a0min\u00a025\u00a0s sur 21\u00a0min", 0.88],
+      ["searches", "Illimitées", null],
+    ]);
+    expect(spaced(counterLines(subscriber(), mine, plain).find(({ key }) => key === "live")?.spoken)).toBe("18 minutes 25 secondes sur 21 minutes");
+  });
+
+  it("le direct, à la seconde", () => {
+    expect([0, 45, 60, 1125].map(formatLive)).toEqual(["0\u00a0s", "45\u00a0s", "1\u00a0min", "18\u00a0min\u00a045\u00a0s"]);
+  });
+
+  it("la date : renouvelée, terminée, ou seulement les compteurs quand le serveur ne sait pas", () => {
+    const say = (value: MembershipStatus) => periodSentence(value, "14 janvier", mine);
+    expect(say(status())).toBe("Les compteurs repartent le 14 janvier.");
+    expect(say(subscriber())).toBe("Renouvelée le 14 janvier. Les compteurs repartent ce jour-là.");
+    expect(say(subscriber({ willRenew: false }))).toBe("Elle se termine le 14 janvier. Vous retrouverez alors la formule gratuite.");
+    expect(say(subscriber({ willRenew: null }))).toBe("Les compteurs repartent le 14 janvier.");
+  });
+
+  it("l'usage raisonnable : pour un abonné, avec le nombre du serveur ; sinon rien", () => {
+    expect(fairUseSearches(subscriber())).toBe(1234);
+    expect(fairUseSearches(status())).toBeNull();
+    expect(fairUseSearches(subscriber({ offers: [] }))).toBeNull();
+    // Relecture : une seule phrase pour les deux écrans, qui dit aussi la limite du jour ; la date de la pause n'est pas connue
+    // d'avance, elle n'est plus promise.
+    expect(spaced(formulesFr.offers.fairUse(42))).toBe("Au-delà de 42 recherches dans le mois, ou d'un grand nombre dans la journée, une pause est possible. Elle vise les robots.");
+    expect(code("app/(app)/formules.tsx")).toContain("text.fairUse(chosen.fairUseSearches)");
+    expect(code("app/(app)/ma-formule.tsx")).toContain("offers.fairUse(fairUse)");
+  });
+});
+
+describe("ce qui n'a pas ouvert de formule", () => {
+  const text = formulesFr.outcome;
+
+  it("refermé : rien ; sinon une phrase, et une sortie quand l'abonnement est à un autre compte", () => {
+    expect(outcomeNotice({ kind: "cancelled" }, text, "buy")).toBeNull();
+    expect(outcomeNotice({ kind: "failed" }, text, "buy")).toEqual({ text: text.failed, failed: true, manage: false });
+    expect(outcomeNotice({ kind: "failed" }, text, "restore")).toEqual({ text: text.restoreFailed, failed: true, manage: false });
+    expect(outcomeNotice({ kind: "kept" }, text, "buy")).toEqual({ text: text.kept, failed: false, manage: false });
+    expect(outcomeNotice({ kind: "otherMember" }, text, "buy")).toEqual({ text: text.otherMember, failed: true, manage: true });
+    // L'autre compte Apple n'est pas celui que cet iPhone ouvrirait : pas de bouton vers le mauvais compte.
+    expect(outcomeNotice({ kind: "otherApple" }, text, "buy")).toEqual({ text: text.otherApple, failed: true, manage: false });
+  });
+
+  it("achat payé mais pas vérifié : dit qu'il est fait et gardé, jamais « Réessayez »", () => {
+    for (const catalog of [formulesFr, formulesEn]) expect(catalog.outcome.unverified).not.toMatch(/Réessayez|Try again/i);
+    expect(outcomeNotice({ kind: "unverified" }, text, "buy")?.text).toContain("Votre achat est fait");
+  });
+});
+
+describe("un mineur", () => {
+  it("ne voit rien de l'essayage : ni ses compteurs, ni ce qu'un achat y ajouterait", () => {
+    const tryon = (over: { enabled?: boolean; ageGate?: "adult" | "minor" }) => ({ enabled: true, ageGate: "adult", ...over }) as TryonStatus;
+    expect(memberSees(status(), tryon({ ageGate: "minor" }))).toEqual(status({ photos: null }));
+    expect(memberSees(subscriber(), tryon({ ageGate: "minor" }))).toMatchObject({ photos: null, videos: null, live: null });
+    // Majeur, âge pas encore dit, essayage éteint (le serveur ne donne alors aucun compteur) : tel quel.
+    expect(memberSees(status(), tryon({}))).toEqual(status());
+    expect(memberSees(status(), tryon({ enabled: false, ageGate: "minor" }))).toEqual(status());
+    expect(memberSees(null, tryon({}))).toBeNull();
+  });
+});
+
+describe("« Essayez avant d'acheter »", () => {
+  const lines = (one: MembershipOffer) => offerLines(one, formulesFr.offers).map(spaced);
+
+  it("les lignes d'une carte : celles des croquis, sans rien annoncer à zéro", () => {
+    expect(lines(offer())).toEqual(["7 vidéos de vous avec la pièce", "42 essais photo", "Recherches illimitées"]);
+    expect(lines(mirror)).toEqual(["21 minutes de miroir en direct", "14 vidéos, 84 essais photo", "Recherches illimitées"]);
+    expect(lines(offer({ videos: 0 }))).toEqual(["42 essais photo", "Recherches illimitées"]);
+  });
+
+  it("la formule en cours ne s'achète pas ; résiliée, elle se reprend", () => {
+    expect(firstChoice(status())?.formula).toBe("video");
+    expect(firstChoice(status({ formula: "video", willRenew: true }))?.formula).toBe("miroir");
+    expect(firstChoice(status({ formula: "miroir", willRenew: false }))?.formula).toBe("miroir");
+    expect(isRunning(status({ formula: "video", willRenew: null }), "video")).toBe(true);
+    expect(firstChoice(status({ formula: "video", willRenew: true, offers: [offer()] }))).toBeNull();
+  });
+
+  it("en vente seulement avec des formules, l'essayage allumé et la boutique de l'iPhone ; jamais sur le site", async () => {
+    const source = read("lib/formulas-for-sale.ts");
+    // `tryonOpenFor` (relecture) : l'essayage éteint, ou fermé à un mineur, sur tous les chemins qui mènent aux formules.
+    expect(source).toContain("status !== null && status.offers.length > 0 && storeAvailable() && tryonOpenFor(status, tryon)");
+    vi.doMock("react-native", () => ({ Linking: {} }));
+    const web = await import("../src/lib/store-purchase.web");
+    vi.doUnmock("react-native");
+    expect(web.storeAvailable()).toBe(false);
+    expect(await web.loadPrices(["essai.video"])).toBeNull();
+    expect(await web.buyFormula("essai.video")).toEqual({ kind: "failed" });
+  });
+});
+
+describe("les écrans", () => {
+  const screens = ["app/(app)/formules.tsx", "app/(app)/ma-formule.tsx", "components/formula-counter.tsx", "components/my-formula-row.tsx", "lib/formulas.ts", "lib/formulas-for-sale.ts"];
+
+  it("aucun prix, aucun quota écrit : les prix de l'App Store, les nombres du serveur", () => {
+    for (const path of screens) {
+      // Une largeur de « 100% » n'est pas un quota.
+      expect(code(path).replace(/"100%"|\* 100\}%/g, ""), path).not.toMatch(/€|EUR|24[,.]99|54[,.]99|\b(?:250|500|100|200|1000|1500)\b/);
+    }
+    const paywall = code("app/(app)/formules.tsx");
+    expect(paywall).toContain("prices?.[chosen.productId]");
+    // Sans prix, aucun bouton d'achat : une ligne et « Réessayer ».
+    expect(paywall).toMatch(/price === undefined \? \([\s\S]*?text\.pricesFailed[\s\S]*?recharger-les-prix[\s\S]*?\) : \([\s\S]*?s-abonner/);
+  });
+
+  it("à côté du bouton : la phrase du renouvellement, Conditions, Confidentialité ; en haut : fermer, restaurer", () => {
+    const paywall = code("app/(app)/formules.tsx");
+    for (const part of ["text.terms(price)", 'href="/conditions"', 'href="/confidentialite"', 'testID="fermer-les-formules"', 'testID="restaurer-mes-achats"']) expect(paywall).toContain(part);
+  });
+
+  it("« Restaurer mes achats » est aussi dans « Ma formule » ; supprimer son compte dit qu'Apple continue de faire payer", () => {
+    const mine = code("app/(app)/ma-formule.tsx");
+    expect(mine).toMatch(/\{forSale \? <Button variant="tertiary" label=\{offers\.restoreLabel\} onPress=\{restore\}/);
+    const deletion = code("components/delete-account-section.tsx");
+    expect(deletion).toContain('const pays = member !== null && member.formula !== "gratuit" && member.willRenew !== false;');
+    expect(deletion).toMatch(/\{pays \? \([\s\S]*?formulesText\.mine\.deletion[\s\S]*?manageSubscription\(\)/);
+  });
+
+  it("« Ma formule » est dans Réglages seulement quand le serveur a les formules", () => {
+    // `formulasShown` (relecture) : sans aucune offre et sans abonnement, la ligne menait à un écran sans suite.
+    expect(read("components/my-formula-row.tsx")).toContain("if (!formulasShown(status, storeAvailable())) return null;");
+    expect(read("app/(app)/settings.tsx")).toContain("<MyFormulaRow />");
+    expect(read("app/(app)/_layout.tsx")).toContain("useStorePurchases();");
+  });
+
+  it("les deux écrans existent à leur adresse, et l'app n'y mène que par « en vente »", () => {
+    for (const name of ["formules", "ma-formule"]) expect(existsSync(join(__dirname, `../src/app/(app)/${name}.tsx`))).toBe(true);
+    const mine = code("app/(app)/ma-formule.tsx");
+    expect(mine.match(/router\.push\("\/formules"\)/g)).toHaveLength(2);
+    expect(mine).toMatch(/forSale \? <SettingsRow title=\{mine\.change\}/);
+    expect(mine).toMatch(/: forSale \? \(\s*<Button label=\{mine\.see\}/);
+  });
+});

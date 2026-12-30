@@ -75,17 +75,87 @@ describe("état partagé", () => {
     expect(store.membership()).toBeNull();
   });
 
-  it("serveur sans formules, ou réponse illisible : rien ; hors ligne : l'état connu reste", async () => {
+  // Relecture : une réponse illisible, un 503 ou un 429 effaçaient l'état connu, et arrêtaient le suivi des achats pendant un
+  // paiement. Seul un 404 dit « ce serveur n'a pas les formules ».
+  it("serveur sans formules (404) : rien ; hors ligne, en panne, trop d'appels, session, réponse illisible : l'état connu reste", async () => {
     const { store, ApiError } = await modules();
     authorizedFetch.mockResolvedValueOnce(json(FREE));
     await store.ensureMembership("a");
-    authorizedFetch.mockRejectedValueOnce(new TypeError("Network request failed"));
+    const refused = (status: number, error = "indisponible") => new ApiError(status, { error, message: "Non" });
+    for (const failure of [new TypeError("Network request failed"), refused(503, "membership_unreadable"), refused(500), refused(429), refused(401)]) {
+      authorizedFetch.mockRejectedValueOnce(failure);
+      await expect(store.refreshMembership()).rejects.toThrow();
+      expect(store.membership()).toEqual(FREE);
+    }
+    authorizedFetch.mockResolvedValueOnce(json({ formula: "gratuit" }));
     await expect(store.refreshMembership()).rejects.toThrow();
     expect(store.membership()).toEqual(FREE);
-    authorizedFetch.mockRejectedValueOnce(new ApiError(404, { error: "not_found", message: "Absent" }));
-    expect(await store.refreshMembership()).toBeNull();
-    authorizedFetch.mockResolvedValueOnce(json({ formula: "gratuit" }));
+    authorizedFetch.mockRejectedValueOnce(refused(404, "not_found"));
     expect(await store.refreshMembership()).toBeNull();
     expect(store.membership()).toBeNull();
+  });
+
+  it("la réponse du compte d'avant, arrivée après le changement : jamais montrée au suivant", async () => {
+    const { store } = await modules();
+    let answer = (_response: Response) => {};
+    authorizedFetch.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    void store.ensureMembership("a");
+    await store.ensureMembership(null);
+    answer(json(FREE));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(store.membership()).toBeNull();
+  });
+
+  it("app ouverte pendant une panne : rien d'inventé, et la question est reposée au prochain appel", async () => {
+    const { store, ApiError } = await modules();
+    authorizedFetch.mockRejectedValueOnce(new ApiError(503, { error: "membership_unreadable", message: "Non" }));
+    await store.ensureMembership("a").catch(() => undefined);
+    expect(store.membership()).toBeNull();
+    authorizedFetch.mockResolvedValueOnce(json(FREE));
+    await store.ensureMembership("a");
+    expect(store.membership()).toEqual(FREE);
+  });
+
+  it("« on ne sait pas encore » : pendant la première lecture d'un compte seulement", async () => {
+    const { store } = await modules();
+    const seen: boolean[] = [];
+    store.onMembership(() => seen.push(store.membershipReading()));
+    expect(store.membershipReading()).toBe(false);
+    authorizedFetch.mockImplementation(async () => json(FREE));
+    const first = store.ensureMembership("a");
+    expect(store.membershipReading()).toBe(true);
+    await first;
+    expect(store.membershipReading()).toBe(false);
+    seen.length = 0;
+    await store.refreshMembership();
+    expect(seen).not.toContain(true);
+    const other = store.ensureMembership("b");
+    expect(store.membershipReading()).toBe(true);
+    await other;
+    expect(store.membershipReading()).toBe(false);
+  });
+
+  it("reprise après une résiliation : « Se termine le… » n'est plus annoncé, jusqu'à ce que le serveur en sache plus", async () => {
+    const { store } = await modules();
+    const ending = { ...FREE, formula: "video", willRenew: false } as MembershipStatus;
+    authorizedFetch.mockImplementation(async () => json(ending));
+    await store.ensureMembership("a");
+    expect(store.membership()?.willRenew).toBe(false);
+    store.renewalUnknownAfterPurchase();
+    expect(store.membership()?.willRenew).toBeNull();
+    await store.refreshMembership();
+    expect(store.membership()?.willRenew).toBeNull();
+    // Apple l'a dit au serveur ; puis une nouvelle résiliation se voit de nouveau.
+    authorizedFetch.mockImplementation(async () => json({ ...ending, willRenew: true }));
+    await store.refreshMembership();
+    expect(store.membership()?.willRenew).toBe(true);
+    authorizedFetch.mockImplementation(async () => json(ending));
+    await store.refreshMembership();
+    expect(store.membership()?.willRenew).toBe(false);
+    // Un membre sans abonnement : rien à masquer.
+    authorizedFetch.mockImplementation(async () => json(FREE));
+    await store.ensureMembership("b");
+    store.renewalUnknownAfterPurchase();
+    expect(store.membership()).toEqual(FREE);
   });
 });

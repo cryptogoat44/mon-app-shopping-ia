@@ -173,6 +173,16 @@ export function useSpotQuestion({ media, params, zone, imageSize, largePhoto = f
   useEffect(() => {
     if (!remainingShown) measureAsk("limits", 0);
   }, [remainingShown, measureAsk]);
+  // Formules (croquis « limite » validé par le fondateur le 30 décembre 2026) : la part du mois utilisée ne grise rien ;
+  // « Spotter cette pièce » ouvre alors la feuille (components/limit-sheet.tsx), jamais d'elle-même pendant qu'on entoure ou
+  // qu'on écrit. La photo, la pièce entourée et les mots restent sur l'écran dessous.
+  const [limitSheet, setLimitSheet] = useState<{ open: boolean; resumesOn: string | null }>({ open: false, resumesOn: null });
+  const showLimit = useCallback((resumesOn: string | null) => {
+    Keyboard.dismiss();
+    setLimitSheet({ open: true, resumesOn });
+  }, []);
+  const closeLimit = useCallback(() => setLimitSheet((sheet) => ({ ...sheet, open: false })), []);
+  const month = limits.month;
   // Préciser la pièce (lot 7A, refait aux retours du build 5, option A) : sur une photo, une capture ou l'image du moment
   // d'une vidéo, les deux lignes et le champ toujours là sous l'image, quelle que soit la zone (plus de lien « Préciser
   // la pièce »). La zone large du membre ne sert plus qu'à annoncer la question à VoiceOver.
@@ -214,7 +224,7 @@ export function useSpotQuestion({ media, params, zone, imageSize, largePhoto = f
   // (jamais avec la note de l'avocat, un compteur inconnu ou ancien, ni pour la description d'un lien analysé). Retours du
   // build 5 : la note est affichée dès que le champ contient des mots — des mots au lancement, la note est là.
   const shopsNoteShown = wordsMode === "field" && noteShown && wordsPrompt?.shopsNote === true && media.draft?.textSearchIfNoPrice !== true;
-  const flow = useSpotLaunch({ draft: media.draft, query, crop: zone?.crop ?? null, auto: params.auto === "1" && !blocked, shopsNoteShown, pieceAi: namedPieceAiAsked(namedPieceState) });
+  const flow = useSpotLaunch({ draft: media.draft, query, crop: zone?.crop ?? null, auto: params.auto === "1" && !blocked && month?.reached !== true, shopsNoteShown, pieceAi: namedPieceAiAsked(namedPieceState), monthLimit: month ? { reached: month.reached, show: showLimit } : null });
   // Lot 7B : les boutons de l'accord ne lancent que ce que « Spotter cette pièce » lancerait (zone prête, rien de bloqué).
   const canLaunchPhoto = !blocked && zoneReady(zone) && flow.phase.kind === "ask";
   // Lot 7B : lu au retour de l'enregistrement de l'accord (pas au toucher) — écran monté, au premier plan, lançable.
@@ -248,6 +258,12 @@ export function useSpotQuestion({ media, params, zone, imageSize, largePhoto = f
   useEffect(() => {
     if (flow.phase.kind !== "ask") setWordsFocused(false);
   }, [flow.phase.kind]);
+  // Formules : une recherche annulée ou refusée a pu compter ; le compteur est relu dès le retour à la question.
+  const reread = limits.reread;
+  const counted = month !== null && flow.phase.kind === "ask";
+  useEffect(() => {
+    if (counted) reread();
+  }, [counted, reread]);
   const level = photoLevel({ fieldAlways: SPOT_WORDS_FIELD, whenWide: wordsWhenWide, noteShown });
   // La demande d'accord de l'IA pourra apparaître au premier mot : sa place est comptée avec la note (un seul mouvement).
   const consentPossible = namedPieceConsentShown({ ...namedPieceState, typed: true });
@@ -350,6 +366,9 @@ export function useSpotQuestion({ media, params, zone, imageSize, largePhoto = f
     blocked,
     /** Croquis 48 : la ligne « Il vous reste N recherches aujourd'hui. », juste au-dessus du bouton (null : rien). */
     remaining,
+    /** Formules : la feuille de la limite, posée par SpotQuestion. */
+    limitSheet,
+    closeLimit,
     /** La hauteur de l'image : elle rétrécit pour que « Spotter cette pièce » reste entièrement visible. */
     photoHeight,
     /** La même, sans le mouvement doux : l'écran du lecteur fait glisser son cadre lui-même (useStageGlide). */

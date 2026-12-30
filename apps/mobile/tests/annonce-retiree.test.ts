@@ -200,12 +200,15 @@ describe("l'ouverture de la boutique", () => {
 
   it("lien affilié : l'arrivée est comparée au lien de la pièce, jamais au service de redirection", async () => {
     const url = "https://reseau.example/clic?id=1";
+    const pieceUrl = "https://shop.example/items/99887766-robe-lin";
     native.open.mockResolvedValue({ type: "cancel", loaded: true, redirectedTo: "https://shop.example/items/99887766-robe-lin?src=1" });
-    await openMerchantLink({ url, pieceUrl: "https://shop.example/items/99887766-robe-lin", context: "wishlist" });
-    expect(goneListings.isGone(url)).toBe(false);
+    await openMerchantLink({ url, pieceUrl, context: "wishlist" });
+    expect(goneListings.isGone(pieceUrl)).toBe(false);
     native.open.mockResolvedValue({ type: "cancel", loaded: true, redirectedTo: "https://shop.example/catalog/robes?src=1" });
-    await openMerchantLink({ url, pieceUrl: "https://shop.example/items/99887766-robe-lin", matchId: "m", context: "wishlist" });
-    expect(goneListings.isGone(url)).toBe(true);
+    await openMerchantLink({ url, pieceUrl, matchId: "m", context: "wishlist" });
+    // Gardé sous le lien de la pièce : le lien affilié change chaque mois.
+    expect(goneListings.isGone(pieceUrl)).toBe(true);
+    expect(goneListings.isGone(url)).toBe(false);
   });
 });
 

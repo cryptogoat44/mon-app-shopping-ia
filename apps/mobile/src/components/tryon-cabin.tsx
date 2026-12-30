@@ -12,15 +12,20 @@ import { Pop } from "@/components/pop";
 import { SafeAreaView } from "@/components/safe-area";
 import { BAR_TEXT_MAX_SCALE } from "@/components/screen-header";
 import { SpotImage } from "@/components/spot-image";
+import { RewardQuestionHost } from "@/components/reward-question";
 import type { TryonKeep } from "@/components/tryon-window";
 import { TryonOpinion } from "@/components/tryon-opinion";
 import { CabinPill, EmptyFrame, PhotoFrame, WaitingLine, type Room } from "@/components/tryon-cabin-frame";
 import { getActiveLocale, t } from "@/i18n";
+import { formulesText } from "@/i18n/formules";
 import { tryonText } from "@/i18n/tryon";
 import { announce } from "@/lib/accessibility";
 import { abortForTimeout } from "@/lib/app-timeout";
 import { confirmDestructive } from "@/lib/confirm";
+import { formulasForSale } from "@/lib/formulas-for-sale";
 import { imageFileFromUri } from "@/lib/image-file";
+import { membership, refreshMembership } from "@/lib/membership";
+import { higherFormulaOffered } from "@/lib/month-searches";
 import type { MenuAction } from "@/lib/native-menus";
 import { OnNight } from "@/lib/on-night";
 import { holdLightStatusBar } from "@/lib/preferences-context";
@@ -44,7 +49,10 @@ import { chooseOwnPhoto, readOwnPhoto, takeOwnPhoto } from "@/lib/tryon-own-phot
 import { REPORT_REASONS, buildReport } from "@/lib/tryon-read";
 import { shareTryonImage } from "@/lib/tryon-share";
 import { refreshTryonStatus, updateTryonStatus } from "@/lib/tryon-status";
+import { rewardPromise } from "@/lib/rewards";
+import { useMembership } from "@/lib/use-membership";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
+import { useRewards } from "@/lib/use-rewards";
 import { useTryonStatus } from "@/lib/use-tryon-status";
 import { WindowBelow, useWindowsAbove } from "@/lib/windows-above";
 import { keepFill } from "@/theme/motion";
@@ -87,6 +95,8 @@ export interface TryonCabinProps {
   onDismiss: () => void;
   /** Le serveur redemande un accord (ou l'essayage vient de fermer) : la première feuille le dit. */
   onAccess: () => void;
+  /** « Voir les formules », essais utilisés : la cabine se ferme, l'écran des formules s'ouvre. */
+  onFormulas: () => void;
 }
 
 export function TryonCabin({ visible, onClose, onDismiss, ...scene }: TryonCabinProps) {
@@ -107,13 +117,17 @@ export function TryonCabin({ visible, onClose, onDismiss, ...scene }: TryonCabin
         <OnNight.Provider value>
           <Scene {...scene} onClose={onClose} leave={leave} />
         </OnNight.Provider>
+        {/* « Voir chez … » peut poser la question des récompenses : aux couleurs de l'app, par-dessus la cabine. */}
+        <RewardQuestionHost />
       </WindowBelow.Provider>
     </Modal>
   );
 }
 
-function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: Omit<TryonCabinProps, "visible" | "onDismiss"> & { leave: { current: () => void } }) {
+function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, onFormulas, leave }: Omit<TryonCabinProps, "visible" | "onDismiss"> & { leave: { current: () => void } }) {
   const status = useTryonStatus();
+  const member = useMembership();
+  const gained = rewardPromise(member, useRewards())?.photos ?? 0;
   const { showToast } = useToast();
   const { width, fontScale } = useWindowDimensions();
   const large = fontScale >= ACCESSIBILITY_TEXT_SCALE_FROM;
@@ -186,13 +200,21 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
     setAttempt(IDLE);
   }
 
+  /** Un essai a compté (ou peut-être) : la formule est relue, quand le serveur en a. */
+  function countAgain() {
+    if (membership()) refreshMembership().catch(() => {});
+  }
+
   /** Un essai n'a pas abouti. Un accord ou un âge redemandé, la fonction coupée : la première feuille prend la suite. */
   async function settle(failure: TryonFailure) {
     if (failureNeedsStatus(failure)) {
       const fresh = await refreshTryonStatus().catch(() => null);
       if (!mounted.current) return;
       if (fresh && stepForStatus(fresh).step !== "photo") return onAccess();
-    } else if (failureNeedsCounter(failure)) refreshTryonStatus().catch(() => {});
+    } else if (failureNeedsCounter(failure)) {
+      refreshTryonStatus().catch(() => {});
+      countAgain();
+    }
     setAttempt({ step: "failed", failure });
   }
 
@@ -210,6 +232,7 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
       const made = await runTryon({ itemId, photo: await imageFileFromUri(photo.uri), attestSelf: true, signal: controller.signal });
       if (!mounted.current) return;
       updateTryonStatus({ remaining: made.remaining });
+      countAgain();
       setAttempt({ step: "result", image: made.image });
     } catch (error) {
       if (!mounted.current) return;
@@ -300,7 +323,10 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
           <Text style={styles.back} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(quotaMessage(status, locale), font.part, contentWidth(width), "serif")}>
             {quotaMessage(status, locale)}
           </Text>
+          {/* Croquis « mois » validé par le fondateur le 30 décembre 2026 : trois sorties, acheter, une formule, ou attendre. */}
+          {gained > 0 ? <Text style={styles.waiting}>{tryonText.cabin.partnerBonus(gained)}</Text> : null}
           {shop}
+          {formulasForSale(member, status) && higherFormulaOffered(member) ? <Button variant="secondary" label={formulesText.mine.see} onPress={onFormulas} fullWidth testID="voir-les-formules" /> : null}
         </>
       );
     if (attempt.step === "running")

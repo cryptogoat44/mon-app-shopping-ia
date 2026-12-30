@@ -8,9 +8,13 @@ import { SHARED_LINK_ENTRY } from "@/lib/use-link-entry";
 import { useSharedItemArrival } from "@/lib/use-shared-item";
 import { usePushNotifications } from "@/lib/use-push-notifications";
 import { useStatusesLoaded } from "@/lib/use-statuses-loaded";
+import { useStorePurchases } from "@/lib/use-store-purchases";
 import { WAITING_ENTRY } from "@/lib/waiting-timeline";
 import { PHOTO_ENTRY } from "@/lib/photo-flight";
 import { PhotoFlight } from "@/components/photo-flight";
+import { RewardQuestionHost } from "@/components/reward-question";
+import { useMembership } from "@/lib/use-membership";
+import { useRewards } from "@/lib/use-rewards";
 import { themedStyles } from "@/theme/themed-styles";
 // Le fondu court commun (theme/motion.ts) pour le lecteur ouvert par un partage.
 import { duration } from "@/theme/motion";
@@ -34,6 +38,11 @@ export default function AppLayout() {
   // son adresse ou rechargé (profil d'un membre, collection d'un ami, envie,
   // Réglages…) montre lui aussi « Message », « Collections »…
   useStatusesLoaded();
+  // Les achats de l'App Store encore à enregistrer (app fermée trop tôt, achat accepté plus tard).
+  useStorePurchases();
+  // Les récompenses d'achat : lues en arrière-plan, pour qu'une boutique n'attende jamais le serveur.
+  useMembership();
+  useRewards();
   // Charte d'homogénéité (R10, 16 décembre 2026) : les bandeaux discrets (politique, statistiques) seulement à la
   // racine d'un onglet, à la place des messages courts au-dessus de la pilule ; jamais sur un écran poussé, où ils
   // couvraient la zone d'écriture d'une conversation ou le bouton du bas. Cachés (pas retirés) : ils reviennent tels
@@ -93,6 +102,9 @@ export default function AppLayout() {
       {/* Croquis 45 « Ne plus attendre sans rien faire » (validé par le fondateur le 16 décembre 2026) : une recherche
           laissée en cours (« Continuer à naviguer ») prévient ici quand elle aboutit, sur n'importe quel écran. */}
       <SearchReadyBanner />
+      {/* « Vos achats vous rapportent », devant une boutique partenaire. Une boutique ouverte depuis une feuille ou la cabine
+          a sa propre place dedans : l'iPhone n'ouvre une fenêtre que depuis celle du dessus. */}
+      <RewardQuestionHost />
     </>
   );
 }

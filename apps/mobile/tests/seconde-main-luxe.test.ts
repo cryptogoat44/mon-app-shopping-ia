@@ -332,8 +332,9 @@ describe("textes interdits et conditions d'utilisation", () => {
       `For a piece that seems to come from a luxury house, ${BRAND} may offer “Pre-owned luxury”: links that open, in your browser, the search page of resale sites, already filled in with words taken from the title of an offer found. The list of these sites is ${BRAND}'s choice; they are listed in alphabetical order and, as of this version, none of them pays ${BRAND}. ${BRAND} doesn't see the pieces offered on these sites, their prices or their condition: the resale site presents them and answers for them, under its own terms.`
     );
     expect(section(termsOfUse, "Liens vers les marchands")).toContain(
-      // Affiliation prête, éteinte (30 décembre 2026) : la phrase est vraie avec ou sans programme actif.
-      `Les liens marqués « Lien affilié » peuvent rapporter une commission à ${BRAND} lorsque vous achetez, sans aucun surcoût pour vous. Un lien sans cette mention ne rapporte rien à ${BRAND}. Une commission ne change ni les pièces proposées, ni leur ordre.`
+      // Affiliation prête, éteinte (30 décembre 2026) : la phrase est vraie avec ou sans programme actif. Même jour, les
+      // récompenses : le lien qui s'ouvre juste après « Activer » est affilié sans porter la mention, la phrase le dit.
+      `Les liens marqués « Lien affilié », et celui qui s'ouvre quand vous activez vos récompenses, peuvent rapporter une commission à ${BRAND} lorsque vous achetez, sans aucun surcoût pour vous. Un autre lien ne rapporte rien à ${BRAND}. Une commission ne change ni les pièces proposées, ni leur ordre.`
     );
     expect(JSON.stringify([termsOfUse, termsOfUseEn])).not.toMatch(/authentique|authentic\b/i);
   });

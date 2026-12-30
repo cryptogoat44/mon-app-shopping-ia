@@ -123,6 +123,8 @@ export const tryonFr = {
     leaveBody: "L'image se prépare. Cet essai peut tout de même être compté.",
     leave: "Quitter",
     shareError: "Le partage n'a pas pu s'ouvrir. Réessayez.",
+    /** Essais utilisés : ce que rapporte un achat (nombre du serveur). */
+    partnerBonus: (count: number) => `Un achat en boutique partenaire en ajoute ${count}.`,
   },
   // « Avis » : à un ami Spotto (l'image, sa pièce et la question, dans vos Messages) ou dans une autre app.
   opinion: {

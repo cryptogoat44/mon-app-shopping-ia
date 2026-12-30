@@ -220,7 +220,7 @@ function ExchangedCell({ piece, neighbour, width }: { piece: ExchangedPiece; nei
   const context = mine ? "wishlist" : "received";
   const { merchantUrl } = wish;
   // Retour du fondateur (30 décembre 2026) : l'annonce a été retirée par la boutique. Dit sur cet écran seulement.
-  const gone = useGoneListing(merchantUrl);
+  const gone = useGoneListing(wish.directUrl ?? merchantUrl);
 
   return (
     <View testID={`piece-echangee-${piece.id}`}>

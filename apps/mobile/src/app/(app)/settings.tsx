@@ -19,6 +19,8 @@ import { LatestScreenshotsSetting } from "@/components/latest-screenshots-settin
 import { PlayerConsentSetting } from "@/components/player-consent-setting";
 import { ExtraDataSettings, extraDataTitles } from "@/components/extra-data-settings";
 import { TryonSettings } from "@/components/tryon-settings";
+import { RewardsSetting } from "@/components/rewards-setting";
+import { MyFormulaRow } from "@/components/my-formula-row";
 import { NamedPieceSetting } from "@/components/named-piece-setting";
 import { PieceSendsSetting } from "@/components/piece-sends-setting";
 import { PrivateAccountSetting } from "@/components/private-account-setting";
@@ -457,6 +459,12 @@ export default function SettingsScreen() {
 
         {/* L'essayage virtuel (iPhone) : l'accord d'un geste, et la photo gardée sur l'appareil. */}
         <TryonSettings />
+
+        {/* « Vos achats » : les récompenses, d'un geste ; rien du tout tant qu'aucune ligne ne se montre. */}
+        <SettingsGroup optional label={t.rewards.settingsGroup} more={{ order: [t.rewards.settingTitle] }}>
+          <RewardsSetting consents={consents} onChange={setConsents} />
+          <MyFormulaRow />
+        </SettingsGroup>
 
         <SettingsGroup label={t.settings.documents} note={documentsNote}>
           <SettingsRow title={t.settings.terms} footnote={documentsNote ? undefined : termsLine} onPress={() => router.push("/conditions")} />

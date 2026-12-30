@@ -7,9 +7,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { Image } from "expo-image";
 import { acceptLanguage } from "../i18n";
-import { getLastSpotResult } from "../api/spotSession";
+import { clearLastSpotResult, getLastSpotResult } from "../api/spotSession";
 import { track } from "./analytics";
 import { closeSpotter } from "./spot-navigation";
+import { monthRefusal } from "./month-searches";
 import { draftImageUri, getDraft, type SpotDraft } from "./spot-draft";
 import { launchPhoto, photoCrop, recheckSearch, relaunchDraft, type LaunchOutcome } from "./spot-launch";
 import { getSpotVideo } from "./spot-video";
@@ -159,17 +160,32 @@ export interface LaunchInput {
   shopsNoteShown?: boolean;
   /** Précision par écrit avec l'IA (lot 7B) : mots écrits, fonction allumée, accord donné. */
   pieceAi?: boolean;
+  /** Formules (croquis « limite » validé par le fondateur le 30 décembre 2026) : la part du mois utilisée (`reached`), ou
+   * refusée par le serveur, `show` ouvre la feuille et l'écran reste là (photo, pièce entourée, mots). null : sans
+   * formules, le refus s'affiche sur l'écran Résultat, comme avant. */
+  monthLimit?: { reached: boolean; show: (resumesOn: string | null) => void } | null;
 }
 
-export function useSpotLaunch({ draft, query, crop, auto, shopsNoteShown = false, pieceAi = false }: LaunchInput) {
+export function useSpotLaunch({ draft, query, crop, auto, shopsNoteShown = false, pieceAi = false, monthLimit = null }: LaunchInput) {
   const flow = useLaunchRun(auto);
   const { router, setPhase } = flow;
 
+  /** Le refus du mois ne quitte pas l'écran ; tout le reste suit son chemin (confié à l'arrière-plan compris). */
+  function settle(id: number, outcome: LaunchOutcome) {
+    const refusal = monthLimit && flow.isCurrent(id) && outcome.kind === "result" ? monthRefusal(getLastSpotResult()) : null;
+    if (!monthLimit || !refusal) return void flow.settle(id, outcome);
+    flow.stop();
+    clearLastSpotResult();
+    setPhase({ kind: "ask" });
+    monthLimit.show(refusal.resumesOn);
+  }
+
   async function runPhoto(withPieceAi = pieceAi) {
     if (!draft) return closeSpotter(router);
+    if (monthLimit?.reached) return monthLimit.show(null);
     const zone = crop ?? photoCrop(draft);
     const { id, signal } = flow.begin(draftImage(draft, zone));
-    flow.settle(id, await launchPhoto(draft, signal, zone, query, shopsNoteShown, withPieceAi));
+    settle(id, await launchPhoto(draft, signal, zone, query, shopsNoteShown, withPieceAi));
   }
   // Recherche coupée (lib/spot-recovery.ts) : « Relancer » reprend le même
   // brouillon (photo, ou image du moment de la vidéo) ; « Vérifier à nouveau »
@@ -178,12 +194,12 @@ export function useSpotLaunch({ draft, query, crop, auto, shopsNoteShown = false
     const current = getDraft();
     if (!current) return closeSpotter(router);
     const { id, signal } = flow.begin(draftImage(current));
-    flow.settle(id, await relaunchDraft(current, signal));
+    settle(id, await relaunchDraft(current, signal));
   }
   async function recheck(searchId: string) {
     const current = getDraft();
     const { id, signal } = flow.begin(current ? draftImage(current) : flow.waitingImage);
-    flow.settle(id, await recheckSearch(searchId, signal));
+    settle(id, await recheckSearch(searchId, signal));
   }
   // Retour dans l'app : le lancement en cours relit sa recherche ; une
   // recherche restée sans issue est relue (gratuit), jamais relancée seule.
