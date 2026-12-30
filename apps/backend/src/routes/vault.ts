@@ -11,6 +11,7 @@ import { edgeColorField, queueKeptEdgeColors } from "../lib/edgeColor.js";
 import { PHOTO_SIZES, optimizePhoto } from "../lib/photos.js";
 import { DatabaseReadError, INVALID_CURSOR, INVALID_ID, cursorQuerySchema, idParamsSchema, parseDbRows, parseInput } from "../lib/validation.js";
 import { findOwnMatch } from "../lib/ownMatches.js";
+import { guessVaultCategory } from "../lib/vaultCategory.js";
 import { shownPosts } from "../lib/visibility.js";
 import { forgetPurchase, markPurchase } from "../lib/wishAlerts.js";
 import { deviceCountry } from "../lib/locale.js";
@@ -241,9 +242,13 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
     }
 
     const title = fields.title?.trim();
-    const category = fields.category as VaultCategory | undefined;
+    // 30 décembre 2026 (demande du fondateur) : une pièce venue d'une recherche se range toute seule
+    // (lib/vaultCategory.ts), l'app n'envoie plus de catégorie. Une app plus ancienne l'envoie encore : elle est suivie.
+    // À la main (photo du membre) : toujours obligatoire.
+    const sentCategory = fields.category as VaultCategory | undefined;
+    const knownCategory = sentCategory !== undefined && VAULT_CATEGORIES.includes(sentCategory) ? sentCategory : null;
 
-    if (!title || !category || !VAULT_CATEGORIES.includes(category)) {
+    if (!title || (knownCategory === null && (sentCategory !== undefined || !fields.productMatchId))) {
       return reply.code(400).send({ error: "invalid_body", message: "Titre et catégorie sont obligatoires." });
     }
     if (title.length > 120) {
@@ -335,6 +340,7 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
       return reply.code(400).send({ error: "invalid_body", message: "Une photo est obligatoire." });
     }
 
+    const category: VaultCategory = knownCategory ?? (match ? await guessVaultCategory(fastify, request.log, match.id) : "other");
     const { data: inserted, error: insertError } = await fastify.supabaseAdmin
       .from("vault_items")
       .insert({

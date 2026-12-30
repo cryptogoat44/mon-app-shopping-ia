@@ -375,9 +375,10 @@ describe("Résultat, la grande carte (maquettes 4-resultat-grande-carte)", () =>
     expect(actions).not.toContain("StockReportLink");
     const more = screen.slice(screen.indexOf("function moreActions("), screen.indexOf("function handleSend("));
     // Retours du fondateur sur le build 11 (16 décembre 2026, point 5) : plus de sous-menu des catégories posé par-dessus
-    // « Plus » : le menu se referme, puis la feuille commune « Dans quelle catégorie ? » (components/category-sheet.tsx).
+    // « Plus ». Depuis le 30 décembre 2026, plus de catégorie à choisir du tout : la pièce s'ajoute et se range toute seule.
     // Point 46 (retours du build 12 dans le simulateur, 17 décembre 2026) : le sac d'iOS, comme les autres lignes du menu.
-    expect(more).toContain('{ key: "bought", label: t.result.markAsBought, systemImage: "bag", onPress: () => openCategories(target, hold) }');
+    expect(more).toMatch(/key: "bought",\s+label: t\.result\.markAsBought,\s+systemImage: "bag",/);
+    expect(more).toContain("void handleBought(target);");
     expect(more).not.toContain("submenu");
     expect(more).toContain('key: "share",');
     expect(more).toContain("if (target.real) actions.push(...reportActions(target));");

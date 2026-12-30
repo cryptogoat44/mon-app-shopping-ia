@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // - points 17, 19 et 20 : un vrai retour à l'étape précédente (la vidéo au même moment, la photo entourée), jamais
 //   l'accueil de Spotter ; « Fermer » quitte toujours tout ; « Une autre pièce de cette vidéo › » revient à la vidéo
 //   restée dessous (lecteur officiel, vidéo de la galerie) et la reprend, sans rouvrir d'image figée ;
-// - point 5 : « Je l'ai achetée » ouvre la feuille commune « Dans quelle catégorie ? », plus de sous-menu par-dessus ;
+// - point 5 : « Je l'ai achetée » : plus de sous-menu par-dessus, puis plus de catégorie à choisir (30 décembre 2026) ;
 // - point 7 : « Gardée » se touche pour retirer la pièce des Envies, avec « Annuler » (croquis 41) ;
 // - point 21 : la photo d'un résultat rouvert depuis l'historique s'ouvre en grand ; le pincement n'y referme plus la page ;
 // - point 23 : la ligne des boutiques qui arrivent après les premières propositions.
@@ -171,32 +171,31 @@ describe("« ‹ » et le geste : l'étape d'avant ; « Fermer » : tout le parc
   });
 });
 
-describe("point 5 : « Je l'ai achetée » → la feuille commune « Dans quelle catégorie ? »", () => {
-  const sheet = source("components/category-sheet.tsx");
+// 30 décembre 2026 (demande du fondateur : « je ne comprends pas pourquoi on doit sélectionner des catégories après ») : la
+// feuille « Dans quelle catégorie ? » n'existe plus ; un toucher ajoute la pièce, que le serveur range (lib/vaultCategory.ts).
+describe("point 5 : « Je l'ai achetée » ajoute la pièce tout de suite, sans catégorie à choisir", () => {
+  const screen = source("app/(app)/spot/result.tsx");
+  const bought = source("components/wish-bought-button.tsx");
+  const question = source("components/purchase-question-sheet.tsx");
 
-  it("la feuille commune (croquis 27) : son titre, une ligne par catégorie ; le choix part une fois la feuille redescendue", () => {
-    expect(sheet).toContain("<Sheet ref={sheet} visible={visible} onClose={onClose} title={t.result.categoryTitle}");
-    expect(sheet).toContain("{VAULT_CATEGORIES.map((category) => (");
-    expect(sheet).toContain("<SheetRow key={category} label={t.vaultLabels.categories[category]} onPress={() => choose(category)}");
-    expect(sheet).toMatch(/sheet\.current\?\.close\(\(\) => \{\s+onClose\(\);\s+onChoose\(category\);\s+\}\);/);
-    // Sur l'iPhone, la feuille monte une fois le menu d'iOS replié (une fenêtre demandée pendant son repli n'est pas montrée).
-    expect(sheet).toContain('if (Platform.OS === "ios") setTimeout(run, NATIVE_MENU_CLOSE_MS);');
+  it("résultat : « Plus » et l'appui long sur une carte ; deux appuis n'en ajoutent qu'une", () => {
+    expect(screen).toMatch(/label: t\.result\.markAsBought,\s+systemImage: "bag",\s+onPress: \(\) => \{\s+if \(hold\) holdPiece\(\);\s+void handleBought\(target\);/);
+    expect(screen).toContain("if (bought.has(target.id) || buying.current.has(target.id)) return;");
+    expect(screen).toContain("buying.current.delete(target.id);");
   });
 
-  it("résultat : « Plus » et l'appui long sur une carte ; refusé : un sous-menu des catégories", () => {
-    const screen = source("app/(app)/spot/result.tsx");
-    expect(screen).toContain("afterMenuCloses(() => setCategoryTarget({ piece: target, hold }));");
-    expect(screen).toContain("<CategorySheet");
-    expect(screen).toContain("void handleBought(categoryShown.piece, category);");
-    expect(screen).not.toContain("VAULT_CATEGORIES");
-    expect(screen).not.toMatch(/submenu: categoryActions/);
+  it("la fiche d'une envie : sa case", () => {
+    expect(bought).toMatch(/<ActionCell\s+icon=\{\(tint\) => <BagCheckIcon size=\{ACTION_ROW_ICON_SIZE\} tint=\{tint\} strokeWidth=\{1\.5\} \/>\}\s+label=\{t\.result\.markAsBought\}\s+onPress=\{\(\) => void add\(\)\}\s+busy=\{adding\}\s+testID="envie-je-l-ai-achetee"\s+\/>/);
+    expect(bought).toContain("if (!matchId || adding || done) return;");
   });
 
-  it("la fiche d'une envie : la même feuille, depuis sa case ; plus de menu déroulant ici et une feuille là", () => {
-    const bought = source("components/wish-bought-button.tsx");
-    expect(bought).toMatch(/<ActionCell\s+icon=\{\(tint\) => <BagCheckIcon size=\{ACTION_ROW_ICON_SIZE\} tint=\{tint\} strokeWidth=\{1\.5\} \/>\}\s+label=\{t\.result\.markAsBought\}\s+onPress=\{\(\) => setChoosing\(true\)\}\s+busy=\{adding\}\s+testID="envie-je-l-ai-achetee"\s+\/>/);
-    expect(bought).toContain("<CategorySheet visible={choosing} onClose={() => setChoosing(false)} onChoose={(category) => void handleChoose(category)} />");
-    expect(bought).not.toContain("ActionCellMenu");
+  it("« Vous l'avez achetée ? » : « Oui » ajoute ; refusé : une catégorie demandée quelque part", () => {
+    expect(question).toMatch(/answer\("yes"\);\s+void addToVault\(\);/);
+    for (const text of [screen, bought, question]) expect(text).not.toMatch(/VAULT_CATEGORIES|categoryTitle|CategorySheet/);
+  });
+
+  it("une feuille demandée depuis un menu monte une fois le menu d'iOS replié (lib/after-menu-closes.ts)", () => {
+    expect(source("lib/after-menu-closes.ts")).toContain('if (Platform.OS === "ios") setTimeout(run, NATIVE_MENU_CLOSE_MS);');
   });
 });
 

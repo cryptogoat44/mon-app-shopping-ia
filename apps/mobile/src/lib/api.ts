@@ -567,22 +567,21 @@ export async function fetchVaultItem(id: string): Promise<VaultItemDetail> {
 }
 
 /** « Je l'ai achetée » (résultat ou envie). Proposition déjà dans le Vault :
- * le serveur renvoie la pièce déjà là (`alreadyInVault`), rien n'est créé. */
+ * le serveur renvoie la pièce déjà là (`alreadyInVault`), rien n'est créé. La catégorie : le serveur la choisit d'après la
+ * pièce (30 décembre 2026) ; elle se change sur la fiche. */
 export async function addVaultItemFromMatch(params: {
   title: string;
   imageUrl: string;
-  category: VaultCategory;
   productMatchId: string;
 }): Promise<CreateVaultItemResponse> {
   const formData = new FormData();
   formData.append("title", params.title);
-  formData.append("category", params.category);
   formData.append("imageUrl", params.imageUrl);
   formData.append("productMatchId", params.productMatchId);
 
   const response = await authorizedFetch("/api/vault", { method: "POST", body: formData });
   const item: CreateVaultItemResponse = await response.json();
-  if (item.alreadyInVault !== true) track("vault_item_added", { source: "spotter", category: params.category });
+  if (item.alreadyInVault !== true) track("vault_item_added", { source: "spotter", category: item.category });
   return item;
 }
 

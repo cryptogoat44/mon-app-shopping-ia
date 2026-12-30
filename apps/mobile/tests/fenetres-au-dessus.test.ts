@@ -49,7 +49,7 @@ describe("une fenêtre ne se ferme jamais tant qu'une autre est par-dessus (lib/
 });
 
 describe("au texte très agrandi, le titre d'une feuille reste à l'écran : c'est le reste qui défile", () => {
-  it.each(["category-sheet", "action-menu", "avatar-photo-flow", "spot-corrections", "offer-mark", "offer-line", "push-offer-sheet"])("%s", (file) => {
+  it.each(["action-menu", "avatar-photo-flow", "spot-corrections", "offer-mark", "offer-line", "push-offer-sheet"])("%s", (file) => {
     expect(read(`components/${file}.tsx`)).toContain("<SheetScroll");
   });
 });

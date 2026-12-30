@@ -880,7 +880,6 @@ export const fr = {
     bought: "Ajoutée à Mes achats",
     boughtToast: "Ajoutée à Mes achats",
     boughtError: "La pièce n'a pas pu être ajoutée à Mes achats. Réessayez.",
-    categoryTitle: "Dans quelle catégorie ?",
     share: "Partager",
     // La mention seulement pour un vrai lien affilié (lot garde-fous, lib/affiliate-link.ts).
     shareMessage: (name: string, url: string, affiliate: boolean) => `${name}\n${url}${affiliate ? " (lien affilié)" : ""}\n\nRepérée avec ${BRAND}.`,

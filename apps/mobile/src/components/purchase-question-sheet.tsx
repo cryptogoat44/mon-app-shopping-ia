@@ -1,25 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Platform, ScrollView, Text, View } from "react-native";
 import { useRouter } from "expo-router";
-import type { VaultCategory } from "@monapp/shared-types";
 import { color, font, lineHeight, radius, size, space, weight } from "@/theme/tokens";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { vaultItemRoute, type NoStep, type YesOutcome } from "@/lib/purchase-question";
 import type { PendingQuestion } from "@/lib/use-purchase-question";
-import { VAULT_CATEGORIES } from "@/lib/vault-labels";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { SpotImage } from "@/components/spot-image";
 import { themedStyles } from "@/theme/themed-styles";
-import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
+import { Sheet } from "@/components/sheet";
 
 // Parcours 3 : « Vous l'avez achetée ? » au retour de la boutique
-// (lib/purchase-question.ts, décision B1 du fondateur). Même style que
-// « Dans quelle catégorie ? ». Une seule feuille, dont le contenu change
-// d'étape : deux fenêtres modales l'une sur l'autre s'affichent mal sur
-// iPhone. « Oui » → la catégorie, la pièce au Vault, puis « La partager dans
+// (lib/purchase-question.ts, décision B1 du fondateur). Une seule feuille,
+// dont le contenu change d'étape : deux fenêtres modales l'une sur l'autre
+// s'affichent mal sur iPhone. « Oui » → la pièce au Vault (rangée toute seule :
+// plus de catégorie à choisir, 30 décembre 2026), puis « La partager dans
 // votre fil ? » (« Partager… » ouvre seulement la fiche de la pièce : rien
 // n'est publié sans « Partager dans mon fil »). « Non » → garder la pièce et
 // suivre son prix, ou suivre son prix, ou rien (la feuille se ferme). Le
@@ -27,8 +25,8 @@ import { Sheet, SheetRow, SheetRows } from "@/components/sheet";
 
 /** Ce que l'écran fait pour la pièce visée (écran Résultat ou fiche d'une Envie). */
 export interface PurchaseQuestionActions {
-  /** « Oui » puis la catégorie : la pièce au Vault. */
-  addToVault(category: VaultCategory): Promise<YesOutcome>;
+  /** « Oui » : la pièce au Vault. */
+  addToVault(): Promise<YesOutcome>;
   /** Ce que « Non, pas encore » propose (lib/purchase-question.ts, noStepFor). */
   noStep(): NoStep;
   /** « Garder » : l'alerte allumée (true) ou non (false) ; null : l'Envie n'a pas pu être créée. */
@@ -43,9 +41,8 @@ type DoneMessage = "kept" | "keptWithAlert" | "alertOn" | "alertOff";
 
 type Step =
   | { kind: "ask" }
-  | { kind: "category" }
   | { kind: "adding" }
-  | { kind: "addFailed"; category: VaultCategory }
+  | { kind: "addFailed" }
   | { kind: "added"; vaultItemId: string; alreadyInVault: boolean }
   | { kind: "offerKeep"; withAlert: boolean; busy: boolean; failed: boolean }
   | { kind: "offerFollow"; busy: boolean; failed: boolean }
@@ -107,7 +104,7 @@ export function PurchaseQuestionSheet({ question, actions, onClose }: { question
 
   function sayYes() {
     answer("yes");
-    setStep({ kind: "category" });
+    void addToVault();
   }
 
   function sayNo() {
@@ -118,13 +115,13 @@ export function PurchaseQuestionSheet({ question, actions, onClose }: { question
     else setStep({ kind: "offerKeep", withAlert: next === "keep_follow", busy: false, failed: false });
   }
 
-  async function addToVault(category: VaultCategory) {
+  async function addToVault() {
     if (!actions) return;
     const current = run.current;
     setStep({ kind: "adding" });
-    const outcome = await actions.addToVault(category);
+    const outcome = await actions.addToVault();
     if (current !== run.current) return;
-    setStep(outcome.kind === "added" ? { kind: "added", vaultItemId: outcome.vaultItemId, alreadyInVault: outcome.alreadyInVault } : { kind: "addFailed", category });
+    setStep(outcome.kind === "added" ? { kind: "added", vaultItemId: outcome.vaultItemId, alreadyInVault: outcome.alreadyInVault } : { kind: "addFailed" });
   }
 
   function share(vaultItemId: string) {
@@ -192,21 +189,6 @@ export function PurchaseQuestionSheet({ question, actions, onClose }: { question
           </>
         ) : null}
 
-        {step.kind === "category" ? (
-          <>
-            <Text style={styles.title} accessibilityRole="header">
-              {t.result.categoryTitle}
-            </Text>
-            <View style={styles.rows}>
-              <SheetRows>
-                {VAULT_CATEGORIES.map((category) => (
-                  <SheetRow key={category} label={t.vaultLabels.categories[category]} onPress={() => void addToVault(category)} />
-                ))}
-              </SheetRows>
-            </View>
-          </>
-        ) : null}
-
         {step.kind === "adding" ? (
           <Text style={styles.status} accessibilityLiveRegion="polite">
             {t.vaultForm.submitting}
@@ -216,7 +198,7 @@ export function PurchaseQuestionSheet({ question, actions, onClose }: { question
         {step.kind === "addFailed" ? (
           <>
             <ErrorMessage style={styles.error}>{t.result.boughtError}</ErrorMessage>
-            <Button label={t.common.retry} onPress={() => addToVault(step.category)} fullWidth style={styles.button} />
+            <Button label={t.common.retry} onPress={() => void addToVault()} fullWidth style={styles.button} />
             <Button variant="secondary" label={t.common.close} onPress={onClose} fullWidth style={styles.button} />
           </>
         ) : null}
@@ -305,7 +287,6 @@ const styles = themedStyles(() => ({
   done: { fontSize: font.secondary, color: color.encre, lineHeight: lineHeight.secondary, marginBottom: space.sm },
   error: { fontSize: font.caption, marginBottom: space.sm },
   // Les lignes de feuille vont d'un bord à l'autre (leurs 16 pt de marge sont les leurs).
-  rows: { marginHorizontal: -space.page },
   button: { marginTop: space.sm },
   textButton: { alignSelf: "center", marginTop: space.xs },
 }));

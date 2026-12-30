@@ -8,7 +8,7 @@ import { useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal,
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
-import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, ShopSizes, VaultCategory, VerdictLevel, WishAlertState } from "@monapp/shared-types";
+import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, ShopSizes, VerdictLevel, WishAlertState } from "@monapp/shared-types";
 import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing, glint, keepFill, REDUCED_FADE_MS } from "@/theme/motion";
@@ -149,7 +149,6 @@ import { shareOutsideInMenu } from "@/lib/wish-menu";
 import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { withPressed } from "@/theme/pressed";
-import { CategorySheet, afterMenuCloses } from "@/components/category-sheet";
 import { useUnkeepPiece } from "@/lib/use-unkeep-piece";
 import { removals } from "@/lib/undo-removal";
 import { themedStyles } from "@/theme/themed-styles";
@@ -267,11 +266,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const [alertTarget, setAlertTarget] = useState<{ pieceId: string; wish: { id: string; title: string } } | null>(null);
   const [alertSheetOpen, setAlertSheetOpen] = useState(false);
   const [bought, setBought] = useState<Set<string>>(new Set());
-  // Retours du fondateur sur le build 11 (16 décembre 2026, point 5) : « Je l'ai achetée » ouvre la feuille commune
-  // « Dans quelle catégorie ? » (components/category-sheet.tsx) pour CETTE pièce, une fois son menu refermé ; plus de
-  // sous-menu posé par-dessus le premier. `hold` : la grande carte (elle ne change plus d'elle-même ensuite).
-  const [categoryTarget, setCategoryTarget] = useState<{ piece: Piece; hold: boolean } | null>(null);
-  const categoryShown = useSheetContent(categoryTarget);
+  // « Je l'ai achetée » en cours d'envoi : un second appui sur la même pièce n'en ajoute pas une deuxième.
+  const buying = useRef(new Set<string>());
   // Point 7 : « Gardée » se touche pour retirer la pièce des Envies (lib/use-unkeep-piece.ts) : la pièce dont l'Envie
   // est en train d'être retrouvée (la case est occupée), et, pendant les 4 s d'« Annuler », l'Envie de chaque pièce
   // retirée (« Garder » de nouveau l'annule au lieu d'en créer une autre).
@@ -429,7 +425,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   const purchase = usePurchaseQuestion({
     userId: session?.user.id ?? null,
     owned: (target) => bought.has(target.matchId),
-    sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || categoryTarget !== null || tryon.openFor !== null,
+    sheetOpen: correctionsOpen || stockReport !== null || sendTarget !== null || tryon.openFor !== null,
   });
   // Pays de la recherche, pour l'alerte de baisse de prix de « Garder » (lib/keep-alert.ts).
   const keepAlertCountry = searchCountryFrom(acceptLanguage());
@@ -991,19 +987,14 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     };
   }
 
-  /** « Je l'ai achetée » (retours du fondateur sur le build 11, 16 décembre 2026, point 5 et capture 05 : le sous-menu
-   * des catégories s'ouvrait par-dessus le premier menu, « moche, à refaire ») : le menu se referme, puis la feuille
-   * commune « Dans quelle catégorie ? » monte (components/category-sheet.tsx) ; la catégorie choisie vise la pièce du
-   * menu ouvert, jamais celle affichée au moment du choix. `hold` : la grande carte (elle ne change plus d'elle-même). */
-  function openCategories(target: Piece, hold: boolean) {
-    afterMenuCloses(() => setCategoryTarget({ piece: target, hold }));
-  }
-
-  async function handleBought(target: Piece, category: VaultCategory) {
-    if (bought.has(target.id)) return;
+  /** « Je l'ai achetée » : la pièce entre tout de suite dans Mes achats, rangée toute seule (30 décembre 2026, demande du
+   * fondateur : plus de « Dans quelle catégorie ? »). */
+  async function handleBought(target: Piece) {
+    if (bought.has(target.id) || buying.current.has(target.id)) return;
+    buying.current.add(target.id);
     setActionError(null);
     try {
-      const added = await addVaultItemFromMatch({ title: pieceTitle(target.name), imageUrl: target.imageUrl, category, productMatchId: target.id });
+      const added = await addVaultItemFromMatch({ title: pieceTitle(target.name), imageUrl: target.imageUrl, productMatchId: target.id });
       setBought((prev) => new Set(prev).add(target.id));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
       // Parcours 3 (correction au passage) : déjà là, le serveur le dit ; le Vault est prévenu, comme depuis la fiche d'une Envie.
@@ -1011,6 +1002,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       vaultChanged();
     } catch {
       setActionError(t.result.boughtError);
+    } finally {
+      buying.current.delete(target.id);
     }
   }
 
@@ -1093,8 +1086,8 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     if (!touched) return null;
     const keptWish = keptWishes.get(touched.id);
     return {
-      addToVault: async (category) => {
-        const outcome = await addToVaultFromQuestion({ matchId: touched.id, title: pieceTitle(touched.name), imageUrl: touched.imageUrl }, category, { add: addVaultItemFromMatch, changed: vaultChanged });
+      addToVault: async () => {
+        const outcome = await addToVaultFromQuestion({ matchId: touched.id, title: pieceTitle(touched.name), imageUrl: touched.imageUrl }, { add: addVaultItemFromMatch, changed: vaultChanged });
         if (outcome.kind === "added") {
           setBought((prev) => new Set(prev).add(touched.id));
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
@@ -1136,8 +1129,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
   }
 
   /** « Plus » sous la grande carte (croquis 39 : « Garder · Envoyer · Plus ») et la fin de l'appui long sur une carte :
-   * « Je l'ai achetée » (la feuille des catégories, une fois ce menu refermé ; la question « Vous l'avez achetée ? »
-   * reste au retour de la boutique),
+   * « Je l'ai achetée » (ajoutée tout de suite ; la question « Vous l'avez achetée ? » reste au retour de la boutique),
    * « Partager » (la page look quand elle est possible), puis le signalement d'une vraie proposition. `hold` : la
    * grande carte (elle ne change plus d'elle-même ensuite). Sur le site, pas de « Partager » dans ce menu : sa feuille
    * de repli lancerait le partage hors du geste, que le navigateur refuserait (lib/wish-menu.ts) ; « Partager vers… »
@@ -1148,7 +1140,15 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
     const actions: MenuAction[] = [
       bought.has(target.id)
         ? { key: "bought", label: t.result.bought, systemImage: "bag", disabled: true }
-        : { key: "bought", label: t.result.markAsBought, systemImage: "bag", onPress: () => openCategories(target, hold) },
+        : {
+            key: "bought",
+            label: t.result.markAsBought,
+            systemImage: "bag",
+            onPress: () => {
+              if (hold) holdPiece();
+              void handleBought(target);
+            },
+          },
     ];
     if (shareOutsideInMenu()) {
       actions.push({
@@ -2247,18 +2247,6 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
           }}
         />
       ) : null}
-
-      {/* Point 5 (retours du fondateur sur le build 11) : « Je l'ai achetée » → « Dans quelle catégorie ? », la feuille
-          commune, pour la pièce du menu qui l'a ouverte (gardée affichée pendant qu'elle redescend). */}
-      <CategorySheet
-        visible={categoryTarget !== null}
-        onClose={() => setCategoryTarget(null)}
-        onChoose={(category) => {
-          if (!categoryShown) return;
-          if (categoryShown.hold) holdPiece();
-          void handleBought(categoryShown.piece, category);
-        }}
-      />
 
       <CorrectionsSheet visible={correctionsOpen} onClose={() => setCorrectionsOpen(false)} onDismiss={onCorrectionsSheetDismissed} options={sheetOptions}>
         {successList.length === 1 && successList[0] === "add_video" ? (

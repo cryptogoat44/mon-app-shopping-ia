@@ -4,7 +4,7 @@ import { t } from "@/i18n";
 import { ChevronIcon } from "@/components/icons";
 import { NativeActionContextMenu, NativeActionMenu } from "@/components/native-menu";
 import { Sheet, SheetRow, SheetRows, SheetScroll, type SheetHandle } from "@/components/sheet";
-import { afterMenuCloses } from "@/components/category-sheet";
+import { afterMenuCloses } from "@/lib/after-menu-closes";
 import { flatMenuActions, holdForNativeMenu, menuAccessibilityActions, menuActionByName, menuLevel, type MenuAction } from "@/lib/native-menus";
 import { useSystemMenus } from "@/lib/use-system-menus";
 import { pressedStyle } from "@/theme/pressed";
@@ -141,7 +141,7 @@ export function ActionContextMenu({
 }
 
 /** Le second choix d'un menu d'iOS (« Signaler », puis ses motifs) : le menu se referme, puis la feuille commune monte, avec
- * le libellé touché pour titre (comme « Je l'ai achetée », components/category-sheet.tsx). */
+ * le libellé touché pour titre. */
 function useSecondChoice(actions: readonly MenuAction[]): { open: (key: string) => void; sheet: ReactElement | null } {
   const [visible, setVisible] = useState(false);
   const [key, setKey] = useState<string | null>(null);

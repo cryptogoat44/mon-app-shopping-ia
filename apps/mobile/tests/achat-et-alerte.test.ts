@@ -629,13 +629,14 @@ describe("12. Stockage et compte", () => {
 describe("13. « Oui, je l'ai achetée »", () => {
   const target = { matchId: "m-1", title: "Veste en daim", imageUrl: "https://images.example/veste.jpg" };
 
-  it("permis : catégorie → la pièce au Vault → « Ajoutée à votre Vault » → « Partager… » ferme la feuille puis ouvre la fiche, et le Vault est prévenu", async () => {
+  // 30 décembre 2026 (demande du fondateur) : plus de catégorie à choisir, le serveur range la pièce.
+  it("permis : la pièce au Vault → « Ajoutée à votre Vault » → « Partager… » ferme la feuille puis ouvre la fiche, et le Vault est prévenu", async () => {
     const add = vi.fn(async () => ({ id: "v-1" }));
     const changed = vi.fn();
-    expect(await addToVaultFromQuestion(target, "clothing", { add, changed })).toEqual({ kind: "added", vaultItemId: "v-1", alreadyInVault: false });
-    expect(add.mock.calls).toEqual([[{ title: "Veste en daim", imageUrl: "https://images.example/veste.jpg", category: "clothing", productMatchId: "m-1" }]]);
+    expect(await addToVaultFromQuestion(target, { add, changed })).toEqual({ kind: "added", vaultItemId: "v-1", alreadyInVault: false });
+    expect(add.mock.calls).toEqual([[{ title: "Veste en daim", imageUrl: "https://images.example/veste.jpg", productMatchId: "m-1" }]]);
     expect(changed).toHaveBeenCalledTimes(1);
-    expect(await addToVaultFromQuestion(target, "shoes", { add: async () => ({ id: "v-1", alreadyInVault: true }), changed })).toEqual({ kind: "added", vaultItemId: "v-1", alreadyInVault: true });
+    expect(await addToVaultFromQuestion(target, { add: async () => ({ id: "v-1", alreadyInVault: true }), changed })).toEqual({ kind: "added", vaultItemId: "v-1", alreadyInVault: true });
     expect(vaultItemRoute("v-1")).toEqual({ pathname: "/vault-item/[id]", params: { id: "v-1" } });
     const sheet = code("components/purchase-question-sheet.tsx");
     expect(sheet).toContain("{step.alreadyInVault ? t.retrouverPieces.alreadyInVault : t.result.boughtToast}");
@@ -648,7 +649,7 @@ describe("13. « Oui, je l'ai achetée »", () => {
 
   it("refusé : échec réseau → « L'ajout au Vault a échoué. », sans seconde question ; aucune publication sans « Partager dans mon fil »", async () => {
     const changed = vi.fn();
-    expect(await addToVaultFromQuestion(target, "clothing", { add: async () => Promise.reject(new TypeError("réseau")), changed })).toEqual({ kind: "failed" });
+    expect(await addToVaultFromQuestion(target, { add: async () => Promise.reject(new TypeError("réseau")), changed })).toEqual({ kind: "failed" });
     expect(changed).not.toHaveBeenCalled();
     // « Vault » devient « Mes achats » (décision du fondateur du 16 décembre 2026) ; l'erreur dit quoi faire.
     expect(fr.result.boughtError).toBe("La pièce n'a pas pu être ajoutée à Mes achats. Réessayez.");
@@ -854,7 +855,7 @@ describe("18. Relecture : le message sous la grande carte", () => {
     expect(screen).toContain('alert={alertLine && !alertLine.soldOut ? "none" : keptNoticeAlert(keptWishes.get(piece.id), bought.has(piece.id))}');
     expect(screen).not.toContain('alert={keptWishes.get(piece.id)?.alert ?? "none"}');
     expect(body(screen, "async function handleBought(", "async function turnOnAlertFor(")).toContain("setBought((prev) => new Set(prev).add(target.id));");
-    expect(body(screen, "addToVault: async (category) => {", "noStep: () =>")).toContain('if (outcome.kind === "added") {\n          setBought((prev) => new Set(prev).add(touched.id));');
+    expect(body(screen, "addToVault: async () => {", "noStep: () =>")).toContain('if (outcome.kind === "added") {\n          setBought((prev) => new Set(prev).add(touched.id));');
   });
 });
 
@@ -881,7 +882,7 @@ describe("19. Relecture : le message sous la grande carte ne se relit pas", () =
 });
 
 describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écran", () => {
-  /** La feuille est plafonnée et toutes ses étapes (pièce, question, catégories…) sont dans une zone qui défile, sous la
+  /** La feuille est plafonnée et toutes ses étapes (pièce, question, partage…) sont dans une zone qui défile, sous la
    * poignée : depuis le build 11, la feuille commune (components/sheet.tsx) la dessine au-dessus de ce qu'on lui donne. */
   const scrolls = (source: string) => {
     const common = code("components/sheet.tsx");
@@ -897,7 +898,7 @@ describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écr
       grabber < common.indexOf("{children}") &&
       sheet !== -1 &&
       open > sheet &&
-      ['{target ? (', '{step.kind === "ask" ? (', '{step.kind === "category" ? (', '{step.kind === "done" ? ('].every((part) => {
+      ['{target ? (', '{step.kind === "ask" ? (', '{step.kind === "added" ? (', '{step.kind === "done" ? ('].every((part) => {
         const at = source.indexOf(part);
         return at > open && at < close;
       })
@@ -912,12 +913,12 @@ describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écr
     expect(sheet).toContain("scroll: { flexGrow: 0, flexShrink: 1 },");
   });
 
-  it("refusé : sans plafond, ou la catégorie hors de la zone qui défile (les dernières catégories hors de l'écran)", () => {
+  it("refusé : sans plafond, ou une étape hors de la zone qui défile", () => {
     const sheet = code("components/purchase-question-sheet.tsx");
     expect(scrolls(sheet.replace('maxHeight: "90%",', ""))).toBe(false);
     expect(scrolls(sheet.replace("<ScrollView", "<View").replace("</ScrollView>", "</View>"))).toBe(false);
-    const categoryOutside = sheet.replace('{step.kind === "category" ? (', "").replace("</ScrollView>", '</ScrollView>{step.kind === "category" ? (');
-    expect(scrolls(categoryOutside)).toBe(false);
+    const addedOutside = sheet.replace('{step.kind === "added" ? (', "").replace("</ScrollView>", '</ScrollView>{step.kind === "added" ? (');
+    expect(scrolls(addedOutside)).toBe(false);
   });
 });
 

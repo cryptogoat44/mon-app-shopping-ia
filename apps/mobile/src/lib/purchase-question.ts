@@ -33,7 +33,7 @@
 // questions de ce jour et les pièces demandées ce jour-là (2 au plus) ; un
 // autre jour, elle repart de zéro. Stockage illisible : pas de question.
 // Imports relatifs : fichier testé par vitest.
-import type { MerchantLinkContext, VaultCategory } from "@monapp/shared-types";
+import type { MerchantLinkContext } from "@monapp/shared-types";
 import type { Piece } from "../api/types";
 import type { OpenMerchantLinkResult } from "./merchant-links";
 
@@ -291,20 +291,19 @@ export function noStepFor(facts: { kept: boolean; wishKnown: boolean; alertPossi
 /** L'issue de « Oui » : la pièce entrée au Vault (ou déjà là), ou un échec. */
 export type YesOutcome = { kind: "added"; vaultItemId: string; alreadyInVault: boolean } | { kind: "failed" };
 
-/** « Oui » puis la catégorie : la pièce au Vault depuis sa proposition
+/** « Oui » : la pièce au Vault depuis sa proposition
  * d'origine (le même POST /api/vault que « Je l'ai achetée »), puis le Vault
  * prévenu. Aucune publication : « Partager… » ouvre seulement la fiche de la
  * pièce, où « Partager dans mon fil » reste un geste à part. */
 export async function addToVaultFromQuestion(
   target: { matchId: string; title: string; imageUrl: string },
-  category: VaultCategory,
   deps: {
-    add: (params: { title: string; imageUrl: string; category: VaultCategory; productMatchId: string }) => Promise<{ id: string; alreadyInVault?: boolean }>;
+    add: (params: { title: string; imageUrl: string; productMatchId: string }) => Promise<{ id: string; alreadyInVault?: boolean }>;
     changed: () => void;
   }
 ): Promise<YesOutcome> {
   try {
-    const item = await deps.add({ title: target.title, imageUrl: target.imageUrl, category, productMatchId: target.matchId });
+    const item = await deps.add({ title: target.title, imageUrl: target.imageUrl, productMatchId: target.matchId });
     deps.changed();
     return { kind: "added", vaultItemId: item.id, alreadyInVault: item.alreadyInVault === true };
   } catch {

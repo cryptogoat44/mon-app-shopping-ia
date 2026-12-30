@@ -192,8 +192,8 @@ describe("la grande carte et la liste ne changent pas", () => {
       expect(screen).toContain(button);
     }
     const more = body(screen, "function moreActions(", "function handleSend(");
-    // Point 5 : la feuille des catégories, pour la pièce du menu ouvert (plus de sous-menu par-dessus le menu).
-    expect(more).toContain("onPress: () => openCategories(target, hold)");
+    // « Je l'ai achetée » vise la pièce du menu ouvert ; plus de catégorie à choisir (30 décembre 2026).
+    expect(more).toContain("void handleBought(target);");
     expect(more).toContain("void shareFor(target);");
     // La feuille vise la pièce retenue à l'ouverture (gardée affichée pendant qu'elle redescend), jamais la grande carte du moment.
     expect(screen).toContain("const sendShown = useSheetContent(sendTarget);");

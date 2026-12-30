@@ -788,7 +788,6 @@ export const en: Catalog = {
     bought: "Added to My purchases",
     boughtToast: "Added to My purchases",
     boughtError: "Couldn't add it to My purchases. Try again.",
-    categoryTitle: "Which category?",
     share: "Share",
     shareMessage: (name: string, url: string, affiliate: boolean) => `${name}\n${url}${affiliate ? " (affiliate link)" : ""}\n\nSpotted with ${BRAND}.`,
     linkCopied: "Message copied, with the link",

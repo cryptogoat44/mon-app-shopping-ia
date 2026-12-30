@@ -262,8 +262,8 @@ export default function WishlistItemScreen() {
     const piece = { real: true, alertTrackable: alertState?.trackable === true, priceFrom: wish.priceMin, currency: wish.currency };
     const context = { country, bought: wish.inVault === true || alertState?.bought === true };
     return {
-      addToVault: async (category) => {
-        const outcome = await addToVaultFromQuestion({ matchId, title: wish.title, imageUrl: wish.imageUrl }, category, { add: addVaultItemFromMatch, changed: vaultChanged });
+      addToVault: async () => {
+        const outcome = await addToVaultFromQuestion({ matchId, title: wish.title, imageUrl: wish.imageUrl }, { add: addVaultItemFromMatch, changed: vaultChanged });
         if (outcome.kind === "added") {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
           setItem((current) => (current ? { ...current, inVault: true } : current));
