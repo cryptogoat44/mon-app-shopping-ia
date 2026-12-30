@@ -1,5 +1,5 @@
 // Les deux passages du jour : l'e-mail de 8 h (« Ce qui vous attend »), celui de
-// 19 h seulement si un signalement approche de ses 24 heures, la purge du
+// 19 h seulement si un délai finit avant le matin (signalement, retrait d'image), la purge du
 // journal (12 mois) et sa vérification. La minuterie de Cloudflare réveille le
 // serveur à ces heures (offre gratuite de Render) ; la base garantit un seul
 // passage par jour, même après un redémarrage.
@@ -36,7 +36,7 @@ export async function adminDailyTick(fastify: FastifyInstance, now = Date.now())
     const numbers = await readNumbers(fastify, env.SERPAPI_RENEWAL_DAY);
     if (!(await claimDaily(fastify, window, parisNow(now).day))) return "nothing";
     const lines = window === "matin" ? morningLines(numbers, now) : eveningLines(numbers, now);
-    if (lines && !(await sendAlertEmail(fastify.log, site.config, window === "matin" ? "ce qui vous attend" : "un signalement attend", lines))) {
+    if (lines && !(await sendAlertEmail(fastify.log, site.config, window === "matin" ? "ce qui vous attend" : "un délai finit bientôt", lines))) {
       captureAlert("Administration : e-mail du jour non envoyé", { alerte: "administration", geste: "email_du_jour" }, ["administration", "email_du_jour", parisNow(now).day]);
     }
     if (window === "matin") {

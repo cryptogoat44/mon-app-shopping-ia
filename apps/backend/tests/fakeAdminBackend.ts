@@ -132,6 +132,8 @@ export class FakeAdminBackend {
   reports: { count: number; oldest: string | null } = { count: 0, oldest: null };
   calls = { month: 60, day: 4, week: 28, weekDays: 7, renewal: "2027-02-03" };
   pushTokens: Row[] = [{ user_id: MEMBER_ID, token: "ExponentPushToken[essai]", updated_at: "2027-01-01T00:00:00Z" }];
+  /** Demandes de retrait d'une image (migration 0073) : l'état et la fin du délai. */
+  removals: Row[] = [];
   real: RealDatabase | null = null;
 
   // ---- Ce que les tests lisent ----
@@ -267,7 +269,7 @@ export class FakeAdminBackend {
 
   /** Le peu de PostgREST que ces routes emploient : eq, is, lt, gt, gte, order, limit. */
   private read(table: string, query: URLSearchParams): Row[] {
-    const tables: Record<string, Row[]> = { admin_state: [this.state], admin_sessions: this.sessions, admin_journal: this.journal, push_tokens: this.pushTokens };
+    const tables: Record<string, Row[]> = { admin_state: [this.state], admin_sessions: this.sessions, admin_journal: this.journal, push_tokens: this.pushTokens, removal_requests: this.removals };
     let rows = [...(this.real && table.startsWith("admin_") ? this.real.table(table) : (tables[table] ?? []))];
     const comparable = (value: unknown) => (typeof value === "string" && !Number.isNaN(Date.parse(value)) && value.includes("T") ? Date.parse(value) : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : value) as number;
     for (const [column, condition] of query) {

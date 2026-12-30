@@ -232,7 +232,7 @@ describe("La porte", () => {
       passEndsAt: new Date(NOW.getTime() + 60 * MINUTE).toISOString(),
       mode: "open",
       until: null,
-      numbers: { reports: 2, reportHoursLeft: 15, dataRequests: null, messages: null, searchClosesInDays: 5 },
+      numbers: { reports: 2, reportHoursLeft: 15, removals: 0, removalHoursLeft: null, dataRequests: null, messages: null, searchClosesInDays: 5 },
       search: "ok",
     });
     // Un second passkey posé avec la seule boîte e-mail ne donne donc rien de plus.
@@ -556,6 +556,8 @@ describe("Une route mal déclarée empêche le serveur de démarrer", () => {
 describe("« Aujourd'hui » et « Sécurité »", () => {
   it("les détails, la dernière visite et les essais refusés", async () => {
     backend.reports = { count: 1, oldest: new Date(NOW.getTime() - 30 * 60 * MINUTE).toISOString() };
+    const due = (hours: number, state = "open") => ({ state, due_at: new Date(NOW.getTime() + hours * 60 * MINUTE).toISOString() });
+    backend.removals = [due(40), due(20), due(2, "removed")];
     await openSession();
     advance(5 * MINUTE);
     backend.code = "222222";
@@ -565,6 +567,8 @@ describe("« Aujourd'hui » et « Sécurité »", () => {
     expect(body).toMatchObject({
       session: { readOnly: false, device: "iPhone, Safari", country: "France" },
       reports: { count: 1, hoursLeft: -7 },
+      // Deux demandes de retrait ouvertes ; la plus urgente d'abord, celle déjà traitée ne compte pas.
+      removals: { count: 2, hoursLeft: 19 },
       search: { state: "ok", closesInDays: null, closesOn: null, used: 60, perDay: 4, renewsOn: "2027-02-03" },
       lastVisit: { session: { device: "iPhone, Safari", country: "France" }, refusedSince: 1 },
     });

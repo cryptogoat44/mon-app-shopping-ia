@@ -11,8 +11,14 @@ const DAY_MS = 24 * HOUR_MS;
 
 /** Heures qui restent avant la fin des 24 heures promises ; négatif : dépassé. */
 export function reportHoursLeft(oldestReport: string | null, now: number): number | null {
-  if (!oldestReport) return null;
-  const left = REPORT_PROMISE_HOURS - (now - Date.parse(oldestReport)) / HOUR_MS;
+  return oldestReport ? hoursUntil(Date.parse(oldestReport) + REPORT_PROMISE_HOURS * HOUR_MS, now) : null;
+}
+
+/** Heures avant la fin des 48 heures d'une demande de retrait (migration 0073) ; négatif : dépassé. */
+export const removalHoursLeft = (due: string | null, now: number): number | null => (due ? hoursUntil(Date.parse(due), now) : null);
+
+function hoursUntil(end: number, now: number): number {
+  const left = (end - now) / HOUR_MS;
   return left >= 0 ? Math.floor(left) : -Math.ceil(-left);
 }
 
@@ -43,13 +49,16 @@ export async function searchState(fastify: FastifyInstance, numbers: AdminNumber
 
 const plural = (count: number, one: string, many: string) => `${count} ${count > 1 ? many : one}`;
 
+const delayOf = (left: number, delay: string) => (left >= 0 ? `il reste ${plural(left, "heure", "heures")}` : `${delay} sont dépassées de ${plural(-left, "heure", "heures")}`);
+
 /** L'e-mail de 8 h : des nombres seulement. */
 export function morningLines(numbers: AdminNumbers, now: number): string[] {
   const lines: string[] = [];
+  const removal = removalHoursLeft(numbers.removal_due, now);
+  if (removal !== null) lines.push(`${plural(numbers.removals, "demande", "demandes")} de retrait d'image ; pour la plus urgente, ${delayOf(removal, "les 48 heures")}.`);
   const left = reportHoursLeft(numbers.oldest_report, now);
   if (numbers.reports > 0 && left !== null) {
-    const delay = left >= 0 ? `il reste ${plural(left, "heure", "heures")}` : `les 24 heures promises sont dépassées de ${plural(-left, "heure", "heures")}`;
-    lines.push(`${plural(numbers.reports, "signalement", "signalements")} à traiter ; pour le plus ancien, ${delay}.`);
+    lines.push(`${plural(numbers.reports, "signalement", "signalements")} à traiter ; pour le plus ancien, ${delayOf(left, "les 24 heures promises")}.`);
   }
   const closes = searchClosesInDays(numbers, env.SERPAPI_MONTHLY_CAP, now);
   if (closes === 0) lines.push("La recherche atteint son plafond du mois aujourd'hui.");
@@ -57,11 +66,18 @@ export function morningLines(numbers: AdminNumbers, now: number): string[] {
   return lines.length > 0 ? lines : ["Rien ne vous attend."];
 }
 
-/** À 19 h : un signalement passera-t-il ses 24 heures avant demain, 8 h ? */
+/** À 19 h : un délai (signalement, 24 heures ; retrait d'image, 48 heures) finit-il avant demain, 8 h ? */
 export function eveningLines(numbers: AdminNumbers, now: number): string[] | null {
+  const lines: string[] = [];
+  const removal = removalHoursLeft(numbers.removal_due, now);
+  if (removal !== null && removal < 13) lines.push(`Une demande de retrait d'image attend : ${removal >= 0 ? "ses 48 heures finissent avant demain matin" : delayOf(removal, "les 48 heures")}.`);
   const left = reportHoursLeft(numbers.oldest_report, now);
-  if (left === null || left >= 13) return null;
-  return left >= 0
-    ? [`Un signalement attend depuis ${plural(REPORT_PROMISE_HOURS - left, "heure", "heures")} : les 24 heures promises finissent avant demain matin.`]
-    : [`Un signalement attend toujours : les 24 heures promises sont dépassées de ${plural(-left, "heure", "heures")}.`];
+  if (left !== null && left < 13) {
+    lines.push(
+      left >= 0
+        ? `Un signalement attend depuis ${plural(REPORT_PROMISE_HOURS - left, "heure", "heures")} : les 24 heures promises finissent avant demain matin.`
+        : `Un signalement attend toujours : ${delayOf(left, "les 24 heures promises")}.`
+    );
+  }
+  return lines.length > 0 ? lines : null;
 }

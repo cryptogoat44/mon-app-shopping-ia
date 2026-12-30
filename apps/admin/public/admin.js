@@ -372,10 +372,16 @@ function readOnlyNotice() {
   );
 }
 
-/** Les quatre nombres. Ce qui n'existe pas encore le dit. */
+/** Les nombres. Ce qui n'existe pas encore le dit. */
 function waiting(status, today) {
   const { numbers } = status;
   const rows = [];
+  // Une demande de retrait d’image passe avant tout : 48 heures. Aucune : aucune ligne.
+  const removals = today ? today.removals.count : numbers.removals;
+  const removalLeft = today ? today.removals.hoursLeft : numbers.removalHoursLeft;
+  if (removals > 0 && removalLeft !== null) {
+    rows.push(row(`${plural(removals, "demande", "demandes")} de retrait d’image`, today ? "Une réponse est due en 48 heures." : "", removalLeft < 0 ? `en retard de ${-removalLeft}${NBSP}h` : `reste ${removalLeft}${NBSP}h`, { late: true }));
+  }
   const reports = today ? today.reports.count : numbers.reports;
   const left = today ? today.reports.hoursLeft : numbers.reportHoursLeft;
   if (reports > 0 && left !== null) {

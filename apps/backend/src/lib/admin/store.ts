@@ -173,10 +173,27 @@ const NUMBERS = one({
   week_days: z.coerce.number().nonnegative(),
   next_renewal: DAY,
 });
-export type AdminNumbers = z.infer<typeof NUMBERS>;
+const REMOVALS = z.array(z.object({ due_at: TIME }));
+/** Les nombres de la base, et les demandes de retrait d'une image qui attendent (migration 0073). */
+export type AdminNumbers = z.infer<typeof NUMBERS> & { removals: number; removal_due: string | null };
 
-export function readNumbers(fastify: Db, renewalDay: number): Promise<AdminNumbers> {
-  return call(fastify, "admin_numbers", { p_renewal_day: renewalDay }, NUMBERS);
+export async function readNumbers(fastify: Db, renewalDay: number): Promise<AdminNumbers> {
+  const [numbers, removals] = await Promise.all([call(fastify, "admin_numbers", { p_renewal_day: renewalDay }, NUMBERS), readRemovals(fastify)]);
+  return { ...numbers, removals: removals.length, removal_due: removals[0]?.due_at ?? null };
+}
+
+/** Les délais des demandes ouvertes, le plus proche d'abord. Sans 0073, personne n'a pu en envoyer. */
+async function readRemovals(fastify: Db): Promise<z.infer<typeof REMOVALS>> {
+  let result: { data: unknown; error: { code?: string } | null };
+  try {
+    result = await fastify.supabaseAdmin.from("removal_requests").select("due_at").eq("state", "open").order("due_at").limit(1_000).abortSignal(AbortSignal.timeout(TIMEOUT_MS));
+  } catch {
+    throw new AdminDbError("unavailable");
+  }
+  if (schemaAbsent(result.error)) return [];
+  const parsed = REMOVALS.safeParse(result.data);
+  if (result.error || !parsed.success) throw new AdminDbError("unavailable");
+  return parsed.data;
 }
 
 export function checkJournal(fastify: Db): Promise<{ complete: boolean; first_n: number; last_n: number }> {

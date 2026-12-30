@@ -237,6 +237,17 @@ describe("Les deux passages du jour", () => {
     expect(backend.emails.at(-1)?.text).toContain("les 24 heures promises finissent avant demain matin");
   });
 
+  it("une demande de retrait d'image : dite à 8 h, et à 19 h si ses 48 heures finissent avant le matin", async () => {
+    at("2027-01-14T07:12:00Z");
+    backend.removals = [{ state: "open", due_at: new Date(Date.now() + 23 * HOUR).toISOString() }];
+    expect(await adminDailyTick(app)).toBe("done");
+    expect(backend.emails.at(-1)!.text).toContain("1 demande de retrait d'image ; pour la plus urgente, il reste 23 heures.");
+    at("2027-01-14T18:05:00Z");
+    expect(await adminDailyTick(app)).toBe("done");
+    expect(backend.emails.at(-1)!.subject).toBe("mirabelle · un délai finit bientôt");
+    expect(backend.emails.at(-1)!.text).toContain("ses 48 heures finissent avant demain matin");
+  });
+
   it("base muette à 8 h : rien n'est perdu, le passage a lieu au battement suivant", async () => {
     backend.databaseDown = true;
     expect(await adminDailyTick(app)).toBe("nothing");
