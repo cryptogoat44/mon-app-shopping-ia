@@ -90,6 +90,14 @@ export async function rewardReference(fastify: Database, userId: string, now: nu
   }
 }
 
+/** À qui sont ces références ? Celles d'un compte supprimé n'y sont pas. Lève une erreur si la base ne répond pas. */
+export async function ownersOf(fastify: Database, refs: readonly string[]): Promise<Map<string, string>> {
+  const { data, error } = await fastify.supabaseAdmin.from("reward_refs").select("ref, user_id").in("ref", [...new Set(refs)]);
+  const rows = OWNERS.safeParse(data);
+  if (error || !rows.success) throw new RewardsDatabaseError(error?.code ?? null);
+  return new Map(rows.data.map((row) => [row.ref, row.user_id]));
+}
+
 /** Ce qu'a donné un passage : des nombres, pour le journal. */
 export interface BonusCounts {
   given: number;
@@ -114,10 +122,7 @@ export async function giveBonuses(fastify: Database, network: string, orders: Re
     const left = batch.filter(([order]) => !done.has(order));
     if (left.length === 0) continue;
 
-    const owners = await db.from("reward_refs").select("ref, user_id").in("ref", [...new Set(left.map(([, ref]) => ref))]);
-    const ownerRows = OWNERS.safeParse(owners.data);
-    if (owners.error || !ownerRows.success) throw new RewardsDatabaseError(owners.error?.code ?? null);
-    const memberOf = new Map(ownerRows.data.map((row) => [row.ref, row.user_id]));
+    const memberOf = await ownersOf(fastify, left.map(([, ref]) => ref));
     for (const [order, ref] of left) {
       const member = memberOf.get(ref);
       if (member === undefined) {

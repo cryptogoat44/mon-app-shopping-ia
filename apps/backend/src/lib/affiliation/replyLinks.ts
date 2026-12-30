@@ -16,18 +16,28 @@
 // Conditions : interrupteur allumé (sinon ce fichier n'est même pas branché),
 // membre connecté qui a accepté, programme actif pour ce site (programmes.ts).
 // Un visiteur sans compte (page look) reçoit toujours le lien direct.
-// Les liens portent la référence des récompenses du membre (rewards.ts) : elle
-// ne va que dans SA réponse, jamais dans la base ni dans un cache commun.
+// Les liens portent la référence des récompenses du membre (rewards.ts) et
+// celle de la pièce (pieceReference.ts, avec la migration 0068) : elles ne vont
+// que dans SA réponse, jamais dans la base ni dans un cache commun.
 import type { FastifyInstance } from "fastify";
 import { affiliateChoice } from "./consent.js";
 import { activeProgrammes, affiliateLinkFor } from "./programmes.js";
+import { pieceReference } from "./pieceReference.js";
+import { purchasesReady } from "./purchases.js";
 import { rewardReference } from "./rewards.js";
 
-type LinkFor = (merchantUrl: string) => string | null;
+/** `matchId` : la proposition à qui est ce lien, quand la réponse la dit. */
+type LinkFor = (merchantUrl: string, matchId: string | null) => string | null;
 type Fields = Record<string, unknown>;
 
+/** La proposition d'une pièce : son `productMatchId`, ou son propre numéro sur l'écran Résultat (les deux liens, sans `productMatchId`). */
+function matchOf(piece: Fields): string | null {
+  const id = "productMatchId" in piece ? piece.productMatchId : "affiliateUrl" in piece ? piece.id : null;
+  return typeof id === "string" ? id : null;
+}
+
 /** La même réponse, avec les liens affiliés possibles ; le même objet s'il n'y en a aucun. */
-export function withAffiliateLinks<T>(payload: T, linkFor: LinkFor = affiliateLinkFor): T {
+export function withAffiliateLinks<T>(payload: T, linkFor: LinkFor = (shop) => affiliateLinkFor(shop)): T {
   return walk(payload, linkFor) as T;
 }
 
@@ -52,7 +62,7 @@ function walk(value: unknown, linkFor: LinkFor): unknown {
   if (typeof shop !== "string") return changed ?? value;
   // Un lien déjà différent de celui de la boutique n'est jamais remplacé.
   const direct = "affiliateUrl" in source ? source.affiliateUrl === null || source.affiliateUrl === shop : source.isAffiliate === false;
-  const link = direct ? linkFor(shop) : null;
+  const link = direct ? linkFor(shop, matchOf(source)) : null;
   if (link === null) return changed ?? value;
   return "affiliateUrl" in source ? { ...source, ...changed, affiliateUrl: link } : { ...source, ...changed, merchantUrl: link, isAffiliate: true, directUrl: shop };
 }
@@ -67,7 +77,9 @@ export function addAffiliateLinksToReplies(fastify: FastifyInstance): void {
     try {
       if ((await affiliateChoice(fastify, request.user.id)) !== "granted") return payload;
       const reference = await rewardReference(fastify, request.user.id);
-      return reference === null ? linked : withAffiliateLinks(payload, (shop) => affiliateLinkFor(shop, undefined, reference));
+      if (reference === null) return linked;
+      const withPiece = await purchasesReady(fastify);
+      return withAffiliateLinks(payload, (shop, matchId) => affiliateLinkFor(shop, undefined, reference, withPiece && matchId ? pieceReference(matchId, reference) : null));
     } catch {
       return payload;
     }

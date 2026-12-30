@@ -4,10 +4,13 @@ import type { AffiliationLinkResponse, AffiliationStatus } from "@monapp/shared-
 import { env } from "../env.js";
 import { affiliateChoice } from "../lib/affiliation/consent.js";
 import { affiliateLinkFor, affiliateSites } from "../lib/affiliation/programmes.js";
+import { pieceReference } from "../lib/affiliation/pieceReference.js";
+import { purchasesReady } from "../lib/affiliation/purchases.js";
 import { rewardReference } from "../lib/affiliation/rewards.js";
 import { parseInput, webUrlSchema } from "../lib/validation.js";
 
-const linkSchema = z.object({ url: webUrlSchema });
+// `matchId` : la proposition ouverte, pour l'ajouter aux achats une fois payée ; une app plus ancienne ne la dit pas.
+const linkSchema = z.object({ url: webUrlSchema, matchId: z.guid().optional() });
 
 export default async function affiliationRoutes(fastify: FastifyInstance) {
   // Devant quelles boutiques demander l'accord ? Éteinte, sans programme
@@ -31,7 +34,9 @@ export default async function affiliationRoutes(fastify: FastifyInstance) {
       const body = parseInput(linkSchema, request.body, reply, { error: "invalid_body", message: "Lien invalide." });
       if (!body) return;
       const granted = env.AFFILIATE_ENABLED && affiliateLinkFor(body.url) !== null && (await affiliateChoice(fastify, request.user!.id)) === "granted";
-      const link = granted ? affiliateLinkFor(body.url, undefined, await rewardReference(fastify, request.user!.id)) : null;
+      const reference = granted ? await rewardReference(fastify, request.user!.id) : null;
+      const piece = reference !== null && body.matchId && (await purchasesReady(fastify)) ? pieceReference(body.matchId, reference) : null;
+      const link = granted ? affiliateLinkFor(body.url, undefined, reference, piece) : null;
       return reply.send({ url: link ?? body.url, isAffiliate: link !== null } satisfies AffiliationLinkResponse);
     }
   );

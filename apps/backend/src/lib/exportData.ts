@@ -20,6 +20,7 @@ import { usageStatsSchemaState } from "./usageStats/schema.js";
 import { postVisibleTo, readAudience, type Audience } from "./audience.js";
 import { memberQuotasSchemaState } from "./memberQuotas.js";
 import { formulasSchemaState } from "./formulas/formula.js";
+import { purchasesSchemaState } from "./affiliation/purchases.js";
 
 // Export RGPD (droit d'accès et de portabilité) : lecture de TOUTES les
 // données personnelles d'un compte. Toute nouvelle table contenant des
@@ -169,6 +170,8 @@ export interface ExportData {
   /** … et les mois où vos liens vers les boutiques portaient une référence
    * anonyme, pour vous rendre vos bonus. Jamais la référence elle-même. */
   rewardRefs?: ExportRow[];
+  /** Achats signalés par une boutique partenaire (migration 0068) ; clé absente sans elle. */
+  reportedPurchases?: ExportRow[];
   /** « Avis dans le Fil » (migration 0067) : ce que vos publications d'essai
    * ont de plus qu'une photo (les pièces, l'avis demandé, quand ; l'image et le
    * texte sont dans `posts` et `postMedia`)… */
@@ -336,6 +339,8 @@ export const APPLE_PERIOD_EXPORT_COLUMNS = "entitlement, started_at, ends_at, re
 export const PURCHASE_BONUS_EXPORT_COLUMNS = "id, network, order_ref, searches, photos, granted_at";
 export const MEMBER_USAGE_EXPORT_COLUMNS = "period_start, period_end, formula, searches, search_calls, photos, videos, live_seconds, tryon_cost_usd, updated_at";
 export const REWARD_REF_EXPORT_COLUMNS = "month, created_at";
+// Achats signalés (migration 0068).
+export const REPORTED_PURCHASE_EXPORT_COLUMNS = "id, network, order_ref, product_match_id, vault_item_id, proves, state, reported_at";
 
 const PARIS_MONTH = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit" });
 
@@ -956,6 +961,14 @@ export async function collectExport(
     none
   );
 
+  // Achats signalés par une boutique partenaire : sans la migration 0068, aucune clé, de même.
+  const withPurchases = present("reportedPurchases", await purchasesSchemaState(fastify));
+  const reportedPurchases = await section(
+    "reportedPurchases",
+    () => (withPurchases ? listWhere(db, "reported_purchases", REPORTED_PURCHASE_EXPORT_COLUMNS, "user_id", userId, ["reported_at", "id"]) : Promise.resolve(none)),
+    none
+  );
+
   const data: ExportData = {
     exportedAt: new Date().toISOString(),
     account: { email },
@@ -1017,6 +1030,7 @@ export async function collectExport(
     tryonVotes,
     ...formulas,
     ...(withUsage ? { usageEvents } : {}),
+    ...(withPurchases ? { reportedPurchases } : {}),
   };
   return { data, failures };
 }

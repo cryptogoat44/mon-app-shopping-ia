@@ -7,6 +7,7 @@ import { env } from "../src/env.js";
 import { resetAlertsForTests } from "../src/lib/alerts.js";
 import { collectExport } from "../src/lib/exportData.js";
 import { renderExportHtml } from "../src/lib/exportHtml.js";
+import { resetPurchasesProbe } from "../src/lib/affiliation/purchases.js";
 import { FORMULA_RETENTION_MONTHS, resetFormulasProbe, type FormulaName } from "../src/lib/formulas/formula.js";
 import { purgeFormulas } from "../src/lib/formulas/purge.js";
 import { memberSearchCounter } from "../src/lib/formulas/searches.js";
@@ -171,6 +172,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   resetMemberQuotasProbe();
   resetFormulasProbe();
+  resetPurchasesProbe();
   resetTryonSchemaProbe();
   resetAlertsForTests();
   settings({ ...CAPS, SUBSCRIPTIONS_ENABLED: false, SUBSCRIBER_MONTHLY_SEARCH_CAP: undefined, SUBSCRIBER_RESERVE_PERCENT: undefined });
@@ -465,18 +467,19 @@ describe("memberSearchCounter : le compteur de l'écran des formules", () => {
 
 describe("purgeFormulas : 13 mois, sans jamais lever d'erreur", () => {
   /** Une base dont formulas_purge répond, échoue ou lève. */
-  function purgeBase(migrated: boolean, purge: "ok" | "error" | "throws" = "ok") {
+  function purgeBase(migrated: boolean, purge: "ok" | "error" | "throws" = "ok", purchases = false) {
     const calls: [string, Record<string, unknown>][] = [];
     const fake = fakeSupabase({
       rpc: async (fn, args) => {
         calls.push([fn, args]);
         if (fn === "member_formulas_version") return migrated ? { data: 1, error: null } : ABSENT;
+        if (fn === "reported_purchases_version") return purchases ? { data: 1, error: null } : ABSENT;
         if (purge === "throws") throw new Error("connexion perdue");
         return purge === "error" ? TIMEOUT : { data: null, error: null };
       },
     });
     const log = { warn: vi.fn(), info: vi.fn(), error: vi.fn() };
-    return { fastify: { supabaseAdmin: fake.db, log } as unknown as FastifyInstance, log, purges: () => calls.filter(([fn]) => fn === "formulas_purge") };
+    return { fastify: { supabaseAdmin: fake.db, log } as unknown as FastifyInstance, log, purges: () => calls.filter(([fn]) => fn.endsWith("_purge")) };
   }
 
   it("avec 0063 : formulas_purge(13), même abonnements coupés ; sans 0063 : rien n'est appelé", async () => {
@@ -487,6 +490,16 @@ describe("purgeFormulas : 13 mois, sans jamais lever d'erreur", () => {
     expect(base.log.warn).not.toHaveBeenCalled();
     resetFormulasProbe();
     const without = purgeBase(false);
+    await purgeFormulas(without.fastify, without.log);
+    expect(without.purges()).toEqual([]);
+  });
+
+  it("avec 0068 : les achats signalés aussi, la même durée ; jamais sans 0063", async () => {
+    const base = purgeBase(true, "ok", true);
+    await purgeFormulas(base.fastify, base.log);
+    expect(base.purges()).toEqual([["formulas_purge", { p_months: 13 }], ["reported_purchases_purge", { p_months: 13 }]]);
+    resetFormulasProbe();
+    const without = purgeBase(false, "ok", true);
     await purgeFormulas(without.fastify, without.log);
     expect(without.purges()).toEqual([]);
   });

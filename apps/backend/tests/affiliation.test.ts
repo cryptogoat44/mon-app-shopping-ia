@@ -167,7 +167,7 @@ describe("Awin : les programmes qui ont accepté Spotto", () => {
 
   it("deux programmes pour un même site : celui de la France d'abord", () => {
     const one = readAwinProgramme({ ...row, id: 5, primaryRegion: { countryCode: "GB" } }, open)!;
-    expect(usableAwinProgrammes([one, readAwinProgramme(row, open)!], "1").map((programme) => programme.link("p", "r").includes("awinmid=77"))).toEqual([true, false]);
+    expect(usableAwinProgrammes([one, readAwinProgramme(row, open)!], "1").map((programme) => programme.link("p", "r", null).includes("awinmid=77"))).toEqual([true, false]);
   });
 
   const answers = (list: unknown, details: Record<number, unknown>) => {
@@ -381,7 +381,9 @@ describe("ce qui ne doit jamais arriver", () => {
   const readersOf = (pattern: RegExp) => files.filter((file) => !file.startsWith("lib/affiliation/") && pattern.test(readFileSync(join(SRC, file), "utf8"))).sort();
 
   it("aucun classement, aucune recherche et aucune écriture ne connaît les programmes d'affiliation", () => {
-    expect(readersOf(/from "[^"]*affiliation\//)).toEqual(["app.ts", "routes/account.ts", "routes/affiliation.ts", "server.ts"]);
+    // Les trois derniers venus (30 décembre 2026) ne lisent que les achats signalés (purchases.ts) : l'export, le ménage, la route de l'app.
+    expect(readersOf(/from "[^"]*affiliation\//)).toEqual(["app.ts", "lib/exportData.ts", "lib/formulas/purge.ts", "routes/account.ts", "routes/affiliation.ts", "routes/reportedPurchases.ts", "server.ts"]);
+    expect(readersOf(/from "[^"]*affiliation\/purchases/)).toEqual(["lib/exportData.ts", "lib/formulas/purge.ts", "routes/affiliation.ts", "routes/reportedPurchases.ts"]);
     expect(readersOf(/from "[^"]*programmesAffiliation/)).toEqual([]);
   });
 

@@ -219,6 +219,11 @@ function nextTimestamp(): string {
 }
 
 function pick(row: Row, columns: string): Row {
+  // Une table jointe (« product_matches(id, …) ») : rendue comme le test l'a rangée dans la ligne.
+  for (let before = ""; before !== columns; ) {
+    before = columns;
+    columns = columns.replace(/(\w+)(?:!inner)?\([^()]*\)/g, "$1");
+  }
   if (columns.trim() === "*") return { ...row };
   const out: Row = {};
   for (const column of columns.split(",").map((c) => c.trim()).filter(Boolean)) out[column] = row[column] ?? null;

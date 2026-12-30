@@ -81,8 +81,8 @@ export function readAwinProgramme(row: unknown, details: unknown): AwinProgramme
 /** Le lien d'Awin vers une page. `cons=1` : seul un membre qui a accepté le
  * suivi des achats reçoit un lien affilié (consent.ts) ; Awin demande de
  * toujours le dire. */
-export function awinLink(advertiserId: number, publisherId: string, page: string, ref: string): string {
-  return `https://www.awin1.com/cread.php?awinmid=${advertiserId}&awinaffid=${publisherId}&clickref=${ref}&cons=1&ued=${encodeURIComponent(page)}`;
+export function awinLink(advertiserId: number, publisherId: string, page: string, ref: string, piece: string | null = null): string {
+  return `https://www.awin1.com/cread.php?awinmid=${advertiserId}&awinaffid=${publisherId}&clickref=${ref}${piece === null ? "" : `&clickref2=${piece}`}&cons=1&ued=${encodeURIComponent(page)}`;
 }
 
 const details = new Map<number, { at: number; value: unknown }>();
@@ -120,7 +120,7 @@ export function usableAwinProgrammes(programmes: readonly AwinProgramme[], publi
       network: "awin",
       name: programme.name,
       domains: programme.domains,
-      link: (page, ref) => awinLink(programme.id, publisherId, page, ref),
+      link: (page, ref, piece) => awinLink(programme.id, publisherId, page, ref, piece),
     }));
 }
 
@@ -144,7 +144,7 @@ export function refreshAwin(fastify: Pick<FastifyInstance, "log">, account: Awin
   return running;
 }
 
-/** Démarre les relectures (server.ts) : les programmes toutes les 6 heures, les achats toutes les heures
+/** Démarre les relectures (server.ts) : les programmes toutes les 6 heures, les achats toutes les 10 minutes
  * (rien sans la migration 0063). Interrupteur éteint ou compte absent : rien. */
 export function startAwin(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, tools: AwinTools = {}): boolean {
   const account = env.AFFILIATE_ENABLED ? awinAccount() : null;

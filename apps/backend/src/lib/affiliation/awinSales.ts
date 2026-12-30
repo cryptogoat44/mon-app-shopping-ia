@@ -1,7 +1,10 @@
-// Affiliation, réseau Awin : les achats qu'il signale, relus toutes les heures
-// pour rendre leur bonus aux membres qui ont activé leurs récompenses
-// (rewards.ts). Les 3 derniers jours à chaque passage, le reste des 31 derniers
-// jours une fois par jour : Awin peut signaler un achat en retard.
+// Affiliation, réseau Awin : les achats qu'il signale, relus toutes les 10
+// minutes pour rendre leur bonus aux membres qui ont activé leurs récompenses
+// (rewards.ts), et pour ajouter la pièce achetée à Mes achats (purchases.ts).
+// Les 3 derniers jours à chaque passage, le reste des 31 derniers jours une
+// fois par jour : Awin peut signaler un achat en retard. Une fois par jour
+// aussi, les réponses des boutiques des 3 derniers jours, même pour un achat
+// ancien : refusé ou retourné, « Achat vérifié » s'en va.
 //
 // Source (30 décembre 2026) : help.awin.com/apidocs/returns-a-list-of-
 // transactions-for-a-given-publisher : dates « 2026-12-30T11:00:00 », fuseau à
@@ -17,16 +20,18 @@
 // Les lignes d'une même commande (même référence de récompense, même boutique,
 // même numéro de commande) comptent une fois. Sans numéro de commande : celles
 // signalées dans la même minute. La base n'en garde qu'une empreinte : ni la
-// boutique, ni le numéro de la commande, ni le montant (jamais lu).
+// boutique, ni le numéro de la commande, ni le montant (comparé au prix de la
+// pièce, puis oublié).
 import { createHash } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { formulasReady } from "../formulas/formula.js";
 import { AwinError, askAwin, type AwinAccount, type AwinTools } from "./awinApi.js";
+import { purchasesReady, reportPurchases, withdrawPurchases, type ReportedOrder } from "./purchases.js";
 import { REWARD_REF, giveBonuses, resetRewards } from "./rewards.js";
 
 const DAY_MS = 24 * 60 * 60_000;
-export const AWIN_SALES_MS = 60 * 60_000;
+export const AWIN_SALES_MS = 10 * 60_000;
 export const AWIN_SALES_RECENT_MS = 3 * DAY_MS;
 export const AWIN_SALES_OLDEST_MS = 31 * DAY_MS;
 /** Cette réponse peut être longue à préparer chez Awin. */
@@ -39,14 +44,20 @@ const SALE = z.object({
   id: NUMBER,
   advertiserId: NUMBER,
   commissionStatus: z.string(),
-  clickRefs: z.object({ clickRef: z.string().nullish() }).nullish(),
+  clickRefs: z.object({ clickRef: z.string().nullish(), clickRef2: z.string().nullish() }).nullish(),
   orderRef: z.union([z.string(), z.number()]).nullish(),
   transactionDate: z.string().nullish(),
+  // Illisible : le reste de la ligne compte quand même.
+  saleAmount: z.object({ amount: z.coerce.number(), currency: z.string() }).nullish().catch(null),
 });
 
 export interface AwinSale {
   /** La référence de récompense, ou null (lien d'une page, autre source). */
   reference: string | null;
+  /** La référence de la pièce ouverte (pieceReference.ts), ou null. */
+  piece: string | null;
+  /** Le montant de cette ligne, pour le comparer au prix de la pièce ; jamais gardé ni montré. */
+  amount: { value: number; currency: string } | null;
   /** En attente ou accepté. */
   counted: boolean;
   /** Awin a-t-il donné le numéro de la commande ? */
@@ -61,11 +72,14 @@ export function readAwinSale(row: unknown): AwinSale | null {
   if (!parsed.success) return null;
   const sale = parsed.data;
   const click = sale.clickRefs?.clickRef?.trim().toLowerCase() ?? "";
+  const piece = sale.clickRefs?.clickRef2?.trim().toLowerCase() ?? "";
   const number = String(sale.orderRef ?? "").trim();
   const minute = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.exec(sale.transactionDate ?? "")?.[0];
   const line = number ? ["order", number] : minute ? ["minute", minute] : ["id", sale.id];
   return {
     reference: REWARD_REF.test(click) ? click : null,
+    piece: REWARD_REF.test(piece) ? piece : null,
+    amount: sale.saleAmount && Number.isFinite(sale.saleAmount.amount) ? { value: sale.saleAmount.amount, currency: sale.saleAmount.currency.trim().toUpperCase() } : null,
     counted: COUNTED.has(sale.commissionStatus.trim().toLowerCase()),
     numbered: number !== "",
     order: createHash("sha256").update(JSON.stringify([click, sale.advertiserId, ...line])).digest("hex"),
@@ -75,8 +89,8 @@ export function readAwinSale(row: unknown): AwinSale | null {
 const awinDate = (at: number) => encodeURIComponent(new Date(at).toISOString().slice(0, 19));
 
 /** Les achats signalés entre deux instants, 31 jours au plus (lève AwinError si Awin refuse). */
-async function salesBetween(account: AwinAccount, from: number, to: number, tools: AwinTools): Promise<(AwinSale | null)[]> {
-  const rows = await askAwin(account, `transactions/?startDate=${awinDate(from)}&endDate=${awinDate(to)}&timezone=UTC&dateType=transaction`, tools, TIMEOUT_MS);
+async function salesBetween(account: AwinAccount, from: number, to: number, tools: AwinTools, dateType: "transaction" | "validation" = "transaction"): Promise<(AwinSale | null)[]> {
+  const rows = await askAwin(account, `transactions/?startDate=${awinDate(from)}&endDate=${awinDate(to)}&timezone=UTC&dateType=${dateType}`, tools, TIMEOUT_MS);
   if (!Array.isArray(rows)) throw new Error("Réponse d'Awin illisible");
   return rows.map(readAwinSale);
 }
@@ -89,6 +103,38 @@ export function readAwinSales(account: AwinAccount, period: "recent" | "older", 
 
 type Server = Pick<FastifyInstance, "supabaseAdmin" | "log">;
 
+/** Les commandes dont la pièce est connue, lignes réunies : les montants s'ajoutent (null : un montant illisible, ou plusieurs monnaies). */
+export function ordersWithPiece(sales: readonly (AwinSale | null)[]): ReportedOrder[] {
+  const orders = new Map<string, ReportedOrder>();
+  for (const sale of sales) {
+    if (!sale?.counted || !sale.reference || !sale.piece) continue;
+    const order = orders.get(sale.order);
+    if (!order) orders.set(sale.order, { order: sale.order, reference: sale.reference, piece: sale.piece, amount: sale.amount?.value ?? null, currency: sale.amount?.currency ?? null });
+    else if (order.amount === null || sale.amount === null || sale.amount.currency !== order.currency) order.amount = null;
+    else order.amount += sale.amount.value;
+  }
+  return [...orders.values()];
+}
+
+/** Les commandes dont plus aucune ligne ne compte : refusées, annulées ou retournées. */
+export function lostOrders(sales: readonly (AwinSale | null)[]): string[] {
+  const read = sales.flatMap((sale) => (sale?.reference ? [sale] : []));
+  const kept = new Set(read.filter((sale) => sale.counted).map((sale) => sale.order));
+  return [...new Set(read.map((sale) => sale.order))].filter((order) => !kept.has(order));
+}
+
+/** La pièce achetée, et « Achat vérifié » (migration 0068). Une panne ici ne retient jamais un bonus. */
+async function notePurchases(fastify: Server, sales: readonly (AwinSale | null)[], only: "all" | "lost" = "all"): Promise<void> {
+  if (!(await purchasesReady(fastify))) return;
+  try {
+    const counts = only === "all" ? await reportPurchases(fastify, NETWORK, ordersWithPiece(sales)) : null;
+    const withdrawn = await withdrawPurchases(fastify, NETWORK, lostOrders(sales));
+    if (withdrawn > 0 || (counts && counts.noted + counts.failed > 0)) fastify.log.info({ ...counts, withdrawn }, "Achats signalés : pièces notées");
+  } catch (error) {
+    fastify.log.warn({ name: error instanceof Error ? error.name : null }, "Achats signalés : base illisible, nouvel essai au prochain passage");
+  }
+}
+
 async function reward(fastify: Server, account: AwinAccount, period: "recent" | "older", tools: AwinTools): Promise<void> {
   const sales = await readAwinSales(account, period, tools);
   const orders = new Map<string, string>();
@@ -98,6 +144,7 @@ async function reward(fastify: Server, account: AwinAccount, period: "recent" | 
     { period, read: sales.length, unclear: sales.filter((sale) => sale === null).length, orders: orders.size, ...bonuses },
     "Récompenses : achats Awin relus"
   );
+  await notePurchases(fastify, sales);
 }
 
 let running: Promise<void> | null = null;
@@ -109,15 +156,16 @@ async function pass(fastify: Server, account: AwinAccount, tools: AwinTools): Pr
   const now = (tools.now ?? Date.now)();
   if (olderReadAt !== null && now - olderReadAt < DAY_MS) return;
   await reward(fastify, account, "older", tools);
+  if (await purchasesReady(fastify)) await notePurchases(fastify, await salesBetween(account, now - AWIN_SALES_RECENT_MS, now, tools, "validation"), "lost");
   olderReadAt = now;
 }
 
-/** Un passage (awin.ts, toutes les heures). Sans 0063 : rien n'est demandé à Awin. En panne : le suivant
+/** Un passage (awin.ts, toutes les 10 minutes). Sans 0063 : rien n'est demandé à Awin. En panne : le suivant
  * reprend les mêmes jours, et la base refuse de donner deux fois. */
 export function refreshAwinSales(fastify: Server, account: AwinAccount, tools: AwinTools = {}): Promise<void> {
   running ??= pass(fastify, account, tools)
     .catch((error: unknown) => {
-      fastify.log.warn({ status: error instanceof AwinError ? error.status : null, name: error instanceof Error ? error.name : null }, "Récompenses : achats Awin non relus, nouvel essai dans une heure");
+      fastify.log.warn({ status: error instanceof AwinError ? error.status : null, name: error instanceof Error ? error.name : null }, "Récompenses : achats Awin non relus, nouvel essai dans 10 minutes");
     })
     .finally(() => {
       running = null;

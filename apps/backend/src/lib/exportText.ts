@@ -766,6 +766,17 @@ export const EXPORT_COLUMNS = {
     month: shown("Mois", "Month"),
     created_at: shown("Créée le", "Created on"),
   },
+  // … et les achats qu'une boutique partenaire a signalés (migration 0068).
+  reportedPurchases: {
+    id: technical("Numéro", "Number"),
+    network: technical("Réseau", "Network"),
+    order_ref: technical("Empreinte de la commande", "Order fingerprint"),
+    product_match_id: technical("Proposition", "Suggestion"),
+    vault_item_id: technical("Pièce de Mes achats", "Piece in My purchases"),
+    proves: technical("Achat vérifié", "Verified purchase"),
+    state: shown("État", "Status"),
+    reported_at: shown("Signalé le", "Reported on"),
+  },
   // Statistiques sur les pièces (migration 0066).
   usageEvents: {
     kind: shown("Action", "Action"),
@@ -791,7 +802,7 @@ export const EXPORT_SECTIONS = {
       fr: "Les informations de votre compte, ce que les autres membres voient sur votre profil, votre abonnement s'il y en a un, et vos compteurs du mois.",
       en: "Your account details, what other members see on your profile, your subscription if you have one, and your counters for the month.",
     },
-    keys: ["account", "profile", "memberEntitlements", "monthlyQuota", "applePeriods", "memberUsage", "purchaseBonuses", "rewardRefs"],
+    keys: ["account", "profile", "memberEntitlements", "monthlyQuota", "applePeriods", "memberUsage", "purchaseBonuses", "rewardRefs", "reportedPurchases"],
   },
   searches: {
     title: { fr: "Vos recherches", en: "Your searches" },
@@ -1093,6 +1104,15 @@ export const ENTITLEMENT_LABELS: Record<"video" | "miroir", Bilingual> = {
 export const FORMULA_LABELS: Record<FormulaName, Bilingual> = {
   gratuit: { fr: "Compte gratuit", en: "Free account" },
   ...ENTITLEMENT_LABELS,
+};
+
+/** Où en est un achat signalé par une boutique (migration 0068). */
+export const REPORTED_PURCHASE_LABELS: Record<"ready" | "to_confirm" | "added" | "dismissed" | "returned", Bilingual> = {
+  ready: { fr: "Attend votre prochaine visite", en: "Waiting for your next visit" },
+  to_confirm: { fr: "Attend votre réponse", en: "Waiting for your answer" },
+  added: { fr: "Dans vos achats", en: "In your purchases" },
+  dismissed: { fr: "Écarté par vous", en: "Dismissed by you" },
+  returned: { fr: "Annulé ou retourné", en: "Cancelled or returned" },
 };
 
 /** Type d'un essai (migration 0063). */
@@ -1591,6 +1611,11 @@ export const EXPORT_TEXT = {
   rewardRefsIntro: {
     fr: "Les mois où vos liens vers les boutiques portaient une référence anonyme, pour vous rendre vos bonus d'achat.",
     en: "The months when your links to shops carried an anonymous reference, so that you get your purchase bonuses.",
+  },
+  reportedPurchasesTitle: { fr: "Achats signalés par une boutique ({count})", en: "Purchases reported by a shop ({count})" },
+  reportedPurchasesIntro: {
+    fr: "Ce qu'une boutique partenaire nous a signalé, pour ajouter la pièce à vos achats. Ni le montant ni le numéro de la commande ne sont gardés. Effacé après 13 mois.",
+    en: "What a partner shop reported to us, so that the piece is added to your purchases. Neither the amount nor the order number is kept. Deleted after 13 months.",
   },
   // Statistiques sur les pièces (migration 0066).
   usageEventsTitle: { fr: "Statistiques sur les pièces ({count})", en: "Piece statistics ({count})" },

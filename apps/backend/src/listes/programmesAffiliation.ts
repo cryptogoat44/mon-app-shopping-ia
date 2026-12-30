@@ -20,7 +20,8 @@
 //      adresse à part) ;
 //    - reseau : le nom du réseau, pris dans RESEAUX ci-dessous ;
 //    - lien : le lien copié, où l'adresse de la page est remplacée par {page}
-//      et la référence du clic par {ref} (facultative).
+//      et la référence du clic par {ref} (facultative) ; {piece}, la référence
+//      de la pièce, si le réseau accepte une deuxième référence.
 //    Exemple :
 //    { boutique: "Exemple", adresses: ["exemple.com"], reseau: "partnerize", lien: "https://prf.hn/click/camref:1234abcde/pubref:{ref}/destination:{page}" },
 // 4. Ces numéros ne sont pas des secrets : ils se lisent dans chaque lien.

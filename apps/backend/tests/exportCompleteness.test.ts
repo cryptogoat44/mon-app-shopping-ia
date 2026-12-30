@@ -153,6 +153,11 @@ const SHARED_LOOK_SECTIONS = sharedLooksProbe.error ? [] : (["sharedLooks"] as c
 const usageProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("usage_stats_version");
 const USAGE_SECTIONS = !usageProbe.error && usageProbe.data === 1 ? (["usageEvents"] as const) : [];
 
+// Achats signalés par une boutique : une ligne, écrite directement, seulement une fois
+// la migration 0068 appliquée sur la base des tests (sans elle, la clé n'existe pas).
+const purchasesProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("reported_purchases_version");
+const PURCHASE_SECTIONS = !purchasesProbe.error && purchasesProbe.data === 1 ? (["reportedPurchases"] as const) : [];
+
 // Sections qui sont un objet (ou null), pas une liste.
 const OBJECT_SECTIONS = [
   "account",
@@ -243,6 +248,8 @@ const JSON_KEYS = [
   ...FORMULA_SECTIONS,
   // Statistiques sur les pièces (migration 0066), de même ; clé absente sans elle.
   ...USAGE_SECTIONS,
+  // Achats signalés (migration 0068), de même.
+  ...PURCHASE_SECTIONS,
 ];
 
 // Uniques sur toute la base des tests : une commande, un numéro d'abonnement et une référence de lien.
@@ -510,6 +517,12 @@ describe("export RGPD complet", () => {
         const { error } = await app.supabaseAdmin.from(table).insert(row);
         if (error) throw error;
       }
+    }
+
+    // Achats signalés (0068) : une ligne, écrite directement (aucune vraie boutique).
+    if (PURCHASE_SECTIONS.length > 0) {
+      const { error } = await app.supabaseAdmin.from("reported_purchases").insert({ user_id: user.id, network: "essai", order_ref: randomBytes(32).toString("hex"), proves: true, state: "dismissed" });
+      if (error) throw error;
     }
 
     // Notifications (lot notifications) : un appareil, inséré directement

@@ -44,6 +44,7 @@ import videoLinkMediaRoutes from "./routes/videoLinkMedia.js";
 import looksRoutes from "./routes/looks.js";
 import affiliationRoutes from "./routes/affiliation.js";
 import membershipRoutes from "./routes/membership.js";
+import reportedPurchasesRoutes from "./routes/reportedPurchases.js";
 import { addAffiliateLinksToReplies } from "./lib/affiliation/replyLinks.js";
 import { flushAfterResponse } from "./lib/wishAlertsSend.js";
 import { MULTIPART_LIMITS, isTooManyPartsError } from "./lib/multipartErrors.js";
@@ -235,6 +236,8 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // Les trois formules et l'abonnement Apple (migration 0063) : 404 sans elle ;
   // les achats aussi tant que SUBSCRIPTIONS_ENABLED est coupé.
   await fastify.register(membershipRoutes);
+  // L'achat signalé par une boutique partenaire (migration 0068) : sans elle ou affiliation éteinte, aucun.
+  await fastify.register(reportedPurchasesRoutes);
 
   // Exclue du filet anti-abus "default" : les sondes de disponibilité de
   // Render l'appellent très régulièrement, ça n'a rien à voir avec un abus.

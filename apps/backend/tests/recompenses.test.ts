@@ -236,7 +236,7 @@ describe("la référence dans les liens", () => {
   });
 });
 
-/** Un achat tel qu'Awin le décrit (champs de sa documentation ; montants et boutique présents, jamais lus). */
+/** Un achat tel qu'Awin le décrit (champs de sa documentation ; commission et boutique présentes, jamais lues). */
 const sale = (over: Row = {}): Row => ({
   id: 259630312,
   url: "https://boutique.example",
@@ -401,14 +401,15 @@ describe("quand Awin est lu", () => {
     const awin = web(() => []);
     let now = NOW;
     const passes = [];
-    for (let hour = 0; hour <= 24; hour += 1) {
+    for (let pass = 0; pass <= 24 * 6; pass += 1) {
       const before = awin.sales().length;
       await refreshAwinSales(db.server, account, tools(awin, () => now));
       passes.push(awin.sales().length - before);
       now += AWIN_SALES_MS;
     }
-    expect(AWIN_SALES_MS).toBe(HOUR);
-    expect(passes).toEqual([2, ...Array(23).fill(1), 2]);
+    // Toutes les 10 minutes depuis le 30 décembre 2026 : la pièce achetée s'ajoute vite.
+    expect(AWIN_SALES_MS).toBe(HOUR / 6);
+    expect(passes).toEqual([2, ...Array(143).fill(1), 2]);
   });
 
   it("sans 0063 : rien n'est demandé à Awin ni donné", async () => {
@@ -420,7 +421,7 @@ describe("quand Awin est lu", () => {
     expect(db.reads).toEqual([]);
   });
 
-  it("Awin en panne, réponse illisible ou base muette : un avertissement, aucun bonus, et l'heure suivante reprend", async () => {
+  it("Awin en panne, réponse illisible ou base muette : un avertissement, aucun bonus, et le passage suivant reprend", async () => {
     let answer: unknown = 503;
     let muted = false;
     const db = base({ failRead: (table) => (muted && table === "purchase_bonuses" ? { code: "57014", message: "trop lent" } : null) });
@@ -428,7 +429,7 @@ describe("quand Awin est lu", () => {
     const awin = web(() => answer);
     const pass = () => refreshAwinSales(db.server, account, tools(awin));
     await pass();
-    expect(db.lines.at(-1)).toMatchObject({ level: "warn", values: [{ status: 503 }, "Récompenses : achats Awin non relus, nouvel essai dans une heure"] });
+    expect(db.lines.at(-1)).toMatchObject({ level: "warn", values: [{ status: 503 }, "Récompenses : achats Awin non relus, nouvel essai dans 10 minutes"] });
     answer = { error: "autre forme" };
     await pass();
     answer = [sale()];
@@ -492,9 +493,11 @@ describe("ce qui ne doit jamais arriver", () => {
     expect(using(/from\("reward_refs"\)\s*\.(?:insert|upsert|update)/)).toEqual(["lib/affiliation/rewards.ts"]);
   });
 
-  it("jamais le montant ni la boutique : ces champs ne sont pas même lus", () => {
+  // Depuis le 30 décembre 2026 (l'achat s'ajoute tout seul), le montant est lu pour le comparer au prix de la pièce, puis
+  // oublié : tests/achatsSignales.test.ts vérifie qu'il ne va ni en base ni au journal.
+  it("jamais la commission ni la boutique : ces champs ne sont pas même lus", () => {
     const code = readFileSync(join(SRC, "lib/affiliation/awinSales.ts"), "utf8");
-    expect(code).not.toMatch(/saleAmount|commissionAmount|siteName|advertiserName/);
+    expect(code).not.toMatch(/commissionAmount|siteName|advertiserName/);
   });
 
   it("le script de contrôle ne montre que des nombres pour les achats", () => {

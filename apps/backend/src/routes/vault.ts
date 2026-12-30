@@ -350,9 +350,8 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
         category,
         // Seulement un résultat vérifié ci-dessus.
         product_match_id: match?.id ?? null,
-        // Aucune vérification automatique pour l'instant : ça nécessite un
-        // webhook de conversion d'un vrai programme d'affiliation, pas
-        // encore rejoint. Voir la note du bloc 3.
+        // Dit par le membre, donc jamais « vérifié » : la mention ne vient que
+        // d'un achat signalé par la boutique (lib/affiliation/purchases.ts).
         verified: false,
       })
       .select("*")

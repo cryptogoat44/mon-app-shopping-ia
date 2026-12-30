@@ -39,6 +39,7 @@ function salesLines(sales: readonly (AwinSale | null)[]): string[] {
   return [
     `Awin : ${sales.length} achat(s) signalé(s) ces 31 derniers jours, dont ${sales.length - clear.length} ligne(s) illisible(s).`,
     `  ${referenced.length} avec une référence de récompense, ${clear.filter((sale) => sale.numbered).length} avec un numéro de commande.`,
+    `  ${counted.filter((sale) => sale.piece !== null).length} avec la référence de la pièce, ${counted.filter((sale) => sale.amount !== null).length} avec un montant lisible (pour l'ajout automatique à Mes achats).`,
     `  ${new Set(counted.map((sale) => sale.order)).size} commande(s) à récompenser (en attente ou acceptées).`,
   ];
 }

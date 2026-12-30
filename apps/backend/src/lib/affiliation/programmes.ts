@@ -11,6 +11,7 @@
 // - rien qui dise qui est le membre dans un lien : la référence du clic est un
 //   numéro tiré au hasard, renouvelé chaque mois (rewards.ts, le seul moyen de
 //   rendre un bonus), ou à défaut l'empreinte de la page, la même pour tous ;
+//   celle de la pièce est chiffrée (pieceReference.ts) ;
 // - une commission ne change jamais ni les propositions, ni leur ordre : ce
 //   fichier n'est lu par aucun classement (tests/affiliation.test.ts) ;
 // - jamais un site de « Seconde main de luxe » : sa feuille dit qu'aucun de
@@ -30,8 +31,8 @@ export interface Programme {
   name: string;
   /** Sites acceptés par la boutique (sans « www. ») ; leurs sous-domaines sont compris. */
   domains: readonly string[];
-  /** Le lien du réseau vers cette page, avec la référence du clic. */
-  link: (page: string, ref: string) => string;
+  /** Le lien du réseau vers cette page, avec la référence du clic, et celle de la pièce s'il y en a une. */
+  link: (page: string, ref: string, piece: string | null) => string;
 }
 
 /** Au-delà, les programmes relus d'un réseau ne valent plus : liens directs. */
@@ -57,7 +58,7 @@ function fromList(entry: ProgrammeAffilie): Programme {
     network: entry.reseau,
     name: entry.boutique,
     domains: entry.adresses,
-    link: (page, ref) => entry.lien.replace("{ref}", ref).replace("{page}", () => encodeURIComponent(page)),
+    link: (page, ref, piece) => entry.lien.replace("{ref}", ref).replace("{piece}", piece ?? "").replace("{page}", () => encodeURIComponent(page)),
   };
 }
 
@@ -115,8 +116,9 @@ function withoutTracking(url: URL): string {
 }
 
 /** Le lien affilié vers cette page de boutique, ou null : ouvrir le lien direct.
- * `reference` : celle des récompenses du membre (rewards.ts) ; sans elle, l'empreinte de la page. */
-export function affiliateLinkFor(merchantUrl: string | null | undefined, now: number = Date.now(), reference: string | null = null): string | null {
+ * `reference` : celle des récompenses du membre (rewards.ts) ; sans elle, l'empreinte de la page.
+ * `piece` : celle de la pièce, pour l'ajouter aux achats du membre une fois payée (pieceReference.ts). */
+export function affiliateLinkFor(merchantUrl: string | null | undefined, now: number = Date.now(), reference: string | null = null, piece: string | null = null): string | null {
   if (!merchantUrl) return null;
   let url: URL;
   try {
@@ -129,6 +131,6 @@ export function affiliateLinkFor(merchantUrl: string | null | undefined, now: nu
   const programme = programmeOf(url.hostname, now);
   if (!programme) return null;
   const page = withoutTracking(url);
-  const link = programme.link(page, reference ?? clickReference(page));
+  const link = programme.link(page, reference ?? clickReference(page), piece);
   return link.length <= WEB_URL_MAX_LENGTH ? link : null;
 }

@@ -39,6 +39,7 @@ import {
   REPORT_REASON_LABELS,
   FEEDBACK_REASON_LABELS,
   FORMULA_LABELS,
+  REPORTED_PURCHASE_LABELS,
   COLLECTION_VISIBILITY_LABELS,
   INVITATION_LABELS,
   MESSAGE_REACTION_LABELS,
@@ -408,6 +409,9 @@ function quotaParts(ctx: Ctx): Html[] {
     new Card(ctx, "memberUsage", row).use("formula").field("period_start").field("period_end").render(enumLabel(ctx, FORMULA_LABELS, row.formula))
   );
   const bonuses = newestFirst(ctx.data.purchaseBonuses ?? [], "granted_at").map((row) => new Card(ctx, "purchaseBonuses", row).field("granted_at").field("order_ref").render());
+  const reported = newestFirst(ctx.data.reportedPurchases ?? [], "reported_at").map((row) =>
+    new Card(ctx, "reportedPurchases", row).field("reported_at").field("state", enumLabel(ctx, REPORTED_PURCHASE_LABELS, row.state)).render()
+  );
   const refs = newestFirst(ctx.data.rewardRefs ?? [], "month").map((row) => new Card(ctx, "rewardRefs", row).field("month").render());
   const paid = newestFirst(ctx.data.applePeriods ?? [], "started_at").map((row) =>
     new Card(ctx, "applePeriods", row)
@@ -422,6 +426,7 @@ function quotaParts(ctx: Ctx): Html[] {
     [EXPORT_TEXT.memberUsageTitle, EXPORT_TEXT.memberUsageIntro, usage],
     [EXPORT_TEXT.purchaseBonusesTitle, EXPORT_TEXT.purchaseBonusesIntro, bonuses],
     [EXPORT_TEXT.rewardRefsTitle, EXPORT_TEXT.rewardRefsIntro, refs],
+    [EXPORT_TEXT.reportedPurchasesTitle, EXPORT_TEXT.reportedPurchasesIntro, reported],
   ];
   for (const [title, intro, cards] of formulaParts) {
     if (cards.length > 0) parts.push(subsection(ctx, tr(ctx, title, { count: String(cards.length) }), tr(ctx, intro), cards));

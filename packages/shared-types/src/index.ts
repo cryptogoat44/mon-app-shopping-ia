@@ -4264,10 +4264,31 @@ export interface AffiliationStatus {
   granted: boolean;
 }
 
-/** POST /api/affiliation/link { url } : le lien à ouvrir juste après l'accord (le lien reçu, tel quel, s'il n'y a pas de programme). */
+/** POST /api/affiliation/link { url, matchId? } : le lien à ouvrir juste après l'accord (le lien reçu, tel quel, s'il n'y a pas de programme). */
 export interface AffiliationLinkResponse {
   url: string;
   isAffiliate: boolean;
+}
+
+/** Un achat signalé par une boutique partenaire, qui attend le membre (30 décembre 2026, migration 0068). */
+export interface ReportedPurchase {
+  id: string;
+  /** true : c'est bien cette pièce, l'app l'ajoute sans rien demander ; false : elle demande d'abord. */
+  sure: boolean;
+  title: string;
+  imageUrl: string;
+  merchantName: string | null;
+}
+
+/** GET /api/purchases/reported : aucun, si l'affiliation est éteinte ou sans la migration 0068. */
+export interface ReportedPurchases {
+  purchases: ReportedPurchase[];
+}
+
+/** POST /api/purchases/reported/:id { answer: "yes" | "no" }. « yes » : la pièce de Mes achats ; « no » : null. */
+export interface AnswerReportedPurchaseResponse {
+  vaultItemId: string | null;
+  alreadyInVault: boolean;
 }
 
 // ---- Formules (30 décembre 2026, migration 0063) ----
