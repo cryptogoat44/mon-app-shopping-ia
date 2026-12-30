@@ -34,6 +34,8 @@ export async function lookupPatiently(lookup: () => Promise<VideoLookupResponse>
       return response;
     }, options);
   } catch (error) {
+    // Nos limites par membre : l'écran dit dans combien de minutes réessayer.
+    if (embedFailureReason(error) === "embed_limited") throw error;
     return error instanceof LinkSilent ? error.response : null;
   }
 }
@@ -41,5 +43,9 @@ export async function lookupPatiently(lookup: () => Promise<VideoLookupResponse>
 /** La page d'Instagram s'est chargée, mais sans la vidéo (ou trop lentement pour être mise en page) : la rouvrir une fois
  * suffit le plus souvent. Jamais quand elle dit elle-même que la vidéo ne se lit pas ici (« not_playable »). */
 export function worthReopening(reason: IgCardReason | null): boolean {
-  return reason === "not_found" || reason === "not_adopted" || reason === "no_video";
+  return reason === "not_found" || reason === "no_answer" || reason === "not_adopted" || reason === "not_primed" || reason === "no_video";
 }
+
+/** Page rendue sans vidéo (limite passagère d'Instagram le plus souvent) : le temps de souffler avant de la rouvrir. Les
+ * autres raisons ont déjà attendu. */
+export const REOPEN_AFTER_NO_VIDEO_MS = 2_000;

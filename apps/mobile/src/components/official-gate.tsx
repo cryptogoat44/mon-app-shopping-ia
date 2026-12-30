@@ -75,7 +75,7 @@ export interface OfficialGateProps {
 
 /** Les replis que le guide de capture présente avec « Réessayer » : une panne passagère (serveur injoignable, Instagram
  * ou le lecteur muets ; build 11 : nos limites par membre, le temps qu'elles passent), jamais un refus. */
-const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited"];
+const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited", "webview_error"];
 
 type Stage =
   /** Les lectures (lien, accord, trace) : quelques centaines de millisecondes, la page déjà dessinée. */
@@ -95,7 +95,7 @@ function fallbackLead(reason: FallbackReason, platformName: string, post = false
   if (reason === "embed_limited") return post ? t.videoLink.leadLimitedPost(waitMinutes) : t.videoLink.leadLimited(waitMinutes);
   if (reason === "embed_not_playable") return post ? t.videoLink.leadNotPlayablePost : t.videoLink.leadNotPlayable;
   if (reason === "embed_refused") return post ? t.videoLink.leadRefusedPost : t.videoLink.leadRefused;
-  if (retryOffered(reason)) return t.videoLink.leadBusy(platformName);
+  if (retryOffered(reason) || reason === "webview_error") return t.videoLink.leadBusy(platformName);
   if (reason === "snapshot_failed" || reason === "snapshot_blurry") return t.videoLink.fallbackLead.snapshot;
   if (reason === "server_unknown") return post ? t.videoLink.fallbackLead.uncheckedPost : t.videoLink.fallbackLead.unchecked;
   return post ? t.videoLink.fallbackLead.notHerePost : t.videoLink.fallbackLead.notHere;
@@ -131,7 +131,8 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
           setHandle(response.link.creatorHandle);
           void pendingVideoLinks.learn(url, { url: response.link.canonicalUrl, creatorHandle: response.link.creatorHandle });
         }
-      });
+      })
+      .catch((error: unknown) => live && setStage({ kind: "fallback", reason: "embed_limited", waitMinutes: retryAfterMinutes(error) }));
     void readPlayerConsent().then((value) => live && setConsent(!PLAYER_CONSENT_GATE || value[platform]));
     return () => {
       live = false;
@@ -336,6 +337,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
               momentImage={stage.mount === 0 ? (opening?.image ?? null) : null}
               playWhenReady={stage.playNow && stage.mount === 0}
               onFallback={(reason) => toFallback(reason ?? "player_error")}
+              onRetry={retry}
               onReopen={stage.reopened ? undefined : () => setStage((current) => (current.kind === "instagram" ? { ...current, reopened: true } : current))}
               onUnplayable={() => setStage((current) => (current.kind === "instagram" ? { ...current, unplayable: "app_only" } : current))}
               onCrash={(seconds) =>

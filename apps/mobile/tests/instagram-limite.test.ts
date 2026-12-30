@@ -51,7 +51,7 @@ describe("le 429 de nos limites : sa phrase, son délai, « Réessayer »", () =
     expect(gate).toContain("const waitMinutes = retryAfterMinutes(error);");
     expect(gate).toContain('reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason, waitMinutes }');
     expect(gate).toContain('if (reason === "embed_limited") return post ? t.videoLink.leadLimitedPost(waitMinutes) : t.videoLink.leadLimited(waitMinutes);');
-    expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited"];');
+    expect(gate).toContain('const TRANSIENT: readonly FallbackReason[] = ["server_unknown", "embed_busy", "no_answer", "embed_limited", "webview_error"];');
     expect(gate).toContain("{TRANSIENT.includes(stage.reason) ? (");
     // L'écran du build 6 (site, Android) : la même phrase, sans délai, jamais « Instagram ne répond pas ».
     const screen = read("src", "app", "(app)", "spot", "lecteur.tsx");

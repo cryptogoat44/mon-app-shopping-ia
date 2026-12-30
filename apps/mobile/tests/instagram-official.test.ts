@@ -73,7 +73,10 @@ describe("ouverture : trouver, adopter, amorcer sous le voile", () => {
 
   it("minuteries : pas de vidéo en 6 s, pas d'« adopted » en 1,5 s, pas d'amorçage en 6 s → la carte telle quelle ; rechargée sans script seulement si le script a touché la page", () => {
     const notFound = run([message({ kind: "embedReady" }), { type: "timer", id: "found" }]);
-    expect(notFound.state).toMatchObject({ phase: "card", cardReason: "not_found", scripted: true });
+    // Le script n'a jamais parlé (page de connexion, limite) : passager ; il a parlé : la carte d'Instagram telle quelle.
+    expect(notFound.state).toMatchObject({ phase: "card", cardReason: "no_answer", scripted: true });
+    const spoke = run([message({ kind: "igFlags", flags: { playable: "unknown", reason: "page_changed" } }), { type: "timer", id: "found" }]);
+    expect(spoke.state).toMatchObject({ phase: "card", cardReason: "not_found", scripted: true });
     expect(notFound.last.reload).toBe(false);
     const notAdopted = run([...OPENING.slice(0, 2), { type: "timer", id: "adopt" }]);
     expect(notAdopted.state).toMatchObject({ phase: "card", cardReason: "not_adopted", scripted: false });

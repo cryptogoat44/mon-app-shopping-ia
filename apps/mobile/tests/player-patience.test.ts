@@ -49,6 +49,9 @@ describe("une panne passagère est retentée toute seule, avant tout message", (
     const down = vi.fn().mockRejectedValue(new TypeError("Network request failed"));
     expect(await lookupPatiently(down, { sleep })).toBeNull();
     expect(down).toHaveBeenCalledTimes(3);
+    // Nos limites par membre : jamais avalées, l'écran dit dans combien de minutes réessayer.
+    const limited = api(429, "rate_limited");
+    await expect(lookupPatiently(vi.fn().mockRejectedValue(limited), { sleep })).rejects.toBe(limited);
     const silent = answer({ link: null, linkIssue: "unreachable" });
     const late = vi.fn().mockResolvedValueOnce(silent).mockResolvedValueOnce(answer());
     expect((await lookupPatiently(late, { sleep }))?.link?.videoKey).toBe("C8abcDEF123");
@@ -64,8 +67,8 @@ describe("une panne passagère est retentée toute seule, avant tout message", (
 
 describe("la page d'Instagram arrivée sans la vidéo est rouverte une fois, sous le même voile", () => {
   it("permis : vidéo pas trouvée, mise en page trop lente, page sans vidéo ; refusé : la page dit elle-même que la vidéo ne se lit pas ici", () => {
-    expect((["not_found", "not_adopted", "no_video"] as const).every(worthReopening)).toBe(true);
-    expect((["not_playable", "script_off", "not_primed", "lost", null] as const).some(worthReopening)).toBe(false);
+    expect((["not_found", "no_answer", "not_adopted", "not_primed", "no_video"] as const).every(worthReopening)).toBe(true);
+    expect((["not_playable", "script_off", "lost", null] as const).some(worthReopening)).toBe(false);
   });
 
   it("une seule fois, avant toute carte ; le lecteur rouvert se lit tout seul comme le premier", () => {
@@ -75,8 +78,11 @@ describe("la page d'Instagram arrivée sans la vidéo est rouverte une fois, sou
     expect(gate).toContain('onReopen={stage.reopened ? undefined : () => setStage((current) => (current.kind === "instagram" ? { ...current, reopened: true } : current))}');
     expect(gate).toContain("playWhenReady={stage.playNow && stage.mount === 0}");
     expect(spot).toContain("const reopening = onReopen !== undefined && driver.card && worthReopening(driver.cardReason);");
-    const effect = spot.slice(spot.indexOf("if (reopening) return reopen();"), spot.indexOf("}, [reopening, reopen,"));
-    expect(effect).toContain('driver.cardReason === "no_video")) unplayable();');
+    const effect = spot.slice(spot.indexOf("if (reopening) {"), spot.indexOf("}, [reopening, reopen,"));
+    expect(effect).toContain('if (driver.cardReason === "not_playable") unplayable();');
+    expect(effect).toContain('else if (driver.cardReason === "no_video") fallback("embed_busy");');
+    expect(effect).toContain('else if (driver.cardReason === "no_answer") fallback("no_answer");');
+    expect(read("lib/use-instagram-player.ts")).toContain("}, PLAYER_TIMINGS.noAnswerMs)");
     expect(spot).toContain("driver={reopening ? { ...driver, card: false, revealed: false, layersShown: true } : driver}");
   });
 

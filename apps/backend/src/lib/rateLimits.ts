@@ -98,7 +98,7 @@ export const RATE_LIMITS = {
 
   // Liens de vidéos TikTok et Instagram (mission « liens vidéo ») :
   // - lire ce que la mémoire sait d'une vidéo (chaque lien partagé ou collé) ;
-  videoLookup: { max: 120, windowMs: HOUR },
+  videoLookup: { max: 240, windowMs: HOUR },
   // - résoudre un lien court TikTok : une demande part vers TikTok (en-têtes
   //   seulement). Comptée seulement quand elle part vraiment (pas pour une
   //   réponse gardée en mémoire), par membre et pour tout le service. 40 par

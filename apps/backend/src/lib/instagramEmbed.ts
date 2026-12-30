@@ -27,7 +27,7 @@
 //   (`beforeFetch`, appelée seulement quand la vidéo manque à la mémoire :
 //   limite videoEmbedFetch). Dans tous ces cas, aucune demande ne part et le
 //   code écrit ici est servi : le lecteur s'ouvre quand même.
-// - Contenu privé, supprimé ou non intégrable : « unavailable », gardé 1 h
+// - Contenu privé, supprimé ou non intégrable : « unavailable », gardé 10 min
 //   dans une PETITE mémoire à part (500 codes) : des codes inventés ne
 //   chassent jamais les vrais codes d'intégration de la mémoire principale.
 // - Build 11 (essai du fondateur du 15 décembre 2026) : quand Meta répond en
@@ -47,7 +47,7 @@ export const OEMBED_TIMEOUT_MS = 4_000;
 export const INSTAGRAM_EMBED_HOURLY_BUDGET = 900;
 const HOUR_MS = 60 * 60 * 1000;
 const FOUND_TTL_MS = 24 * HOUR_MS;
-const UNAVAILABLE_TTL_MS = HOUR_MS;
+const UNAVAILABLE_TTL_MS = 10 * 60 * 1000;
 /** Silence après un « trop de demandes » de Meta. */
 export const INSTAGRAM_EMBED_COOLDOWN_MS = 10 * 60 * 1000;
 /** Codes d'intégration gardés en mémoire au plus (les plus anciens partent d'abord). */
@@ -99,7 +99,7 @@ interface Found {
 }
 /** Codes d'intégration trouvés (24 h). */
 const found = new Map<string, Found>();
-/** Codes que Meta dit indisponibles : la fin de leur heure de mémoire. */
+/** Codes que Meta dit indisponibles : la fin de leurs 10 minutes de mémoire. */
 const missing = new Map<string, number>();
 const pending = new Map<string, Promise<MetaAnswer>>();
 /** Heures des demandes parties vers Meta (fenêtre glissante d'une heure). */

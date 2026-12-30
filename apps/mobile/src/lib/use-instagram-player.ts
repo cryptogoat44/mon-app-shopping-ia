@@ -11,7 +11,7 @@ import type { WebView } from "react-native-webview";
 import { instagramPilotScript, type IgFrameFlags, type IgRect } from "./instagram-frame-script";
 import { igCanTrace, igInitialState, igStep, type IgCardReason, type IgEvent, type IgPhase, type IgState, type IgTimer } from "./instagram-official";
 import { hostOrigin } from "./player-host-page";
-import type { HostMessage } from "./player-state";
+import { PLAYER_TIMINGS, type HostMessage } from "./player-state";
 
 export interface InstagramPlayerOptions {
   /** La vue web du lecteur (EmbeddedPlayer). */
@@ -111,6 +111,16 @@ export function useInstagramPlayer(options: InstagramPlayerOptions): InstagramPl
   useEffect(() => {
     alive.current = true;
     const pending = timers.current;
+    // La page d'Instagram peut ne jamais se dire chargée (embed.js ou la page sans réponse) : la même minuterie part dès
+    // le montage ; « embedReady » la remplace par ses 6 s, une vidéo ou une photo trouvée l'arrête.
+    if (stateRef.current.phase === "loading")
+      pending.set(
+        "found",
+        setTimeout(() => {
+          pending.delete("found");
+          dispatchRef.current({ type: "timer", id: "found" });
+        }, PLAYER_TIMINGS.noAnswerMs)
+      );
     return () => {
       alive.current = false;
       for (const timer of pending.values()) clearTimeout(timer);

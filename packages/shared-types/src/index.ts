@@ -2533,6 +2533,9 @@ function parseTikTok(host: string, segments: string[]): ParsedVideoLink | null {
 
 function parseInstagram(host: string, segments: string[]): ParsedVideoLink | null {
   if (!INSTAGRAM_HOSTS.has(host)) return null;
+  // …/p/CODE/c/ID : le lien d'un commentaire ; c'est la publication qui s'ouvre.
+  const comment = segments.indexOf("c", 2);
+  if (comment >= 2) segments = segments.slice(0, comment);
   // instagram.com/reel/CODE/ ou, depuis 2024, instagram.com/pseudo/reel/CODE/.
   const withHandle = segments.length === 3;
   if (segments.length !== 2 && !withHandle) return null;
