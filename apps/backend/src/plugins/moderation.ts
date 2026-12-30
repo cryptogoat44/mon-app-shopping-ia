@@ -9,7 +9,10 @@ declare module "fastify" {
      * Les autres comptes reçoivent 404 : la modération leur reste invisible. */
     requireAdmin: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
     /** Après `requireAuth` : refuse (403) les actions d'un compte suspendu —
-     * publier, commenter, suivre, réagir, modifier son profil public. */
+     * publier, commenter, suivre, réagir, modifier son profil public,
+     * et toute action payante (recherche, analyse d'une vidéo, essayage).
+     * Lire, exporter, effacer ses données et supprimer son compte restent
+     * possibles : ces routes ne le demandent pas. */
     requireActiveAccount: (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
   }
 }

@@ -18,6 +18,7 @@ import type {
   MerchantLinkContext,
   ModerationActionRequest,
   ModerationActionType,
+  ModerationDecisionResponse,
   ModerationPage,
   ModerationStatus,
   Post,
@@ -1336,31 +1337,42 @@ export async function fetchModerationQueue(status: ModerationStatus, cursor?: st
   return response.json();
 }
 
-export async function applyModerationDecision(payload: ModerationActionRequest): Promise<void> {
-  await authorizedFetch("/api/admin/moderation/actions", { method: "POST", body: JSON.stringify(payload) });
+/** La décision est prise ; vrai : une photo n'a pas encore pu quitter son
+ * adresse publique, ou y revenir (le serveur recommence seul). */
+async function photoPending(response: Response): Promise<boolean> {
+  const body = (await response.json().catch(() => null)) as ModerationDecisionResponse | null;
+  return body?.filesPending === true;
+}
+
+export async function applyModerationDecision(payload: ModerationActionRequest): Promise<boolean> {
+  const response = await authorizedFetch("/api/admin/moderation/actions", { method: "POST", body: JSON.stringify(payload) });
   track("moderation_decision", { decision: payload.action, target_type: payload.targetType });
+  return photoPending(response);
 }
 
 /** Retire l'image copiée d'une publication « envie » ou d'une pièce envoyée
- * (lot 5, partie B) : le serveur efface d'abord le fichier, puis enregistre
- * la décision ; définitif. */
-export async function removeCopiedImage(payload: RemoveImageRequest): Promise<void> {
-  await authorizedFetch("/api/admin/moderation/remove-image", { method: "POST", body: JSON.stringify(payload) });
+ * (lot 5, partie B) : elle quitte l'app, et son fichier s'efface dans les 30
+ * jours ; définitif. */
+export async function removeCopiedImage(payload: RemoveImageRequest): Promise<boolean> {
+  const response = await authorizedFetch("/api/admin/moderation/remove-image", { method: "POST", body: JSON.stringify(payload) });
   track("moderation_decision", { decision: "remove_image", target_type: payload.targetType });
+  return photoPending(response);
 }
 
 /** Retire la bio ou la photo d'un profil (lot « conformité Apple », migration
- * 0037) : motif obligatoire ; pour la photo, le serveur efface d'abord le
- * fichier ; définitif. */
-export async function removeProfilePart(payload: RemoveProfilePartRequest): Promise<void> {
-  await authorizedFetch("/api/admin/moderation/remove-profile-part", { method: "POST", body: JSON.stringify(payload) });
+ * 0037) : motif obligatoire ; le fichier de la photo s'efface dans les 30
+ * jours ; définitif. */
+export async function removeProfilePart(payload: RemoveProfilePartRequest): Promise<boolean> {
+  const response = await authorizedFetch("/api/admin/moderation/remove-profile-part", { method: "POST", body: JSON.stringify(payload) });
   track("moderation_decision", { decision: payload.part === "bio" ? "remove_bio" : "remove_avatar", target_type: "user" });
+  return photoPending(response);
 }
 
 /** Annule un masquage (`hide`) ou une suspension (`suspend`) encore en vigueur. */
-export async function undoModerationDecision(actionId: string, undone: Extract<ModerationActionType, "hide" | "suspend">): Promise<void> {
-  await authorizedFetch(`/api/admin/moderation/actions/${encodeURIComponent(actionId)}/undo`, { method: "POST", body: JSON.stringify({}) });
+export async function undoModerationDecision(actionId: string, undone: Extract<ModerationActionType, "hide" | "suspend">): Promise<boolean> {
+  const response = await authorizedFetch(`/api/admin/moderation/actions/${encodeURIComponent(actionId)}/undo`, { method: "POST", body: JSON.stringify({}) });
   track("moderation_undone", { decision: undone });
+  return photoPending(response);
 }
 
 /** Bouton « Résultat incohérent » : seuls l'identifiant de la proposition et

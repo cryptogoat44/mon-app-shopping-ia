@@ -78,7 +78,7 @@ describe("« Nous contacter » sans l'adresse à l'écran", () => {
   const entry = read("components/contact-entry.tsx");
 
   it("le lien ouvre la messagerie ; l'adresse n'est ni écrite, ni lue par VoiceOver", () => {
-    expect(entry).toContain("await Linking.openURL(contactMailto(email));");
+    expect(entry).toContain("await Linking.openURL(contactMailto(email, CONTACT_SUBJECT, currentBody()));");
     // Refusé : l'adresse en texte (sélectionnable ou non) sous le lien.
     expect(entry).not.toMatch(/>\s*\{email\}\s*</);
     expect(entry).not.toContain("selectable");

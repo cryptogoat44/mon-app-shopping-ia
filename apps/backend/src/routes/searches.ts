@@ -66,6 +66,7 @@ import { queueResultMerchantImages } from "../lib/merchantImage.js";
 import { queueSearchEdgeColors } from "../lib/edgeColor.js";
 import { deviceCountry, searchLocaleFor } from "../lib/locale.js";
 import { purgeUsageEvents, recordUsage } from "../lib/usageStats/record.js";
+import { ACCOUNT_SUSPENDED, isSuspended } from "../lib/moderation.js";
 import { DatabaseReadError, INVALID_ID, idParamsSchema, parseInput } from "../lib/validation.js";
 import { IncompleteReadError } from "../lib/pagedReads.js";
 import { readHistory, recentSearchesQuerySchema, type HistoryEntry } from "../lib/searchHistory.js";
@@ -1688,6 +1689,14 @@ async function readPendingSearch(fastify: FastifyInstance, request: FastifyReque
   return row;
 }
 
+/** Compte suspendu (403) ; suspension illisible (null) : une erreur, jamais
+ * une recherche payée sans savoir. */
+function sendSuspension(request: FastifyRequest, reply: FastifyReply, suspended: true | null): FastifyReply {
+  if (suspended) return reply.code(403).send(ACCOUNT_SUSPENDED);
+  request.log.error("Suspension illisible avant une recherche");
+  return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue, réessayez." });
+}
+
 /** Verrou : passe de "pending" à "processing" en une seule instruction
  * conditionnelle, et note l'heure du lancement (0027 : recherche interrompue,
  * disjoncteurs). Deux lancements simultanés (double appui, réseau lent) ne
@@ -1939,6 +1948,10 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
   // TikTok) est ignoré : la recherche est créée comme pour une photo, et rien
   // du lien n'est enregistré. La voie « couverture » (image de la vidéo
   // demandée à la plateforme) a été retirée le 12 novembre 2026.
+  // Un compte suspendu ne prépare ni ne lance aucune recherche (403, avant
+  // toute dépense) ; il relit, exporte et efface toujours les siennes. La
+  // suspension est lue pendant la création, pour ne rien ajouter à l'attente ;
+  // refusée, la recherche tout juste créée est retirée.
   fastify.post("/api/searches/prepare", { preHandler: fastify.requireAuth }, async (request, reply) => {
     const body = parseInput(createSearchSchema, request.body ?? {}, reply, {
       error: "invalid_body",
@@ -1950,18 +1963,25 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     const video = normalizeVideoLink(body.sourceUrl);
     const platform: PlatformSource = video ? video.platform : "photo";
 
-    const { data: inserted, error } = await fastify.supabaseAdmin
-      .from("product_searches")
-      .insert({
-        user_id: userId,
-        source_url: video ? video.canonicalUrl : null,
-        source_platform: platform,
-        method: "manual_screenshot",
-        thumbnail_url: null,
-        status: "pending",
-      })
-      .select("*")
-      .single();
+    const [suspended, { data: inserted, error }] = await Promise.all([
+      isSuspended(fastify, userId).catch(() => null),
+      fastify.supabaseAdmin
+        .from("product_searches")
+        .insert({
+          user_id: userId,
+          source_url: video ? video.canonicalUrl : null,
+          source_platform: platform,
+          method: "manual_screenshot",
+          thumbnail_url: null,
+          status: "pending",
+        })
+        .select("*")
+        .single(),
+    ]);
+    if (suspended !== false) {
+      if (inserted) await fastify.supabaseAdmin.from("product_searches").delete().eq("id", (inserted as { id: string }).id).eq("user_id", userId).eq("status", "pending");
+      return sendSuspension(request, reply, suspended);
+    }
 
     if (error || !inserted) {
       request.log.error({ error }, "Échec de préparation d'une recherche");
@@ -2017,8 +2037,17 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       if (!form) return;
       // T0 de la voie C : le formulaire est lu (l'envoi de la photo par le réseau mobile n'est pas compté).
       const t0 = Date.now();
-      const row = await timed(chrono, "checksMs", () => readPendingSearch(fastify, request, reply, id, userId));
+      // Compte suspendu depuis la préparation : refusé avant toute dépense. Lu
+      // en même temps que la recherche, pour ne rien ajouter à l'attente.
+      const suspension = isSuspended(fastify, userId).catch(() => null);
+      const row = await timed(chrono, "checksMs", async () => {
+        const pending = await readPendingSearch(fastify, request, reply, id, userId);
+        await suspension;
+        return pending;
+      });
       if (!row) return;
+      const suspended = await suspension;
+      if (suspended !== false) return sendSuspension(request, reply, suspended);
 
       // Disjoncteur de la recherche par image (lot garde-fous : il bloque).
       // En pause : refusé AVANT tout appel ; la recherche reste en attente,
@@ -2085,7 +2114,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
     "/api/searches/:id/text",
     {
       // Toute demande, refusée ou non, compte dans la limite par défaut (revue de sécurité du 12 novembre 2026).
-      preHandler: [fastify.requireAuth, fastify.rateLimit("default"), fastify.rateLimitCheck("searchCreate")],
+      preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("default"), fastify.rateLimitCheck("searchCreate")],
       config: { rateLimitName: "searchCreate" },
     },
     async (request, reply) => {
@@ -2204,7 +2233,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
   fastify.post(
     "/api/searches/:id/complement",
     {
-      preHandler: [fastify.requireAuth, fastify.rateLimit("searchComplement")],
+      preHandler: [fastify.requireAuth, fastify.requireActiveAccount, fastify.rateLimit("searchComplement")],
       config: { rateLimitName: "searchComplement" },
     },
     async (request, reply) => {

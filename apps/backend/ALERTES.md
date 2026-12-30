@@ -16,8 +16,9 @@ Chaque alerte écrit une ligne `Alerte` dans le journal de Render et, si
 | `seuil_recherches` | avertissement, avant la fermeture : le compteur du mois atteint 80 % du plafond (180 sur 225, `plafond` = `month`) ou celui du jour (20 sur 25, `plafond` = `day`) ; Spotter reste ouvert, rien n'est refusé. Seuil réglable par `SERPAPI_WARN_PERCENT` (entier de 50 à 99 ; une valeur invalide est ignorée, 80 retenu, avec un avertissement dans le journal). Mesuré sur les plafonds totaux, sans la réserve des abonnés | une par cycle (le mois), une par jour (le jour) |
 | `plafond_ia` | 300 analyses de l'IA dans la journée | une par jour |
 | `echecs_repetes` | 5 échecs en 15 minutes de l'IA (vidéo, voie C), de Google Shopping ou du service vidéo (`source` = `service_video` : service injoignable ou trop lent, bloqué par TikTok ou Instagram, secret différent des deux côtés, pour l'analyse des liens comme pour l'image du moment `POST /api/video-links/frame` ; pour couper l'analyse des liens : `VIDEO_LINK_ANALYSIS_ENABLED`, l'image du moment : `VIDEO_LINK_FRAME_ENABLED`) | une par heure au plus |
+| `fichier_masque` | après 3 essais (un quart d'heure environ), le stockage refuse encore de déplacer une photo : masquée mais encore à son adresse publique (`etape` = `masquage`), rétablie mais pas revenue (`retour`), ou à effacer mais encore là (`effacement`). Le serveur recommence tout seul ; regarder Supabase → Storage | une par jour au plus, par étape |
 | `signalement` | un nouveau signalement attend la modération | une par contenu signalé (les signalements suivants du même contenu se regroupent) |
-| `masquage_auto` | un contenu signalé par 3 personnes différentes vient d'être masqué | une par contenu |
+| `masquage_auto` | un contenu signalé par 3 personnes différentes vient d'être masqué (ou une photo dès le premier signalement « inapproprié », si `MODERATION_HIDE_FIRST_REPORT` est allumé) | une par contenu |
 
 Une alerte passée par la mémoire du serveur (toutes sauf `signalement` et
 `masquage_auto`) n'est pas répétée pendant la période indiquée dans la
@@ -54,10 +55,11 @@ où un e-mail est branché, il part d'un seul endroit : `notifyTryonAlert`
 
 - **Toujours** : une ligne `Alerte` dans le journal de Render (service
   `spotto-api`, onglet **Logs**). Personne n'est prévenu : il faut aller lire.
-- **Sur votre téléphone ou par e-mail** : seulement si `SENTRY_DSN` est rempli
-  sur Render **et** si la règle ci-dessous existe dans Sentry. C'est Sentry qui
-  envoie l'e-mail ou la notification ; le serveur n'envoie aucun e-mail
-  lui-même (aucun service d'e-mail n'est branché).
+- **Par e-mail** : seulement si `SENTRY_DSN` est rempli sur Render **et** si la
+  règle ci-dessous existe dans Sentry. C'est Sentry qui envoie l'e-mail ; le
+  serveur n'en envoie aucun lui-même (aucun service d'e-mail n'est branché).
+- **Avec une notification sur votre iPhone** : si, en plus, l'expéditeur de ces
+  e-mails est un « VIP » dans l'app Mail (étapes 3 et 4 ci-dessous).
 
 ## À régler dans Sentry (une fois)
 
@@ -65,8 +67,21 @@ où un e-mail est branché, il part d'un seul endroit : `notifyTryonAlert`
    `production`.
 2. Dans Sentry : **Alerts** → **Create Alert** → **Issues** →
    « A new issue is created », filtre « The event's tags match `alerte` is set »,
-   action : vous prévenir par e-mail **et** sur l'application Sentry du téléphone.
-3. Installer l'application Sentry sur le téléphone et s'y connecter.
+   action : vous prévenir **par e-mail**.
+3. Recevoir un premier e-mail : dans l'écran de la règle, le bouton d'essai
+   (« Send Test Notification », à vérifier). Rien n'arrive en quelques minutes :
+   regardez dans les courriers indésirables.
+4. Sur l'iPhone, dans l'app **Mail** (la boîte qui reçoit ces e-mails doit y
+   être) : ouvrez cet e-mail, touchez le nom de l'expéditeur, puis **Ajouter aux
+   VIP**. Ensuite, dans les réglages de l'iPhone, notifications de **Mail**,
+   **VIP** : allumez les alertes et le son (les noms peuvent changer d'une version
+   d'iOS à l'autre). Chaque alerte fait alors une notification, même si les autres
+   e-mails sont silencieux.
+
+⚠️ **N'installez pas d'application qui porte le nom de Sentry.** Au 30 décembre
+2026, nous n'en avons trouvé aucune d'officielle pour téléphone. Et ne touchez
+pas un lien dans un e-mail d'alerte inattendu : ouvrez Sentry vous-même, dans le
+navigateur.
 
 ## La sonde extérieure
 

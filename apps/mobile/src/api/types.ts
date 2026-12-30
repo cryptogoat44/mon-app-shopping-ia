@@ -87,8 +87,9 @@ export type SpotStatus = "success" | "failed";
  * encore en cours côté serveur, jamais « rien trouvé » (lot recherche coupée).
  * "paused" : recherche en pause, le fournisseur est en panne (disjoncteur,
  * 503 « search_paused », lot garde-fous) ; rien n'a été compté. "offline" (build 11, erreurs) : le téléphone n'avait
- * pas de réseau avant le lancement — rien n'est parti, la photo est gardée (jamais « le service n'a pas répondu »). */
-export type SpotFailReason = "no_match" | "technical" | "offline" | "needs_photo" | "rate_limited" | "running" | "paused" | CapacityFailReason;
+ * pas de réseau avant le lancement — rien n'est parti, la photo est gardée (jamais « le service n'a pas répondu »).
+ * "suspended" : compte suspendu par la modération (403 « account_suspended ») ; un nouvel essai serait refusé. */
+export type SpotFailReason = "no_match" | "technical" | "offline" | "needs_photo" | "rate_limited" | "running" | "paused" | "suspended" | CapacityFailReason;
 
 export interface SpotResult {
   /** Identifiant de la recherche côté serveur — null si elle n'a pas pu

@@ -49,6 +49,8 @@ export interface FakeDbOptions {
   missingColumns?: Record<string, string[]>;
   /** Le stockage refuse d'effacer (chaque essai compte). */
   failStorageRemove?: () => boolean;
+  /** Le stockage refuse cette action sur ce fichier (« bucket/chemin » ; un dossier pour « list »). */
+  failStorage?: (action: "upload" | "download" | "remove" | "list" | "sign", key: string) => boolean;
   /** Les fonctions de la base (moderation_apply…), imitées par le test. */
   rpc?: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: DbError | null }>;
   /** « Max rows » de Supabase (lot « corrections en ligne ») : une lecture
@@ -541,6 +543,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
     from: (bucket: string) => ({
       upload: async (path: string, body?: unknown, uploadOptions?: { upsert?: boolean }) => {
         const key = `${bucket}/${path}`;
+        if (options.failStorage?.("upload", key)) return { error: { message: "panne simulée du stockage" } };
         if (files.has(key) && !uploadOptions?.upsert) return { error: { message: "The resource already exists", statusCode: "409" } };
         uploads.push(key);
         files.set(key, Buffer.isBuffer(body) ? Buffer.from(body) : Buffer.alloc(0));
@@ -548,6 +551,7 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         return { error: null };
       },
       download: async (path: string) => {
+        if (options.failStorage?.("download", `${bucket}/${path}`)) return { data: null, error: { message: "panne simulée du stockage" } };
         const file = files.get(`${bucket}/${path}`);
         return file ? { data: new Blob([new Uint8Array(file)]), error: null } : { data: null, error: { message: "Object not found" } };
       },
@@ -560,16 +564,30 @@ export function fakeSupabase(options: FakeDbOptions = {}) {
         return { data: { message: "Successfully moved" }, error: null };
       },
       remove: async (paths: string[]) => {
-        if (options.failStorageRemove?.()) return { data: null, error: { message: "panne simulée du stockage" } };
+        if (options.failStorageRemove?.() || paths.some((path) => options.failStorage?.("remove", `${bucket}/${path}`))) return { data: null, error: { message: "panne simulée du stockage" } };
         removed.push(...paths.map((path) => `${bucket}/${path}`));
         for (const path of paths) files.delete(`${bucket}/${path}`);
         return { error: null };
       },
-      list: async (folder = "", listOptions?: { limit?: number; offset?: number }) => {
+      // Adresses signées (espace privé) : une par fichier, une erreur pour un fichier absent.
+      createSignedUrls: async (paths: string[], seconds: number) => {
+        if (paths.some((path) => options.failStorage?.("sign", `${bucket}/${path}`))) return { data: null, error: { message: "panne simulée du stockage" } };
+        return {
+          data: paths.map((path) =>
+            files.has(`${bucket}/${path}`)
+              ? { path, error: null, signedUrl: `${STORAGE_ORIGIN}/storage/v1/object/sign/${bucket}/${path}?token=essai-${seconds}` }
+              : { path, error: "Either the object does not exist or you do not have access to it", signedUrl: null }
+          ),
+          error: null,
+        };
+      },
+      list: async (folder = "", listOptions?: { limit?: number; offset?: number; search?: string }) => {
         const prefix = `${bucket}/${folder}/`;
+        if (options.failStorage?.("list", `${bucket}/${folder}`)) return { data: null, error: { message: "panne simulée du stockage" } };
         const names = [...files.keys()]
           .filter((key) => key.startsWith(prefix) && !key.slice(prefix.length).includes("/"))
           .map((key) => key.slice(prefix.length))
+          .filter((name) => name.toLowerCase().includes((listOptions?.search ?? "").toLowerCase()))
           .sort();
         const offset = listOptions?.offset ?? 0;
         return { data: names.slice(offset, offset + (listOptions?.limit ?? 100)).map((name) => ({ name, id: name, created_at: fileDates.get(`${prefix}${name}`) ?? null })), error: null };

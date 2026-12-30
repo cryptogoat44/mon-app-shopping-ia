@@ -136,7 +136,7 @@ export interface ModerationEvent {
 export function moderationEventMessage(event: ModerationEvent): string {
   return event.kind === "report"
     ? `Nouveau signalement à traiter : ${event.targetType}${event.reason ? ` (${event.reason})` : ""}`
-    : `Contenu masqué automatiquement (plusieurs signalements) : ${event.targetType}`;
+    : `Contenu masqué automatiquement (après signalement) : ${event.targetType}`;
 }
 
 /** Tags de l'événement (fonction pure, testée) : le tag « alerte » (règle

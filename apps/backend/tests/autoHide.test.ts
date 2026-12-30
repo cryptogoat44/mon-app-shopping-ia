@@ -116,7 +116,7 @@ describe("alerte de l'administrateur (Sentry)", () => {
       "Nouveau signalement à traiter : post (harassment)"
     );
     expect(moderationEventMessage({ kind: "auto_hide", targetType: "comment", targetId: ID })).toBe(
-      "Contenu masqué automatiquement (plusieurs signalements) : comment"
+      "Contenu masqué automatiquement (après signalement) : comment"
     );
   });
 

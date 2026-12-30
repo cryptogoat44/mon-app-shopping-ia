@@ -64,7 +64,8 @@ export function failureCorrections(reason: SpotFailReason, context: CorrectionCo
   if (LIMIT_REASONS.includes(reason)) return [];
   // Encore en cours : rien à corriger, une autre recherche serait payée pour rien (lot recherche coupée).
   // En pause (fournisseur en panne, lot garde-fous) : un nouvel essai serait refusé jusqu'à la fin de la pause.
-  if (reason === "running" || reason === "paused") return [];
+  // Compte suspendu : aucune recherche ne partirait.
+  if (reason === "running" || reason === "paused" || reason === "suspended") return [];
   if (reason === "needs_photo" || !context.hasDraft) return context.fromLink ? ["add_video"] : [];
   // Panne, ou pas de réseau au lancement (build 11) : réessayer d'abord ; l'image reste la bonne.
   if (reason === "technical" || reason === "offline") return ["retry", context.hasVideo ? "choose_myself" : "reframe"];

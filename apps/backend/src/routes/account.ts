@@ -22,6 +22,7 @@ import { collectLookups } from "../lib/exportLookups.js";
 import { requestLocale } from "../lib/locale.js";
 import { isAdmin } from "../lib/moderation.js";
 import { readAll } from "../lib/pagedReads.js";
+import { emptyQuarantine } from "../lib/moderationFiles.js";
 import { deleteUserStorageFiles, removeOwnedFiles, storageLeftovers, type StorageCleanup } from "../lib/storage.js";
 import { DatabaseReadError, parseDbRows, parseInput } from "../lib/validation.js";
 import { WISH_COPY_BUCKET } from "../lib/wishShare.js";
@@ -379,7 +380,7 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     // s'effacer est compté et signalé au journal — des nombres, jamais un
     // identifiant —, puis le compte est supprimé quand même.
     const lookCopiesUnread: StorageCleanup[] = lookCopiesLeft ? [{ bucket: LOOK_IMAGE_BUCKET, removed: 0, failed: 0, unreadable: true }] : [];
-    const leftovers = storageLeftovers([receivedCopies, sharedImages, ...lookCopiesUnread, ...(await deleteUserStorageFiles(fastify, userId))]);
+    const leftovers = storageLeftovers([receivedCopies, sharedImages, ...lookCopiesUnread, ...(await deleteUserStorageFiles(fastify, userId)), ...(await emptyQuarantine(fastify, userId))]);
     if (leftovers.length > 0) request.log.warn({ leftovers }, "Suppression de compte : fichiers restés dans le stockage, à nettoyer");
 
     // Lot notifications : ses appareils sont oubliés tout de suite (la base
@@ -398,6 +399,10 @@ export default async function accountRoutes(fastify: FastifyInstance) {
       request.log.error({ error }, "Échec de suppression du compte");
       return reply.code(500).send({ error: "internal_error", message: "La suppression a échoué." });
     }
+    // Une photo masquée rangée pendant la suppression même (0069) : l'espace
+    // privé est vidé une seconde fois, maintenant que plus rien n'y arrive.
+    const kept = storageLeftovers(await emptyQuarantine(fastify, userId));
+    if (kept.length > 0) request.log.warn({ leftovers: kept }, "Suppression de compte : photos masquées restées dans l'espace privé, à nettoyer");
 
     return reply.code(204).send();
   });

@@ -158,6 +158,11 @@ const USAGE_SECTIONS = !usageProbe.error && usageProbe.data === 1 ? (["usageEven
 const purchasesProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("reported_purchases_version");
 const PURCHASE_SECTIONS = !purchasesProbe.error && purchasesProbe.data === 1 ? (["reportedPurchases"] as const) : [];
 
+// Photos masquées ou retirées par la modération : une ligne, écrite directement, seulement une
+// fois la migration 0069 appliquée sur la base des tests (sans elle, la clé n'existe pas).
+const moderatedPhotosProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("moderation_files_version");
+const MODERATED_PHOTO_SECTIONS = !moderatedPhotosProbe.error && moderatedPhotosProbe.data === 1 ? (["moderatedPhotos"] as const) : [];
+
 // Sections qui sont un objet (ou null), pas une liste.
 const OBJECT_SECTIONS = [
   "account",
@@ -250,6 +255,8 @@ const JSON_KEYS = [
   ...USAGE_SECTIONS,
   // Achats signalés (migration 0068), de même.
   ...PURCHASE_SECTIONS,
+  // Photos masquées ou retirées (migration 0069), de même.
+  ...MODERATED_PHOTO_SECTIONS,
 ];
 
 // Uniques sur toute la base des tests : une commande, un numéro d'abonnement et une référence de lien.
@@ -522,6 +529,18 @@ describe("export RGPD complet", () => {
     // Achats signalés (0068) : une ligne, écrite directement (aucune vraie boutique).
     if (PURCHASE_SECTIONS.length > 0) {
       const { error } = await app.supabaseAdmin.from("reported_purchases").insert({ user_id: user.id, network: "essai", order_ref: randomBytes(32).toString("hex"), proves: true, state: "dismissed" });
+      if (error) throw error;
+    }
+
+    // Photo retirée par la modération (0069) : une ligne, sans fichier derrière (déjà « introuvable », jamais reprise).
+    if (MODERATED_PHOTO_SECTIONS.length > 0) {
+      const { error } = await app.supabaseAdmin.from("moderation_files").insert({
+        user_id: user.id,
+        url: `${env.SUPABASE_URL}/storage/v1/object/public/post-media/${user.id}/export-essai.jpg`,
+        reason: "removed",
+        state: "missing",
+        purge_after: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      });
       if (error) throw error;
     }
 

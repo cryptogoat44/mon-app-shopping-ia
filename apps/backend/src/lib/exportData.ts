@@ -21,6 +21,7 @@ import { postVisibleTo, readAudience, type Audience } from "./audience.js";
 import { memberQuotasSchemaState } from "./memberQuotas.js";
 import { formulasSchemaState } from "./formulas/formula.js";
 import { purchasesSchemaState } from "./affiliation/purchases.js";
+import { moderationFilesSchemaState, withTemporaryLinks } from "./moderationFiles.js";
 
 // Export RGPD (droit d'accès et de portabilité) : lecture de TOUTES les
 // données personnelles d'un compte. Toute nouvelle table contenant des
@@ -172,6 +173,9 @@ export interface ExportData {
   rewardRefs?: ExportRow[];
   /** Achats signalés par une boutique partenaire (migration 0068) ; clé absente sans elle. */
   reportedPurchases?: ExportRow[];
+  /** Vos photos masquées ou retirées par la modération (migration 0069), avec
+   * une adresse qui s'ouvre un jour ; clé absente sans elle. */
+  moderatedPhotos?: ExportRow[];
   /** « Avis dans le Fil » (migration 0067) : ce que vos publications d'essai
    * ont de plus qu'une photo (les pièces, l'avis demandé, quand ; l'image et le
    * texte sont dans `posts` et `postMedia`)… */
@@ -340,6 +344,7 @@ export const PURCHASE_BONUS_EXPORT_COLUMNS = "id, network, order_ref, searches, 
 export const MEMBER_USAGE_EXPORT_COLUMNS = "period_start, period_end, formula, searches, search_calls, photos, videos, live_seconds, tryon_cost_usd, updated_at";
 export const REWARD_REF_EXPORT_COLUMNS = "month, created_at";
 // Achats signalés (migration 0068).
+export const MODERATED_PHOTO_EXPORT_COLUMNS = "id, url, reason, state, purge_after, created_at";
 export const REPORTED_PURCHASE_EXPORT_COLUMNS = "id, network, order_ref, product_match_id, vault_item_id, proves, state, reported_at";
 
 const PARIS_MONTH = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit" });
@@ -969,6 +974,14 @@ export async function collectExport(
     none
   );
 
+  // Photos masquées ou retirées par la modération : sans la migration 0069, aucune clé, de même.
+  const withModeratedPhotos = present("moderatedPhotos", await moderationFilesSchemaState(fastify));
+  const moderatedPhotos = await section(
+    "moderatedPhotos",
+    async () => (withModeratedPhotos ? withTemporaryLinks(fastify, userId, await listWhere(db, "moderation_files", MODERATED_PHOTO_EXPORT_COLUMNS, "user_id", userId, BY_DATE)) : none),
+    none
+  );
+
   const data: ExportData = {
     exportedAt: new Date().toISOString(),
     account: { email },
@@ -1031,6 +1044,7 @@ export async function collectExport(
     ...formulas,
     ...(withUsage ? { usageEvents } : {}),
     ...(withPurchases ? { reportedPurchases } : {}),
+    ...(withModeratedPhotos ? { moderatedPhotos } : {}),
   };
   return { data, failures };
 }

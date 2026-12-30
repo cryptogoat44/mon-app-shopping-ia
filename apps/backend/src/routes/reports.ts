@@ -3,8 +3,10 @@ import { z } from "zod";
 import { REPORT_REASONS, REPORT_TARGET_TYPES } from "@monapp/shared-types";
 import { DatabaseReadError, parseInput } from "../lib/validation.js";
 import { findViewablePost, isBlockedEitherWay } from "../lib/visibility.js";
+import { env } from "../env.js";
 import { autoHideThreshold } from "../lib/admin/absence.js";
-import { autoHideIfReported } from "../lib/autoHide.js";
+import { autoHideIfReported, hiddenAtFirstReport } from "../lib/autoHide.js";
+import { settleModerationFiles } from "../lib/moderationFiles.js";
 import { captureModerationEvent } from "../lib/sentry.js";
 import { MESSAGES_UNAVAILABLE, messagesReady } from "../lib/messaging.js";
 import { COLLECTION_MODERATION_UNAVAILABLE, canReportCollection, collectionModerationReady } from "../lib/collectionModeration.js";
@@ -26,7 +28,9 @@ const createReportSchema = z.object({
 // le type de contenu et le motif, jamais la personne qui signale ni sa
 // note), et un contenu signalé par plusieurs personnes différentes est
 // masqué aussitôt, en attendant la décision d'un administrateur
-// (lib/autoHide.ts, migration 0030). La personne qui signale ne voit plus
+// (lib/autoHide.ts, migration 0030) ; une photo signalée « inapproprié », dès
+// le premier signalement si le fondateur l'a allumé (0069, éteint par
+// défaut). La personne qui signale ne voit plus
 // ce contenu (lib/reportedByViewer.ts).
 const TARGET_NOT_FOUND = { error: "target_not_found", message: "Contenu introuvable." } as const;
 
@@ -107,17 +111,30 @@ export default async function reportsRoutes(fastify: FastifyInstance) {
       }
 
       captureModerationEvent({ kind: "report", targetType: body.targetType, targetId: body.targetId, reason: body.reason });
-      const autoHide = await autoHideIfReported(
-        (fn, args) => fastify.supabaseAdmin.rpc(fn, args),
-        request.log,
-        body.targetType,
-        body.targetId,
-        Date.now,
-        await autoHideThreshold(fastify)
-      );
+      const first =
+        env.MODERATION_HIDE_FIRST_REPORT &&
+        (await hiddenAtFirstReport((fn, args) => fastify.supabaseAdmin.rpc(fn, args), request.log, {
+          targetType: body.targetType,
+          targetId: body.targetId,
+          reason: body.reason,
+          reporterId,
+        }));
+      // En mode absence du site d'administration, un seul signalement suffit (lib/admin/absence.ts).
+      const autoHide = first
+        ? "hidden"
+        : await autoHideIfReported(
+            (fn, args) => fastify.supabaseAdmin.rpc(fn, args),
+            request.log,
+            body.targetType,
+            body.targetId,
+            Date.now,
+            await autoHideThreshold(fastify)
+          );
       if (autoHide === "hidden") {
-        request.log.info({ targetType: body.targetType }, "Contenu masqué automatiquement après plusieurs signalements");
+        request.log.info({ targetType: body.targetType }, first ? "Photo masquée automatiquement au premier signalement" : "Contenu masqué automatiquement après plusieurs signalements");
         captureModerationEvent({ kind: "auto_hide", targetType: body.targetType, targetId: body.targetId });
+        // Ses photos quittent leur adresse publique (0069) ; la réponse n'attend pas, et ne lève jamais.
+        void settleModerationFiles(fastify);
       }
 
       return reply.code(204).send();

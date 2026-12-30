@@ -198,6 +198,8 @@ export function TextSearchPrompt({
         </>
       ) : failure?.kind === "invalid_words" ? (
         <ErrorMessage style={styles.message}>{t.result.textSearchInvalidWords}</ErrorMessage>
+      ) : failure?.kind === "suspended" ? (
+        <ErrorMessage style={styles.message}>{failure.message}</ErrorMessage>
       ) : failure?.kind === "technical" ? (
         <ErrorMessage style={styles.message}>{t.result.textSearchError}</ErrorMessage>
       ) : null}

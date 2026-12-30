@@ -12,6 +12,10 @@
 //   4. puis seulement enregistrer la décision (fonction moderation_remove_image,
 //      migration 0026), appelée par la route.
 // Un fichier déjà absent ne bloque rien : le stockage l'accepte comme effacé.
+// Avec la migration 0069 (`keepFiles`) : l'étape 3 disparaît. La décision est
+// enregistrée d'abord, avec les deux fichiers à ranger dans l'espace privé
+// (lib/moderationFiles.ts), où ils restent 30 jours. Rien ne s'efface donc
+// avant que la décision soit prise, et une panne du stockage se rattrape seule.
 // Lot modération des collections (migration 0034) : même ordre pour la copie
 // de l'image d'une envie d'une collection montrée aux amis (une par envie) ;
 // la décision est enregistrée par moderation_remove_collection_image.
@@ -106,14 +110,16 @@ async function eraseFiles(fastify: FastifyInstance, log: FastifyInstance["log"],
   return null;
 }
 
-/** Étapes 1 à 3. null : fichiers effacés (ou déjà absents), la décision peut
- * être enregistrée ; sinon le refus, sans rien avoir changé. Relève
- * DatabaseReadError si une lecture échoue. */
+/** Étapes 1 à 3 (1 et 2 seulement avec `keepFiles`). null : fichiers effacés
+ * (ou déjà absents, ou à garder), la décision peut être enregistrée ; sinon
+ * le refus, sans rien avoir changé. Relève DatabaseReadError si une lecture
+ * échoue. */
 export async function eraseCopiedImage(
   fastify: FastifyInstance,
   log: FastifyInstance["log"],
   targetType: ImageRemovalTarget,
-  targetId: string
+  targetId: string,
+  keepFiles = false
 ): Promise<ImageErasureRefusal | null> {
   const copy = await findCopy(fastify, targetType, targetId);
   if ("refusal" in copy) return copy.refusal;
@@ -121,20 +127,21 @@ export async function eraseCopiedImage(
     log.warn({ targetType }, "Retrait d'image : copie utilisée par un autre contenu, rien n'est effacé");
     return "shared_copy";
   }
-  return eraseFiles(fastify, log, copy.ownerId, copy.urls);
+  return keepFiles ? null : eraseFiles(fastify, log, copy.ownerId, copy.urls);
 }
 
 /** Les mêmes étapes pour la copie de l'image de l'envie `itemId` de la
  * collection `collectionId` (lot modération des collections) : l'envie doit
  * être dans cette collection et avoir une copie encore en place ; aucun autre
- * contenu ne doit citer ces fichiers ; puis les fichiers sont effacés. null :
+ * contenu ne doit citer ces fichiers ; puis les fichiers sont effacés (sauf avec `keepFiles`). null :
  * la décision peut être enregistrée ; sinon le refus, sans rien avoir changé.
  * Relève DatabaseReadError si une lecture échoue. */
 export async function eraseCollectionCopy(
   fastify: FastifyInstance,
   log: FastifyInstance["log"],
   collectionId: string,
-  itemId: string
+  itemId: string,
+  keepFiles = false
 ): Promise<ImageErasureRefusal | null> {
   const db = fastify.supabaseAdmin;
   const item = parseDbRows(
@@ -169,5 +176,5 @@ export async function eraseCollectionCopy(
     log.warn({ targetType: "collection" }, "Retrait d'image : copie utilisée par un autre contenu, rien n'est effacé");
     return "shared_copy";
   }
-  return eraseFiles(fastify, log, item.user_id, urls);
+  return keepFiles ? null : eraseFiles(fastify, log, item.user_id, urls);
 }

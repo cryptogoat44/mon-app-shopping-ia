@@ -39,6 +39,7 @@ import {
   REPORT_REASON_LABELS,
   FEEDBACK_REASON_LABELS,
   FORMULA_LABELS,
+  MODERATED_PHOTO_LABELS,
   REPORTED_PURCHASE_LABELS,
   COLLECTION_VISIBILITY_LABELS,
   INVITATION_LABELS,
@@ -1171,10 +1172,19 @@ function moderationSection(ctx: Ctx): Html {
     : html`<p>${tr(ctx, EXPORT_TEXT.suspendedNone)}</p>`;
   const aboutMe = newestFirst(moderationDecisionsAboutMe, "created_at").map((row) => decisionCard(ctx, "moderationDecisionsAboutMe", row));
   const taken = newestFirst(moderationDecisionsTaken, "created_at").map((row) => decisionCard(ctx, "moderationDecisionsTaken", row));
+  const photos = newestFirst(ctx.data.moderatedPhotos ?? [], "created_at").map((row) =>
+    new Card(ctx, "moderatedPhotos", row)
+      .use("url", "state")
+      .field("temporary_link", link(ctx, row.temporary_link, () => tr(ctx, EXPORT_TEXT.moderatedPhotoLink)))
+      .field("purge_after")
+      .field("created_at")
+      .render(enumLabel(ctx, MODERATED_PHOTO_LABELS, row.reason))
+  );
   return section(ctx, "moderation", [
     admin,
     suspended,
     subsection(ctx, tr(ctx, EXPORT_TEXT.aboutMeTitle), tr(ctx, EXPORT_TEXT.aboutMeIntro), aboutMe),
+    photos.length > 0 ? subsection(ctx, tr(ctx, EXPORT_TEXT.moderatedPhotosTitle, { count: String(photos.length) }), tr(ctx, EXPORT_TEXT.moderatedPhotosIntro), photos) : null,
     adminRole || taken.length > 0 ? subsection(ctx, tr(ctx, EXPORT_TEXT.takenTitle), null, taken) : null,
   ]);
 }

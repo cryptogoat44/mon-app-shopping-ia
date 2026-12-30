@@ -22,6 +22,7 @@ import { UpdateRequiredScreen } from "@/components/update-required";
 import { color, getActiveScheme } from "@/theme/tokens";
 import { routeBackGesture } from "@/lib/use-back-gesture";
 import { refreshClock } from "@/lib/use-clock";
+import { noteScreen } from "@/lib/contact-trail";
 import { themedStyles } from "@/theme/themed-styles";
 import { duration, easing } from "@/theme/motion";
 import { APP_NAME_DISPLAY } from "@/constants/brand";
@@ -63,6 +64,10 @@ function RootNavigator() {
   // justes tout de suite, même si un minuteur a pris du retard. Rien n'est redessiné si la minute n'a pas changé.
   useEffect(() => {
     refreshClock();
+  }, [pathname]);
+  // Pour « Nous contacter » : les derniers écrans, en mémoire seulement.
+  useEffect(() => {
+    noteScreen(pathname);
   }, [pathname]);
   // La police éditoriale (theme/fonts.ts) n'était jamais chargée : tous les
   // titres tombaient dans une police par défaut (audit Lot Q, UX-01). On

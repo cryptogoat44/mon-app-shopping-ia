@@ -385,7 +385,8 @@ describe("routes : un SVG annoncé comme une photo JPEG suit le refus existant, 
 
   it("lancement d'une recherche (POST /api/searches/:id/run) : refusé avant tout crédit, la recherche reste en attente", async () => {
     const { db, calls } = fakeSupabase((call) =>
-      call.table === "product_searches" && call.action === "select" && call.single ? { data: PENDING_SEARCH, error: null } : { data: [], error: null }
+      // Étape 0 avant la sortie : le lancement lit aussi la suspension (aucune ligne : compte actif).
+      call.table === "product_searches" && call.action === "select" && call.single ? { data: PENDING_SEARCH, error: null } : { data: call.table === "suspensions" ? null : [], error: null }
     );
     const target = await routesApp(searchesRoutes, db);
     for (const [, svg] of SVG_VARIANTS) {

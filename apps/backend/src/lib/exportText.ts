@@ -777,6 +777,16 @@ export const EXPORT_COLUMNS = {
     state: shown("État", "Status"),
     reported_at: shown("Signalé le", "Reported on"),
   },
+  // Photos masquées ou retirées par la modération (migration 0069).
+  moderatedPhotos: {
+    id: technical("Numéro", "Number"),
+    url: technical("Adresse d'avant", "Former address"),
+    reason: shown("Pourquoi", "Why"),
+    state: technical("Rangement", "Storage"),
+    temporary_link: shown("Photo", "Photo"),
+    purge_after: shown("Effacée après le", "Deleted after"),
+    created_at: shown("Rangée le", "Put away on"),
+  },
   // Statistiques sur les pièces (migration 0066).
   usageEvents: {
     kind: shown("Action", "Action"),
@@ -1003,7 +1013,7 @@ export const EXPORT_SECTIONS = {
       fr: "Un éventuel rôle d'administration, une suspension en cours, et les décisions de modération liées à votre compte.",
       en: "Any administrator role, any current suspension, and the moderation decisions linked to your account.",
     },
-    keys: ["adminRole", "suspension", "moderationDecisionsAboutMe", "moderationDecisionsTaken"],
+    keys: ["adminRole", "suspension", "moderationDecisionsAboutMe", "moderationDecisionsTaken", "moderatedPhotos"],
   },
   exports: {
     title: { fr: "Vos exports précédents", en: "Your previous exports" },
@@ -1113,6 +1123,12 @@ export const REPORTED_PURCHASE_LABELS: Record<"ready" | "to_confirm" | "added" |
   added: { fr: "Dans vos achats", en: "In your purchases" },
   dismissed: { fr: "Écarté par vous", en: "Dismissed by you" },
   returned: { fr: "Annulé ou retourné", en: "Cancelled or returned" },
+};
+
+/** Pourquoi une photo a quitté son adresse publique (migration 0069). */
+export const MODERATED_PHOTO_LABELS: Record<"hidden" | "removed", Bilingual> = {
+  hidden: { fr: "Photo masquée", en: "Hidden photo" },
+  removed: { fr: "Photo retirée", en: "Removed photo" },
 };
 
 /** Type d'un essai (migration 0063). */
@@ -1507,8 +1523,8 @@ export const EXPORT_TEXT = {
   // motif pour la personne qui l'avait partagée ; « indisponible » seulement
   // pour celle qui a reçu la pièce, comme dans l'app.
   imageRemovedOn: {
-    fr: "Retirée par la modération le {date} (droits sur l'image) : le fichier a été effacé",
-    en: "Removed by moderation on {date} (image rights): the file has been deleted",
+    fr: "Retirée par la modération le {date} (droits sur l'image)",
+    en: "Removed by moderation on {date} (image rights)",
   },
   imageUnavailable: { fr: "Image indisponible", en: "Image unavailable" },
   // Notifications.
@@ -1617,6 +1633,13 @@ export const EXPORT_TEXT = {
     fr: "Ce qu'une boutique partenaire nous a signalé, pour ajouter la pièce à vos achats. Ni le montant ni le numéro de la commande ne sont gardés. Effacé après 13 mois.",
     en: "What a partner shop reported to us, so that the piece is added to your purchases. Neither the amount nor the order number is kept. Deleted after 13 months.",
   },
+  // Photos masquées ou retirées par la modération (migration 0069).
+  moderatedPhotosTitle: { fr: "Vos photos masquées ou retirées ({count})", en: "Your hidden or removed photos ({count})" },
+  moderatedPhotosIntro: {
+    fr: "Une photo masquée revient si la décision est annulée. Une photo retirée est effacée après 30 jours. Le lien s'ouvre pendant 24 heures : enregistrez la photo si vous voulez la garder.",
+    en: "A hidden photo comes back if the decision is undone. A removed photo is deleted after 30 days. The link opens for 24 hours: save the photo if you want to keep it.",
+  },
+  moderatedPhotoLink: { fr: "Voir la photo", en: "View the photo" },
   // Statistiques sur les pièces (migration 0066).
   usageEventsTitle: { fr: "Statistiques sur les pièces ({count})", en: "Piece statistics ({count})" },
   usageEventsIntro: {

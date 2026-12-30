@@ -46,6 +46,7 @@ import {
 } from "@monapp/shared-types";
 import { COLLECTION_ROWS, ITEM_COLUMNS, ITEM_ROWS, isRemovedCopy, ownCopyUrl, readCopies, type CollectionRow } from "./collections.js";
 import { messageActionsReady } from "./messaging.js";
+import { ADMIN_LINK_SECONDS, keptFiles, withSignedPhotos } from "./moderationFiles.js";
 import { shareCards, sharesSchemaState } from "./tryon/shares.js";
 import { DatabaseReadError, parseDbRows } from "./validation.js";
 
@@ -545,5 +546,9 @@ export async function buildModerationItems(
 ): Promise<ModerationItem[]> {
   if (rows.length === 0) return [];
   const data = await loadAll(fastify, rows, options);
-  return rows.map((row) => toItem(row, data, options));
+  const items = rows.map((row) => toItem(row, data, options));
+  // Photos rangées dans l'espace privé (0069) : l'administrateur doit pouvoir
+  // les juger. Une adresse signée courte, pour lui seul.
+  const authors = items.flatMap((item) => (item.preview.kind === "missing" ? [] : [item.preview.author.id]));
+  return withSignedPhotos(fastify, items, await keptFiles(fastify, authors), ADMIN_LINK_SECONDS);
 }

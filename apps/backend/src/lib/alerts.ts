@@ -12,7 +12,9 @@
 //   mois atteints, Spotter encore ouvert (lot « compteurs quota ») ;
 // - plafond_ia : plafond du jour de l'IA d'Anthropic atteint ;
 // - echecs_repetes : 5 échecs ou plus en 15 minutes chez un fournisseur
-//   (IA de l'analyse vidéo, IA de la voie C, Google Shopping).
+//   (IA de l'analyse vidéo, IA de la voie C, Google Shopping) ;
+// - fichier_masque : une photo masquée n'a pas pu quitter son adresse
+//   publique, revenir ou s'effacer, après 3 essais (lib/moderationFiles.ts).
 // Les signalements (« signalement », « masquage_auto ») portent le même tag
 // mais partent de captureModerationEvent (lib/sentry.ts, chantier 3) : une
 // seule alerte par signalement.
@@ -21,7 +23,7 @@
 import { randomUUID } from "node:crypto";
 import { captureAlert } from "./sentry.js";
 
-export type AlertKind = "disjoncteur" | "plafond_recherches" | "seuil_recherches" | "plafond_ia" | "echecs_repetes";
+export type AlertKind = "disjoncteur" | "plafond_recherches" | "seuil_recherches" | "plafond_ia" | "echecs_repetes" | "fichier_masque";
 
 export const ALERT_LOG_MESSAGE = "Alerte";
 

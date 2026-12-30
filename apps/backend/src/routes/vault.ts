@@ -5,6 +5,7 @@ import { z } from "zod";
 import { PRIVACY_LEVELS, type CreateVaultItemResponse, type VaultCategory, type VaultItem, type VaultItemDetail } from "@monapp/shared-types";
 import { isFileTooLargeError } from "../lib/multipartErrors.js";
 import { deleteOwnedStorageFile, extractOwnedStoragePath } from "../lib/storage.js";
+import { hasOwnFile, withOwnPhotos } from "../lib/moderationFiles.js";
 import { fetchHdImageUrls } from "../lib/pieceImages.js";
 import { queueMerchantImages, upgradeMerchantImageLater } from "../lib/merchantImage.js";
 import { edgeColorField, queueKeptEdgeColors } from "../lib/edgeColor.js";
@@ -133,7 +134,7 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
     queueMerchantImages(fastify, request.log, pageRows, hdUrls);
     // Couleur des bords des vignettes pas encore mesurées, après la réponse (même règle).
     queueKeptEdgeColors(fastify, request.log, pageRows);
-    return reply.send({ items, nextCursor, totalCount });
+    return reply.send({ items: await ownPhotos(userId, items), nextCursor, totalCount });
   });
 
   fastify.get("/api/vault/:id", { preHandler: fastify.requireAuth }, async (request, reply) => {
@@ -212,8 +213,15 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
       ...merchant,
       sharedPost: shared ? { id: shared.id, privacy: shared.privacy, createdAt: shared.created_at } : null,
     };
-    return reply.send(detail);
+    return reply.send(await ownPhotos(userId, detail));
   });
+
+  /** La photo d'une pièce dont la publication est masquée (0069) reste visible
+   * de son propriétaire. Rien n'est lu si aucune n'est de lui (images de boutiques). */
+  async function ownPhotos<T extends VaultItem | VaultItem[]>(userId: string, value: T): Promise<T> {
+    const items: VaultItem[] = Array.isArray(value) ? value : [value];
+    return hasOwnFile(items.map((item) => item.imageUrl), userId) ? withOwnPhotos(fastify, userId, value) : value;
+  }
 
   // multipart toujours : soit un fichier (ajout manuel, photo importée
   // depuis l'appareil), soit un champ imageUrl (ajout depuis un produit
@@ -405,7 +413,7 @@ export default async function vaultRoutes(fastify: FastifyInstance) {
     }
 
     const [imageHdUrl] = await fetchHdImageUrls(fastify, [updated as VaultItemRow]);
-    return reply.send(toVaultItem(updated as VaultItemRow, imageHdUrl ?? null));
+    return reply.send(await ownPhotos(userId, toVaultItem(updated as VaultItemRow, imageHdUrl ?? null)));
   });
 
   // « Changer la photo » (Lot S2) : la nouvelle photo va dans le dossier de

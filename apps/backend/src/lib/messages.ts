@@ -59,7 +59,7 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
     "This image is also used by other content: nothing was deleted or changed. Please report this case to the technical team.",
   "L'image n'a pas pu être effacée du stockage : rien n'a été changé. Réessayez dans un instant.":
     "The image couldn't be deleted from storage: nothing was changed. Please try again in a moment.",
-  "Le retrait d'une image ne s'annule pas : le fichier a été effacé.": "Removing an image can't be undone: the file has been deleted.",
+  "Le retrait d'une image ne s'annule pas.": "Removing an image can't be undone.",
   "Commentaire introuvable.": "Comment not found.",
   "Contenu introuvable.": "Content not found.",
   "Décision invalide.": "Invalid decision.",

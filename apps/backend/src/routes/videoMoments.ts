@@ -125,7 +125,7 @@ export default async function videoMomentsRoutes(fastify: FastifyInstance) {
   fastify.post(
     "/api/video-moments",
     {
-      preHandler: fastify.requireAuth,
+      preHandler: [fastify.requireAuth, fastify.requireActiveAccount],
       config: { rateLimitName: "videoAiUser" },
     },
     async (request, reply) => {

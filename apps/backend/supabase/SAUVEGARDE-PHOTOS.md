@@ -11,6 +11,7 @@ Le script `sauvegarder-photos` en garde une copie dans un autre stockage, privé
 > - **Garde-fou** : si un passage devait effacer beaucoup de photos d'un coup (Supabase vidé par erreur), il n'efface rien et finit en échec. Vous êtes prévenu, et la copie reste intacte.
 > - Le script ne fait que des **copies**. Il ne modifie jamais les photos de Spotto, sauf en restauration : il remet alors les photos qui manquent, sans jamais en remplacer une.
 > - Les images envoyées à la recherche (bucket `screenshots`) ne sont pas copiées : elles sont effacées dans l'heure.
+> - Les photos masquées ou retirées par la modération (bucket privé `quarantaine`, migration 0069) ne sont pas copiées non plus. Une photo masquée quitte donc la copie au passage suivant ; rétablie, elle y revient.
 
 ## Comment ça marche
 
@@ -55,7 +56,14 @@ Les noms de menus viennent de la documentation de Cloudflare. L'interface change
 
 ## 3. Créer la tâche planifiée chez Render
 
-Labels à vérifier dans Render.
+**D'abord, une clé Supabase réservée à cette copie.** Ne reprenez pas celle de spotto-api : une clé par usage. Si celle de la copie est volée un jour, vous la supprimez seule, et l'app continue de marcher.
+
+1. Supabase → **spotto-prod** → **Project Settings** → **API Keys** → **Secret keys** → créez une clé (bouton « New secret key », à vérifier), nommée `copie_photos`.
+2. Collez-la directement dans Render, à l'étape 7 ci-dessous. Jamais dans un fichier, un message ou la conversation.
+
+⚠️ Cette clé ouvre toute la base, comme celle du serveur : Supabase ne sait pas la limiter aux photos. Sa seule différence est de pouvoir être retirée seule. Si elle fuit : [CLE-VOLEE.md](../../../CLE-VOLEE.md).
+
+**Ensuite, la tâche.** Labels à vérifier dans Render.
 
 1. <https://dashboard.render.com> → **New** → **Cron Job**, depuis le dépôt GitHub `mon-app-shopping-ia`, branche `main`.
 2. **Name** : `spotto-copie-photos`. **Region** : la même que spotto-api.
@@ -68,7 +76,7 @@ Labels à vérifier dans Render.
    | Variable | Valeur |
    |---|---|
    | `SUPABASE_URL` | la même que dans spotto-api |
-   | `SUPABASE_SERVICE_ROLE_KEY` | la même que dans spotto-api ⚠️ clé secrète |
+   | `SUPABASE_SERVICE_ROLE_KEY` | la clé `copie_photos` créée ci-dessus, **jamais celle de spotto-api** ⚠️ clé secrète |
    | `PHOTO_BACKUP_S3_ENDPOINT` | l'adresse S3 de l'étape 2.7 |
    | `PHOTO_BACKUP_S3_REGION` | `auto` (pour R2) |
    | `PHOTO_BACKUP_S3_BUCKET` | `spotto-copie-photos` |
@@ -109,6 +117,12 @@ Pour viser plus petit, ajoutez `--bucket vault-media` (ou `post-media`, `avatars
 ⓘ Par sécurité, la restauration refuse tout fichier de la copie qui n'a pas la forme d'une photo de Spotto : un nom inattendu, ou un type autre qu'une image (JPEG, PNG, WebP, HEIC, GIF). Le journal compte ces refus. S'il y en a, prévenez Claude : la copie a peut-être été abîmée.
 
 ⓘ Après une restauration de la base (RESTAURATION.md, section 3), restaurez aussi les photos. Une photo dont la fiche n'existe plus dans la base reste dans le stockage, invisible, sans gêner le service.
+
+⚠️ **Après une restauration, remettez à l'abri les photos masquées** (si la migration 0069 est appliquée). La copie peut contenir une photo masquée ou retirée depuis le dernier dimanche : la restauration la remettrait à son adresse publique. Dans Supabase → spotto-prod → **SQL Editor**, lancez cette ligne. Elle ne supprime aucune photo : elle demande au serveur de tout ranger de nouveau, dans les 5 minutes.
+
+```sql
+update moderation_files set state = 'pending', attempts = 0, next_try_at = now() where state in ('held', 'missing');
+```
 
 ⚠️ Restaurer les photos d'un compte supprimé ferait revenir des données que la personne a demandé d'effacer. Avant de viser un compte précis, vérifiez qu'il existe encore.
 

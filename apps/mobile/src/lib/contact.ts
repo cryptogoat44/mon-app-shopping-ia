@@ -27,9 +27,9 @@ export function contactEmail(value: string | null | undefined): string | null {
  * messages d'un coup d'œil. */
 export const CONTACT_SUBJECT = `${APP_NAME_DISPLAY} — contact`;
 
-/** Lien qui ouvre la messagerie vers l'adresse, objet encodé. */
-export function contactMailto(email: string, subject: string = CONTACT_SUBJECT): string {
-  return `mailto:${email}?subject=${encodeURIComponent(subject)}`;
+/** Lien qui ouvre la messagerie vers l'adresse, objet et texte de départ encodés. */
+export function contactMailto(email: string, subject: string = CONTACT_SUBJECT, body: string = ""): string {
+  return `mailto:${email}?subject=${encodeURIComponent(subject)}${body ? `&body=${encodeURIComponent(body)}` : ""}`;
 }
 
 /** Adresse de contact de cette version de l'app ou du site (fixée à la

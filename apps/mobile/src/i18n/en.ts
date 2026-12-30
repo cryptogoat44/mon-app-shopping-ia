@@ -842,6 +842,8 @@ export const en: Catalog = {
     // Garde-fous batch: search paused, our provider is down (circuit breaker).
     pausedTitle: "Search is temporarily paused",
     pausedTip: "Our search provider is having an outage and we've been notified. This attempt wasn't counted. Try again in a few minutes.",
+    suspendedTitle: "Your account is suspended",
+    suspendedTip: "You can no longer run a search. Your past searches and pieces are still here, and you can still export your data or delete your account.",
     reportMenuLabel: "Report an inconsistent result",
     feedbackReasons: {
       image_title_mismatch: "The image and the title don't match",
@@ -1836,6 +1838,12 @@ export const en: Catalog = {
     linkHint: "Opens your email app to write to us.",
     openFailed: "Couldn't open your email app. Try again later.",
     openFailedCopied: "Your email app couldn't be opened. Our address has been copied: paste it into the email app of your choice.",
+    detailsIntro: "To help us understand (you can delete these lines):",
+    detailsVersion: "App version:",
+    detailsSite: "website",
+    detailsDevice: "Device:",
+    detailsScreens: "Latest screens:",
+    detailsError: "Latest error:",
   },
   // Chantier 3 (accounts and moderation): "Help and contact" page (/aide).
   help: {
@@ -1979,7 +1987,7 @@ export const en: Catalog = {
     moderationHiddenMessage: "A message you sent was hidden by moderation.",
     moderationRestoredMessage: "A message you sent was restored.",
     moderationSuspended:
-      "Your account was suspended: you can no longer post, comment, follow, react or edit your profile. Your bio and profile photo are no longer shown to other members.",
+      "Your account was suspended: you can no longer search, post, comment, follow, react or edit your profile. Your bio and profile photo are no longer shown to other members.",
     moderationRestoredPost: "Your post was restored.",
     moderationRestoredComment: "Your comment was restored.",
     moderationRestoredPiece: "A piece you sent was restored.",
@@ -1990,7 +1998,7 @@ export const en: Catalog = {
     moderationRestoredCollection: "One of your collections is no longer hidden by moderation.",
     moderationImageRemovedCollection: "The image of a wish in your collection was removed by moderation. Your friends see the wish without its image.",
     moderationBioRemoved: "Your bio was removed by moderation, along with your profile link if you had one.",
-    moderationAvatarRemoved: "Your profile photo was removed by moderation: its file has been deleted.",
+    moderationAvatarRemoved: "Your profile photo was removed by moderation: it's no longer visible.",
     moderationOther: "A moderation decision concerns you.",
     moderationReason: (reason: string) => `Reason: ${reason}`,
     moderationNote: (note: string) => `Details: ${note}`,
@@ -2117,7 +2125,7 @@ export const en: Catalog = {
     collectionEmpty: "No wishes in this collection.",
     removeItemImageLabel: (title: string) => `Remove the image of ${title}`,
     removeItemImageWarning:
-      "Remove this wish's image? Its file will be permanently deleted: this decision can't be undone. Friends will see the wish with “Image unavailable”, its title and the shop link. The person will be notified, with the reason “image rights”.",
+      "Remove this wish's image? Its file leaves the app and will be permanently deleted within 30 days: this decision can't be undone. Friends will see the wish with “Image unavailable”, its title and the shop link. The person will be notified, with the reason “image rights”.",
     messageContext: "Conversation excerpt",
     messageReported: "Reported message",
     messageWish: (title: string) => `Attached wish: ${title}`,
@@ -2128,14 +2136,16 @@ export const en: Catalog = {
     noteHint: "They will see it with the reason. Never mention who reported.",
     confirmHide: "Confirm hiding",
     suspendWarning:
-      "Suspend this account? It will no longer be able to post, comment, follow, react or edit its profile, and will no longer appear in search. Its bio and profile photo will no longer be shown to other members. You can lift the suspension.",
+      "Suspend this account? It will no longer be able to search, post, comment, follow, react or edit its profile, and will no longer appear in search. Its bio and profile photo will no longer be shown to other members. You can lift the suspension.",
     confirmSuspend: "Confirm suspension",
     saved: "Decision saved.",
     undone: "Decision reversed.",
+    photoStillPublic: "Done. The photo will leave its public address in a few minutes.",
+    photoComingBack: "Done. The photo will be back in a few minutes.",
     saveError: "The decision couldn't be saved.",
     removeImage: "Remove the image",
     removeImageWarning:
-      "Remove the image? Its file will be permanently deleted: this decision can't be undone. The content will stay visible with “Image unavailable”, its title and the shop link. The person will be notified, with the reason “image rights”.",
+      "Remove the image? Its file leaves the app and will be permanently deleted within 30 days: this decision can't be undone. The content will stay visible with “Image unavailable”, its title and the shop link. The person will be notified, with the reason “image rights”.",
     confirmRemoveImage: "Confirm removal",
     question: (action: string) => `${action}?`,
     suspendLine: "You can lift the suspension later.",
@@ -2143,15 +2153,15 @@ export const en: Catalog = {
     removeLine: "This can't be undone.",
     removeCta: "Remove",
     imageRemoved: "Image removed",
-    imageRemovedSaved: "Image removed: its file has been deleted.",
+    imageRemovedSaved: "Image removed.",
     removeBio: "Remove the bio",
     removeAvatar: "Remove the profile photo",
     removeBioWarning:
       "Remove this profile's bio? It will be erased: this decision can't be undone. The person will be notified, with the reason you choose. They can write another one, unless their account is suspended.",
     removeAvatarWarning:
-      "Remove this profile's photo? Its file will be deleted for good: this decision can't be undone. The person will be notified, with the reason you choose. They can pick another one, unless their account is suspended.",
+      "Remove this profile's photo? Its file leaves the app and will be deleted for good within 30 days: this decision can't be undone. The person will be notified, with the reason you choose. They can pick another one, unless their account is suspended.",
     bioRemovedSaved: "Bio removed.",
-    avatarRemovedSaved: "Profile photo removed: its file has been deleted.",
+    avatarRemovedSaved: "Profile photo removed.",
     history: "Decisions",
     actions: {
       dismiss: "Dismissed",
@@ -2184,7 +2194,7 @@ export const en: Catalog = {
     autoHidden: "Hidden automatically",
     autoHiddenHint:
       "Awaiting your decision: confirm the hiding, or dismiss to restore it.",
-    automatic: "automatic (several reports)",
+    automatic: "automatic (after a report)",
     confirmAutoHide: "Confirm hiding",
     dismissAndRestore: "Dismiss and restore",
   },

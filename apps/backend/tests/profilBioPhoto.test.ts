@@ -580,7 +580,7 @@ describe("modération : un profil signalé est montré avec sa bio", () => {
                 data: [{ target_type: "user", target_id: USER, report_count: 2, reasons: { inappropriate: 2 }, notes: [], first_at: "2026-11-09T10:00:00+00:00", last_at: "2026-11-09T11:00:00+00:00" }],
                 error: null,
               }
-            : { data: null, error: { message: "absente" } },
+            : { data: null, error: { code: "PGRST202", message: "absente" } },
       },
       { bio: BIO, avatar_url: `${PUBLIC}/${USER}/avatar-a.jpg` }
     );
