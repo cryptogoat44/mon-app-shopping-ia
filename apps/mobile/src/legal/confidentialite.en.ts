@@ -382,7 +382,8 @@ export function buildPrivacyPolicyEn(extra: PrivacyExtra): LegalDocument {
       {
         title: "Minimum age",
         blocks: [
-          `${BRAND} is reserved for people aged at least 15, and at least 18 in the United States. You confirm this when signing up, and this declaration is recorded with its date; no age verification is carried out.`,
+          `${BRAND} is reserved for people aged at least 15, and at least 18 in the United States. You confirm this when signing up, and this declaration is recorded with its date; we carry out no other check.`,
+          "In US states where the law requires it, the iPhone app also reads, when it opens, the age range your Apple Account shares with it. If you are under 18, it stops there. This information is neither kept nor sent, to us or to anyone else.",
           ...extra.age,
         ],
       },

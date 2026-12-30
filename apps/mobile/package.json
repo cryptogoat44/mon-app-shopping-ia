@@ -14,6 +14,7 @@
     "@sentry/react-native": "~7.11.0",
     "@supabase/supabase-js": "^2.114.0",
     "expo": "~57.0.33",
+    "expo-age-range": "~57.0.5",
     "expo-camera": "~57.0.6",
     "expo-clipboard": "~57.0.2",
     "expo-constants": "~57.0.24",

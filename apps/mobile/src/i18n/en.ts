@@ -2311,6 +2311,12 @@ export const en: Catalog = {
     openStore: "Open the App Store",
     searchStore: `Open the App Store, search for “${BRAND}”, then tap “Update”.`,
   },
+  underAge: {
+    title: (age: string) => `In the United States, ${BRAND} is for people ${age} and over`,
+    body: "The age on your Apple Account is below that. This information stays on your iPhone: we don't keep it and we don't send it to anyone.",
+    wrongAge: "If that age is wrong, correct it in your iPhone's Settings, then reopen the app.",
+    account: "If you already have an account, write to us and we'll delete it.",
+  },
   cameraCapture: {
     takePhoto: "Take a photo",
     denied: `${BRAND} doesn't have access to the camera. To take a photo, allow it in your iPhone's Settings, under ${BRAND}.`,

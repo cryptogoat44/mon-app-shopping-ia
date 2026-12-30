@@ -813,7 +813,8 @@ describe("notifications d'activité : textes en français et en anglais", () => 
       return notes.slice(start, notes.indexOf("\n```\n", start));
     };
     // Le libellé anglais des feuilles : « Turn on notifications » (messages, alertes) ou « Turn on » (activité).
-    expect(part("## 3. Version anglaise")).toContain('iOS permission is asked only after "Turn on" on an explanation sheet, or when the person turns on a switch in Settings, never at launch.');
+    // Raccourci le 30 décembre 2026 (limite d'Apple : 4 000 octets), même sens.
+    expect(part("## 3. Version anglaise")).toContain('iOS permission asked only after "Turn on" on an explanation sheet, or a switch in Settings, never at launch.');
     expect(notes).not.toContain('"Enable notifications"');
     expect(en.activityPush.enable).toBe("Turn on");
     expect(en.push.offerAccept).toMatch(/^Turn on /);

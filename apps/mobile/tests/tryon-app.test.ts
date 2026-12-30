@@ -115,8 +115,9 @@ describe("essayage : un seul code pour l'app et le site", () => {
 
   it("déclaré à Apple : les notes (deux langues), le contrôle du build, la fiche de confidentialité, la politique", () => {
     const notes = read(join(MOBILE, "app-store/NOTES-VALIDATION.md"));
-    expect(notes).toContain("- Essayage virtuel (TRYON_ENABLED) : [ON/OFF].");
-    expect(notes).toContain("- Virtual try-on (TRYON_ENABLED): [ON/OFF].");
+    // Fermé aux États-Unis par le serveur (30 décembre 2026) : le testeur d'Apple, souvent là-bas, ne le verra pas.
+    expect(notes).toContain("- Essayage virtuel (TRYON_ENABLED) : [ON/OFF], jamais aux États-Unis.");
+    expect(notes).toContain("- Virtual try-on (TRYON_ENABLED): [ON/OFF], never in the US.");
     // Vidéo et miroir (30 décembre 2026) : déclarés aussi, avec leurs propres interrupteurs et leur prestataire.
     expect(notes).toContain("- Essayage en vidéo et miroir (TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED) : [ON/OFF].");
     expect(notes).toContain("- Video/live try-on (TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED): [ON/OFF]. Own consent; camera to Decart (US), not kept.");

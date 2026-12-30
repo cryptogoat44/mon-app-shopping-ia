@@ -425,7 +425,8 @@ export function buildPrivacyPolicy(extra: PrivacyExtra): LegalDocument {
       {
         title: "Âge minimum",
         blocks: [
-          `${BRAND} est réservé aux personnes âgées d'au moins 15 ans, et d'au moins 18 ans aux États-Unis. Vous le certifiez à l'inscription, et cette déclaration est enregistrée avec sa date ; aucune vérification d'âge n'est effectuée.`,
+          `${BRAND} est réservé aux personnes âgées d'au moins 15 ans, et d'au moins 18 ans aux États-Unis. Vous le certifiez à l'inscription, et cette déclaration est enregistrée avec sa date ; nous n'effectuons aucune autre vérification.`,
+          "Dans les États américains où la loi l'exige, l'app iPhone lit aussi, à son ouverture, la tranche d'âge que votre compte Apple lui communique. En dessous de 18 ans, elle s'arrête là. Cette information n'est ni conservée ni envoyée, ni à nous ni à un tiers.",
           ...extra.age,
         ],
       },

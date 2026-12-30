@@ -104,11 +104,11 @@ VOS DONNÉES
 Aucune publicité, aucune revente de vos données. Le partage de statistiques d'usage est facultatif. Depuis les Réglages, vous pouvez à tout moment télécharger toutes vos données ou supprimer votre compte.
 
 BON À SAVOIR
-• Un compte est nécessaire. Spotto est réservé aux personnes de 15 ans et plus.
+• Un compte est nécessaire. Spotto est réservé aux personnes de 15 ans et plus (18 ans et plus aux États-Unis).
 • Le nombre de recherches est limité, par jour et par mois.
 • Spotto ne vend rien lui-même : les liens ouvrent le site du marchand. Les résultats viennent d'une recherche visuelle et ne sont pas toujours exacts : vérifiez la pièce et son prix chez le marchand.
 ```
-3 122 caractères.
+3 154 caractères.
 
 Anglais :
 ```text
@@ -145,11 +145,11 @@ YOUR DATA
 No ads, and we never sell your data. Sharing usage statistics is optional. From Settings, you can download all your data or delete your account at any time.
 
 GOOD TO KNOW
-• An account is required. Spotto is for people aged 15 and over.
+• An account is required. Spotto is for people aged 15 and over (18 and over in the United States).
 • The number of searches is limited, per day and per month.
 • Spotto doesn't sell anything itself: links open the shop's website. Results come from a visual search and aren't always exact: check the piece and its price with the shop.
 ```
-2 693 caractères.
+2 728 caractères.
 
 **Paragraphe facultatif : alertes et notifications.** À insérer après « ENTRE AMIS » / « WITH FRIENDS » **seulement si**, le jour de l'envoi, `PUSH_ENABLED` vaut `true` chez Render (les migrations utiles, 0035, 0036, 0040, 0041 et 0051, sont appliquées depuis le 20 novembre 2026). Sans notifications, la cloche existe, mais personne n'est « prévenu » : la fiche mentirait. Décision à prendre avec celle des notes ([NOTES-VALIDATION.md](NOTES-VALIDATION.md), partie 1, point 10).
 
@@ -158,14 +158,14 @@ Français :
 ALERTES ET NOTIFICATIONS
 Activez la cloche d'une envie pour être prévenu quand son prix passe sous le seuil que vous choisissez, ou quand elle revient en stock dans la même boutique. Vous pouvez aussi être prévenu d'un nouveau message, d'un j'aime, d'un commentaire, d'un nouvel abonné ou d'une mention. Tout est facultatif et se règle dans les Réglages.
 ```
-354 caractères (description complète avec lui : 3 478).
+354 caractères (description complète avec lui : 3 510).
 
 Anglais :
 ```text
 ALERTS AND NOTIFICATIONS
 Turn on the bell of a wish to be told when its price drops below the threshold you choose, or when it is back in stock at the same shop. You can also be notified of a new message, like, comment, follower or mention. Everything is optional and set in Settings.
 ```
-284 caractères (description complète avec lui : 2 979).
+284 caractères (description complète avec lui : 3 014).
 
 **À relire avant de coller** (ce sont vos affirmations, pas des faits que le code garantit seul) :
 - « Aucune publicité, aucune revente de vos données » : vrai aujourd'hui. À préciser le jour où un lien affilié rapporte une commission (décision 10 de l'audit, partie 2).
@@ -186,7 +186,7 @@ Preuves (relues le 21 novembre 2026 sur main 0474313 ; fichier et nom à y cherc
 - collections privées ou montrées aux amis : fr.ts (collections.shareConfirm) ; publications enregistrées visibles de vous seul : fr.ts (savedPosts.privateNote, migration 0048)
 - textes injurieux refusés : apps/backend/src/lib/contentFilter.ts (publications, commentaires, messages, profil, collections) ; signaler / bloquer : apps/mobile/src/components/report-block-menu.tsx (REPORT_TARGET_TYPES) ; qui peut écrire, mentionner, identifier : DEFAULT_MESSAGES_FROM, DEFAULT_MENTIONS_FROM ; « examiné par l'équipe » : fr.ts (help.faq, « Signaler un contenu »)
 - aucune publicité, statistiques facultatives : apps/mobile/src/lib/analytics.ts ; export et suppression : apps/backend/src/routes/account.ts
-- 15 ans : MINIMUM_AGE ; recherches limitées par jour et par mois : apps/backend/src/env.ts (SERPAPI_USER_DAILY_CAP), apps/backend/src/lib/memberQuotas.ts (FREE_MONTHLY_SEARCH_CAP, migration 0053)
+- 15 ans, 18 aux États-Unis : MINIMUM_AGE et MINIMUM_AGE_BY_COUNTRY ; recherches limitées par jour et par mois : apps/backend/src/env.ts (SERPAPI_USER_DAILY_CAP), apps/backend/src/lib/memberQuotas.ts (FREE_MONTHLY_SEARCH_CAP, migration 0053)
 - paragraphe facultatif : cloche, seuil de prix, retour en stock dans la même boutique : fr.ts (wishAlerts.kindHints, wishAlerts.targetLabel) ; notifications de message et d'activité : fr.ts (push.offerBody, activityPush) ; coupées par défaut sur le serveur : apps/backend/src/env.ts (PUSH_ENABLED)
 -->
 
@@ -235,6 +235,6 @@ Je déconseille « Réseaux sociaux » en principale : le fil, même avec « Pou
 - iPad : **non**. L'app est réglée pour l'iPhone seul (`"supportsTablet": false`, `apps/mobile/app.json:20`) : seules les captures iPhone sont demandées.
 - Chiffrement : déjà déclaré dans l'app (`ITSAppUsesNonExemptEncryption: false`, `apps/mobile/app.json:23`) : App Store Connect ne pose plus la question à chaque build.
 - Connexion « avec Apple » : non requise. Spotto ne propose que l'e-mail et le mot de passe, aucune connexion par un autre service (Google, Facebook…).
-- Contrat de licence (EULA) : App Store Connect propose le contrat standard d'Apple, ou un contrat personnalisé. C'est à vous de choisir ; les conditions d'utilisation de Spotto s'affichent de toute façon dans l'app, à l'inscription (case à cocher), et restent dans Réglages → Documents. Elles demandent 15 ans : voir l'effet sur le classement par âge dans [AGE-ET-PAYS.md](AGE-ET-PAYS.md).
+- Contrat de licence (EULA) : App Store Connect propose le contrat standard d'Apple, ou un contrat personnalisé. C'est à vous de choisir ; les conditions d'utilisation de Spotto s'affichent de toute façon dans l'app, à l'inscription (case à cocher), et restent dans Réglages → Documents. Elles demandent 15 ans, 18 aux États-Unis : voir l'effet sur le classement par âge dans [AGE-ET-PAYS.md](AGE-ET-PAYS.md).
 - Nouveautés (*What's New*) : rien à écrire pour la version 1.0. Apple, page d'aide d'App Store Connect (relue le 21 novembre 2026) : « This property isn't available for the first version of the app but required for all subsequent versions. »
 - Âge et pays : [AGE-ET-PAYS.md](AGE-ET-PAYS.md).

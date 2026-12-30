@@ -21,6 +21,9 @@
       "buildNumber": "1",
       "supportsTablet": false,
       "icon": "./assets/marque/Spotto.icon",
+      "entitlements": {
+        "com.apple.developer.declared-age-range": true
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "CFBundleAllowMixedLocalizations": true,

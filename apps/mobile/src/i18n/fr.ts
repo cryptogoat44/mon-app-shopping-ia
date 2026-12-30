@@ -2643,6 +2643,12 @@ export const fr = {
     openStore: "Ouvrir l'App Store",
     searchStore: `Ouvrez l'App Store, cherchez « ${BRAND} », puis touchez « Mettre à jour ».`,
   },
+  underAge: {
+    title: (age: string) => `Aux États-Unis, ${BRAND} est réservé aux ${age} ans et plus`,
+    body: "L'âge indiqué par votre compte Apple est en dessous. Cette information reste sur votre iPhone : nous ne la gardons pas et nous ne l'envoyons à personne.",
+    wrongAge: "Si cet âge est faux, corrigez-le dans les Réglages de l'iPhone, puis rouvrez l'app.",
+    account: "Si vous avez déjà un compte, écrivez-nous : nous le supprimerons.",
+  },
   cameraCapture: {
     takePhoto: "Prendre une photo",
     denied: `${BRAND} n'a pas accès à l'appareil photo. Pour prendre une photo, autorisez-le dans les Réglages de l'iPhone, puis ${BRAND}.`,

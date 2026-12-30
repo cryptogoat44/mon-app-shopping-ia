@@ -12,7 +12,7 @@
 
 **Où coller** : App Store Connect → votre app → la version → section **Informations pour la validation de l'app** (*App Review Information*) :
 - **Identifiant** et **mot de passe** du compte de démonstration : dans leurs deux cases (pas seulement dans les notes) ;
-- **Remarques** (*Notes*) : la **version anglaise** ci-dessous (partie 3). Apple lit l'anglais. **Limite d'Apple : 4 000 octets** (page d'aide d'App Store Connect, relue le 21 novembre 2026 : « The Notes field can contain up to 4000 bytes »). Le texte anglais en fait **3 986 caractères, soit 3 994 octets**, crochets compris (recompté le 30 décembre 2026 : l'essayage virtuel ajouté, puis l'image gardée 30 jours quand elle est envoyée à un ami, puis celle publiée dans le Fil, puis l'essayage en vidéo et le miroir, dix-neuf tournures raccourcies pour tenir ; « AI link and video analysis: removed. » et la ligne des anciennes routes de média, que ce build n'appelle jamais, retirées ; avant, 3 992 octets, le 26 décembre, après l'ajout de `VIDEO_FIRST_MEMBER_SINCE` ; avant, 3 941 octets, recomptés au build 11, le 16 décembre 2026, après « Vault » devenu « My purchases » / « purchases », décision du fondateur du même jour ; « An account is needed » raccourci en « Account needed » pour tenir ; puis, le même jour, « Activity > Messages » devenu « Messages tab » : Messages est un onglet, croquis 53 ; puis, le soir, l'analyse des vidéos du téléphone par l'IA retirée : ligne « Phone video analysis » supprimée, « user picks the frame » et « AI link and video analysis: removed ») : il reste 6 octets de marge (les points ci-dessous qui parlent de 32 octets datent d'avant le build 7). Une adresse e-mail ou un nom d'utilisateur plus longs que « [À compléter] » mangent cette marge : recomptez après avoir rempli. Il est écrit en caractères simples (ni emoji, ni guillemets typographiques) : une lettre accentuée compte 2 octets. La version française (partie 2, pour vous) n'est pas collée chez Apple.
+- **Remarques** (*Notes*) : la **version anglaise** ci-dessous (partie 3). Apple lit l'anglais. **Limite d'Apple : 4 000 octets** (page d'aide d'App Store Connect, relue le 21 novembre 2026 : « The Notes field can contain up to 4000 bytes »). Le texte anglais en fait **3 971 caractères, soit 3 979 octets**, crochets compris (recompté le 30 décembre 2026 : l'essayage virtuel ajouté, puis l'image gardée 30 jours quand elle est envoyée à un ami, puis celle publiée dans le Fil, puis l'essayage en vidéo et le miroir, dix-neuf tournures raccourcies pour tenir ; « AI link and video analysis: removed. » et la ligne des anciennes routes de média, que ce build n'appelle jamais, retirées ; avant, 3 992 octets, le 26 décembre, après l'ajout de `VIDEO_FIRST_MEMBER_SINCE` ; avant, 3 941 octets, recomptés au build 11, le 16 décembre 2026, après « Vault » devenu « My purchases » / « purchases », décision du fondateur du même jour ; « An account is needed » raccourci en « Account needed » pour tenir ; puis, le même jour, « Activity > Messages » devenu « Messages tab » : Messages est un onglet, croquis 53 ; puis, le soir, l'analyse des vidéos du téléphone par l'IA retirée : ligne « Phone video analysis » supprimée, « user picks the frame » et « AI link and video analysis: removed ») : il reste 6 octets de marge (les points ci-dessous qui parlent de 32 octets datent d'avant le build 7). Une adresse e-mail ou un nom d'utilisateur plus longs que « [À compléter] » mangent cette marge : recomptez après avoir rempli. Il est écrit en caractères simples (ni emoji, ni guillemets typographiques) : une lettre accentuée compte 2 octets. La version française (partie 2, pour vous) n'est pas collée chez Apple.
 - **Pièce jointe** (facultative, conseillée) : une courte vidéo d'écran de votre iPhone qui montre le partage d'une photo vers l'app depuis Photos, et un lien TikTok ou Instagram ouvert dans l'app (lecteur officiel, pause, pièce entourée, résultats). Elle évite un aller-retour si le testeur ne trouve pas l'extension.
 
 **Règle** : Apple refuse les descriptions vagues (règle 2.3.1 (a) : « All new features, functionality, and product changes must be described with specificity in the Notes for Review section of App Store Connect (generic descriptions will be rejected) and accessible for review. »). Chaque phrase vient du code de `main` (0474313), et pour le build 9 de l'assemblage `74555a0` ; les preuves sont en partie 4. Si le code change d'ici l'envoi, revérifiez le paragraphe concerné, **et recomptez** : `wc -c` sur le texte copié dans un fichier (le nombre d'octets).
@@ -78,7 +78,7 @@ Le nom de l'app va changer : le texte dit « the app ». Seuls les libellés lus
 COMPTE DE DÉMO
 E-mail : [À compléter] / Mot de passe : [À compléter]
 E-mail confirmé ; exemples : Mes achats, Envies, collection, publications. Ami @[À compléter] (abonnement mutuel) : publication, commentaire, collection montrée, conversation. @[À compléter] (non suivi) : invitation en attente, publication publique dans « Pour vous ». Pour essayer Signaler/Bloquer.
-Compte nécessaire : les recherches sont gardées et limitées par personne.
+Compte nécessaire (18 ans et plus aux États-Unis) : les recherches sont gardées et limitées par personne.
 
 SPOTTER UNE PIÈCE (onglet Spotter)
 Photo, appareil photo ou vidéo (la vidéo reste sur l'iPhone ; la personne choisit l'image) : entourer la pièce, chercher. « Garder » > Envies, « Je l'ai achetée » > Mes achats. Aussi Photos > Partager > l'app ; iOS 26 : entourer une pièce sur une capture, choisir l'app.
@@ -105,7 +105,7 @@ INTERRUPTEURS DU SERVEUR
 - Boutique de la marque en premier (BRAND_SHOP_FIRST_ENABLED) : [ON/OFF]. Allumé : une offre de la boutique officielle de la marque, pour le même modèle, peut passer en grand ; même règle pour toutes les marques.
 - Précision écrite vers les boutiques (WORDS_SHOP_SEARCH_ENABLED) : [ON/OFF]. Allumé, et annoncé sous le champ : les mots peuvent remplacer la recherche Google Shopping écrite par l'IA.
 - Autres boutiques (VOIE_C_ENABLED) [ON/OFF], étape IA (VOIE_C_AI_ENABLED) [ON/OFF] : recherches Google Shopping écrites par une IA (Anthropic) d'après les titres des résultats, jamais l'image ; on peut aussi taper des mots.
-- Essayage virtuel (TRYON_ENABLED) : [ON/OFF]. Allumé : « Essayer » sous un vêtement ; adultes seulement, après accord ; la photo de la personne et celle de la pièce partent chez FASHN (Royaume-Uni), l'image porte « Image générée par IA » ; aucune n'est gardée, sauf l'image envoyée à un ami (30 jours au plus) ou publiée par la personne (tant que la publication existe).
+- Essayage virtuel (TRYON_ENABLED) : [ON/OFF], jamais aux États-Unis. Allumé : « Essayer » sous un vêtement ; adultes seulement, après accord ; la photo de la personne et celle de la pièce partent chez FASHN (Royaume-Uni), l'image porte « Image générée par IA » ; aucune n'est gardée, sauf l'image envoyée à un ami (30 jours au plus) ou publiée par la personne (tant que la publication existe).
 - Précision de la pièce avec l'IA (NAMED_PIECE_AI_ENABLED et ANTHROPIC_PHOTO_ENABLED, tous les deux) : [ON/OFF] ; allumée, avec l'accord du membre seulement, la zone entourée et ses mots partent chez Anthropic (rien de gardé). Coupée : aucune zone entourée n'est envoyée à une IA.
 - Essayage en vidéo et miroir (TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED) : [ON/OFF]. Allumé : dans la cabine, « Vidéo » (10 secondes filmées) et « Miroir » (la caméra en direct) ; accord à part ; l'image, sans aucun son, part chez Decart (États-Unis), le résultat porte « générée par IA » ou « modifiée par IA » ; rien n'est gardé.
 
@@ -133,7 +133,7 @@ Profil > roue dentée > Supprimer mon compte > taper SUPPRIMER > Confirmer la su
 DEMO ACCOUNT
 Email: [À compléter] / Password: [À compléter]
 Email confirmed; sample purchases, Wishlist, collection, posts. Friend @[À compléter] (mutual follow): post, comment, shared collection, conversation. @[À compléter] (not followed): pending invitation, public post in "For you". For Report/Block.
-Account needed: searches saved, limited per person.
+Account needed (18+ in the US): searches saved, limited per person.
 
 SPOT A PIECE (Spotter tab)
 Photo, camera or video (video stays on device; user picks the frame): circle the piece, search. "Save" > Wishlist, "I bought it" > My purchases. Also Photos > Share > the app; iOS 26: circle a piece on a screenshot, pick it.
@@ -149,13 +149,13 @@ MESSAGES (Messages tab, or "Message" on a profile)
 Text, wish cards, posts; like, reply, delete own (kept if reported); reciprocal "Read receipts". Non-friends send ONE invitation. "Who can write to me": Everyone (default), Accounts I follow, Friends only.
 
 NOTIFICATIONS
-Optional. iOS permission is asked only after "Turn on" on an explanation sheet, or when the person turns on a switch in Settings, never at launch. Switches: messages (sender only, no text), price/stock alerts (generic), 4 activity kinds; off at first.
+Optional. iOS permission asked only after "Turn on" on an explanation sheet, or a switch in Settings, never at launch. Switches: messages (sender only, no text), price/stock alerts (generic), 4 activity kinds; off at first.
 
 SERVER SWITCHES TODAY
-- Push (PUSH_ENABLED): [ON/OFF] (off: never asked).
+- Push (PUSH_ENABLED): [ON/OFF].
 - Official player: TikTok [ON/OFF], Instagram [ON/OFF]; Instagram script (INSTAGRAM_CONTROLS_ENABLED) [ON/OFF]; found pieces (VIDEO_FOUND_PIECES_ENABLED) [ON/OFF]. These only cut. First finder (VIDEO_FIRST_MEMBER_SINCE): [ON/OFF].
 - Other shops (VOIE_C_ENABLED) [ON/OFF], AI step (VOIE_C_AI_ENABLED) [ON/OFF]: Google Shopping queries an AI (Anthropic) writes from result titles, never the image.
-- Virtual try-on (TRYON_ENABLED): [ON/OFF]. Adults, after consent: own photo + piece image to FASHN (UK); AI-labelled, kept 30 days if sent to a friend, or while posted.
+- Virtual try-on (TRYON_ENABLED): [ON/OFF], never in the US. Adults, after consent: own photo + piece image to FASHN (UK); AI-labelled, kept 30 days if sent to a friend, or while posted.
 - Named piece AI (NAMED_PIECE_AI_ENABLED, ANTHROPIC_PHOTO_ENABLED): [ON/OFF]; with consent, circled area + words to Anthropic, not kept.
 - Video/live try-on (TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED): [ON/OFF]. Own consent; camera to Decart (US), not kept.
 
@@ -175,7 +175,7 @@ ACCOUNT DELETION
 Profile > gear > Delete my account > type DELETE > Confirm deletion. Deleted at once (photo backup: 7 days max).
 ```
 
-3 986 caractères (3 994 octets), crochets compris, recomptés le 30 décembre 2026 après l'ajout de l'essayage virtuel, de l'image envoyée à un ami, de celle publiée dans le Fil, puis de l'essayage en vidéo et du miroir (3 984 le 26 décembre 2026, après l'ajout de `VIDEO_FIRST_MEMBER_SINCE` ; 3 933 caractères le 16 décembre 2026 : build 11, « Vault » devenu « My purchases », puis « Activity > Messages » devenu « Messages tab », croquis 53, puis l'analyse des vidéos du téléphone par l'IA retirée, décision du fondateur du 16 décembre au soir). Limite d'Apple : 4 000 octets.
+3 971 caractères (3 979 octets), crochets compris, recomptés le 30 décembre 2026 après l'âge américain et l'essayage fermé aux États-Unis (deux phrases sur les notifications raccourcies) ; 3 986 le même jour, après l'ajout de l'essayage virtuel, de l'image envoyée à un ami, de celle publiée dans le Fil, puis de l'essayage en vidéo et du miroir (3 984 le 26 décembre 2026, après l'ajout de `VIDEO_FIRST_MEMBER_SINCE` ; 3 933 caractères le 16 décembre 2026 : build 11, « Vault » devenu « My purchases », puis « Activity > Messages » devenu « Messages tab », croquis 53, puis l'analyse des vidéos du téléphone par l'IA retirée, décision du fondateur du 16 décembre au soir). Limite d'Apple : 4 000 octets.
 
 ---
 
