@@ -50,6 +50,7 @@ import { usePreferences } from "@/lib/preferences-context";
 import { appendPage, loadAllPages, WISHLIST_LOAD_MAX, wishlistScope, wishlistTotalText, wishlistView, type WishlistPageOf, type WishlistSort } from "@/lib/wishlist-view";
 import { cachedWishlist, forgetWishlist, keepWishlist } from "@/lib/wishlist-cache";
 import { keepSamePage } from "@/lib/same-list";
+import { isWishDetail, knownWishes, wishPreviewOf } from "@/lib/known-content";
 import { WishlistSearchEmpty, WishlistTools, useWishlistSearch } from "@/components/wishlist-tools";
 import { WishAlertBell, WishAlertSheet } from "@/components/wish-alert-sheet";
 import { WishAlertNewsBanner } from "@/components/wish-alert-news-banner";
@@ -476,11 +477,17 @@ export function WishlistPanel({
     }
   }
 
+  /** Fluidité (30 décembre 2026) : la fiche s'ouvre avec ce que la grille montre déjà (lib/known-content.ts). */
+  function openWish(item: WishlistItem) {
+    if (!isWishDetail(knownWishes.get(userId, item.id))) knownWishes.keep(userId, item.id, wishPreviewOf(item));
+    router.push({ pathname: "/envie", params: { id: item.id } });
+  }
+
   /** Les actions d'une envie de la grille (appui long, VoiceOver) : les mêmes que sur sa fiche. */
   function wishActions(item: WishlistItem): MenuAction[] {
     const state = alertStates.get(item.id) ?? null;
     return [
-      { key: "open", label: t.wishlist.openWish, onPress: () => router.push({ pathname: "/envie", params: { id: item.id } }) },
+      { key: "open", label: t.wishlist.openWish, onPress: () => openWish(item) },
       ...(collectionsAvailable.enabled ? [{ key: "collection", label: t.collections.addToCollection, onPress: () => setCollectionTarget(item.id) }] : []),
       ...(bellVisible(alerts, state) ? [{ key: "alert", label: bellButtonText(state), onPress: () => setAlertTarget(item) }] : []),
       {
@@ -585,7 +592,6 @@ export function WishlistPanel({
   function wishCell(item: WishlistItem, neighbour: WishlistItem | undefined) {
     const text = captionOf(item);
     const layout = pieceCaptionLayout(text, neighbour ? captionOf(neighbour) : null, cellWidth, fontScale);
-    const openWish = () => router.push({ pathname: "/envie", params: { id: item.id } });
     return (
       <>
         {/* Appui long : les actions de l'envie ; la largeur calculée de la case est donnée au menu d'iOS (point 41). */}
@@ -594,7 +600,7 @@ export function WishlistPanel({
             // Croquis 33 « Transitions comme Instagram » (validé le 16 décembre 2026) : la case devait grandir jusqu'à la
             // grande photo de l'envie. Effet COUPÉ (components/zoom-transition.tsx) : le glissement habituel.
             <ZoomLink href={{ pathname: "/envie", params: { id: item.id } }}>
-              <Pressable {...listRowPress} onPress={openWish} {...menu} style={withPressed()} accessibilityRole="button" accessibilityLabel={cellLabel(item)}>
+              <Pressable {...listRowPress} onPress={() => openWish(item)} {...menu} style={withPressed()} accessibilityRole="button" accessibilityLabel={cellLabel(item)}>
                 {item.imageUrl ? (
                   <PieceTile variant="grid" size="card" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} edgeColor={item.edgeColor} recyclingKey={item.id} />
                 ) : (

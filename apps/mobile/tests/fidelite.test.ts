@@ -577,7 +577,8 @@ describe("Fiche d'une envie (maquette 6)", () => {
     const row = envie.slice(start, factsAt);
     expect(row).toContain("{price}");
     expect(row.indexOf("{shop}")).toBeGreaterThan(row.indexOf("{price}"));
-    expect(envie).toContain("const shop = item.merchantName ? t.wishlistItem.atShop(item.merchantName) : null;");
+    // Fluidité (30 décembre 2026) : `shown`, la fiche lue ou, en attendant, ce que la grille en montrait.
+    expect(envie).toContain("const shop = shown.merchantName ? t.wishlistItem.atShop(shown.merchantName) : null;");
     const facts = envie.slice(factsAt, envie.indexOf("})()}"));
     expect(facts).toContain('testID="dernier-prix-vu"');
     expect(facts).toContain('testID="etat-du-stock"');

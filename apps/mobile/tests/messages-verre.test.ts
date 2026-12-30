@@ -329,7 +329,8 @@ describe("les écrans, lus comme du texte", () => {
     // build 12) : celui de l'horloge commune, qui prévient l'écran à minuit et au retour (lib/use-clock.ts).
     expect(conversation).toContain('import { useDayStart } from "@/lib/use-clock";');
     expect(conversation).toContain("const dayStart = useDayStart();");
-    expect(conversation).toContain("const layout = threadLayout(messages, getActiveLocale(), new Date(dayStart));");
+    // Fluidité (30 décembre 2026) : calculée quand les messages ou le jour changent, plus à chaque lettre tapée.
+    expect(conversation).toContain("const layout = useMemo(() => threadLayout(messages, getActiveLocale(), new Date(dayStart)), [messages, dayStart]);");
     expect(conversation).toMatch(/\{separator && !lifted \? \(\s*<Text style=\{styles\.separator\} accessibilityRole="header">/);
     // Le cœur d'un message aimé : une pastille au coin de la bulle, lue par VoiceOver.
     // (29 décembre 2026 : sa largeur est donnée, un smiley était coupé en deux sous « ? » ; l'étiquette lue n'a pas changé.)

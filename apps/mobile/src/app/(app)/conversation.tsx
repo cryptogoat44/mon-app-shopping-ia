@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -94,8 +94,9 @@ import { keepMarksTogether } from "@/lib/format";
 import { frameInnerWidth } from "@/lib/cell-width";
 import { buttonPairMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
 import { useStableHandlers } from "@/lib/use-stable-handlers";
+import { knownPeople, knownThreads, messagesAfterReload, threadToKeep } from "@/lib/known-content";
 import { useMessagesStatus } from "@/lib/use-messages-status";
-import { readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterSend, withReadReceipts } from "@/lib/read-receipts";
+import { readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterReload, threadAfterSend } from "@/lib/read-receipts";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { track } from "@/lib/analytics";
 import { forgetPieceToSend, pieceToSend } from "@/lib/send-to-friend";
@@ -191,6 +192,8 @@ function draftKey(owner: string | undefined, conversation: string | undefined): 
 async function readConversation(id: string | undefined, userId: string | undefined): Promise<ConversationThread | null> {
   return id ? fetchConversation(id) : userId ? fetchConversationWith(userId) : null;
 }
+
+const lastIdOf = (messages: readonly ChatMessage[]): string | undefined => messages[messages.length - 1]?.id;
 
 /** Le clavier est-il ouvert ? La zone d'écriture garde alors sa seule petite
  * marge : le bas de l'écran (la barre d'accueil de l'iPhone) est sous le clavier. */
@@ -777,11 +780,15 @@ export default function ConversationScreen() {
   const keyboardShown = useKeyboardShown();
   const reportBlock = useReportBlock();
   const owner = useAuth().session?.user.id;
-  const [thread, setThread] = useState<ConversationThread | null>(null);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // Fluidité (30 décembre 2026, lib/known-content.ts) : une conversation déjà ouverte pendant cette session s'affiche tout de
+  // suite, avec ses derniers messages, relue sans bruit derrière ; la première fois, son nom et sa photo sont déjà dans l'en-tête.
+  const [known] = useState(() => knownThreads.get(owner, id ?? userId));
+  const [knownOther] = useState(() => knownPeople.get(owner, id ?? userId));
+  const [thread, setThread] = useState<ConversationThread | null>(known?.thread ?? null);
+  const [messages, setMessages] = useState<ChatMessage[]>(known?.messages ?? []);
   // Version 9 : le message qui vient de partir monte du champ à sa place, une fois (components/rise.tsx).
   const [risingId, setRisingId] = useState<string | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">(known ? "ready" : "loading");
   // Le brouillon gardé de cette conversation (R6), repris à l'ouverture.
   const draftFor = draftKey(owner, id ?? userId);
   const [draft, setDraftText] = useState(() => (draftFor ? (drafts.get(draftFor) ?? "") : ""));
@@ -867,9 +874,24 @@ export default function ConversationScreen() {
   // s'affiche d'un coup (l'ouverture, les bulles qui se mesurent) ; ensuite, le clavier qui s'ouvre ou se ferme et un
   // message qui arrive font GLISSER la conversation jusqu'à la fin, au lieu de la faire sauter.
   const loadedAt = useRef(0);
+  useLayoutEffect(() => {
+    // Une conversation déjà connue s'ouvre sur sa fin, d'un coup, comme après une lecture.
+    loadedAt.current = Date.now();
+  }, []);
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
+  useEffect(() => {
+    if (state === "not_found") {
+      knownThreads.forget(id ?? userId);
+      knownThreads.forget(thread?.id);
+    } else if (state === "ready" && thread?.id) {
+      const kept = threadToKeep(thread, messages);
+      // Par la conversation, et par le membre (ouverte depuis son profil).
+      knownThreads.keep(owner, thread.id, kept);
+      knownThreads.keep(owner, thread.other.id, kept);
+    }
+  }, [state, thread, messages, owner, id, userId]);
 
   const markRead = useCallback((conversationId: string) => {
     markConversationRead(conversationId)
@@ -878,17 +900,24 @@ export default function ConversationScreen() {
   }, []);
 
   const load = useCallback(async () => {
+    const before = messagesRef.current;
     try {
       const data = await readConversation(id, userId);
       if (!data) {
         setState("not_found");
         return;
       }
-      stickToEnd.current = true;
+      // Fluidité (30 décembre 2026) : relue au retour d'un profil, d'une publication… , la conversation garde sa place et les
+      // messages plus anciens déjà remontés (avant, elle était recoupée à sa dernière page et revenait en bas) ; elle ne va à
+      // sa fin qu'à l'ouverture ou si un message est arrivé.
+      const shown = messagesRef.current;
+      const reload = messagesAfterReload(shown, data.messages, { before, keepOlder: syncedAt.current !== null });
+      if (lastIdOf(reload.messages) !== lastIdOf(shown)) stickToEnd.current = true;
       loadedAt.current = Date.now();
-      setThread(withReadReceipts(data));
-      setMessages(data.messages);
-      syncedAt.current = nextSyncedAt(null, data);
+      setThread((current) => threadAfterReload(current, data, reload.keptOlder));
+      setMessages(reload.messages);
+      // Des messages plus anciens sont restés : ce qui y a changé se demande depuis la dernière relecture, pas depuis celle-ci.
+      if (!reload.keptOlder) syncedAt.current = nextSyncedAt(null, data);
       setState("ready");
       if (data.id) markRead(data.id);
     } catch (e) {
@@ -1328,7 +1357,7 @@ export default function ConversationScreen() {
     swiping: setSwiping,
   });
 
-  const other = thread?.other;
+  const other = thread?.other ?? knownOther;
   // La hauteur de l'en-tête : mesurée (texte agrandi compris), sinon celle du croquis.
   const headerHeight = measuredHeader ?? insets.top + NAV_HEIGHT;
   // Charte d'homogénéité (R2, croquis 24, 16 décembre 2026) : le « ••• » de l'en-tête ouvre le menu d'iOS accroché à
@@ -1339,7 +1368,7 @@ export default function ConversationScreen() {
   const openProfile = () => {
     if (other) router.push({ pathname: "/profil", params: { id: other.id } });
   };
-  const conversationId = thread?.id ?? null;
+  const conversationId = thread?.id ?? (knownOther ? (id ?? null) : null);
   const openPieces = conversationId ? () => router.push({ pathname: "/pieces-echangees", params: { id: conversationId } }) : null;
   const profileActions = other ? [
     { key: "profile", label: t.messages.viewProfile, systemImage: "person.crop.circle" as const, onPress: openProfile },

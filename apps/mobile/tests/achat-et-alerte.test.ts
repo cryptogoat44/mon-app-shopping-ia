@@ -334,7 +334,8 @@ describe("5. « Baisse de prix » dans l'app", () => {
     expect(panel).toContain("const drops = priceDropPrices(view.visible, alertStates, alerts, country, getActiveLocale());");
     const wishScreen = code("app/(app)/envie.tsx");
     expect(wishScreen.indexOf('testID="baisse-de-prix"')).toBeLessThan(wishScreen.indexOf('testID="dernier-prix-vu"'));
-    expect(wishScreen).toContain("const drop = priceDropNow(alerts, alertState, { priceFrom: item.priceMin, currency: item.currency }, { country, inVault: item.inVault === true });");
+    // Fluidité (30 décembre 2026) : la fiche s'ouvre avec ce que la grille montrait ; la baisse attend la fiche lue (« item »), comme avant.
+    expect(wishScreen).toContain("const drop = item !== null && priceDropNow(alerts, alertState, { priceFrom: item.priceMin, currency: item.currency }, { country, inVault: item.inVault === true });");
     // Les cloches sont déjà lues : aucune requête de plus.
     expect(panel.match(/fetchWishAlertStates\(/g)?.length).toBe(1);
   });

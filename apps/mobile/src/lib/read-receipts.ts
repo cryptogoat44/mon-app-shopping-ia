@@ -95,6 +95,16 @@ export function threadAfterPoll(current: ConversationThread | null, polled: Conv
   return same ? current : { ...current, other: polled.other, state: polled.state, sendMode: polled.sendMode, readReceipts };
 }
 
+/** La conversation à l'écran après une lecture entière (ouverture, retour sur l'écran). La même, si rien n'a changé.
+ * `keptOlder` : des messages plus anciens que ceux de cette lecture sont restés affichés ; « messages précédents » garde alors
+ * ce qu'on en savait. */
+export function threadAfterReload(current: ConversationThread | null, read: ConversationThread, keptOlder: boolean): ConversationThread {
+  if (!current || current.id !== read.id) return withReadReceipts(read);
+  const next = threadAfterPoll(current, read);
+  const hasOlder = keptOlder ? next.hasOlder : read.hasOlder;
+  return next.hasOlder === hasOlder ? next : { ...next, hasOlder };
+}
+
 /** La conversation à l'écran après un envoi : son identifiant (premier
  * message), son état et les confirmations de lecture, tels que le serveur
  * les renvoie avec le message. */

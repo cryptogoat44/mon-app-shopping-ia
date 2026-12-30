@@ -32,8 +32,10 @@ describe("la cloche d'une envie, relecture ratée", () => {
 
   it("l'écran de l'envie : vidée seulement si le serveur répond « indisponibles »", () => {
     const envie = read("app/(app)/envie.tsx");
-    expect(envie).toContain("setAlertState(status.available ? await fetchWishAlert(id) : null);");
-    expect(envie).toContain("setAlertState((current) => alertAfterFailure(e, current, id));");
+    // Fluidité (30 décembre 2026) : la même lecture et le même échec, écrits pour que le compilateur React sache les lire.
+    expect(envie).toContain("return status.available ? await fetchWishAlert(id) : null;");
+    expect(envie).toContain("setAlertState(await readAlert(id));");
+    expect(envie).toContain("setAlertState((current) => alertAfterFailure(failure, current, id));");
     expect(envie).not.toContain("setAlertState(null);");
   });
 });

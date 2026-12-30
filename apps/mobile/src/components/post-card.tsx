@@ -121,8 +121,8 @@ export function PostCard({
    * Enregistrer et Partager. */
   menuActions?: readonly MenuAction[];
   onPressAuthor?: () => void;
-  /** Ouvre la publication et ses commentaires (absent : déjà dessus). */
-  onOpenComments?: () => void;
+  /** Ouvre la publication et ses commentaires (absent : déjà dessus) ; reçoit la publication telle que la carte la montre. */
+  onOpenComments?: (shown: Post) => void;
   /** Nombre à afficher quand l'écran le tient à jour lui-même. */
   commentCount?: number;
 }) {
@@ -302,6 +302,11 @@ export function PostCard({
     lastTapRef.current = now;
   }
 
+  // Fluidité (30 décembre 2026) : le cœur et le signet touchés ici compris, pour que son écran s'ouvre sur la même chose.
+  const openComments = onOpenComments
+    ? () => onOpenComments({ ...post, viewerHasReacted: reacted, reactionCount, ...(withBookmark ? { viewerHasSaved: saveState.saved, viewerSavedCollectionId: saveState.collectionId } : null) })
+    : undefined;
+
   // Le menu de la publication (croquis 24) : le même pour « ••• », l'appui long et VoiceOver.
   const actions: MenuAction[] = [];
   if (withBookmark) {
@@ -441,7 +446,7 @@ export function PostCard({
           ) : null}
         </View>
         <Pressable
-          onPress={onOpenComments}
+          onPress={openComments}
           disabled={!onOpenComments}
           style={withPressed(likeCountOpensList(reactionCount) ? [styles.reactRow, styles.reactRowAfterCount] : styles.reactRow)}
           accessibilityRole="button"

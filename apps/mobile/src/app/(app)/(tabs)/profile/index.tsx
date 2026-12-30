@@ -55,6 +55,7 @@ import { useTabScrollToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to
 import { ZoomLink } from "@/components/zoom-transition";
 import { oneAtATime } from "@/lib/attempt";
 import { keepUnchanged } from "@/lib/same-list";
+import { isVaultDetail, knownPosts, knownVaultItems } from "@/lib/known-content";
 
 // Son propre profil (onglet). Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application
 // homogène, élégante… Je ne veux que tu rates aucun endroit ») :
@@ -264,7 +265,14 @@ export default function ProfileScreen() {
     router.push("/vault-item/new");
   }
 
+  // Fluidité (30 décembre 2026) : l'écran touché s'ouvre avec ce que la grille montre déjà (lib/known-content.ts).
+  function openPost(post: Post) {
+    knownPosts.keep(profile?.id, post.id, post);
+    router.push({ pathname: "/publication", params: { id: post.id } });
+  }
+
   function openVaultItem(item: VaultItem, edit = false) {
+    if (!isVaultDetail(knownVaultItems.get(profile?.id, item.id))) knownVaultItems.keep(profile?.id, item.id, item);
     router.push({ pathname: "/vault-item/[id]", params: edit ? { id: item.id, edit: "1" } : { id: item.id } });
   }
 
@@ -625,7 +633,7 @@ export default function ProfileScreen() {
                       <Pressable
                         {...listRowPress}
                         style={withPressed(styles.thumb)}
-                        onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
+                        onPress={() => openPost(post)}
                         {...menu}
                         accessibilityRole="button"
                         // R13 : « plusieurs photos » est dit avec la case (la marque, dedans, n'est jamais atteinte).

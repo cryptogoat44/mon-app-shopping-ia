@@ -24,6 +24,7 @@ import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import { keepUnchanged } from "@/lib/same-list";
+import { knownPosts } from "@/lib/known-content";
 import { errorKind, loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { mergeFeedOnFocus, takeOwnPost } from "@/lib/feed-focus-merge";
@@ -46,7 +47,7 @@ const FeedPost = memo(function FeedPost({
   onAuthor: (post: Post) => void;
   onComments: (post: Post) => void;
 }) {
-  return <PostCard post={post} menuActions={menuFor(post)} onPressAuthor={() => onAuthor(post)} onOpenComments={() => onComments(post)} />;
+  return <PostCard post={post} menuActions={menuFor(post)} onPressAuthor={() => onAuthor(post)} onOpenComments={onComments} />;
 });
 
 // Charte d'homogénéité (16 décembre 2026) : la barre d'une racine d'onglet (R11 : le grand titre à gauche, 16 pt de
@@ -149,6 +150,8 @@ export default function FeedScreen() {
 
   /** La publication et ses commentaires. */
   function openComments(post: Post) {
+    // Fluidité (30 décembre 2026) : son écran s'ouvre avec ce que la carte montre déjà (lib/known-content.ts).
+    knownPosts.keep(myId, post.id, post);
     router.push({ pathname: "/publication", params: { id: post.id } });
   }
 

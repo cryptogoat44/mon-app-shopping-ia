@@ -6,7 +6,7 @@ import { setActiveLocale } from "../src/i18n";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 import { mergeMessages } from "../src/lib/conversations";
-import { lastOwnMessage, readReadReceipts, receiptMention, receiptStatus, sameReceipts, threadAfterPoll, threadAfterSend, withReadReceipts } from "../src/lib/read-receipts";
+import { lastOwnMessage, readReadReceipts, receiptMention, receiptStatus, sameReceipts, threadAfterPoll, threadAfterReload, threadAfterSend, withReadReceipts } from "../src/lib/read-receipts";
 
 // Lot « messages vus » : « Vu » ou « Envoyé » sous son dernier message. La
 // logique de l'écran, sans rendu (lib/read-receipts.ts) : quelle mention, sous
@@ -218,11 +218,27 @@ describe("une relecture sans rien de nouveau", () => {
   });
 });
 
+describe("une lecture entière (ouverture, retour sur l'écran ; fluidité, 30 décembre 2026)", () => {
+  it("la première, ou une autre conversation : ses confirmations relues sans faire confiance", () => {
+    const read = thread({ messages: [], readReceipts: undefined, hasOlder: true });
+    expect(threadAfterReload(null, read, false)).toEqual({ ...read, readReceipts: null });
+    expect(threadAfterReload({ ...read, id: "autre" }, read, true)).toEqual({ ...read, readReceipts: null });
+  });
+
+  it("rien de changé : la même conversation, rien ne se redessine ; des messages plus anciens restés : « messages précédents » garde ce qu'on en savait", () => {
+    const current = threadAfterReload(null, thread({ messages: [], readReceipts: seen("2026-11-17T10:02:00.000Z"), hasOlder: false }), false);
+    expect(threadAfterReload(current, thread({ messages: [], readReceipts: seen("2026-11-17T10:02:00.000Z"), hasOlder: false }), false)).toBe(current);
+    expect(threadAfterReload(current, thread({ messages: [], readReceipts: seen("2026-11-17T10:02:00.000Z"), hasOlder: true }), true)).toBe(current);
+    expect(threadAfterReload(current, thread({ messages: [], readReceipts: seen("2026-11-17T10:02:00.000Z"), hasOlder: true }), false).hasOlder).toBe(true);
+  });
+});
+
 describe("l'écran de la conversation (lu comme du texte)", () => {
   const screen = read("app/(app)/conversation.tsx");
 
   it("les confirmations suivent le serveur à l'ouverture, à chaque relecture et après un envoi", () => {
-    expect(screen).toContain("setThread(withReadReceipts(data));");
+    // Fluidité (30 décembre 2026) : relue au retour sur l'écran, la conversation garde ses messages plus anciens (threadAfterReload, plus haut).
+    expect(screen).toContain("setThread((current) => threadAfterReload(current, data, reload.keptOlder));");
     expect(screen).toContain("setThread((current) => threadAfterPoll(current, data));");
     expect(screen).toContain("setThread((current) => (current ? threadAfterSend(current, sent) : current));");
     // « Vu » qui apparaît garde la relecture rapide, comme un nouveau message.

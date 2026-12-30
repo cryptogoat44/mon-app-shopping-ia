@@ -62,6 +62,12 @@ const KEPT: Record<string, string[]> = {
   "src/app/(app)/(tabs)/profile/index.tsx": ["ProfileScreen"],
   // Fluidité (30 décembre 2026) : une ligne mémorisée par message, et le champ des commentaires à part (taper ne redessine plus la liste).
   "src/app/(app)/conversation.tsx": ["Bubble", "ThreadRow", "ConversationScreen"],
+  // Fluidité (30 décembre 2026) : ces écrans s'ouvrent avec ce que l'app a déjà (lib/known-content.ts), et sont mémorisés.
+  "src/app/(app)/publication.tsx": ["PostDetailScreen"],
+  "src/app/(app)/profil.tsx": ["UserProfileScreen"],
+  "src/app/(app)/envie.tsx": ["WishlistItemScreen"],
+  "src/app/(app)/vault-item/[id].tsx": ["VaultItemDetailScreen"],
+  "src/components/saved-posts-grid.tsx": ["SavedPostsGrid"],
   // Nouveau look (version 6) : MyWishlist est écrit dans WishlistPanel, qui ne faisait plus que l'appeler.
   "src/components/wishlist-panel.tsx": ["WishlistPanel"],
   "src/components/recent-searches.tsx": ["RecentSearchTile"],

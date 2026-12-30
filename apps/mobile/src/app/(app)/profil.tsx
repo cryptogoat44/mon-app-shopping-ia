@@ -29,6 +29,9 @@ import { ImageUnavailable } from "@/components/image-unavailable";
 import { FriendCollections } from "@/components/friend-collections";
 import { withPressed } from "@/theme/pressed";
 import { useToast } from "@/lib/toast-context";
+import { useAuth } from "@/lib/auth-context";
+import { knownPosts, knownProfiles } from "@/lib/known-content";
+import { keepUnchanged } from "@/lib/same-list";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { followActionFor, followButton, followStateOf, showsPrivateShell } from "@/lib/follow-state";
 import { memberListRoute } from "@/lib/member-lists";
@@ -79,6 +82,8 @@ function chunk<T>(items: T[], size: number): T[][] {
 // ouvre le menu de la publication (R4) ; chargement par la bande commune (retours du build 11, point 9), échec avec
 // « Réessayer », vides communs (R16) ;
 // tirer pour rafraîchir (R24) ; 16 pt de marge (R19).
+const NO_PINS: ReadonlySet<string> = new Set();
+
 export default function UserProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
@@ -88,15 +93,19 @@ export default function UserProfileScreen() {
   const { width: windowWidth } = useWindowDimensions();
   const cellWidth = pieceSmallCellWidth(windowWidth, PROFILE_GRID_MAX_WIDTH);
   const cellGap = pieceSmallGap(windowWidth, PROFILE_GRID_MAX_WIDTH);
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [posts, setPosts] = useState<Post[] | null>(null);
-  const [pinnedIds, setPinnedIds] = useState<ReadonlySet<string>>(new Set());
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  // Fluidité (30 décembre 2026) : un profil déjà ouvert pendant cette session s'affiche tout de suite, relu sans bruit derrière
+  // (lib/known-content.ts) ; la première fois, la bande de chargement, comme avant.
+  const viewerId = useAuth().session?.user.id;
+  const [known] = useState(() => knownProfiles.get(viewerId, id));
+  const [profile, setProfile] = useState<UserProfile | null>(known?.profile ?? null);
+  const [posts, setPosts] = useState<Post[] | null>(known?.posts ?? null);
+  const [pinnedIds, setPinnedIds] = useState<ReadonlySet<string>>(known?.pinnedIds ?? NO_PINS);
+  const [nextCursor, setNextCursor] = useState<string | null>(known?.nextCursor ?? null);
   const [loadingMore, setLoadingMore] = useState(false);
   // Build 11 (erreurs, point 9) : la suite des publications qui n'a pas pu venir le dit, avec « Réessayer » (comme
   // les étagères de cet écran).
   const [moreError, setMoreError] = useState<string | null>(null);
-  const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">("loading");
+  const [state, setState] = useState<"loading" | "ready" | "not_found" | "error">(known ? "ready" : "loading");
   const followBusy = useRef(false);
   const reportBlock = useReportBlock();
   const { scrolled, scrollProps } = useScrolledUnder();
@@ -112,11 +121,16 @@ export default function UserProfileScreen() {
   const vaultShelf = useFriendShelf(id ?? "", "vault", Boolean(id) && activeTab === "vault", refreshKey);
   const shelf = activeTab === "wishes" ? wishesShelf : activeTab === "vault" ? vaultShelf : null;
 
+  // Le profil affiché (null : aucun encore), et les « Suivre » touchés pendant une lecture.
+  const shownFor = useRef(known ? (id ?? null) : null);
+  const followRuns = useRef(0);
   /** Vrai : le profil et ses publications ont été relus. */
   const load = useCallback(async (quiet = false): Promise<boolean> => {
     if (!id) return false;
-    // Tirer pour rafraîchir garde l'écran affiché (seule la bande du haut travaille).
-    if (!quiet) setState("loading");
+    // Tirer pour rafraîchir garde l'écran affiché (seule la bande du haut travaille) ; un profil déjà connu aussi.
+    const kept = quiet || shownFor.current === id;
+    if (!kept) setState("loading");
+    const follows = followRuns.current;
     try {
       const [loadedProfile, page] = await Promise.all([fetchUserProfile(id), fetchUserPosts(id)]);
       // Son propre profil : l'onglet Profil, qui montre aussi le Vault.
@@ -124,18 +138,29 @@ export default function UserProfileScreen() {
         router.replace("/profile");
         return false;
       }
-      setProfile(loadedProfile);
       const grid = profileGrid(page);
-      setPosts(grid.posts);
-      setPinnedIds(grid.pinnedIds);
-      setNextCursor(page.nextCursor);
+      // « Suivre » touché pendant cette lecture : sa réponse, plus récente, reste.
+      if (follows === followRuns.current) {
+        setProfile(loadedProfile);
+        setPosts((current) => keepUnchanged(current, grid.posts));
+        setPinnedIds(grid.pinnedIds);
+        setNextCursor(page.nextCursor);
+      }
+      knownProfiles.keep(viewerId, id, { profile: loadedProfile, posts: grid.posts, pinnedIds: grid.pinnedIds, nextCursor: page.nextCursor });
+      shownFor.current = id;
       setState("ready");
       return true;
     } catch (e) {
-      if (!quiet) setState(e instanceof ApiError && e.status === 404 ? "not_found" : "error");
+      const gone = e instanceof ApiError && e.status === 404;
+      if (gone) knownProfiles.forget(id);
+      // Tirer pour relire : l'échec se dit dans la bande. Un profil connu dont la relecture échoue reste ; introuvable, il part.
+      if (!quiet && (gone || !kept)) {
+        shownFor.current = null;
+        setState(gone ? "not_found" : "error");
+      }
       return false;
     }
-  }, [id, router]);
+  }, [id, router, viewerId]);
 
   useEffect(() => {
     load();
@@ -159,9 +184,9 @@ export default function UserProfileScreen() {
       setNextCursor(page.nextCursor);
     } catch (e) {
       setMoreError(loadErrorMessage(e, t.common.loadMoreError));
-    } finally {
-      setLoadingMore(false);
     }
+    // Plus de `finally` (le compilateur React ne sait pas le lire) ; l'erreur ne relance rien, rendu aux mêmes moments.
+    setLoadingMore(false);
   }
 
   async function handleFollow() {
@@ -171,6 +196,7 @@ export default function UserProfileScreen() {
     const before = profile;
     const action = followActionFor(followStateOf(profile));
     followBusy.current = true;
+    followRuns.current += 1;
     // R26 : le bouton et le nombre d'abonnés changent tout de suite ; la réponse du serveur, relue, fait foi.
     const next: FollowState = action === "follow" ? (profile.isPrivate ? "requested" : "following") : "none";
     const wasFollowing = followStateOf(profile) === "following";
@@ -186,12 +212,18 @@ export default function UserProfileScreen() {
       setPosts(grid.posts);
       setPinnedIds(grid.pinnedIds);
       setNextCursor(page.nextCursor);
+      knownProfiles.keep(viewerId, profile.id, { profile: loadedProfile, posts: grid.posts, pinnedIds: grid.pinnedIds, nextCursor: page.nextCursor });
     } catch (e) {
       setProfile(before);
       showToast(e instanceof ApiError ? e.message : t.userProfile.followError);
-    } finally {
-      followBusy.current = false;
     }
+    followBusy.current = false;
+  }
+
+  function openPost(post: Post) {
+    // Son écran s'ouvre avec ce que la grille montre déjà (lib/known-content.ts).
+    knownPosts.keep(viewerId, post.id, post);
+    router.push({ pathname: "/publication", params: { id: post.id } });
   }
 
   function goBack() {
@@ -372,7 +404,7 @@ export default function UserProfileScreen() {
   /** L'appui long sur une case de la grille (R4) : la publication s'ouvre, ou se signale. */
   function cellActions(post: Post) {
     return [
-      { key: "open", label: t.messageActions.viewPost, onPress: () => router.push({ pathname: "/publication", params: { id: post.id } }) },
+      { key: "open", label: t.messageActions.viewPost, onPress: () => openPost(post) },
       ...reportBlock.actionsFor({ userId: post.author.id, postId: post.id }, { name: post.author.displayName, onBlocked: () => goBack(), onReported: () => setPosts((prev) => (prev ? prev.filter((p) => p.id !== post.id) : prev)) }),
     ];
   }
@@ -410,7 +442,7 @@ export default function UserProfileScreen() {
                   {(menu) => (
                     <Pressable
                       style={withPressed(styles.cell)}
-                      onPress={() => router.push({ pathname: "/publication", params: { id: post.id } })}
+                      onPress={() => openPost(post)}
                       {...menu}
                       accessibilityRole="button"
                       accessibilityLabel={gridCellLabel(gridPostLabel(post, t.postDetail.title), pinnedIds.has(post.id))}
