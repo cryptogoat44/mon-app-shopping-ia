@@ -1090,6 +1090,8 @@ export interface ReceivedPiece {
   merchantUrl: string | null;
   /** true quand `merchantUrl` est un lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   productMatchId: string | null;
   priceMin: number | null;
   currency: string | null;
@@ -1172,6 +1174,8 @@ export interface PostWish {
   merchantUrl: string | null;
   /** true quand `merchantUrl` est un lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   productMatchId: string | null;
   priceMin: number | null;
   currency: string | null;
@@ -1190,6 +1194,8 @@ export interface PostTaggedPiece {
   merchantUrl: string | null;
   /** true quand `merchantUrl` est un lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   productMatchId: string | null;
 }
 
@@ -1279,14 +1285,15 @@ export interface FeedPage {
 }
 
 /** Types de consentement enregistrés (une seule liste, serveur et app). */
-export const CONSENT_TYPES = ["terms", "privacy_policy", "age_declaration", "analytics", "marketing_email", "analyse_video_ia"] as const;
+export const CONSENT_TYPES = ["terms", "privacy_policy", "age_declaration", "analytics", "marketing_email", "analyse_video_ia", "affiliate_links"] as const;
 export type ConsentType = (typeof CONSENT_TYPES)[number];
 
 /** Consentements facultatifs : ils peuvent être refusés ou retirés à tout
  * moment (chaque choix est un nouvel événement daté). « analyse_video_ia »
  * (lot 4, temps 1 bis) : quelques images réduites d'une vidéo envoyées à un
- * prestataire d'IA pour y trouver la pièce. */
-export const OPTIONAL_CONSENTS: readonly ConsentType[] = ["analytics", "analyse_video_ia"];
+ * prestataire d'IA pour y trouver la pièce. « affiliate_links » (30 décembre
+ * 2026, migration 0062) : compter un achat fait par un « Lien affilié ». */
+export const OPTIONAL_CONSENTS: readonly ConsentType[] = ["analytics", "analyse_video_ia", "affiliate_links"];
 
 /** Documents juridiques dont l'acceptation est enregistrée avec sa version. */
 export type LegalDocumentType = "terms" | "privacy_policy";
@@ -1346,7 +1353,7 @@ export const MINIMUM_AGE = 15;
 
 /** Consentements enregistrés avec la version du texte accepté : les deux
  * documents, et la déclaration d'âge (« Je certifie avoir au moins 15 ans »). */
-export type VersionedConsentType = LegalDocumentType | "age_declaration" | "analytics" | "analyse_video_ia";
+export type VersionedConsentType = LegalDocumentType | "age_declaration" | "analytics" | "analyse_video_ia" | "affiliate_links";
 
 export const CONSENT_VERSIONS: Record<VersionedConsentType, string> = {
   ...LEGAL_DOCUMENT_VERSIONS,
@@ -1362,6 +1369,9 @@ export const CONSENT_VERSIONS: Record<VersionedConsentType, string> = {
   // récupérée par le service vidéo de Spotto sans être gardée, 16 images au
   // plus). Texte à faire valider par le juriste avant d'allumer l'analyse des liens.
   analyse_video_ia: "analyse-video-ia-2026-11-15",
+  // Texte de la question « Compter vos achats pour Spotto » (affiliation,
+  // 30 décembre 2026). À faire valider par le juriste avant d'allumer AFFILIATE_ENABLED.
+  affiliate_links: "liens-affilies-2026-12-30",
 };
 
 /** Versions dont l'acceptation reste valable. Une mise à jour qui demande
@@ -1380,6 +1390,7 @@ export const ACCEPTED_CONSENT_VERSIONS: Record<VersionedConsentType, readonly st
   // une vidéo du téléphone : personne n'a à accepter de nouveau. Elle ne vaut
   // PAS pour un lien (VIDEO_LINK_CONSENT_VERSIONS ci-dessous).
   analyse_video_ia: ["analyse-video-ia-2026-10-06", CONSENT_VERSIONS.analyse_video_ia],
+  affiliate_links: [CONSENT_VERSIONS.affiliate_links],
 };
 
 /** Analyse d'un lien TikTok ou Instagram (lot « vidéo auto ») : seuls les
@@ -1883,6 +1894,8 @@ export interface MessageWishCard {
   merchantUrl: string | null;
   /** Lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   productMatchId: string | null;
   priceMin: number | null;
   currency: string | null;
@@ -2145,6 +2158,8 @@ export interface SharedCollectionItem {
   merchantUrl: string | null;
   /** Lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   productMatchId: string | null;
   priceMin: number | null;
   currency: string | null;
@@ -2624,6 +2639,8 @@ export interface VideoProduct {
   /** Lien à ouvrir : affilié s'il existe (mention obligatoire), sinon le lien de la boutique. */
   merchantUrl: string;
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   /** Nombre de « C'est bien cette pièce » de membres qui n'ont pas eux-mêmes
    * apporté cette pièce (comptes suspendus écartés). */
   confirmations: number;
@@ -2713,6 +2730,8 @@ export interface VideoFoundPiece {
   /** Lien à ouvrir : affilié s'il existe (mention obligatoire), sinon le lien de la boutique. */
   merchantUrl: string;
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   /** Membres distincts qui l'ont trouvée depuis cette vidéo. */
   finders: number;
   /** « C'est bien cette pièce » de membres qui ne l'ont pas apportée eux-mêmes. */
@@ -2735,6 +2754,8 @@ export interface VideoPieceOffer {
   merchantName: string | null;
   merchantUrl: string;
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   inStock?: boolean | null;
   /** Mention des boutiques douteuses (OFFER_MARKS), comme sur l'écran Résultat ; absente : aucune. */
   mark?: OfferMark | null;
@@ -2785,6 +2806,8 @@ export interface MostSpottedPiece {
   /** Lien à ouvrir : affilié s'il existe (mention obligatoire), sinon le lien de la boutique. */
   merchantUrl: string;
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   /** Membres distincts qui l'ont trouvée ou confirmée pendant la période (« 128 fois »). */
   members: number;
   /** L'adresse publique de la vidéo où elle a été le plus trouvée (sans paramètre de suivi). */
@@ -3953,6 +3976,8 @@ export interface FriendWish {
   merchantUrl: string | null;
   /** Lien affilié (mention obligatoire). */
   isAffiliate: boolean;
+  /** Le lien direct de la boutique, présent seulement quand `merchantUrl` est affilié : c'est lui qu'on partage hors de l'app. */
+  directUrl?: string;
   priceMin: number | null;
   currency: string | null;
   /** Le nom des collections « Mes amis » (non masquées) où l'envie est
@@ -4046,4 +4071,19 @@ export const LENS_CATEGORY_FIELD = "category";
 /** Un identifiant de la liste fermée, exactement (casse comprise) ; tout le reste : non. */
 export function isLensCategory(value: unknown): value is LensCategory {
   return typeof value === "string" && (LENS_CATEGORY_IDS as readonly string[]).includes(value);
+}
+
+/** GET /api/affiliation/status : devant quelles boutiques demander l'accord, une seule fois ?
+ * Affiliation éteinte, sans programme actif, sans la migration 0062, ou choix déjà fait : `askFor` vide, l'app ne demande rien. */
+export interface AffiliationStatus {
+  /** Sites (sans « www. », sous-domaines compris) dont le lien affilié attend l'accord du membre. */
+  askFor: string[];
+  /** L'accord est donné : ses liens vers ces boutiques sont affiliés. */
+  granted: boolean;
+}
+
+/** POST /api/affiliation/link { url } : le lien à ouvrir juste après l'accord (le lien reçu, tel quel, s'il n'y a pas de programme). */
+export interface AffiliationLinkResponse {
+  url: string;
+  isAffiliate: boolean;
 }

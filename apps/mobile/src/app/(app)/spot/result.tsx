@@ -127,7 +127,7 @@ import { ShopWatchContext, usePurchaseQuestion } from "@/lib/use-purchase-questi
 import { vaultChanged } from "@/lib/vault-changes";
 import { track } from "@/lib/analytics";
 import { openWishlistFromSpotter } from "@/lib/wishlist-link";
-import { isAffiliateLink } from "@/lib/affiliate-link";
+import { isAffiliateLink, linkToShare } from "@/lib/affiliate-link";
 import { AffiliateMention } from "@/components/affiliate-mention";
 import { PieceExtraActions } from "@/components/piece-extra-actions";
 import { usePushOffer } from "@/components/push-offer-sheet";
@@ -1201,8 +1201,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       }
       return;
     }
-    const url = target.affiliateUrl ?? target.merchantUrl ?? "";
-    const message = t.result.shareMessage(target.name, url, isAffiliateLink(target));
+    // Hors de l'app : le lien de la boutique, jamais un lien affilié (lib/affiliate-link.ts).
+    const link = linkToShare(target);
+    const message = t.result.shareMessage(target.name, link.url ?? "", link.affiliate);
     try {
       if (mode === "copy" || (Platform.OS === "web" && !(typeof navigator !== "undefined" && "share" in navigator))) {
         // Le message entier, pas le lien seul : la mention « lien affilié »

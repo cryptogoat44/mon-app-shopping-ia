@@ -2,6 +2,7 @@
 import "./instrument.js";
 import { env } from "./env.js";
 import { buildApp } from "./app.js";
+import { startAwin } from "./lib/affiliation/awin.js";
 import { startNightPrices } from "./lib/nightPrices.js";
 import { scheduleLeaseCleanup } from "./lib/wishAlertsSend.js";
 
@@ -16,6 +17,8 @@ fastify
     scheduleLeaseCleanup(fastify);
     // Vérification des prix la nuit (NIGHT_PRICE_CHECK_ENABLED, éteinte par défaut).
     startNightPrices(fastify);
+    // Programmes d'affiliation Awin (AFFILIATE_ENABLED, éteinte par défaut).
+    startAwin(fastify);
   })
   .catch((error) => {
     fastify.log.error(error);

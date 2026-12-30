@@ -405,6 +405,29 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value === "true"),
+  // Affiliation (demande du fondateur, 30 décembre 2026, lib/affiliation/) :
+  // les liens « Voir chez … » passent par le réseau des boutiques qui ont
+  // accepté Spotto, pour les seuls membres qui ont donné leur accord. ÉTEINTE
+  // par défaut : seule la valeur exacte "true" l'allume ; éteinte, tous les
+  // liens sont directs, comme avant. AWIN_PUBLISHER_ID : le numéro d'éditeur
+  // Awin (public, il se lit dans chaque lien) ; AWIN_API_TOKEN : la clé
+  // d'accès d'Awin, un SECRET, serveur seulement. Hors de la liste des
+  // variables modifiables par les outils (render-guard) : le fondateur seul
+  // les règle, à la main, dans Render, une fois la migration 0062 appliquée
+  // et les textes juridiques relus.
+  AFFILIATE_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Une valeur vide ou qui n'est pas un numéro vaut « absente », jamais un arrêt du serveur.
+  AWIN_PUBLISHER_ID: z
+    .string()
+    .optional()
+    .transform((value) => (/^\d{1,12}$/.test(value?.trim() ?? "") ? value!.trim() : undefined)),
+  AWIN_API_TOKEN: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined),
   // Couleur des bords de la vignette des propositions (retours du build 3,
   // lot « couleur des bords », lib/edgeColor.ts) : le serveur télécharge la
   // petite image d'une proposition affichée, mesure la couleur unie de ses

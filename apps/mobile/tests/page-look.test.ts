@@ -340,7 +340,7 @@ describe("le bouton « Partager le look »", () => {
     // Charte d'homogénéité (R4, 16 décembre 2026) : le même partage sert à la grande carte et à l'appui long sur une
     // carte (shareFor) ; la page look se décide pour la pièce visée.
     expect(handler).toContain("if (lookShareAllowed(lookStatus, target, result)) {");
-    expect(handler).toContain("const message = t.result.shareMessage(target.name, url, isAffiliateLink(target));");
+    expect(handler).toContain('const link = linkToShare(target);\n    const message = t.result.shareMessage(target.name, link.url ?? "", link.affiliate);');
     expect(handler).toContain("await afterForeignScreen(Share.share({ message }));"); // Assemblage 5 : barre d'état réaffirmée au retour.
     // Croquis 39 « Un seul Envoyer » (16 décembre 2026) : « Partager » est dans « Plus » (« Partager le look » quand la page
     // est possible), et « Plus » tourne pendant la création du lien.

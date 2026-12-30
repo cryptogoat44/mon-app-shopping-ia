@@ -298,14 +298,14 @@ export function ReceivedPieces({ list }: { list: ReceivedPiecesList }) {
   );
 }
 
-/** Le lien d'une pièce reçue tel que le partage d'une envie l'attend : le serveur donne déjà le bon lien (affilié s'il
- * existe) et dit s'il l'est ; la mention « lien affilié » le suit alors (lib/affiliate-link.ts). */
+/** Le lien d'une pièce reçue tel que le partage d'une envie l'attend : quand le lien à ouvrir est affilié, le serveur
+ * donne à côté celui de la boutique (`directUrl`), et c'est lui qui part hors de l'app (lib/affiliate-link.ts). */
 function receivedShareLink(piece: ReceivedPiece) {
   return {
     title: piece.title,
     merchantName: piece.merchantName,
     affiliateUrl: piece.isAffiliate ? piece.merchantUrl : null,
-    merchantUrl: piece.isAffiliate ? null : piece.merchantUrl,
+    merchantUrl: piece.isAffiliate ? (piece.directUrl ?? null) : piece.merchantUrl,
   };
 }
 

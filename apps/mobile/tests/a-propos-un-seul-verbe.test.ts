@@ -107,7 +107,9 @@ describe("croquis 47 : la feuille et l'écran", () => {
     expect(fr.result.about.verdict).toContain("ne change pas l'ordre");
     expect(fr.result.about.verdict).toContain("ni qu'une pièce est d'origine, ni son état");
     expect(fr.result.about.affiliate).toContain("sans surcoût pour vous");
-    expect(fr.result.about.affiliate).toContain("Aucun programme d'affiliation n'est actif à ce jour.");
+    // 30 décembre 2026 : « Aucun programme d'affiliation n'est actif à ce jour. » serait devenu faux dans une app déjà
+    // installée le jour où le serveur allume l'affiliation. La phrase dit ce qui reste vrai dans les deux cas.
+    expect(fr.result.about.affiliate).toContain("Cela ne change ni les pièces proposées, ni leur ordre.");
     expect(fr.result.about.resale).toContain("aucun ne rémunère Spotto");
     expect(fr.result.about.readPrice("x")).toContain("taille, de la couleur ou du pays de livraison");
     // La seconde main de luxe garde ses phrases à côté de ses liens (rien n'est déplacé de sa feuille).

@@ -45,6 +45,9 @@ export const RATE_LIMITS = {
   // mais chaque lecture interroge la base. L'app relit au plus toutes les
   // 20 s en usage normal ; au-delà, l'app n'affiche simplement rien.
   searchCapacityRead: { max: 30, windowMs: 10 * MINUTE },
+  // Affiliation : le lien d'une boutique juste après l'accord (une fois par
+  // membre en usage normal). Au-delà : 429, et l'app ouvre le lien direct.
+  affiliationLink: { max: 30, windowMs: HOUR },
   // Signalement d'un utilisateur ou d'une publication.
   report: { max: 20, windowMs: HOUR },
   // Abonnement à un autre utilisateur — limite un usage abusif type bot de

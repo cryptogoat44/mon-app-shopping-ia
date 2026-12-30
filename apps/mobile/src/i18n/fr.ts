@@ -867,9 +867,9 @@ export const fr = {
     viewShort: "Voir",
     affiliateDisclosure: "Lien affilié",
     // Aligné sur les conditions d'utilisation (projet, bloc 5 du Lot Q) —
-    // à revoir le jour où un programme d'affiliation sera actif.
+    // vrai que l'affiliation soit allumée ou non (30 décembre 2026).
     affiliateExplanation:
-      `Si vous achetez en passant par ce lien, ${BRAND} pourra à l'avenir percevoir une commission de la boutique, sans surcoût pour vous. Aucun programme d'affiliation n'est actif à ce jour.`,
+      `Si vous achetez en passant par ce lien, la boutique peut verser une commission à ${BRAND}, sans surcoût pour vous. Cela ne change ni les pièces proposées, ni leur ordre.`,
     affiliateHint: "Affiche ce que signifie « lien affilié ».",
     keep: "Garder",
     kept: "Gardée",
@@ -1123,8 +1123,8 @@ export const fr = {
       readPrice: (when: string) =>
         `« Prix lu sur le site » : le prix que ${BRAND} a lu sur la page de la boutique, au plus tôt ${when}. Il peut dépendre de la taille, de la couleur ou du pays de livraison.`,
       affiliateTitle: "Liens affiliés",
-      // Aligné sur affiliateExplanation et les conditions d'utilisation (à revoir le jour où un programme sera actif).
-      affiliate: `Si vous achetez par un lien marqué « Lien affilié », ${BRAND} pourra à l'avenir percevoir une commission de la boutique, sans surcoût pour vous. Aucun programme d'affiliation n'est actif à ce jour.`,
+      // Aligné sur affiliateExplanation et les conditions d'utilisation (vrai que l'affiliation soit allumée ou non).
+      affiliate: `Si vous achetez par un lien marqué « Lien affilié », la boutique peut verser une commission à ${BRAND}, sans surcoût pour vous. Cela ne change ni les pièces proposées, ni leur ordre.`,
       resaleTitle: "Seconde main",
       resale: `« Seconde main de luxe » ouvre des sites de revente choisis par ${BRAND}, rangés par ordre alphabétique ; aucun ne rémunère ${BRAND}. ${BRAND} ne voit ni leurs pièces, ni leur prix, ni leur état : c'est le site de revente qui en répond.`,
     },

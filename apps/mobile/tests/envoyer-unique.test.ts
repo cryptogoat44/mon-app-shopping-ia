@@ -246,8 +246,8 @@ describe("partout où une pièce part", () => {
   it("pièce reçue : « Envoyer » dans son menu, avec un lien de boutique ; personne à qui la faire suivre tant que le serveur ne le sait pas", () => {
     expect(received).toContain('...(piece.merchantUrl ? [{ key: "send", label: t.sendSheet.title, systemImage: "paperplane" as const, onPress: () => setSendTarget(piece) }] : []),');
     expect(received).toContain("card={null}");
-    // La mention « lien affilié » suit le lien partagé.
-    expect(received).toContain("affiliateUrl: piece.isAffiliate ? piece.merchantUrl : null,");
+    // Le lien partagé est celui de la boutique (30 décembre 2026) ; la mention ne suit que s'il est inconnu.
+    expect(received).toContain("affiliateUrl: piece.isAffiliate ? piece.merchantUrl : null,\n    merchantUrl: piece.isAffiliate ? (piece.directUrl ?? null) : piece.merchantUrl,");
   });
 });
 

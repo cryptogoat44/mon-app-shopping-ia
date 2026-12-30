@@ -39,6 +39,8 @@ import videoLinkAnalysisRoutes from "./routes/videoLinkAnalysis.js";
 import videoLinkFilmstripRoutes from "./routes/videoLinkFilmstrip.js";
 import videoLinkMediaRoutes from "./routes/videoLinkMedia.js";
 import looksRoutes from "./routes/looks.js";
+import affiliationRoutes from "./routes/affiliation.js";
+import { addAffiliateLinksToReplies } from "./lib/affiliation/replyLinks.js";
 import { flushAfterResponse } from "./lib/wishAlertsSend.js";
 import { MULTIPART_LIMITS, isTooManyPartsError } from "./lib/multipartErrors.js";
 import { ImageQueueFullError } from "./lib/imageSafety.js";
@@ -153,6 +155,10 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
     return { ...payload, message: localizeMessage(payload.message, reply.statusCode, requestLocale(request)) };
   });
 
+  // Affiliation (AFFILIATE_ENABLED, éteinte par défaut) : le lien affilié est
+  // posé dans la réponse, jamais dans la base (lib/affiliation/replyLinks.ts).
+  if (env.AFFILIATE_ENABLED) addAffiliateLinksToReplies(fastify);
+
   // Mise à jour obligatoire de l'app iPhone (lot « app iPhone prête »,
   // lib/appVersion.ts) : un build sous le minimum réglé chez Render reçoit
   // 426 sur tout appel, avant toute vérification de compte. Sans minimum
@@ -211,6 +217,8 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // défaut (LOOK_PAGES_ENABLED) ; la seule route sans compte d'un visiteur
   // est GET /api/looks/public/:token (routes/looks.ts).
   await fastify.register(looksRoutes);
+  // Affiliation : la question de l'accord et le lien d'une boutique. Éteinte : « rien à demander », liens directs.
+  await fastify.register(affiliationRoutes);
 
   // Exclue du filet anti-abus "default" : les sondes de disponibilité de
   // Render l'appellent très régulièrement, ça n'a rien à voir avec un abus.

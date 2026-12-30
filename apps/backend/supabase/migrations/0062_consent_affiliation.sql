@@ -1,0 +1,12 @@
+-- Affiliation (30 décembre 2026) : consentement « compter un achat fait par un
+-- Lien affilié ». Le réseau de la boutique dépose un témoin dans le navigateur
+-- pour rattacher l'achat à Spotto : le membre l'accepte ou le refuse, et peut
+-- changer d'avis dans Réglages. Facultatif, comme « statistiques » : chaque
+-- choix est un nouvel événement daté et versionné.
+--
+-- Une valeur de plus dans la liste des consentements, rien d'autre : aucune
+-- donnée existante lue, modifiée ni supprimée. Rejouable sans risque.
+-- Sans elle, l'app ne pose aucune question et tous les liens restent directs.
+-- ⚠️ Une valeur ajoutée à une liste ne se retire pas : sans effet tant que
+-- personne n'a répondu.
+alter type consent_type add value if not exists 'affiliate_links';

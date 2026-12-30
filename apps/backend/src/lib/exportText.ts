@@ -1142,6 +1142,7 @@ export const CONSENT_TYPE_LABELS: Record<ConsentType, Bilingual> = {
   analytics: { fr: "Statistiques d'usage", en: "Usage statistics" },
   marketing_email: { fr: "E-mails d'information", en: "Information emails" },
   analyse_video_ia: { fr: "Analyse automatique des vidéos par une IA", en: "Automatic video analysis by an AI" },
+  affiliate_links: { fr: "Suivi des achats par lien affilié", en: "Purchase tracking through affiliate links" },
 };
 
 /** Phrase qui suit l'auteur de la notification. */

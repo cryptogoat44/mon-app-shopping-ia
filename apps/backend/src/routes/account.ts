@@ -17,6 +17,7 @@ import { env } from "../env.js";
 import { collectExport } from "../lib/exportData.js";
 import { localDay, resolveTimeZone } from "../lib/exportFormat.js";
 import { exportContentSecurityPolicy, renderExportHtml } from "../lib/exportHtml.js";
+import { forgetAffiliateChoice } from "../lib/affiliation/consent.js";
 import { collectLookups } from "../lib/exportLookups.js";
 import { requestLocale } from "../lib/locale.js";
 import { isAdmin } from "../lib/moderation.js";
@@ -186,6 +187,8 @@ export default async function accountRoutes(fastify: FastifyInstance) {
       request.log.error({ error }, "Échec d'enregistrement du consentement");
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
+    // Suivi des achats par lien affilié : le nouveau choix vaut dès la réponse suivante.
+    if (parsed.data.consents.some((consent) => consent.type === "affiliate_links")) forgetAffiliateChoice(userId);
 
     return reply.code(204).send();
   });

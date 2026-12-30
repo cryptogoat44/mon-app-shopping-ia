@@ -8,7 +8,7 @@ import { addToWishlist } from "@/api/client";
 import type { Piece } from "@/api/types";
 import { republishWish } from "@/lib/api";
 import { ApiError } from "@/lib/api-error";
-import { isAffiliateLink } from "@/lib/affiliate-link";
+import { linkToShare } from "@/lib/affiliate-link";
 import { useAuth } from "@/lib/auth-context";
 import { backgroundSnapshot, isFreshSearch, onBackgroundArrival, subscribeBackground } from "@/lib/background-search";
 import { afterForeignScreen } from "@/lib/foreign-screen";
@@ -216,10 +216,10 @@ export function useRecentSearchActions(history: { reload: () => void; onRead: (l
     }
   }
 
-  /** Le lien de la boutique et, pour un lien affilié, sa mention (le message du partage d'un résultat). */
+  /** Le lien de la boutique, jamais un lien affilié (lib/affiliate-link.ts ; le message du partage d'un résultat). */
   async function shareLink(piece: Piece, mode: "share" | "copy") {
-    const url = piece.affiliateUrl ?? piece.merchantUrl ?? "";
-    const message = t.result.shareMessage(piece.name, url, isAffiliateLink(piece));
+    const link = linkToShare(piece);
+    const message = t.result.shareMessage(piece.name, link.url ?? "", link.affiliate);
     // Lot 7 (fluidité) : décidé avant le `try` (même règle).
     const copy = mode === "copy" || (Platform.OS === "web" && !(typeof navigator !== "undefined" && "share" in navigator));
     try {

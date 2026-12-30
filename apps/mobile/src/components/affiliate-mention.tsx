@@ -11,7 +11,7 @@ import { themedStyles } from "@/theme/themed-styles";
 // Il ne décide rien : `isAffiliate` vient toujours de la règle unique
 // (lib/affiliate-link.ts dans l'app, ou `isAffiliate` calculé de la même
 // façon par le serveur quand il ne renvoie que le lien à ouvrir).
-// Aujourd'hui aucun lien n'est affilié : rien ne s'affiche nulle part.
+// Tant que l'affiliation est éteinte : rien ne s'affiche nulle part.
 //
 // Trois formes :
 // - seule (par défaut) : le texte, là où la place manque (carte d'une

@@ -777,7 +777,7 @@ export const en: Catalog = {
     viewShort: "View",
     affiliateDisclosure: "Affiliate link",
     affiliateExplanation:
-      `If you buy through this link, ${BRAND} may in the future receive a commission from the shop, at no extra cost to you. No affiliate program is active at this time.`,
+      `If you buy through this link, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
     affiliateHint: "Explains what “affiliate link” means.",
     keep: "Save",
     kept: "Saved",
@@ -971,7 +971,7 @@ export const en: Catalog = {
       readPrice: (when: string) =>
         `“Price read on the site”: the price ${BRAND} read on the shop's page, ${when} at the earliest. It may depend on the size, color or delivery country.`,
       affiliateTitle: "Affiliate links",
-      affiliate: `If you buy through a link marked “Affiliate link”, ${BRAND} may in the future receive a commission from the shop, at no extra cost to you. No affiliate program is active at this time.`,
+      affiliate: `If you buy through a link marked “Affiliate link”, the shop may pay ${BRAND} a commission, at no extra cost to you. It changes neither the pieces suggested nor their order.`,
       resaleTitle: "Pre-owned",
       resale: `“Pre-owned luxury” opens resale sites chosen by ${BRAND}, listed in alphabetical order; none of them pays ${BRAND}. ${BRAND} doesn't see their pieces, prices or condition: the resale site answers for them.`,
     },

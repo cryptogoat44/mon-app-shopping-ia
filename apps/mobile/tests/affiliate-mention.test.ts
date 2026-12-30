@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
-import { affiliateMentionForm, isAffiliateLink, type AffiliateMentionForm } from "../src/lib/affiliate-link";
+import { affiliateMentionForm, isAffiliateLink, linkToShare, type AffiliateMentionForm } from "../src/lib/affiliate-link";
 
 // Lot « mention Lien affilié » : la mention est VISIBLE partout où un lien
 // vers une boutique est montré, ouvert ou partagé — et nulle part tant
@@ -258,9 +258,18 @@ describe("aucun endroit oublié", () => {
   });
 });
 
-describe("liens partagés : la mention voyage avec le lien", () => {
+// Affiliation (30 décembre 2026) : hors de l'app part toujours le lien de la boutique. La mention ne sert plus que si le
+// lien de la boutique est inconnu (réponse d'un ancien serveur).
+describe("liens partagés : le lien de la boutique, jamais un lien affilié", () => {
+  it("la règle : le lien de la boutique d'abord ; à défaut, le lien affilié et sa mention", () => {
+    expect(linkToShare(affiliated)).toEqual({ url: affiliated.merchantUrl, affiliate: false });
+    expect(linkToShare(direct)).toEqual({ url: direct.merchantUrl, affiliate: false });
+    expect(linkToShare({ merchantUrl: null, affiliateUrl: affiliated.affiliateUrl })).toEqual({ url: affiliated.affiliateUrl, affiliate: true });
+    expect(linkToShare({ merchantUrl: null, affiliateUrl: null })).toEqual({ url: null, affiliate: false });
+  });
+
   it("proposition partagée depuis le Résultat : la règle, puis le texte (français et anglais)", () => {
-    expect(read("app/(app)/spot/result.tsx")).toContain("t.result.shareMessage(target.name, url, isAffiliateLink(target))");
+    expect(read("app/(app)/spot/result.tsx")).toContain('t.result.shareMessage(target.name, link.url ?? "", link.affiliate)');
     expect(fr.result.shareMessage("Veste", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Veste\nhttps://reseau.example/clic?id=1 (lien affilié)\n\nRepérée avec Spotto.");
     expect(en.result.shareMessage("Jacket", affiliated.affiliateUrl, isAffiliateLink(affiliated))).toBe("Jacket\nhttps://reseau.example/clic?id=1 (affiliate link)\n\nSpotted with Spotto.");
     for (const links of [direct, none]) {
@@ -271,7 +280,7 @@ describe("liens partagés : la mention voyage avec le lien", () => {
 
   it("envie partagée hors de Spotto : la règle aussi (texte testé dans share-wish.test.ts)", () => {
     const share = read("lib/share-wish.ts");
-    expect(share).toContain("return isAffiliateLink(item);");
+    expect(share).toContain("return linkToShare(item).affiliate;");
     expect(share).toContain("wishShareIsAffiliate(item) ? ` ${t.wishlistItem.affiliateMention}` : \"\"");
     // Croquis 39 « Un seul Envoyer » : « Copier le lien » et « Partager vers… » de la feuille « Envoyer » d'une envie.
     expect(read("components/send-sheet.tsx")).toContain("(await shareWishOutside(target))");

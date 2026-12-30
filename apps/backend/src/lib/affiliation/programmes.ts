@@ -1,0 +1,132 @@
+// Affiliation : le seul endroit qui fabrique un lien affilié (demande du
+// fondateur, 30 décembre 2026 : « tout soit prêt dès que je suis affilié »).
+//
+// Règles, dans cet ordre :
+// - ouvrir la boutique passe TOUJOURS avant la commission : au moindre doute
+//   (programme inconnu, arrêté, plus relu depuis 26 heures, page d'un autre
+//   site, lien trop long), le lien direct de la boutique ;
+// - la base ne garde que des liens directs. Le lien affilié est posé au
+//   moment de répondre (replyLinks.ts) : un programme qui s'arrête ne laisse
+//   aucun lien cassé derrière lui ;
+// - rien du membre dans un lien : la référence du clic est l'empreinte de la
+//   page de la boutique, la même pour tout le monde ;
+// - une commission ne change jamais ni les propositions, ni leur ordre : ce
+//   fichier n'est lu par aucun classement (tests/affiliation.test.ts) ;
+// - jamais un site de « Seconde main de luxe » : sa feuille dit qu'aucun de
+//   ses liens n'est affilié ;
+// - le serveur ne suit jamais lui-même un lien affilié (ce serait un faux clic).
+//
+// INTERRUPTEUR : AFFILIATE_ENABLED (src/env.ts), éteint par défaut.
+import { createHash } from "node:crypto";
+import { PROGRAMMES_AFFILIATION, type ProgrammeAffilie } from "../../listes/programmesAffiliation.js";
+import { SITES_DE_REVENTE } from "../../listes/secondeMainDeLuxe.js";
+import { isGoogleLink, isTrackingParam, siteOf } from "../../services/matchFilters.js";
+import { WEB_URL_MAX_LENGTH } from "../validation.js";
+
+/** Un programme qui a accepté Spotto. */
+export interface Programme {
+  network: string;
+  name: string;
+  /** Sites acceptés par la boutique (sans « www. ») ; leurs sous-domaines sont compris. */
+  domains: readonly string[];
+  /** Le lien du réseau vers cette page, avec la référence du clic. */
+  link: (page: string, ref: string) => string;
+}
+
+/** Au-delà, les programmes relus d'un réseau ne valent plus : liens directs. */
+export const PROGRAMMES_FRESH_MS = 26 * 60 * 60_000;
+
+const RESALE_DOMAINS: ReadonlySet<string> = new Set(SITES_DE_REVENTE.map((site) => siteOf(new URL(site.recherche.replace("{mots}", "x")).hostname).domain));
+
+/** « https://www.Exemple.com/fr », « *.exemple.com » → « exemple.com » ; null si ce n'est pas un nom de site. */
+export function programmeDomain(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const host = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^[a-z]+:\/\//, "")
+    .replace(/[/?#:].*$/, "")
+    .replace(/^\*\./, "")
+    .replace(/^www\./, "");
+  return /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/.test(host) ? host : null;
+}
+
+function fromList(entry: ProgrammeAffilie): Programme {
+  return {
+    network: entry.reseau,
+    name: entry.boutique,
+    domains: entry.adresses,
+    link: (page, ref) => entry.lien.replace("{ref}", ref).replace("{page}", () => encodeURIComponent(page)),
+  };
+}
+
+const LISTED = PROGRAMMES_AFFILIATION.map(fromList);
+
+let listed: readonly Programme[] = LISTED;
+/** Programmes relus chez un réseau (Awin), avec l'heure de lecture. */
+let read: { at: number; programmes: readonly Programme[] } | null = null;
+
+/** Remplace d'un coup les programmes lus chez Awin. */
+export function setReadProgrammes(programmes: readonly Programme[], at: number = Date.now()): void {
+  read = { at, programmes };
+}
+
+/** Tests seulement : la liste écrite à la main, et l'oubli de tout le reste. */
+export function resetProgrammes(list: readonly ProgrammeAffilie[] = PROGRAMMES_AFFILIATION): void {
+  listed = list.map(fromList);
+  read = null;
+}
+
+/** Les programmes utilisables maintenant : la liste d'abord (choisie à la main), puis ceux relus depuis moins de 26 heures. */
+export function activeProgrammes(now: number = Date.now()): readonly Programme[] {
+  return read !== null && now - read.at < PROGRAMMES_FRESH_MS ? [...listed, ...read.programmes] : listed;
+}
+
+/** Le programme de ce site : le nom le plus précis l'emporte (« fr.exemple.com » avant « exemple.com ») ; à égalité, le premier. */
+export function programmeOf(host: string, now: number = Date.now()): Programme | null {
+  const site = host.toLowerCase().replace(/^www\./, "");
+  let best: { programme: Programme; length: number } | null = null;
+  for (const programme of activeProgrammes(now)) {
+    for (const domain of programme.domains) {
+      if ((site === domain || site.endsWith(`.${domain}`)) && domain.length > (best?.length ?? 0)) best = { programme, length: domain.length };
+    }
+  }
+  return best?.programme ?? null;
+}
+
+/** Tous les sites dont le lien peut être affilié maintenant. */
+export function affiliateSites(now: number = Date.now()): string[] {
+  return [...new Set(activeProgrammes(now).flatMap((programme) => programme.domains))].filter((domain) => !RESALE_DOMAINS.has(siteOf(domain).domain));
+}
+
+/** La référence du clic : une empreinte courte de la page, sans rien du membre. */
+export function clickReference(page: string): string {
+  return `s${createHash("sha256").update(page).digest("hex").slice(0, 16)}`;
+}
+
+/** La page sans les paramètres de suivi d'une autre publicité (« utm_source=google »…), qui feraient compter l'achat ailleurs. */
+function withoutTracking(url: URL): string {
+  const extra = [...new Set(url.searchParams.keys())].filter(isTrackingParam);
+  if (extra.length === 0) return url.href;
+  const page = new URL(url.href);
+  for (const name of extra) page.searchParams.delete(name);
+  return page.href;
+}
+
+/** Le lien affilié vers cette page de boutique, ou null : ouvrir le lien direct. */
+export function affiliateLinkFor(merchantUrl: string | null | undefined, now: number = Date.now()): string | null {
+  if (!merchantUrl) return null;
+  let url: URL;
+  try {
+    url = new URL(merchantUrl);
+  } catch {
+    return null;
+  }
+  if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username !== "" || url.password !== "") return null;
+  if (isGoogleLink(merchantUrl) || RESALE_DOMAINS.has(siteOf(url.hostname).domain)) return null;
+  const programme = programmeOf(url.hostname, now);
+  if (!programme) return null;
+  const page = withoutTracking(url);
+  const link = programme.link(page, clickReference(page));
+  return link.length <= WEB_URL_MAX_LENGTH ? link : null;
+}
