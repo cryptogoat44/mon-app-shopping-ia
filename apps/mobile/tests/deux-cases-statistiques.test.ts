@@ -16,6 +16,8 @@ vi.mock("../src/lib/image-file", () => ({ imageFileFromUri: vi.fn() }));
 
 import { recordAnalyticsChoice, recordPieceTrendsChoice } from "../src/lib/api";
 import { pieceTrendsShown, shouldAskAnalytics, shouldAskPieceTrends } from "../src/lib/policy-notice";
+import { privacyPolicy } from "../src/legal/confidentialite";
+import { privacyPolicyEn } from "../src/legal/confidentialite.en";
 import { fr } from "../src/i18n/fr";
 import { en } from "../src/i18n/en";
 
@@ -97,5 +99,26 @@ describe("ce qui part au serveur", () => {
     await recordAnalyticsChoice(true);
     expect(sent).toEqual([{ consents: [{ type: "analytics", version: CONSENT_VERSIONS.analytics, granted: true }] }]);
     expect(consentSet).toHaveBeenLastCalledWith(true);
+  });
+});
+
+describe("la politique de confidentialité (points 11, 15, 18 et 19)", () => {
+  const text = (doc: typeof privacyPolicy) => doc.sections.flatMap((section) => section.blocks.flat()).join("\n");
+
+  it("français : les phrases de l'avocat, et plus aucune trace des anciennes", () => {
+    for (const phrase of [
+      "Ouvrir les liens vers les marchands et repérer les pannes : notre intérêt légitime. Comprendre quelles pièces intéressent : votre consentement.",
+      "Ces statistiques ne sont pas vendues. Seuls nos hébergeurs les stockent pour nous.",
+      "Si un réseau d'affiliation nous signale un achat, nous notons seulement la date. Les statistiques sur les pièces sont rattachées à votre compte.",
+      "3 mois, ou dès que vous retirez votre accord ou supprimez votre compte. Les tendances déjà calculées, sans lien avec votre compte, restent.",
+      "Une copie peut rester un temps dans les sauvegardes de notre hébergeur, quand il en garde,",
+      "nous referions les effacements demandés depuis.",
+    ]) expect(text(privacyPolicy), phrase).toContain(phrase);
+    for (const gone of ["user agent", "Mesurer les clics", "immédiatement et définitivement"]) expect(text(privacyPolicy), gone).not.toContain(gone);
+  });
+
+  it("anglais : la même chose", () => {
+    for (const phrase of ["Opening links to retailers and spotting failures: our legitimate interest. Understanding which pieces are of interest: your consent.", "These statistics are not sold. Only our hosting providers store them for us.", "we only note the date", "3 months, or as soon as you withdraw your consent or delete your account.", "A copy may remain for a while in our hosting provider's backups, when it keeps any,", "we would redo the erasures requested since then."]) expect(text(privacyPolicyEn), phrase).toContain(phrase);
+    for (const gone of ["user agent", "Measuring clicks", "immediately and permanently"]) expect(text(privacyPolicyEn), gone).not.toContain(gone);
   });
 });

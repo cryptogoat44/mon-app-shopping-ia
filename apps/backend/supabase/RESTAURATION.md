@@ -42,8 +42,11 @@ La restauration est le dernier recours, parce qu'elle efface tout ce que les gen
 3. Attendez. Le projet est indisponible pendant la restauration, de quelques minutes à plus longtemps selon la taille de la base. Supabase prévient quand c'est fini.
 4. **Rejouez les migrations appliquées après la sauvegarde.** Comparez l'heure de la sauvegarde aux dates du [registre](REGISTRE-MIGRATIONS.md). Toute migration passée en production après cette heure est absente de la base restaurée. Rejouez-la dans l'ordre ; elles sont rejouables.
 5. **Vérifiez** : lancez les fichiers de vérification en lecture seule de `supabase/verifications/`, puis ouvrez `https://spotto-api.onrender.com/health/deep` une fois le serveur relancé.
-6. **Relancez le serveur** : Render → spotto-api → **Resume Service**.
-7. Notez l'incident dans le carnet d'incidents de [MISE-EN-LIGNE.md](../../../MISE-EN-LIGNE.md) : quoi, quand, la sauvegarde utilisée, ce qui a été perdu.
+6. **Refaites les effacements.** La base restaurée contient de nouveau ce que des membres avaient fait effacer depuis la sauvegarde : comptes supprimés, recherches effacées, accords retirés. La politique de confidentialité promet de refaire ces effacements : préparez-les avec Claude, avant de rouvrir le service (voir ci-dessous).
+7. **Relancez le serveur** : Render → spotto-api → **Resume Service**.
+8. Notez l'incident dans le carnet d'incidents de [MISE-EN-LIGNE.md](../../../MISE-EN-LIGNE.md) : quoi, quand, la sauvegarde utilisée, ce qui a été perdu.
+
+ⓘ **Comment retrouver les effacements à refaire.** Rien dans la base restaurée ne dit ce qui a été effacé après la sauvegarde. Avant de cliquer sur **Restore**, si la base abîmée répond encore, gardez-en la liste des numéros de comptes (`select id from auth.users`) : un compte présent dans la sauvegarde mais absent de cette liste avait été supprimé, et doit l'être de nouveau. Même méthode pour les recherches (`select id from product_searches`) et pour les accords retirés (`select user_id, type, document_version, granted_at, revoked_at from consents`). Ces listes sont des données personnelles : gardez-les sur votre Mac, jamais dans Git, et effacez-les une fois l'incident clos. Si la base ne répond plus du tout, les journaux de Render disent seulement quand des comptes ont été supprimés, pas lesquels : prévenez Claude avant de rouvrir le service.
 
 ⓘ Si des comptes ont été créés entre la sauvegarde et l'incident, ils n'existent plus dans la base restaurée. Leurs propriétaires devront se réinscrire. Des photos envoyées pendant cette période peuvent rester dans le stockage, sans fiche ; elles ne gênent pas le service.
 

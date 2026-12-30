@@ -237,9 +237,9 @@ describe("politique de confidentialité : vidéos, lien analysé, fonctions du s
     expect(section(privacyPolicy, "Pourquoi, et sur quelle base")).toContain("votre consentement, demandé à la première utilisation et de nouveau quand son texte change, que vous pouvez retirer à tout moment (Réglages → Vos données)");
     expect(section(privacyPolicyEn, "Why, and on what basis")).toContain("your consent, asked the first time you use it and again when its text changes, which you can withdraw at any time (Settings → Your data)");
     // Chaque choix est enregistré avec la version du texte présenté (POST /api/consents).
-    // 30 décembre 2026 : les récompenses d'achat (« affiliate_links ») s'y ajoutent.
-    expect(section(privacyPolicy, "Les données que nous utilisons")).toContain("pour les statistiques d'usage, l'analyse automatique des vidéos, la précision de la pièce avec l'IA et les récompenses d'achat, chacun avec sa date et la version du texte qui vous a été présenté.");
-    expect(section(privacyPolicyEn, "The data we use")).toContain("for usage statistics, automatic video analysis, naming the piece with the AI and purchase rewards, each with its date and the version of the text shown to you.");
+    // 30 décembre 2026 : les récompenses d'achat (« affiliate_links ») et les pièces qui plaisent (« piece_trends ») s'y ajoutent.
+    expect(section(privacyPolicy, "Les données que nous utilisons")).toContain("pour les statistiques d'usage, les pièces qui plaisent, l'analyse automatique des vidéos, la précision de la pièce avec l'IA et les récompenses d'achat, chacun avec sa date et la version du texte qui vous a été présenté.");
+    expect(section(privacyPolicyEn, "The data we use")).toContain("for usage statistics, pieces people like, automatic video analysis, naming the piece with the AI and purchase rewards, each with its date and the version of the text shown to you.");
     // Le code : l'app n'appelle plus l'analyse d'un lien.
     expect(readFileSync(join(__dirname, "../src/lib/api.ts"), "utf8").replace(/^\s*\/\/.*$/gm, "")).not.toMatch(/video-links\/analyze/);
   });
