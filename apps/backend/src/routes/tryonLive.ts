@@ -21,6 +21,7 @@
 // tient que dans NOTRE app : le jeton de Decart n'est lié ni à l'image de la
 // pièce ni à la consigne, et une app modifiée pourrait en envoyer d'autres. À
 // régler avec Decart avant d'allumer TRYON_LIVE_ENABLED (SETUP.md, section 7).
+// Réservés aux majeurs, et ouverts en France seulement (listes/paysReglementes.ts).
 // Consentement à part de celui de la photo (un autre prestataire), et un par
 // mode : lib/tryon/liveConsent.ts.
 import { pipeline, Transform, type TransformCallback } from "node:stream";
@@ -50,7 +51,6 @@ import { logLiveConfigState, readLiveConfig, TRYON_LIVE_CONSENT_VERSION, type Li
 import { garmentPrompt } from "../lib/tryon/prompt.js";
 import { createLiveProvider } from "../lib/tryon/providers/live.js";
 import {
-  accessRefusalBody,
   BUDGET_REACHED,
   BUSY,
   ESSAYAGE_NOT_FOUND,
@@ -96,7 +96,7 @@ import {
   type V2Refusal,
   type V2Reservation,
 } from "../lib/tryon/storeV2.js";
-import { tryonCountryGuard } from "../lib/tryon/country.js";
+import { videoAndMirrorCountryGuard } from "../lib/tryon/country.js";
 import { activeTryonConfig } from "../lib/tryon/switch.js";
 import { UploadSlots } from "../lib/tryon/uploadSlots.js";
 import { finishLiveTry, settleVideo } from "../lib/tryon/videoJobs.js";
@@ -203,8 +203,6 @@ export interface TryonLiveRoutesOptions {
   liveState?: LiveConfigState;
   /** Fournisseur (tests : le faux, réglé) ; sinon celui de TRYON_LIVE_PROVIDER. */
   provider?: LiveTryonProvider;
-  /** Âge minimum (tests) ; sinon TRYON_MINIMUM_AGE. */
-  minimumAge?: 15 | 18;
   /** Horloge (tests). */
   now?: () => Date;
 }
@@ -216,7 +214,6 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
   const liveState = options.liveState ?? readLiveConfig(env, production);
   logLiveConfigState(liveState, fastify.log);
   const now = options.now ?? (() => new Date());
-  const requireAdult = (options.minimumAge ?? env.TRYON_MINIMUM_AGE) === 18;
   const db = fastify.supabaseAdmin;
   const flag = featureFlagReader(fastify, "tryon");
   const slots = new UploadSlots(MAX_UPLOADS);
@@ -228,7 +225,7 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
       : null;
   type Context = NonNullable<typeof context>;
 
-  const countryOpen = tryonCountryGuard(fastify);
+  const countryOpen = videoAndMirrorCountryGuard(fastify);
 
   /** Pour suivre et terminer un essai : même si le drapeau vient d'être éteint. */
   const prepared = async (): Promise<Context | null> => (context && (await formulasReady(fastify)) ? context : null);
@@ -239,10 +236,11 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
     return prepared();
   }
 
-  /** Âge et consentement (celui de Decart pour ce mode). Lève si la base ne répond pas. */
+  /** Âge et consentement (celui de Decart pour ce mode) : 18 ans toujours, même
+   * si l'essayage photo ouvre un jour à 15 ans. Lève si la base ne répond pas. */
   async function accessProblem(userId: string, feature: LiveFeature): Promise<Refusal | null> {
-    const refusal = accessRefusal(profileFor(await readLiveProfile(db, userId), feature), TRYON_LIVE_CONSENT_VERSION, requireAdult);
-    return refusal && { status: 403, body: accessRefusalBody(refusal, requireAdult) };
+    const refusal = accessRefusal(profileFor(await readLiveProfile(db, userId), feature), TRYON_LIVE_CONSENT_VERSION);
+    return refusal && { status: 403, body: ACCESS_REFUSALS[refusal] };
   }
 
   /** L'accord de ce mode tel que la base le garde en ce moment : elle compare ce
@@ -331,7 +329,7 @@ export default async function tryonLiveRoutes(fastify: FastifyInstance, options:
       itemId,
       mode,
       subscriptions: quotaSettings().subscriptionsEnabled,
-      requireAdult,
+      requireAdult: true,
       consentVersion: await consentToMatch(userId, video ? "video" : "live"),
       seconds,
       priceUsd: video ? live.videoPricePerSecondUsd : live.livePricePerSecondUsd,

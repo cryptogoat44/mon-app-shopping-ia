@@ -335,15 +335,15 @@ describe("accès", () => {
     await bench({ profile: { ...BOTH_CONSENTS, age_status: "minor" } });
     expect((await start()).json().error).toBe("tryon_minor");
     await app!.close();
+    // Adapté le 30 décembre 2026 (avocat) : même si la photo ouvre un jour à 15 ans, le miroir reste réservé aux majeurs.
     await bench({ minimumAge: 15, profile: { ...BOTH_CONSENTS, age_status: null, age_checked_at: null } });
-    expect((await start()).statusCode).toBe(200);
-    await app!.close();
-    // À 15 ans : trop jeune reste trop jeune ; refusé pour moins de 18 ans, à redemander.
-    await bench({ minimumAge: 15, profile: { ...BOTH_CONSENTS, age_status: "minor", age_minimum: 15 } });
-    expect((await start()).json()).toEqual({ error: "tryon_minor", message: "L'essayage virtuel est réservé aux personnes de 15 ans et plus." });
-    await app!.close();
-    await bench({ minimumAge: 15, profile: { ...BOTH_CONSENTS, age_status: "minor" } });
     expect((await start()).json().error).toBe("tryon_age_required");
+    await app!.close();
+    await bench({ minimumAge: 15, profile: { ...BOTH_CONSENTS, age_status: "minor", age_minimum: 15 } });
+    expect((await start()).json()).toEqual({ error: "tryon_minor", message: "L'essayage virtuel est réservé aux personnes majeures." });
+    await app!.close();
+    await bench({ minimumAge: 15 });
+    expect((await start()).statusCode).toBe(200);
   });
 
   it("éteint (interrupteurs, réglages, essayage, drapeau, vidéo seule) : 503, rien de réservé ni demandé", async () => {

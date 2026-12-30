@@ -257,7 +257,7 @@ describe("envoyer une vidéo", () => {
       expect(response.statusCode, label).toBe(status);
       expect(response.json().error, label).toBe(error);
     }
-    const intimate = await send({ itemId: BIKINI }, clip(), { "accept-language": "en-GB" });
+    const intimate = await send({ itemId: BIKINI }, clip(), { "accept-language": "en-FR" });
     expect(intimate.json().message).toBe("Swimwear and lingerie can't be tried on.");
     expect(reserved(fake)).toEqual([]);
     expect(provider.submitted).toEqual([]);
@@ -299,7 +299,8 @@ describe("envoyer une vidéo", () => {
       // Des membres sans vidéo dans leur formule, bien plus que la limite commune.
       await bench({ formula: GRATUIT });
       const refused = new Set<number>();
-      for (let index = 0; index < RATE_LIMITS.tryonLiveGlobal.max + 5; index += 1) refused.add((await send({}, clip(), { "x-membre": randomUUID() })).statusCode);
+      // Des comptes neufs : leur téléphone dit la France, seule ouverte à la vidéo (30 décembre 2026).
+      for (let index = 0; index < RATE_LIMITS.tryonLiveGlobal.max + 5; index += 1) refused.add((await send({}, clip(), { "x-membre": randomUUID(), "x-app-region": "FR" })).statusCode);
       expect([...refused]).toEqual([403]);
       await app!.close();
       await bench();
@@ -572,13 +573,17 @@ describe("accès et interrupteurs", () => {
     expect((await send()).statusCode).toBe(202);
   });
 
-  it("mineur ou âge inconnu : 403 à 18 ans ; à 15 ans, rien n'est demandé", async () => {
+  // Adapté le 30 décembre 2026 (avocat) : la vidéo reste réservée aux majeurs, même si la photo ouvre un jour à 15 ans.
+  it("mineur ou âge inconnu : 403, même si l'essayage photo est ouvert à 15 ans", async () => {
     await bench({ profile: { ...BOTH_CONSENTS, age_status: null, age_checked_at: null } });
     expect((await send()).json().error).toBe("tryon_age_required");
     await app!.close();
-    const { fake } = await bench({ minimumAge: 15, profile: { ...BOTH_CONSENTS, age_status: null, age_checked_at: null } });
+    await bench({ minimumAge: 15, profile: { ...BOTH_CONSENTS, age_status: null, age_checked_at: null } });
+    expect((await send()).json().error).toBe("tryon_age_required");
+    await app!.close();
+    const { fake } = await bench({ minimumAge: 15 });
     expect((await send()).statusCode).toBe(202);
-    expect(reserved(fake)[0]!.args.p_require_adult).toBe(false);
+    expect(reserved(fake)[0]!.args.p_require_adult).toBe(true);
   });
 
   const off: [string, BenchSetup & AppSetup][] = [

@@ -101,7 +101,7 @@ import {
 } from "../lib/tryon/replies.js";
 import { acceptConsent, hasTriedItem, insertReport, readConsentGiven, readTryonProfile, recordAgeStatus, recordAlertOnce, withdrawConsent } from "../lib/tryon/store.js";
 import { acceptConsentV2, acceptLiveConsent, readFormulaRemaining, readLiveProfile, recordAgeAtFifteen, withdrawLiveConsent } from "../lib/tryon/storeV2.js";
-import { tryonClosedFor } from "../lib/memberCountry.js";
+import { tryonClosedFor, videoAndMirrorClosedFor } from "../lib/memberCountry.js";
 import { tryonCountryGuard } from "../lib/tryon/country.js";
 import { activeTryonConfig } from "../lib/tryon/switch.js";
 import { isWornPiece } from "../lib/tryon/wornPiece.js";
@@ -251,10 +251,12 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
     return monthlyLedger(db, userId, quota.config, quota.monthlyLimit, now);
   }
 
-  /** Vidéo et direct dans le statut : seulement ceux qui sont allumés. */
-  async function liveStatus(userId: string): Promise<Pick<Extract<TryonStatus, { enabled: true }>, "video" | "live">> {
-    if (liveState.state !== "ready") return {};
+  /** Vidéo et direct dans le statut : seulement ceux qui sont allumés, là où ils sont ouverts. */
+  async function liveStatus(request: FastifyRequest, userId: string): Promise<Pick<Extract<TryonStatus, { enabled: true }>, "video" | "live">> {
+    if (liveState.state !== "ready" || (await videoAndMirrorClosedFor(fastify, request, userId))) return {};
     const [profile, left] = await Promise.all([readLiveProfile(db, userId), readFormulaRemaining(db, userId, quotaSettings().subscriptionsEnabled)]);
+    // Majeurs seulement : si la photo ouvre à 15 ans, l'âge n'est plus demandé, et seul un membre connu majeur les voit.
+    if (minimumAge !== 18 && ageGateOf(profile) !== "adult") return {};
     const shown = (feature: LiveFeature, quota: { limit: number; left: number }) => ({
       available: quota.limit > 0,
       limit: quota.limit,
@@ -422,7 +424,7 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
         const [profile, remaining, live, sharing, publishing] = await Promise.all([
           profileOf(userId, formulas),
           ledger.remaining(),
-          formulas ? liveStatus(userId) : {},
+          formulas ? liveStatus(request, userId) : {},
           sharesReady(fastify),
           publishingReady(fastify),
         ]);
@@ -487,8 +489,8 @@ export default async function tryonRoutes(fastify: FastifyInstance, options: Try
       const current = mode === "photo" ? TRYON_CONSENT_VERSION : TRYON_LIVE_CONSENT_VERSION;
       try {
         const formulas = await formulasReady(fastify);
-        if (mode !== "photo" && (!formulas || liveState.state !== "ready" || !liveState.config[mode])) return reply.code(503).send(FEATURE_DISABLED);
-        const requireAdult = adultsOnly(formulas);
+        if (mode !== "photo" && (!formulas || liveState.state !== "ready" || !liveState.config[mode] || (await videoAndMirrorClosedFor(fastify, request, userId)))) return reply.code(503).send(FEATURE_DISABLED);
+        const requireAdult = mode !== "photo" || adultsOnly(formulas);
         const age = ageGateOf(await profileOf(userId, formulas), requireAdult);
         if (age === "unknown") return reply.code(403).send(ACCESS_REFUSALS.tryon_age_required);
         if (age === "minor") return reply.code(403).send(accessRefusalBody("tryon_minor", requireAdult));

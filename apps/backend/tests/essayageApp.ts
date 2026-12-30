@@ -83,6 +83,8 @@ export interface BenchSetup {
   flag?: boolean;
   /** Profil du membre ; null : aucun. Par défaut : majeur, les deux consentements donnés. */
   profile?: Row | null;
+  /** Le pays gardé avec le compte (0073) ; null : aucun. Par défaut la France, seule ouverte à la vidéo et au miroir. */
+  country?: string | null;
 }
 
 export const BOTH_CONSENTS: Row = {
@@ -108,6 +110,7 @@ export function database(setup: BenchSetup = {}) {
   };
   fake = fakeSupabase({ ...setup.db, failWrite, rpc });
   fake.table("feature_flags").push({ key: "tryon", enabled: setup.flag ?? true, updated_at: NOW.toISOString() });
+  if (setup.country !== null) for (const user_id of [USER, OTHER]) fake.table("member_country").push({ user_id, country: setup.country ?? "FR" });
   fake.table("product_searches").push({ id: SEARCH, user_id: USER }, { id: OTHER_SEARCH, user_id: OTHER });
   const piece = (id: string, product_name: string, fields: Row = {}) => ({
     id,

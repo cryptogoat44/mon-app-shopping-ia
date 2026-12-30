@@ -17,5 +17,12 @@
  * général : lois sur les données du visage (Illinois, Texas). */
 export const PAYS_SANS_ESSAYAGE: readonly string[] = ["US"];
 
+/** Vidéo et miroir de l'essayage (Decart) : l'inverse, SEULS ces pays sont
+ * ouverts, et il faut qu'aucun signe n'en dise un autre ; pays inconnu, fermé
+ * (avocat, 30 décembre 2026 : Decart peut garder les images et entraîner son IA
+ * avec). Un téléphone réglé sur un département d'outre-mer a son propre code
+ * (La Réunion : "RE", Guadeloupe : "GP") : à ajouter avec l'avocat. */
+export const PAYS_VIDEO_ET_MIROIR: readonly string[] = ["FR"];
+
 /** Statistiques d'usage : rien n'est noté et l'accord n'est pas demandé. */
 export const PAYS_SANS_STATISTIQUES: readonly string[] = ["US"];

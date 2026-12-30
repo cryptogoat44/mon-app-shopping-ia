@@ -43,7 +43,7 @@ import { featureFlagReader } from "../lib/tryon/featureFlag.js";
 import { readLiveConfig, type LiveConfigState } from "../lib/tryon/liveConfig.js";
 import { AGE_ALREADY_SET, BIRTH_DATE_INVALID } from "../lib/tryon/replies.js";
 import { readTryonProfile, recordAgeStatus } from "../lib/tryon/store.js";
-import { tryonClosedFor } from "../lib/memberCountry.js";
+import { tryonClosedFor, videoAndMirrorClosedFor } from "../lib/memberCountry.js";
 import { memberSeen } from "../lib/memberVisit.js";
 import { activeTryonConfig } from "../lib/tryon/switch.js";
 import { parseInput } from "../lib/validation.js";
@@ -127,25 +127,26 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
     }
   }
 
-  /** Les essais qui restent ; rien tant que l'essayage est éteint, ou fermé dans le pays du membre. Vidéo et direct ont chacun leur interrupteur. */
+  /** Les essais qui restent ; rien tant que l'essayage est éteint, ou fermé dans le pays du membre. Vidéo et direct ont chacun leur interrupteur, et moins de pays ouverts. */
   async function tryonCounters(request: FastifyRequest, userId: string): Promise<TryonCounters> {
     if (!(await activeTryonConfig(tryonConfig, tryonFlag)) || (await tryonClosedFor(fastify, request, userId))) return NO_TRYON;
     const { data, error } = await db.rpc("tryon_remaining_v2", { p_user_id: userId, p_subscriptions: env.SUBSCRIPTIONS_ENABLED });
     const rows = TRYON_LEFT.safeParse(data);
     if (error || !rows.success) throw new Error("Essais restants illisibles");
     const row = rows.data[0]!;
+    const liveOpen = (modes.video || modes.live) && !(await videoAndMirrorClosedFor(fastify, request, userId));
     // Une limite à zéro : pas dans cette formule, donc aucun compteur.
     const counter = (on: boolean, limit: number, remaining: number): FormulaCounter | null => (on && limit > 0 ? { limit, remaining } : null);
     return {
       photos: counter(true, row.photos_limit, row.photos_left),
-      videos: counter(modes.video, row.videos_limit, row.videos_left),
-      live: counter(modes.live, row.live_limit, row.live_left),
+      videos: counter(liveOpen && modes.video, row.videos_limit, row.videos_left),
+      live: counter(liveOpen && modes.live, row.live_limit, row.live_left),
     };
   }
 
-  /** Les abonnements en vente, avec les nombres réglés dans la base. */
-  async function offers(): Promise<MembershipOffer[]> {
-    if (!env.SUBSCRIPTIONS_ENABLED) return [];
+  /** Les abonnements en vente, avec les nombres réglés dans la base. Aucun là où la vidéo et le miroir sont fermés : ces formules les promettent. */
+  async function offers(request: FastifyRequest, userId: string): Promise<MembershipOffer[]> {
+    if (!env.SUBSCRIPTIONS_ENABLED || (await videoAndMirrorClosedFor(fastify, request, userId))) return [];
     const { data, error } = await db.from("formula_settings").select("formula, searches, photos, videos, live_minutes").in("formula", ["video", "miroir"]);
     const rows = OFFER_ROWS.safeParse(data);
     if (error || !rows.success) throw new Error("Réglages des formules illisibles");
@@ -169,7 +170,7 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
         readMemberFormula(fastify, userId),
         memberSearchCounter(fastify, request.log, userId),
         tryonCounters(request, userId),
-        offers(),
+        offers(request, userId),
         env.SUBSCRIPTIONS_ENABLED ? subscriptionAge(userId) : null,
       ]);
       return await reply.send({

@@ -2,13 +2,14 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FastifyInstance } from "fastify";
 import type { MembershipStatus } from "@monapp/shared-types";
-import { PAYS_SANS_ESSAYAGE, PAYS_SANS_STATISTIQUES } from "../src/listes/paysReglementes.js";
+import { PAYS_SANS_ESSAYAGE, PAYS_SANS_STATISTIQUES, PAYS_VIDEO_ET_MIROIR } from "../src/listes/paysReglementes.js";
 import { countryCode } from "../src/lib/countryCodes.js";
 import { deviceCountry } from "../src/lib/locale.js";
 import { noteMemberCountry, requestCountries, resetMemberCountries, storedCountry } from "../src/lib/memberCountry.js";
-import { FEATURE_DISABLED } from "../src/lib/tryon/replies.js";
-import { CONFIG, DRESS, USER, database, tryonBench, type BenchSetup } from "./essayageApp.js";
-import { membershipApp, restoreSwitches, switches } from "./fakeMembership.js";
+import { TRYON_LIVE_CONSENT_VERSION } from "../src/lib/tryon/liveConfig.js";
+import { FEATURE_DISABLED, GARMENT_UNREADABLE } from "../src/lib/tryon/replies.js";
+import { CONFIG, DRESS, LIVE_CONFIG, USER, database, tryonBench, type BenchSetup } from "./essayageApp.js";
+import { liveSwitches, membershipApp, restoreSwitches, switches } from "./fakeMembership.js";
 
 // L'essayage fermé aux États-Unis PAR LE SERVEUR (décision du fondateur, 30
 // décembre 2026), quel que soit l'interrupteur général : un seul signe suffit,
@@ -24,7 +25,7 @@ afterEach(async () => {
 
 /** member_country_seen (0073), imitée ; les autres fonctions viennent du banc d'essai. */
 function base(setup: BenchSetup = {}, stored?: string) {
-  const fake = database(setup);
+  const fake = database({ ...setup, country: null });
   const original = fake.db.rpc;
   fake.db.rpc = async (fn: string, args: Record<string, unknown> = {}) => {
     if (fn !== "member_country_seen") return original(fn, args);
@@ -158,6 +159,66 @@ describe("l'essayage refusé par le serveur", () => {
   });
 });
 
+// Avocat, 30 décembre 2026 : la vidéo et le miroir, en France SEULEMENT (liste des pays ouverts), site compris.
+describe("la vidéo et le miroir, en France seulement", () => {
+  const LIVE_ON = { live: { state: "ready", config: LIVE_CONFIG } } as const;
+  const FRANCE = { "accept-language": "fr", "x-app-region": "FR" };
+  const LIVE_STARTS = [
+    ["/api/tryon/consent", { mode: "video", version: TRYON_LIVE_CONSENT_VERSION }],
+    ["/api/tryon/consent", { mode: "live", version: TRYON_LIVE_CONSENT_VERSION }],
+    ["/api/tryon/video", undefined],
+    ["/api/tryon/live", { itemId: DRESS, attestSelf: true }],
+    [`/api/tryon/live/${DRESS}/piece`, { itemId: DRESS }],
+  ] as const;
+
+  it.each([
+    ["App Store belge", { ...FRANCE, "x-store-country": "BEL" }, undefined],
+    ["téléphone ou navigateur suisse", { "accept-language": "fr", "x-app-region": "CH" }, "FR"],
+    ["compte vu au Royaume-Uni", FRANCE, "GB"],
+    ["aucun signe : pays inconnu", { "accept-language": "fr" }, undefined],
+  ])("%s : la photo reste ouverte, la vidéo et le miroir n'existent pas", async (_name, headers, stored) => {
+    const fake = base({}, stored);
+    app = await tryonBench(fake, LIVE_ON);
+    const status = (await app.inject({ method: "GET", url: "/api/tryon/status", headers })).json();
+    expect(status.enabled).toBe(true);
+    expect(status).not.toHaveProperty("video");
+    expect(status).not.toHaveProperty("live");
+    for (const [url, payload] of LIVE_STARTS) {
+      const refused = await app.inject({ method: "POST", url, headers, ...(payload ? { payload } : {}) });
+      expect([url, refused.statusCode, refused.json().error]).toEqual([url, 503, FEATURE_DISABLED.error]);
+    }
+    expect(fake.events()).toEqual([]);
+    // Ce qui est donné se retire de partout.
+    expect((await app.inject({ method: "DELETE", url: "/api/tryon/consent?mode=live", headers })).statusCode).toBe(200);
+  });
+
+  it("France : App Store, téléphone et compte d'accord, tout est là", async () => {
+    app = await tryonBench(base({}, "FR"), LIVE_ON);
+    const headers = { ...FRANCE, "x-store-country": "FRA" };
+    expect((await app.inject({ method: "GET", url: "/api/tryon/status", headers })).json()).toMatchObject({ video: { available: true }, live: { available: true } });
+    // Admis : seule l'image de la pièce manque ici (sans réseau). En anglais, région France : de même.
+    for (const seen of [headers, { "accept-language": "en-FR", "x-app-region": "FR" }]) {
+      const start = await app.inject({ method: "POST", url: "/api/tryon/live", headers: seen, payload: { itemId: DRESS, attestSelf: true } });
+      expect(start.json().error).toBe(GARMENT_UNREADABLE.error);
+    }
+  });
+
+  it("ailleurs, ni compteur de vidéo ou de miroir, ni formule en vente : elles les promettent", async () => {
+    const world = await membershipApp({ country: "BE", tryonConfig: { state: "ready", config: CONFIG }, liveConfig: liveSwitches(true, true) });
+    switches({ SUBSCRIPTIONS_ENABLED: true });
+    world.fake.table("feature_flags").push({ key: "tryon", enabled: true });
+    const seen = (await world.app.inject({ method: "GET", url: "/api/membership", headers: { "accept-language": "fr" } })).json<MembershipStatus>();
+    expect(seen).toMatchObject({ videos: null, live: null, offers: [] });
+    expect(seen.photos).not.toBeNull();
+    await world.app.close();
+  });
+
+  it("pays du compte illisible : fermés, dans le doute", async () => {
+    app = await tryonBench(base({ db: { failRead: (table) => (table === "member_country" ? { code: "57014", message: "panne" } : null) } }), LIVE_ON);
+    expect((await app.inject({ method: "POST", url: "/api/tryon/live", headers: FRANCE, payload: { itemId: DRESS, attestSelf: true } })).statusCode).toBe(503);
+  });
+});
+
 describe("les routes", () => {
   it("chaque route qui commence, change, publie ou envoie un essai porte la garde ; finir, effacer et signaler, non", () => {
     const source = (file: string) => readFileSync(new URL(`../src/routes/${file}.ts`, import.meta.url), "utf8");
@@ -181,6 +242,11 @@ describe("les routes", () => {
       "post /api/posts/:id/tryon-vote",
     ]);
     expect(source("conversations")).toMatch(/"\/api\/messages\/tryon", \{[^}]*tryonCountryGuard\(fastify\)/);
+  });
+
+  it("la vidéo et le miroir portent la garde de leur liste, plus courte : la France seule", () => {
+    expect(PAYS_VIDEO_ET_MIROIR).toEqual(["FR"]);
+    expect(readFileSync(new URL("../src/routes/tryonLive.ts", import.meta.url), "utf8")).toContain("const countryOpen = videoAndMirrorCountryGuard(fastify);");
   });
 
   it("les listes : des pays en deux lettres, les États-Unis dans les deux", () => {

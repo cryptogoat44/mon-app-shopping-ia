@@ -230,6 +230,16 @@ describe("âge minimum", () => {
     expect((await resultRefusal(app!, USER, 15))?.error).toBe("tryon_consent_required");
   });
 
+  it("photo à 15 ans : la vidéo et le miroir ne se montrent et ne s'acceptent que si le membre est connu majeur", async () => {
+    const both = { live: { state: "ready", config: LIVE_CONFIG } } as const;
+    await bench({ ...both, minimumAge: 15, profile: { ...BOTH_CONSENTS, age_status: null, age_checked_at: null } });
+    expect(await status()).not.toHaveProperty("live");
+    expect((await call("POST", "consent", { version: TRYON_LIVE_CONSENT_VERSION, mode: "live" })).json().error).toBe("tryon_age_required");
+    await app!.close();
+    await bench({ ...both, minimumAge: 15 });
+    expect(await status()).toHaveProperty("live");
+  });
+
   it("18 ans (par défaut) : la porte d'âge reste, avec ou sans 0063", async () => {
     await bench({ profile: NO_AGE });
     expect(await status()).toMatchObject({ ageGate: "unknown" });
