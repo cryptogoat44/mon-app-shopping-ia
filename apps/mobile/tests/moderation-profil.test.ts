@@ -28,7 +28,7 @@ describe("ce que la personne concernée apprend", () => {
       "Précision : « Propos visant une personne. »",
     ]);
     expect(moderationNoticeLines({ action: "remove_avatar", targetType: "user", reason: "inappropriate", note: null })).toEqual([
-      "Votre photo de profil a été retirée par la modération : son fichier est effacé.",
+      "Votre photo de profil a été retirée par la modération : elle n'est plus visible.",
       "Motif : Contenu inapproprié",
     ]);
   });
@@ -37,7 +37,7 @@ describe("ce que la personne concernée apprend", () => {
     setActiveLocale("en");
     expect(moderationNoticeLines({ action: "remove_bio", targetType: "user", reason: "spam", note: null })[0]).toBe("Your bio was removed by moderation, along with your profile link if you had one.");
     expect(moderationNoticeLines({ action: "remove_avatar", targetType: "user", reason: "spam", note: null })[0]).toBe(
-      "Your profile photo was removed by moderation: its file has been deleted."
+      "Your profile photo was removed by moderation: it's no longer visible."
     );
   });
 
@@ -55,7 +55,7 @@ describe("ce que voit l'administrateur", () => {
     const actions = profileRemovalActions({ preview: userPreview, canRemoveBio: true, canRemoveAvatar: true });
     expect(actions.map((action) => [action.part, action.label, action.saved])).toEqual([
       ["bio", "Retirer la bio", "Bio retirée."],
-      ["avatar", "Retirer la photo de profil", "Photo de profil retirée : son fichier est effacé."],
+      ["avatar", "Retirer la photo de profil", "Photo de profil retirée."],
     ]);
     for (const action of actions) {
       expect(action.warning).toContain("cette décision ne s'annule pas");

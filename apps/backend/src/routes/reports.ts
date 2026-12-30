@@ -4,6 +4,7 @@ import { REPORT_REASONS, REPORT_TARGET_TYPES } from "@monapp/shared-types";
 import { DatabaseReadError, parseInput } from "../lib/validation.js";
 import { findViewablePost, isBlockedEitherWay } from "../lib/visibility.js";
 import { autoHideIfReported } from "../lib/autoHide.js";
+import { settleModerationFiles } from "../lib/moderationFiles.js";
 import { captureModerationEvent } from "../lib/sentry.js";
 import { MESSAGES_UNAVAILABLE, messagesReady } from "../lib/messaging.js";
 import { COLLECTION_MODERATION_UNAVAILABLE, canReportCollection, collectionModerationReady } from "../lib/collectionModeration.js";
@@ -115,6 +116,8 @@ export default async function reportsRoutes(fastify: FastifyInstance) {
       if (autoHide === "hidden") {
         request.log.info({ targetType: body.targetType }, "Contenu masqué automatiquement après plusieurs signalements");
         captureModerationEvent({ kind: "auto_hide", targetType: body.targetType, targetId: body.targetId });
+        // Ses photos quittent leur adresse publique (0069) ; la réponse n'attend pas, et ne lève jamais.
+        void settleModerationFiles(fastify);
       }
 
       return reply.code(204).send();

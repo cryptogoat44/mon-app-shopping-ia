@@ -30,6 +30,7 @@ import { MESSAGES_UNAVAILABLE, messagesReady } from "../lib/messaging.js";
 import { READ_RECEIPTS_UNAVAILABLE, readReceiptsReady, saveReadReceipts } from "../lib/readReceipts.js";
 import { emptyUserFolder, extractOwnedStoragePath, removeOwnedFiles } from "../lib/storage.js";
 import { AVATAR_BUCKET } from "../lib/profileModeration.js";
+import { hasOwnFile, keptFiles, withOwnPhotos } from "../lib/moderationFiles.js";
 import { PROFILE_LINK_UNAVAILABLE, profileExtrasReady, profileExtrasShown } from "../lib/profileExtras.js";
 import { LINK_INVALID, LINK_TOO_LONG, bioLinkProblem, bioLinkTexts } from "../lib/bioLink.js";
 import { DISCOVERY_SETTING_UNAVAILABLE, discoveryReady, discoveryShown } from "../lib/forYou.js";
@@ -261,6 +262,9 @@ export default async function meRoutes(fastify: FastifyInstance) {
   fastify.get("/api/me", { preHandler: fastify.requireAuth }, async (request, reply) => {
     const userId = request.user!.id;
 
+    // Compte suspendu : sa photo est rangée (0069), lui la voit toujours. Lue en même temps que le reste.
+    const kept = keptFiles(fastify, [userId]);
+    kept.catch(() => undefined);
     // Rôle administrateur illisible : la requête échoue (500), jamais « non administrateur » par défaut.
     const [{ data, error }, counts, admin, privateAccount] = await Promise.all([
       fastify.supabaseAdmin.from("profiles").select("*").eq("id", userId).single(),
@@ -284,7 +288,7 @@ export default async function meRoutes(fastify: FastifyInstance) {
       request.log.error("Profil illisible");
       return reply.code(500).send(PROFILE_UNREADABLE);
     }
-    return reply.send(profile);
+    return reply.send(hasOwnFile([profile.avatarUrl], userId) ? await withOwnPhotos(fastify, userId, profile, kept) : profile);
   });
 
   // Profil public (photo, nom, bio) : non modifiable par un compte suspendu (lot 5).

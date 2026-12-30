@@ -3,6 +3,7 @@ import "./instrument.js";
 import { env } from "./env.js";
 import { buildApp } from "./app.js";
 import { startAwin } from "./lib/affiliation/awin.js";
+import { startModerationFiles } from "./lib/moderationFiles.js";
 import { startNightPrices } from "./lib/nightPrices.js";
 import { startUsageTrends } from "./lib/usageStats/night.js";
 import { scheduleLeaseCleanup } from "./lib/wishAlertsSend.js";
@@ -16,6 +17,8 @@ fastify
     // Alertes prix et stock (0041) : un arrêt brutal a pu laisser des
     // réservations ; un passage de ménage 16 minutes après le démarrage.
     scheduleLeaseCleanup(fastify);
+    // Photos masquées ou retirées par la modération (0069) : ce qui n'a pas pu être rangé, remis ou effacé.
+    startModerationFiles(fastify);
     // Vérification des prix la nuit (NIGHT_PRICE_CHECK_ENABLED, éteinte par défaut).
     startNightPrices(fastify);
     // Tendances des mois terminés (USAGE_STATS_ENABLED, éteinte par défaut).

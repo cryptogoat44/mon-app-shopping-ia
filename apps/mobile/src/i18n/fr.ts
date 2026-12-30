@@ -2294,7 +2294,7 @@ export const fr = {
     moderationImageRemovedCollection: "L'image d'une envie de votre collection a été retirée par la modération. Vos amis voient l'envie sans son image.",
     // Lot « conformité Apple » (migration 0037) : la bio ou la photo du profil.
     moderationBioRemoved: "Votre bio a été retirée par la modération, avec le lien de votre profil s'il y en avait un.",
-    moderationAvatarRemoved: "Votre photo de profil a été retirée par la modération : son fichier est effacé.",
+    moderationAvatarRemoved: "Votre photo de profil a été retirée par la modération : elle n'est plus visible.",
     moderationOther: "Une décision de la modération vous concerne.",
     moderationReason: (reason: string) => `Motif : ${reason}`,
     moderationNote: (note: string) => `Précision : ${note}`,
@@ -2438,7 +2438,7 @@ export const fr = {
     collectionEmpty: "Aucune envie dans cette collection.",
     removeItemImageLabel: (title: string) => `Retirer l'image de ${title}`,
     removeItemImageWarning:
-      "Retirer l'image de cette envie ? Son fichier sera effacé définitivement : cette décision ne s'annule pas. Les amis verront l'envie avec « Image indisponible », son titre et le lien de la boutique. La personne sera prévenue, avec le motif « droits sur l'image ».",
+      "Retirer l'image de cette envie ? Son fichier quitte l'app et sera effacé définitivement, au plus tard dans 30 jours : cette décision ne s'annule pas. Les amis verront l'envie avec « Image indisponible », son titre et le lien de la boutique. La personne sera prévenue, avec le motif « droits sur l'image ».",
     // Lot messages : seulement le message signalé et quelques messages autour.
     messageContext: "Extrait de la conversation",
     messageReported: "Message signalé",
@@ -2454,11 +2454,14 @@ export const fr = {
     confirmSuspend: "Confirmer la suspension",
     saved: "Décision enregistrée.",
     undone: "Décision annulée.",
+    // La décision est prise, mais le stockage n'a pas encore déplacé la photo (il recommence seul).
+    photoStillPublic: "C'est fait. La photo quittera son adresse publique dans quelques minutes.",
+    photoComingBack: "C'est fait. La photo reviendra dans quelques minutes.",
     saveError: "La décision n'a pas pu être enregistrée.",
     // Retirer l'image copiée d'une envie partagée (lot 5, partie B).
     removeImage: "Retirer l'image",
     removeImageWarning:
-      "Retirer l'image ? Son fichier sera effacé définitivement : cette décision ne s'annule pas. Le contenu restera visible avec « Image indisponible », son titre et le lien de la boutique. La personne sera prévenue, avec le motif « droits sur l'image ».",
+      "Retirer l'image ? Son fichier quitte l'app et sera effacé définitivement, au plus tard dans 30 jours : cette décision ne s'annule pas. Le contenu restera visible avec « Image indisponible », son titre et le lien de la boutique. La personne sera prévenue, avec le motif « droits sur l'image ».",
     confirmRemoveImage: "Confirmer le retrait",
     question: (action: string) => `${action} ?`,
     suspendLine: "Vous pourrez lever la suspension.",
@@ -2466,16 +2469,16 @@ export const fr = {
     removeLine: "Cette décision ne s'annule pas.",
     removeCta: "Retirer",
     imageRemoved: "Image retirée",
-    imageRemovedSaved: "Image retirée : son fichier est effacé.",
+    imageRemovedSaved: "Image retirée.",
     // Lot « conformité Apple » (migration 0037) : retirer la bio ou la photo d'un profil signalé.
     removeBio: "Retirer la bio",
     removeAvatar: "Retirer la photo de profil",
     removeBioWarning:
       "Retirer la bio de ce profil ? Elle sera effacée : cette décision ne s'annule pas. La personne sera prévenue, avec le motif choisi. Elle pourra en écrire une autre, sauf si son compte est suspendu.",
     removeAvatarWarning:
-      "Retirer la photo de ce profil ? Son fichier sera effacé définitivement : cette décision ne s'annule pas. La personne sera prévenue, avec le motif choisi. Elle pourra en choisir une autre, sauf si son compte est suspendu.",
+      "Retirer la photo de ce profil ? Son fichier quitte l'app et sera effacé définitivement, au plus tard dans 30 jours : cette décision ne s'annule pas. La personne sera prévenue, avec le motif choisi. Elle pourra en choisir une autre, sauf si son compte est suspendu.",
     bioRemovedSaved: "Bio retirée.",
-    avatarRemovedSaved: "Photo de profil retirée : son fichier est effacé.",
+    avatarRemovedSaved: "Photo de profil retirée.",
     history: "Décisions",
     actions: {
       dismiss: "Classé sans suite",

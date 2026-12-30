@@ -322,12 +322,13 @@ function useDecisions(item: ModerationItem, onChanged: () => void) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(task: () => Promise<void>, success: string): Promise<boolean> {
+  /** `task` rend vrai quand une photo n'a pas encore bougé : `pending` le dit à la place de `success`. */
+  async function run(task: () => Promise<boolean>, success: string, pending: string = t.moderationQueue.photoStillPublic): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
-      await task();
-      showToast(success);
+      const photoPending = await task();
+      showToast(photoPending ? pending : success);
       onChanged();
       return true;
     } catch (e) {
@@ -340,9 +341,10 @@ function useDecisions(item: ModerationItem, onChanged: () => void) {
   const decide = (action: "dismiss" | DecisionKind, reason?: ReportReason, note?: string) =>
     run(
       () => applyModerationDecision({ targetType: item.targetType, targetId: item.targetId, action, ...(reason ? { reason } : {}), ...(note ? { note } : {}) }),
-      t.moderationQueue.saved
+      t.moderationQueue.saved,
+      action === "dismiss" ? t.moderationQueue.photoComingBack : undefined
     );
-  const undo = (actionId: string, kind: DecisionKind) => run(() => undoModerationDecision(actionId, kind), t.moderationQueue.undone);
+  const undo = (actionId: string, kind: DecisionKind) => run(() => undoModerationDecision(actionId, kind), t.moderationQueue.undone, t.moderationQueue.photoComingBack);
   // Lot 5, partie B : seulement pour une copie faite par Spotto (item.canRemoveImage) ;
   // une collection : la copie d'une de ses envies (`itemId`).
   const removeImage = async (note: string, itemId?: string) => {

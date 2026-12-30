@@ -1817,14 +1817,23 @@ export const PROFILE_PARTS = ["bio", "avatar"] as const;
 export type ProfilePart = (typeof PROFILE_PARTS)[number];
 
 /** Retirer la bio ou la photo d'un profil : motif obligatoire (comme masquer
- * ou suspendre), note facultative montrée à la personne. Définitif. Pour la
- * photo, le serveur efface d'abord le fichier ; s'il n'y parvient pas, rien
- * n'est changé. */
+ * ou suspendre), note facultative montrée à la personne. Définitif. La photo
+ * est gardée 30 jours dans un espace privé, puis effacée (migration 0069) ;
+ * sans elle, le serveur efface d'abord le fichier ; s'il n'y parvient pas,
+ * rien n'est changé. */
 export interface RemoveProfilePartRequest {
   userId: string;
   part: ProfilePart;
   reason: ReportReason;
   note?: string;
+}
+
+/** Réponse à une décision de la modération (prise ou annulée). `filesPending` :
+ * la décision est prise, mais une photo de cette personne n'a pas encore pu
+ * quitter son adresse publique (ou y revenir) ; le serveur recommence seul. */
+export interface ModerationDecisionResponse {
+  actionId: string;
+  filesPending?: true;
 }
 
 export interface CreateReportRequest {

@@ -17,6 +17,7 @@ import { shownPosts, visiblePrivacies } from "../lib/visibility.js";
 import { canSeeAuthorContent, readAudience, readAudienceOf } from "../lib/audience.js";
 import { followStateOf, toMemberRows } from "../lib/memberRows.js";
 import { withoutSuspendedFaces } from "../lib/profileModeration.js";
+import { hasOwnFile, withOwnPhotos } from "../lib/moderationFiles.js";
 import { notInFilter, reportedIdsFor } from "../lib/reportedByViewer.js";
 import { profileExtrasShown } from "../lib/profileExtras.js";
 import { POST_ROWS, hydratePosts, type PostRow } from "./posts.js";
@@ -278,7 +279,8 @@ export default async function usersRoutes(fastify: FastifyInstance) {
       }
     }
     reply.header("Cache-Control", "no-store");
-    return reply.send(profile);
+    // Compte suspendu : sa photo est rangée (0069), lui la voit toujours.
+    return reply.send(isMe && hasOwnFile([profile.avatarUrl], viewerId) ? await withOwnPhotos(fastify, viewerId, profile) : profile);
   });
 
   // Ses publications, chacune selon SA confidentialité : publique pour

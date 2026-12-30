@@ -35,7 +35,7 @@ export interface StorageCleanup {
 }
 
 /** `call` jusqu'à ce que `succeeded` (au plus STORAGE_ATTEMPTS fois), sinon null. */
-async function withAttempts<T>(call: () => Promise<T>, succeeded: (result: T) => boolean): Promise<T | null> {
+export async function withAttempts<T>(call: () => Promise<T>, succeeded: (result: T) => boolean): Promise<T | null> {
   for (let attempt = 0; attempt < STORAGE_ATTEMPTS; attempt += 1) {
     try {
       const result = await call();
