@@ -114,10 +114,10 @@ import type {
   UpdateFriendShelvesRequest,
 } from "@monapp/shared-types";
 import type { CountryRules, RecordConsentsResponse, ShopOffer } from "@monapp/shared-types";
-import { CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
+import { ageDeclarationVersion, CLIENT_LEVEL, COMPLEMENT_DEFERRED, CONSENT_VERSIONS, NAMED_PIECE_AI, NAMED_PIECE_CONSENT_VERSION, parseSearchCapacity, type SearchCapacityStatus, type SearchComplementRequest } from "@monapp/shared-types";
 import { LENS_CATEGORY_FIELD, isLensCategory, type LensCategory } from "@monapp/shared-types";
 import { SEARCH_CHRONO_STEPS, type SearchChronoReply } from "@monapp/shared-types";
-import { countryHeaders, readCountryRules } from "./app-country";
+import { countryHeaders, countryRules, readCountryRules } from "./app-country";
 import { CLIENT_LEVEL_QUERY, parseFollowResponse } from "./follow-state";
 import { supabase } from "./supabase";
 import { analyticsAccount, setAnalyticsConsent, track } from "./analytics";
@@ -1556,10 +1556,10 @@ export function forgetLaunchConsents(): void {
 
 /** Enregistre l'acceptation des documents juridiques et la déclaration
  * d'âge, dans la version en vigueur affichée par l'app (le serveur refuse
- * toute autre version). */
+ * toute autre version) ; l'âge est celui du pays (lib/app-country.ts). */
 export async function acceptConsents(types: VersionedConsentType[]): Promise<void> {
   forgetLaunchConsents();
-  const body: RecordConsentsRequest = { consents: types.map((type) => ({ type, version: CONSENT_VERSIONS[type] })) };
+  const body: RecordConsentsRequest = { consents: types.map((type) => ({ type, version: type === "age_declaration" ? ageDeclarationVersion(countryRules().minimumAge) : CONSENT_VERSIONS[type] })) };
   await authorizedFetch("/api/consents", { method: "POST", body: JSON.stringify(body) });
 }
 

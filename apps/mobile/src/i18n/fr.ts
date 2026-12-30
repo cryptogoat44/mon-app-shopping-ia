@@ -2,7 +2,6 @@
 // Vouvoiement, phrases courtes, verbes d'action. Voir la section 6 du brief
 // pour les règles complètes.
 
-import { MINIMUM_AGE } from "@monapp/shared-types";
 import { APP_FILE_SLUG, APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 
 export const fr = {
@@ -2183,7 +2182,7 @@ export const fr = {
     version: (label: string) => `Version : ${label}`,
     draftVersion: (date: string) => `projet du ${date}`,
     accept: "J'accepte cette version",
-    ageDeclaration: `Je certifie avoir au moins ${MINIMUM_AGE} ans.`,
+    ageDeclaration: (age: number) => `Je certifie avoir au moins ${age} ans.`,
     accepting: "Enregistrement…",
     accepted: (date: string) => `Vous avez accepté cette version le ${date}.`,
     acceptedEarlier: (date: string) =>
@@ -2607,10 +2606,10 @@ export const fr = {
       // La promesse plutôt qu'un « vault » encore inconnu (lot « premier essai »).
       subtitle: "Retrouvez où acheter ce que vous repérez.",
       consent: "J'accepte les conditions d'utilisation et la politique de confidentialité.",
-      ageDeclaration: `Je certifie avoir au moins ${MINIMUM_AGE} ans.`,
+      ageDeclaration: (age: number) => `Je certifie avoir au moins ${age} ans.`,
       consentRequired: "Merci d'accepter les conditions d'utilisation et la politique de confidentialité pour continuer.",
       analyticsConsent: `Facultatif : aider à améliorer ${BRAND} en partageant des statistiques d'usage (jamais vos contenus, votre nom ni votre e-mail).`,
-      ageRequired: `${BRAND} est réservé aux personnes âgées d'au moins ${MINIMUM_AGE} ans : merci de le certifier pour continuer.`,
+      ageRequired: (age: number) => `${BRAND} est réservé aux personnes âgées d'au moins ${age} ans : merci de le certifier pour continuer.`,
       cta: "Créer mon compte",
       ctaLoading: "Création…",
       // Build 11 : la question, puis le bouton encadré « Se connecter », en bas de l'écran (comme à la connexion).

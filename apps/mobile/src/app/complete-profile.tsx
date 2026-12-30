@@ -3,8 +3,9 @@ import { Text, TextInput, View, useWindowDimensions } from "react-native";
 import { useRouter } from "expo-router";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
-import { ApiError, acceptConsents, recordAnalyticsChoice, updateMyProfile } from "@/lib/api";
-import { forgetSignupConsents, hasSignupConsents, signupAnalyticsChoice } from "@/lib/signup-consents";
+import { ApiError, acceptConsents, fetchCountryRules, recordAnalyticsChoice, updateMyProfile } from "@/lib/api";
+import { setCountryRules } from "@/lib/app-country";
+import { forgetSignupConsents, signupAge, signupAnalyticsChoice } from "@/lib/signup-consents";
 import { setAnalyticsUser, track } from "@/lib/analytics";
 import { getActiveLocale, t } from "@/i18n";
 import { color, font, lineHeight, serifDisplayLetterSpacing, serifFont, serifLineHeight, space } from "@/theme/tokens";
@@ -50,10 +51,12 @@ export default function CompleteProfileScreen() {
   // Cases déjà cochées à l'inscription, dans cette session : on ne les
   // redemande pas. Sinon (compte créé ailleurs, autre appareil, page
   // rechargée…), elles sont affichées et obligatoires.
-  const [needsConsents] = useState(() => !hasSignupConsents(session?.user.email));
-  const [ageChecked, setAgeChecked] = useState(false);
-  // L'âge minimum et les statistiques, selon le pays (lib/app-country.ts).
+  // Une case cochée à 15 ans ne vaut pas là où 18 ans sont demandés (pays appris après l'inscription).
   const rules = useCountryRules();
+  const [signedUpAt] = useState(() => signupAge(session?.user.email));
+  const needsConsents = signedUpAt < rules.minimumAge;
+  const [certified, setCertified] = useState<number | null>(null);
+  const ageChecked = certified === rules.minimumAge;
   const [documentsChecked, setDocumentsChecked] = useState(false);
   // Facultatif : choix de l'inscription si elle vient d'avoir lieu, sinon décoché.
   const [analyticsChecked, setAnalyticsChecked] = useState(() => signupAnalyticsChoice(session?.user.email));
@@ -103,7 +106,7 @@ export default function CompleteProfileScreen() {
       return;
     }
     if (needsConsents && !ageChecked) {
-      setError(t.auth.signUp.ageRequired);
+      setError(t.auth.signUp.ageRequired(rules.minimumAge));
       return;
     }
     if (needsConsents && !documentsChecked) {
@@ -139,6 +142,11 @@ export default function CompleteProfileScreen() {
       } else if (e instanceof ApiError && e.body.error === "content_not_allowed") {
         // Chantier 3 : nom refusé par le filtre des mots interdits (message du serveur, dans la langue de l'app).
         setError(e.message);
+      } else if (e instanceof ApiError && e.body.error === "minimum_age") {
+        // Le serveur connaît un pays que l'app ignorait : la case de l'âge demandé là s'affiche.
+        setError(e.message);
+        const latest = await fetchCountryRules().catch(() => null);
+        if (latest) setCountryRules(latest);
       } else {
         setError(t.common.genericError);
       }
@@ -216,7 +224,7 @@ export default function CompleteProfileScreen() {
 
       {needsConsents ? (
         <View style={styles.consents}>
-          <CheckboxRow label={t.auth.signUp.ageDeclaration} checked={ageChecked} onToggle={() => setAgeChecked((c) => !c)} />
+          <CheckboxRow label={t.auth.signUp.ageDeclaration(rules.minimumAge)} checked={ageChecked} onToggle={() => setCertified(ageChecked ? null : rules.minimumAge)} />
           <CheckboxRow style={CONSENT_ROW} label={t.auth.signUp.consent} maxFontSizeMultiplier={consentMaxScale(width)} checked={documentsChecked} onToggle={() => setDocumentsChecked((c) => !c)} />
           {/* Les documents juste sous la case qui les accepte. */}
           <LegalLinks />

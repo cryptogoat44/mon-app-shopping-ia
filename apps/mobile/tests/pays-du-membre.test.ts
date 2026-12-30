@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setActiveLocale, setDeviceRegion } from "../src/i18n";
+import { setActiveLocale, setDeviceRegion, t } from "../src/i18n";
 import { __setAnalyticsTestHooks, isAnalyticsActive, setAnalyticsUser, track } from "../src/lib/analytics";
 import { countryHeaders, countryRules, readCountryRules, setCountryRules, setStoreCountry } from "../src/lib/app-country";
 
@@ -97,5 +97,28 @@ describe("les règles du pays : la réponse du serveur, sinon ce que dit l'appar
     expect(source("app/complete-profile.tsx")).toContain("if (rules.usageStats) await recordAnalyticsChoice(analytics);");
     expect(source("components/app-notices.tsx")).toContain("if (shouldAskAnalytics(statuses) && countryRules().usageStats)");
     expect(source("app/(app)/settings.tsx")).toMatch(/\{usageStats \? \(\s+<SettingsRow\s+title=\{t\.settings\.analyticsTitle\}/);
+  });
+});
+
+// « 18 ans et plus aux États-Unis au départ, la France reste à 15 ans » : le serveur le vérifie (backend, tests/ageParPays.test.ts).
+describe("l'âge demandé à l'inscription", () => {
+  afterEach(() => setActiveLocale("fr"));
+
+  it("le texte porte l'âge du pays ; à 15 ans, mot pour mot celui d'avant", () => {
+    const spaces = (text: string) => text.replace(/\u00a0/g, " ");
+    expect(spaces(t.auth.signUp.ageDeclaration(15))).toBe("Je certifie avoir au moins 15 ans.");
+    expect(spaces(t.legal.ageDeclaration(15))).toBe("Je certifie avoir au moins 15 ans.");
+    expect(spaces(t.auth.signUp.ageRequired(18))).toContain("au moins 18 ans : merci");
+    setActiveLocale("en");
+    expect(t.auth.signUp.ageDeclaration(18)).toBe("I confirm that I am at least 18 years old.");
+  });
+
+  it("une case cochée ne vaut que pour l'âge affiché : si le pays change l'âge, elle est à cocher de nouveau", () => {
+    for (const screen of ["app/sign-up.tsx", "app/complete-profile.tsx", "components/legal-document-view.tsx"]) {
+      expect(source(screen), screen).toContain("const ageChecked = certified === rules.minimumAge;");
+      expect(source(screen), screen).toContain("ageDeclaration(rules.minimumAge)}");
+    }
+    expect(source("app/complete-profile.tsx")).toContain("const needsConsents = signedUpAt < rules.minimumAge;");
+    expect(source("lib/api.ts")).toContain('type === "age_declaration" ? ageDeclarationVersion(countryRules().minimumAge)');
   });
 });

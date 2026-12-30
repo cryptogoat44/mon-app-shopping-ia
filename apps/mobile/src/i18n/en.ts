@@ -2,7 +2,6 @@
 // reference: TypeScript refuses a missing or extra key. Written in natural,
 // restrained English — quiet and editorial — rather than word for word.
 
-import { MINIMUM_AGE } from "@monapp/shared-types";
 import { APP_FILE_SLUG, APP_NAME_DISPLAY as BRAND } from "../constants/brand";
 import type { Catalog } from "./types";
 
@@ -1892,7 +1891,7 @@ export const en: Catalog = {
     version: (label: string) => `Version: ${label}`,
     draftVersion: (date: string) => `draft of ${date}`,
     accept: "I accept this version",
-    ageDeclaration: `I confirm that I am at least ${MINIMUM_AGE} years old.`,
+    ageDeclaration: (age: number) => `I confirm that I am at least ${age} years old.`,
     accepting: "Saving…",
     accepted: (date: string) => `You accepted this version on ${date}.`,
     acceptedEarlier: (date: string) =>
@@ -2274,11 +2273,11 @@ export const en: Catalog = {
       title: "Create an account",
       subtitle: "Find where to buy the pieces you spot.",
       consent: "I accept the terms of use and the privacy policy.",
-      ageDeclaration: `I confirm that I am at least ${MINIMUM_AGE} years old.`,
+      ageDeclaration: (age: number) => `I confirm that I am at least ${age} years old.`,
       consentRequired: "Accept the terms of use and the privacy policy to continue.",
       analyticsConsent:
         `Optional: help improve ${BRAND} by sharing usage statistics (never your content, your name or your email).`,
-      ageRequired: `You must be ${MINIMUM_AGE} or older to use ${BRAND}. Confirm your age to continue.`,
+      ageRequired: (age: number) => `You must be ${age} or older to use ${BRAND}. Confirm your age to continue.`,
       cta: "Create my account",
       ctaLoading: "Creating…",
       // Build 11: the question, then the outlined “Sign in” button, at the bottom of the screen (as on sign-in).

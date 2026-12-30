@@ -1,5 +1,6 @@
 import {
   MINIMUM_AGE,
+  minimumAgeFor,
   type AppLocale,
   type CollectionVisibility,
   type ConsentType,
@@ -1356,7 +1357,7 @@ export const MERCHANT_LINK_CONTEXT_LABELS: Record<MerchantLinkContext, Bilingual
 export const CONSENT_TYPE_LABELS: Record<ConsentType, Bilingual> = {
   terms: { fr: "Conditions d'utilisation", en: "Terms of use" },
   privacy_policy: { fr: "Politique de confidentialité", en: "Privacy policy" },
-  age_declaration: { fr: `Déclaration d'âge (${MINIMUM_AGE} ans ou plus)`, en: `Age declaration (${MINIMUM_AGE} or older)` },
+  age_declaration: { fr: `Déclaration d'âge (${MINIMUM_AGE} ans ou plus, ${minimumAgeFor(["US"])} aux États-Unis)`, en: `Age declaration (${MINIMUM_AGE} or older, ${minimumAgeFor(["US"])} in the United States)` },
   analytics: { fr: "Statistiques d'usage", en: "Usage statistics" },
   marketing_email: { fr: "E-mails d'information", en: "Information emails" },
   analyse_video_ia: { fr: "Analyse automatique des vidéos par une IA", en: "Automatic video analysis by an AI" },

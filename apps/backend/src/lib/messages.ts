@@ -277,6 +277,7 @@ export const EN_MESSAGES: Readonly<Record<string, string>> = {
   "Votre âge a déjà été vérifié.": "Your age has already been verified.",
   "Indiquez d'abord votre date de naissance.": "Please enter your date of birth first.",
   "L'essayage virtuel est réservé aux personnes majeures.": "Virtual try-on is only available to adults.",
+  "Dans votre pays, l'âge minimum pour s'inscrire est plus élevé. Confirmez votre âge pour continuer.": "The minimum age to sign up is higher in your country. Confirm your age to continue.",
   "L'essayage virtuel est réservé aux personnes de 15 ans et plus.": "Virtual try-on is only available to people aged 15 or over.",
   "Acceptez d'abord les conditions de l'essayage virtuel.": "Please accept the virtual try-on terms first.",
   "Les conditions de l'essayage virtuel ont changé. Relisez-les, puis acceptez-les à nouveau.":

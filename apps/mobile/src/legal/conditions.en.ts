@@ -42,7 +42,7 @@ export const termsOfUseEn: LegalDocument = {
       title: "Your account",
       blocks: [
         [
-          "You must be at least 15 years old to create an account. You confirm this when signing up; no age verification is carried out.",
+          "You must be at least 15 years old to create an account. In the United States, you must be at least 18. You confirm this when signing up; no age verification is carried out.",
           "The information you provide must be accurate. Your password is personal: keep it confidential.",
           "You can delete your account at any time: Settings → Delete my account. Deletion is immediate and permanent.",
           "An account with no sign-in for 3 years is deleted, after a warning email.",

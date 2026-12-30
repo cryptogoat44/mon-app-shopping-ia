@@ -6,6 +6,7 @@ import {
   CONSENT_TYPES,
   CONSENT_VERSIONS,
   LEGACY_RECORDABLE_CONSENT_VERSIONS,
+  MINIMUM_AGE,
   NAMED_PIECE_CONSENT_VERSIONS,
   OPTIONAL_CONSENTS,
   isAccountDeletionWord,
@@ -36,6 +37,7 @@ import { LOOK_IMAGE_BUCKET, lookImagesOf, lookPagesReady, removeLookImages } fro
 import { forgetUsageStatsChoice, opensUsageStats } from "../lib/usageStats/consent.js";
 import { forgetUsage } from "../lib/usageStats/record.js";
 import { usageStatsClosedFor } from "../lib/memberCountry.js";
+import { MINIMUM_AGE_REQUIRED, minimumAgeOf } from "../lib/minimumAge.js";
 import { memberSeen } from "../lib/memberVisit.js";
 
 /** Corps de DELETE /api/me : le mot tapé par la personne (revérifié ici). */
@@ -185,6 +187,11 @@ export default async function accountRoutes(fastify: FastifyInstance) {
     const now = new Date().toISOString();
     // L'inscription passe ici : le pays du membre est retenu avant sa réponse.
     await memberSeen(fastify, request, userId);
+    // La déclaration d'âge vaut pour l'âge minimum de son pays : 18 ans aux États-Unis, 15 ailleurs (MINIMUM_AGE_BY_COUNTRY).
+    const age = parsed.data.consents.find((consent) => consent.type === "age_declaration");
+    if (age && age.version === CONSENT_VERSIONS.age_declaration && (await minimumAgeOf(fastify, request, userId)) > MINIMUM_AGE) {
+      return reply.code(403).send(MINIMUM_AGE_REQUIRED);
+    }
     // Statistiques éteintes dans son pays : aucun accord n'est enregistré, même demandé par une ancienne app. Un refus, si.
     const asksStats = parsed.data.consents.some((consent) => consent.type === "analytics" && consent.granted !== false);
     const consents = asksStats && (await usageStatsClosedFor(fastify, request, userId)) ? parsed.data.consents.filter((consent) => consent.type !== "analytics" || consent.granted === false) : parsed.data.consents;

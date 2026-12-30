@@ -6,6 +6,7 @@ import { useRouter } from "expo-router";
 import { LEGAL_DOCUMENT_VERSIONS, isProfileComplete, type ConsentStatus, type VersionedConsentType } from "@monapp/shared-types";
 import { acceptConsents, fetchConsentStatus } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { useCountryRules } from "@/lib/use-app-country";
 import { useToast } from "@/lib/toast-context";
 import { formatLongDate, keepDocumentTogether } from "@/lib/format";
 import { consentFor, parseLegalVersion, pendingConsents, splitPlaceholders } from "@/lib/legal";
@@ -60,7 +61,10 @@ function Acceptance({ document }: { document: LegalDocument }) {
   const [state, setState] = useState<AcceptanceState>({ kind: "loading" });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
-  const [ageChecked, setAgeChecked] = useState(false);
+  // L'âge coché : celui demandé dans ce pays ; s'il change, la case est à cocher de nouveau.
+  const rules = useCountryRules();
+  const [certified, setCertified] = useState<number | null>(null);
+  const ageChecked = certified === rules.minimumAge;
 
   const load = useCallback(() => {
     setState({ kind: "loading" });
@@ -113,7 +117,7 @@ function Acceptance({ document }: { document: LegalDocument }) {
     <View style={styles.acceptance}>
       {saveError ? <ErrorMessage style={styles.body}>{t.legal.acceptFailed}</ErrorMessage> : null}
       {needsAge ? (
-        <CheckboxRow style={styles.ageRow} label={t.legal.ageDeclaration} checked={ageChecked} onToggle={() => setAgeChecked((c) => !c)} />
+        <CheckboxRow style={styles.ageRow} label={t.legal.ageDeclaration(rules.minimumAge)} checked={ageChecked} onToggle={() => setCertified(ageChecked ? null : rules.minimumAge)} />
       ) : null}
       {/* Occupé : la roue à la place du libellé ; VoiceOver lit « Enregistrement… ». */}
       <Button
