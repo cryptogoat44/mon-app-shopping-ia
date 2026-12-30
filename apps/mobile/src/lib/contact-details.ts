@@ -33,7 +33,9 @@ export function contactBody(details: ContactDetails, locale: Locale): string {
   if (details.screens.length > 0) lines.push(`${contact.detailsScreens} ${details.screens.join(" > ")}`);
   if (details.error) {
     const { text, code, at } = details.error;
-    const cut = text.length > ERROR_MAX ? `${text.slice(0, ERROR_MAX)}…` : text;
+    // Par caractères entiers : un emoji coupé en deux ne s'écrit pas dans l'adresse d'un lien.
+    const letters = Array.from(text);
+    const cut = letters.length > ERROR_MAX ? `${letters.slice(0, ERROR_MAX).join("")}…` : text;
     lines.push(`${contact.detailsError} ${clockTime(new Date(at), locale)}, ${cut}${code ? ` (${code})` : ""}`);
   }
   // Les lignes vides d'abord : le curseur est en haut, prêt à écrire.

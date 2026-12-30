@@ -371,7 +371,6 @@ begin
 end;
 $$;
 
--- La version de cette migration, que le serveur demande avant de s'en servir.
 -- ---- Le premier signalement « inapproprié » d'une photo ----
 -- Les mêmes protections que la règle des trois personnes (0034), et quatre de
 -- plus, parce qu'une seule personne suffit ici : le motif « inapproprié »
@@ -452,6 +451,7 @@ begin
 end;
 $$;
 
+-- La version de cette migration, que le serveur demande avant de s'en servir.
 create or replace function moderation_files_version()
 returns integer
 language sql

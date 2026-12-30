@@ -64,7 +64,9 @@ function RootNavigator() {
   // justes tout de suite, même si un minuteur a pris du retard. Rien n'est redessiné si la minute n'a pas changé.
   useEffect(() => {
     refreshClock();
-    // Pour « Nous contacter » : les derniers écrans, en mémoire seulement.
+  }, [pathname]);
+  // Pour « Nous contacter » : les derniers écrans, en mémoire seulement.
+  useEffect(() => {
     noteScreen(pathname);
   }, [pathname]);
   // La police éditoriale (theme/fonts.ts) n'était jamais chargée : tous les

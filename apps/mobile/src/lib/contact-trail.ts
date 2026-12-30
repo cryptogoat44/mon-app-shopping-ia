@@ -21,7 +21,9 @@ const CONTACT_SCREENS = new Set(["settings", "aide"]);
 const SCREEN_WORD = /^[a-z]{1,24}(?:-[a-z]{1,24}){0,3}$/;
 
 let screens: string[] = [];
-let shown: { error: unknown; entry: ShownError } | null = null;
+let shown: ShownError | null = null;
+/** Quand chaque erreur a été montrée la première fois. */
+let firstShown = new WeakMap<object, number>();
 
 /** « /vault-item/3f2… » → « vault-item/… » ; l'accueil (« / ») → « spotter ». */
 export function screenName(pathname: string): string {
@@ -41,18 +43,23 @@ export function recentScreens(): readonly string[] {
   return screens;
 }
 
-/** Appelé quand une phrase d'erreur est choisie (load-error.ts). La même erreur redessinée garde son heure. */
+/** Appelé quand une phrase d'erreur est choisie (load-error.ts). Une erreur redessinée garde sa première heure, et ne
+ * passe pas devant une plus récente. */
 export function noteShownError(error: unknown, text: string, code: string | null, now: number = Date.now()): void {
-  if (shown && shown.error === error && error !== null && error !== undefined) return;
-  shown = { error, entry: { text, code, at: now } };
+  const known = typeof error === "object" && error !== null ? error : null;
+  const at = (known && firstShown.get(known)) ?? now;
+  if (known) firstShown.set(known, at);
+  if (shown && at < shown.at) return;
+  shown = { text, code, at };
 }
 
 export function lastShownError(now: number = Date.now()): ShownError | null {
-  return shown && now - shown.entry.at <= ERROR_KEPT_MS ? shown.entry : null;
+  return shown && now - shown.at <= ERROR_KEPT_MS ? shown : null;
 }
 
 /** Tests seulement. */
 export function resetContactTrail(): void {
   screens = [];
   shown = null;
+  firstShown = new WeakMap();
 }

@@ -58,6 +58,8 @@ describe("le bas de l'e-mail", () => {
   it("une phrase sans fin est coupée ; le lien garde l'objet et encode le texte", () => {
     const body = contactBody(details({ error: { text: "x".repeat(5000), code: null, at: 0 } }), "fr");
     expect(body.length).toBeLessThan(600);
+    const emoji = contactBody(details({ error: { text: "x".repeat(199) + "👗👗", code: null, at: 0 } }), "fr");
+    expect(() => contactMailto("contact@exemple-factice.invalid", "Objet", emoji)).not.toThrow();
     const link = contactMailto("contact@exemple-factice.invalid", "Objet", "a & b ?\r\nc");
     expect(link).toBe("mailto:contact@exemple-factice.invalid?subject=Objet&body=a%20%26%20b%20%3F%0D%0Ac");
     expect(contactMailto("contact@exemple-factice.invalid", "Objet", "")).toBe("mailto:contact@exemple-factice.invalid?subject=Objet");
@@ -93,6 +95,14 @@ describe("la dernière erreur", () => {
     expect(lastShownError()?.code).toBe("400");
   });
 
+  it("deux erreurs à l'écran : la plus récente, même si l'autre est redessinée après", () => {
+    const [first, second] = [new Error("a"), new Error("b")];
+    noteShownError(first, "La première.", null, 1_000);
+    noteShownError(second, "La seconde.", null, 2_000);
+    noteShownError(first, "La première.", null, 3_000);
+    expect(lastShownError(4_000)).toEqual({ text: "La seconde.", code: null, at: 2_000 });
+  });
+
   it("redessinée, elle garde son heure ; après une heure, elle n'est plus donnée", () => {
     const error = new Error("a");
     noteShownError(error, "Une phrase.", null, 1_000);
@@ -106,7 +116,7 @@ describe("branchement", () => {
   const read = (path: string) => readFileSync(join(__dirname, "../src", path), "utf8");
 
   it("chaque changement d'écran est noté ; rien n'est enregistré ni envoyé", () => {
-    expect(read("app/_layout.tsx")).toMatch(/refreshClock\(\);[\s\S]{0,120}noteScreen\(pathname\);\s*\}, \[pathname\]\);/);
+    expect(read("app/_layout.tsx")).toMatch(/useEffect\(\(\) => \{\s+noteScreen\(pathname\);\s+\}, \[pathname\]\);/);
     for (const file of ["lib/contact-trail.ts", "lib/contact-details.ts", "lib/device-label.ts"]) {
       expect(read(file), file).not.toMatch(/AsyncStorage|SecureStore|localStorage|fetch\(|track\(|Sentry/);
     }

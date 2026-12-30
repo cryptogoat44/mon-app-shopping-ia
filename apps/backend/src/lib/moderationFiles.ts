@@ -97,15 +97,20 @@ function placesOf(url: string, ownerId: string): { live: Place; kept: Place } | 
   return null;
 }
 
-/** Le fichier est-il là ? Par la liste du dossier (jamais servie par un cache) ; null : le stockage ne répond pas. */
+const LIST_LIMIT = 100;
+
+/** Le fichier est-il là ? Par la liste du dossier (jamais servie par un cache) ; null : le stockage ne répond pas,
+ * ou sa liste est pleine sans lui (la recherche par nom n'a pas joué) : on ne sait pas, jamais « il n'y est plus ». */
 async function isThere(fastify: FilesDatabase, place: Place): Promise<boolean | null> {
   const slash = place.path.lastIndexOf("/");
   const name = place.path.slice(slash + 1);
   const listing = await withAttempts(
-    () => fastify.supabaseAdmin.storage.from(place.bucket).list(place.path.slice(0, slash), { limit: 100, search: name }),
+    () => fastify.supabaseAdmin.storage.from(place.bucket).list(place.path.slice(0, slash), { limit: LIST_LIMIT, search: name }),
     (result) => !result.error && result.data !== null
   );
-  return listing?.data ? listing.data.some((entry) => entry.name === name && entry.id !== null) : null;
+  if (!listing?.data) return null;
+  if (listing.data.some((entry) => entry.name === name && entry.id !== null)) return true;
+  return listing.data.length < LIST_LIMIT ? false : null;
 }
 
 async function read(fastify: FilesDatabase, place: Place): Promise<{ bytes: Buffer; type: string } | null> {

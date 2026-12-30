@@ -286,6 +286,19 @@ describe("une panne du stockage", () => {
     for (const key of PHOTOS) expect(whereIs(fake, key)).toBe("public");
   });
 
+  it("un dossier de plus de 100 photos, et une recherche par nom qui ne joue pas : jamais « il n'y est plus »", async () => {
+    const { fake, app } = await world();
+    for (let index = 0; index < 150; index += 1) fake.files.set(file("post-media", `a-${String(index).padStart(3, "0")}.jpg`), Buffer.from("autre"));
+    const from = fake.db.storage.from;
+    fake.db.storage.from = (bucket: string) => {
+      const files = from(bucket);
+      return { ...files, list: async (folder?: string, options?: { limit?: number; offset?: number }) => files.list(folder, { limit: options?.limit, offset: options?.offset }) };
+    };
+    expect((await hide(app, LOOK)).json()).toMatchObject({ filesPending: true });
+    expect(new Set(states(fake))).toEqual(new Set(["pending"]));
+    for (const key of PHOTOS) expect(whereIs(fake, key)).toBe("public");
+  });
+
   it("au 3e échec, le fondateur est prévenu, une fois, sans adresse ni compte", async () => {
     const { app, lines, clock } = await world({ failStorage: (action) => action === "upload" });
     await hide(app, LOOK);
