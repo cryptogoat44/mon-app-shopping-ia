@@ -2124,6 +2124,13 @@ export const fr = {
     linkHint: "Ouvre votre messagerie pour nous écrire.",
     openFailed: "Votre messagerie n'a pas pu s'ouvrir. Réessayez plus tard.",
     openFailedCopied: "Votre messagerie n'a pas pu s'ouvrir. Notre adresse est copiée, collez-la dans l'app de messagerie de votre choix.",
+    // En bas de l'e-mail, sous les lignes vides où écrire (lib/contact-details.ts).
+    detailsIntro: "Pour nous aider à comprendre (vous pouvez effacer ces lignes) :",
+    detailsVersion: "Version de l'app :",
+    detailsSite: "site web",
+    detailsDevice: "Appareil :",
+    detailsScreens: "Derniers écrans :",
+    detailsError: "Dernière erreur :",
   },
   // Chantier 3 (comptes et modération) : page « Aide et contact » (/aide),
   // publique, connecté ou non. Elle sert aussi d'adresse d'assistance

@@ -1,5 +1,6 @@
 import { t } from "../i18n";
 import { ApiError, NoSessionError } from "./api-error";
+import { noteShownError } from "./contact-trail";
 import { isNetworkError } from "./network-error";
 import { AttemptTimeoutError } from "./retry";
 
@@ -30,6 +31,20 @@ export function errorKind(error: unknown): ErrorKind {
 /** La phrase d'un échec : hors ligne, lent, session finie ; sinon la phrase de la réponse du serveur (traduite, et
  * jamais technique : lib/api-error.ts, memberErrorBody) ; sinon `fallback`, la phrase de l'écran. */
 export function errorMessage(error: unknown, fallback: string): string {
+  const text = errorText(error, fallback);
+  // Pour « Nous contacter » : la phrase montrée, et le code de la réponse du serveur.
+  noteShownError(error, text, errorCode(error));
+  return text;
+}
+
+/** « 500 internal_error » : la réponse du serveur, sans son texte ; null pour tout le reste. */
+function errorCode(error: unknown): string | null {
+  if (!(error instanceof ApiError)) return null;
+  const slug = error.body?.error;
+  return typeof slug === "string" && /^[a-z0-9_]{1,40}$/.test(slug) ? `${error.status} ${slug}` : String(error.status);
+}
+
+function errorText(error: unknown, fallback: string): string {
   const kind = errorKind(error);
   if (kind === "offline") return t.common.offline;
   if (kind === "slow") return t.common.slow;

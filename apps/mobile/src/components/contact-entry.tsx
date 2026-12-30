@@ -1,11 +1,35 @@
 import { useState } from "react";
-import { Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Platform, Pressable, Text, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
 import * as Clipboard from "expo-clipboard";
+import Constants from "expo-constants";
 import * as Linking from "expo-linking";
-import { t } from "@/i18n";
-import { contactMailto } from "@/lib/contact";
+import { getActiveLocale, t } from "@/i18n";
+import { currentAppBuild } from "@/lib/app-update";
+import { CONTACT_SUBJECT, contactMailto } from "@/lib/contact";
+import { contactBody } from "@/lib/contact-details";
+import { lastShownError, recentScreens } from "@/lib/contact-trail";
+import { deviceLabel } from "@/lib/device-label";
 import { ActionLine, ActionLines } from "@/components/action-line";
 import { ErrorMessage } from "@/components/error-message";
+
+/** Le bas de l'e-mail, que le membre lit et peut effacer. Jamais une raison de ne pas ouvrir la messagerie. */
+function currentBody(): string {
+  try {
+    return contactBody(
+      {
+        version: Constants.expoConfig?.version ?? null,
+        build: currentAppBuild(),
+        device: deviceLabel(),
+        web: Platform.OS === "web",
+        screens: recentScreens(),
+        error: lastShownError(),
+      },
+      getActiveLocale()
+    );
+  } catch {
+    return "";
+  }
+}
 
 /** « Nous contacter » (Réglages, page « Aide et contact »). Le lien ouvre la
  * messagerie : sur iPhone, l'app de messagerie ; sur le site, comme un lien
@@ -40,7 +64,7 @@ export function ContactEntry({
   async function openMail() {
     setOpenFailed(null);
     try {
-      await Linking.openURL(contactMailto(email));
+      await Linking.openURL(contactMailto(email, CONTACT_SUBJECT, currentBody()));
     } catch {
       // iPhone : aucune app ne sait ouvrir le lien. Le site, lui, n'en sait
       // rien : le navigateur ne dit pas si la messagerie s'est ouverte.

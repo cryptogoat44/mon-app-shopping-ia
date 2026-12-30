@@ -1838,6 +1838,12 @@ export const en: Catalog = {
     linkHint: "Opens your email app to write to us.",
     openFailed: "Couldn't open your email app. Try again later.",
     openFailedCopied: "Your email app couldn't be opened. Our address has been copied: paste it into the email app of your choice.",
+    detailsIntro: "To help us understand (you can delete these lines):",
+    detailsVersion: "App version:",
+    detailsSite: "website",
+    detailsDevice: "Device:",
+    detailsScreens: "Latest screens:",
+    detailsError: "Latest error:",
   },
   // Chantier 3 (accounts and moderation): "Help and contact" page (/aide).
   help: {
