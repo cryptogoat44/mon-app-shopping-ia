@@ -2,6 +2,7 @@
 import "./instrument.js";
 import { env } from "./env.js";
 import { buildApp } from "./app.js";
+import { startAdminDaily } from "./lib/admin/daily.js";
 import { startAwin } from "./lib/affiliation/awin.js";
 import { startNightPrices } from "./lib/nightPrices.js";
 import { startUsageTrends } from "./lib/usageStats/night.js";
@@ -22,6 +23,8 @@ fastify
     startUsageTrends(fastify);
     // Affiliation Awin (AFFILIATE_ENABLED, éteinte par défaut) : programmes et achats à récompenser.
     startAwin(fastify);
+    // Site d'administration (ADMIN_SITE_ENABLED, éteint par défaut) : les deux passages du jour.
+    startAdminDaily(fastify);
   })
   .catch((error) => {
     fastify.log.error(error);

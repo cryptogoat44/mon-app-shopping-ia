@@ -3,6 +3,7 @@ import { z } from "zod";
 import { REPORT_REASONS, REPORT_TARGET_TYPES } from "@monapp/shared-types";
 import { DatabaseReadError, parseInput } from "../lib/validation.js";
 import { findViewablePost, isBlockedEitherWay } from "../lib/visibility.js";
+import { autoHideThreshold } from "../lib/admin/absence.js";
 import { autoHideIfReported } from "../lib/autoHide.js";
 import { captureModerationEvent } from "../lib/sentry.js";
 import { MESSAGES_UNAVAILABLE, messagesReady } from "../lib/messaging.js";
@@ -110,7 +111,9 @@ export default async function reportsRoutes(fastify: FastifyInstance) {
         (fn, args) => fastify.supabaseAdmin.rpc(fn, args),
         request.log,
         body.targetType,
-        body.targetId
+        body.targetId,
+        Date.now,
+        await autoHideThreshold(fastify)
       );
       if (autoHide === "hidden") {
         request.log.info({ targetType: body.targetType }, "Contenu masqué automatiquement après plusieurs signalements");

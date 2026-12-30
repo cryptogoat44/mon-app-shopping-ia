@@ -45,6 +45,10 @@ import looksRoutes from "./routes/looks.js";
 import affiliationRoutes from "./routes/affiliation.js";
 import membershipRoutes from "./routes/membership.js";
 import reportedPurchasesRoutes from "./routes/reportedPurchases.js";
+import adminRoutes from "./routes/admin.js";
+import adminArretRoutes from "./routes/adminArret.js";
+import adminInstallationRoutes from "./routes/adminInstallation.js";
+import { watchAdminRoutes } from "./lib/admin/guard.js";
 import { addAffiliateLinksToReplies } from "./lib/affiliation/replyLinks.js";
 import { flushAfterResponse } from "./lib/wishAlertsSend.js";
 import { MULTIPART_LIMITS, isTooManyPartsError } from "./lib/multipartErrors.js";
@@ -94,6 +98,14 @@ const reportedToSentry = new Set<string>();
 export async function buildApp(options: { logger?: LoggerOption } = {}): Promise<FastifyInstance> {
   const fastify = Fastify({ logger: loggerOptions(options.logger ?? true) });
 
+  // Avant toute route : une route d'administration sans niveau, sans limite ou
+  // sans ligne de journal empêche le serveur de démarrer (lib/admin/guard.ts).
+  watchAdminRoutes(fastify);
+
+  // Toutes les origines : l'app iPhone n'en a pas, et les adresses du site web
+  // ne sont pas dans le dépôt. Sans risque ici, aucun cookie : une session de
+  // membre voyage dans un en-tête que la page d'un autre site n'a pas. Les
+  // routes d'administration, elles, refusent toute autre origine que la leur.
   await fastify.register(cors, { origin: true });
   // Formulaires avec fichier : 10 Mo par fichier, et (revue de sécurité du
   // 12 novembre 2026) des plafonds pour tout le reste. Sans eux, la
@@ -238,6 +250,11 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   await fastify.register(membershipRoutes);
   // L'achat signalé par une boutique partenaire (migration 0068) : sans elle ou affiliation éteinte, aucun.
   await fastify.register(reportedPurchasesRoutes);
+  // Le site d'administration (migration 0070), éteint par défaut : ADMIN_SITE_ENABLED.
+  // L'adresse de la fiche rouge n'existe qu'avec ADMIN_STOP_HASH.
+  await fastify.register(adminRoutes);
+  await fastify.register(adminInstallationRoutes);
+  await fastify.register(adminArretRoutes);
 
   // Exclue du filet anti-abus "default" : les sondes de disponibilité de
   // Render l'appellent très régulièrement, ça n'a rien à voir avec un abus.

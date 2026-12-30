@@ -18,7 +18,8 @@
 import { z } from "zod";
 
 /** Personnes différentes dont les signalements, encore à traiter, masquent
- * un contenu en attendant la décision d'un administrateur. */
+ * un contenu en attendant la décision d'un administrateur. Pendant le mode
+ * absence du site d'administration, une seule suffit (lib/admin/absence.ts). */
 export const AUTO_HIDE_DISTINCT_REPORTERS = 3;
 
 /** Contenus qui se masquent (un profil ne se masque pas : il se suspend).
@@ -61,7 +62,8 @@ export async function autoHideIfReported(
   log: AutoHideLog,
   targetType: string,
   targetId: string,
-  now: () => number = Date.now
+  now: () => number = Date.now,
+  threshold: number = AUTO_HIDE_DISTINCT_REPORTERS
 ): Promise<AutoHideOutcome> {
   if (!isAutoHideTarget(targetType)) return "not_hidden";
   if (missingAt !== null && now() - missingAt < RETRY_MS) return "unavailable";
@@ -69,7 +71,7 @@ export async function autoHideIfReported(
     const { data, error } = await rpc("moderation_auto_hide", {
       p_target_type: targetType,
       p_target_id: targetId,
-      p_threshold: AUTO_HIDE_DISTINCT_REPORTERS,
+      p_threshold: threshold,
     });
     if (error) {
       if (error.code !== undefined && MISSING_FUNCTION_CODES.has(error.code)) {

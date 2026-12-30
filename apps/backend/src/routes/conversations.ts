@@ -99,7 +99,7 @@ import { SENT_RESULTS_FOLDER, readResultImage, removeResultImages, sendResultIma
 import { saveShare, sharedImagePath, sharingOpen, takeShare } from "../lib/tryon/shares.js";
 import { readTryonImages } from "../lib/tryon/upload.js";
 import { sharedWishForMessage } from "../lib/collections.js";
-import { activityPushAvailable, notifyNewMessage, pushAvailable } from "../lib/push.js";
+import { activityPushAvailable, notifyNewMessage, pushAvailableTo } from "../lib/push.js";
 import { openBothWays, readReceiptsAfterSend, readReceiptsFor, readStamp } from "../lib/readReceipts.js";
 import { withoutSuspendedFaces } from "../lib/profileModeration.js";
 import { speaksV2 } from "../lib/clientLevel.js";
@@ -447,8 +447,8 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
   // Disponibilité (l'app cache l'entrée Messages sans 0032) et nombre de
   // conversations avec un message non lu, invitations reçues comprises —
   // relu avec les notifications. `push` (lot notifications) : les
-  // notifications sur le téléphone sont allumées (PUSH_ENABLED et 0035) ;
-  // sinon, l'app ne les propose jamais et ne demande aucune autorisation.
+  // notifications sur le téléphone sont allumées (PUSH_ENABLED et 0035, ou,
+  // pour le fondateur seul, ses alertes d'administration) ; sinon, l'app ne les propose jamais et ne demande aucune autorisation.
   // `activityPush` (lot « découverte ») : celles de l'activité aussi
   // (PUSH_ENABLED et 0051), avec ou sans la messagerie ; sinon, l'app cache
   // leurs quatre interrupteurs et ne les propose pas.
@@ -485,7 +485,7 @@ export default async function conversationsRoutes(fastify: FastifyInstance) {
     return reply.send({
       enabled: true,
       unreadCount: count ?? 0,
-      push: await pushAvailable(fastify),
+      push: await pushAvailableTo(fastify, request.user!.id),
       actions,
       reactions,
       reactionEmojis: reactions && (await messageReactionEmojisReady(fastify)),

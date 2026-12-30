@@ -686,6 +686,12 @@ const PUSH_LOG_MESSAGES: Record<PushFamily, { refused: string; unreadable: strin
   mentions: ACTIVITY_LOG_MESSAGES,
 };
 
+const ADMIN_LOG_MESSAGES = {
+  refused: "Alerte d'administration refusée par Expo",
+  unreadable: "Alerte d'administration : réponse d'Expo illisible",
+  sent: "Alerte d'administration envoyée",
+};
+
 /** Ce qu'une notification montre et transporte : jamais un jeton. */
 export interface PushContent {
   kind: PushKind;
@@ -741,12 +747,52 @@ export async function sendPush(fastify: FastifyInstance, log: FastifyBaseLogger,
   }
 }
 
+// ---- L'alerte du site d'administration (lib/admin/alerts.ts) ----
+
+/** Le compte de tous les jours du fondateur, s'il a allumé ses alertes. */
+function adminAlertMember(): string | null {
+  const id = env.ADMIN_ALERT_MEMBER_ID?.trim().toLowerCase() ?? "";
+  return env.ADMIN_ALERT_PUSH_ENABLED && z.guid().safeParse(id).success ? id : null;
+}
+
+/** Notifications possibles pour CE compte : pour tous avec PUSH_ENABLED ; sinon
+ * pour le seul fondateur, afin que son iPhone puisse s'enregistrer. Rien d'autre
+ * que ses alertes ne part alors : chaque envoi aux membres revérifie PUSH_ENABLED. */
+export async function pushAvailableTo(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, userId: string): Promise<boolean> {
+  return (pushEnabled() || userId === adminAlertMember()) && (await pushReady(fastify));
+}
+
+/** Une alerte vers les appareils du fondateur, et eux seuls, quoi qu'ils aient
+ * choisi de recevoir. Vrai si Expo l'a acceptée pour un appareil au moins. Ne
+ * lève jamais. */
+export async function sendAdminPush(fastify: FastifyInstance, log: FastifyBaseLogger, body: string): Promise<boolean> {
+  const member = adminAlertMember();
+  if (!member) return false;
+  try {
+    const rows = parseDbRows(
+      TOKEN_ROWS,
+      await fastify.supabaseAdmin.from("push_tokens").select("token").eq("user_id", member).order("updated_at", { ascending: false }).limit(MAX_DEVICES_PER_ACCOUNT),
+      "Appareils du fondateur"
+    );
+    if (rows.length === 0) return false;
+    return (await deliverPush(fastify, log, rows.map((row) => row.token), { kind: null, body, data: {} })).delivered > 0;
+  } catch {
+    log.warn(ADMIN_LOG_MESSAGES.unreadable);
+    return false;
+  }
+}
+
 /** Envoi par le service d'Expo, puis les reçus : un appareil désinscrit est
  * oublié, une autre erreur est notée (son code seulement). Journal : des
  * nombres et des codes, jamais un jeton ni un texte. */
-async function deliverPush(fastify: FastifyInstance, log: FastifyBaseLogger, tokens: string[], content: PushContent): Promise<PushOutcome> {
+async function deliverPush(
+  fastify: FastifyInstance,
+  log: FastifyBaseLogger,
+  tokens: string[],
+  content: PushContent | (Omit<PushContent, "kind"> & { kind: null })
+): Promise<PushOutcome> {
   const db = fastify.supabaseAdmin;
-  const logMessages = PUSH_LOG_MESSAGES[PUSH_FAMILY[content.kind]];
+  const logMessages = content.kind ? PUSH_LOG_MESSAGES[PUSH_FAMILY[content.kind]] : ADMIN_LOG_MESSAGES;
   const messages = tokens.map((to) => ({ to, title: PUSH_TITLE, body: content.body, data: content.data, sound: "default" }));
   const headers: Record<string, string> = { accept: "application/json", "content-type": "application/json" };
   if (env.EXPO_ACCESS_TOKEN) headers.authorization = `Bearer ${env.EXPO_ACCESS_TOKEN}`;

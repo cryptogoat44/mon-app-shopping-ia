@@ -1,4 +1,5 @@
 import fp from "fastify-plugin";
+import { adminAccountId } from "../lib/admin/config.js";
 import { BRAND } from "../lib/brand.js";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { isAuthApiError, isAuthSessionMissingError, type AuthError, type User } from "@supabase/supabase-js";
@@ -68,6 +69,14 @@ export default fp(async function authPlugin(fastify: FastifyInstance) {
       return reply.code(503).send({ error: "auth_unavailable", message: AUTH_UNAVAILABLE_MESSAGE });
     }
     if (check.kind === "rejected") {
+      return reply.code(401).send({ error: "unauthorized", message: "Jeton d'authentification invalide ou expiré." });
+    }
+
+    // Le compte d'administration n'ouvre que le site d'administration : ailleurs,
+    // il est refusé comme un jeton invalide, même quand ce site est éteint. Un
+    // jeton volé à cet endroit ne donne donc accès à aucune route des membres,
+    // ni aux anciennes routes de modération.
+    if (check.user.id === adminAccountId()) {
       return reply.code(401).send({ error: "unauthorized", message: "Jeton d'authentification invalide ou expiré." });
     }
 

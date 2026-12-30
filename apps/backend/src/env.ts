@@ -468,7 +468,9 @@ const envSchema = z.object({
     .transform((value) => value?.trim() || undefined),
   // Non requis à l'exécution (jamais utilisée par le serveur lui-même) —
   // seulement par les tests, pour se connecter en tant qu'utilisateur de
-  // test via mot de passe. Clé publique, sans risque à exiger.
+  // test via mot de passe, et par le site d'administration, dont chaque
+  // connexion prend un client neuf avec cette clé (lib/admin/identity.ts) :
+  // sans elle, il reste fermé. Clé publique, sans risque à exiger.
   SUPABASE_ANON_KEY: z.string().min(1).optional(),
   PORT: z.coerce.number().default(3000),
   // Suivi des erreurs (lot 2) : facultatif ; sans DSN, rien n'est envoyé.
@@ -584,6 +586,47 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value): 15 | 18 => (value?.trim() === "15" ? 15 : 18)),
+  // Site d'administration (étape 1, migration 0070), ÉTEINT par défaut : seule
+  // la valeur exacte "true" l'allume (même règle que la voie C). Éteint, ses
+  // adresses répondent « introuvable », comme n'importe quelle adresse inconnue.
+  // Tout est lu et vérifié par lib/admin/config.ts : une valeur absente ou mal
+  // recopiée laisse le site fermé, sans jamais arrêter le serveur. Hors de la
+  // liste des variables modifiables par les outils (render-guard) : le
+  // fondateur seul les saisit, à la main, dans Render (GUIDE-SITE-ADMIN.md).
+  ADMIN_SITE_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // L'heure où la page d'installation des codes se ferme (« 2027-01-12 18:30 »,
+  // heure de Paris) : deux heures au plus. Vide le reste du temps.
+  ADMIN_ENROLL_UNTIL: z.string().optional(),
+  // L'adresse du site, et de quoi reconnaître la porte de Cloudflare.
+  ADMIN_ORIGIN: z.string().optional(),
+  ADMIN_GATE_TEAM: z.string().optional(),
+  ADMIN_GATE_AUD: z.string().optional(),
+  ADMIN_GATE_EMAIL: z.string().optional(),
+  // Le compte d'administration : son numéro, ses applications de codes, et
+  // l'empreinte de son mot de passe (aucun n'est un secret).
+  ADMIN_ACCOUNT_ID: z.string().optional(),
+  ADMIN_FACTOR_IDS: z.string().optional(),
+  ADMIN_PASSWORD_MARK: z.string().optional(),
+  // Les alertes : l'adresse de tous les jours, et le mot qui prouve qu'un
+  // e-mail est vrai. RESEND_API_KEY est secrète.
+  ADMIN_ALERT_EMAIL: z.string().optional(),
+  ADMIN_ALERT_WORD: z.string().optional(),
+  RESEND_API_KEY: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined),
+  // La notification d'alerte sur l'iPhone du fondateur, à part de PUSH_ENABLED
+  // (qui vaut pour tous les membres), et le numéro de son compte de tous les jours.
+  ADMIN_ALERT_PUSH_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  ADMIN_ALERT_MEMBER_ID: z.string().optional(),
+  // L'empreinte de l'adresse de la fiche rouge (scripts/fiche-rouge.ts).
+  ADMIN_STOP_HASH: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
