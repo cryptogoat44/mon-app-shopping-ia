@@ -203,6 +203,21 @@ describe("tenu à jour à chaque relecture, et après un envoi", () => {
   });
 });
 
+// Fluidité (30 décembre 2026) : une relecture toutes les 5 s, presque toujours sans rien de nouveau ; l'écran ne se redessine alors pas.
+describe("une relecture sans rien de nouveau", () => {
+  it("rend la même conversation (le même objet) ; tout changement en rend une autre", () => {
+    const current = threadAfterPoll(null, thread({ readReceipts: seen("2026-11-17T10:02:00.000Z") }));
+    expect(threadAfterPoll(current, thread({ messages: [], readReceipts: seen("2026-11-17T10:02:00.000Z") }))).toBe(current);
+    const read = threadAfterPoll(current, thread({ messages: [], readReceipts: seen("2026-11-17T10:11:00.000Z") }));
+    expect(read).not.toBe(current);
+    expect(read.readReceipts).toEqual(seen("2026-11-17T10:11:00.000Z"));
+    const renamed = threadAfterPoll(current, { ...thread({ messages: [], readReceipts: seen("2026-11-17T10:02:00.000Z") }), other: { ...current.other, displayName: "Camille Durand" } });
+    expect(renamed.other.displayName).toBe("Camille Durand");
+    const waiting = threadAfterPoll(current, { ...thread({ messages: [], readReceipts: seen("2026-11-17T10:02:00.000Z") }), sendMode: "waiting" });
+    expect(waiting.sendMode).toBe("waiting");
+  });
+});
+
 describe("l'écran de la conversation (lu comme du texte)", () => {
   const screen = read("app/(app)/conversation.tsx");
 
@@ -219,18 +234,22 @@ describe("l'écran de la conversation (lu comme du texte)", () => {
 
   it("une seule mention, sous votre dernier message, lue par VoiceOver, sur une ligne de hauteur fixe", () => {
     expect(screen).toContain("const receipt = receiptMention(messages, thread.readReceipts, other.displayName);");
-    const block = /\{receipt\?\.messageId === message\.id \? \(\s*<Text ([^>]*)>\s*\{receipt\.text\}\s*<\/Text>\s*\) : null\}/.exec(screen);
+    // Fluidité (30 décembre 2026) : la ligne mémorisée (ThreadRow) reçoit la mention de SON message seulement, ou rien.
+    expect(screen).toContain("const seen = receipt?.messageId === message.id ? receipt : null;");
+    expect(screen).toContain("receiptText={seen?.text ?? null}");
+    expect(screen).toContain("receiptLabel={seen?.label ?? null}");
+    const block = /\{receiptText !== null \? \(\s*<Text ([^>]*)>\s*\{receiptText\}\s*<\/Text>\s*\) : null\}/.exec(screen);
     expect(block).not.toBeNull();
     const props = block![1]!;
     expect(props).toContain("style={styles.receipt}");
     expect(props).toContain("numberOfLines={1}");
-    expect(props).toContain("accessibilityLabel={receipt.label}");
+    expect(props).toContain("accessibilityLabel={receiptLabel ?? undefined}");
     // Sur le site, le passage à « Vu » est annoncé sans interrompre.
     expect(props).toContain('accessibilityLiveRegion="polite"');
     // Sous la bulle, dans le bloc du message (jamais dans la bulle, qui ne change pas).
     // (Lot « messages, plus de confort » : la bulle reçoit aussi les actions du message ; la mention reste juste dessous.)
     // (Version 6 : ce bloc est `Rise`, qui fait monter le message qu'on vient d'envoyer.)
-    expect(screen).toMatch(/<Rise key=\{message\.id\} active=\{message\.id === risingId\} shift=\{SENT_SHIFT\}>\s*<Bubble\s+message=\{message\}[^<]*\/>\s*\{\/\*[^*]*\*\/\}\s*\{receipt\?\.messageId === message\.id \? \(/);
+    expect(screen).toMatch(/<Rise active=\{rising\} shift=\{SENT_SHIFT\}>\s*<Bubble\s+message=\{message\}[\s\S]*?\/>\s*\{\/\*[^*]*\*\/\}\s*\{receiptText !== null \? \(/);
     // « Envoyé » et « Vu » occupent la même ligne : rien ne bouge quand l'un remplace l'autre.
     expect(screen).toContain('receipt: { alignSelf: "flex-end", marginTop: 2, lineHeight: lineHeight.caption, fontSize: font.caption, color: color.acier },');
     // Aucun texte en dur : les deux mentions viennent des catalogues.

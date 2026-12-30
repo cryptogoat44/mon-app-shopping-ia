@@ -57,7 +57,8 @@ const KEPT: Record<string, string[]> = {
   "src/app/(app)/(tabs)/feed/index.tsx": ["FeedPost", "FeedScreen"],
   "src/app/(app)/(tabs)/messages.tsx": ["MessagesScreen"],
   "src/app/(app)/(tabs)/profile/index.tsx": ["ProfileScreen"],
-  "src/app/(app)/conversation.tsx": ["Bubble", "ConversationScreen"],
+  // Fluidité (30 décembre 2026) : une ligne mémorisée par message, et le champ des commentaires à part (taper ne redessine plus la liste).
+  "src/app/(app)/conversation.tsx": ["Bubble", "ThreadRow", "ConversationScreen"],
   // Nouveau look (version 6) : MyWishlist est écrit dans WishlistPanel, qui ne faisait plus que l'appeler.
   "src/components/wishlist-panel.tsx": ["WishlistPanel"],
   "src/components/recent-searches.tsx": ["RecentSearchTile"],
@@ -65,7 +66,7 @@ const KEPT: Record<string, string[]> = {
   "src/components/recent-search-actions.tsx": ["useRecentSearchActions"],
   "src/components/report-block-menu.tsx": ["useReportBlock", "ReportBlockMenu"],
   "src/components/post-card.tsx": ["PostMedia", "PostCard"],
-  "src/components/comments-section.tsx": ["CommentsSection"],
+  "src/components/comments-section.tsx": ["CommentsSection", "CommentComposer"],
   "src/components/piece-tile.tsx": ["PieceTile"],
   "src/components/spot-image.tsx": ["SpotImage", "useReportSize", "TwoStepImage", "OneImage"],
   "src/lib/use-search-history.ts": ["useSearchHistory"],

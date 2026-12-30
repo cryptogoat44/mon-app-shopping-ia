@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -93,6 +93,7 @@ import { useDayStart } from "@/lib/use-clock";
 import { keepMarksTogether } from "@/lib/format";
 import { frameInnerWidth } from "@/lib/cell-width";
 import { buttonPairMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
+import { useStableHandlers } from "@/lib/use-stable-handlers";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { readReadReceipts, receiptMention, sameReceipts, threadAfterPoll, threadAfterSend, withReadReceipts } from "@/lib/read-receipts";
 import { afterSheetClose } from "@/lib/after-sheet-close";
@@ -630,6 +631,91 @@ function Bubble({
   );
 }
 
+/** Les gestes d'une ligne de la conversation (lib/use-stable-handlers.ts : leur identité ne change jamais). */
+type ThreadGestures = {
+  options: (message: ChatMessage, anchor: MessageMenuAnchor | null, position: BubblePosition) => void;
+  action: (message: ChatMessage, action: MessageAction) => void;
+  doubleTap: (message: ChatMessage) => void;
+  openPost: (postId: string) => void;
+  react: (message: ChatMessage, kind: MessageReaction) => void;
+  reply: (message: ChatMessage) => void;
+  swiping: (active: boolean) => void;
+};
+
+/** Une ligne de la conversation : la bulle, ses gestes et « Vu » ou « Envoyé ».
+ * Fluidité (30 décembre 2026) : mémorisée, avec des valeurs simples seulement. Avant, chaque lettre tapée dans le champ (et
+ * chaque relecture, toutes les 5 s) redessinait toutes les bulles : 84 pour 12 lettres avec 7 messages, et d'autant plus
+ * que la conversation est longue. */
+const ThreadRow = memo(function ThreadRow({
+  message,
+  otherName,
+  position,
+  touchAbove,
+  touchBelow,
+  opening,
+  covered,
+  separator,
+  actionList,
+  likeable,
+  reactable,
+  reactionKinds,
+  rising,
+  receiptText,
+  receiptLabel,
+  gestures,
+}: {
+  message: ChatMessage;
+  otherName: string;
+  position: BubblePosition;
+  touchAbove: boolean;
+  touchBelow: boolean;
+  opening: boolean;
+  covered: boolean;
+  separator: string | null;
+  /** Ce que la personne peut faire de ce message, en un seul texte (« reply copy report ») : comparable d'un affichage à l'autre. */
+  actionList: string;
+  likeable: boolean;
+  reactable: boolean;
+  reactionKinds: boolean;
+  rising: boolean;
+  receiptText: string | null;
+  receiptLabel: string | null;
+  gestures: ThreadGestures;
+}) {
+  const actions = actionList === "" ? [] : (actionList.split(" ") as MessageAction[]);
+  return (
+    <Rise active={rising} shift={SENT_SHIFT}>
+      <Bubble
+        message={message}
+        otherName={otherName}
+        position={position}
+        joints={{ above: touchAbove, below: touchBelow }}
+        opening={opening}
+        covered={covered}
+        separator={separator}
+        actions={actions}
+        onOptions={(anchor) => gestures.options(message, anchor, position)}
+        onAction={(action) => gestures.action(message, action)}
+        onLike={likeable ? () => gestures.doubleTap(message) : undefined}
+        onOpenPost={gestures.openPost}
+        // Sur le site seulement : le « ••• » d'un message qui a des actions (WebMessageOptions) ; rien sur l'iPhone.
+        aside={Platform.OS === "web" && actions.length > 0 ? <WebMessageOptions message={message} onPress={() => gestures.options(message, null, position)} /> : null}
+        reactionKinds={reactionKinds}
+        onReact={reactable ? (kind) => gestures.react(message, kind) : undefined}
+        // Croquis 43 : glissée vers la droite, y répondre. Absent : pas de « Répondre » pour ce message, ou le site (il garde son « ••• »).
+        onSwipeReply={Platform.OS !== "web" && actions.includes("reply") ? () => gestures.reply(message) : undefined}
+        onSwiping={gestures.swiping}
+      />
+      {/* Une ligne de hauteur fixe : « Envoyé » devient « Vu » sans rien déplacer. */}
+      {receiptText !== null ? (
+        <Text style={styles.receipt} numberOfLines={1} accessibilityLabel={receiptLabel ?? undefined} accessibilityLiveRegion="polite" testID="confirmation-lecture">
+          {receiptText}
+        </Text>
+      ) : null}
+    </Rise>
+  );
+});
+
 // Une conversation (lot messages) : ouverte depuis la liste (`id`), depuis un
 // profil (`userId`, la conversation peut ne pas exister encore) ou depuis une
 // envie (`wishId`, jointe d'avance). Lot collections : « En parler » d'une
@@ -997,20 +1083,11 @@ export default function ConversationScreen() {
     }
   }
 
-  /** Sur le site seulement : le « ••• » d'un message qui a des actions (WebMessageOptions) ; rien sur l'iPhone. */
-  function webOptionsFor(message: ChatMessage, position: BubblePosition | undefined): ReactNode {
-    if (Platform.OS !== "web" || actionsFor(message).length === 0) return null;
-    return <WebMessageOptions message={message} onPress={() => openOptions(message, null, position)} />;
-  }
-
   /** Croquis 43 : la bulle glissée vers la droite y répond (la barre « Réponse à … », puis le champ prend le clavier,
-   * comme Instagram). Absent : pas de « Répondre » pour ce message, ou le site (il garde son « ••• »). */
-  function swipeReplyFor(message: ChatMessage): (() => void) | undefined {
-    if (Platform.OS === "web" || !actionsFor(message).includes("reply")) return undefined;
-    return () => {
-      setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
-      inputRef.current?.focus();
-    };
+   * comme Instagram). VoiceOver : la même chose, aucun menu à attendre. */
+  function replyNow(message: ChatMessage) {
+    setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
+    inputRef.current?.focus();
   }
 
   /** Le « j'aime » est montré tout de suite ; si le serveur refuse, il revient en arrière, avec un message. */
@@ -1055,24 +1132,6 @@ export default function ConversationScreen() {
   // leurs réponses, pourraient laisser l'écran en désaccord avec le serveur jusqu'à la relecture suivante.
   const heartsInFlight = useRef(new Set<string>());
 
-  /** Deux appuis sur une bulle : le cœur, posé ou retiré. Avec les six
-   * réactions, comme le ❤️ de la capsule (il remplace une autre réaction) ;
-   * sans elles, « Aimer » ou « Ne plus aimer », comme le menu. Absent : ce
-   * message ne peut pas être aimé (supprimé, invitation, serveur plus ancien). */
-  function doubleTapFor(message: ChatMessage): (() => void) | undefined {
-    // Lot 7 (fluidité, audit du 18 décembre 2026) : le geste est choisi au double appui (le même que celui de cet
-    // affichage) et plus pendant l'affichage, que le compilateur React refuse (ce geste lit une référence).
-    if (!heartShown(message)) return undefined;
-    return () => {
-      const toggle = heartToggleFor(message);
-      if (!toggle) return;
-      const pending = heartsInFlight.current;
-      if (pending.has(message.id)) return;
-      pending.add(message.id);
-      void toggle().finally(() => pending.delete(message.id));
-    };
-  }
-
   /** Ce message peut-il être aimé de deux appuis ? (exactement quand heartToggleFor n'est pas null) */
   function heartShown(message: ChatMessage): boolean {
     if (reactable(message)) return true;
@@ -1087,6 +1146,21 @@ export default function ConversationScreen() {
     if (list.includes("like")) return () => toggleLike(message, true);
     if (list.includes("unlike")) return () => toggleLike(message, false);
     return null;
+  }
+
+  /** Deux appuis sur une bulle : le cœur, posé ou retiré. Avec les six
+   * réactions, comme le ❤️ de la capsule (il remplace une autre réaction) ;
+   * sans elles, « Aimer » ou « Ne plus aimer », comme le menu. Rien : ce
+   * message ne peut pas être aimé (supprimé, invitation, serveur plus ancien). */
+  function doubleTap(message: ChatMessage) {
+    // Lot 7 (fluidité, audit du 18 décembre 2026) : le geste est choisi au double appui (le même que celui de cet
+    // affichage) et plus pendant l'affichage, que le compilateur React refuse (ce geste lit une référence).
+    const toggle = heartToggleFor(message);
+    if (!toggle) return;
+    const pending = heartsInFlight.current;
+    if (pending.has(message.id)) return;
+    pending.add(message.id);
+    void toggle().finally(() => pending.delete(message.id));
   }
 
   /** « Supprimer » (charte d'homogénéité, R3, 16 décembre 2026) : l'alerte au centre (lib/confirm.ts : celle d'iOS sur
@@ -1123,30 +1197,6 @@ export default function ConversationScreen() {
     else tell();
   }
 
-  /** Une action choisie par VoiceOver sur la bulle (build 11 : plus de bouton
-   * « ••• ») : « Supprimer » pose l'alerte au centre tout de suite (aucun menu
-   * à attendre : rien ne se ferme) ; « Signaler », le menu existant à l'étape
-   * des raisons ; « Copier » et « Transférer » (croquis 59), tout de suite ;
-   * le reste, comme depuis le menu. */
-  function handleBubbleAction(message: ChatMessage, action: MessageAction) {
-    if (action === "delete") {
-      askDelete(message);
-    } else if (action === "report") {
-      setMenuStep("report");
-      setMenuFor(message);
-    } else if (action === "copy") {
-      copyMessage(message, false);
-    } else if (action === "forward") {
-      setForwardOf(message);
-    } else if (action === "reply") {
-      // VoiceOver : aucun menu à attendre, le champ prend le clavier tout de suite (comme le glissé).
-      setReplyTo(replyTargetOf(message, thread?.other.displayName ?? ""));
-      inputRef.current?.focus();
-    } else {
-      handleAction(message, action);
-    }
-  }
-
   function handleAction(message: ChatMessage, action: MessageAction) {
     if (action === "like" || action === "unlike") void toggleLike(message, action === "like");
     else if (action === "reply") {
@@ -1174,6 +1224,29 @@ export default function ConversationScreen() {
         setMenuStep("report");
         setMenuFor(message);
       });
+    }
+  }
+
+  /** Une action choisie par VoiceOver sur la bulle (build 11 : plus de bouton
+   * « ••• ») : « Supprimer » pose l'alerte au centre tout de suite (aucun menu
+   * à attendre : rien ne se ferme) ; « Signaler », le menu existant à l'étape
+   * des raisons ; « Copier » et « Transférer » (croquis 59), tout de suite ;
+   * le reste, comme depuis le menu. */
+  function handleBubbleAction(message: ChatMessage, action: MessageAction) {
+    if (action === "delete") {
+      askDelete(message);
+    } else if (action === "report") {
+      setMenuStep("report");
+      setMenuFor(message);
+    } else if (action === "copy") {
+      copyMessage(message, false);
+    } else if (action === "forward") {
+      setForwardOf(message);
+    } else if (action === "reply") {
+      // VoiceOver : aucun menu à attendre, le champ prend le clavier tout de suite (comme le glissé).
+      replyNow(message);
+    } else {
+      handleAction(message, action);
     }
   }
 
@@ -1241,6 +1314,19 @@ export default function ConversationScreen() {
     if (end === null) scrollRef.current?.scrollToEnd({ animated });
     else scrollRef.current?.scrollTo({ y: end, animated });
   }
+
+  // Groupes de bulles et lignes de date (lib/message-thread.ts) ; calculés quand les messages ou le jour changent, plus à chaque
+  // lettre tapée (chaque date passe par le formatage du téléphone).
+  const layout = useMemo(() => threadLayout(messages, getActiveLocale(), new Date(dayStart)), [messages, dayStart]);
+  const gestures = useStableHandlers<ThreadGestures>({
+    options: openOptions,
+    action: handleBubbleAction,
+    doubleTap,
+    openPost,
+    react: (message, kind) => void react(message, kind),
+    reply: replyNow,
+    swiping: setSwiping,
+  });
 
   const other = thread?.other;
   // La hauteur de l'en-tête : mesurée (texte agrandi compris), sinon celle du croquis.
@@ -1352,8 +1438,6 @@ export default function ConversationScreen() {
   // Ce qui est joint, en un mot, au-dessus de son nom.
   // Un essai publié : trop petit pour porter la mention, elle s'écrit à côté (la ligne du dessous dit que c'est une publication).
   const attachedKind = wish?.tryon ? tryonText.post.aiImage : wish?.kind === "post" ? t.messageActions.attachedPost : wish?.kind === "match" ? t.messages.attachedPieceKind : t.messages.attachedWishKind;
-  // Groupes de bulles et lignes de date (lib/message-thread.ts).
-  const layout = threadLayout(messages, getActiveLocale(), new Date(dayStart));
 
   return (
     <View style={styles.screen}>
@@ -1393,35 +1477,31 @@ export default function ConversationScreen() {
               <Button variant="tertiary" label={t.messages.loadOlder} onPress={loadOlder} loading={loadingOlder} style={styles.older} />
             ) : null}
             {messages.length === 0 ? <Text style={styles.empty}>{t.messages.emptyThread}</Text> : null}
-            {messages.map((message, index) => (
-              <Rise key={message.id} active={message.id === risingId} shift={SENT_SHIFT}>
-                <Bubble
+            {messages.map((message, index) => {
+              const joints = jointsOf(messages, index, layout);
+              const seen = receipt?.messageId === message.id ? receipt : null;
+              return (
+                <ThreadRow
+                  key={message.id}
                   message={message}
                   otherName={other.displayName}
                   position={layout[index]?.position ?? "alone"}
-                  joints={jointsOf(messages, index, layout)}
+                  touchAbove={joints.above}
+                  touchBelow={joints.below}
                   opening={index === 0}
                   covered={covered && sheetFor?.id === message.id}
                   separator={layout[index]?.separator ?? null}
-                  actions={actionsFor(message)}
-                  onOptions={(anchor) => openOptions(message, anchor, layout[index]?.position)}
-                  onAction={(action) => handleBubbleAction(message, action)}
-                  onLike={doubleTapFor(message)}
-                  onOpenPost={openPost}
-                  aside={webOptionsFor(message, layout[index]?.position)}
+                  actionList={actionsFor(message).join(" ")}
+                  likeable={heartShown(message)}
+                  reactable={reactable(message)}
                   reactionKinds={reactionsEnabled}
-                  onReact={reactable(message) ? (kind) => void react(message, kind) : undefined}
-                  onSwipeReply={swipeReplyFor(message)}
-                  onSwiping={setSwiping}
+                  rising={message.id === risingId}
+                  receiptText={seen?.text ?? null}
+                  receiptLabel={seen?.label ?? null}
+                  gestures={gestures}
                 />
-                {/* Une ligne de hauteur fixe : « Envoyé » devient « Vu » sans rien déplacer. */}
-                {receipt?.messageId === message.id ? (
-                  <Text style={styles.receipt} numberOfLines={1} accessibilityLabel={receipt.label} accessibilityLiveRegion="polite" testID="confirmation-lecture">
-                    {receipt.text}
-                  </Text>
-                ) : null}
-              </Rise>
-            ))}
+              );
+            })}
           </ScrollView>
 
           <GlassSurface

@@ -359,11 +359,13 @@ describe("répondre", () => {
     expect(section).toContain("onPress={() => setReplyTo({ targetId: comment.id, rootId: rootIdOf(comment), name: comment.author.displayName })}");
     const banner = section.slice(section.indexOf("{replyTo ? ("), section.indexOf("{suggestions.length > 0 && token ? ("));
     expect(banner).toContain("{t.commentThreads.replyingTo(replyTo.name)}");
-    expect(banner).toContain("onPress={() => setReplyTo(null)}");
+    // Fluidité (30 décembre 2026) : le champ est un composant à part (CommentComposer) ; taper ne redessine plus tout le fil.
+    expect(banner).toContain("onPress={onCancelReply}");
+    expect(section).toContain("onCancelReply={() => setReplyTo(null)}");
     expect(banner).toContain("accessibilityLabel={t.commentThreads.cancelReply}");
     expect(section).toContain("setSendError(e instanceof ApiError ? e.message : t.comments.error);");
     // Après l'envoi, on ne répond plus à personne.
-    expect(section.slice(section.indexOf("async function handleSend()"), section.indexOf("function remove("))).toContain("setReplyTo(null);");
+    expect(section.slice(section.indexOf("async function publish("), section.indexOf("function remove("))).toContain("setReplyTo(null);");
   });
 });
 

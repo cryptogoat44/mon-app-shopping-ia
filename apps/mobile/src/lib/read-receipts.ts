@@ -88,7 +88,11 @@ export function withReadReceipts(thread: ConversationThread): ConversationThread
  * le reste (identifiant, « messages précédents ») ne bouge pas. */
 export function threadAfterPoll(current: ConversationThread | null, polled: ConversationThread): ConversationThread {
   if (!current) return withReadReceipts(polled);
-  return { ...current, other: polled.other, state: polled.state, sendMode: polled.sendMode, readReceipts: readReadReceipts(polled.readReceipts) };
+  const readReceipts = readReadReceipts(polled.readReceipts);
+  // Fluidité (30 décembre 2026) : rien de nouveau (le cas de presque chaque relecture, toutes les 5 s) : la même conversation est
+  // rendue, l'écran ne se redessine pas.
+  const same = current.state === polled.state && current.sendMode === polled.sendMode && sameReceipts(current.readReceipts, readReceipts) && JSON.stringify(current.other) === JSON.stringify(polled.other);
+  return same ? current : { ...current, other: polled.other, state: polled.state, sendMode: polled.sendMode, readReceipts };
 }
 
 /** La conversation à l'écran après un envoi : son identifiant (premier

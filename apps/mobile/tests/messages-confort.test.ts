@@ -268,7 +268,10 @@ describe("ouvrir le menu « Signaler / Bloquer » après la feuille des actions 
     expect(sheet).toContain("onRequestClose={dismiss} onDismiss={onDismissed}>");
     // « Voir la publication » ouvre la même page que la carte.
     expect(handle).toContain("if (message.post?.available) openPost(message.post.id);");
-    expect(screen).toContain("onOpenPost={openPost}");
+    // Fluidité (30 décembre 2026) : chaque ligne est mémorisée (ThreadRow, dans le même fichier) et reçoit des gestes qui ne changent
+    // jamais d'identité ; « ouvrir la publication » passe par eux.
+    expect(screen).toContain("onOpenPost={gestures.openPost}");
+    expect(screen).toContain("    openPost,\n");
   });
 });
 
@@ -441,15 +444,18 @@ describe("les écrans, lus comme du texte", () => {
     const bubble = screen.slice(screen.indexOf("function Bubble("), screen.indexOf("// Une conversation (lot messages)"));
     const press = bubble.slice(bubble.indexOf("function handlePress()"), bubble.indexOf("function handleLongPress()"));
     expect(press).toContain("if (onLike && now - lastTap.current < DOUBLE_TAP_DELAY_MS) {");
-    expect(screen).toContain("onLike={doubleTapFor(message)}");
-    const doubleTap = screen.slice(screen.indexOf("function doubleTapFor("), screen.indexOf("async function handleDelete("));
-    expect(doubleTap).toContain('if (reactable(message)) return () => react(message, "heart");');
-    expect(doubleTap).toContain('if (list.includes("like")) return () => toggleLike(message, true);');
-    expect(doubleTap).toContain('if (list.includes("unlike")) return () => toggleLike(message, false);');
+    // Fluidité (30 décembre 2026) : chaque ligne est mémorisée (ThreadRow, dans le même fichier) et reçoit des gestes qui ne changent
+    // jamais d'identité ; le double appui n'existe que si le message peut être aimé (likeable).
+    expect(screen).toContain("onLike={likeable ? () => gestures.doubleTap(message) : undefined}");
+    expect(screen).toContain("likeable={heartShown(message)}");
+    const chosen = screen.slice(screen.indexOf("function heartToggleFor("), screen.indexOf("function doubleTap("));
+    expect(chosen).toContain('if (reactable(message)) return () => react(message, "heart");');
+    expect(chosen).toContain('if (list.includes("like")) return () => toggleLike(message, true);');
+    expect(chosen).toContain('if (list.includes("unlike")) return () => toggleLike(message, false);');
+    const doubleTap = screen.slice(screen.indexOf("function doubleTap("), screen.indexOf("async function handleDelete("));
     // Lot 7 (fluidité, 18 décembre 2026) : le geste est choisi au double appui ; aucun double appui sur un message qui ne
     // peut pas être aimé (heartShown : exactement quand heartToggleFor n'est pas null).
-    expect(doubleTap).toContain("if (!heartShown(message)) return undefined;");
-    expect(doubleTap).toContain("const toggle = heartToggleFor(message);\n      if (!toggle) return;");
+    expect(doubleTap).toContain("const toggle = heartToggleFor(message);\n    if (!toggle) return;");
     const shown = screen.slice(screen.indexOf("function heartShown("), screen.indexOf("function heartToggleFor("));
     expect(shown).toContain("if (reactable(message)) return true;");
     expect(shown).toContain('return list.includes("like") || list.includes("unlike");');
@@ -470,7 +476,7 @@ describe("les écrans, lus comme du texte", () => {
     expect(recognised).toContain("lastTap.current = 0;");
     expect(press.indexOf("return;")).toBeLessThan(press.lastIndexOf("lastTap.current = now;"));
     // Un message à la fois : la demande en route garde la main jusqu'à sa réponse (réussie ou refusée).
-    const doubleTap = screen.slice(screen.indexOf("function doubleTapFor("), screen.indexOf("function heartToggleFor("));
+    const doubleTap = screen.slice(screen.indexOf("function doubleTap("), screen.indexOf("async function handleDelete("));
     expect(screen).toContain("const heartsInFlight = useRef(new Set<string>());");
     expect(doubleTap).toContain("if (pending.has(message.id)) return;");
     expect(doubleTap).toContain("pending.add(message.id);");
