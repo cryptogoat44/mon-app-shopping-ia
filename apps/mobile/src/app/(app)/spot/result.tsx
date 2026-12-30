@@ -2369,6 +2369,8 @@ function FailureView({
     running: [t.searchRecovery.runningTitle, t.searchRecovery.runningTip],
     // Fournisseur en panne (disjoncteur, lot garde-fous) : rien n'a été compté.
     paused: [t.result.pausedTitle, t.result.pausedTip],
+    // Compte suspendu par la modération : aucune recherche ne part.
+    suspended: [t.result.suspendedTitle, t.result.suspendedTip],
   }[reason];
 
   return (

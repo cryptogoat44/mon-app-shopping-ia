@@ -123,6 +123,7 @@ describe("la vraie route, interrupteur coupé (sans base)", () => {
     app = Fastify({ logger: false });
     await app.register(multipart);
     app.decorateRequest("user", null);
+    app.decorate("requireActiveAccount", async () => {});
     app.decorate("requireAuth", async (request: FastifyRequest) => {
       request.user = { id: "11111111-1111-4111-8111-111111111111", email: null };
     });

@@ -43,7 +43,7 @@ describe("ce que la personne concernée apprend", () => {
 
   it("compte suspendu : la personne apprend aussi que sa bio et sa photo ne sont plus montrées aux autres", () => {
     expect(moderationNoticeLines({ action: "suspend", targetType: "user", reason: "spam", note: null })[0]).toBe(
-      "Votre compte a été suspendu : vous ne pouvez plus publier, commenter, suivre, réagir ni modifier votre profil. Votre bio et votre photo de profil ne sont plus montrées aux autres membres."
+      "Votre compte a été suspendu : vous ne pouvez plus chercher, publier, commenter, suivre, réagir ni modifier votre profil. Votre bio et votre photo de profil ne sont plus montrées aux autres membres."
     );
     setActiveLocale("en");
     expect(moderationNoticeLines({ action: "suspend", targetType: "user", reason: "spam", note: null })[0]).toContain("Your bio and profile photo are no longer shown to other members.");

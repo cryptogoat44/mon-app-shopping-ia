@@ -949,6 +949,9 @@ export const fr = {
     // Lot garde-fous : recherche en pause, notre fournisseur est en panne (disjoncteur). À relire.
     pausedTitle: "La recherche est momentanément en pause",
     pausedTip: "Notre fournisseur de recherche rencontre une panne et nous sommes prévenus. Cette tentative n'a pas été comptée. Réessayez dans quelques minutes.",
+    // Compte suspendu par la modération (403 du serveur) : rien n'est parti. À relire.
+    suspendedTitle: "Votre compte est suspendu",
+    suspendedTip: "Vous ne pouvez plus lancer de recherche. Vos recherches passées et vos pièces restent là, et vous pouvez toujours exporter vos données ou supprimer votre compte.",
     // Bouton « Résultat incohérent » (fiabilité des résultats, motifs validés
     // par le fondateur le 2026-10-15).
     reportMenuLabel: "Signaler un résultat incohérent",
@@ -2278,7 +2281,7 @@ export const fr = {
     moderationHiddenMessage: "Un message que vous avez envoyé a été masqué par la modération.",
     moderationRestoredMessage: "Un message que vous avez envoyé a été rétabli.",
     moderationSuspended:
-      "Votre compte a été suspendu : vous ne pouvez plus publier, commenter, suivre, réagir ni modifier votre profil. Votre bio et votre photo de profil ne sont plus montrées aux autres membres.",
+      "Votre compte a été suspendu : vous ne pouvez plus chercher, publier, commenter, suivre, réagir ni modifier votre profil. Votre bio et votre photo de profil ne sont plus montrées aux autres membres.",
     moderationRestoredPost: "Votre publication a été rétablie.",
     moderationRestoredComment: "Votre commentaire a été rétabli.",
     moderationRestoredPiece: "Une pièce que vous avez envoyée a été rétablie.",
@@ -2447,7 +2450,7 @@ export const fr = {
     noteHint: "Elle lui sera montrée avec le motif. Ne mentionnez jamais l'auteur d'un signalement.",
     confirmHide: "Confirmer le masquage",
     suspendWarning:
-      "Suspendre ce compte ? Il ne pourra plus publier, commenter, suivre, réagir ni modifier son profil, et n'apparaîtra plus en recherche. Sa bio et sa photo de profil ne seront plus montrées aux autres membres. Vous pourrez lever la suspension.",
+      "Suspendre ce compte ? Il ne pourra plus chercher, publier, commenter, suivre, réagir ni modifier son profil, et n'apparaîtra plus en recherche. Sa bio et sa photo de profil ne seront plus montrées aux autres membres. Vous pourrez lever la suspension.",
     confirmSuspend: "Confirmer la suspension",
     saved: "Décision enregistrée.",
     undone: "Décision annulée.",

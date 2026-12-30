@@ -1,6 +1,6 @@
 import { OFFER_MARKS, SEARCH_FAILURE_MESSAGES, TEXT_SEARCH_ERRORS, type OfferMark, type ProductMatch, type ProductSearch } from "@monapp/shared-types";
 import type { Piece, SpotComplement, SpotResult } from "@/api/types";
-import { ApiError } from "./api-error";
+import { ApiError, isAccountSuspended } from "./api-error";
 import { capacityFailure, type CapacityFailReason } from "./spot-capacity";
 import { parseLuxuryResale } from "./luxury-resale";
 import { parseVerdict } from "./verdict";
@@ -264,6 +264,8 @@ export function withoutTextPrompt(result: SpotResult): SpotResult {
  *   avec les textes de l'écran Résultat — l'invitation reste ;
  * - invalid_words : rien ne reste des mots une fois retirés les opérateurs
  *   et la ponctuation (400, avant toute recherche) — l'invitation reste ;
+ * - suspended : compte suspendu par la modération (403) — la phrase du
+ *   serveur, l'invitation reste ;
  * - technical : réseau ou serveur — relue d'abord, puis l'invitation reste,
  *   pour réessayer. */
 export type TextSearchFailure =
@@ -271,11 +273,13 @@ export type TextSearchFailure =
   | { kind: "hidden" }
   | { kind: "limit"; reason: CapacityFailReason | "rate_limited"; resumesOn: string | null }
   | { kind: "invalid_words" }
+  | { kind: "suspended"; message: string }
   | { kind: "technical" };
 
 export function textSearchFailure(error: unknown): TextSearchFailure {
   if (!(error instanceof ApiError)) return { kind: "technical" };
   if (error.body.error === TEXT_SEARCH_ERRORS.alreadyUsed) return { kind: "already_used" };
+  if (isAccountSuspended(error)) return { kind: "suspended", message: error.message };
   if (error.status === 409 || error.status === 404) return { kind: "hidden" };
   if (error.status === 429) {
     // Comme au lancement : le plafond des recherches passe avant « trop de recherches d'un coup ».

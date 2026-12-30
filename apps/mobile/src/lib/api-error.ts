@@ -15,6 +15,12 @@ export class ApiError extends Error {
   }
 }
 
+/** Refus d'un compte suspendu par la modération (403, plugins/moderation.ts du serveur) : sa phrase, déjà traduite,
+ * dit pourquoi ; réessayer ne sert à rien. */
+export function isAccountSuspended(error: unknown): boolean {
+  return error instanceof ApiError && error.body.error === "account_suspended";
+}
+
 /** L'en-tête Retry-After : un nombre de secondes, ou une date HTTP ; illisible, absent ou déjà passé : null. */
 export function parseRetryAfter(value: string | null | undefined, now: number = Date.now()): number | null {
   if (typeof value !== "string") return null;

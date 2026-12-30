@@ -1,5 +1,6 @@
 import { t } from "../i18n";
 import { ApiError, prepareSearch } from "./api";
+import { isAccountSuspended } from "./api-error";
 import { isNetworkError } from "./network-error";
 import { getDraft, startDraft, updateDraft, type DraftVideoContext, type ImageSize, type SpotDraft } from "./spot-draft";
 import type { UnsettledLaunch } from "./spot-recovery";
@@ -51,8 +52,10 @@ export function prepareFailureKind(error: unknown): "network" | "server" | "othe
   return isNetworkError(error) ? "network" : "other";
 }
 
-/** Message affiché quand « préparer » échoue (Spotter, choix d'une image dans une vidéo). */
+/** Message affiché quand « préparer » échoue (Spotter, choix d'une image dans une vidéo). Compte suspendu : la phrase
+ * du serveur, jamais « Vérifiez votre connexion ». */
 export function prepareErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && isAccountSuspended(error)) return error.message;
   const kind = prepareFailureKind(error);
   return kind === "network" ? t.spotter.networkError : kind === "server" ? t.spotter.serverError : t.spotter.prepareError;
 }

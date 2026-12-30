@@ -842,6 +842,8 @@ export const en: Catalog = {
     // Garde-fous batch: search paused, our provider is down (circuit breaker).
     pausedTitle: "Search is temporarily paused",
     pausedTip: "Our search provider is having an outage and we've been notified. This attempt wasn't counted. Try again in a few minutes.",
+    suspendedTitle: "Your account is suspended",
+    suspendedTip: "You can no longer run a search. Your past searches and pieces are still here, and you can still export your data or delete your account.",
     reportMenuLabel: "Report an inconsistent result",
     feedbackReasons: {
       image_title_mismatch: "The image and the title don't match",
@@ -1979,7 +1981,7 @@ export const en: Catalog = {
     moderationHiddenMessage: "A message you sent was hidden by moderation.",
     moderationRestoredMessage: "A message you sent was restored.",
     moderationSuspended:
-      "Your account was suspended: you can no longer post, comment, follow, react or edit your profile. Your bio and profile photo are no longer shown to other members.",
+      "Your account was suspended: you can no longer search, post, comment, follow, react or edit your profile. Your bio and profile photo are no longer shown to other members.",
     moderationRestoredPost: "Your post was restored.",
     moderationRestoredComment: "Your comment was restored.",
     moderationRestoredPiece: "A piece you sent was restored.",
@@ -2128,7 +2130,7 @@ export const en: Catalog = {
     noteHint: "They will see it with the reason. Never mention who reported.",
     confirmHide: "Confirm hiding",
     suspendWarning:
-      "Suspend this account? It will no longer be able to post, comment, follow, react or edit its profile, and will no longer appear in search. Its bio and profile photo will no longer be shown to other members. You can lift the suspension.",
+      "Suspend this account? It will no longer be able to search, post, comment, follow, react or edit its profile, and will no longer appear in search. Its bio and profile photo will no longer be shown to other members. You can lift the suspension.",
     confirmSuspend: "Confirm suspension",
     saved: "Decision saved.",
     undone: "Decision reversed.",
