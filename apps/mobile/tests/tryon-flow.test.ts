@@ -242,7 +242,7 @@ describe("garde-fou : pas de bouton « Essayer » pour une pièce qui ne se port
     );
     setActiveLocale("en");
     expect(failureView(refusal, ON, "en").message).toBe(
-      "Try-on only works for clothes: shoes, bags, jewellery, watches, glasses, hats, belts and other accessories can't be tried on. This try-on wasn't counted."
+      "Try-on only works for clothes: shoes, bags, jewelry, watches, glasses, hats, belts and other accessories can't be tried on. This try-on wasn't counted."
     );
     expect(failureNeedsCounter(refusal)).toBe(false);
     expect(failureNeedsStatus(refusal)).toBe(false);

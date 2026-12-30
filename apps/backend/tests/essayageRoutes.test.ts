@@ -1007,7 +1007,7 @@ describe("garde-fou : une pièce qui ne se porte pas sur le corps est refusée a
     error: "tryon_item_not_wearable",
     message: "L'essayage ne fonctionne que pour les vêtements. Les chaussures, sacs, bijoux et accessoires ne peuvent pas être essayés.",
   };
-  const NOT_WEARABLE_EN = { error: "tryon_item_not_wearable", message: "Try-on only works for clothes. Shoes, bags, jewellery and accessories can't be tried on." };
+  const NOT_WEARABLE_EN = { error: "tryon_item_not_wearable", message: "Try-on only works for clothes. Shoes, bags, jewelry and accessories can't be tried on." };
 
   /** La fausse base, avec des pièces nommées de la recherche du membre. */
   function withPieces(fake: Fake): Fake {
