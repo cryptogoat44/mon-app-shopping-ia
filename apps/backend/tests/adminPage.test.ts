@@ -89,6 +89,16 @@ describe("Les fichiers de la page", () => {
     expect(settingsText).not.toMatch(/^\s*(account_id|SERVER_URL|SENTRY_DSN|routes?)\s*=/m);
   });
 
+  it("ne renvoient qu'à des titres et des étapes qui existent dans le guide", () => {
+    const guide = read("../../GUIDE-SITE-ADMIN.md");
+    const texts = [script, read("../backend/src/lib/admin/alerts.ts"), read("../backend/src/routes/adminArret.ts")].join("\n");
+    const titles = [...texts.matchAll(/guide, « ([^»]+?) »/g)].map((match) => `## ${match[1]}`);
+    expect(new Set(titles)).toEqual(new Set(["## Rouvrir après un arrêt", "## Changer de mot de passe"]));
+    for (const title of titles) expect(guide.split("\n")).toContain(title);
+    expect(texts).toContain("guide, étape 14");
+    expect(guide).toContain("## 14. Inscrivez-le comme administrateur");
+  });
+
   it("ne sont pas un paquet du dépôt : aucune dépendance à installer", () => {
     expect(existsSync(new URL("package.json", ADMIN))).toBe(false);
     expect(readFileSync(new URL("../../../pnpm-workspace.yaml", import.meta.url), "utf8")).toContain('- "!apps/admin"');
