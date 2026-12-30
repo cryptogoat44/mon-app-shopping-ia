@@ -16,7 +16,7 @@ const PIECE_REF = /^[a-f0-9]{32}$/;
 // Un seul bloc de 16 octets, toujours différent pour une clé donnée : ECB sans remplissage convient.
 const CIPHER = "aes-256-ecb";
 
-const keyFor = (memberRef: string) => Buffer.from(hkdfSync("sha256", env.SUPABASE_SERVICE_ROLE_KEY, memberRef, "spotto-piece-achetee", 32));
+const keyFor = (memberRef: string) => Buffer.from(hkdfSync("sha256", env.SUPABASE_SERVICE_ROLE_KEY, memberRef, "piece-achetee", 32));
 
 /** La référence de la pièce `matchId` dans un lien qui porte `memberRef` ; null : ce n'est pas un numéro de proposition. */
 export function pieceReference(matchId: string, memberRef: string): string | null {
