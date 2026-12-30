@@ -967,7 +967,7 @@ export const en: Catalog = {
       marksCheck: "Always check the shop before you pay.",
       pricesTitle: "Prices and stock",
       prices: "Recorded at the time of the search; they may have changed since. Check them at the shop before you buy.",
-      stock: `“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by ${BRAND}. Not every size is necessarily available.`,
+      stock: `“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by ${BRAND}. Not every size is necessarily available. When ${BRAND} was able to read them on the shop's page, they are written under the price; they may have changed since.`,
       readPrice: (when: string) =>
         `“Price read on the site”: the price ${BRAND} read on the shop's page, ${when} at the earliest. It may depend on the size, color or delivery country.`,
       affiliateTitle: "Affiliate links",
@@ -1002,6 +1002,21 @@ export const en: Catalog = {
       stockSource: "according to the shop's page",
     },
     brandStore: "At the brand's store",
+    // Sizes read on the shop's page (components/shop-sizes.tsx; layout “B” approved on December 30, 2026).
+    sizes: {
+      title: "Sizes",
+      titleOne: "Size",
+      more: (count: number) => `+ ${count} more`,
+      // Read in one go by VoiceOver; each list is already written (“36, 37”), empty without any size of that kind.
+      spoken: (available: string, soldOut: string, unknown: string) =>
+        [
+          available ? `Available sizes: ${available}.` : unknown ? null : "No size available.",
+          soldOut ? `Sold out: ${soldOut}.` : null,
+          unknown ? `Not specified: ${unknown}.` : null,
+        ]
+          .filter(Boolean)
+          .join(" "),
+    },
     // Lot review: title of the "no price" cards once a price read on the site has been written on one during the visit.
     morePiecesTitle: "More suggestions",
     // Build 7: tappable "Your piece" (components/your-piece.tsx): opens the circling screen, on the same image.

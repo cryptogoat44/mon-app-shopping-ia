@@ -8,7 +8,7 @@ import { useLocalSearchParams, useNavigation, usePreventZoomTransitionDismissal,
 import * as Clipboard from "expo-clipboard";
 import * as WebBrowser from "expo-web-browser";
 import * as Haptics from "expo-haptics";
-import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, VaultCategory, VerdictLevel, WishAlertState } from "@monapp/shared-types";
+import type { MatchFeedbackReason, PrivacyLevel, ProductSearch, ShopOffer, ShopSizes, VaultCategory, VerdictLevel, WishAlertState } from "@monapp/shared-types";
 import { color, font, lineHeight, serifFont, serifLineHeight, size, space } from "@/theme/tokens";
 import { reduceMotionNow, useReduceMotion } from "@/lib/use-reduce-motion";
 import { duration, easing, glint, keepFill, REDUCED_FADE_MS } from "@/theme/motion";
@@ -85,6 +85,7 @@ import { ResultComplement, ShopsPending, textSearchStatusNote } from "@/componen
 import { TextSearchAlreadyUsed, TextSearchPrompt } from "@/components/text-search-prompt";
 import { cardPriceText, CheapestBadge, OfferWatchContext, ProposalCard, ProposalLiftContext, ProposalMenuContext } from "@/components/proposal-card";
 import { ShopPriceNote } from "@/components/shop-price-note";
+import { ShopSizesNote } from "@/components/shop-sizes";
 import { FiltersEmpty, ResultInfoLine, ResultSortBar, WithPriceOnlyEmpty } from "@/components/result-sort-bar";
 import { PriceSortedList } from "@/components/price-sorted-list";
 import { NoPriceSection } from "@/components/no-price-section";
@@ -505,6 +506,9 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
       return fresh.length === 0 ? previous : new Map([...previous, ...fresh]);
     });
   }
+  // Les tailles lues sur la page de la boutique, par proposition (components/shop-sizes.tsx).
+  const [arrivedSizes, setArrivedSizes] = useState<ReadonlyMap<string, ShopSizes>>(() => new Map());
+  const receiveSizes = (matchId: string, sizes: ShopSizes) => setArrivedSizes((previous) => (previous.has(matchId) ? previous : new Map([...previous, [matchId, sizes]])));
   const receiveOffersRef = useRef(receiveOffers);
   receiveOffersRef.current = receiveOffers;
   const receiveOffer = (matchId: string, offer: ShopOffer) => receiveOffersRef.current(new Map([[matchId, offer]]));
@@ -1694,6 +1698,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
 
   const total = shownProposalCount(layout);
   const heroPrice = cardPriceText(piece);
+  const pieceSizes = arrivedSizes.get(piece.id) ?? null;
   // Plus grande taille du texte (retours du build 11, point 69) : le prix en grand et la boutique à sa suite (plus petite)
   // ne grandissent que tant que chacun de leurs mots tient sur la largeur de la page.
   const heroPriceCap = smallestCap(wordSafeMaxScale(heroPrice ?? "", font.title, pageWidth), wordSafeMaxScale(piece.merchantName ? ` ·\u00a0${piece.merchantName}` : "", font.secondary, pageWidth));
@@ -1871,6 +1876,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
                   aspectRatio={heroRatio}
                   onZoomStateChange={setZoomState}
                   onOffer={receiveOffer}
+                  onSizes={receiveSizes}
                 />
               ) : (
                 <PieceTile
@@ -1934,6 +1940,7 @@ function ResultPage({ fromWaiting }: { fromWaiting: boolean }) {
               </View>
             ) : null}
 
+            {pieceSizes ? <ShopSizesNote sizes={pieceSizes} /> : null}
             {/* Croquis 29 : la ligne grise sous le prix (le verdict, « Même modèle, même couleur »…), avant « Voir chez … » ;
                 rouverte un autre jour, « Prix vus le … » dessous. */}
             <View style={styles.infoUnderPrice}>

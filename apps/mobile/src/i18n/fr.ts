@@ -1118,7 +1118,7 @@ export const fr = {
       marksCheck: "Vérifiez toujours la boutique avant de payer.",
       pricesTitle: "Prix et stock",
       prices: `Relevés au moment de la recherche ; ils ont pu changer depuis. Vérifiez-les chez la boutique avant d'acheter.`,
-      stock: `« En stock » et « Épuisée » : d'après Google au moment de la recherche, ou d'après la page de la boutique lue par ${BRAND}. Toutes les tailles ne sont pas forcément disponibles.`,
+      stock: `« En stock » et « Épuisée » : d'après Google au moment de la recherche, ou d'après la page de la boutique lue par ${BRAND}. Toutes les tailles ne sont pas forcément disponibles. Quand ${BRAND} a pu les lire sur la page de la boutique, elles sont écrites sous le prix ; elles ont pu changer depuis.`,
       // `when` : la plus ancienne lecture d'un prix sur le site parmi les propositions (« aujourd'hui à 14 h 32 »).
       readPrice: (when: string) =>
         `« Prix lu sur le site » : le prix que ${BRAND} a lu sur la page de la boutique, au plus tôt ${when}. Il peut dépendre de la taille, de la couleur ou du pays de livraison.`,
@@ -1155,6 +1155,21 @@ export const fr = {
       stockSource: "d'après la page de la boutique",
     },
     brandStore: "Chez la marque",
+    // Tailles lues sur la page de la boutique (components/shop-sizes.tsx ; présentation « B » validée le 30 décembre 2026).
+    sizes: {
+      title: "Tailles",
+      titleOne: "Taille",
+      more: (count: number) => `+ ${count} ${count > 1 ? "autres" : "autre"}`,
+      // Lue d'un seul tenant par VoiceOver ; chaque liste est déjà écrite (« 36, 37 »), vide sans taille de cette sorte.
+      spoken: (available: string, soldOut: string, unknown: string) =>
+        [
+          available ? `Tailles disponibles : ${available}.` : unknown ? null : "Aucune taille disponible.",
+          soldOut ? `Épuisées : ${soldOut}.` : null,
+          unknown ? `Sans précision : ${unknown}.` : null,
+        ]
+          .filter(Boolean)
+          .join(" "),
+    },
     // Relecture du lot : titre des cartes « sans prix » quand un prix lu sur le site s'y est écrit pendant la visite.
     morePiecesTitle: "Plus de propositions",
     // Build 7 : « Votre pièce » touchable (components/your-piece.tsx) : ouvre l'écran où l'on entoure, sur la même image.

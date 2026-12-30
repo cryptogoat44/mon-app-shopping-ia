@@ -290,9 +290,9 @@ describe("les textes et l'accessibilité", () => {
       source: "according to Google, at the time of the search",
     });
     expect(fr.result.about.prices).toBe("Relevés au moment de la recherche ; ils ont pu changer depuis. Vérifiez-les chez la boutique avant d'acheter.");
-    expect(fr.result.about.stock).toBe("« En stock » et « Épuisée » : d'après Google au moment de la recherche, ou d'après la page de la boutique lue par Spotto. Toutes les tailles ne sont pas forcément disponibles.");
+    expect(fr.result.about.stock).toBe("« En stock » et « Épuisée » : d'après Google au moment de la recherche, ou d'après la page de la boutique lue par Spotto. Toutes les tailles ne sont pas forcément disponibles. Quand Spotto a pu les lire sur la page de la boutique, elles sont écrites sous le prix ; elles ont pu changer depuis.");
     expect(en.result.about.prices).toBe("Recorded at the time of the search; they may have changed since. Check them at the shop before you buy.");
-    expect(en.result.about.stock).toBe("“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by Spotto. Not every size is necessarily available.");
+    expect(en.result.about.stock).toBe("“In stock” and “Sold out”: according to Google at the time of the search, or to the shop's page as read by Spotto. Not every size is necessarily available. When Spotto was able to read them on the shop's page, they are written under the price; they may have changed since.");
     expect([fr.result.inStockOnly, en.result.inStockOnly]).toEqual(["En stock seulement", "In stock only"]);
     // Retours du build 5 (relecture du lot « résultats-données ») : le filtre masque aussi ce que la page de la boutique dit épuisé.
     expect(fr.result.inStockOnlyHint).toBe("Masque les offres annoncées épuisées, par Google ou sur la page de la boutique. Celles dont le stock est inconnu restent.");
