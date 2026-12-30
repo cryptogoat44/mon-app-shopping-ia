@@ -156,7 +156,10 @@ describe("les pastilles de la barre du bas, et Profil qui s'ouvre sur les Envies
   });
 
   it("le Profil au premier plan avec une nouveauté pas encore vue : l'onglet Envies ; sinon l'onglet choisi reste", () => {
-    expect(profile).toMatch(/useEffect\(\(\) => \{\s+if \(profileFocused && newsUnseen\) setSegment\("wishlist"\);\s+\}, \[profileFocused, newsUnseen\]\);/);
+    // Fluidité (30 décembre 2026) : à chaque retour et à chaque nouveauté, sans état « devant » (il redessinait toute la grille
+    // à chaque changement d'onglet) ; toujours après l'onglet demandé par un lien, qu'une nouveauté l'emporte comme avant.
+    expect(profile).toMatch(/useFocusEffect\(\s+useCallback\(\(\) => \{\s+if \(newsUnseen\) setSegment\("wishlist"\);\s+\}, \[newsUnseen\]\)\s+\);/);
+    expect(profile.indexOf('if (newsUnseen) setSegment("wishlist")')).toBeGreaterThan(profile.indexOf("setSegment(requested)"));
     expect(profile).toContain("const newsUnseen = news.hasUnseen;");
   });
 });

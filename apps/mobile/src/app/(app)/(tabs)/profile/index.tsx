@@ -131,20 +131,6 @@ export default function ProfileScreen() {
   // Lot « alertes visibles » : les nouveautés des Envies (pastille de l'onglet, bandeau de la grille).
   const news = useWishAlertNews();
   const refreshNews = news.refresh;
-  // Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : une nouveauté des
-  // Envies pas encore vue (la pastille de Profil dans la barre du bas) : le Profil s'ouvre sur les Envies, où le bandeau
-  // la montre (et la note vue) ; sinon il garde l'onglet choisi.
-  const [profileFocused, setProfileFocused] = useState(false);
-  useFocusEffect(
-    useCallback(() => {
-      setProfileFocused(true);
-      return () => setProfileFocused(false);
-    }, [])
-  );
-  const newsUnseen = news.hasUnseen;
-  useEffect(() => {
-    if (profileFocused && newsUnseen) setSegment("wishlist");
-  }, [profileFocused, newsUnseen]);
   // Retours du build 4 (point 2) : toucher « Profil » quand on y est déjà remonte la liste
   // affichée — une référence par cas (Envies, Vault, Lifestyle), choisie au toucher. Retours du build 11 (point 9) : plus
   // de liste à part pendant le chargement (chaque onglet a la sienne dès le début).
@@ -208,6 +194,19 @@ export default function ProfileScreen() {
       setSegment(requested);
       router.setParams({ segment: undefined });
     }, [segmentParam, router])
+  );
+
+  // Croquis 30 « Alertes de prix qui préviennent » (validé par le fondateur le 16 décembre 2026) : une nouveauté des
+  // Envies pas encore vue (la pastille de Profil dans la barre du bas) : le Profil s'ouvre sur les Envies, où le bandeau
+  // la montre (et la note vue) ; sinon il garde l'onglet choisi.
+  // Fluidité (30 décembre 2026) : « le Profil est devant » n'est plus un état ; il redessinait toute la grille, en arrivant
+  // comme en partant. L'effet repart à chaque retour, et quand une nouveauté arrive pendant qu'on y est ; après l'onglet
+  // demandé (ci-dessus), comme avant.
+  const newsUnseen = news.hasUnseen;
+  useFocusEffect(
+    useCallback(() => {
+      if (newsUnseen) setSegment("wishlist");
+    }, [newsUnseen])
   );
 
   useFocusEffect(

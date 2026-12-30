@@ -6,7 +6,7 @@
 // membre écrit. Écran recouvert au moment du retour : relu quand il revient au premier plan.
 import { useEffect, useRef } from "react";
 import { AppState, type AppStateStatus } from "react-native";
-import { useIsFocused } from "expo-router";
+import { useNavigation } from "expo-router";
 import { connectivity } from "./connectivity";
 import { RESUME_REFRESH_AFTER_MS, resumeRefreshDue } from "./resume-refresh";
 
@@ -16,19 +16,18 @@ export { RESUME_REFRESH_AFTER_MS };
  * n'est pas un écran (pastilles de la barre d'onglets). */
 export function useResumeRefresh(refresh: () => void, options: { focusAware?: boolean } = {}): void {
   const focusAware = options.focusAware !== false;
-  const focused = useIsFocused();
-  const visible = !focusAware || focused;
+  // Fluidité (30 décembre 2026) : l'écran est-il devant ? Lu au moment utile, jamais un état : useIsFocused redessinait en
+  // entier l'écran qu'on quitte et celui qu'on ouvre, à chaque changement d'onglet.
+  const navigation = useNavigation();
   const latest = useRef(refresh);
-  const visibleRef = useRef(visible);
   const pending = useRef(false);
   useEffect(() => {
     latest.current = refresh;
-    visibleRef.current = visible;
   });
 
   useEffect(() => {
     const trigger = () => {
-      if (visibleRef.current) latest.current();
+      if (!focusAware || navigation.isFocused()) latest.current();
       else pending.current = true;
     };
     let previous: AppStateStatus = AppState.currentState;
@@ -46,12 +45,15 @@ export function useResumeRefresh(refresh: () => void, options: { focusAware?: bo
       app.remove();
       stopRecovered();
     };
-  }, []);
+  }, [navigation, focusAware]);
 
   // Revenu au premier plan après un retour ou une reconnexion manqués : relu maintenant.
   useEffect(() => {
-    if (!visible || !pending.current) return;
-    pending.current = false;
-    latest.current();
-  }, [visible]);
+    if (!focusAware) return;
+    return navigation.addListener("focus", () => {
+      if (!pending.current) return;
+      pending.current = false;
+      latest.current();
+    });
+  }, [navigation, focusAware]);
 }

@@ -50,6 +50,19 @@ describe("une liste relue", () => {
   });
 });
 
+describe("changer d'onglet", () => {
+  it("« cet écran est devant » est lu au moment utile, jamais un état : l'écran quitté et l'écran ouvert ne se redessinent pas pour lui", () => {
+    const resume = read("lib/use-resume-refresh.ts");
+    expect(resume).not.toMatch(/= useIsFocused\(/);
+    expect(resume).toContain("if (!focusAware || navigation.isFocused()) latest.current();");
+    expect(resume).toContain('return navigation.addListener("focus", () => {');
+    const shared = read("lib/use-shared-item.ts");
+    expect(shared).not.toMatch(/= useIsFocused\(/);
+    expect(shared).toContain('return navigation.addListener("focus", take);');
+    expect(read("app/(app)/(tabs)/profile/index.tsx")).not.toMatch(/useIsFocused|setProfileFocused/);
+  });
+});
+
 describe("une publication de plusieurs photos", () => {
   it("dans le Fil, sa première photo puis sa voisine : jamais toutes en grand d'un coup, pendant le défilement", () => {
     const carousel = read("components/post-carousel.tsx");
