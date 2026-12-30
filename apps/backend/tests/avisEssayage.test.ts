@@ -16,7 +16,7 @@ import { requestLogFields, scrubLogLine, withoutErrorDetails } from "../src/lib/
 import { resetMessageActionsProbe, resetMessageReactionKindsProbe, resetMessagesProbe } from "../src/lib/messaging.js";
 import { buildModerationItems, type QueueRow } from "../src/lib/moderationQueue.js";
 import { MULTIPART_LIMITS } from "../src/lib/multipartErrors.js";
-import type { TryonConfigState } from "../src/lib/tryon/config.js";
+import { TRYON_CONSENT_VERSION, type TryonConfigState } from "../src/lib/tryon/config.js";
 import { OWN_RESULT_MAX_AGE_MS, findOwnResult, rememberOwnResult, resultFingerprint } from "../src/lib/tryon/ownResult.js";
 import { SENT_RESULTS_FOLDER } from "../src/lib/tryon/resultFiles.js";
 import { SHARED_PIECES_MAX, SHARED_RESULT_DAYS, purgeShares, resetSharing } from "../src/lib/tryon/shares.js";
@@ -86,6 +86,7 @@ function seeded({ follows = friends(ALICE, BOB), options = {}, finishedAt = new 
   const profile = (id: string, username: string): Row => ({ id, username, display_name: username, avatar_url: null, messages_from: "everyone", piece_sends_from: "following", read_receipts: true, read_receipts_since: SINCE });
   fake.table("profiles").push(profile(ALICE, "alice"), profile(BOB, "bob"), profile(CHLOE, "chloe"), profile(ADMIN, "moderation"));
   fake.table("admins").push({ user_id: ADMIN });
+  for (const user_id of [ALICE, BOB]) fake.table("tryon_profiles").push({ user_id, age_status: "adult", age_checked_at: SINCE, consent_version: TRYON_CONSENT_VERSION, consent_accepted_at: SINCE, consent_withdrawn_at: null });
   for (const [follower, followee] of follows) fake.table("follows").push({ follower_id: follower, followee_id: followee, created_at: SINCE });
   fake.table("feature_flags").push({ key: "tryon", enabled: flag });
   fake.table("product_searches").push({ id: SEARCH, user_id: ALICE });
@@ -285,6 +286,23 @@ describe("seule l'image exacte d'un essai du membre, dans les 24 heures, entre",
     expect(await findOwnResult(fake.db as never, ALICE, OTHER_IMAGE)).toEqual({ eventId: EVENT, itemIds: [DRESS] });
     const broken = seeded({ options: { failWrite: (table) => (table === "tryon_events" ? { code: "57014", message: "panne" } : null) } });
     await expect(rememberOwnResult(broken.db as never, log, EVENT, ALICE, OTHER_IMAGE)).resolves.toBeUndefined();
+  });
+
+  it("accord retiré depuis l'essai, texte qui a changé, ou compte noté mineur : l'image ne part pas, et l'app sait quoi redemander", async () => {
+    for (const [changed, error] of [
+      [{ consent_withdrawn_at: new Date().toISOString() }, "tryon_consent_required"],
+      [{ consent_version: "2025-01-v0" }, "tryon_consent_outdated"],
+      [{ age_status: "minor" }, "tryon_minor"],
+    ] as const) {
+      const fake = seeded();
+      Object.assign(fake.table("tryon_profiles")[0]!, changed);
+      const target = await testApp(fake);
+      const res = await sendTry(target);
+      expect([res.statusCode, res.json().error]).toEqual([403, error]);
+      expect(fake.table("messages")).toEqual([]);
+      expect(fake.uploads).toEqual([]);
+      await target.close();
+    }
   });
 
   it("un envoi mal formé est refusé : fichier d'un autre nom, champ inconnu, sans image", async () => {

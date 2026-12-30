@@ -14,6 +14,7 @@ import { useRemovalHidden, useRemovalSent, useUndoableRemoval } from "@/lib/use-
 import type { MenuAction } from "@/lib/native-menus";
 import { BookmarkIcon, PhotosIcon } from "@/components/icons";
 import { SpotImage } from "@/components/spot-image";
+import { TryonThumb, gridPostLabel } from "@/components/tryon-photo";
 import { ImageUnavailable } from "@/components/image-unavailable";
 import { ErrorMessage } from "@/components/error-message";
 import { LoadFailure } from "@/components/load-failure";
@@ -190,7 +191,7 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
           <View style={[styles.gridRow, { columnGap: cellGap, marginBottom: cellGap }]}>
             {row.map((post) => {
               const several = hasSeveralPhotos(post);
-              const label = post.caption ?? t.postDetail.title;
+              const label = gridPostLabel(post, t.postDetail.title);
               return (
                 <View key={post.id} style={{ width: cellWidth }}>
                   <ActionContextMenu actions={cellActions(post)} width={cellWidth}>
@@ -205,6 +206,8 @@ export function SavedPostsGrid({ collectionId, scrollProps }: { collectionId: st
                       >
                         {post.mediaUrl === null ? (
                           <ImageUnavailable variant="tile" />
+                        ) : post.tryon ? (
+                          <TryonThumb post={post} />
                         ) : (
                           <SpotImage size="small" hdUri={post.mediaUrl} fallbackUri={post.mediaThumbUrl ?? post.mediaHdUrl ?? post.mediaUrl} style={styles.fill} fit="cover" recyclingKey={post.id} />
                         )}

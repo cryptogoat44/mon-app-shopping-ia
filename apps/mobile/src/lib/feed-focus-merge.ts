@@ -37,3 +37,18 @@ export function mergeFeedOnFocus<T extends { id: string }>(current: readonly T[]
   const added = atTop ? page.filter((post) => !known.has(post.id)) : [];
   return { posts: [...added, ...current.map((post) => fresh.get(post.id) ?? post)], resetCursor: false };
 }
+
+let ownPost = false;
+
+/** Le membre vient de publier depuis un autre écran (un essai) : au prochain retour, le Fil s'ouvre tout en haut, sur sa
+ * publication, où qu'il en était. */
+export function noteOwnPost(): void {
+  ownPost = true;
+}
+
+/** Vrai une seule fois après `noteOwnPost`. */
+export function takeOwnPost(): boolean {
+  const noted = ownPost;
+  ownPost = false;
+  return noted;
+}

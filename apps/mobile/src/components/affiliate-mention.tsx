@@ -27,6 +27,7 @@ export function AffiliateMention({
   centered = false,
   inline = false,
   tight = false,
+  onTint = false,
 }: {
   /** Absent d'une réponse d'un ancien serveur : pas de mention. */
   isAffiliate: boolean | undefined;
@@ -37,6 +38,8 @@ export function AffiliateMention({
   /** Version 6 : au pas des lignes d'une légende (le mot juste sous le lien) ; la zone à toucher, 32 points, ne change
    * pas : elle dépasse sous le mot. */
   tight?: boolean;
+  /** Posée sur un gris teinté (la barre d'un résultat, components/post-tryon.tsx) : un gris un peu plus foncé, pour s'y lire. */
+  onTint?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { look, paint } = useLook(styles);
@@ -47,7 +50,7 @@ export function AffiliateMention({
 
   if (form === "plain") {
     return (
-      <Text style={centered ? [look.mention, look.centeredText] : look.mention} testID="mention-lien-affilie">
+      <Text style={[look.mention, centered ? look.centeredText : null, onTint ? look.onTint : null]} testID="mention-lien-affilie">
         {t.result.affiliateDisclosure}
       </Text>
     );
@@ -81,6 +84,7 @@ export function AffiliateMention({
 const styles = themedStyles(() => ({
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
   mention: { fontSize: font.label, color: color.acier },
+  onTint: { color: color.acierSurPlinthe },
   // À la suite de la boutique, dans la même taille ; jamais raccourcie.
   inline: { flexShrink: 0, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   toggle: { minHeight: 32, flexDirection: "row", alignItems: "center", gap: space.xs, alignSelf: "flex-start" },

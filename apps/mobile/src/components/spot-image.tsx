@@ -30,6 +30,7 @@ export function SpotImage({
   style,
   accessibilityLabel,
   fit = "contain",
+  position = "center",
   recyclingKey,
   size = "large",
   fullResolution = false,
@@ -48,6 +49,8 @@ export function SpotImage({
   style?: StyleProp<ImageStyle>;
   accessibilityLabel?: string;
   fit?: "contain" | "cover";
+  /** Ce qu'une image rognée garde (« cover ») : son milieu, ou le haut (l'image d'un essai, components/tryon-photo.tsx). */
+  position?: "center" | "top";
   /** Dans une liste : évite d'afficher un instant l'image d'une autre
    * ligne quand la liste réutilise ses éléments. */
   recyclingKey?: string;
@@ -87,9 +90,9 @@ export function SpotImage({
   // Lot 7 (fluidité, audit du 18 décembre 2026) : dans les grilles et les listes (« card »), l'originale du marchand,
   // souvent très grande, passe après les vignettes à l'écran ; la grande image d'une fiche (« large ») garde sa place.
   const image = twoStep ? (
-    <TwoStepImage {...twoStep} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} firstFade={firstFade} ownFade={ownFade} ground={ground} hdPriority={size === "card" ? "low" : "normal"} frameRatio={size === "card" && fit === "cover" ? frameRatio : undefined} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />
+    <TwoStepImage {...twoStep} style={style} fit={fit} position={position} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} fullResolution={fullResolution} firstFade={firstFade} ownFade={ownFade} ground={ground} hdPriority={size === "card" ? "low" : "normal"} frameRatio={size === "card" && fit === "cover" ? frameRatio : undefined} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />
   ) : (
-    <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} firstFade={firstFade} ground={ground} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />
+    <OneImage hdUri={hdUri} fallbackUri={fallbackUri} style={style} fit={fit} position={position} accessibilityLabel={accessibilityLabel} recyclingKey={recyclingKey} size={size} fullResolution={fullResolution} firstFade={firstFade} ground={ground} onImageSize={onImageSize} onImageLoadedWithoutSize={onImageLoadedWithoutSize} onImageFailed={onImageFailed} />
   );
   return ownFade ? <Appear shown={placed} fade={fade}>{image}</Appear> : image;
 }
@@ -158,6 +161,7 @@ function TwoStepImage({
   hd,
   style,
   fit,
+  position,
   accessibilityLabel,
   recyclingKey,
   fullResolution,
@@ -174,6 +178,7 @@ function TwoStepImage({
   hd: string;
   style?: StyleProp<ImageStyle>;
   fit: "contain" | "cover";
+  position: "center" | "top";
   accessibilityLabel?: string;
   recyclingKey?: string;
   fullResolution: boolean;
@@ -230,6 +235,7 @@ function TwoStepImage({
       style={box ? [styles.hd, box] : StyleSheet.absoluteFill}
       enforceEarlyResizing={box !== null}
       contentFit={fit}
+      contentPosition={position}
       cachePolicy="memory-disk"
       recyclingKey={recyclingKey}
       transition={ownFade ? 0 : HD_FADE_MS}
@@ -250,6 +256,7 @@ function TwoStepImage({
           source={{ uri: thumb }}
           style={StyleSheet.absoluteFill}
           contentFit={fit}
+          contentPosition={position}
           cachePolicy="memory-disk"
           recyclingKey={recyclingKey}
           transition={firstFade}
@@ -274,6 +281,7 @@ function OneImage({
   style,
   accessibilityLabel,
   fit,
+  position,
   recyclingKey,
   size,
   fullResolution,
@@ -288,6 +296,7 @@ function OneImage({
   style?: StyleProp<ImageStyle>;
   accessibilityLabel?: string;
   fit: "contain" | "cover";
+  position: "center" | "top";
   recyclingKey?: string;
   size: PieceImageSize;
   fullResolution: boolean;
@@ -312,6 +321,7 @@ function OneImage({
       source={uri ? { uri } : null}
       style={[style, ground && (uri === null || loaded.uri !== uri) ? { backgroundColor: color.plinthe } : null]}
       contentFit={fit}
+      contentPosition={position}
       // Garde les images déjà vues en mémoire et sur le disque : revenir en
       // arrière dans le fil ne les recharge pas.
       cachePolicy="memory-disk"

@@ -83,7 +83,8 @@ describe("une page lue pendant un « j'aime »", () => {
     expect(api).toContain("noteLikeAnswer(postId, result);");
     expect(api.match(/return readPostsPage<(FeedPage|ForYouPage|UserPostsPage|SavedPostsPage)>\(/g)).toHaveLength(4);
     expect(api).toContain("withLikeAnswers<Post>(await response.json(), askedAt)");
-    expect(api).toContain("withLikeAnswers<Post>([await response.json()], askedAt)[0]!");
+    // La publication seule passe aussi par les avis des essais publiés (lib/post-vote.ts), dans la même parenthèse.
+    expect(api).toContain("withLikeAnswers<Post>([await response.json()], askedAt), askedAt)[0]!");
   });
 });
 

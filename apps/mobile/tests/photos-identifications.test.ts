@@ -175,7 +175,8 @@ describe("le carrousel : une photo à la fois, sans jamais sortir de la liste", 
     expect(carousel).toContain("<Pressable onPress={onPress}");
     // Analyse VoiceOver du 16 décembre 2026 (R4) : les actions de « ••• » aussi sur le carrousel, après photo suivante /
     // précédente, comme sur une publication d'une seule photo.
-    expect(read("components/post-card.tsx")).toContain("<PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} menuActions={actions} />");
+    // « tryon » : des essais publiés gardent leur propre cadre (tests/avis-fil.test.ts).
+    expect(read("components/post-card.tsx")).toContain("<PostCarousel photos={photos} label={mediaLabel(post)} recyclingKey={post.id} onPress={handleMediaPress} menuActions={actions} tryon={tryon !== null} />");
     expect(carousel).toContain('accessibilityActions={[{ name: "increment" }, { name: "decrement" }, { name: "activate" }, ...menuAccessibilityActions(menuActions)]}');
     expect(carousel).toContain("else menuActionByName(menuActions, name)?.onPress?.();");
   });

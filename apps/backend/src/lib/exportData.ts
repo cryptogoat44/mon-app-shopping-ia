@@ -8,6 +8,7 @@ import { activityPushReady, pushSchemaState } from "./push.js";
 import type { SchemaState } from "./schemaState.js";
 import { wishAlertsSchemaState, wishAlertsSchemaVersion } from "./wishAlertsSchema.js";
 import { tryonSchemaState } from "./tryon/schema.js";
+import { tryonPostsSchemaState } from "./tryon/posts.js";
 import { sharesSchemaState } from "./tryon/shares.js";
 import { videoMemoryStoredState } from "./videoMemory.js";
 import { privateAccountsReady } from "./audience.js";
@@ -154,6 +155,13 @@ export interface ExportData {
    * un ami — à qui, les pièces, quand, jusqu'à quand. Jamais l'image ni son
    * nom de fichier : elle se voit dans la conversation, 30 jours au plus. */
   tryonShares: ExportRow[];
+  /** « Avis dans le Fil » (migration 0067) : ce que vos publications d'essai
+   * ont de plus qu'une photo (les pièces, l'avis demandé, quand ; l'image et le
+   * texte sont dans `posts` et `postMedia`)… */
+  tryonPosts: ExportRow[];
+  /** … et vos réponses aux essais publiés par d'autres : la publication, la
+   * question, votre choix, quand. Jamais les réponses des autres. */
+  tryonVotes: ExportRow[];
   /** Quotas par membre (migration 0053) : vos droits d'abonnement (le type,
    * la date de fin, d'où vient l'information, la dernière mise à jour)… */
   memberEntitlements: ExportRow[];
@@ -280,7 +288,8 @@ export function alertExportColumns(version: number): { watches: string; tracking
 
 // Essayage virtuel (migration 0042). Aucune image n'existe dans la base :
 // ni la photo du membre, ni l'image produite (gardée 30 jours dans le stockage
-// privé seulement s'il l'a envoyée à un ami : TRYON_SHARE_EXPORT_COLUMNS).
+// privé s'il l'a envoyée à un ami : TRYON_SHARE_EXPORT_COLUMNS ; rangée avec ses
+// publications s'il l'a publiée : TRYON_POST_EXPORT_COLUMNS).
 export const TRYON_PROFILE_EXPORT_COLUMNS = "age_status, age_checked_at, consent_version, consent_accepted_at, consent_withdrawn_at";
 export const TRYON_EVENT_EXPORT_COLUMNS = "id, item_id, status, credits_used, quota_source, bonus_grant_id, error_code, duration_ms, month, created_at, finished_at";
 export const TRYON_BONUS_GRANT_EXPORT_COLUMNS = "id, order_ref, quantity, remaining, expires_at, created_at";
@@ -288,6 +297,8 @@ export const TRYON_BONUS_GRANT_EXPORT_COLUMNS = "id, order_ref, quantity, remain
 // l'image (tryon_events.result_sha256), effacée au bout de 24 heures, n'est
 // pas exportée : elle ne sert qu'à reconnaître l'image que vous envoyez.
 export const TRYON_SHARE_EXPORT_COLUMNS = "message_id, recipient_id, pieces, created_at, expires_at";
+// « Avis dans le Fil » (migration 0067).
+export const TRYON_POST_EXPORT_COLUMNS = "post_id, pieces, vote, created_at";
 export const TRYON_REPORT_EXPORT_COLUMNS = "id, item_id, reason, comment, created_at";
 
 // Quotas par membre (migration 0053).
@@ -594,6 +605,22 @@ async function listSharedLooks(fastify: FastifyInstance, userId: string): Promis
   });
 }
 
+/** Ses réponses aux essais publiés (migration 0067), avec la question posée :
+ * sans elle, « 0 » ou « 1 » ne dirait rien. */
+async function listTryonVotes(db: Db, userId: string): Promise<ExportRow[]> {
+  const rows = await listWhere(db, "post_tryon_votes", "post_id, choice, created_at, updated_at", "voter_id", userId, ["created_at", "post_id"]);
+  const asked = await listIn(
+    db,
+    "post_tryons",
+    "post_id, vote",
+    "post_id",
+    rows.map((row) => String(row.post_id)),
+    ["post_id"]
+  );
+  const voteOf = new Map(asked.map((row) => [row.post_id, row.vote]));
+  return rows.map((row) => ({ post_id: row.post_id, vote: voteOf.get(row.post_id) ?? null, choice: row.choice, created_at: row.created_at, updated_at: row.updated_at }));
+}
+
 export async function collectExport(
   fastify: FastifyInstance,
   userId: string,
@@ -852,6 +879,13 @@ export async function collectExport(
     none
   );
 
+  // « Avis dans le Fil » : sans la migration 0067, sections vides.
+  const withTryonPosts = present("tryonPosts", await tryonPostsSchemaState(fastify));
+  const [tryonPosts, tryonVotes] = await Promise.all([
+    section("tryonPosts", () => (withTryonPosts ? listIn(db, "post_tryons", TRYON_POST_EXPORT_COLUMNS, "post_id", postIds, ["created_at", "post_id"]) : Promise.resolve(none)), none),
+    section("tryonVotes", () => (withTryonPosts ? listTryonVotes(db, userId) : Promise.resolve(none)), none),
+  ]);
+
   // Quotas par membre : sans la migration 0053, aucun droit et aucun compteur du mois.
   const withQuotas = present("memberEntitlements", await memberQuotasSchemaState(fastify));
   const memberEntitlements = await section(
@@ -918,6 +952,8 @@ export async function collectExport(
     monthlyQuota,
     sharedLooks,
     tryonShares,
+    tryonPosts,
+    tryonVotes,
   };
   return { data, failures };
 }

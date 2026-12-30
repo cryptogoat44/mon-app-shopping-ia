@@ -302,9 +302,10 @@ describe("épingler : l'entrée, et les épinglées en tête sans doublon", () =
     // marque n'est plus un élément accessible à part (jamais atteint).
     const own = read("app/(app)/(tabs)/profile/index.tsx");
     // Charte d'homogénéité (R13, 16 décembre 2026) : « plusieurs photos » rejoint aussi ce libellé (cellLabel).
-    expect(own).toContain("accessibilityLabel={cellLabel(gridCellLabel(post.caption ?? t.profile.lifestylePhoto, lifestyleGrid.pinnedIds.has(post.id)), hasSeveralPhotos(post))}");
+    // gridPostLabel : la légende, et « Image générée par IA » pour un essai publié (components/tryon-photo.tsx).
+    expect(own).toContain("accessibilityLabel={cellLabel(gridCellLabel(gridPostLabel(post, t.profile.lifestylePhoto), lifestyleGrid.pinnedIds.has(post.id)), hasSeveralPhotos(post))}");
     const other = read("app/(app)/profil.tsx");
-    expect(other).toContain("accessibilityLabel={gridCellLabel(post.caption ?? t.postDetail.title, pinnedIds.has(post.id))}");
+    expect(other).toContain("accessibilityLabel={gridCellLabel(gridPostLabel(post, t.postDetail.title), pinnedIds.has(post.id))}");
     for (const [screen, source] of [["profil", other], ["profile/index", own]] as const) {
       expect(source, screen).toContain('<View style={styles.pinMark} testID="marque-epinglee">');
       expect(source, screen).not.toContain("accessibilityLabel={t.profilePins.pinnedMark}");
@@ -395,7 +396,8 @@ describe("appels au serveur", () => {
     await updateMyProfile({ username: "anna", displayName: "Anna", bio: "" });
     await updateMyProfile({ username: "anna", displayName: "Anna", bio: "", linkUrl: null });
     expect(demandes.map((d) => [d.method, d.chemin, d.corps])).toEqual([
-      ["GET", `/api/users/${USER_ID}/posts`, null],
+      // 30 décembre 2026 : l'app dit aussi qu'elle sait écrire « Image générée par IA » sur un essai publié (« v=3 »).
+      ["GET", `/api/users/${USER_ID}/posts?v=3`, null],
       ["PATCH", "/api/me", { username: "anna", displayName: "Anna", bio: "" }],
       ["PATCH", "/api/me", { username: "anna", displayName: "Anna", bio: "", linkUrl: null }],
     ]);

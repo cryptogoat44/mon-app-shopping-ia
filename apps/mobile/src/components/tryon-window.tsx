@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform } from "react-native";
+import { useRouter } from "expo-router";
 import { TryonAccessSheet } from "@/components/tryon-access-sheet";
 import { TryonCabin } from "@/components/tryon-cabin";
 import { afterSheetClose } from "@/lib/after-sheet-close";
@@ -32,6 +33,7 @@ export interface TryonWindowProps {
 type Shown = "access" | "cabin" | null;
 
 export function TryonWindow({ openFor, piece, keep, shop, onClose }: TryonWindowProps) {
+  const router = useRouter();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
   const [view, setView] = useState<Shown>(null);
@@ -63,11 +65,20 @@ export function TryonWindow({ openFor, piece, keep, shop, onClose }: TryonWindow
     next.schedule(() => setView(to));
   }
 
+  /** La cabine d'abord : la publication s'ouvrirait sous elle. */
+  function openPost(id: string) {
+    setView(null);
+    next.schedule(() => {
+      onClose();
+      router.push({ pathname: "/publication", params: { id } });
+    });
+  }
+
   if (!item) return null;
   return (
     <>
       <TryonAccessSheet visible={view === "access"} onClose={onClose} onDismiss={next.flush} onGranted={() => follow("cabin")} />
-      <TryonCabin visible={view === "cabin"} itemId={item} piece={piece} keep={keep} shop={shop} userId={userId} onClose={onClose} onDismiss={next.flush} onAccess={() => follow("access")} />
+      <TryonCabin visible={view === "cabin"} itemId={item} piece={piece} keep={keep} shop={shop} userId={userId} onClose={onClose} onDismiss={next.flush} onAccess={() => follow("access")} onOpenPost={openPost} />
     </>
   );
 }

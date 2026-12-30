@@ -19,8 +19,9 @@ export type TryonServerCode = Exclude<TryonErrorCode, "tryon_quota_exhausted"> |
  * serveur (apps/backend/src/lib/tryon/config.ts). Jamais dans le contrat
  * partagé. 30 décembre 2026 : texte plus court, le même dans l'app et sur le
  * site (la fonction n'a jamais été ouverte aux membres). Le même jour, « v2 » :
- * une image envoyée à un ami est gardée 30 jours. */
-export const TRYON_CONSENT_TEXT_VERSION = "2026-12-v2";
+ * une image envoyée à un ami est gardée 30 jours ; puis « v3 » : une image
+ * publiée dans son Fil est gardée tant que la publication existe. */
+export const TRYON_CONSENT_TEXT_VERSION = "2026-12-v3";
 
 export const tryonFr = {
   entry: {
@@ -59,7 +60,7 @@ export const tryonFr = {
     reloadBody: "Le texte de consentement de l'essayage a été mis à jour depuis l'ouverture de cette page. Rechargez la page pour lire la nouvelle version avant de l'accepter.",
     reload: "Recharger la page",
     body: "Votre photo est envoyée à FASHN, au Royaume-Uni, qui crée l'image. Certains de ses prestataires sont aux États-Unis et en Asie.",
-    promise: `${BRAND} ne garde pas votre photo. L'image non plus, sauf si vous l'envoyez à un ami : 30 jours au plus. Ni l'une ni l'autre n'entraîne une IA. Le rendu donne une idée de la pièce sur vous, pas de la taille à prendre.`,
+    promise: `${BRAND} ne garde pas votre photo. L'image non plus, sauf si vous l'envoyez à un ami (30 jours au plus) ou la publiez dans votre Fil (tant que la publication existe). Ni l'une ni l'autre n'entraîne une IA. Le rendu donne une idée de la pièce sur vous, pas de la taille à prendre.`,
     choice: "Utilisez uniquement une photo de vous. Vous pouvez retirer votre accord à tout moment dans Réglages.",
     accept: "J'accepte",
     accepting: "Enregistrement…",
@@ -69,9 +70,9 @@ export const tryonFr = {
     sentTitle: "Ce qui est envoyé",
     sent: "Seules votre photo et l'image de la pièce sont envoyées à FASHN : ni votre nom, ni votre adresse e-mail. Avant l'envoi, votre photo est convertie en JPEG sur votre appareil, sans ses métadonnées (dont la localisation).",
     keptTitle: "Combien de temps",
-    kept: `${BRAND} ne garde pas votre photo. L'image produite non plus, sauf si vous l'envoyez à un ami dans vos Messages : elle est alors gardée 30 jours au plus, et s'efface dès que vous supprimez le message. FASHN supprime sa copie temporaire de votre photo à la fin du traitement, au plus tard sous un jour, et garde l'image produite 60 minutes au plus.`,
+    kept: `${BRAND} ne garde pas votre photo. L'image produite non plus, sauf dans deux cas. Envoyée à un ami dans vos Messages : elle est gardée 30 jours au plus, et s'efface dès que vous supprimez le message. Publiée dans votre Fil : elle est gardée, avec les réponses reçues, tant que la publication existe, et vous choisissez qui peut voir cette publication. FASHN supprime sa copie temporaire de votre photo à la fin du traitement, au plus tard sous un jour, et garde l'image produite 60 minutes au plus.`,
     training: "Ni votre photo ni l'image produite ne servent à entraîner une IA.",
-    usage: `Pendant 12 mois, ${BRAND} garde seulement des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée et son résultat. Pendant 24 heures s'y ajoute une empreinte de l'image, un simple code : elle permet de vérifier que l'image envoyée à un ami vient bien d'un de vos essais.`,
+    usage: `Pendant 12 mois, ${BRAND} garde seulement des informations d'usage, sans aucune image : la date de chaque essai, la pièce essayée et son résultat. Pendant 24 heures s'y ajoute une empreinte de l'image, un simple code : elle permet de vérifier que l'image envoyée à un ami ou publiée vient bien d'un de vos essais.`,
     withdraw: "Vous pouvez retirer votre accord à tout moment dans Réglages, à « Essayage virtuel ».",
     rulesTitle: "Règles d'usage",
     rules: [
@@ -114,7 +115,7 @@ export const tryonFr = {
     remove: "Supprimer",
     removeTitle: "Supprimer cette image ?",
     removeBody: "Elle n'est gardée nulle part.",
-    removeBodySent: "Elle n'est gardée nulle part, sauf dans un message envoyé à un ami.",
+    removeBodySent: "Elle n'est gardée nulle part, sauf si vous l'avez envoyée à un ami ou publiée.",
     photoFailedTitle: "Photo difficile à lire",
     photoFailedBody: "Placez-vous de face, sans personne d'autre sur l'image, dans une bonne lumière.",
     failedTitle: "L'essai n'a pas abouti",
@@ -124,11 +125,16 @@ export const tryonFr = {
     leave: "Quitter",
     shareError: "Le partage n'a pas pu s'ouvrir. Réessayez.",
   },
-  // « Avis » : à un ami Spotto (l'image, sa pièce et la question, dans vos Messages) ou dans une autre app.
+  // « Avis » : à un ami Spotto (l'image, sa pièce et la question, dans vos Messages), dans votre Fil, ou dans une autre app.
   opinion: {
     title: "Demander un avis",
     friend: "À un ami",
     friendDetail: "Dans vos Messages",
+    feed: "Dans mon Fil",
+    feedDetail: "Vos abonnés donnent leur avis",
+    /** Une fois publié, à la place de « Dans mon Fil ». */
+    seePost: "Voir ma publication",
+    seePostDetail: "Déjà dans votre Fil",
     otherApp: "Dans une autre app",
     otherAppDetail: "L'image et le lien de la pièce",
     choose: "À qui demander ?",
@@ -137,6 +143,33 @@ export const tryonFr = {
     note: (question: string) => `L'image part avec « ${question} ». Votre ami la verra pendant 30 jours. Supprimer le message l'efface.`,
     peopleEmpty: "Cherchez un ami pour lui demander son avis.",
     sent: (name: string) => `Envoyé à ${name}`,
+  },
+  // « Dans mon Fil » : la publication, avant l'envoi. Son titre, « Publier » et la visibilité sont ceux de toute publication
+  // (fr.ts, publish).
+  publish: {
+    piece: (price: string | null) => (price ? `Pièce essayée · ${price}` : "Pièce essayée"),
+    ask: "Demander « Oui » ou « Non »",
+    askWhich: "Demander laquelle",
+    questionWhich: "Laquelle je prends ?",
+    kept: (several: boolean) => `${BRAND} garde ${several ? "ces images" : "cette image"} tant que la publication existe.`,
+    discardLine: "Votre texte sera effacé. L'image reste dans l'essayage.",
+    imageUnknown: "Seule l'image d'un essai fait dans les dernières 24 heures peut être publiée. Refaites un essai, puis publiez-le.",
+    /** Un premier envoi, resté sans réponse, était arrivé ; le texte ou la question ont changé depuis. */
+    firstVersion: "Votre première version est déjà publiée",
+  },
+  // L'essai publié : l'image, l'avis demandé et ses réponses.
+  post: {
+    aiImage: "Image générée par IA",
+    aiImages: "Images générées par IA",
+    aiShort: "IA",
+    sideBySide: (pieces: string) => `Images d'essayage, générées par IA : ${pieces}`,
+    question: "Votre avis",
+    yes: "Oui",
+    no: "Non",
+    share: (percent: string) => `${percent} %`,
+    noAnswer: "Pas encore de réponse",
+    answers: (count: number) => `${count} réponse${count > 1 ? "s" : ""}`,
+    voteError: "Votre réponse n'a pas pu être enregistrée. Réessayez.",
   },
   // L'essai reçu ou envoyé, dans une conversation.
   message: {

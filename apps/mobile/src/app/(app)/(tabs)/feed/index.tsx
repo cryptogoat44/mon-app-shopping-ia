@@ -25,7 +25,7 @@ import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
 import { errorKind, loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
-import { mergeFeedOnFocus } from "@/lib/feed-focus-merge";
+import { mergeFeedOnFocus, takeOwnPost } from "@/lib/feed-focus-merge";
 import { freshCount, type RefreshOutcome } from "@/lib/refresh-band";
 import { useToast } from "@/lib/toast-context";
 import type { MenuAction } from "@/lib/native-menus";
@@ -247,6 +247,13 @@ export default function FeedScreen() {
   useFocusEffect(
     useCallback(() => {
       let cancelled = false;
+      // Un essai vient d'être publié (components/tryon-publish-sheet.tsx) : « Abonnements », tout en haut, où il paraît.
+      if (takeOwnPost()) {
+        rememberSegment("following");
+        setSegment("following");
+        followingAtTop.current = true;
+        followingList.current?.scrollToOffset({ offset: 0, animated: false });
+      }
       fetchFeed()
         .then((page) => {
           if (!cancelled) {

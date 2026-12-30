@@ -40,8 +40,15 @@ async function readHeader(input: Buffer, maxPixels: number): Promise<Metadata> {
 /** Comme optimizePhoto, avec la taille finale (ex. images envoyées à l'IA,
  * dont les coordonnées renvoyées dépendent de cette taille). `fullColor`
  * (image du moment, lot « netteté ») : couleur gardée à pleine résolution
- * (4:4:4) ; sinon le réglage par défaut de sharp, comme avant. */
-export async function optimizePhotoWithSize(input: Buffer, maxSide: number, quality = 82, { fullColor = false }: { fullColor?: boolean } = {}): Promise<{ data: Buffer; width: number; height: number }> {
+ * (4:4:4) ; sinon le réglage par défaut de sharp, comme avant. `xmp` : la seule
+ * métadonnée à écrire dans l'image rendue (essai publié : « produite par une
+ * IA », lib/tryon/band.ts) ; aucune métadonnée de l'original n'est gardée. */
+export async function optimizePhotoWithSize(
+  input: Buffer,
+  maxSide: number,
+  quality = 82,
+  { fullColor = false, xmp }: { fullColor?: boolean; xmp?: string } = {}
+): Promise<{ data: Buffer; width: number; height: number }> {
   // Premiers octets vérifiés AVANT sharp : un SVG n'est jamais lu, même
   // annoncé comme une photo.
   if (!imageFormatOf(input)) throw new ImageSourceError("Image illisible");
@@ -49,13 +56,13 @@ export async function optimizePhotoWithSize(input: Buffer, maxSide: number, qual
   // trop de mémoire est refusée ici, avant tout décodage.
   await readHeader(input, MAX_INPUT_PIXELS);
   try {
-    const { data, info } = await oneImageAtATime(() =>
-      sharp(input, { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS })
+    const { data, info } = await oneImageAtATime(() => {
+      const output = sharp(input, { failOn: "error", limitInputPixels: MAX_INPUT_PIXELS })
         .rotate() // orientation EXIF appliquée avant de retirer les métadonnées
         .resize({ width: maxSide, height: maxSide, fit: "inside", withoutEnlargement: true })
-        .jpeg(fullColor ? { quality, mozjpeg: true, chromaSubsampling: "4:4:4" } : { quality, mozjpeg: true })
-        .toBuffer({ resolveWithObject: true })
-    );
+        .jpeg(fullColor ? { quality, mozjpeg: true, chromaSubsampling: "4:4:4" } : { quality, mozjpeg: true });
+      return (xmp ? output.withXmp(xmp) : output).toBuffer({ resolveWithObject: true });
+    });
     return { data, width: info.width, height: info.height };
   } catch (error) {
     throw unreadable(error);

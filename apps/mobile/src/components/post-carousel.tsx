@@ -2,7 +2,9 @@ import { useRef, useState } from "react";
 import { FlatList, Platform, Pressable, Text, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import type { PostPhoto } from "@monapp/shared-types";
 import { SpotImage } from "@/components/spot-image";
+import { PostedPhoto } from "@/components/tryon-photo";
 import { carouselFrameAccessibility, clampIndex, counterText, indexFromOffset, stepIndex } from "@/lib/carousel";
+import { TRYON_PHOTO_RATIO } from "@/lib/tryon-publish";
 import { t } from "@/i18n";
 import { color, font, radius, space } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
@@ -32,12 +34,15 @@ export function PostCarousel({
   recyclingKey,
   onPress,
   menuActions = [],
+  tryon = false,
 }: {
   photos: PostPhoto[];
   label: string;
   recyclingKey: string;
   onPress: () => void;
   menuActions?: readonly MenuAction[];
+  /** Des essais publiés (quatre ou cinq) : leur cadre, sans la bande du serveur (components/tryon-photo.tsx). */
+  tryon?: boolean;
 }) {
   const [width, setWidth] = useState(0);
   const [index, setIndex] = useState(0);
@@ -59,7 +64,7 @@ export function PostCarousel({
 
   return (
     <View
-      style={styles.frame}
+      style={tryon ? [styles.frame, styles.tryonFrame] : styles.frame}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       {...carouselFrameAccessibility(Platform.OS === "web", label, t.carousel.position(current + 1, count))}
       accessibilityValue={{ text: t.carousel.position(current + 1, count) }}
@@ -88,14 +93,18 @@ export function PostCarousel({
           scrollEventThrottle={32}
           renderItem={({ item, index: position }) => (
             <Pressable onPress={onPress} style={{ width }} accessible={false}>
-              <SpotImage
-                hdUri={item.url}
-                fallbackUri={item.thumbUrl}
-                style={styles.media}
-                fit="cover"
-                recyclingKey={`${recyclingKey}-${position}`}
-                accessibilityLabel={t.carousel.position(position + 1, count)}
-              />
+              {tryon ? (
+                <PostedPhoto photo={item} recyclingKey={`${recyclingKey}-${position}`} />
+              ) : (
+                <SpotImage
+                  hdUri={item.url}
+                  fallbackUri={item.thumbUrl}
+                  style={styles.media}
+                  fit="cover"
+                  recyclingKey={`${recyclingKey}-${position}`}
+                  accessibilityLabel={t.carousel.position(position + 1, count)}
+                />
+              )}
             </Pressable>
           )}
           showsVerticalScrollIndicator={false}
@@ -127,6 +136,7 @@ export function PostCarousel({
 const styles = themedStyles(() => ({
   frame: { width: "100%", aspectRatio: 1, backgroundColor: color.plinthe, borderRadius: radius.photo, borderCurve: "continuous", overflow: "hidden" },
   media: { width: "100%", aspectRatio: 1 },
+  tryonFrame: { aspectRatio: TRYON_PHOTO_RATIO },
   counter: { position: "absolute", top: space.sm, right: space.sm, backgroundColor: color.voileImage, borderRadius: radius.full, paddingHorizontal: 9, paddingVertical: 3 },
   // Charte (R21) : le jeton des petits libellés de 12 pt (croquis validés), plus une taille écrite à la main.
   counterText: { fontSize: font.label, fontWeight: "600", color: color.surImage },

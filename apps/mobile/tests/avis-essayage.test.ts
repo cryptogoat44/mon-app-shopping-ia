@@ -108,11 +108,12 @@ describe("à qui", () => {
     expect(sendRoute(card, { enabled: false, actions: false })).toBeNull();
   });
 
-  it("sans l'envoi à un ami, « Avis » ouvre tout de suite le partage de l'iPhone", () => {
+  // « Dans mon Fil » (migration 0067) ouvre la même feuille : chaque ligne a son interrupteur (tests/avis-fil.test.ts).
+  it("sans l'envoi à un ami ni la publication, « Avis » ouvre tout de suite le partage de l'iPhone", () => {
     const cabin = read("src/components/tryon-cabin.tsx");
     expect(cabin).toContain("const sharing = status.enabled && status.sharing === true;");
-    expect(cabin).toContain("if (sharing) setAsking(image);\n    else void share(image, true);");
-    expect(cabin).toContain("{sharing ? <TryonOpinion ");
+    expect(cabin).toContain("if (sharing || publishing) setAsking(image);\n    else void share(image, true);");
+    expect(cabin).toContain("{sharing || publishing ? <TryonOpinion ");
   });
 });
 
@@ -142,8 +143,11 @@ describe("dans la conversation", () => {
     expect(image).toContain('cachePolicy="memory"');
     const card = read("src/components/message-tryon-card.tsx");
     expect(card).toContain("card.pieces.map(");
-    expect(card).toContain("openMerchantLink({ matchId: piece.productMatchId, url: piece.merchantUrl, context: mine ? \"wishlist\" : \"received\" })");
-    expect(card).toContain("<AffiliateMention isAffiliate={piece.isAffiliate} />");
+    expect(card).toContain('(mine ? "wishlist" : "received")');
+    // La ligne d'une pièce, la même sous une publication (components/post-tryon.tsx).
+    const line = read("src/components/tried-piece-line.tsx");
+    expect(line).toContain("openMerchantLink({ matchId: piece.productMatchId, url: piece.merchantUrl, context })");
+    expect(line).toContain("<AffiliateMention isAffiliate={piece.isAffiliate} />");
     const screen = read("src/app/(app)/conversation.tsx");
     expect(screen).toContain("{message.tryon ? (\n                  <MessageTryonCard ");
   });

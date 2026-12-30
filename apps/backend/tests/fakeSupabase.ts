@@ -25,6 +25,8 @@ import { randomUUID } from "node:crypto";
 // appareil enregistré sans elles les laisse absentes, comme avant).
 // Migration 0057 : une page look par membre et par pièce, un jeton unique.
 // Migration 0064 : un essai envoyé par message, effacé avec lui, 30 jours.
+// Migration 0067 : un essai publié par publication, une réponse par membre,
+// effacés avec elle (ses fonctions : tests/fakeTryonPosts.ts).
 
 export type Row = Record<string, unknown>;
 type Filter = (row: Row) => boolean;
@@ -124,6 +126,9 @@ const DEFAULTS: Record<string, () => Row> = {
   shared_looks: () => ({ id: randomUUID(), image_path: null, created_at: nextTimestamp() }),
   // Migration 0064 : la base écrit elle-même l'expiration.
   tryon_shares: () => ({ created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 30 * 24 * 3_600_000).toISOString() }),
+  post_tagged_pieces: () => ({ id: randomUUID(), vault_item_id: null, product_match_id: null, position: 0, created_at: nextTimestamp() }),
+  // Migration 0067.
+  post_tryons: () => ({ vote: null, created_at: nextTimestamp() }),
 };
 
 /** Clés uniques imitées (doublon : erreur 23505, comme Postgres). */
@@ -149,6 +154,9 @@ const UNIQUE: Record<string, string[][]> = {
   shared_looks: [["token"], ["user_id", "match_id"]],
   // Migration 0064 : un essai par message.
   tryon_shares: [["message_id"]],
+  // Migration 0067 : un essai par publication, une réponse par membre.
+  post_tryons: [["post_id"]],
+  post_tryon_votes: [["post_id", "voter_id"]],
 };
 
 /** Suppressions en cascade imitées : en supprimant une ligne de la table,
@@ -186,6 +194,10 @@ const CASCADES: Record<string, { table: string; column: string }[]> = {
     { table: "post_people_tags", column: "post_id" },
     // Migration 0048 : et les lignes qui l'enregistrent, chez tous les membres.
     { table: "saved_posts", column: "post_id" },
+    { table: "post_tagged_pieces", column: "post_id" },
+    // Migration 0067 : l'essai publié et les réponses.
+    { table: "post_tryons", column: "post_id" },
+    { table: "post_tryon_votes", column: "post_id" },
   ],
 };
 

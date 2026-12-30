@@ -461,7 +461,8 @@ describe("coins doux partout où une pièce s'affiche", () => {
     expect(read("src/components/wish-picker.tsx")).toContain('<PieceTile variant="grid" corner="tile" size="card"');
     // Une envie, une publication dans un message : la même photo, plus un cadre chacune.
     expect(read("src/components/message-wish-card.tsx")).toContain("<MessagePhoto hdUri={card.imageUrl} uri={card.imageThumbUrl}");
-    expect(read("src/components/message-post-card.tsx")).toContain("<MessagePhoto uri={card.thumbUrl} />");
+    // 30 décembre 2026 : un essai publié y garde le cadre du Fil et « Image générée par IA » (tests/avis-fil.test.ts).
+    expect(read("src/components/message-post-card.tsx")).toContain("<MessagePhoto uri={card.thumbUrl} tryon={card.tryon} />");
   });
 
   it("l'image coupée à l'arrondi là où il manquait (publication du fil, vignettes)", () => {

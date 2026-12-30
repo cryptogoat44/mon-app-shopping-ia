@@ -11,8 +11,10 @@
 //   message est lu comme une pièce envoyée (sa carte) ;
 // - une lecture impossible ne fait jamais échouer la conversation : elle vaut
 //   « une pièce envoyée ».
+// La pièce essayée gardée par la base (SharedPiece) et l'interrupteur
+// (tryonSwitchedOn) servent aussi aux essais publiés dans le Fil (posts.ts).
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
-import type { MessageTryonCard } from "@monapp/shared-types";
+import type { MessageTryonCard, MessageWishCard } from "@monapp/shared-types";
 import { z } from "zod";
 import { env } from "../../env.js";
 import { messageActionsReady } from "../messaging.js";
@@ -48,7 +50,7 @@ const PIECE = z.object({
   currency: z.string().nullable(),
 });
 export type SharedPiece = z.infer<typeof PIECE>;
-const PIECES = z.array(PIECE).min(1).max(SHARED_PIECES_MAX);
+export const PIECES = z.array(PIECE).min(1).max(SHARED_PIECES_MAX);
 const SHARE_ROWS = z.array(
   z.object({ message_id: ID, sender_id: ID, image_path: z.string(), image_width: z.number().int(), image_height: z.number().int(), pieces: PIECES, expires_at: z.string() })
 );
@@ -102,14 +104,19 @@ export async function sharesReady(fastify: Database): Promise<boolean> {
 let configState: TryonConfigState | null = null;
 let flags = new WeakMap<object, FeatureFlagReader>();
 
-/** « Envoyer à un ami » est-il ouvert ? L'essayage allumé (ses deux
- * interrupteurs) et la base prête. Éteint : ni envoi, ni image montrée. */
-export async function sharingOpen(fastify: Database): Promise<boolean> {
+/** L'essayage est-il allumé ? Ses deux interrupteurs (lib/tryon/switch.ts). */
+export async function tryonSwitchedOn(fastify: Database): Promise<boolean> {
   configState ??= readTryonConfig(env, isProductionServer(process.env.NODE_ENV, env.SENTRY_ENVIRONMENT));
   if (configState.state !== "ready") return false;
   let flag = flags.get(fastify.supabaseAdmin);
   if (!flag) flags.set(fastify.supabaseAdmin, (flag = featureFlagReader(fastify, "tryon")));
-  return (await activeTryonConfig(configState, flag)) !== null && (await sharesReady(fastify));
+  return (await activeTryonConfig(configState, flag)) !== null;
+}
+
+/** « Envoyer à un ami » est-il ouvert ? L'essayage allumé et la base prête.
+ * Éteint : ni envoi, ni image montrée. */
+export async function sharingOpen(fastify: Database): Promise<boolean> {
+  return (await tryonSwitchedOn(fastify)) && (await sharesReady(fastify));
 }
 
 /** Tests seulement : oublie la sonde et le drapeau, et pose des réglages déjà lus. */
@@ -141,6 +148,12 @@ export async function saveShare(
   return !error;
 }
 
+/** Les pièces gardées, telles que l'app les montre. Le lien direct ; affilié ou
+ * non se décide à l'envoi de la réponse, comme partout (lib/affiliation/replyLinks.ts). */
+export function pieceCards(pieces: readonly SharedPiece[]): MessageWishCard[] {
+  return pieces.map((piece) => ({ ...piece, merchantUrl: webUrlOrNull(piece.merchantUrl), isAffiliate: false }));
+}
+
 const live = (row: Pick<ShareRow, "expires_at">, now: number) => Date.parse(row.expires_at) > now;
 
 /** Les essais envoyés dans ces messages, par message, tels que l'app les
@@ -154,8 +167,7 @@ export async function shareCards(fastify: Database, messageIds: readonly string[
       row.message_id,
       {
         image: live(row, now) ? { width: row.image_width, height: row.image_height, expiresAt: row.expires_at } : null,
-        // Le lien direct ; affilié ou non se décide à l'envoi de la réponse, comme partout (lib/affiliation/replyLinks.ts).
-        pieces: row.pieces.map((piece) => ({ ...piece, merchantUrl: webUrlOrNull(piece.merchantUrl), isAffiliate: false })),
+        pieces: pieceCards(row.pieces),
       },
     ])
   );
@@ -185,10 +197,13 @@ export async function takeShare(fastify: Database, messageId: string): Promise<{
   if ((await sharesSchemaState(fastify)) !== "ready") return null;
   const { data, error } = await fastify.supabaseAdmin.from("tryon_shares").delete().eq("message_id", messageId).select(SHARE_COLUMNS);
   const [row] = parseDbRows(SHARE_ROWS, { data, error }, "Essai envoyé, à effacer");
-  return row ? { imagePath: row.image_path, pieceUrls: pieceUrls(row) } : null;
+  return row ? { imagePath: row.image_path, pieceUrls: pieceUrls(row.pieces) } : null;
 }
 
-const pieceUrls = (row: Pick<ShareRow, "pieces">) => row.pieces.flatMap((piece) => [piece.imageUrl, piece.imageThumbUrl]);
+/** Les adresses des copies d'images de ces pièces (deux tailles chacune). */
+export function pieceUrls(pieces: readonly SharedPiece[]): string[] {
+  return pieces.flatMap((piece) => [piece.imageUrl, piece.imageThumbUrl]);
+}
 
 /** Suppression d'un compte : les images envoyées ET reçues (les conversations
  * partent avec le compte), et les copies des pièces envoyées par les AUTRES
@@ -206,7 +221,7 @@ export async function accountShares(fastify: Database, userId: string): Promise<
   }
   return {
     imagePaths: rows.map((row) => row.image_path),
-    copies: rows.filter((row) => row.sender_id !== userId).flatMap((row) => pieceUrls(row).map((url) => ({ ownerId: row.sender_id, url }))),
+    copies: rows.filter((row) => row.sender_id !== userId).flatMap((row) => pieceUrls(row.pieces).map((url) => ({ ownerId: row.sender_id, url }))),
   };
 }
 
