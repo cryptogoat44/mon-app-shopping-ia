@@ -57,6 +57,18 @@ describe("appels au serveur", () => {
     await expect(api.fetchTryonConsent()).rejects.toBeInstanceOf(api.TryonResponseError);
   });
 
+  // 30 décembre 2026 (vidéo et miroir) : les deux accords arrivent dans la même réponse, une seule demande pour Réglages.
+  it("lecture des deux accords en une demande ; celui de la vidéo et du miroir absent : null", async () => {
+    const { api } = await modules();
+    authorizedFetch.mockResolvedValueOnce(json({ consent: { given: true, version: "2026-12-v2" }, live: { given: false, version: "2026-12-v1" } }));
+    expect(await api.fetchTryonConsents()).toEqual({ photo: { given: true, version: "2026-12-v2" }, live: { given: false, version: "2026-12-v1" } });
+    expect(authorizedFetch).toHaveBeenCalledTimes(1);
+    authorizedFetch.mockResolvedValueOnce(json({ consent: { given: true, version: "2026-12-v2" } }));
+    expect((await api.fetchTryonConsents()).live).toBeNull();
+    authorizedFetch.mockResolvedValueOnce(json({ consent: { given: true, version: "2026-12-v2" }, live: { given: "oui" } }));
+    expect((await api.fetchTryonConsents()).live).toBeNull();
+  });
+
   it("consentement : POST de la version lue ; retrait : DELETE sans corps", async () => {
     const { api } = await modules();
     authorizedFetch.mockResolvedValueOnce(json({ consent: { required: false, version: "2026-12-v2" } }));

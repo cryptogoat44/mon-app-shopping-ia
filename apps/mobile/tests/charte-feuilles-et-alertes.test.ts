@@ -30,6 +30,8 @@ const ALERT_ALLOWED: Record<string, string> = {
   "components/tryon-cabin.tsx": "la même chose dans la cabine d'essayage : l'appareil photo refusé, et « Ouvrir les Réglages de l'iPhone »",
   "components/avatar-photo-flow.tsx":
     "R29 : l'appareil photo refusé (menu d'iOS, aucune feuille pour le dire) : la phrase et « Ouvrir les Réglages de l'iPhone » ; rien n'est détruit",
+  // 30 décembre 2026 : la vidéo et le miroir de l'essayage, en un seul endroit pour les deux.
+  "lib/tryon-refused.ts": "R29 : l'appareil photo ou l'ajout à Photos refusé, depuis la vidéo ou le miroir ; rien n'est détruit",
 };
 
 const CONFIRM = "lib/confirm.ts";

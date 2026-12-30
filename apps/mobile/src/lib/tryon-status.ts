@@ -5,7 +5,7 @@
 // compte (lib/status-loading.ts) ; changement de compte ou déconnexion :
 // retour à « éteint », rien du compte précédent n'est montré au suivant
 // (revue de sécurité du 12 novembre 2026). Logique sans écran, testée (tests/tryon-api.test.ts).
-import type { TryonAgeGate, TryonConsentState, TryonRemaining, TryonStatus } from "@monapp/shared-types";
+import type { TryonAgeGate, TryonConsentState, TryonLiveStatus, TryonRemaining, TryonStatus, TryonVideoStatus } from "@monapp/shared-types";
 import { createStatusLoader } from "./status-loading";
 import { isNetworkError } from "./network-error";
 import { fetchTryonStatus } from "./tryon-api";
@@ -13,6 +13,12 @@ import { TRYON_OFF } from "./tryon-read";
 
 let current: TryonStatus = TRYON_OFF;
 const listeners = new Set<(status: TryonStatus) => void>();
+
+/** La vidéo, ou le miroir : le même droit, ce qu'il en reste, le même accord. */
+function sameAllowance(a: TryonVideoStatus | undefined, b: TryonVideoStatus | undefined): boolean {
+  if (!a || !b) return a === b;
+  return a.available === b.available && a.limit === b.limit && a.remaining === b.remaining && a.consent.required === b.consent.required && a.consent.version === b.consent.version;
+}
 
 function sameStatus(a: TryonStatus, b: TryonStatus): boolean {
   if (!a.enabled || !b.enabled) return a.enabled === b.enabled;
@@ -24,7 +30,9 @@ function sameStatus(a: TryonStatus, b: TryonStatus): boolean {
     a.remaining.free === b.remaining.free &&
     a.remaining.bonus === b.remaining.bonus &&
     a.remaining.nextReset === b.remaining.nextReset &&
-    a.remaining.monthlyLimit === b.remaining.monthlyLimit
+    a.remaining.monthlyLimit === b.remaining.monthlyLimit &&
+    sameAllowance(a.video, b.video) &&
+    sameAllowance(a.live, b.live)
   );
 }
 
@@ -48,7 +56,7 @@ export function onTryonStatus(listener: (status: TryonStatus) => void): () => vo
 
 /** Réponse d'une action (porte d'âge, consentement, essai) : l'état connu
  * suit sans relire le statut. Sans effet quand l'essayage est éteint. */
-export function updateTryonStatus(change: { ageGate?: TryonAgeGate; consent?: TryonConsentState; remaining?: TryonRemaining }): void {
+export function updateTryonStatus(change: { ageGate?: TryonAgeGate; consent?: TryonConsentState; remaining?: TryonRemaining; video?: TryonVideoStatus; live?: TryonLiveStatus }): void {
   if (!current.enabled) return;
   setTryonStatus({ ...current, ...change });
 }

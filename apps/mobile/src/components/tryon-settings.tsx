@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { SettingsError, SettingsGroup, SettingsRow } from "@/components/settings-rows";
 import { TryonAccessSheet } from "@/components/tryon-access-sheet";
+import { TryonLiveSettings, liveSettingsShown } from "@/components/tryon-live-settings";
 import { tryonText } from "@/i18n/tryon";
 import { useAuth } from "@/lib/auth-context";
 import { confirmDestructive } from "@/lib/confirm";
@@ -9,16 +10,17 @@ import { withdrawTryonConsent } from "@/lib/tryon-api";
 import { canWithdrawConsent, failureOf, withdrawFailureMessage } from "@/lib/tryon-flow";
 import { deleteOwnPhoto, onOwnPhoto, readOwnPhoto } from "@/lib/tryon-own-photo";
 import { updateTryonStatus } from "@/lib/tryon-status";
-import { useTryonConsentGiven } from "@/lib/use-tryon-consent";
+import { useTryonConsentsGiven } from "@/lib/use-tryon-consent";
 import { useTryonStatus } from "@/lib/use-tryon-status";
 
 // Réglages, « Essayage virtuel » (croquis « réglages » validé par le fondateur le 30 décembre 2026 : « Chaque accord se retire
 // d'un geste »). « Photo » : l'accord d'envoyer sa photo à FASHN, donné ou retiré ; visible dès que l'essayage est ouvert, ou
 // qu'un accord est donné même s'il est fermé (le droit de retrait prime). « Ma photo d'essayage » : seulement s'il y en a une
-// sur cet iPhone. Rien des deux : aucun groupe.
+// sur cet iPhone. « Vidéo et miroir » : l'accord propre à Decart (components/tryon-live-settings.tsx). Rien de tout cela :
+// aucun groupe.
 export function TryonSettings() {
   const status = useTryonStatus();
-  const given = useTryonConsentGiven();
+  const { photo: given, live } = useTryonConsentsGiven();
   const { showToast } = useToast();
   const userId = useAuth().session?.user.id ?? null;
   // Ce que ce geste vient de changer, jusqu'à la prochaine lecture du serveur.
@@ -39,7 +41,7 @@ export function TryonSettings() {
 
   const accepted = chosen ?? canWithdrawConsent(given, status);
   const offered = accepted || (status.enabled && status.ageGate !== "minor");
-  if (!offered && !photo && !asking) return null;
+  if (!offered && !photo && !asking && !liveSettingsShown(status, live)) return null;
 
   async function toggle(next: boolean) {
     setError(null);
@@ -63,6 +65,7 @@ export function TryonSettings() {
     <SettingsGroup label={tryonText.settings.title}>
       {offered ? <SettingsRow title={own.switchTitle} footnote={own.switchDetail} switchLabel={own.switchLabel} switchValue={accepted} onSwitchChange={(next) => void toggle(next)} switchDisabled={saving} testID="accord-essayage" /> : null}
       {error ? <SettingsError>{error}</SettingsError> : null}
+      <TryonLiveSettings status={status} given={live} />
       {photo ? (
         <SettingsRow
           title={own.title}

@@ -232,6 +232,16 @@ const surfaces: Surface[] = [
     options: viaButton,
     form: "explain",
   },
+  {
+    // Le miroir de l'essayage (30 décembre 2026) : la photo choisie porte une autre pièce que celle de la fiche ouverte. Ses
+    // deux liens quand l'app les a ; sinon, « affiliate » du serveur (pièce d'un proche).
+    name: "Miroir éteint — la pièce de la photo choisie",
+    file: "components/tryon-mirror-done.tsx",
+    wiring: ["<MerchantLinkButton", "isAffiliate={raw ? isAffiliateLink(raw) : piece.affiliate}"],
+    flag: appRule,
+    options: viaButton,
+    form: "explain",
+  },
 ];
 
 describe.each(surfaces)("$name", ({ file, wiring, flag, options, form }) => {

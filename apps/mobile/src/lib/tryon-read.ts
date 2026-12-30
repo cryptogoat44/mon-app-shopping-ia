@@ -21,6 +21,7 @@ import type {
   TryonReportRequest,
   TryonRunResponse,
   TryonStatus,
+  TryonVideoStatus,
   VaultCategory,
 } from "@monapp/shared-types";
 
@@ -50,11 +51,11 @@ export const REPORT_COMMENT_MAX_LENGTH = 500;
 /** Date de naissance la plus ancienne acceptée (comme le serveur). */
 export const OLDEST_BIRTH_DATE = "1900-01-01";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isCount(value: unknown): value is number {
+export function isCount(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= MAX_COUNT;
 }
 
@@ -79,6 +80,14 @@ export function readConsentState(value: unknown): TryonConsentState | null {
   return { required: value.required, version: value.version };
 }
 
+/** La vidéo ou le miroir (secondes) dans le statut : la même forme. Absent ou illisible : undefined, ce mode n'est pas proposé et
+ * la photo n'en souffre pas. */
+function readAllowance(value: unknown): TryonVideoStatus | undefined {
+  if (!isRecord(value) || typeof value.available !== "boolean" || !isCount(value.limit) || !isCount(value.remaining)) return undefined;
+  const consent = readConsentState(value.consent);
+  return consent ? { available: value.available, limit: value.limit, remaining: value.remaining, consent } : undefined;
+}
+
 /** GET /api/tryon/status : seul `enabled: true` (booléen), avec tous ses
  * champs lisibles, ouvre l'essayage ; tout le reste vaut « éteint ». */
 export function readTryonStatus(body: unknown): TryonStatus {
@@ -87,8 +96,10 @@ export function readTryonStatus(body: unknown): TryonStatus {
   const consent = readConsentState(body.consent);
   const remaining = readRemaining(body.remaining);
   if (!ageGate || !consent || !remaining) return TRYON_OFF;
-  // « Avis » : l'envoi à un ami, seulement si le serveur le dit.
-  return { enabled: true, ageGate, consent, remaining, ...(body.sharing === true ? { sharing: true } : {}) };
+  const video = readAllowance(body.video);
+  const live = readAllowance(body.live);
+  // « Avis » : l'envoi à un ami, seulement si le serveur le dit. La vidéo et le miroir : de même.
+  return { enabled: true, ageGate, consent, remaining, ...(body.sharing === true ? { sharing: true } : {}), ...(video ? { video } : {}), ...(live ? { live } : {}) };
 }
 
 /** POST /api/tryon/age-gate : « adult » ou « minor », rien d'autre. */

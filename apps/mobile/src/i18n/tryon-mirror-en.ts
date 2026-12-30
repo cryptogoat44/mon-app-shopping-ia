@@ -1,0 +1,70 @@
+// English texts of the « Mirror » mode: same keys as tryon-mirror-fr.ts.
+import type { Widen } from "./types";
+import type { tryonMirrorFr } from "./tryon-mirror-fr";
+
+export const tryonMirrorEn: Widen<typeof tryonMirrorFr> = {
+  acceptAndTurnOn: "Accept and turn on",
+  turnOn: "Turn on the mirror",
+  turnOnAgain: "Turn the mirror on again",
+  modified: "AI-modified image",
+  tray: {
+    count: (count, max) => `${count} piece${count > 1 ? "s" : ""} of ${max}`,
+    label: "Pieces in your fitting room",
+    add: "Add a piece",
+    change: "Change the pieces",
+    title: "In your fitting room",
+    body: (max) => `Tap a piece to add or remove it. ${max} at most.`,
+    results: "From this search",
+    wishes: "From your Wishlist",
+    empty: "Save pieces to your Wishlist: you can then try them on here, one after the other.",
+    failed: "Your Wishlist could not be loaded.",
+    full: (max) => `${max} pieces at most. Remove one first.`,
+    last: "Your fitting room needs at least one piece.",
+    done: "Ready",
+  },
+  countdown: {
+    advice: "Set your iPhone down and step back",
+    spoken: "The mirror turns on in 5 seconds. Set your iPhone down and step back.",
+  },
+  live: {
+    lighting: "Turning the mirror on…",
+    cap: (time) => `It will stay on for ${time} at most.`,
+    on: "The mirror is on.",
+    turnOff: "Turn off",
+    soon: (time) => `The mirror turns off in ${time}`,
+    you: "You, in the mirror",
+    wear: "Try this piece on",
+    changing: "Changing the piece…",
+    takePicture: "Take a photo",
+    kept: "Photo kept",
+    full: (max) => `You already have ${max} photos. Turn the mirror off to choose.`,
+    failed: "The photo could not be taken. Try again.",
+  },
+  ended: {
+    title: "The mirror turned off",
+    time: (time) => `The mirror turns itself off after ${time}. You can turn it on again.`,
+    away: "The mirror turns off as soon as you leave the app. You can turn it on again.",
+    lost: "The connection dropped. Check your network, then turn the mirror on again.",
+  },
+  dark: {
+    title: "The mirror did not turn on",
+    link: "The connection failed. Check your network, then try again.",
+    camera: "The camera is not responding. Close the other apps using it, then try again.",
+    counted: (time) => `${time} was still counted.`,
+  },
+  done: {
+    which: "Which one are you keeping?",
+    modified: "AI-modified images",
+    used: (time) => `${time} used`,
+    see: "See my photos",
+    again: "Back to the mirror",
+    picture: (name, index, count) => `Photo ${index} of ${count}. ${name}. AI-modified image.`,
+    choose: "Choose this photo",
+    removeTitle: "Delete this photo?",
+  },
+  leave: {
+    title: "Leave without saving?",
+    body: "They are not saved anywhere: save the ones you want first.",
+    confirm: "Leave",
+  },
+};
