@@ -19,7 +19,7 @@ import type { Locale } from "./preferences";
 import { PHOTO_SOURCE_MAX_BYTES, PHOTO_UPLOAD_MAX_BYTES, type PhotoRefusal } from "./tryon-photo-rules";
 import { tryonItemId, type BirthDateIssue, type PieceForTryon } from "./tryon-read";
 
-/** Fuseau des quotas (mois civil) et de la porte d'âge, comme le serveur. */
+/** Fuseau des quotas et de la porte d'âge, comme le serveur. */
 const PARIS_TIME_ZONE = "Europe/Paris";
 /** Message du serveur repris tel quel quand le code est inconnu : borné. */
 const MAX_SERVER_MESSAGE_LENGTH = 300;
@@ -188,7 +188,7 @@ export function parisDay(date: Date): string {
   }
 }
 
-/** Jour de la remise à zéro des essais gratuits (« 1er décembre ») ; null si illisible. */
+/** Jour où les essais reviennent (« 14 janvier »), celui du membre ; null si illisible. */
 export function resetDay(nextReset: string, locale: Locale): string | null {
   const date = new Date(nextReset);
   if (Number.isNaN(date.getTime())) return null;
@@ -206,7 +206,7 @@ export function hasTriesLeft(remaining: TryonRemaining): boolean {
   return unlimited(remaining) || remaining.free + remaining.bonus > 0;
 }
 
-/** « Il vous reste X essais ce mois-ci (+Y offerts) » ; rien sans limite du mois. */
+/** « Il vous reste X essais (+Y offerts) » ; rien sans limite du mois. */
 export function remainingText(remaining: TryonRemaining): string | null {
   return unlimited(remaining) ? null : tryonText.remaining.count(remaining.free, remaining.bonus);
 }

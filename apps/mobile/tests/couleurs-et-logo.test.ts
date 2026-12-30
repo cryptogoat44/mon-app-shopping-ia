@@ -40,7 +40,8 @@ describe("interrupteurs : couleurs communes (theme/accent.ts)", () => {
     for (const { fichier, bloc } of tous) {
       expect(interrupteurConforme(bloc), `${fichier} : ${bloc}`).toBe(true);
     }
-    // Aucun réglage n'a perdu le sien : les treize lignes à interrupteur (les alertes en ont deux ; l'accord de l'essayage, 30 décembre 2026).
+    // Aucun réglage n'a perdu le sien : les quatorze lignes à interrupteur (les alertes en ont deux ; l'accord de l'essayage et les
+    // récompenses d'achat, 30 décembre 2026).
     const lignes = sources.flatMap(({ fichier, code }) => [...code.matchAll(/\bonSwitchChange=\{/g)].map(() => fichier)).sort();
     expect(lignes).toEqual([
       "app/(app)/settings.tsx",
@@ -53,6 +54,7 @@ describe("interrupteurs : couleurs communes (theme/accent.ts)", () => {
       "components/named-piece-setting.tsx",
       "components/private-account-setting.tsx",
       "components/read-receipts-setting.tsx",
+      "components/rewards-setting.tsx",
       "components/tryon-settings.tsx",
       "components/wish-alerts-setting.tsx",
       "components/wish-alerts-setting.tsx",

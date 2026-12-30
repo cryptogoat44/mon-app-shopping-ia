@@ -65,6 +65,8 @@ export interface SheetProps {
   onClose: () => void;
   /** La fenêtre est partie (après la descente) : pour ouvrir la suite (lib/after-sheet-close.ts). */
   onDismiss?: () => void;
+  /** La fenêtre est bien à l'écran : l'iPhone refuse, sans le dire, une fenêtre demandée pendant qu'une autre se ferme. */
+  onShow?: () => void;
   children: ReactNode;
   /** Le style de la feuille de l'appelant (marges, largeur, hauteur maximale…) ; le fond et les coins sont donnés. */
   style?: StyleProp<ViewStyle>;
@@ -92,7 +94,7 @@ export interface SheetProps {
 
 type Phase = "closed" | "opening" | "open" | "closing";
 
-export function Sheet({ visible, onClose, onDismiss, children, style: given, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested, title, footer }: SheetProps) {
+export function Sheet({ visible, onClose, onDismiss, onShow, children, style: given, closeLabel, dismissible = true, avoidKeyboard = false, closeViaVisible = false, testID, ref, nested, title, footer }: SheetProps) {
   const style = [styles.panelNight, given];
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
@@ -351,6 +353,7 @@ export function Sheet({ visible, onClose, onDismiss, children, style: given, clo
       transparent
       animationType="none"
       onRequestClose={dismissByMember}
+      onShow={onShow}
       onDismiss={() => {
         windowGone();
         onDismiss?.();
@@ -424,6 +427,7 @@ export function SheetScroll({ children, contentStyle }: { children: ReactNode; c
 export function SheetRow({
   label,
   detail,
+  detailMaxScale,
   onPress,
   leading,
   trailing,
@@ -439,6 +443,8 @@ export function SheetRow({
   label: string;
   /** Croquis 42 : une précision sous le libellé (13 pt, acier ; « 12 autres propositions »), lue avec lui par VoiceOver. */
   detail?: string;
+  /** Le plafond de taille de la précision, quand elle a un nombre lié à son mot (lib/text-fit.ts, wordSafeMaxScale). */
+  detailMaxScale?: number;
   onPress: () => void;
   /** Devant le libellé : vignette (40 pt, radius.vignette) ou icône (24 pt). Muette pour VoiceOver. */
   leading?: ReactNode;
@@ -483,7 +489,7 @@ export function SheetRow({
       {detail || (trailingBelow && after) ? (
         <View style={styles.rowText}>
           <Text style={[styles.rowLabel, destructive ? styles.rowLabelDestructive : null, disabled ? styles.rowLabelDisabled : null]}>{label}</Text>
-          {detail ? <Text style={styles.rowDetail}>{detail}</Text> : null}
+          {detail ? <Text style={styles.rowDetail} maxFontSizeMultiplier={detailMaxScale}>{detail}</Text> : null}
           {trailingBelow ? after : null}
         </View>
       ) : (

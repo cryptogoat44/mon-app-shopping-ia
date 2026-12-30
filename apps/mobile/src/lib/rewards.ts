@@ -1,0 +1,198 @@
+// Les récompenses d'achat (« Vos achats vous rapportent », croquis « question »
+// validé par le fondateur le 30 décembre 2026) : un achat signalé par une
+// boutique partenaire ajoute des recherches et des essais photo.
+// Ici, tout sauf l'écran (components/reward-question.tsx) :
+// - ce que dit le serveur, demandé une fois par compte et jamais attendu par
+//   une boutique : sans réponse, sans affiliation (404) ou sans boutique
+//   partenaire, rien ne change ;
+// - quand poser la question : devant une boutique de `askFor`, au plus une fois
+//   par session. Quand la reposer après un refus est l'affaire du serveur ;
+// - où la poser : dans la fenêtre du dessus (une par feuille ou cabine d'où
+//   une boutique s'ouvre), la seule d'où l'iPhone peut en montrer une autre ;
+// - le lien à ouvrir après « Activer », en 1,5 s au plus, sinon le lien direct.
+// Testé par tests/recompenses.test.ts.
+import type { AffiliationStatus, MembershipStatus } from "@monapp/shared-types";
+import { memberSees } from "./formulas";
+import { membership } from "./membership";
+import { isNetworkError } from "./network-error";
+import { withTimeout } from "./retry";
+import { fetchRewardLink, fetchRewardsStatus, recordRewardChoice } from "./rewards-api";
+import { createStatusLoader } from "./status-loading";
+import { tryonStatus } from "./tryon-status";
+
+/** L'accord et le lien, ensemble : au-delà, la boutique s'ouvre par son lien direct. */
+export const REWARD_LINK_TIMEOUT_MS = 1_500;
+/** iPhone : la fenêtre de la question n'est pas arrivée (une autre se fermait) : la boutique s'ouvre sans elle. */
+export const QUESTION_SHOWN_TIMEOUT_MS = 1_500;
+
+/** Un magasin de valeur minimal : lire, écrire, prévenir. */
+function box<T>(first: T) {
+  let value = first;
+  const listeners = new Set<() => void>();
+  return {
+    get: (): T => value,
+    set(next: T): void {
+      if (value === next) return;
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    on(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+// ——— Ce que dit le serveur ———
+
+const status = box<AffiliationStatus | null>(null);
+export const rewards = status.get;
+export const onRewards = status.on;
+
+/** La question a été posée, ou un choix fait, depuis l'ouverture de l'app : plus de question avant la prochaine. */
+let settled = false;
+/** Augmente au changement de compte : un choix parti pour le compte d'avant ne s'affiche pas au suivant. */
+let account = 0;
+
+async function load(): Promise<AffiliationStatus | null> {
+  let next: AffiliationStatus | null = null;
+  try {
+    next = await fetchRewardsStatus();
+  } catch (e) {
+    // Hors ligne : l'état connu reste, redemandé plus tard.
+    if (isNetworkError(e)) throw e;
+  }
+  status.set(next);
+  return next;
+}
+
+const loader = createStatusLoader({ rewards: load }, () => {
+  account += 1;
+  settled = false;
+  status.set(null);
+});
+
+/** Demandé une fois par compte, quel que soit l'écran ouvert en premier. */
+export function ensureRewards(userId: string | null | undefined): Promise<void> {
+  return loader.ensure(userId);
+}
+
+/** Enregistre un choix (la question, ou l'interrupteur de Réglages). Rejette si le serveur ne l'a pas pris : l'état
+ * affiché ne change alors pas, et la question attend la prochaine ouverture de l'app. */
+export async function chooseRewards(granted: boolean): Promise<void> {
+  settled = true;
+  const from = account;
+  await recordRewardChoice(granted);
+  // Refusé : plus de boutique à demander, comme le dirait le serveur ; rien n'est alors promis ailleurs (rewardPromise).
+  if (from === account) status.set({ askFor: granted ? (rewards()?.askFor ?? []) : [], granted });
+}
+
+// ——— Ce que gagne le membre ———
+
+export interface RewardGain {
+  searches: number;
+  photos: number;
+  /** Un abonné : ses recherches sont illimitées, elles ne font que repousser la pause possible. */
+  unlimited: boolean;
+}
+
+/** null : aucune récompense annoncée (affiliation éteinte, serveur sans formules) ; rien n'est alors proposé. Les essais
+ * photo ne comptent que si l'essayage est allumé (`photos` non null). */
+export function rewardGain(from: MembershipStatus | null): RewardGain | null {
+  if (!from?.purchaseBonus) return null;
+  const { searches } = from.purchaseBonus;
+  const photos = from.photos ? from.purchaseBonus.photos : 0;
+  return searches > 0 || photos > 0 ? { searches, photos, unlimited: from.searches === null } : null;
+}
+
+/** Ce qu'un achat rapportera vraiment à ce membre, pour l'annoncer (la limite, « Ma formule », la cabine) : il a accepté, ou une
+ * boutique partenaire peut encore le lui demander. Refusé, aucune boutique partenaire, pas encore lu : null, rien n'est promis. */
+export function rewardPromise(from: MembershipStatus | null, affiliation: AffiliationStatus | null): RewardGain | null {
+  return affiliation && (affiliation.granted || affiliation.askFor.length > 0) ? rewardGain(from) : null;
+}
+
+/** Les mots d'une récompense (i18n `rewards`) : jamais un essai photo quand il n'y en a pas. */
+export interface RewardWords {
+  both: (searches: number, photos: number) => string;
+  searches: (count: number) => string;
+  photos: (count: number) => string;
+  unlimited: (searches: number) => string;
+}
+export function rewardText({ searches, photos, unlimited }: RewardGain, words: RewardWords): string {
+  if (searches > 0 && photos > 0) return words.both(searches, photos);
+  if (photos > 0) return words.photos(photos);
+  return unlimited ? words.unlimited(searches) : words.searches(searches);
+}
+
+// ——— La question ———
+
+/** `sites` : sans « www. », sous-domaines compris (« exemple.fr » vaut pour « www.exemple.fr » et « m.exemple.fr »). */
+export function isPartnerShop(url: string, sites: readonly string[]): boolean {
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    return false;
+  }
+  return sites.some((site) => host === site || host.endsWith(`.${site}`));
+}
+
+/** L'ouverture d'une boutique, retenue le temps de la question. */
+export interface ShopOpening {
+  /** Le lien direct, celui que le membre a touché. */
+  url: string;
+  /** Ouvre la boutique par ce lien. Site : à appeler dans le geste même, sinon le navigateur bloque la fenêtre. */
+  open: (url: string) => void;
+  /** L'écran a été quitté avant la réponse : rien ne s'ouvre. */
+  cancel: () => void;
+}
+export interface RewardQuestion extends ShopOpening {
+  gain: RewardGain;
+  /** La place où elle s'affiche. */
+  host: object;
+}
+
+const question = box<RewardQuestion | null>(null);
+export const rewardQuestion = question.get;
+export const onRewardQuestion = question.on;
+
+/** Les places où la question peut s'afficher ; la dernière montée est celle du dessus. */
+const hosts: object[] = [];
+export function mountRewardHost(host: object): () => void {
+  hosts.push(host);
+  return () => {
+    hosts.splice(hosts.indexOf(host), 1);
+  };
+}
+
+/** Pose la question devant cette boutique et rend true ; false : à ouvrir tout de suite, comme toujours. */
+export function askBeforeShop(opening: ShopOpening): boolean {
+  const host = hosts[hosts.length - 1];
+  const known = rewards();
+  const gain = rewardGain(memberSees(membership(), tryonStatus()));
+  if (settled || !host || !known || known.granted || !gain || !isPartnerShop(opening.url, known.askFor)) return false;
+  settled = true;
+  question.set({ ...opening, gain, host });
+  return true;
+}
+
+/** La question est retirée de l'écran (répondue, ou jamais montrée). */
+export function endRewardQuestion(asked: RewardQuestion): void {
+  if (question.get() === asked) question.set(null);
+}
+
+/** iPhone, après « Activer » : l'accord d'abord, puis le lien de ce membre. L'accord n'est jamais abandonné en route : il
+ * vaut pour les achats suivants même si cette boutique s'ouvre par son lien direct. */
+export async function rewardedLink(url: string): Promise<string> {
+  try {
+    const link = await withTimeout(REWARD_LINK_TIMEOUT_MS, async (signal) => {
+      await chooseRewards(true);
+      return signal.aborted ? null : fetchRewardLink(url, signal);
+    });
+    return link ?? url;
+  } catch {
+    return url;
+  }
+}

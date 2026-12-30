@@ -19,6 +19,9 @@
 //   secours n'est pas guetté ;
 // - ailleurs (Android, où la fenêtre rend la main tout de suite) : rien
 //   n'est guetté.
+// - la question des récompenses passe parfois avant (lib/rewards.ts) : le temps
+//   se compte alors depuis l'ouverture de la boutique, pas depuis le toucher,
+//   et une boutique jamais ouverte n'est pas un retour.
 // Tout reste en mémoire de l'écran : rien si l'app a été fermée, l'onglet
 // effacé ou l'écran quitté.
 //
@@ -222,7 +225,7 @@ export function createShopWatcher(platform: WatchPlatform, now: () => number, on
     } finally {
       if (visit === current) visit = null;
     }
-    if (!stopped && !outcome.blocked) onReturn({ target, context, awayMs: Math.max(0, now() - current.startedAt) });
+    if (!stopped && !outcome.blocked && outcome.openedAt !== null) onReturn({ target, context, awayMs: Math.max(0, now() - (outcome.openedAt ?? current.startedAt)) });
     return outcome;
   }
 
@@ -232,7 +235,12 @@ export function createShopWatcher(platform: WatchPlatform, now: () => number, on
     visit = current;
     try {
       const outcome = await open();
-      if (outcome.blocked && visit === current) visit = null;
+      if (outcome.blocked || outcome.openedAt === null) {
+        if (visit === current) visit = null;
+      } else if (outcome.openedAt !== undefined && !stopped && (visit === null || visit === current)) {
+        // Ouverte depuis la réponse : les 10 s et le temps passé repartent de là.
+        visit = { ...current, startedAt: outcome.openedAt, hiddenAt: null };
+      }
       return outcome;
     } catch (error) {
       if (visit === current) visit = null;

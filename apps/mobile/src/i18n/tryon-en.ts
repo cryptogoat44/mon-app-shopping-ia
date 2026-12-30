@@ -104,6 +104,7 @@ export const tryonEn: TryonCatalog = {
     leaveBody: "The image is being prepared. This try-on may still be counted.",
     leave: "Leave",
     shareError: "Sharing couldn't open. Please try again.",
+    partnerBonus: (count: number) => `A purchase at a partner shop adds ${count}.`,
   },
   own: {
     switchTitle: "Photos",

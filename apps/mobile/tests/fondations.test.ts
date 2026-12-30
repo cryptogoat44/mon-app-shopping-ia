@@ -147,7 +147,8 @@ describe("le bouton (components/button.tsx, R9, R23, R25)", () => {
   });
 
   it("la soie du logo au bout des barres longues (« garde la soie partout », 26 décembre 2026) : bronze sur la principale, ton sur ton sur les grises (la principale encore désactivée comprise) ; jamais sous le libellé, ni sur un petit bouton, un bouton rouge ou en texte seul", () => {
-    expect(button).toContain("const long = !compact || fullWidth;");
+    // `plain` (30 décembre 2026) : deux réponses côte à côte sans soie, pour qu'elles pèsent pareil (components/reward-question.tsx).
+    expect(button).toContain("const long = !plain && (!compact || fullWidth);");
     expect(button).toContain('const silk = !long ? null : variant === "primary" ? (disabled && !busy ? "ton" : "bronze") : variant === "secondary" ? "ton" : null;');
     // Deux côtés égaux, pris sur la seule place que laisse le libellé : il reste au centre et la soie se raccourcit (« Voir chez
     // Maison Rivière ») ; sur toute la largeur, jamais sous 44 pt (tests/soie.test.ts).

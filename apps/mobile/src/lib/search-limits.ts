@@ -4,11 +4,11 @@
 // et précisées dans les messages de limite (le chiffre, l'heure de reprise).
 // Lecture échouée ou illisible : rien n'est annoncé, rien n'est bloqué.
 // Imports relatifs : fichier testé par vitest.
-import type { SearchCapacityStatus } from "@monapp/shared-types";
+import type { MemberFormulaName, SearchCapacityStatus, SearchMonthlyQuota } from "@monapp/shared-types";
 import { t } from "../i18n";
 import { formatDayMonth } from "./format";
 import type { Locale } from "./preferences";
-import { capacityMonthTip, monthlyQuotaCopy, type CapacityFailReason } from "./spot-capacity";
+import { capacityMonthTip, monthlyQuotaCopy, startsMonth, type CapacityFailReason } from "./spot-capacity";
 
 /** Le reste n'est annoncé qu'à 3 ou moins : un compteur toujours affiché
  * rappellerait la rareté à chaque visite. */
@@ -26,9 +26,20 @@ export type LimitsNotice =
   | { kind: "paused"; reason: "day" | "month"; reopensAt: string }
   | { kind: "used_up"; limit: number; resetsAt: string }
   | { kind: "low"; remaining: number }
-  // Lot quotas (0053) : la part du mois épuisée (jusqu'au 1er), ou bientôt.
+  // Lot quotas (0053) : la part du mois épuisée (jusqu'à la date du serveur), ou bientôt. `until` : cette date, quand ce
+  // n'est pas un 1er (la part repart à la date de chaque membre) ; « ce mois-ci » serait alors faux.
   | { kind: "month_used_up"; limit: number; resetsOn: string }
-  | { kind: "month_low"; remaining: number };
+  | { kind: "month_low"; remaining: number; until?: string }
+  // Formules (lib/month-searches.ts) : le compteur d'un compte gratuit, toujours là ; `today` : la part du jour, si elle
+  // est plus petite et presque finie.
+  | { kind: "counter"; remaining: number; today: number | null }
+  // Formules : un abonné au-delà de la limite du jour. Une pause, jamais « vos N recherches » : on les lui dit illimitées.
+  | { kind: "day_pause"; resetsAt: string };
+
+/** Le reste du mois, avec la date du serveur quand elle n'est pas un 1er. */
+function monthLow(month: SearchMonthlyQuota): LimitsNotice {
+  return { kind: "month_low", remaining: month.remaining, ...(startsMonth(month.resetsOn) ? {} : { until: month.resetsOn }) };
+}
 
 /** Ce qu'il faut annoncer maintenant, d'après le dernier compteur lu ; null :
  * rien (compteur inconnu, reste confortable, ou reprise déjà passée). La part
@@ -46,15 +57,15 @@ export function limitsNotice(status: SearchCapacityStatus | null, now: number): 
   if (user.remaining === 0) return { kind: "used_up", limit: user.limit, resetsAt: user.resetsAt };
   if (service.status !== "open") return null;
   const today = status.remainingToday;
-  const monthLow = month !== null && month.remaining <= MONTH_LOW_REMAINING;
-  if (today >= 1 && today <= LOW_REMAINING && !(monthLow && month.remaining <= today)) return { kind: "low", remaining: today };
-  if (monthLow) return { kind: "month_low", remaining: month.remaining };
+  const low = month !== null && month.remaining <= MONTH_LOW_REMAINING;
+  if (today >= 1 && today <= LOW_REMAINING && !(low && month.remaining <= today)) return { kind: "low", remaining: today };
+  if (low) return monthLow(month);
   return null;
 }
 
 /** « Lancer » ne peut pas aboutir (Spotter en pause, part du jour ou du mois épuisée) : le serveur refuserait. */
 export function blocksLaunch(notice: LimitsNotice | null): boolean {
-  return notice?.kind === "paused" || notice?.kind === "used_up" || notice?.kind === "month_used_up";
+  return notice?.kind === "paused" || notice?.kind === "used_up" || notice?.kind === "month_used_up" || notice?.kind === "day_pause";
 }
 
 /** Croquis 48 « Un seul écran, un seul verbe » (validé par le fondateur le 16 décembre 2026) : sur l'écran où l'on
@@ -69,16 +80,16 @@ export function remainingNotice(status: SearchCapacityStatus | null, now: number
   if (status.service.status !== "open" || Date.parse(status.user.resetsAt) <= now) return null;
   const today = status.remainingToday;
   const month = status.monthlyQuota && Date.parse(status.monthlyQuota.resetsAt) > now ? status.monthlyQuota : null;
-  if (month && month.remaining >= 1 && month.remaining < today) return { kind: "month_low", remaining: month.remaining };
+  if (month && month.remaining >= 1 && month.remaining < today) return monthLow(month);
   return today >= 1 ? { kind: "low", remaining: today } : null;
 }
 
 /** Une ligne discrète (le reste), plutôt qu'un encadré. */
 export function isQuietNotice(notice: LimitsNotice | null): boolean {
-  return notice?.kind === "low" || notice?.kind === "month_low";
+  return notice?.kind === "low" || notice?.kind === "month_low" || notice?.kind === "counter";
 }
 
-/** Prochain instant où l'annonce change d'elle-même (minuit, renouvellement, 1er du mois) ; null : aucun. */
+/** Prochain instant où l'annonce change d'elle-même (minuit, renouvellement, retour de la part du mois) ; null : aucun. */
 export function nextBoundary(status: SearchCapacityStatus | null, now: number): number | null {
   if (!status) return null;
   const instants = [status.user.resetsAt, status.service.status === "paused" ? status.service.reopensAt : null, status.monthlyQuota?.resetsAt ?? null];
@@ -157,6 +168,12 @@ function retryFrom(instant: string, now: number, locale: Locale, clock: LocalClo
   return t.searchLimits.retryFrom(phrase(reopenWhen(instant, now, locale, clock), t.searchLimits.from));
 }
 
+/** La pause du jour d'un abonné : jusqu'à quand, et pourquoi. */
+function dayPause(resetsAt: string, now: number, locale: Locale, clock: LocalClock): [string, string] {
+  const words = t.searchLimits.month;
+  return [words.pausedToday(phrase(reopenWhen(resetsAt, now, locale, clock), t.searchLimits.until)), words.pause];
+}
+
 /** Texte d'une annonce : un titre, et pour une pause ou une part épuisée, de quoi savoir quand revenir. */
 export function noticeText(notice: LimitsNotice, now: number, locale: Locale, clock: LocalClock = deviceClock): { title: string; body: string | null } {
   switch (notice.kind) {
@@ -168,6 +185,10 @@ export function noticeText(notice: LimitsNotice, now: number, locale: Locale, cl
     }
     case "used_up":
       return { title: t.searchLimits.usedUpTitle(notice.limit), body: retryFrom(notice.resetsAt, now, locale, clock) };
+    case "day_pause": {
+      const [title, body] = dayPause(notice.resetsAt, now, locale, clock);
+      return { title, body };
+    }
     case "low":
       return { title: t.searchLimits.remaining(notice.remaining), body: null };
     case "month_used_up": {
@@ -175,32 +196,37 @@ export function noticeText(notice: LimitsNotice, now: number, locale: Locale, cl
       return { title, body };
     }
     case "month_low":
-      return { title: t.monthlyQuota.remaining(notice.remaining), body: null };
+      return { title: notice.until ? t.monthlyQuota.remainingUntil(notice.remaining, formatDayMonth(notice.until, locale)) : t.monthlyQuota.remaining(notice.remaining), body: null };
+    case "counter":
+      return { title: t.searchLimits.month.counter(notice.remaining), body: null };
   }
 }
 
 /** Messages de limite (écran Résultat, « Que cherchez-vous ? ») : le chiffre
  * de la part et l'heure de reprise quand le dernier compteur lu les donne,
- * sinon les textes d'avant. Le mois garde sa date, donnée par le refus. */
+ * sinon les textes d'avant. Le mois garde sa date, donnée par le refus.
+ * `formula` : celle du membre ; null, un serveur sans formules, tous les textes d'avant. */
 export function capacityCopy(
   reason: CapacityFailReason,
   resumesOn: string | null | undefined,
   known: SearchCapacityStatus | null,
   now: number,
   locale: Locale,
-  clock: LocalClock = deviceClock
+  clock: LocalClock = deviceClock,
+  formula: MemberFormulaName | null = null
 ): [string, string] {
   const resetsAt = known && Date.parse(known.user.resetsAt) > now ? known.user.resetsAt : null;
   const retry = resetsAt ? retryFrom(resetsAt, now, locale, clock) : null;
   switch (reason) {
     case "capacity_user":
+      if (resetsAt && formula !== null && formula !== "gratuit") return dayPause(resetsAt, now, locale, clock);
       return [known ? t.searchLimits.usedUpTitle(known.user.limit) : t.result.capacityUserTitle, retry ?? t.result.capacityUserTip];
     case "capacity_day":
       return [t.result.capacityDayTitle, retry ?? t.result.capacityDayTip];
     case "capacity_month":
       return [t.result.capacityMonthTitle, capacityMonthTip(resumesOn, locale)];
     case "capacity_user_month":
-      return monthlyQuotaCopy(known?.monthlyQuota?.limit ?? null, resumesOn ?? known?.monthlyQuota?.resetsOn ?? null, locale);
+      return monthlyQuotaCopy(known?.monthlyQuota?.limit ?? null, resumesOn ?? known?.monthlyQuota?.resetsOn ?? null, locale, formula !== null);
   }
 }
 

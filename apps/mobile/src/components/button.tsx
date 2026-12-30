@@ -66,6 +66,8 @@ export interface ButtonProps {
   trailingIcon?: (tint: string) => ReactNode;
   /** Un reflet traverse sa soie, une fois, tant de millisecondes après son arrivée (« Voir chez … » d'un nouveau résultat). */
   glint?: number;
+  /** Sans la soie : deux réponses côte à côte pèsent pareil, alors qu'elle ne tient qu'à côté du libellé le plus court. */
+  plain?: boolean;
   /** Toute la largeur de son parent (colonne). Dans une rangée, l'écran passe `style={{ flex: 1 }}`. */
   fullWidth?: boolean;
   accessibilityLabel?: string;
@@ -114,6 +116,7 @@ export function Button({
   icon,
   trailingIcon,
   glint,
+  plain = false,
   fullWidth = false,
   accessibilityLabel,
   accessibilityHint,
@@ -129,7 +132,7 @@ export function Button({
   const compact = buttonSize === "compact";
   const inPlayer = usePlayerScreen();
   // La soie du logo au bout droit des barres longues : bronze sur le bouton principal qui peut servir, ton sur ton sur le gris.
-  const long = !compact || fullWidth;
+  const long = !plain && (!compact || fullWidth);
   const silk = !long ? null : variant === "primary" ? (disabled && !busy ? "ton" : "bronze") : variant === "secondary" ? "ton" : null;
   // Sa place est gardée sur toute la largeur, sauf quand le texte est très agrandi : les mots passent d'abord.
   const { fontScale } = useWindowDimensions();

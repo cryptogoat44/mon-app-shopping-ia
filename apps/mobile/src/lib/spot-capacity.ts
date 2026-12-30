@@ -3,8 +3,8 @@
 // la personne pour la journée — et, pour le mois, le jour de la reprise : le
 // prochain renouvellement du quota chez SerpApi (décision du fondateur,
 // 2026-10-11). Lot quotas (0053) : la part du mois de la personne
-// (« capacity_user_month »), avec le 1er du mois suivant. Imports relatifs :
-// fichier testé par vitest.
+// (« capacity_user_month »), avec la date de retour donnée par le serveur : celle
+// du membre, plus forcément un 1er. Imports relatifs : fichier testé par vitest.
 import { parseSearchCapacityError, parseSearchMonthlyQuotaError, type SearchCapacityLimit } from "@monapp/shared-types";
 import { t } from "../i18n";
 import { formatDayMonth, formatMonthName } from "./format";
@@ -31,12 +31,28 @@ function dayBefore(day: string): string {
   return new Date(Date.parse(`${day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
 }
 
+/** La part revient-elle un 1er ? Alors seulement elle est celle d'un mois du calendrier (« de novembre », « ce mois-ci »). */
+export function startsMonth(day: string): boolean {
+  return day.endsWith("-01");
+}
+
 /** Part du mois épuisée : « Vous avez utilisé vos 100 recherches de novembre. »
  * et « Elles reviennent le 1er décembre. » (mois et date dans la langue de
- * l'app) ; limite ou date inconnues : sans elles. */
-export function monthlyQuotaCopy(limit: number | null, resetsOn: string | null, locale: Locale): [string, string] {
-  const title = limit !== null && resetsOn ? t.monthlyQuota.usedUp(limit, formatMonthName(dayBefore(resetsOn), locale)) : t.monthlyQuota.usedUpUnknown;
-  return [title, resetsOn ? t.monthlyQuota.backOn(formatDayMonth(resetsOn, locale)) : t.monthlyQuota.backSoon];
+ * l'app) ; revenue un autre jour : sans le nom du mois (« … vos 100 recherches. »,
+ * « Elles reviennent le 14 janvier. ») ; limite ou date inconnues : sans elles. Date inconnue : le mois du calendrier, comme
+ * avant, sauf avec des formules (`formulas`), où la part repart à la date du membre. */
+export function monthlyQuotaCopy(limit: number | null, resetsOn: string | null, locale: Locale, formulas = false): [string, string] {
+  const { monthlyQuota: words } = t;
+  const calendar = resetsOn ? startsMonth(resetsOn) : !formulas;
+  const title =
+    limit === null || !resetsOn
+      ? calendar
+        ? words.usedUpUnknown
+        : words.usedUpAll
+      : calendar
+        ? words.usedUp(limit, formatMonthName(dayBefore(resetsOn), locale))
+        : words.usedUpPlain(limit);
+  return [title, resetsOn ? words.backOn(formatDayMonth(resetsOn, locale)) : calendar ? words.backSoon : words.backMonthly];
 }
 
 /** « Réessayez à partir du 3 novembre. » ; date inconnue : « Réessayez dans quelques jours. » */

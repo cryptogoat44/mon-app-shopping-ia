@@ -39,6 +39,7 @@ import {
 import { downloadImage, jpegBlobFromDataUri, tryonFileName } from "@/lib/tryon-image.web";
 import { chooseTryonFile, preparePhoto, type PreparedPhoto } from "@/lib/tryon-photo.web";
 import type { PhotoRefusal } from "@/lib/tryon-photo-rules";
+import { membership, refreshMembership } from "@/lib/membership";
 import { refreshTryonStatus, tryonStatus, updateTryonStatus } from "@/lib/tryon-status";
 import { useTryonStatus } from "@/lib/use-tryon-status";
 import { AgeStep, ConsentReloadStep, ConsentStep, LoadFailedStep, LoadingStep, MinorStep, UnavailableStep } from "./tryon-steps.web";
@@ -210,6 +211,8 @@ export function TryonSheet({ itemId, title, onClose }: { itemId: string; title: 
       const result = await runTryon({ itemId, photo: chosen.blob, attestSelf: true, signal: controller.signal });
       if (!mounted.current) return;
       updateTryonStatus({ remaining: result.remaining });
+      // Un essai a compté : la formule est relue, quand le serveur en a.
+      if (membership()) refreshMembership().catch(() => {});
       const image = jpegBlobFromDataUri(result.image);
       if (!image) {
         dispatch({ type: "failed", failure: { kind: "unexpected" } });

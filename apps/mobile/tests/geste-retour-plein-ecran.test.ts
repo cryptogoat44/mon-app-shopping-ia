@@ -149,8 +149,11 @@ describe("chaque écran de src/app a son classement, à un seul endroit (lib/bac
         "enregistrements",
         "envie",
         "envoyer-envie",
+        // 30 décembre 2026 : « Ma formule » et les formules, deux écrans de lecture de plus.
+        "formules",
         "look",
         "looks-partages",
+        "ma-formule",
         "membres",
         "moderation",
         // Nouveau look (version 8) : les pièces échangées avec une personne, un écran de lecture de plus.

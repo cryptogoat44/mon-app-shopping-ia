@@ -1,23 +1,38 @@
 // Les formules : l'état lu sur le serveur, gardé en mémoire et partagé entre
 // le Spotter, les feuilles, la cabine et Réglages. Il commence à null (« on ne
 // sait pas ») : rien n'est montré ni bloqué. null aussi quand le serveur n'a
-// pas les formules (404), quand sa réponse est illisible, et au changement de
-// compte : rien du compte précédent n'est montré au suivant.
+// pas les formules (404), et au changement de compte : rien du compte précédent
+// n'est montré au suivant.
 // Le serveur décide toujours : ces compteurs informent, ils n'accordent rien.
 import type { MembershipStatus } from "@monapp/shared-types";
+import { ApiError } from "./api-error";
 import { fetchMembership } from "./membership-api";
-import { isNetworkError } from "./network-error";
 import { createStatusLoader } from "./status-loading";
 
 let current: MembershipStatus | null = null;
+/** Ce que le serveur disait du renouvellement avant un achat fait ici : il ne l'apprend que plus tard, par un message d'Apple. */
+let beforePurchase: Pick<MembershipStatus, "formula" | "willRenew"> | null = null;
+/** La première lecture du compte est en route : on ne sait pas encore si le serveur a les formules. */
+let reading = false;
 const listeners = new Set<() => void>();
 
 export const membership = (): MembershipStatus | null => current;
+export const membershipReading = (): boolean => reading;
+
+const tell = () => {
+  for (const listener of listeners) listener();
+};
 
 function setMembership(next: MembershipStatus | null): void {
-  if (current === next) return;
-  current = next;
-  for (const listener of listeners) listener();
+  let shown = next;
+  if (next && beforePurchase) {
+    // Même réponse qu'avant l'achat : elle ne parle pas de lui. On n'annonce ni renouvellement, ni fin.
+    if (next.formula === beforePurchase.formula && next.willRenew === beforePurchase.willRenew) shown = { ...next, willRenew: null };
+    else beforePurchase = null;
+  }
+  if (current === shown) return;
+  current = shown;
+  tell();
 }
 
 export function onMembership(listener: () => void): () => void {
@@ -27,21 +42,53 @@ export function onMembership(listener: () => void): () => void {
   };
 }
 
-async function load(): Promise<MembershipStatus | null> {
-  let next: MembershipStatus | null = null;
-  try {
-    next = await fetchMembership();
-  } catch (e) {
-    // Hors ligne : l'état connu reste, redemandé plus tard.
-    if (isNetworkError(e)) throw e;
-  }
-  setMembership(next);
-  return next;
+/** Un achat vient d'être fait dans l'app : le renouvellement connu du serveur date d'avant lui, jusqu'à ce qu'il change. */
+export function renewalUnknownAfterPurchase(): void {
+  if (!current || current.formula === "gratuit" || beforePurchase) return;
+  beforePurchase = { formula: current.formula, willRenew: current.willRenew };
+  setMembership(current);
 }
 
-const loader = createStatusLoader({ membership: load }, () => setMembership(null));
+function setReading(next: boolean): void {
+  if (reading === next) return;
+  reading = next;
+  tell();
+}
 
-/** Demandé une fois par compte, quel que soit l'écran ouvert en premier. */
+/** La question a eu sa réponse pour ce compte, bonne ou non : les lectures suivantes ne font plus rien attendre. */
+let answered = false;
+let account = 0;
+
+async function load(): Promise<MembershipStatus | null> {
+  const startedFor = account;
+  if (!answered) setReading(true);
+  try {
+    const next = await fetchMembership().catch((error: unknown) => {
+      // Seul un 404 dit « ce serveur n'a pas les formules ». Hors ligne, serveur en panne, trop d'appels, réponse illisible :
+      // l'état connu reste, redemandé plus tard. L'effacer arrêtait le suivi des achats au milieu d'un paiement.
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    });
+    // Réponse partie pour le compte d'avant : elle ne se montre pas au suivant (redemandée pour lui).
+    if (startedFor === account) setMembership(next);
+    return next;
+  } finally {
+    if (startedFor === account) {
+      answered = true;
+      setReading(false);
+    }
+  }
+}
+
+const loader = createStatusLoader({ membership: load }, () => {
+  account += 1;
+  answered = false;
+  beforePurchase = null;
+  setReading(false);
+  setMembership(null);
+});
+
+/** Demandé une fois par compte, quel que soit l'écran ouvert en premier ; un échec se redemande à l'appel suivant. */
 export function ensureMembership(userId: string | null | undefined): Promise<void> {
   return loader.ensure(userId);
 }

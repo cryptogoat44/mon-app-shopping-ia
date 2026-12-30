@@ -137,6 +137,7 @@ import { AffiliateMention } from "@/components/affiliate-mention";
 import { usePushOffer } from "@/components/push-offer-sheet";
 import { ZoomTarget } from "@/components/zoom-transition";
 import { Pop } from "@/components/pop";
+import { LimitSheetOnce } from "@/components/limit-sheet";
 import { LookConfirmSheet } from "@/components/look-confirm-sheet";
 import { SendSheet } from "@/components/send-sheet";
 import { useSheetContent } from "@/components/sheet";
@@ -2402,6 +2403,8 @@ function FailureView({
           titre court et la phrase de l'état commun ; dessous, les corrections et « Que cherchez-vous ? » restent (ils
           relancent la recherche), puis « Retour à Spotter » en texte seul. */}
       <EmptyState title={copy[0]} message={copy[1]} style={styles.failState} />
+      {/* Formules : une recherche laissée en arrière-plan, refusée pour le mois : ce qu'on peut faire (rien sans formules). */}
+      {reason === "capacity_user_month" ? <LimitSheetOnce resumesOn={resumesOn} /> : null}
       {textNote ? <Text style={styles.failTip}>{textNote}</Text> : null}
       {error ? <ErrorMessage style={styles.actionError}>{error}</ErrorMessage> : null}
       {corrections.length > 0 ? <CorrectionButtons list={corrections} actions={actions} onAddVideo={onAddVideo} importing={importing} /> : null}

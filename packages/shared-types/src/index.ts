@@ -4130,6 +4130,11 @@ export interface MembershipOffer {
   fairUseSearches: number;
 }
 
+/** 422 : l'achat n'est pas un de nos abonnements, ou sa signature n'est pas celle d'Apple. */
+export const APPLE_PURCHASE_INVALID_ERROR = "apple_purchase_invalid";
+/** 409 : cet abonnement est déjà lié à un autre compte. */
+export const APPLE_PURCHASE_OTHER_MEMBER_ERROR = "apple_purchase_other_member";
+
 /** POST /api/membership/apple { transaction } : l'achat signé par Apple, tel que l'iPhone le donne. */
 export interface AppleTransactionResponse {
   /** `applied` : la formule est à jour ; `not_active` : achat reconnu, déjà terminé ou remboursé. */

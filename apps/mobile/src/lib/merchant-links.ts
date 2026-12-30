@@ -6,6 +6,7 @@ import { track } from "./analytics";
 import type { ClickPlacement } from "./price-first";
 import { isWebUrl } from "./web-url";
 import { afterForeignScreen } from "./foreign-screen";
+import { askBeforeShop, rewardQuestion } from "./rewards";
 
 const DEBOUNCE_MS = 2000;
 
@@ -49,8 +50,10 @@ export interface OpenMerchantLinkOptions {
 /** `blocked` est vrai si le navigateur a malgré tout bloqué l'ouverture (web
  * uniquement — ne peut jamais arriver sur mobile natif). L'appelant doit alors
  * proposer un lien cliquable de secours vers `url` : toujours un lien déjà
- * vérifié ici (isWebUrl), jamais un autre. */
-export type OpenMerchantLinkResult = { blocked: false } | { blocked: true; url: string };
+ * vérifié ici (isWebUrl), jamais un autre.
+ * `openedAt` : absent quand la boutique s'ouvre au toucher. Après la question des récompenses, l'instant où elle s'est ouverte ; null :
+ * elle ne s'est pas ouverte (l'écran a été quitté). Le temps passé dans la boutique se compte de là (lib/purchase-question.ts). */
+export type OpenMerchantLinkResult = { blocked: false; openedAt?: number | null } | { blocked: true; url: string };
 
 const NOT_BLOCKED: OpenMerchantLinkResult = { blocked: false };
 
@@ -97,6 +100,14 @@ async function openMerchantLinkNative({ matchId, url, context }: OpenMerchantLin
   await afterForeignScreen(WebBrowser.openBrowserAsync(url));
 }
 
+/** La boutique s'ouvre. Site : `window.open` part avant tout `await`, dans le geste de l'appelant. */
+async function openShop(options: OpenMerchantLinkOptions): Promise<OpenMerchantLinkResult> {
+  if (Platform.OS === "web") return openMerchantLinkWeb(options);
+
+  await openMerchantLinkNative(options);
+  return NOT_BLOCKED;
+}
+
 /**
  * Point de passage unique pour ouvrir un lien marchand, où qu'il soit
  * affiché dans l'app (résultat de recherche, pièces similaires, Vault,
@@ -107,16 +118,29 @@ async function openMerchantLinkNative({ matchId, url, context }: OpenMerchantLin
  * une adresse web ordinaire (isWebUrl : javascript:, data:…) n'ouvre rien,
  * n'enregistre aucun clic, ne compte dans aucune statistique et ne donne
  * aucun lien de secours. Aucun message : le bouton ne fait simplement rien.
+ *
+ * Devant une boutique partenaire, la question des récompenses peut passer
+ * avant (lib/rewards.ts) : la boutique s'ouvre alors depuis la réponse,
+ * quelle qu'elle soit, et le clic n'est compté qu'une fois.
  */
 export async function openMerchantLink(options: OpenMerchantLinkOptions): Promise<OpenMerchantLinkResult> {
   if (!isWebUrl(options.url)) return NOT_BLOCKED;
+  // La question est à l'écran (ou y arrive) : c'est elle qui ouvrira la boutique.
+  if (rewardQuestion()) return NOT_BLOCKED;
   const debounceKey = options.matchId ?? options.url;
   if (isDebounced(debounceKey)) return NOT_BLOCKED;
   lastOpenedAt.set(debounceKey, Date.now());
   track("merchant_link_opened", { context: options.context, ...options.placement, ...(options.mark ? { mark: options.mark } : {}) });
 
-  if (Platform.OS === "web") return openMerchantLinkWeb(options);
-
-  await openMerchantLinkNative(options);
-  return NOT_BLOCKED;
+  return new Promise((resolve) => {
+    let asked = false;
+    const open = (url: string) => {
+      const openedAt = Date.now();
+      lastOpenedAt.set(debounceKey, openedAt);
+      const shop = openShop({ ...options, url });
+      resolve(asked ? shop.then((result) => (result.blocked ? result : { ...result, openedAt })) : shop);
+    };
+    asked = askBeforeShop({ url: options.url, open, cancel: () => resolve({ blocked: false, openedAt: null }) });
+    if (!asked) open(options.url);
+  });
 }
