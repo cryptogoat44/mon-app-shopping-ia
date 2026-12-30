@@ -158,6 +158,42 @@ describe("GET /api/membership", () => {
     expect((await read(world)).json()).toMatchObject({ searches: { limit: 350 }, fairUseSearches: null, paidWithApple: false });
   });
 
+  describe("un quota qui baisse (migration 0074) : dit avant le renouvellement", () => {
+    const change = { starts_at: "2031-04-30T22:00:00+00:00", searches: 500, next_searches: 400, photos: 200, next_photos: 150, videos: 50, next_videos: 50, live_minutes: 30, next_live_minutes: 45 };
+    const subscribed = async (setup: MembershipSetup) => {
+      switches({ SUBSCRIPTIONS_ENABLED: true });
+      const world = await withTryon({ liveConfig: liveSwitches(true, true), ...setup });
+      await present(world, { productId: "spotto.miroir.mensuel" });
+      return world;
+    };
+
+    it("ce qui baisse, jamais ce qui reste pareil ou monte", async () => {
+      const world = await subscribed({ quotaChange: [change] });
+      expect((await read(world)).json()).toMatchObject({ quotaDrops: [{ kind: "photos", from: 200, to: 150 }, { kind: "searches", from: 500, to: 400 }] });
+      expect(world.calls.filter((call) => call.fn === "member_quota_change").map((call) => call.args)).toEqual([{ p_user_id: ALICE, p_subscriptions: true }]);
+    });
+
+    it("essayage éteint : seulement les recherches", async () => {
+      const world = await subscribed({ quotaChange: [change], tryonConfig: { state: "off" } });
+      expect((await read(world)).json().quotaDrops).toEqual([{ kind: "searches", from: 500, to: 400 }]);
+    });
+
+    it("rien ne baisse, base sans 0074, ou lecture en panne : aucune annonce, et la formule se lit quand même", async () => {
+      for (const setup of [{ quotaChange: [] }, {}, { down: new Set(["member_quota_change"]) }]) {
+        const answer = await read(await subscribed(setup));
+        expect(answer.statusCode).toBe(200);
+        expect(answer.json()).toMatchObject({ formula: "miroir" });
+        expect(answer.json()).not.toHaveProperty("quotaDrops");
+      }
+    });
+
+    it("compte gratuit : la base n'est même pas interrogée (une baisse y compte tout de suite)", async () => {
+      const world = await membershipApp({ quotaChange: [change] });
+      expect((await read(world)).json()).not.toHaveProperty("quotaDrops");
+      expect(world.calls.some((call) => call.fn === "member_quota_change")).toBe(false);
+    });
+  });
+
   it("les champs ajoutés sont facultatifs : la réponse d'un serveur plus ancien reste valable", () => {
     const older: MembershipStatus = { formula: "video", periodEnd: "", resetsOn: "", willRenew: true, searches: null, photos: null, videos: null, live: null, purchaseBonus: null, offers: [] };
     expect(older).not.toHaveProperty("nextFormula");

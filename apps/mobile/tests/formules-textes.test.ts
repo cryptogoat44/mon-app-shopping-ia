@@ -7,7 +7,7 @@ import { setActiveLocale } from "../src/i18n";
 import { formulesText } from "../src/i18n/formules";
 import { formulesEn } from "../src/i18n/formules-en";
 import { formulesFr } from "../src/i18n/formules-fr";
-import { counterLines, fairUseSearches, firstChoice, formatLive, hasSubscription, isRunning, memberSees, offerLines, outcomeNotice, periodSentence } from "../src/lib/formulas";
+import { counterLines, dropSentence, fairUseSearches, firstChoice, formatLive, hasSubscription, isRunning, memberSees, offerLines, outcomeNotice, periodSentence } from "../src/lib/formulas";
 
 // Les formules et l'abonnement : le catalogue (à part de fr.ts, tests/i18n.test.ts ne le lit pas), ce que les écrans montrent,
 // et la règle du lot : aucun nombre ni aucun prix écrit dans l'app. Les nombres d'ici sont inventés.
@@ -153,6 +153,22 @@ describe("« Ma formule » et « Mon abonnement »", () => {
     expect(say({ nextFormula: "video", willRenew: false })).toMatch(/^Elle se termine le/);
     expect(say({ nextFormula: "video", willRenew: null })).toBe("Les compteurs repartent le 14 janvier.");
     expect(code("app/(app)/ma-formule.tsx")).toContain("periodSentence(status, day, mine, names)");
+  });
+
+  it("un quota qui baisse : dit avant, avec les nombres du serveur et la date ; rien quand rien ne baisse", () => {
+    const say = (over: Partial<MembershipStatus>, text: typeof formulesFr.mine | typeof formulesEn.mine = mine) => spaced(dropSentence(subscriber(over), "14 janvier", text) ?? undefined);
+    const quotaDrops = [
+      { kind: "photos", from: 84, to: 64 },
+      { kind: "live", from: 21, to: 11 },
+      { kind: "searches", from: 1234, to: 1034 },
+    ] as const satisfies MembershipStatus["quotaDrops"];
+    expect(say({ quotaDrops: [quotaDrops[0]] })).toBe("À partir du 14 janvier, votre formule comprendra chaque mois : 64 essais photo au lieu de 84. Rien ne change avant, et vous pouvez résilier d'ici là.");
+    expect(say({ quotaDrops: [...quotaDrops] })).toMatch(/chaque mois : 64 essais photo au lieu de 84, 11 minutes de miroir au lieu de 21, 1\D034 recherches au lieu de 1\D234\. Rien/);
+    expect(say({ quotaDrops: [quotaDrops[0]] }, formulesEn.mine)).toContain("each month: 64 photo try-ons instead of 84. Nothing changes before then");
+    expect(say({})).toBeUndefined();
+    // Ce que ce membre ne voit pas (essayage éteint, mineur) ne s'annonce pas.
+    expect(say({ quotaDrops: [quotaDrops[0]], photos: null })).toBeUndefined();
+    expect(code("app/(app)/ma-formule.tsx")).toContain("dropSentence(status, day, mine)");
   });
 
   it("l'usage raisonnable : pour un abonné, avec le nombre du serveur ; sinon rien", () => {

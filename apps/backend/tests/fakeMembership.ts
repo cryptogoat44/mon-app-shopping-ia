@@ -57,6 +57,8 @@ export interface MembershipSetup {
   down?: Set<string>;
   tryonConfig?: TryonConfigState;
   liveConfig?: LiveConfigState;
+  /** Ce que member_quota_change (0074) répond ; absent : base sans 0074. */
+  quotaChange?: Row[];
   db?: FakeDbOptions;
 }
 
@@ -186,6 +188,7 @@ export async function membershipApp(setup: MembershipSetup = {}) {
   const rpc: Rpc = async (fn, args) => {
     calls.push({ fn, args });
     if (down.has(fn)) return { data: null, error: failure };
+    if (fn === "member_quota_change" && setup.quotaChange) return { data: setup.quotaChange, error: null };
     if (setup.without0063 || !functions[fn]) return { data: null, error: { code: "PGRST202", message: "absente" } };
     return { data: functions[fn]!(args), error: null };
   };

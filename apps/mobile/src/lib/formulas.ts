@@ -71,6 +71,13 @@ export function periodSentence(status: MembershipStatus, day: string, text: Form
   return nextFormula && nextFormula !== formula ? text.nextPlan(names[formula], day, names[nextFormula]) : text.renews(day);
 }
 
+/** Un quota qui baisse au renouvellement, dit AVANT (relecture de l'avocat, 30 décembre 2026). Il ne baisse jamais pendant un mois
+ * payé. `day` : comme periodSentence. null : rien ne baisse, ou rien que ce membre voie. */
+export function dropSentence(status: MembershipStatus, day: string, text: FormulesCatalog["mine"]): string | null {
+  const parts = (status.quotaDrops ?? []).filter(({ kind }) => kind === "searches" || status[kind] !== null).map(({ kind, from, to }) => text.instead[kind](to, from));
+  return parts.length > 0 ? text.drops(day, parts.join(", ")) : null;
+}
+
 /** L'usage raisonnable des recherches d'un abonné : son vrai plafond du mois, recherches gagnées comprises ; un serveur plus ancien
  * ne donne que celui de l'offre. null : rien à dire (compte gratuit, nombre inconnu). */
 export function fairUseSearches(status: MembershipStatus): number | null {

@@ -14,7 +14,7 @@ import { SettingsGroup, SettingsLine, SettingsRow } from "@/components/settings-
 import { getActiveLocale } from "@/i18n";
 import { formulesText } from "@/i18n/formules";
 import { formatDayMonth } from "@/lib/format";
-import { counterLines, fairUseSearches, firstChoice, hasSubscription, outcomeNotice, periodSentence, type OutcomeNotice } from "@/lib/formulas";
+import { counterLines, dropSentence, fairUseSearches, firstChoice, hasSubscription, outcomeNotice, periodSentence, type OutcomeNotice } from "@/lib/formulas";
 import { rewardPromise } from "@/lib/rewards";
 import { manageSubscription, restorePurchases } from "@/lib/store-purchase";
 import { asOneWord, contentWidth, settingsNoteMaxScale, settingsRowTitleMaxScale, wordSafeMaxScale } from "@/lib/text-fit";
@@ -47,6 +47,7 @@ export default function MyFormulaScreen() {
   // « 14 janvier » ne se coupe pas en fin de ligne.
   const day = status ? asOneWord(formatDayMonth(status.resetsOn, locale)) : "";
   const period = status ? periodSentence(status, day, mine, names) : "";
+  const drops = status ? dropSentence(status, day, mine) : null;
   const fairUse = status ? fairUseSearches(status) : null;
   const gain = rewardPromise(status, useRewards());
   // Des recherches en plus ne disent rien à un abonné : elles sont déjà illimitées.
@@ -89,6 +90,7 @@ export default function MyFormulaScreen() {
               <Text style={styles.sentence} maxFontSizeMultiplier={wordSafeMaxScale(period, font.secondary, contentWidth(width))}>
                 {period}
               </Text>
+              {drops ? <Text style={styles.waiting}>{drops}</Text> : null}
               {waiting ? (
                 <Text style={styles.waiting} accessibilityLiveRegion="polite">
                   {mine.kept}

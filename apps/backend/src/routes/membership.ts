@@ -24,7 +24,7 @@ import { env } from "../env.js";
 import { handleAppleNotification } from "../lib/apple/notifications.js";
 import { applyPurchase, readPurchase, type ApplePurchase } from "../lib/apple/purchases.js";
 import { AppleDataError, SIGNED_DATA_MAX_LENGTH } from "../lib/apple/signedData.js";
-import { formulasSchemaState, readMemberFormula } from "../lib/formulas/formula.js";
+import { formulasSchemaState, readMemberFormula, readQuotaDrops } from "../lib/formulas/formula.js";
 import { memberSearchCounter } from "../lib/formulas/searches.js";
 import { dayKeyAt } from "../lib/tryon/calendar.js";
 import { isProductionServer, readTryonConfig, type TryonConfigState } from "../lib/tryon/config.js";
@@ -137,6 +137,8 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
         tryonCounters(userId),
         offers(),
       ]);
+      // Rien d'un essai qui n'a pas de compteur (essayage, vidéo ou miroir éteints).
+      const drops = member.paid ? (await readQuotaDrops(fastify, userId)).filter(({ kind }) => kind === "searches" || tryon[kind] !== null) : [];
       return await reply.send({
         formula: member.formula,
         periodEnd: member.periodEnd.toISOString(),
@@ -150,6 +152,7 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
         // Les achats ne rapportent rien tant qu'aucun réseau ne les signale.
         purchaseBonus: env.AFFILIATE_ENABLED ? member.gain : null,
         offers: onSale,
+        ...(drops.length > 0 ? { quotaDrops: drops } : {}),
       } satisfies MembershipStatus);
     } catch (error) {
       request.log.error({ error }, "Formule du membre illisible");

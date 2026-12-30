@@ -69,6 +69,14 @@ export const formulesFr = {
     renews: (day: string) => `Renouvelée le ${day}. Les compteurs repartent ce jour-là.`,
     ends: (day: string) => `Elle se termine le ${day}. Vous retrouverez alors la formule gratuite.`,
     nextPlan,
+    /** Un quota qui baisse au renouvellement, annoncé avant. `list` : les phrases de `instead`. */
+    drops: (day: string, list: string) => `À partir du ${day}, votre formule comprendra chaque mois : ${list}. Rien ne change avant, et vous pouvez résilier d'ici là.`,
+    instead: {
+      searches: (to: number, from: number) => `${searches(to)} au lieu de ${count(from)}`,
+      photos: (to: number, from: number) => `${photos(to)} au lieu de ${count(from)}`,
+      videos: (to: number, from: number) => `${videos(to)} au lieu de ${count(from)}`,
+      live: (to: number, from: number) => `${times(to, "minute", "minutes")} de miroir au lieu de ${count(from)}`,
+    },
     left: "Il vous reste",
     searches: "Recherches",
     photos: "Essais photo",

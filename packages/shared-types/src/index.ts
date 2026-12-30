@@ -4340,6 +4340,16 @@ export interface MembershipStatus {
   purchaseBonus: { searches: number; photos: number } | null;
   /** Les abonnements en vente ; vide : aucun. Les prix viennent toujours de l'App Store. */
   offers: MembershipOffer[];
+  /** Ce qui baissera au renouvellement (`resetsOn`), jamais avant : à dire au membre d'ici là. Absent : rien ne baisse,
+   * serveur plus ancien, ou base sans la migration 0074. */
+  quotaDrops?: QuotaDrop[];
+}
+
+/** Un quota d'un abonné qui baisse à son renouvellement, bonus d'achat à part. `live` : des minutes de miroir. */
+export interface QuotaDrop {
+  kind: "searches" | "photos" | "videos" | "live";
+  from: number;
+  to: number;
 }
 
 export interface MembershipOffer {

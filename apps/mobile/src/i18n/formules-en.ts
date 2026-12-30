@@ -60,6 +60,13 @@ export const formulesEn: FormulesCatalog = {
     renews: (day: string) => `Renews on ${day}. The counters start again that day.`,
     ends: (day: string) => `It ends on ${day}. You'll then be back on the free plan.`,
     nextPlan,
+    drops: (day: string, list: string) => `From ${day}, your plan will include each month: ${list}. Nothing changes before then, and you can cancel until that day.`,
+    instead: {
+      searches: (to: number, from: number) => `${searches(to)} instead of ${count(from)}`,
+      photos: (to: number, from: number) => `${photos(to)} instead of ${count(from)}`,
+      videos: (to: number, from: number) => `${videos(to)} instead of ${count(from)}`,
+      live: (to: number, from: number) => `${times(to, "minute", "minutes")} of mirror instead of ${count(from)}`,
+    },
     left: "What you have left",
     searches: "Searches",
     photos: "Photo try-ons",

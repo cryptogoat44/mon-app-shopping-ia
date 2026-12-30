@@ -1,7 +1,7 @@
 // Les formules (30 décembre 2026) : lecture stricte de GET /api/membership et
 // de POST /api/membership/apple. Une réponse qui n'a pas exactement la forme
 // attendue vaut null : rien ne s'affiche. Logique pure (tests/membership.test.ts).
-import type { AppleTransactionResponse, FormulaCounter, MemberFormulaName, MembershipOffer, MembershipStatus } from "@monapp/shared-types";
+import type { AppleTransactionResponse, FormulaCounter, MemberFormulaName, MembershipOffer, MembershipStatus, QuotaDrop } from "@monapp/shared-types";
 
 const FORMULAS: readonly MemberFormulaName[] = ["gratuit", "video", "miroir"];
 const DAY = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
@@ -33,10 +33,26 @@ function readBonus(value: unknown): MembershipStatus["purchaseBonus"] | undefine
   return isRecord(value) && isCount(value.searches) && isCount(value.photos) ? { searches: value.searches, photos: value.photos } : undefined;
 }
 
+const DROPS: readonly QuotaDrop["kind"][] = ["photos", "videos", "live", "searches"];
+/** Ce qui baissera au renouvellement ; une ligne illisible ne se dit pas. */
+function readDrops(value: unknown): QuotaDrop[] {
+  return (Array.isArray(value) ? value : []).flatMap((drop) => {
+    const kind = isRecord(drop) ? DROPS.find((known) => known === drop.kind) : undefined;
+    return kind && isCount(drop.from) && isCount(drop.to) && drop.to < drop.from ? [{ kind, from: drop.from, to: drop.to }] : [];
+  });
+}
+
 /** Les champs qu'un serveur plus ancien n'envoie pas. Absents ou illisibles, ils manquent à la réponse, sans la rendre illisible :
  * chaque écran a une règle sans eux. */
-function readExtras({ nextFormula, paidWithApple, fairUseSearches }: Record<string, unknown>): Pick<MembershipStatus, "nextFormula" | "paidWithApple" | "fairUseSearches"> {
+function readExtras({
+  nextFormula,
+  paidWithApple,
+  fairUseSearches,
+  quotaDrops,
+}: Record<string, unknown>): Pick<MembershipStatus, "nextFormula" | "paidWithApple" | "fairUseSearches" | "quotaDrops"> {
+  const drops = readDrops(quotaDrops);
   return {
+    ...(drops.length > 0 ? { quotaDrops: drops } : {}),
     ...(nextFormula === null || nextFormula === "video" || nextFormula === "miroir" ? { nextFormula } : {}),
     ...(typeof paidWithApple === "boolean" ? { paidWithApple } : {}),
     ...(fairUseSearches === null || isCount(fairUseSearches) ? { fairUseSearches } : {}),
