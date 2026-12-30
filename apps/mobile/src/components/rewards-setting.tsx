@@ -12,7 +12,8 @@ import { useTryonStatus } from "@/lib/use-tryon-status";
 /** Réglages, « Liens affiliés » (croquis « reglages » validé par le fondateur le 30 décembre 2026 : « Chaque accord se retire
  * d'un geste ») : l'accord donné devant une boutique partenaire (components/reward-question.tsx), dans les deux sens.
  * Montré quand l'accord est donné (le droit de retrait prime, même si plus aucune boutique n'est partenaire), ou quand le
- * serveur a des boutiques partenaires, après un refus aussi. */
+ * serveur a des boutiques partenaires, après un refus aussi. L'allumer ici, c'est donner son accord : le réseau, la
+ * référence et le cookie sont écrits sous la ligne, sans rien à ouvrir. */
 export function RewardsSetting({ consents, onChange }: { consents: ConsentStatus[] | null; onChange: (statuses: ConsentStatus[]) => void }) {
   const status = useRewards();
   const gain = rewardGain(memberSees(useMembership(), useTryonStatus()));
@@ -44,12 +45,13 @@ export function RewardsSetting({ consents, onChange }: { consents: ConsentStatus
   const networks = status?.networks ?? [];
   if (!on && networks.length === 0) return null;
   const text = t.rewards;
+  const link = networks.length > 0 ? text.link(networks.reduce(text.eitherNetwork)) : null;
   return (
     <>
       <SettingsRow
         title={text.settingTitle}
-        detail={[...(networks.length > 0 ? [text.link(networks.reduce(text.eitherNetwork)), text.commission, text.purchase] : []), ...(gain ? [rewardText(gain, text.perPurchase)] : []), text.withdrawing]}
-        footnote={on ? undefined : text.whenOff}
+        detail={[...(link ? [link, text.commission, text.purchase] : []), ...(gain ? [rewardText(gain, text.perPurchase)] : []), text.withdrawing]}
+        footnote={on ? undefined : [text.whenOff, link].filter(Boolean).join(" ")}
         switchValue={on}
         onSwitchChange={(next) => void toggle(next)}
         switchDisabled={saving}

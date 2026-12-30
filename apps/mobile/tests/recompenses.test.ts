@@ -353,9 +353,10 @@ describe("l'écran", () => {
   it("Réglages : la ligne existe dès qu'une boutique est partenaire, ou pour retirer l'accord ; tout y est écrit, récompense comprise si elle existe", () => {
     const row = read("components/rewards-setting.tsx");
     expect(row).toContain("if (!on && networks.length === 0) return null;");
-    expect(row).toContain("...(networks.length > 0 ? [text.link(networks.reduce(text.eitherNetwork)), text.commission, text.purchase] : [])");
+    expect(row).toContain("...(link ? [link, text.commission, text.purchase] : [])");
     expect(row).toContain("...(gain ? [rewardText(gain, text.perPurchase)] : [])");
-    expect(row).toContain("footnote={on ? undefined : text.whenOff}");
+    // L'allumer ici, c'est accepter : réseau, référence et cookie sont écrits sous la ligne, sans rien à ouvrir.
+    expect(row).toContain('footnote={on ? undefined : [text.whenOff, link].filter(Boolean).join(" ")}');
   });
 
   it("deux réponses de même poids ; tirer la feuille ouvre la boutique et vaut un refus", () => {

@@ -6,7 +6,7 @@ import { t } from "@/i18n";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { QUESTION_SHOWN_TIMEOUT_MS, chooseRewards, endRewardQuestion, mountRewardHost, onRewardQuestion, rewardQuestion, rewardText, rewardedLink, type RewardQuestion } from "@/lib/rewards";
-import { ACCESSIBILITY_TEXT_SCALE_FROM, SHEET_TITLE_MAX_SCALE, buttonPairMaxScale, buttonLabelMaxScale, buttonRowStacked, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, SHEET_TITLE_MAX_SCALE, asOneWord, buttonPairMaxScale, buttonLabelMaxScale, buttonRowStacked, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { color, font, lineHeight, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
@@ -87,7 +87,8 @@ function Question({ question, visible }: { question: RewardQuestion; visible: bo
   const body = [text.link(question.network), text.commission, text.purchase, ...(question.gain ? [text.reward(rewardText(question.gain, text.gain))] : [])];
   const row = contentWidth(width);
   const labels = [text.without, text.activate];
-  const stacked = buttonRowStacked(labels.map((label) => ({ label })), row, fontScale, space.cell);
+  // Chacune sur une seule ligne : côte à côte quand les deux y tiennent, sinon l'une sous l'autre, toute la largeur.
+  const stacked = buttonRowStacked(labels.map((label) => ({ label: asOneWord(label) })), row, fontScale, space.cell);
   const labelCap = stacked ? Math.min(...labels.map((label) => buttonLabelMaxScale(label, row))) : buttonPairMaxScale(labels, row, "regular", space.cell);
   const each = stacked ? null : styles.half;
   // Sous les boutons ; au très grand texte, tout suit ce qu'on accepte et défile avec lui : le bas en prendrait la place.
