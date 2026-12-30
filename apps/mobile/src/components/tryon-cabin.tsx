@@ -15,6 +15,7 @@ import { SpotImage } from "@/components/spot-image";
 import type { TryonKeep } from "@/components/tryon-window";
 import { TryonOpinion } from "@/components/tryon-opinion";
 import { CabinPill, EmptyFrame, PhotoFrame, WaitingLine, type Room } from "@/components/tryon-cabin-frame";
+import { CabinModes } from "@/components/tryon-cabin-modes";
 import { getActiveLocale, t } from "@/i18n";
 import { tryonText } from "@/i18n/tryon";
 import { announce } from "@/lib/accessibility";
@@ -41,6 +42,7 @@ import {
   type TryonFailure,
 } from "@/lib/tryon-flow";
 import { chooseOwnPhoto, readOwnPhoto, takeOwnPhoto } from "@/lib/tryon-own-photo";
+import type { CabinMode } from "@/lib/tryon-modes";
 import { REPORT_REASONS, buildReport } from "@/lib/tryon-read";
 import { shareTryonImage } from "@/lib/tryon-share";
 import { refreshTryonStatus, updateTryonStatus } from "@/lib/tryon-status";
@@ -56,10 +58,10 @@ import { themedStyles } from "@/theme/themed-styles";
 // l'attente du Spotter. Une glace (components/tryon-cabin-frame.tsx) et, dessous, ce qu'on peut faire : choisir sa photo,
 // essayer, puis garder, demander un avis, enregistrer, aller à la boutique. La photo reste sur l'iPhone d'un essai à l'autre
 // (lib/tryon-own-photo.ts) ; l'image produite ne vit qu'ici, en mémoire, sauf envoyée à un ami (components/tryon-opinion.tsx). Les échecs ne comptent jamais, et le disent.
-// Un seul mode existe, « Photo » : aucun onglet n'est montré. Le jour où une vidéo ou le miroir arrivent, leur mode s'ajoute à
-// `CabinMode` et à `Scene`, et le choix du mode prend le bas de la cabine (croquis).
+// `Scene` est la cabine PHOTO. La vidéo et le miroir, quand le serveur les propose, sont d'autres écrans posés par-dessus
+// (components/tryon-cabin-modes.tsx, qui dit qui fait quoi), avec la même barre, la même glace et le même pied (exportés d'ici).
 
-export type CabinMode = "photo";
+export type { CabinMode };
 
 /** L'état d'un essai. `failure` : gardé tel quel, ses mots se calculent à l'affichage. */
 type Try = { step: "idle" } | { step: "running" } | { step: "failed"; failure: TryonFailure } | { step: "result"; image: string };
@@ -72,6 +74,15 @@ const FRAME_MIN_LARGE = 360;
 /** Le bas de la cabine garde sa hauteur d'une étape à l'autre (la ligne de la pièce et deux boutons) : la photo ne bouge pas
  * entre le choix, l'attente et le résultat. Texte très agrandi : la hauteur de ce qui est écrit. */
 const FOOT_MIN = 52 + 2 * (space.cell + size.button);
+/** Avec la rangée des modes : de quoi tenir deux boutons, marges comprises. En passant d'un mode à l'autre, la glace ne
+ * change pas de taille (components/tryon-mode-screen.tsx a le même pied). */
+export const CABIN_FOOT_MIN = FOOT_MIN + space.cell + space.sm;
+
+/** La place de la glace, au-dessus du pied ; null tant que l'écran n'est pas mesuré. La même dans tous les modes. */
+export function cabinRoom(width: number, viewport: number, foot: number, large: boolean): Room | null {
+  if (viewport <= 0 || foot <= 0) return null;
+  return { width: Math.min(width, size.contentMaxWidth) - 2 * space.page, height: Math.max(large ? FRAME_MIN_LARGE : FRAME_MIN, viewport - foot) };
+}
 
 export interface TryonCabinProps {
   visible: boolean;
@@ -87,9 +98,14 @@ export interface TryonCabinProps {
   onDismiss: () => void;
   /** Le serveur redemande un accord (ou l'essayage vient de fermer) : la première feuille le dit. */
   onAccess: () => void;
+  /** « Voir les formules » : la cabine se ferme, puis l'écran des formules s'ouvre. */
+  onFormulas: () => void;
 }
 
-export function TryonCabin({ visible, onClose, onDismiss, ...scene }: TryonCabinProps) {
+/** `Scene`, posée par CabinModes : la rangée des modes à son pied (null : la photo seule), et si elle est à l'écran. */
+type SceneProps = Omit<TryonCabinProps, "visible" | "onDismiss" | "onFormulas" | "mode"> & { leave: { current: () => void }; row: ReactNode; shown: boolean };
+
+export function TryonCabin({ visible, onClose, onDismiss, onFormulas, mode, onAccess, ...scene }: TryonCabinProps) {
   const reduceMotion = useReduceMotion();
   const { hold, held } = useWindowsAbove();
   // Le retour d'Android et le geste d'échappement de VoiceOver passent par la même question que la croix.
@@ -105,14 +121,14 @@ export function TryonCabin({ visible, onClose, onDismiss, ...scene }: TryonCabin
     >
       <WindowBelow.Provider value={hold}>
         <OnNight.Provider value>
-          <Scene {...scene} onClose={onClose} leave={leave} />
+          <CabinModes {...scene} asked={mode} onClose={onClose} onFormulas={onFormulas} leave={leave} photo={(place) => <Scene {...scene} {...place} onClose={onClose} onAccess={onAccess} />} />
         </OnNight.Provider>
       </WindowBelow.Provider>
     </Modal>
   );
 }
 
-function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: Omit<TryonCabinProps, "visible" | "onDismiss"> & { leave: { current: () => void } }) {
+function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave, row, shown }: SceneProps) {
   const status = useTryonStatus();
   const { showToast } = useToast();
   const { width, fontScale } = useWindowDimensions();
@@ -133,6 +149,11 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
   const choosing = useRef(false);
   const busy = useRef(false);
   const mounted = useRef(true);
+  // Un autre mode est à l'écran : l'essai en cours continue dessous, sans rien dire ni rien ouvrir.
+  const onScreen = useRef(shown);
+  useEffect(() => {
+    onScreen.current = shown;
+  }, [shown]);
 
   useEffect(() => {
     mounted.current = true;
@@ -191,7 +212,7 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
     if (failureNeedsStatus(failure)) {
       const fresh = await refreshTryonStatus().catch(() => null);
       if (!mounted.current) return;
-      if (fresh && stepForStatus(fresh).step !== "photo") return onAccess();
+      if (fresh && stepForStatus(fresh).step !== "photo" && onScreen.current) return onAccess();
     } else if (failureNeedsCounter(failure)) refreshTryonStatus().catch(() => {});
     setAttempt({ step: "failed", failure });
   }
@@ -268,10 +289,10 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
   const noTries = attempt.step !== "running" && result === null && (outOfTries(status) || (attempt.step === "failed" && isQuotaFailure(attempt.failure)));
   const failed = attempt.step === "failed" && !noTries ? cabinFailure(attempt.failure, status, locale) : null;
   useEffect(() => {
-    if (failed) announce(`${failed.title}. ${failed.message}`);
+    if (failed && shown) announce(`${failed.title}. ${failed.message}`);
   }, [failed?.message]);
 
-  const room: Room | null = viewport > 0 && foot > 0 ? { width: Math.min(width, size.contentMaxWidth) - 2 * space.page, height: Math.max(large ? FRAME_MIN_LARGE : FRAME_MIN, viewport - foot) } : null;
+  const room = cabinRoom(width, viewport, foot, large);
   const line = <PieceLine piece={piece} left={attempt.step === "running" ? null : noTries ? tryonText.cabin.left(0) : triesLeftText(status)} large={large} />;
 
   function renderFailure({ title, message }: { title: string; message: string }, available: number) {
@@ -347,18 +368,10 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
   }
 
   return (
-    <View style={styles.screen} accessibilityViewIsModal onAccessibilityEscape={askLeave}>
+    <View style={styles.screen} accessibilityViewIsModal={shown} onAccessibilityEscape={askLeave}>
       <StatusBar style="light" />
       <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
-        <View style={styles.bar}>
-          <Pressable onPress={askLeave} style={withPressed(styles.close)} accessibilityRole="button" accessibilityLabel={tryonText.cabin.close} testID="fermer-essayage">
-            <CloseIcon size={22} tint={color.surNuit} />
-          </Pressable>
-          <Text style={styles.barTitle} accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
-            {tryonText.cabin.title}
-          </Text>
-          <View style={styles.close} />
-        </View>
+        <CabinBar onClose={askLeave} />
         <ScrollView
           contentContainerStyle={styles.page}
           alwaysBounceVertical={false}
@@ -384,6 +397,7 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
                 waiting={attempt.step === "running"}
                 shade={attempt.step === "running" ? 0.3 : failed ? 0.58 : 0}
                 onReveal={() => {
+                  if (!shown) return;
                   Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
                   announce(tryonText.result.imageLabel);
                 }}
@@ -399,18 +413,34 @@ function Scene({ itemId, piece, keep, shop, userId, onClose, onAccess, leave }: 
               </PhotoFrame>
             )}
           </View>
-          <View style={[styles.foot, large ? null : { minHeight: FOOT_MIN }]} onLayout={(event) => setFoot(Math.ceil(event.nativeEvent.layout.height))}>
+          <View style={[styles.foot, large ? null : { minHeight: row ? CABIN_FOOT_MIN : FOOT_MIN }]} onLayout={(event) => setFoot(Math.ceil(event.nativeEvent.layout.height))}>
             {renderFoot()}
           </View>
         </ScrollView>
+        {row}
       </SafeAreaView>
       {sharing ? <TryonOpinion image={asking} onClose={() => setAsking(null)} onOtherApp={(image) => void share(image, true)} /> : null}
     </View>
   );
 }
 
+/** La barre du haut : la croix et « Essayage ». La même dans tous les modes. */
+export function CabinBar({ onClose }: { onClose: () => void }) {
+  return (
+    <View style={styles.bar}>
+      <Pressable onPress={onClose} style={withPressed(styles.close)} accessibilityRole="button" accessibilityLabel={tryonText.cabin.close} testID="fermer-essayage">
+        <CloseIcon size={22} tint={color.surNuit} />
+      </Pressable>
+      <Text style={styles.barTitle} accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={BAR_TEXT_MAX_SCALE}>
+        {tryonText.cabin.title}
+      </Text>
+      <View style={styles.close} />
+    </View>
+  );
+}
+
 /** La pièce essayée, et les essais restants. En très grand texte, ils passent sous le prix. */
-function PieceLine({ piece, left, large }: { piece: TryonPiece; left: string | null; large: boolean }) {
+export function PieceLine({ piece, left, large }: { piece: TryonPiece; left: string | null; large: boolean }) {
   const facts = [piece.price, piece.shop].filter(Boolean).join(" · ");
   return (
     <View style={styles.line} accessible accessibilityLabel={[piece.name, facts, left].filter(Boolean).join(", ")}>
@@ -435,25 +465,29 @@ function PieceLine({ piece, left, large }: { piece: TryonPiece; left: string | n
   );
 }
 
-/** Sous le résultat : Garder · Avis · Enregistrer · Plus. */
-function ResultActions({
+/** Sous le résultat : Garder · Avis · Enregistrer · Plus. `onChangePhoto` : la photo seulement. */
+export function ResultActions({
   keep,
   onOpinion,
   onSave,
   onReport,
   onChangePhoto,
   onRemove,
+  extra,
 }: {
   keep: TryonKeep | undefined;
   onOpinion: () => void;
   onSave: () => void;
   onReport: (reason: TryonReportReason) => void;
-  onChangePhoto: () => void;
+  onChangePhoto?: () => void;
   onRemove: () => void;
+  /** Les gestes propres à un autre mode, en tête de « Plus » (« Nouvelle vidéo »). */
+  extra?: readonly MenuAction[];
 }) {
   const { cabin, report } = tryonText;
   const more: MenuAction[] = [
-    { key: "photo", label: cabin.changePhoto, systemImage: "photo.on.rectangle", onPress: onChangePhoto },
+    ...(extra ?? []),
+    ...(onChangePhoto ? [{ key: "photo", label: cabin.changePhoto, systemImage: "photo.on.rectangle", onPress: onChangePhoto } as const] : []),
     { key: "report", label: tryonText.result.report, systemImage: "flag", submenu: REPORT_REASONS.map((reason) => ({ key: reason, label: report.reasons[reason], onPress: () => onReport(reason) })) },
     { key: "remove", label: cabin.remove, systemImage: "trash", destructive: true, onPress: onRemove },
   ];

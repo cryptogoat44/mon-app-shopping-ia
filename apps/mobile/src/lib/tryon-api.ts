@@ -5,6 +5,7 @@
 // fichier écrit quelque part. Aucun suivi d'usage (PostHog) de l'essayage.
 import type { TryonAgeGateRequest, TryonConsentReadResponse, TryonConsentRequest, TryonConsentState, TryonReportRequest, TryonRunResponse, TryonStatus } from "@monapp/shared-types";
 import { authorizedFetch } from "./api";
+import { readLiveConsent } from "./tryon-live-read";
 import { isGuid, readAgeGateResponse, readConsentReadResponse, readConsentResponse, readRunResponse, readTryonStatus } from "./tryon-read";
 
 const TRYON_PATH = "/api/tryon";
@@ -41,10 +42,17 @@ export async function submitBirthDate(birthDate: string): Promise<"adult" | "min
 /** Le consentement donné (Réglages), lisible même fonction éteinte : la ligne
  * de retrait reste là tant qu'il y en a un. Réponse illisible : erreur. */
 export async function fetchTryonConsent(): Promise<TryonConsentReadResponse["consent"]> {
+  return (await fetchTryonConsents()).photo;
+}
+
+/** Les deux accords, lus en une demande : la photo, et celui propre à la vidéo et au miroir (null tant que le serveur n'a
+ * rien à y accepter ni à y retirer). */
+export async function fetchTryonConsents(): Promise<{ photo: TryonConsentReadResponse["consent"]; live: TryonConsentReadResponse["consent"] | null }> {
   const response = await authorizedFetch(`${TRYON_PATH}/consent`, { cache: "no-store" });
-  const consent = readConsentReadResponse(await jsonOf(response));
-  if (!consent) throw new TryonResponseError();
-  return consent;
+  const body = await jsonOf(response);
+  const photo = readConsentReadResponse(body);
+  if (!photo) throw new TryonResponseError();
+  return { photo, live: readLiveConsent(body) };
 }
 
 /** Accepte le texte de consentement dans la version lue par la personne :

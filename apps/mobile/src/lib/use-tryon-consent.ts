@@ -6,19 +6,30 @@
 // compte précédent n'est gardé. null : pas (encore) de réponse lisible.
 import { useEffect, useState } from "react";
 import { useAuth } from "./auth-context";
-import { fetchTryonConsent } from "./tryon-api";
+import { fetchTryonConsents } from "./tryon-api";
+
+/** Accord donné ou non ; null : inconnu, ou rien à accepter ni à retirer (`live` : la vidéo et le miroir). */
+export interface ConsentsGiven {
+  photo: boolean | null;
+  live: boolean | null;
+}
+const UNKNOWN: ConsentsGiven = { photo: null, live: null };
 
 export function useTryonConsentGiven(): boolean | null {
+  return useTryonConsentsGiven().photo;
+}
+
+export function useTryonConsentsGiven(): ConsentsGiven {
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
-  const [given, setGiven] = useState<boolean | null>(null);
+  const [given, setGiven] = useState<ConsentsGiven>(UNKNOWN);
   useEffect(() => {
-    setGiven(null);
+    setGiven(UNKNOWN);
     if (!userId) return;
     let current = true;
-    fetchTryonConsent().then(
-      (consent) => {
-        if (current) setGiven(consent.given);
+    fetchTryonConsents().then(
+      ({ photo, live }) => {
+        if (current) setGiven({ photo: photo.given, live: live ? live.given : null });
       },
       // Hors ligne, ancien serveur, réponse illisible : inconnu ; la ligne suit alors le statut.
       () => undefined

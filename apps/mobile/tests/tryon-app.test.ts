@@ -117,6 +117,11 @@ describe("essayage : un seul code pour l'app et le site", () => {
     const notes = read(join(MOBILE, "app-store/NOTES-VALIDATION.md"));
     expect(notes).toContain("- Essayage virtuel (TRYON_ENABLED) : [ON/OFF].");
     expect(notes).toContain("- Virtual try-on (TRYON_ENABLED): [ON/OFF].");
+    // Vidéo et miroir (30 décembre 2026) : déclarés aussi, avec leurs propres interrupteurs et leur prestataire.
+    expect(notes).toContain("- Essayage en vidéo et miroir (TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED) : [ON/OFF].");
+    expect(notes).toContain("- Video/live try-on (TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED): [ON/OFF]. Own consent; camera to Decart (US), not kept.");
+    expect(read(join(MOBILE, "app-store/CONTROLE-BUILD.md"))).toContain("NSMicrophoneUsageDescription");
+    expect(read(join(MOBILE, "app-store/CONFIDENTIALITE-APPLE.md"))).toContain("| **Decart** (essayage en vidéo et miroir, États-Unis");
     const english = [...notes.matchAll(/```text\n([\s\S]*?)```/g)][1]![1]!.trimEnd();
     expect(Buffer.byteLength(english, "utf8")).toBeLessThanOrEqual(4000);
     expect(read(join(MOBILE, "app-store/CONTROLE-BUILD.md"))).toContain("**L'essayage virtuel est dans l'app, et déclaré**");
@@ -149,9 +154,12 @@ describe("essayage : un seul code pour l'app et le site", () => {
 describe("photo et image : jamais suivies, journalisées ni envoyées ailleurs qu'au serveur ; rangées à un seul endroit", () => {
   /** Les fichiers de l'essayage, d'après leur nom (les fiches qui l'ouvrent ont leurs propres règles). */
   const tryonFiles = codeFiles(SRC).filter((file) => /(^|[/-])tryon/.test(rel(file)));
-  /** Les deux seuls qui touchent à un fichier de l'iPhone : la photo gardée, et l'image le temps d'un partage. */
-  const ON_DEVICE = ["src/lib/tryon-own-photo.ts", "src/lib/tryon-share.ts"];
-  const SHARING = ["src/lib/tryon-share.ts"];
+  /** Les seuls qui touchent à un fichier de l'iPhone : la photo gardée, et l'image le temps d'un partage. Vidéo et miroir
+   * (30 décembre 2026) : le clip filmé, la vidéo produite et une photo du miroir, le temps de l'essai, dans un seul fichier.
+   * Vidéo, le même jour : tryon-video-files.ts efface les prises annulées dans le dossier de la caméra et lit la place libre ;
+   * tryon-waiting-store.ts note le numéro d'une vidéo qui se prépare et sa pièce, jamais une image (tests/tryon-waiting.test.ts). */
+  const ON_DEVICE = ["src/lib/tryon-own-photo.ts", "src/lib/tryon-share.ts", "src/lib/tryon-clip.ts", "src/lib/tryon-video-files.ts", "src/lib/tryon-waiting-store.ts"];
+  const SHARING = ["src/lib/tryon-share.ts", "src/lib/tryon-clip.ts"];
   const forbidden: [string, RegExp][] = [
     ["stockage du navigateur ou de l'appareil", /AsyncStorage|localStorage|sessionStorage|indexedDB|\bcaches\.|expo-file-system|expo-secure-store|expo-media-library/],
     ["suivi d'usage", /lib\/analytics|analytics-events|posthog|\btrack\(/i],
@@ -179,9 +187,20 @@ describe("photo et image : jamais suivies, journalisées ni envoyées ailleurs q
     expect(own).toContain('new Directory(Paths.cache, "essayage")');
     expect(own).not.toMatch(/Paths\.document|Paths\.appleSharedContainers/);
     expect(read(join(SRC, "lib/tryon-share.ts"))).toContain("Paths.cache");
+    // Le clip filmé et la vidéo produite vivent sous le même dossier : keepOwnPhotoOf en efface les restes à l'ouverture de l'app.
+    const clip = read(join(SRC, "lib/tryon-clip.ts"));
+    expect(clip).toContain('new Directory(Paths.cache, "essayage", "essais")');
+    expect(clip).not.toMatch(/Paths\.document|Paths\.appleSharedContainers/);
+    // Dans Photos, seulement par « Enregistrer », et seulement le droit d'ajouter (`true` : écriture seule).
+    expect(clip.match(/Asset\.create\(/g)).toHaveLength(1);
+    expect(clip).toContain("requestPermissionsAsync(true)");
     const auth = read(join(SRC, "lib/auth-context.tsx"));
     expect(auth).toContain("keepOwnPhotoOf(null);");
     expect(auth).toContain("keepOwnPhotoOf(current);");
+    // La vidéo filmée : le dossier de la caméra est vidé avec elle ; les vidéos en route ne passent jamais à un autre compte.
+    expect(own).toContain('new Directory(Paths.cache, "Camera")');
+    expect(auth).toContain("waitingVideos.keepOnly(current)");
+    expect(auth).toContain("waitingVideos.clear()");
   });
 
   it("le site peut afficher l'image produite (data: et blob: permis pour les images) et n'appelle aucun service d'essayage", () => {

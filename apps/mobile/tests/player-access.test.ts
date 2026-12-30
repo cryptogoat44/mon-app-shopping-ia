@@ -174,7 +174,7 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
     ]);
   });
 
-  it("aucun autre code natif dans l'app : ce module, la recherche d'image d'iOS (plugin) et le contour de la pièce entourée", () => {
+  it("aucun autre code natif dans l'app : ce module, la recherche d'image d'iOS (plugin), le contour de la pièce entourée et la photo du miroir", () => {
     const native = files(MOBILE, /\.(swift|m|mm|h|podspec)$/).map((path) => relative(MOBILE, path).split("\\").join("/"));
     expect(native.sort()).toEqual(
       [
@@ -184,10 +184,13 @@ describe("module natif de l'image du lecteur : takeSnapshot et le redessin (crea
         // Croquis n° 3 de l'entourage, validé le 29 décembre 2026 : la lumière suit le vrai contour, calculé sur l'image déjà
         // affichée. Ce module ne lit ni l'écran, ni le lecteur (tests/piece-contour.test.ts).
         ...["PieceContour.swift", "PieceFinder.swift", "PieceLayers.swift", "PieceOutline.podspec", "PieceOutlineModule.swift", "SubjectMask.swift"].map((name) => `modules/piece-outline/ios/${name}`),
+        // Croquis « direct », validé le 30 décembre 2026 : la photo du miroir de l'essayage, prise sur la vidéo du direct déjà
+        // ouverte. Ce module ne lit ni l'écran, ni le lecteur, et ne touche ni à la caméra ni au son.
+        ...["FrameTaker.swift", "MirrorJPEG.swift", "MirrorPicture.podspec", "MirrorPictureModule.swift", "MirrorPixels.swift"].map((name) => `modules/mirror-picture/ios/${name}`),
       ].sort()
     );
-    expect(readdirSync(join(MOBILE, "modules")).sort()).toEqual(["piece-outline", "spotto-player-snapshot"]);
-    for (const path of native.filter((name) => name.startsWith("modules/piece-outline/") && name.endsWith(".swift"))) expect(swiftCode(join(MOBILE, path)), path).not.toMatch(/WebKit|WKWebView|UIScreen|drawHierarchy|takeSnapshot|createPDF|AVFoundation/);
+    expect(readdirSync(join(MOBILE, "modules")).sort()).toEqual(["mirror-picture", "piece-outline", "spotto-player-snapshot"]);
+    for (const path of native.filter((name) => /^modules\/(piece-outline|mirror-picture)\//.test(name) && name.endsWith(".swift"))) expect(swiftCode(join(MOBILE, path)), path).not.toMatch(/WebKit|WKWebView|UIScreen|drawHierarchy|takeSnapshot|createPDF|AVFoundation/);
   });
 
   it("aucun fichier de l'app n'appelle une autre capture ; AUCUN ne télécharge un média (build 9 : le téléchargement du build 7 est retiré)", () => {

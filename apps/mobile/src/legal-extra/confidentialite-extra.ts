@@ -17,6 +17,12 @@ import type { PrivacyExtra } from "../legal/types";
 
 const TRYON_TITLE_FR = "Essayage virtuel photo";
 const TRYON_TITLE_EN = "Virtual photo try-on";
+// La vidéo et le miroir (30 décembre 2026, prestataire Decart, éteints tant que le serveur ne les propose pas). Faits relus
+// dans le code : migration 0063, routes/tryonLive.ts, lib/tryon/clip.ts côté serveur ; lib/tryon-clip.ts et
+// lib/tryon-live-engine.ts côté app. Ce que Decart garde, et la garantie du transfert vers les États-Unis, ne sont pas dits
+// ici : à établir avec l'avocat avant d'allumer (rapport du lot).
+const LIVE_TITLE_FR = "Essayage en vidéo et miroir";
+const LIVE_TITLE_EN = "Video try-on and mirror";
 
 /** Aucun ajout (les tests comparent la politique avec et sans eux). */
 export const NO_PRIVACY_EXTRA: PrivacyExtra = {
@@ -33,6 +39,7 @@ export const NO_PRIVACY_EXTRA: PrivacyExtra = {
 export const privacyExtraFr: PrivacyExtra = {
   summary: [
     `Si vous utilisez l'essayage virtuel photo (18 ans et plus, avec votre consentement), votre photo est envoyée à notre prestataire FASHN pour créer l'image ; ${BRAND} ne la conserve pas. L'image produite n'est gardée que si vous l'envoyez à un ami, 30 jours au plus.`,
+    `Si vous vous filmez pour l'essayage en vidéo, ou allumez le miroir (avec un consentement à part), votre image est envoyée à notre prestataire Decart, aux États-Unis ; ${BRAND} ne la conserve pas.`,
   ],
   sections: [
     {
@@ -86,22 +93,66 @@ export const privacyExtraFr: PrivacyExtra = {
         "Une image signalée comme générée par IA : chaque image produite porte un bandeau visible « Image générée par IA » et une métadonnée intégrée au fichier (« DigitalSourceType = trainedAlgorithmicMedia », vocabulaire de l'IPTC), qui permet à des logiciels de reconnaître une image générée par IA. Ne retirez pas ce bandeau, et ne présentez jamais l'image comme une vraie photo.",
       ],
     },
+    {
+      title: LIVE_TITLE_FR,
+      blocks: [
+        `Dans l'app iPhone, quand ces deux modes sont proposés et compris dans votre formule, vous pouvez aussi vous filmer 10 secondes et recevoir cette vidéo avec la pièce choisie sur vous (« Vidéo »), ou voir la pièce sur vous en direct, par la caméra (« Miroir »). Votre image est modifiée par l'intelligence artificielle de notre prestataire Decart, aux États-Unis. Ces modes sont facultatifs : ils suivent les mêmes conditions d'âge que l'essayage photo, et ne démarrent qu'avec un consentement à part.`,
+        `À quoi elles servent : ces images servent uniquement à créer, à votre demande, la vidéo ou l'image du miroir. ${BRAND} n'en fait aucun autre usage.`,
+        "Sur quelle base : votre consentement, demandé la première fois que vous lancez l'un des deux modes, puis de nouveau à chaque nouvelle version du texte de consentement. Il vaut pour les deux modes, et ne se confond pas avec celui de l'essayage photo. Vous pouvez le retirer à tout moment, dans Réglages, à « Essayage virtuel » ; le retrait vaut pour l'avenir.",
+        "Les données traitées :",
+        [
+          "La vidéo que vous filmez : 10 secondes environ, sans aucun son. Votre iPhone l'envoie à notre serveur, qui en retire le lieu, la date et l'appareil, la transmet à Decart avec l'image de la pièce, puis l'efface aussitôt de sa mémoire.",
+          `La vidéo créée : notre serveur la relaie de Decart à votre iPhone, sans la garder.`,
+          "L'image du miroir : elle va directement de votre iPhone à Decart, et revient de même. Nos serveurs ne la reçoivent pas. Decart voit alors l'adresse IP de votre connexion, comme tout service auquel votre iPhone se connecte.",
+          "La ou les pièces choisies : leur référence dans l'app et leur image, envoyée à Decart.",
+          "Des informations d'usage, sans aucune image : la date de chaque essai, son mode (vidéo ou miroir), la pièce essayée, sa durée, son résultat, le code d'erreur éventuel et son coût.",
+          "Votre consentement : la version acceptée, sa date et, le cas échéant, la date de son retrait.",
+        ],
+        "Sur votre iPhone : la vidéo que vous filmez est effacée dès que le résultat est là, ou que vous abandonnez. Le résultat et les photos prises dans le miroir restent dans le dossier temporaire de l'app, le temps de l'essai ; ils ne vont dans vos Photos que si vous touchez « Enregistrer ». L'app n'utilise pas votre micro.",
+        "Qui les reçoit :",
+        [
+          "Decart, aux États-Unis : reçoit les images décrites ci-dessus et l'image de la pièce, et renvoie le résultat. Ni votre nom, ni votre adresse e-mail, ni aucun identifiant de votre compte ne lui sont transmis.",
+          "Render, qui héberge notre serveur dans l'Union européenne (Francfort) : la vidéo filmée et la vidéo créée y transitent, en mémoire seulement ; l'image du miroir n'y passe pas.",
+          "Supabase, qui héberge notre base de données : uniquement les informations d'usage et votre consentement, jamais une image.",
+        ],
+        `Combien de temps, chez ${BRAND} :`,
+        [
+          "La vidéo filmée, la vidéo créée et l'image du miroir : aucune conservation sur nos serveurs.",
+          "Les informations d'usage : 12 mois, puis suppression automatique.",
+          "Votre consentement : tant que votre compte existe.",
+          "Quand vous supprimez votre compte, tout ce qui précède est supprimé avec lui.",
+        ],
+        "Une image signalée comme modifiée par IA : une mention reste visible sur le miroir, la vidéo créée et les photos du miroir. Ne présentez jamais le résultat comme une vraie vidéo ou une vraie photo, et ne filmez que vous-même.",
+      ],
+    },
   ],
-  bases: [`Créer un essayage virtuel photo : votre consentement, que vous pouvez retirer à tout moment (voir « ${TRYON_TITLE_FR} »).`],
+  bases: [
+    `Créer un essayage virtuel photo : votre consentement, que vous pouvez retirer à tout moment (voir « ${TRYON_TITLE_FR} »).`,
+    `Créer un essayage en vidéo ou allumer le miroir : votre consentement, à part de celui de la photo, que vous pouvez retirer à tout moment (voir « ${LIVE_TITLE_FR} »).`,
+  ],
   providers: [
     `FASHN (Royaume-Uni) : création de l'essayage virtuel photo, avec ses propres sous-traitants, dont certains aux États-Unis et en Asie ; seulement si vous l'utilisez (voir « ${TRYON_TITLE_FR} »).`,
+    `Decart (États-Unis) : création de la vidéo et de l'image du miroir ; seulement si vous les utilisez (voir « ${LIVE_TITLE_FR} »).`,
   ],
   transfers: [
     `si vous utilisez l'essayage virtuel photo : votre photo et l'image de la pièce, envoyées à FASHN, au Royaume-Uni, et à certains de ses sous-traitants, aux États-Unis et en Asie (voir « ${TRYON_TITLE_FR} ») ;`,
+    `si vous utilisez l'essayage en vidéo ou le miroir : votre image et celle de la pièce, envoyées à Decart, aux États-Unis (voir « ${LIVE_TITLE_FR} ») ;`,
   ],
-  retention: [`Les données de l'essayage virtuel photo : voir « ${TRYON_TITLE_FR} ». Votre photo n'est jamais conservée sur nos serveurs ; l'image produite non plus, sauf si vous l'envoyez à un ami (30 jours au plus).`],
-  rights: ["Retirer votre consentement à l'essayage virtuel photo : Réglages, à « Essayage virtuel »."],
+  retention: [
+    `Les données de l'essayage virtuel photo : voir « ${TRYON_TITLE_FR} ». Votre photo n'est jamais conservée sur nos serveurs ; l'image produite non plus, sauf si vous l'envoyez à un ami (30 jours au plus).`,
+    `Les données de l'essayage en vidéo et du miroir : voir « ${LIVE_TITLE_FR} ». Ni la vidéo filmée, ni la vidéo créée, ni l'image du miroir ne sont conservées sur nos serveurs.`,
+  ],
+  rights: [
+    "Retirer votre consentement à l'essayage virtuel photo : Réglages, à « Essayage virtuel ».",
+    "Retirer votre consentement à l'essayage en vidéo et au miroir : Réglages, à « Essayage virtuel ».",
+  ],
   age: [`L'essayage virtuel photo est réservé aux personnes de 18 ans et plus. Votre date de naissance vous est demandée une fois : seul votre statut « majeur » ou « mineur » est conservé (voir « ${TRYON_TITLE_FR} »).`],
 };
 
 export const privacyExtraEn: PrivacyExtra = {
   summary: [
     `If you use the virtual photo try-on (18 and over, with your consent), your photo is sent to our provider FASHN to create the image; ${BRAND} does not keep it. The resulting image is kept only if you send it to a friend, for 30 days at most.`,
+    `If you film yourself for the video try-on, or turn on the mirror (with a separate consent), your image is sent to our provider Decart, in the United States; ${BRAND} does not keep it.`,
   ],
   sections: [
     {
@@ -155,15 +206,58 @@ export const privacyExtraEn: PrivacyExtra = {
         "An image flagged as AI-generated: every resulting image carries a visible band reading “AI-generated image” (in the language of the app) and metadata embedded in the file (“DigitalSourceType = trainedAlgorithmicMedia”, IPTC vocabulary), which allows software to recognise an AI-generated image. Do not remove this band, and never present the image as a real photo.",
       ],
     },
+    {
+      title: LIVE_TITLE_EN,
+      blocks: [
+        `In the iPhone app, when these two modes are offered and included in your plan, you can also film yourself for 10 seconds and receive that video with the chosen piece on you (“Video”), or see the piece on you live, through the camera (“Mirror”). Your image is modified by the artificial intelligence of our provider Decart, in the United States. These modes are optional: they follow the same age conditions as the photo try-on, and only start with a separate consent.`,
+        `What they are for: these images are used only to create, at your request, the video or the mirror image. ${BRAND} makes no other use of them.`,
+        "On what basis: your consent, asked the first time you start one of the two modes, then again with each new version of the consent text. It covers both modes, and is separate from the consent to the photo try-on. You can withdraw it at any time, in Settings, under “Virtual try-on”; withdrawal applies to the future.",
+        "The data processed:",
+        [
+          "The video you film: about 10 seconds, without any sound. Your iPhone sends it to our server, which removes the location, the date and the device, passes it on to Decart with the piece's image, then erases it from its memory at once.",
+          `The resulting video: our server relays it from Decart to your iPhone, without keeping it.`,
+          "The mirror image: it goes straight from your iPhone to Decart, and comes back the same way. Our servers do not receive it. Decart then sees the IP address of your connection, like any service your iPhone connects to.",
+          "The chosen piece or pieces: their reference in the app and their image, sent to Decart.",
+          "Usage information, without any image: the date of each try-on, its mode (video or mirror), the piece tried on, its duration, its outcome, the error code if any and its cost.",
+          "Your consent: the version accepted, its date and, where applicable, the date it was withdrawn.",
+        ],
+        "On your iPhone: the video you film is erased as soon as the result arrives, or when you give up. The result and the photos taken in the mirror stay in the app's temporary folder for the time of the try-on; they only go to your Photos if you tap “Save”. The app does not use your microphone.",
+        "Who receives them:",
+        [
+          "Decart, in the United States: receives the images described above and the piece's image, and returns the result. Neither your name, nor your email address, nor any identifier of your account is sent to it.",
+          "Render, which hosts our server in the European Union (Frankfurt): the video you film and the resulting video pass through it, in memory only; the mirror image does not.",
+          "Supabase, which hosts our database: only the usage information and your consent, never an image.",
+        ],
+        `How long, at ${BRAND}:`,
+        [
+          "The video you film, the resulting video and the mirror image: no retention on our servers.",
+          "Usage information: 12 months, then automatic deletion.",
+          "Your consent: as long as your account exists.",
+          "When you delete your account, all of the above is deleted with it.",
+        ],
+        "An image flagged as modified by AI: a notice stays visible on the mirror, the resulting video and the photos taken in the mirror. Never present the result as a real video or a real photo, and film only yourself.",
+      ],
+    },
   ],
-  bases: [`Creating a virtual photo try-on: your consent, which you can withdraw at any time (see “${TRYON_TITLE_EN}”).`],
+  bases: [
+    `Creating a virtual photo try-on: your consent, which you can withdraw at any time (see “${TRYON_TITLE_EN}”).`,
+    `Creating a video try-on or turning on the mirror: your consent, separate from the photo one, which you can withdraw at any time (see “${LIVE_TITLE_EN}”).`,
+  ],
   providers: [
     `FASHN (United Kingdom): creation of the virtual photo try-on, with its own sub-processors, some of them in the United States and in Asia; only if you use it (see “${TRYON_TITLE_EN}”).`,
+    `Decart (United States): creation of the video and of the mirror image; only if you use them (see “${LIVE_TITLE_EN}”).`,
   ],
   transfers: [
     `if you use the virtual photo try-on: your photo and the piece's image, sent to FASHN, in the United Kingdom, and to some of its sub-processors, in the United States and in Asia (see “${TRYON_TITLE_EN}”);`,
+    `if you use the video try-on or the mirror: your image and the piece's image, sent to Decart, in the United States (see “${LIVE_TITLE_EN}”);`,
   ],
-  retention: [`Virtual photo try-on data: see “${TRYON_TITLE_EN}”. Your photo is never kept on our servers; neither is the resulting image, unless you send it to a friend (30 days at most).`],
-  rights: ["Withdraw your consent to the virtual photo try-on: Settings, under “Virtual try-on”."],
+  retention: [
+    `Virtual photo try-on data: see “${TRYON_TITLE_EN}”. Your photo is never kept on our servers; neither is the resulting image, unless you send it to a friend (30 days at most).`,
+    `Video try-on and mirror data: see “${LIVE_TITLE_EN}”. Neither the video you film, nor the resulting video, nor the mirror image is kept on our servers.`,
+  ],
+  rights: [
+    "Withdraw your consent to the virtual photo try-on: Settings, under “Virtual try-on”.",
+    "Withdraw your consent to the video try-on and the mirror: Settings, under “Virtual try-on”.",
+  ],
   age: [`The virtual photo try-on is reserved for people aged 18 and over. You are asked for your date of birth once: only your “adult” or “minor” status is kept (see “${TRYON_TITLE_EN}”).`],
 };

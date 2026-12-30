@@ -1,5 +1,7 @@
 {
   "CFBundleDisplayName": "{nom}",
   "NSPhotoLibraryUsageDescription": "To suggest your latest video or your latest screenshots in Spotter, as you asked. {nom} only reads the most recent ones and never changes your gallery; nothing leaves your iPhone until you choose a screenshot or tap “Search”.",
-  "NSCameraUsageDescription": "To take a photo of a piece you want to find in Spotter, or your profile photo. The photo isn't saved to your gallery; it only leaves your iPhone when you tap “Search” or “Choose”."
+  "NSCameraUsageDescription": "To take a photo of a piece and try it on yourself, or for your profile photo. {nom} saves nothing to your gallery unless you ask; nothing leaves your iPhone until you start the search or the try-on.",
+  "NSMicrophoneUsageDescription": "{nom} doesn't use your microphone and records no sound. Apple requires this text because the video module used for try-ons would be able to.",
+  "NSPhotoLibraryAddUsageDescription": "To save the video or photo of your try-on to Photos, when you tap “Save”."
 }

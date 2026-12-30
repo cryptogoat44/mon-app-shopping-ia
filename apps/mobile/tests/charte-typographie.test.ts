@@ -34,6 +34,8 @@ const SIZE_ALLOWED: Record<string, Record<string, string>> = {
   "components/spot-launch-views.tsx": {
     BOXED_FONT_SIZE: "16 sur le site (Safari agrandit la page au toucher d'un champ de moins de 16 px), `font.secondary` ailleurs",
   },
+  // Essayage vidéo (croquis « vcompte », validé le 30 décembre 2026) : l'iPhone est posé, la personne recule.
+  "components/tryon-video-countdown.tsx": { NUMERAL: "le chiffre du minuteur, 148 points : lu à deux mètres, il n'a pas de taille de texte (texte du téléphone non appliqué)" },
 };
 
 /** Les hauteurs de ligne hors des jetons (`lineHeight.*`, `serifLineHeight.*`) : « fichier » → valeur écrite → raison. */
@@ -52,6 +54,7 @@ const LINE_ALLOWED: Record<string, Record<string, string>> = {
   },
   "app/(app)/spot/result.tsx": { "28": "le prix en grand (taille du titre, police du téléphone, retours du build 5) : 23 sur 28" },
   "app/(app)/spot/piece-video.tsx": { "28": "le prix en grand, comme sur les résultats : 23 sur 28" },
+  "components/tryon-video-countdown.tsx": { NUMERAL_LINE: "la ligne du chiffre du minuteur : 1,46 fois ses 148 points, comme toute la police éditoriale" },
 };
 
 /** Les plafonds sous 1,4 (« fichier » → raison). */

@@ -32,10 +32,13 @@ function files(): File[] {
   return place.exists ? place.list().filter((entry): entry is File => entry instanceof File) : [];
 }
 
-/** L'image d'un partage interrompu (lib/tryon-share.ts). */
+/** L'image d'un partage interrompu (lib/tryon-share.ts), les fichiers de la vidéo et du miroir (lib/tryon-clip.ts), et le dossier
+ * où la caméra enregistre une prise (expo-camera) : un arrêt brutal pendant la prise l'y laisserait. */
 function leftovers(): Directory[] {
   const place = folder();
-  return place.exists ? place.list().filter((entry): entry is Directory => entry instanceof Directory) : [];
+  const mine = place.exists ? place.list().filter((entry): entry is Directory => entry instanceof Directory) : [];
+  const recorded = new Directory(Paths.cache, "Camera");
+  return recorded.exists ? [...mine, recorded] : mine;
 }
 
 /** La photo de ce compte ; null sans photo, ou quand l'iPhone l'a effacée. */

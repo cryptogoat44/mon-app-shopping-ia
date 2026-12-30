@@ -134,6 +134,11 @@ export const refreshBand = { busy: 700, result: 1000, extend: 620, retract: 480,
  * essai), puis presque plus rien (`rest`) : il n'arrive jamais au bout avant l'image. */
 export const tryonWait = { sweep: 2900, line: 12000, rest: 60000 } as const;
 
+/** Se filmer pour l'essayage vidéo (croquis « vcompte », « vfilme » et « vattente », validés par le fondateur le 30 décembre
+ * 2026) : un grand chiffre par seconde (`beat`) qui paraît, se pose et pâlit ; le trait de la prise avance d'un pas égal pendant
+ * les dix secondes (`take`) ; celui de l'attente avance par petits pas (`wait`), de plus en plus courts (lib/tryon-video.ts). */
+export const tryonFilm = { beat: 1000, take: 10000, wait: 4000 } as const;
+
 /** « Réduire les animations » (R13, croquis 8 « Transparence et mouvements réduits ») : rien ne glisse, ne grandit ni
  * ne rebondit ; ce qui paraît ou s'en va passe par un fondu `quick`. */
 export const REDUCED_FADE_MS = duration.quick;

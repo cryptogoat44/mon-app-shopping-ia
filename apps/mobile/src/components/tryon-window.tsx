@@ -4,6 +4,7 @@ import { TryonAccessSheet } from "@/components/tryon-access-sheet";
 import { TryonCabin } from "@/components/tryon-cabin";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { useAuth } from "@/lib/auth-context";
+import { openFormulas } from "@/lib/open-formulas";
 import type { TryonPiece } from "@/lib/tryon-cabin";
 import { stepForStatus } from "@/lib/tryon-flow";
 import { refreshTryonStatus, tryonStatus } from "@/lib/tryon-status";
@@ -63,11 +64,20 @@ export function TryonWindow({ openFor, piece, keep, shop, onClose }: TryonWindow
     next.schedule(() => setView(to));
   }
 
+  /** « Voir les formules » (vidéo et miroir) : la cabine se ferme d'abord, l'écran s'ouvrirait derrière elle. */
+  function seeFormulas() {
+    setView(null);
+    next.schedule(() => {
+      onClose();
+      openFormulas();
+    });
+  }
+
   if (!item) return null;
   return (
     <>
       <TryonAccessSheet visible={view === "access"} onClose={onClose} onDismiss={next.flush} onGranted={() => follow("cabin")} />
-      <TryonCabin visible={view === "cabin"} itemId={item} piece={piece} keep={keep} shop={shop} userId={userId} onClose={onClose} onDismiss={next.flush} onAccess={() => follow("access")} />
+      <TryonCabin visible={view === "cabin"} itemId={item} piece={piece} keep={keep} shop={shop} userId={userId} onClose={onClose} onDismiss={next.flush} onAccess={() => follow("access")} onFormulas={seeFormulas} />
     </>
   );
 }

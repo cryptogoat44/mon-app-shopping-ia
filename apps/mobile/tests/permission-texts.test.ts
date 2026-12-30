@@ -51,9 +51,34 @@ describe("texte de l'autorisation d'accès à l'appareil photo (iOS)", () => {
     expect(en).not.toBe(fr);
   });
 
+  it("dit aussi l'essayage : la vidéo et le miroir se filment (croquis du 30 décembre 2026) ; expo-camera a le même texte", () => {
+    expect(texte(lire("../locales/fr.json"), "NSCameraUsageDescription")).toContain("Pour prendre une pièce en photo et l'essayer sur vous");
+    expect(texte(lire("../locales/en.json"), "NSCameraUsageDescription")).toContain("try it on yourself");
+    expect(textePlugin("expo-camera", "cameraPermission")).toBe(textePlugin("expo-image-picker", "cameraPermission"));
+  });
+
   it("le micro n'est jamais demandé", () => {
-    const plugins = champ(champ(lire("../app.json"), "expo"), "plugins");
-    const entree = (plugins as unknown[]).find((p: unknown) => Array.isArray(p) && p[0] === "expo-image-picker") as [string, Record<string, unknown>];
-    expect(entree[1].microphonePermission).toBe(false);
+    const plugins = champ(champ(lire("../app.json"), "expo"), "plugins") as unknown[];
+    const options = (nom: string) => (plugins.find((p: unknown) => Array.isArray(p) && p[0] === nom) as [string, Record<string, unknown>])[1];
+    expect(options("expo-image-picker").microphonePermission).toBe(false);
+    expect(options("expo-camera").microphonePermission).toBe(false);
+    expect(options("expo-camera").recordAudioAndroid).toBe(false);
+  });
+
+  // 30 décembre 2026 : la bibliothèque du miroir (WebRTC) contient les appels du micro ; Apple refuse alors l'app sans ce
+  // texte (ITMS-90683), même jamais montré. Il dit la vérité : aucun son. Posé par plugins/essayage-direct.js.
+  it("le texte du micro : présent, le même partout, et il dit qu'aucun son n'est enregistré", () => {
+    const fr = texte(lire("../locales/fr.json"), "NSMicrophoneUsageDescription");
+    const en = texte(lire("../locales/en.json"), "NSMicrophoneUsageDescription");
+    expect(textePlugin("./plugins/essayage-direct.js", "microphonePermission")).toBe(fr);
+    expect(fr).toContain("n'enregistre aucun son");
+    expect(en).toContain("records no sound");
+    expect(fr).not.toMatch(/https?:/);
+  });
+
+  it("« Enregistrer » une vidéo ou une photo d'essayage : le droit d'ajouter à Photos a son texte, le même partout", () => {
+    const fr = texte(lire("../locales/fr.json"), "NSPhotoLibraryAddUsageDescription");
+    expect(textePlugin("expo-media-library", "savePhotosPermission")).toBe(fr);
+    expect(texte(lire("../locales/en.json"), "NSPhotoLibraryAddUsageDescription")).not.toBe(fr);
   });
 });
