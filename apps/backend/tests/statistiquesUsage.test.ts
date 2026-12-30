@@ -540,7 +540,7 @@ describe("la purge, avec les autres, après une préparation", () => {
     const without = await buildApp({ migrated: false });
     await purgeUsageEvents(without);
     expect(logs).toEqual([]);
-    expect(source("routes/searches.ts")).toMatch(/purgeTryonHistory\(fastify, log\),\s+purgeUsageEvents\(fastify\),/);
+    expect(source("routes/searches.ts")).toMatch(/purgeFormulas\(fastify, log\),\s+purgeUsageEvents\(fastify\),/);
     await waitForPrepareCleanups();
   });
 });
