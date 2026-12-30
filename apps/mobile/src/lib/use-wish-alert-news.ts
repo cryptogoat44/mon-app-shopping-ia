@@ -13,6 +13,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { WishAlertNews } from "@monapp/shared-types";
 import { fetchWishAlertNews } from "./api";
 import { useAuth } from "./auth-context";
+import { keepUnchanged } from "./same-list";
 import { loadSeenNews, markNewsSeen, priceDrops, unseenItems } from "./wish-alert-news";
 
 export interface WishAlertNewsState {
@@ -39,6 +40,7 @@ interface NewsSnapshot {
 }
 
 const EMPTY_SEEN: ReadonlySet<string> = new Set();
+const NO_ITEMS: WishAlertNews[] = [];
 let snapshot: NewsSnapshot = { owner: null, items: [], seen: EMPTY_SEEN };
 // Numéro de la lecture en cours : une plus récente (ou un autre compte) l'abandonne.
 let run = 0;
@@ -71,18 +73,24 @@ export function useWishAlertNews(): WishAlertNewsState {
   }, [userId]);
   // Avant ce nettoyage (premier rendu après un changement de compte) : jamais ce qui appartient à un autre compte.
   const mine = shared.owner === userId ? shared : null;
-  const items = mine?.items ?? [];
+  const items = mine?.items ?? NO_ITEMS;
   const seen = mine?.seen ?? EMPTY_SEEN;
 
   const refresh = useCallback(() => {
     if (!userId) return;
-    const current = ++run;
+    // Écrit en deux temps : le compilateur React refuse « ++run » et laissait ce crochet de côté (un objet neuf à chaque rendu).
+    run += 1;
+    const current = run;
     // La liste et les marques arrivent ensemble : jamais de pastille d'un instant.
     Promise.all([fetchWishAlertNews(), loadSeenNews(AsyncStorage, userId)])
       .then(([news, marks]) => {
         if (current !== run || snapshot.owner !== userId) return;
         // Ajoutées à celles déjà connues : une marque posée pendant la lecture reste.
-        publish({ owner: userId, items: news, seen: new Set([...snapshot.seen, ...marks]) });
+        // Fluidité (30 décembre 2026) : relues à chaque retour sur Activité et sur le Profil, presque toujours sans rien de
+        // nouveau ; la barre du bas et ces deux écrans ne se redessinent que si quelque chose a changé.
+        const items = keepUnchanged(snapshot.items, news);
+        const seen = [...marks].every((id) => snapshot.seen.has(id)) ? snapshot.seen : new Set([...snapshot.seen, ...marks]);
+        if (items !== snapshot.items || seen !== snapshot.seen) publish({ owner: userId, items, seen });
       })
       .catch(() => {
         // Hors ligne : ce qui est affiché reste.

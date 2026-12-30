@@ -54,6 +54,7 @@ import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop, type ScrollTopTarget } from "@/lib/use-tab-scroll-to-top";
 import { ZoomLink } from "@/components/zoom-transition";
 import { oneAtATime } from "@/lib/attempt";
+import { keepUnchanged } from "@/lib/same-list";
 
 // Son propre profil (onglet). Charte d'homogénéité (16 décembre 2026 ; décision du fondateur : « une application
 // homogène, élégante… Je ne veux que tu rates aucun endroit ») :
@@ -151,7 +152,8 @@ export default function ProfileScreen() {
       Promise.all([
         fetchVault()
           .then((page) => {
-            setItems(page.items);
+            // Fluidité (30 décembre 2026) : relu à chaque retour sur le Profil ; sans rien de nouveau, la grille ne se redessine pas.
+            setItems((current) => keepUnchanged(current, page.items));
             setVaultNextCursor(page.nextCursor);
             setVaultTotal(page.totalCount ?? page.items.length);
             setVaultError(null);
@@ -163,7 +165,7 @@ export default function ProfileScreen() {
           }),
         fetchMyLifestylePosts()
           .then((data) => {
-            setLifestylePosts(data);
+            setLifestylePosts((current) => keepUnchanged(current, data));
             setLifestyleError(null);
             return true;
           })

@@ -23,6 +23,7 @@ import { t } from "@/i18n";
 import { themedStyles } from "@/theme/themed-styles";
 import { useTabBarSpace } from "@/lib/use-tab-bar-space";
 import { useTabScrollToTop } from "@/lib/use-tab-scroll-to-top";
+import { keepUnchanged } from "@/lib/same-list";
 import { errorKind, loadErrorMessage } from "@/lib/load-error";
 import { useResumeRefresh } from "@/lib/use-resume-refresh";
 import { mergeFeedOnFocus, takeOwnPost } from "@/lib/feed-focus-merge";
@@ -169,7 +170,8 @@ export default function FeedScreen() {
     try {
       const page = await fetchUntilShown(fetchForYou);
       forYouShownRef.current = true;
-      setForYouPosts(page.posts);
+      // Fluidité (30 décembre 2026) : relues sans rien de nouveau, les publications gardent leur objet : leurs cartes ne se redessinent pas.
+      setForYouPosts((prev) => keepUnchanged(prev, page.posts));
       setForYouNext(page.nextOffset);
       setForYouError(null);
       setForYouMoreError(null);
@@ -230,7 +232,7 @@ export default function FeedScreen() {
     try {
       const page = await fetchFeed();
       followingShown.current = true;
-      setPosts(page.posts);
+      setPosts((prev) => keepUnchanged(prev, page.posts));
       setNextCursor(page.nextCursor);
       setError(null);
       setMoreError(null);
@@ -261,7 +263,7 @@ export default function FeedScreen() {
             // Fusionnée avec ce qui est affiché (la place, les pages chargées et leur suite restent), et non plus
             // remplacée (la liste revenait coupée à la première page).
             const merged = mergeFeedOnFocus(postsRef.current, page.posts, followingAtTop.current);
-            setPosts(merged.posts);
+            setPosts((prev) => keepUnchanged(prev, merged.posts));
             if (merged.resetCursor) setNextCursor(page.nextCursor);
             setError(null);
             setMoreError(null);

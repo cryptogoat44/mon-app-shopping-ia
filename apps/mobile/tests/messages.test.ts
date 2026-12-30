@@ -121,7 +121,9 @@ describe("l'onglet Messages de la barre du bas (avant : l'icône en haut du Fil 
     expect(source).not.toMatch(/MessagesEntry|messagesEntry|entree-messages|"\/messages"/);
     // Les notifications et les demandes d'abonnement restent.
     // Analyse « fluidité » du 16 décembre 2026 : une liste qui ne monte que les lignes à l'écran.
-    expect(source).toContain("renderItem={({ item }) => renderNotification(item)}");
+    // Fluidité (30 décembre 2026) : les lignes de l'Activité sont mémorisées ; leurs gestes ne changent jamais d'identité.
+    expect(source).toContain("renderItem={renderItem}");
+    expect(source).toContain("<NotificationRow notification={item} actor={item.actor} gestures={gestures} />");
     expect(source).toContain("<RequestsEntry count={requestsCount}");
   });
 });

@@ -49,6 +49,7 @@ import { searchCountryFrom } from "@/lib/foreign-shop";
 import { usePreferences } from "@/lib/preferences-context";
 import { appendPage, loadAllPages, WISHLIST_LOAD_MAX, wishlistScope, wishlistTotalText, wishlistView, type WishlistPageOf, type WishlistSort } from "@/lib/wishlist-view";
 import { cachedWishlist, forgetWishlist, keepWishlist } from "@/lib/wishlist-cache";
+import { keepSamePage } from "@/lib/same-list";
 import { WishlistSearchEmpty, WishlistTools, useWishlistSearch } from "@/components/wishlist-tools";
 import { WishAlertBell, WishAlertSheet } from "@/components/wish-alert-sheet";
 import { WishAlertNewsBanner } from "@/components/wish-alert-news-banner";
@@ -222,7 +223,8 @@ export function WishlistPanel({
           });
           if (!all) return false;
           keepWishlist(userId, selectedKey, all);
-          setList(all);
+          // Fluidité (30 décembre 2026) : relues à chaque retour ; sans rien de nouveau, la grille ne se redessine pas.
+          setList((current) => keepSamePage(current, all));
           setError(null);
           return true;
         } catch (e) {

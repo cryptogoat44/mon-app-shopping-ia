@@ -56,6 +56,9 @@ const KEPT: Record<string, string[]> = {
   // Nouveau look (version 6) : plus de filet entre deux publications, 28 points de vide (FeedDivider n'existe plus).
   "src/app/(app)/(tabs)/feed/index.tsx": ["FeedPost", "FeedScreen"],
   "src/app/(app)/(tabs)/messages.tsx": ["MessagesScreen"],
+  // Fluidité (30 décembre 2026) : les lignes de l'Activité, mémorisées, et la copie commune des nouveautés des Envies.
+  "src/app/(app)/(tabs)/activite.tsx": ["useNotifications", "NotificationRow", "SystemNotificationRow", "PriceDropRow", "NotificationsScreen"],
+  "src/lib/use-wish-alert-news.ts": ["useWishAlertNews"],
   "src/app/(app)/(tabs)/profile/index.tsx": ["ProfileScreen"],
   // Fluidité (30 décembre 2026) : une ligne mémorisée par message, et le champ des commentaires à part (taper ne redessine plus la liste).
   "src/app/(app)/conversation.tsx": ["Bubble", "ThreadRow", "ConversationScreen"],

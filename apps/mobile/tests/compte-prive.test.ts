@@ -170,7 +170,8 @@ describe("onglet Activité", () => {
     expect(knownNotifications(list).map((n) => n.type)).toEqual(["follow_request", "like"]);
     for (const type of NOTIFICATION_TYPES) expect(knownNotifications([notification(type)])).toHaveLength(1);
     const screen = read("app/(app)/(tabs)/activite.tsx");
-    expect(screen).toContain("setNotifications(knownNotifications(data));");
+    // Fluidité (30 décembre 2026) : relues sans rien de nouveau, les lignes gardent leur objet (lib/same-list.ts).
+    expect(screen).toContain("setNotifications((current) => keepUnchanged(current, knownNotifications(data)));");
     // La suite se décide sur la page reçue, pas sur ce qui en est affiché.
     expect(screen).toContain("setHasMore(data.length === NOTIFICATIONS_PAGE_SIZE);");
   });
