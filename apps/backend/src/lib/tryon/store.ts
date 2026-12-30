@@ -36,7 +36,7 @@ export const MAX_TRIES_IN_FLIGHT = 6;
 /** Durée d'un essai gardée au plus (la base refuse au-delà de 10 minutes). */
 const MAX_DURATION_MS = 600_000;
 /** Codes d'une table absente (base sans 0042), selon Postgres ou PostgREST. */
-const MISSING_TABLE_CODES = new Set(["42P01", "PGRST205"]);
+export const MISSING_TABLE_CODES = new Set(["42P01", "PGRST205"]);
 
 export const TRYON_PROFILE_COLUMNS = "age_status, age_checked_at, consent_version, consent_accepted_at, consent_withdrawn_at";
 
@@ -45,9 +45,11 @@ export function storedDuration(milliseconds: number): number {
   return Math.min(Math.max(Math.round(milliseconds), 0), MAX_DURATION_MS);
 }
 
-/** Le profil d'essayage du membre ; null s'il n'a pas encore passé la porte d'âge. */
-export async function readTryonProfile(db: Db, userId: string): Promise<TryonProfileRow | null> {
-  const { data, error } = await db.from("tryon_profiles").select(TRYON_PROFILE_COLUMNS).eq("user_id", userId).maybeSingle();
+/** Le profil d'essayage du membre ; null s'il n'a pas encore passé la porte
+ * d'âge. `withMinimum` : aussi l'âge qui lui a été demandé (0063 seulement). */
+export async function readTryonProfile(db: Db, userId: string, withMinimum = false): Promise<TryonProfileRow | null> {
+  const columns = withMinimum ? `${TRYON_PROFILE_COLUMNS}, age_minimum` : TRYON_PROFILE_COLUMNS;
+  const { data, error } = await db.from("tryon_profiles").select(columns).eq("user_id", userId).maybeSingle();
   if (error) throw new TryonStoreError("lecture du profil d'essayage", error.code);
   if (data === null) return null;
   const parsed = TRYON_PROFILE_ROW.safeParse(data);

@@ -16,6 +16,7 @@ import { savedPostsReady } from "./savedPosts.js";
 import { LOOK_IMAGE_BUCKET, lookImagePath, lookPagesSchemaState, lookUrl } from "./lookPages.js";
 import { postVisibleTo, readAudience, type Audience } from "./audience.js";
 import { memberQuotasSchemaState } from "./memberQuotas.js";
+import { formulasSchemaState } from "./formulas/formula.js";
 
 // Export RGPD (droit d'accès et de portabilité) : lecture de TOUTES les
 // données personnelles d'un compte. Toute nouvelle table contenant des
@@ -149,12 +150,25 @@ export interface ExportData {
    * création et d'expiration. Seulement les pages encore gardées : une page
    * arrêtée ou expirée est effacée. */
   sharedLooks: ExportRow[];
+  /** Les trois formules (migration 0063) : vos périodes d'abonnement Apple (la
+   * formule, ses dates, si elle se renouvelle, un remboursement). Ces quatre
+   * clés n'existent pas sans 0063 : le fichier est alors celui d'avant. */
+  applePeriods?: ExportRow[];
+  /** … vos bonus d'achat (le réseau, la référence de la commande, ce qu'elle
+   * a ajouté, la date)… */
+  purchaseBonuses?: ExportRow[];
+  /** … ce que vous avez consommé, période par période (13 mois au plus)… */
+  memberUsage?: ExportRow[];
+  /** … et les mois où vos liens vers les boutiques portaient une référence
+   * anonyme, pour vous rendre vos bonus. Jamais la référence elle-même. */
+  rewardRefs?: ExportRow[];
   /** Quotas par membre (migration 0053) : vos droits d'abonnement (le type,
    * la date de fin, d'où vient l'information, la dernière mise à jour)… */
   memberEntitlements: ExportRow[];
   /** … et vos compteurs du mois civil (heure de Paris) : recherches
    * comptées dans la part du mois, essais gratuits utilisés, essais offerts
-   * restants. Calculés à partir des données ci-dessus ; null sans 0053. */
+   * restants. Calculés à partir des données ci-dessus ; null sans 0053, et
+   * avec 0063 (rien n'est plus compté par mois civil : memberUsage). */
   monthlyQuota: ExportRow | null;
 }
 
@@ -277,11 +291,25 @@ export function alertExportColumns(version: number): { watches: string; tracking
 // ni la photo du membre, ni l'image produite (jamais gardées).
 export const TRYON_PROFILE_EXPORT_COLUMNS = "age_status, age_checked_at, consent_version, consent_accepted_at, consent_withdrawn_at";
 export const TRYON_EVENT_EXPORT_COLUMNS = "id, item_id, status, credits_used, quota_source, bonus_grant_id, error_code, duration_ms, month, created_at, finished_at";
+/** Avec les trois formules (0063) : l'accord propre à la vidéo et au direct,
+ * le mode de chaque essai, la formule et la période où il compte, sa durée.
+ * Jamais les colonnes de service : numéro du travail chez le fournisseur,
+ * dernier signe de vie, échéance, coût réservé. */
+export const TRYON_PROFILE_EXPORT_COLUMNS_FORMULAS = `${TRYON_PROFILE_EXPORT_COLUMNS}, age_minimum, live_consent_version, live_consent_accepted_at, live_consent_withdrawn_at`;
+export const TRYON_EVENT_EXPORT_COLUMNS_FORMULAS = `${TRYON_EVENT_EXPORT_COLUMNS}, mode, formula, period_start, period_end, max_seconds, seconds, live_started_at, delivered_at, unreported, offered, cost_usd`;
 export const TRYON_BONUS_GRANT_EXPORT_COLUMNS = "id, order_ref, quantity, remaining, expires_at, created_at";
 export const TRYON_REPORT_EXPORT_COLUMNS = "id, item_id, reason, comment, created_at";
 
 // Quotas par membre (migration 0053).
 export const MEMBER_ENTITLEMENT_EXPORT_COLUMNS = "entitlement, expires_at, source, updated_at";
+
+// Les trois formules (migration 0063). Jamais les numéros de transaction
+// d'Apple : ils servent au serveur à reconnaître l'abonnement, et le membre
+// les a sur les reçus d'Apple.
+export const APPLE_PERIOD_EXPORT_COLUMNS = "entitlement, started_at, ends_at, revoked_at, will_renew, product_id, environment, signed_at, updated_at";
+export const PURCHASE_BONUS_EXPORT_COLUMNS = "id, network, order_ref, searches, photos, granted_at";
+export const MEMBER_USAGE_EXPORT_COLUMNS = "period_start, period_end, formula, searches, search_calls, photos, videos, live_seconds, tryon_cost_usd, updated_at";
+export const REWARD_REF_EXPORT_COLUMNS = "month, created_at";
 
 const PARIS_MONTH = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit" });
 
@@ -760,18 +788,24 @@ export async function collectExport(
   ]);
   // Essayage virtuel : sans la migration 0042, sections vides.
   const withTryon = present("tryon", await tryonSchemaState(fastify));
+  // Les trois formules : sans la migration 0063, ni leurs sections ni leurs colonnes.
+  const withFormulas = present("formulas", await formulasSchemaState(fastify));
   const [tryonProfile, tryonEvents, tryonBonusGrants, tryonReports] = await Promise.all([
     section(
       "tryonProfile",
       async () => {
         if (!withTryon) return null;
-        const { data, error } = await db.from("tryon_profiles").select(TRYON_PROFILE_EXPORT_COLUMNS).eq("user_id", userId).maybeSingle();
+        const { data, error } = await db.from("tryon_profiles").select(withFormulas ? TRYON_PROFILE_EXPORT_COLUMNS_FORMULAS : TRYON_PROFILE_EXPORT_COLUMNS).eq("user_id", userId).maybeSingle();
         if (error) throw error;
         return (data as ExportRow | null) ?? null;
       },
       null
     ),
-    section("tryonEvents", () => (withTryon ? listWhere(db, "tryon_events", TRYON_EVENT_EXPORT_COLUMNS, "user_id", userId, BY_DATE) : Promise.resolve(none)), none),
+    section(
+      "tryonEvents",
+      () => (withTryon ? listWhere(db, "tryon_events", withFormulas ? TRYON_EVENT_EXPORT_COLUMNS_FORMULAS : TRYON_EVENT_EXPORT_COLUMNS, "user_id", userId, BY_DATE) : Promise.resolve(none)),
+      none
+    ),
     section("tryonBonusGrants", () => (withTryon ? listWhere(db, "tryon_bonus_grants", TRYON_BONUS_GRANT_EXPORT_COLUMNS, "user_id", userId, BY_DATE) : Promise.resolve(none)), none),
     section("tryonReports", () => (withTryon ? listWhere(db, "tryon_reports", TRYON_REPORT_EXPORT_COLUMNS, "user_id", userId, BY_DATE) : Promise.resolve(none)), none),
   ]);
@@ -834,14 +868,27 @@ export async function collectExport(
   const withLooks = present("sharedLooks", await lookPagesSchemaState(fastify));
   const sharedLooks = await section("sharedLooks", () => (withLooks ? listSharedLooks(fastify, userId) : Promise.resolve(none)), none);
 
-  // Quotas par membre : sans la migration 0053, aucun droit et aucun compteur du mois.
+  const formulaSections = async () => {
+    const [applePeriods, purchaseBonuses, memberUsage, rewardRefs] = await Promise.all([
+      section("applePeriods", () => listWhere(db, "apple_transactions", APPLE_PERIOD_EXPORT_COLUMNS, "user_id", userId, ["started_at", "transaction_id"]), none),
+      section("purchaseBonuses", () => listWhere(db, "purchase_bonuses", PURCHASE_BONUS_EXPORT_COLUMNS, "user_id", userId, ["granted_at", "id"]), none),
+      section("memberUsage", () => listWhere(db, "member_usage", MEMBER_USAGE_EXPORT_COLUMNS, "user_id", userId, ["period_start"]), none),
+      section("rewardRefs", () => listWhere(db, "reward_refs", REWARD_REF_EXPORT_COLUMNS, "user_id", userId, ["month"]), none),
+    ]);
+    return { applePeriods, purchaseBonuses, memberUsage, rewardRefs };
+  };
+
+  // Quotas par membre : sans la migration 0053, aucun droit et aucun compteur
+  // du mois. Avec 0063, le mois civil ne compte plus rien : la consommation de
+  // chaque période (memberUsage) remplace ce compteur.
   const withQuotas = present("memberEntitlements", await memberQuotasSchemaState(fastify));
   const memberEntitlements = await section(
     "memberEntitlements",
     () => (withQuotas ? listWhere(db, "member_entitlements", MEMBER_ENTITLEMENT_EXPORT_COLUMNS, "user_id", userId, ["entitlement"]) : Promise.resolve(none)),
     none
   );
-  const monthlyQuota = withQuotas ? monthlyQuotaForExport(productSearches, tryonEvents, tryonBonusGrants, withTryon, new Date()) : null;
+  const formulas = withFormulas ? await formulaSections() : {};
+  const monthlyQuota = withQuotas && !withFormulas ? monthlyQuotaForExport(productSearches, tryonEvents, tryonBonusGrants, withTryon, new Date()) : null;
 
   const data: ExportData = {
     exportedAt: new Date().toISOString(),
@@ -899,6 +946,7 @@ export async function collectExport(
     memberEntitlements,
     monthlyQuota,
     sharedLooks,
+    ...formulas,
   };
   return { data, failures };
 }

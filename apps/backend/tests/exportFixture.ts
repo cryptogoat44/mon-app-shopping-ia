@@ -511,6 +511,51 @@ export function fixture(): ExportData {
     // Quotas par membre (migration 0053) : un abonnement et les compteurs du mois.
     memberEntitlements: [{ entitlement: "miroir", expires_at: "2026-12-06T18:00:00+00:00", source: "revenuecat", updated_at: "2026-11-06T18:00:00+00:00" }],
     monthlyQuota: { month: "2026-11", searches_counted: 37, tryon_free_used: 2, tryon_bonus_remaining: 4 },
+    // Les trois formules (migration 0063) : une période payée, un bonus d'achat, deux périodes, deux mois de référence.
+    applePeriods: [
+      {
+        entitlement: "miroir",
+        started_at: "2026-12-06T18:00:00+00:00",
+        ends_at: "2027-01-06T18:00:00+00:00",
+        revoked_at: null,
+        will_renew: true,
+        product_id: "spotto.miroir.mensuel",
+        environment: "Production",
+        signed_at: "2026-12-06T18:00:10+00:00",
+        updated_at: "2026-12-06T18:00:12+00:00",
+      },
+    ],
+    purchaseBonuses: [{ id: "0f100000-0000-4000-8000-000000000001", network: "reseau_essai", order_ref: "CMD-2026-118", searches: 100, photos: 5, granted_at: "2026-12-03T10:00:00+00:00" }],
+    memberUsage: [
+      {
+        period_start: "2026-11-14T23:00:00+00:00",
+        period_end: "2026-12-06T18:00:00+00:00",
+        formula: "gratuit",
+        searches: 41,
+        search_calls: 97,
+        photos: 3,
+        videos: 0,
+        live_seconds: 0,
+        tryon_cost_usd: 0.225,
+        updated_at: "2026-12-05T20:00:00+00:00",
+      },
+      {
+        period_start: "2026-12-06T18:00:00+00:00",
+        period_end: "2027-01-06T18:00:00+00:00",
+        formula: "miroir",
+        searches: 312,
+        search_calls: 640,
+        photos: 12,
+        videos: 7,
+        live_seconds: 754,
+        tryon_cost_usd: 9.4312,
+        updated_at: "2026-12-29T20:00:00+00:00",
+      },
+    ],
+    rewardRefs: [
+      { month: "2026-11", created_at: "2026-11-20T08:00:00+00:00" },
+      { month: "2026-12", created_at: "2026-12-02T08:00:00+00:00" },
+    ],
   };
 }
 

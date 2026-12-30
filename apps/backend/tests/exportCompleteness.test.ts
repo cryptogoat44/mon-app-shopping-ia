@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
 import { LEGAL_DOCUMENT_VERSIONS } from "@monapp/shared-types";
@@ -134,6 +135,14 @@ const quotasProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_RO
 const QUOTAS_MIGRATED = !quotasProbe.error && quotasProbe.data === 1;
 const QUOTA_SECTIONS = QUOTAS_MIGRATED ? (["memberEntitlements"] as const) : [];
 
+// Les trois formules : une période payée, un bonus d'achat, la consommation d'une période et une
+// référence de lien, seulement une fois la migration 0063 appliquée sur la
+// base des tests (sans elle, ces clés n'existent pas). Avec elle, le compteur du
+// mois civil disparaît (la consommation de chaque période le remplace).
+const formulasProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("member_formulas_version");
+const FORMULAS_MIGRATED = !formulasProbe.error && formulasProbe.data === 1;
+const FORMULA_SECTIONS = FORMULAS_MIGRATED ? (["applePeriods", "purchaseBonuses", "memberUsage", "rewardRefs"] as const) : [];
+
 // Pages look (lot « page look ») : une page partagée, seulement une fois la
 // migration 0057 appliquée sur la base des tests (sans elle, section vide).
 const sharedLooksProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).from("shared_looks").select("id").limit(0);
@@ -146,7 +155,7 @@ const OBJECT_SECTIONS = [
   "adminRole",
   "suspension",
   ...(TRYON_MIGRATED ? (["tryonProfile"] as const) : []),
-  ...(QUOTAS_MIGRATED ? (["monthlyQuota"] as const) : []),
+  ...(QUOTAS_MIGRATED && !FORMULAS_MIGRATED ? (["monthlyQuota"] as const) : []),
 ] as const;
 
 // Clés du JSON, dans l'ordre : celles d'avant (anciennes versions de l'app
@@ -220,7 +229,14 @@ const JSON_KEYS = [
   "monthlyQuota",
   // Pages look (migration 0057), de même.
   "sharedLooks",
+  // Les trois formules : seulement avec la migration 0063 (sans elle, le fichier d'avant).
+  ...FORMULA_SECTIONS,
 ];
+
+// Uniques sur toute la base des tests : une commande, un numéro d'abonnement et une référence de lien.
+const ORDER_REF = `export-${randomBytes(8).toString("hex")}`;
+const APPLE_TRANSACTION = `99${Date.now()}`;
+const REWARD_REF = randomBytes(16).toString("hex");
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
@@ -465,6 +481,21 @@ describe("export RGPD complet", () => {
       if (entitlementError) throw entitlementError;
     }
 
+    // Les trois formules (0063) : écrites directement (aucun achat, aucun message d'Apple).
+    if (FORMULA_SECTIONS.length > 0) {
+      const paid = { entitlement: "miroir", product_id: "spotto.miroir.mensuel", environment: "Production", started_at: "2026-12-01T00:00:00+00:00", ends_at: "2027-01-01T00:00:00+00:00", signed_at: "2026-12-01T00:00:05+00:00" };
+      const rows: [string, Record<string, unknown>][] = [
+        ["apple_transactions", { ...paid, user_id: user.id, will_renew: true, transaction_id: APPLE_TRANSACTION, original_transaction_id: APPLE_TRANSACTION }],
+        ["purchase_bonuses", { user_id: user.id, network: "essai", order_ref: ORDER_REF, searches: 100, photos: 5 }],
+        ["member_usage", { user_id: user.id, period_start: "2026-12-01T00:00:00+00:00", period_end: "2027-01-01T00:00:00+00:00", formula: "miroir", searches: 12, search_calls: 30 }],
+        ["reward_refs", { ref: REWARD_REF, user_id: user.id, month: "2026-12" }],
+      ];
+      for (const [table, row] of rows) {
+        const { error } = await app.supabaseAdmin.from(table).insert(row);
+        if (error) throw error;
+      }
+    }
+
     // Notifications (lot notifications) : un appareil, inséré directement
     // (l'interrupteur PUSH_ENABLED peut être coupé sur ce serveur de tests).
     if (PUSH_SECTIONS.length > 0) {
@@ -566,6 +597,7 @@ describe("export RGPD complet", () => {
       ...SAVED_POST_SECTIONS,
       ...QUOTA_SECTIONS,
       ...SHARED_LOOK_SECTIONS,
+      ...FORMULA_SECTIONS,
     ]) {
       expect(Array.isArray(body[section]), section).toBe(true);
       expect(body[section].length, section).toBeGreaterThan(0);
@@ -630,16 +662,44 @@ describe("export RGPD complet", () => {
     // Essayage virtuel : le statut d'âge, jamais une date de naissance ni une image.
     if (TRYON_MIGRATED) {
       expect(body.tryonProfile).toMatchObject({ age_status: "adult", consent_version: "2026-11-v1", consent_withdrawn_at: null });
-      expect(Object.keys(body.tryonProfile).sort()).toEqual(["age_checked_at", "age_status", "consent_accepted_at", "consent_version", "consent_withdrawn_at"]);
+      // Avec 0063 : aussi l'âge demandé, et l'accord propre à la vidéo et au direct.
+      const added = FORMULAS_MIGRATED ? ["age_minimum", "live_consent_accepted_at", "live_consent_version", "live_consent_withdrawn_at"] : [];
+      expect(Object.keys(body.tryonProfile).sort()).toEqual(["age_checked_at", "age_status", "consent_accepted_at", "consent_version", "consent_withdrawn_at", ...added].sort());
       expect(JSON.stringify([body.tryonProfile, body.tryonEvents, body.tryonReports])).not.toMatch(/base64|data:image|birth/i);
     }
     // Quotas par membre : le droit (type, fin, source, mise à jour ; jamais le compte), les compteurs du mois.
     if (QUOTAS_MIGRATED) {
       expect(body.memberEntitlements).toEqual([{ entitlement: "miroir", expires_at: "2027-01-01T00:00:00+00:00", source: "revenuecat", updated_at: expect.any(String) }]);
-      expect(body.monthlyQuota).toMatchObject({ month: expect.stringMatching(/^\d{4}-\d{2}$/), searches_counted: expect.any(Number) });
+      if (FORMULAS_MIGRATED) expect(body.monthlyQuota).toBeNull();
+      else expect(body.monthlyQuota).toMatchObject({ month: expect.stringMatching(/^\d{4}-\d{2}$/), searches_counted: expect.any(Number) });
     } else {
       expect(body.memberEntitlements).toEqual([]);
       expect(body.monthlyQuota).toBeNull();
+    }
+    // Les trois formules : le bonus, la consommation, le mois de la référence ; jamais la référence
+    // elle-même, ni un numéro de transaction d'Apple.
+    if (FORMULAS_MIGRATED) {
+      expect(body.applePeriods).toEqual([
+        {
+          entitlement: "miroir",
+          started_at: "2026-12-01T00:00:00+00:00",
+          ends_at: "2027-01-01T00:00:00+00:00",
+          revoked_at: null,
+          will_renew: true,
+          product_id: "spotto.miroir.mensuel",
+          environment: "Production",
+          signed_at: "2026-12-01T00:00:05+00:00",
+          updated_at: expect.any(String),
+        },
+      ]);
+      expect(body.purchaseBonuses).toEqual([{ id: expect.any(String), network: "essai", order_ref: ORDER_REF, searches: 100, photos: 5, granted_at: expect.any(String) }]);
+      expect(body.memberUsage).toHaveLength(1);
+      expect(body.memberUsage[0]).toMatchObject({ formula: "miroir", searches: 12, search_calls: 30, photos: 0, videos: 0, live_seconds: 0 });
+      expect(body.rewardRefs).toEqual([{ month: "2026-12", created_at: expect.any(String) }]);
+      expect(JSON.stringify(body)).not.toContain(REWARD_REF);
+      expect(JSON.stringify(body)).not.toContain(APPLE_TRANSACTION);
+    } else {
+      for (const key of ["applePeriods", "purchaseBonuses", "memberUsage", "rewardRefs"]) expect(body).not.toHaveProperty(key);
     }
     if (VIDEO_SECTIONS.length > 0) {
       expect(body.videoSpots).toEqual([{ canonical_url: `https://www.tiktok.com/@/video/${VIDEO_KEY}`, source: "tiktok_player", moment_seconds: 12, created_at: expect.any(String), search_id: expect.any(String) }]);

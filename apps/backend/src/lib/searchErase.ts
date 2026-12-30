@@ -26,6 +26,9 @@
 // une ligne sans contenu, invisible partout ; purgeErasedSearches la supprime
 // à la première recherche ou au premier effacement du membre fait un mois
 // civil plus tard, si aucune de ses pièces n'est encore gardée.
+// Avec les trois formules (0063), le mois de chaque membre est glissant : une
+// recherche compte encore après la fin du mois civil. La ligne sans contenu est
+// alors gardée au moins 60 jours (countedSince).
 //
 // Sans 0059 (sonde ci-dessous) : rien ne change, les routes répondent
 // « indisponible » et l'app ne montre aucun bouton d'effacement.
@@ -36,6 +39,7 @@ import { chunks, readAll } from "./pagedReads.js";
 import { lookPagesReady, removeLookImages } from "./lookPages.js";
 import { parisMidnight } from "./searchCapacityStatus.js";
 import { COMPLEMENT_RUNNING_MAX_MS } from "./deferredComplement.js";
+import { formulasReady } from "./formulas/formula.js";
 import { schemaAbsent, SCHEMA_UNKNOWN_RETRY_MS, type SchemaState } from "./schemaState.js";
 
 /** Sonde refaite au plus toutes les 5 minutes tant que 0059 manque. */
@@ -111,6 +115,18 @@ export const ERASE_PENDING_GRACE_MS = 60 * 60_000;
 export function parisMonthStart(now: Date): Date {
   const month = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit" }).format(now);
   return parisMidnight(`${month}-01`);
+}
+
+/** Avec 0063 : la plus longue période d'un membre (31 jours), et le délai de
+ * grâce qu'Apple peut y ajouter (28 jours au plus). */
+const COUNTED_DAYS_MAX = 60;
+
+/** Avant cet instant, une recherche ne compte plus dans aucune limite : le mois
+ * civil ; avec 0063, jamais moins que la plus longue période d'un membre. */
+async function countedSince(fastify: FastifyInstance, now: Date): Promise<Date> {
+  const month = parisMonthStart(now);
+  if (!(await formulasReady(fastify))) return month;
+  return new Date(Math.min(month.getTime(), now.getTime() - COUNTED_DAYS_MAX * 24 * 3_600_000));
 }
 
 /** Une recherche par mots (« Que cherchez-vous ? », un appel payant) partie
@@ -232,12 +248,13 @@ async function deleteSearchRows(fastify: FastifyInstance, userId: string, ids: r
   }
 }
 
-/** Recherches déjà effacées, d'un mois civil précédent, dont plus aucune
- * pièce n'est gardée : supprimées pour de bon (elles ne comptent plus dans
+/** Recherches déjà effacées, d'un mois civil précédent (60 jours au moins
+ * avec 0063), dont plus aucune pièce n'est gardée : supprimées pour de bon (elles ne comptent plus dans
  * aucune limite). Appelée à chaque recherche préparée et au début de chaque
  * effacement. Sans 0059 : rien. Renvoie le nombre de recherches supprimées. */
 export async function purgeErasedSearches(fastify: FastifyInstance, userId: string, now = new Date()): Promise<number> {
   if (!(await searchEraseReady(fastify))) return 0;
+  const before = await countedSince(fastify, now);
   const rows = await readAll(
     "Effacement : recherches effacées",
     () =>
@@ -246,7 +263,7 @@ export async function purgeErasedSearches(fastify: FastifyInstance, userId: stri
         .select("id", { count: "exact" })
         .eq("user_id", userId)
         .not("erased_at", "is", null)
-        .lt("created_at", parisMonthStart(now).toISOString()),
+        .lt("created_at", before.toISOString()),
     ["id"]
   );
   const ids = (rows as { id: string }[]).map((row) => row.id);
@@ -346,8 +363,8 @@ export async function eraseSearches(fastify: FastifyInstance, userId: string, ta
 
   // 5. Supprimées tout de suite : jamais lancées, ou d'un mois précédent sans pièce gardée.
   const keptSearches = new Set([...kept].map((matchId) => matches.get(matchId)));
-  const monthStart = parisMonthStart(now).getTime();
-  const past = finished.filter((row) => Date.parse(row.created_at) < monthStart && !keptSearches.has(row.id)).map((row) => row.id);
+  const before = (await countedSince(fastify, now)).getTime();
+  const past = finished.filter((row) => Date.parse(row.created_at) < before && !keptSearches.has(row.id)).map((row) => row.id);
   await deleteSearchRows(fastify, userId, neverRun, "pending");
   await deleteSearchRows(fastify, userId, past);
   return { erased: touched.length, running };

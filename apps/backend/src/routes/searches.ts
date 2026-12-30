@@ -127,6 +127,7 @@ import { noteFailure } from "../lib/alerts.js";
 import { observeResults, type ObservationSource, type ObservedRow } from "../lib/wishObserve.js";
 import { purgeWishAlerts } from "../lib/wishAlertsSend.js";
 import { purgeTryonHistory } from "../lib/tryon/purge.js";
+import { purgeFormulas } from "../lib/formulas/purge.js";
 
 const createSearchSchema = z.object({
   // Lien lisible par le parseur d'URL standard (règle inchangée depuis zod 3).
@@ -1720,7 +1721,7 @@ async function markInterrupted(fastify: FastifyInstance, row: SearchRow): Promis
 
 const prepareCleanupsInFlight = new Set<Promise<void>>();
 
-/** Les six nettoyages de la base, une seule fois par préparation, une fois la
+/** Les sept nettoyages de la base, une seule fois par préparation, une fois la
  * réponse partie : « finish » (réponse envoyée) ou, si la connexion est coupée
  * avant, « close » ; déjà coupée (le membre a annulé pendant la création) :
  * tout de suite, car aucun des deux ne viendra plus. Jamais attendus par la
@@ -1756,7 +1757,9 @@ const PREPARE_CLEANUP_FAILED = "Échec d'un nettoyage de la base après la prép
  * alertes et signalements « Plus disponible » de plus de 30 jours, par lots
  * bornés ; sans 0036, rien. Essayage virtuel : ses données de plus de 12 mois,
  * même fonction éteinte (TRYON_ENABLED ou drapeau) ; sans 0042, rien.
- * Les quatre en même temps ; si l'un échouait quand même, les autres vont au
+ * Les trois formules : consommation, bonus d'achat et références de plus de
+ * 13 mois ; sans 0063, rien.
+ * Les cinq en même temps ; si l'un échouait quand même, les autres vont au
  * bout (allSettled). Puis les deux qui peuvent lever une erreur. */
 async function runPrepareCleanups(fastify: FastifyInstance, log: FastifyRequest["log"], userId: string): Promise<void> {
   const quiet = await Promise.allSettled([
@@ -1764,6 +1767,7 @@ async function runPrepareCleanups(fastify: FastifyInstance, log: FastifyRequest[
     purgeStaleAnalysisImages(fastify.supabaseAdmin.storage.from(ANALYSIS_BUCKET), log),
     purgeWishAlerts(fastify, log),
     purgeTryonHistory(fastify, log),
+    purgeFormulas(fastify, log),
   ]);
   for (const outcome of quiet) {
     if (outcome.status === "rejected") log.error({ purgeError: outcome.reason }, PREPARE_CLEANUP_FAILED);
@@ -1942,7 +1946,7 @@ export default async function searchesRoutes(fastify: FastifyInstance) {
       return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
     }
 
-    // Les six nettoyages de la base partent APRÈS l'envoi de la réponse
+    // Les sept nettoyages de la base partent APRÈS l'envoi de la réponse
     // (lot 8.2 : le membre ne les attend plus pour lancer sa recherche).
     cleanUpAfterResponse(fastify, request, reply, userId);
 

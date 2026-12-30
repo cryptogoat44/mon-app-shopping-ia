@@ -16,27 +16,22 @@
 // - la boutique permet les liens vers une page précise (`deeplinkEnabled`
 //   vrai) : sinon, le membre arriverait sur l'accueil ;
 // - il donne au moins un site accepté (`validDomains`, ou `displayUrl`).
-// 20 appels par minute au plus chez Awin : un toutes les 3,5 secondes ici.
+// 20 appels par minute au plus chez Awin : un toutes les 3,5 secondes ici
+// (awinApi.ts, la même file que la lecture des achats, awinSales.ts).
 import type { FastifyInstance } from "fastify";
 import { env } from "../../env.js";
+import { AwinError, askAwin, awinAccount, resetAwinQueue, type AwinAccount, type AwinTools } from "./awinApi.js";
+import { AWIN_SALES_MS, refreshAwinSales, resetAwinSales } from "./awinSales.js";
 import { programmeDomain, setReadProgrammes, type Programme } from "./programmes.js";
 
 export const AWIN_REFRESH_MS = 6 * 60 * 60_000;
-export const AWIN_CALL_GAP_MS = 3_500;
 /** Le détail d'un programme (liens profonds permis, sites) est gardé un jour. */
 export const AWIN_DETAILS_MS = 24 * 60 * 60_000;
-const API = "https://api.awin.com";
-const TIMEOUT_MS = 20_000;
 const PROGRAMMES_MAX = 2_000;
 
 type Row = Record<string, unknown>;
 const isRow = (value: unknown): value is Row => !!value && typeof value === "object" && !Array.isArray(value);
 const word = (value: unknown): string => (typeof value === "string" ? value.trim().toLowerCase() : "");
-
-export interface AwinAccount {
-  publisherId: string;
-  token: string;
-}
 
 /** Ce qu'on a compris d'un programme ; `why` : pourquoi il ne sert pas. */
 export interface AwinProgramme {
@@ -90,37 +85,12 @@ export function awinLink(advertiserId: number, publisherId: string, page: string
   return `https://www.awin1.com/cread.php?awinmid=${advertiserId}&awinaffid=${publisherId}&clickref=${ref}&cons=1&ued=${encodeURIComponent(page)}`;
 }
 
-export interface AwinTools {
-  fetch?: typeof fetch;
-  wait?: (ms: number) => Promise<void>;
-  now?: () => number;
-}
-
-const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref?.());
-
-async function ask(account: AwinAccount, path: string, tools: AwinTools): Promise<unknown> {
-  const response = await (tools.fetch ?? fetch)(`${API}/publishers/${account.publisherId}/${path}`, {
-    headers: { authorization: `Bearer ${account.token}`, accept: "application/json" },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    redirect: "error",
-  });
-  if (!response.ok) throw new AwinError(response.status);
-  return response.json();
-}
-
-/** Refus ou panne d'Awin : le numéro de la réponse, jamais la clé ni l'adresse. */
-export class AwinError extends Error {
-  constructor(readonly status: number) {
-    super(`Awin a répondu ${status}`);
-  }
-}
-
 const details = new Map<number, { at: number; value: unknown }>();
 
 /** Tous les programmes rejoints, avec ce qu'on en a compris (lève AwinError si la liste ne vient pas). */
 export async function readAwinProgrammes(account: AwinAccount, tools: AwinTools = {}): Promise<AwinProgramme[]> {
   const now = tools.now ?? Date.now;
-  const rows = await ask(account, "programmes?relationship=joined", tools);
+  const rows = await askAwin(account, "programmes?relationship=joined", tools);
   if (!Array.isArray(rows)) throw new Error("Réponse d'Awin illisible");
   const programmes: AwinProgramme[] = [];
   for (const row of rows.slice(0, PROGRAMMES_MAX)) {
@@ -128,9 +98,8 @@ export async function readAwinProgrammes(account: AwinAccount, tools: AwinTools 
     if (!first) continue;
     let known = details.get(first.id);
     if (!known || now() - known.at >= AWIN_DETAILS_MS) {
-      await (tools.wait ?? pause)(AWIN_CALL_GAP_MS);
       try {
-        known = { at: now(), value: await ask(account, `programmedetails?advertiserId=${first.id}`, tools) };
+        known = { at: now(), value: await askAwin(account, `programmedetails?advertiserId=${first.id}`, tools) };
         details.set(first.id, known);
       } catch (error) {
         // Clé refusée ou trop d'appels : inutile d'insister pour les suivants.
@@ -155,13 +124,7 @@ export function usableAwinProgrammes(programmes: readonly AwinProgramme[], publi
     }));
 }
 
-/** Le compte Awin, s'il est renseigné. */
-export function awinAccount(): AwinAccount | null {
-  const { AWIN_PUBLISHER_ID: publisherId, AWIN_API_TOKEN: token } = env;
-  return publisherId && token ? { publisherId, token } : null;
-}
-
-let timer: NodeJS.Timeout | null = null;
+let timers: NodeJS.Timeout[] = [];
 let running: Promise<void> | null = null;
 
 /** Une relecture. En panne : les programmes connus servent encore (26 heures au plus). */
@@ -181,20 +144,26 @@ export function refreshAwin(fastify: Pick<FastifyInstance, "log">, account: Awin
   return running;
 }
 
-/** Démarre la relecture (server.ts). Interrupteur éteint ou compte absent : rien. */
-export function startAwin(fastify: Pick<FastifyInstance, "log">, tools: AwinTools = {}): boolean {
+/** Démarre les relectures (server.ts) : les programmes toutes les 6 heures, les achats toutes les heures
+ * (rien sans la migration 0063). Interrupteur éteint ou compte absent : rien. */
+export function startAwin(fastify: Pick<FastifyInstance, "supabaseAdmin" | "log">, tools: AwinTools = {}): boolean {
   const account = env.AFFILIATE_ENABLED ? awinAccount() : null;
-  if (!account || timer) return false;
-  void refreshAwin(fastify, account, tools);
-  timer = setInterval(() => void refreshAwin(fastify, account, tools), AWIN_REFRESH_MS);
-  timer.unref?.();
+  if (!account || timers.length > 0) return false;
+  const programmes = () => void refreshAwin(fastify, account, tools);
+  const sales = () => void refreshAwinSales(fastify, account, tools);
+  programmes();
+  sales();
+  timers = [setInterval(programmes, AWIN_REFRESH_MS), setInterval(sales, AWIN_SALES_MS)];
+  for (const timer of timers) timer.unref?.();
   return true;
 }
 
 /** Tests seulement. */
 export async function resetAwin(): Promise<void> {
-  if (timer) clearInterval(timer);
-  timer = null;
+  for (const timer of timers) clearInterval(timer);
+  timers = [];
   while (running) await running;
+  await resetAwinSales();
+  await resetAwinQueue();
   details.clear();
 }

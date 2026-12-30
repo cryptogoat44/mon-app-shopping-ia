@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { env } from "../src/env.js";
+import { formulasReady } from "../src/lib/formulas/formula.js";
 import { QUOTA_ROWS } from "../src/lib/searchCapacity.js";
 import { nextParisMidnight, parisMidnight } from "../src/lib/searchCapacityStatus.js";
 import { authHeaders, buildTestApp, createTestUser, deleteTestUser, type TestUser } from "./helpers.js";
@@ -31,6 +32,16 @@ describe("compteur des recherches lu par l'app (lot limites annoncées)", () => 
       url: "/api/searches/capacity",
       headers: { ...authHeaders(token), ...(language ? { "accept-language": language } : {}) },
     });
+  }
+
+  /** Les parts du jour et du mois d'un compte gratuit. Avec 0063, la base les
+   * donne (formula_settings) ; sans elle, SERPAPI_USER_DAILY_CAP et 100. */
+  async function freeCaps(): Promise<{ day: number; month: number }> {
+    if (!(await formulasReady(app))) return { day: env.SERPAPI_USER_DAILY_CAP, month: 100 };
+    const { data, error } = await app.supabaseAdmin.from("formula_settings").select("searches, searches_per_day").eq("formula", "gratuit").single();
+    expect(error).toBeNull();
+    const row = z.object({ searches: z.number(), searches_per_day: z.number() }).parse(data);
+    return { day: row.searches_per_day, month: row.searches };
   }
 
   /** Une recherche aboutie de la personne, créée maintenant (aucun appel réel). */
@@ -83,6 +94,7 @@ describe("compteur des recherches lu par l'app (lot limites annoncées)", () => 
 
   it("lecture seule : serpapi_quota appelée sans réservation, aucune recherche créée ; la part compte les recherches du jour de la personne, pas celles des autres", async () => {
     Object.assign(env, { SERPAPI_DAILY_CAP: HIGH, SERPAPI_MONTHLY_CAP: HIGH, SERPAPI_USER_DAILY_CAP: 3 });
+    const caps = await freeCaps();
     const rpc = vi.spyOn(app.supabaseAdmin, "rpc");
     await searchNow(user);
     await searchNow(user);
@@ -92,29 +104,30 @@ describe("compteur des recherches lu par l'app (lot limites annoncées)", () => 
     const first = await read(user.token);
     expect(first.statusCode).toBe(200);
     expect(first.headers["cache-control"]).toBe("no-store");
-    // Avec 0053 : la part du mois en plus (100 pour un compte gratuit).
+    // Avec 0053 : la part du mois en plus (100 pour un compte gratuit ; avec 0063, celle de formula_settings).
     const { monthlyQuota, ...firstBody } = first.json();
     expect(firstBody).toEqual({
-      user: { used: 2, limit: 3, remaining: 1, resetsAt: nextParisMidnight(new Date()).toISOString() },
+      user: { used: 2, limit: caps.day, remaining: caps.day - 2, resetsAt: nextParisMidnight(new Date()).toISOString() },
       service: { status: "open" },
-      remainingToday: 1,
+      remainingToday: caps.day - 2,
     });
-    if (monthlyQuota !== undefined) expect(monthlyQuota).toMatchObject({ limit: 100, used: 2, remaining: 98 });
+    if (monthlyQuota !== undefined) expect(monthlyQuota).toMatchObject({ limit: caps.month, used: 2, remaining: caps.month - 2 });
     // Relire ne change rien : aucune place prise.
-    expect((await read(user.token)).json()).toMatchObject({ user: { used: 2, remaining: 1 }, remainingToday: 1 });
+    expect((await read(user.token)).json()).toMatchObject({ user: { used: 2, remaining: caps.day - 2 }, remainingToday: caps.day - 2 });
     expect(await searchCount(user)).toBe(before);
-    // Avec 0053 sur la base : la sonde des quotas par membre, puis serpapi_quota_v2 ; sans elle, serpapi_quota.
-    const quotaCalls = rpc.mock.calls.filter(([name]) => name !== "member_quotas_version");
+    // Avec 0053 sur la base : la sonde des quotas par membre, puis serpapi_quota_v2 (avec 0063 en plus : v3) ; sans elle, serpapi_quota.
+    const quotaCalls = rpc.mock.calls.filter(([name]) => name !== "member_quotas_version" && name !== "member_formulas_version");
     expect(quotaCalls.length).toBeGreaterThanOrEqual(2);
     for (const [name, params] of quotaCalls) {
-      expect(["serpapi_quota", "serpapi_quota_v2"]).toContain(name);
+      expect(["serpapi_quota", "serpapi_quota_v2", "serpapi_quota_v3"]).toContain(name);
       expect(params).toMatchObject({ p_reserve: false, p_exclude_search: null, p_user_id: user.id });
     }
 
     await searchNow(user);
-    expect((await read(user.token)).json()).toMatchObject({ user: { used: 3, remaining: 0 }, service: { status: "open" }, remainingToday: 0 });
+    expect((await read(user.token)).json()).toMatchObject({ user: { used: 3, remaining: caps.day - 3 }, service: { status: "open" }, remainingToday: caps.day - 3 });
+    // Part épuisée avec 0063 : tests/formulesRecherches.test.ts (ici, il faudrait changer un réglage de la base).
     // L'autre personne ne voit que sa propre part.
-    expect((await read(other.token)).json()).toMatchObject({ user: { used: 3, limit: 3, remaining: 0 } });
+    expect((await read(other.token)).json()).toMatchObject({ user: { used: 3, limit: caps.day, remaining: caps.day - 3 } });
   });
 
   it("plafond du jour atteint : en pause jusqu'à minuit, heure de Paris ; rien ne reste à lancer", async () => {

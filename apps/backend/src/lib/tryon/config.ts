@@ -64,13 +64,13 @@ export type TryonEnvSource = Pick<
 
 // Nombres écrits simplement (« 5 », « 0.075 ») : ni exposant, ni
 // hexadécimal, ni signe. Une virgule décimale est refusée (« 0,8 ») plutôt
-// que mal lue.
-const INTEGER = /^(?:0|[1-9]\d{0,8})$/;
-const DECIMAL = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,6})?$/;
+// que mal lue. Servent aussi à la vidéo et au direct (liveConfig.ts).
+export const INTEGER = /^(?:0|[1-9]\d{0,8})$/;
+export const DECIMAL = /^(?:0|[1-9]\d{0,8})(?:\.\d{1,6})?$/;
 // Même forme que celle acceptée par les fonctions de la base (0042).
 const TIME_ZONE_NAME = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/;
 // Une clé d'API : caractères visibles seulement (elle part dans un en-tête HTTP).
-const API_KEY = /^[\x21-\x7e]{8,512}$/;
+export const API_KEY = /^[\x21-\x7e]{8,512}$/;
 
 interface NumberRule {
   integer: boolean;

@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Lot 8.2 (retours du build 7) : la préparation d'une recherche
 // (POST /api/searches/prepare) répond dès que la recherche est créée et
-// relue ; ses six nettoyages de la base partent APRÈS l'envoi de la réponse,
+// relue ; ses sept nettoyages de la base partent APRÈS l'envoi de la réponse,
 // une seule fois, sans jamais la retarder ni la changer. Sans base ni réseau :
-// une fausse base en mémoire (tests/fakeSupabase.ts) et les six nettoyages
+// une fausse base en mémoire (tests/fakeSupabase.ts) et les sept nettoyages
 // simulés, qui notent leurs passages (leur effet réel a ses propres essais :
 // searchCache, imagesAnalysees, alertesPrixEnvoi, essayagePurge,
-// searchRetention, effacerHistorique).
+// formulesRecherches, searchRetention, effacerHistorique).
 vi.mock("../src/lib/safeFetch.js", () => ({ safeFetch: vi.fn() }));
 vi.mock("../src/lib/searchCache.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/lib/searchCache.js")>();
@@ -29,6 +29,11 @@ vi.mock("../src/lib/tryon/purge.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/lib/tryon/purge.js")>();
   return { ...original, purgeTryonHistory: vi.fn() };
 });
+// Le septième, venu avec les trois formules (migration 0063).
+vi.mock("../src/lib/formulas/purge.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/lib/formulas/purge.js")>();
+  return { ...original, purgeFormulas: vi.fn() };
+});
 vi.mock("../src/lib/searchRetention.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/lib/searchRetention.js")>();
   return { ...original, purgeExpiredSearches: vi.fn() };
@@ -43,6 +48,7 @@ import { purgeExpiredCache } from "../src/lib/searchCache.js";
 import { purgeStaleAnalysisImages } from "../src/lib/storage.js";
 import { purgeWishAlerts } from "../src/lib/wishAlertsSend.js";
 import { purgeTryonHistory } from "../src/lib/tryon/purge.js";
+import { purgeFormulas } from "../src/lib/formulas/purge.js";
 import { purgeExpiredSearches } from "../src/lib/searchRetention.js";
 import { purgeErasedSearches } from "../src/lib/searchErase.js";
 import { fakeSupabase, type FakeDbOptions, type Row } from "./fakeSupabase.js";
@@ -54,6 +60,7 @@ const cleanups = {
   images: vi.mocked(purgeStaleAnalysisImages),
   alertes: vi.mocked(purgeWishAlerts),
   essayage: vi.mocked(purgeTryonHistory),
+  formules: vi.mocked(purgeFormulas),
   historique: vi.mocked(purgeExpiredSearches),
   effacees: vi.mocked(purgeErasedSearches),
 };
@@ -153,10 +160,10 @@ function stableBody(body: Record<string, unknown>): Record<string, unknown> {
   return rest;
 }
 
-const ALL_SIX: CleanupName[] = ["cache", "images", "alertes", "essayage", "historique", "effacees"];
+const ALL_SEVEN: CleanupName[] = ["cache", "images", "alertes", "essayage", "formules", "historique", "effacees"];
 
 describe("préparer une recherche : la réponse part avant les nettoyages de la base (lot 8.2)", () => {
-  it("permis : un nettoyage qui dure 2 s n'allonge pas la réponse ; les six partent après l'envoi, dans l'ordre d'avant", async () => {
+  it("permis : un nettoyage qui dure 2 s n'allonge pas la réponse ; les sept partent après l'envoi, dans l'ordre d'avant", async () => {
     let cacheDone = false;
     cleanups.cache.mockImplementation(async () => {
       events.push("cache");
@@ -178,9 +185,9 @@ describe("préparer une recherche : la réponse part avant les nettoyages de la 
 
     await waitForPrepareCleanups();
     expect(cacheDone).toBe(true);
-    // Les quatre d'abord, en même temps (le lent n'empêche pas les trois autres de partir),
+    // Les cinq d'abord, en même temps (le lent n'empêche pas les quatre autres de partir),
     // puis les deux qui peuvent échouer, l'un après l'autre, une fois le lent fini.
-    expect(events).toEqual(["réponse", "cache", "images", "alertes", "essayage", "historique", "effacees"]);
+    expect(events).toEqual(["réponse", "cache", "images", "alertes", "essayage", "formules", "historique", "effacees"]);
     expect(cleanups.historique).toHaveBeenCalledWith(expect.anything(), USER);
     expect(cleanups.effacees).toHaveBeenCalledWith(expect.anything(), USER);
   });
@@ -195,7 +202,7 @@ describe("préparer une recherche : la réponse part avant les nettoyages de la 
       await waitForPrepareCleanups();
       expect(normal.statusCode).toBe(200);
 
-      // Un des quatre « sans erreur » échoue quand même, et les deux qui peuvent échouer échouent.
+      // Un des cinq « sans erreur » échoue quand même, et les deux qui peuvent échouer échouent.
       events = [];
       cleanups.cache.mockImplementation(async () => {
         events.push("cache");
@@ -217,7 +224,7 @@ describe("préparer une recherche : la réponse part avant les nettoyages de la 
       expect(failing.headers["content-type"]).toBe(normal.headers["content-type"]);
       expect(stableBody(failing.json())).toEqual(stableBody(normal.json()));
       // Tous les autres sont allés au bout, une fois chacun.
-      expect(events).toEqual(["réponse", "cache", "images", "alertes", "essayage", "historique", "effacees"]);
+      expect(events).toEqual(["réponse", "cache", "images", "alertes", "essayage", "formules", "historique", "effacees"]);
       // Le même journal qu'avant pour les deux qui peuvent échouer ; une ligne pour l'imprévu.
       const messages = logLines.map((line) => line.msg);
       expect(messages).toContain("Échec de la suppression des recherches de plus de 12 mois");
@@ -237,10 +244,10 @@ describe("préparer une recherche : la réponse part avant les nettoyages de la 
     await waitForPrepareCleanups();
     await nextTurn();
     await waitForPrepareCleanups();
-    for (const name of ALL_SIX) expect(cleanups[name]).toHaveBeenCalledTimes(2);
+    for (const name of ALL_SEVEN) expect(cleanups[name]).toHaveBeenCalledTimes(2);
   });
 
-  it("permis : le membre annule pendant la création de la recherche → les six partent quand même, une fois", async () => {
+  it("permis : le membre annule pendant la création de la recherche → les sept partent quand même, une fois", async () => {
     let cut: () => void = () => {};
     const target = await searchesApp({}, () => cut());
     await target.listen({ port: 0, host: "127.0.0.1" });
@@ -256,7 +263,7 @@ describe("préparer une recherche : la réponse part avant les nettoyages de la 
     await vi.waitFor(() => expect(cleanups.effacees).toHaveBeenCalled());
     await waitForPrepareCleanups();
     await nextTurn();
-    for (const name of ALL_SIX) expect(cleanups[name]).toHaveBeenCalledTimes(1);
+    for (const name of ALL_SEVEN) expect(cleanups[name]).toHaveBeenCalledTimes(1);
   });
 
   it("refusé : la recherche n'a pas pu être créée → la même erreur 500 qu'avant, et aucun nettoyage", async () => {
@@ -266,6 +273,6 @@ describe("préparer une recherche : la réponse part avant les nettoyages de la 
     await nextTurn();
     expect(response.statusCode).toBe(500);
     expect(response.json()).toEqual({ error: "internal_error", message: "Une erreur est survenue." });
-    for (const name of ALL_SIX) expect(cleanups[name]).not.toHaveBeenCalled();
+    for (const name of ALL_SEVEN) expect(cleanups[name]).not.toHaveBeenCalled();
   });
 });

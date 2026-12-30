@@ -34,12 +34,14 @@ import forYouRoutes from "./routes/forYou.js";
 import pushTokensRoutes from "./routes/pushTokens.js";
 import wishAlertsRoutes from "./routes/wishAlerts.js";
 import tryonRoutes from "./routes/tryon.js";
+import tryonLiveRoutes from "./routes/tryonLive.js";
 import videoLinksRoutes from "./routes/videoLinks.js";
 import videoLinkAnalysisRoutes from "./routes/videoLinkAnalysis.js";
 import videoLinkFilmstripRoutes from "./routes/videoLinkFilmstrip.js";
 import videoLinkMediaRoutes from "./routes/videoLinkMedia.js";
 import looksRoutes from "./routes/looks.js";
 import affiliationRoutes from "./routes/affiliation.js";
+import membershipRoutes from "./routes/membership.js";
 import { addAffiliateLinksToReplies } from "./lib/affiliation/replyLinks.js";
 import { flushAfterResponse } from "./lib/wishAlertsSend.js";
 import { MULTIPART_LIMITS, isTooManyPartsError } from "./lib/multipartErrors.js";
@@ -201,6 +203,9 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   // Essayage virtuel photo (lot « essayage virtuel »), éteint par défaut :
   // TRYON_ENABLED et le drapeau feature_flags.tryon (routes/tryon.ts).
   await fastify.register(tryonRoutes);
+  // Essayage vidéo et direct (Decart), éteints par défaut : en plus,
+  // TRYON_VIDEO_ENABLED, TRYON_LIVE_ENABLED et la migration 0063.
+  await fastify.register(tryonLiveRoutes);
   await fastify.register(videoLinksRoutes);
   // Analyse automatique d'un lien TikTok ou Instagram (lot « vidéo auto »),
   // coupée par défaut : VIDEO_LINK_ANALYSIS_ENABLED et les réglages du
@@ -219,6 +224,9 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   await fastify.register(looksRoutes);
   // Affiliation : la question de l'accord et le lien d'une boutique. Éteinte : « rien à demander », liens directs.
   await fastify.register(affiliationRoutes);
+  // Les trois formules et l'abonnement Apple (migration 0063) : 404 sans elle ;
+  // les achats aussi tant que SUBSCRIPTIONS_ENABLED est coupé.
+  await fastify.register(membershipRoutes);
 
   // Exclue du filet anti-abus "default" : les sondes de disponibilité de
   // Render l'appellent très régulièrement, ça n'a rien à voir avec un abus.

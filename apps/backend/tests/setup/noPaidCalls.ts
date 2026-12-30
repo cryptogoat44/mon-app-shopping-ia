@@ -11,7 +11,8 @@
 // développement, serveur local des tests) ne changent pas. Le message ne dit
 // que le nom de l'hôte : jamais l'adresse complète, qui porterait la clé.
 
-const PAID_HOSTS = ["serpapi.com", "anthropic.com", "fashn.ai"];
+// Essayage vidéo et direct (30 décembre 2026) : Decart (decart.ai) de même.
+const PAID_HOSTS = ["serpapi.com", "anthropic.com", "fashn.ai", "decart.ai"];
 // Lot notifications : le service d'Expo est gratuit, mais aucun test ne doit
 // envoyer une vraie notification à un téléphone.
 const PUSH_HOSTS = ["exp.host"];

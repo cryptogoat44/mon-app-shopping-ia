@@ -48,6 +48,14 @@ export const RATE_LIMITS = {
   // Affiliation : le lien d'une boutique juste après l'accord (une fois par
   // membre en usage normal). Au-delà : 429, et l'app ouvre le lien direct.
   affiliationLink: { max: 30, windowMs: HOUR },
+  // Abonnement : l'achat signé par Apple, présenté par l'app après un paiement,
+  // à l'ouverture ou par « Restaurer mes achats ». Par membre.
+  applePurchase: { max: 30, windowMs: HOUR },
+  // Messages de l'App Store REFUSÉS (signature fausse, autre app), sans compte :
+  // par adresse. Comme tout arrive par le relais de Render, c'est en pratique un
+  // plafond commun : ceux qu'Apple a vraiment signés ne comptent donc pas, et ne
+  // sont jamais refusés ici (routes/membership.ts).
+  appleNotification: { max: 600, windowMs: MINUTE },
   // Signalement d'un utilisateur ou d'une publication.
   report: { max: 20, windowMs: HOUR },
   // Abonnement à un autre utilisateur — limite un usage abusif type bot de
@@ -348,6 +356,67 @@ export const RATE_LIMITS = {
     scope: "global",
     error: "tryon_rate_limited",
     message: "Les essais sont très demandés en ce moment. Réessayez dans un moment.",
+  },
+  // Essayage vidéo et direct (30 décembre 2026, routes/tryonLive.ts) : chaque
+  // demande peut coûter bien plus cher qu'une photo. Les quotas de la formule
+  // et le budget sont tenus par la base ; ici, les abus.
+  tryonVideoUser: {
+    max: 10,
+    windowMs: HOUR,
+    error: "tryon_rate_limited",
+    message: "Vous avez lancé beaucoup d'essais en peu de temps. Réessayez dans une heure.",
+  },
+  tryonVideoUserDaily: {
+    max: 20,
+    windowMs: DAY,
+    error: "tryon_rate_limited",
+    message: "Vous avez lancé beaucoup d'essais aujourd'hui. Réessayez demain.",
+  },
+  // Un direct arrêté tôt est décompté au membre à sa durée réelle, mais rien ne
+  // permet de reprendre le jeton déjà donné : une app modifiée pourrait
+  // continuer jusqu'à la durée accordée. La dépense compte donc le jeton entier,
+  // et ces deux limites bornent ce qu'un membre peut coûter.
+  tryonLiveUser: {
+    max: 10,
+    windowMs: HOUR,
+    error: "tryon_rate_limited",
+    message: "Vous avez lancé beaucoup d'essais en peu de temps. Réessayez dans une heure.",
+  },
+  tryonLiveUserDaily: {
+    max: 20,
+    windowMs: DAY,
+    error: "tryon_rate_limited",
+    message: "Vous avez lancé beaucoup d'essais aujourd'hui. Réessayez demain.",
+  },
+  // Vidéos et directs de tout le service, comptés ensemble, une fois réservés :
+  // les demandes refusées d'un seul membre n'arrêtent pas celles des autres.
+  tryonLiveGlobal: {
+    max: 100,
+    windowMs: HOUR,
+    scope: "global",
+    error: "tryon_rate_limited",
+    message: "Les essais sont très demandés en ce moment. Réessayez dans un moment.",
+  },
+  // Suivre un essai : état d'une vidéo (toutes les 3 à 5 s), signe de vie et fin d'un direct.
+  tryonFollow: {
+    max: 60,
+    windowMs: MINUTE,
+    error: "tryon_rate_limited",
+    message: "Trop de demandes en peu de temps. Réessayez dans un instant.",
+  },
+  // Télécharger la vidéo produite (relayée par le serveur).
+  tryonVideoContent: {
+    max: 30,
+    windowMs: HOUR,
+    error: "tryon_rate_limited",
+    message: "Trop de demandes en peu de temps. Réessayez dans un instant.",
+  },
+  // Changer de pièce pendant un direct.
+  tryonLivePiece: {
+    max: 120,
+    windowMs: HOUR,
+    error: "tryon_rate_limited",
+    message: "Trop de demandes en peu de temps. Réessayez dans un instant.",
   },
   // Signaler un résultat.
   tryonReport: {

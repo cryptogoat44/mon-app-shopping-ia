@@ -17,7 +17,7 @@ fastify
     scheduleLeaseCleanup(fastify);
     // Vérification des prix la nuit (NIGHT_PRICE_CHECK_ENABLED, éteinte par défaut).
     startNightPrices(fastify);
-    // Programmes d'affiliation Awin (AFFILIATE_ENABLED, éteinte par défaut).
+    // Affiliation Awin (AFFILIATE_ENABLED, éteinte par défaut) : programmes et achats à récompenser.
     startAwin(fastify);
   })
   .catch((error) => {

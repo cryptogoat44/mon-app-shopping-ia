@@ -16,9 +16,12 @@
 // Conditions : interrupteur allumé (sinon ce fichier n'est même pas branché),
 // membre connecté qui a accepté, programme actif pour ce site (programmes.ts).
 // Un visiteur sans compte (page look) reçoit toujours le lien direct.
+// Les liens portent la référence des récompenses du membre (rewards.ts) : elle
+// ne va que dans SA réponse, jamais dans la base ni dans un cache commun.
 import type { FastifyInstance } from "fastify";
 import { affiliateChoice } from "./consent.js";
 import { activeProgrammes, affiliateLinkFor } from "./programmes.js";
+import { rewardReference } from "./rewards.js";
 
 type LinkFor = (merchantUrl: string) => string | null;
 type Fields = Record<string, unknown>;
@@ -62,7 +65,9 @@ export function addAffiliateLinksToReplies(fastify: FastifyInstance): void {
     // Aucune boutique affiliée dans cette réponse : rien à lire dans la base.
     if (linked === payload) return payload;
     try {
-      return (await affiliateChoice(fastify, request.user.id)) === "granted" ? linked : payload;
+      if ((await affiliateChoice(fastify, request.user.id)) !== "granted") return payload;
+      const reference = await rewardReference(fastify, request.user.id);
+      return reference === null ? linked : withAffiliateLinks(payload, (shop) => affiliateLinkFor(shop, undefined, reference));
     } catch {
       return payload;
     }
