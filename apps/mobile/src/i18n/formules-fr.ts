@@ -31,9 +31,9 @@ export const formulesFr = {
     photos,
     live: (n: number) => `${times(n, "minute", "minutes")} de miroir en direct`,
     videosAndPhotos: (videoCount: number, photoCount: number) => `${videos(videoCount)}, ${photos(photoCount)}`,
-    /** Le nombre vient du serveur. Dessous, si les achats rapportent : ce qu'un achat ajoute (mots cités dans les conditions). */
+    /** Le nombre vient du serveur. Dessous, si les récompenses sont ouvertes : ce qu'un achat ajoute (phrase du fondateur, citée dans le document de l'avocat). */
     searches: (n: number) => `${searches(n)} par mois`,
-    searchesMore: (n: number) => `Chaque achat signalé par une boutique en ajoute ${count(n)}.`,
+    searchesMore: (n: number) => `Si vous activez les récompenses, un achat signalé par une boutique partenaire en ajoute ${count(n)}, valables jusqu'au renouvellement.`,
     current: "Votre formule",
     /** `day` : « 14 janvier ». Les compteurs repartent à la date du membre, pas le 1er. */
     freeNow: (searchCount: number, photoCount: number, day: string) => `Votre formule gratuite : ${searches(searchCount)} et ${photos(photoCount)}, jusqu'au ${day}.`,
@@ -47,6 +47,12 @@ export const formulesFr = {
     unavailable: "Les formules ne sont pas disponibles pour le moment.",
   },
   /** Ce qu'a donné un achat, ou « Restaurer ». */
+  // La date de naissance avant un premier abonnement ; le reste des mots est celui du premier essayage (i18n/tryon-fr.ts).
+  age: {
+    body: (age: number) => `Les abonnements sont réservés aux personnes de ${age} ans et plus.`,
+    note: "Votre date n'est pas conservée.",
+    submit: "Continuer",
+  },
   outcome: {
     active: (name: string) => `Votre formule ${name} est ouverte.`,
     later: (now: string, day: string, next: string) => `C'est noté. ${nextPlan(now, day, next)}`,

@@ -1,7 +1,7 @@
 // Les formules : les deux appels au serveur, et eux seuls.
-import type { AppleTransactionResponse, MembershipStatus } from "@monapp/shared-types";
+import type { AppleTransactionResponse, MembershipStatus, SubscriptionAgeRequest, SubscriptionAgeResponse } from "@monapp/shared-types";
 import { authorizedFetch } from "./api";
-import { readAppleTransaction, readMembership } from "./membership-read";
+import { readAppleTransaction, readMembership, readSubscriptionAge } from "./membership-read";
 
 /** Réponse sans la forme attendue. Le message est un code, jamais montré tel quel. */
 export class MembershipResponseError extends Error {
@@ -20,6 +20,14 @@ export async function fetchMembership(): Promise<MembershipStatus> {
   const status = readMembership(await jsonOf(await authorizedFetch("/api/membership", { cache: "no-store" })));
   if (!status) throw new MembershipResponseError();
   return status;
+}
+
+/** La date de naissance, avant un premier abonnement : elle part une fois, le serveur ne garde que « majeur » ou « mineur ». */
+export async function sendSubscriptionAge(birthDate: string): Promise<SubscriptionAgeResponse["subscriptionAge"]> {
+  const response = await authorizedFetch("/api/membership/age", { method: "POST", body: JSON.stringify({ birthDate } satisfies SubscriptionAgeRequest) });
+  const age = readSubscriptionAge(await jsonOf(response));
+  if (!age) throw new MembershipResponseError();
+  return age;
 }
 
 /** L'achat signé par Apple, tel que l'iPhone le donne : le serveur seul vérifie la signature et ouvre la formule. */

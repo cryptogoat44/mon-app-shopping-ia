@@ -17,6 +17,7 @@ Chaque alerte écrit une ligne `Alerte` dans le journal de Render et, si
 | `plafond_ia` | 300 analyses de l'IA dans la journée | une par jour |
 | `echecs_repetes` | 5 échecs en 15 minutes de l'IA (vidéo, voie C), de Google Shopping ou du service vidéo (`source` = `service_video` : service injoignable ou trop lent, bloqué par TikTok ou Instagram, secret différent des deux côtés, pour l'analyse des liens comme pour l'image du moment `POST /api/video-links/frame` ; pour couper l'analyse des liens : `VIDEO_LINK_ANALYSIS_ENABLED`, l'image du moment : `VIDEO_LINK_FRAME_ENABLED`) | une par heure au plus |
 | `fichier_masque` | après 3 essais (un quart d'heure environ), le stockage refuse encore de déplacer une photo : masquée mais encore à son adresse publique (`etape` = `masquage`), rétablie mais pas revenue (`retour`), ou à effacer mais encore là (`effacement`). Le serveur recommence tout seul ; regarder Supabase → Storage | une par jour au plus, par étape |
+| `abonnement_age` | un abonnement a été payé chez Apple par un membre qui n'a pas prouvé ses 18 ans (`age` = `inconnu` : ancienne app, ou achat fait depuis l'App Store ; `mineur` : il a déclaré une date de moins de 18 ans). L'achat est inscrit et la formule ouverte : jamais un paiement perdu. Que faire : voir « Abonnement sans âge vérifié » plus bas | une par jour au plus, par cas |
 | `signalement` | un nouveau signalement attend la modération | une par contenu signalé (les signalements suivants du même contenu se regroupent) |
 | `masquage_auto` | un contenu signalé par 3 personnes différentes vient d'être masqué (ou une photo dès le premier signalement « inapproprié », si `MODERATION_HIDE_FIRST_REPORT` est allumé) | une par contenu |
 
@@ -33,6 +34,25 @@ Jamais de compte, d'adresse ni de contenu : le type, et des valeurs comme
 « post » ou « spam ». Rien sur la personne qui signale. Les deux dernières
 lignes portent aussi le tag `moderation` (chantier 3) : une règle déjà créée
 sur ce tag continue de marcher.
+
+## Abonnement sans âge vérifié
+
+L'alerte ne dit jamais qui : la requête suivante, dans Supabase → SQL Editor, donne
+les abonnements en cours dont le membre n'est pas « majeur » (elle lit seulement) :
+
+```sql
+select a.user_id, t.age_status, a.product_id, a.started_at, a.ends_at
+from apple_transactions a
+left join tryon_profiles t on t.user_id = a.user_id
+where a.ends_at > now() and a.revoked_at is null and a.user_id is not null
+  and t.age_status is distinct from 'adult'
+order by a.started_at desc;
+```
+
+`age_status` vide : l'âge sera demandé avant le prochain achat ; rien à faire.
+`minor` : l'essayage est déjà fermé à ce membre. Seul Apple rembourse : le membre
+(ou son parent) le demande sur reportaproblem.apple.com, et la formule s'arrête
+toute seule quand Apple l'annonce au serveur.
 
 ## Essayage virtuel (éteint par défaut)
 

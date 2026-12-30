@@ -169,12 +169,12 @@ describe("« Ma formule » et « Mon abonnement »", () => {
     expect(monthlySearches(subscriber({ fairUseSearches: null }))).toBe(1234);
     // Les mots validés par le fondateur, cités dans le document de l'avocat.
     expect(spaced(formulesFr.offers.searches(500))).toBe("500 recherches par mois");
-    expect(formulesFr.offers.searchesMore(100)).toBe("Chaque achat signalé par une boutique en ajoute 100.");
+    expect(formulesFr.offers.searchesMore(100)).toBe("Si vous activez les récompenses, un achat signalé par une boutique partenaire en ajoute 100, valables jusqu'au renouvellement.");
     expect(spaced(formulesEn.offers.searches(500))).toBe("500 searches per month");
-    expect(formulesEn.offers.searchesMore(100)).toBe("Each purchase reported by a shop adds 100 more.");
+    expect(formulesEn.offers.searchesMore(100)).toBe("If you turn on rewards, a purchase reported by a partner shop adds 100 more, valid until your plan renews.");
     expect(texts(formulesFr).join() + texts(formulesEn).join()).not.toMatch(/dans la journée|in one day|illimité|unlimited/i);
-    // Ce qu'un achat ajoute ne se promet qu'à qui peut le recevoir (rewardPromise), sous les recherches de chaque carte.
-    expect(code("app/(app)/formules.tsx")).toContain("const gain = rewardPromise(sold, useRewards());");
+    // Ce qu'un achat ajoute ne se dit que si le serveur a ouvert les récompenses.
+    expect(code("app/(app)/formules.tsx")).toContain("const gain = rewardGain(sold);");
   });
 });
 
@@ -301,5 +301,19 @@ describe("les écrans", () => {
     expect(mine).toContain("const canChoose = forSale && status !== null && firstChoice(status) !== null;");
     expect(mine).toMatch(/canChoose \? <SettingsRow title=\{mine\.change\}/);
     expect(mine).toMatch(/: canChoose \? \(\s*<Button label=\{mine\.see\}/);
+  });
+
+  it("18 ans : la date de naissance avant la feuille d'Apple, une seule fois ; le champ est celui du premier essayage", () => {
+    const screen = code("app/(app)/formules.tsx");
+    const buy = screen.slice(screen.indexOf("async function buy("), screen.indexOf("async function restore("));
+    expect(buy.indexOf('sold?.subscriptionAge === "unknown"')).toBeGreaterThan(0);
+    expect(buy.indexOf("if (!adult) return;")).toBeLessThan(buy.indexOf("buyFormula("));
+    // La feuille d'Apple attend que celle-ci soit partie : la réponse n'est donnée qu'à `onDismiss`.
+    const sheet = code("components/subscription-age-sheet.tsx");
+    expect(sheet).toContain("onDismiss={() => onAnswer(adult.current)}");
+    expect(sheet).toContain("text.body(SUBSCRIPTION_MINIMUM_AGE)");
+    for (const file of ["components/subscription-age-sheet.tsx", "components/tryon-access-sheet.tsx"]) expect(code(file), file).toContain("<BirthDateField");
+    // « Restaurer » ne demande rien : c'est déjà payé.
+    expect(screen.slice(screen.indexOf("async function restore("), screen.indexOf("const [heights"))).not.toContain("askAge");
   });
 });

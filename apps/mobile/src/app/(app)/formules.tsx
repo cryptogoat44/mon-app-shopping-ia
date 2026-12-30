@@ -10,19 +10,20 @@ import { CloseIcon } from "@/components/icons";
 import { LinkPressable } from "@/components/link-pressable";
 import { FirstLoadPlaceholder, LoadingIndicator } from "@/components/refresh-control";
 import { SafeAreaView } from "@/components/safe-area";
+import { SubscriptionAgeSheet } from "@/components/subscription-age-sheet";
 import { HEADER_HEIGHT, HEADER_ICON_SIZE, HeaderButton, HeaderHairline, LARGE_TITLE_MAX_SCALE, ScreenTitle, useScrolledUnder } from "@/components/screen-header";
 import { getActiveLocale } from "@/i18n";
 import { formulesText } from "@/i18n/formules";
 import { formatDayMonth } from "@/lib/format";
 import { firstChoice, hasSubscription, isRunning, offerLines, outcomeNotice, type OutcomeNotice } from "@/lib/formulas";
+import { refreshMembership } from "@/lib/membership";
 import type { PurchaseOutcome, StorePrices } from "@/lib/purchase-flow";
 import { buyFormula, loadPrices, manageSubscription, restorePurchases } from "@/lib/store-purchase";
 import { ACCESSIBILITY_TEXT_SCALE_FROM, asOneWord, blockWidth, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { useToast } from "@/lib/toast-context";
-import { rewardPromise } from "@/lib/rewards";
+import { rewardGain } from "@/lib/rewards";
 import { useFreshMembership } from "@/lib/use-fresh-membership";
 import { useReduceMotion } from "@/lib/use-reduce-motion";
-import { useRewards } from "@/lib/use-rewards";
 import { lienSouligne } from "@/theme/accent";
 import { withPressed } from "@/theme/pressed";
 import { color, font, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
@@ -64,8 +65,9 @@ export default function FormulasScreen() {
   const chosen = sold ? (sold.offers.find((offer) => offer.productId === picked && !isRunning(sold, offer.formula)) ?? firstChoice(sold)) : null;
   const price = chosen ? prices?.[chosen.productId] : undefined;
   const resetDay = sold ? asOneWord(formatDayMonth(sold.resetsOn, getActiveLocale())) : "";
-  // Ce qu'un achat ajoute vraiment à ce membre (lib/rewards.ts) ; rien n'est promis si les récompenses sont fermées ou refusées.
-  const gain = rewardPromise(sold, useRewards());
+  // Ce qu'un achat ajoute, dit seulement si le serveur a ouvert les récompenses (`purchaseBonus`). « Si vous activez » : la phrase
+  // vaut aussi pour qui ne les a pas encore activées.
+  const gain = rewardGain(sold);
   const more = gain && gain.searches > 0 ? text.searchesMore(gain.searches) : null;
   const freeNow = sold?.formula === "gratuit" && sold.searches && sold.photos ? text.freeNow(sold.searches.limit, sold.photos.limit, resetDay) : null;
 
@@ -86,8 +88,24 @@ export default function FormulasScreen() {
     if (navigation.isFocused()) close();
   }
 
+  // 18 ans partout : la date de naissance d'abord, si le serveur ne la connaît pas encore. Le bouton attend la réponse ; la feuille
+  // d'Apple ne s'ouvre qu'une fois celle-ci partie.
+  const [askingAge, setAskingAge] = useState(false);
+  const answerAge = useRef<((adult: boolean) => void) | null>(null);
+  const askAge = () =>
+    new Promise<boolean>((resolve) => {
+      answerAge.current = resolve;
+      setAskingAge(true);
+    });
+
   async function buy(offer: MembershipOffer) {
     setNotice(null);
+    if (sold?.subscriptionAge === "unknown") {
+      const adult = await askAge();
+      // La réponse est au serveur : elle n'est pas redemandée si la feuille d'Apple est refermée sans acheter.
+      void refreshMembership().catch(() => undefined);
+      if (!adult) return;
+    }
     tell(await buyFormula(offer.productId), offer);
   }
 
@@ -201,6 +219,14 @@ export default function FormulasScreen() {
         </ScrollView>
         {footerInPage ? null : footer}
       </View>
+      <SubscriptionAgeSheet
+        visible={askingAge}
+        onClose={() => setAskingAge(false)}
+        onAnswer={(adult) => {
+          answerAge.current?.(adult);
+          answerAge.current = null;
+        }}
+      />
     </SafeAreaView>
   );
 }

@@ -4335,8 +4335,23 @@ export interface MembershipStatus {
   live: FormulaCounter | null;
   /** Ce que rapporte chaque achat signalé par une boutique partenaire ; null : récompenses pas encore ouvertes. */
   purchaseBonus: { searches: number; photos: number } | null;
+  /** Un abonnement se prend à SUBSCRIPTION_MINIMUM_AGE ans, partout. « unknown » : la date de naissance est demandée avant
+   * l'achat (POST /api/membership/age). Absent : serveur plus ancien, qui ne la demande pas. */
+  subscriptionAge?: TryonAgeGate;
   /** Les abonnements en vente ; vide : aucun. Les prix viennent toujours de l'App Store. */
   offers: MembershipOffer[];
+}
+
+/** L'âge pour prendre un abonnement, dans tous les pays (décision du fondateur, 30 décembre 2026). */
+export const SUBSCRIPTION_MINIMUM_AGE = 18;
+
+/** POST /api/membership/age : date de naissance AAAA-MM-JJ (jamais gardée, seul « majeur » ou « mineur » l'est). */
+export interface SubscriptionAgeRequest {
+  birthDate: string;
+}
+
+export interface SubscriptionAgeResponse {
+  subscriptionAge: Exclude<TryonAgeGate, "unknown">;
 }
 
 export interface MembershipOffer {

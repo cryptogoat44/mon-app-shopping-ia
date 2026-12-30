@@ -13,6 +13,8 @@
 // - plafond_ia : plafond du jour de l'IA d'Anthropic atteint ;
 // - echecs_repetes : 5 échecs ou plus en 15 minutes chez un fournisseur
 //   (IA de l'analyse vidéo, IA de la voie C, Google Shopping) ;
+// - abonnement_age : un abonnement payé chez Apple par un membre dont les
+//   18 ans ne sont pas vérifiés (inscrit quand même, routes/membership.ts) ;
 // - fichier_masque : une photo masquée n'a pas pu quitter son adresse
 //   publique, revenir ou s'effacer, après 3 essais (lib/moderationFiles.ts).
 // Les signalements (« signalement », « masquage_auto ») portent le même tag
@@ -23,7 +25,7 @@
 import { randomUUID } from "node:crypto";
 import { captureAlert } from "./sentry.js";
 
-export type AlertKind = "disjoncteur" | "plafond_recherches" | "seuil_recherches" | "plafond_ia" | "echecs_repetes" | "fichier_masque";
+export type AlertKind = "disjoncteur" | "plafond_recherches" | "seuil_recherches" | "plafond_ia" | "echecs_repetes" | "fichier_masque" | "abonnement_age";
 
 export const ALERT_LOG_MESSAGE = "Alerte";
 

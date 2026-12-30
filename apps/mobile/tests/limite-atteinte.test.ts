@@ -248,6 +248,9 @@ describe("la part du mois utilisée : la feuille", () => {
     expect(firstOffer({ ...FREE, photos: null }, TRYON)).toBeNull();
     expect(firstOffer(FREE, { enabled: false } as TryonStatus)).toBeNull();
     expect(firstOffer(FREE, { ...TRYON, ageGate: "minor" } as TryonStatus)).toBeNull();
+    // Moins de 18 ans déclaré avant un achat : plus rien à vendre, quel que soit l'âge demandé par l'essayage.
+    expect(firstOffer({ ...FREE, subscriptionAge: "minor" }, TRYON)).toBeNull();
+    expect(firstOffer({ ...FREE, subscriptionAge: "unknown" }, TRYON)).not.toBeNull();
     expect(firstOffer(VIDEO, TRYON)).toBeNull();
     // `tryon` (relecture) : l'écran des formules suit la même règle, un mineur n'y arrive par aucun chemin.
     expect(source("src/components/limit-sheet.tsx")).toContain("const offer = formulasForSale(member, tryon) ? firstOffer(member, tryon) : null;");

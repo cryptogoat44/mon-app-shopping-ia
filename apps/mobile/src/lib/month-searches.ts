@@ -92,9 +92,9 @@ export interface LimitSheetView {
 }
 
 /** L'essayage est-il ouvert à ce membre ? Une formule se vend pour l'essayage : fermé, ou réservé aux majeurs, elle n'est
- * pas proposée. */
+ * pas proposée. De même à qui a déclaré moins de 18 ans avant un achat. */
 export function tryonOpenFor(member: MembershipStatus, tryon: TryonStatus): boolean {
-  return member.photos !== null && tryon.enabled && tryon.ageGate !== "minor";
+  return member.photos !== null && tryon.enabled && tryon.ageGate !== "minor" && member.subscriptionAge !== "minor";
 }
 
 /** La moins chère des formules à proposer ici : son prix est celui de « à partir de ». null : aucune à proposer (pas

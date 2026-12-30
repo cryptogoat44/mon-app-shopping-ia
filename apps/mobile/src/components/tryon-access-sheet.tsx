@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Keyboard, Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Keyboard, Pressable, ScrollView, Text, View, type TextInput, useWindowDimensions } from "react-native";
+import { BirthDateField } from "@/components/birth-date-field";
 import { Button } from "@/components/button";
 import { ErrorMessage } from "@/components/error-message";
 import { Sheet } from "@/components/sheet";
@@ -7,15 +8,15 @@ import { TextSheet, type TextSheetSection } from "@/components/text-sheet";
 import { getActiveLocale, t } from "@/i18n";
 import { tryonText } from "@/i18n/tryon";
 import { TRYON_CONSENT_TEXT_VERSION } from "@/i18n/tryon-fr";
-import { isoBirthDate, typeBirthDate } from "@/lib/birth-date-field";
-import { asOneWord, buttonLabelMaxScale, contentWidth, lineValueStacked, wordSafeMaxScale } from "@/lib/text-fit";
+import { isoBirthDate } from "@/lib/birth-date-field";
+import { asOneWord, buttonLabelMaxScale, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { acceptTryonConsent, submitBirthDate } from "@/lib/tryon-api";
 import { birthDateIssueMessage, failureNeedsStatus, failureOf, failureView, parisDay, stepForStatus } from "@/lib/tryon-flow";
 import { checkBirthDate } from "@/lib/tryon-read";
 import { refreshTryonStatus, tryonStatus, updateTryonStatus } from "@/lib/tryon-status";
 import { useTryonStatus } from "@/lib/use-tryon-status";
 import { withPressed } from "@/theme/pressed";
-import { color, font, getActiveScheme, lineHeight, radius, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
+import { color, font, lineHeight, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
 // Le premier essayage (croquis « accord », validé par le fondateur le 30 décembre 2026 : « Une seule feuille, une seule
@@ -40,13 +41,11 @@ function details(): TextSheetSection[] {
 export function TryonAccessSheet({ visible, onClose, onDismiss, onGranted }: { visible: boolean; onClose: () => void; onDismiss: () => void; onGranted: () => void }) {
   const status = useTryonStatus();
   const [birth, setBirth] = useState("");
-  const [focused, setFocused] = useState(false);
+  const focused = useRef(false);
   const [problem, setProblem] = useState<{ field: boolean; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [more, setMore] = useState(false);
-  const { width, fontScale } = useWindowDimensions();
-  // Le nom à gauche et la date à droite ; l'un sous l'autre dès qu'ils ne tiennent plus sur la ligne.
-  const stacked = lineValueStacked(contentWidth(width) - 2 * space.page, fontScale, tryonText.age.label, tryonText.first.birthPlaceholder, space.md);
+  const { width } = useWindowDimensions();
   // Double appui avant le nouveau rendu : une seule demande part.
   const acting = useRef(false);
   const open = useRef(visible);
@@ -140,7 +139,7 @@ export function TryonAccessSheet({ visible, onClose, onDismiss, onGranted }: { v
         showsHorizontalScrollIndicator={false}
         // Le clavier vient de prendre sa place : la date reste en vue.
         onLayout={() => {
-          if (focused) scroll.current?.scrollToEnd({ animated: true });
+          if (focused.current) scroll.current?.scrollToEnd({ animated: true });
         }}
       >
         {heading}
@@ -167,33 +166,19 @@ export function TryonAccessSheet({ visible, onClose, onDismiss, onGranted }: { v
             </Pressable>
             {asksBirth ? (
               <>
-                {/* Toute la capsule ouvre le clavier ; VoiceOver ne lit que le champ, sous son nom. */}
-                <Pressable onPress={() => field.current?.focus()} accessible={false} style={[styles.field, stacked ? styles.fieldStacked : null, focused ? styles.fieldFocused : null, problem?.field ? styles.fieldInvalid : null]}>
-                  <Text style={styles.label} accessible={false} accessibilityElementsHidden importantForAccessibility="no">
-                    {tryonText.age.label}
-                  </Text>
-                  <TextInput
-                    ref={field}
-                    value={birth}
-                    onChangeText={(typed) => {
-                      setProblem(null);
-                      setBirth((before) => typeBirthDate(before, typed));
-                    }}
-                    onFocus={() => setFocused(true)}
-                    onBlur={() => setFocused(false)}
-                    editable={!busy}
-                    placeholder={tryonText.first.birthPlaceholder}
-                    placeholderTextColor={color.acier}
-                    keyboardType="number-pad"
-                    keyboardAppearance={getActiveScheme()}
-                    textContentType="birthdate"
-                    autoComplete="off"
-                    accessibilityLabel={tryonText.age.label}
-                    accessibilityHint={problem?.field ? problem.message : tryonText.first.birthPlaceholder}
-                    style={[styles.input, stacked ? styles.inputStacked : null]}
-                    testID="date-de-naissance"
-                  />
-                </Pressable>
+                <BirthDateField
+                  value={birth}
+                  onChange={(next) => {
+                    setProblem(null);
+                    setBirth(next);
+                  }}
+                  onFocusChange={(next) => {
+                    focused.current = next;
+                  }}
+                  problem={problem?.field ? problem.message : null}
+                  editable={!busy}
+                  inputRef={field}
+                />
                 <Text style={styles.note}>
                   {tryonText.first.birthNote} {tryonText.first.birthFinal}
                 </Text>
@@ -217,25 +202,6 @@ const styles = themedStyles(() => ({
   more: { minHeight: size.touchTarget, justifyContent: "center" },
   moreWord: { color: color.encre },
   note: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
-  // Le champ commun (components/text-field.tsx), avec son nom dedans.
-  field: {
-    minHeight: size.field,
-    borderRadius: radius.field,
-    borderCurve: "continuous",
-    borderWidth: 1,
-    borderColor: getActiveScheme() === "dark" ? color.poseBloc : color.plinthe,
-    backgroundColor: getActiveScheme() === "dark" ? color.poseBloc : color.plinthe,
-    paddingHorizontal: space.page - 1,
-    flexDirection: "row",
-    alignItems: "center",
-    columnGap: space.md,
-  },
-  fieldStacked: { flexDirection: "column", alignItems: "stretch", paddingTop: space.cell, paddingBottom: space.xs },
-  fieldFocused: { borderColor: color.encre },
-  fieldInvalid: { borderColor: color.erreur },
-  label: { fontSize: font.button, lineHeight: lineHeight.button, color: color.encre },
-  input: { flex: 1, minWidth: 0, minHeight: size.touchTarget, fontSize: font.button, color: color.encre, textAlign: "right", fontVariant: ["tabular-nums"], outlineStyle: "solid", outlineWidth: 0 },
-  inputStacked: { flex: 0, textAlign: "left" },
   error: { fontSize: font.caption, lineHeight: lineHeight.caption },
   foot: { gap: space.xs },
 }));

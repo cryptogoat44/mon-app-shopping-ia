@@ -27,7 +27,7 @@ export const formulesEn: FormulesCatalog = {
     live: (n: number) => `${times(n, "minute", "minutes")} of live mirror`,
     videosAndPhotos: (videoCount: number, photoCount: number) => `${videos(videoCount)}, ${photos(photoCount)}`,
     searches: (n: number) => `${searches(n)} per month`,
-    searchesMore: (n: number) => `Each purchase reported by a shop adds ${count(n)} more.`,
+    searchesMore: (n: number) => `If you turn on rewards, a purchase reported by a partner shop adds ${count(n)} more, valid until your plan renews.`,
     current: "Your plan",
     freeNow: (searchCount: number, photoCount: number, day: string) => `Your free plan: ${searches(searchCount)} and ${photos(photoCount)}, until ${day}.`,
     subscribe: (price: string) => `Subscribe · ${price}`,
@@ -38,6 +38,11 @@ export const formulesEn: FormulesCatalog = {
     pricesFailed: "The App Store prices couldn't be loaded.",
     retry: "Try again",
     unavailable: "Plans aren't available right now.",
+  },
+  age: {
+    body: (age: number) => `Subscriptions are for people aged ${age} and over.`,
+    note: "Your date isn't kept.",
+    submit: "Continue",
   },
   outcome: {
     active: (name: string) => `Your ${name} plan is open.`,

@@ -16,7 +16,7 @@ const INPUT_ALLOWED: Record<string, string> = {
   "components/search-field.tsx":
     "LE champ de recherche (Fil, Messages, Envies, listes de membres, « Envoyer à… », les personnes à identifier) : la loupe et la croix dans la capsule ; aucun de ces écrans n'a plus de champ à lui",
   "app/(app)/conversation.tsx": "la zone d'écriture d'un message : la capsule avec le rond d'envoi dedans (croquis « Conversation »)",
-  "components/tryon-access-sheet.tsx": "la date de naissance du premier essayage : son nom à gauche, la date à droite, qui se met en forme en l'écrivant (croquis « accord » validé le 30 décembre 2026)",
+  "components/birth-date-field.tsx": "la date de naissance, avant le premier essayage et avant un abonnement : son nom à gauche, la date à droite, qui se met en forme en l'écrivant (croquis « accord » validé le 30 décembre 2026)",
   "components/write-bar.tsx": "la barre où l'on écrit un mot et l'envoie (« Nouvelle collection ») : la même capsule que dans Messages, le rond noir dedans (croquis validé le 28 décembre 2026)",
   "components/recent-searches.tsx": "le champ de recherche de Spotter (R5, croquis 14), dans la barre qui monte en haut",
   "components/spot-launch-views.tsx": "le champ des mots d'une recherche de pièce (« Préciser », croquis 22) : un champ de recherche",
