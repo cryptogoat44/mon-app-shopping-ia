@@ -47,7 +47,7 @@ describe("lookupVideoLink garde le coupe-circuit du serveur `instagramControls`"
     expect(gate).toContain('if (kind === "lookup" || kind === "shortLink") return setLookup(undefined);');
     expect(gate).toContain('if (stage.kind !== "checking" || lookup === undefined || consent === null || start.pending) return;');
     // Un échec passager ne vaut pas une réponse : `lookup` reste inconnu.
-    expect(gate).toContain('if (!absent && reason === "embed_busy") return failed("server_unknown", "lookup");');
+    expect(gate).toContain('if (!absent && (reason === "embed_busy" || error instanceof NoSessionError)) return failed("server_unknown", "lookup");');
   });
 
   it("script coupé : l'app ne connaît ni l'instant ni la photo affichés dans la carte d'Instagram ; refusé : « 0:00 » ou « 1 » inventés", () => {

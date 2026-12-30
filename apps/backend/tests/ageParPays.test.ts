@@ -93,6 +93,23 @@ describe("l'inscription", () => {
   });
 });
 
+// Relecture du build 17 : le serveur est mis en ligne AVANT l'app. Les builds 15 et 16 ne connaissent pas « minimum_age ».
+describe("un iPhone encore sous le build 17", () => {
+  it("finit son inscription comme avant, États-Unis compris ; à partir du build 17, 18 ans", async () => {
+    await signingUp();
+    const old = { ...AMERICAN, "x-spotto-build": "16" };
+    expect((await declare(FIFTEEN, old)).statusCode).toBe(204);
+    expect((await complete(old)).statusCode).toBe(200);
+    await app!.close();
+    await signingUp();
+    const recent = { ...AMERICAN, "x-spotto-build": "17" };
+    expect((await declare(FIFTEEN, recent)).statusCode).toBe(403);
+    expect((await complete(recent)).statusCode).toBe(403);
+    // Un numéro illisible ne lève pas la règle.
+    expect((await declare(FIFTEEN, { ...AMERICAN, "x-spotto-build": "abc" })).statusCode).toBe(403);
+  });
+});
+
 describe("les comptes existants", () => {
   it("un membre déjà inscrit change son profil partout, États-Unis compris, sans rien certifier de nouveau", async () => {
     await signingUp("camille");

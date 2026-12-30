@@ -39,6 +39,7 @@ import { lienDansUnePhrase, lienSouligne } from "@/theme/accent";
 import { t } from "@/i18n";
 import { track } from "@/lib/analytics";
 import { fetchInstagramEmbed, lookupVideoLink } from "@/lib/api";
+import { NoSessionError } from "@/lib/api-error";
 import { connectivity } from "@/lib/connectivity";
 import { features } from "@/lib/features";
 import { importPhotoForSpotter } from "@/lib/image-import";
@@ -170,10 +171,12 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
       .catch((error: unknown) => {
         if (!live) return;
         const reason = embedFailureReason(error);
-        // Un refus de notre serveur (session, compte suspendu) ou un lecteur absent de ce build : dit tout de suite.
+        // Un refus de notre serveur (session, compte suspendu) ou un lecteur absent de ce build : dit tout de suite. Sans
+        // session SUR L'APPAREIL (NoSessionError), rien n'a été refusé : elle n'a pas pu être renouvelée, faute de réseau ; un
+        // membre vraiment déconnecté n'est plus sur cet écran.
         const blocked = decidePlayer({ platform, os: "ios", build: features, server: null, snapshotReady: snapshotAvailable, consent: false });
         const absent = blocked.kind === "fallback" && blocked.reason !== "server_unknown";
-        if (!absent && reason === "embed_busy") return failed("server_unknown", "lookup");
+        if (!absent && (reason === "embed_busy" || error instanceof NoSessionError)) return failed("server_unknown", "lookup");
         if (!absent && reason === "embed_limited") return failed("embed_limited", "lookup", error);
         setLookup(null);
       });
@@ -255,6 +258,7 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
         // Une panne passagère : redemandé tout seul ; build 11 : nos limites par membre (429), après le délai donné par le
         // serveur (en-tête Retry-After).
         if (reason === "embed_busy" || reason === "embed_limited") return failed(reason, "embed", error);
+        if (error instanceof NoSessionError) return failed("embed_busy", "embed");
         // Meta refuse d'intégrer la publication (compte privé, retirée, partage désactivé) : la carte « À voir dans
         // Instagram », raison « refusée ».
         setStage((current) => (current.kind !== "instagram" ? current : reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason }));
@@ -431,11 +435,12 @@ export function OfficialGate({ url, platform, search }: OfficialGateProps) {
               onReady={settled}
               onReopen={stage.silent >= PLAYER_PAGE_REOPENINGS ? undefined : pageSilent}
               onUnplayable={() => setStage((current) => (current.kind === "instagram" ? { ...current, unplayable: "app_only" } : current))}
-              onCrash={(seconds) =>
-                setStage((current) =>
-                  current.kind !== "instagram" ? current : current.mount >= 1 ? { kind: "fallback", reason: "webview_error" } : { ...current, mount: current.mount + 1, resumeAt: seconds }
-                )
-              }
+              onCrash={(seconds) => {
+                // Une première fois, la page repart aussitôt ; ensuite c'est une panne passagère comme une autre : rouverte
+                // toute seule, avec des attentes qui s'allongent (avant : « ne peut pas être lue ici », sans autre essai).
+                if (stage.mount >= 1) return toFallback("webview_error");
+                setStage((current) => (current.kind !== "instagram" ? current : { ...current, mount: current.mount + 1, resumeAt: seconds }));
+              }}
               onShot={onShot}
               {...below}
               waitingSince={openedAt}

@@ -5,7 +5,8 @@
 //
 // Seulement pour s'inscrire : un compte déjà complet n'est jamais bloqué ici.
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import { MINIMUM_AGE, ageDeclarationVersion, minimumAgeFor } from "@monapp/shared-types";
+import { APP_BUILD_HEADER, MINIMUM_AGE, ageDeclarationVersion, minimumAgeFor } from "@monapp/shared-types";
+import { buildFromHeader, isBelowMinimum } from "./appVersion.js";
 import { hasCurrentConsent } from "./consents.js";
 import { memberCountries } from "./memberCountry.js";
 
@@ -13,8 +14,14 @@ import { memberCountries } from "./memberCountry.js";
  * pays (app ancienne, ou pays appris après coup). */
 export const MINIMUM_AGE_REQUIRED = { error: "minimum_age", message: "Dans votre pays, l'âge minimum pour s'inscrire est plus élevé. Confirmez votre âge pour continuer." } as const;
 
+/** Premier build de l'app iPhone qui sait demander 18 ans. Avant lui (TestFlight seulement, jamais dans l'App Store), l'app
+ * ne propose que « 15 ans » et montrerait « Une erreur est survenue » à chaque essai : la règle de tous y reste. Dès que ce
+ * build est téléchargeable, APP_MIN_IOS_BUILD (Render) ferme les précédents. Le site, lui, suit toujours la règle. */
+export const AGE_BY_COUNTRY_MIN_BUILD = 17;
+
 /** L'âge demandé à cette personne. Pays illisible : une erreur, l'inscription se refait. */
 export async function minimumAgeOf(fastify: FastifyInstance, request: FastifyRequest, userId: string): Promise<number> {
+  if (isBelowMinimum(buildFromHeader(request.headers[APP_BUILD_HEADER]), AGE_BY_COUNTRY_MIN_BUILD)) return MINIMUM_AGE;
   return minimumAgeFor(await memberCountries(fastify, request, userId));
 }
 

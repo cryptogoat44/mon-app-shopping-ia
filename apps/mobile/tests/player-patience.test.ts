@@ -14,6 +14,8 @@ import {
   retryDelay,
   worthReopening,
 } from "../src/lib/player-patience";
+import { ApiError } from "../src/lib/api-error";
+import { embedFailureReason } from "../src/lib/player-decision";
 import { PLAYER_TIMINGS } from "../src/lib/player-state";
 import { en } from "../src/i18n/en";
 import { fr } from "../src/i18n/fr";
@@ -138,10 +140,25 @@ describe("un vrai refus est dit tout de suite, sans essai", () => {
   it("seules les pannes passagères repartent : serveur muet, plateforme muette, nos limites", () => {
     expect(gate).toContain('if (reason === "embed_busy" || reason === "embed_limited") return failed(reason, "embed", error);');
     expect(gate).toContain('reason === "embed_refused" ? { ...current, unplayable: "refused" } : { kind: "fallback", reason }');
-    expect(gate).toContain('if (!absent && reason === "embed_busy") return failed("server_unknown", "lookup");');
+    expect(gate).toContain('if (!absent && (reason === "embed_busy" || error instanceof NoSessionError)) return failed("server_unknown", "lookup");');
     // Build 16 : une page sans la vidéo, ou de connexion, est passagère aussi ; jamais un refus.
     expect(gate).toContain("if (SILENT_PAGE.includes(reason)) return pageSilent();");
     expect(gate).toContain('const SILENT_PAGE: readonly FallbackReason[] = ["no_answer", "embed_busy", "webview_error"];');
+  });
+
+  // Relecture du build 17 : ces deux pannes finissaient sur « ne peut pas être lue ici », sans autre essai.
+  it("une session que l'appareil n'a pas pu renouveler, faute de réseau, n'est pas un refus : redemandé", () => {
+    expect(gate).toContain('if (error instanceof NoSessionError) return failed("embed_busy", "embed");');
+    // Un refus du serveur (401, compte suspendu : 403) reste dit tout de suite.
+    expect(embedFailureReason(new ApiError(401, { error: "unauthorized", message: "" }))).toBe("embed_unavailable");
+    expect(embedFailureReason(new ApiError(403, { error: "suspended", message: "" }))).toBe("embed_unavailable");
+  });
+
+  it("la page d'Instagram arrêtée par iOS repart une fois aussitôt, puis comme une panne passagère", () => {
+    const crash = gate.slice(gate.indexOf("onCrash={(seconds) => {"), gate.indexOf("onShot={onShot}", gate.indexOf("onCrash={(seconds) => {")));
+    expect(crash).toContain('if (stage.mount >= 1) return toFallback("webview_error");');
+    expect(crash).toContain("mount: current.mount + 1, resumeAt: seconds");
+    expect(crash).not.toContain('kind: "fallback"');
   });
 
   it("un appel pendu est abandonné et redemandé", () => {
