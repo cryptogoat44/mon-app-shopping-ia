@@ -82,6 +82,13 @@ describe("l'écran et la feuille", () => {
     expect(row).not.toMatch(/ⓘ|Pressable|onPress|accessibilityRole/);
   });
 
+  // Point 6 de l'avocat : « accessible partout ». Sans compte, sans recherche : la page publique « Aide et contact ».
+  it("la règle entière se lit aussi dans « Aide et contact », avec les mêmes phrases", () => {
+    const help = read("app/aide.tsx");
+    expect(help).toContain("return [`${ranking.criterion} ${ranking.otherSorts}`, ranking.words, ranking.brandFirst, ranking.shops, ranking.removed, `${about.affiliate} ${ranking.noPaidPlace}`];");
+    expect(help).toContain("<SectionTitle title={t.result.ranking.title} />");
+  });
+
   it("un seul « ⓘ » et une seule feuille : « À propos », qui commence par le classement", () => {
     expect(about.match(/\{"\\u00A0"\}ⓘ/g)).toHaveLength(1);
     expect(about.match(/<Sheet /g)).toHaveLength(1);

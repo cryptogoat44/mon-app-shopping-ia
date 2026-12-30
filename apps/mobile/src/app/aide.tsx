@@ -27,6 +27,12 @@ import { themedStyles } from "@/theme/themed-styles";
 // Version 6 : le titre dans la barre, puis trois parties et leurs lignes, sans carte : nous écrire, les questions et
 // leurs réponses, à lire d'un trait (rien à toucher : c'est aussi la page d'assistance publique), les documents.
 
+/** La règle entière, dans l'ordre de « À propos ⓘ » (components/about-results.tsx). */
+function rankingRules(): string[] {
+  const { ranking, about } = t.result;
+  return [`${ranking.criterion} ${ranking.otherSorts}`, ranking.words, ranking.brandFirst, ranking.shops, ranking.removed, `${about.affiliate} ${ranking.noPaidPlace}`];
+}
+
 export default function HelpScreen() {
   const router = useRouter();
   const { scrolled, scrollProps } = useScrolledUnder();
@@ -51,6 +57,17 @@ export default function HelpScreen() {
               </Text>
               <Text style={styles.body}>{keepDocumentTogether(item.a, fontScale)}</Text>
             </View>
+          ))}
+        </View>
+
+        {/* Point 6 de l'avocat (30 décembre 2026) : la règle de classement, lisible sans compte et sans lancer de
+            recherche. Les phrases de « À propos ⓘ » des résultats, toutes : ici, aucun résultat ne dit lesquelles servent. */}
+        <SectionTitle title={t.result.ranking.title} />
+        <View style={styles.faq}>
+          {rankingRules().map((rule) => (
+            <Text key={rule} style={styles.body}>
+              {rule}
+            </Text>
           ))}
         </View>
 
