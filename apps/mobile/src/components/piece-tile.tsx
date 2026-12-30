@@ -3,6 +3,7 @@ import { PixelRatio, StyleSheet, View, type ImageStyle, type LayoutChangeEvent, 
 import { PhotoEdge } from "@/components/photo-edge";
 import { useEmerge } from "@/components/rise";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
+import { VerifiedMark } from "@/components/verified-mark";
 import { EnlargeableImage, type ZoomState } from "@/components/image-viewer";
 import { photoArrived } from "@/lib/photo-flight";
 import { gridFraming, heroFirstSight, heroPhotoBox, TILE_RATIO, twoStepSources, type HeroFirstSight, type PieceImageSize, type PieceTileVariant } from "@/lib/piece-image";
@@ -63,6 +64,7 @@ export function PieceTile({
   aspectRatio,
   corner = "tile",
   framed = false,
+  verified = false,
 }: {
   hdUri?: string | null;
   fallbackUri: string;
@@ -94,6 +96,8 @@ export function PieceTile({
   /** Grande image du Résultat : le cadre du fond neutre reste autour de la photo entière, comme sa place pendant
    * l'attente ; « Votre pièce » et les flèches y sont posées. */
   framed?: boolean;
+  /** Achat vérifié : sa marque, dans le coin de la photo (components/verified-mark.tsx). */
+  verified?: boolean;
 }) {
   // Version 9 : dans une grille qui s'ouvre, la photo monte dans son cadre à son arrivée (components/rise.tsx).
   const emerge = useEmerge();
@@ -205,6 +209,13 @@ export function PieceTile({
       ) : null}
       {emerge && variant === "grid" ? emerge.layer(image) : image}
       {variant === "hero" && shown === null ? null : edge.box ? <PhotoEdge corner={edge.corner} style={edge.box} /> : <PhotoEdge corner={edge.corner} />}
+      {!verified || (variant === "hero" && shown === null) ? null : edge.box ? (
+        <View pointerEvents="none" style={[styles.whole, edge.box]}>
+          <VerifiedMark />
+        </View>
+      ) : (
+        <VerifiedMark />
+      )}
     </View>
   );
 

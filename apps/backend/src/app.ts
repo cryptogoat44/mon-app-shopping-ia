@@ -43,6 +43,7 @@ import videoLinkFilmstripRoutes from "./routes/videoLinkFilmstrip.js";
 import videoLinkMediaRoutes from "./routes/videoLinkMedia.js";
 import looksRoutes from "./routes/looks.js";
 import affiliationRoutes from "./routes/affiliation.js";
+import awinNotificationsRoutes from "./routes/awinNotifications.js";
 import membershipRoutes from "./routes/membership.js";
 import reportedPurchasesRoutes from "./routes/reportedPurchases.js";
 import adminRoutes from "./routes/admin.js";
@@ -245,10 +246,12 @@ export async function buildApp(options: { logger?: LoggerOption } = {}): Promise
   await fastify.register(looksRoutes);
   // Affiliation : la question de l'accord et le lien d'une boutique. Éteinte : « rien à demander », liens directs.
   await fastify.register(affiliationRoutes);
+  // Awin prévient d'un achat : 404 sans AWIN_NOTIFY_SECRET ou affiliation éteinte.
+  await fastify.register(awinNotificationsRoutes);
   // Les trois formules et l'abonnement Apple (migration 0063) : 404 sans elle ;
   // les achats aussi tant que SUBSCRIPTIONS_ENABLED est coupé.
   await fastify.register(membershipRoutes);
-  // L'achat signalé par une boutique partenaire (migration 0068) : sans elle ou affiliation éteinte, aucun.
+  // L'achat signalé par une boutique partenaire (migrations 0068 et 0071) : sans elles ou affiliation éteinte, aucun.
   await fastify.register(reportedPurchasesRoutes);
   // Le site d'administration (migration 0070), éteint par défaut : ADMIN_SITE_ENABLED.
   // L'adresse de la fiche rouge n'existe qu'avec ADMIN_STOP_HASH.

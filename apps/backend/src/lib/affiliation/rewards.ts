@@ -7,7 +7,8 @@
 // Pour savoir à qui rendre un bonus, les liens d'un membre qui a dit oui
 // portent une référence tirée au hasard, à lui seul, renouvelée chaque mois
 // (heure de Paris). Elle ne dit rien de lui au réseau : seule notre base sait à
-// qui elle est (reward_refs, gardée 13 mois, effacée avec le compte). Sans 0063
+// qui elle est (reward_refs, gardée 13 mois, effacée avec le compte ou dès que
+// le membre retire son accord : eraseReferences). Sans 0063
 // ou base en panne : l'empreinte de la page, comme avant (programmes.ts).
 //
 // Un bonus ne se retire jamais, et une commande n'en donne qu'un : la base
@@ -21,6 +22,7 @@ import { z } from "zod";
 import { formulasReady } from "../formulas/formula.js";
 import { quotaSettings } from "../memberQuotas.js";
 import { chunks } from "../pagedReads.js";
+import { schemaAbsent } from "../schemaState.js";
 
 type Database = Pick<FastifyInstance, "supabaseAdmin" | "log">;
 
@@ -96,6 +98,18 @@ export async function ownersOf(fastify: Database, refs: readonly string[]): Prom
   const rows = OWNERS.safeParse(data);
   if (error || !rows.success) throw new RewardsDatabaseError(error?.code ?? null);
   return new Map(rows.data.map((row) => [row.ref, row.user_id]));
+}
+
+/** Accord refusé ou retiré : toutes les références du membre sont effacées, avec les achats signalés qu'il n'a pas encore
+ * vus. Un achat signalé ensuite n'est plus à personne : ni pièce, ni récompense, ni mention. Ce qu'il a déjà reçu reste.
+ * false : la base n'a pas répondu, rien n'est sûr, à redemander. */
+export async function eraseReferences(fastify: Database, userId: string): Promise<boolean> {
+  known.delete(userId);
+  const refs = await fastify.supabaseAdmin.from("reward_refs").delete().eq("user_id", userId);
+  const purchases = await fastify.supabaseAdmin.from("reported_purchases").delete().eq("user_id", userId).in("state", ["ready", "to_confirm"]);
+  const failed = [refs.error, purchases.error].find((error) => error && !schemaAbsent(error));
+  if (failed) fastify.log.error({ code: failed.code }, "Affiliation : références d'un membre non effacées");
+  return !failed;
 }
 
 /** Ce qu'a donné un passage : des nombres, pour le journal. */

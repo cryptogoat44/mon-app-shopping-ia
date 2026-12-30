@@ -615,6 +615,8 @@ function vaultSection(ctx: Ctx): Html {
       .field("image_url", imageOrLink(ctx, row.image_url, (site) => tr(ctx, EXPORT_TEXT.viewImage, { site })))
       .field("category", enumLabel(ctx, VAULT_CATEGORY_LABELS, row.category))
       .field("verified")
+      .field("reported")
+      .field("friends_see")
       .field("created_at")
       .render(str(row.title))
   );

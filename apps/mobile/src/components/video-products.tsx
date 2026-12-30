@@ -290,7 +290,7 @@ export function VideoProducts({
   return (
     <View style={styles.section}>
       <PiecesPeek thumbs={thumbs} count={thumbs.length} lead={lead} onOpen={() => setOpen(true)} />
-      {/* `nested` : « Voir chez … » peut poser la question des récompenses, par-dessus cette feuille. */}
+      {/* `nested` : « Voir chez … » peut poser la question du lien affilié, par-dessus cette feuille. */}
       <Sheet ref={sheet} visible={open} onClose={() => setOpen(false)} title={post ? t.videoLink.productsTitlePost : t.videoLink.productsTitle} style={styles.sheet} testID="feuille-deja-trouvee" nested={<RewardQuestionHost />}>
         <Text style={styles.sheetLead}>{lead}</Text>
         <ScrollView style={styles.list} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>

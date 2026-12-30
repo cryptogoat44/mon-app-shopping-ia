@@ -8,6 +8,7 @@ import usersRoutes from "../src/routes/users.js";
 import meRoutes from "../src/routes/me.js";
 import wishlistRoutes from "../src/routes/wishlist.js";
 import collectionsRoutes from "../src/routes/collections.js";
+import vaultRoutes from "../src/routes/vault.js";
 import { RATE_LIMITS } from "../src/lib/rateLimits.js";
 import type { Audience } from "../src/lib/audience.js";
 import { resetPrivateAccountsProbe } from "../src/lib/audience.js";
@@ -192,6 +193,7 @@ async function shelvesApp(db: unknown): Promise<FastifyInstance> {
   await app.register(meRoutes);
   await app.register(wishlistRoutes);
   await app.register(collectionsRoutes);
+  await app.register(vaultRoutes);
   await app.ready();
   return app;
 }
@@ -848,6 +850,37 @@ describe("Vault : une pièce dont la publication « achat » est masquée par la
     expect(((await as(target, BOB).get(`/api/users/${ALICE}/vault`)).json() as FriendVaultPage).items).toHaveLength(2);
     purchasePost(fake, HIDDEN_POST, VAULT_PHOTO, true);
     expect(((await as(target, BOB).get(`/api/users/${ALICE}/vault`)).json() as FriendVaultPage).items.map((item) => item.id)).toEqual([VAULT_MATCH]);
+  });
+
+  // Consigne du fondateur du 30 décembre 2026 : une pièce ajoutée toute seule (achat signalé, migration 0071) n'est vue que du
+  // membre tant qu'il ne l'a pas montrée, réglage allumé ou non ; une pièce ajoutée à la main garde les règles d'avant.
+  it("une pièce ajoutée toute seule : jamais vue avant que son propriétaire la montre, et elle se reprend", async () => {
+    const fake = seeded();
+    const piece = fake.table("vault_items").find((row) => row.id === VAULT_PHOTO)!;
+    const seen = async (target: FastifyInstance) => ((await as(target, BOB).get(`/api/users/${ALICE}/vault`)).json() as FriendVaultPage).items.map((item) => item.id);
+    piece.friends_see = false;
+    const target = await shelvesApp(fake.db);
+    expect(await seen(target)).toEqual([VAULT_MATCH]);
+    const mine = await as(target, ALICE).get(`/api/vault/${VAULT_PHOTO}`);
+    expect(mine.json()).toMatchObject({ id: VAULT_PHOTO, friendsSee: false });
+    // Bob ne peut pas décider à sa place.
+    expect((await as(target, BOB).patch(`/api/vault/${VAULT_PHOTO}`, { friendsSee: true })).statusCode).toBe(404);
+    expect((await as(target, ALICE).patch(`/api/vault/${VAULT_PHOTO}`, { friendsSee: true })).json()).toMatchObject({ friendsSee: true });
+    expect(await seen(target)).toEqual([VAULT_MATCH, VAULT_PHOTO]);
+    expect((await as(target, ALICE).patch(`/api/vault/${VAULT_PHOTO}`, { friendsSee: false })).statusCode).toBe(200);
+    expect(await seen(target)).toEqual([VAULT_MATCH]);
+    // Ajoutée à la main : elle suit le réglage du compte, rien ne se choisit pièce par pièce.
+    expect((await as(target, ALICE).patch(`/api/vault/${VAULT_MATCH}`, { friendsSee: false })).statusCode).toBe(404);
+    expect((await as(target, ALICE).get(`/api/vault/${VAULT_MATCH}`)).json()).not.toHaveProperty("friendsSee");
+    expect(await seen(target)).toEqual([VAULT_MATCH]);
+  });
+
+  it("base sans la migration 0071 : l'étagère d'avant ; toute autre erreur : aucune pièce, jamais « toutes »", async () => {
+    const before = seeded({}, { missingColumns: { vault_items: ["friends_see"] } });
+    expect(((await as(await shelvesApp(before.db), BOB).get(`/api/users/${ALICE}/vault`)).json() as FriendVaultPage).items).toHaveLength(2);
+    const broken = await as(await shelvesApp(withBrokenTables(seeded().db, ["vault_items"])), BOB).get(`/api/users/${ALICE}/vault`);
+    expect(broken.statusCode).toBe(500);
+    expect(broken.body).not.toContain("Veste en laine");
   });
 
   it("pages : le rang ne laisse ni trou ni doublon", async () => {

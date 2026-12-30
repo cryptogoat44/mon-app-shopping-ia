@@ -1,11 +1,8 @@
 // Affiliation : l'accord du membre. Un réseau d'affiliation dépose un témoin
 // (« cookie ») dans le navigateur pour rattacher un achat à Spotto : la CNIL
 // demande un accord pour cela (cnil.fr, questions-réponses sur les traceurs ;
-// Conseil d'État, 8 avril 2022, n° 452668). ⚠️ À faire relire par l'avocat.
-//
-// Pour le membre, dire oui c'est ACTIVER SES RÉCOMPENSES : chaque achat signalé
-// par le réseau lui rapporte un bonus (rewards.ts). La valeur enregistrée et sa
-// table n'ont pas changé.
+// Conseil d'État, 8 avril 2022, n° 452668). Le texte de la question, « Ouvrir
+// avec un lien affilié », est celui de l'avocat (30 décembre 2026).
 //
 // - Aucun accord, un refus, ou une lecture impossible : liens directs, et tout
 //   le reste de l'app est identique.

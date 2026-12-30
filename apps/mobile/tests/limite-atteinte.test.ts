@@ -175,7 +175,7 @@ describe("le compteur du mois", () => {
 
 describe("la part du mois utilisée : la feuille", () => {
   // `gain` (relecture) : ce qu'un achat rapportera vraiment à ce membre, plus seulement ce que la formule annonce.
-  const PARTNERS = { askFor: ["boutique-exemple.fr"], granted: false };
+  const PARTNERS = { askFor: [{ site: "boutique-exemple.fr", network: "Awin" }], networks: ["Awin"], granted: false };
   const view = (member: MembershipStatus, change: Partial<Parameters<typeof limitSheetView>[0]> = {}) =>
     plain(limitSheetView({ member, resumesOn: null, sells: true, price: null, gain: rewardPromise(member, PARTNERS), now: NOW, locale: "fr", ...change }));
 
@@ -226,8 +226,8 @@ describe("la part du mois utilisée : la feuille", () => {
 
   it("une ligne n'existe que si elle est vraie", () => {
     // Refusées, aucune boutique partenaire, ou état pas encore lu (relecture) : rien n'est promis ; acceptées : si.
-    for (const affiliation of [null, { askFor: [], granted: false }]) expect(view(FREE, { gain: rewardPromise(FREE, affiliation) }).buy).toBeNull();
-    expect(view(FREE, { gain: rewardPromise(FREE, { askFor: [], granted: true }) }).buy).not.toBeNull();
+    for (const affiliation of [null, { askFor: [], networks: [], granted: false }]) expect(view(FREE, { gain: rewardPromise(FREE, affiliation) }).buy).toBeNull();
+    expect(view(FREE, { gain: rewardPromise(FREE, { askFor: [], networks: [], granted: true }) }).buy).not.toBeNull();
     // Récompenses fermées : pas un mot d'elles.
     expect(view({ ...FREE, purchaseBonus: null }).buy).toBeNull();
     expect(view({ ...FREE, purchaseBonus: { searches: 0, photos: 5 } }).buy).toBeNull();
@@ -279,7 +279,7 @@ describe("la part du mois utilisée : la feuille", () => {
     expect(sheet).toContain("wordSafeMaxScale(view.text, font.secondary, contentWidth(width))");
     expect(sheet.match(/detailMaxScale=\{detailScale\(view\.(?:buy|formulas)\)\}/g)).toHaveLength(2);
     expect(sheet).toContain("footer={large ? undefined : wait}");
-    expect(source("src/components/reward-question.tsx")).toContain("wordSafeMaxScale(body, font.secondary, row)");
+    expect(source("src/components/reward-question.tsx")).toContain("wordSafeMaxScale(paragraph, font.secondary, row)");
     expect(source("src/components/search-limits-notice.tsx")).toContain("wordSafeMaxScale(label, font.caption, contentWidth(width) - CHEVRON - space.xs)");
   });
 

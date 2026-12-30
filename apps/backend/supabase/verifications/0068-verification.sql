@@ -4,7 +4,8 @@
 --
 -- Résultat attendu : une seule ligne, true | true | true | true, soit :
 --   table_achats = true : reported_purchases existe avec ses neuf colonnes, une
---     ligne par commande, sans colonne pour le montant ni la boutique ;
+--     ligne par commande, sans colonne pour le montant ni la boutique
+--     (0071 y ajoute « accepted », laissée de côté ici) ;
 --   effacements = true : la ligne part avec le compte ; la recherche ou la
 --     pièce de Mes achats effacée, elle reste, vidée de ce lien ;
 --   fonctions = true : les cinq fonctions sont là, pour le serveur seul ;
@@ -22,7 +23,7 @@ fonctions as (
   ) as noms(nom), lateral (select to_regprocedure(noms.nom) as oid) f
 )
 select
-  (select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_schema = 'public' and table_name = 'reported_purchases')
+  (select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_schema = 'public' and table_name = 'reported_purchases' and column_name <> 'accepted')
     is not distinct from 'id,network,order_ref,product_match_id,proves,reported_at,state,user_id,vault_item_id'
     and exists (select 1 from pg_constraint c, cible where c.conrelid = cible.achats and c.contype = 'u' and pg_get_constraintdef(c.oid) = 'UNIQUE (network, order_ref)') as table_achats,
   (select count(*) from pg_constraint c, cible

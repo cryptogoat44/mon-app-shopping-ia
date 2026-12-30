@@ -8,7 +8,7 @@ import { RollingNumber } from "@/components/rolling-number";
 import { likeCountOpensList, likesListRoute } from "@/lib/member-lists";
 import { openMerchantLink } from "@/lib/merchant-links";
 import { color, font, lineHeight, radius, space, weight } from "@/theme/tokens";
-import { CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, VerifiedIcon, iconEdge, iconStroke } from "@/components/icons";
+import { CommentIcon, HeartIcon, MoreIcon, SendIcon, TaggedPeopleIcon, iconEdge, iconStroke } from "@/components/icons";
 import { copyPostLink, sharePost } from "@/lib/share-post";
 import { useMessagesStatus } from "@/lib/use-messages-status";
 import { FadeInImage } from "@/components/fade-in-image";
@@ -50,6 +50,7 @@ import { pressedStyle, withPressed } from "@/theme/pressed";
 import { DOUBLE_TAP_MS, duration, easing, keepFill, spring } from "@/theme/motion";
 import { KeepIcon } from "@/components/living-icons";
 import { Pop } from "@/components/pop";
+import { VerifiedMark } from "@/components/verified-mark";
 
 /** Deux touchers dans cette fenêtre font un double toucher (la même partout : publications, messages ; theme/motion.ts). */
 const DOUBLE_TAP_DELAY_MS = DOUBLE_TAP_MS;
@@ -98,14 +99,18 @@ function mediaLabel(post: Post): string {
 function PostMedia({ post }: { post: Post }) {
   if (post.mediaUrl === null) return <ImageUnavailable variant="frame" accessible={false} />;
   if (post.tryon) return <TryonPictures photos={photosOf(post)} recyclingKey={post.id} />;
-  if (showsProductPicture(post)) return <ProductFrame hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} recyclingKey={post.id} />;
+  if (showsProductPicture(post)) return <ProductFrame hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} recyclingKey={post.id} verified={isVerified(post)} />;
   return (
     <View style={styles.media}>
       <SpotImage hdUri={post.mediaHdUrl} fallbackUri={post.mediaUrl} style={StyleSheet.absoluteFill} fit="cover" recyclingKey={post.id} ground />
       <PhotoEdge corner={radius.photo} />
+      {isVerified(post) ? <VerifiedMark /> : null}
     </View>
   );
 }
+
+/** Un achat accepté par la boutique ; jamais une envie (lot 5). */
+const isVerified = (post: Post): boolean => post.type !== "wish" && post.vaultItem?.verified === true;
 
 // Une publication (fil, détail, profil d'un utilisateur). Le nom et la
 // photo de l'auteur ouvrent son profil quand `onPressAuthor` est fourni.
@@ -321,7 +326,7 @@ export function PostCard({
   // à la ligne entre ses mots ; aucun effet à la taille normale). Ce plafond change avec la date : la taille est écrite en
   // clair (lib/capped-type.ts), sinon le même nom, deux fois dans le Fil, était coupé.
   const ago = timeAgo(post.createdAt, getActiveLocale(), now);
-  const verified = post.type !== "wish" && post.vaultItem?.verified === true;
+  const verified = isVerified(post);
   const authorCap = sideBySideMaxScale(rowWidth(windowWidth, { beside: 32 + 44 + 3 * space.sm }), [
     { text: widestWord(post.author.displayName), size: font.secondary },
     { text: asOneWord(ago), size: font.caption },
@@ -389,6 +394,8 @@ export function PostCard({
         >
           <HeartIcon size={64} tint={color.surImage} filled />
         </Animated.View>
+        {/* Plusieurs photos : la marque reste sur le cadre, quelle que soit la photo. */}
+        {verified && photos.length > 1 && !tryon ? <VerifiedMark /> : null}
         {/* Personnes identifiées : une icône posée sur la photo, qui ouvre la liste (la rangée des actions ne change pas). */}
         {people.length > 0 ? (
           <Pressable
@@ -496,14 +503,9 @@ export function PostCard({
       </View>
 
       {post.caption ? <Text style={styles.caption}>{post.caption}</Text> : null}
-      {/* « Achat vérifié », écrit sous la pièce comme dans Mes achats (à côté du nom, la coche seule se lisait comme un
-          compte certifié) ; jamais sur une envie (lot 5). */}
-      {verified ? (
-        <View style={styles.verified} accessible accessibilityLabel={t.profile.verified}>
-          <VerifiedIcon size={13} tint={color.acier} />
-          <Text style={styles.verifiedLabel}>{t.profile.verified}</Text>
-        </View>
-      ) : null}
+      {/* « Achat vérifié », en toutes lettres : ce que dit la marque posée sur la photo (à côté du nom, la coche seule se
+          lisait comme un compte certifié) ; jamais sur une envie (lot 5). */}
+      {verified ? <Text style={styles.verified}>{t.profile.verified}</Text> : null}
 
       {/* Publication « envie » (lot 5) : une pièce qu'on aimerait avoir,
           distincte d'un achat. Lien marchand ; la mention « lien affilié »
@@ -520,17 +522,14 @@ export function PostCard({
             <Text style={styles.wishMeta}>{[t.post.wishLabel, post.wish.merchantUrl ? null : post.wish.merchantName].filter(Boolean).join(", ")}</Text>
           </View>
           {post.wish.merchantUrl ? (
-            // « Lien affilié » à côté du lien, sur la même ligne ; dessous au grand texte, ou quand la place manque.
-            <View style={fontScale > 1.3 ? null : styles.wishShop}>
-              <MerchantLinkButton
-                url={post.wish.merchantUrl}
-                merchantName={post.wish.merchantName}
-                matchId={post.wish.productMatchId}
-                context="post"
-                isAffiliate={post.wish.isAffiliate}
-                compact
-              />
-            </View>
+            <MerchantLinkButton
+              url={post.wish.merchantUrl}
+              merchantName={post.wish.merchantName}
+              matchId={post.wish.productMatchId}
+              context="post"
+              isAffiliate={post.wish.isAffiliate}
+              compact
+            />
           ) : null}
         </View>
       ) : null}
@@ -558,24 +557,18 @@ export function PostCard({
                   .join(", ")}
               >
                 {/* Pièce taguée (version 6) : une ligne posée sur la page, sans fond ; le carré fléché dit qu'elle ouvre la
-                    boutique. Un nom long se raccourcit (« … ») ; la mention « Lien affilié » reste entière. */}
+                    boutique. Un nom long se raccourcit (« … ») ; la mention « Lien affilié », dessous, reste entière. */}
                 {piece.imageUrl ? <FadeInImage source={{ uri: piece.imageUrl }} corner="vignette" style={styles.tagThumb} /> : null}
                 <View style={styles.tagText}>
                   <Text style={styles.tagName} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.productName, font.secondary, pieceWidth)}>
                     {piece.productName}
                   </Text>
-                  <View style={[styles.tagFacts, fontScale > 1.3 ? styles.tagFactsLarge : null]}>
-                    {piece.merchantName ? (
-                      <>
-                        <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
-                          {piece.isAffiliate ? `${piece.merchantName},` : piece.merchantName}
-                        </Text>
-                        <AffiliateMention isAffiliate={piece.isAffiliate} inline />
-                      </>
-                    ) : (
-                      <AffiliateMention isAffiliate={piece.isAffiliate} />
-                    )}
-                  </View>
+                  {piece.merchantName ? (
+                    <Text style={styles.tagShop} numberOfLines={nameLines} maxFontSizeMultiplier={wordSafeMaxScale(piece.merchantName, font.caption, pieceWidth)}>
+                      {piece.merchantName}
+                    </Text>
+                  ) : null}
+                  <AffiliateMention isAffiliate={piece.isAffiliate} />
                 </View>
                 <LeaveSign />
               </Pressable>
@@ -662,22 +655,18 @@ const styles = themedStyles(() => ({
   peopleButton: { position: "absolute", left: 0, bottom: 0, width: 44, height: 44, alignItems: "center", justifyContent: "center" },
   peopleBadge: { width: 28, height: 28, borderRadius: radius.full, backgroundColor: color.voileImage, alignItems: "center", justifyContent: "center" },
   caption: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre, marginTop: space.xs },
-  verified: { flexDirection: "row", alignItems: "center", gap: space.xs, marginTop: space.xs },
-  verifiedLabel: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
+  verified: { marginTop: space.xs, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // Version 6 : les pièces de la publication, une ligne chacune, sans fond : vignette de 40, nom, boutique, signe.
   tagRow: { marginTop: space.sm },
   tagLine: { flexDirection: "row", alignItems: "center", gap: space.cell, minHeight: 48, paddingVertical: space.xs },
   tagThumb: { width: 40, height: 40 },
   tagText: { flex: 1, minWidth: 0 },
   tagName: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
-  tagFacts: { flexDirection: "row", alignItems: "center", columnGap: space.xs },
-  tagFactsLarge: { flexDirection: "column", alignItems: "flex-start" },
   tagShop: { flexShrink: 1, fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   wishBox: { marginTop: space.sm },
   wishTitle: { fontSize: font.secondary, lineHeight: lineHeight.secondary, color: color.encre },
   wishFacts: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: space.sm },
   wishPrice: { fontSize: font.secondary, lineHeight: lineHeight.secondary, fontWeight: weight.semibold, color: color.encre },
-  wishShop: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space.cell },
   wishMeta: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier },
   // La rangée du croquis 24 : chaque icône dans sa cible de 44 pt ; la rangée déborde de 9 pt dans les marges pour
   // que la première icône et le signet rejoignent le bord du contenu. Le signet va tout à droite.

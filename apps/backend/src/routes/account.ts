@@ -18,6 +18,7 @@ import { collectExport } from "../lib/exportData.js";
 import { localDay, resolveTimeZone } from "../lib/exportFormat.js";
 import { exportContentSecurityPolicy, renderExportHtml } from "../lib/exportHtml.js";
 import { forgetAffiliateChoice } from "../lib/affiliation/consent.js";
+import { eraseReferences } from "../lib/affiliation/rewards.js";
 import { collectLookups } from "../lib/exportLookups.js";
 import { requestLocale } from "../lib/locale.js";
 import { isAdmin } from "../lib/moderation.js";
@@ -174,6 +175,12 @@ export default async function accountRoutes(fastify: FastifyInstance) {
 
     const userId = request.user!.id;
     const now = new Date().toISOString();
+
+    // Achats signalés par les boutiques : le retrait efface d'abord ce qui relie les achats au membre. Pas effacé : le
+    // retrait n'est pas enregistré, et l'app le redemande.
+    if (parsed.data.consents.some((consent) => consent.type === "affiliate_links" && consent.granted === false) && !(await eraseReferences(fastify, userId))) {
+      return reply.code(500).send({ error: "internal_error", message: "Une erreur est survenue." });
+    }
 
     const { error } = await fastify.supabaseAdmin.from("consents").insert(
       parsed.data.consents.map((consent) => {

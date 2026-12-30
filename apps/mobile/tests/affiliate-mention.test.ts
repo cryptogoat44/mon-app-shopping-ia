@@ -25,24 +25,23 @@ const button = read("components/merchant-link-button.tsx");
 
 describe("la mention visible : un seul composant, qui ne décide rien", () => {
   it("sans lien affilié, rien à l'écran — quelle que soit la forme demandée, ancien serveur compris", () => {
-    for (const options of [{}, { explain: true }, { inline: true }, { explain: true, inline: true }]) {
+    for (const options of [{}, { explain: true }]) {
       expect(affiliateMentionForm(false, options)).toBe("none");
       expect(affiliateMentionForm(undefined, options)).toBe("none");
     }
-    expect(mention).toContain("const form = affiliateMentionForm(isAffiliate, { explain, inline });");
+    expect(mention).toContain("const form = affiliateMentionForm(isAffiliate, { explain });");
     expect(mention).toContain('if (form === "none") return null;');
   });
 
-  it("avec un lien affilié : le texte seul, à la suite d'un libellé, ou dépliable", () => {
+  it("avec un lien affilié : le texte seul, ou dépliable ; toujours la phrase entière", () => {
     expect(affiliateMentionForm(true)).toBe("plain");
-    expect(affiliateMentionForm(true, { inline: true })).toBe("inline");
     expect(affiliateMentionForm(true, { explain: true })).toBe("explain");
-    // Les trois formes écrivent le même texte, du catalogue. Nouveau look (version 6) : à la suite du nom de la boutique,
-    // en minuscules (« Maison Rivière, lien affilié ») ; la virgule vient de la ligne qui la porte (components/post-card.tsx).
+    // Les deux formes écrivent le même texte, du catalogue. 30 décembre 2026 : la phrase de l'avocat est trop longue pour suivre
+    // le nom de la boutique sur sa ligne (« Maison Rivière, lien affilié », version 6) ; elle est dessous.
     expect(mention.match(/\{t\.result\.affiliateDisclosure\}/g)).toHaveLength(2);
-    expect(mention).toContain('if (form === "inline") return <Text style={look.inline}>{t.result.affiliateDisclosure.toLocaleLowerCase()}</Text>;');
-    // Jamais raccourcie : c'est le nom de la boutique qui cède la place.
-    expect(mention).toContain("inline: { flexShrink: 0, ");
+    expect(mention).not.toContain("inline");
+    // Jamais raccourcie : elle passe à la ligne.
+    expect(mention).not.toContain("numberOfLines");
   });
 
   it("touchée, elle déplie « Comment Spotto se rémunère » et ce que signifie « lien affilié »", () => {
@@ -97,7 +96,7 @@ interface Surface {
   /** Ce que le fichier doit contenir : le lien confié à la règle, puis à la mention. */
   wiring: string[];
   flag: (links: Links) => boolean;
-  options: { explain?: boolean; inline?: boolean };
+  options: { explain?: boolean };
   form: AffiliateMentionForm;
 }
 
@@ -156,10 +155,10 @@ const surfaces: Surface[] = [
   {
     name: "Publication — une pièce taguée",
     file: "components/post-card.tsx",
-    wiring: ["<AffiliateMention isAffiliate={piece.isAffiliate} inline />", "piece.isAffiliate ? t.result.affiliateDisclosure : null,"],
+    wiring: ["<AffiliateMention isAffiliate={piece.isAffiliate} />", "piece.isAffiliate ? t.result.affiliateDisclosure : null,"],
     flag: serverFlag,
-    options: { inline: true },
-    form: "inline",
+    options: {},
+    form: "plain",
   },
   {
     name: "Collection d'un ami — une envie",
@@ -320,8 +319,9 @@ describe("liens partagés : le lien de la boutique, jamais un lien affilié", ()
 
 describe("textes de la mention, en français et en anglais", () => {
   it("la mention, son explication, son titre et son aide existent dans les deux langues", () => {
-    expect(fr.result.affiliateDisclosure).toBe("Lien affilié");
-    expect(en.result.affiliateDisclosure).toBe("Affiliate link");
+    // La phrase de l'avocat (30 décembre 2026), aussi après l'accord.
+    expect(fr.result.affiliateDisclosure).toBe("Lien affilié : Spotto peut toucher une commission");
+    expect(en.result.affiliateDisclosure).toBe("We may earn a commission if you buy");
     expect(fr.settings.howWeEarn).toBe("Comment Spotto se rémunère");
     expect(en.settings.howWeEarn).toBe("How Spotto earns money");
     for (const catalogue of [fr, en]) {

@@ -264,6 +264,8 @@ export const EXPORT_COLUMNS = {
     image_url: shown("Image", "Image"),
     category: shown("Catégorie", "Category"),
     verified: shown("Achat vérifié", "Verified purchase"),
+    reported: shown("Achat signalé par la boutique", "Purchase reported by the shop"),
+    friends_see: shown("Montrée à vos amis", "Shown to your friends"),
     created_at: shown("Ajoutée le", "Added on"),
   },
   wishlistItems: {
@@ -773,7 +775,8 @@ export const EXPORT_COLUMNS = {
     order_ref: technical("Empreinte de la commande", "Order fingerprint"),
     product_match_id: technical("Proposition", "Suggestion"),
     vault_item_id: technical("Pièce de Mes achats", "Piece in My purchases"),
-    proves: technical("Achat vérifié", "Verified purchase"),
+    proves: technical("Montant qui correspond à la pièce", "Amount matching the piece"),
+    accepted: technical("Acceptée par la boutique", "Accepted by the shop"),
     state: shown("État", "Status"),
     reported_at: shown("Signalé le", "Reported on"),
   },
@@ -1350,7 +1353,7 @@ export const CONSENT_TYPE_LABELS: Record<ConsentType, Bilingual> = {
   analytics: { fr: "Statistiques d'usage", en: "Usage statistics" },
   marketing_email: { fr: "E-mails d'information", en: "Information emails" },
   analyse_video_ia: { fr: "Analyse automatique des vidéos par une IA", en: "Automatic video analysis by an AI" },
-  affiliate_links: { fr: "Suivi des achats par lien affilié", en: "Purchase tracking through affiliate links" },
+  affiliate_links: { fr: "Ouvrir avec un lien affilié", en: "Open with an affiliate link" },
 };
 
 /** Phrase qui suit l'auteur de la notification. */
@@ -1623,10 +1626,10 @@ export const EXPORT_TEXT = {
     fr: "Ce que chaque achat signalé par un réseau d'affiliation a ajouté à votre période.",
     en: "What each purchase reported by an affiliate network added to your period.",
   },
-  rewardRefsTitle: { fr: "Vos liens avec récompense ({count})", en: "Your links with a reward ({count})" },
+  rewardRefsTitle: { fr: "Vos liens affiliés ({count})", en: "Your affiliate links ({count})" },
   rewardRefsIntro: {
-    fr: "Les mois où vos liens vers les boutiques portaient une référence anonyme, pour vous rendre vos bonus d'achat.",
-    en: "The months when your links to shops carried an anonymous reference, so that you get your purchase bonuses.",
+    fr: "Les mois où vos liens vers les boutiques portaient une référence tirée au hasard, pour rattacher à votre compte un achat signalé par la boutique. Effacée après 13 mois, ou dès que vous retirez votre accord.",
+    en: "The months when your links to shops carried a random reference, to link a purchase reported by the shop to your account. Erased after 13 months, or as soon as you withdraw your consent.",
   },
   reportedPurchasesTitle: { fr: "Achats signalés par une boutique ({count})", en: "Purchases reported by a shop ({count})" },
   reportedPurchasesIntro: {

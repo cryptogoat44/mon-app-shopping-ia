@@ -147,8 +147,8 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
         fairUseSearches: member.searchesShown ? null : member.searches,
         searches,
         ...tryon,
-        // Les achats ne rapportent rien tant qu'aucun réseau ne les signale.
-        purchaseBonus: env.AFFILIATE_ENABLED ? member.gain : null,
+        // Les achats ne rapportent rien tant qu'aucun réseau ne les signale, ou que la récompense est éteinte.
+        purchaseBonus: env.AFFILIATE_ENABLED && env.PURCHASE_REWARDS_ENABLED ? member.gain : null,
         offers: onSale,
       } satisfies MembershipStatus);
     } catch (error) {

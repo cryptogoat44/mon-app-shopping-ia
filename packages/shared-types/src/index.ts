@@ -974,7 +974,13 @@ export interface VaultItem {
    * encore mesurée, ou fonction coupée. */
   edgeColor?: string;
   category: VaultCategory;
+  /** « Achat vérifié » : la boutique a accepté la vente pour de bon. Jamais pour une pièce ajoutée à la main. */
   verified: boolean;
+  /** « Achat signalé par la boutique » : elle peut encore refuser la vente (migration 0071). Jamais avec `verified`. */
+  reported?: boolean;
+  /** Une pièce ajoutée toute seule (migration 0071) : false, le membre seul la voit ; true, il l'a montrée, elle suit alors
+   * « Montrer mes achats à mes amis ». Absent : ajoutée à la main, elle suit ce réglage. */
+  friendsSee?: boolean;
   productMatchId: string | null;
   createdAt: string;
 }
@@ -994,12 +1000,11 @@ export interface VaultItemDetail extends VaultItem {
   sharedPost: { id: string; privacy: PrivacyLevel; createdAt: string } | null;
 }
 
-// Le Vault est toujours entièrement privé (décision 5 du Lot Q) : aucune
-// confidentialité par pièce. Pour montrer une pièce, on la partage en
-// publication « achat », avec la confidentialité de son choix.
+// `friendsSee` : seulement pour une pièce ajoutée toute seule (404 sinon).
 export interface UpdateVaultItemRequest {
   title?: string;
   category?: VaultCategory;
+  friendsSee?: boolean;
 }
 
 /** Réponse de POST /api/vault. `alreadyInVault` : la même proposition du
@@ -1413,9 +1418,10 @@ export const CONSENT_VERSIONS: Record<VersionedConsentType, string> = {
   // récupérée par le service vidéo de Spotto sans être gardée, 16 images au
   // plus). Texte à faire valider par le juriste avant d'allumer l'analyse des liens.
   analyse_video_ia: "analyse-video-ia-2026-11-15",
-  // Texte de la question « Compter vos achats pour Spotto » (affiliation,
-  // 30 décembre 2026). À faire valider par le juriste avant d'allumer AFFILIATE_ENABLED.
-  affiliate_links: "liens-affilies-2026-12-30",
+  // Texte de la question « Ouvrir avec un lien affilié » (30 décembre 2026, demandé
+  // par l'avocat). Il remplace « Vos achats vous rapportent » (version sans « -b »),
+  // jamais mis en ligne : aucun accord n'avait été donné sur l'ancien texte.
+  affiliate_links: "liens-affilies-2026-12-30-b",
 };
 
 /** Versions dont l'acceptation reste valable. Une mise à jour qui demande
@@ -4265,10 +4271,14 @@ export function isLensCategory(value: unknown): value is LensCategory {
 }
 
 /** GET /api/affiliation/status : devant quelles boutiques demander l'accord, une seule fois ?
- * Affiliation éteinte, sans programme actif, sans la migration 0062, ou choix déjà fait : `askFor` vide, l'app ne demande rien. */
+ * Affiliation éteinte, sans programme actif, sans les migrations 0062, 0063, 0068 et 0071 (la question dit que la pièce s'ajoute
+ * à Mes achats), ou choix déjà fait : `askFor` vide, l'app ne demande rien. */
 export interface AffiliationStatus {
-  /** Sites (sans « www. », sous-domaines compris) dont le lien affilié attend l'accord du membre. */
-  askFor: string[];
+  /** Sites (sans « www. », sous-domaines compris) dont le lien affilié attend l'accord du membre, avec le nom du réseau qui
+   * reçoit le clic : la question le dit. */
+  askFor: { site: string; network: string }[];
+  /** Les réseaux des boutiques partenaires en ce moment, pour Réglages ; vide dans les mêmes cas (sauf le choix déjà fait). */
+  networks: string[];
   /** L'accord est donné : ses liens vers ces boutiques sont affiliés. */
   granted: boolean;
 }
@@ -4284,20 +4294,43 @@ export interface ReportedPurchase {
   id: string;
   /** true : c'est bien cette pièce, l'app l'ajoute sans rien demander ; false : elle demande d'abord. */
   sure: boolean;
+  /** La proposition ouverte : l'app ne redemande jamais « Vous l'avez achetée ? » pour elle. */
+  matchId: string;
   title: string;
   imageUrl: string;
+  /** L'image de la boutique, bien plus nette ; null quand elle n'est pas connue. */
+  imageHdUrl: string | null;
   merchantName: string | null;
 }
 
-/** GET /api/purchases/reported : aucun, si l'affiliation est éteinte ou sans la migration 0068. */
+/** GET /api/purchases/reported : aucun, si l'affiliation est éteinte ou sans les migrations 0068 et 0071. « ?from=shop » : le membre
+ * revient d'une boutique partenaire, le serveur relit aussi les achats chez le réseau. */
 export interface ReportedPurchases {
   purchases: ReportedPurchase[];
+  /** Une relecture est en route : redemander une fois après ce temps. Absent : rien à attendre. */
+  askAgainInMs?: number;
 }
 
 /** POST /api/purchases/reported/:id { answer: "yes" | "no" }. « yes » : la pièce de Mes achats ; « no » : null. */
 export interface AnswerReportedPurchaseResponse {
   vaultItemId: string | null;
   alreadyInVault: boolean;
+  /** La mention de la pièce : la vente est acceptée pour de bon, ou seulement signalée. Aucune des deux : le montant
+   * signalé ne l'a pas payée. */
+  verified: boolean;
+  reported: boolean;
+  /** La récompense vraiment donnée pour cette commande ; null : aucune (ou plus lisible). */
+  bonus: { searches: number; photos: number } | null;
+}
+
+/** Les données de la notification « La boutique nous signale votre achat. » : ni la pièce, ni la boutique (un cadeau
+ * reste secret). Une app plus ancienne ne les connaît pas : la notification ouvre l'app, rien de plus. */
+export const PURCHASES_PUSH_DATA = { screen: "purchases" } as const;
+
+export function isPurchasesPushData(data: unknown): boolean {
+  if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
+  const entries = Object.entries(data);
+  return entries.length === 1 && entries[0]![0] === "screen" && entries[0]![1] === PURCHASES_PUSH_DATA.screen;
 }
 
 // ---- Formules (30 décembre 2026, migration 0063) ----

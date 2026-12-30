@@ -174,7 +174,7 @@ export function FriendShelfCell({ entry, onOpen }: { entry: ShelfItem; onOpen: (
                 <ImageUnavailable variant="tile" accessible={false} />
               </View>
             ) : (
-              <PieceTile variant="grid" size={shelfCellImageSize(entry.kind)} corner="tileSmall" hdUri={hd} fallbackUri={thumb} recyclingKey={`${entry.kind}-${entry.item.id}`} />
+              <PieceTile variant="grid" size={shelfCellImageSize(entry.kind)} corner="tileSmall" hdUri={hd} fallbackUri={thumb} recyclingKey={`${entry.kind}-${entry.item.id}`} verified={entry.kind === "vault" && entry.item.verified === true} />
             )}
           </Pressable>
         )}
@@ -225,13 +225,13 @@ export function FriendShelfSheet({ entry: opened, onClose }: { entry: ShelfItem 
   // Charte d'homogénéité (croquis 27 « La feuille type », validé par le fondateur le 16 décembre 2026) : le nom de la
   // pièce en titre de la feuille (centré, 17 pt), et plus de bouton « Fermer » : on tire vers le bas ou on touche le fond.
   return (
-    // `nested` : « Voir chez … » peut poser la question des récompenses, par-dessus cette feuille.
+    // `nested` : « Voir chez … » peut poser la question du lien affilié, par-dessus cette feuille.
     <Sheet visible={opened !== null} onClose={onClose} onDismiss={() => after.flush()} closeLabel={t.friendShelves.close} testID="feuille-etagere" style={styles.sheet} title={entry.item.title} nested={<RewardQuestionHost />}>
       <ScrollView contentContainerStyle={styles.sheetContent} showsVerticalScrollIndicator={false} showsHorizontalScrollIndicator={false}>
         {small === null || large === null ? (
           <ImageUnavailable variant="frame" />
         ) : (
-          <PieceTile variant="hero" size="large" hdUri={large} fallbackUri={small} accessibilityLabel={entry.item.title} style={styles.image} />
+          <PieceTile variant="hero" size="large" hdUri={large} fallbackUri={small} accessibilityLabel={entry.item.title} style={styles.image} verified={entry.kind === "vault" && entry.item.verified === true} />
         )}
         {meta ? <Text style={styles.meta}>{meta}</Text> : null}
         {details.map((line) => (

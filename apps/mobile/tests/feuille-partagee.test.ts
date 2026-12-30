@@ -220,7 +220,8 @@ describe("toutes les feuilles de l'app passent par elle", () => {
       // est devenue le menu d'iOS (components/wishlist-panel.tsx) : components/collection-options-sheet.tsx n'existe plus.
       // Charte d'homogénéité (croquis 27) : le titre de la feuille passé à la feuille commune.
       ["components/spot-corrections.tsx", "<Sheet visible={visible} onClose={onClose} onDismiss={onDismiss} style={styles.sheet} title={t.result.notRight}>"],
-      ["components/purchase-question-sheet.tsx", '<Sheet visible={question !== null} onClose={dismiss} dismissible={!busy} onDismiss={() => afterClose.flush()} testID="vous-l-avez-achetee" style={styles.sheet}>'],
+      // 30 décembre 2026 : `onShow`, pour un achat confirmé dont l'iPhone n'aurait pas montré la feuille.
+      ["components/purchase-question-sheet.tsx", '<Sheet visible={question !== null} onClose={dismiss} dismissible={!busy} onDismiss={() => afterClose.flush()} onShow={onShow} testID="vous-l-avez-achetee" style={styles.sheet}>'],
       // Charte d'homogénéité (croquis 27, 16 décembre 2026) : le titre de la feuille passé à la feuille commune.
       // 30 décembre 2026 : « Retrouver cette pièce » (annonce retirée) ouvre la recherche une fois la feuille partie.
       // Et la place de la question des récompenses, par-dessus elle (30 décembre 2026, components/reward-question.tsx).

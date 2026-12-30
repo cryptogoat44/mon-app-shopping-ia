@@ -154,9 +154,9 @@ const usageProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROL
 const USAGE_SECTIONS = !usageProbe.error && usageProbe.data === 1 ? (["usageEvents"] as const) : [];
 
 // Achats signalés par une boutique : une ligne, écrite directement, seulement une fois
-// la migration 0068 appliquée sur la base des tests (sans elle, la clé n'existe pas).
+// les migrations 0068 et 0071 appliquées sur la base des tests (sans elles, la clé n'existe pas).
 const purchasesProbe = await createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } }).rpc("reported_purchases_version");
-const PURCHASE_SECTIONS = !purchasesProbe.error && purchasesProbe.data === 1 ? (["reportedPurchases"] as const) : [];
+const PURCHASE_SECTIONS = !purchasesProbe.error && purchasesProbe.data === 2 ? (["reportedPurchases"] as const) : [];
 
 // Photos masquées ou retirées par la modération : une ligne, écrite directement, seulement une
 // fois la migration 0069 appliquée sur la base des tests (sans elle, la clé n'existe pas).

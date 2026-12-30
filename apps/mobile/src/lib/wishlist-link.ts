@@ -11,10 +11,12 @@ export type ProfileSegment = "vault" | "lifestyle" | "wishlist";
 
 /** Valeur du paramètre `segment` de l'écran Profil qui ouvre les Envies. */
 export const WISHLIST_SEGMENT = "wishlist";
+/** Et celle qui ouvre Mes achats (la notification d'un achat confirmé). */
+export const PURCHASES_SEGMENT = "vault";
 
 /** Onglet demandé dans l'adresse du Profil ; null : l'onglet habituel (le premier, Lifestyle). */
 export function requestedProfileSegment(param: string | string[] | undefined): ProfileSegment | null {
-  return param === WISHLIST_SEGMENT ? "wishlist" : null;
+  return param === WISHLIST_SEGMENT || param === PURCHASES_SEGMENT ? param : null;
 }
 
 /** Depuis un résultat du Spotter : comme « Fermer » (les étapes du Spotter

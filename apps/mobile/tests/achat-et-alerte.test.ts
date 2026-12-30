@@ -36,6 +36,7 @@ import {
   deviceDay,
   MIN_AWAY_MS,
   noStepFor,
+  publishRoute,
   PURCHASE_CONTEXTS,
   purchaseContextOf,
   purchaseQuestionKey,
@@ -45,7 +46,6 @@ import {
   SAME_PIECE_DEBOUNCE_MS,
   targetOfPiece,
   targetOfWish,
-  vaultItemRoute,
   WEB_HIDE_WINDOW_MS,
   type ShopReturn,
 } from "../src/lib/purchase-question";
@@ -573,7 +573,7 @@ describe("10. Jamais pour une pièce déjà au Vault", () => {
 describe("11. Où la question peut être posée", () => {
   it("permis : grande carte, cartes (sections, complément, « Sans prix », lignes triées), fiche d'une Envie avec productMatchId", () => {
     expect(targetOfPiece(piece())).toMatchObject({ matchId: "m-1", title: "Veste en daim" });
-    expect(targetOfWish({ productMatchId: "m-9", title: "Veste", imageUrl: "https://images.example/v.jpg", imageHdUrl: null })).toMatchObject({ matchId: "m-9", piece: null });
+    expect(targetOfWish({ productMatchId: "m-9", title: "Veste", imageUrl: "https://images.example/v.jpg", imageHdUrl: null, affiliateUrl: null, merchantUrl: null })).toMatchObject({ matchId: "m-9", piece: null, partner: false });
     expect(PURCHASE_CONTEXTS.map(purchaseContextOf)).toEqual(["result", "similar", "wishlist", "price_alert"]);
     const call = "() => openMerchantLink({ matchId: piece.real ? piece.id : null, url, context: merchantContextFor(piece), placement, mark: merchantMarkFor(piece) }),\n      piece\n    );";
     expect(code("app/(app)/spot/result.tsx")).toContain(`const outcome = await purchase.watch.open(\n      merchantContextFor(piece),\n      ${call}`);
@@ -584,7 +584,7 @@ describe("11. Où la question peut être posée", () => {
   });
 
   it("refusé : Envie sans productMatchId ; pièce de démonstration ; autres contextes ; MerchantLinkButton sans contexte ; seuls result.tsx et envie.tsx fournissent le contexte", async () => {
-    expect(targetOfWish({ productMatchId: null, title: "Veste", imageUrl: "https://images.example/v.jpg", imageHdUrl: null })).toBeNull();
+    expect(targetOfWish({ productMatchId: null, title: "Veste", imageUrl: "https://images.example/v.jpg", imageHdUrl: null, affiliateUrl: null, merchantUrl: null })).toBeNull();
     expect(targetOfPiece(piece({ real: false }))).toBeNull();
     for (const context of ["vault", "post", "received"] as const) expect(purchaseContextOf(context)).toBeNull();
     // Sans écran qui guette : la boutique s'ouvre, rien de plus.
@@ -630,30 +630,31 @@ describe("13. « Oui, je l'ai achetée »", () => {
   const target = { matchId: "m-1", title: "Veste en daim", imageUrl: "https://images.example/veste.jpg" };
 
   // 30 décembre 2026 (demande du fondateur) : plus de catégorie à choisir, le serveur range la pièce.
-  it("permis : la pièce au Vault → « Ajoutée à votre Vault » → « Partager… » ferme la feuille puis ouvre la fiche, et le Vault est prévenu", async () => {
+  it("permis : la pièce au Vault → « Ajoutée à votre Vault » → « Publier » ferme la feuille puis ouvre « Nouvelle publication », et le Vault est prévenu", async () => {
     const add = vi.fn(async () => ({ id: "v-1" }));
     const changed = vi.fn();
     expect(await addToVaultFromQuestion(target, { add, changed })).toEqual({ kind: "added", vaultItemId: "v-1", alreadyInVault: false });
     expect(add.mock.calls).toEqual([[{ title: "Veste en daim", imageUrl: "https://images.example/veste.jpg", productMatchId: "m-1" }]]);
     expect(changed).toHaveBeenCalledTimes(1);
     expect(await addToVaultFromQuestion(target, { add: async () => ({ id: "v-1", alreadyInVault: true }), changed })).toEqual({ kind: "added", vaultItemId: "v-1", alreadyInVault: true });
-    expect(vaultItemRoute("v-1")).toEqual({ pathname: "/vault-item/[id]", params: { id: "v-1" } });
+    // « Que la personne puisse le publier si elle le souhaite » (le fondateur, même jour) : « Nouvelle publication », pièce choisie.
+    expect(publishRoute("v-1")).toEqual({ pathname: "/post-item/new", params: { achat: "v-1" } });
     const sheet = code("components/purchase-question-sheet.tsx");
-    expect(sheet).toContain("{step.alreadyInVault ? t.retrouverPieces.alreadyInVault : t.result.boughtToast}");
-    expect(body(sheet, "function share(", "async function keep(")).toContain("afterClose.schedule(() => router.push(vaultItemRoute(vaultItemId)));\n    onClose();");
+    expect(code("components/purchase-party.tsx")).toContain("const added = party.alreadyInVault ? t.retrouverPieces.alreadyInVault : party.verified ? text.verified : party.reported ? text.reported : t.result.boughtToast;");
+    expect(body(sheet, "function publish(", "async function keep(")).toContain("afterClose.schedule(() => router.push(publishRoute(vaultItemId)));\n    onClose();");
     expect(sheet).toContain("onDismiss={() => afterClose.flush()}");
     // Écran Résultat : « Ajoutée au Vault » sur la pièce ; fiche : inVault.
     expect(body(code("app/(app)/spot/result.tsx"), "function questionActionsFor(", "function reportActions(")).toContain("setBought((prev) => new Set(prev).add(touched.id));");
     expect(code("app/(app)/envie.tsx")).toContain("setItem((current) => (current ? { ...current, inVault: true } : current));");
   });
 
-  it("refusé : échec réseau → « L'ajout au Vault a échoué. », sans seconde question ; aucune publication sans « Partager dans mon fil »", async () => {
+  it("refusé : échec réseau → « L'ajout au Vault a échoué. », sans seconde question ; aucune publication sans le bouton de « Nouvelle publication »", async () => {
     const changed = vi.fn();
     expect(await addToVaultFromQuestion(target, { add: async () => Promise.reject(new TypeError("réseau")), changed })).toEqual({ kind: "failed" });
     expect(changed).not.toHaveBeenCalled();
     // « Vault » devient « Mes achats » (décision du fondateur du 16 décembre 2026) ; l'erreur dit quoi faire.
     expect(fr.result.boughtError).toBe("La pièce n'a pas pu être ajoutée à Mes achats. Réessayez.");
-    const failed = body(code("components/purchase-question-sheet.tsx"), '{step.kind === "addFailed" ? (', '{step.kind === "added" ? (');
+    const failed = body(code("components/purchase-question-sheet.tsx"), '{step.kind === "addFailed" ? (', '{step.kind === "added" && target ? (');
     expect(failed).toContain("{t.result.boughtError}");
     expect(failed).not.toContain("shareTitle");
     for (const path of ["components/purchase-question-sheet.tsx", "lib/use-purchase-question.ts", "lib/purchase-question.ts"]) {
@@ -726,7 +727,7 @@ describe("16. Statistiques (catalogue fermé, ajout seulement)", () => {
     expect(sanitizeProps("price_drop_shown", { count: 3 })).toEqual({ count: 3 });
     // Chaque retour repéré est compté avant de décider de la question.
     const hook = code("lib/use-purchase-question.ts");
-    expect(hook.indexOf('track("shop_returned", { context: back.context, away_ms: back.awayMs });')).toBeLessThan(hook.indexOf("if (questionDue(facts(back)))"));
+    expect(hook.indexOf('track("shop_returned", { context: back.context, away_ms: back.awayMs });')).toBeLessThan(hook.indexOf("else afterBrowser.schedule(() => void show(back));"));
     expect(hook.match(/track\("purchase_question", \{ action: "shown"/g)).toHaveLength(1);
     // Une seule réponse par question.
     expect(body(code("components/purchase-question-sheet.tsx"), "function answer(", "function dismiss()")).toContain("if (answered.current || !question) return;\n    answered.current = true;");
@@ -778,7 +779,7 @@ describe("17. Textes (FR avec « vous », EN), juridiques compris", () => {
       no: "Non, pas encore",
       later: "Plus tard",
       shareTitle: "La partager dans votre fil ?",
-      share: "Partager…",
+      publish: "Publier",
       noThanks: "Non merci",
       turnOnAlert: "Activer l'alerte",
     });
@@ -788,7 +789,7 @@ describe("17. Textes (FR avec « vous », EN), juridiques compris", () => {
       no: "Not yet",
       later: "Later",
       shareTitle: "Share it in your feed?",
-      share: "Share…",
+      publish: "Post",
       keepAndFollow: "Save it and follow its price?",
       keepOnly: "Save it?",
       noThanks: "No thanks",
@@ -898,7 +899,8 @@ describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écr
       grabber < common.indexOf("{children}") &&
       sheet !== -1 &&
       open > sheet &&
-      ['{target ? (', '{step.kind === "ask" ? (', '{step.kind === "added" ? (', '{step.kind === "done" ? ('].every((part) => {
+      // 30 décembre 2026 : la question reste là pendant l'ajout, et la fête (components/purchase-party.tsx) a sa propre photo.
+      ['{target && step.kind !== "added" ? (', '{step.kind === "ask" || step.kind === "adding" ? (', '{step.kind === "added" && target ? (', '{step.kind === "done" ? ('].every((part) => {
         const at = source.indexOf(part);
         return at > open && at < close;
       })
@@ -917,7 +919,8 @@ describe("20. Relecture : « Vous l'avez achetée ? » défile sur un petit écr
     const sheet = code("components/purchase-question-sheet.tsx");
     expect(scrolls(sheet.replace('maxHeight: "90%",', ""))).toBe(false);
     expect(scrolls(sheet.replace("<ScrollView", "<View").replace("</ScrollView>", "</View>"))).toBe(false);
-    const addedOutside = sheet.replace('{step.kind === "added" ? (', "").replace("</ScrollView>", '</ScrollView>{step.kind === "added" ? (');
+    const added = '{step.kind === "added" && target ? (';
+    const addedOutside = sheet.replace(added, "").replace("</ScrollView>", `</ScrollView>${added}`);
     expect(scrolls(addedOutside)).toBe(false);
   });
 });

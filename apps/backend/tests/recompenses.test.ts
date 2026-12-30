@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Récompenses (affiliation, 30 décembre 2026, migration 0063), sans base ni
 // réseau : la référence du mois dans les liens, les achats relus chez Awin, un
 // bonus par commande, et la preuve que sans 0063 rien ne change.
-const { switches } = vi.hoisted(() => ({ switches: { on: true, publisher: "424242" as string | undefined, token: "cle-inventee" as string | undefined } }));
+const { switches } = vi.hoisted(() => ({ switches: { on: true, rewards: true, publisher: "424242" as string | undefined, token: "cle-inventee" as string | undefined } }));
 vi.mock("../src/env.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/env.js")>();
-  const values: Record<string, () => unknown> = { AFFILIATE_ENABLED: () => switches.on, AWIN_PUBLISHER_ID: () => switches.publisher, AWIN_API_TOKEN: () => switches.token };
+  const values: Record<string, () => unknown> = { AFFILIATE_ENABLED: () => switches.on, PURCHASE_REWARDS_ENABLED: () => switches.rewards, AWIN_PUBLISHER_ID: () => switches.publisher, AWIN_API_TOKEN: () => switches.token };
   return { env: new Proxy(original.env, { get: (target, key) => (values[String(key)] ? values[String(key)]!() : target[key as keyof typeof target]) }) };
 });
 
@@ -65,7 +65,7 @@ function base(options: FakeDbOptions & { without0063?: boolean; failGrant?: (ord
 }
 
 beforeEach(() => {
-  Object.assign(switches, { on: true, publisher: "424242", token: "cle-inventee" });
+  Object.assign(switches, { on: true, rewards: true, publisher: "424242", token: "cle-inventee" });
   resetProgrammes([{ boutique: "Maison Rivière", adresses: ["maison-riviere.example"], reseau: "awin", lien: "https://www.awin1.com/cread.php?awinmid=77&awinaffid=424242&clickref={ref}&cons=1&ued={page}" }]);
   resetFormulasProbe();
   resetRewards();
@@ -336,7 +336,7 @@ describe("un bonus par commande", () => {
       { p_user_id: ALICE, p_network: "awin", p_order_ref: readAwinSale(rows[0])!.order, p_subscriptions: false },
       { p_user_id: BOB, p_network: "awin", p_order_ref: readAwinSale(rows[2])!.order, p_subscriptions: false },
     ]);
-    expect(db.lines[0]).toEqual({ level: "info", values: [{ period: "recent", read: 7, unclear: 1, orders: 3, given: 2, already: 0, unknown: 1, failed: 0 }, "Récompenses : achats Awin relus"] });
+    expect(db.lines[0]).toEqual({ level: "info", values: [{ period: "recent", read: 7, unclear: 1, orders: 3, given: 2, already: 0, unknown: 1, failed: 0 }, "Achats Awin relus"] });
     const journal = JSON.stringify(db.lines);
     for (const secret of [ALICE, BOB, REF_A, REF_B, "CMD-", "boutique", "55.96", "cle-inventee"]) expect(journal, secret).not.toContain(secret);
   });
@@ -410,6 +410,26 @@ describe("quand Awin est lu", () => {
     // Toutes les 10 minutes depuis le 30 décembre 2026 : la pièce achetée s'ajoute vite.
     expect(AWIN_SALES_MS).toBe(HOUR / 6);
     expect(passes).toEqual([2, ...Array(143).fill(1), 2]);
+  });
+
+  // Consigne du fondateur du 30 décembre 2026 (après relecture juridique) : un interrupteur à part, éteint par défaut.
+  it("récompense éteinte : les achats sont relus, aucun bonus n'est donné ni même cherché", async () => {
+    const db = base();
+    db.table("reward_refs").push({ ref: REF_A, user_id: ALICE, month: "2026-12" });
+    const awin = web(() => [sale()]);
+    switches.rewards = false;
+    await refreshAwinSales(db.server, account, tools(awin));
+    expect(awin.sales()).not.toHaveLength(0);
+    expect(db.grants()).toEqual([]);
+    expect(db.reads).not.toContain("purchase_bonuses");
+    switches.rewards = true;
+    await refreshAwinSales(db.server, account, tools(awin));
+    expect(db.grants()).toHaveLength(1);
+  });
+
+  it("l'interrupteur : seule la valeur exacte « true » allume, et aucun outil ne peut le changer", () => {
+    expect(readFileSync(join(SRC, "env.ts"), "utf8")).toMatch(/PURCHASE_REWARDS_ENABLED: z\s+\.string\(\)\s+\.optional\(\)\s+\.transform\(\(value\) => value === "true"\)/);
+    expect(readFileSync(join(SRC, "../scripts/lib/render-guard.ts"), "utf8")).not.toContain("PURCHASE_REWARDS_ENABLED");
   });
 
   it("sans 0063 : rien n'est demandé à Awin ni donné", async () => {

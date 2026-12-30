@@ -68,6 +68,12 @@ import { oneAtATime } from "@/lib/attempt";
 //   (Épingler, Visibilité ›, Supprimer en rouge, comme son « ••• ») ; une suppression demande d'abord, au centre (R3) ;
 // - vide : l'écran vide commun, une icône fine, un titre, une phrase, UNE action (R16, croquis 26) ; échec : la phrase
 //   et « Réessayer » ; tirer pour rafraîchir aux couleurs du thème (R24) ; 16 pt de marge (R19).
+/** Ce que la boutique a dit d'un achat, lu avec le nom de la pièce ; rien pour une pièce ajoutée à la main. */
+function markOf(item: VaultItem): string | null {
+  if (item.verified) return t.profile.verified;
+  return item.reported ? t.profile.reportedShort : null;
+}
+
 export default function ProfileScreen() {
   const router = useRouter();
   const { showToast } = useToast();
@@ -513,14 +519,14 @@ export default function ProfileScreen() {
                       <Pressable
                         {...listRowPress}
                         accessibilityRole="button"
-                        accessibilityLabel={item.verified ? `${item.title}, ${t.profile.verified}` : item.title}
+                        accessibilityLabel={[item.title, markOf(item)].filter(Boolean).join(", ")}
                         style={withPressed(styles.pieceButton)}
                         onPress={() => openVaultItem(item)}
                         {...menu}
                       >
                         {/* La tuile « Écrin » des grilles (components/piece-tile.tsx) : 4:5, la pièce entière. */}
                         {item.imageUrl ? (
-                          <PieceTile variant="grid" size="card" corner="tileSmall" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} accessibilityLabel={item.title} edgeColor={item.edgeColor} recyclingKey={item.id} />
+                          <PieceTile variant="grid" size="card" corner="tileSmall" hdUri={item.imageHdUrl} fallbackUri={item.imageUrl} accessibilityLabel={item.title} edgeColor={item.edgeColor} recyclingKey={item.id} verified={item.verified} />
                         ) : (
                           <View style={styles.vaultThumb}>
                             <ClockIcon size={30} tint={color.encre} />
@@ -529,10 +535,11 @@ export default function ProfileScreen() {
                         <Text style={[styles.pname, { maxWidth: vaultCellWidth }]} numberOfLines={largeText ? 3 : 2} maxFontSizeMultiplier={vaultNameCap}>
                           {item.title}
                         </Text>
-                        {/* Version 6 : un état est un mot, jamais un rond sur la photo. */}
-                        {item.verified ? (
-                          <Text style={styles.pstate} maxFontSizeMultiplier={smallestCap(vaultNameCap, wordSafeMaxScale(t.profile.verified, font.caption, vaultCellWidth))}>
-                            {t.profile.verified}
+                        {/* Vérifié : la marque sur la photo, sans mots (demande du fondateur, 30 décembre 2026 ; avant, version 6 :
+                            un état était toujours un mot). Signalé, donc pas encore accepté : les mots seuls, jamais la marque. */}
+                        {item.reported && !item.verified ? (
+                          <Text style={styles.pstate} maxFontSizeMultiplier={smallestCap(vaultNameCap, wordSafeMaxScale(t.profile.reportedShort, font.caption, vaultCellWidth))}>
+                            {t.profile.reportedShort}
                           </Text>
                         ) : null}
                       </Pressable>

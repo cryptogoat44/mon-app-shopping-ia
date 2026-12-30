@@ -5,6 +5,7 @@ import { useAuth } from "./auth-context";
 import { fetchWishAlertsStatus } from "./api";
 import { skipOpening } from "./opening";
 import { listenToNotifications, refreshPushToken } from "./push";
+import { lookForPurchases } from "./purchase-arrivals";
 import { notificationHref } from "./push-state";
 import { useMessagesStatus } from "./use-messages-status";
 import { useWishAlertsStatus } from "./use-wish-alerts-status";
@@ -33,8 +34,9 @@ export function usePushNotifications(): void {
     let cancelled = false;
     listenToNotifications((target) => {
       skipOpening();
+      if (target.kind === "purchases") lookForPurchases();
       router.push(notificationHref(target));
-    })
+    }, lookForPurchases)
       .then((unsubscribe) => {
         if (cancelled) unsubscribe();
         else stop = unsubscribe;

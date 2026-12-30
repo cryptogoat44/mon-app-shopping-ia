@@ -5,6 +5,7 @@ import { t } from "@/i18n";
 import { InSheet } from "@/lib/in-sheet";
 import { GESTURES_STAY_INSIDE } from "@/lib/gestures-stay-inside";
 import { SHEET_TITLE_MAX_SCALE } from "@/lib/text-fit";
+import { useWindowOpen } from "@/lib/open-windows";
 import { WindowBelow, useHoldBelow, useWindowsAbove } from "@/lib/windows-above";
 import { SHEET_DRAG, SHEET_SPRING, SHEET_TIMING, listKeepsTouch, sheetBackdropForOffset, sheetCloseDuration, sheetDragCloses, sheetDragOffset, sheetKeyboardSpace, startsSheetDrag, type TouchedView } from "@/lib/sheet-motion";
 import { CheckIcon } from "@/components/icons";
@@ -103,6 +104,7 @@ export function Sheet({ visible, onClose, onDismiss, onShow, children, style: gi
   // Une fenêtre ouverte par-dessus celle-ci la retient, et celle-ci retient celle qui la porte (lib/windows-above.ts).
   const { hold, held, above } = useWindowsAbove();
   const windowGone = useHoldBelow(visible || shown || held);
+  useWindowOpen(visible || shown || held);
   const keyboardSpace = useKeyboardSpace(avoidKeyboard && shown, windowHeight);
   const [backdrop] = useState(() => new Animated.Value(0));
   const [offset] = useState(() => new Animated.Value(windowHeight));

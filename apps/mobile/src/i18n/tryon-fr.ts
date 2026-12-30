@@ -125,7 +125,7 @@ export const tryonFr = {
     leave: "Quitter",
     shareError: "Le partage n'a pas pu s'ouvrir. Réessayez.",
     /** Essais utilisés : ce que rapporte un achat (nombre du serveur). */
-    partnerBonus: (count: number) => `Un achat en boutique partenaire en ajoute ${count}.`,
+    partnerBonus: (count: number) => `Un achat signalé par une boutique partenaire en ajoute ${count}.`,
   },
   // « Avis » : à un ami Spotto (l'image, sa pièce et la question, dans vos Messages), dans votre Fil, ou dans une autre app.
   opinion: {

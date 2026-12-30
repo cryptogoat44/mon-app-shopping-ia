@@ -1,15 +1,16 @@
-// Les récompenses d'achat (« Vos achats vous rapportent », croquis « question »
-// validé par le fondateur le 30 décembre 2026) : un achat signalé par une
-// boutique partenaire ajoute des recherches et des essais photo.
+// Les liens affiliés : la question « Ouvrir avec un lien affilié » (texte de
+// l'avocat, 30 décembre 2026), et la récompense d'un achat signalé par une
+// boutique partenaire, qui a son interrupteur à part sur le serveur, éteint.
 // Ici, tout sauf l'écran (components/reward-question.tsx) :
 // - ce que dit le serveur, demandé une fois par compte et jamais attendu par
 //   une boutique : sans réponse, sans affiliation (404) ou sans boutique
 //   partenaire, rien ne change ;
-// - quand poser la question : devant une boutique de `askFor`, au plus une fois
+// - quand poser la question : devant une boutique de `askFor` (le serveur dit
+//   aussi son réseau, que la question nomme), au plus une fois
 //   par session. Quand la reposer après un refus est l'affaire du serveur ;
 // - où la poser : dans la fenêtre du dessus (une par feuille ou cabine d'où
 //   une boutique s'ouvre), la seule d'où l'iPhone peut en montrer une autre ;
-// - le lien à ouvrir après « Activer », en 1,5 s au plus, sinon le lien direct.
+// - le lien à ouvrir après « Accepter et ouvrir », en 1,5 s au plus, sinon le lien direct.
 // Testé par tests/recompenses.test.ts.
 import type { AffiliationStatus, MembershipStatus } from "@monapp/shared-types";
 import { memberSees } from "./formulas";
@@ -86,7 +87,7 @@ export async function chooseRewards(granted: boolean): Promise<void> {
   const from = account;
   await recordRewardChoice(granted);
   // Refusé : plus de boutique à demander, comme le dirait le serveur ; rien n'est alors promis ailleurs (rewardPromise).
-  if (from === account) status.set({ askFor: granted ? (rewards()?.askFor ?? []) : [], granted });
+  if (from === account) status.set({ askFor: granted ? (rewards()?.askFor ?? []) : [], networks: rewards()?.networks ?? [], granted });
 }
 
 // ——— Ce que gagne le membre ———
@@ -98,7 +99,7 @@ export interface RewardGain {
   unlimited: boolean;
 }
 
-/** null : aucune récompense annoncée (affiliation éteinte, serveur sans formules) ; rien n'est alors proposé. Les essais
+/** null : aucune récompense annoncée (affiliation ou récompense éteinte, serveur sans formules) ; rien n'en parle alors. Les essais
  * photo ne comptent que si l'essayage est allumé (`photos` non null). */
 export function rewardGain(from: MembershipStatus | null): RewardGain | null {
   if (!from?.purchaseBonus) return null;
@@ -111,6 +112,18 @@ export function rewardGain(from: MembershipStatus | null): RewardGain | null {
  * boutique partenaire peut encore le lui demander. Refusé, aucune boutique partenaire, pas encore lu : null, rien n'est promis. */
 export function rewardPromise(from: MembershipStatus | null, affiliation: AffiliationStatus | null): RewardGain | null {
   return affiliation && (affiliation.granted || affiliation.askFor.length > 0) ? rewardGain(from) : null;
+}
+
+/** Une récompense vraiment donnée (la réponse du serveur à un achat signalé), telle que ce membre la voit. null : rien à annoncer. */
+export function givenGain(from: MembershipStatus | null, bonus: { searches: number; photos: number } | null): RewardGain | null {
+  return from && bonus ? rewardGain({ ...from, purchaseBonus: bonus }) : null;
+}
+
+/** Les achats peuvent-ils être signalés par les boutiques ? Le membre a accepté, ou une boutique partenaire peut encore le lui
+ * demander. Affiliation éteinte ou pas encore lue : non, tout reste comme avant. */
+export function purchasesCanBeReported(): boolean {
+  const known = rewards();
+  return known !== null && (known.granted || known.askFor.length > 0);
 }
 
 /** Les mots d'une récompense (i18n `rewards`) : jamais un essai photo quand il n'y en a pas. */
@@ -128,28 +141,35 @@ export function rewardText({ searches, photos, unlimited }: RewardGain, words: R
 
 // ——— La question ———
 
-/** `sites` : sans « www. », sous-domaines compris (« exemple.fr » vaut pour « www.exemple.fr » et « m.exemple.fr »). */
-export function isPartnerShop(url: string, sites: readonly string[]): boolean {
+/** Le réseau de cette boutique, ou null : pas une boutique partenaire. `site` : sans « www. », sous-domaines compris
+ * (« exemple.fr » vaut pour « www.exemple.fr » et « m.exemple.fr ») ; le plus précis l'emporte, comme sur le serveur. */
+export function partnerNetwork(url: string, shops: AffiliationStatus["askFor"]): string | null {
   let host: string;
   try {
     host = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
   } catch {
-    return false;
+    return null;
   }
-  return sites.some((site) => host === site || host.endsWith(`.${site}`));
+  const mine = shops.filter(({ site }) => host === site || host.endsWith(`.${site}`));
+  return mine.sort((a, b) => b.site.length - a.site.length)[0]?.network ?? null;
 }
 
 /** L'ouverture d'une boutique, retenue le temps de la question. */
 export interface ShopOpening {
   /** Le lien direct, celui que le membre a touché. */
   url: string;
+  /** La pièce ouverte (sa proposition) ; null quand elle n'est pas connue. */
+  matchId: string | null;
   /** Ouvre la boutique par ce lien. Site : à appeler dans le geste même, sinon le navigateur bloque la fenêtre. */
   open: (url: string) => void;
   /** L'écran a été quitté avant la réponse : rien ne s'ouvre. */
   cancel: () => void;
 }
 export interface RewardQuestion extends ShopOpening {
-  gain: RewardGain;
+  /** Le réseau par lequel passera le lien, écrit dans la question. */
+  network: string;
+  /** La récompense, si le serveur en annonce une ; la question se pose aussi sans. */
+  gain: RewardGain | null;
   /** La place où elle s'affiche. */
   host: object;
 }
@@ -171,10 +191,10 @@ export function mountRewardHost(host: object): () => void {
 export function askBeforeShop(opening: ShopOpening): boolean {
   const host = hosts[hosts.length - 1];
   const known = rewards();
-  const gain = rewardGain(memberSees(membership(), tryonStatus()));
-  if (settled || !host || !known || known.granted || !gain || !isPartnerShop(opening.url, known.askFor)) return false;
+  const network = known && !known.granted ? partnerNetwork(opening.url, known.askFor) : null;
+  if (settled || !host || !network) return false;
   settled = true;
-  question.set({ ...opening, gain, host });
+  question.set({ ...opening, network, gain: rewardGain(memberSees(membership(), tryonStatus())), host });
   return true;
 }
 
@@ -183,13 +203,13 @@ export function endRewardQuestion(asked: RewardQuestion): void {
   if (question.get() === asked) question.set(null);
 }
 
-/** iPhone, après « Activer » : l'accord d'abord, puis le lien de ce membre. L'accord n'est jamais abandonné en route : il
+/** iPhone, après « Accepter et ouvrir » : l'accord d'abord, puis le lien de ce membre. L'accord n'est jamais abandonné en route : il
  * vaut pour les achats suivants même si cette boutique s'ouvre par son lien direct. */
-export async function rewardedLink(url: string): Promise<string> {
+export async function rewardedLink(url: string, matchId: string | null): Promise<string> {
   try {
     const link = await withTimeout(REWARD_LINK_TIMEOUT_MS, async (signal) => {
       await chooseRewards(true);
-      return signal.aborted ? null : fetchRewardLink(url, signal);
+      return signal.aborted ? null : fetchRewardLink(url, matchId, signal);
     });
     return link ?? url;
   } catch {

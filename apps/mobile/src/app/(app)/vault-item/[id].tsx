@@ -12,10 +12,10 @@ import { PrivateAccountNote } from "@/components/private-account-note";
 import { ProductFrame } from "@/components/product-frame";
 import type { ZoomState } from "@/components/image-viewer";
 import { PRIVACY_LEVELS } from "@/lib/vault-labels";
-import { CameraIcon, EditIcon, NewPostIcon, VerifiedIcon } from "@/components/icons";
+import { CameraIcon, EditIcon, NewPostIcon } from "@/components/icons";
 import { useToast, useToastKeepClear } from "@/lib/toast-context";
 import { useAuth } from "@/lib/auth-context";
-import { vaultItemNote } from "@/lib/friend-shelves";
+import { vaultItemNote, vaultShownNow } from "@/lib/friend-shelves";
 import { confirmDestructive } from "@/lib/confirm";
 import { useBackGesture } from "@/lib/use-back-gesture";
 import { loadErrorMessage } from "@/lib/load-error";
@@ -54,7 +54,7 @@ function removeConfirmLine(purchasePostCount: number): string | undefined {
 }
 
 // Une pièce de Mes achats.
-// Version 6 : le dessin de Résultat. La photo, le nom, « Achat vérifié, Sacs » sur une ligne de 13 ; « Voir chez … » en
+// Version 6 : le dessin de Résultat. La photo, le nom, « Achat vérifié, Sacs » (ou « Achat signalé par la boutique, Sacs ») sur une ligne de 13 ; « Voir chez … » en
 // noir ; trois actions égales (« Publier » et la visibilité dans son menu, comme depuis « Envoyer » ; « Modifier » ;
 // « Photo »), puis la publication et qui voit vos achats ; « Supprimer la pièce » en dernier.
 // « Modifier » : la photo en petit, le titre et la catégorie, un seul bouton noir ; le geste de retour par le bord est
@@ -225,6 +225,21 @@ export default function VaultItemDetailScreen() {
     }
   }
 
+  async function showToFriends(friendsSee: boolean) {
+    if (!item || busy || friendsSee === item.friendsSee) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await updateVaultItem(item.id, { friendsSee });
+      setItem((current) => (current ? { ...current, ...updated } : current));
+      showToast(t.vaultItem.saved);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : t.vaultItem.updateError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleShare(privacy: PrivacyLevel) {
     if (!item || sharing) return;
     setSharing(true);
@@ -277,6 +292,8 @@ export default function VaultItemDetailScreen() {
   }
 
   const category = item ? t.vaultLabels.categories[item.category] : "";
+  // La coche seulement quand la boutique a accepté la vente ; d'ici là, des mots seulement.
+  const mark = item?.verified ? t.profile.verified : item?.reported ? t.profile.reported : null;
   const header = <PushedHeader onBack={safeBack} backLabel={t.vaultItem.backLabel} scrolled={scrolled} />;
 
   if (!item) {
@@ -329,6 +346,7 @@ export default function VaultItemDetailScreen() {
             fullResolution
             onZoomStateChange={setZoomState}
             place={editing ? EDIT_PHOTO : photoPlace}
+            verified={item.verified}
           />
         </ZoomTarget>
         {editing ? (
@@ -373,11 +391,10 @@ export default function VaultItemDetailScreen() {
             <Text style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={wordSafeMaxScale(item.title, font.part, contentWidth(windowWidth), "serif")}>
               {item.title}
             </Text>
-            <View style={styles.facts} accessible accessibilityLabel={[item.verified ? t.profile.verified : null, category].filter(Boolean).join(", ")}>
-              {item.verified ? <VerifiedIcon size={13} tint={color.encre} /> : null}
+            <View style={styles.facts} accessible accessibilityLabel={[mark, category].filter(Boolean).join(", ")}>
               <Text style={styles.category}>
-                {item.verified ? <Text style={styles.verifiedText}>{t.profile.verified}</Text> : null}
-                {item.verified ? `, ${category}` : category}
+                {mark ? <Text style={styles.markText}>{mark}</Text> : null}
+                {mark ? `, ${category}` : category}
               </Text>
             </View>
 
@@ -441,12 +458,29 @@ export default function VaultItemDetailScreen() {
                   accessibilityRole="link"
                 />
               ) : null}
+              {/* Ajoutée toute seule : le membre seul la voit, tant qu'il n'en décide pas autrement ici ou dans la fête. */}
+              {item.friendsSee !== undefined && vaultShownNow(profile) ? (
+                <ActionLine
+                  label={t.friendShelves.whoSees}
+                  value={item.friendsSee ? t.friendShelves.yourFriends : t.friendShelves.onlyYou}
+                  menu={{
+                    actions: [false, true].map((friendsSee) => ({
+                      key: friendsSee ? "friends" : "self",
+                      label: friendsSee ? t.friendShelves.yourFriends : t.friendShelves.onlyYou,
+                      checked: friendsSee === item.friendsSee,
+                      onPress: () => void showToFriends(friendsSee),
+                    })),
+                  }}
+                  disabled={busy}
+                  testID="qui-voit-la-piece"
+                />
+              ) : null}
             </ActionLines>
 
             {/* Décision 5 du Lot Q : le Vault est privé, sauf « Montrer mon Vault à mes amis » (migration 0058), choisi par
                 le membre ; la phrase le dit alors. */}
             <View style={styles.foot}>
-              <Text style={styles.privateNote}>{vaultItemNote(profile)}</Text>
+              <Text style={styles.privateNote}>{vaultItemNote(profile, item)}</Text>
               {item.sharedPost ? <Text style={styles.privateNote}>{t.vaultItem.shareAgainHint}</Text> : null}
               {/* Compte privé : « Public » ne veut alors dire que « mes abonnés ». */}
               {item.sharedPost ? null : <PrivateAccountNote />}
@@ -496,7 +530,7 @@ const styles = themedStyles(() => ({
   title: { fontFamily: serifFont, fontWeight: weight.medium, fontSize: font.part, lineHeight: serifLineHeight.part, color: color.encre, marginTop: space.md },
   // Les faits, en 13 : l'état d'abord, à l'encre.
   facts: { flexDirection: "row", alignItems: "center", columnGap: space.xs, marginTop: space.xs },
-  verifiedText: { color: color.encre },
+  markText: { color: color.encre },
   category: { fontSize: font.caption, lineHeight: lineHeight.caption, color: color.acier, flexShrink: 1 },
   editBox: { marginTop: space.page },
   editCategory: { marginTop: space.sm },

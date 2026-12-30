@@ -6,13 +6,14 @@ import { t } from "@/i18n";
 import { moveAccessibilityFocus } from "@/lib/accessibility";
 import { afterSheetClose } from "@/lib/after-sheet-close";
 import { QUESTION_SHOWN_TIMEOUT_MS, chooseRewards, endRewardQuestion, mountRewardHost, onRewardQuestion, rewardQuestion, rewardText, rewardedLink, type RewardQuestion } from "@/lib/rewards";
-import { ACCESSIBILITY_TEXT_SCALE_FROM, SHEET_TITLE_MAX_SCALE, buttonPairMaxScale, buttonLabelMaxScale, buttonRowStacked, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
+import { ACCESSIBILITY_TEXT_SCALE_FROM, SHEET_TITLE_MAX_SCALE, asOneWord, buttonPairMaxScale, buttonLabelMaxScale, buttonRowStacked, contentWidth, wordSafeMaxScale } from "@/lib/text-fit";
 import { color, font, lineHeight, serifFont, serifLineHeight, size, space, weight } from "@/theme/tokens";
 import { themedStyles } from "@/theme/themed-styles";
 
-// « Vos achats vous rapportent » (croquis « question », validé par le fondateur le 30 décembre 2026) : devant une boutique
-// partenaire, avant de l'ouvrir. Les deux réponses ont la même taille et le même style, et ouvrent toutes les deux la
-// boutique ; tirer la feuille vers le bas aussi (c'est un refus). Quand la poser : lib/rewards.ts.
+// « Ouvrir avec un lien affilié » (texte et boutons de l'avocat, 30 décembre 2026) : devant une boutique partenaire, avant de
+// l'ouvrir. Tout est écrit d'emblée, réseau, référence et cookie compris : rien n'attend derrière un « En savoir plus ». Les
+// deux réponses ont la même taille et le même style, et ouvrent toutes les deux la boutique ; tirer la feuille vers le bas
+// aussi (c'est un refus). Quand la poser : lib/rewards.ts.
 // Sur iPhone, une fenêtre ne s'ouvre que depuis celle du dessus : chaque feuille ou cabine d'où une boutique s'ouvre porte
 // donc sa place (`RewardQuestionHost`), en plus de celle de toute l'app (app/(app)/_layout.tsx).
 
@@ -64,7 +65,7 @@ function Question({ question, visible }: { question: RewardQuestion; visible: bo
       return;
     }
     setBusy(true);
-    leaveFor(await rewardedLink(question.url));
+    leaveFor(await rewardedLink(question.url, question.matchId));
     setBusy(false);
   }
 
@@ -83,10 +84,11 @@ function Question({ question, visible }: { question: RewardQuestion; visible: bo
   }, [visible, question]);
 
   const text = t.rewards;
-  const body = text.body(rewardText(question.gain, text.gain));
+  const body = [text.link(question.network), text.commission, text.purchase, ...(question.gain ? [text.reward(rewardText(question.gain, text.gain))] : [])];
   const row = contentWidth(width);
   const labels = [text.without, text.activate];
-  const stacked = buttonRowStacked(labels.map((label) => ({ label })), row, fontScale, space.cell);
+  // Chacune sur une seule ligne : côte à côte quand les deux y tiennent, sinon l'une sous l'autre, toute la largeur.
+  const stacked = buttonRowStacked(labels.map((label) => ({ label: asOneWord(label) })), row, fontScale, space.cell);
   const labelCap = stacked ? Math.min(...labels.map((label) => buttonLabelMaxScale(label, row))) : buttonPairMaxScale(labels, row, "regular", space.cell);
   const each = stacked ? null : styles.half;
   // Sous les boutons ; au très grand texte, tout suit ce qu'on accepte et défile avec lui : le bas en prendrait la place.
@@ -94,8 +96,8 @@ function Question({ question, visible }: { question: RewardQuestion; visible: bo
   const reversible = <Text style={large ? styles.text : styles.note}>{text.reversible}</Text>;
   const buttons = (
     <View style={stacked ? styles.stack : styles.row}>
-      <Button variant="secondary" plain label={text.without} accessibilityLabel={text.withoutLabel} onPress={openWithout} disabled={busy} maxFontSizeMultiplier={labelCap} style={each} testID="ouvrir-sans-recompense" />
-      <Button variant="secondary" plain label={text.activate} accessibilityLabel={text.activateLabel} onPress={activate} loading={busy} maxFontSizeMultiplier={labelCap} style={each} testID="activer-recompenses" />
+      <Button variant="secondary" plain label={text.without} onPress={openWithout} disabled={busy} maxFontSizeMultiplier={labelCap} style={each} testID="ouvrir-sans-recompense" />
+      <Button variant="secondary" plain label={text.activate} onPress={activate} loading={busy} maxFontSizeMultiplier={labelCap} style={each} testID="activer-recompenses" />
     </View>
   );
   return (
@@ -110,7 +112,7 @@ function Question({ question, visible }: { question: RewardQuestion; visible: bo
       }}
       onDismiss={next.flush}
       dismissible={!busy}
-      closeLabel={text.withoutLabel}
+      closeLabel={text.without}
       style={styles.sheet}
       testID="feuille-recompenses"
       footer={
@@ -126,9 +128,11 @@ function Question({ question, visible }: { question: RewardQuestion; visible: bo
         <Text ref={title} style={styles.title} accessibilityRole="header" maxFontSizeMultiplier={Math.min(SHEET_TITLE_MAX_SCALE, wordSafeMaxScale(text.title, font.title, row, "serif"))}>
           {text.title}
         </Text>
-        <Text style={styles.text} maxFontSizeMultiplier={wordSafeMaxScale(body, font.secondary, row)}>
-          {body}
-        </Text>
+        {body.map((paragraph) => (
+          <Text key={paragraph} style={styles.text} maxFontSizeMultiplier={wordSafeMaxScale(paragraph, font.secondary, row)}>
+            {paragraph}
+          </Text>
+        ))}
         {large ? reversible : null}
         {large ? buttons : null}
       </SheetScroll>

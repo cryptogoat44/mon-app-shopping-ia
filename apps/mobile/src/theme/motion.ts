@@ -139,6 +139,14 @@ export const tryonWait = { sweep: 2900, line: 12000, rest: 60000 } as const;
  * les dix secondes (`take`) ; celui de l'attente avance par petits pas (`wait`), de plus en plus courts (lib/tryon-video.ts). */
 export const tryonFilm = { beat: 1000, take: 10000, wait: 4000 } as const;
 
+/** La fête d'un achat (« B : la soie se retire », choisie par le fondateur le 30 décembre 2026 ; components/purchase-party.tsx), une
+ * seule fois, comptée du moment où la pièce est vraiment dans Mes achats :
+ * - `photo` : la vignette de la question devient la grande photo, déjà sous la soie du logo ;
+ * - `slide` : la soie glisse et la découvre, à partir de `hold` ;
+ * - `words` : les mots montent un par un, comme l'eau ; `others` : ses autres achats se rangent de chaque côté ;
+ * - `sheet` : ouverte toute seule, la feuille finit d'abord de monter. */
+export const purchaseParty = { photo: 380, hold: 300, slide: 1200, words: 620, others: 1300, sheet: 320 } as const;
+
 /** « Réduire les animations » (R13, croquis 8 « Transparence et mouvements réduits ») : rien ne glisse, ne grandit ni
  * ne rebondit ; ce qui paraît ou s'en va passe par un fondu `quick`. */
 export const REDUCED_FADE_MS = duration.quick;

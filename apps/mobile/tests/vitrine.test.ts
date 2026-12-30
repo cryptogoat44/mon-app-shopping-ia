@@ -144,7 +144,8 @@ describe("une seule vitrine", () => {
       expect(frame, path).toContain("fullResolution");
       expect(source, path).not.toContain("maxWidth: 360");
     }
-    expect(read("src/components/product-frame.tsx")).toContain('<HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} />');
+    // 30 décembre 2026 : la photo porte aussi la marque d'un achat vérifié (components/verified-mark.tsx) ; le reste ne change pas.
+    expect(read("src/components/product-frame.tsx")).toContain('<HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} verified={verified} />');
   });
 });
 

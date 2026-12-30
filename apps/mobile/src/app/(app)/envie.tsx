@@ -283,6 +283,10 @@ export default function WishlistItemScreen() {
         if (off) void loadAlert();
         return off;
       },
+      undone: () => {
+        setItem((current) => (current ? { ...current, inVault: false } : current));
+        void loadAlert();
+      },
     };
   }
 

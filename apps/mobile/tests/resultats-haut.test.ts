@@ -215,7 +215,8 @@ describe("la pastille « prix · Voir chez … » de la barre du haut", () => {
   it("le même toucher et le même libellé que « Voir chez … » ; cachée, elle ne prend aucun toucher et n'est pas lue", () => {
     const pill = screen.slice(screen.indexOf("const buyPill ="), screen.indexOf("const seenDay ="));
     expect(pill).toContain("showBigCard && piece.merchantUrl ? (");
-    expect(pill).toContain('<Button size="compact" label={pillText} accessibilityLabel={heroPrice ? `${heroPrice}, ${buyLabel}` : buyLabel} onPress={handleOpenMerchant}');
+    // 30 décembre 2026 (l'avocat : la mention sur chaque lien affilié) : la pastille n'a pas la place de l'écrire, VoiceOver la dit.
+    expect(pill).toContain('<Button size="compact" label={pillText} accessibilityLabel={[heroPrice, buyLabel, isAffiliateLink(piece) ? t.result.affiliateDisclosure : null].filter(Boolean).join(", ")} onPress={handleOpenMerchant}');
     expect(screen).toContain("{ shop: opensOfferPage(piece) ? null : piece.merchantName, short: t.result.viewShort }, pillWidth,");
     expect(pill).toContain('pointerEvents={pillShown ? "auto" : "none"}');
     expect(pill).toContain("accessibilityElementsHidden={!pillShown}");

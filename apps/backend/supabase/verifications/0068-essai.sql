@@ -1,4 +1,5 @@
--- Essai de la migration 0068 (achat signalé, ajouté, écarté, retourné). À
+-- Essai de la migration 0068 (achat signalé, ajouté, écarté, retourné), AVANT
+-- 0071 : après elle, 0071-essai.sql le remplace (deux mentions au lieu d'une). À
 -- lancer sur une base d'ESSAI seulement (jamais spotto-prod) : tout se passe
 -- dans une transaction annulée à la fin, rien ne reste. Résultat attendu :
 -- « ESSAI 0068 : tout est bon » dans les messages, et aucune erreur.

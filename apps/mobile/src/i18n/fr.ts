@@ -865,7 +865,8 @@ export const fr = {
     viewAt: (merchant: string) => (merchant ? `Voir chez ${merchant}` : "Voir la pièce"),
     // La pastille du haut des résultats, quand le nom de la boutique n'y tient pas.
     viewShort: "Voir",
-    affiliateDisclosure: "Lien affilié",
+    // Sur chaque lien affilié, aussi après l'accord (texte de l'avocat, 30 décembre 2026).
+    affiliateDisclosure: `Lien affilié : ${BRAND} peut toucher une commission`,
     // Aligné sur les conditions d'utilisation (projet, bloc 5 du Lot Q) —
     // vrai que l'affiliation soit allumée ou non (30 décembre 2026).
     affiliateExplanation:
@@ -1035,7 +1036,8 @@ export const fr = {
       no: "Non, pas encore",
       later: "Plus tard",
       shareTitle: "La partager dans votre fil ?",
-      share: "Partager…",
+      // Le fondateur, 30 décembre 2026 : « que la personne puisse le publier si elle le souhaite ».
+      publish: "Publier",
       keepAndFollow: "Garder la pièce et suivre son prix ?",
       // Sans alerte possible : sans parler de prix.
       keepOnly: "Garder la pièce ?",
@@ -1890,6 +1892,10 @@ export const fr = {
     purchasesCount: (n: number) => `${n.toLocaleString("fr-FR")} achat${n > 1 ? "s" : ""}`,
     postsCount: (n: number) => `${n.toLocaleString("fr-FR")} publication${n > 1 ? "s" : ""}`,
     verified: "Achat vérifié",
+    // Tant que la boutique peut encore refuser la vente (consigne du fondateur, 30 décembre 2026) : jamais « vérifié » ni
+    // « confirmé », et jamais de coche. La phrase entière sur la fiche, les deux mots là où la place manque.
+    reported: "Achat signalé par la boutique",
+    reportedShort: "Achat signalé",
     followers: "Abonnés",
     followingCount: "Abonnements",
     // Charte (R16, croquis 26) : l'écran vide commun, un titre court, une phrase et UNE action (« Ajouter une pièce »).
@@ -2357,34 +2363,64 @@ export const fr = {
       understood: "OK",
     },
   },
-  // Récompenses d'achat (croquis « question » et « reglages » validés par le fondateur le 30 décembre 2026). Tous les nombres
-  // viennent du serveur ; sans récompense annoncée, rien de tout cela n'est montré.
+  // « Ouvrir avec un lien affilié » (texte de l'avocat, 30 décembre 2026 ; il remplace « Vos achats vous rapportent »). Le nom du
+  // réseau vient du serveur. La récompense a son interrupteur à part, éteint : `reward`, `gain` et `perPurchase` ne se
+  // montrent que si le serveur en annonce une, avec ses nombres à lui.
   rewards: {
-    title: "Vos achats vous rapportent",
-    body: (gain: string) => `À chaque achat dans une boutique partenaire : ${gain}. La boutique nous signale votre achat et peut nous verser une commission. Vous payez le même prix.`,
+    title: "Ouvrir avec un lien affilié",
+    link: (network: string) =>
+      `Avec votre accord, le lien passe par ${network}. Il reçoit votre adresse IP, des informations sur votre navigateur, la page ouverte et une référence propre à votre compte, renouvelée chaque mois. Il dépose un cookie.`,
+    commission: `${BRAND} peut toucher une commission. Vous payez le même prix.`,
+    purchase: "Si la boutique nous signale votre achat, la pièce s'ajoute à « Mes achats ». Vous seul la voyez, sauf si vous choisissez de la montrer. Ces informations sont gardées 13 mois.",
+    reward: (gain: string) => `Quand une boutique partenaire nous signale votre achat : ${gain}.`,
     gain: {
       both: (searches: number, photos: number) => `${searches} recherches et ${photos} essais photo de plus`,
       searches: (n: number) => (n === 1 ? "1 recherche de plus" : `${n} recherches de plus`),
       photos: (n: number) => (n === 1 ? "1 essai photo de plus" : `${n} essais photo de plus`),
-      // Un abonné a déjà les recherches illimitées : l'achat repousse seulement la limite contre les abus.
-      unlimited: (n: number) => `${n} recherches de plus avant une pause possible`,
+      // Un abonné a déjà les recherches illimitées : l'achat repousse seulement la limite contre les abus.
+      unlimited: (n: number) => `${n} recherches de plus`,
     },
-    without: "Ouvrir sans",
-    withoutLabel: "Ouvrir sans récompense",
-    activate: "Activer",
-    activateLabel: "Activer les récompenses",
-    reversible: "Votre choix se change à tout moment dans Réglages.",
+    without: "Refuser et ouvrir",
+    activate: "Accepter et ouvrir",
+    reversible: "Vous pouvez retirer votre accord à tout moment dans Réglages. La référence est alors effacée et les achats signalés ensuite sont ignorés.",
     settingsGroup: "Vos achats",
-    settingTitle: "Récompenses",
+    settingTitle: "Liens affiliés",
+    eitherNetwork: (before: string, last: string) => `${before} ou ${last}`,
     perPurchase: {
-      both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais par achat`,
-      searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"} par achat`,
-      photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"} par achat`,
-      unlimited: (n: number) => `+ ${n} recherches par achat, avant une pause possible`,
+      both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais par achat signalé`,
+      searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"} par achat signalé`,
+      photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"} par achat signalé`,
+      unlimited: (n: number) => `+ ${n} recherches par achat signalé`,
     },
-    // L'accord est donné, mais plus aucune récompense n'est annoncée : il se retire quand même.
-    reported: "Les boutiques partenaires nous signalent vos achats.",
-    whenOff: "Désactivé, vos liens ouvrent la boutique sans récompense.",
+    withdrawing: "Retirer votre accord efface la référence. Les achats signalés ensuite sont ignorés.",
+    whenOff: "Vos liens ouvrent la boutique directement.",
+  },
+  // L'achat confirmé (croquis B « la soie se retire », choisi par le fondateur le 30 décembre 2026) : la fête d'une pièce entrée
+  // dans Mes achats, et la question quand la boutique signale un achat sans dire lequel. Jamais « Achat vérifié » ni une
+  // récompense que le serveur n'a pas dites.
+  purchaseParty: {
+    title: "Elle est à vous.",
+    verified: "Achat vérifié, ajoutée à Mes achats",
+    reported: "Achat signalé, ajoutée à Mes achats",
+    gain: {
+      both: (searches: number, photos: number) => `+ ${searches} recherches et + ${photos} essais photo`,
+      searches: (n: number) => `+ ${n} ${n === 1 ? "recherche" : "recherches"}`,
+      photos: (n: number) => `+ ${n} ${n === 1 ? "essai photo" : "essais photo"}`,
+      unlimited: (n: number) => `+ ${n} recherches avant une pause possible`,
+    },
+    // Une pièce que le membre a dite lui-même : elle suit son réglage, comme avant.
+    friends: "Vos amis la verront dans vos achats (Réglages).",
+    // Une pièce ajoutée toute seule : lui seul la voit, tant qu'il ne l'a pas montrée.
+    onlyYou: "Vous seul la voyez.",
+    showFriends: "Montrer à mes amis",
+    friendsSee: "Vos amis la voient.",
+    keepToMyself: "Garder pour moi",
+    undone: "Retirée de Mes achats",
+    doubtTitle: "C'est bien cette pièce ?",
+    doubtAnnouncement: (name: string) => `C'est bien cette pièce ? ${name}`,
+    doubtBody: "La boutique nous signale un achat, sans dire lequel.",
+    doubtYes: "Oui, c'est elle",
+    doubtNo: "Non, autre chose",
   },
   moderation: {
     reportUser: "Signaler ce profil",
@@ -3056,6 +3092,13 @@ export const fr = {
     open: "Ouvrir",
     // Notes « privé » quand le réglage est allumé (fiche d'une pièce du Vault, ajout d'une pièce, fiche d'une envie).
     vaultItemNote: "Vos amis voient vos achats, avec la date d'ajout et la mention « Achat vérifié » (Réglages) ; personne d'autre ne les voit. Pour montrer cette pièce à d'autres, publiez-la sur votre profil.",
+    // Une pièce ajoutée toute seule (achat signalé par la boutique), pas encore montrée.
+    vaultItemOnlyYou: "Vous seul voyez cette pièce dans vos achats. Pour la montrer à d'autres, publiez-la sur votre profil.",
+    // Dans Réglages, seulement quand des boutiques peuvent signaler les achats.
+    vaultAddedAlone: "Une pièce ajoutée toute seule reste pour vous, tant que vous ne la montrez pas.",
+    whoSees: "Qui la voit",
+    onlyYou: "Vous seul",
+    yourFriends: "Vos amis",
     vaultFormNote: "Vos amis verront cette pièce dans vos achats (Réglages, puis « Montrer mes achats à mes amis »).",
     wishShareHint: "Vos amis voient vos Envies, sauf celles rangées seulement dans des collections « Privée ». Vous pouvez désactiver ce partage dans Réglages.",
     // Refonte (réglages allumés par défaut) : l'information montrée avant que rien ne soit vu, sur votre profil et dans Réglages.

@@ -36,6 +36,7 @@ export function ProductFrame({
   fullResolution = false,
   edgeColor,
   place,
+  verified,
 }: {
   hdUri?: string | null;
   fallbackUri: string;
@@ -51,6 +52,8 @@ export function ProductFrame({
   edgeColor?: string | null;
   /** Une fiche : la place de la photo sur cet écran (lib/piece-photo.ts) ; sans elle, 4:5. */
   place?: PiecePhotoPlace;
+  /** Achat vérifié : sa marque sur la photo (components/verified-mark.tsx). */
+  verified?: boolean;
 }) {
   const reduceMotion = useReduceMotion();
   const [natural, setNatural] = useState<{ uri: string; size: Size } | null>(null);
@@ -68,6 +71,7 @@ export function ProductFrame({
         onZoomStateChange={onZoomStateChange}
         fullResolution={fullResolution}
         edgeColor={edgeColor}
+        verified={verified}
         style={styles.frame}
       />
     );
@@ -84,7 +88,7 @@ export function ProductFrame({
     else setRoom(null);
     setNatural({ uri: fallbackUri, size: next });
   }
-  const photo = <HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} />;
+  const photo = <HeroPhoto hdUri={hdUri} fallbackUri={fallbackUri} edgeColor={edgeColor} frame={frame} place="single" onSize={measured} verified={verified} />;
   return (
     <>
       {enlargeable ? (

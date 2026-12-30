@@ -37,10 +37,13 @@ function withoutBinary(value: unknown, depth = 0): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withoutBinary(item, depth + 1)]));
 }
 
-/** Les secrets écrits dans une adresse : le jeton d'une page look
- * (/api/looks/public/<jeton>) et l'adresse de la fiche rouge (/arret/<secret>). */
-function withoutPathSecret(url: string): string {
-  return url.replace(/\/api\/looks\/public\/[^/?#]+/g, "/api/looks/public/:token").replace(/\/arret\/[^?#]+/gi, "/arret/:secret");
+/** Les secrets écrits dans une adresse : le jeton d'une page look (/api/looks/public/<jeton>), le mot de passe donné à Awin
+ * (/api/affiliation/awin/<secret>) et l'adresse de la fiche rouge (/arret/<secret>). */
+function withoutPathSecrets(url: string): string {
+  return url
+    .replace(/\/api\/looks\/public\/[^/?#]+/g, "/api/looks/public/:token")
+    .replace(/\/api\/affiliation\/awin\/[^/?#]+/g, "/api/affiliation/awin/:secret")
+    .replace(/\/arret\/[^?#]+/gi, "/arret/:secret");
 }
 
 /** Retire tout ce qui pourrait contenir une donnée personnelle (fonction pure, testée). */
@@ -53,14 +56,14 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
   if (event.contexts) event.contexts = withoutBinary(event.contexts) as typeof event.contexts;
   if (event.tags) event.tags = withoutBinary(event.tags) as typeof event.tags;
   if (event.request) {
-    const url = event.request.url ? withoutPathSecret(event.request.url.split("?")[0]!) : undefined;
+    const url = event.request.url ? withoutPathSecrets(event.request.url.split("?")[0]!) : undefined;
     event.request = { method: event.request.method, url };
   }
   const id = typeof event.user?.id === "string" ? event.user.id : undefined;
   event.user = id ? { id } : undefined;
   if (event.breadcrumbs) {
     event.breadcrumbs = event.breadcrumbs.map((crumb) => {
-      const data = crumb.data && typeof crumb.data.url === "string" ? { ...crumb.data, url: withoutPathSecret(crumb.data.url.split("?")[0]!) } : crumb.data;
+      const data = crumb.data && typeof crumb.data.url === "string" ? { ...crumb.data, url: withoutPathSecrets(crumb.data.url.split("?")[0]!) } : crumb.data;
       const message = typeof crumb.message === "string" ? scrubBinaryText(crumb.message) : crumb.message;
       return { ...crumb, message, data: data ? (withoutBinary(data) as typeof data) : data };
     });

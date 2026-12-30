@@ -74,7 +74,7 @@ export const termsOfUseEn: LegalDocument = {
     {
       title: "Links to retailers",
       blocks: [
-        `Links marked “Affiliate link”, and the one that opens when you turn on your rewards, may earn ${BRAND} a commission when you make a purchase, at no extra cost to you. Any other link earns ${BRAND} nothing. A commission changes neither the pieces suggested nor their order. If your rewards are on, a purchase the shop reports to us adds the reward announced in the app to your account, to be used before your counters next reset. A purchase that is not reported to us gives none.`,
+        `Links marked “We may earn a commission if you buy” (affiliate links), and the one that opens when you tap “Accept and open”, may earn ${BRAND} a commission when you make a purchase, at no extra cost to you. Any other link earns ${BRAND} nothing. A commission changes neither the pieces suggested nor their order.`,
         `For a piece that seems to come from a luxury house, ${BRAND} may offer “Pre-owned luxury”: links that open, in your browser, the search page of resale sites, already filled in with words taken from the title of an offer found. The list of these sites is ${BRAND}'s choice; they are listed in alphabetical order and, as of this version, none of them pays ${BRAND}. ${BRAND} doesn't see the pieces offered on these sites, their prices or their condition: the resale site presents them and answers for them, under its own terms.`,
         "A look page shows prices and stock seen in the shops on the day of the search; they may have changed. Look pages can be reported and stopped by the moderation team.",
       ],

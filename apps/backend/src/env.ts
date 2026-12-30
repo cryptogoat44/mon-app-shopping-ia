@@ -454,6 +454,28 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => value?.trim() || undefined),
+  // Awin prévient d'un achat dès qu'il l'enregistre (« Transaction
+  // Notifications », routes/awinNotifications.ts) : le mot de passe placé dans
+  // l'adresse donnée à Awin, un SECRET (32 à 100 lettres, chiffres, « - » ou
+  // « _ »). Absent, trop court ou mal écrit : l'adresse n'existe pas (404), et
+  // les achats sont relus toutes les 10 minutes. Hors de la liste des variables
+  // modifiables par les outils (render-guard) : le fondateur seul la règle.
+  AWIN_NOTIFY_SECRET: z
+    .string()
+    .optional()
+    .transform((value) => (/^[A-Za-z0-9_-]{32,100}$/.test(value?.trim() ?? "") ? value!.trim() : undefined)),
+  // Récompense d'achat (30 décembre 2026) : des recherches et des essais photo
+  // de plus pour chaque achat signalé. Un interrupteur À PART de l'affiliation,
+  // ÉTEINT par défaut : seule la valeur exacte "true" l'allume. Éteint : aucun
+  // bonus n'est donné et l'app n'en parle nulle part ; la pièce achetée s'ajoute
+  // quand même à Mes achats. À n'allumer qu'une fois l'avocat d'accord (Apple
+  // interdit de récompenser l'accord au suivi) ET les conditions et la politique
+  // de confidentialité complétées : elles ne parlent plus de récompense. Hors de
+  // la liste des variables modifiables par les outils (render-guard).
+  PURCHASE_REWARDS_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
   // Couleur des bords de la vignette des propositions (retours du build 3,
   // lot « couleur des bords », lib/edgeColor.ts) : le serveur télécharge la
   // petite image d'une proposition affichée, mesure la couleur unie de ses

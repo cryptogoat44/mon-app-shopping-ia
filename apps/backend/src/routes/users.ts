@@ -24,6 +24,7 @@ import { POST_ROWS, hydratePosts, type PostRow } from "./posts.js";
 import { NO_SHELVES, friendShelvesFor, vaultPiecesInHiddenPosts, type FriendShelves } from "../lib/friendShelves.js";
 import { collectionsReady, ownCopyUrl, readCopies, readShelfCollections, syncFriendCopiesQuietly } from "../lib/collections.js";
 import { readAll } from "../lib/pagedReads.js";
+import { schemaAbsent } from "../lib/schemaState.js";
 import { wishAlertsReady } from "../lib/wishAlertsSchema.js";
 import { fetchAffiliateUrls, isAffiliateLink } from "../lib/affiliateLinks.js";
 import { fetchHdImageUrls } from "../lib/pieceImages.js";
@@ -513,16 +514,21 @@ export default async function usersRoutes(fastify: FastifyInstance) {
     // erreur, jamais tout montrer.
     const hiddenPieces = notInFilter(await vaultPiecesInHiddenPosts(fastify, ownerId));
     const offset = pageQuery.cursor ?? 0;
-    let vaultQuery = fastify.supabaseAdmin.from("vault_items").select("id, title, category, image_url, product_match_id, created_at, verified").eq("user_id", ownerId);
-    if (hiddenPieces) vaultQuery = vaultQuery.not("id", "in", hiddenPieces);
-    const rows = parseDbRows(
-      FRIEND_VAULT_ROWS,
-      await vaultQuery
+    // Une pièce ajoutée toute seule, que son propriétaire n'a pas encore montrée (friends_see = false, migration 0071) :
+    // pas sur l'étagère non plus.
+    const readVault = (choices: boolean) => {
+      let query = fastify.supabaseAdmin.from("vault_items").select("id, title, category, image_url, product_match_id, created_at, verified").eq("user_id", ownerId);
+      if (hiddenPieces) query = query.not("id", "in", hiddenPieces);
+      if (choices) query = query.not("friends_see", "is", false);
+      return query
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
-        .range(offset, offset + SHELF_PAGE_SIZE),
-      "Vault d'un ami"
-    );
+        .range(offset, offset + SHELF_PAGE_SIZE);
+    };
+    let read = await readVault(true);
+    // La base dit que la colonne n'existe pas : aucune pièce ne s'est encore ajoutée toute seule. Toute autre erreur reste une erreur.
+    if (schemaAbsent(read.error)) read = await readVault(false);
+    const rows = parseDbRows(FRIEND_VAULT_ROWS, read, "Vault d'un ami");
     const hasMore = rows.length > SHELF_PAGE_SIZE;
     const pageRows = hasMore ? rows.slice(0, SHELF_PAGE_SIZE) : rows;
     const hdUrls = await fetchHdImageUrls(fastify, pageRows);

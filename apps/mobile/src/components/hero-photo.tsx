@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { PhotoEdge } from "@/components/photo-edge";
 import { SpotImage, type ImageNaturalSize } from "@/components/spot-image";
+import { VerifiedMark } from "@/components/verified-mark";
 import { edgeBackground, twoStepSources } from "@/lib/piece-image";
 import { heroPhotoPlace, type HeroPlace } from "@/lib/seen-pair";
 import type { Size } from "@/lib/crop-geometry";
@@ -43,6 +44,7 @@ export function HeroPhoto({
   onSize,
   shown,
   settle,
+  verified = false,
 }: {
   hdUri?: string | null;
   fallbackUri: string;
@@ -57,6 +59,8 @@ export function HeroPhoto({
   shown?: Animated.Value;
   /** L'arrivée : l'échelle de la photo dans son cadre, qui ne bouge pas. */
   settle?: Animated.Value;
+  /** Achat vérifié : sa marque, une fois la photo là (components/verified-mark.tsx). */
+  verified?: boolean;
 }) {
   const [natural, setNatural] = useState<{ uri: string; size: ImageNaturalSize } | null>(null);
   // Montrée sans sa taille : chargée sans la dire, ou plus rien à attendre (échec, délai).
@@ -101,6 +105,7 @@ export function HeroPhoto({
         />
         </Animated.View>
         <PhotoEdge corner={radius.photo} style={corners} />
+        {verified && loaded ? <VerifiedMark /> : null}
       </View>
     </Animated.View>
   );

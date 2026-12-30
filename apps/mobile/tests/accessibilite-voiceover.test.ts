@@ -125,8 +125,8 @@ describe("une ligne, une phrase qui dit tout (qui, quand, prix, non lu)", () => 
     expect(stats).toContain('accessibilityRole="link" accessibilityLabel={item.accessibilityLabel} testID={item.testID}>');
     expect(fr.profile.purchasesCount(1)).toBe("1 achat");
     expect(en.profile.postsCount(3)).toBe("3 posts");
-    // Nouveau look (version 6) : la coche et les mots « Achat vérifié », écrits sous la pièce, un seul arrêt.
-    expect(read("components/post-card.tsx")).toMatch(/<View style=\{styles\.verified\} accessible accessibilityLabel=\{t\.profile\.verified\}>\s*<VerifiedIcon [^>]*\/>\s*<Text style=\{styles\.verifiedLabel\}>\{t\.profile\.verified\}<\/Text>/);
+    // Les mots « Achat vérifié », écrits sous la pièce ; la coche, elle, est sur la photo et se tait (30 décembre 2026).
+    expect(read("components/post-card.tsx")).toContain("{verified ? <Text style={styles.verified}>{t.profile.verified}</Text> : null}");
   });
 
   it("les actions d'un commentaire disent lequel ; la grande photo d'un résultat ne répète pas le nom", () => {

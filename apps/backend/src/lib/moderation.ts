@@ -30,7 +30,7 @@ export async function isSuspended(fastify: FastifyInstance, userId: string): Pro
 }
 
 /** Comptes suspendus parmi `userIds` (recherche de comptes). */
-export async function suspendedAmong(fastify: FastifyInstance, userIds: string[]): Promise<Set<string>> {
+export async function suspendedAmong(fastify: Pick<FastifyInstance, "supabaseAdmin">, userIds: string[]): Promise<Set<string>> {
   if (userIds.length === 0) return new Set();
   const { data, error } = await fastify.supabaseAdmin.from("suspensions").select("user_id").in("user_id", userIds);
   if (error) throw new DatabaseReadError("Lecture des suspensions impossible");

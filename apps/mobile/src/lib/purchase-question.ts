@@ -19,7 +19,7 @@
 //   secours n'est pas guetté ;
 // - ailleurs (Android, où la fenêtre rend la main tout de suite) : rien
 //   n'est guetté.
-// - la question des récompenses passe parfois avant (lib/rewards.ts) : le temps
+// - la question du lien affilié passe parfois avant (lib/rewards.ts) : le temps
 //   se compte alors depuis l'ouverture de la boutique, pas depuis le toucher,
 //   et une boutique jamais ouverte n'est pas un retour.
 // Tout reste en mémoire de l'écran : rien si l'app a été fermée, l'onglet
@@ -32,10 +32,15 @@
 // s'affiche. Mémoire par compte, sur l'appareil : le jour, le nombre de
 // questions de ce jour et les pièces demandées ce jour-là (2 au plus) ; un
 // autre jour, elle repart de zéro. Stockage illisible : pas de question.
+// Boutique partenaire (lien affilié) : elle signale elle-même l'achat, rien
+// n'est demandé au retour ; muette un jour entier, l'app le demande une fois
+// (lib/shop-visits.ts, lib/purchase-arrivals.ts ; 30 décembre 2026).
 // Imports relatifs : fichier testé par vitest.
 import type { MerchantLinkContext } from "@monapp/shared-types";
 import type { Piece } from "../api/types";
+import { isAffiliateLink } from "./affiliate-link";
 import type { OpenMerchantLinkResult } from "./merchant-links";
+import type { RewardGain } from "./rewards";
 
 /** Au moins ce temps dans la boutique avant de poser la question. */
 export const MIN_AWAY_MS = 30_000;
@@ -67,18 +72,20 @@ export interface QuestionTarget {
   imageHdUrl: string | null;
   /** Écran Résultat : la proposition touchée (« Garder », « Oui ») ; null sur la fiche d'une Envie. */
   piece: Piece | null;
+  /** Une boutique partenaire, ouverte par son lien affilié : elle nous signalera l'achat. */
+  partner: boolean;
 }
 
 /** Une carte de l'écran Résultat ; null pour une pièce de démonstration (jamais de question). */
 export function targetOfPiece(piece: Piece): QuestionTarget | null {
   if (piece.real !== true) return null;
-  return { matchId: piece.id, title: piece.name, imageUrl: piece.imageUrl, imageHdUrl: piece.imageHdUrl ?? null, piece };
+  return { matchId: piece.id, title: piece.name, imageUrl: piece.imageUrl, imageHdUrl: piece.imageHdUrl ?? null, piece, partner: isAffiliateLink(piece) };
 }
 
 /** La fiche d'une Envie : seulement avec sa proposition d'origine. */
-export function targetOfWish(wish: { productMatchId: string | null; title: string; imageUrl: string; imageHdUrl: string | null }): QuestionTarget | null {
+export function targetOfWish(wish: { productMatchId: string | null; title: string; imageUrl: string; imageHdUrl: string | null; affiliateUrl: string | null; merchantUrl: string | null }): QuestionTarget | null {
   if (!wish.productMatchId) return null;
-  return { matchId: wish.productMatchId, title: wish.title, imageUrl: wish.imageUrl, imageHdUrl: wish.imageHdUrl, piece: null };
+  return { matchId: wish.productMatchId, title: wish.title, imageUrl: wish.imageUrl, imageHdUrl: wish.imageHdUrl, piece: null, partner: isAffiliateLink(wish) };
 }
 
 // ---- La mémoire de l'appareil ----
@@ -174,7 +181,8 @@ export function watchPlatformOf(os: string): WatchPlatform {
   return os === "ios" ? "ios" : os === "web" ? "web" : "other";
 }
 
-/** Un retour de la boutique repéré : la pièce ouverte, d'où, et le temps passé. */
+/** Un retour de la boutique repéré : la pièce ouverte (`partner` à jour, accord donné en chemin compris), d'où, et
+ * le temps passé. */
 export interface ShopReturn {
   target: QuestionTarget;
   context: PurchaseContext;
@@ -198,6 +206,7 @@ export const SAME_PIECE_DEBOUNCE_MS = 2_000;
 
 /** Horloge et plateforme injectées (tests). */
 export function createShopWatcher(platform: WatchPlatform, now: () => number, onReturn: (back: ShopReturn) => void): ShopWatcher {
+  const opened = (target: QuestionTarget, outcome: OpenMerchantLinkResult): QuestionTarget => (!outcome.blocked && outcome.partner && !target.partner ? { ...target, partner: true } : target);
   type Visit = { target: QuestionTarget; context: PurchaseContext; startedAt: number; hiddenAt: number | null };
   let visit: Visit | null = null;
   let stopped = false;
@@ -225,7 +234,7 @@ export function createShopWatcher(platform: WatchPlatform, now: () => number, on
     } finally {
       if (visit === current) visit = null;
     }
-    if (!stopped && !outcome.blocked && outcome.openedAt !== null) onReturn({ target, context, awayMs: Math.max(0, now() - (outcome.openedAt ?? current.startedAt)) });
+    if (!stopped && !outcome.blocked && outcome.openedAt !== null) onReturn({ target: opened(target, outcome), context, awayMs: Math.max(0, now() - (outcome.openedAt ?? current.startedAt)) });
     return outcome;
   }
 
@@ -239,7 +248,7 @@ export function createShopWatcher(platform: WatchPlatform, now: () => number, on
         if (visit === current) visit = null;
       } else if (outcome.openedAt !== undefined && !stopped && (visit === null || visit === current)) {
         // Ouverte depuis la réponse : les 10 s et le temps passé repartent de là.
-        visit = { ...current, startedAt: outcome.openedAt, hiddenAt: null };
+        visit = { ...current, target: opened(target, outcome), startedAt: outcome.openedAt, hiddenAt: null };
       }
       return outcome;
     } catch (error) {
@@ -288,8 +297,10 @@ export function noStepFor(facts: { kept: boolean; wishKnown: boolean; alertPossi
   return facts.wishKnown && facts.alertPossible && !facts.alertOn ? "follow" : "close";
 }
 
-/** L'issue de « Oui » : la pièce entrée au Vault (ou déjà là), ou un échec. */
-export type YesOutcome = { kind: "added"; vaultItemId: string; alreadyInVault: boolean } | { kind: "failed" };
+/** L'issue de « Oui » : la pièce entrée au Vault (ou déjà là), ou un échec. Un achat signalé par la boutique dit aussi ce que
+ * le serveur en sait : sa mention (« Achat signalé », puis « Achat vérifié » une fois la vente acceptée), et la récompense
+ * vraiment donnée ; `signalled` : elle n'est alors vue que du membre, tant qu'il ne l'a pas montrée. */
+export type YesOutcome = { kind: "added"; vaultItemId: string; alreadyInVault: boolean; verified?: boolean; reported?: boolean; gain?: RewardGain | null; signalled?: boolean } | { kind: "failed" };
 
 /** « Oui » : la pièce au Vault depuis sa proposition
  * d'origine (le même POST /api/vault que « Je l'ai achetée »), puis le Vault
@@ -311,7 +322,7 @@ export async function addToVaultFromQuestion(
   }
 }
 
-/** La fiche de la pièce rangée au Vault (« Partager… »). */
-export function vaultItemRoute(id: string): { pathname: "/vault-item/[id]"; params: { id: string } } {
-  return { pathname: "/vault-item/[id]", params: { id } };
+/** « Publier » : « Nouvelle publication », cette pièce de Mes achats déjà choisie ; rien ne part sans son bouton. */
+export function publishRoute(id: string): { pathname: "/post-item/new"; params: { achat: string } } {
+  return { pathname: "/post-item/new", params: { achat: id } };
 }

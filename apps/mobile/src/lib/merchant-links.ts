@@ -58,9 +58,10 @@ export interface OpenMerchantLinkOptions {
  * uniquement — ne peut jamais arriver sur mobile natif). L'appelant doit alors
  * proposer un lien cliquable de secours vers `url` : toujours un lien déjà
  * vérifié ici (isWebUrl), jamais un autre.
- * `openedAt` : absent quand la boutique s'ouvre au toucher. Après la question des récompenses, l'instant où elle s'est ouverte ; null :
- * elle ne s'est pas ouverte (l'écran a été quitté). Le temps passé dans la boutique se compte de là (lib/purchase-question.ts). */
-export type OpenMerchantLinkResult = { blocked: false; openedAt?: number | null } | { blocked: true; url: string };
+ * `openedAt` : absent quand la boutique s'ouvre au toucher. Après la question du lien affilié, l'instant où elle s'est ouverte ; null :
+ * elle ne s'est pas ouverte (l'écran a été quitté). Le temps passé dans la boutique se compte de là (lib/purchase-question.ts).
+ * `partner` : le membre vient de donner son accord, et la boutique s'est ouverte par son lien affilié. */
+export type OpenMerchantLinkResult = { blocked: false; openedAt?: number | null; partner?: true } | { blocked: true; url: string };
 
 const NOT_BLOCKED: OpenMerchantLinkResult = { blocked: false };
 
@@ -137,7 +138,7 @@ async function openShop(options: OpenMerchantLinkOptions): Promise<OpenMerchantL
  * n'enregistre aucun clic, ne compte dans aucune statistique et ne donne
  * aucun lien de secours. Aucun message : le bouton ne fait simplement rien.
  *
- * Devant une boutique partenaire, la question des récompenses peut passer
+ * Devant une boutique partenaire, la question du lien affilié peut passer
  * avant (lib/rewards.ts) : la boutique s'ouvre alors depuis la réponse,
  * quelle qu'elle soit, et le clic n'est compté qu'une fois.
  */
@@ -157,9 +158,9 @@ export async function openMerchantLink(options: OpenMerchantLinkOptions): Promis
       lastOpenedAt.set(debounceKey, openedAt);
       // Après « Activer », `url` est le lien affilié : la pièce reste celle du lien touché.
       const shop = openShop({ ...options, url, pieceUrl: options.pieceUrl ?? options.url });
-      resolve(asked ? shop.then((result) => (result.blocked ? result : { ...result, openedAt })) : shop);
+      resolve(asked ? shop.then((result) => (result.blocked ? result : { ...result, openedAt, ...(url !== options.url ? { partner: true as const } : {}) })) : shop);
     };
-    asked = askBeforeShop({ url: options.url, open, cancel: () => resolve({ blocked: false, openedAt: null }) });
+    asked = askBeforeShop({ url: options.url, matchId: options.matchId ?? null, open, cancel: () => resolve({ blocked: false, openedAt: null }) });
     if (!asked) open(options.url);
   });
 }

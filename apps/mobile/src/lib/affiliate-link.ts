@@ -24,15 +24,13 @@ export function linkToShare(links: MerchantLinks): { url: string | null; affilia
 }
 
 /** Les formes de la mention visible (components/affiliate-mention.tsx) :
- * "none" (rien à l'écran), "inline" (à la suite d'un libellé), "plain" (le
- * texte seul, là où la place manque), "explain" (touchée, elle déplie ce
- * que signifie « lien affilié »). */
-export type AffiliateMentionForm = "none" | "inline" | "plain" | "explain";
+ * "none" (rien à l'écran), "plain" (le texte seul, là où la place manque),
+ * "explain" (touchée, elle déplie ce que signifie « lien affilié »). */
+export type AffiliateMentionForm = "none" | "plain" | "explain";
 
 /** Ce que la mention affiche. Sans lien affilié : rien, quelle que soit la
  * forme demandée — `undefined` compris (réponse d'un ancien serveur). */
-export function affiliateMentionForm(isAffiliate: boolean | undefined, options: { explain?: boolean; inline?: boolean } = {}): AffiliateMentionForm {
+export function affiliateMentionForm(isAffiliate: boolean | undefined, options: { explain?: boolean } = {}): AffiliateMentionForm {
   if (isAffiliate !== true) return "none";
-  if (options.inline) return "inline";
   return options.explain ? "explain" : "plain";
 }
