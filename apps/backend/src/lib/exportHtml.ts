@@ -17,6 +17,7 @@ import {
 import type { ExportLookups } from "./exportLookups.js";
 import {
   APP_LOCALE_LABELS,
+  CONSENT_CHOICE_LABELS,
   CONSENT_TYPE_LABELS,
   CONVERSION_STATUS_LABELS,
   ENTITLEMENT_LABELS,
@@ -1124,6 +1125,7 @@ function consentsSection(ctx: Ctx): Html {
   const cards = newestFirst(ctx.data.consents, "created_at").map((row) =>
     new Card(ctx, "consents", row)
       .use("type")
+      .field("choice", enumLabel(ctx, CONSENT_CHOICE_LABELS, row.choice))
       .field("granted_at")
       .field("revoked_at")
       .field("document_version")
