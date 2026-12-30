@@ -7,7 +7,7 @@ import { setActiveLocale } from "../src/i18n";
 import { formulesText } from "../src/i18n/formules";
 import { formulesEn } from "../src/i18n/formules-en";
 import { formulesFr } from "../src/i18n/formules-fr";
-import { counterLines, firstChoice, formatLive, hasSubscription, isRunning, memberSees, monthlySearches, offerLines, outcomeNotice, periodSentence } from "../src/lib/formulas";
+import { counterLines, firstChoice, formatLive, hasSubscription, isRunning, memberSees, mirrorRules, monthlySearches, offerLines, outcomeNotice, periodSentence } from "../src/lib/formulas";
 
 // Les formules et l'abonnement : le catalogue (à part de fr.ts, tests/i18n.test.ts ne le lit pas), ce que les écrans montrent,
 // et la règle du lot : aucun nombre ni aucun prix écrit dans l'app. Les nombres d'ici sont inventés.
@@ -175,6 +175,23 @@ describe("« Ma formule » et « Mon abonnement »", () => {
     expect(texts(formulesFr).join() + texts(formulesEn).join()).not.toMatch(/dans la journée|in one day|illimité|unlimited/i);
     // Ce qu'un achat ajoute ne se dit que si le serveur a ouvert les récompenses.
     expect(code("app/(app)/formules.tsx")).toContain("const gain = rewardGain(sold);");
+  });
+
+  // Avocat, 30 décembre 2026 : la durée d'une séance et la façon de compter se disent avant l'achat ; le serveur donne la durée.
+  it("les règles du miroir, avant « S'abonner » : la durée du serveur, la seconde, la quatrième fin non signalée", () => {
+    const rules = (offers: MembershipOffer[], text: Pick<typeof formulesFr, "offers" | "mine"> = formulesFr) => mirrorRules(subscriber({ offers }), text);
+    expect(rules([offer()])).toBeNull();
+    expect(spaced(rules([offer(), { ...mirror, liveSessionSeconds: 180 }])!)).toBe(
+      "Miroir : une séance dure 3 minutes au plus. Le temps de miroir est compté à la seconde, même si la séance s'arrête sur une panne. Si la fin d'une séance ne nous est pas signalée, à partir de la quatrième fois du mois, elle est comptée comme si elle avait duré jusqu'au bout."
+    );
+    expect(spaced(rules([{ ...mirror, liveSessionSeconds: 90 }], formulesEn as unknown as typeof formulesFr)!)).toContain("Mirror: a session lasts 1 minute 30 seconds at most. ");
+    // Durée inconnue : le reste se dit quand même.
+    expect(rules([mirror])).toBe(formulesFr.offers.mirrorCount);
+    const paywall = code("app/(app)/formules.tsx");
+    expect(paywall).toMatch(/const rules = sold \? mirrorRules\(sold, formulesText\) : null;/);
+    expect(paywall).toContain('testID="regles-du-miroir"');
+    // Le serveur : trois fois d'indulgence, puis la durée accordée en entier.
+    expect(readFileSync(join(__dirname, "../../backend/supabase/migrations/0063_formules.sql"), "utf8")).toMatch(/\) >= 3 then p_event\.max_seconds else least\(p_seconds, p_event\.max_seconds\) end;/);
   });
 });
 

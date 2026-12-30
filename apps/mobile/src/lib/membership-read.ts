@@ -22,10 +22,12 @@ function readCounter(value: unknown): FormulaCounter | null | undefined {
 
 function readOffer(value: unknown): MembershipOffer | null {
   if (!isRecord(value) || !isFormula(value.formula) || value.formula === "gratuit") return null;
-  const { formula, productId, photos, videos, liveMinutes, fairUseSearches } = value;
+  const { formula, productId, photos, videos, liveMinutes, fairUseSearches, liveSessionSeconds } = value;
   if (typeof productId !== "string" || !PRODUCT.test(productId)) return null;
   if (!isCount(photos) || !isCount(videos) || !isCount(liveMinutes) || !isCount(fairUseSearches)) return null;
-  return { formula, productId, photos, videos, liveMinutes, fairUseSearches };
+  // Illisible ou absente : la règle se dit sans sa durée, l'offre reste valable.
+  const session = isCount(liveSessionSeconds) && liveSessionSeconds > 0 ? { liveSessionSeconds } : {};
+  return { formula, productId, photos, videos, liveMinutes, fairUseSearches, ...session };
 }
 
 function readBonus(value: unknown): MembershipStatus["purchaseBonus"] | undefined {

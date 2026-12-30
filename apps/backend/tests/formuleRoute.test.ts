@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { APPLE_PURCHASE_INVALID_ERROR, APPLE_PURCHASE_OTHER_MEMBER_ERROR, type MembershipStatus } from "@monapp/shared-types";
+import { APPLE_PURCHASE_INVALID_ERROR, APPLE_PURCHASE_OTHER_MEMBER_ERROR, type MembershipOffer, type MembershipStatus } from "@monapp/shared-types";
 
 // Les formules vues de l'app (GET /api/membership) et l'achat donné par
 // l'iPhone (POST /api/membership/apple), sans base ni réseau. Les achats sont
@@ -175,6 +175,9 @@ describe("GET /api/membership", () => {
       { formula: "video", productId: "spotto.video.mensuel", photos: 100, videos: 30, liveMinutes: 0, fairUseSearches: 500 },
       { formula: "miroir", productId: "spotto.miroir.mensuel", photos: 200, videos: 50, liveMinutes: 30, fairUseSearches: 500 },
     ]);
+    // Miroir éteint : pas de durée de séance. Allumé : dite pour la seule formule qui l'ouvre (règle de l'avocat, avant l'achat).
+    const live = await membershipApp({ liveConfig: liveSwitches(true, true) });
+    expect((await read(live)).json().offers.map((offer: MembershipOffer) => offer.liveSessionSeconds)).toEqual([undefined, 180]);
     world.fake.table("formula_settings").find((row) => row.formula === "video")!.photos = 80;
     expect((await read(world)).json().offers[0]).toMatchObject({ photos: 80 });
   });

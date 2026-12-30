@@ -4398,6 +4398,9 @@ export interface MembershipOffer {
   liveMinutes: number;
   /** Les recherches de chaque mois, dites avant l'achat. */
   fairUseSearches: number;
+  /** Ce que dure au plus UNE séance de miroir, dit avant l'achat. Absent : pas de miroir dans cette formule, miroir éteint, ou
+   * serveur plus ancien. */
+  liveSessionSeconds?: number;
 }
 
 /** 422 : l'achat n'est pas un de nos abonnements, ou sa signature n'est pas celle d'Apple. */

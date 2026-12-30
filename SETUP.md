@@ -191,6 +191,12 @@ Aux prix réglés par défaut (`TRYON_VIDEO_PRICE_PER_SECOND_USD` 0,04 $, `TRYON
 - **Le direct peut coûter plus que 36 $** : chaque direct ouvert est compté en entier dans ce budget (3 minutes, soit 3,60 $), même arrêté au bout de 20 secondes, parce que Decart peut le facturer ainsi. Le membre, lui, ne perd que les secondes utilisées. Avec beaucoup de directs courts, prévoyez jusqu'à 100 $ environ par abonné Miroir, ou baissez `TRYON_LIVE_SESSION_MAX_SECONDS`.
 - **`TRYON_MONTHLY_BUDGET_USD`** (100 $ par défaut) est le budget des photos, comptes gratuits compris : 1 333 photos en tout.
 
+### Vidéo et miroir : pour qui, et ce que Decart garde
+
+- **France seulement, 18 ans et plus**, quel que soit `TRYON_MINIMUM_AGE` : la liste des pays est dans `apps/backend/src/listes/paysReglementes.ts` (`PAYS_VIDEO_ET_MIROIR`). Un pays inconnu est fermé, et les formules n'y sont pas en vente. Les départements d'outre-mer n'y sont pas : à ajouter avec l'avocat.
+- **Decart peut garder les images et entraîner son IA avec**, sans limite de durée. L'accord du membre le dit, un par mode, et un rappel le répète sous le bouton. Changer ce texte, c'est changer `TRYON_LIVE_CONSENT_VERSION` des deux côtés : l'ancien accord ne vaut plus.
+- L'écran des formules dit la durée d'une séance (`TRYON_LIVE_SESSION_MAX_SECONDS`) et la façon de compter. Les trois premières fins non signalées du mois sont comptées jusqu'au dernier signe de vie ; à partir de la quatrième, en entier (`tryon_unreported_seconds`, migration 0063).
+
 ### Avant d'allumer `TRYON_LIVE_ENABLED`
 
 Le jeton que Decart remet au téléphone pour un direct n'est lié ni à la pièce ni à la consigne. Notre app n'envoie que des pièces acceptées ; une app modifiée pourrait envoyer une autre image (de la lingerie, par exemple) sans que notre serveur le voie. À demander à Decart, par écrit, avant d'allumer le direct : un jeton lié à une image et à une consigne, une coupure à la fin de la durée accordée, la liste des directs vraiment facturés, et un plafond de dépense de leur côté. La vidéo de 10 secondes n'est pas concernée : c'est notre serveur qui l'envoie.

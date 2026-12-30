@@ -91,6 +91,8 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
   const tryonConfig = options.tryonConfig ?? readTryonConfig(env, production);
   const liveConfig = options.liveConfig ?? readLiveConfig(env, production);
   const modes = liveConfig.state === "ready" ? liveConfig.config : { video: false, live: false };
+  /** La durée la plus longue d'une séance de miroir : l'app la dit avant l'achat (règle demandée par l'avocat, 30 décembre 2026). */
+  const session = liveConfig.state === "ready" && modes.live ? { liveSessionSeconds: liveConfig.config.sessionMaxSeconds } : {};
   const tryonFlag = featureFlagReader(fastify, "tryon");
 
   /** Sans 0063, la route n'existe pas : la réponse d'une adresse inconnue. */
@@ -155,7 +157,7 @@ export default async function membershipRoutes(fastify: FastifyInstance, options
       const product = ABONNEMENTS.find((entry) => entry.formule === formula);
       if (!settings || !product) return [];
       const { searches, photos, videos, live_minutes } = settings;
-      return [{ formula, productId: product.produit, photos, videos, liveMinutes: live_minutes, fairUseSearches: searches }];
+      return [{ formula, productId: product.produit, photos, videos, liveMinutes: live_minutes, fairUseSearches: searches, ...(live_minutes > 0 ? session : {}) }];
     });
   }
 
