@@ -4087,3 +4087,52 @@ export interface AffiliationLinkResponse {
   url: string;
   isAffiliate: boolean;
 }
+
+// ---- Formules (30 décembre 2026, migration 0063) ----
+
+export type MemberFormulaName = "gratuit" | "video" | "miroir";
+/** Un compteur affiché : `limit` compte les bonus d'achat déjà reçus. */
+export interface FormulaCounter {
+  limit: number;
+  remaining: number;
+}
+
+/** GET /api/membership : la formule du membre, ses compteurs et la date où ils repartent.
+ * Serveur sans 0063 : 404, l'app ne montre rien de tout cela. */
+export interface MembershipStatus {
+  formula: MemberFormulaName;
+  /** Fin de la période (ISO 8601, UTC) : les compteurs repartent, rien n'est reporté. */
+  periodEnd: string;
+  /** Le même jour, à Paris (« AAAA-MM-JJ »), à afficher. */
+  resetsOn: string;
+  /** L'abonnement se renouvelle-t-il à cette date ? null : inconnu, ou compte gratuit. */
+  willRenew: boolean | null;
+  /** null : aucun compteur de recherches à montrer (abonné). */
+  searches: FormulaCounter | null;
+  /** null : essayage éteint, ou pas dans cette formule. `live` : des secondes. */
+  photos: FormulaCounter | null;
+  videos: FormulaCounter | null;
+  live: FormulaCounter | null;
+  /** Ce que rapporte chaque achat signalé par une boutique partenaire ; null : récompenses pas encore ouvertes. */
+  purchaseBonus: { searches: number; photos: number } | null;
+  /** Les abonnements en vente ; vide : aucun. Les prix viennent toujours de l'App Store. */
+  offers: MembershipOffer[];
+}
+
+export interface MembershipOffer {
+  formula: Exclude<MemberFormulaName, "gratuit">;
+  /** Le numéro du produit dans l'App Store. */
+  productId: string;
+  photos: number;
+  videos: number;
+  liveMinutes: number;
+  /** Usage raisonnable des recherches, écrit dans les conditions. */
+  fairUseSearches: number;
+}
+
+/** POST /api/membership/apple { transaction } : l'achat signé par Apple, tel que l'iPhone le donne. */
+export interface AppleTransactionResponse {
+  /** `applied` : la formule est à jour ; `not_active` : achat reconnu, déjà terminé ou remboursé. */
+  result: "applied" | "not_active";
+  formula: MemberFormulaName;
+}

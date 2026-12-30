@@ -525,6 +525,48 @@ const envSchema = z.object({
   // - SUBSCRIBER_RESERVE_PERCENT : part des plafonds SerpApi du jour et du
   //   mois gardée pour les abonnés (0 à 90, 30 par défaut).
   SUBSCRIBER_RESERVE_PERCENT: z.string().optional(),
+  // - SUBSCRIPTIONS_SANDBOX_ENABLED : accepter aussi les achats d'ESSAI
+  //   d'Apple (TestFlight, et la personne d'Apple qui examine l'app), qui ne
+  //   rapportent rien mais ouvrent les vrais quotas. Coupé par défaut : seule
+  //   la valeur exacte "true" l'allume. Les abonnements coupés, sans effet.
+  SUBSCRIPTIONS_SANDBOX_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  // Essayage vidéo et direct (30 décembre 2026, migration 0063, fournisseur
+  // Decart), ÉTEINTS par défaut, chacun son interrupteur (valeur exacte
+  // "true"), en plus de celui de l'essayage (TRYON_ENABLED et le drapeau
+  // feature_flags.tryon) et des abonnements. Hors de la liste des variables
+  // modifiables par les outils (render-guard) : le fondateur seul les allume,
+  // à la main, après l'accord de son avocat. DECART_API_KEY : un SECRET,
+  // serveur seulement ; l'app ne reçoit qu'un jeton d'une minute.
+  TRYON_VIDEO_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  TRYON_LIVE_ENABLED: z
+    .string()
+    .optional()
+    .transform((value) => value === "true"),
+  DECART_API_KEY: z
+    .string()
+    .optional()
+    .transform((value) => value?.trim() || undefined),
+  // Leurs réglages, vérifiés par lib/tryon/liveConfig.ts : « mock » (faux
+  // fournisseur) ou « decart » ; budget du mois et prix de la seconde, en
+  // dollars ; durée d'un direct au plus, en secondes.
+  TRYON_LIVE_PROVIDER: z.string().optional(),
+  TRYON_LIVE_MONTHLY_BUDGET_USD: z.string().optional(),
+  TRYON_VIDEO_PRICE_PER_SECOND_USD: z.string().optional(),
+  TRYON_LIVE_PRICE_PER_SECOND_USD: z.string().optional(),
+  TRYON_LIVE_SESSION_MAX_SECONDS: z.string().optional(),
+  // Âge minimum de l'essayage : 18 (par défaut) ou 15, l'âge minimum de l'app.
+  // Toute autre valeur vaut 18. À 15, la date de naissance n'est plus demandée.
+  // À ne changer qu'avec l'accord de l'avocat et celui, écrit, des fournisseurs.
+  TRYON_MINIMUM_AGE: z
+    .string()
+    .optional()
+    .transform((value): 15 | 18 => (value?.trim() === "15" ? 15 : 18)),
 });
 
 const parsed = envSchema.safeParse(process.env);
