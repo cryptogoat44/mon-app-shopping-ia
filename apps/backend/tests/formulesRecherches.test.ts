@@ -620,18 +620,19 @@ describe("export des données : l'abonnement, les bonus, la consommation et les 
   });
 
   it("fichier lisible, en français et en anglais : la formule, la période, les compteurs, le bonus", () => {
+    // 30 décembre 2026 (l'avocat) : la référence du mois est celle des liens affiliés, avec ou sans récompense.
     const text = (locale: "fr" | "en", data = fixture()) =>
       visibleText(sectionHtml(renderExportHtml(data, lookups(), { locale, timeZone: "Europe/Paris", storageOrigin: STORAGE }), "account")).replace(/\s+/g, " ");
     const french = text("fr");
-    for (const part of ["Vos périodes d'abonnement (1)", "Formule du prochain renouvellement Spotto Vidéo", "Se renouvelle automatiquement Oui", "Votre consommation, période par période (2)", "Compte gratuit", "Miroir en direct (secondes) 754", "Vos bonus d'achat (1)", "CMD-2026-118", "Recherches ajoutées 100", "Vos liens avec récompense (2)"]) {
+    for (const part of ["Vos périodes d'abonnement (1)", "Formule du prochain renouvellement Spotto Vidéo", "Se renouvelle automatiquement Oui", "Votre consommation, période par période (2)", "Compte gratuit", "Miroir en direct (secondes) 754", "Vos bonus d'achat (1)", "CMD-2026-118", "Recherches ajoutées 100", "Vos liens affiliés (2)"]) {
       expect(french).toContain(part);
     }
     const english = text("en");
-    for (const part of ["Your subscription periods (1)", "Plan at the next renewal Spotto Video", "Your usage, period by period (2)", "Free account", "Your purchase bonuses (1)", "Your links with a reward (2)"]) expect(english).toContain(part);
+    for (const part of ["Your subscription periods (1)", "Plan at the next renewal Spotto Video", "Your usage, period by period (2)", "Free account", "Your purchase bonuses (1)", "Your affiliate links (2)"]) expect(english).toContain(part);
     // Coût et appels au fournisseur : dans la version technique seulement.
     expect(french).not.toMatch(/9,4312|Coût estimé|fournisseur/);
     // Rien de 0063 : aucun titre vide.
     const before = text("fr", { ...fixture(), applePeriods: undefined, purchaseBonuses: undefined, memberUsage: undefined, rewardRefs: undefined });
-    expect(before).not.toMatch(/périodes|consommation|bonus|récompense/);
+    expect(before).not.toMatch(/périodes|consommation|bonus|récompense|liens affiliés/);
   });
 });
